@@ -391,6 +391,7 @@ pub fn run(args: Vec<String>) {
         ["account", "login", id, ..] => {
             let mut conn = connect(&socket);
             let method = if args.iter().any(|a| a == "--device") { "device" } else { "browser" };
+            crate::login_cli::end_earlier(id, |request| call(&mut conn, request)); // an attempt left waiting is ended first, as the window does
             quiet_ok(call(&mut conn, json!({"op": "account.login.start", "account": id, "method": method})));
             let mut shown = false;
             loop {
@@ -400,10 +401,8 @@ pub fn run(args: Vec<String>) {
                     shown = true;
                 }
                 if status["needs_code"] == json!(true) {
-                    eprint!("Paste the code the browser shows, then press Enter: ");
-                    let mut code = String::new();
-                    std::io::stdin().read_line(&mut code).ok();
-                    quiet_ok(call(&mut conn, json!({"op": "account.login.input", "account": id, "code": code.trim()})));
+                    let code = crate::login_cli::read_code(id, |request| call(&mut conn, request)).unwrap_or_else(|why| die(1, why)); // no code typed: nothing is sent
+                    quiet_ok(call(&mut conn, json!({"op": "account.login.input", "account": id, "code": code})));
                 }
                 match status["state"].as_str().unwrap_or("") {
                     "succeeded" => return eprintln!("signed in"),

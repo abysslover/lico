@@ -516,6 +516,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             // a program whose login is gone says so in the message itself (measured), and the result that follows has no status: the issue is kept until that result
             if let Some(issue) = crate::account_issue::named(message) {
                 s.account_issue = Some(issue.to_string());
+                crate::signin::issue_seen(s.account.as_deref(), issue);
                 if let Some(link) = s.claude.as_mut() {
                     link.turn_issue = Some(issue);
                 }
@@ -545,6 +546,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
         Some("system") if message["subtype"] == "api_retry" => {
             if let Some(issue) = crate::account_issue::named(message) {
                 s.account_issue = Some(issue.to_string());
+                crate::signin::issue_seen(s.account.as_deref(), issue);
                 record(&mut s, &format!("[account issue] {issue}"));
             }
         }
@@ -556,12 +558,14 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             let issue = crate::account_issue::of_result(message, named);
             if let Some(issue) = issue {
                 s.account_issue = Some(issue.to_string());
+                crate::signin::issue_seen(s.account.as_deref(), issue);
                 if named != Some(issue) {
                     record(&mut s, &format!("[account issue] {issue}")); // (the assistant message of the turn already said it when it named it)
                 }
             }
             if message["is_error"] != true && message["subtype"] == "success" {
                 s.account_issue = None;
+                crate::signin::turn_worked(s.account.as_deref()); // a turn that went through is an account that is signed in
             }
             if message["is_error"] == true || message["subtype"] != "success" {
                 record(&mut s, &format!("[turn failed] {}", clip(&crate::account_issue::failed_word(message, issue), 60)));

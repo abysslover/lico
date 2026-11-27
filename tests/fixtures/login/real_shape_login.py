@@ -6,6 +6,14 @@ import sys
 
 URL = "https://claude.example.invalid/oauth/authorize?code=true&client_id=FAKECLIENT&state=FAKESTATE1&code_challenge=FAKECHALLENGE2"
 home = os.environ["HOME"]
+if "status" in sys.argv[1:]:
+    # the status command of the program (M25-P23): signed in when the account's own folder holds the file a sign-in writes; it leaves no trace and never reads stdin
+    config = os.environ.get("CLAUDE_CONFIG_DIR") or os.environ.get("CODEX_HOME")
+    signed = os.path.exists(os.path.join(config, "auth.json"))
+    if os.environ.get("CODEX_HOME"):
+        sys.exit(0 if signed else 1)
+    print(json.dumps({"loggedIn": signed, "authMethod": "claude.ai" if signed else "none"}))
+    sys.exit(0)
 with open(os.path.join(home, "seen.json"), "w") as out:
     json.dump({"env": sorted(os.environ), "browser": os.environ.get("BROWSER")}, out)
 sys.stdout.write("Opening browser to sign in…\n")

@@ -332,7 +332,7 @@ REPLIES = {
         "required": {"account": {"type": STR}, "provider": {"type": STR, "enum": ["codex", "claude", "agy"]},
                      "label": {"type": STR, "max_length": 40}, "default": {"type": BOOL},
                      "credential_generation": {"type": INT, "minimum": 1}, "has_credential": {"type": BOOL},
-                     "usage": USAGE_OR_NULL},
+                     "usage": USAGE_OR_NULL, "signed_in": {"type": [BOOL, "null"]}},
         "optional": {"ssh_host": {"type": [STR, "null"], "min_length": 1, "max_length": 128, "charset": "model"},
                      "issue": {"type": STR}, "issue_sessions": {"type": "array", "items": {"type": STR}}}}},
         "native": {"type": "array", "items": {

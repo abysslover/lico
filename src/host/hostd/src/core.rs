@@ -378,7 +378,7 @@ pub fn session_list(shared: &Shared) -> Reply {
     Ok(obj(json!({"sessions": entries})))
 }
 
-pub fn account_list(shared: &Shared) -> Reply {
+pub fn account_list(shared: &Arc<Shared>) -> Reply {
     let mut entries = shared.accounts.lock().unwrap().entries();
     let sessions: Vec<Arc<Mutex<Session>>> = shared.sessions.read().unwrap().clone();
     for entry in entries.iter_mut() {
@@ -397,6 +397,8 @@ pub fn account_list(shared: &Shared) -> Reply {
             entry["issue_sessions"] = json!(affected.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>());
         }
         entry["usage"] = crate::quota::usage_json(&id); // null until provider rate-limit telemetry is observed
+        entry["signed_in"] = json!(crate::signin::known(&id)); // true, false, or null when the program has not said (M25-P23); never waits for the program
+        crate::signin::refresh_if_stale(shared, &id);
     }
     crate::native::account_list_reply(shared, entries)
 }

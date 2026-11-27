@@ -231,6 +231,7 @@ pub fn start(shared: &Arc<Shared>, account: &str, method: &str) -> Reply {
     }
     table.insert(account.to_string(), login.clone());
     let timeout = Duration::from_secs(shared.cfg.login_timeout);
+    let (shared_of_login, account_of_login) = (shared.clone(), account.to_string());
     std::thread::spawn(move || loop {
         let finished = child.try_wait().ok().flatten();
         let mut l = login.lock().unwrap();
@@ -240,8 +241,13 @@ pub fn start(shared: &Arc<Shared>, account: &str, method: &str) -> Reply {
             l.url = None; // what the provider printed is for the sign-in in progress only
             l.needs_code = false;
             unsafe { kill(-(pid as i32), 9) }; // helpers the login started go with it
+            let signed_in = running(l.state) && status.success();
             if running(l.state) {
                 l.state = if status.success() { "succeeded" } else { "failed" };
+            }
+            drop(l);
+            if signed_in {
+                crate::signin::signed_in_now(&shared_of_login, &account_of_login); // the issue of the account's sessions is gone and the program is asked once more (M25-P23)
             }
             return;
         }
@@ -292,10 +298,10 @@ pub fn cancel(shared: &Shared, account: &str) -> Reply {
     Ok(obj(json!({"account": account})))
 }
 
-/// The state of the last login of an account. With `check`, Codex's own `login status` also says whether the account is signed in
-/// (Claude Code has no status command known for the pinned version: that stays `null`, not a guess).
+/// The state of the last login of an account. With `check`, the provider's own status command is asked now (Claude `auth status`, Codex `login status`: `signed_in` is `true`, `false` or `null` when there is no
+/// answer or no such command, never a guess); without it, `signed_in` is what Lico remembers when it knows (`M25-P23`).
 pub fn status(shared: &Arc<Shared>, account: &str, check: bool) -> Reply {
-    let provider = shared.accounts.lock().unwrap().get(account).ok_or("unknown_account")?.provider.clone();
+    shared.accounts.lock().unwrap().get(account).ok_or("unknown_account")?;
     let mut reply = match shared.logins.lock().unwrap().get(account) {
         Some(login) => {
             let l = login.lock().unwrap();
@@ -305,26 +311,44 @@ pub fn status(shared: &Arc<Shared>, account: &str, check: bool) -> Reply {
     };
     reply.insert("account".to_string(), json!(account));
     if check {
-        reply.insert("signed_in".to_string(), if provider == "codex" { json!(signed_in(shared, account)) } else { serde_json::Value::Null });
+        let answer = crate::signin::ask_now(shared, account);
+        reply.insert("signed_in".to_string(), json!(answer));
+    } else if let Some(known) = crate::signin::known(account) {
+        reply.insert("signed_in".to_string(), json!(known));
     }
     Ok(reply)
 }
 
-fn signed_in(shared: &Shared, account: &str) -> Option<bool> {
-    let ssh_host = shared.accounts.lock().unwrap().ssh_host(account);
+/// Ask the provider's own program whether the account is signed in, in the account's own home (on its ssh host for a remote account): at most five seconds, no more than 16 KiB of its
+/// answer read, `None` when it is not asked for, does not answer in time or says something that cannot be read (`signin::reading`).
+pub(crate) fn ask_signed_in(shared: &Shared, account: &str) -> Option<bool> {
+    let (provider, ssh_host) = {
+        let accounts = shared.accounts.lock().unwrap();
+        let a = accounts.get(account)?;
+        (a.provider.clone(), a.ssh_host.clone())
+    };
+    let words = crate::signin::status_words(&provider)?;
     let mut command = if let Some(host) = &ssh_host {
-        crate::ssh_remote::remote_login_command(shared, host, account, "codex", &["login", "status"]).ok()?
+        crate::ssh_remote::remote_login_command(shared, host, account, &provider, words).ok()?
     } else {
-        let mut c = command_of(shared, "codex", &["login", "status"]);
+        let mut c = command_of(shared, &provider, words);
         private_environment(&mut c, shared, account).ok()?;
         c
     };
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = spawn_provider_process(command).ok()?;
+    let mut stdout = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut std::io::Read::take(&mut stdout, 16 * 1024), &mut text);
+        let _ = tx.send(String::from_utf8_lossy(&text).to_string());
+    });
     let began = Instant::now();
     loop {
         if let Some(status) = child.try_wait().ok()? {
-            return Some(status.success());
+            let output = rx.recv_timeout(Duration::from_secs(1)).unwrap_or_default();
+            return crate::signin::reading(&provider, status.success(), &output);
         }
         if began.elapsed() > Duration::from_secs(5) {
             let _ = child.kill();

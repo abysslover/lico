@@ -85,6 +85,30 @@ def test_one_login_per_account_and_cancel_or_timeout_ends_the_process():
             host.stop()
 
 
+def test_the_command_line_sends_no_code_nobody_typed_and_an_attempt_left_waiting_does_not_block_the_next_one():
+    """M25-P23: run with `!` in a session (no keyboard) the command sent an empty code and left the attempt waiting, and the next run answered `busy` and said nothing."""
+    import subprocess
+
+    from lico_measure.p02 import LICO
+
+    with private_dir() as directory:
+        host, log = login_host(directory, "code")
+        try:
+            conn = Conn(host.socket)
+            who = account(conn, "Work")
+            command = [str(LICO), "--socket", host.socket, "account", "login", who]
+            done = subprocess.run(command, input="", capture_output=True, text=True, timeout=30)
+            assert done.returncode == 1 and "no code was typed" in done.stderr and "bad_request" not in done.stdout + done.stderr, (done.stdout, done.stderr)
+            wait_for(lambda: login_status(conn, who)["state"] == "cancelled")           # the attempt that waited for the code is not left waiting
+            # an attempt left waiting by someone else does not make the next command answer `busy`
+            assert conn.call(op="account.login.start", account=who)["ok"] == 1
+            wait_for(lambda: login_status(conn, who).get("needs_code"))
+            done = subprocess.run(command, input="CANARYCODE9\n", capture_output=True, text=True, timeout=30)
+            assert done.returncode == 0 and "signed in" in done.stderr and "busy" not in done.stdout + done.stderr, (done.stdout, done.stderr)
+        finally:
+            host.stop()
+
+
 def test_the_command_line_signs_an_account_in_with_a_pasted_code():
     import subprocess
 
