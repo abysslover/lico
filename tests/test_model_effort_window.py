@@ -1,7 +1,7 @@
-"""M25-P14b in the real window: `/model` and `/effort` typed in the chat of a Claude, Codex or agy session open one window for the model and the effort (cards for the models, pictures of bars for the
+"""M25-P14b and M25-P14c in the real window: `/model` and `/effort` typed in the chat of a Claude, Codex or agy session open one window for the model and the effort (cards for the models, pictures of bars for the
 efforts, the ring and the tick), a click or Enter switches it through `session.choose`, `/model sonnet` switches without a click, and the text is never sent to the agent. The programs are the doubles
 of `src/host/adapters/*/simulator.py` (never the real ones); what a real turn does after a switch is the owner's gate G3. With `LICO_M25_SCREENS` set the test also saves the screens as pictures there,
-for the owner's look."""
+for the owner's look. M25-P14c: a right click in the chat of such a session opens a menu of two lines, `Model: ...` and `Effort: ...`, and a click, Enter or Space on a line opens the same window on that row."""
 
 from __future__ import annotations
 
@@ -219,3 +219,96 @@ def test_a_terminal_session_gets_the_text_as_it_is_and_the_window_does_not_open(
             open_by_menu(w)
             run(w, "/model", "not found")  # the shell got the text and answered it
             assert w.ui()["panel"] is None, "a terminal is a real program: nothing is caught"
+
+
+def chat_point(w: ProductWindow) -> tuple[float, float]:
+    """A point in the middle of the chat: right of the list, under the tabs, above the input box."""
+    u = w.ui()
+    return u["layout"]["list_w"] + 300.0, u["layout"]["chat_top"] + 150.0
+
+
+def chatmenu(w: ProductWindow) -> dict:
+    return w.ui()["chatmenu"]
+
+
+def test_a_right_click_in_the_chat_opens_a_menu_of_two_lines_and_a_line_opens_the_window_on_its_row():
+    with usual_umask(), private_dir() as directory:
+        args, received = claude_args(directory)
+        made = {}
+
+        def sessions(w):
+            made["id"], _ = new_claude(Conn(w.socket), mode="default")
+
+        with ProductWindow(host_binary=LICO, host_args=args, before_window=sessions) as w:
+            wait_for(lambda: len(w.ui()["rows"]) == 1)
+            w.click(*row_centre(w, made["id"]))
+            assert chatmenu(w) == {"open": False}
+            point = chat_point(w)
+            w.click(*point, button=3)
+            shown = wait_for(lambda: (m := chatmenu(w)) and m["open"] and m["rect"][2] > m["rect"][0] and m)
+            assert [i["label"].split(":")[0] for i in shown["items"]] == ["Model", "Effort"] and shown["selected"] == 0
+            assert all(i["rect"] and i["rect"][2] > i["rect"][0] for i in shown["items"]), shown
+            shot(w, "model_chat_menu.png")
+            # the click on the line of the effort opens the window with the keys on the efforts' row, and the menu is gone
+            w.click(*centre(shown["items"][1]["rect"]))
+            wait_for(lambda: (s := screen(w)) and s["pictured"] and s["group"] == "effort" and s)
+            assert chatmenu(w) == {"open": False} and w.ui()["panel"]["title"] == "Model and effort: claude"
+            w.key("Escape")
+            wait_for(lambda: w.ui()["panel"] is None)
+            # Escape closes the menu and opens nothing; Down and Enter take the second line; the first line is the models'
+            w.click(*point, button=3)
+            wait_for(lambda: chatmenu(w)["open"])
+            w.key("Escape")
+            wait_for(lambda: not chatmenu(w)["open"])
+            assert w.ui()["panel"] is None
+            w.click(*point, button=3)
+            wait_for(lambda: chatmenu(w)["open"])
+            w.key("Down")
+            wait_for(lambda: chatmenu(w)["selected"] == 1)
+            w.key("Up")
+            wait_for(lambda: chatmenu(w)["selected"] == 0)
+            # the pointer over a line selects it; any other key is the menu's while it is open (a letter is not typed into the input line)
+            lines = chatmenu(w)["items"]
+            w.move(*centre(lines[1]["rect"]))
+            wait_for(lambda: chatmenu(w)["selected"] == 1)
+            w.move(*centre(lines[0]["rect"]))
+            wait_for(lambda: chatmenu(w)["selected"] == 0)
+            w.key("x")
+            assert chatmenu(w)["open"] and "x" not in w.ui()["input"], "the menu took the key"
+            # Space on the second line (the efforts') opens the window on the efforts' row
+            w.key("Down")
+            wait_for(lambda: chatmenu(w)["selected"] == 1)
+            w.key("space")
+            wait_for(lambda: (s := screen(w)) and s["pictured"] and s["group"] == "effort" and s)
+            w.key("Escape")
+            wait_for(lambda: w.ui()["panel"] is None)
+            w.click(*point, button=3)
+            wait_for(lambda: chatmenu(w)["open"])
+            w.key("Return")
+            wait_for(lambda: (s := screen(w)) and s["pictured"] and s["group"] == "model" and s)
+            assert not control_requests(received), "opening the menu and the window asked the program nothing"
+            # the third card is Opus: after the pick the lines of the menu say what runs now
+            w.key("3")
+            wait_for(lambda: screen(w)["model"] == "opus")
+            w.key("Escape")
+            wait_for(lambda: w.ui()["panel"] is None)
+            w.click(*point, button=3)
+            again = wait_for(lambda: (m := chatmenu(w)) and m["open"] and m["items"][0]["label"] == "Model: opus" and m)
+            assert again["items"][1]["label"].startswith("Effort"), again
+            w.key("Escape")
+            wait_for(lambda: not chatmenu(w)["open"])
+            # a click elsewhere only closes the menu (the left click goes no further); another right click moves it
+            w.click(*point, button=3)
+            wait_for(lambda: chatmenu(w)["open"])
+            w.click(point[0] + 200.0, point[1] + 100.0)
+            wait_for(lambda: not chatmenu(w)["open"])
+            assert w.ui()["panel"] is None
+            assert [r["request"] for r in control_requests(received)] == [{"subtype": "set_model", "model": "opus"}], "only the pick asked the program, the menu did not"
+
+
+def test_a_terminal_gets_no_menu_from_a_right_click_in_its_view():
+    with usual_umask(), private_dir() as directory:
+        with ProductWindow(**rig(Path(directory))) as w:
+            open_by_menu(w)
+            w.click(*chat_point(w), button=3)
+            assert chatmenu(w) == {"open": False}, "a terminal is a real program: the right click is not caught"

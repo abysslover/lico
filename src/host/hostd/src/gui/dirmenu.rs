@@ -393,33 +393,41 @@ impl App {
     /// Draws the menu at the pointer, kept inside the left column and the window, and records where its lines are (for the clicks, the hover and the dump).
     pub(crate) fn draw_dirmenu(&mut self, buf: &mut [u32], width: usize, height: usize) {
         let Some(menu) = self.ui.sidebar.dirmenu.as_ref() else { return };
-        let (at, items, sel) = (menu.at, menu.items.clone(), menu.sel);
+        let (at, labels, sel) = (menu.at, menu.items.iter().map(|i| (i.label.to_string(), i.enabled())).collect::<Vec<_>>(), menu.sel);
+        let column = self.effective_list_w(self.ui.scale.max(1.0)) as f32;
+        let drawn = self.draw_popup_lines(buf, width, height, at, &labels, sel, [0.0, 0.0, column.min(width as f32), height as f32], Action::DirMenuItem);
+        if let (Some((rect, rects)), Some(m)) = (drawn, self.ui.sidebar.dirmenu.as_mut()) {
+            (m.rect, m.rects) = (rect, rects);
+        }
+    }
+
+    /// The lines of a small popup menu (`labels`: the words and whether the line can be used), drawn at `at` and kept inside `bounds`, the selected usable line lit; each line is a target of `action(i)`.
+    /// Returns where the popup is and where each of its lines is, or none when there is no font yet (the Directories menu and the chat menu draw the same way).
+    #[allow(clippy::too_many_arguments)] // the drawing buffer and its size, the place, the words, the selection, the bounds and the action of a line: one call each for two menus
+    pub(crate) fn draw_popup_lines(&mut self, buf: &mut [u32], width: usize, height: usize, at: (f32, f32), labels: &[(String, bool)], sel: usize, bounds: Rect, action: fn(usize) -> Action) -> Option<(Rect, Vec<Rect>)> {
         let s = self.ui.scale.max(1.0);
         let lh = self.line_h() * s;
-        let column = self.effective_list_w(s) as f32;
-        let Some(fs) = self.font_system.as_mut() else { return };
+        let fs = self.font_system.as_mut()?;
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;
-        let widest = items.iter().map(|i| controls.width(fs, i.label)).fold(0.0f32, f32::max);
-        let size = (widest + 20.0 * s, items.len() as f32 * lh + 4.0 * s);
-        let (x0, y0) = place(at, size, [0.0, 0.0, column.min(width as f32), height as f32]);
+        let widest = labels.iter().map(|(l, _)| controls.width(fs, l)).fold(0.0f32, f32::max);
+        let size = (widest + 20.0 * s, labels.len() as f32 * lh + 4.0 * s);
+        let (x0, y0) = place(at, size, bounds);
         let rect = [x0, y0, x0 + size.0, y0 + size.1];
         controls::fill(buf, width, height, [x0 - 1.0, y0 - 1.0, rect[2] + 1.0, rect[3] + 1.0], 0xFF3E_5268);
         controls::fill(buf, width, height, rect, 0xFF16_202D);
         let (ink, muted) = (Color::rgb(0xEC, 0xF2, 0xF8), Color::rgb(0x6E, 0x7C, 0x8E));
-        let mut rects = Vec::with_capacity(items.len());
-        for (i, item) in items.iter().enumerate() {
+        let mut rects = Vec::with_capacity(labels.len());
+        for (i, (label, enabled)) in labels.iter().enumerate() {
             let r = [x0 + 2.0 * s, y0 + 2.0 * s + i as f32 * lh, rect[2] - 2.0 * s, y0 + 2.0 * s + (i + 1) as f32 * lh];
-            if i == sel && item.enabled() {
+            if i == sel && *enabled {
                 controls::fill(buf, width, height, r, 0xFF28_4260);
             }
-            controls.text(fs, swash, buf, width, height, r[0] + 8.0 * s, r[1], r[2] as i32, item.label, if item.enabled() { ink } else { muted });
-            controls.target(r, Action::DirMenuItem(i));
+            controls.text(fs, swash, buf, width, height, r[0] + 8.0 * s, r[1], r[2] as i32, label, if *enabled { ink } else { muted });
+            controls.target(r, action(i));
             rects.push(r);
         }
-        if let Some(m) = self.ui.sidebar.dirmenu.as_mut() {
-            (m.rect, m.rects) = (rect, rects);
-        }
+        Some((rect, rects))
     }
 }
 

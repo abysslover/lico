@@ -232,6 +232,7 @@ impl App {
             Some(Action::SidebarHostItem(idx)) => self.hover_sidebar_host_item(*idx),
             Some(Action::SidebarBookmarkItem(idx)) => self.hover_sidebar_bookmark_item(*idx),
             Some(Action::DirMenuItem(idx)) => self.dirmenu_hover(*idx),
+            Some(Action::ChatMenuItem(idx)) => self.chatmenu_hover(*idx),
             _ => false,
         };
         let chat = match hit {

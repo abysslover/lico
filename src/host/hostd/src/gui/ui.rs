@@ -99,6 +99,7 @@ pub struct UiState {
     pub list_items: Vec<ListItem>,
     pub menu: bool, // the bar is shown (the product window; the measurement client only with --menu)
     pub menu_open: Option<usize>,
+    pub chatmenu: Option<super::chatmenu::ChatMenu>, // the right-click menu of the chat (`M25-P14c`)
     pub menu_sel: usize,
     pub menu_geom: MenuGeom,
     pub toolbar_geom: toolbar::ToolbarGeom,
@@ -374,7 +375,8 @@ impl App {
                     let hit = self.ui.controls.hit_at(x, y);
                     if !matches!(&hit, Some(Action::Session(_) | Action::Tab(_))) { self.ui.clicked = None; }
                     if !matches!(hit, Some(Action::Item(..) | Action::Menu(_))) && (self.ui.menu_open.is_some() || hit.is_some() || !self.ed.contains(x, y)) { self.ed.clear_selection(); } // the menus act on the selection (Copy, Cut): a click in them keeps it (M22-P04a)
-                    if let Some(open) = self.ui.menu_open {
+                    if self.chatmenu_click(hit.clone()) {
+                    } else if let Some(open) = self.ui.menu_open {
                         match hit {
                             Some(Action::Item(m, i)) => self.menu_row_run(m, i),
                             Some(Action::Menu(m)) if m == open => self.menu_close(),
@@ -402,7 +404,7 @@ impl App {
                             Some(Action::Allow) => self.answer_approval(true),
                             Some(Action::Deny) => self.answer_approval(false),
                             Some(Action::ReadCard) => self.card_open(),
-                            Some(Action::AccountAct(_) | Action::LoginAct(_) | Action::ChoiceModel(_) | Action::ChoiceEffort(_) | Action::ProviderPick(_) | Action::ModalBackdrop | Action::SidebarNewChat | Action::NewChatAccount(_) | Action::NewChatMode(_) | Action::NewChatOk | Action::NewChatCancel | Action::NewChatOptions | Action::LlmScan | Action::LlmClose | Action::LlmAllUsers | Action::LlmMore | Action::LlmPick(_) | Action::WizardPick(_) | Action::WizardChoose(..) | Action::PathCopy | Action::WindowMax) => {}
+                            Some(Action::AccountAct(_) | Action::LoginAct(_) | Action::ChatMenuItem(_) | Action::ChoiceModel(_) | Action::ChoiceEffort(_) | Action::ProviderPick(_) | Action::ModalBackdrop | Action::SidebarNewChat | Action::NewChatAccount(_) | Action::NewChatMode(_) | Action::NewChatOk | Action::NewChatCancel | Action::NewChatOptions | Action::LlmScan | Action::LlmClose | Action::LlmAllUsers | Action::LlmMore | Action::LlmPick(_) | Action::WizardPick(_) | Action::WizardChoose(..) | Action::PathCopy | Action::WindowMax) => {}
                             Some(Action::StopRealScreen) => self.stop_real_screen(),
                             Some(Action::Item(..) | Action::HostItem(..) | Action::SidebarHostItem(..) | Action::SidebarTab(..) | Action::SidebarHost | Action::SidebarDotfiles | Action::SidebarRefresh | Action::SidebarNewHere | Action::SidebarFilter | Action::SidebarFilterClear | Action::SidebarGlobal | Action::SidebarActiveDir | Action::SidebarJumpActive | Action::SidebarParent | Action::SidebarEntry(..) | Action::SidebarChatEntry(..) | Action::SidebarPage(..) | Action::SidebarNavBack | Action::SidebarNavForward | Action::SidebarBookmarkToggle | Action::SidebarBookmarksBtn | Action::SidebarBookmarkItem(..) | Action::SidebarBookmarkRemove(..) | Action::DirMenuItem(..)) => {}
                             None if x < self.effective_list_w(self.ui.scale) as f32 => {}
@@ -417,7 +419,7 @@ impl App {
                 }
                 true
             }
-            WindowEvent::MouseInput { state, button, .. } if *button != MouseButton::Left => self.dirmenu_button(*state, *button) || self.browser_other_button(*state, *button) || self.middle_press(*state, *button), // the middle button over the box pastes the primary selection
+            WindowEvent::MouseInput { state, button, .. } if *button != MouseButton::Left => self.dirmenu_button(*state, *button) || self.chatmenu_button(*state, *button) || self.browser_other_button(*state, *button) || self.middle_press(*state, *button), // the middle button over the box pastes the primary selection
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = match delta {
                     MouseScrollDelta::LineDelta(_, y) => (*y * 3.0) as isize,
@@ -429,7 +431,7 @@ impl App {
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 (self.ui.flash, self.ui.clicked) = (None, None);
-                if self.browser_hotkey(event) || self.terminal_hotkey(event) || self.llm_key(event) || self.newchat_key(event) || self.real_screen_hotkey(event) || self.menu_key(event) || self.sidebar_key(event) || self.panel_key(event) || self.search_key(event) || self.paste_key(event) || self.approval_key(event) || self.call_hotkey(event) || self.mention_key(event) || self.edit_key(event) || self.nav_key(event) {
+                if self.chatmenu_key(event) || self.browser_hotkey(event) || self.terminal_hotkey(event) || self.llm_key(event) || self.newchat_key(event) || self.real_screen_hotkey(event) || self.menu_key(event) || self.sidebar_key(event) || self.panel_key(event) || self.search_key(event) || self.paste_key(event) || self.approval_key(event) || self.call_hotkey(event) || self.mention_key(event) || self.edit_key(event) || self.nav_key(event) {
                     return true;
                 }
                 let ctrl = self.ui.mods.control_key() && !self.ui.mods.alt_key();
@@ -591,7 +593,7 @@ impl App {
             "start_screen": if self.ui.panel.is_none() && self.session.is_empty() && !self.active_call_open() { self.start_lines().join("\n") } else { String::new() },
             "layout": layout,
         });
-        dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
+        dump["chatmenu"] = self.chatmenu_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
         println!("{dump}");
         let _ = std::io::stdout().flush();
         let _ = json_escape; // (kept for the line-oriented commands)
@@ -958,7 +960,7 @@ impl App {
         self.draw_call_room_controls(&mut buf, width, height, list_w, chat_top);
         self.draw_mention_popup(&mut buf, width, height, list_w);
         self.draw_sidebar_host_popup(&mut buf, width, height);
-        self.draw_sidebar_bookmarks_popup(&mut buf, width, height); self.draw_dirmenu(&mut buf, width, height);
+        self.draw_sidebar_bookmarks_popup(&mut buf, width, height); self.draw_dirmenu(&mut buf, width, height); self.draw_chatmenu(&mut buf, width, height);
         self.draw_approval_modal(&mut buf, width, height, list_w, top, chat_top, hint_y);
         self.draw_new_chat(&mut buf, width, height, list_w, top, chat_top, hint_y);
         self.draw_llm_find(&mut buf, width, height, top, chat_top, hint_y);

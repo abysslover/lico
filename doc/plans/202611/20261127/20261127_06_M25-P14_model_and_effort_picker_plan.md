@@ -1,6 +1,6 @@
 # M25-P14 Plan — `/model` And A Right-Click Menu: One Picker For The Model And The Effort Of A Live Session
 
-- Status: in progress (2026-11-27), P14a (the host and the protocol) and P14b (the window) done and local, P14c to do, nothing pushed
+- Status: in progress (2026-11-27), P14a (the host and the protocol), P14b (the window) and P14c (the right-click menu, the guide) done and local, P14d (the agy Orchestrator roles) later, nothing pushed
 - Version: 1.0.0 (this document's own version; the product is `0.9.1`, this phase changes no product version, the next release is `0.9.2` when the owner asks)
 - Branch: `phase/M25-P14-model-picker` from `main` (`19eb3aa`, M25-P13 published as PR #16)
 - Milestone: [M25](../../../milestones/202611/20261126/20261126_01_M25_agy_as_a_lico_session_milestone.md), the line after `0.9.1`
@@ -59,9 +59,9 @@ The owner said that agy has a variant: an `orchestrator` option that sets the ki
 9. [x] Unit tests of the pure parts (the view, the layout, the catch), a real window test with the doubles for the three providers, screenshots looked at, mutation checks.
 
 **P14c — the right-click menu, the guide**
-10. [ ] The right-click menu in the chat area of an agent session (Model and Effort, each with the current value; a click or Enter opens the picker; Esc or a click elsewhere closes it; no menu in a terminal, a local session or while another popup is open).
-11. [ ] The guide (the picker, the two entries, what is not checked), the CHANGELOG (Unreleased), the milestone row, the index row, the memory notes; the by-hand run and the commit.
-12. [ ] The owner's build (`~/bin/lico` rebuilt after each sub-phase) so each part can be seen.
+10. [x] The right-click menu in the chat area of an agent session (Model and Effort, each with the current value; a click, Enter or Space opens the picker on that row; Esc or a click elsewhere closes it; no menu in a terminal, a browser tab, a local session, an ended session or while another screen or popup is open).
+11. [x] The guide (the picker, the two entries, what is not checked), the CHANGELOG (Unreleased), the milestone row, the index row, the memory notes; the by-hand run and the commit.
+12. [x] The owner's build (`~/bin/lico` rebuilt after each sub-phase) so each part can be seen.
 
 **P14d — the agy Orchestrator roles (after the owner has tried P14b and P14c; needs the owner's word on the person's own home)**
 13. [ ] The host reads and writes `orchestrator.planner` and `orchestrator.executor` of the agy home's `settings.json` (a merge that keeps every other key; the name with the effort chosen from `availableModels`; refused when the home is the person's own and the owner has not allowed it), the two operations carry the roles (`session.choices` lists them, `session.choose` takes `planner` and `executor`), the double writes and reads the same file.
@@ -103,6 +103,20 @@ What was built: `/model` and `/effort` (also `/model sonnet`, any case, by id or
 | `cargo clippy` | no finding on a line of this phase; the deny-level findings in `gui/editor/app.rs` and `llm/net.rs` named in P14a are older and unchanged |
 
 Gaps told: the `event.repeat` guard and the ctrl/alt guard of the key handler are not covered by a test (a `KeyEvent` cannot be built in a unit test and the key tool does not repeat); the tick overlaps the top of the tallest bar of an effort picture (the same as the sign-in pictures, left as it is); what a real turn does after a switch is the owner's gate G3.
+
+## Results of P14c (2026-11-27, local, not pushed)
+
+What was built: a right click in the conversation of a Claude, Codex or agy session opens a menu of two lines at the pointer (`gui/chatmenu.rs`: `Model: <what runs>` and `Effort: <what runs>`, the value from what the window already knows of the row, `chosen_model` before `model`; a bare name when unknown; a value over 28 characters cut with `...`). A click, Enter or Space on a line closes the menu and opens the window of P14b on that row (`choices_open`); Up, Down and the pointer move the selection; Esc, a click anywhere else (which goes no further) or another mouse button closes it; a second right click moves it. It does not open in the list on the left, above the conversation, on the input box or on a target of the conversation (`controls.hit_at`), nor when `choices_reason()` is set (a terminal, a browser tab, a local session, an ended session, no session) or when a screen, a menu of the bar, the Directories menu, the host popup, the navigation popup, the new-chat modal or the list of mentions is open. While it is open every key is the menu's. The drawing of the Directories menu became `draw_popup_lines` and the two menus share it (same colours and geometry; the Directories menu tests, 15 in Python and 10 unit, are unchanged and green). No host or protocol change.
+
+| Check | Result |
+|---|---|
+| Unit tests (filters `chatmenu`, `dirmenu`) | `25` passed: `15` of the chat menu (items and the cut, the steps, the row a line opens, the opening for the three programs, the cases with no menu, outside the chat, a second right click and the other buttons, the left click, a click on a line, the hover, the frame inside the window with the lit line and the targets, the other popups, the new-chat modal and the mentions, a clickable thing) and `10` of the Directories menu |
+| Window tests (`tests/test_model_effort_window.py`, already listed in `tests/testmap.toml`) | `2` new (`8` in the file) with the double of Claude and a terminal: right click, the two lines, a click on the effort line, Escape, Down/Up/Enter, the pointer over a line, a letter not typed, Down and Space, the value `Model: opus` after a pick, a click elsewhere, and that only the pick asked the program anything; a terminal gets no menu. `tests/test_directories_menu.py` `15` passed after the refactor |
+| Screenshot | `model_chat_menu.png` looked at: the menu is a small box at the pointer with the selected line lit (the double has not said its model, so the lines were the bare names there) |
+| Mutation checks | `49` mutants: `46` killed at first and `3` left (the new-chat modal and the list of mentions not blocking, the selected line not lit), each answered with a test and killed in the second round |
+| `cargo clippy` | one finding on a line of this phase (`too many arguments` of `draw_popup_lines`), answered with the `#[allow]` the repo uses in 25 other places; the `needless borrow` warnings of `gui/ui.rs` are the file's own style (the call of `draw_chatmenu` is written like its neighbours); the deny-level findings of `gui/editor/app.rs` and `llm/net.rs` are older |
+
+Gaps told: the `event.repeat` guard and the ctrl/alt guard of the key handler are not covered (as in P14b); the menu shows the values the window already knows, so a session that has not yet reported its model shows `Model` alone until the window has asked the host; what a real turn does after a switch is the owner's gate G3.
 
 ## Not decided here
 

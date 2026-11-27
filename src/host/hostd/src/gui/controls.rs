@@ -77,6 +77,8 @@ pub enum Action {
     SidebarBookmarkItem(usize),
     SidebarBookmarkRemove(usize),
     DirMenuItem(usize),
+    /// A click on line `.0` of the right-click menu of the chat (`M25-P14c`).
+    ChatMenuItem(usize),
     MentionItem(usize),
     Allow,
     Deny,

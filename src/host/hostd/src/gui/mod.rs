@@ -22,6 +22,7 @@ mod scroll_oracle;
 mod sidebar;
 mod sidebar_calls;
 mod sidebar_nav; mod dirops; mod dirmenu; mod archive; // the file operations of the Directories menu
+mod chatmenu; // the right-click menu of the chat: Model and Effort (`M25-P14c`)
 mod newchat;
 mod jobs;
 mod llm_find;
