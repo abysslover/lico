@@ -36,6 +36,7 @@ mod ops_hubs_tests;
 mod fsview;
 mod gui;
 mod handoff;
+mod continuation;
 mod history;
 mod helper;
 mod host;
