@@ -17,6 +17,7 @@ from tests.test_agy_session import lines_of as agy_lines
 from tests.test_claude_adapter import argv_of, claude_host, new_claude, records as claude_records, status_of as claude_status
 from tests.test_claude_adapter import lines_of as claude_lines
 from tests.test_codex_adapter import codex_host, sent as codex_sent, wait_for
+from tests.test_recovery import hard_stop, registered
 
 
 def control_requests(received):
@@ -43,8 +44,9 @@ def test_a_claude_session_switches_its_model_and_effort_through_the_pipe_and_kee
             first = conn.call(op="session.choices", session=sid)
             assert first["ok"] == 1 and v1.validate_response("session.choices", first) == [], first
             ids = [m["id"] for m in first["models"]]
-            assert ids[0] == "default" and {"fable", "opus", "sonnet"} <= set(ids), "the program's own choice, then the aliases of its help"
+            assert ids == ["default", "opus", "fable", "sonnet", "haiku"], "what the program itself says it offers, in its order (its help names three of these and not Haiku)"
             assert first["efforts"] == ["low", "medium", "high", "xhigh"], "`max` is a choice made when a session starts, not a live switch"
+            assert first["models"][4]["efforts"] == ["low", "medium", "high", "xhigh"]
             assert (first["provider"], first["model"], first["effort"], first["ready"], first["busy"]) == ("claude", "default", None, True, False)
             # the model
             made = conn.call(op="session.choose", session=sid, generation=gen, model="sonnet")
@@ -166,6 +168,114 @@ def test_a_codex_session_lists_what_its_program_offers_and_every_turn_after_a_ch
             assert (turns[1]["model"], turns[1]["effort"]) == ("sim-mini", "medium"), turns[1]
             wait_for(lambda: codex_status(conn, sid).get("activity") == "idle")
             assert conn.call(op="session.choose", session=sid, generation=gen, effort="low")["effort"] == "low", "the effort alone is for the model it runs on"
+        finally:
+            host.stop()
+
+
+def test_a_claude_session_that_is_not_connected_lists_what_the_program_says_it_offers_with_haiku_and_takes_a_choice():
+    """M25-P14e: a session of a host that was restarted is disconnected, and has no program to ask; the host asks the program for itself, once, in a private empty home, and keeps the answer."""
+    with private_dir() as directory:
+        host, log, received = claude_host(directory)
+        try:
+            first = Conn(host.socket)
+            sid, gen = new_claude(first, mode="default")
+            first.call(op="input", session=sid, generation=gen, request_id="first", text="hello")        # the double names its session at the first input
+            wait_for(lambda: registered(directory).get(sid, {}).get("provider_session"))
+        finally:
+            hard_stop(host)
+        host, log, received = claude_host(directory)
+        try:
+            conn = Conn(host.socket)
+            assert claude_status(conn, sid)["state"] == "disconnected"
+            starts = len(argv_of(received))
+            listed = conn.call(op="session.choices", session=sid)
+            assert v1.validate_response("session.choices", listed) == [], listed
+            assert [m["id"] for m in listed["models"]] == ["default", "opus", "fable", "sonnet", "haiku"] and listed["ready"] is True, listed
+            assert len(argv_of(received)) == starts + 1, "the program was started once, to be asked"
+            asked = argv_of(received)[-1]
+            assert "--input-format" in asked and "--resume" not in asked and "--model" not in asked and "--permission-prompt-tool" not in asked, asked
+            assert conn.call(op="session.choices", session=sid)["models"] == listed["models"]
+            assert len(argv_of(received)) == starts + 1, "the answer is kept: a window opened again does not start the program again"
+            made = conn.call(op="session.choose", session=sid, generation=gen, model="haiku", effort="low")
+            assert made["ok"] == 1 and (made["model"], made["effort"]) == ("haiku", "low"), made
+            assert not control_requests(received), "nothing is sent to a program that is not running: the next start applies the choice"
+        finally:
+            host.stop()
+
+
+def test_a_codex_session_that_is_not_connected_lists_what_the_program_says_it_offers_and_takes_a_choice():
+    with private_dir() as directory:
+        host, log, received = codex_host(directory)
+        try:
+            conn = Conn(host.socket)
+            created = conn.call(op="session.create", kind="codex", mode="auto")
+            sid, gen = created["session"], created["generation"]
+            wait_for(lambda: registered(directory).get(sid, {}).get("provider_session"))
+        finally:
+            hard_stop(host)
+        host, log, received = codex_host(directory)
+        try:
+            conn = Conn(host.socket)
+            assert codex_status(conn, sid)["state"] == "disconnected"
+            asked_before = len([m for m in codex_sent(received) if m.get("method") == "model/list"])
+            listed = conn.call(op="session.choices", session=sid)
+            assert v1.validate_response("session.choices", listed) == [], listed
+            assert listed["ready"] is True and [m["id"] for m in listed["models"]] == ["sim-large", "sim-mini"], listed
+            assert len([m for m in codex_sent(received) if m.get("method") == "model/list"]) == asked_before + 1, "asked once, by the host for itself"
+            conn.call(op="session.choices", session=sid)
+            assert len([m for m in codex_sent(received) if m.get("method") == "model/list"]) == asked_before + 1, "kept"
+            made = conn.call(op="session.choose", session=sid, generation=gen, model="sim-mini", effort="medium")
+            assert made["ok"] == 1 and (made["model"], made["effort"]) == ("sim-mini", "medium"), made
+            assert conn.call(op="session.choose", session=sid, generation=gen, model="sim-mini", effort="high")["error"] == "option_unavailable", "the efforts of the model it is for"
+        finally:
+            host.stop()
+
+
+def test_what_a_live_claude_session_said_is_given_to_the_session_that_is_not_connected_without_asking_the_program_again():
+    with private_dir() as directory:
+        host, log, received = claude_host(directory)
+        try:
+            first = Conn(host.socket)
+            sid, gen = new_claude(first, mode="default")
+            first.call(op="input", session=sid, generation=gen, request_id="first", text="hello")
+            wait_for(lambda: registered(directory).get(sid, {}).get("provider_session"))
+        finally:
+            hard_stop(host)
+        host, log, received = claude_host(directory)
+        try:
+            conn = Conn(host.socket)
+            assert claude_status(conn, sid)["state"] == "disconnected"
+            live, _ = new_claude(conn, mode="default")
+            said = wait_for(lambda: (lambda r: r if r.get("source") == "program" else None)(conn.call(op="session.choices", session=live)))
+            assert "haiku" in [m["id"] for m in said["models"]], "the program names Haiku itself"
+            started = len(argv_of(received))
+            listed = conn.call(op="session.choices", session=sid)
+            assert [m["id"] for m in listed["models"]] == [m["id"] for m in said["models"]] and listed["source"] == "asked", listed
+            assert len(argv_of(received)) == started, "the live session had said it: the program is not started again to be asked"
+        finally:
+            host.stop()
+
+
+def test_what_a_live_codex_session_said_is_given_to_the_session_that_is_not_connected_without_asking_the_program_again():
+    with private_dir() as directory:
+        host, log, received = codex_host(directory)
+        try:
+            conn = Conn(host.socket)
+            sid = conn.call(op="session.create", kind="codex", mode="auto")["session"]
+            wait_for(lambda: registered(directory).get(sid, {}).get("provider_session"))
+        finally:
+            hard_stop(host)
+        host, log, received = codex_host(directory)
+        try:
+            conn = Conn(host.socket)
+            assert codex_status(conn, sid)["state"] == "disconnected"
+            live = conn.call(op="session.create", kind="codex", mode="auto")["session"]
+            said = wait_for(lambda: (lambda r: r if r.get("ready") else None)(conn.call(op="session.choices", session=live)))
+            assert said["source"] == "program"
+            asked = len([m for m in codex_sent(received) if m.get("method") == "model/list"])
+            listed = conn.call(op="session.choices", session=sid)
+            assert [m["id"] for m in listed["models"]] == [m["id"] for m in said["models"]] and listed["source"] == "asked", listed
+            assert len([m for m in codex_sent(received) if m.get("method") == "model/list"]) == asked, "the live session had said it: the program is not started again to be asked"
         finally:
             host.stop()
 

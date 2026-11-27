@@ -97,6 +97,36 @@ pub fn from_claude(aliases: &[String], levels: &[String]) -> Vec<Model> {
     out
 }
 
+/// Claude, from the program itself: the `models` of the answer to its `initialize` (`value` is the id that `set_model` takes, `supportedEffortLevels` the levels the model takes; the ones the
+/// live setting carries are kept). The program's own choice is in the list even when the program does not name it (then first). An empty list says the program did not name any model.
+pub fn from_claude_init(result: &Value) -> Vec<Model> {
+    let mut out: Vec<Model> = Vec::new();
+    for item in result.get("models").and_then(Value::as_array).into_iter().flatten() {
+        let id = text(item, "value");
+        if out.len() >= MAX_MODELS || !id_ok(id) || out.iter().any(|m| m.id == id) {
+            continue;
+        }
+        let takes = item.get("supportsEffort").and_then(Value::as_bool) != Some(false);
+        let levels = item.get("supportedEffortLevels").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).filter(|l| CLAUDE_LIVE.contains(l)).map(str::to_string);
+        let name = if id == DEFAULT { DEFAULT.to_string() } else { clean(text(item, "displayName")) };
+        out.push(Model { id: id.to_string(), name: if name.is_empty() { id.to_string() } else { name }, efforts: if takes { sorted(levels) } else { Vec::new() } });
+    }
+    if !out.is_empty() && !out.iter().any(|m| m.id == DEFAULT) {
+        out.truncate(MAX_MODELS - 1); // the program's own choice is always there, and the cap holds
+        out.insert(0, Model { id: DEFAULT.to_string(), name: DEFAULT.to_string(), efforts: union(&out) });
+    }
+    out
+}
+
+/// Claude: the `response` of a control response, when it is the success that answers `ticket` (the `initialize` that asked for the list); an empty list for any other answer.
+pub fn from_claude_reply(response: &Value, ticket: &str) -> Vec<Model> {
+    if response["subtype"] == "success" && response["request_id"] == ticket {
+        from_claude_init(&response["response"])
+    } else {
+        Vec::new()
+    }
+}
+
 /// Codex: the `data` of the answer to `model/list`, the models that are not hidden, with the efforts each says it supports.
 pub fn from_codex(result: &Value) -> Vec<Model> {
     let mut out: Vec<Model> = Vec::new();

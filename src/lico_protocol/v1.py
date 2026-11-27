@@ -208,7 +208,7 @@ _CHOICE_MODEL = _obj({"id": {"type": STR, "min_length": 1, "max_length": 60, "ch
                      "efforts": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}})
 # what a session runs on and what its program offers (`session.choices`), and the same after a switch (`session.choose`)
 _CHOICES_REPLY = _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "provider": {"type": STR, "enum": ["claude", "codex", "agy"]},
-                       "ready": {"type": BOOL}, "busy": {"type": BOOL}, "model": {"type": [STR, "null"], "max_length": 60}, "effort": {"type": [STR, "null"], "max_length": 16},
+                       "ready": {"type": BOOL}, "source": {"type": STR, "enum": ["program", "asked", "help", "none"]}, "busy": {"type": BOOL}, "model": {"type": [STR, "null"], "max_length": 60}, "effort": {"type": [STR, "null"], "max_length": 16},
                        "models": {"type": "array", "max_items": 64, "items": _CHOICE_MODEL},
                        "efforts": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}},
                       COMMON_REPLY_OPTIONAL)

@@ -24,10 +24,32 @@ enum Failure {
     Words(String),
 }
 
-/// The lists of the session: Claude's from the program's help (never asked while a session lock is held), the others from what their program said.
-fn lists(s: &Session, help: Option<&crate::folders::Help>) -> Vec<Model> {
-    match (s.provider, help) {
-        ("claude", Some(h)) => offered::from_claude(&h.models, &h.efforts),
+/// What the lists may need that the session does not hold, asked before its lock is taken (a program is asked once and the answer kept, and no session lock is held while it is): what the
+/// host asked the program for itself when no live session of it has said (`offered_probe`), and for Claude the help text.
+#[derive(Default)]
+struct Outside {
+    help: Option<crate::folders::Help>,
+    asked: Vec<Model>,
+}
+
+/// Where the lists of the session come from, in this order: `program` (what its own program said: a live session, and agy always), `asked` (what the host asked the program for itself),
+/// `help` (for Claude, the aliases of its help text), `none` (nothing said). The reply names it, so that a person or a test sees which of the three stands.
+fn source(s: &Session, outside: &Outside) -> &'static str {
+    if s.offered.ready || s.provider == "agy" {
+        "program"
+    } else if !outside.asked.is_empty() {
+        "asked"
+    } else if outside.help.is_some() {
+        "help"
+    } else {
+        "none"
+    }
+}
+
+fn lists(s: &Session, outside: &Outside) -> Vec<Model> {
+    match (source(s, outside), &outside.help) {
+        ("asked", _) => outside.asked.clone(),
+        ("help", Some(h)) => offered::from_claude(&h.models, &h.efforts),
         _ => s.offered.models.clone(),
     }
 }
@@ -41,13 +63,13 @@ fn current(s: &Session) -> (Option<String>, Option<String>) {
     }
 }
 
-fn body(s: &Session, models: &[Model], ready: bool) -> Reply {
+fn body(s: &Session, models: &[Model], ready: bool, source: &str) -> Reply {
     let (model, effort) = current(s);
     let busy = s.state == State::Running && (s.busy || !s.approvals.is_empty());
     let efforts = offered::union(models);
     let listed: Vec<Value> = models.iter().map(|m| json!({"id": m.id, "name": m.name, "efforts": m.efforts})).collect();
     Ok(obj(json!({
-        "session": s.id, "generation": s.generation, "provider": s.provider, "ready": ready, "busy": busy,
+        "session": s.id, "generation": s.generation, "provider": s.provider, "ready": ready, "source": source, "busy": busy,
         "model": model, "effort": effort, "models": listed, "efforts": efforts,
     })))
 }
@@ -64,19 +86,33 @@ fn eligible(s: &Session) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn help_of(shared: &Shared, found: &Arc<Mutex<Session>>) -> Option<crate::folders::Help> {
-    let claude = found.lock().unwrap().provider == "claude";
-    claude.then(|| crate::folders::claude_help(shared)) // the program is asked once and the answer kept; no session lock is held while it is
+/// The question to a program that is not running for a session: its models, from the program the host is set up with (`offered_probe::models`; a double in the tests).
+type Ask<'a> = &'a dyn Fn(&str, &std::path::Path, &[String]) -> Vec<Model>;
+
+/// What is asked outside the session for its lists. Only a session that is not connected is given the host's question: a running session has a program that is about to say it itself
+/// (the answer comes within a moment of the start), and agy always says it itself.
+fn outside(shared: &Shared, found: &Arc<Mutex<Session>>, ask: Ask) -> Outside {
+    let (provider, own, running) = {
+        let s = found.lock().unwrap();
+        (s.provider, s.offered.ready, s.state == State::Running)
+    };
+    let (program, args) = match provider {
+        "claude" => (&shared.cfg.claude, &shared.cfg.claude_args),
+        "codex" => (&shared.cfg.codex, &shared.cfg.codex_args),
+        _ => return Outside::default(),
+    };
+    let asked = if own || running { Vec::new() } else { ask(provider, program, args) };
+    Outside { help: (provider == "claude" && !own && asked.is_empty()).then(|| crate::folders::claude_help(shared)), asked }
 }
 
 pub fn choices(shared: &Shared, session: &str) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;
-    let help = help_of(shared, &found);
+    let outside = outside(shared, &found, &crate::offered_probe::models);
     let s = found.lock().unwrap();
     eligible(&s)?;
-    let models = lists(&s, help.as_ref());
-    let ready = s.provider == "claude" || s.offered.ready;
-    body(&s, &models, ready)
+    let models = lists(&s, &outside);
+    let ready = s.provider == "claude" || s.offered.ready || !outside.asked.is_empty();
+    body(&s, &models, ready, source(&s, &outside))
 }
 
 /// One request to the program of the session, and the wait for its answer; no session lock is held while it waits (the reader of the program needs it to deliver the answer).
@@ -119,7 +155,7 @@ fn resolved(answer: Option<&Value>) -> Option<String> {
 
 pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Option<&str>, effort: Option<&str>) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;
-    let help = help_of(shared, &found);
+    let outside = outside(shared, &found, &crate::offered_probe::models);
     let (provider, connected) = {
         let s = found.lock().unwrap();
         check_generation(&s, Some(generation))?;
@@ -128,7 +164,7 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
             return Err("busy");
         }
         let (now, _) = current(&s);
-        offered::check(s.provider == "claude", &lists(&s, help.as_ref()), now.as_deref(), model, effort)?;
+        offered::check(s.provider == "claude", &lists(&s, &outside), now.as_deref(), model, effort)?;
         let connected = s.state == State::Running;
         if !connected && s.provider == "agy" {
             return Err("session_disconnected"); // a program that is not running has no setting to change, and the next one starts with its own

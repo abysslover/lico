@@ -1,6 +1,6 @@
 # Lico control protocol v1 (M01-P02 S01)
 
-Version: 0.1.20
+Version: 0.1.21
 
 Status: proposed with M01-P02; the Python reference in `src/lico_host` is the
 oracle and `src/lico_protocol/v1.py` holds the machine-readable schemas.
@@ -271,11 +271,15 @@ sentence "the reply never says where the file is" of the agent tools stays true,
 
 `session.choices` and `session.choose` are the same for the three programs; what differs is how each is told, and where the choice is kept.
 
-- **Claude**: the lists are the aliases and the levels of the program's own help (the ones `session.options` gives), with `default` first (no model: the program's own choice, which takes a
-  chosen model away). The model is switched by the control request `set_model` (no `model` member for `default`), the effort by `apply_flag_settings` with `effortLevel`; the program answers
+- **Claude**: the lists are what the program itself says it offers (note 0.1.21): the `models` of its answer to the control request `initialize`, with the levels each takes (`value`, `displayName`,
+  `supportedEffortLevels`), which the host asks at the start of every session and keeps for the sessions that are not connected; a session with no list of its own is given the one the host asked the
+  program for itself (a private empty home, one question, kept six hours), and only when the program says nothing the aliases and the levels of its help (the ones `session.options` gives: three
+  aliases, and not Haiku), with `default` first (no model: the program's own choice, which takes a chosen model away). The model is switched by the control request `set_model` (no `model` member for `default`), the effort by `apply_flag_settings` with `effortLevel`; the program answers
   the full name of the model, which the session reports. The live levels are `low`, `medium`, `high`, `xhigh`: `max` is a choice made when a session starts. The choice is kept in the
   session's settings, so a restart or a resume starts with `--model` and `--effort`.
-- **Codex**: the lists are one `model/list` that the host asks once after the thread is ready (the models that are not hidden, with the efforts each says it supports). The choice is kept by the
+- **Codex**: the lists are one `model/list` that the host asks once after the thread is ready (the models that are not hidden, with the efforts each says it supports); a session that is not
+  connected (a host restarted, a provider that went away) is given the list the host asked the program for itself (note 0.1.21: `initialize` and `model/list` in a private empty home, kept six hours),
+  so `ready` is true for it and a choice is taken for the next turn. The choice is kept by the
   host for the session and every following `turn/start` carries `model` and `effort`; it is not kept across a restart of the host (a gap, told in the guide).
 - **agy**: the lists come from `session/new` (`configOptions` for `model` and `thought_level`, and `models.availableModels` for the levels of each family: an id `<family>-<level>`); a switch is
   `session/set_config_option` (`model`, then `thought_level`, one request each, the host waits for the answer). A program that refuses (`-32602`) gives its words, which the host cleans and

@@ -42,6 +42,13 @@ pub struct Link {
     usage_seq: u64,
 }
 
+/// The id of the request for the program's own list of models (`initialize`): the answer says what it offers (`offered::from_claude_init`).
+const MODELS_ID: &str = "lico-models";
+
+fn request_models(link: &mut Link) {
+    let _ = send(link, json!({"type": "control_request", "request_id": MODELS_ID, "request": {"subtype": "initialize"}}), None);
+}
+
 fn request_usage(link: &mut Link) {
     link.usage_seq = link.usage_seq.wrapping_add(1);
     let req_id = format!("lico-usage-{}", link.usage_seq);
@@ -343,6 +350,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         s.broker_stop = broker;
         s.provider = "claude";
         let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0 };
+        request_models(&mut link);
         request_usage(&mut link);
         s.claude = Some(link);
         s.set_state(State::Running);
@@ -444,6 +452,12 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
         if let Some(token) = resp["request_id"].as_str().filter(|id| id.starts_with(crate::offered::TOKEN)) {
             let result = if resp["subtype"] == "success" { Ok(resp["response"].clone()) } else { Err(resp["error"].as_str().unwrap_or("refused").to_string()) };
             crate::offered::answer(token, result); // the host call that asked waits on another thread, and holds no lock while it does
+        }
+        let models = crate::offered::from_claude_reply(resp, MODELS_ID);
+        if !models.is_empty() {
+            crate::offered_probe::CACHE.remember("claude", &models); // the sessions that are not connected show what a live one said
+            s.offered.models = models;
+            s.offered.ready = true;
         }
         if resp["subtype"] == "success"
             && resp["request_id"].as_str().is_some_and(|id| id.starts_with("lico-usage-"))

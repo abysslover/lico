@@ -105,17 +105,70 @@ fn what_a_session_runs_on_is_the_choice_for_claude_and_the_program_s_word_for_th
 }
 
 #[test]
-fn the_lists_of_claude_are_its_help_and_the_others_are_what_their_program_said() {
-    let (shared, id, _) = world("lists", "claude", codex_offer());
+fn the_lists_come_from_the_program_of_the_session_then_from_what_the_host_asked_then_for_claude_from_its_help() {
+    let (shared, id, _) = world("lists", "claude", Offered::default());
     let found = find(&shared, &id).unwrap();
     let mut s = found.lock().unwrap();
     let help = crate::folders::Help { models: vec!["sonnet".into(), "opus".into()], efforts: ["low", "medium", "high", "xhigh", "max"].map(String::from).to_vec(), issue: None };
-    let claude = lists(&s, Some(&help));
-    let ids: Vec<&str> = claude.iter().map(|m| m.id.as_str()).collect();
-    assert_eq!(ids, ["default", "sonnet", "opus"]);
+    let ids = |models: Vec<Model>| models.iter().map(|m| m.id.clone()).collect::<Vec<_>>();
+    let by_help = Outside { help: Some(help.clone()), asked: Vec::new() };
+    assert_eq!(source(&s, &by_help), "help");
+    let claude = lists(&s, &by_help);
+    assert_eq!(ids(claude.clone()), ["default", "sonnet", "opus"]);
     assert_eq!(claude[1].efforts, ["low", "medium", "high", "xhigh"], "`max` is a choice made at the start only");
+    let asked = vec![model("default", &["low"]), model("opus", &["low"]), model("haiku", &["low", "high"])];
+    let by_both = Outside { help: Some(help), asked: asked.clone() };
+    assert_eq!((source(&s, &by_both), ids(lists(&s, &by_both))), ("asked", vec!["default".to_string(), "opus".into(), "haiku".into()]), "what the host asked the program for itself is before the help, which does not name Haiku");
+    s.offered = codex_offer();
+    assert_eq!((source(&s, &by_both), ids(lists(&s, &by_both))), ("program", vec!["big".to_string(), "small".into()]), "what the program of the session said is before both");
     s.provider = "codex";
-    assert_eq!(lists(&s, Some(&help)).len(), 2, "Codex: its own list, whatever Claude's help says");
+    s.offered = Offered::default();
+    assert_eq!((source(&s, &by_both), ids(lists(&s, &by_both))), ("asked", vec!["default".to_string(), "opus".into(), "haiku".into()]), "Codex with no list of its own: what the host asked it, and never Claude's help");
+    assert_eq!((source(&s, &Outside::default()), lists(&s, &Outside::default()).len()), ("none", 0), "nothing said, nothing asked");
+    s.provider = "agy";
+    assert_eq!((source(&s, &by_both), lists(&s, &by_both).len()), ("program", 0), "agy says it itself: what was asked of another program is not its list");
+}
+
+#[test]
+fn only_a_session_that_is_not_connected_is_given_the_question_and_only_when_its_program_has_not_said() {
+    let calls = Mutex::new(Vec::<String>::new());
+    let ask = |provider: &str, program: &std::path::Path, args: &[String]| {
+        calls.lock().unwrap().push(format!("{provider} {} {}", program.display(), args.join(" ")));
+        vec![model("asked", &["low"])]
+    };
+    let silent = |_: &str, _: &std::path::Path, _: &[String]| Vec::<Model>::new();
+    // (provider, state, what the program said, is it asked, is the help read)
+    let cases: [(&'static str, State, Offered, bool, bool); 7] = [
+        ("codex", State::Running, Offered::default(), false, false),         // running: its program is about to say it
+        ("codex", State::Disconnected, Offered::default(), true, false),     // not connected: the host asks the program for itself
+        ("codex", State::Disconnected, codex_offer(), false, false),         // it has said
+        ("claude", State::Disconnected, Offered::default(), true, false),    // asked: the help is not needed
+        ("claude", State::Running, Offered::default(), false, true),         // running with nothing yet: the help for the moment
+        ("agy", State::Disconnected, Offered::default(), false, false),      // agy says it itself
+        ("claude", State::Exited, Offered::default(), true, false),          // (eligible() refuses it later; here only the question)
+    ];
+    for (n, (provider, state, said, asked, helped)) in cases.into_iter().enumerate() {
+        let (mut shared, id, _) = world(&format!("outside{n}"), provider, said);
+        {
+            let cfg = &mut Arc::get_mut(&mut shared).unwrap().cfg;
+            (cfg.claude, cfg.claude_args, cfg.codex, cfg.codex_args) = ("claude-x".into(), vec!["--arg".into()], "codex-x".into(), vec!["app-server".into()]);
+        }
+        let found = find(&shared, &id).unwrap();
+        found.lock().unwrap().state = state;
+        calls.lock().unwrap().clear();
+        let got = outside(&shared, &found, &ask);
+        assert_eq!((!calls.lock().unwrap().is_empty(), !got.asked.is_empty(), got.help.is_some()), (asked, asked, helped), "case {n}: {provider}");
+        if asked {
+            let line = calls.lock().unwrap()[0].clone();
+            assert_eq!(line, if provider == "claude" { "claude claude-x --arg" } else { "codex codex-x app-server" }, "the program and the arguments of the host's own setting");
+        }
+    }
+    let (mut shared, id, _) = world("outside_silent", "claude", Offered::default());
+    Arc::get_mut(&mut shared).unwrap().cfg.claude = "claude-x".into();
+    let found = find(&shared, &id).unwrap();
+    found.lock().unwrap().state = State::Disconnected;
+    let got = outside(&shared, &found, &silent);
+    assert!(got.asked.is_empty() && got.help.is_some(), "a program that says nothing leaves Claude its help");
 }
 
 #[test]
@@ -123,6 +176,7 @@ fn the_reply_says_what_is_on_what_is_offered_and_whether_a_turn_is_running() {
     let (shared, id, generation) = world("reply", "codex", codex_offer());
     let reply = choices(&shared, &id).unwrap();
     assert_eq!((reply["provider"].as_str(), reply["ready"].as_bool(), reply["busy"].as_bool(), reply["generation"].as_i64()), (Some("codex"), Some(true), Some(false), Some(generation)));
+    assert_eq!(reply["source"], json!("program"), "a live session's own list");
     assert_eq!(reply["models"], json!([{"id": "big", "name": "big", "efforts": ["low", "medium", "high"]}, {"id": "small", "name": "small", "efforts": ["low"]}]));
     assert_eq!(reply["efforts"], json!(["low", "medium", "high"]), "the levels any model takes, weakest first");
     find(&shared, &id).unwrap().lock().unwrap().set_busy(true);
@@ -131,7 +185,8 @@ fn the_reply_says_what_is_on_what_is_offered_and_whether_a_turn_is_running() {
     find(&shared, &id).unwrap().lock().unwrap().add_approval(1, "run: x".into());
     assert_eq!(choices(&shared, &id).unwrap()["busy"], json!(true), "an approval that waits is a turn that has not ended");
     let (shared, id, _) = world("not_ready", "codex", Offered::default());
-    assert_eq!(choices(&shared, &id).unwrap()["ready"], json!(false), "the program has not said what it offers yet");
+    let waiting = choices(&shared, &id).unwrap();
+    assert_eq!((&waiting["ready"], &waiting["source"]), (&json!(false), &json!("none")), "the program has not said what it offers yet");
 }
 
 #[test]

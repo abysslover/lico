@@ -555,6 +555,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
             if failed.is_none() {
                 s.offered.models = crate::offered::from_codex(message.get("result").unwrap_or(&Value::Null));
                 s.offered.ready = true;
+                crate::offered_probe::CACHE.remember("codex", &s.offered.models); // for the sessions that are not connected
             }
         }
         Pending::RateLimits => {

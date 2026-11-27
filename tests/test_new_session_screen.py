@@ -41,7 +41,7 @@ def test_the_new_session_screen_starts_a_session_in_the_folder_with_its_name_mod
             first = screen(w)
             form = first["form"]
             assert first["title"] == "New session" and first["text_entry"] and form["focus"] == "Folder"
-            assert (form["provider"], form["account"], form["models"], form["recent"], form["problem"]) == ("claude", made["account"], ["fable", "opus", "sonnet"], [], None)
+            assert (form["provider"], form["account"], form["models"], form["recent"], form["problem"]) == ("claude", made["account"], ["fable", "opus", "sonnet", "haiku"], [], None)
             assert form["efforts"] == ["low", "medium", "high", "xhigh", "max"] and first["error"] == ""
             w.type_text(str(project))
             w.key("Tab")                                                       # the name row (no recent folder is offered yet)

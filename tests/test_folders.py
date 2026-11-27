@@ -64,8 +64,8 @@ def test_a_session_runs_in_the_folder_the_person_picked_keeps_it_across_a_restar
         host, log, received = claude_host(directory)
         try:
             conn = Conn(host.socket)
-            options = conn.call(op="session.options")            # what the new-session screen offers, from the installed program's own help
-            assert (options["models"], options["issue"], options["recent"], options["last"]) == (["fable", "opus", "sonnet"], None, [], {})
+            options = conn.call(op="session.options")            # what the new-session screen offers: the aliases of the installed program's help, then the others the program itself lists (Haiku)
+            assert (options["models"], options["issue"], options["recent"], options["last"]) == (["fable", "opus", "sonnet", "haiku"], None, [], {})
             assert options["efforts"] == ["low", "medium", "high", "xhigh", "max"]
             sid, generation = new_claude(conn, cwd=str(project), name=" api 서버 ", model="opus", effort="high")
             entry = status_of(conn, sid)

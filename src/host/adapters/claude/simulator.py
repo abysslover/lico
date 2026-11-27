@@ -130,6 +130,12 @@ def handle_control_request(message):
     subtype = request.get("subtype", "")
     if subtype == "get_usage":
         out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": _usage_payload()}})
+    elif subtype == "initialize":
+        # as the real program (2.1.332, measured without a sign-in): the models it offers in its own order, each with the levels it takes (`max` among them); the help text names three of them
+        def entry(value, name):
+            return {"value": value, "resolvedModel": f"claude-{value}-sim", "displayName": name, "supportsEffort": True, "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"]}
+        models = [entry("default", "Default (recommended)"), entry("opus", "Opus"), entry("fable", "Fable"), entry("sonnet", "Sonnet"), entry("haiku", "Haiku")]
+        out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {"models": models}}})
     elif subtype == "set_model":
         # as the real program (2.1.332): an alias is resolved to a full name, no model (or null, or `default`) is the program's own choice; a name it does not know is not checked
         # when signed out. The name `broken-model` stands for a refusal, so that a test can see what the host does with one.

@@ -613,7 +613,12 @@ pub fn claude_help(shared: &Shared) -> Help {
 /// `session.options`: what the new-session screen offers, and what the last session was started with. Folders that are
 /// no longer directories are left out of both.
 pub fn options(shared: &Shared) -> Reply {
-    let help = claude_help(shared);
+    let mut help = claude_help(shared);
+    for model in crate::offered_probe::models("claude", &shared.cfg.claude, &shared.cfg.claude_args) {
+        if model.id != crate::offered::DEFAULT && !help.models.contains(&model.id) {
+            help.models.push(model.id); // the help names three aliases; the program lists more (Haiku)
+        }
+    }
     let (folders, mut last) = stored(shared);
     let recent: Vec<String> = folders.into_iter().filter(|f| Path::new(f).is_dir()).collect();
     if last.get("cwd").and_then(Value::as_str).map_or(false, |f| !Path::new(f).is_dir()) {

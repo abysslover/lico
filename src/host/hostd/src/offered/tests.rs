@@ -292,3 +292,53 @@ fn the_header_of_agy_names_the_family_and_its_level_as_the_program_does() {
     now.model = None;
     assert_eq!(agy_model_id(&now), None);
 }
+
+/// What `claude 2.1.332` answered to `initialize` (a private empty home, no sign-in): the models in the program's order, each with the levels it takes (the last two are made up for the checks).
+fn claude_init() -> Value {
+    let all = json!(["low", "medium", "high", "xhigh", "max"]);
+    json!({"models": [
+        {"value": "default", "displayName": "Default (recommended)", "supportsEffort": true, "supportedEffortLevels": all},
+        {"value": "opus", "displayName": "Opus", "supportsEffort": true, "supportedEffortLevels": all},
+        {"value": "fable", "displayName": "Fable", "supportsEffort": true, "supportedEffortLevels": all},
+        {"value": "sonnet", "displayName": "Sonnet", "supportsEffort": true, "supportedEffortLevels": all},
+        {"value": "haiku", "displayName": "Haiku", "supportsEffort": true, "supportedEffortLevels": all},
+        {"value": "plain", "displayName": "Plain", "supportsEffort": false, "supportedEffortLevels": all},
+        {"value": "opus[1m]", "displayName": "Opus (1M)", "supportsEffort": true, "supportedEffortLevels": all}]})
+}
+
+#[test]
+fn claude_names_its_models_itself_and_haiku_is_among_them() {
+    let models = from_claude_init(&claude_init());
+    assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["default", "opus", "fable", "sonnet", "haiku", "plain"], "the program's order; an id that is not a model name of the rule (`[`) is left out");
+    assert_eq!((models[4].id.as_str(), models[4].name.as_str()), ("haiku", "Haiku"));
+    assert_eq!(models[0].name, "default", "the program's own choice keeps the word the window knows it by");
+    assert_eq!(models[4].efforts, ["low", "medium", "high", "xhigh"], "`max` is not a level of a running session");
+    assert!(models[5].efforts.is_empty(), "a model that takes no effort has none to choose, whatever levels are listed for it");
+}
+
+#[test]
+fn the_models_of_claude_are_cleaned_capped_and_never_empty_of_the_programs_own_choice() {
+    assert!(from_claude_init(&json!({})).is_empty() && from_claude_init(&json!({"models": []})).is_empty() && from_claude_init(&json!({"models": "x"})).is_empty(), "no model named: no list, so that a caller can ask again");
+    let no_default = from_claude_init(&json!({"models": [{"value": "haiku", "displayName": "Ha\u{7}iku <b>", "supportedEffortLevels": ["high", "max", "turbo", 7]}]}));
+    assert_eq!(no_default.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["default", "haiku"], "the program's own choice is first even when the program does not list it");
+    assert_eq!(no_default[1].name, "Haiku b", "a control character and the markup marks are not shown");
+    assert_eq!(no_default[1].efforts, ["high"], "only the levels the live setting carries");
+    assert_eq!(no_default[0].efforts, ["high"], "and the program's own choice takes what any model takes");
+    let many: Vec<Value> = (0..100).map(|n| json!({"value": format!("m{n}"), "displayName": "m"})).chain(std::iter::once(json!({"value": "m1"}))).collect();
+    assert_eq!(from_claude_init(&json!({"models": many})).len(), MAX_MODELS, "at most the cap with the program's own choice in it, a repeated id once");
+    let with_default: Vec<Value> = std::iter::once(json!({"value": "default"})).chain((0..100).map(|n| json!({"value": format!("m{n}")}))).collect();
+    let capped = from_claude_init(&json!({"models": with_default}));
+    assert_eq!((capped.len(), capped[0].id.as_str(), capped[MAX_MODELS - 1].id.as_str()), (MAX_MODELS, "default", "m62"), "the cap is exact when the program names its own choice");
+    let twice = from_claude_init(&json!({"models": [{"value": "opus", "displayName": "Opus"}, {"value": "opus", "displayName": "Other"}, {"value": "haiku"}]}));
+    assert_eq!(twice.iter().map(|m| (m.id.as_str(), m.name.as_str())).collect::<Vec<_>>(), [("default", "default"), ("opus", "Opus"), ("haiku", "haiku")], "an id the program names twice is one model, the first");
+}
+
+#[test]
+fn the_answer_of_claude_is_taken_only_when_it_is_a_success_to_the_question_that_was_asked() {
+    let list = json!({"models": [{"value": "haiku", "displayName": "Haiku"}]});
+    let good = json!({"subtype": "success", "request_id": "ticket", "response": list});
+    assert_eq!(from_claude_reply(&good, "ticket").iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["default", "haiku"]);
+    assert!(from_claude_reply(&good, "another").is_empty(), "the answer to another question is not this list");
+    assert!(from_claude_reply(&json!({"subtype": "error", "request_id": "ticket", "response": list}), "ticket").is_empty(), "a refusal names no model");
+    assert!(from_claude_reply(&json!({"subtype": "success", "request_id": "ticket"}), "ticket").is_empty(), "a success with nothing in it");
+}

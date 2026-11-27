@@ -70,10 +70,10 @@ def test_a_claude_session_opens_the_window_with_slash_model_and_a_click_switches
             wait_for(lambda: len(w.ui()["rows"]) == 1)
             w.click(*row_centre(w, sid))
             command(w, "/model")
-            shown = pictured(w, 4)
+            shown = pictured(w, 5)
             assert w.ui()["panel"]["title"] == "Model and effort: claude" and shown["group"] == "model"
-            assert shown["ids"] == ["default", "fable", "opus", "sonnet"] and shown["model"] == "default"
-            assert [m["current"] for m in shown["models"]] == [True, False, False, False] and shown["models"][0]["focused"]
+            assert shown["ids"] == ["default", "opus", "fable", "sonnet", "haiku"] and shown["model"] == "default", "the program's own list, in its own order: the help text names three of these and not Haiku"
+            assert [m["current"] for m in shown["models"]] == [True, False, False, False, False] and shown["models"][0]["focused"]
             assert [e["name"] for e in shown["efforts"]] == ["low", "medium", "high", "xhigh"] and all(e["enabled"] for e in shown["efforts"])
             for rect in [m["rect"] for m in shown["models"]] + [e["rect"] for e in shown["efforts"]]:
                 assert rect and rect[2] > rect[0] and rect[3] > rect[1], shown
@@ -81,14 +81,14 @@ def test_a_claude_session_opens_the_window_with_slash_model_and_a_click_switches
             assert len(tiles) == 1 and next(iter(tiles)) >= 40, "pictures of one size, as the wizard's"
             assert "/model" not in (w.ui()["panel"] or {}).get("input", ""), "the command is not left in the input line"
             shot(w, "model_claude_1_open.png")
-            # a number the row does not have is no pick (the models are four): 9 changes nothing and asks nothing; 3 is the third card, Opus
+            # a number the row does not have is no pick (the models are five): 9 changes nothing and asks nothing; 2 is the second card, Opus
             w.key("9")
             assert screen(w)["model"] == "default" and not control_requests(received), "nothing was asked"
-            w.key("3")
-            wait_for(lambda: screen(w)["model"] == "opus" and screen(w)["sentence"] == "Now on opus.")
+            w.key("2")
+            wait_for(lambda: screen(w)["model"] == "opus" and screen(w)["sentence"] == "Now on Opus.")
             # a click on the card of Sonnet switches the model through the host and the program is told
             w.click(*centre(shown["models"][3]["rect"]))
-            done = wait_for(lambda: (s := screen(w)) and s["model"] == "sonnet" and s["sentence"] == "Now on sonnet." and s)
+            done = wait_for(lambda: (s := screen(w)) and s["model"] == "sonnet" and s["sentence"] == "Now on Sonnet." and s)
             assert done["models"][3]["current"] and not done["loading"]
             assert conn.call(op="session.choices", session=sid)["model"] == "sonnet"
             assert [r["request"] for r in control_requests(received)] == [{"subtype": "set_model", "model": "opus"}, {"subtype": "set_model", "model": "sonnet"}]
@@ -105,7 +105,7 @@ def test_a_claude_session_opens_the_window_with_slash_model_and_a_click_switches
             wait_for(lambda: screen(w)["effort"] == "low")
             w.key("Tab")
             wait_for(lambda: screen(w)["group"] == "model" and screen(w)["models"][3]["focused"])
-            w.key("Up")  # four cards are two in a row: Up is a row up, Down a row down
+            w.key("Up")  # the cards are two in a row: Up is a row up, Down a row down
             wait_for(lambda: screen(w)["models"][1]["focused"])
             w.key("Down")
             wait_for(lambda: screen(w)["models"][3]["focused"])
@@ -129,13 +129,13 @@ def test_a_word_after_the_command_switches_without_a_click_and_a_word_the_progra
             wait_for(lambda: len(w.ui()["rows"]) == 1)
             w.click(*row_centre(w, sid))
             command(w, "/model Opus")
-            wait_for(lambda: (s := screen(w)) and s["model"] == "opus" and s["sentence"] == "Now on opus.")
+            wait_for(lambda: (s := screen(w)) and s["model"] == "opus" and s["sentence"] == "Now on Opus.")
             w.key("Escape")
             wait_for(lambda: w.ui()["panel"] is None)
             command(w, "/model gpt-9")
             wait_for(lambda: (s := screen(w)) and s["sentence"] == 'The program does not offer "gpt-9" as a model.' and s["model"] == "opus")
             command(w, "")  # Enter inside the window picks the card the keys are on: the model that runs
-            wait_for(lambda: screen(w)["sentence"] == "Already on opus.")
+            wait_for(lambda: screen(w)["sentence"] == "Already on Opus.")
             w.key("Escape")
             command(w, "/effort high")
             wait_for(lambda: (s := screen(w)) and s["effort"] == "high" and s["sentence"] == "Effort is now high.")
@@ -157,7 +157,7 @@ def test_the_session_menu_has_the_line_and_it_opens_the_same_window():
             line = menu_reveal(w, 1, lambda label: label == "Model and effort...")
             assert line["reason"] is None and line["key"] == "/model", line
             w.click(*centre(line["rect"]))
-            shown = pictured(w, 4)
+            shown = pictured(w, 5)
             assert w.ui()["panel"]["title"] == "Model and effort: claude"
             assert shown["group"] == "model" and shown["models"][0]["focused"], "the line of the menu starts on the models, as `/model` does"
 
@@ -287,8 +287,8 @@ def test_a_right_click_in_the_chat_opens_a_menu_of_two_lines_and_a_line_opens_th
             w.key("Return")
             wait_for(lambda: (s := screen(w)) and s["pictured"] and s["group"] == "model" and s)
             assert not control_requests(received), "opening the menu and the window asked the program nothing"
-            # the third card is Opus: after the pick the lines of the menu say what runs now
-            w.key("3")
+            # the second card is Opus: after the pick the lines of the menu say what runs now
+            w.key("2")
             wait_for(lambda: screen(w)["model"] == "opus")
             w.key("Escape")
             wait_for(lambda: w.ui()["panel"] is None)

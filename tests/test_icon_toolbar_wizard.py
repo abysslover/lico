@@ -311,7 +311,7 @@ def test_the_second_and_third_step_paint_chips_and_cards_and_a_click_on_one_choo
             w.click(*centre(now["Next"]["items"][0]["rect"]))             # a card: Next
             three = _boxes(w, 2)
             assert [three[k]["chips"] for k in ("Model", "Effort", "Permission")] == [True, True, True] and "Name" not in three
-            assert [i["text"] for i in three["Model"]["items"]] == ["default", "fable", "opus", "sonnet"] and [i["text"] for i in three["Permission"]["items"]] == ["Skip agent prompts", "Ask for approval"]
+            assert [i["text"] for i in three["Model"]["items"]] == ["default", "fable", "opus", "sonnet", "haiku"] and [i["text"] for i in three["Permission"]["items"]] == ["Skip agent prompts", "Ask for approval"]
             pick = lambda row, text: w.click(*centre(next(i for i in _boxes(w, 2)[row]["items"] if i["text"] == text)["rect"]))
             pick("Model", "opus")
             pick("Effort", "high")
