@@ -1,13 +1,13 @@
 # M25-P13 Plan — The Sign-In As A Screen Of Pictures, And A Plain Title For The Wizard
 
-- Status: in progress (2026-11-27), nothing pushed
+- Status: done and published (2026-11-27): commit `19eb3aa`, PR #16, `main` `19eb3aa` (the owner's word "push" of 2026-11-27)
 - Version: 1.0.0 (this document's own version; the product is `0.9.1` and this phase changes no product version. The owner's words of 2026-11-27: the product is far from `1.0.0` and stays in `0.x`, and the patch climbs to `99` before the minor moves, so the next release is `0.9.2`)
 - Branch: `phase/M25-P13-sign-in-screen` from `main` (`0947358`, `lico 0.9.1`, published)
 - Milestone: [M25](../../../milestones/202611/20261126/20261126_01_M25_agy_as_a_lico_session_milestone.md), the line after `0.9.1` (the owner's rule: the patch climbs to `99` before the minor moves; the next release is `0.9.2`, and it is cut when the owner asks)
 - The owner's words (2026-11-27), after the sign-in of an agy account had worked:
   1. "agy login 까지 완료 되었는데 그 과정을 조금 더 gui 형태로 보여주고, 붙여 넣기 하는 위치도 뭔가 창에 붙여 넣는 느낌의 UI로 수정할 수 없나?" and "만약 다른 account 도 그런 형태가 아니라면 모두 그렇게 보이도록.."
   2. On the line under the icon of a new session: "New Bot session - step 1 of 3 - Choose | Restarted the host (...)" is mixed; only the part before `|` is right, and because an icon makes the session at once, "New Bot session" alone is enough ("this state, press agy: the window is open, so the step is of no meaning").
-- The standing yes of 2026-11-25 ended with `0.9.1`: this phase is local (commit allowed under the hook, **no push and no merge** until the owner says so).
+- The standing yes of 2026-11-25 ended with `0.9.1`: this phase was local until the owner said "push" (2026-11-27); it is published now.
 
 ## What this phase changes
 
@@ -40,7 +40,7 @@
 5. [x] A real window test (`tests/test_login_screen.py`): the three providers, the double of the sign-in program, the paste box, the stars, the buttons, a failed sign-in and Again.
 6. [x] The older tests that read the sign-in or the wizard title still pass; mutation checks of the new rules.
 7. [x] The guide, the CHANGELOG, the milestone row, the index rows; clippy; the by-hand changed-files run (324 passed, the build's peak over the bound, told); the commit (the hook).
-8. [ ] The owner's build (`~/bin/lico` rebuilt) so the screen can be seen.
+8. [x] The owner's build (`~/bin/lico` rebuilt: `lico 0.9.1 (commit 19eb3aa)`) so the screen can be seen.
 
 ## Not decided here
 
@@ -61,4 +61,4 @@
 - **Found on the way**: after a failed sign-in the line `Code sent.` stayed under the pictures; it is dropped when the host reports the end.
 - **Clippy**: one finding on a line of this phase (`unnecessary_lazy_evaluations`) was fixed before the run; the other findings in the files touched are older lines and were left as they are.
 - **The changed-files run by hand on the staged tree** (the hook's own line, limit 300 s): `324` tests in `92` files, `324` passed, `0` skipped, `154.6 s`, peak `1,074.9 MiB` for all workers together; the build `87.8 s` and the test build `48.3 s`. **Told, not raised:** the run ended with the guard's exit 3 because the build's peak was `2,129.2 MiB`, over the bound of `1,536 MiB` (the host's load average was `26` when the run began, from other users; no cause is claimed, and the bound stays). No test was red.
-- **Not pushed, not merged.** The product is `0.9.1`; this phase changes no product version.
+- **Published** on 2026-11-27 after the owner's word "push": the scans of the added lines were clean, one atomic push, PR #16, `main` moved by a fast-forward push and checked with `git ls-remote`. The product is `0.9.1`; this phase changes no product version.
