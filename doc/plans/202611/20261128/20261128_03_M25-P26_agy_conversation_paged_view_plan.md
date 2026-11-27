@@ -1,7 +1,7 @@
 # M25-P26 Plan: A Chats Card Of A Large `agy` Conversation Opens At Once On Its Last Part And Reads Earlier Parts By Page; The Program Starts Only At The First Input
 
 - Status: draft (2026-11-28; the owner said "계획부터 쓰고 진행하면됨"; the branch prefix `phase/M25-P26-` was approved by the owner's yes to the question on it, "둘 다 허가 (Recommended)", 2026-11-28)
-- Version: 1.0.0 (this document's own version; the product is `0.9.1`, this phase changes no product version)
+- Version: 1.1.0 (this document's own version; the product is `0.9.1`, this phase changes no product version)
 - Branch: `phase/M25-P26-agy-paged-view` from `a3f67c4` (the tip of M25-P25; local, nothing is pushed without the owner's word)
 - Milestone: [M25](../../../milestones/202611/20261126/20261126_01_M25_agy_as_a_lico_session_milestone.md)
 - Follows: [M25-P05](../20261126/20261126_12_M25-P05_agy_window_plan.md) (a card resumes as a session, decision D8: what `session/load` replays is not copied).
@@ -12,7 +12,7 @@ The top Chats card (an `agy` conversation, "DAS-Critique 세션 인수 보고") 
 
 ## What was found (read-only, 2026-11-28)
 
-1. The conversation `f5968056-...` has 4,969 rows in `steps` (agy's own store, `~/.gemini/antigravity-cli/conversations/<id>.db`, 104 MB; `brain/<id>` 88 MB). Opening it as a session starts `agy acp` and asks `session/resume` (or `session/load`, which replays every step): the resident size of that process is the likely reason of the red disc (limit 500 MB, warn 400; a live session of Lico's is about 217 MB). **Not measured yet.**
+1. The conversation `f5968056-...` has 4,969 rows in `steps` (agy's own store, `~/.gemini/antigravity-cli/conversations/<id>.db`, 104 MB; `brain/<id>` 88 MB). Opening it as a session starts `agy acp` and asks `session/resume` (or `session/load`, which replays every step): the resident size of that process is large (measured, step 1: 368 MiB after a resume, 448 MiB after a load; the limit is 500 MB, warn 400; a live session of Lico's is about 217 MB). **The red disc itself was not reproduced** (448 would be orange).
 2. The tab is empty because the mapper drops what a load replays (`agy/map.rs`, `update` while `loading`; D8) and the record of Lico holds nothing of a conversation that was made outside Lico. For Claude and Codex the host seeds the last lines of the program's own record on a resume (`chats/seed.rs`); for `agy` nothing does.
 3. The store is SQLite and `steps.idx` is the integer primary key: a read of the last 50 steps took 0.6 ms, 50 steps below row 4000 3.1 ms, the first 10 steps 1.0 ms (a plan of `SEARCH ... USING INTEGER PRIMARY KEY`). So a backward paged read costs the page, not the conversation. Not done: what the 132 / 15 / 101 / 14 / 23 of `step_type` and the blob `step_payload` hold (`step_format` is 0 for all rows).
 
@@ -26,7 +26,15 @@ The top Chats card (an `agy` conversation, "DAS-Critique 세션 인수 보고") 
 
 ## Steps
 
-1. [ ] **Measure (no code):** what a click costs today: `session/resume` and `session/load` of the 104 MB conversation, the resident size of `agy acp` after each (`lico resources`, `/proc/<pid>/status`), on the owner's own home (a click does the same); written into this plan.
+1. [x] **Measure (no code, 2026-11-28):** `agy acp` 1.5.18 started as Lico starts it (`acp --disable-telemetry`, the person's own home), the resident size of the process and its children from `/proc`, counts only:
+
+   | | resident size | time | what came over the pipe |
+   |---|---|---|---|
+   | after `initialize` | 170 MiB | | |
+   | after `session/resume` of the 104 MB conversation | **368 MiB** | 1.1 s | 2 messages, 4,960 bytes (no replay) |
+   | after `session/load` of the same | **448 MiB** | 2.1 s | 1,059 messages, **32.8 MB** (1,057 updates of the replay) |
+
+   So a click costs 198 MiB (resume) or 278 MiB (load) more than an idle program, and what Lico drops in the mapper is 32.8 MB that the host reads and throws away. **The red disc was not reproduced**: 448 MiB is over the warn level (400) and under the limit (500), so it would be orange, not red. What turns it red in the window (a figure that adds the host's share, the first turn, a second program under the first) is not found; the hint row of the card under the pointer says the state and the figure in words, and the owner can read it there (open question; step 6 keeps the disc of a card with no process a ring). The gain of this phase stays: no process and **no 368 MiB** until the first input.
 2. [ ] **Read the format (no code):** what the five `step_type` values and `step_payload` hold, from the owner's own file only (nothing of it in a log, a commit or a test); the rule of what becomes a line; a synthetic store builder for the tests.
 3. [ ] `agy_store.rs` + unit tests (paging backwards, the two limits, a refused layout, a torn file, a store beside a `-wal`).
 4. [ ] The host op and the card path (a card with no session answers pages; the session path is unchanged), host tests.
