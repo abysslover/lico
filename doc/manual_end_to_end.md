@@ -1,6 +1,6 @@
 # Owner end-to-end guide (`lico 0.9.1`)
 
-Version: 1.45.0
+Version: 1.46.0
 
 This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -87,6 +87,10 @@ The model and the effort of a **Claude**, **Codex** or **agy** session are switc
 ## The Bots place (`lico gui`, M25-P18, not yet released)
 
 The place of a **Bot** session (a session of the Lico space, with no folder) is called **Bots** and its address is `lico://bots`; it was called Home and `lico://home` before. It reads `Bots  lico://bots` on the pill above the path row of `Directories`, on the second line of a Bot card of `Chats`, in the path bar at the bottom and in the header line of an open Bot session (`Bots [ssh:HOST]` on an ssh host); the tab of a Bot session starts with `B` (it was `H`); the mark list names a saved Bots place `Bots` (a mark saved under `Home` is read as `Bots`, and a folder you called `Home` is not touched); and the reason `+ New chat` gives while Bots is shown is `Bots has no folder: open a directory first`. The person's own home folder is `~`, a different place that an agy session can run in. Nothing stored changes: a saved view that was on the Bots place still opens it, and no host, protocol or setting name changed.
+
+## The record of a session is kept whole (`lico-host`, M25-P19 step 0, not yet released)
+
+The host writes every line of every session to its owner-only record (the `lico-log` folder of the host's state folder) and, **from now on, keeps all of it**: the host's `--retain` option now defaults to `0`, which means every record, and no part of the record is dropped while the session exists; it goes only when the session is deleted (`lico session purge`). Before this change the host kept only the last 2048 lines (a few more, in whole pieces) and dropped the older ones, so a long session had lost its beginning; a session recorded before this change keeps the part that was already dropped as dropped, nothing brings it back. The record is bigger on disk the longer a session lasts, and the host reads it once when it starts; `lico-host --retain N` (a number) still keeps only the last `N` lines, which is what the tests and small test hosts use. The record is Lico's own and is not touched by the 30-day cleanup that the Claude program applies to its own files.
 
 ## Local model sessions (`lico gui`, `lico session create --kind local`)
 

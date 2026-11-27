@@ -23,8 +23,9 @@ outlives the host), keeps a bounded window of recent records in memory and write
 every record to an owner-only segment log, serves protocol v1 and bounds every
 subscriber queue so a slow view is told to resynchronise and never stalls the host.
 Build: `cargo build --release --locked` in `src/host/hostd` (serde_json 1.0.154,
-pinned in its `Cargo.lock`). Log retention keeps at least `--retain` records,
-trimmed in whole segments.
+pinned in its `Cargo.lock`). The log keeps every record by default
+(`--retain 0`, the owner's rule of 2026-11-27: the record is whole); `--retain N` keeps at least `N` records,
+trimmed in whole segments (the tests and the small hosts use it).
 
 `lico` (same crate) is the command line client of the local socket: `status`,
 `resources`, `session list|create|show|send|watch`, `approval answer` and

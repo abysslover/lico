@@ -1,6 +1,6 @@
 # M25-P18 Plan — The Place Of A Bot Session Is Called Bots, `lico://bots`
 
-- Status: built and checked locally (2026-11-27), NOT committed: the branch prefix `phase/M25-P18-` is not in the guard's list of approved prefixes, and approving a prefix is the owner's gate
+- Status: done and committed locally as `be78e9a` on 2026-11-27 (the owner approved the branch prefixes `phase/M25-P18-` and `phase/M25-P19-` in the chat the same day; they are in the guard's list); not pushed; the address as a setting and the tree under it are the next phase, [M25-P21](20261127_10_M25-P21_bots_tree_plan.md)
 - Version: 1.0.0 (this document's own version; the product is `0.9.1`, this phase changes no product version, the next release is `0.9.2` when the owner asks)
 - Branch: `phase/M25-P18-bots-address` from the tip of `phase/M25-P14-model-picker` (`3b96b3a`, M25-P14c)
 - Milestone: [M25](../../../milestones/202611/20261126/20261126_01_M25_agy_as_a_lico_session_milestone.md), the line after `0.9.1`
@@ -28,7 +28,7 @@ The host, the protocol, the stored sessions, the keys of the dump (`home_label`,
 2. [x] Unit tests: the card (`chatcard`), the path bar, the tab mark, the new-chat reason, the telemetry text (here and on an ssh host), the line of an ssh host's list (`ssh_place`), the mark label and the old name (new file `sidebar_nav_tests.rs`).
 3. [x] The window tests that pinned the old words (five files: `test_two_tabs_home_chats.py`, `test_toolbar_icons_and_bottom_rows.py`, `test_session_tabs_and_telemetry.py`, `test_icon_toolbar_wizard.py`, `test_path_status_bar.py`) now pin the new ones and that `Home` is gone from the pill and the bar.
 4. [x] The guide (a short section and the places that named Home), the CHANGELOG (Unreleased), the milestone row and the index row.
-5. [ ] The by-hand run, the commit (after the owner's yes to the prefix), the rebuild of `~/bin/lico`.
+5. [x] The by-hand run, the commit `be78e9a` (after the owner's yes to the prefix), the rebuild of `~/bin/lico` (release, 2026-11-27).
 
 ## Results (2026-11-27, local)
 

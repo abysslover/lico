@@ -163,6 +163,50 @@ def test_retention_boundary_reports_gap_and_snapshot():
             host.stop()
 
 
+def test_retain_zero_keeps_every_record_and_the_oldest_is_the_first():
+    """M25-P19 step 0 (the owner's rule of 2026-11-27: the record is whole): `--retain 0` drops nothing, so the oldest sequence stays 0 and a cursor before the first record is no gap."""
+    with private_dir() as directory:
+        host, log = start(directory, sessions=1, producing=0, history=5000, retain=0)
+        try:
+            sid = host.sessions[0]
+            conn = Conn(host.socket)
+            assert conn.call(op="hello")["retain"] == 0
+            status = conn.call(op="status")["sessions"][0]
+            assert status["oldest"] == 0 and status["seq"] == 4999, status
+            assert [seq for seq, _ in read_log(log, sid)] == list(range(5000))      # every record is on disk, none dropped
+            replay = Conn(host.socket)
+            reply = replay.call(op="subscribe", session=sid, after=-1)
+            assert reply["gap"] is False and reply["from"] == 0, reply
+            replay.close()
+        finally:
+            host.stop()
+
+
+def test_a_host_started_without_retain_keeps_every_record():
+    """The default of `lico-host` is the whole record: more than the old default of 2048 records stay, and the host says so (`retain` 0 in its hello)."""
+    import json
+    import subprocess
+
+    from lico_measure.rig import _host_command
+
+    with private_dir() as directory:
+        sock, log = os.path.join(directory, "host.sock"), os.path.join(directory, "log")
+        os.makedirs(os.path.join(directory, "home"), exist_ok=True)
+        launch_env = {**os.environ, "HOME": os.path.join(directory, "home"), "LICO_NOTIFY_BIN": ""}
+        proc = subprocess.Popen([*_host_command("hostd"), "--socket", sock, "--sessions", "1", "--producing", "0", "--history", "3000",
+                                 "--log-dir", log, "--agent", str(AGENT)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=launch_env)
+        try:
+            sid = json.loads(proc.stdout.readline())["sessions"][0]
+            conn = Conn(sock)
+            assert conn.call(op="hello")["retain"] == 0
+            status = conn.call(op="status")["sessions"][0]
+            assert status["oldest"] == 0 and status["seq"] == 2999, status
+            assert len(read_log(Path(log), sid)) == 3000
+        finally:
+            proc.kill()
+            proc.wait()
+
+
 def test_read_log_leaves_out_a_segment_the_host_dropped_between_the_listing_and_the_read():
     """R5m: the host removes its oldest segment at its retention while a test reads; the listing and the read are two steps, so a file of the listing can be
     gone. The read is then what it would have been a moment later: without that segment."""

@@ -70,7 +70,7 @@ pub fn run(args: Vec<String>) {
         login_timeout: arg("--login-timeout", "300").parse().expect("login-timeout"),
         login_args: args.windows(2).filter(|w| w[0] == "--login-arg").map(|w| w[1].clone()).collect(),
         agent: PathBuf::from(arg("--agent", agent_default.to_str().unwrap_or(""))),
-        retain: arg("--retain", "2048").parse().expect("retain"),
+        retain: arg("--retain", "0").parse().expect("retain"), // 0 = every record is kept (the default); N = at least N records, the oldest whole segments dropped
         window: arg("--window", "64").parse::<usize>().expect("window").max(session::SNAPSHOT_LINES),
         queue_bytes: arg("--queue-bytes", "1048576").parse().expect("queue-bytes"),
         payload: arg("--payload", "1024").parse().expect("payload"),

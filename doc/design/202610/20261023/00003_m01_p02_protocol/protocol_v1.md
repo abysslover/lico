@@ -1,6 +1,6 @@
 # Lico control protocol v1 (M01-P02 S01)
 
-Version: 0.1.19
+Version: 0.1.20
 
 Status: proposed with M01-P02; the Python reference in `src/lico_host` is the
 oracle and `src/lico_protocol/v1.py` holds the machine-readable schemas.
@@ -90,7 +90,10 @@ A session id is `s` plus 16 random hex digits and is never derived from an
 index. The generation starts at 1 and a mutation that names another generation
 is refused as `stale_generation`. The sequence of a session starts at 0 and
 rises by one per record; the host keeps the most recent `retain` records for
-replay.
+replay. `retain` is `0` when the host keeps every record (the default of `lico-host` since note 0.1.20,
+the owner's rule of 2026-11-27: the record is whole; the oldest retained sequence is then always `0`);
+a host started with `--retain N` keeps at least `N` records and drops the oldest whole segments, which is
+what the tests and the small hosts use.
 
 `subscribe` rules: with a cursor inside the retained window and no snapshot
 request, the reply has `gap: false` and `from: cursor + 1`, and records after the
@@ -176,7 +179,7 @@ it, `CODEX_HOME` (the provider finds its own login state through these; Lico nev
 else of the host's environment reaches it, and synthetic agents get only `PATH` and `LANG`. Each session
 has a private workspace directory named by its session id under the host's workspace root (mode 0700),
 which is the provider's working directory. The durable log of a provider session holds conversation
-content: it is sensitive, owner-only (0700 directory, 0600 files), retained by record count and removed
+content: it is sensitive, owner-only (0700 directory, 0600 files), kept whole by default (a host started with `--retain N` retains by record count) and removed
 by `session.purge`; it is never uploaded and the host has no telemetry.
 
 

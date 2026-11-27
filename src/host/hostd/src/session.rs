@@ -7,10 +7,8 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::hash::BuildHasher;
-use std::sync::mpsc::SyncSender;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{atomic::AtomicBool, mpsc::SyncSender, Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::payload::hex;
@@ -164,7 +162,7 @@ impl Log {
     pub fn new(dir: &Path, id: &str, retain: usize) -> Log {
         Log {
             view: LogView { dir: dir.to_path_buf(), id: id.to_string(), segments: Vec::new() },
-            sizes: Vec::new(), segment_records: (retain / 4).clamp(16, 4096), retain,
+            sizes: Vec::new(), segment_records: if retain == 0 { 4096 } else { (retain / 4).clamp(16, 4096) }, retain, // `retain` 0: every record is kept (see `prune`)
             writer: None, dirty: false, times: crate::stamps::Book::new(dir, id),
         }
     }
@@ -298,12 +296,12 @@ impl Log {
         Ok(())
     }
 
-    /// Drop whole oldest segments while the rest still holds the retained count.
+    /// Drop whole oldest segments while the rest still holds the retained count; `retain` 0 (the default of the host, the owner's rule of 2026-11-27: the record is whole) drops none.
     fn prune(&mut self) {
         loop {
             let total: usize = self.view.segments.iter().map(|s| s.1).sum();
             match self.view.segments.first() {
-                Some(first) if self.view.segments.len() > 1 && total - first.1 >= self.retain => {
+                Some(first) if self.retain != 0 && self.view.segments.len() > 1 && total - first.1 >= self.retain => {
                     let _ = std::fs::remove_file(Self::path(&self.view, first.0));
                     self.view.segments.remove(0);
                     self.sizes.remove(0); self.times.drop_before(self.view.segments[0].0);
@@ -798,3 +796,4 @@ impl Session {
         }
     }
 }
+#[cfg(test)] #[path = "session_log_tests.rs"] mod log_tests;
