@@ -165,11 +165,42 @@ pub fn total(rows: &[Row], look: &Look) -> String {
     format!("mem sessions {}{host}  window {}", short(sessions), short(look.window.private_kb)) // at most 39 columns: what the list is wide enough for
 }
 
-/// The total line above the hint line, when the list leaves room for it (`at`: left, top, right edge of the list, and the bottom of its last row).
+/// The next shorter form of the total line, none when there is no shorter one: the host figure goes first (`  host 4M`, ` host 4M`), then the word `mem ` or the machine's `free 15% `. The figure of the window
+/// is the last thing on the line and is never the part that goes (M25-P24: a list narrower than the 39 columns the line was made for cut it after its first digit).
+pub fn shorter(text: &str) -> Option<String> {
+    if let Some(at) = text.find(" host ") {
+        let start = text[..at].trim_end_matches(' ').len(); // the separator before `host`: one space or two
+        let end = text[at + 6..].find(' ').map_or(text.len(), |n| at + 6 + n); // the figure after it
+        return Some(format!("{}{}", &text[..start], &text[end..]));
+    }
+    if let Some(rest) = text.strip_prefix("mem ") {
+        return Some(rest.to_string());
+    }
+    if let Some(rest) = text.strip_prefix("free ").and_then(|t| t.split_once("% ")) {
+        return Some(rest.1.to_string());
+    }
+    None
+}
+
+/// The longest form of the line that is at most `avail` pixels wide by `width_of` (the whole line when it fits; the shortest form when none does).
+pub fn fit(text: &str, avail: f32, mut width_of: impl FnMut(&str) -> f32) -> String {
+    let mut line = text.to_string();
+    while width_of(&line) > avail {
+        match shorter(&line) {
+            Some(next) => line = next,
+            None => break,
+        }
+    }
+    line
+}
+
+/// The total line above the hint line, when the list leaves room for it (`at`: left, top, right edge of the list, and the bottom of its last row). The line is as long as the list is wide and no
+/// longer: what does not fit goes by `shorter`, so that the figure of the window is whole.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_total(controls: &mut Controls, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, at: [f32; 4], text: &str, ink: Color) {
     if at[1] >= at[3] {
-        controls.text(fs, swash, buf, width, height, at[0], at[1], at[2] as i32, text, total_ink(ink));
+        let line = fit(text, at[2] - at[0], |t| controls.width(fs, t));
+        controls.text(fs, swash, buf, width, height, at[0], at[1], at[2] as i32, &line, total_ink(ink));
     }
 }
 
@@ -393,5 +424,27 @@ mod tests {
         assert_eq!((look.host.private_kb, look.window.private_kb), (0, 0), "a host that says nothing shows nothing, and the window is not read at every status");
         look.read(&serde_json::json!({}));
         assert!(look.window.private_kb > 0);
+    }
+    #[test]
+    fn a_total_line_wider_than_the_list_loses_its_host_figure_then_its_first_word_and_never_the_figure_of_the_window() {
+        let wide = |t: &str| t.chars().count() as f32 * 8.4; // the character's width in the window
+        let line = "mem sessions 430M  host 4M  window 150M";
+        assert_eq!(fit(line, 8.4 * 39.0, wide), line, "a list that is wide enough keeps all of it");
+        assert_eq!(fit(line, 8.4 * 36.0, wide), "mem sessions 430M  window 150M", "the host figure goes first");
+        assert_eq!(fit(line, 8.4 * 28.0, wide), "sessions 430M  window 150M", "then the word mem");
+        assert_eq!(fit(line, 8.4 * 5.0, wide), "sessions 430M  window 150M", "when none fits the shortest form is drawn, the window's figure whole in it");
+        let machine = "free 15% sessions 430M host 4M win 150M";
+        assert_eq!(fit(machine, 8.4 * 33.0, wide), "free 15% sessions 430M win 150M");
+        assert_eq!(fit(machine, 8.4 * 24.0, wide), "sessions 430M win 150M");
+        assert_eq!(shorter("mem sessions <1M  window 6M"), Some("sessions <1M  window 6M".into()), "no host figure: the first word goes");
+        assert_eq!(shorter("sessions 1.2G  window 6M"), None);
+        for text in [line, machine, "mem sessions 12M  host <1M  window 6M"] {
+            let mut cur = text.to_string();
+            while let Some(next) = shorter(&cur) {
+                assert!(next.chars().count() < cur.chars().count() && next.contains("window ") | next.contains("win "), "each step is shorter and keeps the window's figure: {next}");
+                cur = next;
+            }
+            assert!(cur.starts_with("sessions "), "{cur}");
+        }
     }
 }

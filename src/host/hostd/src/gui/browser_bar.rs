@@ -153,7 +153,7 @@ impl App {
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;
         let ed = &mut self.ed;
-        let mut scratch = vec![FIELD_BG; iw * ih];
+        let mut scratch = vec![super::super::theme::tone(FIELD_BG); iw * ih]; // the picture is copied into the window as it is, so its ground is the colour as painted in the look now (M25-P24: it was the dark one under the light look's dark text)
         let shown = if focused {
             let prompt = ed.prompt(8192, 1, &preedit);
             let row = prompt.rows.first().cloned().unwrap_or_default();

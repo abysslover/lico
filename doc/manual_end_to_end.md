@@ -1,6 +1,6 @@
 # Owner end-to-end guide (`lico 0.9.1`)
 
-Version: 1.48.0
+Version: 1.49.0
 
 This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -98,6 +98,12 @@ The host writes every line of every session to its owner-only record (the `lico-
 An account whose login is lost is **shown as lost**: a red **key** (the picture the sign-in screen already uses, no words) stands on the card of the account in `Accounts` (at the right end, left of the quota disc) and on the second line of every card of `Chats` that belongs to that account (left of the state picture; the folder gives the room up). The account is lost when the host says it is signed out (`signed_in` is `false` in `account.list`: the provider's own program was asked, or a turn said so) or when a session of it has just failed because of the login (`authentication_failed`). A click on the key opens the **sign-in screen of that account**, the same one as on the account's page (the pictures, the address, the one-time code you paste), and when it is done you are back where you clicked: from `Accounts` the list is open again with `Signed in.`; from a card of `Chats` the screen closes, what was in front is in front again and the flash says `Signed in.`. Esc on that screen ends the attempt and goes back the same way. The key goes away when the sign-in ends well (the host clears the account's issue on every session of it).
 
 A turn that **fails because of the login** opens that screen by itself for the session in front, **once for each failure**: Esc leaves it and the window does not open it again for the same failure, a sign-in that ends well makes the next failure a new one, and a screen that is already open is never taken over. A session on your own login (`native-claude`, `native-codex`) has no account of Lico, so there is nothing to sign in to from Lico: no key is shown and no screen opens (the status line says `account issue: authentication_failed`, as it always did). What an unknown state does: an account the host could not ask (the program does not answer within five seconds, or it is on another machine that nobody has chosen) is not marked; only `false` is. Resending the question that failed is not done by Lico: after the sign-in you send it again. **Not done yet** (waiting for the owner's words, because they are window words): a sentence on the sign-in screen when a failure opened it, and a line in the status line for a session on your own login that says where to sign in; the status line also shows no mark for an account found signed out without a failed turn.
+
+## Two small corrections of the window (`lico gui`, M25-P24, not yet released)
+
+**The address of a browser tab in the light look.** The field where the address is typed was dark in the light look, with dark text on it, so the address could not be read; it is now light with dark text, with the caret and the selection to be seen, and the empty field's words (`Search or type an address`) are readable. The dark look is as it was.
+
+**The memory line at the bottom left** (`mem sessions 430M  host 4M  window 150M`): the three figures are the running sessions together, the Lico host and **the Lico window itself** (the memory the program holds of its own); the last one is the one that was cut after its first digit when the list was narrower than the line. The line now takes the width of the list: when it does not fit, the `host` figure goes first, then the word `mem` (or the machine's `free 15%` share when memory runs low), and the figure of the window is always whole.
 
 ## Local model sessions (`lico gui`, `lico session create --kind local`)
 
