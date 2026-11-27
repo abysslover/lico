@@ -298,7 +298,7 @@ impl App {
         self.view = Some(View {
             lines: VecDeque::new(), surface, buffer, swash: SwashCache::new(), session_rgb: rgb, seq_rgb: 0xFF00_0000,
         });
-        self.session = id.to_string();
+        self.session = id.to_string(); self.ui.oldest_known = -1; // what is above the first line is not known yet: the first scroll to the top asks
         self.card_forget(); // a card of this session has not been on screen yet
         let remembered = self.meta.iter().find(|m| m.id == id).map(|m| m.cursor).unwrap_or(-1);
         // an explicit cursor replays after it; otherwise ask for the latest screen

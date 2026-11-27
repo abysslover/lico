@@ -161,8 +161,8 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("account.create", "provider") => matches!(value.as_str(), Some("codex" | "claude" | "agy")),
             ("account.create", "ssh_host") => matches!(value, Value::Null) || matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s)),
             ("account.create" | "account.rename", "label") => valid_label(value),
-            ("history", "before") => in_range(value, 0, i64::MAX),
-            ("stamps", "from" | "until") => in_range(value, 0, i64::MAX),
+            ("history", "before") => in_range(value, i64::MIN, i64::MAX), // below zero: a line of an agy conversation's own store (`M25-P26`)
+            ("stamps", "from" | "until") => in_range(value, i64::MIN, i64::MAX),
             ("history", "limit") => in_range(value, 1, 200),
             ("session.create", "cwd") => matches!(value, Value::String(s) if crate::folders::valid_path_shape(s)),
             ("session.create", "worktree_branch") => matches!(value, Value::String(s) if crate::worktree::valid_branch_shape(s)),

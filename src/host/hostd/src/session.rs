@@ -132,7 +132,7 @@ impl Sub {
 // ------------------------------------------------------------- durable log
 #[derive(Clone)]
 pub struct LogView {
-    dir: PathBuf,
+    pub(crate) dir: PathBuf,
     id: String,
     segments: Vec<(i64, usize)>,
 }
@@ -256,7 +256,7 @@ impl Log {
         for (first, _) in self.view.segments.drain(..) {
             let _ = std::fs::remove_file(Self::path_for(&self.view.dir, &self.view.id, first));
         }
-        self.sizes.clear(); self.times.purge();
+        self.sizes.clear(); self.times.purge(); crate::agy_store::cursor::forget(&self.view.dir, &self.view.id);
         if let Ok(entries) = std::fs::read_dir(&self.view.dir) { // what was set aside from a damaged tail is part of the conversation too
             let prefix = format!("{}.", self.view.id);
             for entry in entries.flatten() {

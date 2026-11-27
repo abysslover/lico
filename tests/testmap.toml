@@ -37,6 +37,8 @@
 "tests/test_agy_account_window.py" = ["gui", "host"]
 "tests/test_agy_resume.py" = ["host"]
 "tests/test_agy_store_resume.py" = ["host"]
+"tests/test_agy_store_scroll.py" = ["host"]
+"tests/test_agy_store_scroll_window.py" = ["gui", "host"]
 "tests/test_agy_peers.py" = ["host"]
 "tests/test_agy_tile.py" = ["gui", "host"]
 "tests/test_picture_input.py" = ["host"]
@@ -376,13 +378,13 @@ reason = "the simulator of agy acp and its capabilities, started or read by path
 
 [[sources]]
 glob = "tests/fixtures/agy_store/*"
-tests = ["tests/test_agy_store_resume.py"]
+tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_agy_store_scroll_window.py"]
 cargo = ["agy_store::"]
 reason = "the store of a conversation of agy made with the real SQLite library, and what was said in it: the unit tests of the Rust reader include them (`include_bytes!`), and the generator is held to the same helper as the host test"
 
 [[sources]]
 glob = "tests/agy_store_db.py"
-tests = ["tests/test_agy_store_resume.py"]
+tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py"]
 reason = "the builder of a store like the one agy keeps (the real SQLite library, the table agy makes), imported by the host test and by the generator of the fixtures"
 
 [[sources]]

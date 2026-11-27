@@ -38,7 +38,7 @@ impl Times {
 
     /// The time of the line `seq` and whether it is an estimate (`M25-P10`): the lines below the first one the host recorded a time for are.
     pub(super) fn marked(&self, seq: i64) -> Option<(u64, bool)> {
-        Some((self.at(seq)?, self.approx_below.is_some_and(|below| seq < below)))
+        Some((self.at(seq)?, seq >= 0 && self.approx_below.is_some_and(|below| seq < below))) // (a line below zero is one of an agy conversation's own store, which has its times)
     }
 
     /// The same, with the lines below `seq` taken as estimates.
@@ -86,7 +86,7 @@ impl Times {
         }
         let runs_of = |list: &Value| list.as_array().into_iter().flatten().filter_map(|run| Some((run[0].as_i64()?, run[1].as_u64()?))).collect::<Vec<(i64, u64)>>();
         self.stamps.merge(&runs_of(&value["approx"])); // (the estimate first: a recorded run of the same line replaces it)
-        self.stamps.merge(&runs_of(&value["stamps"]));
+        self.stamps.merge_signed(&runs_of(&value["stamps"]));
         if let Some(first) = value.get("exact_from") {
             self.approx_below = if first.is_null() { Some(i64::MAX) } else { first.as_i64().or(self.approx_below) }; // (null: nothing was recorded, every time is an estimate)
         }

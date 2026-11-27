@@ -273,3 +273,88 @@ fn a_text_over_the_bound_is_cut_at_a_character_and_says_it_was_cut() {
     let (plain, was) = clip(&"a".repeat(MAX_TEXT + 10));
     assert!(was && plain.len() == MAX_TEXT);
 }
+
+#[test]
+fn a_line_of_the_store_has_a_number_below_zero_near_the_log_that_keeps_the_order_and_names_its_step_again() {
+    let cursor = 5000;
+    let mut last = i64::MIN;
+    for idx in [0, 1, 2, 999, 1000, 4998, 4999] {
+        for line in [0usize, 1, 14, 15] {
+            let seq = seq_of(idx, line, cursor).unwrap();
+            assert!(seq < 0 && seq > last, "step {idx} line {line}: {seq} after {last}"); // below every line of a log, and in the order of the conversation
+            assert_eq!(idx_of(seq, cursor), Some(idx));
+            last = seq;
+        }
+    }
+    assert_eq!((seq_of(4999, 0, cursor), seq_of(4999, 15, cursor)), (Some(-16), Some(-1))); // the newest step below the cursor ends just under the first line of the log
+    assert_eq!(seq_of(7, 99, cursor), seq_of(7, LINES - 1, cursor)); // a line past the last is the last: the number never spills into the next step
+    assert_eq!((seq_of(cursor, 0, cursor), seq_of(-1, 0, cursor), seq_of(0, 0, 0)), (None, None, None)); // only a step below the cursor has a line
+    assert_eq!((idx_of(0, cursor), idx_of(1, cursor), idx_of(1234, cursor)), (None, None, None)); // a line of a log is not a line of the store
+    assert_eq!((seq_of(1, 0, i64::MAX), idx_of(i64::MIN, i64::MAX)), (None, Some(i64::MAX - (i64::MAX / 16 + 1)))); // nothing overflows
+    assert_eq!(LINES, crate::chats::MAX_LINES_PER_TURN, "the numbers of a step hold the lines the seeding keeps of a saying");
+}
+
+#[test]
+fn where_the_tail_began_is_kept_in_a_file_beside_the_log_and_anything_else_reads_as_nothing() {
+    let scratch = Scratch::new("agy-cursor");
+    let log = scratch.0.join("log");
+    std::fs::create_dir_all(&log).unwrap();
+    let dir = cursor::dir_for(&log);
+    assert_eq!(dir, scratch.0.join("log.agy"));
+    assert_eq!(cursor::read(&log, "s1"), None);
+    cursor::write(&log, "s1", Some(4321));
+    assert_eq!(cursor::read(&log, "s1"), Some(4321));
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!((mode(&dir), mode(&dir.join("s1.agybefore"))), (0o700, 0o600));
+    cursor::write(&log, "s1", Some(77)); // a new number replaces the old one and leaves nothing of its own
+    assert_eq!(cursor::read(&log, "s1"), Some(77));
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    cursor::write(&log, "s1", None); // nothing above: the file goes
+    assert_eq!((cursor::read(&log, "s1"), std::fs::read_dir(&dir).unwrap().count()), (None, 0));
+    cursor::write(&log, "s1", Some(9));
+    cursor::forget(&log, "s1");
+    assert_eq!(cursor::read(&log, "s1"), None);
+    for bad in ["", "../x", "a/b", "a.b", &"x".repeat(129)] {
+        cursor::write(&log, bad, Some(5)); // an id that is no file name is never a file
+        assert_eq!(cursor::read(&log, bad), None, "{bad:?}");
+    }
+    assert_eq!((std::fs::read_dir(&dir).unwrap().count(), std::fs::read_dir(&scratch.0).unwrap().count()), (0, 2));
+}
+
+#[test]
+fn a_file_of_the_cursor_that_holds_anything_but_a_positive_number_or_is_a_link_reads_as_nothing_and_a_sweep_keeps_only_the_sessions_it_is_told() {
+    let scratch = Scratch::new("agy-cursor-bad");
+    let log = scratch.0.join("log");
+    std::fs::create_dir_all(&log).unwrap();
+    cursor::write(&log, "s1", Some(5));
+    let dir = cursor::dir_for(&log);
+    for (name, text, want) in [("t1", "abc", None), ("t2", "0", None), ("t3", "-5", None), ("t4", "9223372036854775808", None), ("t5", "12 ", None), ("t6", "", None), ("t7", "31", Some(31))] {
+        std::fs::write(dir.join(format!("{name}.agybefore")), text).unwrap();
+        assert_eq!(cursor::read(&log, name), want, "{text:?}");
+    }
+    std::fs::write(dir.join("real"), "55").unwrap();
+    std::os::unix::fs::symlink(dir.join("real"), dir.join("link.agybefore")).unwrap();
+    assert_eq!(cursor::read(&log, "link"), None); // a link is not followed
+    std::fs::write(dir.join("s2.agybefore.tmp"), "1").unwrap();
+    std::fs::write(dir.join("notes.txt"), "keep").unwrap();
+    cursor::sweep(&log, &["s1".to_string(), "t7".to_string()].into_iter().collect());
+    let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    left.sort();
+    assert_eq!(left, ["notes.txt", "real", "s1.agybefore", "t7.agybefore"]); // the files of sessions nobody knows are gone, a file that is not one of these is not touched
+}
+
+#[test]
+fn the_times_of_the_steps_asked_for_are_the_times_the_store_holds_and_only_from_the_steps_between() {
+    let scratch = Scratch::new("agy-store-times");
+    let path = put(&scratch, "a.db", PAGED);
+    let want: Vec<(i64, i64)> = expected().iter().filter(|s| s.at > 0).map(|s| (s.idx, s.at)).collect();
+    assert!(want.len() > 100 && want.len() < 120, "the fixture has a step with no time"); // 119 of 120: one says nothing of its time and gives no entry
+    assert_eq!(times(&path, 0, i64::MAX).unwrap(), want);
+    let said = expected();
+    let (lo, hi) = (said[40].idx, said[60].idx);
+    let inside: Vec<(i64, i64)> = want.iter().copied().filter(|(idx, _)| *idx >= lo && *idx < hi).collect();
+    assert_eq!(times(&path, lo, hi).unwrap(), inside); // the first step is in, the last is not
+    assert_eq!(inside.first().map(|t| t.0), Some(lo));
+    assert_eq!(times(&path, lo, lo).unwrap(), []);
+    assert_eq!(times(&put(&scratch, "b.db", &[b'x'; 200]), 0, 9), Err(Refused("not_sqlite"))); // what the page reader refuses, this refuses
+}

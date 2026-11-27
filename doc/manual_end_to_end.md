@@ -1,6 +1,6 @@
 # Owner end-to-end guide (`lico 0.9.1`)
 
-Version: 1.51.0
+Version: 1.52.0
 
 This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -105,13 +105,17 @@ The state of a login is a **key**, no words. **Green** means the host says the a
 
 **The place of a Bot session is said once.** The strip said `Bots  lico://bots` (cut in the middle when it was short) and the path bar under it `lico://bots`: the same line twice. The strip now leaves its copy out **while the path bar says `lico://bots`** (the left side shows Bots, or is hidden); while the left side shows a folder the bar says that folder, and the strip's `Bots  lico://bots` is the only line that says the session has none, so it stays; a Bot session on an ssh host keeps `Bots [ssh:HOST]` (the bar does not say the host). The rule does not look at the pointer, so nothing comes and goes as it moves over the list. The state dump's `telemetry.cwd_text` is empty and `telemetry.cwd_rect` null when it was left out.
 
-## A conversation of agy opens with the end of what was said in it (`lico gui`, M25-P26 stage 1, not yet released)
+## A conversation of agy opens with the end of what was said in it, and scrolling up reads the rest (`lico gui`, M25-P26 stages 1 and 2a, not yet released)
 
 A card of `Chats` that is a conversation of **agy**, clicked, used to open a session with an empty conversation: the program brings the conversation back but Lico drops its replay (it would be said twice), so the person saw nothing of what had been said, and a big conversation filled the program's memory first (measured: a conversation of 4,776 steps in a 104 MB file took the program from 170 MiB to 448 MiB just to bring it back). The session now shows **the end of what was said**, read by Lico itself from the program's own store (`~/.gemini/antigravity-cli/conversations/<id>.db`, or under the home of the account that owns it) **without the program**: the last 24 things said, at most 256 KiB of text, **your words as `>>` lines and the program's answers as it rendered them**, in order. What a tool printed and what the program thought is never shown. The program is asked to resume the conversation exactly as before, and its own replay is still dropped, so nothing is said twice.
 
 The store is read by the pages that hold the end of it and not as a whole (a read of the newest 24 things in the 104 MB conversation took 4 ms; Lico reads the file read-only, never writes it and never asks the program). **When the store cannot be read, nothing is shown and the session opens as it did**: a conversation the program has open or has not folded back yet (a write-ahead log with content, or a journal, beside the file: the file alone is not the conversation then), a file of another shape or another encoding, a file that is a link or is not yours or has a group or other permission bit, or no file. On this machine three conversations have such a log; they open as before.
 
-Not yet: the pages above what is shown when you scroll up, the program starting only when you first type, and the memory ring of a card with no program (stage 2 of the same phase). The 24-thing tail is what a click shows for now.
+**Scrolling up reads the earlier parts, a page at a time (stage 2a).** Scroll up (the wheel, PageUp) past the top of what is shown and Lico reads **the 12 things said just above it** from the same store, whole, and puts them in front; scroll on and it reads the next 12, until the first thing said in the conversation, where nothing more is asked. Your place is kept as for any older text. Each of those lines has its **time** in the gutter, the time the program recorded for it. Only the words are read (never a tool's output or the thinking), and a thing said of more than 16 lines shows its first 16, as in the tail. If the file cannot be read at that moment (the program has it open for writing), the page is empty and the window stops asking; open the conversation again later. A conversation that was not opened from a card of `Chats` (a new one, or one that Lico started by itself) has nothing above what it shows.
+
+How to look: open a long conversation of agy from `Chats`, scroll up with the wheel until the first line of the conversation appears (the first question), look at the times at the left, scroll back with `End`. The lines are not copied into the session's record: what you scrolled to is read again when you scroll to it, and is let go when it scrolls away. Where the tail began is kept in one small file beside the session's record (`<record folder>.agy/<session>.agybefore`, a number, yours alone), which goes when the session is deleted.
+
+Not yet: the program starting only when you first type, and the memory ring of a card with no program (stage 2b of the same phase). A click on a card still starts the program, which brings the conversation into its own memory (measured at 198 MiB more than an idle program for a 104 MB conversation); the pages above are read without it.
 
 ## Two small corrections of the window (`lico gui`, M25-P24, not yet released)
 

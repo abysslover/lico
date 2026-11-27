@@ -91,7 +91,12 @@ impl Stamps {
 
     /// Takes in the runs an answer carried (the window's side): a run already known is replaced, a new one is put in its place; a sequence below zero is no record.
     pub fn merge(&mut self, runs: &[(i64, u64)]) {
-        for &(seq, secs) in runs.iter().filter(|run| run.0 >= 0) {
+        self.merge_signed(&runs.iter().filter(|run| run.0 >= 0).copied().collect::<Vec<_>>());
+    }
+
+    /// The same for an answer of the host that may carry the lines of an agy conversation's own store, whose numbers are below zero (`M25-P26`).
+    pub fn merge_signed(&mut self, runs: &[(i64, u64)]) {
+        for &(seq, secs) in runs {
             match self.runs.binary_search_by_key(&seq, |run| run.0) {
                 Ok(at) => self.runs[at].1 = secs,
                 Err(at) => self.runs.insert(at, (seq, secs)),

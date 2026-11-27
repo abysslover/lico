@@ -3,6 +3,7 @@
 //! for both local and `[ssh: <host>]` accounts (`M07-P03`).
 
 mod agy;
+pub mod agy_history;
 mod index;
 mod latest;
 mod live;

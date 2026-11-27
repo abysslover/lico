@@ -5,6 +5,7 @@
 //! below). It is read-only (`sqlite.rs`), refuses what it was not made for and what is being written (a write-ahead log or a journal beside the file that holds anything), and never
 //! returns the output of a tool: only the words of the person (step type 14) and of the program (type 15).
 
+pub mod cursor;
 mod proto;
 mod sqlite;
 #[cfg(test)]
@@ -18,6 +19,24 @@ use sqlite::{record, Db, MAX_PAYLOAD};
 
 /// The longest text of one step that is kept, in bytes; a longer one is cut at a character and says so with `cut`.
 pub const MAX_TEXT: usize = 64 * 1024;
+
+/// The most lines one saying has as lines of a log (the seeding and the page above cut a saying there): the numbers of the lines of one step are this many.
+pub const LINES: usize = 16;
+
+/// The number of a line of the store as the window holds it: below every line of a log (a line of a log is never below zero), in the order of the conversation, and close to zero, because
+/// the window asks for the times of a stretch of numbers at a time and a gap of billions between the store's lines and the log's would never be crossed. It is made of the step, the line of
+/// the saying and the `cursor` (the step the log's tail began at, `cursor.rs`), so it needs no table and no memory: `(step - cursor) * 16 + line`, and the newest step below the cursor
+/// takes the numbers `-16..=-1`. `None` for a step that is not below the cursor.
+pub fn seq_of(idx: i64, line: usize, cursor: i64) -> Option<i64> {
+    (0..cursor).contains(&idx).then_some(())?;
+    idx.checked_sub(cursor)?.checked_mul(LINES as i64)?.checked_add(line.min(LINES - 1) as i64)
+}
+
+/// The step that a number below zero names; `None` for the number of a line of a log.
+pub fn idx_of(seq: i64, cursor: i64) -> Option<i64> {
+    (seq < 0).then_some(())?;
+    cursor.checked_add(seq.div_euclid(LINES as i64))
+}
 
 const O_NOFOLLOW: i32 = 0o400_000;
 const O_CLOEXEC: i32 = 0o2_000_000;
@@ -120,16 +139,22 @@ pub fn read_page(path: &Path, before: Option<i64>, limits: Limits) -> Result<Pag
     page_of(&Db::open(open(path)?)?, before, limits)
 }
 
-fn page_of(db: &Db, before: Option<i64>, limits: Limits) -> Result<Page, Refused> {
+/// The root page of the table of steps and the places of the two columns that are read, found by the names the table's own text gives, never by place.
+fn steps(db: &Db) -> Result<(u32, usize, usize), Refused> {
     let (root, sql) = db.table("steps")?;
     let names = columns(&sql);
-    // the number of the step is the rowid, which a table of the usual shape keeps in its first column as a NULL; the other columns are found by name, never by place
+    // the number of the step is the rowid, which a table of the usual shape keeps in its first column as a NULL
     let (Some(kind), Some(payload)) = (names.iter().position(|n| n == "step_type"), names.iter().position(|n| n == "step_payload")) else {
         return Err(Refused("columns"));
     };
     if names.first().map(String::as_str) != Some("idx") {
         return Err(Refused("columns"));
     }
+    Ok((root, kind, payload))
+}
+
+fn page_of(db: &Db, before: Option<i64>, limits: Limits) -> Result<Page, Refused> {
+    let (root, kind, payload) = steps(db)?;
     let (mut said, mut bytes, mut seen) = (Vec::new(), 0usize, 0usize);
     let (mut last, mut more) = (None::<i64>, false);
     db.rows_before(root, before.unwrap_or(i64::MAX), &mut |row| {
@@ -158,3 +183,35 @@ fn page_of(db: &Db, before: Option<i64>, limits: Limits) -> Result<Page, Refused
     said.reverse();
     Ok(Page { said, next_before: if more { last.or(before) } else { None } })
 }
+
+/// When the things said at the steps `lo` up to `hi` (not included) were said, as `(step, seconds)`, oldest first: for the times beside the lines of a page the person scrolled to. A step
+/// with no time says nothing; at most `TIMES_ROWS` steps are looked at, counted from `hi` down, so what is asked for is a screen or two and never the file.
+pub fn times(path: &Path, lo: i64, hi: i64) -> Result<Vec<(i64, i64)>, Refused> {
+    let db = Db::open(open(path)?)?;
+    let (root, kind, payload) = steps(&db)?;
+    let (mut out, mut seen) = (Vec::new(), 0usize);
+    db.rows_before(root, hi, &mut |row| {
+        if row.rowid < lo || seen >= TIMES_ROWS {
+            return Ok(false);
+        }
+        seen += 1;
+        let Some(head) = record(&row.local) else { return Err(Refused("record")) };
+        let Some(step_type) = head.int(kind) else { return Ok(true) };
+        if step_type != proto::USER && step_type != proto::AGENT {
+            return Ok(true);
+        }
+        let Some(data) = db.payload(&row, MAX_PAYLOAD)? else { return Ok(true) };
+        let Some(full) = record(&data) else { return Err(Refused("record")) };
+        if let Some((_, at, _)) = full.blob(payload).and_then(|body| proto::said(step_type, body)) {
+            if at > 0 {
+                out.push((row.rowid, at));
+            }
+        }
+        Ok(true)
+    })?;
+    out.reverse();
+    Ok(out)
+}
+
+/// The most steps `times` looks at.
+const TIMES_ROWS: usize = 20_000;

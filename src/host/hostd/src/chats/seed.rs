@@ -339,16 +339,35 @@ fn read_ssh_turns(shared: &Shared, host: &str, account_id: &str, provider: &str,
 }
 
 /// The tail of what was said in a conversation of `agy`, read from the program's own store (`M25-P26`) by the pages that hold it, and not by asking the program to bring the conversation
-/// back: the program keeps all of it in memory when it resumes one. Nothing when the store cannot be read (no file, another shape, a write in progress): the session then shows what
-/// it says from here on, as before.
-fn read_agy_turns(shared: &Shared, account: Option<&str>, resume_id: &str) -> Vec<(bool, String)> {
+/// back: the program keeps all of it in memory when it resumes one. Also where the page above the tail starts (`None` when nothing is above). Nothing when the store cannot be read (no
+/// file, another shape, a write in progress): the session then shows what it says from here on, as before.
+fn read_agy_turns(shared: &Shared, account: Option<&str>, resume_id: &str) -> (Vec<(bool, String)>, Option<i64>) {
     let home = match account {
         Some(acc) => shared.accounts.lock().unwrap().homes(acc).map(|h| h.provider_home),
         None => super::agy::home(),
     };
-    let Some(path) = home.and_then(|h| crate::agy_store::store_path(&h, resume_id)) else { return Vec::new() };
+    let Some(path) = home.and_then(|h| crate::agy_store::store_path(&h, resume_id)) else { return (Vec::new(), None) };
     let limits = crate::agy_store::Limits { said: MAX_SEED_TURNS, bytes: MAX_SEED_BYTES as usize, rows: AGY_SEED_ROWS };
-    crate::agy_store::read_page(&path, None, limits).map(|page| page.said.into_iter().map(|s| (s.user, s.text)).collect()).unwrap_or_default()
+    match crate::agy_store::read_page(&path, None, limits) {
+        Ok(page) => (page.said.into_iter().map(|s| (s.user, s.text)).collect(), page.next_before),
+        Err(_) => (Vec::new(), None),
+    }
+}
+
+/// The lines of the log for one thing said, as the session records them: a person's words marked `>> `, the program's as the agents' record keeps them; at most `MAX_LINES_PER_TURN` lines.
+pub(super) fn turn_lines(is_user: bool, text: &str) -> Vec<String> {
+    text.lines()
+        .take(MAX_LINES_PER_TURN)
+        .enumerate()
+        .map(|(idx, raw_line)| {
+            if is_user {
+                let prefix = if idx == 0 { ">> " } else { ">>   " };
+                clip(&sanitize(&format!("{prefix}{raw_line}")), 4096)
+            } else {
+                crate::leads::agent_record(raw_line, 4096)
+            }
+        })
+        .collect()
 }
 
 /// Pre-seeds recent sanitized user and assistant lines from `resume_id`'s `.jsonl` transcript into `s`
@@ -361,8 +380,11 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
         .account
         .as_deref()
         .and_then(|acc| shared.accounts.lock().unwrap().ssh_host(acc).map(|h| (acc.to_string(), h)));
+    let mut above = None;
     let turns = if s.provider == "agy" {
-        read_agy_turns(shared, s.account.as_deref(), resume_id)
+        let (turns, next) = read_agy_turns(shared, s.account.as_deref(), resume_id);
+        above = next;
+        turns
     } else if let Some((acc_id, host)) = remote {
         read_ssh_turns(shared, &host, &acc_id, s.provider, resume_id)
     } else if s.provider == "claude" {
@@ -387,14 +409,12 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
     s.append(format!("[provider reconnected] resumed {resume_id}").into_bytes());
     let start_idx = turns.len().saturating_sub(MAX_SEED_TURNS);
     for (is_user, text) in &turns[start_idx..] {
-        for (idx, raw_line) in text.lines().take(MAX_LINES_PER_TURN).enumerate() {
-            if *is_user {
-                let prefix = if idx == 0 { ">> " } else { ">>   " };
-                s.append(clip(&sanitize(&format!("{prefix}{raw_line}")), 4096).into_bytes());
-            } else {
-                s.append(crate::leads::agent_record(raw_line, 4096).into_bytes());
-            }
+        for line in turn_lines(*is_user, text) {
+            s.append(line.into_bytes());
         }
+    }
+    if s.provider == "agy" {
+        crate::agy_store::cursor::write(&s.log_view().dir, &s.id, above); // where the page above the tail starts, for the scroll up
     }
     s.last_active_at = crate::session::now_secs();
 }

@@ -200,3 +200,34 @@ fn the_icons_shrink_before_the_last_buttons_of_the_row_are_pushed_out() {
     assert_eq!(icon_fit(36.0, 18.0, 0, 100.0, 1, 10.0, 1.0), 36.0, "no icon: nothing to shrink");
     assert_eq!(icon_fit(72.0, 36.0, 4, 636.0, 6, 1000.0, 2.0), 59.0, "the scale doubles the padding and the gap, not the texts: 636 + 72 + 54 = 762 and (1000 - 762) / 4 = 59.5");
 }
+
+#[test]
+fn scrolling_to_the_top_asks_by_the_first_line_goes_on_through_the_lines_below_zero_and_stops_when_the_host_says_nothing_is_above() {
+    let mut app = super::super::scroll_oracle::app(1.0, false);
+    app.view.as_mut().unwrap().lines = (0..40).map(|i| (i, format!("line {i}"))).collect();
+    app.ui.oldest_known = -1; // a session just shown: what is above its first line is not known
+    app.scroll_by(100);
+    assert_eq!((app.ui.history_requests, app.ui.history_pending), (1, true), "the first line is 0 and above it is unknown: the host is asked");
+    app.scroll_by(1);
+    assert_eq!(app.ui.history_requests, 1, "one request at a time");
+    let page = |lines: &[(i64, &str)], oldest: i64| serde_json::json!({"session": "session-s0", "lines": lines.iter().map(|l| serde_json::json!([l.0, l.1])).collect::<Vec<_>>(), "oldest": oldest}).to_string();
+    app.ui_history(&page(&[(-5003, "a"), (-5002, "b"), (-4001, "c")], -5004)); // the store's lines, and more above them
+    let first = |a: &App| a.view.as_ref().unwrap().lines.front().map(|l| l.0);
+    assert_eq!((first(&app), app.ui.oldest_known, app.ui.history_pending, app.ui.history_lines), (Some(-5003), -5004, false, 3));
+    assert_eq!(app.view.as_ref().unwrap().lines.iter().take(4).map(|l| l.0).collect::<Vec<_>>(), [-5003, -5002, -4001, 0], "above the log, in order");
+    app.scroll_by(1);
+    assert_eq!(app.ui.history_requests, 2, "a first line below zero is above what the host said is the oldest: asked again");
+    app.ui_history(&page(&[(-9000, "x")], -9000)); // nothing above the first saying
+    app.scroll_by(1);
+    app.scroll_by(1);
+    assert_eq!((app.ui.history_requests, first(&app)), (2, Some(-9000)), "the window stops asking");
+}
+
+#[test]
+fn a_log_that_is_known_to_begin_at_its_first_line_is_not_asked_about_again() {
+    let mut app = super::super::scroll_oracle::app(1.0, false);
+    app.view.as_mut().unwrap().lines = (0..40).map(|i| (i, format!("line {i}"))).collect();
+    app.ui.oldest_known = 0; // the host said 0 is the oldest
+    app.scroll_by(100);
+    assert_eq!(app.ui.history_requests, 0);
+}

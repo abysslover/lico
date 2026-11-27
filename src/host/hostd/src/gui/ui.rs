@@ -307,7 +307,7 @@ impl App {
         self.ui.scroll = next;
         let first_seq = view.lines.front().map_or(0, |l| l.0);
         let near_top = next + 2 * 30 >= len;
-        if near_top && !self.ui.history_pending && first_seq > self.ui.oldest_known.max(0) {
+        if near_top && !self.ui.history_pending && first_seq > self.ui.oldest_known {
             self.ui.history_pending = true;
             self.ui.history_requests += 1;
             let msg = format!("{{\"op\":\"history\",\"session\":\"{}\",\"before\":{first_seq},\"limit\":{HISTORY_PAGE}}}", self.session);

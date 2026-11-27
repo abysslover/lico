@@ -542,3 +542,14 @@ mod room {
         assert!(app.dirty, "the times it brought are shown at the next frame");
     }
 }
+
+#[test]
+fn the_times_of_lines_below_zero_are_taken_in_and_are_never_estimates() {
+    let times = known(-30, 5, &[(-30, 100), (-10, 200), (2, 300)]).below(10); // the lines below 10 of the log are estimates
+    assert_eq!((times.marked(-20), times.marked(-5), times.marked(3)), (Some((100, false)), Some((200, false)), Some((300, true))));
+    assert_eq!(times.marked(-31), None);
+    let mut fresh = Times::default();
+    assert_eq!(asked(fresh.next("s", Some((-100, 50)), 0)), Some(("s".to_string(), -100, 50)), "a view that holds lines of the store is asked for from its first line");
+    assert!(fresh.on_reply(&reply("s", -100, 50, &[(-100, 7), (0, 9)])));
+    assert_eq!((fresh.at(-50), fresh.at(0), fresh.at(49)), (Some(7), Some(9), Some(9)));
+}
