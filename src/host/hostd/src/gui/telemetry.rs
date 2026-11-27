@@ -10,7 +10,9 @@ use serde_json::{json, Value};
 use super::super::controls::{self, Action};
 use super::super::editor;
 use super::super::menu::{group_of, RowKind, TITLES};
+use super::super::signin_ui::{self, Mark};
 use super::super::App;
+use super::icons::{self, Icon};
 use super::Row;
 
 #[derive(Default)]
@@ -27,11 +29,21 @@ pub struct TelemetryGeom {
     /// `M24-P11f`: the state part at the left of the strip (provider, account, state, mode, issue) and the notices after it, as drawn.
     pub status_text: String,
     pub notice_text: String,
+    /// `M25-P25`: the key of the login at the left of the strip (`lost`, `in`, or empty) and its click target.
+    pub key: &'static str,
+    pub key_rect: Option<[f32; 4]>,
 }
 
 /// Where a Bot session is, for the bottom bar (M25-P18): `Bots  lico://bots`, or `Bots [ssh:HOST]` on an ssh host.
 pub(crate) fn bots_place(ssh_host: &str) -> String {
     if ssh_host.is_empty() { crate::gui::sidebar::BOTS_LABEL.to_string() } else { format!("Bots [ssh:{ssh_host}]") }
+}
+
+/// Whether the strip leaves the place of a Bot session out because the path bar under it says it (`M25-P25`, the owner's word: the Bots line only once): a Bot session on this machine, while the bar is not on a
+/// folder (then it says `lico://bots`). A Bot session on an ssh host keeps its `Bots [ssh:HOST]` (the bar does not say the host), and while the bar says a folder the strip's place is the only thing that says the
+/// session has none. A session in a folder is never left out: the strip's folder is its own.
+pub(crate) fn place_is_said_by_the_bar(global: bool, ssh_host: &str, bar_on_a_folder: bool) -> bool {
+    global && ssh_host.is_empty() && !bar_on_a_folder
 }
 
 pub fn fmt_tokens(n: u64) -> String {
@@ -270,6 +282,8 @@ impl App {
             "notice_text": g.notice_text,
             "rect": g.rect,
             "cwd_rect": g.cwd_rect,
+            "key": g.key,
+            "key_rect": g.key_rect,
         })
     }
 
@@ -364,9 +378,15 @@ impl App {
         let (model_text, tokens_text, quota_text, quota_level, quota_col, raw_cwd, global) = parts.unwrap_or_else(|| (String::new(), String::new(), String::new(), "", Color::rgb(0, 0, 0), String::new(), false));
         let s = self.ui.scale.max(1.0);
         let char_w = self.char_w() * s;
+        // M25-P25: the key of the login of the session's account (red lost, green signed in, none when not known) stands first; the place of a Bot session is left out when the path bar says it
+        let (account, ssh_host) = self.selected_row().map(|r| (r.account.clone(), r.ssh_host.clone())).unwrap_or_default();
+        let mark = self.signin_mark(&account);
+        let key_side = (hint_y - telem_y - 2.0 * s).max(8.0);
+        let key_w = if mark == Mark::None { 0.0 } else { key_side + 4.0 * s };
+        let hide_place = place_is_said_by_the_bar(global, &ssh_host, self.path_on_a_folder());
         // the longest form of the state part that leaves the notices their columns and the folder its own
         let cols = |text: &str| super::display_cols(text);
-        let status_text = super::statusline::strip_form(&forms, &notices, (width - list_w) as f32, s, char_w, listed.then(|| [cols(&model_text), cols(&tokens_text), cols(&quota_text)])).to_string();
+        let status_text = super::statusline::strip_form(&forms, &notices, (width - list_w) as f32 - key_w, s, char_w, listed.then(|| [cols(&model_text), cols(&tokens_text), cols(&quota_text)])).to_string();
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;
@@ -387,13 +407,23 @@ impl App {
 
         let mut x = bar_rect[0] + 6.0 * s;
         let clip_r = (width as f32 - 6.0 * s) as i32;
+        let mut key_rect = None;
+        if mark != Mark::None {
+            let (target, ink) = signin_ui::strip_key(x, telem_y + s, key_side);
+            icons::draw(buf, width, height, Icon::Key, ink, if mark == Mark::Lost { signin_ui::KEY_LOST } else { signin_ui::KEY_IN }, 0xFF14_1C26);
+            if mark == Mark::Lost {
+                controls.target(target, Action::SignIn(account.clone())); // the red key opens the sign-in of the account, and Esc or a success comes back
+            }
+            key_rect = Some(target);
+            x += key_w;
+        }
         let head_texts = [(status_text.as_str(), super::statusline::STATE_INK)].into_iter().chain(notices.iter().map(|n| (n.as_str(), super::statusline::WARM_INK)));
         for (text, ink) in head_texts.filter(|(text, _)| !text.is_empty()) {
             x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, text, ink);
             x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, sep, sep_col);
         }
         if !listed {
-            self.ui.telemetry_geom = TelemetryGeom { shown: true, rect: Some(bar_rect), status_text, notice_text: notices.join(" | "), ..Default::default() }; // a session the host does not list: the state alone
+            self.ui.telemetry_geom = TelemetryGeom { shown: true, rect: Some(bar_rect), status_text, notice_text: notices.join(" | "), key: mark.name(), key_rect, ..Default::default() }; // a session the host does not list: the state alone
             return;
         }
         x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, &model_text, model_col);
@@ -401,13 +431,15 @@ impl App {
         x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, &tokens_text, tok_col);
         x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, sep, sep_col);
         x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, &quota_text, quota_col);
-        x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, sep, sep_col);
+        if !hide_place {
+            x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, sep, sep_col);
+        }
 
         let rem_px = (width as f32 - 8.0 * s - x).max(0.0);
         let rem_cols = (rem_px / char_w.max(1.0)) as usize;
         let shown_cwd = middle_elide(&raw_cwd, rem_cols.max(10));
         let mut cwd_rect = None;
-        if rem_px >= 40.0 * s {
+        if !hide_place && rem_px >= 40.0 * s {
             let cw = controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, &shown_cwd, cwd_col);
             let cr = [x, telem_y, (x + cw + 4.0 * s).min(width as f32), hint_y];
             controls.target(cr, Action::FocusSessionDir);
@@ -422,10 +454,12 @@ impl App {
             tokens_text,
             quota_text,
             quota_level,
-            cwd_text: raw_cwd,
+            cwd_text: if hide_place { String::new() } else { raw_cwd },
             global,
             status_text,
             notice_text: notices.join(" | "),
+            key: mark.name(),
+            key_rect,
         };
     }
 
@@ -470,6 +504,28 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_strip_leaves_the_bots_place_out_only_when_the_path_bar_says_it_too_never_for_ssh_nor_for_a_session_in_a_folder() {
+        // (global, ssh host, bar on a folder) -> left out
+        let table = [
+            (true, "", false, true),       // a Bot session, the bar says lico://bots: once
+            (true, "", true, false),       // the bar says a folder: the strip's place is the only word that the session has none
+            (true, "gpu-box", false, false), // the bar does not say the host
+            (false, "", false, false),     // a session in a folder: the strip's folder is its own
+            (false, "", true, false),
+        ];
+        for (global, host, on_folder, left_out) in table {
+            assert_eq!(place_is_said_by_the_bar(global, host, on_folder), left_out, "global {global}, host {host:?}, bar on a folder {on_folder}");
+        }
+    }
+
+    #[test]
+    fn the_key_of_the_strip_is_a_square_at_the_left_and_its_picture_is_half_as_big_again_about_its_centre() {
+        let (target, ink) = signin_ui::strip_key(10.0, 20.0, 16.0);
+        assert_eq!(target, [10.0, 20.0, 26.0, 36.0], "the click target is the square");
+        assert_eq!(ink, [6.0, 16.0, 30.0, 40.0], "24 wide about the centre (18, 28)");
+    }
 
     #[test]
     fn a_bot_session_says_bots_in_the_bottom_bar_with_its_address_here_and_its_host_on_ssh() {

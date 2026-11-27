@@ -120,6 +120,7 @@ fn a_finished_sign_in_returns_to_the_place_or_to_the_list_and_a_screen_that_a_lo
     assert!(place.ui.panel.is_none(), "the screen closes: what was in front is in front again");
     assert_eq!(place.ui.flash.as_deref(), Some("Signed in."));
     assert_eq!(place.ui.signin.signed_out, lost(&["a2"]), "the account is no longer lost, the other one still is");
+    assert_eq!((place.signin_mark("a1"), place.signin_mark("a2")), (Mark::In, Mark::Lost), "the key of the account is green at once (M25-P25), the other one is still red");
 
     let mut list = with_account();
     list.signin_enter("a1", Back::Accounts);
@@ -147,4 +148,31 @@ fn esc_on_the_screen_a_lost_login_opened_goes_back_and_ends_the_sign_in_and_any_
     elsewhere.ui.panel.as_mut().unwrap().back = Some(Back::Place);
     assert!(!elsewhere.signin_escape(), "only the sign-in screen is left this way");
     assert!(!app(1.0, false).signin_escape(), "no screen, nothing to leave");
+}
+
+#[test]
+fn the_key_of_a_login_is_green_when_the_host_says_signed_in_red_when_lost_and_none_when_not_known_or_when_there_is_no_account_of_licos() {
+    let mut a = app(1.0, false);
+    a.signin_note_accounts(&[
+        json!({"account": "out", "signed_in": false}),
+        json!({"account": "in", "signed_in": true}),
+        json!({"account": "unknown", "signed_in": null}),
+        json!({"account": "silent"}),
+        json!({"account": crate::native::CLAUDE_ID, "signed_in": true}),
+        json!({"account": "", "signed_in": true}),
+    ]);
+    let marks: Vec<Mark> = ["out", "in", "unknown", "silent", "", crate::native::CLAUDE_ID, crate::native::CODEX_ID].iter().map(|id| a.signin_mark(id)).collect();
+    assert_eq!(marks, [Mark::Lost, Mark::In, Mark::None, Mark::None, Mark::None, Mark::None, Mark::None], "the person's own login and a session with no account have no key, whatever the host says");
+    a.signin_note_accounts(&[json!({"account": "in", "signed_in": false})]);
+    assert_eq!((a.signin_mark("in"), a.signin_mark("out")), (Mark::Lost, Mark::None), "the next list replaces the last: no longer signed in is lost, an account no longer listed has no key");
+}
+
+#[test]
+fn a_login_a_turn_just_failed_on_is_red_although_the_host_still_says_signed_in() {
+    let mut a = app(1.0, false);
+    a.signin_note_accounts(&[json!({"account": "w", "signed_in": true})]);
+    assert_eq!(a.signin_mark("w"), Mark::In);
+    a.ui.rows = vec![row("s1", "w", FAILED, "idle")];
+    assert_eq!(a.signin_mark("w"), Mark::Lost, "the failed turn is said at once, the host's next answer follows");
+    assert_eq!((Mark::None.name(), Mark::In.name(), Mark::Lost.name()), ("", "in", "lost"));
 }

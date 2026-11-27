@@ -35,6 +35,48 @@ fn watch_target(rows: &[Row], front: &str, opened_for: &HashSet<String>, panel_o
     (!panel_open && !opened_for.contains(&row.session)).then(|| (row.session.clone(), row.account.clone()))
 }
 
+/// The key of a login in the window (`M25-P25`): the red one for a lost login, the green one for a login that is signed in, none when the state is not known or there is no account of Lico's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mark {
+    None,
+    In,
+    Lost,
+}
+
+impl Mark {
+    pub fn name(self) -> &'static str {
+        match self {
+            Mark::None => "",
+            Mark::In => "in",
+            Mark::Lost => "lost",
+        }
+    }
+}
+
+/// The colours of the two keys: the red of a critical figure and the green of a good one, as the cards of the accounts have them.
+pub(crate) const KEY_LOST: u32 = 0xFFE0_5A5A;
+pub(crate) const KEY_IN: u32 = 0xFF68_E0A8;
+
+/// The key at the left of the strip of a session (`M25-P25`): the click target, a square `side` high with its top-left at (`x`, `y`), and the rectangle the picture is drawn in, half as big again about the
+/// same centre (the picture is a wide shape that fills little of its square, as on the cards of the accounts).
+pub(crate) fn strip_key(x: f32, y: f32, side: f32) -> ([f32; 4], [f32; 4]) {
+    let (c, half) = (side * 0.5, side * 0.75);
+    ([x, y, x + side, y + side], [x + c - half, y + c - half, x + c + half, y + c + half])
+}
+
+/// An account of Lico's that is lost has the red key, else one the host says is signed in the green one; the person's own login and a session with no account have none.
+fn mark_of(account: &str, lost: bool, signed_in: bool) -> Mark {
+    if account.is_empty() || is_native(account) {
+        Mark::None
+    } else if lost {
+        Mark::Lost
+    } else if signed_in {
+        Mark::In
+    } else {
+        Mark::None
+    }
+}
+
 /// Where the person is taken back to when the sign-in screen is done, by a success or by Esc.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Back {
@@ -57,14 +99,22 @@ impl Back {
 pub struct State {
     /// The accounts the host says are signed out (`signed_in` false in `account.list`).
     pub signed_out: HashSet<String>,
+    /// The accounts the host says are signed in (`signed_in` true): the green key (`M25-P25`).
+    pub signed_in: HashSet<String>,
     /// The sessions the screen was opened for by a failure. A session leaves the set when its issue is gone, so that a later failure opens the screen again, and Esc does not open it twice.
     pub opened_for: HashSet<String>,
 }
 
 impl App {
-    /// Takes the sign-in states out of the host's list of accounts: an account the host says is signed out is lost; one it does not know, or that is signed in, is not.
+    /// Takes the sign-in states out of the host's list of accounts: an account the host says is signed out is lost; one it says is signed in has the green key; one it does not know has neither.
     pub(crate) fn signin_note_accounts(&mut self, accounts: &[Value]) {
-        self.ui.signin.signed_out = accounts.iter().filter(|a| a["signed_in"] == json!(false)).filter_map(|a| a["account"].as_str().map(str::to_string)).collect();
+        let named = |state: bool| -> HashSet<String> { accounts.iter().filter(|a| a["signed_in"] == json!(state)).filter_map(|a| a["account"].as_str().map(str::to_string)).collect() };
+        (self.ui.signin.signed_out, self.ui.signin.signed_in) = (named(false), named(true));
+    }
+
+    /// The key of an account's login: lost (red), signed in (green) or none. A login that a turn just failed on is lost although the host still says signed in (until its next answer).
+    pub(crate) fn signin_mark(&self, account: &str) -> Mark {
+        mark_of(account, self.signin_lost(account), self.ui.signin.signed_in.contains(account))
     }
 
     /// Whether the login of an account is lost: the host says it is signed out, or a session of it has just failed because of the login.
@@ -103,6 +153,7 @@ impl App {
     pub(crate) fn signin_done(&mut self) -> bool {
         let Some((account, back)) = self.ui.panel.as_ref().and_then(|p| Some((p.account.clone(), p.back?))) else { return false };
         self.ui.signin.signed_out.remove(&account);
+        self.ui.signin.signed_in.insert(account.clone()); // a sign-in that ended well: the key is green at once, the host's next list says the same
         match back {
             Back::Place => {
                 if let Some(p) = self.ui.panel.as_mut() {

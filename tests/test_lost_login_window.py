@@ -134,7 +134,7 @@ def test_a_lost_login_is_a_key_on_the_card_of_the_account_and_esc_or_a_success_g
 
             wait_for(lambda: cards().get(made["work"], {}).get("key_rect"))
             fine, work = cards()[made["fine"]], cards()[made["work"]]
-            assert work["lost"] is True and fine["lost"] is False and fine["key_rect"] is None, (fine, work)
+            assert work["lost"] is True and fine["lost"] is False and fine["signed_in"] is True, (fine, work)   # M25-P25: the account that is signed in has the green key, a picture only
             assert inside(work["key_rect"], work["rect"]), work
             shot(w, "p23b_3_account_key.png")
 
@@ -152,7 +152,8 @@ def test_a_lost_login_is_a_key_on_the_card_of_the_account_and_esc_or_a_success_g
             finish_on_screen(w, conn, made["work"])
             wait_for(lambda: title(w) == "Accounts" and "Signed in." in w.ui()["panel"]["body"])
             wait_for(lambda: cards()[made["work"]]["lost"] is False)
-            assert signin(w)["signed_out"] == [] and cards()[made["work"]]["key_rect"] is None
+            assert signin(w)["signed_out"] == []
+            wait_for(lambda: cards()[made["work"]]["signed_in"] is True)         # M25-P25: signed in again, the key is green now
 
 
 def test_a_turn_that_fails_because_of_the_login_opens_the_sign_in_of_the_session_once_and_the_person_comes_back_to_the_session():

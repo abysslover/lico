@@ -1,6 +1,6 @@
 """M24-P11f in the window: the status of a conversation stands at the bottom only. The first line of the conversation is the first row under a border of its own (a rule of two units in a
 lighter tone and a margin of four under the tab bar: `layout.chat_top`), the strip above the path bar begins with what the top line said (provider, account, state: `telemetry.status_text`)
-and keeps the folder's room, and the dump's `header` still carries the text of the status. A private Xvfb and the simulated agent."""
+and keeps the folder's room (a session with no folder says its place once, in the path bar: M25-P25), and the dump's `header` still carries the text of the status. A private Xvfb and the simulated agent."""
 
 from __future__ import annotations
 
@@ -59,5 +59,6 @@ def test_the_conversation_has_no_line_of_status_at_its_top_and_the_strip_at_the_
             t = u["telemetry"]
             assert t["shown"] and t["status_text"].startswith("claude | Work | ") and "idle" in t["status_text"], t["status_text"]
             assert u["header"].startswith("claude | Work | "), u["header"]
-            assert t["cwd_rect"] is not None, "the folder keeps its room in the strip"
+            # the session has no folder (a Bot session): its place is said once (M25-P25), by the path bar, and the strip leaves its copy out
+            assert u["path_bar"]["text"] == "lico://bots" and t["cwd_rect"] is None and t["cwd_text"] == "", (u["path_bar"], t["cwd_text"], t["cwd_rect"])
             assert t["status_text"] not in "\n".join(u["shown_lines"]), "the status is not a line of the conversation"

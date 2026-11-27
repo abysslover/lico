@@ -1,7 +1,7 @@
 # M25-P23 Plan — A Failed Login Is Said As A Failed Login, And The Window Goes To The Account's Sign-In And Back
 
 - Status: in progress (2026-11-27); the owner approved the branch prefix `phase/M25-P23-` ("1. 허가") after reading the plan; the jump on a failed turn stays (the owner's answer, 2026-11-27: "2. 실패시 자동 연결하는 것은 유지"); the new window words and the mark are shown to the owner before they are written
-- Version: 1.1.0 (this document's own version; the product is `0.9.1`, this phase changes no product version, the next release is `0.9.2` when the owner asks)
+- Version: 1.1.1 (this document's own version; the product is `0.9.1`, this phase changes no product version, the next release is `0.9.2` when the owner asks)
 - Branch: `phase/M25-P23-sign-in-when-the-login-fails` from `53fb708` (the tip of M25-P19 step 1, taken before the rest of P19 because the owner's bug came first; local, nothing is pushed without the owner's word)
 - Milestone: [M25](../../../milestones/202611/20261126/20261126_01_M25_agy_as_a_lico_session_milestone.md)
 - The owner's words (2026-11-27), after the report that the account `claude_initial` of Claude-Left and Claude-Right was signed out and that Lico showed `[turn failed] success`: "사용자 관점에서 생각해 보면 1.이 맞다고 생각함. 다만 실패를 했을 때 실패 메세지인데 성공을 했다? 이런 뉘앙스의 오류가 나왔음. 그렇게 되지 않고, 가령 연결된 account 로그인 화면 쪽으로 바로 전환하는 게 나을 것 같음. 끝나면 다시 그 세션으로 돌아오고.." ("1." = sign in the Lico account itself, so that the conversation goes on in it; a failure must not read like a success, and the window should go straight to the sign-in screen of the connected account and come back to the session when it is done.)
@@ -50,5 +50,5 @@ So `subtype` says `success` while the turn failed, and `api_error_status` is emp
 ## Questions for the owner
 
 - ~~Should the window also go to the sign-in screen by itself when a turn fails?~~ Answered 2026-11-27: yes, it stays (once per failure, D4), on top of the mark and the click.
-- After a sign-in, should the question that failed be sent again by itself (D6 says no)?
-- For a session on your own login (`native-claude`), is the status line enough (D3), or should the window say in a sentence where to sign in?
+- ~~After a sign-in, should the question that failed be sent again by itself (D6 says no)?~~ Answered 2026-11-28: no need, the default stays ("실패한 입력을 로그인 뒤 다시 보내지 않아도 됨. 기본값 유지").
+- ~~For a session on your own login (`native-claude`), is the status line enough (D3), or should the window say in a sentence where to sign in?~~ Answered 2026-11-28 for both proposed sentences: pictures rather than words ("로그인 화면 문구 보다는 로그인 된 아이콘 이런 걸 더 선호함"); the sentences are not written. The state of a login is a key, green or red, in M25-P25.

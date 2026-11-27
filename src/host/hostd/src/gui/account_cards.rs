@@ -9,6 +9,7 @@ use cosmic_text::{Color, SwashCache};
 
 use super::super::super::controls::{self, Action};
 use super::super::super::panel::{Step, PROVIDER_LINES};
+use super::super::super::signin_ui::Mark;
 use super::super::super::{App, BACKGROUND};
 use super::icons::{self, Icon};
 use super::picker::{draw_tiles, tile_rects, Look, FILL, GREY_INK, INK};
@@ -44,6 +45,8 @@ pub(crate) struct AcctCard {
     /// The account this card is (empty for the plus) and whether its login is lost: a key is drawn on the card and a click on it opens the sign-in (`M25-P23b`).
     pub(crate) account: String,
     pub(crate) lost: bool,
+    /// The host says the account is signed in: the green key, a picture only (`M25-P25`).
+    pub(crate) signed_in: bool,
 }
 
 /// One of the five pictures of an account's page: the key that does the same, its word, and whether a second click is wanted (a removal that was asked for once).
@@ -112,10 +115,10 @@ impl App {
             .enumerate()
             .map(|(line, a)| {
                 let (weekly, short) = self.ui.quotas.get(&a.0).copied().unwrap_or((None, None));
-                AcctCard { line, icon: icon_of(&a.1), text: self.acct_display(a), default: a.3, tone: tone_of(weekly, short), plus: false, account: a.0.clone(), lost: self.signin_lost(&a.0) }
+                AcctCard { line, icon: icon_of(&a.1), text: self.acct_display(a), default: a.3, tone: tone_of(weekly, short), plus: false, account: a.0.clone(), lost: self.signin_mark(&a.0) == Mark::Lost, signed_in: self.signin_mark(&a.0) == Mark::In }
             })
             .collect();
-        cards.push(AcctCard { line: p.accounts.len().clamp(1, MAX_CARDS) + 1, icon: Icon::Plus, text: "New account".into(), default: false, tone: Tone::None, plus: true, account: String::new(), lost: false });
+        cards.push(AcctCard { line: p.accounts.len().clamp(1, MAX_CARDS) + 1, icon: Icon::Plus, text: "New account".into(), default: false, tone: Tone::None, plus: true, account: String::new(), lost: false, signed_in: false });
         cards
     }
 
@@ -214,7 +217,7 @@ impl App {
             let label_h = (controls.font_px + 4.0) * controls.scale;
             let pad = (8.0 * s).round();
             let text_w = controls.width(fs, &card.text);
-            let want = pad * 3.0 + h + text_w + if card.default { h } else { 0.0 } + if card.tone != Tone::None { h } else { 0.0 } + if card.lost { h + pad } else { 0.0 };
+            let want = pad * 3.0 + h + text_w + if card.default { h } else { 0.0 } + if card.tone != Tone::None { h } else { 0.0 } + if card.lost || card.signed_in { h + pad } else { 0.0 };
             let right = (x_text + want.max(18.0 * char_w)).min(width as f32 - 4.0 * s);
             let r = [x_text, y0 + air, right, y1 - air];
             controls::fill(buf, width, height, r, FILL);
@@ -239,10 +242,12 @@ impl App {
                     controls::fill(buf, width, height, [cx - half, cy - radius + k as f32, cx + half, cy - radius + k as f32 + 1.0], colour);
                 }
             }
-            if card.lost {
+            if card.lost || card.signed_in {
                 let key = key_rect(r, s, card.tone != Tone::None);
-                icons::draw(buf, width, height, Icon::Key, key_ink(key), CRITICAL, FILL);
-                controls.target(key, Action::SignIn(card.account.clone())); // on top of the card's line: the key opens the sign-in of this account
+                icons::draw(buf, width, height, Icon::Key, key_ink(key), if card.lost { CRITICAL } else { OK }, FILL);
+                if card.lost {
+                    controls.target(key, Action::SignIn(card.account.clone())); // on top of the card's line: the red key opens the sign-in of this account; the green one is only a picture
+                }
             }
             rects.push(r);
         }
@@ -312,7 +317,7 @@ impl App {
             .account_cards()
             .iter()
             .enumerate()
-            .map(|(i, c)| json!({"line": c.line, "icon": c.icon.name(), "text": c.text, "default": c.default, "tone": format!("{:?}", c.tone).to_lowercase(), "plus": c.plus, "account": c.account, "lost": c.lost, "rect": rect(self.ui.toolbar_geom.acct.get(i)), "key_rect": self.ui.toolbar_geom.acct.get(i).filter(|_| c.lost).map(|r| key_rect(*r, self.ui.scale.max(1.0), c.tone != Tone::None))}))
+            .map(|(i, c)| json!({"line": c.line, "icon": c.icon.name(), "text": c.text, "default": c.default, "tone": format!("{:?}", c.tone).to_lowercase(), "plus": c.plus, "account": c.account, "lost": c.lost, "signed_in": c.signed_in, "rect": rect(self.ui.toolbar_geom.acct.get(i)), "key_rect": self.ui.toolbar_geom.acct.get(i).filter(|_| c.lost || c.signed_in).map(|r| key_rect(*r, self.ui.scale.max(1.0), c.tone != Tone::None))}))
             .collect();
         let buttons: Vec<_> = self
             .account_buttons()
@@ -358,6 +363,14 @@ mod tests {
         app.ui.signin.signed_out.insert("a2".into());
         let lost: Vec<(String, bool)> = app.account_cards().iter().map(|c| (c.account.clone(), c.lost)).collect();
         assert_eq!(lost, [("a1".to_string(), false), ("a2".to_string(), true), ("a3".to_string(), false), (String::new(), false)], "the plus has no account");
+    }
+
+    #[test]
+    fn a_card_of_an_account_the_host_says_is_signed_in_has_the_green_key_and_a_lost_one_the_red_key_never_both() {
+        let mut app = three();
+        app.signin_note_accounts(&[serde_json::json!({"account": "a1", "signed_in": true}), serde_json::json!({"account": "a2", "signed_in": false}), serde_json::json!({"account": "a3", "signed_in": null})]);
+        let keys: Vec<(String, bool, bool)> = app.account_cards().iter().map(|c| (c.account.clone(), c.lost, c.signed_in)).collect();
+        assert_eq!(keys, [("a1".to_string(), false, true), ("a2".to_string(), true, false), ("a3".to_string(), false, false), (String::new(), false, false)], "green = signed in, red = lost, none = not known, and the plus has none");
     }
 
     #[test]

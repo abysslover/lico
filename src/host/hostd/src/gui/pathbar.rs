@@ -107,6 +107,12 @@ impl App {
         (self.sidebar_shown() && !sb.global_scope).then(|| path_text(sb.ssh_host.as_deref(), &sb.cwd, None))
     }
 
+    /// Whether the bar is on a folder at rest (not counting the pointer): the Files panel's, or the directory the sidebar shows. When it is not, a Bot session's bar says `lico://bots`, which is what the
+    /// strip above it would say too (`M25-P25`: the place of a Bot session is said once).
+    pub(crate) fn path_on_a_folder(&self) -> bool {
+        self.path_selected().is_some()
+    }
+
     /// The working directory of the active session (none for a Bot session).
     fn path_session(&self) -> Option<String> {
         let row = self.ui.rows.iter().find(|r| r.session == self.session)?;
