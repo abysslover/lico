@@ -157,6 +157,33 @@ fn the_parts_of_a_card_lie_inside_it_and_never_over_each_other_at_every_scale() 
 }
 
 #[test]
+fn the_key_of_a_lost_login_is_big_in_the_middle_of_the_card_left_of_the_time_and_the_state_and_the_text_gives_it_the_room_at_every_scale() {
+    for s in [1.0_f32, 1.5, 2.0, 3.0] {
+        let lh = 19.0 * s;
+        let card = [3.0 * s, 100.0, 330.0 * s - 3.0 * s, 100.0 + 2.0 * lh + 2.0 * s];
+        let plain = layout(card, s, lh, 30.0 * s);
+        assert_eq!(plain.key, [0.0; 4], "a card whose account is fine has no key at {s}");
+        let k = keyed(plain, card, s);
+        let inside = |r: Rect| r[0] >= card[0] && r[2] <= card[2] && r[1] >= card[1] && r[3] <= card[3] && r[2] > r[0] && r[3] > r[1];
+        assert!(inside(k.key) && inside(k.title) && inside(k.folder), "scale {s}: {k:?}");
+        assert!(k.key[2] <= k.glyph[0] && k.key[2] <= k.time[0], "the key is left of the time and of the state's picture, never over them at {s}");
+        assert!(k.title[2] <= k.key[0] && k.folder[2] <= k.key[0], "the title and the folder stop before the key at {s}");
+        let (w, h) = (k.key[2] - k.key[0], k.key[3] - k.key[1]);
+        assert!((w - h).abs() < 0.01 && w >= 8.0, "the key's rectangle is a square at {s}");
+        assert!(h >= (card[3] - card[1]) * 0.6, "the key is big: most of the card's height at {s}: {h}");
+        assert!(((k.key[1] + k.key[3]) - (card[1] + card[3])).abs() < 0.01, "the key is in the middle of the card at {s}");
+        assert_eq!((k.icon, k.time, k.glyph), (plain.icon, plain.time, plain.glyph), "nothing else moves at {s}");
+        assert_eq!((k.title[0], k.title[1], k.title[3]), (plain.title[0], plain.title[1], plain.title[3]), "only the right end of the title moves at {s}");
+        assert_eq!((k.folder[0], k.folder[1], k.folder[3]), (plain.folder[0], plain.folder[1], plain.folder[3]), "only the right end of the folder moves at {s}");
+    }
+    let card = [3.0, 100.0, 327.0, 142.0];
+    let short_time = keyed(layout(card, 1.0, 19.0, 4.0), card, 1.0);
+    assert!(short_time.time[0] > short_time.glyph[0] && short_time.key[2] <= short_time.glyph[0], "a time column narrower than the state's picture: the key is still left of the picture");
+    let narrow = keyed(layout([0.0, 0.0, 60.0, 40.0], 1.0, 19.0, 30.0), [0.0, 0.0, 60.0, 40.0], 1.0);
+    assert!(narrow.folder[2] >= narrow.folder[0] && narrow.title[2] >= narrow.title[0], "a list too narrow gives the text no width, never a negative one");
+}
+
+#[test]
 fn the_three_pictures_are_a_disc_a_ring_and_a_square_in_their_colours_and_stay_inside_their_rectangle() {
     const BG: u32 = 0xFF00_0000;
     const GROUND: u32 = 0xFF15_1E29;

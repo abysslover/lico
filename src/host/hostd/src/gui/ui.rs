@@ -78,6 +78,7 @@ pub struct UiState {
     pub rows: Vec<Row>,
     pub labels: HashMap<String, String>, pub ssh_hosts: HashMap<String, String>, pub account_kinds: Option<Vec<String>>, // the providers of the accounts the host listed (none until it has answered)
     pub quotas: HashMap<String, (Option<u8>, Option<u8>)>,
+    pub signin: super::signin_ui::State, // which accounts are signed out and for which sessions the sign-in opened by itself (`M25-P23b`)
     pub quota_resets: HashMap<String, (Option<u64>, Option<u64>)>,
     pub list_sig: String,
     pub list_swash: Option<SwashCache>,
@@ -177,6 +178,7 @@ impl App {
             self.generation = row.generation; // the target's generation, so an input or an answer is never aimed at a stale one
         }
         self.refresh_list();
+        self.signin_watch(); // a failed login opens the sign-in of the session in front, once (`M25-P23b`)
         self.maybe_restore_workspace();
         self.maybe_init_sidebar();
     }
@@ -387,7 +389,7 @@ impl App {
                     } else {
                         if !matches!(&hit, Some(Action::SidebarFilter)) { self.ui.sidebar.filter_focused = false; }
                         match hit {
-                            Some(ref a) if self.llm_click(a) || self.path_click(a) || self.window_btn_click(a) || self.newchat_click(a) || self.sidebar_click(a) || self.wizard_click(a) || self.account_click(a) || self.choices_click(a) => {}
+                            Some(ref a) if self.llm_click(a) || self.path_click(a) || self.window_btn_click(a) || self.newchat_click(a) || self.sidebar_click(a) || self.wizard_click(a) || self.account_click(a) || self.signin_click(a) || self.choices_click(a) => {}
                             Some(Action::Menu(m)) => self.menu_open_at(m),
                             Some(Action::Toolbar(i)) => self.toolbar_click(i),
                             Some(Action::Session(id) | Action::Tab(id)) => self.row_click(id),
@@ -404,7 +406,7 @@ impl App {
                             Some(Action::Allow) => self.answer_approval(true),
                             Some(Action::Deny) => self.answer_approval(false),
                             Some(Action::ReadCard) => self.card_open(),
-                            Some(Action::AccountAct(_) | Action::LoginAct(_) | Action::ChatMenuItem(_) | Action::ChoiceModel(_) | Action::ChoiceEffort(_) | Action::ProviderPick(_) | Action::ModalBackdrop | Action::SidebarNewChat | Action::NewChatAccount(_) | Action::NewChatMode(_) | Action::NewChatOk | Action::NewChatCancel | Action::NewChatOptions | Action::LlmScan | Action::LlmClose | Action::LlmAllUsers | Action::LlmMore | Action::LlmPick(_) | Action::WizardPick(_) | Action::WizardChoose(..) | Action::PathCopy | Action::WindowMax) => {}
+                            Some(Action::AccountAct(_) | Action::LoginAct(_) | Action::SignIn(_) | Action::ChatMenuItem(_) | Action::ChoiceModel(_) | Action::ChoiceEffort(_) | Action::ProviderPick(_) | Action::ModalBackdrop | Action::SidebarNewChat | Action::NewChatAccount(_) | Action::NewChatMode(_) | Action::NewChatOk | Action::NewChatCancel | Action::NewChatOptions | Action::LlmScan | Action::LlmClose | Action::LlmAllUsers | Action::LlmMore | Action::LlmPick(_) | Action::WizardPick(_) | Action::WizardChoose(..) | Action::PathCopy | Action::WindowMax) => {}
                             Some(Action::StopRealScreen) => self.stop_real_screen(),
                             Some(Action::Item(..) | Action::HostItem(..) | Action::SidebarHostItem(..) | Action::SidebarTab(..) | Action::SidebarHost | Action::SidebarDotfiles | Action::SidebarRefresh | Action::SidebarNewHere | Action::SidebarFilter | Action::SidebarFilterClear | Action::SidebarGlobal | Action::SidebarActiveDir | Action::SidebarJumpActive | Action::SidebarParent | Action::SidebarEntry(..) | Action::SidebarChatEntry(..) | Action::SidebarPage(..) | Action::SidebarNavBack | Action::SidebarNavForward | Action::SidebarBookmarkToggle | Action::SidebarBookmarksBtn | Action::SidebarBookmarkItem(..) | Action::SidebarBookmarkRemove(..) | Action::DirMenuItem(..)) => {}
                             None if x < self.effective_list_w(self.ui.scale) as f32 => {}
@@ -593,7 +595,7 @@ impl App {
             "start_screen": if self.ui.panel.is_none() && self.session.is_empty() && !self.active_call_open() { self.start_lines().join("\n") } else { String::new() },
             "layout": layout,
         });
-        dump["chatmenu"] = self.chatmenu_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
+        dump["chatmenu"] = self.chatmenu_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
         println!("{dump}");
         let _ = std::io::stdout().flush();
         let _ = json_escape; // (kept for the line-oriented commands)

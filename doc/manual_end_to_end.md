@@ -1,6 +1,6 @@
 # Owner end-to-end guide (`lico 0.9.1`)
 
-Version: 1.47.0
+Version: 1.48.0
 
 This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -92,6 +92,12 @@ The place of a **Bot** session (a session of the Lico space, with no folder) is 
 ## The record of a session is kept whole (`lico-host`, M25-P19 step 0, not yet released)
 
 The host writes every line of every session to its owner-only record (the `lico-log` folder of the host's state folder) and, **from now on, keeps all of it**: the host's `--retain` option now defaults to `0`, which means every record, and no part of the record is dropped while the session exists; it goes only when the session is deleted (`lico session purge`). Before this change the host kept only the last 2048 lines (a few more, in whole pieces) and dropped the older ones, so a long session had lost its beginning; a session recorded before this change keeps the part that was already dropped as dropped, nothing brings it back. The record is bigger on disk the longer a session lasts, and the host reads it once when it starts; `lico-host --retain N` (a number) still keeps only the last `N` lines, which is what the tests and small test hosts use. The record is Lico's own and is not touched by the 30-day cleanup that the Claude program applies to its own files.
+
+## A lost login is shown, and a click renews it (`lico gui`, M25-P23, not yet released)
+
+An account whose login is lost is **shown as lost**: a red **key** (the picture the sign-in screen already uses, no words) stands on the card of the account in `Accounts` (at the right end, left of the quota disc) and on the second line of every card of `Chats` that belongs to that account (left of the state picture; the folder gives the room up). The account is lost when the host says it is signed out (`signed_in` is `false` in `account.list`: the provider's own program was asked, or a turn said so) or when a session of it has just failed because of the login (`authentication_failed`). A click on the key opens the **sign-in screen of that account**, the same one as on the account's page (the pictures, the address, the one-time code you paste), and when it is done you are back where you clicked: from `Accounts` the list is open again with `Signed in.`; from a card of `Chats` the screen closes, what was in front is in front again and the flash says `Signed in.`. Esc on that screen ends the attempt and goes back the same way. The key goes away when the sign-in ends well (the host clears the account's issue on every session of it).
+
+A turn that **fails because of the login** opens that screen by itself for the session in front, **once for each failure**: Esc leaves it and the window does not open it again for the same failure, a sign-in that ends well makes the next failure a new one, and a screen that is already open is never taken over. A session on your own login (`native-claude`, `native-codex`) has no account of Lico, so there is nothing to sign in to from Lico: no key is shown and no screen opens (the status line says `account issue: authentication_failed`, as it always did). What an unknown state does: an account the host could not ask (the program does not answer within five seconds, or it is on another machine that nobody has chosen) is not marked; only `false` is. Resending the question that failed is not done by Lico: after the sign-in you send it again. **Not done yet** (waiting for the owner's words, because they are window words): a sentence on the sign-in screen when a failure opened it, and a line in the status line for a session on your own login that says where to sign in; the status line also shows no mark for an account found signed out without a failed turn.
 
 ## Local model sessions (`lico gui`, `lico session create --kind local`)
 

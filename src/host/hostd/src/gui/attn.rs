@@ -73,6 +73,7 @@ impl App {
             }
         }
         self.ui.labels = labels;
+        self.signin_note_accounts(value["accounts"].as_array().map_or(&[][..], Vec::as_slice));
         self.ui.account_kinds = Some(kinds);
         self.ui.ssh_hosts = ssh_hosts;
         self.ui.quotas = quotas;

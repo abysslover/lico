@@ -59,6 +59,7 @@ pub struct Panel {
     pub files: Option<files_ui::Explorer>, // on-demand working-directory viewer
     pub agy: bool, // a program named `agy` was found on this machine when New session opened (`M23-P04c`): the `agy` picture is not grey
     pub choices: Option<choices_ui::Choices>, // what the window `Model and effort` holds
+    pub back: Option<super::signin_ui::Back>, // where Esc or a success of the sign-in leaves to, when a lost login opened it (`M25-P23b`)
 }
 
 /// The window opens the sign-in address by itself unless this is set (read by the window only; the tests set it where no browser is wanted).
@@ -176,7 +177,7 @@ impl App {
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
         let stash = self.ed.take();
         self.preedit.clear();
-        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None });
+        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, back: None });
         self.sync_quiet();
         if step == Step::Accounts {
             self.load_accounts();
@@ -363,6 +364,7 @@ impl App {
         }
         let reply = self.host_call_within(json!({"op": "account.login.status", "account": p.account}), 2);
         let finished = reply["state"] == json!("succeeded");
+        if finished && self.signin_done() { return; } // the sign-in of a lost login is done: back where the person was
         let mut open_now = false;
         if let Some(p) = self.ui.panel.as_mut() {
             p.login = reply;
@@ -531,6 +533,7 @@ impl App {
         let step = self.ui.panel.as_ref().map(|p| p.step).unwrap_or(Step::NewSession);
         match &event.logical_key {
             Key::Named(NamedKey::Escape) => {
+                if self.signin_escape() { return true; }
                 match step {
                     Step::Actions | Step::Label => self.panel_open(Step::Accounts),
                     Step::AccountRename => {

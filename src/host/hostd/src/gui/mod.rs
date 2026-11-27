@@ -14,6 +14,7 @@ mod fonts;
 mod mention_popup;
 mod menu; mod pane_cue; #[cfg(test)] mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
 mod panel;
+mod signin_ui; // a lost login: the key on the cards, the sign-in screen it opens and the way back (`M25-P23b`)
 mod picture;
 mod realbar;
 mod scroll;

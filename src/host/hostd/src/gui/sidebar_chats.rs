@@ -429,6 +429,7 @@ impl App {
         let now = self.clock_now();
         let cur_session = self.session.clone();
         let states: Vec<State> = self.ui.sidebar.chats.items.iter().map(|it| chatcard::state_of(it, it.open_session.as_ref().and_then(|sid| self.ui.rows.iter().find(|r| &r.session == sid)), now)).collect();
+        let losts: Vec<bool> = self.ui.sidebar.chats.items.iter().map(|it| it.account.as_deref().is_some_and(|a| self.signin_lost(a))).collect(); // the account of the card has lost its login (`M25-P23b`)
 
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
@@ -540,9 +541,13 @@ impl App {
                 }
 
                 let state = states.get(idx).copied().unwrap_or(State::None);
-                let card = chatcard::draw_card(controls, fs, swash, buf, width, height, r, fill, it, state, now, s, lh, char_w * s);
+                let lost = losts.get(idx).copied().unwrap_or(false);
+                let card = chatcard::draw_card(controls, fs, swash, buf, width, height, r, fill, it, state, lost, now, s, lh, char_w * s);
 
                 controls.target(r, Action::SidebarChatEntry(idx));
+                if let (true, Some(account)) = (lost, it.account.as_ref()) {
+                    controls.target(card.layout.key, Action::SignIn(account.clone())); // on top of the card: the key opens the sign-in of the account, not the chat
+                }
                 out_geom.push(ChatEntryGeom {
                     index: idx,
                     provider: it.provider.clone(),

@@ -41,6 +41,9 @@ pub(crate) struct AcctCard {
     pub(crate) tone: Tone,
     /// The card with the plus: a new account.
     pub(crate) plus: bool,
+    /// The account this card is (empty for the plus) and whether its login is lost: a key is drawn on the card and a click on it opens the sign-in (`M25-P23b`).
+    pub(crate) account: String,
+    pub(crate) lost: bool,
 }
 
 /// One of the five pictures of an account's page: the key that does the same, its word, and whether a second click is wanted (a removal that was asked for once).
@@ -73,6 +76,20 @@ pub(crate) fn tone_of(weekly: Option<u8>, short: Option<u8>) -> Tone {
     }
 }
 
+/// Where the key of a lost login is on the card `r` of an account at scale `s`: at the right end, left of the disc of the quota when there is one.
+pub(crate) fn key_rect(r: [f32; 4], s: f32, with_disc: bool) -> [f32; 4] {
+    let h = r[3] - r[1];
+    let right = r[2] - (8.0 * s).round() - if with_disc { h } else { 0.0 };
+    [right - h, r[1], right, r[3]]
+}
+
+/// Where the key is drawn inside the target `key`: the picture is a wide shape that fills little of its square, so it is drawn in a square half as big again, about the same centre (it stays inside the height of the
+/// card: the ring is a bit more than half of the square's side).
+pub(crate) fn key_ink(key: [f32; 4]) -> [f32; 4] {
+    let (cx, cy, half) = ((key[0] + key[2]) * 0.5, (key[1] + key[3]) * 0.5, (key[2] - key[0]) * 0.75);
+    [cx - half, cy - half, cx + half, cy + half]
+}
+
 fn icon_of(provider: &str) -> Icon {
     match provider {
         "claude" => Icon::Claude,
@@ -95,10 +112,10 @@ impl App {
             .enumerate()
             .map(|(line, a)| {
                 let (weekly, short) = self.ui.quotas.get(&a.0).copied().unwrap_or((None, None));
-                AcctCard { line, icon: icon_of(&a.1), text: self.acct_display(a), default: a.3, tone: tone_of(weekly, short), plus: false }
+                AcctCard { line, icon: icon_of(&a.1), text: self.acct_display(a), default: a.3, tone: tone_of(weekly, short), plus: false, account: a.0.clone(), lost: self.signin_lost(&a.0) }
             })
             .collect();
-        cards.push(AcctCard { line: p.accounts.len().clamp(1, MAX_CARDS) + 1, icon: Icon::Plus, text: "New account".into(), default: false, tone: Tone::None, plus: true });
+        cards.push(AcctCard { line: p.accounts.len().clamp(1, MAX_CARDS) + 1, icon: Icon::Plus, text: "New account".into(), default: false, tone: Tone::None, plus: true, account: String::new(), lost: false });
         cards
     }
 
@@ -197,7 +214,7 @@ impl App {
             let label_h = (controls.font_px + 4.0) * controls.scale;
             let pad = (8.0 * s).round();
             let text_w = controls.width(fs, &card.text);
-            let want = pad * 3.0 + h + text_w + if card.default { h } else { 0.0 } + if card.tone != Tone::None { h } else { 0.0 };
+            let want = pad * 3.0 + h + text_w + if card.default { h } else { 0.0 } + if card.tone != Tone::None { h } else { 0.0 } + if card.lost { h + pad } else { 0.0 };
             let right = (x_text + want.max(18.0 * char_w)).min(width as f32 - 4.0 * s);
             let r = [x_text, y0 + air, right, y1 - air];
             controls::fill(buf, width, height, r, FILL);
@@ -221,6 +238,11 @@ impl App {
                     let half = (radius * radius - dy * dy).max(0.0).sqrt();
                     controls::fill(buf, width, height, [cx - half, cy - radius + k as f32, cx + half, cy - radius + k as f32 + 1.0], colour);
                 }
+            }
+            if card.lost {
+                let key = key_rect(r, s, card.tone != Tone::None);
+                icons::draw(buf, width, height, Icon::Key, key_ink(key), CRITICAL, FILL);
+                controls.target(key, Action::SignIn(card.account.clone())); // on top of the card's line: the key opens the sign-in of this account
             }
             rects.push(r);
         }
@@ -290,7 +312,7 @@ impl App {
             .account_cards()
             .iter()
             .enumerate()
-            .map(|(i, c)| json!({"line": c.line, "icon": c.icon.name(), "text": c.text, "default": c.default, "tone": format!("{:?}", c.tone).to_lowercase(), "plus": c.plus, "rect": rect(self.ui.toolbar_geom.acct.get(i))}))
+            .map(|(i, c)| json!({"line": c.line, "icon": c.icon.name(), "text": c.text, "default": c.default, "tone": format!("{:?}", c.tone).to_lowercase(), "plus": c.plus, "account": c.account, "lost": c.lost, "rect": rect(self.ui.toolbar_geom.acct.get(i)), "key_rect": self.ui.toolbar_geom.acct.get(i).filter(|_| c.lost).map(|r| key_rect(*r, self.ui.scale.max(1.0), c.tone != Tone::None))}))
             .collect();
         let buttons: Vec<_> = self
             .account_buttons()
@@ -327,6 +349,41 @@ mod tests {
 
     fn three() -> App {
         list(vec![acct("a1", "claude", "Work", true), acct("a2", "codex", "Home", true), acct("a3", "claude", "Other", false)])
+    }
+
+    #[test]
+    fn a_card_of_an_account_whose_login_is_lost_says_so_and_the_card_of_a_new_account_never_does() {
+        let mut app = three();
+        assert!(app.account_cards().iter().all(|c| !c.lost), "nothing is lost until the host says so");
+        app.ui.signin.signed_out.insert("a2".into());
+        let lost: Vec<(String, bool)> = app.account_cards().iter().map(|c| (c.account.clone(), c.lost)).collect();
+        assert_eq!(lost, [("a1".to_string(), false), ("a2".to_string(), true), ("a3".to_string(), false), (String::new(), false)], "the plus has no account");
+    }
+
+    #[test]
+    fn the_key_is_drawn_half_as_big_again_about_the_centre_of_its_target_and_its_ring_stays_inside_the_card() {
+        for s in [1.0_f32, 2.0] {
+            let card = [10.0 * s, 100.0, 300.0 * s, 100.0 + 16.0 * s];
+            let target = key_rect(card, s, true);
+            let ink = key_ink(target);
+            let side = ink[2] - ink[0];
+            assert!((side - 1.5 * (target[2] - target[0])).abs() < 0.01 && (ink[3] - ink[1] - side).abs() < 0.01, "a square half as big again at {s}");
+            assert!(((ink[0] + ink[2]) - (target[0] + target[2])).abs() < 0.01 && ((ink[1] + ink[3]) - (target[1] + target[3])).abs() < 0.01, "about the same centre at {s}");
+            assert!(side * 0.54 <= card[3] - card[1], "the ring (about 0.54 of the side) is not taller than the card at {s}");
+        }
+    }
+
+    #[test]
+    fn the_key_of_a_lost_login_lies_at_the_right_end_of_the_card_left_of_the_quota_disc() {
+        for s in [1.0_f32, 2.0] {
+            let card = [10.0 * s, 100.0, 300.0 * s, 100.0 + 30.0 * s];
+            for disc in [false, true] {
+                let k = key_rect(card, s, disc);
+                assert!(k[0] >= card[0] && k[2] <= card[2] && k[1] == card[1] && k[3] == card[3] && k[2] > k[0], "inside the card at {s}, disc {disc}: {k:?}");
+                assert_eq!(k[2] - k[0], card[3] - card[1], "a square of the card's height");
+            }
+            assert_eq!(key_rect(card, s, true)[2], key_rect(card, s, false)[2] - (card[3] - card[1]), "the disc of the quota takes the right end, the key is left of it");
+        }
     }
 
     #[test]

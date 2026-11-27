@@ -56,6 +56,8 @@ pub enum Action {
     ProviderPick(usize),
     /// A click on a button of the sign-in screen, which is the key `.0` (`o` open the address, `c` copy it, `v` paste, `g` send the code, `r` try again; `M25-P13`).
     LoginAct(char),
+    /// A click on the key of a lost login (a card of the Chats tab or of the list of accounts): the sign-in screen of account `.0` (`M25-P23b`).
+    SignIn(String),
     /// A click on the card of model `.0` / on the picture of effort `.0` (the index in the program's list) of the window `Model and effort` (`M25-P14b`).
     ChoiceModel(usize),
     ChoiceEffort(usize),

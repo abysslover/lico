@@ -17,6 +17,8 @@ use super::App;
 const GREEN: Color = Color::rgb(0x68, 0xE0, 0xA8);
 const GOLD: Color = Color::rgb(0xFA, 0xD2, 0x6E);
 const GREY: Color = Color::rgb(0x98, 0xA6, 0xB8);
+/// The key of a lost login: the red of the window's other things that went wrong.
+const LOST: Color = Color::rgb(0xF0, 0x76, 0x76);
 
 /// How old a chat is, in four steps: the colour of its time. One colour beyond a week: nobody follows the age of an old chat any finer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -241,6 +243,8 @@ pub(super) struct Layout {
     pub time: Rect,
     pub folder: Rect,
     pub glyph: Rect,
+    /// Where the key of a lost login is (`M25-P23b`): left of the state's picture on the second line, all zero for a card whose account is fine.
+    pub key: Rect,
 }
 
 /// The parts of a card `card` at scale `s`, lines `lh` high, with a time column `time_w` wide: the icon over both lines at the left, the title and the folder in the lines beside it, the time
@@ -262,7 +266,22 @@ pub(super) fn layout(card: Rect, s: f32, lh: f32, time_w: f32) -> Layout {
         time,
         folder: [text_x, l2, (glyph[0] - 6.0 * s).max(text_x), l2 + lh],
         glyph,
+        key: [0.0; 4],
     }
+}
+
+/// The layout of a card whose account has lost its login (`M25-P23b`): a key nearly as high as the card, in its middle, left of the time and of the state's picture (the picture is drawn in a square, the key
+/// is a wide shape and fills little of it, so the square is big to be seen), and the title and the folder give the room up.
+pub(super) fn keyed(mut lay: Layout, card: Rect, s: f32) -> Layout {
+    let h = card[3] - card[1];
+    let size = (h - 8.0 * s).max(8.0);
+    let right = lay.time[0].min(lay.glyph[0]) - 4.0 * s;
+    let top = card[1] + (h - size) * 0.5;
+    lay.key = [right - size, top, right, top + size];
+    let edge = (lay.key[0] - 4.0 * s).max(lay.title[0]);
+    lay.title[2] = lay.title[2].min(edge);
+    lay.folder[2] = lay.folder[2].min(edge);
+    lay
 }
 
 fn argb(c: Color) -> u32 {
@@ -328,6 +347,7 @@ pub(super) struct Shown {
     pub age_class: &'static str,
     pub state: &'static str,
     pub memory: Option<&'static str>,
+    pub lost: bool, // the account of the chat has lost its login: the key is drawn and a click on it opens the sign-in (`M25-P23b`)
 }
 
 impl Shown {
@@ -345,14 +365,16 @@ impl Shown {
         v["time_rect"] = json!(self.layout.time);
         v["folder_rect"] = json!(self.layout.folder);
         v["glyph_rect"] = json!(self.layout.glyph);
+        v["lost"] = json!(self.lost);
+        v["key_rect"] = json!(self.layout.key);
     }
 }
 
 /// Draws a card (`r`, on `fill`) and says what it drew. `col_w` is the width of one column at the window's scale.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, r: Rect, ground: u32, it: &ChatEntry, state: State, now: u64, s: f32, lh: f32, col_w: f32) -> Shown {
+pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, r: Rect, ground: u32, it: &ChatEntry, state: State, lost: bool, now: u64, s: f32, lh: f32, col_w: f32) -> Shown {
     let time_w = controls.width(fs, "12mo");
-    let lay = layout(r, s, lh, time_w);
+    let lay = if lost { keyed(layout(r, s, lh, time_w), r, s) } else { layout(r, s, lh, time_w) };
     let ink = Color::rgb(0xEA, 0xF0, 0xF7);
     icons::draw(buf, width, height, icon_of(&it.provider), lay.icon, argb(icon_ink(&it.provider)), ground);
     let cols = |r: Rect| ((r[2] - r[0]).max(24.0) / col_w) as usize;
@@ -366,7 +388,10 @@ pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mu
     let (second, second_ink) = if title_line2.is_empty() { (&folder_shown, GREY) } else { (&title_line2, ink) };
     controls.text(fs, swash, buf, width, height, lay.folder[0], lay.folder[1], lay.folder[2] as i32, second, second_ink);
     draw_glyph(buf, width, height, state, lay.glyph, ground);
-    Shown { layout: lay, icon: icon_of(&it.provider).name(), title_shown, title_line2, folder_shown, age, age_class: class.name(), state: state.name(), memory: state.memory_name() }
+    if lost {
+        icons::draw(buf, width, height, Icon::Key, lay.key, argb(LOST), ground);
+    }
+    Shown { layout: lay, icon: icon_of(&it.provider).name(), title_shown, title_line2, folder_shown, age, age_class: class.name(), state: state.name(), memory: state.memory_name(), lost }
 }
 
 impl App {
