@@ -1,6 +1,6 @@
 # M25-P14 Plan — `/model` And A Right-Click Menu: One Picker For The Model And The Effort Of A Live Session
 
-- Status: in progress (2026-11-27), P14a (the host and the protocol) done and local, P14b and P14c to do, nothing pushed
+- Status: in progress (2026-11-27), P14a (the host and the protocol) and P14b (the window) done and local, P14c to do, nothing pushed
 - Version: 1.0.0 (this document's own version; the product is `0.9.1`, this phase changes no product version, the next release is `0.9.2` when the owner asks)
 - Branch: `phase/M25-P14-model-picker` from `main` (`19eb3aa`, M25-P13 published as PR #16)
 - Milestone: [M25](../../../milestones/202611/20261126/20261126_01_M25_agy_as_a_lico_session_milestone.md), the line after `0.9.1`
@@ -22,6 +22,12 @@
 
 Not checked here (the owner's gate G3, no real turn is run by the lead): that a Claude or Codex turn after a switch really runs on the new model and effort, and that agy keeps the choice across a prompt.
 
+## Finding of 2026-11-27 (the owner's note while P14a was done): the agy Orchestrator has two roles
+
+The owner said that agy has a variant: an `orchestrator` option that sets the kind and the effort of the **main** model and the kind and the effort of the **subagent** model. What the installed program says (agy `1.5.18`; a private empty home, nothing signed in, no turn; the program's own release notes read from its local cache):
+- `/model` of the program has an **Orchestrator** row with two roles, **Planner** and **Executor**, each with a model and a thinking effort (Tab moves between them, the arrows change the focused choice); they are saved in `settings.json` under `"orchestrator"` as `planner` and `executor` (the display name with the effort, as in `availableModels`, for example `Gemini 4 Neon (XHigh)`). Picking the same model and effort for both runs a single agent on that model; distinct levels run a plan and then an execution. The notes also say a custom agent has its own `model` field (a tier such as `flash` or `pro`), which is a different thing. This is read as the owner's "main" (Planner) and "subagent" (Executor); the owner may correct the reading.
+- **ACP does not offer the two roles.** `session/new` and `session/set_config_option` know only `model`, `thought_level` and `mode`; the Orchestrator families (`Orchestrator (Neon)`, `(Carbon)`, `(Argon)`) are values of `model` and choosing one only removes `thought_level`; the ids `orchestrator`, `planner`, `executor`, `orchestrator_planner` and `orchestrator_executor` are all "Unknown config option" (`-32602`); `agy acp` has no `--settings` flag (the top-level program has); a `settings.json` written before the session (with `model` and `orchestrator`) changes nothing in what `session/new` answers (`gemini-4-neon-high` in both cases, also after the file was changed and a second session opened), so when a running ACP session reads the file is **not known** and cannot be told without a real turn.
+
 ## Decisions (the lead's defaults; the owner may change any)
 
 | # | Decision | Why |
@@ -35,6 +41,7 @@ Not checked here (the owner's gate G3, no real turn is run by the lead): that a 
 | D7 | A local-model session and a terminal session do not have the window: `/model` is sent as the text it is (a terminal: to the program in it; a local model: as a message); the host answers `option_unavailable` for them | the model of a local session is the server's; a terminal is a real program |
 | D8 | The window follows the owner's rule of the sign-in screen (P13): the text lines are the model (the dump, the keys), the pictures are painted over a veil; every picture the size of the wizard's; a click = the key that does it; no new host call other than the two operations | one way of drawing screens |
 | D9 | The right-click menu is a window of the chat area, with its own small code (the Directories menu of M24-P10 is for that list only) | the two menus have different targets |
+| D10 | **agy Orchestrator roles are a later sub-phase, P14d, not P14b or P14c.** P14b and P14c offer what ACP offers (the model, which includes the three Orchestrator rows, and the effort, which an Orchestrator row does not have). P14d adds, for an agy session whose model is an Orchestrator, two more groups in the same window, **Main (Planner)** and **Subagent (Executor)**, each a model and an effort (an effort picture is grey for what the model does not offer, as everywhere); the host writes `orchestrator.planner` and `orchestrator.executor` into the `settings.json` of the home the session runs in. **Default: only for the private home of a Lico agy account; for the person's own home the window shows the two roles read-only and says they are changed in the program's own `/model`** (writing into the person's own `~/.gemini` file is the owner's to allow). **Answered by the owner on 2026-11-27: the settings are changed in the home** (the program reads the home's settings, so that is where a change must be made); Lico keeps each account's settings in its own record and leaves them ready to apply to the home at once, so each account can have its own defaults. P14d therefore stores the choice per account and writes it into the home's `settings.json` (a merge that keeps every other key) when it changes and when a session of that account starts, in the person's own home too when a session runs there; the read-only default above is replaced by this. Whether a running session takes the change, or only the next one, is the owner's gate G3 with the real program; the window says what is known ("applies at the next turn" is **not** claimed until it is seen) | the program has no ACP option for the roles (see the finding above); a file edit is the only way that exists, and it is a person's own configuration file |
 
 ## Steps (three commits, each with its own tests, by-hand changed-files run and commit under the hook)
 
@@ -47,14 +54,18 @@ Not checked here (the owner's gate G3, no real turn is run by the lead): that a 
 6. [x] Tests: unit tests of the pure parts, host tests per provider with the doubles (idle switch, busy refusal, a bogus choice, the choice kept after a restart, the line in the log), mutation checks.
 
 **P14b — the window**
-7. [ ] `Step::Options` (the picker): model cards (a tick and the ring on the current), the effort pictures (a new icon of bars: one, two, three, four; `max` is five or the word), grey for what the current model does not offer, a sentence for `busy` and for a session that cannot switch, the dump (`panel.options`) and the keys (Tab, arrows, Enter, Esc).
-8. [ ] The catch of `/model` and `/effort` at send in an agent session (not in a terminal or a local session), the word form (`/model sonnet`), the menu line (Session > Model and effort), the toolbar is unchanged.
-9. [ ] Unit tests of the pure parts (the view, the layout, the catch), a real window test with the doubles for the three providers, screenshots looked at, mutation checks.
+7. [x] `Step::Options` (the picker): model cards (a tick and the ring on the current), the effort pictures (a new icon of bars: one, two, three, four; `max` is five or the word), grey for what the current model does not offer, a sentence for `busy` and for a session that cannot switch, the dump (`panel.options`) and the keys (Tab, arrows, Enter, Esc).
+8. [x] The catch of `/model` and `/effort` at send in an agent session (not in a terminal or a local session), the word form (`/model sonnet`), the menu line (Session > Model and effort), the toolbar is unchanged.
+9. [x] Unit tests of the pure parts (the view, the layout, the catch), a real window test with the doubles for the three providers, screenshots looked at, mutation checks.
 
 **P14c — the right-click menu, the guide**
 10. [ ] The right-click menu in the chat area of an agent session (Model and Effort, each with the current value; a click or Enter opens the picker; Esc or a click elsewhere closes it; no menu in a terminal, a local session or while another popup is open).
 11. [ ] The guide (the picker, the two entries, what is not checked), the CHANGELOG (Unreleased), the milestone row, the index row, the memory notes; the by-hand run and the commit.
 12. [ ] The owner's build (`~/bin/lico` rebuilt after each sub-phase) so each part can be seen.
+
+**P14d — the agy Orchestrator roles (after the owner has tried P14b and P14c; needs the owner's word on the person's own home)**
+13. [ ] The host reads and writes `orchestrator.planner` and `orchestrator.executor` of the agy home's `settings.json` (a merge that keeps every other key; the name with the effort chosen from `availableModels`; refused when the home is the person's own and the owner has not allowed it), the two operations carry the roles (`session.choices` lists them, `session.choose` takes `planner` and `executor`), the double writes and reads the same file.
+14. [ ] The window: the two extra groups for an Orchestrator model, read-only for the person's own home; tests, screenshots, mutation checks; the real program's reading of the change is told as not verified (gate G3).
 
 ## Results of P14a (2026-11-27, local, not pushed)
 
@@ -79,6 +90,19 @@ Gaps told (the guide says them in P14c):
 - An agy choice still queued when the program stops waits `10 s` and then fails.
 - The path where Codex refuses a steer and the host starts a new turn takes its model and effort from the same function as the first path (`chosen`), and has no test of its own.
 - `cargo clippy` reports deny-level findings in two files this phase does not touch (`gui/editor/app.rs`, `llm/net.rs`); they are older than this phase.
+
+## Results of P14b (2026-11-27, local, not pushed)
+
+What was built: `/model` and `/effort` (also `/model sonnet`, any case, by id or by name) typed in the chat of a Claude, Codex or agy session are caught at send and open one window (`Step::Choices`, the module `panel/choices_ui.rs`: the state, the keys Tab, the arrows, Enter and the digits 1 to 9 that the row has, the host calls through `spawn_host_call` and `AsyncJob::Choices`, the answer of an older request not taken); the cards of the models and the pictures of the efforts are painted over a veil of the background in the manner of the sign-in pictures (`ui/toolbar/choices_cards.rs`, pages of 12 models, a ring on the card the keys are on, a tick on the one that runs, grey for what the model does not take and for a busy or not-ready session); a new icon `Icon::Level(lit, of)` of one to eight bars; the Session menu line **Model and effort...**; the dump `ui.panel.choices` for the tests. A terminal and a local session get the text as it is. Nothing the window does goes to the agent as text.
+
+| Check | Result |
+|---|---|
+| Unit tests (filters `choices`, `icons::`, `menu_tests`) | `84` passed on the final tree (the whole `lico` test binary: `277` before the three tests that answered the second round of mutation survivors) |
+| Window tests (`tests/test_model_effort_window.py`, listed in `tests/testmap.toml` and in the three simulator sources) | `6` passed with the doubles of Claude, Codex and agy and a terminal: `/model` and a click, digits (`9` is no pick, `3` is the third card), Up and Down, Left and Enter, Tab, `/model Opus`, a word the program does not offer, the menu line starting on the models, a Codex and an agy switch, a terminal that gets `/model` as text |
+| Mutation checks | `54` mutants in two rounds: round one `46` killed and `8` left; each of the `8` was answered with a test (a refusal that is only the nine-picture cap, the name of a model that is not its id, a pick while the host call is on its way, the tick, the first hollow bar, a terminal's text that is not caught, an empty effort row that gives the keys back, the menu line's first row), and the second round killed all `8` (seven by a unit test, one by the window test) |
+| `cargo clippy` | no finding on a line of this phase; the deny-level findings in `gui/editor/app.rs` and `llm/net.rs` named in P14a are older and unchanged |
+
+Gaps told: the `event.repeat` guard and the ctrl/alt guard of the key handler are not covered by a test (a `KeyEvent` cannot be built in a unit test and the key tool does not repeat); the tick overlaps the top of the tallest bar of an effort picture (the same as the sign-in pictures, left as it is); what a real turn does after a switch is the owner's gate G3.
 
 ## Not decided here
 

@@ -384,6 +384,13 @@ impl App {
             self.dirty = true;
             return;
         }
+        if let (Some((group, word)), None) = (super::super::panel::choices_ui::parse_slash(self.ed.text()), self.choices_reason()) {
+            // `/model` and `/effort` (also `/model sonnet`) are not sent to the agent: the window for the model and the effort opens instead (`M25-P14b`); a terminal and a local model get the text as it is
+            self.ed.clear();
+            emit_ime("text", "");
+            self.choices_open(group, word);
+            return;
+        }
         if self.reconnect_instead() {
             return;
         }

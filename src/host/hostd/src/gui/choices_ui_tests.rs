@@ -1,0 +1,523 @@
+//! The window of the model and the effort (`M25-P14b`): what the host's body becomes, the words of a typed command, the cursor, the sentences, and the two calls to the host, tried against a host that
+//! answers from a script (never a real program).
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixListener;
+
+use serde_json::{json, Value};
+
+use super::super::super::scroll_oracle::app;
+use super::super::super::ui::Row;
+use super::*;
+
+fn offer(id: &str, name: &str, efforts: &[&str]) -> Value {
+    json!({"id": id, "name": name, "efforts": efforts})
+}
+
+/// The body a host sends for a session of three models, the first two with four efforts and the third with none.
+fn body(model: Value, effort: Value, ready: bool, busy: bool) -> Value {
+    json!({
+        "ok": 1, "session": "session-s0", "generation": 3, "provider": "claude", "ready": ready, "busy": busy, "model": model, "effort": effort,
+        "models": [offer("default", "Default", &["low", "medium", "high", "xhigh"]), offer("opus", "Opus", &["low", "medium", "high", "xhigh"]), offer("haiku", "Haiku", &[])],
+        "efforts": ["low", "medium", "high", "xhigh"],
+    })
+}
+
+fn absorbed(model: &str, effort: Option<&str>, ready: bool, busy: bool) -> Choices {
+    let mut c = Choices::asking("session-s0", 1, "claude", Group::Model, None);
+    c.absorb(&body(json!(model), json!(effort), ready, busy));
+    c
+}
+
+#[test]
+fn the_two_commands_are_taken_alone_or_with_a_word_and_nothing_else_is() {
+    assert_eq!(parse_slash("/model"), Some((Group::Model, None)));
+    assert_eq!(parse_slash("/effort"), Some((Group::Effort, None)));
+    assert_eq!(parse_slash("  /model  "), Some((Group::Model, None)), "spaces round it do not matter");
+    assert_eq!(parse_slash("/model sonnet"), Some((Group::Model, Some("sonnet".into()))));
+    assert_eq!(parse_slash("/effort  high "), Some((Group::Effort, Some("high".into()))));
+    assert_eq!(parse_slash("/model Gemini 4 Neon"), Some((Group::Model, Some("Gemini 4 Neon".into()))), "a name of several words is one word");
+    for other in ["", "model", "/models", "/modelx", "/Model", "/effortful", "hello /model", "please /effort high", "/rename x", "/"] {
+        assert_eq!(parse_slash(other), None, "{other:?}");
+    }
+}
+
+#[test]
+fn a_command_over_more_than_one_line_is_a_message_and_a_long_word_is_cut_at_eighty_characters() {
+    assert_eq!(parse_slash("/model\nsonnet"), None);
+    assert_eq!(parse_slash("/model sonnet\nand more"), None);
+    let long = format!("/model {}", "é".repeat(200));
+    assert_eq!(parse_slash(&long).unwrap().1.unwrap().chars().count(), 80, "characters, not bytes");
+}
+
+#[test]
+fn the_hosts_body_becomes_the_state_and_the_cursors_stand_on_what_runs_now() {
+    let c = absorbed("opus", Some("high"), true, false);
+    assert_eq!((c.generation, c.ready, c.busy), (3, true, false), "the generation is the host's");
+    assert_eq!((c.model.as_str(), c.effort.as_str()), ("opus", "high"));
+    assert_eq!((c.models.len(), c.efforts.len()), (3, 4));
+    assert_eq!((c.model_at, c.effort_at), (1, 2), "the cursors are on the model and the effort that run");
+    assert_eq!(c.models[2], Offer { id: "haiku".into(), name: "Haiku".into(), efforts: vec![] });
+}
+
+#[test]
+fn no_model_and_no_effort_in_the_body_is_the_programs_own_choice_and_the_cursors_stand_on_the_first() {
+    let mut c = Choices::asking("session-s0", 1, "agy", Group::Model, None);
+    c.absorb(&body(Value::Null, Value::Null, true, false));
+    assert_eq!((c.model.as_str(), c.effort.as_str(), c.model_at, c.effort_at), ("", "", 0, 0));
+    assert!(c.lines()[0].contains("the program's own choice"), "{:?}", c.lines());
+    assert!(c.view().cards.iter().all(|k| !k.current) && c.view().levels.iter().all(|l| !l.current), "nothing is marked as running");
+}
+
+#[test]
+fn a_model_with_a_name_missing_is_shown_by_its_id_and_a_model_with_no_id_is_left_out() {
+    let mut c = Choices::asking("s", 1, "codex", Group::Model, None);
+    c.absorb(&json!({"ok": 1, "ready": true, "busy": false, "models": [{"id": "gpt-x", "efforts": ["low"]}, {"name": "No id"}, {"id": "gpt-y", "name": ""}], "efforts": ["low"]}));
+    assert_eq!(c.models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["gpt-x", "gpt-y"]);
+}
+
+#[test]
+fn an_effort_the_model_does_not_take_is_not_enabled_and_nothing_is_while_it_is_busy_or_has_not_said() {
+    let v = absorbed("haiku", Some("low"), true, false).view();
+    assert!(v.cards.iter().all(|k| k.enabled), "the models can be chosen");
+    assert!(v.levels.iter().all(|l| !l.enabled), "Haiku takes no effort: every picture is grey");
+    let v = absorbed("opus", None, true, false).view();
+    assert!(v.levels.iter().all(|l| l.enabled));
+    for (ready, busy) in [(true, true), (false, false)] {
+        let v = absorbed("opus", None, ready, busy).view();
+        assert!(v.cards.iter().all(|k| !k.enabled) && v.levels.iter().all(|l| !l.enabled), "ready {ready}, busy {busy}");
+    }
+}
+
+#[test]
+fn the_effort_pictures_are_one_to_n_bars_of_n_and_the_one_that_runs_and_the_one_the_keys_are_on_are_told() {
+    let mut c = absorbed("opus", Some("medium"), true, false);
+    c.group = Group::Effort;
+    c.effort_at = 3;
+    let v = c.view();
+    assert_eq!(v.levels.iter().map(|l| (l.lit, l.of)).collect::<Vec<_>>(), [(1, 4), (2, 4), (3, 4), (4, 4)]);
+    assert_eq!(v.levels.iter().map(|l| (l.current, l.focused)).collect::<Vec<_>>(), [(false, false), (true, false), (false, false), (false, true)]);
+    assert!(v.cards.iter().all(|k| !k.focused), "the keys are on one row");
+}
+
+#[test]
+fn the_cursor_moves_inside_its_row_and_stops_at_the_ends_and_tab_goes_to_the_other_row() {
+    let mut c = absorbed("default", None, true, false);
+    c.step(-1);
+    assert_eq!(c.model_at, 0, "no wrap at the start");
+    c.step(5);
+    assert_eq!(c.model_at, 2, "none past the last");
+    c.switch_group();
+    assert_eq!(c.group, Group::Effort);
+    c.step(9);
+    assert_eq!(c.effort_at, 3);
+    assert_eq!(c.model_at, 2, "the other row keeps its place");
+    c.switch_group();
+    assert_eq!(c.group, Group::Model);
+}
+
+#[test]
+fn a_row_has_as_many_places_as_it_has_models_and_at_most_eight_pictures_of_efforts() {
+    let c = absorbed("default", None, true, false);
+    assert_eq!((c.count(Group::Model), c.count(Group::Effort)), (3, 4));
+    let mut nine = c.clone();
+    nine.efforts = (0..9).map(|i| format!("e{i}")).collect();
+    assert_eq!(nine.count(Group::Effort), 8, "a ninth picture is never drawn, so it has no place");
+    assert_eq!(nine.view().levels.len(), 8, "the view holds eight pictures and no more");
+    nine.group = Group::Effort;
+    nine.step(20);
+    assert_eq!(nine.effort_at, 7, "and the cursor does not go to it");
+    assert_eq!(Choices::default().count(Group::Model), 0);
+}
+
+#[test]
+fn a_row_with_nothing_in_it_does_not_take_the_keys_and_the_others_stay_where_they_are() {
+    let mut c = Choices::asking("s", 1, "agy", Group::Model, None);
+    c.absorb(&json!({"ok": 1, "ready": true, "busy": false, "models": [offer("a", "A", &[])], "efforts": []}));
+    c.switch_group();
+    assert_eq!(c.group, Group::Model, "no efforts to be on");
+    c.step(1);
+    assert_eq!(c.model_at, 0);
+    let mut none = Choices::asking("s", 1, "agy", Group::Effort, None);
+    none.absorb(&json!({"ok": 1, "ready": true, "busy": false, "models": [], "efforts": []}));
+    none.step(1);
+    none.switch_group();
+    assert_eq!((none.model_at, none.effort_at), (0, 0), "an empty list is never indexed");
+    assert!(none.view().cards.is_empty());
+    // the keys were on the efforts when the answer came and the program has none: they go back to the models
+    let mut lost = Choices::asking("s", 1, "agy", Group::Effort, None);
+    lost.absorb(&json!({"ok": 1, "ready": true, "busy": false, "models": [offer("a", "A", &[])], "efforts": []}));
+    assert_eq!(lost.group, Group::Model, "no efforts to be on");
+    let mut kept = Choices::asking("s", 1, "agy", Group::Effort, None);
+    kept.absorb(&json!({"ok": 1, "ready": true, "busy": false, "models": [offer("a", "A", &["low"])], "efforts": ["low"]}));
+    assert_eq!(kept.group, Group::Effort, "the row that has pictures keeps the keys");
+}
+
+fn many(n: usize) -> Choices {
+    let models: Vec<Value> = (0..n).map(|i| offer(&format!("m{i}"), &format!("Model {i}"), &["low"])).collect();
+    let mut c = Choices::asking("s", 1, "agy", Group::Model, None);
+    c.absorb(&json!({"ok": 1, "ready": true, "busy": false, "model": "m0", "models": models, "efforts": ["low"]}));
+    c
+}
+
+#[test]
+fn thirteen_models_are_two_pages_and_the_page_is_the_one_the_cursor_is_on() {
+    let mut c = many(13);
+    let v = c.view();
+    assert_eq!((v.cards.len(), v.page, v.cards[0].index, v.cards[11].index), (12, (1, 2), 0, 11));
+    c.step(12);
+    let v = c.view();
+    assert_eq!((v.cards.len(), v.page, v.cards[0].index), (1, (2, 2), 12));
+    assert!(v.cards[0].focused && !v.cards[0].current, "the card the keys are on is on the page");
+    assert!(c.lines().iter().any(|l| l.contains("page 2 of 2")), "{:?}", c.lines());
+    assert_eq!(many(12).view().page, (1, 1));
+    assert!(!many(12).lines().iter().any(|l| l.contains("page")), "one page needs no page line");
+}
+
+#[test]
+fn the_cards_are_in_one_column_up_to_three_two_up_to_eight_and_three_after_that() {
+    assert_eq!((0..=12).map(card_cols).collect::<Vec<_>>(), [1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3]);
+}
+
+#[test]
+fn the_lines_name_each_model_and_effort_with_a_number_and_mark_the_cursor_and_what_runs() {
+    let mut c = absorbed("opus", Some("medium"), true, false);
+    assert_eq!(
+        c.lines(),
+        ["Model: Opus", "  1  Default", "> 2  Opus  (now)", "  3  Haiku", "Effort: medium", "  1  low", "  2  medium  (now)", "  3  high", "  4  xhigh"].map(String::from),
+        "the model's row has the keys, on the model that runs; the numbers are the keys of the digits"
+    );
+    c.group = Group::Effort;
+    assert!(c.lines().iter().any(|l| l == "> 2  medium  (now)") && c.lines().iter().any(|l| l == "  2  Opus  (now)"), "the mark moves to the row the keys are on: {:?}", c.lines());
+    let h = absorbed("haiku", Some("low"), true, false);
+    assert!(h.lines().iter().any(|l| l.contains("low") && l.contains("this model does not take it")), "{:?}", h.lines());
+    assert!(!absorbed("haiku", None, false, false).lines().iter().any(|l| l.contains("does not take")), "while nothing can be switched the line says nothing of it");
+}
+
+#[test]
+fn the_band_holds_the_text_and_the_room_the_pictures_need_whichever_is_more() {
+    let c = absorbed("opus", None, true, false);
+    let (rows, text) = (c.view().cards.len().div_ceil(card_cols(3)), c.lines().len());
+    assert_eq!(c.band_lines(), (LABEL_LINES + CARD_ROW_LINES * rows + LABEL_LINES + TILE_LINES).max(text));
+    assert_eq!(c.band_lines(), 1 + 2 * 3 + 1 + 6, "three cards in one column, two rows of lines each");
+    let mut bare = Choices::asking("s", 1, "agy", Group::Model, None);
+    bare.absorb(&json!({"ok": 1, "ready": true, "busy": false, "models": [offer("a", "A", &[]), offer("b", "B", &[])], "efforts": []}));
+    assert_eq!(bare.band_lines(), 1 + 2 * 2, "no efforts: no label and no pictures for them");
+    assert!(many(12).band_lines() >= many(12).lines().len(), "the text is never longer than the band");
+}
+
+#[test]
+fn what_stops_a_switch_is_said_in_a_sentence_and_nothing_is_said_when_it_can_be_done() {
+    assert!(absorbed("opus", None, false, false).why_not().unwrap().contains("not said what it offers"));
+    assert!(absorbed("opus", None, true, true).why_not().unwrap().contains("turn is running"));
+    assert!(Choices::asking("s", 1, "agy", Group::Model, None).why_not().is_some(), "before the answer there is nothing to switch");
+    let mut none = Choices::asking("s", 1, "agy", Group::Model, None);
+    none.absorb(&json!({"ok": 1, "ready": true, "busy": false, "models": [], "efforts": []}));
+    assert!(none.why_not().unwrap().contains("offers nothing"));
+    assert_eq!(absorbed("opus", None, true, false).why_not(), None);
+}
+
+#[test]
+fn each_word_of_the_host_has_a_sentence_and_an_unknown_one_is_told_as_it_is() {
+    for (word, part) in [("busy", "turn is running"), ("stale_generation", "started again"), ("option_unavailable", "does not offer"), ("session_exited", "has ended"), ("session_disconnected", "not connected"), ("unknown_session", "is gone"), ("host_timeout", "did not answer"), ("host_unreachable", "did not answer")] {
+        assert!(error_sentence(word).contains(part), "{word}: {}", error_sentence(word));
+    }
+    assert_eq!(error_sentence("bad_request"), "Not changed: bad_request.");
+}
+
+// the window with a host that answers from a script
+
+fn dir(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("lico-choices-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// A host that answers each connection with the next reply and keeps what it was asked; one that is not asked within three seconds stops waiting.
+fn fake_host(name: &str, replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
+    let path = dir(name).join("h.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let handle = std::thread::spawn(move || {
+        let mut asked = Vec::new();
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        for reply in replies {
+            let stream = loop {
+                match listener.accept() {
+                    Ok((stream, _)) => break stream,
+                    Err(_) if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(5)),
+                    Err(_) => return asked,
+                }
+            };
+            stream.set_nonblocking(false).unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            asked.push(serde_json::from_str(&line).unwrap());
+            (&stream).write_all(format!("{reply}\n").as_bytes()).unwrap();
+        }
+        asked
+    });
+    (path.to_string_lossy().into_owned(), handle)
+}
+
+fn window(provider: &str, state: &str, socket: &str) -> crate::gui::App {
+    let mut a = app(1.0, false);
+    a.socket = socket.into();
+    a.ui.rows = vec![Row { session: "session-s0".into(), provider: provider.into(), state: state.into(), generation: 3, ..Default::default() }];
+    a
+}
+
+fn choices(a: &crate::gui::App) -> &Choices {
+    a.ui.panel.as_ref().and_then(|p| p.choices.as_ref()).expect("the window is open")
+}
+
+#[test]
+fn opening_asks_the_host_what_the_session_offers_and_shows_it() {
+    let (socket, host) = fake_host("open", vec![body(json!("opus"), json!("high"), true, false)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Model, None);
+    assert_eq!(a.ui.panel.as_ref().unwrap().step, Step::Choices);
+    let c = choices(&a);
+    assert_eq!((c.models.len(), c.model.as_str(), c.loading, c.sentence.as_str()), (3, "opus", false, ""));
+    assert_eq!(host.join().unwrap(), [json!({"op": "session.choices", "session": "session-s0"})]);
+    let (title, lines) = a.panel_view().unwrap();
+    assert_eq!(title, "Model and effort: claude");
+    let band = choices(&a).band_lines();
+    assert_eq!(lines.len(), band + 3, "the band, the line of the keys (no sentence), and the panel's own blank line and `Esc  back out`");
+    assert!(lines[band].starts_with("Tab  the other row"), "{:?}", lines[band]);
+    assert_eq!(lines.last().map(String::as_str), Some("Esc  back out"));
+    assert!(lines.iter().filter(|l| l.as_str() == " ").count() >= 3, "blank lines hold the room for the pictures: {lines:?}");
+}
+
+#[test]
+fn a_card_asks_the_host_to_choose_that_model_with_the_generation_and_then_says_it() {
+    let (socket, host) = fake_host("pick", vec![body(json!("default"), json!(null), true, false), body(json!("opus"), json!(null), true, false)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Model, None);
+    a.choices_click_at(Group::Model, 1);
+    assert_eq!(host.join().unwrap()[1], json!({"op": "session.choose", "session": "session-s0", "generation": 3, "model": "opus"}));
+    let c = choices(&a);
+    assert_eq!((c.model.as_str(), c.sentence.as_str(), c.loading), ("opus", "Now on Opus.", false));
+    assert_eq!(c.model_at, 1);
+}
+
+#[test]
+fn an_effort_picture_asks_for_the_effort_only_and_says_it() {
+    let (socket, host) = fake_host("effort", vec![body(json!("opus"), json!("low"), true, false), body(json!("opus"), json!("high"), true, false)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Effort, None);
+    assert_eq!(choices(&a).group, Group::Effort, "the command that was typed names the row the keys start on");
+    a.choices_click_at(Group::Effort, 2);
+    let asked = host.join().unwrap();
+    assert_eq!(asked[1], json!({"op": "session.choose", "session": "session-s0", "generation": 3, "effort": "high"}));
+    assert_eq!(choices(&a).sentence, "Effort is now high.");
+}
+
+#[test]
+fn what_already_runs_is_not_asked_again_and_says_so() {
+    let (socket, host) = fake_host("same", vec![body(json!("opus"), json!("high"), true, false)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Model, None);
+    a.choices_click_at(Group::Model, 1);
+    assert_eq!(choices(&a).sentence, "Already on Opus.");
+    a.choices_click_at(Group::Effort, 2);
+    assert_eq!(choices(&a).sentence, "Effort is already high.");
+    assert_eq!(host.join().unwrap().len(), 1, "no second question reached the host");
+}
+
+#[test]
+fn an_effort_the_model_does_not_take_is_not_asked_and_the_sentence_says_which() {
+    let (socket, host) = fake_host("grey", vec![body(json!("haiku"), json!(null), true, false)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Model, None);
+    a.choices_click_at(Group::Effort, 1);
+    assert_eq!(choices(&a).sentence, "Haiku does not take the effort medium.");
+    assert_eq!(host.join().unwrap().len(), 1);
+}
+
+#[test]
+fn a_busy_or_not_ready_session_asks_nothing_and_says_why_and_a_click_on_a_grey_card_says_it_too() {
+    for (ready, busy, part) in [(true, true, "turn is running"), (false, false, "not said what it offers")] {
+        let (socket, host) = fake_host("busy", vec![body(json!("opus"), json!(null), ready, busy)]);
+        let mut a = window("claude", "running", &socket);
+        a.choices_open(Group::Model, None);
+        assert!(choices(&a).sentence.contains(part), "{}", choices(&a).sentence);
+        a.choices_click_at(Group::Model, 0);
+        assert!(choices(&a).sentence.contains(part));
+        assert_eq!(host.join().unwrap().len(), 1, "ready {ready}, busy {busy}");
+    }
+}
+
+#[test]
+fn a_refusal_of_the_host_is_a_sentence_and_changes_nothing() {
+    let (socket, host) = fake_host("refused", vec![body(json!("default"), json!(null), true, false), json!({"ok": 0, "error": "busy"})]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Model, None);
+    a.choices_click_at(Group::Model, 1);
+    host.join().unwrap();
+    let c = choices(&a);
+    assert_eq!((c.model.as_str(), c.loading), ("default", false));
+    assert!(c.sentence.contains("turn is running"), "{}", c.sentence);
+}
+
+#[test]
+fn a_host_that_is_not_there_is_a_sentence_and_the_window_stays_open() {
+    let mut a = window("claude", "running", "/nonexistent/lico.sock");
+    a.choices_open(Group::Model, None);
+    assert_eq!(a.ui.panel.as_ref().unwrap().step, Step::Choices);
+    assert!(choices(&a).sentence.contains("did not answer") && !choices(&a).loading, "{}", choices(&a).sentence);
+}
+
+#[test]
+fn a_word_after_the_command_switches_to_the_model_of_that_name_or_id_whatever_the_case() {
+    for word in ["opus", "OPUS", "Opus"] {
+        let (socket, host) = fake_host("word", vec![body(json!("default"), json!(null), true, false), body(json!("opus"), json!(null), true, false)]);
+        let mut a = window("claude", "running", &socket);
+        a.choices_open(Group::Model, Some(word.into()));
+        let asked = host.join().unwrap();
+        assert_eq!(asked[1]["model"], "opus", "{word}");
+        assert_eq!(choices(&a).sentence, "Now on Opus.");
+    }
+}
+
+#[test]
+fn a_word_that_is_only_the_name_of_a_model_and_not_its_id_still_finds_it() {
+    let named = json!({
+        "ok": 1, "session": "session-s0", "generation": 3, "provider": "agy", "ready": true, "busy": false, "model": "m1", "effort": null,
+        "models": [offer("m1", "Gemini Neon", &[]), offer("m2", "Gemini Dusk", &[])], "efforts": [],
+    });
+    let mut after = named.clone();
+    after["model"] = json!("m2");
+    let (socket, host) = fake_host("byname", vec![named, after]);
+    let mut a = window("agy", "running", &socket);
+    a.choices_open(Group::Model, Some("gemini DUSK".into()));
+    assert_eq!(host.join().unwrap()[1]["model"], "m2", "the id is m2, the word was its name");
+    assert_eq!(choices(&a).sentence, "Now on Gemini Dusk.");
+}
+
+#[test]
+fn a_pick_while_the_window_still_waits_for_the_host_asks_nothing() {
+    let (socket, host) = fake_host("loading", vec![body(json!("default"), json!(null), true, false), body(json!("opus"), json!(null), true, false)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Model, None);
+    a.ui.panel.as_mut().and_then(|p| p.choices.as_mut()).unwrap().loading = true;
+    a.choices_click_at(Group::Model, 1);
+    assert_eq!(choices(&a).model, "default", "nothing changed");
+    assert!(choices(&a).loading, "and the call that was on its way is still the only one");
+    assert_eq!(host.join().unwrap().len(), 1, "no second question reached the host");
+}
+
+#[test]
+fn a_word_the_program_does_not_offer_leaves_the_window_open_with_a_sentence_and_asks_nothing_more() {
+    let (socket, host) = fake_host("noword", vec![body(json!("default"), json!(null), true, false)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Model, Some("gpt-9".into()));
+    assert_eq!(choices(&a).sentence, "The program does not offer \"gpt-9\" as a model.");
+    assert!(choices(&a).want.is_none(), "the word is used once");
+    assert_eq!(host.join().unwrap().len(), 1);
+}
+
+#[test]
+fn an_effort_word_switches_the_effort_and_one_the_program_does_not_have_does_not() {
+    let (socket, host) = fake_host("effortword", vec![body(json!("opus"), json!("low"), true, false), body(json!("opus"), json!("xhigh"), true, false)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Effort, Some("XHigh".into()));
+    assert_eq!(host.join().unwrap()[1]["effort"], "xhigh");
+    let (socket, host) = fake_host("effortword2", vec![body(json!("opus"), json!("low"), true, false)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Effort, Some("max".into()));
+    assert_eq!(choices(&a).sentence, "The program does not offer \"max\" as an effort.");
+    assert_eq!(host.join().unwrap().len(), 1);
+}
+
+#[test]
+fn a_session_that_has_no_model_to_switch_opens_nothing_and_says_why_on_the_bottom_line() {
+    for (provider, state, part) in [("terminal", "running", "only a Claude, Codex or agy"), ("local", "running", "only a Claude, Codex or agy"), ("", "running", "only a Claude, Codex or agy"), ("claude", "exited", "has ended")] {
+        let mut a = window(provider, state, "/nonexistent/lico.sock");
+        a.choices_open(Group::Model, None);
+        assert!(a.ui.panel.is_none(), "{provider} {state}");
+        let flash = a.ui.flash.clone().unwrap();
+        assert!(flash.starts_with("Model and effort: ") && flash.contains(part), "{flash}");
+    }
+    let mut none = app(1.0, false);
+    none.ui.rows.clear();
+    none.choices_open(Group::Model, None);
+    assert!(none.ui.panel.is_none() && none.ui.flash.as_deref() == Some("Model and effort: no session is open."));
+}
+
+#[test]
+fn the_window_is_on_its_own_step_and_the_draft_that_was_typed_comes_back_when_it_closes() {
+    let (socket, _host) = fake_host("draft", vec![body(json!("opus"), json!(null), true, false)]);
+    let mut a = window("claude", "running", &socket);
+    a.ed.put("half a thought");
+    a.choices_open(Group::Model, None);
+    assert!(a.ed.text().is_empty(), "the input line is the window's while it is open");
+    a.panel_close();
+    assert_eq!(a.ed.text(), "half a thought");
+}
+
+#[test]
+fn an_answer_of_an_older_request_is_not_taken_and_neither_is_one_for_a_window_that_was_closed() {
+    let mut a = window("claude", "running", "/nonexistent/lico.sock");
+    a.choices_open(Group::Model, None);
+    a.ui.panel.as_mut().unwrap().choices.as_mut().unwrap().latest = 7;
+    a.on_choices_async(6, body(json!("opus"), json!(null), true, false));
+    assert_eq!(choices(&a).model, "", "request 6 is older than 7");
+    a.on_choices_async(7, body(json!("opus"), json!(null), true, false));
+    assert_eq!(choices(&a).model, "opus");
+    a.panel_close();
+    a.on_choices_async(7, body(json!("haiku"), json!(null), true, false)); // nothing to take it
+    assert!(a.ui.panel.is_none());
+}
+
+#[test]
+fn the_dump_is_null_off_the_window_and_says_the_lists_and_the_sentence_on_it() {
+    let (socket, _host) = fake_host("dump", vec![body(json!("opus"), json!("high"), true, false)]);
+    let mut a = window("claude", "running", &socket);
+    assert!(a.choices_json().is_null() && a.panel_json().is_null());
+    a.choices_open(Group::Model, None);
+    let j = a.choices_json();
+    assert_eq!((j["provider"].as_str(), j["model"].as_str(), j["effort"].as_str(), j["group"].as_str(), j["pictured"].as_bool()), (Some("claude"), Some("opus"), Some("high"), Some("model"), Some(false)));
+    assert_eq!(j["ids"], json!(["default", "opus", "haiku"]));
+    assert_eq!(j["models"][1]["current"], true);
+    assert_eq!((j["efforts"][2]["lit"].as_u64(), j["efforts"][2]["of"].as_u64(), j["efforts"][2]["current"].as_bool()), (Some(3), Some(4), Some(true)));
+    assert_eq!(a.panel_json()["choices"], j, "the window's dump carries it");
+}
+
+#[test]
+fn the_menu_offers_the_window_for_a_session_that_has_one_and_says_why_not_for_the_others() {
+    let line = |a: &crate::gui::App| a.menu_entries(1).into_iter().find(|e| e.label == "Model and effort...").map(|e| (e.key, e.reason));
+    let mut a = window("claude", "running", "");
+    assert_eq!(line(&a), Some(("/model", None)));
+    a.ui.rows[0].provider = "local".into();
+    assert!(line(&a).unwrap().1.unwrap().contains("only a Claude, Codex or agy"));
+    a.ui.rows[0].provider = "agy".into();
+    a.ui.rows[0].state = "exited".into();
+    assert_eq!(line(&a).unwrap().1, Some("the session has ended"));
+    a.ui.rows[0].state = "running".into();
+    a.panel_open(Step::Keys);
+    assert_eq!(line(&a).unwrap().1, Some("close the open panel first"));
+}
+
+#[test]
+fn the_command_typed_in_the_chat_of_an_agent_opens_the_window_and_is_not_sent() {
+    let (socket, host) = fake_host("slash", vec![body(json!("opus"), json!(null), true, false)]);
+    let mut a = window("codex", "running", &socket);
+    a.ed.put("/model");
+    a.send_draft();
+    assert_eq!(a.ui.panel.as_ref().map(|p| p.step), Some(Step::Choices));
+    assert!(a.ed.text().is_empty());
+    assert_eq!(host.join().unwrap(), [json!({"op": "session.choices", "session": "session-s0"})], "only the question about the choices reached the host: nothing was sent as a message");
+}
+
+#[test]
+fn the_command_typed_in_a_terminal_or_a_local_session_is_left_to_be_sent_as_it_is() {
+    for provider in ["terminal", "local"] {
+        let mut a = window(provider, "running", "/nonexistent/lico.sock");
+        a.ed.put("/model");
+        a.send_draft();
+        assert!(a.ui.panel.is_none(), "{provider}: the window does not open");
+        assert!(!a.ui.flash.as_deref().unwrap_or("").starts_with("Model and effort"), "{provider}: the text was taken as a command and told so: {:?}", a.ui.flash);
+    }
+}

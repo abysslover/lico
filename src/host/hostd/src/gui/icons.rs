@@ -40,6 +40,8 @@ pub(crate) enum Icon {
     Cross,
     Copy,
     Paste,
+    /// Bars that grow from the left (`.0` of `.1` filled, the others hollow): an effort of the model, from the lowest to the highest (`M25-P14b`).
+    Level(u8, u8),
 }
 
 impl Icon {
@@ -70,6 +72,7 @@ impl Icon {
             Icon::Cross => "cross",
             Icon::Copy => "copy",
             Icon::Paste => "paste",
+            Icon::Level(..) => "level",
         }
     }
 
@@ -84,7 +87,7 @@ impl Icon {
     }
 
     #[cfg(test)]
-    pub(crate) const ALL: [Icon; 24] = [Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste];
+    pub(crate) const ALL: [Icon; 25] = [Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4)];
 }
 
 type Put<'a> = dyn FnMut(f32, f32, f32, f32, u32) + 'a;
@@ -304,6 +307,21 @@ pub(crate) fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: 
                 put(lx0, ly, lx1, ly + t * 0.7, ground);
             }
         }
+        Icon::Level(lit, of) => {
+            // bars on one baseline, each taller than the one before it (the last is the whole box): the first `lit` are solid, the others are a frame of the button's colour inside a frame of ink
+            let n = of.clamp(1, 8) as usize;
+            let gap = (side * 0.08).round().max(2.0);
+            let bar = ((side - gap * (n as f32 - 1.0)) / n as f32).floor().max(2.0);
+            let left = (cx - (bar * n as f32 + gap * (n as f32 - 1.0)) * 0.5).round();
+            let edge = (bar * 0.28).round().clamp(1.0, t);
+            for i in 0..n {
+                let (x, top) = (left + i as f32 * (bar + gap), (y1 - (side * (i + 1) as f32 / n as f32).round()).max(y0));
+                put(x, top, x + bar, y1, ink);
+                if i >= lit as usize {
+                    put(x + edge, top + edge, x + bar - edge, y1 - edge, ground);
+                }
+            }
+        }
         Icon::Key => {
             // a ring with a hole of the button's colour at the left, a shaft to the right and two teeth hanging from the shaft's end
             let (rr, ring) = (side * 0.27, (x0 + side * 0.27, cy));
@@ -460,6 +478,39 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), Icon::ALL.len());
+    }
+
+    #[test]
+    fn the_level_icon_is_as_many_bars_as_it_is_told_the_lit_ones_solid_and_the_rest_hollow_and_the_last_as_tall_as_the_box() {
+        for (lit, of) in [(1u8, 4u8), (2, 4), (4, 4), (3, 5), (1, 1)] {
+            let (buf, _) = canvas(Icon::Level(lit, of));
+            assert_eq!(pieces(&buf, 64), of as usize, "{lit} of {of}: one piece of ink for each bar, lit or hollow");
+        }
+        let (few, _) = canvas(Icon::Level(1, 4));
+        let (many, _) = canvas(Icon::Level(4, 4));
+        assert!(inked(&many).len() > inked(&few).len() + 50, "a solid bar is more ink than a hollow one: {} against {}", inked(&many).len(), inked(&few).len());
+        let (steps, _) = canvas(Icon::Level(2, 4));
+        let px = inked(&steps);
+        let (left, right) = (px.iter().map(|p| p.0).min().unwrap(), px.iter().map(|p| p.0).max().unwrap());
+        let (top, bottom) = (px.iter().map(|p| p.1).min().unwrap(), px.iter().map(|p| p.1).max().unwrap());
+        let tall = |x: usize| {
+            let ys: Vec<usize> = px.iter().filter(|p| p.0 == x).map(|p| p.1).collect();
+            ys.iter().max().unwrap() - ys.iter().min().unwrap() + 1
+        };
+        assert_eq!(tall(right), bottom - top + 1, "the last bar is the whole height of the picture");
+        assert!(tall(right) >= 3 * tall(left), "and the first is a quarter of it: {} against {}", tall(left), tall(right));
+        assert!(px.iter().filter(|p| p.0 == right).all(|p| p.1 <= bottom) && px.iter().filter(|p| p.0 == left).map(|p| p.1).max() == Some(bottom), "all the bars stand on one baseline");
+        let bars = |lit: u8| {
+            let (b, _) = canvas(Icon::Level(lit, 4));
+            (0..64).filter(|&x| (0..64).any(|y| b[y * 64 + x] == INK)).count()
+        };
+        assert_eq!(bars(1), bars(4), "lit or hollow, the bars stand where they stood");
+        for lit in 1..=4u8 {
+            let (b, _) = canvas_n(Icon::Level(lit, 4), 128);
+            assert_eq!(holes(&b, 128), 4 - lit as usize, "{lit} lit of 4: each bar that is not lit is a frame with the button's colour inside, a lit one is solid");
+        }
+        let (clamped, _) = canvas(Icon::Level(3, 200));
+        assert_eq!(pieces(&clamped, 64), 8, "more than eight bars are eight");
     }
 
     #[test]

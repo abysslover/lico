@@ -17,8 +17,8 @@ use super::picker::{draw_tiles, tile_rects, Look, FILL, GREY_FILL, GREY_INK, INK
 /// How many lines the body of the sign-in keeps (the text first, blank lines after it): the pictures are painted over all of them.
 pub(crate) const LOGIN_LINES: usize = 11;
 
-const DIM: u32 = 0xFF8A_94A0;
-const OK: u32 = 0xFF68_E0A8;
+pub(super) const DIM: u32 = 0xFF8A_94A0;
+pub(super) const OK: u32 = 0xFF68_E0A8;
 const BAD: u32 = 0xFFE0_5A5A;
 const FIELD: u32 = 0xFF13_1922;
 const EDGE: u32 = 0xFF3A_4658;
@@ -389,7 +389,7 @@ impl App {
 }
 
 /// The small square on a picture's top right corner: a tick on green, or a cross on red.
-fn badge(buf: &mut [u32], width: usize, height: usize, tile: [f32; 4], icon: Icon, colour: u32, s: f32) {
+pub(super) fn badge(buf: &mut [u32], width: usize, height: usize, tile: [f32; 4], icon: Icon, colour: u32, s: f32) {
     let side = ((tile[2] - tile[0]) * 0.34).round();
     let (x1, y0) = (tile[2] - 3.0 * s, tile[1] + 3.0 * s);
     let r = [x1 - side, y0, x1, y0 + side];

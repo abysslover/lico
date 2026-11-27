@@ -19,6 +19,8 @@ pub(crate) enum AsyncJob {
     Browser(super::browser_view::BrowserJob),
     Terminal(super::terminal::TermJob),
     Archive { extract: bool },
+    /// The host's answer to `session.choices` or to `session.choose` for the window `Model and effort` (`M25-P14b`).
+    Choices { req_id: u64 },
 }
 
 pub(crate) struct AsyncDone {

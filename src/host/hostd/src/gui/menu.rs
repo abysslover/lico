@@ -32,6 +32,8 @@ pub enum Cmd {
     Resume,
     Rebind,
     ToggleMode,
+    /// The window of the model and the effort of the open session (`M25-P14b`; `/model` in the chat opens the same).
+    ModelEffort,
     Rename,
     Close,
     Delete,
@@ -129,7 +131,7 @@ pub(crate) enum Place {
 
 pub(crate) fn place_of(cmd: Cmd) -> Place {
     match cmd {
-        Cmd::NewSession | Cmd::Accounts | Cmd::NewGlobalSession | Cmd::NewBrowser | Cmd::ToggleMode | Cmd::SendTo | Cmd::HandOver | Cmd::Files | Cmd::Keys => Place::Show,
+        Cmd::NewSession | Cmd::Accounts | Cmd::NewGlobalSession | Cmd::NewBrowser | Cmd::ToggleMode | Cmd::ModelEffort | Cmd::SendTo | Cmd::HandOver | Cmd::Files | Cmd::Keys => Place::Show,
         Cmd::Quit
         | Cmd::Next
         | Cmd::Prev
@@ -196,6 +198,7 @@ impl App {
                 v.push(Self::entry("Resume session", "Ctrl+R", Cmd::Resume, panel_reason.or(self.resume_reason())));
                 v.push(Self::entry("Rebind account...", "Ctrl+Shift+B", Cmd::Rebind, panel_reason.or(self.rebind_reason())));
                 v.push(Self::entry(mode_label, "Ctrl+Shift+M", Cmd::ToggleMode, panel_reason.or(self.mode_reason())));
+                v.push(Self::entry("Model and effort...", "/model", Cmd::ModelEffort, panel_reason.or(self.choices_reason())));
                 v.push(Self::entry("Rename session", "F2", Cmd::Rename, panel_reason.or(self.ask_reason(Act::Rename))));
                 v.push(Self::entry("Close session", "Ctrl+Shift+W", Cmd::Close, panel_reason.or(self.ask_reason(Act::Close))));
                 v.push(Self::entry("Delete session", "Ctrl+Delete", Cmd::Delete, panel_reason.or(self.ask_reason(Act::Delete))));
@@ -397,6 +400,7 @@ impl App {
             Cmd::Resume => self.resume_session(),
             Cmd::Rebind => self.open_rebind(),
             Cmd::ToggleMode => self.toggle_session_mode(),
+            Cmd::ModelEffort => self.choices_open(super::panel::choices_ui::Group::Model, None),
             Cmd::Rename => self.ask_open(Act::Rename),
             Cmd::Close => self.ask_open(Act::Close),
             Cmd::Delete => self.ask_open(Act::Delete),

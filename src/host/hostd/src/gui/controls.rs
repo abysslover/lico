@@ -56,6 +56,9 @@ pub enum Action {
     ProviderPick(usize),
     /// A click on a button of the sign-in screen, which is the key `.0` (`o` open the address, `c` copy it, `v` paste, `g` send the code, `r` try again; `M25-P13`).
     LoginAct(char),
+    /// A click on the card of model `.0` / on the picture of effort `.0` (the index in the program's list) of the window `Model and effort` (`M25-P14b`).
+    ChoiceModel(usize),
+    ChoiceEffort(usize),
     /// A click on box `.1` of the row at line `.0` of the wizard's second or third step (`M22-P07`).
     WizardChoose(usize, usize),
     SidebarFilter,

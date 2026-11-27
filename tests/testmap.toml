@@ -78,6 +78,7 @@
 "tests/test_new_session_screen.py" = ["gui", "host"]
 "tests/test_mask_code_line.py" = ["gui", "host"]
 "tests/test_menu_bar.py" = ["gui", "host"]
+"tests/test_model_effort_window.py" = ["gui", "host"]
 "tests/test_model_names.py" = []
 "tests/test_navigation.py" = ["gui", "host"]
 "tests/test_paste_open.py" = ["gui", "host"]
@@ -353,12 +354,12 @@ reason = "a line of agent text and the record it becomes: the reference mapping 
 
 [[sources]]
 glob = "src/host/adapters/codex/**"
-tests = ["tests/test_codex_adapter.py"]
+tests = ["tests/test_codex_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py"]
 reason = "the simulator of the Codex app server and its capabilities, started by path"
 
 [[sources]]
 glob = "src/host/adapters/agy/**"
-tests = ["tests/test_agy_adapter.py", "tests/test_agy_session.py", "tests/test_agy_resume.py", "tests/test_agy_peers.py", "tests/test_agy_accounts.py", "tests/test_agy_account_window.py", "tests/test_login_screen.py"]
+tests = ["tests/test_agy_adapter.py", "tests/test_agy_session.py", "tests/test_agy_resume.py", "tests/test_agy_peers.py", "tests/test_agy_accounts.py", "tests/test_agy_account_window.py", "tests/test_login_screen.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py"]
 reason = "the simulator of agy acp and its capabilities, started or read by path"
 
 [[sources]]
@@ -369,7 +370,7 @@ reason = "the sequences of an ACP conversation and the records they become: the 
 
 [[sources]]
 glob = "src/host/adapters/claude/**"
-tests = ["tests/test_claude_adapter.py"]
+tests = ["tests/test_claude_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py"]
 reason = "the simulator of the Claude stream and its capabilities, started by path"
 
 [[sources]]

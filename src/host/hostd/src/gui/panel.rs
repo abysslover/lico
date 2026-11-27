@@ -32,6 +32,7 @@ pub enum Step {
     AccountRename, // a new label for an account, on the input line (admin_ui.rs)
     Rebind,        // choose another account of the same provider for a closed session (admin_ui.rs)
     Files,         // on-demand working-directory file viewer (files_ui.rs)
+    Choices,       // the model and the effort of the open session (choices_ui.rs, `M25-P14b`)
 }
 
 pub(crate) use super::jobs::{AsyncDone, AsyncJob};
@@ -57,6 +58,7 @@ pub struct Panel {
     pub card: Option<cardview::View>, // the text of a request, as far as it was read
     pub files: Option<files_ui::Explorer>, // on-demand working-directory viewer
     pub agy: bool, // a program named `agy` was found on this machine when New session opened (`M23-P04c`): the `agy` picture is not grey
+    pub choices: Option<choices_ui::Choices>, // what the window `Model and effort` holds
 }
 
 /// The window opens the sign-in address by itself unless this is set (read by the window only; the tests set it where no browser is wanted).
@@ -145,6 +147,7 @@ impl App {
             AsyncJob::Browser(job) => self.on_browser_async(job, done.reply),
             AsyncJob::Terminal(job) => self.on_terminal_async(job, done.reply),
             AsyncJob::Archive { .. } => self.on_archive_async(done.job, done.reply),
+            AsyncJob::Choices { req_id } => self.on_choices_async(req_id, done.reply),
             AsyncJob::CallGet { .. } | AsyncJob::CallSay { .. } | AsyncJob::CallAction => self.on_call_async(done.job, done.reply),
         }
     }
@@ -173,7 +176,7 @@ impl App {
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
         let stash = self.ed.take();
         self.preedit.clear();
-        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false });
+        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None });
         self.sync_quiet();
         if step == Step::Accounts {
             self.load_accounts();
@@ -299,6 +302,7 @@ impl App {
                 body.extend(lines);
                 heading
             }
+            Step::Choices => { let (heading, lines) = self.choices_view(p); body.extend(lines); heading }
             Step::Keys => {
                 body.extend([
                     "Ctrl+N new session   Ctrl+A accounts   Ctrl+E working directory files (F5 refresh)   Ctrl+Q quit", "F10 or Alt+F, Alt+S, Alt+V, Alt+H  the menus (arrows, Enter, Esc)", "Ctrl+Tab, Ctrl+Shift+Tab  next, previous session   Alt+1 to Alt+9  session by number",
@@ -346,7 +350,7 @@ impl App {
 
     pub(crate) fn panel_json(&self) -> Value {
         match (self.panel_view(), self.ui.panel.as_ref()) {
-            (Some((title, body)), Some(p)) => json!({"open": true, "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json()}),
+            (Some((title, body)), Some(p)) => json!({"open": true, "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json()}),
             _ => Value::Null,
         }
     }
@@ -506,7 +510,7 @@ impl App {
         if self.nav_key(event) {
             return true;
         }
-        if self.form_key(event) || self.files_key(event) {
+        if self.form_key(event) || self.files_key(event) || self.choices_key(event) {
             return true;
         }
         let text_mode = self.text_mode();
@@ -771,6 +775,8 @@ impl App {
 mod admin_ui;
 #[path = "cardview.rs"]
 pub(super) mod cardview;
+#[path = "choices_ui.rs"]
+pub(crate) mod choices_ui;
 #[path = "confirm.rs"]
 pub(super) mod confirm;
 #[path = "memask.rs"]

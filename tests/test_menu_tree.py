@@ -20,7 +20,7 @@ from tests.test_running_elsewhere_window import _centre
 
 MORE = 4
 MORE_GROUPS = ["Browser pages", "This session", "Tools", "Show", "Text size", "Settings"]
-SESSION_SHOWN = ["New Bot session", "New browser tab", "Permission mode:", "Send to session...", "Hand over conversation..."]
+SESSION_SHOWN = ["New Bot session", "New browser tab", "Permission mode:", "Model and effort...", "Send to session...", "Hand over conversation..."]
 
 # every entry that is hidden (M24-P04, the owner's classification of 2026-11-24: twenty-one; M24-P05b: twenty-two with the switch of the agents' control of the panes; M25-P09: twenty-three with the start of the answers), by the start of its label
 MORE_ENTRIES = [

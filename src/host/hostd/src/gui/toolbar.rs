@@ -19,6 +19,8 @@ mod wizard_cards;
 mod account_cards;
 #[path = "login_cards.rs"]
 mod login_cards;
+#[path = "choices_cards.rs"]
+mod choices_cards;
 #[cfg(test)]
 #[path = "toprows_tests.rs"]
 mod toprows_tests;
@@ -48,6 +50,8 @@ pub struct ToolbarGeom {
     pub acct: Vec<[f32; 4]>,
     /// The boxes and buttons of the sign-in screen as the window drew them last, by name (`M25-P13`, see `login_cards.rs`); empty when it painted none.
     pub login: Vec<(&'static str, [f32; 4])>,
+    /// The cards of the models and the pictures of the efforts of the window `Model and effort` as it drew them last: the row (`model` or `effort`), the index in the program's list and the box (`M25-P14b`, see `choices_cards.rs`).
+    pub choices: Vec<(&'static str, usize, [f32; 4])>,
 }
 
 /// The height of a text button of the toolbar (the Files panel's words): one line and a pixel, as the icons were before `M24-P09`.
