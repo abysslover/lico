@@ -1,7 +1,7 @@
-"""M22-P03: the left side of the window has two tabs (Directories, Chats), one virtual directory called Home (`lico://home`), and a Chats tab that lists every past session of this
+"""M22-P03: the left side of the window has two tabs (Directories, Chats), one virtual directory called Bots (`lico://bots`, M25-P18: it was called Home, `lico://home`), and a Chats tab that lists every past session of this
 machine newest first, whatever folder the Directories tab is on. A card names its folder; a click on it goes to that folder (Home for a session without one) at once.
 
-What this pins down: the tab labels and that the Calls tab is gone; the Home pill's words (the window never says Global); that the list is fetched when the window starts, so the tab opens
+What this pins down: the tab labels and that the Calls tab is gone; the Bots pill's words (the window never says Global, and since M25-P18 not Home either); that the list is fetched when the window starts, so the tab opens
 with it; the list asks for `all` and is the same list in every folder; the second line of a card says where the session is; the click moves Directories to the card's folder and a Home
 card turns Home on; the window state no longer carries the question about the provider's own home. A private Xvfb, synthetic homes, mocked providers: no real home is read."""
 
@@ -48,11 +48,11 @@ def test_two_tabs_a_home_pill_and_one_list_of_every_session_whose_cards_name_the
             s = wait_for(lambda: (x := w.ui()["sidebar"]) and x["shown"] is True and x["tab"] == "directories" and x["chats_total"] >= 3 and x)
             assert s["chats_load_count"] >= 1 and s["chats_loading"] is False, s
 
-            # two tabs, no Calls; the pill says Home and its virtual path, never the old word
+            # two tabs, no Calls; the pill says Bots and its virtual path, never the old word
             assert s["tab_labels"] == ["Directories", "Chats"], s["tab_labels"]
             assert s.get("calls_tab_rect") is None and "call_entries" not in s and "call_peer_starters" not in s
-            assert s["home_label"] == "Home  lico://home", s["home_label"]
-            assert "Global" not in " ".join([*s["tab_labels"], s["home_label"]])
+            assert s["home_label"] == "Bots  lico://bots", s["home_label"]
+            assert "Global" not in " ".join([*s["tab_labels"], s["home_label"]]) and "Home" not in s["home_label"]
             assert "native_prompt" not in s, "the question about the provider's own home is gone: the setting is on by default"
 
             w.click(*_centre(s["chats_tab_rect"]))
@@ -60,7 +60,7 @@ def test_two_tabs_a_home_pill_and_one_list_of_every_session_whose_cards_name_the
             assert listed["chats_scope"] == "all" and listed["chats_total"] == 3, listed
             by_id = {e["provider_session"]: e for e in listed["chats_entries"]}
             assert [e["provider_session"] for e in listed["chats_entries"]] == ["cl-home", "cl-beta", "cl-alpha"], "newest first, every folder in one list"
-            assert (by_id["cl-home"]["age"], by_id["cl-home"]["folder_shown"]) == ("10m", "lico://home"), by_id["cl-home"]  # M22-P04c: the card's second line is the folder, the time is on the first
+            assert (by_id["cl-home"]["age"], by_id["cl-home"]["folder_shown"]) == ("10m", "lico://bots"), by_id["cl-home"]  # M22-P04c: the card's second line is the folder, the time is on the first
             assert by_id["cl-beta"]["age"] == "15m" and by_id["cl-beta"]["folder_shown"].endswith("proj-beta"), by_id["cl-beta"]
             assert by_id["cl-alpha"]["age"] == "20m" and by_id["cl-alpha"]["folder_shown"].endswith("proj-alpha"), by_id["cl-alpha"]
             assert "global_rect" not in listed or listed["global_rect"] is None, "the scope rows of the old tab are gone from Chats"

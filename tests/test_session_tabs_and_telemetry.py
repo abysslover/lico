@@ -140,8 +140,8 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             s_global = ug["selected"]
             assert s_global not in (s_claude, s_codex)
             global_tab = next(t for t in ug["tabs"]["items"] if t["session"] == s_global)
-            assert global_tab["global"] is True and global_tab["label"].startswith("H\u00b7")
-            assert "Home" in ug["telemetry"]["cwd_text"]
+            assert global_tab["global"] is True and global_tab["label"].startswith("B\u00b7")
+            assert "Bots" in ug["telemetry"]["cwd_text"] and "Home" not in ug["telemetry"]["cwd_text"]
             assert ug["telemetry"]["tokens_text"] == "Tok: in:-- out:--"
 
             # 3. Emit live token + quota events on Claude & Codex sessions and verify telemetry bar

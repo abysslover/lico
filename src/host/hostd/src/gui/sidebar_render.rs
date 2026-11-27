@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use super::controls::{self, Action};
 use super::editor;
 use super::panel::files_ui::HOST_POPUP_MAX_VIS;
-use super::sidebar::{SidebarEntryGeom, SidebarGeom, HOME_LABEL};
+use super::sidebar::{SidebarEntryGeom, SidebarGeom, BOTS_LABEL};
 use super::sidebar_tabs::{palette, TAB_LABELS};
 use super::ui::memrow;
 use super::{App, BACKGROUND};
@@ -152,7 +152,7 @@ impl App {
         out["new_chat_enabled"] = json!(self.newchat_gate().is_ok());
         out["new_chat_reason"] = json!(self.newchat_gate().err());
         out["new_chat"] = self.newchat_json();
-        out["home_label"] = json!(HOME_LABEL);
+        out["home_label"] = json!(BOTS_LABEL);
         out["llm_find"] = self.llm_json();
         out["native"] = json!(sb.native_entries.iter().map(|e| json!({"account": e.id, "provider": e.provider, "label": e.label, "state": e.state, "chosen": e.chosen, "chats": e.chats})).collect::<Vec<_>>());
         self.insert_chats_json(&mut out);
@@ -392,12 +392,12 @@ impl App {
         }
         y += row_h + 4.0 * s;
 
-        // 4. The Home pill: the virtual directory of the sessions that have no folder (`HOME_LABEL`)
+        // 4. The Bots pill: the virtual directory of the sessions that have no folder (`BOTS_LABEL`; the dump keeps the key `home_label`)
         let g_rect = [4.0 * s, y, x_right - 4.0 * s, y + lh + 2.0 * s];
         let (g_fill, g_col, g_lbl) = if is_glob_hi {
-            (0xFF17_3436, teal_ink, format!("\u{2605} {HOME_LABEL}  [active]"))
+            (0xFF17_3436, teal_ink, format!("\u{2605} {BOTS_LABEL}  [active]"))
         } else {
-            (0xFF15_1D28, muted, format!("\u{25cb} {HOME_LABEL}"))
+            (0xFF15_1D28, muted, format!("\u{25cb} {BOTS_LABEL}"))
         };
         controls::fill(buf, width, height, g_rect, g_fill);
         if is_glob_hi {

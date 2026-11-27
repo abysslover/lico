@@ -269,7 +269,7 @@ def test_the_house_opens_the_same_wizard_for_a_home_session_with_no_folder_and_s
             w.key("Return")  # Enter on the name row starts
             home = wait_for(lambda: (x := w.ui()) and x["panel"] is None and len(x["tabs"]["items"]) == 1 and x["telemetry"]["shown"] and x)
             tab = home["tabs"]["items"][0]
-            assert tab["global"] is True and tab["label"].startswith("H·"), tab
+            assert tab["global"] is True and tab["label"].startswith("B·"), tab
             entry = conn.call(op="status")["sessions"][0]
             assert entry["account"] == made["Work"] and entry["provider"] == "claude", entry
 

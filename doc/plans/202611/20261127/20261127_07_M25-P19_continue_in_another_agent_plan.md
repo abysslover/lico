@@ -1,6 +1,6 @@
 # M25-P19 Plan — Continue A Conversation In Another Agent From Lico's Own Record
 
-- Status: draft (2026-11-27), not started; the owner said "P19로 진행하고" and accepted the design below; the new window words are shown to him word for word before any of them is written into the window
+- Status: draft (2026-11-27), not started; the owner said "P19로 진행하고" and accepted the design below; the new window words are shown to the owner word for word before any of them is written into the window
 - Version: 1.0.0 (this document's own version; the product is `0.9.1`, this phase changes no product version, the next release is `0.9.2` when the owner asks)
 - Branch: `phase/M25-P19-continue-in-another-agent` from the tip of the phase branch that is current when P14b/P14c/P18 are done (the order is P14b, P14c, P18, P19; nothing is pushed without the owner's word)
 - Milestone: [M25](../../../milestones/202611/20261126/20261126_01_M25_agy_as_a_lico_session_milestone.md), the line after `0.9.1`

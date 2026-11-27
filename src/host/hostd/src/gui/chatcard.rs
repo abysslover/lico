@@ -7,7 +7,7 @@ use cosmic_text::{Color, FontSystem, SwashCache};
 use serde_json::{json, Value};
 
 use super::controls::{fill, Controls, Rect};
-use super::sidebar::HOME_PATH;
+use super::sidebar::BOTS_PATH;
 use super::sidebar_chats::ChatEntry;
 use super::sidebar_render::{clip_cols, tail_path};
 use super::ui::icons::{self, Icon};
@@ -146,10 +146,10 @@ fn who_of(it: &ChatEntry) -> Option<&str> {
     it.account_label.as_deref().or(it.ssh_host.as_deref()).filter(|l| !l.starts_with("Native ("))
 }
 
-/// Where a session is, short: `lico://home` for a Bot session, else the last two components of its folder (`work/api`), whole when it has only one (`/srv`).
+/// Where a session is, short: `lico://bots` for a Bot session, else the last two components of its folder (`work/api`), whole when it has only one (`/srv`).
 pub(super) fn folder_of(it: &ChatEntry) -> Option<String> {
     if it.global {
-        return Some(HOME_PATH.to_string());
+        return Some(BOTS_PATH.to_string());
     }
     let cwd = it.cwd.as_deref()?;
     let mut tail: Vec<&str> = cwd.rsplit('/').filter(|c| !c.is_empty()).take(2).collect();
@@ -157,13 +157,13 @@ pub(super) fn folder_of(it: &ChatEntry) -> Option<String> {
     (!tail.is_empty()).then(|| tail.join("/"))
 }
 
-/// The second line of a card: `lico://home`, or the end of the folder as long as `cols` columns allow (the whole path when it fits); empty for a chat without a folder.
+/// The second line of a card: `lico://bots`, or the end of the folder as long as `cols` columns allow (the whole path when it fits); empty for a chat without a folder.
 pub(super) fn folder_line(it: &ChatEntry, cols: usize) -> String {
     if it.provider == "browser" {
         return lico_browser_view::display_address(&it.provider_session, cols); // the page's address, cut in the middle as the bar cuts it
     }
     if it.global {
-        return HOME_PATH.to_string();
+        return BOTS_PATH.to_string();
     }
     it.cwd.as_deref().filter(|c| !c.is_empty() && *c != "/").map_or_else(String::new, |c| tail_path(c.trim_end_matches('/'), cols))
 }

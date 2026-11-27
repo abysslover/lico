@@ -91,7 +91,7 @@ impl App {
         let prefix = if row.provider == "local" {
             "L" // it has no folder, and is not a Bot session
         } else if row.is_global() {
-            "H"
+            "B" // a Bot session (M25-P18: was `H` for Home)
         } else if row.provider == "claude" {
             "C"
         } else if row.provider == "agy" {
@@ -511,5 +511,7 @@ mod tests {
         assert!(captions[0].starts_with("C\u{b7}") && captions[1].starts_with("X\u{b7}") && captions[2].starts_with("L\u{b7}"), "{captions:?}");
         let no_folder = Row { cwd: String::new(), ..row("local") }; // a local session has no folder, and is still not a Global general session
         assert!(a.tab_caption(&no_folder).starts_with("L\u{b7}"), "{}", a.tab_caption(&no_folder));
+        let bot = Row { cwd: String::new(), ..row("claude") }; // M25-P18: a Bot session (no folder) is B, not H
+        assert!(a.tab_caption(&bot).starts_with("B\u{b7}"), "{}", a.tab_caption(&bot));
     }
 }

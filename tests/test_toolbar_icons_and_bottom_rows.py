@@ -1,6 +1,6 @@
 """M22-P04: the top and the bottom of the window. The toolbar under the menu bar is icon buttons (`M22-P04b`: Accounts first, then New Bot session and New session, `M25-P10`, then Open browser), the tab row holds tabs only (no `+ +B +BL +G`),
 the window never says Global (the menu, the start screen, the tab caption `H`, the telemetry strip), and the bottom is the telemetry strip, the PATH row, then the HINT row last; the path row is
-never empty (`lico://home` in Home). A private Xvfb, synthetic homes, mocked providers: no real home is read."""
+never empty (`lico://bots` in Bots, M25-P18). A private Xvfb, synthetic homes, mocked providers: no real home is read."""
 
 from __future__ import annotations
 
@@ -117,13 +117,13 @@ def test_a_home_session_has_the_caption_h_and_a_telemetry_strip_that_says_home_a
             w.key("Return")  # Enter on the name row starts
             home = wait_for(lambda: (x := w.ui()) and x["panel"] is None and len(x["tabs"]["items"]) == 1 and x["telemetry"]["shown"] and x)
             tab = home["tabs"]["items"][0]
-            assert tab["global"] is True and tab["label"].startswith("H·"), tab["label"]
-            assert "Home" in home["telemetry"]["cwd_text"] and "Global" not in home["telemetry"]["cwd_text"], home["telemetry"]["cwd_text"]
-            # the sidebar still shows a folder: the row says that folder (the selection); with the sidebar on Home too, it says lico://home
+            assert tab["global"] is True and tab["label"].startswith("B·"), tab["label"]
+            assert "Bots" in home["telemetry"]["cwd_text"] and "Home" not in home["telemetry"]["cwd_text"] and "Global" not in home["telemetry"]["cwd_text"], home["telemetry"]["cwd_text"]
+            # the sidebar still shows a folder: the row says that folder (the selection); with the sidebar on Bots too, it says lico://bots
             assert home["path_bar"]["source"] == "selection" and home["path_bar"]["text"] == home["sidebar"]["cwd"], home["path_bar"]
             w.click(*_centre(home["sidebar"]["global_rect"]))
             home = wait_for(lambda: (x := w.ui()) and x["sidebar"]["global_scope"] is True and x)
-            assert home["path_bar"]["text"] == "lico://home" and home["path_bar"]["source"] == "home", home["path_bar"]
+            assert home["path_bar"]["text"] == "lico://bots" and home["path_bar"]["source"] == "home", home["path_bar"]
 
             # the bottom: the hint row is the last row, the path row is above it, the telemetry strip above that
             width, height = home["layout"]["window_size"]

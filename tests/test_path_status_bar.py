@@ -1,4 +1,4 @@
-"""M14-P01 in the window: a status bar across the bottom (M22-P04: the row above the hint row, which is the last row, and never empty: `lico://home` in Home) shows the FULL path of what the person points at (a directory or file row of the sidebar, a chat card's folder), else of the
+"""M14-P01 in the window: a status bar across the bottom (M22-P04: the row above the hint row, which is the last row, and never empty: `lico://bots` in Bots, M25-P18) shows the FULL path of what the person points at (a directory or file row of the sidebar, a chat card's folder), else of the
 Files panel row or the directory the sidebar is on, else the working directory of the active session; `host:path` on an ssh host. A path too long for the bar keeps its end behind a leading
 ellipsis and a click copies the whole text. The bar does not overlap the hint line, the telemetry strip or the lists, and it draws nothing by itself while the window is idle. A private
 Xvfb, synthetic homes, the fake ssh of the ssh tests: no real terminal, home or host is looked at."""

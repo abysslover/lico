@@ -1,13 +1,13 @@
 //! The status bar across the bottom of the window (`M14`; `M22-P04`: the row above the hint row, which is the last row, and never empty): the FULL path of what the person points at (a
 //! directory or file row of the sidebar, a chat card's folder), else of the row the Files panel is on or the directory the sidebar shows, else the working directory of the active
-//! session, else `lico://home` (Home has no folder); `host:path` on an ssh host. A path too long for the bar keeps its end
+//! session, else `lico://bots` (Bots has no folder); `host:path` on an ssh host. A path too long for the bar keeps its end
 //! behind a leading ellipsis (the end of a path says most) and stays whole one click away: a click on the bar copies the whole text. The bar belongs to the window layer and uses
 //! nothing but its state: it is drawn again only when the text it shows changes (a change of the row under the pointer, of the selection or of the session), never by a timer.
 
 use serde_json::{json, Value};
 
 use super::controls::{Action, Rect};
-use super::sidebar::HOME_PATH;
+use super::sidebar::BOTS_PATH;
 use super::sidebar_render::tail_path;
 use super::{editor, App};
 
@@ -69,7 +69,7 @@ pub(super) fn fit(text: &str, cols: usize) -> (String, bool) {
     (tail_path(text, cols.saturating_sub(MARK.len() + 2).max(8)), true)
 }
 
-/// The text and where it came from: the pointer first, then the selection, then the session, else Home (`lico://home`): the row is never empty.
+/// The text and where it came from: the pointer first, then the selection, then the session, else Bots (`lico://bots`): the row is never empty.
 pub(super) fn pick(pointed: Option<String>, selected: Option<String>, session: Option<String>) -> (String, Source) {
     let keep = |s: Option<String>| s.filter(|t| !t.is_empty());
     if let Some(t) = keep(pointed) {
@@ -78,7 +78,7 @@ pub(super) fn pick(pointed: Option<String>, selected: Option<String>, session: O
     if let Some(t) = keep(selected) {
         return (t, Source::Selection);
     }
-    keep(session).map_or((HOME_PATH.to_string(), Source::Home), |t| (t, Source::Session))
+    keep(session).map_or((BOTS_PATH.to_string(), Source::Home), |t| (t, Source::Session))
 }
 
 impl App {
@@ -90,7 +90,7 @@ impl App {
             Action::SidebarChatEntry(i) => {
                 let item = sb.chats.items.get(i)?;
                 if item.global {
-                    return Some(HOME_PATH.to_string());
+                    return Some(BOTS_PATH.to_string());
                 }
                 item.cwd.as_deref().map(|cwd| path_text(item.ssh_host.as_deref(), cwd, None))
             }
@@ -201,7 +201,7 @@ mod tests {
         assert_eq!(pick(s("/a"), s("/b"), s("/c")), ("/a".to_string(), Source::Pointer));
         assert_eq!(pick(None, s("/b"), s("/c")), ("/b".to_string(), Source::Selection));
         assert_eq!(pick(None, s(""), s("/c")), ("/c".to_string(), Source::Session));
-        assert_eq!(pick(None, None, None), ("lico://home".to_string(), Source::Home), "Home has no folder: the row says where the person is");
-        assert_eq!(pick(None, s(""), s("")), ("lico://home".to_string(), Source::Home), "an empty text is no text");
+        assert_eq!(pick(None, None, None), ("lico://bots".to_string(), Source::Home), "Bots has no folder: the row says where the person is");
+        assert_eq!(pick(None, s(""), s("")), ("lico://bots".to_string(), Source::Home), "an empty text is no text");
     }
 }

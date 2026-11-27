@@ -106,7 +106,10 @@ impl DirBookmarkEntry {
         let cwd = obj.get("cwd")?.as_str()?.to_string();
         let global = obj.get("global")?.as_bool()?;
         let page = obj.get("page")?.as_u64()?.min(10_000) as usize;
-        let label = obj.get("label")?.as_str()?.to_string();
+        let mut label = obj.get("label")?.as_str()?.to_string();
+        if global && label == "Home" {
+            label = "Bots".to_string(); // M25-P18: a bookmark kept under the old name of the Bots place is read as the new name (the next save writes it)
+        }
         let ssh_host = obj.get("ssh_host").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
         if label.trim().is_empty() || (!global && cwd.is_empty()) {
             return None;
@@ -130,7 +133,7 @@ impl DirBookmarkEntry {
 
 fn make_bookmark_label(loc: &DirHistoryEntry) -> String {
     let base = if loc.global {
-        "Home".to_string()
+        "Bots".to_string()
     } else {
         let leaf = if loc.cwd == "/" {
             "/"
@@ -713,3 +716,7 @@ impl App {
         false
     }
 }
+
+#[cfg(test)]
+#[path = "sidebar_nav_tests.rs"]
+mod tests;

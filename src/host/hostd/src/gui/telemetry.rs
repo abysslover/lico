@@ -29,6 +29,11 @@ pub struct TelemetryGeom {
     pub notice_text: String,
 }
 
+/// Where a Bot session is, for the bottom bar (M25-P18): `Bots  lico://bots`, or `Bots [ssh:HOST]` on an ssh host.
+pub(crate) fn bots_place(ssh_host: &str) -> String {
+    if ssh_host.is_empty() { crate::gui::sidebar::BOTS_LABEL.to_string() } else { format!("Bots [ssh:{ssh_host}]") }
+}
+
 pub fn fmt_tokens(n: u64) -> String {
     if n < 1_000 {
         n.to_string()
@@ -320,11 +325,7 @@ impl App {
         let cwd_text = if row.provider == "local" {
             "Local (no files)".to_string()
         } else if global {
-            if !row.ssh_host.is_empty() {
-                format!("Home [ssh:{}]", row.ssh_host)
-            } else {
-                "Home  lico://home".to_string()
-            }
+            bots_place(&row.ssh_host)
         } else {
             let host_prefix = if row.ssh_host.is_empty() { String::new() } else { format!("ssh:{}:", row.ssh_host) };
             let base = if !row.cwd.is_empty() { row.cwd.as_str() } else { row.worktree_repo.as_str() };
@@ -469,6 +470,12 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bot_session_says_bots_in_the_bottom_bar_with_its_address_here_and_its_host_on_ssh() {
+        assert_eq!(bots_place(""), "Bots  lico://bots");
+        assert_eq!(bots_place("gpu-box"), "Bots [ssh:gpu-box]");
+    }
 
     #[test]
     fn token_and_reset_formatting_stays_compact_and_exact() {

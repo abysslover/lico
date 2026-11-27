@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use super::chatcard::{self, folder_of, Shown, State};
 use super::controls::{self, Action, Rect};
 use super::panel::AsyncJob;
-use super::sidebar::{norm_path, SidebarGeom, HOME_PATH};
+use super::sidebar::{norm_path, SidebarGeom, BOTS_PATH};
 use super::sidebar_render::{clip_cols, tail_path};
 use super::ui::memrow;
 use super::App;
@@ -490,7 +490,7 @@ impl App {
         if let Some(host) = &ssh_host {
             let r = [4.0 * s, y, x_right - 4.0 * s, y + lh + 2.0 * s];
             controls::fill(buf, width, height, r, 0xFF1A_293C);
-            let place = if global_scope { HOME_PATH.to_string() } else if cwd.is_empty() { "~".to_string() } else { cwd.clone() };
+            let place = ssh_place(global_scope, &cwd);
             let avail = (((r[2] - (r[0] + 8.0 * s)).max(32.0)) / (char_w * s)) as usize;
             controls.text(fs, swash, buf, width, height, r[0] + 7.0 * s, y + s, r[2] as i32, &tail_path(&format!("ssh:{host}:{place}"), avail), ink);
             y += lh + 5.0 * s;
@@ -614,9 +614,19 @@ fn resume_folder(entry: &ChatEntry) -> Option<String> {
     if entry.global || gone { None } else { entry.cwd.clone() }
 }
 
+/// The place an ssh host's list is of: the Bots address, the host's home (`~`) or its folder (M25-P18: the Bots address was `lico://home`).
+fn ssh_place(global_scope: bool, cwd: &str) -> String {
+    if global_scope { BOTS_PATH.to_string() } else if cwd.is_empty() { "~".to_string() } else { cwd.to_string() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_place_of_an_ssh_hosts_list_is_the_bots_address_the_hosts_home_or_its_folder() {
+        assert_eq!((ssh_place(true, "/srv/x").as_str(), ssh_place(false, "").as_str(), ssh_place(false, "/srv/x").as_str()), ("lico://bots", "~", "/srv/x"));
+    }
 
     #[test]
     fn a_card_is_resumed_in_its_folder_and_only_an_agy_conversation_whose_folder_is_gone_or_a_home_chat_asks_for_none() {
@@ -638,7 +648,7 @@ mod tests {
         assert_eq!(resume_folder(&card("agy", &here, false)), Some(here.clone()), "a folder that is there is the one");
         assert_eq!(resume_folder(&card("agy", "/no/such/folder/here", false)), None, "agy: the host gives a workspace of its own");
         assert_eq!(resume_folder(&card("claude", "/no/such/folder/here", false)), Some("/no/such/folder/here".into()), "the others ask for the folder the card knows, and the host refuses a gone one");
-        assert_eq!(resume_folder(&card("codex", &here, true)), None, "a Home chat has no folder");
+        assert_eq!(resume_folder(&card("codex", &here, true)), None, "a Bots chat has no folder");
     }
 
     #[test]

@@ -20,8 +20,8 @@ use super::ui::LIST_W;
 use super::App;
 
 /// The virtual directory of the sessions that have no folder (the wire's `global`): where it is, and the words of its row (`M22-P03`).
-pub(crate) const HOME_PATH: &str = "lico://home";
-pub(crate) const HOME_LABEL: &str = "Home  lico://home";
+pub(crate) const BOTS_PATH: &str = "lico://bots";
+pub(crate) const BOTS_LABEL: &str = "Bots  lico://bots";
 
 #[derive(Clone, Default)]
 pub struct SidebarEntryGeom {
