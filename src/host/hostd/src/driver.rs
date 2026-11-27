@@ -44,6 +44,11 @@ pub trait Link: Send {
     fn answer(&mut self, _approval_id: i64, _allow: bool) -> Result<(), &'static str> {
         Err("unknown_approval")
     }
+    /// A switch of the program's model (`what` is `model`) or effort (`effort`) to `value` (M25-P14): the request goes to the program and its answer is given to `offered::answer` with `token`.
+    /// Never blocks and never takes the session's lock. A kind whose program has no such choice (a local model server) refuses.
+    fn choose(&mut self, _token: &str, _what: &str, _value: &str) -> Result<(), &'static str> {
+        Err("option_unavailable")
+    }
 }
 
 pub trait Driver: Send + Sync {

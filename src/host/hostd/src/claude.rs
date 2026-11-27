@@ -56,6 +56,20 @@ fn request_usage(link: &mut Link) {
     );
 }
 
+/// A switch of the model or of the effort of a running session (`ipc/choices.rs`): the control request that does it, sent with `token` as its id (`offered`), the answer comes back to
+/// `handle`. The model is `set_model` (the program's own choice when `value` is `default`); the effort is `apply_flag_settings`, which drops a word it does not know without a word, so the
+/// host has checked the level before this (`offered::check`).
+pub fn control(s: &mut Session, token: &str, what: &str, value: &str) -> Result<(), &'static str> {
+    let request = match what {
+        "model" if value == crate::offered::DEFAULT => json!({"subtype": "set_model"}),
+        "model" => json!({"subtype": "set_model", "model": value}),
+        "effort" => json!({"subtype": "apply_flag_settings", "settings": {"effortLevel": value}}),
+        _ => return Err("bad_request"),
+    };
+    let link = s.claude.as_ref().ok_or("session_disconnected")?;
+    send(link, json!({"type": "control_request", "request_id": token, "request": request}), None)
+}
+
 fn record(s: &mut Session, line: &str) {
     s.append(clip(&sanitize(line), MAX_RECORD).into_bytes());
 }
@@ -427,6 +441,10 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
     }
     if message["type"] == "control_response" {
         let resp = &message["response"];
+        if let Some(token) = resp["request_id"].as_str().filter(|id| id.starts_with(crate::offered::TOKEN)) {
+            let result = if resp["subtype"] == "success" { Ok(resp["response"].clone()) } else { Err(resp["error"].as_str().unwrap_or("refused").to_string()) };
+            crate::offered::answer(token, result); // the host call that asked waits on another thread, and holds no lock while it does
+        }
         if resp["subtype"] == "success"
             && resp["request_id"].as_str().is_some_and(|id| id.starts_with("lico-usage-"))
         {

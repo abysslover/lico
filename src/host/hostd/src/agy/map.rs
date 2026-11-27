@@ -70,6 +70,8 @@ pub struct Answered {
     pub id: Value,
     pub failed: bool,
     pub result: Value,
+    /// The program's own words when it refused (empty otherwise): `error_message`.
+    pub reason: String,
 }
 
 #[derive(Debug, Default)]
@@ -373,7 +375,8 @@ impl Mapper {
         let error = message.get("error").filter(|e| e.is_object());
         self.loading.remove(&key);
         let Some(method) = method else { return self.out.ignore("response:unknown_request") };
-        self.out.answered.push(Answered { method: method.clone(), id: ident.clone(), failed: error.is_some() || message.get("result").is_none(), result: result.clone() });
+        let reason = error.map(error_message).unwrap_or_default();
+        self.out.answered.push(Answered { method: method.clone(), id: ident.clone(), failed: error.is_some() || message.get("result").is_none(), result: result.clone(), reason });
         if method == "session/prompt" {
             self.flush();
             if let Some(error) = error {
@@ -392,6 +395,8 @@ impl Mapper {
                 };
                 self.out.emit(&line);
             }
+        } else if method == "session/set_config_option" {
+            self.out.ignore("response:set_config_option"); // a switch of the person's: its answer goes to the host call that asked (`conn.rs`), not into the transcript
         } else if let Some(error) = error {
             self.flush();
             let message = error_message(error);

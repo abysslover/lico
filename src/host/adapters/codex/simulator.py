@@ -20,6 +20,7 @@ test can see exactly what the host sent. Modes are chosen by the text of a turn:
   "write:X"   writes X to auth.json in CODEX_HOME, as a provider keeps its own login there
   "env"       reports the names (never the values) of its environment, its working directory and its mode
   otherwise   echoes the text back, character for character
+`model/list` answers the models the way the real program (0.172.0) does (two with their efforts, one hidden); every `turn/start` is logged with its `model` and `effort`, so a test sees what the host sent.
 While the file `<received>.die` exists the program ends at once when it starts (after it has logged its arguments): a session that cannot come back.
 """
 
@@ -136,6 +137,13 @@ def handle(message):
         out({"id": rid, "result": {"userAgent": "simulator/0.163.0", "codexHome": "<private>", "platformFamily": "unix", "platformOs": "linux"}})
     elif method == "initialized":
         return
+    elif method == "model/list":
+        # the shape of the real program's answer (0.172.0, measured without a sign-in): the models, the efforts each takes, and one that is hidden
+        def entry(model, name, efforts, hidden=False):
+            return {"id": model, "model": model, "displayName": name, "hidden": hidden, "isDefault": False, "defaultReasoningEffort": efforts[-1],
+                    "supportedReasoningEfforts": [{"reasoningEffort": e, "description": e} for e in efforts]}
+        out({"id": rid, "result": {"data": [entry("sim-large", "Sim Large", ["low", "medium", "high", "xhigh"]), entry("sim-mini", "Sim Mini", ["low", "medium"]),
+                                            entry("sim-hidden", "Sim Hidden", ["low"], True)], "nextCursor": None}})
     elif method in ("thread/start", "thread/resume"):
         if method == "thread/resume":
             time.sleep(args.resume_delay)

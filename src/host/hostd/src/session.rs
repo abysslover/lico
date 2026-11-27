@@ -2,13 +2,12 @@
 //! Each session keeps a bounded window in memory and writes records to owner-only `.seg` files.
 
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{hash_map::RandomState, HashMap, HashSet, VecDeque};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Condvar, Mutex};
@@ -442,8 +441,7 @@ pub struct Session {
     pub broker_stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>, // ends the key broker of this session's provider
     pub process_group: bool, // the process leads its own group (a provider and its helpers): stop the whole group
     pub approval_counter: i64, // approval ids are never reused within a session, across restarts too
-    /// lines for the agent's standard input; a writer thread owns the pipe
-    pub input_tx: Option<SyncSender<String>>,
+    pub input_tx: Option<SyncSender<String>>, // lines for the agent's standard input; a writer thread owns the pipe
     pub incoming_hops: u32, // how many sessions in a row forwarded the deepest text this session received in the last `HOPS_MEMORY` seconds (0: a person's); see `count_hops`
     pub hops_set_at: u64, // when `incoming_hops` was last set or raised (unix seconds; 0: long ago, a count made by hand in a test)
     pub pending: crate::pending::Pending, // what this session's agent asked for that waits for the person (S04)
@@ -451,6 +449,7 @@ pub struct Session {
     pub finished_seq: i64, // last sequence number at which a provider turn finished (`-1` until a turn finishes; `>> ` echo never updates it)
     pub tab_closed: bool, // dismissed from the workbench tab bar (`×`, `/exit`, `/quit`); conversation stays resumable in `Chats`
     pub peer_turn: crate::calls::PeerTurn, // approved agent-to-agent (`mcp__lico__send`) reply routing state
+    pub offered: crate::offered::Offered, // what the program offers for the model and the effort (M25-P14): Codex and agy fill it; Claude's lists come from its help
 }
 
 /// How long the count of steps in a row (`incoming_hops`) is held against a shallower text from another session, so that a third session cannot reset a chain
@@ -530,6 +529,7 @@ impl Session {
             finished_seq: -1,
             tab_closed: false,
             peer_turn: Default::default(),
+            offered: Default::default(),
         }
     }
 

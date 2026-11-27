@@ -131,6 +131,7 @@
   }
  ],
  "unverified": [
+  "that a turn started with model and effort (M25-P14: turn/start carries the person's choice for this turn and the following ones) runs on them; model/list was measured without a sign-in only",
   "thread/start and turn/start with a signed-in account (no sign-in was used; no model turn ran)",
   "the order and exact content of approval events during a real turn",
   "whether the sandbox works on the development host (a warning says user namespaces are needed)",

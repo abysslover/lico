@@ -12,6 +12,8 @@ use std::time::Duration;
 use crate::core::{self, Shared, MAX_REQUEST, OPS};
 use crate::session::{encode, obj, Sub};
 
+mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
+
 #[repr(C)]
 struct Ucred {
     pid: i32,
@@ -104,6 +106,8 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "session.resume" | "session.purge" | "session.close" => &["session", "generation"],
         "session.rename" => &["session", "name"],
         "session.mode" => &["session", "generation", "mode"],
+        "session.choices" => &["session"],
+        "session.choose" => &["session", "generation"], // and `model` and/or `effort`: `choices::choose` refuses a request with neither
         "session.rebind" => &["session", "generation", "account"],
         "account.create" => &["provider", "label"],
         "account.rename" => &["account", "label"],
@@ -137,9 +141,9 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             (_, "op") => true,
             (_, "v") => value.as_i64() == Some(1),
             (_, "id") => valid_str(value, 64),
-            ("snapshot" | "subscribe" | "unsubscribe" | "input" | "input.status" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.rename" | "history" | "stamps" | "display.ensure" | "display.status" | "display.stop" | "real_screen.stop" | "session.search", "session") => valid_str(value, 64),
+            ("snapshot" | "subscribe" | "unsubscribe" | "input" | "input.status" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.choices" | "session.choose" | "session.rename" | "history" | "stamps" | "display.ensure" | "display.status" | "display.stop" | "real_screen.stop" | "session.search", "session") => valid_str(value, 64),
             ("subscribe" | "view.attach", "after") => in_range(value, -1, i64::MAX),
-            ("snapshot" | "subscribe" | "input" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode", "generation") => in_range(value, 1, i64::MAX),
+            ("snapshot" | "subscribe" | "input" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.choose", "generation") => in_range(value, 1, i64::MAX),
             ("subscribe", "snapshot") => value.is_boolean(),
             ("session.create" | "session.mode", "mode") => matches!(value.as_str(), Some("auto" | "default")),
             ("session.create", "kind") => matches!(value.as_str(), Some("synthetic" | "codex" | "claude")) || value.as_str().is_some_and(|k| crate::driver::get(k).is_some()),
@@ -167,8 +171,8 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.close", "hide_tab") => value.is_boolean(),
             ("session.close", "by") => matches!(value.as_str(), Some("person" | "guard")),
             ("session.create" | "session.rename", "name") => matches!(value, Value::String(s) if crate::folders::valid_name(s)),
-            ("session.create", "model") => matches!(value, Value::String(s) if crate::folders::valid_model(s)),
-            ("session.create", "effort") => matches!(value, Value::String(s) if crate::folders::valid_effort(s)),
+            ("session.create" | "session.choose", "model") => matches!(value, Value::String(s) if crate::folders::valid_model(s)),
+            ("session.create" | "session.choose", "effort") => matches!(value, Value::String(s) if crate::folders::valid_effort(s)),
             ("session.create", "resume_id") => valid_request_id(value),
             ("session.create", "resume_latest") => value.is_boolean(),
             ("session.create", "rate") => in_range(value, 0, 10_000),
@@ -349,6 +353,8 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         ),
         "session.rename" => crate::folders::rename(shared, session, text(request, "name")),
         "session.mode" => crate::admin::session_mode(shared, session, generation.unwrap_or(0), text(request, "mode")),
+        "session.choices" => choices::choices(shared, session),
+        "session.choose" => choices::choose(shared, session, generation.unwrap_or(0), request.get("model").and_then(Value::as_str), request.get("effort").and_then(Value::as_str)),
         "session.options" => crate::folders::options(shared),
         "session.rebind" => core::session_rebind(shared, session, generation.unwrap_or(0), text(request, "account")),
         "account.create" => crate::admin::account_create_with(shared, text(request, "provider"), text(request, "label"), request.get("ssh_host").and_then(Value::as_str)),

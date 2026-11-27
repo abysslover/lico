@@ -4,7 +4,7 @@
 //! one) before the first prompt, one prompt is in flight at a time and the inputs wait behind it, and a request that must be answered has a deadline.
 
 use serde_json::{json, Value};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use super::map::{Approval, Mapper, Rec};
@@ -34,6 +34,10 @@ pub enum Effect {
     Turn { ok: bool, more: bool },
     /// A permission request that waits for the person (only when the conversation was made to ask).
     Approval(Approval),
+    /// What the program offers for its model and its effort, and what it runs on (M25-P14): from the answer that opened the conversation.
+    Offer(crate::offered::Offered),
+    /// The answer of the program to a switch of the model or of the effort (`what` is `model` or `effort`, `value` what was asked): the host call waits for `token`.
+    Chosen { token: String, what: String, value: String, result: Result<Value, String> },
     /// The connection cannot go on: the program is ended.
     Fatal,
 }
@@ -98,6 +102,8 @@ pub struct Conn {
     deadline: Option<(Instant, &'static str)>,
     /// The permission requests that wait for the person.
     held: Vec<Approval>,
+    /// The switches sent and not yet answered: the id of the request -> (token, what, value).
+    choosing: HashMap<String, (String, String, String)>,
 }
 
 impl Conn {
@@ -116,6 +122,7 @@ impl Conn {
             flight: None,
             deadline: None,
             held: Vec::new(),
+            choosing: HashMap::new(),
         }
     }
 
@@ -192,8 +199,34 @@ impl Conn {
         self.mapper.flush();
         self.drain_records(out);
         out.push(Effect::Rec(Rec::Note(line.to_string())));
-        self.fail_queue(out);
+        self.fail_queue(out); // no switch is open here: the deadlines are of the start and of the opening, and a switch is taken only when the conversation is open
         out.push(Effect::Fatal);
+    }
+
+    /// A switch that the program never answered (it ended first) is refused, so that the host call does not wait for the clock.
+    fn end_choosing(&mut self, out: &mut Vec<Effect>) {
+        let mut open: Vec<(String, String, String)> = self.choosing.drain().map(|(_, v)| v).collect();
+        open.sort();
+        out.extend(open.into_iter().map(|(token, what, value)| Effect::Chosen { token, what, value, result: Err("the program ended".to_string()) }));
+    }
+
+    /// A switch of the model (`what` is `model`) or of the effort (`effort`) to `value`, for the host call that waits on `token`. Only an idle, open conversation takes one; the program's own
+    /// option is `model` or `thought_level`, and its answer to the request is what the host reads.
+    pub fn choose(&mut self, token: &str, what: &str, value: &str) -> Vec<Effect> {
+        let mut out = Vec::new();
+        let config = match what {
+            "model" => "model",
+            "effort" => "thought_level",
+            _ => return vec![Effect::Chosen { token: token.to_string(), what: what.to_string(), value: value.to_string(), result: Err("bad request".to_string()) }],
+        };
+        if self.phase != Phase::Ready || self.flight.is_some() {
+            out.push(Effect::Chosen { token: token.to_string(), what: what.to_string(), value: value.to_string(), result: Err("busy".to_string()) });
+            return out;
+        }
+        let params = json!({"sessionId": self.session_id(), "configId": config, "value": value});
+        let id = self.request(&mut out, "session/set_config_option", params);
+        self.choosing.insert(id.to_string(), (token.to_string(), what.to_string(), value.to_string()));
+        out
     }
 
     /// The inputs that were taken and never written to the program did not reach it: they are failed, so that the person may send them again. (One that was written stays as it
@@ -241,7 +274,7 @@ impl Conn {
             if self.phase == Phase::Dead {
                 break;
             }
-            self.answered(&mut out, now, &answered.method, &answered.id, answered.failed, &answered.result);
+            self.answered(&mut out, now, &answered.method, &answered.id, (answered.failed, &answered.reason), &answered.result);
         }
         if self.flight.is_none() && self.phase != Phase::Dead {
             self.mapper.flush(); // words after the end of a turn are not held back for the next one
@@ -250,7 +283,7 @@ impl Conn {
         out
     }
 
-    fn answered(&mut self, out: &mut Vec<Effect>, now: Instant, method: &str, id: &Value, failed: bool, result: &Value) {
+    fn answered(&mut self, out: &mut Vec<Effect>, now: Instant, method: &str, id: &Value, (failed, reason): (bool, &str), result: &Value) {
         match (self.phase, method) {
             (Phase::Init, "initialize") => {
                 self.deadline = None;
@@ -291,8 +324,18 @@ impl Conn {
                         }
                     }
                 }
+                let offered = crate::offered::from_agy(result); // a result without the options (an older program, a resumed conversation) offers nothing and the window says so
+                if offered.ready {
+                    out.push(Effect::Offer(offered));
+                }
                 self.phase = Phase::Ready;
                 self.pump(out);
+            }
+            (Phase::Ready, "session/set_config_option") => {
+                if let Some((token, what, value)) = self.choosing.remove(&id.to_string()) {
+                    let result = if failed { Err(if reason.is_empty() { "refused".to_string() } else { reason.to_string() }) } else { Ok(result.clone()) };
+                    out.push(Effect::Chosen { token, what, value, result });
+                }
             }
             (Phase::Ready, "session/prompt") => {
                 let Some(flight) = self.flight.take() else { return };
@@ -356,6 +399,7 @@ impl Conn {
         self.mapper.flush();
         self.drain_records(&mut out);
         self.fail_queue(&mut out);
+        self.end_choosing(&mut out);
         out
     }
 }

@@ -54,6 +54,8 @@ INVENTORY = {
     "account.default": {"state": "host", "mutates": True},
     "session.rebind": {"state": "host", "mutates": True},
     "session.mode": {"state": "host", "mutates": True},
+    "session.choices": {"state": "host", "mutates": False},
+    "session.choose": {"state": "host", "mutates": True},
     "account.credential": {"state": "host", "mutates": True},
     "account.affected": {"state": "host", "mutates": False},
     "account.remove": {"state": "host", "mutates": True},
@@ -202,6 +204,15 @@ CALL_DETAIL_BODY = _obj({
     "entries": {"type": "array", "items": CALL_ENTRY_BODY},
 })
 
+_CHOICE_MODEL = _obj({"id": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"}, "name": {"type": STR, "max_length": 60},
+                     "efforts": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}})
+# what a session runs on and what its program offers (`session.choices`), and the same after a switch (`session.choose`)
+_CHOICES_REPLY = _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "provider": {"type": STR, "enum": ["claude", "codex", "agy"]},
+                       "ready": {"type": BOOL}, "busy": {"type": BOOL}, "model": {"type": [STR, "null"], "max_length": 60}, "effort": {"type": [STR, "null"], "max_length": 16},
+                       "models": {"type": "array", "max_items": 64, "items": _CHOICE_MODEL},
+                       "efforts": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}},
+                      COMMON_REPLY_OPTIONAL)
+
 REPLIES = {
     "hello": _obj({"v": _V, "ok": _OK, "protocol": {"type": INT, "enum": [PROTOCOL]}, "host": {"type": STR},
                    "max_request": {"type": INT}, "retain": {"type": INT, "minimum": 1},
@@ -304,6 +315,8 @@ REPLIES = {
     "session.mode": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1},
                           "mode": {"type": STR, "enum": ["auto", "default"]}},
                          COMMON_REPLY_OPTIONAL),
+    "session.choices": _CHOICES_REPLY,
+    "session.choose": _CHOICES_REPLY,
     "transfer.send": _obj({"v": _V, "ok": _OK, "to": {"type": STR}, "request_id": {"type": STR}, "kind": {"type": STR, "enum": ["text", "lines", "conversation"]},
                            "delivery": {"type": STR, "enum": ["inline", "file"]}, "size": {"type": INT, "minimum": 1},
                            "receiver": {"type": STR, "enum": ["idle", "busy", "waiting_for_approval"]}, "hops": {"type": INT, "minimum": 0}},
@@ -473,6 +486,10 @@ REQUESTS = {
                             "resume_latest": {"type": BOOL}}),
     "session.rename": _obj({"session": {"type": STR, "max_length": 64}, "name": {"type": STR, "max_length": MAX_NAME, "no_control": True, "no_hidden": True, "no_blank": "trimmed"}}, _COMMON_REQ),
     "session.options": _obj({}, _COMMON_REQ),
+    "session.choices": _obj({"session": {"type": STR, "max_length": 64}}, _COMMON_REQ),
+    "session.choose": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},
+                           {**_COMMON_REQ, "model": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"},
+                            "effort": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}),
     "session.rebind": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                             "account": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.mode": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},

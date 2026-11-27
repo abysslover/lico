@@ -69,6 +69,7 @@
   }
  ],
  "unverified": [
+  "that a turn after set_model / apply_flag_settings (M25-P14: the control requests of a live session) runs on the new model and level; measured without a sign-in only: set_model answers the full name (no model = the program's own), apply_flag_settings{effortLevel} is accepted and drops a word it does not know without a word, and `max` is not a live level",
   "the subtype string of a permission request (assumed `can_use_tool`; the documentation names control_request and control_response but not this subtype)",
   "the exact shape of the control_response that allows or denies a request",
   "whether the provider accepts a user message on standard input before it emits system/init",

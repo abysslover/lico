@@ -29,6 +29,8 @@ user message:
   "pictures"  three tool results: a picture of 225 KiB (a line of 600 KiB, the way the real program writes it), a small picture, and 2,000 rows of text with no picture
   otherwise   echoes the text back
 While the file `<received>.die` exists the program ends at once when it starts (after it has logged its arguments): a session that cannot come back.
+A `set_model` control request answers the resolved name (the alias `sonnet` is `claude-sonnet-sim`, no model is `claude-default-sim`; `broken-model` is refused) and `apply_flag_settings` is accepted;
+the log shows both, so a test sees what the host asked.
 `--help` prints the part of the real program's help that names `--effort` and `--model` (or the file `--help-file` names, for a test).
 """
 
@@ -124,9 +126,21 @@ def _usage_payload():
 
 def handle_control_request(message):
     req_id = message.get("request_id", "")
-    subtype = (message.get("request") or {}).get("subtype", "")
+    request = message.get("request") or {}
+    subtype = request.get("subtype", "")
     if subtype == "get_usage":
         out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": _usage_payload()}})
+    elif subtype == "set_model":
+        # as the real program (2.1.332): an alias is resolved to a full name, no model (or null, or `default`) is the program's own choice; a name it does not know is not checked
+        # when signed out. The name `broken-model` stands for a refusal, so that a test can see what the host does with one.
+        model = request.get("model")
+        if model == "broken-model":
+            out({"type": "control_response", "response": {"subtype": "error", "request_id": req_id, "error": "There is no model named broken-model"}})
+        else:
+            resolved = {"sonnet": "claude-sonnet-sim", "opus": "claude-opus-sim", "fable": "claude-fable-sim"}.get(model) or (model if model and model != "default" else "claude-default-sim")
+            out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {"model": resolved}}})
+    elif subtype == "apply_flag_settings":
+        out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id}}) # a level it does not know is dropped without a word, as the real one does
     else:
         out({"type": "control_response", "response": {"subtype": "error", "request_id": req_id, "error": "unsupported"}})
 

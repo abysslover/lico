@@ -1,0 +1,279 @@
+//! The two operations of `ipc/choices.rs` on a session in a host with no program: the states, the checks, what is kept and what is said. The programs themselves (the control requests of
+//! Claude, `turn/start` of Codex, `session/set_config_option` of agy) are tried with their doubles in `tests/test_session_choices.py`.
+
+use super::*;
+use crate::core::Shared;
+use crate::driver::Link;
+use crate::offered::Offered;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+fn model(id: &str, efforts: &[&str]) -> Model {
+    Model { id: id.into(), name: id.into(), efforts: efforts.iter().map(|e| e.to_string()).collect() }
+}
+
+/// A host with one session of `provider` that is running; `offered` is what its program said.
+fn world(name: &str, provider: &'static str, offered: Offered) -> (Arc<Shared>, String, i64) {
+    let dir = std::env::temp_dir().join(format!("lico_choices_{name}_{}", crate::core::random_hex(6)));
+    let shared = crate::driver_hubs_tests::shared(&dir);
+    let id = "s5a5a5a5a".to_string();
+    let mut s = Session::new(id.clone(), false, &shared.cfg.log_dir, 500, 20);
+    s.provider = provider;
+    s.state = State::Running;
+    s.offered = offered;
+    let generation = s.generation as i64;
+    shared.sessions.write().unwrap().push(Arc::new(Mutex::new(s)));
+    (shared, id, generation)
+}
+
+fn codex_offer() -> Offered {
+    Offered { ready: true, models: vec![model("big", &["low", "medium", "high"]), model("small", &["low"])], model: None, effort: None }
+}
+
+fn lines(shared: &Shared, id: &str) -> Vec<String> {
+    let found = find(shared, id).unwrap();
+    let s = found.lock().unwrap();
+    s.window_after(-1).iter().map(|(_, bytes)| String::from_utf8_lossy(bytes).trim_end().to_string()).collect()
+}
+
+/// A link that records what it is asked and answers from another thread, as the reader of a program does.
+struct Programme {
+    log: Arc<Mutex<Vec<String>>>,
+    refuse: &'static str, // a value this program refuses, with its own words
+    words: &'static str,  // the words it says
+    fail: Option<&'static str>, // a program whose queue takes nothing: the code its link answers with, after it has seen the token
+}
+
+impl Link for Programme {
+    fn send_input(&mut self, _: &str, _: &str) -> Result<(), &'static str> {
+        Ok(())
+    }
+    fn stop(&mut self) {}
+    fn purge(&mut self) {}
+    fn choose(&mut self, token: &str, what: &str, value: &str) -> Result<(), &'static str> {
+        self.log.lock().unwrap().push(format!("{what}={value}"));
+        if let Some(code) = self.fail {
+            self.log.lock().unwrap().push(format!("token={token}"));
+            return Err(code);
+        }
+        let (token, refused, words) = (token.to_string(), value == self.refuse, self.words);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            crate::offered::answer(&token, if refused { Err(words.to_string()) } else { Ok(json!({"configOptions": []})) });
+        });
+        Ok(())
+    }
+}
+
+fn attach_with(shared: &Shared, id: &str, refuse: &'static str, words: &'static str, fail: Option<&'static str>) -> Arc<Mutex<Vec<String>>> {
+    let log: Arc<Mutex<Vec<String>>> = Default::default();
+    find(shared, id).unwrap().lock().unwrap().driver = Some(Box::new(Programme { log: log.clone(), refuse, words, fail }));
+    log
+}
+
+fn attach(shared: &Shared, id: &str, refuse: &'static str) -> Arc<Mutex<Vec<String>>> {
+    attach_with(shared, id, refuse, "Thinking level \u{1b}[31m not offered", None)
+}
+
+#[test]
+fn only_a_provider_session_that_has_not_ended_has_the_two_operations() {
+    for provider in ["", "local", "synthetic"] {
+        let (shared, id, _) = world("kinds", Box::leak(provider.to_string().into_boxed_str()), Offered::default());
+        assert_eq!(choices(&shared, &id).unwrap_err(), "option_unavailable", "{provider:?}");
+    }
+    assert_eq!(choices(&world("none", "codex", Offered::default()).0, "s00000000").unwrap_err(), "unknown_session");
+    let (shared, id, generation) = world("exited", "codex", codex_offer());
+    find(&shared, &id).unwrap().lock().unwrap().state = State::Exited;
+    assert_eq!(choices(&shared, &id).unwrap_err(), "session_exited");
+    assert_eq!(choose(&shared, &id, generation, Some("big"), None).unwrap_err(), "session_exited");
+}
+
+#[test]
+fn what_a_session_runs_on_is_the_choice_for_claude_and_the_program_s_word_for_the_others() {
+    let (shared, id, _) = world("now", "codex", codex_offer());
+    let found = find(&shared, &id).unwrap();
+    let mut s = found.lock().unwrap();
+    s.model = Some("reported".into());
+    assert_eq!(current(&s), (Some("reported".to_string()), None), "the model the program reported, until a choice is made");
+    s.offered.model = Some("big".into());
+    s.offered.effort = Some("low".into());
+    assert_eq!(current(&s), (Some("big".to_string()), Some("low".to_string())), "a choice is before the report");
+    s.provider = "claude";
+    assert_eq!(current(&s), (Some("default".to_string()), None), "Claude with no choice is on the program's own");
+    s.settings.model = Some("sonnet".into());
+    s.settings.effort = Some("high".into());
+    assert_eq!(current(&s), (Some("sonnet".to_string()), Some("high".to_string())));
+}
+
+#[test]
+fn the_lists_of_claude_are_its_help_and_the_others_are_what_their_program_said() {
+    let (shared, id, _) = world("lists", "claude", codex_offer());
+    let found = find(&shared, &id).unwrap();
+    let mut s = found.lock().unwrap();
+    let help = crate::folders::Help { models: vec!["sonnet".into(), "opus".into()], efforts: ["low", "medium", "high", "xhigh", "max"].map(String::from).to_vec(), issue: None };
+    let claude = lists(&s, Some(&help));
+    let ids: Vec<&str> = claude.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["default", "sonnet", "opus"]);
+    assert_eq!(claude[1].efforts, ["low", "medium", "high", "xhigh"], "`max` is a choice made at the start only");
+    s.provider = "codex";
+    assert_eq!(lists(&s, Some(&help)).len(), 2, "Codex: its own list, whatever Claude's help says");
+}
+
+#[test]
+fn the_reply_says_what_is_on_what_is_offered_and_whether_a_turn_is_running() {
+    let (shared, id, generation) = world("reply", "codex", codex_offer());
+    let reply = choices(&shared, &id).unwrap();
+    assert_eq!((reply["provider"].as_str(), reply["ready"].as_bool(), reply["busy"].as_bool(), reply["generation"].as_i64()), (Some("codex"), Some(true), Some(false), Some(generation)));
+    assert_eq!(reply["models"], json!([{"id": "big", "name": "big", "efforts": ["low", "medium", "high"]}, {"id": "small", "name": "small", "efforts": ["low"]}]));
+    assert_eq!(reply["efforts"], json!(["low", "medium", "high"]), "the levels any model takes, weakest first");
+    find(&shared, &id).unwrap().lock().unwrap().set_busy(true);
+    assert_eq!(choices(&shared, &id).unwrap()["busy"], json!(true));
+    find(&shared, &id).unwrap().lock().unwrap().set_busy(false);
+    find(&shared, &id).unwrap().lock().unwrap().add_approval(1, "run: x".into());
+    assert_eq!(choices(&shared, &id).unwrap()["busy"], json!(true), "an approval that waits is a turn that has not ended");
+    let (shared, id, _) = world("not_ready", "codex", Offered::default());
+    assert_eq!(choices(&shared, &id).unwrap()["ready"], json!(false), "the program has not said what it offers yet");
+}
+
+#[test]
+fn a_choice_is_refused_for_a_wrong_generation_a_running_turn_an_empty_request_and_what_is_not_offered() {
+    let (shared, id, generation) = world("refused", "codex", codex_offer());
+    assert_eq!(choose(&shared, &id, generation + 1, Some("big"), None).unwrap_err(), "stale_generation");
+    assert_eq!(choose(&shared, &id, generation, None, None).unwrap_err(), "bad_request");
+    assert_eq!(choose(&shared, &id, generation, Some("nowhere"), None).unwrap_err(), "option_unavailable");
+    assert_eq!(choose(&shared, &id, generation, Some("small"), Some("high")).unwrap_err(), "option_unavailable", "the effort is checked against the new model");
+    let found = find(&shared, &id).unwrap();
+    {
+        let s = found.lock().unwrap();
+        assert_eq!((s.offered.model.clone(), s.offered.effort.clone()), (None, None), "a refused choice keeps nothing");
+    }
+    found.lock().unwrap().set_busy(true);
+    assert_eq!(choose(&shared, &id, generation, Some("big"), None).unwrap_err(), "busy");
+    found.lock().unwrap().set_busy(false);
+    found.lock().unwrap().add_approval(1, "run: x".into());
+    assert_eq!(choose(&shared, &id, generation, Some("big"), None).unwrap_err(), "busy", "an approval that waits is a turn that has not ended");
+}
+
+#[test]
+fn a_codex_choice_is_kept_for_the_next_turns_said_in_the_header_and_written_in_the_transcript() {
+    let (shared, id, generation) = world("codex", "codex", codex_offer());
+    let reply = choose(&shared, &id, generation, Some("big"), Some("medium")).unwrap();
+    assert_eq!((reply["model"].as_str(), reply["effort"].as_str()), (Some("big"), Some("medium")));
+    let found = find(&shared, &id).unwrap();
+    {
+        let s = found.lock().unwrap();
+        assert_eq!((s.offered.model.as_deref(), s.offered.effort.as_deref(), s.model.as_deref()), (Some("big"), Some("medium"), Some("big")));
+        assert_eq!((s.settings.model.clone(), s.settings.effort.clone()), (None, None), "never in the settings: a Codex session made from this one must not inherit it");
+    }
+    assert_eq!(lines(&shared, &id), ["[model: big]", "[effort: medium]"]);
+    let alone = choose(&shared, &id, generation, None, Some("low")).unwrap();
+    assert_eq!((alone["model"].as_str(), alone["effort"].as_str()), (Some("big"), Some("low")), "the effort alone is for the model it runs on");
+}
+
+#[test]
+fn a_disconnected_claude_session_takes_the_choice_into_its_settings_and_the_next_start_applies_it() {
+    let (shared, id, generation) = world("claude_off", "claude", Offered::default());
+    let found = find(&shared, &id).unwrap();
+    found.lock().unwrap().state = State::Disconnected;
+    // the help of a program that is not there offers only the program's own choice: a model name is still taken (Claude says for itself what it knows), a level is not
+    assert_eq!(choose(&shared, &id, generation, None, Some("high")).unwrap_err(), "option_unavailable");
+    let reply = choose(&shared, &id, generation, Some("sonnet"), None).unwrap();
+    assert_eq!(reply["model"], json!("sonnet"));
+    let s = found.lock().unwrap();
+    assert_eq!((s.settings.model.as_deref(), s.settings.effort.clone()), (Some("sonnet"), None));
+    drop(s);
+    choose(&shared, &id, generation, Some("default"), None).unwrap();
+    assert_eq!(found.lock().unwrap().settings.model, None, "`default` takes the choice away");
+}
+
+#[test]
+fn an_agy_switch_asks_the_program_the_model_first_and_the_level_after_and_waits_for_each() {
+    let (shared, id, generation) = world("agy", "agy", Offered { ready: true, models: vec![model("neon", &["low", "high"]), model("fixed", &[])], model: Some("neon".into()), effort: Some("high".into()) });
+    let log = attach(&shared, &id, "");
+    let reply = choose(&shared, &id, generation, Some("neon"), Some("low")).unwrap();
+    assert_eq!(*log.lock().unwrap(), ["model=neon", "effort=low"]);
+    assert_eq!(reply["provider"], json!("agy"));
+    assert_eq!(lines(&shared, &id), ["[model: neon]", "[effort: low]"]);
+}
+
+#[test]
+fn the_words_of_a_program_that_refuses_are_cleaned_put_in_the_transcript_and_the_answer_is_option_unavailable() {
+    let (shared, id, generation) = world("agy_refuse", "agy", Offered { ready: true, models: vec![model("neon", &["low", "high"])], model: Some("neon".into()), effort: Some("high".into()) });
+    attach(&shared, &id, "low");
+    assert_eq!(choose(&shared, &id, generation, None, Some("low")).unwrap_err(), "option_unavailable");
+    let said = lines(&shared, &id);
+    assert_eq!(said.len(), 1);
+    assert!(said[0].starts_with("[effort not changed] Thinking level") && !said[0].contains('\u{1b}'), "{said:?}");
+}
+
+#[test]
+fn an_answer_is_taken_once_and_a_session_with_no_link_or_no_program_refuses() {
+    let (token, rx) = crate::offered::waiter();
+    assert!(crate::offered::answer(&token, Err("no".into())));
+    assert_eq!(crate::offered::wait(&token, &rx), Err("no".to_string()));
+    assert!(!crate::offered::answer(&token, Ok(json!({}))), "a second answer to the same token finds nobody");
+    let (shared, id, generation) = world("agy_gone", "agy", Offered { ready: true, models: vec![model("neon", &["low"])], model: None, effort: None });
+    assert_eq!(choose(&shared, &id, generation, Some("neon"), None).unwrap_err(), "session_disconnected", "no link at all");
+    find(&shared, &id).unwrap().lock().unwrap().state = State::Disconnected;
+    let log = attach(&shared, &id, "");
+    assert_eq!(choose(&shared, &id, generation, Some("neon"), None).unwrap_err(), "session_disconnected", "a program that is not running has no setting to change");
+    assert!(log.lock().unwrap().is_empty(), "and nothing is sent to its link");
+}
+
+#[test]
+fn the_call_waits_without_holding_the_session_lock_so_the_reader_of_the_program_can_answer() {
+    let (shared, id, generation) = world("lock", "agy", Offered { ready: true, models: vec![model("neon", &["low"])], model: None, effort: None });
+    attach(&shared, &id, "");
+    let done = Arc::new(AtomicBool::new(false));
+    let flag = done.clone();
+    let worker = {
+        let shared = shared.clone();
+        let id = id.clone();
+        std::thread::spawn(move || {
+            let reply = choose(&shared, &id, generation, Some("neon"), None);
+            flag.store(true, Ordering::SeqCst);
+            reply
+        })
+    };
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let found = find(&shared, &id).unwrap();
+    let got = found.try_lock().is_ok() || done.load(Ordering::SeqCst); // while the call waits for the program, another thread (the reader) can take the lock
+    assert!(got, "the lock was held while the call waited");
+    assert!(worker.join().unwrap().is_ok());
+}
+
+#[test]
+fn a_refusal_with_no_words_says_so_in_the_transcript() {
+    let (shared, id, generation) = world("agy_mute", "agy", Offered { ready: true, models: vec![model("neon", &["low", "high"])], model: Some("neon".into()), effort: Some("high".into()) });
+    attach_with(&shared, &id, "low", "", None);
+    assert_eq!(choose(&shared, &id, generation, None, Some("low")).unwrap_err(), "option_unavailable");
+    assert_eq!(lines(&shared, &id), ["[effort not changed] no reason given"]);
+}
+
+#[test]
+fn a_request_the_link_cannot_take_is_refused_with_its_code_and_leaves_no_waiter() {
+    let (shared, id, generation) = world("agy_full", "agy", Offered { ready: true, models: vec![model("neon", &["low"])], model: None, effort: None });
+    let log = attach_with(&shared, &id, "", "", Some("busy"));
+    assert_eq!(choose(&shared, &id, generation, Some("neon"), None).unwrap_err(), "busy");
+    let token = log.lock().unwrap().iter().find_map(|line| line.strip_prefix("token=").map(str::to_string)).expect("the link saw a token");
+    assert!(!crate::offered::waiting(&token), "nobody waits for a request that was never sent, and its place is not kept");
+    assert!(lines(&shared, &id).is_empty(), "a switch that was not made says nothing");
+}
+
+#[test]
+fn the_model_a_program_says_it_runs_on_goes_to_the_header_only_when_it_is_a_model_name() {
+    assert_eq!(resolved(Some(&json!({"model": "claude-sonnet-5-5"}))), Some("claude-sonnet-5-5".to_string()));
+    for odd in [json!({"model": "a b!"}), json!({"model": "sonnet[1m]"}), json!({"model": 5}), json!({"model": ""}), json!({}), Value::Null] {
+        assert_eq!(resolved(Some(&odd)), None, "{odd}");
+    }
+    assert_eq!(resolved(None), None, "no answer, no word");
+}
+
+#[test]
+fn a_choice_of_claude_is_written_to_the_registry_so_a_restart_starts_with_it() {
+    let (shared, id, generation) = world("claude_saved", "claude", Offered::default());
+    find(&shared, &id).unwrap().lock().unwrap().state = State::Disconnected;
+    choose(&shared, &id, generation, Some("sonnet"), None).unwrap();
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(shared.cfg.registry_dir.join("sessions.json")).unwrap()).unwrap();
+    let record = saved["sessions"].as_array().unwrap().iter().find(|r| r["session"] == json!(id)).expect("the session is in the registry");
+    assert_eq!(record["chosen_model"], json!("sonnet"));
+}

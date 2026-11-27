@@ -79,7 +79,7 @@
  "unsupported": [
   {"feature": "client capabilities fs/* and terminal/*", "reason": "the program does its own file and shell work in its own process, as in a terminal; only its permission requests reach the person"},
   {"feature": "authenticate", "reason": "Lico never signs in for the person and never reads the program's credentials; the person signs in with agy itself"},
-  {"feature": "a model, effort or mode switch (session/set_model, session/set_mode)", "reason": "out of scope for 0.9.0: the program's own default, shown in the header"},
+  {"feature": "a mode switch (session/set_mode, the `mode` option)", "reason": "the host's own `auto` and `default` are the only permission choice"},
   {"feature": "images in a prompt", "reason": "offered by the program; a later phase"},
   {"feature": "--dangerously-skip-permissions", "reason": "every permission request is shown to the person"}
  ],
@@ -89,6 +89,7 @@
   "the stop reasons and the error of a prompt without a sign-in (the reference reads code -32000 or the words auth, sign in, login, credential, api key)",
   "that session/load replays the conversation as updates before its answer, and that session/resume does not",
   "what a cancel does to a permission request that waits",
-  "how long a prompt may stay silent"
+  "how long a prompt may stay silent",
+  "that a turn after a model or thought-level switch (session/set_config_option) runs on the new choice (M25-P14: measured without a sign-in only: the program answers the new configOptions, refuses a level a model does not offer with -32602, and drops thought_level for a model with one fixed level)"
  ]
 }

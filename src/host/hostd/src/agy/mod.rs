@@ -75,6 +75,7 @@ impl Agy {
 enum Msg {
     Input { request_id: String, text: String },
     Answer { request_id: Value, allow: bool },
+    Choose { token: String, what: String, value: String },
     Line(Line),
     Closed,
     Stop,
@@ -88,6 +89,15 @@ struct Handle {
     alive: Arc<AtomicBool>,
     pending: Arc<AtomicUsize>,
     asked: Asked,
+}
+
+/// Why a message could not be queued for the actor of the conversation: the queue is full (try again) or the actor is gone.
+fn queue_error<T>(error: &mpsc::TrySendError<T>) -> &'static str {
+    if matches!(error, mpsc::TrySendError::Full(_)) {
+        "busy"
+    } else {
+        "session_disconnected"
+    }
 }
 
 impl Link for Handle {
@@ -129,7 +139,17 @@ impl Link for Handle {
                 asked.remove(&approval_id); // one approval, one answer
                 Ok(())
             }
-            Err(error) => Err(if matches!(error, mpsc::TrySendError::Full(_)) { "busy" } else { "session_disconnected" }),
+            Err(error) => Err(queue_error(&error)),
+        }
+    }
+
+    fn choose(&mut self, token: &str, what: &str, value: &str) -> Result<(), &'static str> {
+        if !self.alive.load(Ordering::SeqCst) {
+            return Err("session_disconnected");
+        }
+        match self.tx.try_send(Msg::Choose { token: token.to_string(), what: what.to_string(), value: value.to_string() }) {
+            Ok(()) => Ok(()),
+            Err(error) => Err(queue_error(&error)),
         }
     }
 }
@@ -244,6 +264,7 @@ impl Actor {
             let (effects, heard) = match got {
                 Ok(Msg::Input { request_id, text }) => (self.conn.input(&request_id, &text), false),
                 Ok(Msg::Answer { request_id, allow }) => (self.conn.answer(&request_id, allow), false),
+                Ok(Msg::Choose { token, what, value }) => (self.conn.choose(&token, &what, &value), false),
                 Ok(Msg::Line(Line::Text { text, bytes })) => match serde_json::from_str::<Value>(&text) {
                     Ok(message) => (self.conn.agent(Instant::now(), &message, lines::has_cut(&message)), true),
                     Err(_) if bytes > MAX_LINE => (self.conn.omitted(bytes), true), // too long to hold, and what was held is not a whole message
@@ -311,6 +332,16 @@ impl Actor {
                         crate::registry::mark_dirty();
                     }
                     Effect::Model(model) => s.model = Some(model),
+                    Effect::Offer(offer) => s.offered = offer,
+                    Effect::Chosen { token, what, value, result } => {
+                        if let Ok(answer) = &result {
+                            crate::offered::agy_switched(&mut s.offered, &what, &value, answer);
+                            if let Some(id) = crate::offered::agy_model_id(&s.offered) {
+                                s.model = Some(id); // the header says what the program runs on, as the program says it
+                            }
+                        }
+                        crate::offered::answer(&token, result);
+                    }
                     Effect::Turn { ok, more } => {
                         let _ = self.pending.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
                         if !more {

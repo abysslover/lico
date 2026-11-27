@@ -10,6 +10,7 @@ mod broker;
 mod call_room;
 mod calls;
 mod capture;
+mod choices_cli;
 mod claude;
 mod cli;
 mod clipboard;
@@ -58,6 +59,7 @@ mod mention;
 mod native;
 mod new_session;
 mod notify;
+mod offered;
 mod chats;
 mod pages;
 #[cfg(test)]

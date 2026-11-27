@@ -29,6 +29,7 @@ enum Pending {
     ThreadStart,
     ThreadResume,
     RateLimits,
+    Models, // `model/list` (M25-P14): what the program offers for the model and the effort of a session
     Turn(String),
     Steer(String, String), // request id and its text: a refused steer starts a turn instead
 }
@@ -211,16 +212,29 @@ fn thread_params(mode: &str, cwd: &str, thread: Option<&str>) -> Value {
     params
 }
 
-/// A `turn/start` with the settings of the session's mode. The one place that starts a turn, so none can start without them.
-fn start_turn(link: &mut Link, mode: &str, thread: &str, input: Value, pending: Pending, request_id: Option<String>) -> Result<(), &'static str> {
+/// What the person chose for the model and the effort (`ipc/choices.rs`): every turn the host starts carries it, the first of a message and the one that replaces a steer the program refused.
+fn chosen(s: &Session) -> (Option<String>, Option<String>) {
+    (s.offered.model.clone(), s.offered.effort.clone())
+}
+
+/// A `turn/start` with the settings of the session's mode and the person's choice of model and effort (`ipc/choices.rs`: the program keeps what a turn is given "for this turn and the
+/// ones after it"). The one place that starts a turn, so none can start without them.
+fn start_turn(link: &mut Link, mode: &str, choice: (Option<String>, Option<String>), thread: &str, input: Value, pending: Pending, request_id: Option<String>) -> Result<(), &'static str> {
     let (policy, sandbox) = turn_settings(mode);
-    rpc(link, "turn/start", json!({"threadId": thread, "input": input, "approvalPolicy": policy, "sandboxPolicy": sandbox}), pending, request_id)
+    let mut params = json!({"threadId": thread, "input": input, "approvalPolicy": policy, "sandboxPolicy": sandbox});
+    if let Some(model) = choice.0 {
+        params["model"] = json!(model);
+    }
+    if let Some(effort) = choice.1 {
+        params["effort"] = json!(effort);
+    }
+    rpc(link, "turn/start", params, pending, request_id)
 }
 
 /// One host input becomes one provider turn, or steers the turn that is running.
 pub fn send_input(s: &mut Session, request_id: &str, text: &str) -> Result<(), &'static str> {
     let thread = s.codex_thread.clone().ok_or("busy")?;
-    let mode = s.mode;
+    let (mode, choice) = (s.mode, chosen(s));
     let link = s.codex.as_mut().ok_or("session_disconnected")?;
     if !link.ready {
         return Err("busy");
@@ -228,7 +242,7 @@ pub fn send_input(s: &mut Session, request_id: &str, text: &str) -> Result<(), &
     let input = json!([{"type": "text", "text": text, "text_elements": []}]);
     match link.active_turn.clone() {
         Some(turn) => rpc(link, "turn/steer", json!({"threadId": thread, "expectedTurnId": turn, "input": input}), Pending::Steer(request_id.to_string(), text.to_string()), Some(request_id.to_string())),
-        None => start_turn(link, mode, &thread, input, Pending::Turn(request_id.to_string()), Some(request_id.to_string())),
+        None => start_turn(link, mode, choice, &thread, input, Pending::Turn(request_id.to_string()), Some(request_id.to_string())),
     }
 }
 
@@ -533,7 +547,14 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
                 if let Some(link) = s.codex.as_mut() {
                     link.ready = true;
                     let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
+                    let _ = rpc(link, "model/list", json!({"limit": crate::offered::MAX_MODELS}), Pending::Models, None);
                 }
+            }
+        }
+        Pending::Models => {
+            if failed.is_none() {
+                s.offered.models = crate::offered::from_codex(message.get("result").unwrap_or(&Value::Null));
+                s.offered.ready = true;
             }
         }
         Pending::RateLimits => {
@@ -547,11 +568,11 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
         Pending::Steer(rid, text) if failed.is_some() => {
             // the turn ended before the steer arrived and the provider refused it, so nothing was
             // applied: the input starts a turn of its own (and is still never sent twice)
-            let (thread, mode) = (s.codex_thread.clone().unwrap_or_default(), s.mode);
+            let (thread, mode, choice) = (s.codex_thread.clone().unwrap_or_default(), s.mode, chosen(s));
             if let Some(link) = s.codex.as_mut() {
                 link.active_turn = None;
                 let input = json!([{"type": "text", "text": text, "text_elements": []}]);
-                if start_turn(link, mode, &thread, input, Pending::Turn(rid.clone()), None).is_err() {
+                if start_turn(link, mode, choice, &thread, input, Pending::Turn(rid.clone()), None).is_err() {
                     s.advance_input(&rid, InputState::Failed);
                 }
             }

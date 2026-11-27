@@ -7,11 +7,15 @@ Modes are chosen by the text of the prompt:
               allow ends the tool call as failed and the turn with a line saying the command was not run
   "say:J"     J is a JSON list of strings: each is one `agent_message_chunk`, as given
   "authfail"  the prompt fails with `-32000 Authentication required`
+  "model?"    says `on: <model family>/<thought level>`: what a switch (`session/set_config_option`) left the session on
   "crash"     ends the process abruptly without answering
   "stall"     says "stalling", then nothing until the file `<received>.end` exists (then "released") or the host sends `session/cancel` (the turn ends `cancelled`)
   "hostile"   an oversize chunk with no line end, escapes and controls, a forged status line, a permission request repeated on one id, a request for `fs/read_text_file`,
               one with a boolean id, many tool calls
   otherwise   `echo: ` and the text
+`session/new` answers `configOptions` (the model families, the thought level, the mode) and `session/set_config_option` changes the model or the level as the real program does: a level
+a model does not take is `-32602` ("Thinking level ... is not offered for model ..."), an unknown model is `-32602` ("Unknown model ID"), and a model with one fixed level (`gpt-sim-fixed`)
+has no `thought_level` option.
 `session/load` replays what the session said (the conversations are kept in `<received>.sessions`, so a new process knows the sessions of an earlier one); `session/resume`
 does not replay; an unknown session answers `-32002` (load), `-32603` (resume) and `-32602` (prompt), as `agy` did.
 While the file `<received>.die` exists the program ends at once when it starts (after it has logged its arguments): a session that cannot come back.
@@ -46,7 +50,13 @@ INIT_RESULT = {
         {"id": "agent-platform", "name": "Gemini Enterprise Agent Platform", "description": "Use Gemini Enterprise Agent Platform with Application Default Credentials"},
     ],
 }
-MODELS = {"currentModelId": "gemini-4-neon-high", "availableModels": [{"modelId": "gemini-4-neon-high", "name": "Gemini 4 Neon (High)"}]}
+# the models, as the real program (1.5.18) lists them (measured without a sign-in): families, and an id `<family>-<level>` for each level a family takes; `gpt-sim-fixed` is a
+# family that is itself an id (a model with one fixed level: the program drops the `thought_level` option for it); `xhigh` is not offered for Carbon
+FAMILIES = [("gemini-4-neon", "Gemini 4 Neon", ["low", "medium", "high", "xhigh"]), ("gemini-4-carbon", "Gemini 4 Carbon", ["low", "medium", "high"]), ("gpt-sim-fixed", "GPT Sim Fixed", [])]
+LEVEL_NAMES = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra high"}
+MODELS = {"currentModelId": "gemini-4-neon-high",
+          "availableModels": [{"modelId": f"{family}-{level}", "name": f"{name} ({LEVEL_NAMES[level]})"} for family, name, levels in FAMILIES for level in levels]
+          + [{"modelId": family, "name": name} for family, name, levels in FAMILIES if not levels]}
 MODES = {"currentModeId": "default", "availableModes": [{"id": "default", "name": "Default"}, {"id": "accept-edits", "name": "Accept edits"}, {"id": "plan", "name": "Plan"}]}
 
 
@@ -56,6 +66,7 @@ class Sim:
         self.fixture = fixture
         self.inbox = queue.Queue()
         self.sessions = {}
+        self.config = {}  # per session: the model family and the thought level it runs on (a new process starts at the defaults, as the real program does)
         self.out = sys.stdout
         if received and os.path.exists(received + ".sessions"):
             with open(received + ".sessions", encoding="utf-8") as f:
@@ -97,6 +108,37 @@ class Sim:
     def chunk(self, sid, text):
         self.update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}})
 
+    def options(self, sid):
+        """`configOptions` as the real program answers them: the model, the thought level only for a model that has levels, and the mode."""
+        model, level = self.config[sid]
+        levels = next(l for f, _, l in FAMILIES if f == model)
+        out = [{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": model,
+                "options": [{"value": f, "name": n} for f, n, _ in FAMILIES]}]
+        if levels:
+            out.append({"id": "thought_level", "name": "Thought level", "category": "thought_level", "type": "select", "currentValue": level,
+                        "options": [{"value": l, "name": LEVEL_NAMES[l]} for l in levels]})
+        out.append({"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": "default", "options": [{"value": "default", "name": "Default"}]})
+        return out
+
+    def set_option(self, ident, params):
+        sid, config, value = params.get("sessionId"), params.get("configId"), params.get("value")
+        if sid not in self.sessions:
+            return self.send({"id": ident, "error": {"code": -32602, "message": "Session not found: %s" % sid}})
+        model, level = self.config.setdefault(sid, ("gemini-4-neon", "high"))
+        families = {f: levels for f, _, levels in FAMILIES}
+        if config == "model":
+            if value not in families:
+                return self.send({"id": ident, "error": {"code": -32602, "message": "Unknown model ID: %s" % value}})
+            levels = families[value]
+            self.config[sid] = (value, level if level in levels else (levels[-1] if levels else ""))
+        elif config == "thought_level":
+            if value not in families[model]:
+                return self.send({"id": ident, "error": {"code": -32602, "message": "Thinking level %s is not offered for model %s" % (value, model)}})
+            self.config[sid] = (model, value)
+        else:
+            return self.send({"id": ident, "error": {"code": -32602, "message": "Unknown config option: %s" % config}})
+        self.send({"id": ident, "result": {"configOptions": self.options(sid)}})
+
     # --- methods ---
     def run(self):
         threading.Thread(target=self.reader, daemon=True).start()
@@ -116,8 +158,9 @@ class Sim:
         elif method == "session/new":
             sid = str(uuid.uuid4())
             self.sessions[sid] = []
+            self.config[sid] = ("gemini-4-neon", "high")
             self.save()
-            self.send({"id": ident, "result": {"sessionId": sid, "models": MODELS, "modes": MODES}})
+            self.send({"id": ident, "result": {"sessionId": sid, "models": MODELS, "modes": MODES, "configOptions": self.options(sid)}})
             self.update(sid, {"sessionUpdate": "available_commands_update", "availableCommands": [{"name": "plan", "description": "Plan carefully before executing a task."}]})
             self.update(sid, {"sessionUpdate": "usage_update", "used": 0, "size": 1048576})
         elif method in ("session/load", "session/resume"):
@@ -131,6 +174,8 @@ class Sim:
                     kind = "user_message_chunk" if turn["role"] == "user" else "agent_message_chunk"
                     self.update(sid, {"sessionUpdate": kind, "content": {"type": "text", "text": turn["text"]}})
             self.send({"id": ident, "result": None if method == "session/load" else {}})
+        elif method == "session/set_config_option":
+            self.set_option(ident, params)
         elif method == "session/list":
             self.send({"id": ident, "result": {"sessions": [{"sessionId": s, "cwd": "/work"} for s in self.sessions]}})
         elif method == "session/close":
@@ -168,6 +213,10 @@ class Sim:
             for piece in json.loads(text[4:]):
                 self.chunk(sid, piece)
                 said.append(piece)
+        elif text == "model?":
+            model, level = self.config.get(sid, ("gemini-4-neon", "high"))
+            self.chunk(sid, "on: %s/%s" % (model, level or "-"))
+            said.append("on: %s/%s" % (model, level or "-"))
         elif text == "authfail":
             self.send({"id": ident, "error": {"code": -32000, "message": "Authentication required"}})
             return

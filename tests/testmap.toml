@@ -28,6 +28,7 @@
 "tests/test_one_touch_window.py" = ["gui", "host"]
 "tests/test_account_screen.py" = ["gui", "host"]
 "tests/test_pane_tool.py" = ["host"]
+"tests/test_session_choices.py" = ["host"]
 "tests/test_pane_switch_window.py" = ["gui", "host"]
 "tests/test_agy_chats.py" = ["gui", "host"]
 "tests/test_agy_adapter.py" = ["host"]
@@ -232,6 +233,8 @@ native = ["host"]
 new_session = ["host"]
 llm = ["cli", "host"]
 notify = ["host"]
+offered = ["host"]
+choices_cli = ["host"]
 chats = ["host"]
 payload = ["host"]
 pending = ["host"]
@@ -317,8 +320,8 @@ reason = "the allowlist of the size ratchet"
 [[sources]]
 glob = "tests/fixtures/model_names.json"
 tests = ["tests/test_model_names.py"]
-cargo = ["folders::"]
-reason = "the table of model names: the protocol rule reads it in the Python test, the host rule in a unit test of folders.rs (include_str!)"
+cargo = ["folders::", "offered::"]
+reason = "the table of model names: the protocol rule reads it in the Python test, the host rule in a unit test of folders.rs and of offered.rs (include_str!)"
 
 [[sources]]
 glob = "tests/fixtures/text_rules.json"
