@@ -24,6 +24,10 @@ user message:
   "say:J"     J is a JSON list of strings: each is one assistant message with that text, as given
   "hold:A:C:G"  holds A MiB itself, in a child C MiB and in that child's child G MiB (touched pages, kept until the process group ends)
   "authfail"  an authentication failure the way the documentation describes api_retry and an error result
+  "loggedout" a turn of a signed-out program the way it was measured (2.1.332): an assistant message with `error` authentication_failed and the text
+              "Not logged in", then an error result whose subtype says `success` and which has no api_error_status
+  "loggedoutcut"  only the first of those two messages, then the program ends (a turn cut after the assistant message: the issue must be known all the same)
+  "apierror"  the same shape with no account issue in it (an overloaded server): an error result whose subtype says `success`
   "bad"       malformed, oversize and unending output, a forged status line in a tool command
   "bigask"    one permission request whose command is 300 KB (a line over what the host holds); says what the host answered
   "pictures"  three tool results: a picture of 225 KiB (a line of 600 KiB, the way the real program writes it), a small picture, and 2,000 rows of text with no picture
@@ -312,6 +316,18 @@ def turn(message):
              "error": "authentication_failed", "uuid": str(uuid.uuid4()), "session_id": session})
         res = result(ok=False, subtype="error_during_execution")
         res.update({"api_error_status": 401, "errors": ["authentication failed"]})
+        out(res)
+    elif text in ("loggedout", "loggedoutcut", "apierror"):
+        signed_out = text != "apierror"
+        message = assistant("Not logged in - Please run /login" if signed_out else "API Error: 529 overloaded")
+        if signed_out:
+            message["error"] = "authentication_failed"
+        message["is_api_error_message"] = True
+        out(message)
+        if text == "loggedoutcut":
+            sys.exit(3)
+        res = result(ok=False, subtype="success")
+        res.update({"api_error_status": None, "terminal_reason": "api_error", "result": "Not logged in - Please run /login" if signed_out else "API Error: 529 overloaded"})
         out(res)
     elif text == "hostile":
         big = "A" * 5000

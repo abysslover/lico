@@ -63,3 +63,22 @@ def test_the_text_a_person_or_the_host_wrote_is_not_tagged():
     assert map_stream(messages).records == ["$ ls", "> >> x"]            # the lead is the host's; what follows it is the output
     steps = [{"dir": "server", "msg": {"method": "item/started", "params": {"item": {"type": "commandExecution", "command": ">> x", "id": "c"}}}}]
     assert Mapper().feed(steps).records == ["$ >> x"]
+
+
+# the two messages a signed-out Claude program printed (measured 2026-11-27, 2.1.332, an empty private home); M25-P23
+SIGNED_OUT = [{"type": "assistant", "error": "authentication_failed", "is_api_error_message": True,
+               "message": {"content": [{"type": "text", "text": "Not logged in - Please run /login"}]}},
+              {"type": "result", "subtype": "success", "is_error": True, "api_error_status": None, "terminal_reason": "api_error", "result": "Not logged in - Please run /login"}]
+
+
+def test_a_failed_turn_never_says_success_and_a_signed_out_program_is_an_account_issue():
+    assert map_stream(SIGNED_OUT).records == ["Not logged in - Please run /login", "[account issue] authentication_failed", "[turn failed] authentication_failed"]
+    # an error with no issue in it is `error`, not `success`; a good turn is a completed turn
+    assert map_stream([{"type": "result", "subtype": "success", "is_error": True, "api_error_status": None}]).records == ["[turn failed] error"]
+    assert map_stream([{"type": "result", "subtype": "success", "is_error": False}]).records == ["[turn completed]"]
+    # the subtype stays when it says something, and a status of the result is still an issue (the old rule)
+    assert map_stream([{"type": "result", "subtype": "error_during_execution", "is_error": True, "api_error_status": 402}]).records == ["[account issue] billing_error", "[turn failed] error_during_execution"]
+    # the issue of one turn is not carried into the next: a later plain error has none
+    assert map_stream(SIGNED_OUT + [{"type": "result", "subtype": "success", "is_error": True}]).records[-1] == "[turn failed] error"
+    # a result with no assistant message before it names nothing: the issue is only what the turn itself said
+    assert map_stream(SIGNED_OUT[1:]).records == ["[turn failed] error"]

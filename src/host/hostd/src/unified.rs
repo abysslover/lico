@@ -3,6 +3,7 @@
 //! (`lico host`, `lico gui`, `lico cred`, `lico licenses`, anything else is the command line) or by
 //! the name the program is run under (`lico-host`, `lico-cred`, `lico-candidate-a2`).
 
+mod account_issue;
 mod accounts;
 mod admin;
 mod agy;

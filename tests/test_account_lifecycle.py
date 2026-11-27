@@ -60,6 +60,40 @@ def test_account_failure_never_switches_account_or_paid_mode():
             host.stop()
 
 
+def test_a_signed_out_program_is_said_as_a_failed_login_never_as_a_success_and_a_good_turn_clears_it():
+    """M25-P23: the measured turn of a signed-out program (the issue is in the assistant message, the result says `success`)."""
+    with PrivateKeyring() as keyring, private_dir() as directory:
+        host, log, received = claude_host(directory, env_overrides=keyring.env)
+        try:
+            conn = Conn(host.socket)
+            a = account(conn, "Work", "claude")
+            sid, generation = new_claude(conn)
+            conn.call(op="input", session=sid, generation=generation, request_id="o", text="loggedout")
+            wait_for(lambda: any(r.startswith("[turn failed]") for r in records(log, sid)))
+            measured = map_stream([{"type": "assistant", "error": "authentication_failed", "message": {"content": [{"type": "text", "text": "Not logged in - Please run /login"}]}},
+                                   {"type": "result", "subtype": "success", "is_error": True, "api_error_status": None}])
+            assert records(log, sid) == [">> loggedout", "[session started] model=simulator"] + measured.records
+            assert "[turn failed] success" not in records(log, sid) and "[turn failed] authentication_failed" in records(log, sid)
+            assert status_of(conn, sid)["account_issue"] == "authentication_failed"
+            listed = {e["account"]: e for e in conn.call(op="account.list")["accounts"]}
+            assert listed[a]["issue"] == "authentication_failed" and listed[a]["issue_sessions"] == [sid]
+            # an error that names no account issue is a failed turn that says `error`, and it does not clear what is known
+            conn.call(op="input", session=sid, generation=generation, request_id="p", text="apierror")
+            wait_for(lambda: "[turn failed] error" in records(log, sid))
+            assert records(log, sid).count("[account issue] authentication_failed") == 1
+            # a good turn clears it
+            conn.call(op="input", session=sid, generation=generation, request_id="g", text="hello")
+            wait_for(lambda: "echo: hello" in records(log, sid))
+            wait_for(lambda: "account_issue" not in status_of(conn, sid))
+            assert "issue" not in {e["account"]: e for e in conn.call(op="account.list")["accounts"]}[a]
+            # a turn that is cut after the assistant message (the program ends before any result) has already told the host: the issue is known at once
+            conn.call(op="input", session=sid, generation=generation, request_id="c", text="loggedoutcut")
+            wait_for(lambda: status_of(conn, sid).get("account_issue") == "authentication_failed")
+            assert [r for r in records(log, sid) if r.startswith("[account issue]")].count("[account issue] authentication_failed") == 2
+        finally:
+            host.stop()
+
+
 def test_removal_names_affected_sessions_and_leaves_other_accounts_histories_and_running_work():
     with PrivateKeyring() as keyring, private_dir() as directory:
         host, log, received = claude_host(directory, env_overrides=keyring.env)

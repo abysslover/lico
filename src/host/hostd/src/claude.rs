@@ -28,7 +28,6 @@ const MAX_RESULT_LINES: usize = 20;
 const MAX_TRACKED_INPUTS: usize = 1024; // user messages written and not yet acknowledged
 const MAX_REQUEST_INPUT: usize = 16 * 1024; // a permission request whose input is larger is refused, not held
 const LOOPBACK: &str = "127.0.0.1,localhost"; // the value of NO_PROXY for the program: the tool connection is on the loopback
-const ACCOUNT_ISSUES: [&str; 5] = ["authentication_failed", "oauth_org_not_allowed", "account_on_hold", "billing_error", "rate_limit"];
 const PERMISSION_SUBTYPE: &str = "can_use_tool"; // assumed: the documentation does not state it (unverified)
 
 extern "C" {
@@ -40,6 +39,7 @@ pub struct Link {
     pending_inputs: HashMap<String, String>, // uuid given to the provider -> host request id, until replayed
     approvals: HashMap<i64, (String, Value)>, // approval number -> (provider request id, the tool input to hand back)
     usage_seq: u64,
+    turn_issue: Option<&'static str>, // what the assistant message of the turn in progress named as an issue of the account (`account_issue`), until the result of the turn
 }
 
 /// The id of the request for the program's own list of models (`initialize`): the answer says what it offers (`offered::from_claude_init`).
@@ -349,7 +349,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         s.process_group = true;
         s.broker_stop = broker;
         s.provider = "claude";
-        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0 };
+        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, turn_issue: None };
         request_models(&mut link);
         request_usage(&mut link);
         s.claude = Some(link);
@@ -513,6 +513,14 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
                     _ => {}
                 }
             }
+            // a program whose login is gone says so in the message itself (measured), and the result that follows has no status: the issue is kept until that result
+            if let Some(issue) = crate::account_issue::named(message) {
+                s.account_issue = Some(issue.to_string());
+                if let Some(link) = s.claude.as_mut() {
+                    link.turn_issue = Some(issue);
+                }
+                record(&mut s, &format!("[account issue] {issue}"));
+            }
         }
         Some("user") => {
             // our own message, replayed by the provider, acknowledges that input
@@ -535,7 +543,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             }
         }
         Some("system") if message["subtype"] == "api_retry" => {
-            if let Some(issue) = message["error"].as_str().filter(|e| ACCOUNT_ISSUES.contains(e)) {
+            if let Some(issue) = crate::account_issue::named(message) {
                 s.account_issue = Some(issue.to_string());
                 record(&mut s, &format!("[account issue] {issue}"));
             }
@@ -544,21 +552,19 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             crate::tokens::observe_claude_result(&s.id, message);
             s.set_busy(false);
             // an authentication or limit failure is shown against the account; nothing is retried under another one
-            let status_issue = match message["api_error_status"].as_i64() {
-                Some(401) | Some(403) => Some("authentication_failed"),
-                Some(402) => Some("billing_error"),
-                Some(429) => Some("rate_limit"),
-                _ => None,
-            };
-            if let (true, Some(issue)) = (message["is_error"] == true, status_issue) {
+            let named = s.claude.as_mut().and_then(|link| link.turn_issue.take());
+            let issue = crate::account_issue::of_result(message, named);
+            if let Some(issue) = issue {
                 s.account_issue = Some(issue.to_string());
-                record(&mut s, &format!("[account issue] {issue}"));
+                if named != Some(issue) {
+                    record(&mut s, &format!("[account issue] {issue}")); // (the assistant message of the turn already said it when it named it)
+                }
             }
             if message["is_error"] != true && message["subtype"] == "success" {
                 s.account_issue = None;
             }
             if message["is_error"] == true || message["subtype"] != "success" {
-                record(&mut s, &format!("[turn failed] {}", clip(message["subtype"].as_str().unwrap_or(""), 60)));
+                record(&mut s, &format!("[turn failed] {}", clip(&crate::account_issue::failed_word(message, issue), 60)));
                 for error in message["errors"].as_array().into_iter().flatten().take(MAX_RESULT_LINES) {
                     record_text(&mut s, "[error] ", error.as_str().unwrap_or(""));
                 }

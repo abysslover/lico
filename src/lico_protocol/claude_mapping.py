@@ -51,8 +51,15 @@ def _text_of(content) -> str:
     return ""
 
 
+def _failed_word(message: dict, issue: str | None) -> str:
+    """The word after `[turn failed]`: the subtype, except that `success` (or nothing) on a failed turn is not a word to give: then the issue, else `error` (M25-P23, measured: a signed-out program's failed turn says `success`)."""
+    subtype = message.get("subtype")
+    return str(subtype) if isinstance(subtype, str) and subtype not in ("", "success") else (issue or "error")
+
+
 def map_stream(messages: list[dict]) -> Mapped:
     out = Mapped()
+    named = None            # the issue the assistant message of the turn in progress named in its `error` field
     for message in messages:
         kind = message.get("type")
         if kind == "system" and message.get("subtype") == "init":
@@ -76,6 +83,9 @@ def map_stream(messages: list[dict]) -> Mapped:
                                 if to_val and first:
                                     clipped = first.encode()[:240].decode(errors="ignore")
                                     _emit(out, f"> [to {sanitize(to_val)[:7]}] {clipped}")
+            if message.get("error") in ACCOUNT_ISSUES:      # a signed-out program says so in the message itself (measured), and its result has no status
+                named = message["error"]
+                _emit(out, "[account issue] " + named)
         elif kind == "user":
             for block in message.get("message", {}).get("content", []) if isinstance(message.get("message", {}).get("content"), list) else []:
                 if block.get("type") == "tool_result":
@@ -84,10 +94,14 @@ def map_stream(messages: list[dict]) -> Mapped:
                     for line in _text_of(block.get("content")).split("\n")[:MAX_RESULT_LINES]:
                         _emit(out, "> " + line.rstrip("\r"))
         elif kind == "result":
-            if message.get("is_error") and message.get("api_error_status") in STATUS_ISSUES:
-                _emit(out, "[account issue] " + STATUS_ISSUES[message["api_error_status"]])
+            issue = None
+            if message.get("is_error"):
+                issue = STATUS_ISSUES.get(message.get("api_error_status")) or named
+            if issue and issue != named:
+                _emit(out, "[account issue] " + issue)
+            named = None
             if message.get("is_error") or message.get("subtype") != "success":
-                _emit(out, "[turn failed] " + str(message.get("subtype", "")))
+                _emit(out, "[turn failed] " + _failed_word(message, issue))
                 for error in message.get("errors", []) or []:
                     _emit(out, "[error] " + str(error))
             else:
