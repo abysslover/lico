@@ -1,5 +1,5 @@
 //! SSH chat scanning and `.jsonl` transcript seeding for resumed `claude` and `codex`
-//! sessions (`M07-P03`).
+//! sessions (`M07-P03`), and the tail of a conversation of `agy` from the program's own store (`M25-P26`).
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -19,6 +19,9 @@ use super::{
     open_regular_nofollow, real_dir, unbound_codex_home, ChatItem, MAX_LINES_PER_TURN,
     MAX_SCAN_FILES, MAX_SEED_BYTES, MAX_SEED_TURNS,
 };
+
+/// The most steps of a store that are looked at for the tail (most of them are tools, which say nothing here).
+const AGY_SEED_ROWS: usize = 20_000;
 
 pub(super) fn scan_ssh_chats(
     shared: &Shared,
@@ -335,6 +338,19 @@ fn read_ssh_turns(shared: &Shared, host: &str, account_id: &str, provider: &str,
     read_turns_from_jsonl(provider, stdout.as_bytes())
 }
 
+/// The tail of what was said in a conversation of `agy`, read from the program's own store (`M25-P26`) by the pages that hold it, and not by asking the program to bring the conversation
+/// back: the program keeps all of it in memory when it resumes one. Nothing when the store cannot be read (no file, another shape, a write in progress): the session then shows what
+/// it says from here on, as before.
+fn read_agy_turns(shared: &Shared, account: Option<&str>, resume_id: &str) -> Vec<(bool, String)> {
+    let home = match account {
+        Some(acc) => shared.accounts.lock().unwrap().homes(acc).map(|h| h.provider_home),
+        None => super::agy::home(),
+    };
+    let Some(path) = home.and_then(|h| crate::agy_store::store_path(&h, resume_id)) else { return Vec::new() };
+    let limits = crate::agy_store::Limits { said: MAX_SEED_TURNS, bytes: MAX_SEED_BYTES as usize, rows: AGY_SEED_ROWS };
+    crate::agy_store::read_page(&path, None, limits).map(|page| page.said.into_iter().map(|s| (s.user, s.text)).collect()).unwrap_or_default()
+}
+
 /// Pre-seeds recent sanitized user and assistant lines from `resume_id`'s `.jsonl` transcript into `s`
 /// so a session resumed from `[ Chats ]` immediately displays its prior conversation context and title.
 pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str) {
@@ -345,7 +361,9 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
         .account
         .as_deref()
         .and_then(|acc| shared.accounts.lock().unwrap().ssh_host(acc).map(|h| (acc.to_string(), h)));
-    let turns = if let Some((acc_id, host)) = remote {
+    let turns = if s.provider == "agy" {
+        read_agy_turns(shared, s.account.as_deref(), resume_id)
+    } else if let Some((acc_id, host)) = remote {
         read_ssh_turns(shared, &host, &acc_id, s.provider, resume_id)
     } else if s.provider == "claude" {
         crate::provider_record::home_of(shared, s.account.as_deref())

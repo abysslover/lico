@@ -7,6 +7,7 @@ mod account_issue;
 mod accounts;
 mod admin;
 mod agy;
+mod agy_store;
 mod broker;
 mod call_room;
 mod calls;

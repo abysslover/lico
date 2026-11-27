@@ -232,6 +232,9 @@ fn start_driver_session(shared: &Arc<Shared>, kind: &str, mode: &'static str, ch
         if let Some((account, generation)) = bound {
             (s.account, s.credential_generation) = (Some(account), generation); // the account's home is the program's home, for its whole life (the driver reads it at each start)
         }
+        if let (true, Some(id)) = (kind == "agy", s.codex_thread.clone()) {
+            crate::chats::seed_resumed_transcript(shared, &mut s, &id); // what was said, from the program's own store: the program's replay of it is dropped (`M25-P26`)
+        }
         s.settings = chosen;
     }
     if let Err(code) = crate::core::start_driver(&driver, shared, &session) {

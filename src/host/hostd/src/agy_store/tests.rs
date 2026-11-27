@@ -1,0 +1,275 @@
+//! The tests of the reader of `agy`'s store (`M25-P26`). The fixtures are made with the real SQLite library by `tests/fixtures/agy_store/make.py` (a file of small pages, so that the table is a
+//! tree of several levels and some steps overflow, and what was said in it, written down when it was made): the reader, which has no SQLite library of its own, is held to what the real
+//! one wrote. The damaged files are that file with a byte changed.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use super::proto;
+use super::sqlite::{record, varint, Db, MAX_PAYLOAD};
+use super::*;
+use crate::handoff::Scratch;
+
+const PAGED: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/paged.db");
+const PAGED_SAID: &str = include_str!("../../../../../tests/fixtures/agy_store/paged.json");
+const OTHER: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/other.db");
+
+const BIG: Limits = Limits { said: 10_000, bytes: usize::MAX, rows: 100_000 };
+
+fn put(scratch: &Scratch, name: &str, bytes: &[u8]) -> PathBuf {
+    let path = scratch.0.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    path
+}
+
+/// What was said in the fixture, oldest first, as `make.py` wrote it down.
+fn expected() -> Vec<Said> {
+    let v: serde_json::Value = serde_json::from_str(PAGED_SAID).unwrap();
+    v["said"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| Said { idx: s["idx"].as_i64().unwrap(), user: s["user"].as_bool().unwrap(), at: s["at"].as_i64().unwrap(), text: s["text"].as_str().unwrap().to_string(), cut: false })
+        .collect()
+}
+
+#[test]
+fn everything_said_in_the_store_is_read_in_order_and_what_a_tool_or_the_thinking_said_is_not() {
+    let scratch = Scratch::new("agy-store-all");
+    let page = read_page(&put(&scratch, "a.db", PAGED), None, BIG).unwrap();
+    let want = expected();
+    assert_eq!(want.len(), 120);
+    assert_eq!(page.said, want); // the words of the person, the answer as the program renders it where it does, the time, the number of the step
+    assert_eq!(page.next_before, None);
+    assert!(page.said.iter().all(|s| !s.text.contains("THINKING") && !s.text.contains("TOOL-")));
+    assert!(page.said.iter().any(|s| !s.user && s.text.starts_with("rendered ")) && page.said.iter().all(|s| !s.user || s.text.starts_with("질문")));
+}
+
+#[test]
+fn the_pages_from_the_newest_down_give_every_saying_once_and_in_order_and_the_last_says_nothing_is_above() {
+    let scratch = Scratch::new("agy-store-pages");
+    let path = put(&scratch, "a.db", PAGED);
+    let want = expected();
+    let (mut got, mut before, mut pages) = (Vec::new(), None, 0);
+    loop {
+        let page = read_page(&path, before, Limits { said: 7, bytes: usize::MAX, rows: 100_000 }).unwrap();
+        assert!(page.said.len() <= 7);
+        got.splice(0..0, page.said.clone()); // a page above goes before what was read
+        pages += 1;
+        match page.next_before {
+            Some(b) => {
+                assert!(before.map_or(true, |p| b < p), "a page above must start below the one under it");
+                before = Some(b);
+            }
+            None => break,
+        }
+    }
+    assert_eq!(got, want);
+    assert_eq!(pages, 120_usize.div_ceil(7));
+}
+
+#[test]
+fn a_page_stops_at_its_number_of_sayings_its_bytes_or_its_steps_and_says_where_the_page_above_starts() {
+    let scratch = Scratch::new("agy-store-limits");
+    let path = put(&scratch, "a.db", PAGED);
+    let want = expected();
+    let by_count = read_page(&path, None, Limits { said: 3, ..BIG }).unwrap();
+    assert_eq!(by_count.said, want[117..]);
+    let above = read_page(&path, by_count.next_before, Limits { said: 3, ..BIG }).unwrap();
+    assert_eq!(above.said, want[114..117]); // the page above starts exactly where the one under it stopped
+    let by_bytes = read_page(&path, None, Limits { bytes: 1, ..BIG }).unwrap();
+    assert_eq!(by_bytes.said.len(), 1); // one saying is always taken: a page of nothing would never move
+    assert!(by_bytes.next_before.is_some());
+    let by_rows = read_page(&path, None, Limits { rows: 2, ..BIG }).unwrap();
+    assert!(by_rows.said.len() <= 2 && by_rows.next_before.is_some());
+    // a page that starts below the first step is empty, and a number below any step reads nothing
+    let none = read_page(&path, Some(0), BIG).unwrap();
+    assert_eq!((none.said.len(), none.next_before), (0, None));
+}
+
+#[test]
+fn a_step_with_no_time_says_zero_and_an_answer_with_no_text_says_nothing() {
+    let scratch = Scratch::new("agy-store-edge");
+    let page = read_page(&put(&scratch, "a.db", PAGED), None, Limits { said: 1, ..BIG }).unwrap();
+    assert_eq!((page.said[0].text.as_str(), page.said[0].at, page.said[0].user), ("no time here", 0, false)); // the last step of all has no text and the one before has no time
+}
+
+#[test]
+fn the_newest_page_reads_a_few_pages_of_the_file_and_not_the_file() {
+    let scratch = Scratch::new("agy-store-cost");
+    let path = put(&scratch, "a.db", PAGED);
+    let total = (std::fs::metadata(&path).unwrap().len() / 512) as usize;
+    let db = Db::open(open(&path).unwrap()).unwrap();
+    let page = page_of(&db, None, Limits { said: 5, ..BIG }).unwrap();
+    assert_eq!(page.said.len(), 5);
+    assert!(db.reads.get() * 8 < total, "read {} of {} pages", db.reads.get(), total);
+    // and the page above reads about as much, from wherever the page ends
+    let before = db.reads.get();
+    let above = page_of(&db, page.next_before, Limits { said: 5, ..BIG }).unwrap();
+    assert_eq!(above.said.len(), 5);
+    assert!(db.reads.get() - before < before + 20);
+}
+
+#[test]
+fn a_row_longer_than_the_bound_is_not_read_in_full_and_a_row_that_overflows_is_put_together() {
+    let scratch = Scratch::new("agy-store-overflow");
+    let db = Db::open(open(&put(&scratch, "a.db", PAGED)).unwrap()).unwrap();
+    let (root, _) = db.table("steps").unwrap();
+    let mut longest = None;
+    db.rows_before(root, i64::MAX, &mut |row| {
+        if longest.as_ref().map_or(true, |l: &sqlite::Row| row.total > l.total) {
+            longest = Some(row);
+        }
+        Ok(true)
+    })
+    .unwrap();
+    let row = longest.unwrap();
+    assert!(row.total > 1000 && row.local.len() < row.total, "the fixture holds a step that overflows"); // 512-byte pages
+    assert_eq!(db.payload(&row, 100).unwrap(), None);
+    let whole = db.payload(&row, MAX_PAYLOAD).unwrap().unwrap();
+    assert_eq!(whole.len(), row.total);
+    assert!(record(&whole).is_some_and(|r| r.columns() == 11 && r.is_null(0))); // the number of the step is the rowid, the column holds NULL
+}
+
+#[test]
+fn a_file_that_is_not_sqlite_or_not_utf8_or_of_a_page_size_that_cannot_be_is_refused_by_name() {
+    let scratch = Scratch::new("agy-store-refused");
+    let try_with = |name: &str, change: &dyn Fn(&mut Vec<u8>)| {
+        let mut bytes = PAGED.to_vec();
+        change(&mut bytes);
+        read_page(&put(&scratch, name, &bytes), None, BIG).unwrap_err()
+    };
+    assert_eq!(try_with("magic.db", &|b| b[0] = b'X'), Refused("not_sqlite"));
+    assert_eq!(try_with("enc.db", &|b| b[59] = 2), Refused("encoding")); // UTF-16: its text is not read
+    assert_eq!(try_with("size.db", &|b| (b[16], b[17]) = (3, 0xE8)), Refused("page_size")); // 1000 is no power of two
+    assert_eq!(try_with("empty.db", &|b| b.clear()), Refused("header"));
+    assert_eq!(try_with("short.db", &|b| b.truncate(512)), Refused("page_range")); // the schema's pages are not there: the file was cut
+}
+
+#[test]
+fn a_file_cut_in_the_middle_of_the_tree_or_a_tree_that_points_back_is_refused_and_ends() {
+    let scratch = Scratch::new("agy-store-damaged");
+    let root = Db::open(open(&put(&scratch, "ok.db", PAGED)).unwrap()).unwrap().table("steps").unwrap().0 as usize;
+    let mut cut = PAGED.to_vec();
+    cut.truncate(512 * (root + 4)); // the tree's pages beyond the first few are gone
+    assert!(read_page(&put(&scratch, "cut.db", &cut), None, BIG).is_err());
+    let mut looped = PAGED.to_vec();
+    let at = (root - 1) * 512;
+    assert_eq!(looped[at], 0x05, "the fixture's steps are a tree of more than one level");
+    looped[at + 8..at + 12].copy_from_slice(&(root as u32).to_be_bytes()); // its right-most child is itself
+    assert_eq!(read_page(&put(&scratch, "loop.db", &looped), None, BIG).unwrap_err(), Refused("tree"));
+}
+
+#[test]
+fn a_store_of_another_shape_is_refused_and_a_missing_table_too() {
+    let scratch = Scratch::new("agy-store-shape");
+    assert_eq!(read_page(&put(&scratch, "other.db", OTHER), None, BIG).unwrap_err(), Refused("columns"));
+    let mut named = PAGED.to_vec();
+    // the schema says `table`, the name, the name again: another name is no table of steps
+    let at = named.windows(15).position(|w| w == b"tablestepssteps").unwrap();
+    named[at + 5..at + 10].copy_from_slice(b"stoop");
+    assert_eq!(read_page(&put(&scratch, "name.db", &named), None, BIG).unwrap_err(), Refused("no_table"));
+    // the step's number is the rowid, which the table keeps in its first column: a table whose first column is another is not read (its columns would be off by one)
+    let mut first = PAGED.to_vec();
+    let at = first.windows(12).position(|w| w == b"(`idx` integ").unwrap();
+    first[at + 2..at + 5].copy_from_slice(b"xdx");
+    assert_eq!(read_page(&put(&scratch, "first.db", &first), None, BIG).unwrap_err(), Refused("columns"));
+}
+
+#[test]
+fn a_file_with_frames_in_its_log_or_a_journal_is_not_read_and_an_empty_log_is() {
+    let scratch = Scratch::new("agy-store-wal");
+    let path = put(&scratch, "a.db", PAGED);
+    std::fs::write(scratch.0.join("a.db-wal"), b"").unwrap();
+    assert!(read_page(&path, None, BIG).is_ok(), "an empty log is what a program that left cleanly leaves");
+    std::fs::write(scratch.0.join("a.db-wal"), b"frames").unwrap();
+    assert_eq!(read_page(&path, None, BIG).unwrap_err(), Refused("being_written"));
+    std::fs::remove_file(scratch.0.join("a.db-wal")).unwrap();
+    std::fs::write(scratch.0.join("a.db-journal"), b"hot").unwrap();
+    assert_eq!(read_page(&path, None, BIG).unwrap_err(), Refused("being_written"));
+}
+
+#[test]
+fn only_a_regular_private_file_of_the_asking_user_is_opened() {
+    let scratch = Scratch::new("agy-store-open");
+    let path = put(&scratch, "a.db", PAGED);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    assert_eq!(read_page(&path, None, BIG).unwrap_err(), Refused("not_private"));
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let link = scratch.0.join("link.db");
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    assert_eq!(read_page(&link, None, BIG).unwrap_err(), Refused("not_a_file"));
+    assert_eq!(read_page(&scratch.0, None, BIG).unwrap_err(), Refused("not_a_file"));
+    assert_eq!(read_page(&scratch.0.join("missing.db"), None, BIG).unwrap_err(), Refused("not_a_file"));
+}
+
+#[test]
+fn the_file_of_a_conversation_is_under_the_home_for_a_plain_id_and_never_for_a_path() {
+    let home = Path::new("/h");
+    assert_eq!(store_path(home, "f5968056-23b3-4cdb-bca2-f8d1d72621d7").unwrap(), Path::new("/h/.gemini/antigravity-cli/conversations/f5968056-23b3-4cdb-bca2-f8d1d72621d7.db"));
+    for bad in ["", "../x", "a/b", "a b", ".."] {
+        assert!(store_path(home, bad).is_none(), "{bad:?}");
+    }
+}
+
+#[test]
+fn the_columns_are_the_names_the_table_text_gives_in_order_with_a_table_constraint_after_them() {
+    let sql = "CREATE TABLE `steps` (`idx` integer,`step_type` integer NOT NULL DEFAULT 0,`blob` blob,PRIMARY KEY (`idx`, `step_type`))";
+    assert_eq!(columns(sql)[..3], ["idx", "step_type", "blob"]);
+    assert_eq!(columns("CREATE TABLE t (a integer PRIMARY KEY, \"b c\" text, [d] blob)")[..3], ["a", "b", "d"]);
+    assert!(columns("nonsense").is_empty() && columns(") (").is_empty());
+}
+
+#[test]
+fn the_varints_and_the_integers_of_a_record_are_as_the_format_says() {
+    let v = |b: &[u8]| varint(b, &mut 0);
+    assert_eq!((v(&[0x00]), v(&[0x7F]), v(&[0x81, 0x00]), v(&[0xFF; 9])), (Some(0), Some(127), Some(128), Some(u64::MAX)));
+    assert_eq!((v(&[0x80]), v(&[])), (None, None)); // a varint that stops short is nothing
+    // a record of (NULL, -1 in one byte, 300 in two bytes, the text "ab", the blob 01 02)
+    let rec = [6u8, 0, 1, 2, 17, 16, 0xFF, 0x01, 0x2C, b'a', b'b', 1, 2];
+    let r = record(&rec).unwrap();
+    assert_eq!((r.int(1), r.int(2), r.text(3), r.blob(4), r.is_null(0)), (Some(-1), Some(300), Some("ab"), Some(&[1u8, 2][..]), true));
+    assert_eq!((r.int(3), r.text(1), r.blob(3), r.int(9)), (None, None, None, None)); // a column of another kind, or none, is None
+    // a float is eight bytes wide: the integer after it is found where it is (serials: 7 = float, 1 = one byte)
+    let with_float = [3u8, 7, 1, 0, 0, 0, 0, 0, 0, 0, 0, 42];
+    assert_eq!(record(&with_float).unwrap().int(1), Some(42));
+    assert!(record(&[9, 1]).is_none() && record(&[]).is_none() && record(&[0]).is_none()); // a header longer than the data, none, an empty header
+}
+
+#[test]
+fn a_field_is_found_by_its_path_and_a_wire_that_is_damaged_or_old_says_nothing() {
+    let text = b"hello";
+    let inner = [&[0x0A, 5][..], text].concat(); // field 1, 5 bytes
+    let mid = [&[0x1A, inner.len() as u8][..], &inner].concat(); // field 3
+    let outer = [&[0x08, 14][..], &[0x9A, 0x01, mid.len() as u8][..], &mid].concat(); // field 1 = 14, field 19 = mid
+    assert_eq!(proto::bytes_at(&outer, &[19, 3, 1]), Some(&text[..]));
+    // the first byte of a protobuf varint holds the low bits: 300 is AC 02 (SQLite writes its varints the other way round)
+    assert_eq!(proto::number_at(&[0x08, 0xAC, 0x02], &[1]), Some(300));
+    assert_eq!(proto::number_at(&[0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01], &[1]), Some(u64::MAX));
+    assert_eq!(proto::number_at(&[0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02], &[1]), None); // over 64 bits
+    assert_eq!((proto::number_at(&outer, &[1]), proto::bytes_at(&outer, &[19, 3, 2]), proto::bytes_at(&outer, &[1]), proto::number_at(&outer, &[19])), (Some(14), None, None, None));
+    assert_eq!(proto::bytes_at(&outer, &[]), None);
+    assert_eq!(proto::bytes_at(&outer, &[1, 1, 1, 1, 1, 1, 1]), None); // a path deeper than any step is not followed
+    assert_eq!(proto::bytes_at(&[0x0A, 50, 1, 2], &[1]), None); // a length that runs past the data
+    assert_eq!(proto::bytes_at(&[0x0B, 0x0A, 1, b'x'], &[1]), None); // a group, which no step uses (what follows its start is not taken for a field of the message)
+    let mut nested = b"hi".to_vec();
+    for _ in 0..7 {
+        nested = [&[0x0A, nested.len() as u8][..], &nested].concat(); // field 1 holding the message below it
+    }
+    assert!(proto::bytes_at(&nested, &[1; 6]).is_some() && proto::bytes_at(&nested, &[1; 7]).is_none(), "six levels are followed, a seventh is not, though it is there");
+    assert_eq!(proto::bytes_at(&[0x00, 1], &[1]), None); // field number 0
+    assert_eq!(proto::said(14, &outer), Some((true, 0, "hello")));
+    assert_eq!(proto::said(132, &outer), None); // the step of a tool says nothing, whatever it holds
+    assert_eq!(proto::said(14, &[0x08, 14, 0x9A, 0x01, 2, 0x1A, 0]), None);
+}
+
+#[test]
+fn a_text_over_the_bound_is_cut_at_a_character_and_says_it_was_cut() {
+    let long = "가".repeat(MAX_TEXT); // three bytes each
+    let (cut, was) = clip(&long);
+    assert!(was && cut.len() <= MAX_TEXT && cut.len() > MAX_TEXT - 3 && cut.chars().all(|c| c == '가'));
+    assert_eq!(clip("short"), ("short".to_string(), false));
+    let (plain, was) = clip(&"a".repeat(MAX_TEXT + 10));
+    assert!(was && plain.len() == MAX_TEXT);
+}

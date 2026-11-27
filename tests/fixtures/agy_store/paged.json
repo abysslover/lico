@@ -1,0 +1,725 @@
+{
+"steps": 301,
+"said": [
+{
+"idx": 3,
+"user": true,
+"at": 1764000006,
+"text": "질문 0: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 0"
+},
+{
+"idx": 4,
+"user": false,
+"at": 1764000011,
+"text": "answer 0.0 "
+},
+{
+"idx": 9,
+"user": true,
+"at": 1764000028,
+"text": "질문 1: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 1"
+},
+{
+"idx": 10,
+"user": false,
+"at": 1764000033,
+"text": "answer 1.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 11,
+"user": false,
+"at": 1764000042,
+"text": "rendered 1.1 shown shown shown shown shown shown shown "
+},
+{
+"idx": 17,
+"user": true,
+"at": 1764000061,
+"text": "질문 2: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 2"
+},
+{
+"idx": 18,
+"user": false,
+"at": 1764000066,
+"text": "answer 2.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 19,
+"user": false,
+"at": 1764000075,
+"text": "rendered 2.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 20,
+"user": false,
+"at": 1764000084,
+"text": "answer 2.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 27,
+"user": true,
+"at": 1764000105,
+"text": "질문 3: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 3"
+},
+{
+"idx": 28,
+"user": false,
+"at": 1764000110,
+"text": "answer 3.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 32,
+"user": true,
+"at": 1764000125,
+"text": "질문 4: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 4"
+},
+{
+"idx": 33,
+"user": false,
+"at": 1764000130,
+"text": "answer 4.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 34,
+"user": false,
+"at": 1764000139,
+"text": "rendered 4.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 39,
+"user": true,
+"at": 1764000156,
+"text": "질문 5: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 5 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게"
+},
+{
+"idx": 40,
+"user": false,
+"at": 1764000161,
+"text": "answer 5.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 41,
+"user": false,
+"at": 1764000170,
+"text": "rendered 5.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 42,
+"user": false,
+"at": 1764000179,
+"text": "answer 5.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 48,
+"user": true,
+"at": 1764000198,
+"text": "질문 6: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 6"
+},
+{
+"idx": 49,
+"user": false,
+"at": 1764000203,
+"text": "answer 6.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 56,
+"user": true,
+"at": 1764000224,
+"text": "질문 7: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 7"
+},
+{
+"idx": 57,
+"user": false,
+"at": 1764000229,
+"text": "answer 7.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 58,
+"user": false,
+"at": 1764000238,
+"text": "rendered 7.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 62,
+"user": true,
+"at": 1764000253,
+"text": "질문 8: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 8"
+},
+{
+"idx": 63,
+"user": false,
+"at": 1764000258,
+"text": "answer 8.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 64,
+"user": false,
+"at": 1764000267,
+"text": "rendered 8.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 65,
+"user": false,
+"at": 1764000276,
+"text": "answer 8.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 70,
+"user": true,
+"at": 1764000293,
+"text": "질문 9: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 9"
+},
+{
+"idx": 71,
+"user": false,
+"at": 1764000298,
+"text": "answer 9.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 77,
+"user": true,
+"at": 1764000317,
+"text": "질문 10: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 10 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게"
+},
+{
+"idx": 78,
+"user": false,
+"at": 1764000322,
+"text": "answer 10.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 79,
+"user": false,
+"at": 1764000331,
+"text": "rendered 10.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 86,
+"user": true,
+"at": 1764000352,
+"text": "질문 11: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 11"
+},
+{
+"idx": 87,
+"user": false,
+"at": 1764000357,
+"text": "answer 11.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 88,
+"user": false,
+"at": 1764000366,
+"text": "rendered 11.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 89,
+"user": false,
+"at": 1764000375,
+"text": "answer 11.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 93,
+"user": true,
+"at": 1764000390,
+"text": "질문 12: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 12"
+},
+{
+"idx": 94,
+"user": false,
+"at": 1764000395,
+"text": "answer 12.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 99,
+"user": true,
+"at": 1764000412,
+"text": "질문 13: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 13"
+},
+{
+"idx": 100,
+"user": false,
+"at": 1764000417,
+"text": "answer 13.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 101,
+"user": false,
+"at": 1764000426,
+"text": "rendered 13.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 107,
+"user": true,
+"at": 1764000445,
+"text": "질문 14: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 14"
+},
+{
+"idx": 108,
+"user": false,
+"at": 1764000450,
+"text": "answer 14.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 109,
+"user": false,
+"at": 1764000459,
+"text": "rendered 14.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 110,
+"user": false,
+"at": 1764000468,
+"text": "answer 14.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 117,
+"user": true,
+"at": 1764000489,
+"text": "질문 15: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 15 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게"
+},
+{
+"idx": 118,
+"user": false,
+"at": 1764000494,
+"text": "answer 15.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 122,
+"user": true,
+"at": 1764000509,
+"text": "질문 16: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 16"
+},
+{
+"idx": 123,
+"user": false,
+"at": 1764000514,
+"text": "answer 16.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 124,
+"user": false,
+"at": 1764000523,
+"text": "rendered 16.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 129,
+"user": true,
+"at": 1764000540,
+"text": "질문 17: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 17"
+},
+{
+"idx": 130,
+"user": false,
+"at": 1764000545,
+"text": "answer 17.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 131,
+"user": false,
+"at": 1764000554,
+"text": "rendered 17.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 132,
+"user": false,
+"at": 1764000563,
+"text": "answer 17.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 138,
+"user": true,
+"at": 1764000582,
+"text": "질문 18: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 18"
+},
+{
+"idx": 139,
+"user": false,
+"at": 1764000587,
+"text": "answer 18.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 146,
+"user": true,
+"at": 1764000608,
+"text": "질문 19: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 19"
+},
+{
+"idx": 147,
+"user": false,
+"at": 1764000613,
+"text": "answer 19.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 148,
+"user": false,
+"at": 1764000622,
+"text": "rendered 19.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 152,
+"user": true,
+"at": 1764000637,
+"text": "질문 20: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 20 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게"
+},
+{
+"idx": 153,
+"user": false,
+"at": 1764000642,
+"text": "answer 20.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 154,
+"user": false,
+"at": 1764000651,
+"text": "rendered 20.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 155,
+"user": false,
+"at": 1764000660,
+"text": "answer 20.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 160,
+"user": true,
+"at": 1764000677,
+"text": "질문 21: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 21"
+},
+{
+"idx": 161,
+"user": false,
+"at": 1764000682,
+"text": "answer 21.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 167,
+"user": true,
+"at": 1764000701,
+"text": "질문 22: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 22"
+},
+{
+"idx": 168,
+"user": false,
+"at": 1764000706,
+"text": "answer 22.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 169,
+"user": false,
+"at": 1764000715,
+"text": "rendered 22.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 176,
+"user": true,
+"at": 1764000736,
+"text": "질문 23: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 23"
+},
+{
+"idx": 177,
+"user": false,
+"at": 1764000741,
+"text": "answer 23.0 word word word "
+},
+{
+"idx": 178,
+"user": false,
+"at": 1764000750,
+"text": "rendered 23.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 179,
+"user": false,
+"at": 1764000759,
+"text": "answer 23.2 word word word "
+},
+{
+"idx": 183,
+"user": true,
+"at": 1764000774,
+"text": "질문 24: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 24"
+},
+{
+"idx": 184,
+"user": false,
+"at": 1764000779,
+"text": "answer 24.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 189,
+"user": true,
+"at": 1764000796,
+"text": "질문 25: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 25 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게"
+},
+{
+"idx": 190,
+"user": false,
+"at": 1764000801,
+"text": "answer 25.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 191,
+"user": false,
+"at": 1764000810,
+"text": "rendered 25.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 197,
+"user": true,
+"at": 1764000829,
+"text": "질문 26: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 26"
+},
+{
+"idx": 198,
+"user": false,
+"at": 1764000834,
+"text": "answer 26.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 199,
+"user": false,
+"at": 1764000843,
+"text": "rendered 26.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 200,
+"user": false,
+"at": 1764000852,
+"text": "answer 26.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 207,
+"user": true,
+"at": 1764000873,
+"text": "질문 27: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 27"
+},
+{
+"idx": 208,
+"user": false,
+"at": 1764000878,
+"text": "answer 27.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 212,
+"user": true,
+"at": 1764000893,
+"text": "질문 28: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 28"
+},
+{
+"idx": 213,
+"user": false,
+"at": 1764000898,
+"text": "answer 28.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 214,
+"user": false,
+"at": 1764000907,
+"text": "rendered 28.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 219,
+"user": true,
+"at": 1764000924,
+"text": "질문 29: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 29"
+},
+{
+"idx": 220,
+"user": false,
+"at": 1764000929,
+"text": "answer 29.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 221,
+"user": false,
+"at": 1764000938,
+"text": "rendered 29.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 222,
+"user": false,
+"at": 1764000947,
+"text": "answer 29.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 228,
+"user": true,
+"at": 1764000966,
+"text": "질문 30: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 30 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게"
+},
+{
+"idx": 229,
+"user": false,
+"at": 1764000971,
+"text": "answer 30.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 236,
+"user": true,
+"at": 1764000992,
+"text": "질문 31: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 31"
+},
+{
+"idx": 237,
+"user": false,
+"at": 1764000997,
+"text": "answer 31.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 238,
+"user": false,
+"at": 1764001006,
+"text": "rendered 31.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 242,
+"user": true,
+"at": 1764001021,
+"text": "질문 32: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 32"
+},
+{
+"idx": 243,
+"user": false,
+"at": 1764001026,
+"text": "answer 32.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 244,
+"user": false,
+"at": 1764001035,
+"text": "rendered 32.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 245,
+"user": false,
+"at": 1764001044,
+"text": "answer 32.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 250,
+"user": true,
+"at": 1764001061,
+"text": "질문 33: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 33"
+},
+{
+"idx": 251,
+"user": false,
+"at": 1764001066,
+"text": "answer 33.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 257,
+"user": true,
+"at": 1764001085,
+"text": "질문 34: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 34"
+},
+{
+"idx": 258,
+"user": false,
+"at": 1764001090,
+"text": "answer 34.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 259,
+"user": false,
+"at": 1764001099,
+"text": "rendered 34.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 266,
+"user": true,
+"at": 1764001120,
+"text": "질문 35: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 35 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게"
+},
+{
+"idx": 267,
+"user": false,
+"at": 1764001125,
+"text": "answer 35.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 268,
+"user": false,
+"at": 1764001134,
+"text": "rendered 35.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 269,
+"user": false,
+"at": 1764001143,
+"text": "answer 35.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 273,
+"user": true,
+"at": 1764001158,
+"text": "질문 36: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 36"
+},
+{
+"idx": 274,
+"user": false,
+"at": 1764001163,
+"text": "answer 36.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 279,
+"user": true,
+"at": 1764001180,
+"text": "질문 37: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 37"
+},
+{
+"idx": 280,
+"user": false,
+"at": 1764001185,
+"text": "answer 37.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 281,
+"user": false,
+"at": 1764001194,
+"text": "rendered 37.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 287,
+"user": true,
+"at": 1764001213,
+"text": "질문 38: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 38"
+},
+{
+"idx": 288,
+"user": false,
+"at": 1764001218,
+"text": "answer 38.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 289,
+"user": false,
+"at": 1764001227,
+"text": "rendered 38.1 shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown shown "
+},
+{
+"idx": 290,
+"user": false,
+"at": 1764001236,
+"text": "answer 38.2 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 297,
+"user": true,
+"at": 1764001257,
+"text": "질문 39: 이 파일을 읽고 요약해 주세요.\n두 번째 줄 39"
+},
+{
+"idx": 298,
+"user": false,
+"at": 1764001262,
+"text": "answer 39.0 word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+},
+{
+"idx": 299,
+"user": false,
+"at": 0,
+"text": "no time here"
+}
+]
+}
