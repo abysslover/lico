@@ -39,6 +39,8 @@ pub struct ChatMenu {
     pub rects: Vec<Rect>,
     /// The session a Chats card is open in (empty when it is not open in Lico): the menu is that card's and not the chat's (`M25-P19b`).
     pub card: Option<String>,
+    /// When the card's conversation is not open in Lico (`M25-P20`): what the host needs to read the program's own record of it, or why it cannot be continued from here.
+    pub outside: Option<Result<super::continue_ui::Outside, &'static str>>,
 }
 
 /// The two lines for a session that runs `model` with `effort` (either may be unknown: the line is then only the name of the row).
@@ -98,11 +100,11 @@ impl App {
             return was;
         }
         let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
-        if let Some(open) = self.chatmenu_card_at(x, y) {
+        if let Some((open, outside)) = self.chatmenu_card_at(x, y) {
             if self.chatmenu_blocked() {
                 return was;
             }
-            self.ui.chatmenu = Some(ChatMenu { at: (x, y), items: vec![Item { kind: Kind::Continue, label: "Continue in...".into() }], sel: 0, rect: [0.0; 4], rects: Vec::new(), card: Some(open) });
+            self.ui.chatmenu = Some(ChatMenu { at: (x, y), items: vec![Item { kind: Kind::Continue, label: "Continue in...".into() }], sel: 0, rect: [0.0; 4], rects: Vec::new(), card: Some(open), outside });
             self.dirty = true;
             return true;
         }
@@ -114,16 +116,30 @@ impl App {
         let Some(row) = self.selected_row() else { return was };
         let model = if row.chosen_model.is_empty() { row.model.clone() } else { row.chosen_model.clone() };
         let items = items(&model, &row.effort);
-        self.ui.chatmenu = Some(ChatMenu { at: (x, y), items, sel: 0, rect: [0.0; 4], rects: Vec::new(), card: None });
+        self.ui.chatmenu = Some(ChatMenu { at: (x, y), items, sel: 0, rect: [0.0; 4], rects: Vec::new(), card: None, outside: None });
         self.dirty = true;
         true
     }
 
-    /// The session of the Chats card under the pointer, when it is a card of Claude, Codex or agy (empty when the conversation is not open in Lico); none anywhere else.
-    fn chatmenu_card_at(&self, x: f32, y: f32) -> Option<String> {
+    /// The Chats card under the pointer, when it is a card of Claude, Codex or agy: the session it is open in (empty when it is not open in Lico) and, then, the conversation as the host reads it
+    /// from the program's own files (`M25-P20`), or why it cannot be (a record on another machine, a record that is gone); none anywhere else.
+    fn chatmenu_card_at(&self, x: f32, y: f32) -> Option<(String, Option<Result<super::continue_ui::Outside, &'static str>>)> {
         let Some(Action::SidebarChatEntry(i)) = self.ui.controls.hit_at(x, y) else { return None };
         let entry = self.ui.sidebar.chats.items.get(i)?;
-        super::continue_ui::PROGRAMS.contains(&entry.provider.as_str()).then(|| entry.open_session.clone().unwrap_or_default())
+        if !super::continue_ui::PROGRAMS.contains(&entry.provider.as_str()) {
+            return None;
+        }
+        let open = entry.open_session.clone().unwrap_or_default();
+        let outside = open.is_empty().then(|| match (&entry.ssh_host, entry.deleted) {
+            (Some(_), _) => Err(super::continue_ui::ELSEWHERE),
+            (None, true) => Err("the record of this conversation is gone"),
+            (None, false) => Ok(super::continue_ui::Outside {
+                program: entry.provider.clone(),
+                id: entry.provider_session.clone(),
+                account: entry.account.clone(),
+            }),
+        });
+        Some((open, outside))
     }
 
     /// A left click while the menu is open: on a line it runs it, anywhere else it closes the menu and goes no further. False when no menu is open.
@@ -175,7 +191,10 @@ impl App {
         self.dirty = true;
         if let Some(item) = menu.items.get(i) {
             match item.kind {
-                Kind::Continue => self.continue_open(&menu.card.clone().unwrap_or_default()),
+                Kind::Continue => match menu.outside {
+                    Some(conversation) => self.continue_open_outside(conversation),
+                    None => self.continue_open(&menu.card.clone().unwrap_or_default()),
+                },
                 kind => self.choices_open(group_of(kind), None),
             }
         }

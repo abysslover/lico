@@ -31,7 +31,7 @@ user message:
   "bad"       malformed, oversize and unending output, a forged status line in a tool command
   "bigask"    one permission request whose command is 300 KB (a line over what the host holds); says what the host answered
   "pictures"  three tool results: a picture of 225 KiB (a line of 600 KiB, the way the real program writes it), a small picture, and 2,000 rows of text with no picture
-  "This is a continuation of Lico session ..."  the first input of `session.continue` (M25-P19): opens the file it names and begins with the code inside it, or with `--reads no` does not open it
+  "This is a continuation of Lico session ..." (or, for a conversation held outside Lico, M25-P20, "... of the conversation ...")  the first input of `session.continue` (M25-P19): opens the file it names and begins with the code inside it, or with `--reads no` does not open it
   otherwise   echoes the text back
 While the file `<received>.die` exists the program ends at once when it starts (after it has logged its arguments): a session that cannot come back.
 A `set_model` control request answers the resolved name (the alias `sonnet` is `claude-sonnet-sim`, no model is `claude-default-sim`; `broken-model` is refused) and `apply_flag_settings` is accepted;
@@ -269,7 +269,7 @@ def turn(message):
                         elif reply.get("type") == "user":
                             queued.append(reply)
             # host steps are the answers awaited above
-    elif text.startswith("This is a continuation of Lico session"):
+    elif text.startswith(("This is a continuation of Lico session", "This is a continuation of the conversation")):
         say(continuation_answer(text, args.reads))
         out(result())
     elif text == "askuser":

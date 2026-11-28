@@ -108,7 +108,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "session.rename" => &["session", "name"],
         "session.mode" => &["session", "generation", "mode"],
         "session.choices" => &["session"],
-        "session.continue" => &["session", "kind"], // and `again`: the session an earlier request made, to be sent to once more
+        "session.continue" => &["kind"], // and a `session` (with `again`: the session an earlier request made, to be sent to once more) or a `conversation`: see `continue_shape`
         "session.choose" => &["session", "generation"], // and `model` and/or `effort`: `choices::choose` refuses a request with neither
         "session.rebind" => &["session", "generation", "account"],
         "account.create" => &["provider", "label"],
@@ -151,6 +151,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create", "kind") => matches!(value.as_str(), Some("synthetic" | "codex" | "claude")) || value.as_str().is_some_and(|k| crate::driver::get(k).is_some()),
             ("session.continue", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
             ("session.continue", "again") => valid_str(value, 64),
+            ("session.continue", "conversation") => valid_conversation(value),
             ("session.create", "endpoint") => matches!(value, Value::String(s) if crate::driver::parse_endpoint(s).is_some()),
             ("session.create", "api") => matches!(value, Value::String(s) if crate::driver::parse_api(s).is_some()),
             ("session.create", "context_tokens") => in_range(value, 512, 1_048_576),
@@ -247,6 +248,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
     required.iter().all(|key| request.contains_key(*key))
         && (op != "transfer.send" || transfer_shape(request))
         && (op != "clipboard.write" || clipboard_shape(request))
+        && (op != "session.continue" || request.contains_key("session") != request.contains_key("conversation") && !(request.contains_key("again") && request.contains_key("conversation")))
         && (op != "settings.set"
             || [
                 "clipboard_write",
@@ -276,6 +278,21 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
 }
 
 /// A text write has `text` and no `path`; a picture write has `path` and no `text`.
+/// A conversation that began outside Lico (`session.continue`, `M25-P20`): the program and the program's own number of it, and optionally the account whose home holds it, the folder and the name
+/// the new session takes. Anything else is refused.
+fn valid_conversation(value: &Value) -> bool {
+    let Value::Object(fields) = value else { return false };
+    fields.iter().all(|(key, v)| match key.as_str() {
+        "program" => matches!(v.as_str(), Some("claude" | "codex" | "agy")),
+        "id" => matches!(v, Value::String(s) if crate::provider_record::valid_provider_session(s)),
+        "account" => valid_request_id(v),
+        "folder" => matches!(v, Value::String(s) if crate::folders::valid_path_shape(s) && std::path::Path::new(s).is_absolute()),
+        "name" => matches!(v, Value::String(s) if !s.trim().is_empty() && crate::folders::valid_name(s)),
+        _ => false,
+    }) && fields.contains_key("program")
+        && fields.contains_key("id")
+}
+
 fn clipboard_shape(request: &Map<String, Value>) -> bool {
     if request.get("kind").and_then(Value::as_str) == Some("image") {
         request.contains_key("path") && !request.contains_key("text")
@@ -359,7 +376,10 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "session.mode" => crate::admin::session_mode(shared, session, generation.unwrap_or(0), text(request, "mode")),
         "session.choices" => choices::choices(shared, session),
         "session.choose" => choices::choose(shared, session, generation.unwrap_or(0), request.get("model").and_then(Value::as_str), request.get("effort").and_then(Value::as_str)),
-        "session.continue" => continued::run(shared, session, text(request, "kind"), request.get("again").and_then(Value::as_str)),
+        "session.continue" => match request.get("conversation").and_then(Value::as_object) {
+            Some(conversation) => continued::outside(shared, conversation, text(request, "kind")),
+            None => continued::run(shared, session, text(request, "kind"), request.get("again").and_then(Value::as_str)),
+        },
         "session.options" => crate::folders::options(shared),
         "session.rebind" => core::session_rebind(shared, session, generation.unwrap_or(0), text(request, "account")),
         "account.create" => crate::admin::account_create_with(shared, text(request, "provider"), text(request, "label"), request.get("ssh_host").and_then(Value::as_str)),

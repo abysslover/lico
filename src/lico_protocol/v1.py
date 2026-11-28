@@ -21,7 +21,7 @@ ERRORS = ("bad_request", "unknown_op", "unknown_session", "stale_generation", "v
           "session_exited", "session_disconnected", "unknown_request", "unknown_approval", "unknown_view", "busy",
           "unknown_account", "credential_store_unavailable", "build_changed", "stopping",
           "folder_not_absolute", "folder_missing", "folder_not_directory", "folder_unreadable", "folder_protected", "option_unavailable",
-          "no_conversation_yet", "chain_depth", "expired", "record_not_found", "record_ambiguous", "record_format", "settings_failed",
+          "no_conversation_yet", "chain_depth", "expired", "record_not_found", "record_ambiguous", "record_format", "unknown_record_version", "record_compressed", "record_unreadable", "settings_failed",
           "xvfb_unavailable", "no_display",
           "worktree_needs_folder", "not_git_repo", "invalid_branch", "branch_exists", "worktree_failed", "worktree_dirty",
           "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_python_missing", "remote_timeout", "remote_output_too_large", "remote_failed", "unknown_call", "read_only")
@@ -323,7 +323,7 @@ REPLIES = {
     # and how many older ones were left out, `pending` (the verdict is a line of the new session's own record, `[continued yes]` or `[continued no]`, written when its first answer is seen) and whether it was sent again
     "session.continue": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "from": {"type": STR}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]},
                               "path": {"type": STR}, "records": {"type": INT, "minimum": 1}, "left_out": {"type": INT, "minimum": 0}, "pending": {"type": BOOL}, "again": {"type": BOOL}},
-                             COMMON_REPLY_OPTIONAL),
+                             {**COMMON_REPLY_OPTIONAL, "outside": {"type": BOOL}}),
     "transfer.send": _obj({"v": _V, "ok": _OK, "to": {"type": STR}, "request_id": {"type": STR}, "kind": {"type": STR, "enum": ["text", "lines", "conversation"]},
                            "delivery": {"type": STR, "enum": ["inline", "file"]}, "size": {"type": INT, "minimum": 1},
                            "receiver": {"type": STR, "enum": ["idle", "busy", "waiting_for_approval"]}, "hops": {"type": INT, "minimum": 0}},
@@ -498,7 +498,11 @@ REQUESTS = {
     "session.choose": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},
                            {**_COMMON_REQ, "model": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"},
                             "effort": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}),
-    "session.continue": _obj({"session": {"type": STR, "max_length": 64}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]}}, {**_COMMON_REQ, "again": {"type": STR, "max_length": 64}}),
+    # a Lico `session` (with `again`) or a `conversation` that began outside Lico (M25-P20), exactly one of the two; the host refuses both or neither as `bad_request`
+    "session.continue": _obj({"kind": {"type": STR, "enum": ["claude", "codex", "agy"]}},
+                             {**_COMMON_REQ, "session": {"type": STR, "max_length": 64}, "again": {"type": STR, "max_length": 64},
+                              "conversation": {"type": "object", "required": {"program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "id": {"type": STR, "min_length": 1, "max_length": 64}},
+                                               "optional": {"account": {"type": STR, "max_length": 64}, "folder": {"type": STR, "max_length": MAX_PATH}, "name": {"type": STR, "max_length": MAX_NAME}}}}),
     "session.rebind": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                             "account": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.mode": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},

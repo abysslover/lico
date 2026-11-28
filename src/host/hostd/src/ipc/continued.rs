@@ -12,6 +12,7 @@
 
 use serde_json::json;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -196,17 +197,71 @@ pub(super) fn run(shared: &Arc<Shared>, source: &str, kind: &str, again: Option<
     let (runs, approx) = times_of(shared, &from.id, first, from.last)?;
     let (code, now) = (core::random_hex(4), crate::session::now_secs() as i64);
     let offset = transfer::utc_offset(now);
-    let head = Head { id: &from.id, label: &from.label, provider: from.provider, folder: from.folder.as_deref(), oldest: first.max(from.oldest), code: &code, offset };
+    let head = Head { id: &from.id, label: &from.label, provider: from.provider, folder: from.folder.as_deref(), oldest: first.max(from.oldest), code: &code, offset, outside: false };
     let built = continuation::build(&head, &records, &Times { runs: &runs, approx: &approx }, FILE_CAP);
     drop((records, runs, approx));
     if built.shown == 0 {
         return Err("no_conversation_yet"); // nothing but the host's own notes: there is no conversation to carry on
     }
+    let settings = crate::folders::Settings { cwd: from.folder.clone(), name: from.name.clone(), ..crate::folders::Settings::default() };
+    deliver(shared, &head, built, kind, target, settings, from.mode, now, place)
+}
+
+/// The home of the program that holds a conversation: the home of the account named (an account of that program, or its own `native-...` entry), else the one the host gives the program itself.
+fn home_for(shared: &Shared, program: &str, account: Option<&str>) -> Option<PathBuf> {
+    let own = |shared: &Shared| if program == "agy" { crate::records::check::default_homes().agy } else { crate::native::home(shared, program) };
+    match account {
+        None => own(shared),
+        Some(native) if crate::native::provider_of(native) == Some(program) => own(shared),
+        Some(account) => {
+            let accounts = shared.accounts.lock().unwrap();
+            (accounts.get(account)?.provider == program).then(|| accounts.homes(account).map(|h| h.provider_home).filter(|h| h.is_absolute()))?
+        }
+    }
+}
+
+/// Continue a conversation that began outside Lico (`M25-P20`) in a new session of `kind`: the program's own record of it is read (`records`), made one file and sent as above. There is no
+/// session of Lico to name and nothing is linked: it cannot be sent again. `conversation` has `program`, `id` and, when the host's own folder or title are not wanted, `account`, `folder`, `name`.
+pub(super) fn outside(shared: &Arc<Shared>, conversation: &serde_json::Map<String, serde_json::Value>, kind: &str) -> Reply {
+    let kind = program(kind).ok_or("bad_request")?;
+    let text = |key: &str| conversation.get(key).and_then(serde_json::Value::as_str);
+    let from = program(text("program").unwrap_or("")).ok_or("bad_request")?;
+    if from == kind {
+        return Err("bad_request"); // the picture screen offers the other programs only
+    }
+    let id = text("id").ok_or("bad_request")?;
+    let home = home_for(shared, from, text("account")).ok_or("unknown_account")?;
+    let place = Waiting::take().ok_or("busy")?;
+    let found = {
+        let _reading = transfer::take(&READING, READERS).ok_or("busy")?;
+        crate::records::read(from, &home, id, RAW_CAP / 2).map_err(|refusal| {
+            eprintln!("lico-host: continued: the conversation of {from} was not read: {}", refusal.words());
+            refusal.code()
+        })?
+    };
+    let (records, runs) = crate::records::to_records(&found);
+    let (code, now) = (core::random_hex(4), crate::session::now_secs() as i64);
+    let offset = transfer::utc_offset(now);
+    let name = text("name").map_or_else(|| crate::records::name_of(&found), str::to_string);
+    // The folder the person names is checked by the creation of the session (and refused by name); the one the record names is used only when it is still there.
+    let folder = text("folder").map(str::to_string).or_else(|| found.folder.clone().filter(|f| std::path::Path::new(f).is_absolute() && std::fs::metadata(f).is_ok_and(|m| m.is_dir())));
+    let head = Head { id: &found.id, label: &name, provider: found.program, folder: folder.as_deref(), oldest: i64::try_from(found.left_out).unwrap_or(i64::MAX), code: &code, offset, outside: true };
+    let built = continuation::build(&head, &records, &Times { runs: &runs, approx: &[] }, FILE_CAP);
+    drop((records, runs));
+    if built.shown == 0 {
+        return Err("no_conversation_yet");
+    }
+    let settings = crate::folders::Settings { cwd: folder.clone(), name: Some(name.clone()), ..crate::folders::Settings::default() };
+    deliver(shared, &head, built, kind, None, settings, "default", now, place)
+}
+
+/// The new session, the file in its own handoff folder, the first input as the person's, and the thread that waits for the first answer: the part both kinds of source share.
+#[allow(clippy::too_many_arguments)]
+fn deliver(shared: &Arc<Shared>, head: &Head, built: continuation::Built, kind: &'static str, target: Option<String>, settings: crate::folders::Settings, mode: &'static str, now: i64, place: Waiting) -> Reply {
     let (new, made) = match target {
         Some(id) => (id, false),
         None => {
-            let settings = crate::folders::Settings { cwd: from.folder.clone(), name: from.name.clone(), ..crate::folders::Settings::default() };
-            let created = crate::new_session::session_create(shared, kind, 0, 0, shared.cfg.payload, None, from.mode, settings)?;
+            let created = crate::new_session::session_create(shared, kind, 0, 0, shared.cfg.payload, None, mode, settings)?;
             (created.get("session").and_then(|v| v.as_str()).ok_or("busy")?.to_string(), true)
         }
     };
@@ -217,9 +272,9 @@ pub(super) fn run(shared: &Arc<Shared>, source: &str, kind: &str, again: Option<
             }
         }
     };
-    let at = crate::transfer::civil(now, offset);
+    let at = crate::transfer::civil(now, head.offset);
     let (date, time) = (format!("{:04}{:02}{:02}", at.year, at.month, at.day), format!("{:02}{:02}{:02}", at.hour, at.minute, at.second));
-    let path = match crate::handoff::store(&shared.cfg.handoff_dir, &new, &date, &time, transfer::id7(&from.id), "continuation", built.text.as_bytes()) {
+    let path = match crate::handoff::store(&shared.cfg.handoff_dir, &new, &date, &time, transfer::id7(head.id), "continuation", built.text.as_bytes()) {
         Ok(path) => path,
         Err(error) => {
             eprintln!("lico-host: continued: the file was not stored ({:?})", error.kind());
@@ -228,7 +283,7 @@ pub(super) fn run(shared: &Arc<Shared>, source: &str, kind: &str, again: Option<
         }
     };
     crate::handoff::sweep(&shared.cfg.handoff_dir, now as u64);
-    let text = continuation::first_input(&head, &path.to_string_lossy(), built.last_request.as_deref());
+    let text = continuation::first_input(head, &path.to_string_lossy(), built.last_request.as_deref());
     let Some(found) = core::find(shared, &new) else { return Err("unknown_session") };
     let (cursor, generation) = {
         let s = found.lock().unwrap();
@@ -240,16 +295,16 @@ pub(super) fn run(shared: &Arc<Shared>, source: &str, kind: &str, again: Option<
         undo(&new);
         return Err(code);
     }
-    if made {
+    if made && !head.outside {
         let mut links = LINKS.lock().unwrap();
-        links.push(Link { new: new.clone(), from: from.id.clone(), kind });
+        links.push(Link { new: new.clone(), from: head.id.to_string(), kind });
         let extra = links.len().saturating_sub(MAX_LINKS);
         links.drain(..extra);
     }
-    watch(shared.clone(), new.clone(), code, cursor, place);
-    eprintln!("lico-host: continued from={} to={new} program={kind} records={} left_out={} again={}", from.id, built.shown, built.left_out, !made);
+    watch(shared.clone(), new.clone(), head.code.to_string(), cursor, place);
+    eprintln!("lico-host: continued from={} to={new} program={kind} records={} left_out={} again={} outside={}", head.id, built.shown, built.left_out, !made, head.outside);
     crate::memory::trim_heap();
-    Ok(obj(json!({"session": new, "generation": generation, "from": from.id, "kind": kind, "path": path.to_string_lossy(), "records": built.shown, "left_out": built.left_out, "pending": true, "again": !made})))
+    Ok(obj(json!({"session": new, "generation": generation, "from": head.id, "kind": kind, "path": path.to_string_lossy(), "records": built.shown, "left_out": built.left_out, "pending": true, "again": !made, "outside": head.outside})))
 }
 
 #[cfg(test)]

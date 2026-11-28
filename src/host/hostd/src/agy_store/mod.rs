@@ -191,7 +191,7 @@ pub fn read_page(path: &Path, before: Option<i64>, limits: Limits) -> Result<Pag
 
 /// The root page of the table of steps and the places of the columns that are read (the type, the payload and, when the table has one, the status), found by the names the table's own text
 /// gives, never by place.
-fn steps(db: &Db) -> Result<(u32, usize, usize, Option<usize>), Refused> {
+fn steps(db: &Db) -> Result<(u32, usize, usize, Option<usize>, Option<usize>), Refused> {
     let (root, sql) = db.table("steps")?;
     let names = columns(&sql);
     // the number of the step is the rowid, which a table of the usual shape keeps in its first column as a NULL
@@ -201,11 +201,36 @@ fn steps(db: &Db) -> Result<(u32, usize, usize, Option<usize>), Refused> {
     if names.first().map(String::as_str) != Some("idx") {
         return Err(Refused("columns"));
     }
-    Ok((root, kind, payload, names.iter().position(|n| n == "status")))
+    Ok((root, kind, payload, names.iter().position(|n| n == "status"), names.iter().position(|n| n == "step_format")))
+}
+
+/// The only format of a step that was measured (`step_format` 0 in every store looked at, `M25-P20`): a saying of any other is refused, not decoded as if it were this one.
+const STEP_FORMAT: i64 = 0;
+
+fn format_known(head: &sqlite::Record<'_>, format: Option<usize>) -> Result<(), Refused> {
+    match format.and_then(|col| head.int(col)) {
+        Some(f) if f != STEP_FORMAT => Err(Refused("step_format")),
+        _ => Ok(()),
+    }
+}
+
+/// What the file says of its own layout: the version the program wrote into its header and the text that made the table of steps. A reader that is pinned to the layout that was measured
+/// (`records`, `M25-P20`) compares both with what it knows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Layout {
+    pub user_version: u32,
+    pub steps: String,
+}
+
+pub fn layout(path: &Path) -> Result<Layout, Refused> {
+    with_db(path, &mut None, |db| {
+        let (_, steps) = db.table("steps")?;
+        Ok(Layout { user_version: db.user_version()?, steps })
+    })
 }
 
 fn page_of(db: &Db, before: Option<i64>, limits: Limits) -> Result<Page, Refused> {
-    let (root, kind, payload, status) = steps(db)?;
+    let (root, kind, payload, status, format) = steps(db)?;
     let (mut said, mut bytes, mut seen) = (Vec::new(), 0usize, 0usize);
     let (mut last, mut more, mut top) = (None::<i64>, false, None::<i64>);
     db.rows_before(root, before.unwrap_or(i64::MAX), &mut |row| {
@@ -228,6 +253,7 @@ fn page_of(db: &Db, before: Option<i64>, limits: Limits) -> Result<Page, Refused
         if step_type != proto::USER && step_type != proto::AGENT {
             return Ok(true);
         }
+        format_known(&head, format)?;
         let Some(data) = db.payload(&row, MAX_PAYLOAD)? else { return Ok(true) };
         let Some(full) = record(&data) else { return Err(Refused("record")) };
         let Some(body) = full.blob(payload) else { return Ok(true) };
@@ -249,7 +275,7 @@ pub fn times(path: &Path, lo: i64, hi: i64) -> Result<Vec<(i64, i64)>, Refused> 
 }
 
 fn times_of(db: &Db, lo: i64, hi: i64) -> Result<Vec<(i64, i64)>, Refused> {
-    let (root, kind, payload, _) = steps(db)?;
+    let (root, kind, payload, _, _) = steps(db)?;
     let (mut out, mut seen) = (Vec::new(), 0usize);
     db.rows_before(root, hi, &mut |row| {
         if row.rowid < lo || seen >= TIMES_ROWS {
@@ -295,7 +321,7 @@ pub struct Follow {
 const RUNNING: i64 = 1;
 
 fn follow_of(db: &Db, after: i64, limits: Limits, hold: bool) -> Result<Follow, Refused> {
-    let (root, kind, payload, status) = steps(db)?;
+    let (root, kind, payload, status, format) = steps(db)?;
     let (mut said, mut bytes, mut seen) = (Vec::new(), 0usize, 0usize);
     let (mut reached, mut more, mut unfinished) = (after, false, false);
     db.rows_after(root, after, &mut |row| {
@@ -313,6 +339,7 @@ fn follow_of(db: &Db, after: i64, limits: Limits, hold: bool) -> Result<Follow, 
         seen += 1;
         reached = row.rowid;
         let (Some(step_type), true) = (step_type, says) else { return Ok(true) };
+        format_known(&head, format)?;
         let Some(data) = db.payload(&row, MAX_PAYLOAD)? else { return Ok(true) };
         let Some(full) = record(&data) else { return Err(Refused("record")) };
         let Some(body) = full.blob(payload) else { return Ok(true) };

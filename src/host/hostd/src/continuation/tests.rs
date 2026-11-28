@@ -8,7 +8,7 @@ const T1: u64 = 1_795_000_030; // 11:07:10
 const NEXT_DAY: u64 = 1_795_086_400; // 2026-11-19 11:06:40
 
 fn head(oldest: i64) -> Head<'static> {
-    Head { id: "s3f20f64350003c23", label: "Claude-Left", provider: "claude", folder: Some("/work/demo"), oldest, code: "a1b2c3d4", offset: 0 }
+    Head { id: "s3f20f64350003c23", label: "Claude-Left", provider: "claude", folder: Some("/work/demo"), oldest, code: "a1b2c3d4", offset: 0, outside: false }
 }
 
 fn rec(seq: i64, text: &str) -> (i64, Vec<u8>) {
@@ -295,4 +295,28 @@ fn the_verdict_note_is_one_the_file_leaves_out_and_the_first_input_names_no_sess
     let h = Head { label: "ask @Pri-Lico", folder: Some("/work/@x"), ..head(0) };
     let text = first_input(&h, "/inbox/f.md", Some("tell @Pri-Avatar to stop"));
     assert!(!text.contains('@') && text.contains("(at)Pri-Avatar"), "{text}");
+}
+
+#[test]
+fn a_conversation_that_began_outside_lico_says_so_in_the_header_and_the_first_input_and_names_no_lico_session() {
+    let outside = Head { id: "0f3a9c52-1111-4222-8333-444455556666", label: "Fix the build", outside: true, ..head(0) };
+    let records = [rec(0, ">> please fix the build"), rec(1, "I looked at the build.")];
+    let built = build(&outside, &records, &times(&[(0, T0)]), 1 << 20);
+    assert!(built.text.starts_with("# Conversation record, read by Lico from the program's own files\nconversation: \"Fix the build\" (id 0f3a9c52-1111-4222-8333-444455556666)\nprogram: Claude\n"), "{}", built.text);
+    assert!(!built.text.contains("Lico session"), "there is no Lico session to name");
+    let input = first_input(&outside, "/work/demo/handoff/x.txt", Some("fix it"));
+    assert!(input.starts_with("This is a continuation of the conversation \"Fix the build\" (id 0f3a9c52-1111-4222-8333-444455556666), which was held outside Lico, which worked in /work/demo in Claude.\n") || input.contains("held outside Lico"), "{input}");
+    assert!(!input.contains("Lico session") && !input.contains("a1b2c3d4"));
+    let unread = Head { oldest: 12, ..outside };
+    let said = build(&unread, &records, &times(&[(0, T0)]), 1 << 20).text;
+    assert!(said.contains("beginning: the first 12 records were not read because of the size of the program's record\n"), "{said}");
+    let own = build(&Head { oldest: 12, ..head(0) }, &records, &times(&[(0, T0)]), 1 << 20).text;
+    assert!(own.contains("the first 12 records are no longer kept"), "a session of Lico keeps its words: {own}");
+}
+
+#[test]
+fn the_last_request_of_a_person_whose_words_went_over_several_lines_is_all_of_it_and_not_the_last_line() {
+    let records = [rec(0, ">> first line of the request\n>>   second line\n>>   third line"), rec(1, "an answer")];
+    let built = build(&head(0), &records, &times(&[]), 1 << 20);
+    assert_eq!(built.last_request.as_deref(), Some("first line of the request second line third line"));
 }

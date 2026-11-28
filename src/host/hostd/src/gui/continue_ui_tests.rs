@@ -27,7 +27,7 @@ fn three() -> App {
 }
 
 fn made(new: &str, verdict: Option<bool>, at: u64) -> Made {
-    Made { new: new.into(), from: "session-s0".into(), kind: "codex", at, verdict }
+    Made { new: new.into(), from: "session-s0".into(), kind: "codex", at, verdict, outside: false }
 }
 
 fn tile_providers(a: &App) -> Vec<&'static str> {
@@ -125,7 +125,7 @@ fn a_picture_sends_the_request_with_the_old_session_and_the_program_and_the_new_
     assert!(a.continue_touch(1), "the second picture is Codex");
     assert_eq!(host.join().unwrap(), [json!({"op": "session.continue", "session": "session-s0", "kind": "codex"})]);
     assert!(a.ui.panel.is_none(), "the screen is closed");
-    assert_eq!(a.ui.continued, [Made { new: "session-s7".into(), from: "session-s0".into(), kind: "codex", at: a.ui.continued[0].at, verdict: None }]);
+    assert_eq!(a.ui.continued, [Made { new: "session-s7".into(), from: "session-s0".into(), kind: "codex", at: a.ui.continued[0].at, verdict: None, outside: false }]);
     assert_eq!(a.pending_show, Some(("session-s7".to_string(), None)), "the new session is the one shown (a window that is not up yet remembers it)");
     a.session = "session-s7".into();
     a.ui.rows.push(row("session-s7", "codex", "running"));
@@ -213,8 +213,70 @@ fn a_right_click_on_a_chats_card_of_an_agent_opens_a_menu_of_one_line_and_the_li
     assert!(!right_at(&mut a, 90.0) && a.ui.chatmenu.is_none(), "a remembered page is no conversation");
     assert!(right_at(&mut a, 150.0), "a conversation that is not open in Lico still has the menu");
     a.chatmenu_run(0);
+    let screen = a.ui.panel.as_ref().and_then(|p| p.cont.as_ref()).expect("the screen opens for a conversation that began outside Lico");
+    assert_eq!((screen.from.as_str(), screen.provider.as_str()), ("c1", "codex"));
+    assert_eq!(screen.outside, Some(Outside { program: "codex".into(), id: "c1".into(), account: None }));
+    assert_eq!(tile_providers(&a), ["claude", "agy"], "the other two programs");
+}
+
+#[test]
+fn a_conversation_of_a_card_is_sent_by_program_number_and_account_and_the_new_session_cannot_be_sent_again() {
+    let dir = Scratch::new("continue-outside");
+    let (path, host) = fake_host(&dir, vec![json!({"ok": 1, "session": "session-s7", "generation": 1, "from": "c1", "kind": "claude", "path": "/work/f.txt", "records": 4, "left_out": 0, "pending": true, "again": false, "outside": true})]);
+    let mut a = three();
+    a.socket = path;
+    a.continue_open_outside(Ok(Outside { program: "codex".into(), id: "c1".into(), account: Some("native-codex".into()) }));
+    assert!(a.continue_touch(0), "the first picture is Claude");
+    assert_eq!(host.join().unwrap(), [json!({"op": "session.continue", "conversation": {"program": "codex", "id": "c1", "account": "native-codex"}, "kind": "claude"})]);
+    assert_eq!(a.ui.continued.iter().map(|m| (m.new.as_str(), m.from.as_str(), m.kind, m.outside)).collect::<Vec<_>>(), [("session-s7", "c1", "claude", true)]);
+    a.session = "session-s7".into();
+    a.ui.rows.push(row("session-s7", "claude", "running"));
+    a.ui.continued[0].verdict = Some(false);
+    assert_eq!(a.continue_words().as_deref(), Some("Not read"));
+    assert_eq!(a.again_reason(), Some(OUTSIDE_AGAIN), "no session of Lico stands behind it: the card is the way to ask again");
+    a.continue_again();
+    assert_eq!(a.ui.flash.as_deref(), Some("Send again: a conversation from outside Lico is continued again from its card"));
+}
+
+#[test]
+fn a_conversation_that_cannot_be_read_here_opens_no_screen_and_the_bottom_line_says_why() {
+    let mut a = three();
+    a.continue_open_outside(Err(ELSEWHERE));
     assert!(a.ui.panel.is_none());
-    assert_eq!(a.ui.flash.as_deref(), Some("Continue in: this session has nothing recorded yet"), "it has no record of Lico's");
+    assert_eq!(a.ui.flash.as_deref(), Some("Continue in: a conversation on another machine cannot be read here"));
+    for (code, words) in [
+        ("record_not_found", "the record of this conversation is gone"),
+        ("record_ambiguous", "more than one record has this number"),
+        ("record_unreadable", "the record of this conversation cannot be read"),
+        ("too_large", "the record of this conversation is too large to read"),
+        ("unknown_record_version", "this conversation was written by a version of the program that Lico has not been tried with"),
+        ("record_compressed", "the record of this conversation is compressed and Lico does not read it yet"),
+        ("unknown_account", "the account of this conversation is gone"),
+    ] {
+        assert_eq!(refusal(code), words, "{code}");
+    }
+}
+
+#[test]
+fn a_card_on_another_machine_or_with_a_gone_record_has_the_menu_and_says_why_it_cannot_go_on() {
+    let mut a = three();
+    a.session = "session-s1".into();
+    let entry = |ssh: Option<&str>, deleted: bool| crate::gui::sidebar_chats::ChatEntry {
+        provider: "claude".into(), provider_session: "c1".into(), account: Some("a1".into()), account_label: None, ssh_host: ssh.map(String::from), cwd: None, global: false, title: "t".into(), updated_at: 1,
+        open_session: None, open_state: None, running_elsewhere: false, subagents: 0, deleted,
+    };
+    a.ui.sidebar.chats.items = vec![entry(Some("gpu-box"), false), entry(None, true), entry(None, false)];
+    for i in 0..3 {
+        a.ui.controls.target([10.0, 10.0 + 60.0 * i as f32, 200.0, 60.0 + 60.0 * i as f32], Action::SidebarChatEntry(i));
+    }
+    for (y, words) in [(30.0, Some("Continue in: a conversation on another machine cannot be read here")), (90.0, Some("Continue in: the record of this conversation is gone")), (150.0, None)] {
+        a.ui.mouse = (50.0, y);
+        assert!(a.chatmenu_button(winit::event::ElementState::Pressed, winit::event::MouseButton::Right));
+        a.chatmenu_run(0);
+        assert_eq!(a.ui.flash.take().as_deref(), words, "y={y}");
+        assert_eq!(a.ui.panel.is_some(), words.is_none());
+        a.panel_close();
+    }
 }
 
 #[test]

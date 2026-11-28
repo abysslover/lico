@@ -79,6 +79,7 @@ mod screentools;
 mod stamps;
 mod procs;
 mod provider_record;
+mod records;
 mod quota;
 mod registry;
 mod search;
@@ -119,6 +120,7 @@ fn main() {
         (_, Some("gui")) => gui::run(shifted("lico-gui")),
         (_, Some("licenses")) => print!("{LICENSE}\n{NOTICES}"),
         (_, Some("archive")) => std::process::exit(conv_archive::run(&args[2..])), // the copy of every agent's conversations (M25-P29)
+        (_, Some("records")) => std::process::exit(records::check::run(&args[2..])), // every past conversation read through the adapters, counts only (M25-P20)
         (_, Some("xjob")) => xjob::run(&args[2..]), // hidden: the job side of the helper process (no usage text names it)
         (_, Some("version" | "--version")) => println!("{}", ident::cli_line()),
         _ => cli::run(args),

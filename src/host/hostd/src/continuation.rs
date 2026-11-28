@@ -34,6 +34,9 @@ pub struct Head<'a> {
     pub code: &'a str,
     /// Seconds east of UTC for the times in the file.
     pub offset: i64,
+    /// A conversation that began outside Lico, read from the program's own files (`M25-P20`): there is no Lico session, `id` is the program's own number of the conversation, and `oldest`
+    /// is how much of the program's record was not read because of its size.
+    pub outside: bool,
 }
 
 /// The time of a record: `runs` are the recorded ones and `approx` the estimated ones of the `stamps` answer, each `(first sequence, unix seconds)`, oldest first.
@@ -158,7 +161,9 @@ fn entries(records: &[(i64, Vec<u8>)]) -> (Vec<Entry>, Option<String>) {
         }
         close(&mut out, &mut run, &mut hidden);
         if kind == Kind::User {
-            let said = text.strip_prefix(">>").unwrap_or(text).trim();
+            // a record of several lines (a person's words that went over lines) marks each of them
+            let said = text.lines().map(|l| l.strip_prefix(">>").unwrap_or(l).trim()).collect::<Vec<_>>().join(" ");
+            let said = said.trim();
             if !said.is_empty() && !said.starts_with("[from session") {
                 request = Some(clip(&said.split_whitespace().collect::<Vec<_>>().join(" "), REQUEST_CHARS));
             }
@@ -234,19 +239,23 @@ pub fn build(head: &Head, records: &[(i64, Vec<u8>)], times: &Times, cap: usize)
             format!("{}{} {:02}:{:02}", if approx { "about " } else { "" }, date_of(secs, head.offset), at.hour, at.minute)
         })
     };
+    let gone = if head.outside { "were not read because of the size of the program's record" } else { "are no longer kept" };
     let beginning = match (head.oldest, left_out) {
         (0, 0) => "complete".to_string(),
         (0, n) => format!("the {n} oldest records are left out because of the size of this file"),
-        (lost, 0) => format!("the first {lost} records are no longer kept"),
-        (lost, n) => format!("the first {lost} records are no longer kept and the next {n} are left out because of the size of this file"),
+        (lost, 0) => format!("the first {lost} records {gone}"),
+        (lost, n) => format!("the first {lost} records {gone} and the next {n} are left out because of the size of this file"),
     };
     let text = body(kept, times, head.offset);
     let folder = head.folder.map_or("(none)".to_string(), |f| one_line(f, FOLDER_CHARS));
     let label = one_line(head.label, LABEL_CHARS).replace('"', "'");
+    let (title, who) = if head.outside {
+        ("# Conversation record, read by Lico from the program's own files", format!("conversation: \"{label}\" (id {})", one_line(head.id, 64)))
+    } else {
+        ("# Lico session record", format!("session: {} \"{label}\" (id {})", id7(head.id), one_line(head.id, 64)))
+    };
     let mut out = format!(
-        "# Lico session record\nsession: {} \"{label}\" (id {})\nprogram: {}\nfolder: {folder}\nshown: {} records, {}, {}\nfirst: {}\nlast: {}\nbeginning: {beginning}\ncode: {}\n",
-        id7(head.id),
-        one_line(head.id, 64),
+        "{title}\n{who}\nprogram: {}\nfolder: {folder}\nshown: {} records, {}, {}\nfirst: {}\nlast: {}\nbeginning: {beginning}\ncode: {}\n",
         program(head.provider),
         kept.len(),
         lines_word(text.lines().count()),
@@ -269,9 +278,13 @@ pub fn first_input(head: &Head, path: &str, last_request: Option<&str>) -> Strin
         Some(request) => format!("the person's last request, which was: \"{}\"", one_line(request, REQUEST_CHARS).replace('"', "'")),
         None => "where the conversation stopped".to_string(),
     };
+    let what = if head.outside {
+        format!("the conversation \"{label}\" (id {}), which was held outside Lico", one_line(head.id, 64))
+    } else {
+        format!("Lico session {} \"{label}\"", id7(head.id))
+    };
     format!(
-        "This is a continuation of Lico session {} \"{label}\", which worked in {place}{}.\nThe conversation so far is in this file: {}\nRead it from the start before you answer. The file holds a code: begin your first answer with that code, then carry on from {tail}.",
-        id7(head.id),
+        "This is a continuation of {what}, which worked in {place}{}.\nThe conversation so far is in this file: {}\nRead it from the start before you answer. The file holds a code: begin your first answer with that code, then carry on from {tail}.",
         program(head.provider),
         one_line(path, 1024),
     )

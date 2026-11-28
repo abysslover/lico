@@ -71,4 +71,41 @@ def main():
     db.close()
 
 
-main()
+
+def measured():
+    """The stores of the records adapter (`M25-P20`): `measured.db` is in the layout that was measured on the real stores (`user_version` 1 and the table text of `agy`); `layout.db` has
+    the same header and another text of the table; `format.db` is the measured one with a saying of step format 1."""
+    rows = [
+        (0, s.TOOL, s.payload(s.TOOL, 1_764_200_000, tool_text="TOOL-0 never said")),
+        (1, s.USER, s.payload(s.USER, 1_764_200_005, text="first question")),
+        (2, s.AGENT, s.payload(s.AGENT, 1_764_200_010, text="first answer", thinking="THINKING never said")),
+        (3, s.USER, s.payload(s.USER, 1_764_200_030, text="second question\nin two lines")),
+        (4, s.AGENT, s.payload(s.AGENT, 1_764_200_055, text="second answer")),
+        (5, s.TOOL, s.payload(s.TOOL, 1_764_200_056, tool_text="TOOL-5 never said")),
+        (6, s.AGENT, s.payload(s.AGENT, None, text="an answer with no time")),
+    ]
+    s.make_store(os.path.join(HERE, "measured.db"), rows, user_version=1)
+    s.make_store(os.path.join(HERE, "format.db"), rows, user_version=1)
+    import sqlite3
+
+    db = sqlite3.connect(os.path.join(HERE, "format.db"))
+    db.execute("UPDATE steps SET step_format=1 WHERE idx=3")
+    db.commit()
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    db.close()
+    other = os.path.join(HERE, "layout.db")
+    if os.path.exists(other):
+        os.remove(other)
+    db = sqlite3.connect(other)
+    db.execute("CREATE TABLE steps (idx integer, step_type integer, step_payload blob, step_format integer, PRIMARY KEY (idx))")
+    db.execute("INSERT INTO steps VALUES (1, 14, ?, 0)", (s.payload(s.USER, 1_764_200_005, text="first question"),))
+    db.execute("PRAGMA user_version=1")
+    db.commit()
+    db.close()
+
+
+if sys.argv[1:] == ["measured"]:  # only the stores of the records adapter (the others differ at every run and are not remade)
+    measured()
+else:
+    main()
+    measured()

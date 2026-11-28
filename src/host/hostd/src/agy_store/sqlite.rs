@@ -295,6 +295,11 @@ impl Db {
         Ok(Some(out))
     }
 
+    /// The version number the program wrote into the header of the file (`PRAGMA user_version`).
+    pub fn user_version(&self) -> Result<u32, Refused> {
+        be32(&self.page(1)?, 60).ok_or(Refused("header"))
+    }
+
     /// The root page and the `CREATE TABLE` text of a table, from the schema table on page 1.
     pub fn table(&self, name: &str) -> Result<(u32, String), Refused> {
         let mut found: Option<(u32, String)> = None;

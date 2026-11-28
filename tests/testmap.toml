@@ -40,6 +40,7 @@
 "tests/test_pane_tool.py" = ["host"]
 "tests/test_session_choices.py" = ["host"]
 "tests/test_continue.py" = ["host"]
+"tests/test_continue_records.py" = ["host"]
 "tests/test_continue_window.py" = ["gui", "host"]
 "tests/test_pane_switch_window.py" = ["gui", "host"]
 "tests/test_agy_chats.py" = ["gui", "host"]
@@ -273,6 +274,7 @@ payload = ["host"]
 pending = ["host"]
 procs = ["host"]
 provider_record = ["host"]
+records = ["host"]   # the readers of the programs' own past records and `lico records check` (M25-P20)
 quota = ["host"]
 registry = ["host"]
 search = ["host"]
@@ -387,18 +389,18 @@ reason = "a line of agent text and the record it becomes: the reference mapping 
 
 [[sources]]
 glob = "src/host/adapters/codex/**"
-tests = ["tests/test_codex_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py"]
+tests = ["tests/test_codex_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py", "tests/test_continue_records.py"]
 reason = "the simulator of the Codex app server and its capabilities, started by path"
 
 [[sources]]
 glob = "src/host/adapters/agy/**"
-tests = ["tests/test_agy_adapter.py", "tests/test_agy_session.py", "tests/test_agy_resume.py", "tests/test_agy_peers.py", "tests/test_agy_accounts.py", "tests/test_agy_account_window.py", "tests/test_login_screen.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py"]
+tests = ["tests/test_agy_adapter.py", "tests/test_agy_session.py", "tests/test_agy_resume.py", "tests/test_agy_peers.py", "tests/test_agy_accounts.py", "tests/test_agy_account_window.py", "tests/test_login_screen.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py", "tests/test_continue_records.py"]
 reason = "the simulator of agy acp and its capabilities, started or read by path"
 
 [[sources]]
 glob = "tests/fixtures/agy_store/*"
-tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_agy_store_scroll_window.py", "tests/test_follow_held.py"]
-cargo = ["agy_store::"]
+tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_agy_store_scroll_window.py", "tests/test_follow_held.py", "tests/test_continue_records.py"]
+cargo = ["agy_store::", "records::"]
 reason = "the store of a conversation of agy made with the real SQLite library, and what was said in it: the unit tests of the Rust reader include them (`include_bytes!`), and the generator is held to the same helper as the host test"
 
 [[sources]]
@@ -414,7 +416,7 @@ reason = "the sequences of an ACP conversation and the records they become: the 
 
 [[sources]]
 glob = "src/host/adapters/claude/**"
-tests = ["tests/test_claude_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py"]
+tests = ["tests/test_claude_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py", "tests/test_continue_records.py"]
 reason = "the simulator of the Claude stream and its capabilities, started by path"
 
 [[sources]]

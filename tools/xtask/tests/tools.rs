@@ -332,7 +332,7 @@ fn the_adapter_of_the_local_kind_and_the_port_stay_outside_the_cycle_of_the_hubs
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/unified.rs");
     let g = graph::analyse(&root).expect("the program's source is read");
     let biggest = g.sccs.iter().map(Vec::len).max().unwrap();
-    assert_eq!(biggest, 55, "the cycle of the hubs is the one measured in M15-P01 (48), the two modules that joined it in M24, pane (P05) and mcp (P05b), and the five that joined it in M25: signin (P13), offered_probe (P14e), agy_store (P26), held (P30) and continuation (P19, the record of a session as the file another program reads); a new kind of session must not make it larger, and the number goes down when the module split of M26 takes modules out of it");
+    assert_eq!(biggest, 56, "the cycle of the hubs is the one measured in M15-P01 (48), the two modules that joined it in M24, pane (P05) and mcp (P05b), and the six that joined it in M25: signin (P13), offered_probe (P14e), agy_store (P26), held (P30), continuation (P19, the record of a session as the file another program reads) and records (P20, the readers of the programs' own past records, named by the host operation that continues a conversation); a new kind of session must not make it larger, and the number goes down when the module split of M26 takes modules out of it");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     assert!(!in_cycle("local") && !in_cycle("driver"), "the adapter and the port are not part of the cycle");
     let importers = |m: &str| g.prod.keys().filter(|(_, to)| to == m).map(|(from, _)| from.as_str()).collect::<Vec<_>>();
@@ -347,7 +347,7 @@ fn the_adapter_of_the_local_kind_and_the_port_stay_outside_the_cycle_of_the_hubs
 fn the_browser_adapter_stays_outside_the_cycle_of_the_hubs_and_only_the_root_names_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/unified.rs");
     let g = graph::analyse(&root).expect("the program's source is read");
-    assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap(), 55, "M17-P06 must not make the cycle of the hubs larger (48 before and after; 50 since the pane tool of M24: pane and mcp; 55 since M25: signin, offered_probe, agy_store, held and continuation)");
+    assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap(), 56, "M17-P06 must not make the cycle of the hubs larger (48 before and after; 50 since the pane tool of M24: pane and mcp; 56 since M25: signin, offered_probe, agy_store, held, continuation and records)");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     assert!(!in_cycle("browser"), "the adapter is not part of the cycle");
     let importers = |m: &str| g.prod.keys().filter(|(_, to)| to == m).map(|(from, _)| from.as_str()).collect::<Vec<_>>();

@@ -20,6 +20,7 @@ pub use index::{count_of, prewarm};
 pub use latest::latest_chat;
 pub use others::{others, sentence};
 pub use seed::seed_resumed_transcript;
+pub(crate) use seed::Sayings;
 
 use std::collections::HashMap;
 use std::os::unix::fs::OpenOptionsExt;
@@ -139,7 +140,7 @@ pub(super) fn open_regular_nofollow(path: &Path) -> Option<(std::fs::File, u64, 
     Some((file, meta.len(), mtime))
 }
 
-pub(super) fn clean_title(raw: &str, provider: &str, prov_sid: &str) -> String {
+pub(crate) fn clean_title(raw: &str, provider: &str, prov_sid: &str) -> String {
     if let Some(t) = derive_auto_title(raw) {
         return t;
     }
@@ -170,7 +171,7 @@ fn codex_stem_id(stem: &str) -> Option<String> {
     valid_provider_session(stem).then(|| stem.to_string())
 }
 
-pub(super) fn claude_msg_text(v: &Value, is_user: bool) -> Option<String> {
+pub(crate) fn claude_msg_text(v: &Value, is_user: bool) -> Option<String> {
     if v.get("isSidechain") == Some(&Value::Bool(true)) || v.get("isMeta") == Some(&Value::Bool(true)) {
         return None;
     }
@@ -205,7 +206,7 @@ pub(super) fn claude_msg_text(v: &Value, is_user: bool) -> Option<String> {
     }
 }
 
-pub(super) fn codex_msg_text(v: &Value) -> Option<(bool, String)> {
+pub(crate) fn codex_msg_text(v: &Value) -> Option<(bool, String)> {
     match v.get("type").and_then(Value::as_str)? {
         "response_item" => {
             let p = v.get("payload")?;

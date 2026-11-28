@@ -250,3 +250,95 @@ fn the_new_operation_is_listed_and_its_request_is_checked_as_every_other_is() {
     assert!(!ok(json!({"op": "session.continue", "session": "s1", "kind": "codex", "path": "/x"})), "no other field is taken");
     assert!(!ok(json!({"op": "session.continue", "session": "s1", "kind": "codex", "again": 5})));
 }
+
+// ------------------------------------------------------------------------------ a conversation that began outside Lico (M25-P20)
+/// An account of `provider` that holds the file `rel` in its own home, as the program leaves it; its id.
+fn account_with(w: &World, provider: &str, rel: &str, bytes: &[u8]) -> String {
+    let (id, home) = {
+        let mut accounts = w.shared.accounts.lock().unwrap();
+        let account = accounts.create(provider, "t").unwrap();
+        let home = accounts.homes(&account.id).unwrap().provider_home;
+        (account.id, home)
+    };
+    let path = home.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, bytes).unwrap();
+    id
+}
+
+fn conversation(program: &str, id: &str, account: Option<&str>) -> serde_json::Map<String, serde_json::Value> {
+    let mut value = json!({"program": program, "id": id});
+    if let Some(account) = account {
+        value["account"] = json!(account);
+    }
+    value.as_object().unwrap().clone()
+}
+
+fn claude_line(version: &str, text: &str) -> Vec<u8> {
+    format!("{}\n", json!({"type": "user", "version": version, "timestamp": "2026-11-01T10:00:00Z", "cwd": "/work/proj", "message": {"role": "user", "content": text}})).into_bytes()
+}
+
+#[test]
+fn a_conversation_that_cannot_be_read_is_refused_by_name_before_a_session_or_a_file_is_made() {
+    let a = id(41);
+    let w = make(&[&a]);
+    let ask = |conversation: serde_json::Map<String, serde_json::Value>, kind: &str| outside(&w.shared, &conversation, kind);
+    let claude = account_with(&w, "claude", "projects/-work-proj/aaaa-1.jsonl", &claude_line("2.1.330", "hello"));
+    let _ = account_with(&w, "claude", "projects/-work-proj/aaaa-2.jsonl", &claude_line("2.1.999", "hello"));
+    let unknown = account_with(&w, "claude", "projects/-work-proj/aaaa-3.jsonl", &claude_line("2.1.999", "hello"));
+    let silent = account_with(&w, "claude", "projects/-work-proj/aaaa-4.jsonl", b"{\"type\":\"ai-title\",\"aiTitle\":\"nothing said\"}\n");
+    let packed = account_with(&w, "codex", "sessions/2026/11/01/rollout-2026-11-01T10-00-00-0f3a9c52-1111-4222-8333-444455556666.jsonl.zst", b"packed");
+    assert_eq!(ask(conversation("claude", "aaaa-1", Some(&claude)), "claude"), Err("bad_request"), "the program the conversation is in");
+    assert_eq!(ask(conversation("claude", "aaaa-1", Some(&claude)), "terminal"), Err("bad_request"), "a program that is not one of the three");
+    assert_eq!(ask(conversation("gemini", "aaaa-1", Some(&claude)), "codex"), Err("bad_request"));
+    assert_eq!(ask(conversation("claude", "aaaa-1", Some("anobody")), "codex"), Err("unknown_account"));
+    assert_eq!(ask(conversation("codex", "aaaa-1", Some(&claude)), "claude"), Err("unknown_account"), "an account of another program holds no conversation of this one");
+    assert_eq!(ask(conversation("claude", "aaaa-9", Some(&claude)), "codex"), Err("record_not_found"));
+    assert_eq!(ask(conversation("claude", "aaaa-3", Some(&unknown)), "codex"), Err("unknown_record_version"), "a version that was not measured");
+    assert_eq!(ask(conversation("claude", "aaaa-4", Some(&silent)), "codex"), Err("no_conversation_yet"), "nothing in it was said");
+    assert_eq!(ask(conversation("codex", "0f3a9c52-1111-4222-8333-444455556666", Some(&packed)), "claude"), Err("record_compressed"));
+    assert_eq!(w.shared.sessions.read().unwrap().len(), 1, "no session was made");
+    assert!(w.files(&a).is_empty() && w.delivered(&a).is_none());
+}
+
+#[test]
+fn the_conversation_form_of_the_request_is_checked_and_exactly_one_of_session_and_conversation_is_taken() {
+    let ok = |v: serde_json::Value| crate::ipc::valid_request("session.continue", v.as_object().unwrap());
+    let c = json!({"program": "claude", "id": "0f3a9c52-1111-4222-8333-444455556666"});
+    assert!(ok(json!({"op": "session.continue", "kind": "codex", "conversation": c})));
+    assert!(ok(json!({"op": "session.continue", "kind": "codex", "conversation": {"program": "agy", "id": "x9", "account": "a1b2", "folder": "/work/proj", "name": "Old talk"}})));
+    assert!(!ok(json!({"op": "session.continue", "kind": "codex", "session": "s1", "conversation": c})), "both");
+    assert!(!ok(json!({"op": "session.continue", "kind": "codex"})), "neither");
+    assert!(!ok(json!({"op": "session.continue", "kind": "codex", "conversation": c, "again": "s2"})), "a conversation is not sent again");
+    for bad in [
+        json!({"program": "terminal", "id": "x"}),
+        json!({"program": "claude"}),
+        json!({"id": "x"}),
+        json!({"program": "claude", "id": "../x"}),
+        json!({"program": "claude", "id": "-x"}),
+        json!({"program": "claude", "id": "x", "folder": "work/proj"}),
+        json!({"program": "claude", "id": "x", "name": ""}),
+        json!({"program": "claude", "id": "x", "path": "/x"}),
+        json!({"program": "claude", "id": 5}),
+    ] {
+        assert!(!ok(json!({"op": "session.continue", "kind": "codex", "conversation": bad.clone()})), "{bad}");
+    }
+    assert!(!ok(json!({"op": "session.continue", "kind": "codex", "conversation": "claude:x"})));
+    assert!(!ok(json!({"op": "session.continue", "kind": "terminal", "conversation": c})));
+}
+
+#[test]
+fn the_home_of_a_conversation_is_the_accounts_own_or_the_native_one_and_an_account_of_another_program_has_none() {
+    let a = id(51);
+    let w = make(&[&a]);
+    let codex = w.shared.accounts.lock().unwrap().create("codex", "t").unwrap().id;
+    let own = w.shared.accounts.lock().unwrap().homes(&codex).unwrap().provider_home;
+    assert_eq!(home_for(&w.shared, "codex", Some(&codex)), Some(own));
+    assert_eq!(home_for(&w.shared, "claude", Some(&codex)), None, "an account of Codex holds no conversation of Claude");
+    assert_eq!(home_for(&w.shared, "codex", Some("native-codex")), crate::chats::unbound_codex_home());
+    assert_eq!(home_for(&w.shared, "codex", None), crate::chats::unbound_codex_home());
+    assert_eq!(home_for(&w.shared, "claude", Some("native-codex")), None, "the native entry of another program");
+    assert_eq!(home_for(&w.shared, "codex", Some("native-claude")), None);
+    assert_eq!(home_for(&w.shared, "agy", Some("native-claude")), None);
+    assert_eq!(home_for(&w.shared, "codex", Some("anobody")), None);
+}

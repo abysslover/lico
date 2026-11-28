@@ -57,7 +57,7 @@ def payload(step_type, seconds, text=None, rendered=None, thinking=None, tool_te
     return b"".join(parts)
 
 
-def make_store(path, rows, page_size=4096, wal=True):
+def make_store(path, rows, page_size=4096, wal=True, user_version=0):
     """`rows`: (idx, step_type, payload bytes) or (idx, step_type, payload bytes, status), the status being 3 when it is not given. The file is closed clean: no log is left beside it."""
     for name in (path, path + "-wal", path + "-shm"):
         if os.path.exists(name):
@@ -69,6 +69,8 @@ def make_store(path, rows, page_size=4096, wal=True):
     db.execute(SCHEMA)
     db.execute("CREATE INDEX `idx_steps_step_type` ON `steps`(`step_type`)")
     db.executemany("INSERT INTO steps (idx, step_type, status, step_payload) VALUES (?, ?, ?, ?)", [(r[0], r[1], r[3] if len(r) > 3 else 3, r[2]) for r in rows])
+    if user_version:
+        db.execute(f"PRAGMA user_version={user_version}")  # the program writes 1 into the header of every store (M25-P20)
     db.commit()
     if wal:
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")

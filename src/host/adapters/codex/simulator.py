@@ -222,7 +222,7 @@ def handle(message):
             notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "stall", "delta": "done thinking\n"})
             notify("turn/completed", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "completed"}})
             active["turn"] = None
-        elif text.startswith("This is a continuation of Lico session"):
+        elif text.startswith(("This is a continuation of Lico session", "This is a continuation of the conversation")):
             for chunk in [continuation_answer(text, args.reads) + "\n"]:
                 notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "continued", "delta": chunk})
             notify("item/completed", {"threadId": active["thread"], "turnId": tid, "completedAtMs": 2, "item": {"id": "continued", "type": "agentMessage", "text": ""}})

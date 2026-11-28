@@ -2,7 +2,9 @@
 //! Session menu or on the right-click menu of a Chats card; a screen of two pictures (the other two of Claude, agy and Codex, the size of the New session pictures) asks which program; a click, Enter
 //! or Space on one sends the request and shows the new session, whose strip then says `Reading...` until the host has written what it saw (`[continued yes]` or `[continued no]` in the new session's
 //! record): `Continued` or `Not read`. `Send again` (a line of the Session menu) sends the same to the same new session with a new file and a new code. Both words are what the host saw, never "understood".
-//! Nothing here reads a program's files and the window asks the host nothing but `session.continue`; what was made is kept in memory only, so a window that is closed forgets which sessions were continuations.
+//! A card of Chats whose conversation is not open in Lico (it began outside, `M25-P20`) is continued the same way, from the program's own files: the request names the program and the program's
+//! number of the conversation (and its account) and the host reads them; such a continuation cannot be sent again. Nothing here reads a program's files and the window asks the host nothing but
+//! `session.continue`; what was made is kept in memory only, so a window that is closed forgets which sessions were continuations.
 
 use serde_json::{json, Value};
 use winit::event::KeyEvent;
@@ -23,6 +25,9 @@ const WAIT_SECONDS: u64 = 16 * 60;
 pub(crate) const ONLY: &str = "only a Claude, Codex or agy session can be continued";
 pub(crate) const NOTHING: &str = "this session has nothing recorded yet";
 const NOT_READ: &str = "only a continuation that was not read can be sent again";
+const OUTSIDE_AGAIN: &str = "a conversation from outside Lico is continued again from its card";
+/// Why a conversation that is on another machine is not continued from here: its record is not where this host can read it.
+pub(crate) const ELSEWHERE: &str = "a conversation on another machine cannot be read here";
 
 /// What the screen of pictures holds: the session being continued, its program and the picture the keys are on.
 #[derive(Clone, Debug, PartialEq)]
@@ -30,6 +35,17 @@ pub struct Pick {
     pub from: String,
     pub provider: String,
     pub focus: usize,
+    /// The conversation, when it began outside Lico and the host reads the program's own files for it (`from` is then the program's own number of it).
+    pub outside: Option<Outside>,
+}
+
+/// A conversation of a Chats card that is not open in Lico: what the host needs to find the program's own record of it. The name and the folder of the new session are the host's to take from
+/// that record (the folder only when it is still there), so the window sends neither.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Outside {
+    pub program: String,
+    pub id: String,
+    pub account: Option<String>,
 }
 
 /// One continuation this window asked for: the new session, the old one, the program it is in, when it was asked and what the host saw (`Some(true)` read, `Some(false)` not read).
@@ -40,6 +56,8 @@ pub struct Made {
     pub kind: &'static str,
     pub at: u64,
     pub verdict: Option<bool>,
+    /// It was made from a conversation of the program's own files: there is no session of Lico to send again from.
+    pub outside: bool,
 }
 
 /// The pictures offered for a conversation in `provider`: the other two programs.
@@ -68,6 +86,13 @@ pub(crate) fn refusal(code: &str) -> String {
         "unknown_session" => "the session is gone".into(),
         "session_exited" | "session_disconnected" => "the new session has ended".into(),
         "busy" => "the host is busy with other continuations; try again".into(),
+        "record_not_found" => "the record of this conversation is gone".into(),
+        "record_ambiguous" => "more than one record has this number".into(),
+        "record_unreadable" => "the record of this conversation cannot be read".into(),
+        "too_large" => "the record of this conversation is too large to read".into(),
+        "unknown_record_version" => "this conversation was written by a version of the program that Lico has not been tried with".into(),
+        "record_compressed" => "the record of this conversation is compressed and Lico does not read it yet".into(),
+        "unknown_account" => "the account of this conversation is gone".into(),
         "host_unreachable" | "host_timeout" => "the host did not answer in time".into(),
         other => format!("not continued ({other})"),
     }
@@ -134,6 +159,7 @@ impl App {
     /// Why the open session cannot be sent again, if it cannot: it is a continuation and the host saw no code.
     pub(crate) fn again_reason(&self) -> Option<&'static str> {
         match self.made_here() {
+            Some(m) if m.outside => Some(OUTSIDE_AGAIN),
             Some(m) if m.verdict == Some(false) => None,
             _ => Some(NOT_READ),
         }
@@ -155,7 +181,23 @@ impl App {
         let provider = self.ui.rows.iter().find(|r| r.session == id).map(|r| r.provider.clone()).unwrap_or_default();
         self.panel_open(Step::Continue);
         if let Some(p) = self.ui.panel.as_mut() {
-            p.cont = Some(Pick { from: id.to_string(), provider, focus: 0 });
+            p.cont = Some(Pick { from: id.to_string(), provider, focus: 0, outside: None });
+        }
+    }
+
+    /// The screen of pictures for a conversation of a Chats card that is not open in Lico, or the bottom line says why it cannot be continued.
+    pub(crate) fn continue_open_outside(&mut self, conversation: Result<Outside, &'static str>) {
+        match conversation {
+            Err(reason) => {
+                self.ui.flash = Some(format!("Continue in: {reason}"));
+                self.dirty = true;
+            }
+            Ok(outside) => {
+                self.panel_open(Step::Continue);
+                if let Some(p) = self.ui.panel.as_mut() {
+                    p.cont = Some(Pick { from: outside.id.clone(), provider: outside.program.clone(), focus: 0, outside: Some(outside) });
+                }
+            }
         }
     }
 
@@ -179,7 +221,7 @@ impl App {
     pub(crate) fn continue_touch(&mut self, i: usize) -> bool {
         let Some(c) = self.ui.panel.as_ref().filter(|p| p.step == Step::Continue).and_then(|p| p.cont.clone()) else { return false };
         if let Some(kind) = others(&c.provider).get(i).copied() {
-            self.continue_go(&c.from, kind, None);
+            self.continue_go(&c.from, kind, None, c.outside.as_ref());
         }
         true
     }
@@ -214,21 +256,27 @@ impl App {
             return;
         }
         if let Some(m) = self.made_here().cloned() {
-            self.continue_go(&m.from, m.kind, Some(&m.new));
+            self.continue_go(&m.from, m.kind, Some(&m.new), None);
         }
     }
 
     /// Asks the host, and shows the new session (a refusal is said on the bottom line; nothing was made then).
-    fn continue_go(&mut self, from: &str, kind: &'static str, again: Option<&str>) {
+    fn continue_go(&mut self, from: &str, kind: &'static str, again: Option<&str>, outside: Option<&Outside>) {
         let mut request = json!({"op": "session.continue", "session": from, "kind": kind});
+        if let Some(o) = outside {
+            request = json!({"op": "session.continue", "conversation": {"program": o.program, "id": o.id}, "kind": kind});
+            if let Some(account) = &o.account {
+                request["conversation"]["account"] = json!(account);
+            }
+        }
         if let Some(new) = again {
             request["again"] = json!(new);
         }
         let reply = self.host_call_within(request, CALL_SECONDS);
-        self.continue_done(from, kind, reply);
+        self.continue_done(from, kind, reply, outside.is_some());
     }
 
-    fn continue_done(&mut self, from: &str, kind: &'static str, reply: Value) {
+    fn continue_done(&mut self, from: &str, kind: &'static str, reply: Value, outside: bool) {
         self.panel_close();
         self.dirty = true;
         if reply["ok"] != json!(1) {
@@ -236,7 +284,7 @@ impl App {
             return;
         }
         let new = reply["session"].as_str().unwrap_or("").to_string();
-        let made = Made { new: new.clone(), from: from.to_string(), kind, at: self.clock_now(), verdict: None };
+        let made = Made { new: new.clone(), from: from.to_string(), kind, at: self.clock_now(), verdict: None, outside };
         match self.ui.continued.iter_mut().find(|m| m.new == new) {
             Some(m) => *m = made,
             None => self.ui.continued.push(made),

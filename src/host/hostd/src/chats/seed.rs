@@ -1,6 +1,7 @@
 //! SSH chat scanning and `.jsonl` transcript seeding for resumed `claude` and `codex`
 //! sessions (`M07-P03`), and the tail of a conversation of `agy` from the program's own store (`M25-P26`).
 
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -246,7 +247,7 @@ pub(super) fn locate_codex_file(home: &Path, resume_id: &str) -> Option<PathBuf>
 }
 
 /// One thing said, as a record keeps it: whose, what, and when (seconds; `None` when the line carries no readable time).
-pub(super) type Turn = (bool, String, Option<u64>);
+pub(crate) type Turn = (bool, String, Option<u64>);
 
 /// The last `MAX_SEED_BYTES` of a record: what a resumed conversation opens with is the end of it (`M25-P31`; before, the front of a long record was read). The line the cut falls in is
 /// not whole and is dropped by the reader, which skips what is not JSON.
@@ -261,55 +262,83 @@ fn read_turns_from_jsonl(provider: &str, reader: impl Read) -> Vec<Turn> {
     read_turns(provider, reader, true)
 }
 
-/// The things said in the lines of a record. `fallback`: a record that has no message of its own is read from its events (what opening a conversation does); the follower does not, a message
-/// and its event are two lines that may fall on two sides of a look, and a thing said would be shown twice.
+/// The things said in a record, taken one line of it at a time (`M25-P20`): the one place that decides what a saying is, for the opening of a tab, the follower and the adapters of `records`.
+/// Only the newest `limit` bytes of text are kept (the oldest sayings go first, and are counted in `dropped`), so that a record of a gigabyte is read in a bounded memory.
+pub(crate) struct Sayings {
+    claude: bool,
+    turns: VecDeque<Turn>,
+    events: VecDeque<Turn>,
+    bytes: usize,
+    limit: usize,
+    /// How many sayings were dropped from the front because of the bound.
+    pub(crate) dropped: usize,
+}
+
+impl Sayings {
+    pub(crate) fn new(provider: &str, limit: usize) -> Sayings {
+        Sayings { claude: provider == "claude", turns: VecDeque::new(), events: VecDeque::new(), bytes: 0, limit, dropped: 0 }
+    }
+
+    fn keep(&mut self, event: bool, turn: Turn) {
+        self.bytes += turn.1.len();
+        let queue = if event { &mut self.events } else { &mut self.turns };
+        queue.push_back(turn);
+        while self.bytes > self.limit {
+            let oldest = if event { self.events.pop_front() } else { self.turns.pop_front() };
+            let Some(old) = oldest else { break };
+            self.bytes -= old.1.len();
+            self.dropped += 1;
+        }
+    }
+
+    /// One line of the record, parsed.
+    pub(crate) fn feed(&mut self, v: &Value) {
+        let at = v.get("timestamp").and_then(Value::as_str).and_then(crate::quota::parse_iso8601_ts); // both programs stamp every line of the record
+        if self.claude {
+            let user = match v.get("type").and_then(Value::as_str) {
+                Some("user") => true,
+                Some("assistant") => false,
+                _ => return,
+            };
+            if let Some(t) = claude_msg_text(v, user) {
+                self.keep(false, (user, t, at));
+            }
+        } else if let Some((user, text)) = codex_msg_text(v) {
+            self.keep(false, (user, text, at));
+        } else if v.get("type").and_then(Value::as_str) == Some("event_msg") {
+            let ptype = v.pointer("/payload/type").and_then(Value::as_str).unwrap_or("");
+            let said = v.pointer("/payload/message").and_then(Value::as_str).filter(|m| !m.trim().is_empty());
+            match (ptype, said) {
+                ("user_message", Some(m)) if !is_codex_system_text(m) => self.keep(true, (true, m.to_string(), at)),
+                ("agent_message", Some(m)) => self.keep(true, (false, m.to_string(), at)),
+                _ => {}
+            }
+        }
+    }
+
+    /// What was said, oldest first. `fallback`: a record that has no message of its own is read from its events (what opening a conversation does); the follower does not, a message and its
+    /// event are two lines that may fall on two sides of a look, and a thing said would be shown twice.
+    pub(crate) fn finish(self, fallback: bool) -> Vec<Turn> {
+        if self.turns.is_empty() && fallback {
+            self.events.into()
+        } else {
+            self.turns.into()
+        }
+    }
+}
+
+/// The things said in the lines of a record, as `Sayings` takes them.
 pub(super) fn read_turns(provider: &str, reader: impl Read, fallback: bool) -> Vec<Turn> {
-    let mut turns: Vec<Turn> = Vec::new();
-    let mut fallback_events: Vec<Turn> = Vec::new();
+    let mut said = Sayings::new(provider, usize::MAX);
     for line in BufReader::new(reader).lines().flatten() {
         if line.trim().is_empty() {
             continue;
         }
-        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-        let at = v.get("timestamp").and_then(Value::as_str).and_then(crate::quota::parse_iso8601_ts); // both programs stamp every line of the record
-        if provider == "claude" {
-            match v.get("type").and_then(Value::as_str) {
-                Some("user") => {
-                    if let Some(t) = claude_msg_text(&v, true) {
-                        turns.push((true, t, at));
-                    }
-                }
-                Some("assistant") => {
-                    if let Some(t) = claude_msg_text(&v, false) {
-                        turns.push((false, t, at));
-                    }
-                }
-                _ => {}
-            }
-        } else if let Some((user, text)) = codex_msg_text(&v) {
-            turns.push((user, text, at));
-        } else if v.get("type").and_then(Value::as_str) == Some("event_msg") {
-            let ptype = v.pointer("/payload/type").and_then(Value::as_str).unwrap_or("");
-            if ptype == "user_message" {
-                if let Some(m) = v.pointer("/payload/message").and_then(Value::as_str) {
-                    if !is_codex_system_text(m) && !m.trim().is_empty() {
-                        fallback_events.push((true, m.to_string(), at));
-                    }
-                }
-            } else if ptype == "agent_message" {
-                if let Some(m) = v.pointer("/payload/message").and_then(Value::as_str) {
-                    if !m.trim().is_empty() {
-                        fallback_events.push((false, m.to_string(), at));
-                    }
-                }
-            }
+        if let Ok(v) = serde_json::from_str::<Value>(&line) {
+            said.feed(&v);
         }
     }
-    if turns.is_empty() && fallback {
-        fallback_events
-    } else {
-        turns
-    }
+    said.finish(fallback)
 }
 
 fn read_ssh_turns(shared: &Shared, host: &str, account_id: &str, provider: &str, resume_id: &str) -> Vec<Turn> {
@@ -383,7 +412,7 @@ fn filled(turns: &[Turn]) -> Vec<Option<u64>> {
 }
 
 /// The lines of the log for one thing said, as the session records them: a person's words marked `>> `, the program's as the agents' record keeps them; at most `MAX_LINES_PER_TURN` lines.
-pub(super) fn turn_lines(is_user: bool, text: &str) -> Vec<String> {
+pub(crate) fn turn_lines(is_user: bool, text: &str) -> Vec<String> {
     text.lines()
         .take(MAX_LINES_PER_TURN)
         .enumerate()

@@ -38,7 +38,7 @@ pub(crate) const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session resume ID              bring a disconnected session back (a new generation)\n\
   session rebind ID ACCOUNT      move a session whose provider is gone to another account\n\
   session mode ID auto|default   switch a session's permission mode (restarts an idle Claude session cleanly)\n\
-  session continue ID claude|codex|agy [--again ID]   go on with a session in a new session of another program, from the record the host keeps (--again: send once more to the one made before)\n\
+  session continue ID|--conversation PROGRAM:ID claude|codex|agy [--again ID | --account A --folder DIR --name N]   go on with a session (or with a conversation of a program's own files) in a new session of another program (--again: send once more to the one made before)\n\
   session choices ID | choose ID [--model NAME] [--effort LEVEL]   the model and the effort of a live session: what it offers, and a switch\n\
   account create --provider codex|claude|agy --label TEXT [--ssh-host HOST (not for agy)]\n\
   account rename ID LABEL        rename an account's label\n\

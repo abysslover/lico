@@ -12,7 +12,7 @@ Modes are chosen by the text of the prompt:
   "stall"     says "stalling", then nothing until the file `<received>.end` exists (then "released") or the host sends `session/cancel` (the turn ends `cancelled`)
   "hostile"   an oversize chunk with no line end, escapes and controls, a forged status line, a permission request repeated on one id, a request for `fs/read_text_file`,
               one with a boolean id, many tool calls
-  "This is a continuation of Lico session ..."  the first input of `session.continue` (M25-P19): opens the file it names and begins with the code inside it, or with `--reads no` does not open it
+  "This is a continuation of Lico session ..." (or, for a conversation held outside Lico, M25-P20, "... of the conversation ...")  the first input of `session.continue` (M25-P19): opens the file it names and begins with the code inside it, or with `--reads no` does not open it
   otherwise   `echo: ` and the text
 `session/new` answers `configOptions` (the model families, the thought level, the mode) and `session/set_config_option` changes the model or the level as the real program does: a level
 a model does not take is `-32602` ("Thinking level ... is not offered for model ..."), an unknown model is `-32602` ("Unknown model ID"), and a model with one fixed level (`gpt-sim-fixed`)
@@ -230,7 +230,7 @@ class Sim:
             for piece in json.loads(text[4:]):
                 self.chunk(sid, piece)
                 said.append(piece)
-        elif text.startswith("This is a continuation of Lico session"):
+        elif text.startswith(("This is a continuation of Lico session", "This is a continuation of the conversation")):
             answer = continuation_answer(text, READS[0])
             self.chunk(sid, answer)
             said.append(answer)
