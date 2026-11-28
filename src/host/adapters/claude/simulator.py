@@ -31,6 +31,7 @@ user message:
   "bad"       malformed, oversize and unending output, a forged status line in a tool command
   "bigask"    one permission request whose command is 300 KB (a line over what the host holds); says what the host answered
   "pictures"  three tool results: a picture of 225 KiB (a line of 600 KiB, the way the real program writes it), a small picture, and 2,000 rows of text with no picture
+  "This is a continuation of Lico session ..."  the first input of `session.continue` (M25-P19): opens the file it names and begins with the code inside it, or with `--reads no` does not open it
   otherwise   echoes the text back
 While the file `<received>.die` exists the program ends at once when it starts (after it has logged its arguments): a session that cannot come back.
 A `set_model` control request answers the resolved name (the alias `sonnet` is `claude-sonnet-sim`, no model is `claude-default-sim`; `broken-model` is refused) and `apply_flag_settings` is accepted;
@@ -70,6 +71,7 @@ parser.add_argument("--help-file", default="")
 parser.add_argument("--received", default="")
 parser.add_argument("--fixture", default="")
 parser.add_argument("--resume", default="")
+parser.add_argument("--reads", default="yes")
 parser.add_argument("--settings", default="")
 parser.add_argument("--usage", default="")
 args, _ = parser.parse_known_args()
@@ -208,6 +210,21 @@ def say(text):
     out(assistant(text))
 
 
+def continuation_answer(text, reads):
+    """The first input of `session.continue` (M25-P19) names a file: the double opens it and begins its answer with the code inside it; with `--reads no` it does not open it."""
+    if reads == "no":
+        return "I will carry on from here."
+    path = next((l.split(": ", 1)[1] for l in text.splitlines() if l.startswith("The conversation so far is in this file: ")), "")
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return "I could not open the file."
+    code = next((l[6:] for l in lines if l.startswith("code: ")), "")
+    return f"{code} read {len(lines)} lines"
+
+
+
 def mcp(server, method, params=None, number=None):
     """One JSON-RPC message to the tool server named in the --mcp-config file, the way the program sends it; (status, body)."""
     message = {"jsonrpc": "2.0", "method": method, **({"params": params} if params is not None else {}), **({"id": number} if number else {})}
@@ -252,6 +269,9 @@ def turn(message):
                         elif reply.get("type") == "user":
                             queued.append(reply)
             # host steps are the answers awaited above
+    elif text.startswith("This is a continuation of Lico session"):
+        say(continuation_answer(text, args.reads))
+        out(result())
     elif text == "askuser":
         if not PROMPT_TOOL:
             say("[tool error] This command requires approval")

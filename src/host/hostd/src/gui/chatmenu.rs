@@ -18,6 +18,8 @@ const VALUE_CHARS: usize = 28;
 pub(crate) enum Kind {
     Model,
     Effort,
+    /// The one line of the menu of a Chats card (`M25-P19b`): the conversation goes on in another program.
+    Continue,
 }
 
 /// One line of the menu: what it opens and its words.
@@ -35,6 +37,8 @@ pub struct ChatMenu {
     pub sel: usize,
     pub rect: Rect,
     pub rects: Vec<Rect>,
+    /// The session a Chats card is open in (empty when it is not open in Lico): the menu is that card's and not the chat's (`M25-P19b`).
+    pub card: Option<String>,
 }
 
 /// The two lines for a session that runs `model` with `effort` (either may be unknown: the line is then only the name of the row).
@@ -60,7 +64,7 @@ pub(crate) fn step(len: usize, from: usize, down: bool) -> usize {
 /// The row of the window that a line opens.
 pub(crate) fn group_of(kind: Kind) -> Group {
     match kind {
-        Kind::Model => Group::Model,
+        Kind::Model | Kind::Continue => Group::Model, // (`Continue` opens another screen: `chatmenu_run` does not ask)
         Kind::Effort => Group::Effort,
     }
 }
@@ -94,6 +98,14 @@ impl App {
             return was;
         }
         let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
+        if let Some(open) = self.chatmenu_card_at(x, y) {
+            if self.chatmenu_blocked() {
+                return was;
+            }
+            self.ui.chatmenu = Some(ChatMenu { at: (x, y), items: vec![Item { kind: Kind::Continue, label: "Continue in...".into() }], sel: 0, rect: [0.0; 4], rects: Vec::new(), card: Some(open) });
+            self.dirty = true;
+            return true;
+        }
         let top = self.ui.composed.as_ref().map_or(f32::MAX, |c| c.top as f32);
         let in_chat = x >= self.effective_list_w(self.ui.scale) as f32 && y >= top && !self.ed.contains(x, y) && self.ui.controls.hit_at(x, y).is_none();
         if !in_chat || self.chatmenu_blocked() || self.choices_reason().is_some() {
@@ -102,9 +114,16 @@ impl App {
         let Some(row) = self.selected_row() else { return was };
         let model = if row.chosen_model.is_empty() { row.model.clone() } else { row.chosen_model.clone() };
         let items = items(&model, &row.effort);
-        self.ui.chatmenu = Some(ChatMenu { at: (x, y), items, sel: 0, rect: [0.0; 4], rects: Vec::new() });
+        self.ui.chatmenu = Some(ChatMenu { at: (x, y), items, sel: 0, rect: [0.0; 4], rects: Vec::new(), card: None });
         self.dirty = true;
         true
+    }
+
+    /// The session of the Chats card under the pointer, when it is a card of Claude, Codex or agy (empty when the conversation is not open in Lico); none anywhere else.
+    fn chatmenu_card_at(&self, x: f32, y: f32) -> Option<String> {
+        let Some(Action::SidebarChatEntry(i)) = self.ui.controls.hit_at(x, y) else { return None };
+        let entry = self.ui.sidebar.chats.items.get(i)?;
+        super::continue_ui::PROGRAMS.contains(&entry.provider.as_str()).then(|| entry.open_session.clone().unwrap_or_default())
     }
 
     /// A left click while the menu is open: on a line it runs it, anywhere else it closes the menu and goes no further. False when no menu is open.
@@ -155,7 +174,10 @@ impl App {
         let Some(menu) = self.ui.chatmenu.take() else { return };
         self.dirty = true;
         if let Some(item) = menu.items.get(i) {
-            self.choices_open(group_of(item.kind), None);
+            match item.kind {
+                Kind::Continue => self.continue_open(&menu.card.clone().unwrap_or_default()),
+                kind => self.choices_open(group_of(kind), None),
+            }
         }
     }
 

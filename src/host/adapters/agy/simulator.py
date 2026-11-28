@@ -12,6 +12,7 @@ Modes are chosen by the text of the prompt:
   "stall"     says "stalling", then nothing until the file `<received>.end` exists (then "released") or the host sends `session/cancel` (the turn ends `cancelled`)
   "hostile"   an oversize chunk with no line end, escapes and controls, a forged status line, a permission request repeated on one id, a request for `fs/read_text_file`,
               one with a boolean id, many tool calls
+  "This is a continuation of Lico session ..."  the first input of `session.continue` (M25-P19): opens the file it names and begins with the code inside it, or with `--reads no` does not open it
   otherwise   `echo: ` and the text
 `session/new` answers `configOptions` (the model families, the thought level, the mode) and `session/set_config_option` changes the model or the level as the real program does: a level
 a model does not take is `-32602` ("Thinking level ... is not offered for model ..."), an unknown model is `-32602` ("Unknown model ID"), and a model with one fixed level (`gpt-sim-fixed`)
@@ -58,6 +59,22 @@ MODELS = {"currentModelId": "gemini-4-neon-high",
           "availableModels": [{"modelId": f"{family}-{level}", "name": f"{name} ({LEVEL_NAMES[level]})"} for family, name, levels in FAMILIES for level in levels]
           + [{"modelId": family, "name": name} for family, name, levels in FAMILIES if not levels]}
 MODES = {"currentModeId": "default", "availableModes": [{"id": "default", "name": "Default"}, {"id": "accept-edits", "name": "Accept edits"}, {"id": "plan", "name": "Plan"}]}
+
+
+READS = ["yes"]  # `--reads no`: the first input of `session.continue` is not opened
+
+def continuation_answer(text, reads):
+    """The first input of `session.continue` (M25-P19) names a file: the double opens it and begins its answer with the code inside it; with `--reads no` it does not open it."""
+    if reads == "no":
+        return "I will carry on from here."
+    path = next((l.split(": ", 1)[1] for l in text.splitlines() if l.startswith("The conversation so far is in this file: ")), "")
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return "I could not open the file."
+    code = next((l[6:] for l in lines if l.startswith("code: ")), "")
+    return f"{code} read {len(lines)} lines"
 
 
 class Sim:
@@ -213,6 +230,10 @@ class Sim:
             for piece in json.loads(text[4:]):
                 self.chunk(sid, piece)
                 said.append(piece)
+        elif text.startswith("This is a continuation of Lico session"):
+            answer = continuation_answer(text, READS[0])
+            self.chunk(sid, answer)
+            said.append(answer)
         elif text == "model?":
             model, level = self.config.get(sid, ("gemini-4-neon", "high"))
             self.chunk(sid, "on: %s/%s" % (model, level or "-"))
@@ -294,6 +315,7 @@ def main():
     parser.add_argument("--fixture")
     parser.add_argument("--version", action="store_true")
     parser.add_argument("--mark-home", action="store_true")
+    parser.add_argument("--reads", default="yes")
     args, rest = parser.parse_known_args()
     if args.version:
         print(VERSION)
@@ -313,6 +335,7 @@ def main():
     if args.fixture:
         with open(args.fixture, encoding="utf-8") as f:
             fixture = json.load(f)
+    READS[0] = args.reads
     Sim(args.received, fixture).run()
 
 

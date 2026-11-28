@@ -38,6 +38,8 @@
 "tests/test_account_screen.py" = ["gui", "host"]
 "tests/test_pane_tool.py" = ["host"]
 "tests/test_session_choices.py" = ["host"]
+"tests/test_continue.py" = ["host"]
+"tests/test_continue_window.py" = ["gui", "host"]
 "tests/test_pane_switch_window.py" = ["gui", "host"]
 "tests/test_agy_chats.py" = ["gui", "host"]
 "tests/test_agy_adapter.py" = ["host"]
@@ -264,6 +266,7 @@ account_issue = ["host"]
 signin = ["host"]
 login_cli = ["host"]
 choices_cli = ["host"]
+continue_cli = ["host"]
 chats = ["host"]
 payload = ["host"]
 pending = ["host"]
@@ -383,12 +386,12 @@ reason = "a line of agent text and the record it becomes: the reference mapping 
 
 [[sources]]
 glob = "src/host/adapters/codex/**"
-tests = ["tests/test_codex_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py"]
+tests = ["tests/test_codex_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py"]
 reason = "the simulator of the Codex app server and its capabilities, started by path"
 
 [[sources]]
 glob = "src/host/adapters/agy/**"
-tests = ["tests/test_agy_adapter.py", "tests/test_agy_session.py", "tests/test_agy_resume.py", "tests/test_agy_peers.py", "tests/test_agy_accounts.py", "tests/test_agy_account_window.py", "tests/test_login_screen.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py"]
+tests = ["tests/test_agy_adapter.py", "tests/test_agy_session.py", "tests/test_agy_resume.py", "tests/test_agy_peers.py", "tests/test_agy_accounts.py", "tests/test_agy_account_window.py", "tests/test_login_screen.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py"]
 reason = "the simulator of agy acp and its capabilities, started or read by path"
 
 [[sources]]
@@ -410,7 +413,7 @@ reason = "the sequences of an ACP conversation and the records they become: the 
 
 [[sources]]
 glob = "src/host/adapters/claude/**"
-tests = ["tests/test_claude_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py"]
+tests = ["tests/test_claude_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py"]
 reason = "the simulator of the Claude stream and its capabilities, started by path"
 
 [[sources]]

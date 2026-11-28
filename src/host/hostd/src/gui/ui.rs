@@ -100,7 +100,7 @@ pub struct UiState {
     pub list_items: Vec<ListItem>,
     pub menu: bool, // the bar is shown (the product window; the measurement client only with --menu)
     pub menu_open: Option<usize>,
-    pub chatmenu: Option<super::chatmenu::ChatMenu>, // the right-click menu of the chat (`M25-P14c`)
+    pub chatmenu: Option<super::chatmenu::ChatMenu>, pub continued: Vec<super::continue_ui::Made>, // the right-click menu of the chat (`M25-P14c`); the continuations this window asked for (`M25-P19b`)
     pub menu_sel: usize,
     pub menu_geom: MenuGeom,
     pub toolbar_geom: toolbar::ToolbarGeom,
@@ -279,7 +279,7 @@ impl App {
 
     // ------------------------------------------------------------------ lines of the selected session
     pub(crate) fn push_line(&mut self, seq: i64, text: String) {
-        let turn_edge = self.ui.enabled && text.starts_with("[turn ");
+        let turn_edge = self.ui.enabled && text.starts_with("[turn "); self.continue_note(&text);
         let Some(view) = self.view.as_mut() else { return };
         if self.ui.behind {
             self.cursor = seq; // the tail is not buffered while far into older history; the cursor still follows
@@ -590,7 +590,7 @@ impl App {
             "start_screen": if self.ui.panel.is_none() && self.session.is_empty() && !self.active_call_open() { self.start_lines().join("\n") } else { String::new() },
             "layout": layout,
         });
-        dump["screen"] = json!(self.screen_dump()); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
+        dump["screen"] = json!(self.screen_dump()); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["continue"] = self.continue_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
         println!("{dump}");
         let _ = std::io::stdout().flush();
         let _ = json_escape; // (kept for the line-oriented commands)

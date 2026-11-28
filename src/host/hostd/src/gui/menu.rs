@@ -39,6 +39,9 @@ pub enum Cmd {
     Delete,
     SendTo,
     HandOver,
+    /// `Continue in...` and `Send again` (`M25-P19b`): a conversation goes on in another program, and is sent again when the host saw no code.
+    ContinueIn,
+    SendAgain,
     Copy,
     Cut,
     Paste,
@@ -131,7 +134,7 @@ pub(crate) enum Place {
 
 pub(crate) fn place_of(cmd: Cmd) -> Place {
     match cmd {
-        Cmd::NewSession | Cmd::Accounts | Cmd::NewGlobalSession | Cmd::NewBrowser | Cmd::ToggleMode | Cmd::ModelEffort | Cmd::SendTo | Cmd::HandOver | Cmd::Files | Cmd::Keys => Place::Show,
+        Cmd::NewSession | Cmd::Accounts | Cmd::NewGlobalSession | Cmd::NewBrowser | Cmd::ToggleMode | Cmd::ModelEffort | Cmd::SendTo | Cmd::HandOver | Cmd::ContinueIn | Cmd::SendAgain | Cmd::Files | Cmd::Keys => Place::Show,
         Cmd::Quit
         | Cmd::Next
         | Cmd::Prev
@@ -204,6 +207,8 @@ impl App {
                 v.push(Self::entry("Delete session", "Ctrl+Delete", Cmd::Delete, panel_reason.or(self.ask_reason(Act::Delete))));
                 v.push(Self::entry("Send to session...", "Ctrl+Shift+S", Cmd::SendTo, panel_reason.or(self.send_reason())));
                 v.push(Self::entry("Hand over conversation...", "", Cmd::HandOver, panel_reason.or(self.hand_reason())));
+                v.push(Self::entry("Continue in...", "", Cmd::ContinueIn, panel_reason.or(self.continue_reason())));
+                v.push(Self::entry("Send again", "", Cmd::SendAgain, panel_reason.or(self.again_reason())));
                 v.push(Self::entry("Find Local LLM servers...", "", Cmd::FindLlm, panel_reason));
                 v.push(Self::entry("Allow approval", "Y", Cmd::Allow, pending));
                 v.push(Self::entry("Deny approval", "N", Cmd::Deny, pending));
@@ -406,6 +411,8 @@ impl App {
             Cmd::Delete => self.ask_open(Act::Delete),
             Cmd::SendTo => self.send_ask(),
             Cmd::HandOver => self.hand_ask(),
+            Cmd::ContinueIn => self.continue_ask(),
+            Cmd::SendAgain => self.continue_again(),
             Cmd::Copy => self.copy_selection(),
             Cmd::Cut => {
                 let _ = self.cut_editor_selection();

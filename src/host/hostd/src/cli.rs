@@ -1,8 +1,7 @@
 //! The `lico` command line: a client of the host's local socket.
 //!
-//! Exit codes: 0 success, 1 usage error, 2 the host answered with an error,
-//! 3 the host could not be reached, 4 timed out. Output is JSON, one object per
-//! line, so scripts and people read the same thing. No secret is ever an argument.
+//! Exit codes: 0 success, 1 usage error, 2 the host answered with an error, 3 the host could not be reached, 4 timed out.
+//! Output is JSON, one object per line, so scripts and people read the same thing. No secret is ever an argument.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -39,6 +38,7 @@ pub(crate) const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session resume ID              bring a disconnected session back (a new generation)\n\
   session rebind ID ACCOUNT      move a session whose provider is gone to another account\n\
   session mode ID auto|default   switch a session's permission mode (restarts an idle Claude session cleanly)\n\
+  session continue ID claude|codex|agy [--again ID]   go on with a session in a new session of another program, from the record the host keeps (--again: send once more to the one made before)\n\
   session choices ID | choose ID [--model NAME] [--effort LEVEL]   the model and the effort of a live session: what it offers, and a switch\n\
   account create --provider codex|claude|agy --label TEXT [--ssh-host HOST (not for agy)]\n\
   account rename ID LABEL        rename an account's label\n\
@@ -112,8 +112,7 @@ fn read_line(conn: &mut Conn) -> Option<Value> {
     }
 }
 
-/// Send one request and return its reply. A host that does not know the operation is another build than this command: say so in one
-/// sentence (the host's reply stays on standard output) and end with code 2.
+/// Send one request and return its reply. A host that does not know the operation is another build than this command: say so in one sentence (the host's reply stays on standard output) and end with code 2.
 fn call(conn: &mut Conn, request: Value) -> Value {
     let op = request["op"].as_str().unwrap_or("").to_string();
     let reply = exchange(conn, request);
@@ -373,6 +372,7 @@ pub fn run(args: Vec<String>) {
             let generation = session_generation(&mut conn, id);
             expect_ok(call(&mut conn, json!({"op": "session.rebind", "session": id, "generation": generation, "account": account})));
         }
+        ["session", "continue", id, rest @ ..] => drop(expect_ok(call(&mut connect(&socket), crate::continue_cli::request(id, rest).unwrap_or_else(|_| die(1, USAGE))))),
         ["session", verb @ ("choices" | "choose"), id, rest @ ..] => drop(expect_ok(call(&mut connect(&socket), crate::choices_cli::request(verb, id, rest, || session_generation(&mut connect(&socket), id)).unwrap_or_else(|_| die(1, USAGE))))),
         ["session", "mode", id, mode] => {
             let mut conn = connect(&socket);

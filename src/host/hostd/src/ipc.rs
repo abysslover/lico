@@ -12,6 +12,7 @@ use std::time::Duration;
 use crate::core::{self, Shared, MAX_REQUEST, OPS};
 use crate::session::{encode, obj, Sub};
 
+mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
 
 #[repr(C)]
@@ -107,6 +108,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "session.rename" => &["session", "name"],
         "session.mode" => &["session", "generation", "mode"],
         "session.choices" => &["session"],
+        "session.continue" => &["session", "kind"], // and `again`: the session an earlier request made, to be sent to once more
         "session.choose" => &["session", "generation"], // and `model` and/or `effort`: `choices::choose` refuses a request with neither
         "session.rebind" => &["session", "generation", "account"],
         "account.create" => &["provider", "label"],
@@ -141,12 +143,14 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             (_, "op") => true,
             (_, "v") => value.as_i64() == Some(1),
             (_, "id") => valid_str(value, 64),
-            ("snapshot" | "subscribe" | "unsubscribe" | "input" | "input.status" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.choices" | "session.choose" | "session.rename" | "history" | "stamps" | "display.ensure" | "display.status" | "display.stop" | "real_screen.stop" | "session.search", "session") => valid_str(value, 64),
+            ("snapshot" | "subscribe" | "unsubscribe" | "input" | "input.status" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.choices" | "session.choose" | "session.rename" | "session.continue" | "history" | "stamps" | "display.ensure" | "display.status" | "display.stop" | "real_screen.stop" | "session.search", "session") => valid_str(value, 64),
             ("subscribe" | "view.attach", "after") => in_range(value, -1, i64::MAX),
             ("snapshot" | "subscribe" | "input" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.choose", "generation") => in_range(value, 1, i64::MAX),
             ("subscribe", "snapshot") => value.is_boolean(),
             ("session.create" | "session.mode", "mode") => matches!(value.as_str(), Some("auto" | "default")),
             ("session.create", "kind") => matches!(value.as_str(), Some("synthetic" | "codex" | "claude")) || value.as_str().is_some_and(|k| crate::driver::get(k).is_some()),
+            ("session.continue", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
+            ("session.continue", "again") => valid_str(value, 64),
             ("session.create", "endpoint") => matches!(value, Value::String(s) if crate::driver::parse_endpoint(s).is_some()),
             ("session.create", "api") => matches!(value, Value::String(s) if crate::driver::parse_api(s).is_some()),
             ("session.create", "context_tokens") => in_range(value, 512, 1_048_576),
@@ -355,6 +359,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "session.mode" => crate::admin::session_mode(shared, session, generation.unwrap_or(0), text(request, "mode")),
         "session.choices" => choices::choices(shared, session),
         "session.choose" => choices::choose(shared, session, generation.unwrap_or(0), request.get("model").and_then(Value::as_str), request.get("effort").and_then(Value::as_str)),
+        "session.continue" => continued::run(shared, session, text(request, "kind"), request.get("again").and_then(Value::as_str)),
         "session.options" => crate::folders::options(shared),
         "session.rebind" => core::session_rebind(shared, session, generation.unwrap_or(0), text(request, "account")),
         "account.create" => crate::admin::account_create_with(shared, text(request, "provider"), text(request, "label"), request.get("ssh_host").and_then(Value::as_str)),

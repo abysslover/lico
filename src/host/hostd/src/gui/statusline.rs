@@ -124,7 +124,8 @@ impl App {
 
     /// The host's notice and the one-line message, in the order the top line had them.
     pub(crate) fn notice_list(&self) -> Vec<String> {
-        [self.ui.host_notice.as_ref(), self.ui.flash.as_ref()].into_iter().flatten().cloned().collect()
+        let words = self.continue_words(); // what the strip says of a continuation (`M25-P19b`)
+        [self.ui.host_notice.as_ref(), self.ui.flash.as_ref(), words.as_ref()].into_iter().flatten().cloned().collect()
     }
 
     /// The rule under the tab bar, from the list's edge to the window's: `y` is the line where the tab bar ends.

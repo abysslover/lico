@@ -33,6 +33,7 @@ pub enum Step {
     Rebind,        // choose another account of the same provider for a closed session (admin_ui.rs)
     Files,         // on-demand working-directory file viewer (files_ui.rs)
     Choices,       // the model and the effort of the open session (choices_ui.rs, `M25-P14b`)
+    Continue,      // the two pictures of `Continue in...` (continue_ui.rs, `M25-P19b`)
 }
 
 pub(crate) use super::jobs::{AsyncDone, AsyncJob};
@@ -59,6 +60,7 @@ pub struct Panel {
     pub files: Option<files_ui::Explorer>, // on-demand working-directory viewer
     pub agy: bool, // a program named `agy` was found on this machine when New session opened (`M23-P04c`): the `agy` picture is not grey
     pub choices: Option<choices_ui::Choices>, // what the window `Model and effort` holds
+    pub cont: Option<super::continue_ui::Pick>, // what the screen `Continue in` holds (`M25-P19b`)
     pub back: Option<super::signin_ui::Back>, // where Esc or a success of the sign-in leaves to, when a lost login opened it (`M25-P23b`)
 }
 
@@ -177,7 +179,7 @@ impl App {
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
         let stash = self.ed.take();
         self.preedit.clear();
-        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, back: None });
+        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None });
         self.sync_quiet();
         if step == Step::Accounts {
             self.load_accounts();
@@ -274,16 +276,8 @@ impl App {
                 body.push("A  add a new account (local or SSH remote)".into());
                 "Accounts".to_string()
             }
-            Step::Send => {
-                let (heading, lines) = self.send_view(p);
-                body.extend(lines);
-                heading
-            }
-            Step::Card => {
-                let (heading, lines) = self.card_view(p);
-                body.extend(lines);
-                heading
-            }
+            Step::Send => { let (heading, lines) = self.send_view(p); body.extend(lines); heading }
+            Step::Card => { let (heading, lines) = self.card_view(p); body.extend(lines); heading }
             Step::Rename | Step::Confirm => {
                 let (heading, lines) = self.ask_view(p);
                 body.extend(lines);
@@ -304,6 +298,7 @@ impl App {
                 heading
             }
             Step::Choices => { let (heading, lines) = self.choices_view(p); body.extend(lines); heading }
+            Step::Continue => { let (heading, lines) = self.continue_view(p); body.extend(lines); heading }
             Step::Keys => {
                 body.extend([
                     "Ctrl+N new session   Ctrl+A accounts   Ctrl+E working directory files (F5 refresh)   Ctrl+Q quit", "F10 or Alt+F, Alt+S, Alt+V, Alt+H  the menus (arrows, Enter, Esc)", "Ctrl+Tab, Ctrl+Shift+Tab  next, previous session   Alt+1 to Alt+9  session by number",
@@ -512,7 +507,7 @@ impl App {
         if self.nav_key(event) {
             return true;
         }
-        if self.form_key(event) || self.files_key(event) || self.choices_key(event) {
+        if self.form_key(event) || self.files_key(event) || self.choices_key(event) || self.continue_key(event) {
             return true;
         }
         let text_mode = self.text_mode();

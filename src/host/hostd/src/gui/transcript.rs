@@ -97,6 +97,8 @@ pub fn classify(text: &str) -> LineKind {
                     | "peer reply"
                     | "host notice"
                     | "call summary"
+                    | "continued yes"
+                    | "continued no"
             ) {
                 return LineKind::ControlEvent;
             }
@@ -573,6 +575,8 @@ mod tests {
             "[turn completed]",
             "[exit 0]",
             "[account changed]",
+            "[continued yes]",
+            "[continued no]",
         ] {
             assert_eq!(classify(ctrl), LineKind::ControlEvent, "{ctrl}");
             assert!(is_hidden_control(ctrl), "{ctrl}");

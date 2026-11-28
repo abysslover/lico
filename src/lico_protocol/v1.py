@@ -56,6 +56,7 @@ INVENTORY = {
     "session.mode": {"state": "host", "mutates": True},
     "session.choices": {"state": "host", "mutates": False},
     "session.choose": {"state": "host", "mutates": True},
+    "session.continue": {"state": "host", "mutates": True},
     "account.credential": {"state": "host", "mutates": True},
     "account.affected": {"state": "host", "mutates": False},
     "account.remove": {"state": "host", "mutates": True},
@@ -318,6 +319,11 @@ REPLIES = {
                          COMMON_REPLY_OPTIONAL),
     "session.choices": _CHOICES_REPLY,
     "session.choose": _CHOICES_REPLY,
+    # a conversation goes on in a new session of another program from Lico's own record (M25-P19): the new session's number and generation, the file the host made for it (`path`), how many records are in it
+    # and how many older ones were left out, `pending` (the verdict is a line of the new session's own record, `[continued yes]` or `[continued no]`, written when its first answer is seen) and whether it was sent again
+    "session.continue": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "from": {"type": STR}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]},
+                              "path": {"type": STR}, "records": {"type": INT, "minimum": 1}, "left_out": {"type": INT, "minimum": 0}, "pending": {"type": BOOL}, "again": {"type": BOOL}},
+                             COMMON_REPLY_OPTIONAL),
     "transfer.send": _obj({"v": _V, "ok": _OK, "to": {"type": STR}, "request_id": {"type": STR}, "kind": {"type": STR, "enum": ["text", "lines", "conversation"]},
                            "delivery": {"type": STR, "enum": ["inline", "file"]}, "size": {"type": INT, "minimum": 1},
                            "receiver": {"type": STR, "enum": ["idle", "busy", "waiting_for_approval"]}, "hops": {"type": INT, "minimum": 0}},
@@ -492,6 +498,7 @@ REQUESTS = {
     "session.choose": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},
                            {**_COMMON_REQ, "model": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"},
                             "effort": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}),
+    "session.continue": _obj({"session": {"type": STR, "max_length": 64}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]}}, {**_COMMON_REQ, "again": {"type": STR, "max_length": 64}}),
     "session.rebind": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                             "account": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.mode": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},

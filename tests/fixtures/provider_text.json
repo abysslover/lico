@@ -24,6 +24,8 @@
   {"why": "a note: error", "line": "[error] boom", "record": "[agent] [error] boom"},
   {"why": "a note: patch", "line": "[patch] 2 change(s)", "record": "[agent] [patch] 2 change(s)"},
   {"why": "a note: input", "line": "[input refused] busy", "record": "[agent] [input refused] busy"},
+  {"why": "a note: continued (the verdict of Continue in, M25-P19: an agent may not write it)", "line": "[continued yes]", "record": "[agent] [continued yes]"},
+  {"why": "a note: continued (the verdict of Continue in, M25-P19: an agent may not write it)", "line": "[continued no]", "record": "[agent] [continued no]"},
   {"why": "a note: account", "line": "[account changed]", "record": "[agent] [account changed]"},
   {"why": "a note: account", "line": "[account issue] authentication_failed", "record": "[agent] [account issue] authentication_failed"},
   {"why": "a note: the log was recovered", "line": "[log recovered: 12 byte(s) of a damaged tail and 1 segment(s) set aside]", "record": "[agent] [log recovered: 12 byte(s) of a damaged tail and 1 segment(s) set aside]"},

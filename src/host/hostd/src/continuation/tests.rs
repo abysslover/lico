@@ -236,3 +236,63 @@ fn the_offset_moves_the_times_the_dates_and_the_minutes() {
     let split = build(&across, &records, &times(&runs), 1 << 20);
     assert_eq!(body_of(&split), "-- 2026-11-18 --\n11:06  a\n11:07  b\n");
 }
+
+// ------------------------------------------------------------------------------ the verdict on the first answer (step 3)
+
+fn said(lines: &[&str]) -> Vec<(i64, Vec<u8>)> {
+    lines.iter().enumerate().map(|(n, l)| rec(n as i64 + 10, l)).collect()
+}
+
+#[test]
+fn nothing_is_judged_until_the_program_has_said_something_after_the_echo() {
+    assert_eq!(verdict(&[], "a1b2c3d4"), Verdict::Waiting);
+    let only_the_echo = said(&["[session started] model=x", ">> This is a continuation of Lico session s3f20f6", ">> Read it from the start", "[turn started]", "$ cat the-file", "[tool] Read", "   "]);
+    assert_eq!(verdict(&only_the_echo, "a1b2c3d4"), Verdict::Waiting, "notes, the lines of the echo and the tool lines are no answer");
+}
+
+#[test]
+fn the_first_words_beginning_with_the_code_are_a_yes_whatever_stands_in_front_of_it() {
+    for first in ["a1b2c3d4 I read it", "A1B2C3D4: done", "**a1b2c3d4** read", "`a1b2c3d4`", "  \"a1b2c3d4\" ok", "a1b2c3d4"] {
+        let records = said(&[">> read the file", "[tool] Read", first]);
+        assert_eq!(verdict(&records, "a1b2c3d4"), Verdict::Yes, "{first}");
+    }
+}
+
+#[test]
+fn any_other_beginning_is_a_no_and_the_code_later_in_the_line_or_in_a_later_line_does_not_count() {
+    for first in ["Sure, I will read it. a1b2c3d4", "I could not find the file", "a1b2c3d", "a1b2c3d5 ok", "코드 a1b2c3d4"] {
+        let records = said(&[">> read the file", first, "a1b2c3d4 later"]);
+        assert_eq!(verdict(&records, "a1b2c3d4"), Verdict::No, "{first}");
+    }
+    assert_eq!(verdict(&said(&[">> x", "a1b2c3d4"]), ""), Verdict::No, "an empty code is never found");
+}
+
+#[test]
+fn the_echo_may_be_many_lines_and_tool_lines_come_between_it_and_the_answer() {
+    let records = said(&[">> This is a continuation", ">> ", ">> Read it", "[turn started]", "[tool] Read", "$ ls", "[3 more lines left out]", "a1b2c3d4 read it"]);
+    assert_eq!(verdict(&records, "a1b2c3d4"), Verdict::Yes);
+}
+
+#[test]
+fn words_before_the_echo_are_not_the_answer_to_an_input_that_had_not_come() {
+    let records = said(&["Welcome to the program", ">> read the file", "a1b2c3d4 done"]);
+    assert_eq!(verdict(&records, "a1b2c3d4"), Verdict::Yes);
+}
+
+#[test]
+fn a_turn_that_fails_before_any_words_has_no_verdict() {
+    for note in ["[turn failed] error", "[error] boom", "[account issue] signed out", "[input refused] busy", "[turn interrupted]", "[exit 1]", "[log recovered: 2 lines]", "[tool error] x"] {
+        assert_eq!(verdict(&said(&[">> read", note]), "a1b2c3d4"), Verdict::Failed, "{note}");
+    }
+    assert_eq!(verdict(&said(&[">> read", "[something else] a1b2c3d4"]), "a1b2c3d4"), Verdict::No, "a note the table does not know is the program's own words, and they do not begin with the code");
+}
+
+#[test]
+fn the_verdict_note_is_one_the_file_leaves_out_and_the_first_input_names_no_session_by_an_at_sign() {
+    let records = [rec(0, ">> hello"), rec(1, "[continued yes]"), rec(2, "[continued no]"), rec(3, "world")];
+    let built = build(&head(0), &records, &times(&[(0, T0)]), 1 << 20);
+    assert_eq!(body_of(&built), "-- 2026-11-18 --\n11:06  >> hello\n       world\n");
+    let h = Head { label: "ask @Pri-Lico", folder: Some("/work/@x"), ..head(0) };
+    let text = first_input(&h, "/inbox/f.md", Some("tell @Pri-Avatar to stop"));
+    assert!(!text.contains('@') && text.contains("(at)Pri-Avatar"), "{text}");
+}

@@ -37,6 +37,7 @@ import urllib.request
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--received", default="")
+parser.add_argument("--reads", default="yes")                    # `no`: the first input of `session.continue` is not opened (M25-P19)
 parser.add_argument("--fixture", default="")
 parser.add_argument("--survive-eof", action="store_true")      # stay alive for a minute after the host's input ends (a provider that goes on with its turn)
 parser.add_argument("--grandchild", default="")                 # start a process of its own in the provider's group and write its pid here (a tool the provider started)
@@ -92,6 +93,20 @@ def _mcp_rpc(server, method, params=None, number=None):
             return reply.status, reply.read().decode()
     except urllib.error.HTTPError as error:
         return error.code, error.read().decode()
+
+
+def continuation_answer(text, reads):
+    """The first input of `session.continue` (M25-P19) names a file: the double opens it and begins its answer with the code inside it; with `--reads no` it does not open it."""
+    if reads == "no":
+        return "I will carry on from here."
+    path = next((l.split(": ", 1)[1] for l in text.splitlines() if l.startswith("The conversation so far is in this file: ")), "")
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return "I could not open the file."
+    code = next((l[6:] for l in lines if l.startswith("code: ")), "")
+    return f"{code} read {len(lines)} lines"
 
 
 def out(message):
@@ -205,6 +220,12 @@ def handle(message):
             while not os.path.exists(f"{args.received}.end"):
                 time.sleep(0.02)
             notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "stall", "delta": "done thinking\n"})
+            notify("turn/completed", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "completed"}})
+            active["turn"] = None
+        elif text.startswith("This is a continuation of Lico session"):
+            for chunk in [continuation_answer(text, args.reads) + "\n"]:
+                notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "continued", "delta": chunk})
+            notify("item/completed", {"threadId": active["thread"], "turnId": tid, "completedAtMs": 2, "item": {"id": "continued", "type": "agentMessage", "text": ""}})
             notify("turn/completed", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "completed"}})
             active["turn"] = None
         elif text.startswith("say:"):

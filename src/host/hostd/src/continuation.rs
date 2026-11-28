@@ -79,7 +79,7 @@ fn kind_of(text: &str) -> Kind {
         if after.is_empty() || after.starts_with(' ') {
             let digits = note.chars().take_while(char::is_ascii_digit).count();
             let folded = note.starts_with("a long line is cut") || (digits > 0 && note[digits..].starts_with(" more line"));
-            if matches!(note, "session started" | "session closed" | "provider reconnected" | "provider disconnected" | "turn started" | "turn completed" | "exit 0" | "account changed" | "peer turn started" | "peer reply" | "host notice" | "call summary") {
+            if matches!(note, "session started" | "session closed" | "provider reconnected" | "provider disconnected" | "turn started" | "turn completed" | "exit 0" | "account changed" | "peer turn started" | "peer reply" | "host notice" | "call summary" | "continued yes" | "continued no") {
                 return Kind::Control;
             }
             if matches!(note, "tool" | "patch") || folded {
@@ -275,6 +275,49 @@ pub fn first_input(head: &Head, path: &str, last_request: Option<&str>) -> Strin
         program(head.provider),
         one_line(path, 1024),
     )
+    .replace('@', "(at)") // text of the old conversation must not name a session: the host reads `@Name` in a person's input as a call to it
+}
+
+/// What the first answer of a new session says of the code (`M25-P19` step 3): nothing yet, the code at its beginning, another beginning, or no answer because the turn failed.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Verdict {
+    Waiting,
+    Yes,
+    No,
+    Failed,
+}
+
+/// The notes the window draws as errors (`classify` of `gui/transcript.rs`): a turn that ends in one of them has no answer to judge.
+fn is_error_note(text: &str) -> bool {
+    let Some((note, after)) = text.strip_prefix('[').and_then(|s| s.split_once(']')) else { return false };
+    (after.is_empty() || after.starts_with(' '))
+        && (matches!(note, "error" | "tool error" | "input refused" | "account issue" | "turn interrupted") || note.starts_with("turn failed") || note.starts_with("log recovered:") || note.starts_with("exit "))
+}
+
+/// The verdict on the records a new session wrote **after** the sequence that was last when its first input was sent: the echo of the input (every line of it is a `>> ` record, in a row),
+/// then notes and tool lines, then the first line of the program's own words, which is the answer. It is `Yes` when that line begins with `code` (marks, quotes and spaces in front of it
+/// do not count, and the case of a hex digit does not), `No` when it begins otherwise. Only what the host saw is judged: nothing is said about whether the file was understood.
+pub fn verdict(records: &[(i64, Vec<u8>)], code: &str) -> Verdict {
+    let mut echoed = false;
+    for (_, data) in records {
+        let cleaned = leads::agent_text(&String::from_utf8_lossy(data)).text;
+        let text = cleaned.trim_matches('\n');
+        if text.trim().is_empty() {
+            continue;
+        }
+        match kind_of(text) {
+            Kind::User => echoed = true,
+            Kind::Control | Kind::Tool => {}
+            Kind::Other if !echoed => {} // before the echo: nothing of the new session's own words can be the answer to an input it did not have yet
+            Kind::Other if is_error_note(text) => return Verdict::Failed,
+            Kind::Other => {
+                let said = text.trim_start_matches(|c: char| !c.is_alphanumeric());
+                let begins = said.len() >= code.len() && !code.is_empty() && said.is_char_boundary(code.len()) && said[..code.len()].eq_ignore_ascii_case(code);
+                return if begins { Verdict::Yes } else { Verdict::No };
+            }
+        }
+    }
+    Verdict::Waiting
 }
 
 #[cfg(test)]

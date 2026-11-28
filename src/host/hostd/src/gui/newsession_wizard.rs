@@ -173,7 +173,10 @@ impl App {
     }
 
     /// A click, Enter or Space on a picture (`M24-P02`, one touch): the session is started at once when the form's own answers allow it (`one_touch`); Shift is the old way, step two.
-    pub(super) fn wizard_touch(&mut self, i: usize) {
+    pub(crate) fn wizard_touch(&mut self, i: usize) {
+        if self.continue_touch(i) {
+            return;
+        }
         let options = self.ui.mods.shift_key();
         self.pick(i, !options);
     }
@@ -228,6 +231,9 @@ impl App {
 
     /// The icons of the first step; none on another step.
     pub(crate) fn wizard_tiles(&self) -> Option<Vec<Tile>> {
+        if let Some(set) = self.continue_tile_set() {
+            return Some(set.into_iter().map(|(provider, focused, hovered)| Tile { provider, word: word(provider), enabled: true, focused, hovered }).collect()); // `Continue in` (`M25-P19b`) is painted by the same painter
+        }
         let p = self.ui.panel.as_ref().filter(|p| p.step == Step::NewSession)?;
         let f = p.form.as_ref().filter(|f| f.wiz.is_some_and(|w| w.page == 0))?;
         Some(self.tiles_of(p, f))
