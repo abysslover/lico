@@ -272,7 +272,7 @@ impl Log {
         dir.join(format!("{}.{:020}.seg", id, first))
     }
 
-    pub fn append(&mut self, seq: i64, data: &[u8]) -> std::io::Result<()> {
+    pub fn append(&mut self, seq: i64, data: &[u8], secs: Option<u64>) -> std::io::Result<()> {
         let full = self.view.segments.last().map_or(true, |s| s.1 >= self.segment_records);
         if full || self.writer.is_none() {
             let file = OpenOptions::new().create_new(true).append(true).mode(0o600).open(Self::path(&self.view, seq))?;
@@ -286,7 +286,7 @@ impl Log {
         record.extend_from_slice(&(seq as u64).to_le_bytes());
         record.extend_from_slice(data);
         self.writer.as_mut().expect("writer").write_all(&record)?;
-        self.dirty = true; self.times.note(seq, now_secs());
+        self.dirty = true; self.times.note(seq, secs.unwrap_or_else(now_secs));
         if let Some(last) = self.view.segments.last_mut() {
             last.1 += 1;
         }
@@ -626,12 +626,13 @@ impl Session {
     pub fn purge_log(&mut self) { self.log.purge(); }
     pub fn disk_bytes(&self) -> usize { self.log.disk_bytes() }
 
-    pub fn append(&mut self, data: Vec<u8>) {
+    pub fn append(&mut self, data: Vec<u8>) { self.append_at(data, None) }
+    pub fn append_at(&mut self, data: Vec<u8>, secs: Option<u64>) { // written as of `secs`: a conversation said earlier and read back (`M25-P31`); `None` is now
         if self.log_failed || self.purged {
             return; // a failed log ends the session; a purged session never writes again
         }
         let seq = self.next_seq;
-        if let Err(error) = self.log.append(seq, &data) {
+        if let Err(error) = self.log.append(seq, &data, secs) {
             // the record is not sequenced, shown or replayable without its log entry: end the session
             self.log_failed = true;
             self.set_state(State::Exited);

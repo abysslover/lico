@@ -1,6 +1,6 @@
 # Owner end-to-end guide (`lico 0.9.1`)
 
-Version: 1.55.0
+Version: 1.56.0
 
 This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -118,6 +118,14 @@ The store is read by the pages that hold the end of it and not as a whole (a rea
 How to look: open a long conversation of agy from `Chats`, scroll up with the wheel until the first line of the conversation appears (the first question), look at the times at the left, scroll back with `End`. The lines are not copied into the session's record: what you scrolled to is read again when you scroll to it, and is let go when it scrolls away. Where the tail began is kept in one small file beside the session's record (`<record folder>.agy/<session>.agybefore`, a number, yours alone), which goes when the session is deleted.
 
 Not yet: the program starting only when you first type, and the memory ring of a card with no program (stage 2b of the same phase). A click on a card still starts the program, which brings the conversation into its own memory (measured at 198 MiB more than an idle program for a 104 MB conversation); the pages above are read without it.
+
+## The first screen of an old conversation shows when each thing was said (`lico gui`, M25-P31, not yet released)
+
+When you open an old conversation of Claude, Codex or agy from Chats, the column of times at the right of the first screen used to show one time on every line: the moment you opened it. The real times began only above it, after you scrolled. Now every line of the first screen carries the time it was said (`YYYY-MM-DD HH:MM:SS`, your local time).
+
+- **Where the time comes from**: Claude and Codex stamp every line of their record, agy keeps the time of every step in its store. Lico reads that time with each saying and notes it beside the lines it opens the conversation with. The line that says the conversation was resumed takes the time of the first saying, so the times only go forward from the first line down. A saying whose record has no time takes the time of the one before it (the first takes the next one); a conversation with no time at all keeps showing the moment of opening, as before.
+- **What opens is the end of the conversation**: a Claude or Codex record is now read from its end (the last 256 KiB, the line the cut falls in is dropped), and the last 24 things said are shown. Before, the front of the record was read, so a conversation of more than 256 KiB opened with a part of its beginning. On this machine 2,210 of 2,258 Claude records are longer than that, so most opened with the wrong part.
+- **Nothing live changes**: lines written while you talk are stamped with the moment they are written, as before.
 
 ## A conversation another process drives is read-only (`lico gui`, M25-P30, not yet released)
 

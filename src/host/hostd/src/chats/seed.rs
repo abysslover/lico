@@ -1,7 +1,7 @@
 //! SSH chat scanning and `.jsonl` transcript seeding for resumed `claude` and `codex`
 //! sessions (`M07-P03`), and the tail of a conversation of `agy` from the program's own store (`M25-P26`).
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -243,42 +243,55 @@ fn locate_codex_file(home: &Path, resume_id: &str) -> Option<PathBuf> {
     search(&home.join("sessions"), 0, &mut left, resume_id, &mut fallback).or(fallback)
 }
 
-fn read_turns_from_jsonl(provider: &str, reader: impl Read) -> Vec<(bool, String)> {
-    let mut turns: Vec<(bool, String)> = Vec::new();
-    let mut fallback_events: Vec<(bool, String)> = Vec::new();
-    for line in BufReader::new(reader).lines().take(2000).flatten() {
+/// One thing said, as a record keeps it: whose, what, and when (seconds; `None` when the line carries no readable time).
+type Turn = (bool, String, Option<u64>);
+
+/// The last `MAX_SEED_BYTES` of a record: what a resumed conversation opens with is the end of it (`M25-P31`; before, the front of a long record was read). The line the cut falls in is
+/// not whole and is dropped by the reader, which skips what is not JSON.
+fn tail_of<R: Read + Seek>(mut file: R) -> std::io::Take<R> {
+    if let Ok(len) = file.seek(SeekFrom::End(0)) {
+        let _ = file.seek(SeekFrom::Start(len.saturating_sub(MAX_SEED_BYTES)));
+    }
+    file.take(MAX_SEED_BYTES)
+}
+
+fn read_turns_from_jsonl(provider: &str, reader: impl Read) -> Vec<Turn> {
+    let mut turns: Vec<Turn> = Vec::new();
+    let mut fallback_events: Vec<Turn> = Vec::new();
+    for line in BufReader::new(reader).lines().flatten() {
         if line.trim().is_empty() {
             continue;
         }
         let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+        let at = v.get("timestamp").and_then(Value::as_str).and_then(crate::quota::parse_iso8601_ts); // both programs stamp every line of the record
         if provider == "claude" {
             match v.get("type").and_then(Value::as_str) {
                 Some("user") => {
                     if let Some(t) = claude_msg_text(&v, true) {
-                        turns.push((true, t));
+                        turns.push((true, t, at));
                     }
                 }
                 Some("assistant") => {
                     if let Some(t) = claude_msg_text(&v, false) {
-                        turns.push((false, t));
+                        turns.push((false, t, at));
                     }
                 }
                 _ => {}
             }
-        } else if let Some(pair) = codex_msg_text(&v) {
-            turns.push(pair);
+        } else if let Some((user, text)) = codex_msg_text(&v) {
+            turns.push((user, text, at));
         } else if v.get("type").and_then(Value::as_str) == Some("event_msg") {
             let ptype = v.pointer("/payload/type").and_then(Value::as_str).unwrap_or("");
             if ptype == "user_message" {
                 if let Some(m) = v.pointer("/payload/message").and_then(Value::as_str) {
                     if !is_codex_system_text(m) && !m.trim().is_empty() {
-                        fallback_events.push((true, m.to_string()));
+                        fallback_events.push((true, m.to_string(), at));
                     }
                 }
             } else if ptype == "agent_message" {
                 if let Some(m) = v.pointer("/payload/message").and_then(Value::as_str) {
                     if !m.trim().is_empty() {
-                        fallback_events.push((false, m.to_string()));
+                        fallback_events.push((false, m.to_string(), at));
                     }
                 }
             }
@@ -291,7 +304,7 @@ fn read_turns_from_jsonl(provider: &str, reader: impl Read) -> Vec<(bool, String
     }
 }
 
-fn read_ssh_turns(shared: &Shared, host: &str, account_id: &str, provider: &str, resume_id: &str) -> Vec<(bool, String)> {
+fn read_ssh_turns(shared: &Shared, host: &str, account_id: &str, provider: &str, resume_id: &str) -> Vec<Turn> {
     let py = concat!(
         "import os, stat, sys\n",
         "aid, prov, rid = sys.argv[1], sys.argv[2], sys.argv[3]\n",
@@ -341,7 +354,7 @@ fn read_ssh_turns(shared: &Shared, host: &str, account_id: &str, provider: &str,
 /// The tail of what was said in a conversation of `agy`, read from the program's own store (`M25-P26`) by the pages that hold it, and not by asking the program to bring the conversation
 /// back: the program keeps all of it in memory when it resumes one. Also where the page above the tail starts (`None` when nothing is above). Nothing when the store cannot be read (no
 /// file, another shape, a write in progress): the session then shows what it says from here on, as before.
-fn read_agy_turns(shared: &Shared, account: Option<&str>, resume_id: &str) -> (Vec<(bool, String)>, Option<i64>) {
+fn read_agy_turns(shared: &Shared, account: Option<&str>, resume_id: &str) -> (Vec<Turn>, Option<i64>) {
     let home = match account {
         Some(acc) => shared.accounts.lock().unwrap().homes(acc).map(|h| h.provider_home),
         None => super::agy::home(),
@@ -349,9 +362,16 @@ fn read_agy_turns(shared: &Shared, account: Option<&str>, resume_id: &str) -> (V
     let Some(path) = home.and_then(|h| crate::agy_store::store_path(&h, resume_id)) else { return (Vec::new(), None) };
     let limits = crate::agy_store::Limits { said: MAX_SEED_TURNS, bytes: MAX_SEED_BYTES as usize, rows: AGY_SEED_ROWS };
     match crate::agy_store::read_page(&path, None, limits) {
-        Ok(page) => (page.said.into_iter().map(|s| (s.user, s.text)).collect(), page.next_before),
+        Ok(page) => (page.said.into_iter().map(|s| (s.user, s.text, u64::try_from(s.at).ok().filter(|at| *at > 0))).collect(), page.next_before),
         Err(_) => (Vec::new(), None),
     }
+}
+
+/// The time of each saying, a saying that has none taking the time of the one before it (the first of them, of the next that has one): the times of a conversation only go forward, and a line is
+/// never stamped with the moment of opening while its neighbours have the real time. All `None` when no saying has any (then the lines are stamped as they are written, as before).
+fn filled(turns: &[Turn]) -> Vec<Option<u64>> {
+    let mut last = turns.iter().find_map(|t| t.2);
+    turns.iter().map(|t| { last = t.2.or(last); last }).collect()
 }
 
 /// The lines of the log for one thing said, as the session records them: a person's words marked `>> `, the program's as the agents' record keeps them; at most `MAX_LINES_PER_TURN` lines.
@@ -390,7 +410,7 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
     } else if s.provider == "claude" {
         crate::provider_record::home_of(shared, s.account.as_deref())
             .and_then(|h| crate::provider_record::locate(&h, resume_id).ok())
-            .map(|f| read_turns_from_jsonl("claude", f.take(MAX_SEED_BYTES)))
+            .map(|f| read_turns_from_jsonl("claude", tail_of(f)))
             .unwrap_or_default()
     } else {
         let home = match s.account.as_deref() {
@@ -399,18 +419,19 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
         };
         home.and_then(|h| locate_codex_file(&h, resume_id))
             .and_then(|p| open_regular_nofollow(&p))
-            .map(|(f, _, _)| read_turns_from_jsonl("codex", f.take(MAX_SEED_BYTES)))
+            .map(|(f, _, _)| read_turns_from_jsonl("codex", tail_of(f)))
             .unwrap_or_default()
     };
 
     if s.auto_title.is_none() {
-        s.auto_title = turns.iter().filter(|(u, _)| *u).find_map(|(_, first_user)| derive_auto_title(first_user));
+        s.auto_title = turns.iter().filter(|(u, _, _)| *u).find_map(|(_, first_user, _)| derive_auto_title(first_user));
     }
-    s.append(format!("[provider reconnected] resumed {resume_id}").into_bytes());
     let start_idx = turns.len().saturating_sub(MAX_SEED_TURNS);
-    for (is_user, text) in &turns[start_idx..] {
+    let times = filled(&turns[start_idx..]);
+    s.append_at(format!("[provider reconnected] resumed {resume_id}").into_bytes(), times.first().copied().flatten()); // before the first saying, so the times go forward
+    for ((is_user, text, _), at) in turns[start_idx..].iter().zip(times) {
         for line in turn_lines(*is_user, text) {
-            s.append(line.into_bytes());
+            s.append_at(line.into_bytes(), at); // the time it was said, not the time of opening (`M25-P31`)
         }
     }
     if s.provider == "agy" {
@@ -423,6 +444,11 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
 mod tests {
     use super::*;
 
+    /// What was said and by whom, without the times (those have their own tests).
+    fn said_in(provider: &str, reader: impl Read) -> Vec<(bool, String)> {
+        read_turns_from_jsonl(provider, reader).into_iter().map(|(user, text, _)| (user, text)).collect()
+    }
+
     #[test]
     fn the_transcript_of_a_resumed_claude_chat_has_what_was_said_and_not_the_markup_of_a_command_or_orcas_wake_up() {
         let text = r#"{"type":"user","message":{"role":"user","content":"<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args></command-args>"}}
@@ -432,7 +458,7 @@ mod tests {
 {"type":"user","message":{"role":"user","content":"plan the release"}}
 {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}
 "#;
-        let turns = read_turns_from_jsonl("claude", std::io::Cursor::new(text.as_bytes().to_vec()));
+        let turns = said_in("claude", std::io::Cursor::new(text.as_bytes().to_vec()));
         assert_eq!(turns, vec![(true, "/orchestration fix the bug".to_string()), (true, "plan the release".to_string()), (false, "done".to_string())]);
         assert_eq!(turns.iter().filter(|(user, _)| *user).find_map(|(_, first)| derive_auto_title(first)).as_deref(), Some("plan the release"), "a command with words is no title, as before");
     }
@@ -443,8 +469,68 @@ mod tests {
         let item = |text: &str| json!({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}}).to_string();
         let event = |text: &str| json!({"type": "event_msg", "payload": {"type": "user_message", "message": text}}).to_string();
         let both = [item(wake_up), item("fix the sidebar")].join("\n");
-        assert_eq!(read_turns_from_jsonl("codex", std::io::Cursor::new(both.into_bytes())), vec![(true, "fix the sidebar".to_string())]);
+        assert_eq!(said_in("codex", std::io::Cursor::new(both.into_bytes())), vec![(true, "fix the sidebar".to_string())]);
         let events = [event(wake_up), event("fix the sidebar")].join("\n");
-        assert_eq!(read_turns_from_jsonl("codex", std::io::Cursor::new(events.into_bytes())), vec![(true, "fix the sidebar".to_string())]);
+        assert_eq!(said_in("codex", std::io::Cursor::new(events.into_bytes())), vec![(true, "fix the sidebar".to_string())]);
+    }
+
+    #[test]
+    fn each_saying_of_a_claude_or_codex_record_carries_the_time_of_its_line() {
+        let claude = r#"{"type":"user","timestamp":"2026-11-27T23:29:05.123Z","message":{"role":"user","content":"first question"}}
+{"type":"assistant","timestamp":"2026-11-27T23:29:40.000Z","message":{"role":"assistant","content":[{"type":"text","text":"first answer"}]}}
+{"type":"user","message":{"role":"user","content":"a line with no time"}}
+{"type":"user","timestamp":"not a time","message":{"role":"user","content":"a line with a bad time"}}
+{"type":"user","timestamp":"2026-11-28T01:07:00+09:00","message":{"role":"user","content":"a line with an offset"}}
+"#;
+        let turns = read_turns_from_jsonl("claude", std::io::Cursor::new(claude.as_bytes().to_vec()));
+        assert_eq!(turns.iter().map(|t| t.2).collect::<Vec<_>>(), vec![Some(1_795_822_145), Some(1_795_822_180), None, None, Some(1_795_795_620)]);
+        let codex = |at: &str, text: &str| json!({"timestamp": at, "type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": text}]}}).to_string();
+        let turns = read_turns_from_jsonl("codex", std::io::Cursor::new(codex("2026-11-28T00:00:00Z", "said").into_bytes()));
+        assert_eq!(turns, vec![(false, "said".to_string(), Some(1_795_824_000))]);
+        let event = json!({"timestamp": "2026-11-28T00:00:01Z", "type": "event_msg", "payload": {"type": "agent_message", "message": "by event"}}).to_string();
+        assert_eq!(read_turns_from_jsonl("codex", std::io::Cursor::new(event.into_bytes())), vec![(false, "by event".to_string(), Some(1_795_824_001))], "the fallback of events has the time too");
+    }
+
+    #[test]
+    fn a_saying_without_a_time_takes_the_one_before_it_and_the_first_takes_the_next_and_none_at_all_is_none() {
+        let turn = |at: Option<u64>| (true, "x".to_string(), at);
+        assert_eq!(filled(&[turn(None), turn(Some(5)), turn(None), turn(Some(9)), turn(None)]), vec![Some(5), Some(5), Some(5), Some(9), Some(9)]);
+        assert_eq!(filled(&[turn(None), turn(None)]), vec![None, None], "no time anywhere: the lines are stamped as they are written, as before");
+        assert!(filled(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_record_longer_than_the_limit_is_read_from_its_end() {
+        let line = |n: usize| format!("{{\"type\":\"user\",\"message\":{{\"role\":\"user\",\"content\":\"question {n:06} {}\"}}}}\n", "x".repeat(1000));
+        let mut record = String::new();
+        let mut n = 0;
+        while (record.len() as u64) < MAX_SEED_BYTES * 3 {
+            record.push_str(&line(n));
+            n += 1;
+        }
+        let turns = said_in("claude", tail_of(std::io::Cursor::new(record.clone().into_bytes())));
+        let last = format!("question {:06}", n - 1);
+        assert!(turns.last().is_some_and(|(_, text)| text.starts_with(&last)), "the end of the conversation opens: {:?}", turns.last().map(|t| &t.1[..20]));
+        assert!(turns.iter().all(|(_, text)| !text.starts_with("question 000000")), "and not the front of it");
+        assert!(turns.len() > 24 && (turns.len() as u64) * 1000 < MAX_SEED_BYTES * 2, "{} turns, the cut line is dropped, not read", turns.len());
+        let short = said_in("claude", tail_of(std::io::Cursor::new(line(1).into_bytes())));
+        assert_eq!(short.len(), 1, "a record shorter than the limit is read whole");
+    }
+
+    #[test]
+    fn a_cut_that_falls_inside_a_letter_of_three_bytes_costs_only_the_cut_line() {
+        let line = |n: usize| format!("{{\"type\":\"user\",\"message\":{{\"role\":\"user\",\"content\":\"질문 {n:06} {}\"}}}}\n", "가".repeat(300));
+        for pad in 0..3 {   // the front of the record moves by one byte each time, so the cut falls on each of the three bytes of a letter
+            let mut record = "x".repeat(pad);
+            record.push('\n');
+            let mut n = 0;
+            while (record.len() as u64) < MAX_SEED_BYTES * 3 {
+                record.push_str(&line(n));
+                n += 1;
+            }
+            let turns = said_in("claude", tail_of(std::io::Cursor::new(record.into_bytes())));
+            assert!(turns.last().is_some_and(|(_, text)| text.starts_with(&format!("질문 {:06}", n - 1))), "pad {pad}: the end of the conversation opens");
+            assert!(turns.len() > 24, "pad {pad}: {} turns, only the cut line is lost", turns.len());
+        }
     }
 }

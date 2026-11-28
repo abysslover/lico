@@ -10,7 +10,7 @@ fn scratch(tag: &str) -> PathBuf {
 
 fn fill(log: &mut Log, records: i64) {
     for seq in 0..records {
-        log.append(seq, format!("line {seq}").as_bytes()).unwrap();
+        log.append(seq, format!("line {seq}").as_bytes(), None).unwrap();
     }
 }
 
@@ -54,5 +54,19 @@ fn a_log_with_retain_zero_comes_back_whole_after_a_restart() {
     assert_eq!(next, 5_000, "the next sequence follows the last record");
     assert_eq!((report.torn_bytes, report.segments_set_aside), (0, 0));
     assert_eq!(log.view().read(0, 5_000, 10_000).unwrap().len(), 5_000);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_record_written_as_of_a_time_is_stamped_with_that_time_and_none_is_now() {
+    let dir = scratch("timed");
+    let mut log = Log::new(&dir, "st", 0);
+    let before = now_secs();
+    log.append(0, b"said long ago", Some(1_764_000_000)).unwrap();
+    log.append(1, b"said a minute later", Some(1_764_000_060)).unwrap();
+    log.append(2, b"said just now", None).unwrap();
+    let stamps = log.times.stamps();
+    assert_eq!((stamps.at(0), stamps.at(1)), (Some(1_764_000_000), Some(1_764_000_060)));
+    assert!(stamps.at(2).is_some_and(|at| at >= before), "no time is the time of writing");
     let _ = std::fs::remove_dir_all(&dir);
 }
