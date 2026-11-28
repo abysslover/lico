@@ -17,6 +17,9 @@ mod codex;
 #[cfg(test)]
 mod tests;
 pub mod versions;
+mod zstd;
+#[cfg(test)]
+mod zstd_tests;
 
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -78,7 +81,7 @@ pub enum Refusal {
     UnknownVersion { program: &'static str, version: String },
     /// A store of another layout than the measured one (`what` names which part).
     Layout { program: &'static str, what: &'static str },
-    /// A compressed record, which waits for the owner's decision (`OD-177`).
+    /// A compressed record that Lico does not decode: a frame that needs a dictionary or a window over the bound (`zstd.rs`).
     Compressed,
     /// The record holds nothing that was said.
     Empty,
@@ -110,7 +113,7 @@ impl Refusal {
             Refusal::UnknownVersion { program, version } if version.is_empty() => format!("a {program} record that names no version of its program"),
             Refusal::UnknownVersion { program, version } => format!("{program} {version} was not measured"),
             Refusal::Layout { program, what } => format!("a store of {program} whose {what} is not the measured one"),
-            Refusal::Compressed => "a compressed record".into(),
+            Refusal::Compressed => "a compressed record that Lico does not decode".into(),
             Refusal::Empty => "nothing was said in it".into(),
         }
     }

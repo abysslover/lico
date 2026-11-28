@@ -250,7 +250,7 @@ fn a_conversation_that_cannot_be_read_here_opens_no_screen_and_the_bottom_line_s
         ("record_unreadable", "the record of this conversation cannot be read"),
         ("too_large", "the record of this conversation is too large to read"),
         ("unknown_record_version", "this conversation was written by a version of the program that Lico has not been tried with"),
-        ("record_compressed", "the record of this conversation is compressed and Lico does not read it yet"),
+        ("record_compressed", "the record of this conversation is compressed in a way Lico does not decode"),
         ("unknown_account", "the account of this conversation is gone"),
     ] {
         assert_eq!(refusal(code), words, "{code}");

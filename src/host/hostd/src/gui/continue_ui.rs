@@ -91,7 +91,7 @@ pub(crate) fn refusal(code: &str) -> String {
         "record_unreadable" => "the record of this conversation cannot be read".into(),
         "too_large" => "the record of this conversation is too large to read".into(),
         "unknown_record_version" => "this conversation was written by a version of the program that Lico has not been tried with".into(),
-        "record_compressed" => "the record of this conversation is compressed and Lico does not read it yet".into(),
+        "record_compressed" => "the record of this conversation is compressed in a way Lico does not decode".into(),
         "unknown_account" => "the account of this conversation is gone".into(),
         "host_unreachable" | "host_timeout" => "the host did not answer in time".into(),
         other => format!("not continued ({other})"),

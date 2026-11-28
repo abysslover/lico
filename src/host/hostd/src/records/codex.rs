@@ -1,12 +1,14 @@
-//! Codex's own record of a conversation: `<home>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl` (`M25-P20`), or the same compressed (`.jsonl.zst`, which waits for the owner's decision,
-//! `OD-177`, and is refused as `Compressed` until then). Every `session_meta` line must name a measured version of the program (`payload.cli_version`); a conversation that was resumed
-//! holds two of them. What was said is what the Chats list says (`chats::Sayings`): the messages of the record, and the events of it only when it holds no message of its own.
+//! Codex's own record of a conversation: `<home>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl` (`M25-P20`), or the same compressed (`.jsonl.zst`, which Codex does for a record that has
+//! been cold for seven days; `zstd.rs` decodes it as a stream, every frame to the end). When both of one name exist the plain one is the record, as Codex itself chooses. Every
+//! `session_meta` line must name a measured version of the program (`payload.cli_version`; compressing adds none and changes none); a conversation that was resumed holds two of them.
+//! What was said is what the Chats list says (`chats::Sayings`): the messages of the record, and the events of it only when it holds no message of its own.
 
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use super::zstd::Frames;
 use super::{folder_of, open_regular, plain, versions, Found, Refusal, MAX_RECORD};
 use crate::chats::Sayings;
 use crate::provider_record::{next_line, Line};
@@ -47,10 +49,13 @@ fn search(dir: &Path, depth: usize, left: &mut usize, id: &str, found: &mut Vec<
     }
 }
 
-/// The one file of the conversation under `home` (and whether it is compressed): none or more than one is a refusal.
+/// The one file of the conversation under `home` (and whether it is compressed): none or more than one is a refusal. A plain file and the compressed one of the same name are one
+/// record, and the plain one is it: Codex writes a plain file again when a compressed conversation goes on, and prefers it when it reads.
 fn locate(home: &Path, id: &str) -> Result<(PathBuf, bool), Refusal> {
     let (mut found, mut left) = (Vec::new(), MAX_FILES);
     search(&home.join("sessions"), 0, &mut left, id, &mut found);
+    let plain: Vec<PathBuf> = found.iter().filter(|(_, packed)| !packed).map(|(path, _)| path.clone()).collect();
+    found.retain(|(path, packed)| !*packed || !plain.contains(&path.with_extension("")));
     match found.len() {
         0 => Err(Refusal::NotFound),
         1 => Ok(found.remove(0)),
@@ -59,16 +64,33 @@ fn locate(home: &Path, id: &str) -> Result<(PathBuf, bool), Refusal> {
 }
 
 pub(super) fn read(home: &Path, id: &str, cap: usize) -> Result<Found, Refusal> {
-    let (path, packed) = locate(home, id)?;
-    if packed {
-        return Err(Refusal::Compressed);
+    read_bounded(home, id, cap, MAX_RECORD)
+}
+
+/// Read with a bound `limit` on the bytes of the record: the file as it is, and the decoded bytes of a compressed one. A file that disappears between the look and the opening (Codex
+/// swaps a compressed record for a plain one when the conversation goes on) is looked for once more.
+pub(super) fn read_bounded(home: &Path, id: &str, cap: usize, limit: u64) -> Result<Found, Refusal> {
+    for attempt in 0..2 {
+        let (path, packed) = locate(home, id)?;
+        let file = match open_regular(&path) {
+            Ok(file) => file,
+            Err(Refusal::NotFound) if attempt == 0 => continue,
+            Err(other) => return Err(other),
+        };
+        let len = file.metadata().map_err(|_| Refusal::Unreadable)?.len();
+        if len > limit {
+            return Err(Refusal::TooLarge);
+        }
+        if !packed {
+            return parse(file.take(len), id, cap);
+        }
+        let mut frames = Frames::new(file.take(len), limit);
+        return match (parse(&mut frames, id, cap), frames.refusal()) {
+            (Err(Refusal::Unreadable), Some(why)) => Err(why), // the stream says why: a window or a dictionary Lico does not decode, a record that decoded too long
+            (other, _) => other,
+        };
     }
-    let file = open_regular(&path)?;
-    let len = file.metadata().map_err(|_| Refusal::Unreadable)?.len();
-    if len > MAX_RECORD {
-        return Err(Refusal::TooLarge);
-    }
-    parse(file.take(len), id, cap)
+    Err(Refusal::NotFound)
 }
 
 pub(super) fn parse(reader: impl Read, id: &str, cap: usize) -> Result<Found, Refusal> {

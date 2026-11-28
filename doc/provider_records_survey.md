@@ -1,6 +1,6 @@
 # The Past Records Of The Three Programs On This Machine: A Structure-Only Survey
 
-- Version: 1.1.0 (this document's own version)
+- Version: 1.2.0 (this document's own version)
 - Taken: 2026-11-28, by `python -m lico_measure.record_survey` and `python -m lico_measure.record_survey --versions` (read-only; the output stays in `private/`)
 - Phase: [M25-P20](plans/202611/20261128/20261128_11_M25-P20_records_of_the_programs_own_files_plan.md)
 
@@ -36,7 +36,7 @@
 
 ## What follows
 
-One adapter for each program in the host (`records/`): the version lists above are the **measured** ones; a record of any other version is refused by name. The compressed Codex records wait for the owner's card OD-177.
+One adapter for each program in the host (`records/`): the version lists above are the **measured** ones; a record of any other version is refused by name. The compressed Codex records are read too (`records/zstd.rs`, M25-P20e: a stream of the zstd frames, window at most 8 MiB; the card OD-177 stays open for the owner to confirm the crate).
 
 ## What the full read found (`lico records check --versions`, 2026-11-28)
 
@@ -45,7 +45,7 @@ Every conversation of this machine was read, line by line, through the adapters;
 | Program | Listed | Read | Nothing said | Refused by name | Failed |
 |---|---|---|---|---|---|
 | Claude (`~/.claude`) | 114 | 95 | 19 | 0 | 0 |
-| Codex (`~/.codex`) | 2,427 | 62 | 0 | 2,365 (a compressed record, OD-177) | 0 |
+| Codex (`~/.codex`) | 2,428 | 2,382 (62 plain, 2,320 compressed) | 45 | 0 | 1 (`too_large`: decoded over 2 GiB) |
 | agy (`~/.gemini/antigravity-cli`) | 1,969 | 1,944 | 25 | 0 | 0 |
 
 - **No unknown version and no unknown layout turned up**: the 22 Claude versions and the 9 plain Codex versions that were read are all in the measured lists, and every agy store has the measured `user_version` and the measured text of the table of steps. The check exits with 3 when anything is refused by name or fails, so a new program version shows up as a count the day it is installed.

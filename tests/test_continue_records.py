@@ -50,6 +50,21 @@ def codex_record(folder, version="0.167.0"):
     )
 
 
+PACKED_ID = "8b5e1a6d-0000-4000-8000-00000000pack"
+NEEDS_DICTIONARY = bytes([0x28, 0xB5, 0x2F, 0xFD, 0x21, 0x07, 0x00, 0x01, 0x00, 0x00])  # a frame whose header names a dictionary (id 7)
+
+
+def zstd_frames(data, cut):
+    """The data as zstd frames of raw blocks (what the format allows, no encoder needed), each frame `cut` bytes of data, with a skippable frame between two of them."""
+    out = b""
+    for start in range(0, len(data), cut):
+        part = data[start:start + cut]
+        out += bytes([0x28, 0xB5, 0x2F, 0xFD, 0xA0]) + len(part).to_bytes(4, "little") + ((len(part) << 3) | 1).to_bytes(3, "little") + part
+        if start == 0:
+            out += bytes([0x50, 0x2A, 0x4D, 0x18]) + (5).to_bytes(4, "little") + b"extra"
+    return out
+
+
 def put_records(directory, folder):
     """The three programs' own records, as each leaves them in the private home of the test host."""
     home = Path(directory) / "home"
@@ -57,7 +72,9 @@ def put_records(directory, folder):
     write(home / ".claude" / "projects" / "-work-old" / "aaaa-version.jsonl", claude_record(folder, version="2.1.999"))
     write(home / ".claude" / "projects" / "-work-old" / "aaaa-silent.jsonl", jsonl({"type": "ai-title", "aiTitle": "nothing said"}))
     write(home / ".codex" / "sessions" / "2026" / "11" / "01" / f"rollout-2026-11-01T10-00-00-{CODEX_ID}.jsonl", codex_record(folder))
-    write(home / ".codex" / "sessions" / "2026" / "11" / "01" / "rollout-2026-11-01T10-00-00-7a4e0a5d-0000-4000-8000-00000000zst0.jsonl.zst", b"packed")
+    write(home / ".codex" / "sessions" / "2026" / "11" / "01" / "rollout-2026-11-01T10-00-00-7a4e0a5d-0000-4000-8000-00000000zst0.jsonl.zst", NEEDS_DICTIONARY)
+    packed = codex_record(folder).replace(CODEX_ID.encode(), PACKED_ID.encode())
+    write(home / ".codex" / "sessions" / "2026" / "09" / "01" / f"rollout-2026-09-01T10-00-00-{PACKED_ID}.jsonl.zst", zstd_frames(packed, 200))
     store = home / ".gemini" / "antigravity-cli" / "conversations" / f"{AGY_ID}.db"
     store.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(MEASURED, store)
@@ -100,6 +117,23 @@ def test_each_program_s_own_conversation_goes_on_in_each_other_program_with_the_
                     assert (listed["provider"], listed.get("name")) == (target, NAMES[source]), listed
                     if source != "agy":
                         assert listed.get("cwd") == str(folder), listed
+        finally:
+            host.stop()
+
+
+def test_a_codex_record_that_codex_compressed_goes_on_in_another_program_like_a_plain_one_whole_across_its_frames():
+    with private_dir() as directory:
+        folder = (Path(directory) / "work").resolve()
+        folder.mkdir()
+        put_records(directory, folder)
+        host, log = three_programs(directory)
+        try:
+            conn = Conn(host.socket)
+            reply = conn.call(op="session.continue", conversation={"program": "codex", "id": PACKED_ID}, kind="claude")
+            assert reply["ok"] == 1 and reply["outside"] is True and reply["records"] >= 2 and reply["left_out"] == 0, reply
+            text = Path(reply["path"]).read_text()
+            assert ">> fix the old build" in text and "I looked at the old build." in text, text
+            assert verdict(log, reply["session"]) == ["[continued yes]"], lines(log, reply["session"])
         finally:
             host.stop()
 

@@ -287,7 +287,7 @@ fn a_conversation_that_cannot_be_read_is_refused_by_name_before_a_session_or_a_f
     let _ = account_with(&w, "claude", "projects/-work-proj/aaaa-2.jsonl", &claude_line("2.1.999", "hello"));
     let unknown = account_with(&w, "claude", "projects/-work-proj/aaaa-3.jsonl", &claude_line("2.1.999", "hello"));
     let silent = account_with(&w, "claude", "projects/-work-proj/aaaa-4.jsonl", b"{\"type\":\"ai-title\",\"aiTitle\":\"nothing said\"}\n");
-    let packed = account_with(&w, "codex", "sessions/2026/11/01/rollout-2026-11-01T10-00-00-0f3a9c52-1111-4222-8333-444455556666.jsonl.zst", b"packed");
+    let packed = account_with(&w, "codex", "sessions/2026/11/01/rollout-2026-11-01T10-00-00-0f3a9c52-1111-4222-8333-444455556666.jsonl.zst", &[0x28, 0xb5, 0x2f, 0xfd, 0x21, 0x07, 0x00, 0x01, 0x00, 0x00]); // a frame whose header names a dictionary that Lico was not given
     assert_eq!(ask(conversation("claude", "aaaa-1", Some(&claude)), "claude"), Err("bad_request"), "the program the conversation is in");
     assert_eq!(ask(conversation("claude", "aaaa-1", Some(&claude)), "terminal"), Err("bad_request"), "a program that is not one of the three");
     assert_eq!(ask(conversation("gemini", "aaaa-1", Some(&claude)), "codex"), Err("bad_request"));

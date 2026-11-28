@@ -28,6 +28,8 @@ cosmic-text = "=0.19.0"
 unicode-linebreak = "=0.1.5"
 x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+# The decoder of the compressed records of Codex (`.jsonl.zst`, M25-P20): pure Rust, MIT, streaming; a decoder that needs no program installed beside the single executable.
+ruzstd = { version = "=0.9.1", default-features = false, features = ["std", "hash"] }
 lico-png = { path = "../../../components/png" }
 lico-llm-wire = { path = "../../../components/llm-wire" }
 lico-llm-http = { path = "../../../components/llm-http" }

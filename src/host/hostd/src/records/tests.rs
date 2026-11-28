@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use super::*;
 use crate::handoff::Scratch;
 
-const ID: &str = "0f3a9c52-1111-4222-8333-444455556666";
+pub(super) const ID: &str = "0f3a9c52-1111-4222-8333-444455556666";
 const MEASURED: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/measured.db");
 const LAYOUT: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/layout.db");
 const FORMAT: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/format.db");
@@ -25,11 +25,11 @@ fn lines(docs: &[String]) -> Cursor<Vec<u8>> {
     Cursor::new(docs.iter().map(|d| format!("{d}\n")).collect::<String>().into_bytes())
 }
 
-fn said(found: &Found) -> Vec<(bool, &str)> {
+pub(super) fn said(found: &Found) -> Vec<(bool, &str)> {
     found.said.iter().map(|s| (s.user, s.text.as_str())).collect()
 }
 
-fn put(dir: &Path, rel: &str, bytes: &[u8]) -> PathBuf {
+pub(super) fn put(dir: &Path, rel: &str, bytes: &[u8]) -> PathBuf {
     let path = dir.join(rel);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, bytes).unwrap();
@@ -154,11 +154,11 @@ fn a_record_that_holds_nothing_said_is_empty_and_not_a_conversation() {
 }
 
 // ------------------------------------------------------------------------------ Codex
-fn meta(version: &str) -> String {
+pub(super) fn meta(version: &str) -> String {
     json!({"timestamp": "2026-11-01T10:00:00Z", "type": "session_meta", "payload": {"id": ID, "cli_version": version, "cwd": "/work/proj", "originator": "codex-tui"}}).to_string()
 }
 
-fn message(role: &str, kind: &str, text: &str, at: &str) -> String {
+pub(super) fn message(role: &str, kind: &str, text: &str, at: &str) -> String {
     json!({"timestamp": at, "type": "response_item", "payload": {"type": "message", "role": role, "content": [{"type": kind, "text": text}]}}).to_string()
 }
 
@@ -203,17 +203,13 @@ fn codex_a_version_that_was_not_measured_or_not_named_is_refused_by_name_and_a_r
 }
 
 #[test]
-fn codex_a_record_is_found_below_the_dated_folders_and_a_compressed_one_is_refused_as_such_until_the_owner_decides() {
+fn codex_a_record_is_found_below_the_dated_folders_and_one_that_is_not_there_or_only_ends_alike_is_not_this_one() {
     let scratch = Scratch::new("records-codex-find");
     let body = [meta("0.167.0"), message("user", "input_text", "hello", "2026-11-01T10:00:00Z")].join("\n");
     put(&scratch.0, &format!("sessions/2026/11/01/rollout-2026-11-01T10-00-00-{ID}.jsonl"), body.as_bytes());
     assert_eq!(read("codex", &scratch.0, ID, 1 << 20).unwrap().said.len(), 1);
-    let packed = Scratch::new("records-codex-packed");
-    put(&packed.0, &format!("sessions/2026/09/01/rollout-2026-09-01T10-00-00-{ID}.jsonl.zst"), b"\x28\xb5\x2f\xfd not read");
-    let refused = read("codex", &packed.0, ID, 1 << 20).unwrap_err();
-    assert_eq!((&refused, refused.code()), (&Refusal::Compressed, "record_compressed"));
     put(&scratch.0, &format!("sessions/2026/09/01/rollout-2026-09-01T10-00-00-{ID}.jsonl.zst"), b"x");
-    assert_eq!(read("codex", &scratch.0, ID, 1 << 20).unwrap_err(), Refusal::Ambiguous);
+    assert_eq!(read("codex", &scratch.0, ID, 1 << 20).unwrap_err(), Refusal::Ambiguous, "the same id in two places is not guessed between");
     assert_eq!(read("codex", &scratch.0, "other-id-0000", 1 << 20).unwrap_err(), Refusal::NotFound);
     let wrongly_named = Scratch::new("records-codex-name");
     put(&wrongly_named.0, &format!("sessions/2026/11/01/rollout-x-{ID}9.jsonl"), body.as_bytes()); // an id that only ends alike is not this one
@@ -347,7 +343,9 @@ fn the_check_counts_what_was_read_refused_and_failed_and_prints_no_text_no_path_
     put(&dir.0, "claude/projects/-work-proj/aaaa-3.jsonl", body(&[json!({"type": "ai-title", "aiTitle": "nothing said"}).to_string()]).as_bytes());
     put(&dir.0, "claude/projects/-work-proj/not an id.jsonl", b"{}\n");
     put(&dir.0, "codex/sessions/2026/11/01/rollout-2026-11-01T10-00-00-0f3a9c52-1111-4222-8333-444455556666.jsonl", body(&[meta("0.167.0"), message("user", "input_text", "a secret question", "2026-11-01T10:00:00Z")]).as_bytes());
-    put(&dir.0, "codex/sessions/2026/09/01/rollout-2026-09-01T10-00-00-1f3a9c52-1111-4222-8333-444455556666.jsonl.zst", b"packed");
+    put(&dir.0, "codex/sessions/2026/09/01/rollout-2026-09-01T10-00-00-1f3a9c52-1111-4222-8333-444455556666.jsonl.zst", &super::zstd_tests::needs_a_dictionary());
+    let packed_body = body(&[meta("0.167.0"), message("user", "input_text", "a secret question", "2026-11-01T10:00:00Z")]);
+    put(&dir.0, "codex/sessions/2026/09/02/rollout-2026-09-02T10-00-00-2f3a9c52-1111-4222-8333-444455556666.jsonl.zst", &super::zstd_tests::real_frame(packed_body.as_bytes()));
     put(&dir.0, &format!("agy/.gemini/antigravity-cli/conversations/{ID}.db"), MEASURED);
     put(&dir.0, "agy/.gemini/antigravity-cli/conversations/layout-1.db", LAYOUT);
     let homes = check::Homes { claude: Some(dir.0.join("claude")), codex: Some(dir.0.join("codex")), agy: Some(dir.0.join("agy")) };
@@ -357,7 +355,7 @@ fn the_check_counts_what_was_read_refused_and_failed_and_prints_no_text_no_path_
     assert_eq!(code, 3, "something was refused by name");
     assert!(text.contains("claude: 3 conversations: read 1, nothing said 1, refused by name 1, failed 0\n"), "{text}");
     assert!(text.contains("  refused: Claude 2.1.999 was not measured: 1\n") && text.contains("  versions read: 2.1.330 1, 2.1.332 1\n"), "{text}");
-    assert!(text.contains("codex: 2 conversations: read 1, nothing said 0, refused by name 1, failed 0\n") && text.contains("  refused: a compressed record: 1\n"), "{text}");
+    assert!(text.contains("codex: 3 conversations: read 2, nothing said 0, refused by name 1, failed 0\n") && text.contains("  refused: a compressed record that Lico does not decode: 1\n"), "{text}");
     assert!(text.contains("agy: 2 conversations: read 1, nothing said 0, refused by name 1, failed 0\n") && text.contains("a store of agy whose table of steps is not the measured one: 1"), "{text}");
     for hidden in ["secret", "aaaa-1", ID, "0f3a9c52", "work-proj", dir.0.to_str().unwrap()] {
         assert!(!text.contains(hidden), "the check prints counts only: {hidden}");
