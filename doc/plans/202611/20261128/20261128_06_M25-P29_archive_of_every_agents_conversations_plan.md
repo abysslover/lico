@@ -1,7 +1,7 @@
 # M25-P29 Plan: Lico Keeps Its Own Copy Of Every Agent's Conversations, Made By A Steady Background Process, So That What An Agent Deletes By Its Own Policy Is Not Lost
 
-- Status: in_progress (2026-11-28; the owner's words below; the branch prefix `phase/M25-P29-` approved by the owner's yes, "셋 다 허가 (Recommended)", 2026-11-28; the place of the archive chosen by the owner the same day: a folder named `lico_archive` on the data disk; the owner also said yes to a stop-gap, `cleanupPeriodDays` of Claude Code raised to 3650 in the two settings files, done 2026-11-28 with a backup beside each)
-- Version: 1.0.0 (this document's own version; the product is `0.9.1`, this phase changes no product version)
+- Status: done (2026-11-28, closed after the real first pass and the second pass below; the earlier in_progress note:  the owner's words below; the branch prefix `phase/M25-P29-` approved by the owner's yes, "셋 다 허가 (Recommended)", 2026-11-28; the place of the archive chosen by the owner the same day: a folder named `lico_archive` on the data disk; the owner also said yes to a stop-gap, `cleanupPeriodDays` of Claude Code raised to 3650 in the two settings files, done 2026-11-28 with a backup beside each)
+- Version: 1.1.0 (this document's own version; the product is `0.9.1`, this phase changes no product version)
 - Branch: `phase/M25-P29-conversation-archive` from the tip of M25-P26 (local, nothing is pushed without the owner's word)
 - Milestone: [M25](../../../milestones/202611/20261126/20261126_01_M25_agy_as_a_lico_session_milestone.md)
 - Follows: [M25-P22](../20261127/20261127_11_M25-P22_record_in_postgresql_plan.md) decision 4 (a read-only one-time copy of what exists only in the programs' own files, before any deletion, with the owner's yes: this is that yes, and more: not once but always); [M25-P19](../20261127/20261127_07_M25-P19_continue_in_another_agent_plan.md) step 0 (Lico's own record of a session it drives is already whole).
@@ -58,14 +58,14 @@ In words: whether or not the owner ever reads a conversation, one steady process
 
 ## Steps
 
-1. [ ] **Measure the sources again from the program, not from this plan** (counts per agent for the first pass, the free space, the longest conversation) and write them in the guide's first-run section.
-2. [ ] `archive/sha256.rs` (streaming SHA-256, checked against the published test vectors) and `archive/manifest.rs` (the append-only file, the last line of a path, a torn last line).
-3. [ ] `archive/sources.rs` (the discovery table above, links and special files skipped and counted, the Orca profile homes, the same inode once) with a fixture tree that holds every kind of file named above.
-4. [ ] `archive/copy.rs` (the rules: skip while recent, new, same, appended with the 64 KiB fingerprints, replaced, kept as `.prev`, the agy pair, the temporary file, the free-space floor, the speed limit, `posix_fadvise`).
-5. [ ] `archive/mod.rs` and the command `lico archive` (`--once`, `--every`, `--dry-run`, `--status`, `--set-dir`, `--rate`, `--min-free`), the config file, the usage text.
-6. [ ] The host's schedule (one pass at start, then every 30 minutes, one at a time, never two passes at once: a lock file in the archive folder) and the scope with a memory limit.
-7. [ ] **A real first pass on the owner's machine** in the background with `pri-io` (a dry run first, then the pass, watching the memory pressure and the free space), then the numbers in the report: files, bytes, how long, how much the page cache grew.
-8. [ ] Mutation checks (each rule above: delete a rule, a test must go red), the guide, the CHANGELOG, the changed-files suite, the commit (the prefix is approved), `~/bin/lico` rebuilt.
+1. [x] **Measure the sources again from the program, not from this plan** (counts per agent for the first pass, the free space, the longest conversation) and write them in the guide's first-run section. Done with `lico archive --dry-run` before the first pass: agy 1,977 files (41.0 GiB), Claude 5,279 (31.3 GiB), Codex 2,431 (18.0 GiB), Lico's own record 85 (76.5 KiB); 3 links left out; the data disk had 6.6 TB free.
+2. [x] `conv_archive/sha256.rs` (streaming SHA-256, checked against the published test vectors) and `conv_archive/manifest.rs` (the append-only file, the last line of a path, a torn last line).
+3. [x] `conv_archive/sources.rs` (the discovery table above, links and special files skipped and counted, the Orca profile homes, the same inode once) with a fixture tree that holds every kind of file named above.
+4. [x] `conv_archive/copy.rs` and `conv_archive/pass.rs` (the rules: skip while recent, new, same, appended with the 64 KiB fingerprints, replaced, kept as `.prev`, the agy pair, the temporary file, the free-space floor, the speed limit, `posix_fadvise`).
+5. [x] `conv_archive/mod.rs` and the command `lico archive` (`--once`, `--every`, `--dry-run`, `--status`, `--set-dir`, `--rate`, `--min-free`), the config file, the usage text.
+6. [x] The host's schedule (one pass at start, then every 30 minutes, one at a time, never two passes at once: a lock file in the archive folder) and the scope with a memory limit.
+7. [x] **A real first pass on the owner's machine** in the background with `pri-io` (a dry run first, then the pass, watching the memory pressure and the free space), then the numbers in the report: files, bytes, how long, how much the page cache grew.
+8. [x] Mutation checks (each rule above: delete a rule, a test must go red), the guide, the CHANGELOG, the changed-files suite, the commit (the prefix is approved), `~/bin/lico` rebuilt.
 
 ## Personal data and security (S1-S12 as they apply)
 
@@ -84,3 +84,25 @@ Open the archive folder next to the program's own folder and check a conversatio
 - Compression of the archive (a later step once the size is known; the first copy is plain so that it can be checked against the original byte by byte).
 - Pruning, a retention policy, an off-machine backup (the owner's choice).
 - Seeing the archive in the window (a card of a conversation that exists only in the archive): later, after the archive exists.
+
+## Closed (2026-11-28)
+
+What was built: the command `lico archive` (`--once`, `--every`, `--dry-run`, `--status`, `--set-dir`, `--rate`, `--min-free`, `--quiet`), the layer of byte-exact copies with an append-only `manifest.jsonl`, and the schedule in the host (one pass 60 s after the host starts and then every 30 minutes, one at a time, in a memory-capped user scope when the system can make one, at the lowest CPU and disk priority). A conversation that an agent removes is never removed from the archive; a source is never written to.
+
+Measured on the owner's machine (counts and sizes only, no text read):
+
+| | First pass (2026-11-28 10:42) | Second pass (a few minutes later) |
+|---|---|---|
+| Files the pass decided to copy | 9,769 (agy 1,975, Claude 5,278, Codex 2,431, Lico 85), of which 9 changed while they were copied and were dropped for the next pass | 7 changed or new files, of which 1 changed meanwhile; 9,746 found unchanged |
+| Bytes | about 89.7 GiB (agy 40.6, Claude 31.1, Codex 18.0) | 606.7 MiB |
+| Time | 1,914 s (31 min 54 s), 48 MiB/s on average (the limit is 48) | under a minute |
+| Left for the next pass | 3 files written within the last minute (live sessions of the owner) | 34 written within the last minute |
+| Failed | 0 | 0 |
+| **Held in the archive afterwards** | **9,766 files, 89.9 GiB** (agy 1,973 / 40.8 GiB, Claude 5,277 / 31.1 GiB, Codex 2,431 / 18.0 GiB, Lico 85 / 76.5 KiB), counted from the manifest | |
+
+- A finding of this run, fixed in this phase: the report counted the work at the moment it was decided on, so the 9 files that changed while they were copied (and the bytes of their groups) were shown as "copied". A group that is not put in place is now taken back from the counts (`Tally::take_back`); the test of the agy pair pins it and the mutation that removes the take-back is caught.
+- Memory: the page cache stayed between 8.6 and 10.1 GiB for the whole copy (no growth), `MemAvailable` never under 18 GiB, and the memory pressure (`avg10`) was 0.00 to 0.54 % in 15 of 16 samples; **one sample, at 12 minutes, read 7.54 %**, and the next one (two minutes later) 0.06 %. It cannot be told from here whether that one reading came from the copy or from the other sessions on the machine.
+- Check of the copies: 40 files picked at random (each under 30 MB, from the three programs) were compared byte by byte with their sources: 0 differ.
+- Tests: 27 unit tests, 11 command-line tests (through the real executable), 29 mutations of the rules and 4 of the permissions, each caught.
+- Settings changed outside the repository with the owner's yes: Claude Code `cleanupPeriodDays` raised to 3650 in the two settings files (backups beside them); the archive folder is set in `~/.config/lico/archive.json`.
+- Left for later, as the plan said: rows and PostgreSQL (P22), compression, retention, an off-machine copy.

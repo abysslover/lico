@@ -39,6 +39,7 @@ mod fsview;
 mod gui;
 mod handoff;
 mod continuation;
+mod conv_archive;
 mod history;
 mod helper;
 mod host;
@@ -115,6 +116,7 @@ fn main() {
         (_, Some("local-key")) => std::process::exit(local::key_command(&args[2..])), // the key of a model server, in the keyring (M16-P06)
         (_, Some("gui")) => gui::run(shifted("lico-gui")),
         (_, Some("licenses")) => print!("{LICENSE}\n{NOTICES}"),
+        (_, Some("archive")) => std::process::exit(conv_archive::run(&args[2..])), // the copy of every agent's conversations (M25-P29)
         (_, Some("xjob")) => xjob::run(&args[2..]), // hidden: the job side of the helper process (no usage text names it)
         (_, Some("version" | "--version")) => println!("{}", ident::cli_line()),
         _ => cli::run(args),

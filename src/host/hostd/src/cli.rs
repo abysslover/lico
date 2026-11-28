@@ -46,6 +46,8 @@ pub(crate) const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   account login ID [--device]    sign in with the provider's own login (shows the address, asks for a code when one is needed)\n\
   account auth ID                whether the provider says the account is signed in (Codex only; Claude Code: null)\n\
   host stop [--force]            end the host of this socket (refused while sessions or a sign-in exist, unless forced)\n\
+  archive [--once | --every SECONDS] [--dry-run] | --status | --set-dir PATH\n\
+                 keep Lico's own copy of every conversation of Claude, Codex and agy in a folder you name (counts and sizes only are printed; once a folder is set the host runs it every half hour; `lico archive` alone prints its own usage)\n\
   history ID BEFORE [LIMIT]      older records of a session\n\
   search QUERY [--session ID] [--limit N]   search conversation text across one session or all sessions\n\
   files [DIR] [--hidden|-a] | files --read FILE   list a working directory (hidden off by default) or read up to 64 KiB of a regular file\n\
