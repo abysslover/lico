@@ -9,7 +9,7 @@ const DAY: u64 = 86_400;
 fn chat(session: &str, updated_at: u64) -> ChatEntry {
     ChatEntry {
         provider: "claude".into(), provider_session: session.into(), account: None, account_label: None, ssh_host: None, cwd: None, global: false,
-        title: "t".into(), updated_at, open_session: None, open_state: None, running_elsewhere: false,
+        title: "t".into(), updated_at, open_session: None, open_state: None, running_elsewhere: false, subagents: 0, deleted: false,
     }
 }
 
@@ -282,4 +282,47 @@ fn a_conversation_of_agy_has_its_own_picture_and_colour_the_folder_no_state_and_
     assert_eq!(state_of(&c, None, NOW), State::None, "a conversation of agy is no session of Lico's: no state picture");
     let hint = hint_of(&c, State::None, None, NOW, 200);
     assert_eq!(hint, format!("t \u{00b7} {} \u{00b7} api/v2 \u{00b7} #11111111", age_words(NOW, NOW - 2 * HOUR)), "{hint}");
+}
+
+#[test]
+fn the_number_of_sub_agents_is_its_digits_up_to_ninety_nine_then_a_plus_and_nothing_for_none() {
+    assert_eq!([0, 1, 9, 10, 99, 100, 5_000, u32::MAX].map(count_text), ["", "1", "9", "10", "99", "99+", "99+", "99+"]);
+}
+
+#[test]
+fn the_number_of_sub_agents_stands_left_of_the_time_a_little_apart_and_the_text_gives_it_the_room_at_every_scale() {
+    for s in [1.0_f32, 1.5, 2.0, 3.0] {
+        let lh = 19.0 * s;
+        let card = [3.0 * s, 100.0, 330.0 * s - 3.0 * s, 100.0 + 2.0 * lh + 2.0 * s];
+        let plain = layout(card, s, lh, 30.0 * s);
+        assert_eq!(plain.count, [0.0; 4], "a conversation without sub-agents has no number at {s}");
+        let c = counted(plain, 14.0 * s, s);
+        let inside = |r: Rect| r[0] >= card[0] && r[2] <= card[2] && r[1] >= card[1] && r[3] <= card[3] && r[2] > r[0] && r[3] > r[1];
+        assert!(inside(c.count) && inside(c.title), "scale {s}: {c:?}");
+        assert!((c.count[2] - c.count[0] - 14.0 * s).abs() < 0.01, "the number has the width asked for at {s}");
+        assert!(c.count[2] < c.time[0] && c.time[0] - c.count[2] >= 5.0 * s, "the number is left of the time with a gap, a little apart at {s}");
+        assert_eq!((c.count[1], c.count[3]), (c.time[1], c.time[3]), "on the line of the time at {s}");
+        assert!(c.title[2] <= c.count[0], "the title stops before the number at {s}");
+        assert_eq!((c.icon, c.time, c.glyph, c.folder), (plain.icon, plain.time, plain.glyph, plain.folder), "nothing else moves at {s}");
+        let k = keyed(c, card, s);
+        assert!(k.key[2] <= k.count[0] && k.title[2] <= k.key[0], "a lost login's key stands left of the number, never over it at {s}: {k:?}");
+    }
+    let narrow = counted(layout([0.0, 0.0, 60.0, 40.0], 1.0, 19.0, 30.0), 14.0, 1.0);
+    assert!(narrow.title[2] >= narrow.title[0], "a list too narrow gives the title no width, never a negative one");
+}
+
+#[test]
+fn the_hint_says_the_sub_agents_and_the_deleted_card_in_words_after_the_time() {
+    let mut it = chat("cl-1", NOW - 600);
+    it.title = "A talk".into();
+    let order = |said: &str, words: &[&str]| -> bool { words.iter().map(|w| said.find(w)).collect::<Option<Vec<_>>>().is_some_and(|at| at.windows(2).all(|p| p[0] < p[1])) };
+    assert!(!hint_of(&it, State::None, None, NOW, 200).contains("sub-agent"), "none: no word");
+    it.subagents = 1;
+    let one = hint_of(&it, State::None, None, NOW, 200);
+    assert!(order(&one, &["10m ago", "1 sub-agent", "#cl-1"]) && !one.contains("1 sub-agents"), "{one}");
+    it.subagents = 3;
+    assert!(hint_of(&it, State::None, None, NOW, 200).contains("3 sub-agents"));
+    it.deleted = true;
+    let said = hint_of(&it, State::None, None, NOW, 200);
+    assert!(order(&said, &["10m ago", "deleted: the record of the conversation is gone", "3 sub-agents", "#cl-1"]), "{said}");
 }

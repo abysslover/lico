@@ -430,7 +430,7 @@ REPLIES = {
             "turns": {"type": [INT, "null"], "minimum": 0},
             "running_elsewhere": {"type": BOOL},
             "live_reason": {"type": [STR, "null"], "enum": ["recent_write", "process_has_session", "process_in_folder", None]},
-        })},
+        }, {"subagents": {"type": INT, "minimum": 0}, "deleted": {"type": BOOL}})},   # M25-P27: how many sub-agents the conversation had (every provider, 0 where none or not told); a card of sub-agents whose parent's record is gone
     }, {**COMMON_REPLY_OPTIONAL, "truncated": {"type": BOOL}, "others": {"type": "object", "required": {"total": {"type": INT, "minimum": 0}, "by_account": {"type": "array", "items": {"type": "object",
          "required": {"account": {"type": [STR, "null"]}, "label": {"type": STR, "max_length": 200}, "chats": {"type": INT, "minimum": 0}}, "optional": {}}}}, "optional": {}}}),
     "display.ensure": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "display": {"type": STR, "max_length": 16}, "geometry": {"type": STR, "max_length": 32}},

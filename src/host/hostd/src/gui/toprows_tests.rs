@@ -116,7 +116,7 @@ fn the_first_chat_card_starts_two_units_under_the_second_block() {
         app.ui.sidebar.tab = 1;
         app.ui.sidebar.chats.items = vec![ChatEntry {
             provider: "claude".into(), provider_session: "p1".into(), account: None, account_label: None, ssh_host: None, cwd: None, global: true, title: "A question".into(),
-            updated_at: 1_795_000_000, open_session: None, open_state: None, running_elsewhere: false,
+            updated_at: 1_795_000_000, open_session: None, open_state: None, running_elsewhere: false, subagents: 0, deleted: false,
         }];
         app.ui.sidebar.chats.total = 1;
         let mut buf = vec![0u32; W * H];

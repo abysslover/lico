@@ -191,6 +191,8 @@ pub(super) fn scan_ssh_chats(
                     turns: None,
                     recorded: true,
                     live: None,
+                    subagents: 0,
+                    deleted: false,
                 });
             }
             return Ok((canon, out));

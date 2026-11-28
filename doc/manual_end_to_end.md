@@ -1,6 +1,6 @@
-# Owner end-to-end guide (`lico 0.9.14`)
+# Owner end-to-end guide (`lico 0.9.15`)
 
-Version: 1.60.0
+Version: 1.61.0
 
 Lico is a host for the providers' own programs in the family of `bash` under `tmux`: it is not a replacement for any provider's harness and not a way around any provider's terms (see the design philosophy in the README). This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -126,6 +126,15 @@ Since M25-P32 the program starts only when you first type, and a card with no pr
 - **Bounds**: one look per two seconds per shown conversation; at most 40 sayings or 256 KiB at a look (more follows at the next looks, oldest first); an agy log over 64 MiB is not read (the tab keeps what it had). Lico writes nothing into the program's files.
 - **An agy card starts no program**: a click on the card of an agy conversation in Chats (and a second click on a card whose tab is closed) shows the end of what was said, read from the store, and starts nothing; the card is the one of a closed chat (gold), not the memory ring of a running program. The first line you send starts the program with the same conversation (`session/resume`) and sends the line. Callers of `session.create` that do not say `start: false` (the command line, agents) still get the program at once; only agy with a conversation accepts the flag.
 - **Not started on a held conversation**: `session.resume` answers `read_only` (HTTP 409) while another process drives the conversation, for every program.
+
+## Sub-agents are a number, not cards (`lico gui`, `0.9.15`, M25-P27)
+
+A conversation that worked with helpers (Codex sub-agent threads, Claude's `subagents` files) used to list each helper as a card of its own, and a click on one opened nothing (the program refuses to resume a helper). **The helpers are not cards now. The conversation they came from shows how many there were, as a small grey number a few columns before its age** (`2` before `1h`; `99+` for more than 99), the same place for Claude, Codex and agy. A conversation without helpers shows nothing there; agy shows nothing because its record does not tell. Move the pointer over a card: the hint row says `2 sub-agents`.
+
+- **A Deleted card**: when the conversation that started some helpers is gone from the program's record, the helpers that remain are one grey card, `Deleted <folder>`, in the folder and at the date of the newest of them, with their number. It cannot be opened: a click says `Deleted: there is nothing to open.` Lico makes it only when it read the whole record of the program (when older records are left out of the list it cannot know a parent is gone, and shows none).
+- **Codex titles**: a long Codex record now shows its first question as the title, where `codex (xxxxxxxx)` stood before.
+- **What to try**: open Chats, look at a Codex conversation that used helpers (this machine: 8 of them, with 1, 1, 1, 1, 1, 2, 3 and 5). The count of chats on the Codex account card no longer counts the helpers.
+- **The version**: `lico --version` and the title of the window say `0.9.15`.
 
 ## The time of a line is there when the line is (`lico gui`, `0.9.14`, M25-P33)
 

@@ -113,7 +113,7 @@ pub(super) fn load(home: &Path) -> Vec<Conversation> {
 /// A conversation as an item of the list: the provider `agy`, no account, no open session, the folder it ran in.
 pub(super) fn item(c: Conversation) -> ChatItem {
     let title = clean_title(&c.title, "agy", &c.id);
-    ChatItem { provider: "agy".into(), provider_session: c.id, account: None, account_label: None, ssh_host: None, cwd: c.cwd, global: false, title, updated_at: c.updated, open_session: None, open_state: None, file: None, turns: None, recorded: true, live: None }
+    ChatItem { provider: "agy".into(), provider_session: c.id, account: None, account_label: None, ssh_host: None, cwd: c.cwd, global: false, title, updated_at: c.updated, open_session: None, open_state: None, file: None, turns: None, recorded: true, live: None, subagents: 0, deleted: false }
 }
 
 #[cfg(test)]

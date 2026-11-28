@@ -6,14 +6,15 @@ mod agy;
 pub mod agy_history;
 pub mod follow;
 mod index;
+mod kin;
 mod latest;
 mod live;
 mod others;
 mod seed;
 mod turns;
 
-/// What a scan of one transcript file finds: provider session id, directory, title, modification time, and the file itself.
-type Scanned = (String, String, String, u64, PathBuf);
+/// What a scan of one transcript file finds: provider session id, directory, title, modification time, the file itself, and what it says of sub-agents (`kin.rs`).
+type Scanned = (String, String, String, u64, PathBuf, kin::Kin);
 
 pub use index::{count_of, prewarm};
 pub use latest::latest_chat;
@@ -37,6 +38,9 @@ pub const MAX_LIMIT: usize = 100;
 pub(super) const MAX_SCAN_FILES: usize = 2500;
 const MAX_SCAN_LINES: usize = 60;
 const MAX_HEAD_BYTES: u64 = 64 * 1024;
+/// A Codex record opens with the program's instructions and its tool list, lines of tens of kilobytes each: the first question stands at 33 to 226 KiB on this machine (median 91), after the 64 KiB
+/// that was read before (`M25-P27` step 1: 52 of 54 ordinary cards had the title `codex (id8)`), so its head is read further. It still stops at the first question.
+const MAX_CODEX_HEAD_BYTES: u64 = 512 * 1024;
 pub(super) const MAX_SEED_BYTES: u64 = 256 * 1024;
 pub(super) const MAX_SEED_TURNS: usize = 24;
 pub(super) const MAX_LINES_PER_TURN: usize = 16;
@@ -58,6 +62,8 @@ pub(super) struct ChatItem {
     pub(super) turns: Option<u32>,    // visible user and assistant messages; filled for the items of a returned page only
     pub(super) recorded: bool,        // the provider has a saved transcript of it (an open tab that has said nothing yet has none)
     pub(super) live: Option<&'static str>, // why another program is thought to be writing it right now (`live.rs`); filled for the items of a returned page and the candidate of a creation
+    pub(super) subagents: u32, // how many sub-agents the conversation had (`kin.rs`); 0 where none or not told
+    pub(super) deleted: bool,  // the sub-agents of a conversation whose record is gone, as one card with nothing to open (`kin.rs`)
 }
 
 pub fn valid_query(value: &Value) -> bool {
@@ -76,7 +82,7 @@ fn matches_query(it: &ChatItem, query: &str) -> bool {
 /// A remembered page as an item of the list: the provider `browser`, the address as its session, the title (the address when the page had none), the time it was last shown.
 fn page_item(page: crate::pages::Page) -> ChatItem {
     let title = if page.title.is_empty() { page.address.chars().take(crate::pages::MAX_TITLE).collect() } else { page.title };
-    ChatItem { provider: "browser".into(), provider_session: page.address, account: None, account_label: None, ssh_host: None, cwd: None, global: false, title, updated_at: page.time, open_session: None, open_state: None, file: None, turns: None, recorded: true, live: None }
+    ChatItem { provider: "browser".into(), provider_session: page.address, account: None, account_label: None, ssh_host: None, cwd: None, global: false, title, updated_at: page.time, open_session: None, open_state: None, file: None, turns: None, recorded: true, live: None, subagents: 0, deleted: false }
 }
 
 pub(super) fn norm_path(p: &str) -> &str {
@@ -364,6 +370,8 @@ pub(super) fn collect(shared: &Shared, request: &Map<String, Value>) -> Result<C
             turns: None,
             recorded: false,
             live: None,
+            subagents: 0,
+            deleted: false,
         });
     }
 
@@ -411,10 +419,13 @@ pub(super) fn collect(shared: &Shared, request: &Map<String, Value>) -> Result<C
             }
         };
         // one home, read through the index (`index.rs`): the incremental pass, then the records of the scope
-        let mut read_home = |provider: &str, home: &Path| -> Vec<Scanned> {
+        // the sub-agents are tallied over every record of the home, whatever the scope: a helper may have worked in another folder than the conversation that started it (`kin.rs`)
+        let mut read_home = |provider: &str, home: &Path| -> (Vec<Scanned>, kin::Tally) {
             let read = if provider == "claude" { index::claude_home(home) } else { index::codex_home(home) };
             truncated |= read.left_out;
-            read.found.into_iter().filter(|rec| scope == Scope::All || match_cwd(&rec.1)).collect()
+            let mut tally = kin::tally(&read.found, !read.left_out);
+            tally.orphans.retain(|o| scope == Scope::All || match_cwd(&o.cwd));
+            (read.found.into_iter().filter(|rec| !rec.5.sub && (scope == Scope::All || match_cwd(&rec.1))).collect(), tally)
         };
 
         for acc in &all_accounts {
@@ -422,9 +433,15 @@ pub(super) fn collect(shared: &Shared, request: &Map<String, Value>) -> Result<C
                 continue;
             }
             let Some(phome) = homes_map.get(&acc.id) else { continue };
-            let recs = read_home(&acc.provider, phome);
-            for (sid, rec_cwd, title, mtime, file) in recs {
+            let (recs, tally) = read_home(&acc.provider, phome);
+            for o in tally.orphans {
+                let (item_cwd, item_global) = place(o.cwd.clone());
+                let key = (acc.provider.clone(), acc.id.clone(), o.id.clone());
+                merged.entry(key).or_insert_with(|| kin::deleted_card(&acc.provider, (&acc.id, &acc.label), o, item_cwd, item_global));
+            }
+            for (sid, rec_cwd, title, mtime, file, _) in recs {
                 let (item_cwd, item_global) = place(rec_cwd);
+                let subagents = tally.counts.get(&sid).copied().unwrap_or(0);
                 let key = (acc.provider.clone(), acc.id.clone(), sid.clone());
                 merged.insert(
                     key,
@@ -444,6 +461,8 @@ pub(super) fn collect(shared: &Shared, request: &Map<String, Value>) -> Result<C
                         turns: None,
                         recorded: true,
                         live: None,
+                        subagents,
+                        deleted: false,
                     },
                 );
             }
@@ -455,9 +474,15 @@ pub(super) fn collect(shared: &Shared, request: &Map<String, Value>) -> Result<C
             }
             let (Some(nhome), Some(nid)) = (crate::native::home(shared, provider), crate::native::id_of(provider)) else { continue };
             let nlabel = crate::native::label(shared, provider);
-            let found = read_home(provider, &nhome);
-            for (sid, rec_cwd, title, mtime, file) in found {
+            let (found, tally) = read_home(provider, &nhome);
+            for o in tally.orphans {
+                let (item_cwd, item_global) = place(o.cwd.clone());
+                let key = (provider.to_string(), nid.to_string(), o.id.clone());
+                merged.entry(key).or_insert_with(|| kin::deleted_card(provider, (nid, &nlabel), o, item_cwd, item_global));
+            }
+            for (sid, rec_cwd, title, mtime, file, _) in found {
                 let (item_cwd, item_global) = place(rec_cwd);
+                let subagents = tally.counts.get(&sid).copied().unwrap_or(0);
                 let key = (provider.to_string(), nid.to_string(), sid.clone());
                 merged.entry(key).or_insert(ChatItem {
                     provider: provider.into(),
@@ -475,6 +500,8 @@ pub(super) fn collect(shared: &Shared, request: &Map<String, Value>) -> Result<C
                     turns: None,
                     recorded: true,
                     live: None,
+                    subagents,
+                    deleted: false,
                 });
             }
         }
@@ -515,6 +542,7 @@ pub(super) fn collect(shared: &Shared, request: &Map<String, Value>) -> Result<C
         if let Some((sid, st, custom_title, upd)) = open_by_prov.get(key) {
             item.open_session = Some(sid.clone());
             item.open_state = Some(st);
+            item.deleted = false; // a tab of Lico holds it: there is something to open
             item.updated_at = item.updated_at.max(*upd);
             if let Some(t) = custom_title.as_deref().and_then(derive_auto_title) {
                 item.title = t;
@@ -622,6 +650,8 @@ pub(super) fn item_json(it: &ChatItem) -> Value {
         "turns": it.turns,
         "running_elsewhere": it.live.is_some(),
         "live_reason": it.live,
+        "subagents": it.subagents,
+        "deleted": it.deleted,
     })
 }
 

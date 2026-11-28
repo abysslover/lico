@@ -1,6 +1,6 @@
 """A protocol simulator standing in for `agy acp` (a test double): an Agent Client Protocol server over standard input and output (JSON lines, JSON-RPC 2.0).
 
-`initialize`, `session/new` and the error codes are as the installed `agy 1.5.18` answered them in a private empty home (see `capabilities.json`); the updates of a turn,
+`initialize`, `session/new` and the error codes are as the installed `agy 1.5.19` answered them in a private empty home (see `capabilities.json`); the updates of a turn,
 the permission request and the stop reasons are from the ACP documentation. It logs every line it receives to `--received`, so a test sees exactly what the host sent.
 Modes are chosen by the text of the prompt:
   "fixture"   replays the agent messages of the fixture's turn (`--fixture`), waiting for the host's answer to its permission request; an answer that is not an
@@ -22,7 +22,7 @@ While the file `<received>.die` exists the program ends at once when it starts (
 While the file `<received>.hang` exists `initialize` is never answered (a program that started and says nothing).
 The first line of the log is `{"argv": [...], "cwd": ..., "env": [names]}`: the folder the program was started in and the NAMES of its environment (never a value).
 With `--mark-home` it writes the file `$HOME/.gemini/antigravity-cli/started` when it starts (where the real program keeps its own state), so that a test sees which home it was given.
-`--version` prints `1.5.18`.
+`--version` prints `1.5.19`.
 """
 
 import argparse
@@ -34,7 +34,7 @@ import threading
 import time
 import uuid
 
-VERSION = "1.5.18"
+VERSION = "1.5.19"
 INIT_RESULT = {
     "protocolVersion": 1,
     "agentCapabilities": {
@@ -50,7 +50,7 @@ INIT_RESULT = {
         {"id": "agent-platform", "name": "Gemini Enterprise Agent Platform", "description": "Use Gemini Enterprise Agent Platform with Application Default Credentials"},
     ],
 }
-# the models, as the real program (1.5.18) lists them (measured without a sign-in): families, and an id `<family>-<level>` for each level a family takes; `gpt-sim-fixed` is a
+# the models, as the real program (1.5.19) lists them (measured without a sign-in): families, and an id `<family>-<level>` for each level a family takes; `gpt-sim-fixed` is a
 # family that is itself an id (a model with one fixed level: the program drops the `thought_level` option for it); `xhigh` is not offered for Carbon
 FAMILIES = [("gemini-4-neon", "Gemini 4 Neon", ["low", "medium", "high", "xhigh"]), ("gemini-4-carbon", "Gemini 4 Carbon", ["low", "medium", "high"]), ("gpt-sim-fixed", "GPT Sim Fixed", [])]
 LEVEL_NAMES = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra high"}

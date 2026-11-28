@@ -77,6 +77,8 @@ mod tests {
             turns: None,
             recorded: true,
             live: None,
+            subagents: 0,
+            deleted: false,
         }
     }
 

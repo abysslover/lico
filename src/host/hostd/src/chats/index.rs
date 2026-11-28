@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::Value;
 
-use super::{claude_msg_text, clean_title, codex_msg_text, codex_stem_id, is_codex_system_text, norm_path, open_regular_nofollow, real_dir, Scanned, MAX_HEAD_BYTES, MAX_SCAN_FILES, MAX_SCAN_LINES};
+use super::{claude_msg_text, clean_title, codex_msg_text, codex_stem_id, is_codex_system_text, norm_path, open_regular_nofollow, real_dir, Scanned, MAX_CODEX_HEAD_BYTES, MAX_HEAD_BYTES, MAX_SCAN_FILES, MAX_SCAN_LINES};
 use crate::core::Shared;
 use crate::folders::{derive_auto_title, valid_path_shape};
 use crate::provider_record::valid_provider_session;
@@ -196,7 +196,8 @@ fn head_claude(path: &Path) -> Option<Scanned> {
     }
     let cwd = found_cwd?;
     let title = clean_title(first_prompt.as_deref().unwrap_or(""), "claude", stem);
-    Some((stem.to_string(), cwd, title, mtime, path.to_path_buf()))
+    let kin = super::kin::Kin { own: super::kin::claude_files(path, stem), ..Default::default() };
+    Some((stem.to_string(), cwd, title, mtime, path.to_path_buf(), kin))
 }
 
 /// A Codex transcript's head: its thread id (the `session_meta` record, else the file name), its folder and the first thing the person asked.
@@ -204,8 +205,9 @@ fn head_codex(path: &Path) -> Option<Scanned> {
     let name = path.file_name()?.to_str()?;
     let stem = name.strip_suffix(".jsonl")?;
     let (file, _, mtime) = open_regular_nofollow(path)?;
-    let reader = BufReader::new(file.take(MAX_HEAD_BYTES));
+    let reader = BufReader::new(file.take(MAX_CODEX_HEAD_BYTES));
     let mut meta_id: Option<String> = None;
+    let mut kin = super::kin::Kin::default();
     let mut found_cwd: Option<String> = None;
     let mut first_prompt: Option<String> = None;
     for line in reader.lines().take(MAX_SCAN_LINES).flatten() {
@@ -215,6 +217,7 @@ fn head_codex(path: &Path) -> Option<Scanned> {
         let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
         let vtype = v.get("type").and_then(Value::as_str).unwrap_or("");
         if vtype == "session_meta" {
+            kin = v.get("payload").map(super::kin::of_codex_meta).unwrap_or_default();
             if let Some(id) = v.pointer("/payload/id").and_then(Value::as_str).filter(|s| valid_provider_session(s)) {
                 meta_id = Some(id.to_string());
             }
@@ -246,7 +249,7 @@ fn head_codex(path: &Path) -> Option<Scanned> {
     let cwd = found_cwd?;
     let prov_sid = meta_id.or_else(|| codex_stem_id(stem))?;
     let title = clean_title(first_prompt.as_deref().unwrap_or(""), "codex", &prov_sid);
-    Some((prov_sid, cwd, title, mtime, path.to_path_buf()))
+    Some((prov_sid, cwd, title, mtime, path.to_path_buf(), kin))
 }
 
 fn slot(kind: Kind, home: &Path) -> Arc<Mutex<Home>> {
@@ -308,8 +311,8 @@ pub fn prewarm(shared: &Arc<Shared>) {
         for (kind, home) in local_homes(&shared) {
             let mut found = read(kind, &home).found;
             found.sort_by(|a, b| b.3.cmp(&a.3));
-            for (.., file) in found.iter().take(WARM_TURNS) {
-                let _ = super::turns::count(kind.word(), file);
+            for rec in found.iter().take(WARM_TURNS) {
+                let _ = super::turns::count(kind.word(), &rec.4);
             }
         }
     });
@@ -318,7 +321,12 @@ pub fn prewarm(shared: &Arc<Shared>) {
 /// How many chats the provider's own home holds, for `account.list` (`None` when there is no such home).
 pub fn count_of(shared: &Shared, provider: &str) -> Option<usize> {
     let (kind, home) = (Kind::of(provider)?, crate::native::home(shared, provider)?);
-    Some(read(kind, &home).found.len())
+    Some(chats_among(&read(kind, &home).found))
+}
+
+/// How many of the records are chats of the list: the record of a sub-agent is none (`kin.rs`).
+pub(super) fn chats_among(found: &[Scanned]) -> usize {
+    found.iter().filter(|rec| !rec.5.sub).count()
 }
 
 #[cfg(test)]
@@ -484,7 +492,7 @@ mod tests {
     fn the_heads_give_the_session_the_folder_and_the_first_question_and_a_codex_thread_may_be_named_by_its_file() {
         let home = scratch("heads");
         let c = claude_record(&home, "p", "cl-1", "/work/a/", "what is the plan", 1_000);
-        let (sid, cwd, title, mtime, path) = head_claude(&c).unwrap();
+        let (sid, cwd, title, mtime, path, _) = head_claude(&c).unwrap();
         assert_eq!((sid.as_str(), cwd.as_str(), mtime, &path), ("cl-1", "/work/a", 1_000, &c), "the folder has no trailing slash");
         assert!(title.starts_with("what is the plan"), "{title}");
         let bad = home.join("projects").join("p").join("-bad.jsonl");

@@ -30,6 +30,8 @@ pub struct ChatEntry {
     pub open_session: Option<String>,
     pub open_state: Option<String>,
     pub running_elsewhere: bool,
+    pub subagents: u32, // how many sub-agents the conversation had (`M25-P27`)
+    pub deleted: bool,  // the sub-agents of a conversation whose record is gone: nothing to open
 }
 
 #[derive(Clone, Default)]
@@ -104,6 +106,8 @@ fn parse_chat_items(reply: &Value) -> Vec<ChatEntry> {
                 open_session: it["open_session"].as_str().map(str::to_string),
                 open_state: it["open_state"].as_str().map(str::to_string),
                 running_elsewhere: it["running_elsewhere"] == json!(true),
+                subagents: it["subagents"].as_u64().unwrap_or(0).min(u64::from(u32::MAX)) as u32,
+                deleted: it["deleted"] == json!(true),
             })
         })
         .collect()
@@ -250,6 +254,11 @@ impl App {
         };
         if entry.provider == "browser" {
             self.browser_open_page(&entry.provider_session); // a remembered page is no session: a click opens it in a new tab
+            return;
+        }
+        if entry.deleted {
+            self.ui.flash = Some("Deleted: there is nothing to open.".into()); // the record of the conversation is gone; its sub-agents are no chat to resume (`M25-P27`)
+            self.dirty = true;
             return;
         }
         self.chats_go_to_folder(&entry); // at once: the card already knows where the session is, so Directories does not wait for the resume
@@ -654,6 +663,8 @@ mod tests {
             open_session: None,
             open_state: None,
             running_elsewhere: false,
+            subagents: 0,
+            deleted: false,
         };
         assert_eq!(resume_folder(&card("agy", &here, false)), Some(here.clone()), "a folder that is there is the one");
         assert_eq!(resume_folder(&card("agy", "/no/such/folder/here", false)), None, "agy: the host gives a workspace of its own");
