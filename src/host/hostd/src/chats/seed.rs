@@ -199,7 +199,7 @@ pub(super) fn scan_ssh_chats(
     Err("folder_unreadable")
 }
 
-fn locate_codex_file(home: &Path, resume_id: &str) -> Option<PathBuf> {
+pub(super) fn locate_codex_file(home: &Path, resume_id: &str) -> Option<PathBuf> {
     fn search(dir: &Path, depth: usize, left: &mut usize, rid: &str, fallback: &mut Option<PathBuf>) -> Option<PathBuf> {
         if depth > 5 || *left == 0 || !real_dir(dir) {
             return None;
@@ -244,7 +244,7 @@ fn locate_codex_file(home: &Path, resume_id: &str) -> Option<PathBuf> {
 }
 
 /// One thing said, as a record keeps it: whose, what, and when (seconds; `None` when the line carries no readable time).
-type Turn = (bool, String, Option<u64>);
+pub(super) type Turn = (bool, String, Option<u64>);
 
 /// The last `MAX_SEED_BYTES` of a record: what a resumed conversation opens with is the end of it (`M25-P31`; before, the front of a long record was read). The line the cut falls in is
 /// not whole and is dropped by the reader, which skips what is not JSON.
@@ -256,6 +256,12 @@ fn tail_of<R: Read + Seek>(mut file: R) -> std::io::Take<R> {
 }
 
 fn read_turns_from_jsonl(provider: &str, reader: impl Read) -> Vec<Turn> {
+    read_turns(provider, reader, true)
+}
+
+/// The things said in the lines of a record. `fallback`: a record that has no message of its own is read from its events (what opening a conversation does); the follower does not, a message
+/// and its event are two lines that may fall on two sides of a look, and a thing said would be shown twice.
+pub(super) fn read_turns(provider: &str, reader: impl Read, fallback: bool) -> Vec<Turn> {
     let mut turns: Vec<Turn> = Vec::new();
     let mut fallback_events: Vec<Turn> = Vec::new();
     for line in BufReader::new(reader).lines().flatten() {
@@ -297,7 +303,7 @@ fn read_turns_from_jsonl(provider: &str, reader: impl Read) -> Vec<Turn> {
             }
         }
     }
-    if turns.is_empty() {
+    if turns.is_empty() && fallback {
         fallback_events
     } else {
         turns
@@ -353,17 +359,17 @@ fn read_ssh_turns(shared: &Shared, host: &str, account_id: &str, provider: &str,
 
 /// The tail of what was said in a conversation of `agy`, read from the program's own store (`M25-P26`) by the pages that hold it, and not by asking the program to bring the conversation
 /// back: the program keeps all of it in memory when it resumes one. Also where the page above the tail starts (`None` when nothing is above). Nothing when the store cannot be read (no
-/// file, another shape, a write in progress): the session then shows what it says from here on, as before.
-fn read_agy_turns(shared: &Shared, account: Option<&str>, resume_id: &str) -> (Vec<Turn>, Option<i64>) {
+/// file, another shape, a store that is changing under the read): the session then shows what it says from here on, as before. The last is the newest step of the store, where a follower goes on from.
+fn read_agy_turns(shared: &Shared, account: Option<&str>, resume_id: &str) -> (Vec<Turn>, Option<i64>, Option<i64>) {
     let home = match account {
         Some(acc) => shared.accounts.lock().unwrap().homes(acc).map(|h| h.provider_home),
         None => super::agy::home(),
     };
-    let Some(path) = home.and_then(|h| crate::agy_store::store_path(&h, resume_id)) else { return (Vec::new(), None) };
+    let Some(path) = home.and_then(|h| crate::agy_store::store_path(&h, resume_id)) else { return (Vec::new(), None, None) };
     let limits = crate::agy_store::Limits { said: MAX_SEED_TURNS, bytes: MAX_SEED_BYTES as usize, rows: AGY_SEED_ROWS };
     match crate::agy_store::read_page(&path, None, limits) {
-        Ok(page) => (page.said.into_iter().map(|s| (s.user, s.text, u64::try_from(s.at).ok().filter(|at| *at > 0))).collect(), page.next_before),
-        Err(_) => (Vec::new(), None),
+        Ok(page) => (page.said.into_iter().map(|s| (s.user, s.text, u64::try_from(s.at).ok().filter(|at| *at > 0))).collect(), page.next_before, page.top),
+        Err(_) => (Vec::new(), None, None),
     }
 }
 
@@ -400,17 +406,20 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
         .account
         .as_deref()
         .and_then(|acc| shared.accounts.lock().unwrap().ssh_host(acc).map(|h| (acc.to_string(), h)));
-    let mut above = None;
+    let (mut above, mut followed_to) = (None, None);
     let turns = if s.provider == "agy" {
-        let (turns, next) = read_agy_turns(shared, s.account.as_deref(), resume_id);
-        above = next;
+        let (turns, next, top) = read_agy_turns(shared, s.account.as_deref(), resume_id);
+        (above, followed_to) = (next, top);
         turns
     } else if let Some((acc_id, host)) = remote {
         read_ssh_turns(shared, &host, &acc_id, s.provider, resume_id)
     } else if s.provider == "claude" {
         crate::provider_record::home_of(shared, s.account.as_deref())
             .and_then(|h| crate::provider_record::locate(&h, resume_id).ok())
-            .map(|f| read_turns_from_jsonl("claude", tail_of(f)))
+            .map(|f| {
+                followed_to = f.metadata().ok().and_then(|m| i64::try_from(m.len()).ok()); // what is said after what was read is followed from here
+                read_turns_from_jsonl("claude", tail_of(f))
+            })
             .unwrap_or_default()
     } else {
         let home = match s.account.as_deref() {
@@ -419,7 +428,10 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
         };
         home.and_then(|h| locate_codex_file(&h, resume_id))
             .and_then(|p| open_regular_nofollow(&p))
-            .map(|(f, _, _)| read_turns_from_jsonl("codex", tail_of(f)))
+            .map(|(f, len, _)| {
+                followed_to = i64::try_from(len).ok();
+                read_turns_from_jsonl("codex", tail_of(f))
+            })
             .unwrap_or_default()
     };
 
@@ -436,6 +448,9 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
     }
     if s.provider == "agy" {
         crate::agy_store::cursor::write(&s.log_view().dir, &s.id, above); // where the page above the tail starts, for the scroll up
+    }
+    if let Some(pos) = followed_to {
+        crate::agy_store::cursor::write_pos(&s.log_view().dir, &s.id, pos); // where a follower of a conversation that another process holds goes on from (`M25-P32`)
     }
     s.last_active_at = crate::session::now_secs();
 }

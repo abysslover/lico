@@ -10,13 +10,13 @@ use super::sqlite::{record, varint, Db, MAX_PAYLOAD};
 use super::*;
 use crate::handoff::Scratch;
 
-const PAGED: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/paged.db");
-const PAGED_SAID: &str = include_str!("../../../../../tests/fixtures/agy_store/paged.json");
+pub(super) const PAGED: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/paged.db");
+pub(super) const PAGED_SAID: &str = include_str!("../../../../../tests/fixtures/agy_store/paged.json");
 const OTHER: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/other.db");
 
-const BIG: Limits = Limits { said: 10_000, bytes: usize::MAX, rows: 100_000 };
+pub(super) const BIG: Limits = Limits { said: 10_000, bytes: usize::MAX, rows: 100_000 };
 
-fn put(scratch: &Scratch, name: &str, bytes: &[u8]) -> PathBuf {
+pub(super) fn put(scratch: &Scratch, name: &str, bytes: &[u8]) -> PathBuf {
     let path = scratch.0.join(name);
     std::fs::write(&path, bytes).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -24,7 +24,7 @@ fn put(scratch: &Scratch, name: &str, bytes: &[u8]) -> PathBuf {
 }
 
 /// What was said in the fixture, oldest first, as `make.py` wrote it down.
-fn expected() -> Vec<Said> {
+pub(super) fn expected() -> Vec<Said> {
     let v: serde_json::Value = serde_json::from_str(PAGED_SAID).unwrap();
     v["said"]
         .as_array()
@@ -100,7 +100,7 @@ fn the_newest_page_reads_a_few_pages_of_the_file_and_not_the_file() {
     let scratch = Scratch::new("agy-store-cost");
     let path = put(&scratch, "a.db", PAGED);
     let total = (std::fs::metadata(&path).unwrap().len() / 512) as usize;
-    let db = Db::open(open(&path).unwrap()).unwrap();
+    let db = Db::open(open(&path).unwrap().file).unwrap();
     let page = page_of(&db, None, Limits { said: 5, ..BIG }).unwrap();
     assert_eq!(page.said.len(), 5);
     assert!(db.reads.get() * 8 < total, "read {} of {} pages", db.reads.get(), total);
@@ -114,7 +114,7 @@ fn the_newest_page_reads_a_few_pages_of_the_file_and_not_the_file() {
 #[test]
 fn a_row_longer_than_the_bound_is_not_read_in_full_and_a_row_that_overflows_is_put_together() {
     let scratch = Scratch::new("agy-store-overflow");
-    let db = Db::open(open(&put(&scratch, "a.db", PAGED)).unwrap()).unwrap();
+    let db = Db::open(open(&put(&scratch, "a.db", PAGED)).unwrap().file).unwrap();
     let (root, _) = db.table("steps").unwrap();
     let mut longest = None;
     db.rows_before(root, i64::MAX, &mut |row| {
@@ -150,7 +150,7 @@ fn a_file_that_is_not_sqlite_or_not_utf8_or_of_a_page_size_that_cannot_be_is_ref
 #[test]
 fn a_file_cut_in_the_middle_of_the_tree_or_a_tree_that_points_back_is_refused_and_ends() {
     let scratch = Scratch::new("agy-store-damaged");
-    let root = Db::open(open(&put(&scratch, "ok.db", PAGED)).unwrap()).unwrap().table("steps").unwrap().0 as usize;
+    let root = Db::open(open(&put(&scratch, "ok.db", PAGED)).unwrap().file).unwrap().table("steps").unwrap().0 as usize;
     let mut cut = PAGED.to_vec();
     cut.truncate(512 * (root + 4)); // the tree's pages beyond the first few are gone
     assert!(read_page(&put(&scratch, "cut.db", &cut), None, BIG).is_err());
@@ -178,13 +178,15 @@ fn a_store_of_another_shape_is_refused_and_a_missing_table_too() {
 }
 
 #[test]
-fn a_file_with_frames_in_its_log_or_a_journal_is_not_read_and_an_empty_log_is() {
+fn a_journal_with_something_in_it_or_a_log_that_is_not_one_is_not_read_and_an_empty_log_is() {
     let scratch = Scratch::new("agy-store-wal");
     let path = put(&scratch, "a.db", PAGED);
-    std::fs::write(scratch.0.join("a.db-wal"), b"").unwrap();
+    put(&scratch, "a.db-wal", b"");
     assert!(read_page(&path, None, BIG).is_ok(), "an empty log is what a program that left cleanly leaves");
-    std::fs::write(scratch.0.join("a.db-wal"), b"frames").unwrap();
-    assert_eq!(read_page(&path, None, BIG).unwrap_err(), Refused("being_written"));
+    put(&scratch, "a.db-wal", b"frames");
+    assert_eq!(read_page(&path, None, BIG).unwrap_err(), Refused("wal_header")); // a log has a header of 32 bytes or nothing (the log with frames in it is read: `wal_tests.rs`)
+    std::fs::set_permissions(scratch.0.join("a.db-wal"), std::fs::Permissions::from_mode(0o640)).unwrap();
+    assert_eq!(read_page(&path, None, BIG).unwrap_err(), Refused("not_private")); // the log is held to what the file is held to
     std::fs::remove_file(scratch.0.join("a.db-wal")).unwrap();
     std::fs::write(scratch.0.join("a.db-journal"), b"hot").unwrap();
     assert_eq!(read_page(&path, None, BIG).unwrap_err(), Refused("being_written"));

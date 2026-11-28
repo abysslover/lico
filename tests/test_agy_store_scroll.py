@@ -123,7 +123,7 @@ def test_a_session_that_was_not_opened_from_a_store_a_store_in_the_middle_of_a_w
         try:
             sid = made["session"]
             first = read_log(log, sid)[0][0]
-            Path(str(path) + "-wal").write_bytes(b"frames the program has not folded back yet")
+            Path(str(path) + "-wal").write_bytes(b"not a log of this file, said the program " * 2); Path(str(path) + "-wal").chmod(0o600)  # a log that is not one (its magic is not the one of a log), private as the program makes it
             written = conn.call(op="history", session=sid, before=first, limit=100)
             assert written["ok"] == 1 and written["lines"] == [] and written["oldest"] == first, written   # not read while the program writes it; the window stops asking
             Path(str(path) + "-wal").unlink()

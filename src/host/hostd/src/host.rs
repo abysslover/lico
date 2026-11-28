@@ -167,6 +167,7 @@ pub fn run(args: Vec<String>) {
     let shared = Arc::new(Shared { cfg, sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(), pending_creates: AtomicUsize::new(0), accounts: Mutex::new(accounts::Accounts::load(&accounts_dir).unwrap_or_else(|why| refuse(&why))), logins: Mutex::new(HashMap::new()), clip: Default::default(), calls: Default::default(), panes: Default::default() });
     registry::recover(&shared).unwrap_or_else(|why| refuse(&why)); // sessions of an earlier run come back as disconnected
     chats::prewarm(&shared); // the chat indexes of the homes that exist are built in the background, so the first list is ready
+    chats::follow::start(shared.clone()); // what another process says in a conversation that Lico shows is added to the tab (M25-P32)
     signin::refresh_all(&shared); // each account is asked once whether it is signed in (in the background; M25-P23)
     crate::conv_archive::start_schedule(); // the copy of every conversation the programs keep: one pass a minute after start, then every half hour (only when a folder is set; M25-P29)
     {

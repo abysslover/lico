@@ -19,6 +19,9 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
     if asked_latest && (chosen.resume_id.is_some() || chosen.cwd.is_none()) {
         return Err("bad_request"); // a chat id and "the latest" exclude each other, and the latest is of a folder
     }
+    if chosen.without_program && (kind != "agy" || chosen.resume_id.is_none() || asked_latest) {
+        return Err("option_unavailable"); // `start: false` is for a conversation of agy that is opened from its card (`M25-P32`)
+    }
     // the folder, the model and the effort are checked before anything starts: a driver kind by its own rules, a provider by `prepare_session`
     let mut chosen = match crate::driver::get(kind) {
         Some(driver) => prepare_driver_kind(shared, driver.as_ref(), chosen)?,
@@ -42,7 +45,7 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
     if let (Some(conversation), true) = (chosen.resume_id.as_deref(), driver_kind) {
         // a conversation of a program in a folder is held by one session at a time: a running one is shown again, a disconnected one is resumed in place
         if let Some((open, state)) = holder_of(shared, kind, conversation) {
-            if let Some(mut reply) = reopen(shared, &open, state)? {
+            if let Some(mut reply) = reopen(shared, &open, state, !chosen.without_program)? {
                 reply.extend([("resumed".to_string(), json!(true)), ("already_open".to_string(), json!(true))]);
                 return Ok(reply);
             }
@@ -70,7 +73,7 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
                 }
                 resumed = Some(latest.json());
                 if let (Some(open), Some(state)) = (latest.open_session.as_deref(), latest.open_state) {
-                    if let Some(reply) = reopen(shared, open, state)? {
+                    if let Some(reply) = reopen(shared, open, state, true)? {
                         return Ok(with_resumed(reply, Some(&latest.json()), true, None, None));
                     }
                 }
@@ -113,25 +116,23 @@ fn holder_of(shared: &Shared, kind: &str, conversation: &str) -> Option<(String,
     })
 }
 
-/// The tab that already holds the latest chat: a running one is shown again (a closed tab is reopened), a disconnected one is resumed in place;
-/// any other state means the chat is to be continued by a new session (`None`).
-fn reopen(shared: &Arc<Shared>, session: &str, state: &str) -> Result<Option<serde_json::Map<String, Value>>, &'static str> {
+/// The tab that already holds the latest chat: a running one is shown again (a closed tab is reopened), a disconnected one is resumed in place (`start`) or only shown again (a conversation
+/// that was opened from its card starts its program at the first input, `M25-P32`); any other state means the chat is to be continued by a new session (`None`).
+fn reopen(shared: &Arc<Shared>, session: &str, state: &str, start: bool) -> Result<Option<serde_json::Map<String, Value>>, &'static str> {
     let found = find(shared, session).ok_or("unknown_session")?;
-    match state {
-        "running" => {
-            let mut s = found.lock().unwrap();
-            if s.tab_closed {
-                s.tab_closed = false;
-                crate::registry::mark_dirty();
-            }
-            Ok(Some(obj(json!({"session": s.id, "generation": s.generation}))))
+    if state == "running" || (state == "disconnected" && !start) {
+        let mut s = found.lock().unwrap();
+        if s.tab_closed {
+            s.tab_closed = false;
+            crate::registry::mark_dirty();
         }
-        "disconnected" => {
-            let generation = found.lock().unwrap().generation;
-            session_resume(shared, session, generation as i64).map(Some)
-        }
-        _ => Ok(None),
+        return Ok(Some(obj(json!({"session": s.id, "generation": s.generation}))));
     }
+    if state == "disconnected" {
+        let generation = found.lock().unwrap().generation;
+        return session_resume(shared, session, generation as i64).map(Some);
+    }
+    Ok(None)
 }
 
 /// The answer to a creation that asked for the latest chat: whether one was continued, which, whether its tab was already open, or why not.
@@ -219,8 +220,9 @@ fn prepare_driver_kind(shared: &Shared, driver: &dyn crate::driver::Driver, mut 
 
 /// A session of a driver kind (`local`, `agy`): the driver does the work, in a folder when it takes one (`agy`); `bound` is the account of `agy` (`M25-P11`), never one of `local`.
 /// Nothing of one that never became ready remains: no process, no log and no scratch workspace.
-fn start_driver_session(shared: &Arc<Shared>, kind: &str, mode: &'static str, chosen: Settings, bound: Option<(String, u64)>) -> Result<Arc<Mutex<Session>>, &'static str> {
+fn start_driver_session(shared: &Arc<Shared>, kind: &str, mode: &'static str, mut chosen: Settings, bound: Option<(String, u64)>) -> Result<Arc<Mutex<Session>>, &'static str> {
     let driver = crate::driver::get(kind).ok_or("bad_request")?;
+    let without_program = std::mem::take(&mut chosen.without_program); // a request, not a choice that is kept
     let id = format!("s{}", crate::core::random_hex(8));
     let session = Arc::new(Mutex::new(Session::new(id, false, &shared.cfg.log_dir, shared.cfg.retain, shared.cfg.window)));
     {
@@ -237,7 +239,12 @@ fn start_driver_session(shared: &Arc<Shared>, kind: &str, mode: &'static str, ch
         }
         s.settings = chosen;
     }
-    if let Err(code) = crate::core::start_driver(&driver, shared, &session) {
+    if without_program {
+        // opened from its card: the record is shown and the program is not started; it starts at the first input, as a closed tab does (`session.resume`, which the window asks for when the person sends)
+        let mut s = session.lock().unwrap();
+        s.set_state(State::Disconnected);
+        s.set_busy(false);
+    } else if let Err(code) = crate::core::start_driver(&driver, shared, &session) {
         let mut s = session.lock().unwrap();
         s.purged = true;
         s.stop_process();

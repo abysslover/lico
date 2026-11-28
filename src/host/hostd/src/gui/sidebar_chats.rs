@@ -274,7 +274,9 @@ impl App {
                 if row_state == "disconnected" {
                     self.panel_close();
                     self.switch_to(sid);
-                    self.resume_session();
+                    if entry.provider != "agy" {
+                        self.resume_session(); // a conversation of agy opened from its card has no program until the first input (`M25-P32`)
+                    }
                     return;
                 }
             }
@@ -288,6 +290,9 @@ impl App {
         });
         if let Some(ref acc) = entry.account {
             req["account"] = json!(acc);
+        }
+        if entry.provider == "agy" && entry.ssh_host.is_none() {
+            req["start"] = json!(false); // the host shows what was said from the program's store and starts the program at the first input (`M25-P32`)
         }
         let created_cwd = resume_folder(&entry);
         if let Some(ref c) = created_cwd {

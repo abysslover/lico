@@ -3,6 +3,8 @@
 The table is the one `agy` makes (its schema text is copied from a real store: columns, `idx` as the rowid, the key as a table constraint) and the payload of a step is protobuf in the
 fields the reader looks at: the type (1), the status (4), the time (5.1.1), the words of the person (19.3.1), the answer of the program (20.8 as it renders it, else 20.1) and, in a tool's
 step, a text in 20.1 that must never be returned. Nothing here reads a real conversation."""
+import os
+import shutil
 import sqlite3
 
 SCHEMA = (
@@ -56,15 +58,48 @@ def payload(step_type, seconds, text=None, rendered=None, thinking=None, tool_te
 
 
 def make_store(path, rows, page_size=4096, wal=True):
-    """`rows`: (idx, step_type, payload bytes). The file is closed clean: no log is left beside it."""
+    """`rows`: (idx, step_type, payload bytes) or (idx, step_type, payload bytes, status), the status being 3 when it is not given. The file is closed clean: no log is left beside it."""
+    for name in (path, path + "-wal", path + "-shm"):
+        if os.path.exists(name):
+            os.remove(name)  # a store is made new, never added to
     db = sqlite3.connect(path)
     db.execute(f"PRAGMA page_size={page_size}")
     if wal:
         db.execute("PRAGMA journal_mode=WAL")
     db.execute(SCHEMA)
     db.execute("CREATE INDEX `idx_steps_step_type` ON `steps`(`step_type`)")
-    db.executemany("INSERT INTO steps (idx, step_type, status, step_payload) VALUES (?, ?, 3, ?)", rows)
+    db.executemany("INSERT INTO steps (idx, step_type, status, step_payload) VALUES (?, ?, ?, ?)", [(r[0], r[1], r[3] if len(r) > 3 else 3, r[2]) for r in rows])
     db.commit()
     if wal:
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.close()
+
+
+def make_walled(path, base, late, page_size=4096):
+    """A store that a program is writing: `base` rows folded into the file (a checkpoint), then every row of `late` as a transaction of its own, left in the log (`path` + `-wal`) with no
+    checkpoint. Both files are copied while the connection that wrote them is still open (the library removes the log when the last connection closes). The salts of the log are random,
+    so the bytes differ from run to run; what the test holds the reader to (what was said, in `paged.json`) does not."""
+    work = path + ".work"
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    src = os.path.join(work, "a.db")
+    make_store(src, base, page_size)
+    db = sqlite3.connect(src)
+    db.execute("PRAGMA wal_autocheckpoint=0")
+    for row in late:
+        db.execute("INSERT INTO steps (idx, step_type, status, step_payload) VALUES (?, ?, 3, ?)", row)
+        db.commit()
+    for name in (path, path + "-wal"):
+        if os.path.exists(name):
+            os.remove(name)
+    shutil.copyfile(src, path)
+    shutil.copyfile(src + "-wal", path + "-wal")
+    # the oracle: the real library reads the two copies as every row, and the file alone as the base
+    check = os.path.join(work, "check")
+    os.makedirs(check)
+    shutil.copyfile(path, os.path.join(check, "c.db"))
+    shutil.copyfile(path + "-wal", os.path.join(check, "c.db-wal"))
+    seen = sqlite3.connect(os.path.join(check, "c.db")).execute("SELECT count(*) FROM steps").fetchone()[0]
+    assert seen == len(base) + len(late), (seen, len(base), len(late))
+    db.close()
+    shutil.rmtree(work)

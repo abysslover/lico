@@ -4,6 +4,7 @@
 
 mod agy;
 pub mod agy_history;
+pub mod follow;
 mod index;
 mod latest;
 mod live;

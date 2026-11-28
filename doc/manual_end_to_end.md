@@ -1,6 +1,6 @@
 # Owner end-to-end guide (`lico 0.9.1`)
 
-Version: 1.58.0
+Version: 1.59.0
 
 Lico is a host for the providers' own programs in the family of `bash` under `tmux`: it is not a replacement for any provider's harness and not a way around any provider's terms (see the design philosophy in the README). This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -117,7 +117,15 @@ The store is read by the pages that hold the end of it and not as a whole (a rea
 
 How to look: open a long conversation of agy from `Chats`, scroll up with the wheel until the first line of the conversation appears (the first question), look at the times at the left, scroll back with `End`. The lines are not copied into the session's record: what you scrolled to is read again when you scroll to it, and is let go when it scrolls away. Where the tail began is kept in one small file beside the session's record (`<record folder>.agy/<session>.agybefore`, a number, yours alone), which goes when the session is deleted.
 
-Not yet: the program starting only when you first type, and the memory ring of a card with no program (stage 2b of the same phase). A click on a card still starts the program, which brings the conversation into its own memory (measured at 198 MiB more than an idle program for a 104 MB conversation); the pages above are read without it.
+Since M25-P32 the program starts only when you first type, and a card with no program is the one of a closed chat (see "A conversation another process drives follows along" below). Before that, a click on a card started the program, which brings the conversation into its own memory (measured at 198 MiB more than an idle program for a 104 MB conversation); the pages above are read without it.
+
+## A conversation another process drives follows along, and an agy card starts no program until you type (`lico gui`, M25-P32, not yet released)
+
+- **The tab grows**: while a window shows a conversation that another process drives (the read-only tab below), the host looks at what that program keeps every two seconds and adds what was said since the last look as lines of the tab, each with the time it was said (the same gutter as for an old conversation). For agy it reads the store together with its write-ahead log (what the program has written and not yet folded into the store file; the log is read only up to the last finished write, and an answer the program is still writing is waited for, up to two minutes, before it is shown as it is). For Claude and Codex it reads the lines appended to the record; a line that is not finished is waited for. Only what the person and the program said is shown: a tool's output and the thinking are not, as when a conversation is opened.
+- **Only while you look**: nothing is read for a tab no window shows; switch to it and what was said meanwhile follows within a few seconds, with its time. What was said before the tab was opened is not invented: it is the photograph it was. It stops by itself when the other process lets go and the box opens, as before.
+- **Bounds**: one look per two seconds per shown conversation; at most 40 sayings or 256 KiB at a look (more follows at the next looks, oldest first); an agy log over 64 MiB is not read (the tab keeps what it had). Lico writes nothing into the program's files.
+- **An agy card starts no program**: a click on the card of an agy conversation in Chats (and a second click on a card whose tab is closed) shows the end of what was said, read from the store, and starts nothing; the card is the one of a closed chat (gold), not the memory ring of a running program. The first line you send starts the program with the same conversation (`session/resume`) and sends the line. Callers of `session.create` that do not say `start: false` (the command line, agents) still get the program at once; only agy with a conversation accepts the flag.
+- **Not started on a held conversation**: `session.resume` answers `read_only` (HTTP 409) while another process drives the conversation, for every program.
 
 ## The left column asks again when the host was not there (`lico gui`, M25-P32 step 0, not yet released)
 
@@ -139,7 +147,7 @@ You may open a conversation in a terminal (or in Orca) and, in Lico, the same co
 - **What you see**: in the tab of such a conversation the box at the bottom is one line, `읽기 전용 (name)` (the name of the other process, for example `agy`), without a caret, and the status strip says the same. The keys do nothing there: typed letters, Backspace and the other editing keys, Enter, paste and Korean input all go nowhere, and nothing is sent. You can still read and scroll.
 - **What the host does**: the status of the session carries `held_by` (the name and number of the process); `input`, `approval.answer`, `session.mode` and `session.choose` answer `read_only` (HTTP 409) and send nothing to the program.
 - **It goes by itself**: a few seconds after the other process lets the conversation go (you close its terminal) the mark clears and the box opens, and the next line you type resumes the conversation in Lico.
-- **Not yet**: the tab is a photograph of the conversation at the moment it was opened; what the other process says afterwards does not appear in it yet (the next phase, P32, follows it). Claude Code keeps no file open between writes, so for Claude only a process that was started with the session's id on its command line counts.
+- **Since M25-P32**: the tab follows what the other process says (the section above). Claude Code keeps no file open between writes, so for Claude only a process that was started with the session's id on its command line counts. A program is not started on such a conversation either: `session.resume` answers `read_only` while the other process has it.
 
 ## A copy of every conversation the programs keep (`lico archive`, M25-P29, not yet released)
 

@@ -194,6 +194,13 @@ pub fn annotate(entry: &mut serde_json::Value, program: &str, id: Option<&str>) 
     }
 }
 
+/// `Err("read_only")` when the session is one whose conversation another process drives: its program is not started (`session.resume`: a second program on one conversation, as an input would be).
+pub fn refuse_resume(shared: &crate::core::Shared, session: &str) -> Result<(), &'static str> {
+    let Some(found) = crate::core::find(shared, session) else { return Ok(()) }; // an unknown session is refused by the resume itself
+    let s = found.lock().unwrap();
+    refuse_if_held(s.provider, s.codex_thread.as_deref())
+}
+
 /// `Err("read_only")` when another process holds the conversation of the session: nothing may be sent to its program.
 pub fn refuse_if_held(program: &str, id: Option<&str>) -> Result<(), &'static str> {
     if id.and_then(|id| held_by(program, id)).is_some() {

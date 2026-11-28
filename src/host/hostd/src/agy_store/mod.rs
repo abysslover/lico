@@ -2,20 +2,25 @@
 //! `~/.gemini/antigravity-cli/conversations/<id>.db` (or under the home of the account that owns it), a table `steps` with one row per step; a big conversation is a file of over a hundred
 //! megabytes of which what a person reads (the words of the person and the answers of the program) is a small part. The program brings all of it into memory when it resumes the
 //! conversation; this reader brings only the page asked for: the last steps first, and the page above them when the person scrolls up (`before` is the number of the step the page ends
-//! below). It is read-only (`sqlite.rs`), refuses what it was not made for and what is being written (a write-ahead log or a journal beside the file that holds anything), and never
-//! returns the output of a tool: only the words of the person (step type 14) and of the program (type 15).
+//! below). It is read-only (`sqlite.rs`), refuses what it was not made for and what is being written (a rollback journal beside the file that holds anything, a write-ahead log that is not
+//! one of this file), and never returns the output of a tool: only the words of the person (step type 14) and of the program (type 15). A conversation that a program is writing is read
+//! with its write-ahead log (`wal.rs`, `M25-P32`): the pages of the last committed transactions are read from it, as the program that wrote them sees the file.
 
 pub mod cursor;
 mod proto;
 mod sqlite;
 #[cfg(test)]
 mod tests;
+mod wal;
+#[cfg(test)]
+mod wal_tests;
 
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 pub use sqlite::Refused;
 use sqlite::{record, Db, MAX_PAYLOAD};
+use wal::{Resume, Wal};
 
 /// The longest text of one step that is kept, in bytes; a longer one is cut at a character and says so with `cut`.
 pub const MAX_TEXT: usize = 64 * 1024;
@@ -57,6 +62,9 @@ pub struct Said {
 pub struct Page {
     pub said: Vec<Said>,
     pub next_before: Option<i64>,
+    /// The number of the newest step of the store when the page is the newest one (any kind of step: a tool's counts; a saying that the program is still writing is not on the page, and the
+    /// number is the one below it), `None` for a page above and for an empty store. What the follower goes on from.
+    pub top: Option<i64>,
 }
 
 /// How much one page may hold: things said, bytes of their text, and steps looked at (most of the steps are tools, which say nothing here).
@@ -75,8 +83,8 @@ pub fn store_path(home: &Path, id: &str) -> Option<PathBuf> {
     Some(home.join(".gemini").join("antigravity-cli").join("conversations").join(format!("{id}.db")))
 }
 
-/// The file, opened for what this module does with it: a regular file of the asking user with no group or other permission bit, not a link, and with nothing being written beside it.
-fn open(path: &Path) -> Result<std::fs::File, Refused> {
+/// A file as this module opens it: a regular file of the asking user with no group or other permission bit, not a link.
+fn open_private(path: &Path) -> Result<std::fs::File, Refused> {
     if !std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file()) {
         return Err(Refused("not_a_file"));
     }
@@ -86,15 +94,57 @@ fn open(path: &Path) -> Result<std::fs::File, Refused> {
     if !meta.file_type().is_file() || meta.uid() != me || meta.permissions().mode() & 0o077 != 0 {
         return Err(Refused("not_private"));
     }
-    for suffix in ["-wal", "-journal"] {
-        let mut beside = path.as_os_str().to_os_string();
-        beside.push(suffix);
-        // a log with frames in it is a write in progress (or one the program has not folded back yet): the file alone is not the conversation
-        if std::fs::symlink_metadata(&beside).is_ok_and(|m| m.len() > 0) {
-            return Err(Refused("being_written"));
-        }
-    }
     Ok(file)
+}
+
+/// The file and the log beside it, opened for what this module does with them, and what the file looked like then.
+struct Opened {
+    file: std::fs::File,
+    wal: Option<std::fs::File>,
+    stamp: (i64, i64, u64),
+}
+
+fn stamp_of(file: &std::fs::File) -> Option<(i64, i64, u64)> {
+    file.metadata().ok().map(|m| (m.mtime(), m.mtime_nsec(), m.len()))
+}
+
+fn open(path: &Path) -> Result<Opened, Refused> {
+    let file = open_private(path)?;
+    let beside = |suffix: &str| {
+        let mut name = path.as_os_str().to_os_string();
+        name.push(suffix);
+        PathBuf::from(name)
+    };
+    // a rollback journal with something in it is a write in progress that this reader does not know how to read
+    if std::fs::symlink_metadata(beside("-journal")).is_ok_and(|m| m.len() > 0) {
+        return Err(Refused("being_written"));
+    }
+    let wal = match std::fs::symlink_metadata(beside("-wal")) {
+        Ok(_) => Some(open_private(&beside("-wal"))?),
+        Err(_) => None,
+    };
+    let stamp = stamp_of(&file).ok_or(Refused("open"))?;
+    Ok(Opened { file, wal, stamp })
+}
+
+/// Opens the file with its log, runs `read` on it and gives its answer when nothing changed under the read: the log that a program writes is not locked, so a read that saw the log started
+/// anew or the file folded back into (a checkpoint) is made again, and gives up after three tries (`changing`). `keep` is where the log was read to, for the next read of the same file.
+fn with_db<T>(path: &Path, keep: &mut Option<Resume>, read: impl Fn(&Db) -> Result<T, Refused>) -> Result<T, Refused> {
+    for _ in 0..3 {
+        let opened = open(path)?;
+        let wal = match opened.wal {
+            Some(log) => Wal::open(log, Db::page_size_of(&opened.file)?, keep.take())?,
+            None => None,
+        };
+        let db = Db::open_walled(opened.file, wal)?;
+        let out = read(&db);
+        if db.log_unchanged() && db.stamp() == Some(opened.stamp) {
+            *keep = db.resume();
+            return out;
+        }
+        *keep = None;
+    }
+    Err(Refused("changing"))
 }
 
 /// The columns of the table as its `CREATE TABLE` text names them, in order.
@@ -136,11 +186,12 @@ fn clip(text: &str) -> (String, bool) {
 
 /// The page of what was said that ends below the step `before` (the newest page when `None`).
 pub fn read_page(path: &Path, before: Option<i64>, limits: Limits) -> Result<Page, Refused> {
-    page_of(&Db::open(open(path)?)?, before, limits)
+    with_db(path, &mut None, |db| page_of(db, before, limits))
 }
 
-/// The root page of the table of steps and the places of the two columns that are read, found by the names the table's own text gives, never by place.
-fn steps(db: &Db) -> Result<(u32, usize, usize), Refused> {
+/// The root page of the table of steps and the places of the columns that are read (the type, the payload and, when the table has one, the status), found by the names the table's own text
+/// gives, never by place.
+fn steps(db: &Db) -> Result<(u32, usize, usize, Option<usize>), Refused> {
     let (root, sql) = db.table("steps")?;
     let names = columns(&sql);
     // the number of the step is the rowid, which a table of the usual shape keeps in its first column as a NULL
@@ -150,14 +201,21 @@ fn steps(db: &Db) -> Result<(u32, usize, usize), Refused> {
     if names.first().map(String::as_str) != Some("idx") {
         return Err(Refused("columns"));
     }
-    Ok((root, kind, payload))
+    Ok((root, kind, payload, names.iter().position(|n| n == "status")))
 }
 
 fn page_of(db: &Db, before: Option<i64>, limits: Limits) -> Result<Page, Refused> {
-    let (root, kind, payload) = steps(db)?;
+    let (root, kind, payload, status) = steps(db)?;
     let (mut said, mut bytes, mut seen) = (Vec::new(), 0usize, 0usize);
-    let (mut last, mut more) = (None::<i64>, false);
+    let (mut last, mut more, mut top) = (None::<i64>, false, None::<i64>);
     db.rows_before(root, before.unwrap_or(i64::MAX), &mut |row| {
+        if before.is_none() && top.is_none() {
+            top = Some(row.rowid); // the first row is the newest, whether or not this page takes it
+        }
+        if before.is_none() && status.is_some_and(|col| record(&row.local).is_some_and(|h| h.int(col) == Some(RUNNING) && matches!(h.int(kind), Some(proto::USER | proto::AGENT)))) {
+            top = top.map(|t| t.min(row.rowid - 1)); // the program is writing this saying: it is not on the page, and the follower starts below it, so that it is read whole when it is done
+            return Ok(true);
+        }
         if said.len() >= limits.said || bytes >= limits.bytes || seen >= limits.rows {
             more = true; // this step is not taken: the page above starts with it
             return Ok(false);
@@ -181,14 +239,17 @@ fn page_of(db: &Db, before: Option<i64>, limits: Limits) -> Result<Page, Refused
         Ok(true)
     })?;
     said.reverse();
-    Ok(Page { said, next_before: if more { last.or(before) } else { None } })
+    Ok(Page { said, next_before: if more { last.or(before) } else { None }, top })
 }
 
 /// When the things said at the steps `lo` up to `hi` (not included) were said, as `(step, seconds)`, oldest first: for the times beside the lines of a page the person scrolled to. A step
 /// with no time says nothing; at most `TIMES_ROWS` steps are looked at, counted from `hi` down, so what is asked for is a screen or two and never the file.
 pub fn times(path: &Path, lo: i64, hi: i64) -> Result<Vec<(i64, i64)>, Refused> {
-    let db = Db::open(open(path)?)?;
-    let (root, kind, payload) = steps(&db)?;
+    with_db(path, &mut None, |db| times_of(db, lo, hi))
+}
+
+fn times_of(db: &Db, lo: i64, hi: i64) -> Result<Vec<(i64, i64)>, Refused> {
+    let (root, kind, payload, _) = steps(db)?;
     let (mut out, mut seen) = (Vec::new(), 0usize);
     db.rows_before(root, hi, &mut |row| {
         if row.rowid < lo || seen >= TIMES_ROWS {
@@ -215,3 +276,98 @@ pub fn times(path: &Path, lo: i64, hi: i64) -> Result<Vec<(i64, i64)>, Refused> 
 
 /// The most steps `times` looks at.
 const TIMES_ROWS: usize = 20_000;
+
+
+/// What was said after a step, oldest first, and how far the reading got.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Follow {
+    pub said: Vec<Said>,
+    /// The newest step that was looked at: the next call goes on after it. It is the `after` that was asked for when nothing is above it.
+    pub reached: i64,
+    /// Whether more is above `reached` (a limit stopped the page).
+    pub more: bool,
+    /// Whether the reading stopped before a saying that the program is still writing: it is read again, whole, when it is done.
+    pub unfinished: bool,
+}
+
+/// The status that a step has while the program is still writing it (measured on the stores of `agy`: the newest step of a conversation that is being driven has it, the rest have 3 or 5). A
+/// saying with it may be half of what will be said, and is waited for.
+const RUNNING: i64 = 1;
+
+fn follow_of(db: &Db, after: i64, limits: Limits, hold: bool) -> Result<Follow, Refused> {
+    let (root, kind, payload, status) = steps(db)?;
+    let (mut said, mut bytes, mut seen) = (Vec::new(), 0usize, 0usize);
+    let (mut reached, mut more, mut unfinished) = (after, false, false);
+    db.rows_after(root, after, &mut |row| {
+        if said.len() >= limits.said || bytes >= limits.bytes || seen >= limits.rows {
+            more = true; // this step is not taken: the next page starts with it
+            return Ok(false);
+        }
+        let Some(head) = record(&row.local) else { return Err(Refused("record")) };
+        let step_type = head.int(kind);
+        let says = step_type == Some(proto::USER) || step_type == Some(proto::AGENT);
+        if hold && says && status.and_then(|col| head.int(col)) == Some(RUNNING) {
+            unfinished = true; // the program is writing it: the reading stops before it and looks at it again
+            return Ok(false);
+        }
+        seen += 1;
+        reached = row.rowid;
+        let (Some(step_type), true) = (step_type, says) else { return Ok(true) };
+        let Some(data) = db.payload(&row, MAX_PAYLOAD)? else { return Ok(true) };
+        let Some(full) = record(&data) else { return Err(Refused("record")) };
+        let Some(body) = full.blob(payload) else { return Ok(true) };
+        if let Some((user, at, text)) = proto::said(step_type, body) {
+            let (text, cut) = clip(text);
+            bytes += text.len();
+            said.push(Said { idx: row.rowid, user, at, text, cut });
+        }
+        Ok(true)
+    })?;
+    Ok(Follow { said, reached, more, unfinished })
+}
+
+/// The number of the newest step of the store (any kind), `None` when it has no step.
+fn newest_of(db: &Db) -> Result<Option<i64>, Refused> {
+    let (root, ..) = steps(db)?;
+    let mut top = None;
+    db.rows_before(root, i64::MAX, &mut |row| {
+        top = Some(row.rowid);
+        Ok(false)
+    })?;
+    Ok(top)
+}
+
+/// One store followed over time (`M25-P32`): the part of the write-ahead log that was read is kept, so that a log of tens of megabytes that grows by a few frames is not read again from its
+/// start at every look.
+pub struct Reader {
+    path: PathBuf,
+    keep: Option<Resume>,
+}
+
+impl Reader {
+    pub fn new(path: PathBuf) -> Reader {
+        Reader { path, keep: None }
+    }
+
+    /// What was said after the step `after` (the steps whose number is above it), oldest first, within `limits`. With `hold` the reading stops before a saying that the program is still writing
+    /// (and says so in `unfinished`); without it such a saying is taken as it is (the caller has waited long enough: a program that ended in the middle of it leaves it so for ever).
+    pub fn read_after(&mut self, after: i64, limits: Limits, hold: bool) -> Result<Follow, Refused> {
+        with_db(&self.path, &mut self.keep, |db| follow_of(db, after, limits, hold))
+    }
+
+    /// The number of the newest step of the store.
+    pub fn newest(&mut self) -> Result<Option<i64>, Refused> {
+        with_db(&self.path, &mut self.keep, newest_of)
+    }
+
+    /// The size and the time of the last write of the file and of its log (zeros for a log that is not there): what the follower looks at before it reads, a store that did not change is not read.
+    pub fn signature(&self) -> Option<[u64; 4]> {
+        let of = |suffix: &str| {
+            let mut name = self.path.as_os_str().to_os_string();
+            name.push(suffix);
+            std::fs::symlink_metadata(PathBuf::from(name)).ok().map(|m| [m.len(), u64::try_from(m.mtime()).unwrap_or(0).wrapping_mul(1_000_000_000).wrapping_add(m.mtime_nsec() as u64)])
+        };
+        let (file, log) = (of("")?, of("-wal").unwrap_or([0, 0]));
+        Some([file[0], file[1], log[0], log[1]])
+    }
+}

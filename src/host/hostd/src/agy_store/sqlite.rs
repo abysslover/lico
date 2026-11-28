@@ -8,7 +8,9 @@
 //! it that holds frames) is not read at all, see `mod.rs`.
 
 use std::fs::File;
-use std::os::unix::fs::FileExt;
+use std::os::unix::fs::{FileExt, MetadataExt};
+
+use super::wal::{Resume, Wal};
 
 /// Why a file is not read: a name, no sentence.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -29,6 +31,8 @@ pub struct Db {
     page_size: usize,
     usable: usize,
     pages: u32,
+    /// The write-ahead log beside the file, when it holds committed pages (`M25-P32`): a page it has is read from it, in the place of the file's.
+    wal: Option<Wal>,
     /// How many pages were read from the file: what a read costs, which the tests hold to the part asked for.
     pub reads: std::cell::Cell<usize>,
 }
@@ -73,7 +77,13 @@ fn be32(b: &[u8], at: usize) -> Option<u32> {
 }
 
 impl Db {
+    #[cfg(test)]
     pub fn open(file: File) -> Result<Db, Refused> {
+        Db::open_walled(file, None)
+    }
+
+    /// The file with the log beside it: the pages the log holds are the pages of the file, as the program that wrote them sees it, and the size of the file is the size the last transaction left.
+    pub fn open_walled(file: File, wal: Option<Wal>) -> Result<Db, Refused> {
         let mut head = [0u8; 100];
         file.read_exact_at(&mut head, 0).map_err(|_| Refused("header"))?;
         if &head[..16] != b"SQLite format 3\0" {
@@ -96,7 +106,40 @@ impl Db {
         if pages == 0 {
             return Err(Refused("size"));
         }
-        Ok(Db { file, page_size, usable: page_size - reserved, pages, reads: std::cell::Cell::new(0) })
+        let pages = wal.as_ref().map_or(pages, |w| if w.pages > 0 { w.pages } else { pages });
+        Ok(Db { file, page_size, usable: page_size - reserved, pages, wal, reads: std::cell::Cell::new(0) })
+    }
+
+    /// The size of a page of this file in bytes: what the log is read with.
+    pub fn page_size_of(file: &File) -> Result<usize, Refused> {
+        let mut head = [0u8; 18];
+        file.read_exact_at(&mut head, 0).map_err(|_| Refused("header"))?;
+        Ok(match usize::from(u16::from_be_bytes([head[16], head[17]])) {
+            1 => 65536,
+            n if n >= 512 && n.is_power_of_two() => n,
+            _ => return Err(Refused("page_size")),
+        })
+    }
+
+    /// What the next read of the log goes on from (`None` when there is no log with anything in it).
+    pub fn resume(&self) -> Option<Resume> {
+        self.wal.as_ref().map(Wal::resume)
+    }
+
+    /// The pages the log holds a committed frame of, and how many frames this read looked at (for the tests).
+    #[cfg(test)]
+    pub fn wal_counts(&self) -> Option<(usize, usize)> {
+        self.wal.as_ref().map(|w| (w.held(), w.looked))
+    }
+
+    /// When the file was last written and how long it is: what a read checks again at its end, because a checkpoint (the log folded back into the file) changes both.
+    pub fn stamp(&self) -> Option<(i64, i64, u64)> {
+        self.file.metadata().ok().map(|m| (m.mtime(), m.mtime_nsec(), m.len()))
+    }
+
+    /// Whether the log (when there is one) is still the one that was read.
+    pub fn log_unchanged(&self) -> bool {
+        self.wal.as_ref().map_or(true, Wal::unchanged)
     }
 
     fn page(&self, n: u32) -> Result<Vec<u8>, Refused> {
@@ -105,6 +148,10 @@ impl Db {
         }
         self.reads.set(self.reads.get() + 1);
         let mut buf = vec![0u8; self.page_size];
+        if let Some(from_log) = self.wal.as_ref().and_then(|w| w.read_page(n, &mut buf)) {
+            from_log?;
+            return Ok(buf);
+        }
         self.file.read_exact_at(&mut buf, u64::from(n - 1) * self.page_size as u64).map_err(|_| Refused("read"))?;
         Ok(buf)
     }
@@ -113,6 +160,50 @@ impl Db {
     pub fn rows_before(&self, root: u32, before: i64, visit: &mut dyn FnMut(Row) -> Result<bool, Refused>) -> Result<(), Refused> {
         let mut touched = 0usize;
         self.walk(root, before, 0, &mut touched, visit).map(|_| ())
+    }
+
+    /// The rows of the table whose root page is `root` with a rowid above `after`, oldest first; `visit` says whether to go on.
+    pub fn rows_after(&self, root: u32, after: i64, visit: &mut dyn FnMut(Row) -> Result<bool, Refused>) -> Result<(), Refused> {
+        let mut touched = 0usize;
+        self.walk_up(root, after, 0, &mut touched, visit).map(|_| ())
+    }
+
+    fn walk_up(&self, page_no: u32, after: i64, depth: usize, touched: &mut usize, visit: &mut dyn FnMut(Row) -> Result<bool, Refused>) -> Result<bool, Refused> {
+        *touched += 1;
+        if depth > MAX_DEPTH || *touched > MAX_PAGES_TOUCHED {
+            return Err(Refused("tree"));
+        }
+        let page = self.page(page_no)?;
+        let h = if page_no == 1 { 100 } else { 0 };
+        let kind = *page.get(h).ok_or(Refused("page"))?;
+        let count = be16(&page, h + 3).ok_or(Refused("page"))?;
+        match kind {
+            TABLE_INTERIOR => {
+                let right = be32(&page, h + 8).ok_or(Refused("page"))?;
+                for i in 0..count {
+                    let off = be16(&page, h + 12 + 2 * i).ok_or(Refused("cell"))?;
+                    let child = be32(&page, off).ok_or(Refused("cell"))?;
+                    let mut at = off + 4;
+                    let key = varint(&page, &mut at).ok_or(Refused("cell"))? as i64;
+                    // the child holds rowids up to its key: when that is not above `after` nothing of it is wanted
+                    if key > after && !self.walk_up(child, after, depth + 1, touched, visit)? {
+                        return Ok(false);
+                    }
+                }
+                self.walk_up(right, after, depth + 1, touched, visit)
+            }
+            TABLE_LEAF => {
+                for i in 0..count {
+                    let off = be16(&page, h + 8 + 2 * i).ok_or(Refused("cell"))?;
+                    let row = self.leaf_cell(&page, off)?;
+                    if row.rowid > after && !visit(row)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+            _ => Err(Refused("page_kind")),
+        }
     }
 
     fn walk(&self, page_no: u32, before: i64, depth: usize, touched: &mut usize, visit: &mut dyn FnMut(Row) -> Result<bool, Refused>) -> Result<bool, Refused> {

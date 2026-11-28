@@ -34,6 +34,7 @@ pub struct Settings {
     pub worktree_branch: Option<String>, // branch created for that worktree (M02-P06)
     pub resume_id: Option<String>,       // provider session/thread id to resume (`M07-P03`)
     pub resume_latest: bool,             // a request, not a choice that is kept: continue the latest chat of the folder and account (`M10-P02`)
+    pub without_program: bool,           // a request too (`start: false`, agy only): the session is made with its record and no program, which starts at the first input (`M25-P32`)
     pub target: Option<crate::driver::Target>, // where the model of a local session is (M16-P06): a loopback endpoint, the format, the model and the window
 }
 
@@ -113,6 +114,7 @@ impl Settings {
             worktree_branch: field("worktree_branch"),
             resume_id: field("resume_id"),
             resume_latest: request.get("resume_latest").and_then(Value::as_bool).unwrap_or(false),
+            without_program: request.get("start").and_then(Value::as_bool) == Some(false),
             target: target_of_request(request),
         }
     }
@@ -182,7 +184,7 @@ impl Settings {
             }
             Some(_) => return Err(bad("local endpoint")),
         };
-        Ok(Settings { target, cwd, name, model, effort: text("chosen_effort", valid_effort)?, worktree_repo, worktree_branch, resume_id: None, resume_latest: false })
+        Ok(Settings { target, cwd, name, model, effort: text("chosen_effort", valid_effort)?, worktree_repo, worktree_branch, resume_id: None, resume_latest: false, without_program: false })
     }
 }
 

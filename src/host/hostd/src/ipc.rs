@@ -174,7 +174,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create" | "session.choose", "model") => matches!(value, Value::String(s) if crate::folders::valid_model(s)),
             ("session.create" | "session.choose", "effort") => matches!(value, Value::String(s) if crate::folders::valid_effort(s)),
             ("session.create", "resume_id") => valid_request_id(value),
-            ("session.create", "resume_latest") => value.is_boolean(),
+            ("session.create", "resume_latest" | "start") => value.is_boolean(),
             ("session.create", "rate") => in_range(value, 0, 10_000),
             ("session.create", "history") => in_range(value, 0, 100_000),
             ("session.create", "payload") => in_range(value, 1, 4096),
@@ -320,7 +320,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "session.list" => core::session_list(shared),
         "resources" => core::resources(shared),
         "session.resume" => {
-            let r = core::session_resume(shared, session, generation.unwrap_or(0));
+            let r = crate::held::refuse_resume(shared, session).and_then(|()| core::session_resume(shared, session, generation.unwrap_or(0))); // a program is not started on a conversation another process drives (M25-P32)
             if r.is_ok() {
                 crate::guard::clear(session);
             }

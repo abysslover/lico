@@ -146,19 +146,34 @@ def test_a_click_on_an_agy_card_resumes_the_conversation_as_a_session_that_asks_
             assert all(c["icon"] == "agy" and c["state"] == "none" and c["open_session"] is None for c in cards), cards
             assert [c["title"] for c in cards] == ["folder is gone", "resume me"]
             shot(w, "9_agy_cards.png")
-            # a click: a session in the conversation's folder, resumed with that conversation, in `auto` (the owner's default of 2026-11-26: the host answers `allow_once` and says so)
+            # a click: a session in the conversation's folder, in `auto` (the owner's default of 2026-11-26: the host answers `allow_once` and says so), opened as a closed tab is: what was said is
+            # shown and the program is not started (M25-P32); the card is the one of a closed chat, not the memory disc of a program
             w.click(*centre(card_of(w, A)["rect"]))
             wait_for(lambda: (u := w.ui())["panel"] is None and len(u["rows"]) == 1)
             [made] = conn.call(op="status")["sessions"]
-            assert made["provider"] == "agy" and made["mode"] == "auto", made
+            assert made["provider"] == "agy" and made["mode"] == "auto" and made["state"] == "disconnected", made
+            time.sleep(1.5)
+            assert started_as(received) == [] and sent(received, "session/resume") == [], "no program until the first input"
+            assert card_of(w, A)["state"] == "closed" and card_of(w, A).get("memory") is None, card_of(w, A)
+            shot(w, "10_agy_conversation_as_a_session.png")
+            # the first line is the first input: the program is started with the same conversation and the line reaches it
+            w.type_text("hello again")
+            w.key("Return")
             wait_for(lambda: [m["params"]["sessionId"] for m in sent(received, "session/resume")] == [A])
             assert sent(received, "session/new") == [], "never a new conversation in its place"
             assert os.path.realpath(wait_for(lambda: started_as(received))[0]["cwd"]) == str(proj)
+            wait_for(lambda: any(m["params"]["sessionId"] == A for m in sent(received, "session/prompt")))
             assert w.ui()["terminal"]["tabs"] == [] and conn.call(op="terminal.list")["terminals"] == [], "a session of Lico's, no terminal"
-            shot(w, "10_agy_conversation_as_a_session.png")
-            # a conversation whose folder is gone is brought back in a workspace of the host's own
+            assert card_of(w, A)["state"] == "open", card_of(w, A)
+            # a conversation whose folder is gone is brought back in a workspace of the host's own, when its first line is sent
             w.click(*centre(card_of(w, B)["rect"]))
             wait_for(lambda: len(conn.call(op="status")["sessions"]) == 2)
+            assert len(started_as(received)) == 1, "the second card starts nothing either"
+            w.click(*centre(card_of(w, B)["rect"]))   # the same card again, while it has no program: the tab is shown and still nothing is started
+            time.sleep(1.5)
+            assert len(started_as(received)) == 1 and len(conn.call(op="status")["sessions"]) == 2
+            w.type_text("and here")
+            w.key("Return")
             wait_for(lambda: len(started_as(received)) == 2)
             assert "/workspaces/" in started_as(received)[1]["cwd"]
             # the same card again: the session that holds it is shown, no third is started

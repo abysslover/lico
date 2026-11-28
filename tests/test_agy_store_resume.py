@@ -95,7 +95,7 @@ def test_a_store_that_is_being_written_or_of_another_shape_or_missing_shows_noth
             folder = folder_in(directory)
             if case == "wal":
                 path = put_store(directory, turns(2))
-                Path(str(path) + "-wal").write_bytes(b"frames the program has not folded back yet")
+                Path(str(path) + "-wal").write_bytes(b"not a log of this file, said the program " * 2); Path(str(path) + "-wal").chmod(0o600)  # a log that is not one (its magic is not the one of a log), private as the program makes it
             elif case == "shape":
                 import sqlite3
                 folder_db = Path(directory) / "home" / ".gemini" / "antigravity-cli" / "conversations"

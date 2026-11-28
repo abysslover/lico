@@ -1,5 +1,6 @@
 """Makes the fixtures of `src/host/hostd/src/agy_store/tests.rs`: `paged.db` (small pages, so that the table is a tree of several levels and some steps overflow) and `paged.json` (what was
-said in it, oldest first, which the test holds the reader to), and `other.db` (a store of another shape, which is refused). Run it from the repository root: `python tests/fixtures/agy_store/make.py`.
+said in it, oldest first, which the test holds the reader to), `walled.db` with `walled.db-wal` (the same conversation as a program that is writing it leaves it: the last 14 steps are only in the
+write-ahead log, which makes the bytes differ at every run), `running.db` (a conversation whose last answer the program is still writing: status 1), and `other.db` (a store of another shape, which is refused). Run it from the repository root: `python tests/fixtures/agy_store/make.py`.
 It is deterministic: the same files every time (no clock, no random)."""
 import json
 import os
@@ -42,9 +43,22 @@ def main():
     rows.append((idx, s.AGENT, s.payload(s.AGENT, now, text="", thinking="only thinking")))
     idx += 1
     s.make_store(os.path.join(HERE, "paged.db"), rows, page_size=512)
+    # the same conversation as a program writes it: all but the last 14 steps folded into the file, each of the last 14 a transaction of its own in the write-ahead log (the log's salts are
+    # random: this file differs at every run, what was said in it does not)
+    s.make_walled(os.path.join(HERE, "walled.db"), rows[:-14], rows[-14:], page_size=512)
     with open(os.path.join(HERE, "paged.json"), "w", encoding="utf-8") as f:
         json.dump({"steps": len(rows), "said": said}, f, ensure_ascii=False, indent=0)
         f.write("\n")
+    # a conversation that is being driven: the last answer is being written (status 1), and what comes after it is not said yet
+    running = [
+        (0, s.TOOL, s.payload(s.TOOL, 1_764_100_000, tool_text="TOOL-0")),
+        (1, s.USER, s.payload(s.USER, 1_764_100_005, text="first question")),
+        (2, s.AGENT, s.payload(s.AGENT, 1_764_100_010, text="first answer")),
+        (3, s.USER, s.payload(s.USER, 1_764_100_020, text="second question")),
+        (4, s.AGENT, s.payload(s.AGENT, 1_764_100_025, text="second answer, half of it"), 1),
+        (5, s.TOOL, s.payload(s.TOOL, 1_764_100_026, tool_text="TOOL-5"), 1),
+    ]
+    s.make_store(os.path.join(HERE, "running.db"), running, page_size=512)
     import sqlite3
 
     other = os.path.join(HERE, "other.db")
