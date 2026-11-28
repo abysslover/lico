@@ -1,0 +1,39 @@
+# The Past Records Of The Three Programs On This Machine: A Structure-Only Survey
+
+- Version: 1.0.0 (this document's own version)
+- Taken: 2026-11-28, by `python -m lico_measure.record_survey` and `python -m lico_measure.record_survey --versions` (read-only; the output stays in `private/`)
+- Phase: [M25-P20](plans/202611/20261128/20261128_11_M25-P20_records_of_the_programs_own_files_plan.md)
+
+**What is in this note and what is not.** The names of the keys, the JSON types of their values, the short enum-like values of a few discriminating keys (`type`, `role`, `kind`, `source`, `status`, `phase`, ...), the version strings and the counts. No message text, no path of a person, no name of a project, no number of a conversation. A string that is not an enum word or a version is counted as a string and nothing more.
+
+**How it was sampled.** Counting the files: every file. Shape: 60 files of each kind, evenly spaced through the sorted names plus the newest five, the first 60 and the last 60 lines of each (a file over 8 MiB: its first and last 2 MiB). Versions: every Claude record and every plain Codex record by the version strings in its first and last 64 lines; a compressed Codex record by its first 64 lines. A sample can miss a rare layout; `lico records check` (M25-P20, step 7) reads every conversation through the adapters and is the full proof.
+
+## Claude (`~/.claude/projects/<folder>/<session>.jsonl`)
+
+- **2,258 records**, 31,970 MiB, one JSON object a line. Also 2,147 small `.json` files, 550 `.md`, 288 `.txt` (not conversations).
+- Sample: 65 files, 6,611 lines, **0 unreadable**.
+- **24 version strings**, files by version: `2.1.231` 2, `2.1.232` 11, `2.1.241` 3, `2.1.296` 307, `2.1.309` 134, `2.1.310` 30, `2.1.311` 5, `2.1.312` 14, `2.1.314` 122, `2.1.316` 53, `2.1.317` 9, `2.1.318` 2, `2.1.319` 51, `2.1.321` 1, `2.1.322` 66, `2.1.323` 9, `2.1.325` 8, `2.1.326` 25, `2.1.327` 1, `2.1.328` 2, `2.1.329` 1, `2.1.330` 1,392, `2.1.331` 14, `2.1.332` 1; 10 records hold no version (no message in them). 15 records hold two versions.
+- Line kinds (`type`): `assistant`, `user`, `attachment` (about half of all lines), `api-request`, `api-request-blob`, `api-request-shape`, `system` (`subtype`: `turn_duration`, `stop_hook_summary`, `local_command`, `compact_boundary`, `away_summary`), `file-history-snapshot`, `ai-title`, `custom-title`, `agent-name`, `last-prompt`, `mode`, `cost-state`, `atis-latch`.
+- A message line holds `type`, `uuid`, `parentUuid`, `sessionId`, `timestamp` (ISO 8601 string), `version`, `cwd`, `gitBranch`, `isSidechain`, and `message` with `role` (`user`, `assistant`, `system`) and `content` (a string, or a list of blocks of `type` `text`, `thinking`, `tool_use`, `tool_result`, `tool_addition`).
+- **Verdict: readable as it is.**
+
+## Codex (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl[.zst]`)
+
+- **2,427 records**: 62 plain `.jsonl` (905 MiB, 2026-11-04 to 2026-11-28) and **2,365 `.jsonl.zst`** (17,571 MiB, 2026-08-31 to 2026-11-03). `archived_sessions/` is empty.
+- Sample: 61 plain files (4,140 lines) and 25 compressed (1,755 lines): **25 of 25 compressed files decode** with the system `zstd`; **0 unreadable lines**.
+- **33 version strings** in `payload.cli_version`; plain: `0.153.4`, `0.154.0`, `0.156.0`, `0.163.0`, `0.166.0` 6, `0.167.0` 33, `0.167.1` 2, `0.169.0` 14, `0.172.0` 3; compressed: `0.151.0` 17, `0.151.0-alpha.7.2` 3, `0.152.0` 43, `0.152.1` 7, `0.153.1` 44, `0.153.2` 4, `0.153.3` 12, `0.153.4` 121, `0.154.0` 9, `0.155.0` 4, `0.155.0-alpha.2.6` 18, `0.156.0` 10, `0.157.1` 1, `0.159.0` 423, `0.159.3` 11, `0.160.0` 1, `0.160.1` 17, `0.161.0` 44, `0.162.0` 8, `0.162.1` 194, `0.163.0` 1,279, `0.164.0` 31, `0.165.0` 65, `0.166.0` 8. 9 records hold two versions.
+- Every line holds `timestamp`, `type`, `payload` and `ordinal` (and some `metadata`). `type`: `session_meta`, `turn_context`, `response_item`, `event_msg`, `compacted`, `token_usage_record`, `world_state`, `inter_agent_communication_metadata`.
+- `response_item` payload types: `message` (`role` `user`, `assistant`, `developer`; content blocks `input_text`, `output_text`, `encrypted_content`, `input_image`), `reasoning`, `function_call`, `function_call_output`, `custom_tool_call`, `custom_tool_call_output`, `compaction`, `additional_tools`. `event_msg` payload types: `item_completed` (`item.type`: `UserMessage`, `AgentMessage`, `Reasoning`, `CommandExecution`, `FileChange`, `McpToolCall`, `SubAgentActivity`, ...), `agent_message`, `task_started`, `task_complete`, `token_count`, `thread_settings_applied`, `configuration_update`.
+- **Verdict: plain: readable as it is. Compressed: readable with a decoder** (decision: dashboard card OD-177).
+
+## agy (`~/.gemini/antigravity-cli`)
+
+- **1,969 conversation stores** `conversations/<id>.db` (SQLite, 44.2 GB, 2026-10-14 to 2026-11-28), two of them with a `-wal` file now. `user_version` 1 in all 42 sampled; **the same 7 tables** with the same columns in all 17 sampled stores: `battle_mode_infos`, `executor_metadata`, `gen_metadata`, `parent_references`, `steps` (`idx`, `step_type`, `status`, `has_subtrajectory`, `metadata`, `error_details`, `permissions`, `task_details`, `render_info`, `step_payload`, `step_format`), `trajectory_meta` (`trajectory_id`, `cascade_id`, `trajectory_type`, `source`), `trajectory_metadata_blob`. In 25 sampled stores: `step_format` 0 always, `trajectory_type` 4 and `source` 17 always; step types 14 (the person), 15 (the program), 17, 23, 101, 132.
+- The text is in `step_payload` (a protobuf message): the reader of `M25-P26` (`agy_store`) decodes the person's words (type 14) and the program's (type 15) and refuses what it was not made for.
+- `brain/<id>/.system_generated/logs/NNNNNNNN.jsonl`: **31,334 files** of lines with `type` (`USER_INPUT`, `PLANNER_RESPONSE`, `GENERIC`, `SYSTEM_MESSAGE`, `CHECKPOINT`), `source` (`MODEL`, `SYSTEM`, `USER_EXPLICIT`), `status`, `content`, `thinking`, `tool_calls`, `created_at`, `step_index`, `truncated_fields`. **No version anywhere.** In the sample 87 of 2,704 lines are not JSON (the program cuts a line at 102,400 bytes, or writes text that is not JSON).
+- `history.jsonl`: `conversationId`, `display`, `timestamp`, `workspace`, `type` (119 lines): the folder of a conversation.
+- **Verdict: the store: readable with a decoder (it exists). The logs: not a source** (no version, lines cut by the program).
+
+## What follows
+
+One adapter for each program in the host (`records/`): the version lists above are the **measured** ones; a record of any other version is refused by name. The compressed Codex records wait for the owner's card OD-177.

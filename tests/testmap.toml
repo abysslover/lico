@@ -22,6 +22,7 @@
 "tests/test_adapter_contract.py" = []
 "tests/test_build_commit.py" = []
 "tests/test_measure_tree.py" = []
+"tests/test_record_survey.py" = []
 "tests/test_capture_cli.py" = ["cli"]
 "tests/test_archive_cli.py" = ["cli"]
 "tests/test_read_only_held.py" = ["host"]
