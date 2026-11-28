@@ -1,12 +1,14 @@
 # Lico — a lightweight workbench for agentic workflows
 
-Product specification 0.1.0 · 2026-10-23 · Draft for owner review. These are requirements and proposed acceptance budgets, not claims about an implemented product. Product name: Lico. License: MIT, selected by the owner.
+Product specification 0.1.1 · 2026-10-23 · Draft for owner review. These are requirements and proposed acceptance budgets, not claims about an implemented product. Product name: Lico. License: MIT, selected by the owner.
 
 ## 1. Purpose
 
 Lico gives people a small native GUI for persistent command-line agents. Agents can call tools, edit code, run commands and continue work in the background. People organize sessions, follow progress, provide input and answer approval requests. Closing a view does not stop its agent.
 
 The name combines LIC, a rearrangement of CLI, with O for orchestration. A possible expansion is **Lightweight Interface for CLI Orchestration**. The primary description remains the plain-language subtitle above. Lico is an independent open-source project; provider names identify integrations and do not imply endorsement.
+
+**Position.** Lico belongs to the family of `bash` run under `tmux`: it hosts the providers' own installed, unmodified programs (Claude Code, Codex, agy) and passes on what the person types or approves. It is not a replacement for any provider's harness and does not re-implement a provider's agent loop, tools, prompts, models or API client; it makes no request of its own to a provider's hosted models; it does not read, copy, share or reuse a provider's sign-in tokens; and it never works around a rate limit, quota, billing mode or usage policy. It serves one person's supervised use of that person's own accounts, and each person remains bound by the terms of each provider they use. Lico is not made to violate those terms, and a requirement that would (a client of Lico's own for hosted models, token extraction or reuse, account pooling or sharing, limit evasion) is out of scope.
 
 “Agentic” describes work executed through tools and a sequence of actions, with durable sessions and human supervision. It does not promise unbounded autonomy, a new model, or automatic success.
 

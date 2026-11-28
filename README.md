@@ -19,6 +19,24 @@ full IDE, an embedded browser runtime, or an autonomous cloud scheduler.
 
 ## Design philosophy
 
+- **A host for the providers' own programs, in the family of `bash` under `tmux`:
+  not a replacement for any provider's harness, and not a way around any
+  provider's terms.** Lico starts the installed, unmodified programs of each
+  provider (`claude`, `codex`, `agy`) the way a terminal multiplexer starts a
+  shell: it keeps them running, shows what they print, and passes on what the
+  person types or approves (including a message the person has allowed one of
+  their sessions to send to another). It does not re-implement, wrap, patch or
+  stand in for any provider's agent loop, tools, prompts, models or API client;
+  it makes no request of its own to a provider's hosted models; it does not
+  read, copy, share or reuse a provider's sign-in tokens (signing in is the
+  provider's own official flow, run in the program's own account home); and it
+  never works around a rate limit, a quota, a billing mode or a usage policy (a
+  limit stops the work and says so). It is made for one person's supervised use
+  of that person's own accounts, and each person stays bound by the terms of
+  each provider they use. Lico is not made to violate, evade or weaken those
+  terms, and a change that would cross this line is out of scope: an API client
+  of Lico's own for a provider's hosted models, extraction or reuse of tokens,
+  pooling or sharing of accounts, evasion of limits.
 - **Separate execution from presentation.** A background session host owns agent
   processes, output draining, and durable event logs independently of the window.
   Closing or hiding `lico gui` never stops running work; hidden tabs release UI
