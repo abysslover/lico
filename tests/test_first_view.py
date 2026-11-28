@@ -120,6 +120,7 @@ def test_older_history_is_read_on_demand_without_replaying_the_transcript():
             sid, generation = new_claude(conn)
             conn.call(op="input", session=sid, generation=generation, request_id="many", text="lines:3000")
             wait_for(lambda: "[turn completed]" in records(log, sid), timeout=60)
+            assert conn.call(op="settings.set", fold_answers=False)["settings"]["fold_answers"] is False   # every line is a row: an answer of 3000 lines folded is one row (M25-P26), and this test is about the lines
             client = start_client(host, xvfb.display)
             client.send(f"show {sid}")
             client.expect("state", "subscribed")

@@ -41,7 +41,7 @@ use super::scroll::{self, Cause, Composed, Extent, LineRec, Overlay};
 use super::{clean, fill_rect, json_escape, App, BACKGROUND};
 
 pub const LIST_W: usize = 330; // wide enough for the longest state and the memory figure at the right end of a row
-const HISTORY_PAGE: i64 = 100;
+pub(super) const HISTORY_PAGE: i64 = 100;
 const SCROLLBACK_CAP: usize = 2000; // lines kept while reading older history; beyond it the newest are let go
 pub(crate) const COPY_LIMIT: usize = 60 * 1024; // one X11 property transfer, no INCR
 
@@ -86,7 +86,7 @@ pub struct UiState {
     pub scroll: usize,
     pub behind: bool, // the live tail is not buffered while far into older history
     pub oldest_known: i64,
-    pub history_pending: bool,
+    pub history_pending: bool, pub fill: (usize, usize), pub unfilled: bool, pub ask_mark: Option<usize>, // the rows and columns the transcript was laid out in; a screen that is not full (`scroll_rows.rs`)
     pub history_requests: u64,
     pub history_lines: u64,
     pub sel: Option<(usize, usize)>,
@@ -136,7 +136,7 @@ pub struct UiState {
     pub saved_cwd: String, pub saved_view: String, pub saved_session: String, pub restored_once: bool, pub panel_rows: usize, pub panel_cols: usize, pub async_seq: u64, // M05/M06 workspace & async state
 }
 
-fn display_cols(text: &str) -> usize {
+pub(super) fn display_cols(text: &str) -> usize {
     text.chars().map(|c| if super::editor::wide(c) { 2 } else { 1 }).sum()
 }
 
@@ -305,13 +305,8 @@ impl App {
         let len = view.lines.len();
         let next = (self.ui.scroll as isize + lines).clamp(0, len.saturating_sub(1) as isize) as usize;
         self.ui.scroll = next;
-        let first_seq = view.lines.front().map_or(0, |l| l.0);
-        let near_top = next + 2 * 30 >= len;
-        if near_top && !self.ui.history_pending && first_seq > self.ui.oldest_known {
-            self.ui.history_pending = true;
-            self.ui.history_requests += 1;
-            let msg = format!("{{\"op\":\"history\",\"session\":\"{}\",\"before\":{first_seq},\"limit\":{HISTORY_PAGE}}}", self.session);
-            self.send(&msg);
+        if next + 2 * 30 >= len {
+            self.ask_older(); // near the top of what is held (`scroll_rows.rs`)
         }
         if next == 0 && self.ui.behind {
             // back at the bottom after reading far: the live tail is fetched again, not guessed
@@ -428,7 +423,7 @@ impl App {
                     MouseScrollDelta::PixelDelta(p) => (p.y / (self.line_h() * self.ui.scale.max(1.0)) as f64) as isize,
                 };
                 if self.browser_wheel(delta) || self.terminal_wheel(delta) { return true; }
-                if !self.files_wheel(lines) && !self.sidebar_wheel(lines) { self.scroll_by(lines); }
+                if !self.files_wheel(lines) && !self.sidebar_wheel(lines) { self.scroll_rows(lines); }
                 true
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
@@ -462,8 +457,8 @@ impl App {
                         self.dirty = true;
                         true
                     }
-                    Key::Named(NamedKey::PageUp) => { self.scroll_by(20); true }
-                    Key::Named(NamedKey::PageDown) => { self.scroll_by(-20); true }
+                    Key::Named(NamedKey::PageUp) => { self.scroll_page(true); true }
+                    Key::Named(NamedKey::PageDown) => { self.scroll_page(false); true }
                     Key::Named(NamedKey::End) => { self.scroll_by(-(self.ui.scroll as isize)); true }
                     _ => false,
                 }
@@ -595,7 +590,7 @@ impl App {
             "start_screen": if self.ui.panel.is_none() && self.session.is_empty() && !self.active_call_open() { self.start_lines().join("\n") } else { String::new() },
             "layout": layout,
         });
-        dump["chatmenu"] = self.chatmenu_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
+        dump["screen"] = json!(self.screen_dump()); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
         println!("{dump}");
         let _ = std::io::stdout().flush();
         let _ = json_escape; // (kept for the line-oriented commands)
@@ -619,6 +614,7 @@ impl App {
             }
         }
         self.ui.surface = Some(surface);
+        self.fill_older();
         let Some((laid_out, painted, presented)) = drawn else { return };
         if !presented {
             self.ui.composed = None; // what the buffer holds is not known
@@ -681,6 +677,7 @@ impl App {
         self.ui.bar = bar.clone();
         let status = self.status_line(panel_view.is_some());
         let rows_avail = area_rows.saturating_sub(3 + has_header as usize + search_bar.is_some() as usize + status.is_some() as usize + show_telem as usize + n_prompt - 1).saturating_sub(1); // one more row than before: the path bar
+        self.ui.fill = (rows_avail, cols);
         let is_tx = panel_view.is_none(); let link_ctx = self.file_link_ctx(panel_view.is_some());
         let browser_rows = if panel_view.is_none() && self.page_active() { Some(rows_avail) } else { None }; let on_bar = self.browser_active(); // (the browser view has its bar at the top: M22-P05a)
         let (lines, raw_end): (Vec<(usize, i64, String, u16)>, usize) = match &panel_view {
@@ -715,6 +712,7 @@ impl App {
                 (used, end) = (used + rows, end + 1);
             }
         }
+        self.ui.unfilled = is_tx && first == 0 && used < rows_avail;
         let mut text = if on_bar { " ".to_string() } else if has_header { header } else { String::new() }; // the bar is painted over the first line
         if let Some(sb) = &search_bar {
             if has_header { text.push('\n'); }

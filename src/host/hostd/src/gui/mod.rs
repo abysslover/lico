@@ -12,7 +12,7 @@ mod editor;
 mod events;
 mod fonts;
 mod mention_popup;
-mod menu; mod pane_cue; #[cfg(test)] mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
+mod menu; mod pane_cue; mod scroll_rows; #[cfg(test)] mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
 mod panel;
 mod signin_ui; // a lost login: the key on the cards, the sign-in screen it opens and the way back (`M25-P23b`)
 mod picture;
@@ -298,7 +298,7 @@ impl App {
         self.view = Some(View {
             lines: VecDeque::new(), surface, buffer, swash: SwashCache::new(), session_rgb: rgb, seq_rgb: 0xFF00_0000,
         });
-        self.session = id.to_string(); self.ui.oldest_known = -1; // what is above the first line is not known yet: the first scroll to the top asks
+        self.session = id.to_string(); self.ui.oldest_known = -1; self.ui.ask_mark = None; // what is above the first line is not known yet: the first scroll to the top asks
         self.card_forget(); // a card of this session has not been on screen yet
         let remembered = self.meta.iter().find(|m| m.id == id).map(|m| m.cursor).unwrap_or(-1);
         // an explicit cursor replays after it; otherwise ask for the latest screen

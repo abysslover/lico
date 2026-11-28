@@ -22,8 +22,8 @@ def test_the_wheel_takes_the_window_up_through_the_store_to_the_first_saying_wit
             client = start_client(host, xvfb.display)
             client.send(f"show {sid}")
             client.expect("state", "subscribed")
-            state = ui(client, lambda u: u["lines_buffered"] > 0)
-            assert state["history_requests"] == 0 and state["first_seq"] >= 0, "a screen of the log, nothing of the store yet"
+            state = ui(client, lambda u: u["lines_buffered"] > 0 and not u["history_pending"])
+            assert not state["unfilled"], "a screen that is full on opening: if the tail did not fill it, the page above was read at once (M25-P26, scrolling by rows)"
             seen_first = [state["first_seq"]]
             for _ in range(60):
                 click(xvfb.display, 600, 300, 4, repeat=40)

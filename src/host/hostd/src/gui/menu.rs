@@ -411,8 +411,8 @@ impl App {
                 let _ = self.cut_editor_selection();
             }
             Cmd::Paste => self.start_paste(b"CLIPBOARD"),
-            Cmd::Older => self.scroll_by(20),
-            Cmd::Newer => self.scroll_by(-20),
+            Cmd::Older => self.scroll_page(true),
+            Cmd::Newer => self.scroll_page(false),
             Cmd::Newest => {
                 let back = self.ui.scroll as isize;
                 self.scroll_by(-back);
