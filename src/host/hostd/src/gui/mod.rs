@@ -648,17 +648,7 @@ impl ApplicationHandler<Ev> for App {
                         emit_ime("commit", &text); // for the page: the address row keeps its own text
                         self.preedit.clear();
                     }
-                    Ime::Commit(text) => {
-                        if self.ui.enabled && self.ui.search.open && self.ui.panel.is_none() {
-                            self.preedit.clear();
-                            self.search_put(&text);
-                        } else {
-                            emit_ime("commit", &text);
-                            self.ed.put(&text);
-                            self.preedit.clear();
-                            emit_ime("text", self.ed.text());
-                        }
-                    }
+                    Ime::Commit(text) => self.ime_commit_text(&text),
                     Ime::Enabled => emit_ime("enabled", ""),
                     Ime::Disabled => emit_ime("disabled", ""),
                 }

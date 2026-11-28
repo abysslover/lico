@@ -38,6 +38,7 @@ mod ops_hubs_tests;
 mod fsview;
 mod gui;
 mod handoff;
+mod held;
 mod continuation;
 mod conv_archive;
 mod history;

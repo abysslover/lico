@@ -251,6 +251,7 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
             entry["tab_closed"] = json!(true);
         }
         crate::folders::annotate(&mut entry, s);
+        crate::held::annotate(&mut entry, s.provider, s.codex_thread.as_deref()); // `held_by`: the name and number of another process that drives the conversation (M25-P30)
         crate::worktree::annotate(shared, &mut entry, s); crate::native::annotate(shared, &mut entry, s);
     }
     if let Some(model) = &s.model {
@@ -687,6 +688,7 @@ pub fn input(shared: &Shared, session: &str, generation: Option<i64>, request_id
     }
     if s.state == State::Disconnected { return Err("session_disconnected"); }
     if s.state == State::Exited { return Err("session_exited"); }
+    crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
     if s.driver.is_some() && attachment.is_some() { return Err("option_unavailable"); } // a local model gets text only
     let picture = crate::pasted::take(shared, attachment, s.claude.is_some())?;
     let shown_buf = s.claude.is_some().then(|| crate::pasted::echo(text, picture.as_ref()));
@@ -732,6 +734,7 @@ pub fn approval_answer(shared: &Arc<Shared>, session: &str, generation: i64, app
     let mut s = found.lock().unwrap();
     check_generation(&s, Some(generation))?;
     let position = s.approvals.iter().position(|(n, _)| *n == approval_id).ok_or("unknown_approval")?;
+    crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // an answer is a word to the program of a conversation that another process drives (M25-P30)
     if s.codex.is_some() {
         crate::codex::answer(&mut s, approval_id, answer == "allow")?;
     } else if s.claude.is_some() {

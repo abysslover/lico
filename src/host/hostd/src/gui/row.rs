@@ -11,6 +11,7 @@ pub(crate) mod memrow;
 pub struct Row {
     pub session: String,
     pub provider: String,
+    pub held_by: String, // the name of another process that drives this session's conversation (M25-P30): the session is read-only here; empty when none does
     pub account: String,
     pub native: String, // the visible name of the provider's own default home when the session runs there (no account): `Native (~/.claude)`
     pub ssh_host: String,
@@ -146,7 +147,7 @@ impl Row {
             .as_object()
             .and_then(|t| Some((t.get("input")?.as_u64()?, t.get("output")?.as_u64()?)));
         Some(Row {
-            session: text("session"), provider: text("provider"), account: text("account"), native: clean(&text("native")), ssh_host: clean(&text("ssh_host")),
+            session: text("session"), provider: text("provider"), held_by: clean(entry["held_by"]["name"].as_str().unwrap_or("")), account: text("account"), native: clean(&text("native")), ssh_host: clean(&text("ssh_host")),
             model: clean(&text("model")), chosen_model: clean(&text("chosen_model")), effort: clean(&text("chosen_effort")), tokens,
             state: text("state"), state_at,
             activity: text("activity"), generation: entry["generation"].as_i64().unwrap_or(1),
@@ -175,6 +176,7 @@ impl Row {
     pub fn header_line(&self, label: &str, now: u64, menu: bool, fallback_quota: Option<(Option<u8>, Option<u8>)>) -> String {
         let model = if self.model.is_empty() { "model not reported".to_string() } else { self.model.clone() };
         let issue = if self.issue.is_empty() { String::new() } else { format!(" | account issue: {}", self.issue) };
+        let issue = if self.held_by.is_empty() { issue } else { format!("{issue} | {}", self.read_only_text()) };
         let mode = match self.mode.as_str() {
             "auto" => " | mode: auto (permissions skipped)",
             "default" => " | mode: asks for approval",
@@ -200,6 +202,11 @@ impl Row {
         }
         let who = if self.provider == "agy" && self.account.is_empty() { "agy".to_string() } else { format!("{} | {label}", self.provider) }; // an agy session of the person's own home has no account of Lico's
         format!("{who} | {model} | {}{mode}{issue}{extra}", self.state_with_clock(now))
+    }
+
+    /// What the status says of a conversation that another process drives (`M25-P30`): the one word the owner named, and who holds it.
+    pub fn read_only_text(&self) -> String {
+        format!("읽기 전용 ({})", self.held_by)
     }
 
     /// Explicit user name if set, else derived conversation title (`auto_title`), else empty.

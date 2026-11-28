@@ -1,6 +1,6 @@
 # Owner end-to-end guide (`lico 0.9.1`)
 
-Version: 1.54.0
+Version: 1.55.0
 
 This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -118,6 +118,16 @@ The store is read by the pages that hold the end of it and not as a whole (a rea
 How to look: open a long conversation of agy from `Chats`, scroll up with the wheel until the first line of the conversation appears (the first question), look at the times at the left, scroll back with `End`. The lines are not copied into the session's record: what you scrolled to is read again when you scroll to it, and is let go when it scrolls away. Where the tail began is kept in one small file beside the session's record (`<record folder>.agy/<session>.agybefore`, a number, yours alone), which goes when the session is deleted.
 
 Not yet: the program starting only when you first type, and the memory ring of a card with no program (stage 2b of the same phase). A click on a card still starts the program, which brings the conversation into its own memory (measured at 198 MiB more than an idle program for a 104 MB conversation); the pages above are read without it.
+
+## A conversation another process drives is read-only (`lico gui`, M25-P30, not yet released)
+
+You may open a conversation in a terminal (or in Orca) and, in Lico, the same conversation as a tab: a line typed in Lico would then reach a second program working on one conversation. Lico does not allow it.
+
+- **How it knows**: the host looks at the processes of your own user (never of another user), about once in three seconds: the files a process keeps open (agy keeps `conversations/<id>.db`, Codex its `rollout-*.jsonl`), the command line for Claude (`--resume <id>` or `--session-id <id>`), and the process name. It never reads the environment of a process and never a file's content. The host itself and what it started (its own programs, its archive pass) are not "another process".
+- **What you see**: in the tab of such a conversation the box at the bottom is one line, `읽기 전용 (name)` (the name of the other process, for example `agy`), without a caret, and the status strip says the same. The keys do nothing there: typed letters, Backspace and the other editing keys, Enter, paste and Korean input all go nowhere, and nothing is sent. You can still read and scroll.
+- **What the host does**: the status of the session carries `held_by` (the name and number of the process); `input`, `approval.answer`, `session.mode` and `session.choose` answer `read_only` (HTTP 409) and send nothing to the program.
+- **It goes by itself**: a few seconds after the other process lets the conversation go (you close its terminal) the mark clears and the box opens, and the next line you type resumes the conversation in Lico.
+- **Not yet**: the tab is a photograph of the conversation at the moment it was opened; what the other process says afterwards does not appear in it yet (the next phase, P32, follows it). Claude Code keeps no file open between writes, so for Claude only a process that was started with the session's id on its command line counts.
 
 ## A copy of every conversation the programs keep (`lico archive`, M25-P29, not yet released)
 

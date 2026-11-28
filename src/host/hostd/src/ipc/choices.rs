@@ -160,6 +160,7 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
         let s = found.lock().unwrap();
         check_generation(&s, Some(generation))?;
         eligible(&s)?;
+        crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // another process drives this conversation: a change of model or effort is a word to its program (M25-P30)
         if s.state == State::Running && (s.busy || !s.approvals.is_empty()) {
             return Err("busy");
         }

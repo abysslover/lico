@@ -138,6 +138,7 @@ fn error_sentence(error: &str) -> String {
         "session_exited" => "The session has ended.".into(),
         "session_disconnected" => "The session is not connected: reconnect it first.".into(),
         "unknown_session" => "The session is gone.".into(),
+        "read_only" => "Another program has this conversation open: it is read only here.".into(),
         "host_timeout" | "host_unreachable" => "The host did not answer in time.".into(),
         other => format!("Not changed: {other}."),
     }

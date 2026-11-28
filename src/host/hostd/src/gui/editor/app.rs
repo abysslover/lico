@@ -22,10 +22,37 @@ impl App {
         dump
     }
 
+    /// The name of the other process that drives the conversation of the open session, when one does (`M25-P30`): the session is read-only here, its box takes no key, no paste and no
+    /// composition, and nothing is sent. Not for a call, a page, a terminal or a panel: they have no conversation of a program to share.
+    pub(crate) fn read_only_by(&self) -> Option<&str> {
+        if self.ui.panel.is_some() || self.ui.calls.active_call.is_some() || self.browser_active() || self.terminal_active() {
+            return None;
+        }
+        self.selected_row().map(|r| r.held_by.as_str()).filter(|name| !name.is_empty())
+    }
+
+    /// A text the input method committed: to the search when it is open, to the box otherwise; to neither while another process drives this conversation (`M25-P30`).
+    pub(crate) fn ime_commit_text(&mut self, text: &str) {
+        if self.ui.enabled && self.ui.search.open && self.ui.panel.is_none() {
+            self.preedit.clear();
+            self.search_put(text);
+        } else if self.read_only_by().is_some() {
+            emit_ime("ignored", text);
+            self.preedit.clear();
+        } else {
+            emit_ime("commit", text);
+            self.ed.put(text);
+            self.preedit.clear();
+            emit_ime("text", self.ed.text());
+        }
+    }
+
     /// What the prompt of this frame is: the rows of the input box with the line under it, or the one line of a panel (a sign-in code is never drawn).
     pub(crate) fn prompt_view(&mut self, cols: usize, area_rows: usize) -> Prompt {
         let line = |text: String| Prompt { rows: vec![text], note: None, caret: None };
-        if self.terminal_active() {
+        if let Some(name) = self.read_only_by() {
+            line(format!("읽기 전용 ({name})")) // no box, no caret: what the program of another process says is read here, and nothing is sent to it
+        } else if self.terminal_active() {
             line(self.terminal_status_row()) // the one row under the grid: what the keys do, or that the shell ended
         } else if self.code_entry() {
             line(if self.login_pictured() { " ".into() } else { format!("> {}", self.shown_input()) }) // the painted box is where a code is pasted (`M25-P13`)
@@ -133,7 +160,7 @@ impl App {
 
     /// Where a paste may go: the input line of a session or the text entry of a panel, never during a composition.
     pub(crate) fn paste_allowed(&self) -> bool {
-        self.preedit.is_empty() && if self.ui.panel.is_some() { self.text_mode() } else { self.has_prompt_target() || self.terminal_active() }
+        self.preedit.is_empty() && self.read_only_by().is_none() && if self.ui.panel.is_some() { self.text_mode() } else { self.has_prompt_target() || self.terminal_active() }
     }
 
     /// Ctrl+V and Ctrl+Shift+V paste the clipboard, Shift+Insert the primary selection; only on the person's own key.
@@ -194,7 +221,7 @@ impl App {
     /// The keys of the input box, for a session that is open and no composition in progress (the input method owns the keys then).
     /// Note: `Ctrl+A` is intentionally never bound here — `panel_key` owns `Ctrl+A` for `Accounts`.
     pub(crate) fn edit_key(&mut self, event: &KeyEvent) -> bool {
-        if self.ui.panel.is_some() || !self.has_prompt_target() || !self.preedit.is_empty() || self.ui.mods.alt_key() {
+        if self.ui.panel.is_some() || !self.has_prompt_target() || !self.preedit.is_empty() || self.ui.mods.alt_key() || self.read_only_by().is_some() {
             return false;
         }
         let (ctrl, shift) = (self.ui.mods.control_key(), self.ui.mods.shift_key());
@@ -298,6 +325,9 @@ impl App {
         if event.state != winit::event::ElementState::Pressed {
             return;
         }
+        if self.read_only_by().is_some() {
+            return; // another process drives this conversation: the keys do nothing here (`M25-P30`)
+        }
         let key = &event.logical_key;
         if *key == Key::Named(NamedKey::Enter) {
             self.send_draft();
@@ -320,6 +350,11 @@ impl App {
 
     /// Send the draft of the visible session as one input with its own request id; `/exit` and `/quit` dismiss the tab locally instead of sending to the agent.
     pub(crate) fn send_draft(&mut self) {
+        if let Some(name) = self.read_only_by().map(str::to_string) {
+            self.ed.say(format!("읽기 전용 ({name})")); // nothing is sent to a second program on one conversation (`M25-P30`)
+            self.dirty = true;
+            return;
+        }
         if self.browser_active() {
             self.browser_submit();
             return;

@@ -50,7 +50,7 @@ fn status_of(code: &str) -> u16 {
         "file_not_regular" | "file_unreadable" => 400,
         "worktree_needs_folder" | "not_git_repo" | "invalid_branch" => 400,
         "unknown_op" | "unknown_session" | "unknown_account" | "unknown_view" | "unknown_request" | "unknown_approval" | "unknown_call" | "file_missing" => 404,
-        "stale_generation" | "session_exited" | "branch_exists" | "worktree_dirty" => 409,
+        "stale_generation" | "session_exited" | "branch_exists" | "worktree_dirty" | "read_only" => 409,
         "too_large" => 413,
         _ => 503,
     }

@@ -126,6 +126,7 @@ pub fn session_mode(shared: &Arc<Shared>, session: &str, generation: i64, mode: 
         if s.state == State::Exited {
             return Err("session_exited");
         }
+        crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // another process drives this conversation (M25-P30)
         if s.state == State::Running && (s.busy || !s.approvals.is_empty()) {
             return Err("busy");
         }
