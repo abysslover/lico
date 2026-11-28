@@ -123,6 +123,7 @@
 "tests/test_stale_host.py" = ["cli", "gui", "host", "synth"]
 "tests/test_stamps.py" = ["host"]
 "tests/test_stamps_window.py" = ["gui", "host"]
+"tests/test_times_follow_the_screen.py" = ["gui", "host"]
 "tests/test_file_link_window.py" = ["gui", "host"]
 "tests/test_status_at_bottom_window.py" = ["gui", "host"]
 "tests/test_top_rows_window.py" = ["gui", "host"]

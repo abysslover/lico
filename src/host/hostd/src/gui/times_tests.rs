@@ -553,3 +553,84 @@ fn the_times_of_lines_below_zero_are_taken_in_and_are_never_estimates() {
     assert!(fresh.on_reply(&reply("s", -100, 50, &[(-100, 7), (0, 9)])));
     assert_eq!((fresh.at(-50), fresh.at(0), fresh.at(49)), (Some(7), Some(9), Some(9)));
 }
+
+// ---- M25-P33: the lines on the screen are asked for first ----
+
+#[test]
+fn a_screen_far_from_the_known_piece_is_asked_for_around_itself_in_one_request_and_the_piece_starts_again() {
+    let mut times = known(0, 2000, &[(0, 1000)]);
+    assert!(times.look_at(Some((-3600, -3560))), "the screen is outside the known range: ask now");
+    assert_eq!(asked(times.next("s", Some((-3648, 2000)), 1)), Some(("s".into(), -3648, -1648)), "around the screen, at most one span, not from the edge of what was known");
+    assert_eq!(times.at(5), None, "the old piece is let go: the range stays one piece");
+    assert!(times.on_reply(&reply("s", -3648, -1648, &[(-3650, 7)])));
+    assert_eq!((times.at(-3600), times.at(-3560)), (Some(7), Some(7)), "the screen has its times after that one answer");
+    assert!(!times.look_at(Some((-3600, -3560))), "and nothing is wanted for it any more");
+}
+
+#[test]
+fn a_screen_far_after_the_known_piece_is_asked_for_around_itself_too() {
+    let mut times = known(0, 10, &[(0, 1000)]);
+    times.look_at(Some((5000, 5040)));
+    assert_eq!(asked(times.next("s", Some((0, 6000)), 1)), Some(("s".into(), 4500, 6000)), "a quarter of a span before the screen, up to the end of the lines the view holds");
+}
+
+#[test]
+fn a_screen_near_the_known_piece_extends_it_toward_the_screen() {
+    let mut times = known(0, 2000, &[(0, 1000)]);
+    times.look_at(Some((-300, -260)));
+    assert_eq!(asked(times.next("s", Some((-3000, 2000)), 1)), Some(("s".into(), -2000, 0)), "one span below the piece");
+    assert!(times.on_reply(&reply("s", -2000, 0, &[(-2100, 500)])));
+    assert_eq!((times.at(-300), times.at(5)), (Some(500), Some(1000)), "the piece grew: what was known is kept");
+
+    let mut above = known(0, 2000, &[(0, 1000)]);
+    above.look_at(Some((1990, 2030)));
+    assert_eq!(asked(above.next("s", Some((0, 5000)), 1)), Some(("s".into(), 2000, 4000)), "a screen that reaches past the end of the piece extends it that way");
+}
+
+#[test]
+fn a_screen_inside_the_known_piece_asks_nothing_for_itself_and_the_old_order_goes_on() {
+    let mut times = known(0, 2000, &[(0, 1000)]);
+    assert!(!times.look_at(Some((100, 140))));
+    assert_eq!(asked(times.next("s", Some((-3000, 2000)), 1)), Some(("s".into(), -2000, 0)), "the lines the view holds below the piece are fetched ahead, as before");
+    assert_eq!(times.at(120), Some(1000));
+}
+
+#[test]
+fn the_screen_is_cut_to_the_lines_the_view_holds_and_a_screen_nobody_knows_changes_nothing() {
+    let mut times = Times::default();
+    times.look_at(Some((90, 130)));
+    assert_eq!(asked(times.next("s", Some((0, 100)), 1)), Some(("s".into(), 0, 100)), "only the lines the view holds can be asked for");
+    let mut none = Times::default();
+    assert!(!none.look_at(None), "no screen, nothing wanted");
+    assert_eq!(asked(none.next("s", Some((0, 5000)), 1)), Some(("s".into(), 3000, 5000)), "as before: the newest lines first");
+    let mut elsewhere = Times::default();
+    elsewhere.look_at(Some((9000, 9040)));
+    assert_eq!(asked(elsewhere.next("s", Some((0, 100)), 1)), Some(("s".into(), 0, 100)), "a screen outside the view is not a reason to ask for it");
+}
+
+#[test]
+fn a_screen_of_another_session_is_asked_for_in_that_session_and_the_old_session_is_let_go() {
+    let mut times = known(0, 2000, &[(0, 1000)]);
+    times.look_at(Some((10, 50)));
+    assert_eq!(asked(times.next("t", Some((0, 3000)), 1)), Some(("t".into(), 0, 2000)), "the screen is at the start of the lines of the new session");
+    assert_eq!(times.at(10), None, "nothing of the old session is kept");
+}
+
+#[test]
+fn the_screen_is_the_first_and_one_past_the_last_line_that_has_a_number() {
+    let hit = [(0.0, 20.0, 0usize, 0u16), (20.0, 40.0, 1, 0), (40.0, 60.0, 2, 0)];
+    assert_eq!(screen_of(&hit, &|raw| Some(10 - raw as i64 * 5)), Some((0, 11)), "whatever the order of the numbers");
+    assert_eq!(screen_of(&hit, &|raw| (raw != 0).then_some(raw as i64 - 100)), Some((-99, -97)));
+    assert_eq!(screen_of(&hit, &|_| None), None, "no line of the screen has a number");
+    assert_eq!(screen_of(&[], &|_| Some(1)), None);
+}
+
+#[test]
+fn the_dump_says_the_screen_and_how_many_requests_a_frame_asked_for() {
+    let mut times = Times::default();
+    times.look_at(Some((3, 9)));
+    let dump = times.json();
+    assert_eq!((dump["screen"].clone(), dump["fast"].as_u64()), (json!([3, 9]), Some(0)));
+    times.look_at(None);
+    assert!(times.json()["screen"].is_null());
+}

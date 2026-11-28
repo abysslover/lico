@@ -1,7 +1,7 @@
 //! When each line of the shown conversation was written (`M24-P11a`): the window's side of the host's `stamps` request. Nothing is drawn here (the gutter is `M24-P11b`'s); this keeps
 //! the runs the host answered with, for the session that is shown, and the range of line numbers they answer for, and says what to ask next. The host keeps the times, not the
-//! lines (the protocol's lines are `[sequence, text]`), so the window asks for them on their own: about once a second, one request at a time, the newest lines first, and only for
-//! what the view holds and does not know yet.
+//! lines (the protocol's lines are `[sequence, text]`), so the window asks for them on their own: one request at a time, **the lines on the screen first** and at once (`M25-P33`: a frame that
+//! shows lines whose times are not known wakes the loop, `spawn_fast`), then about once a second the newest lines first and whatever else the view holds and does not know yet.
 
 use serde_json::{json, Value};
 
@@ -25,6 +25,8 @@ pub(crate) struct Times {
     form: Option<super::blocks::Form>, // the form of the times of the last frame, for the dump
     rows: Vec<(f32, f32, String)>,    // what the last frame drew in it: the top and bottom of the line and the text of its time
     approx_below: Option<i64>,        // the lines below this number have a time the host estimated from its log files, not one it recorded (`M25-P10`); None: nobody said (an older host)
+    screen: Option<(i64, i64)>,       // the lines the last frame showed, the first and one past the last (`M25-P33`): what is asked for first
+    fast: u64,                        // the requests that a frame asked for at once, not the tick of a second (`M25-P33`), for the dump
 }
 
 impl Times {
@@ -57,14 +59,29 @@ impl Times {
     }
 
     /// The next request for the session `session` whose view holds the lines `have` (the first and one past the last), at tick `now`, or None: nothing is missing, or an answer is awaited.
-    /// A view that the known range neither overlaps nor adjoins (another session, or a part of the same one with a gap between) starts again: what was known is let go, so that the range stays one piece.
+    /// **The lines on the screen come first** (`M25-P33`): when the last frame showed lines outside the known range, a screen near the known piece extends it toward the screen, and a screen far from it
+    /// (more than half a span away) starts the piece again around the screen, so that the answer is one request, not one tick for every span of the gap. When the screen is known the old order goes on: a view
+    /// that the known range neither overlaps nor adjoins (another session, or a part of the same one with a gap between) starts again, what was known is let go so that the range stays one piece.
     pub(super) fn next(&mut self, session: &str, have: Option<(i64, i64)>, now: u64) -> Option<String> {
         let (first, end) = have.filter(|h| h.0 < h.1)?;
         if self.pending.is_some_and(|p| now.saturating_sub(p.2) < RETRY_TICKS && self.session == session) {
             return None;
         }
-        let range = if self.session != session || self.lo >= self.hi || end < self.lo || first > self.hi {
-            *self = Times { session: session.to_string(), asked: self.asked, answered: self.answered, gutter: self.gutter, form: self.form, rows: std::mem::take(&mut self.rows), ..Times::default() };
+        let fresh = self.session != session || self.lo >= self.hi;
+        let wanted = self.screen.map(|(a, b)| (a.max(first), b.min(end))).filter(|&(a, b)| a < b && (fresh || a < self.lo || b > self.hi));
+        let range = if let Some((a, b)) = wanted {
+            let gap = if fresh { i64::MAX } else if b > self.hi { b - self.hi } else { self.lo - a };
+            if gap > SPAN / 2 {
+                self.restart(session);
+                let from = (a - SPAN / 4).max(first);
+                (from, end.min(from + SPAN))
+            } else if b > self.hi {
+                (self.hi, end.min(self.hi + SPAN))
+            } else {
+                (first.max(self.lo - SPAN), self.lo)
+            }
+        } else if fresh || end < self.lo || first > self.hi {
+            self.restart(session);
             ((end - SPAN).max(first), end)
         } else if end > self.hi {
             (self.hi, end.min(self.hi + SPAN))
@@ -76,6 +93,18 @@ impl Times {
         self.pending = Some((range.0, range.1, now));
         self.asked += 1;
         Some(json!({"op": "stamps", "session": session, "from": range.0, "until": range.1}).to_string())
+    }
+
+    /// Lets go of what was known and starts again for `session`; what the dump counts and the last frame drew stay.
+    fn restart(&mut self, session: &str) {
+        *self = Times { session: session.to_string(), asked: self.asked, answered: self.answered, gutter: self.gutter, form: self.form, rows: std::mem::take(&mut self.rows), screen: self.screen, fast: self.fast, ..Times::default() };
+    }
+
+    /// Takes in what the last frame showed: `screen` is the first and one past the last line on it (None: nothing, or no gutter). True when some of it is outside the known range,
+    /// so that the times of the screen are to be asked for now.
+    pub(super) fn look_at(&mut self, screen: Option<(i64, i64)>) -> bool {
+        self.screen = screen;
+        screen.is_some_and(|(a, b)| self.lo >= self.hi || a < self.lo || b > self.hi)
     }
 
     /// Takes in an answer, when it is the one that is awaited (the same session and range); true then. An entry that is not `[sequence, seconds]` is skipped.
@@ -107,9 +136,43 @@ impl Times {
         json!({
             "session": self.session, "lo": self.lo, "hi": self.hi, "runs": self.stamps.len(), "first": self.at(self.lo), "newest": self.at(self.hi - 1),
             "last_run": self.stamps.last().map(|(seq, secs)| json!([seq, secs])), "approx_below": self.approx_below, "asked": self.asked, "answered": self.answered, "pending": self.pending.is_some(),
-            "gutter": self.gutter, "form": self.form.map_or("none", super::blocks::Form::word), "drawn": self.rows.iter().map(|r| json!([r.0, r.1, r.2])).collect::<Vec<_>>(),
+            "fast": self.fast, "screen": self.screen.map(|(a, b)| json!([a, b])), "gutter": self.gutter, "form": self.form.map_or("none", super::blocks::Form::word), "drawn": self.rows.iter().map(|r| json!([r.0, r.1, r.2])).collect::<Vec<_>>(),
         })
     }
+}
+
+/// The first and one past the last sequence number among the lines on the screen (`hit` is `(top, bottom, raw index, role)`), None when none of them has one.
+pub(super) fn screen_of(hit: &[(f32, f32, usize, u16)], seq_of: &dyn Fn(usize) -> Option<i64>) -> Option<(i64, i64)> {
+    let seqs: Vec<i64> = hit.iter().filter_map(|h| seq_of(h.2)).collect();
+    Some((*seqs.iter().min()?, seqs.iter().max()?.saturating_add(1)))
+}
+
+/// What a frame that shows lines whose times are not known sends to, so that the loop asks for them at once (`M25-P33`): set by `spawn_fast`, nothing before it and in the tests.
+static WAKE: std::sync::OnceLock<std::sync::mpsc::Sender<()>> = std::sync::OnceLock::new();
+/// How long after the first frame the request is made: the frames of one scroll are taken together.
+const FAST_DELAY: std::time::Duration = std::time::Duration::from_millis(30);
+
+fn wake() {
+    if let Some(tx) = WAKE.get() {
+        let _ = tx.send(());
+    }
+}
+
+/// Starts the thread that turns the wakes of the frames into one `Ev::Fast` each (about 30 ms after the first of them). It waits on a channel, so a window with nothing to ask for has no wakeup of its own.
+pub(super) fn spawn_fast(proxy: winit::event_loop::EventLoopProxy<super::Ev>) {
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    if WAKE.set(tx).is_err() {
+        return;
+    }
+    std::thread::spawn(move || {
+        while rx.recv().is_ok() {
+            std::thread::sleep(FAST_DELAY);
+            while rx.try_recv().is_ok() {}
+            if proxy.send_event(super::Ev::Fast).is_err() {
+                break;
+            }
+        }
+    });
 }
 
 /// The lines of the screen that carry a time: the top and bottom of the first line of every block and of the first line on the screen, with the text of its time, for the
@@ -163,6 +226,10 @@ impl Times {
     pub(super) fn paint(&mut self, controls: &mut super::controls::Controls, fs: &mut cosmic_text::FontSystem, swash: &mut cosmic_text::SwashCache, buf: &mut [u32], size: (usize, usize), gutter: usize, col_px: f32, area: (i32, i32), hit: &[(f32, f32, usize, u16)], seq_of: &dyn Fn(usize) -> Option<i64>) {
         self.gutter = gutter;
         self.form = if gutter == 0 { None } else { super::blocks::Form::of_gutter(gutter, col_px) };
+        let screen = if self.form.is_some() { screen_of(hit, seq_of) } else { None };
+        if self.look_at(screen) {
+            wake(); // lines whose times are not known are on the screen: ask for them now, not at the next tick
+        }
         self.rows = match self.form {
             None => Vec::new(),
             Some(form) => stamp_rows(hit, seq_of, &|seq| self.marked(seq), &|secs| super::blocks::stamp_form(form, secs, crate::transfer::utc_offset(secs as i64))),
@@ -182,10 +249,20 @@ impl super::App {
         (super::blocks::gutter_px(main_w.saturating_sub((4 + 4) * s as usize), col_px), col_px)
     }
 
-    /// Once a tick: asks for the times of the lines the view holds and does not know yet.
+    /// Once a tick: asks for the times of the lines the view holds and does not know yet (the lines on the screen first).
     pub(crate) fn times_tick(&mut self) {
+        self.times_ask(false);
+    }
+
+    /// A frame showed lines whose times are not known (`M25-P33`): asks at once, without waiting for the tick.
+    pub(crate) fn times_fast(&mut self) {
+        self.times_ask(true);
+    }
+
+    fn times_ask(&mut self, fast: bool) {
         let have = self.view.as_ref().and_then(|view| Some((view.lines.front()?.0, view.lines.back()?.0 + 1)));
         if let Some(request) = self.ui.times.next(&self.session, have, self.ui.ticks) {
+            self.ui.times.fast += u64::from(fast);
             self.send(&request);
         }
     }

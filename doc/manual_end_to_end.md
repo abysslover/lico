@@ -1,6 +1,6 @@
-# Owner end-to-end guide (`lico 0.9.1`)
+# Owner end-to-end guide (`lico 0.9.14`)
 
-Version: 1.59.0
+Version: 1.60.0
 
 Lico is a host for the providers' own programs in the family of `bash` under `tmux`: it is not a replacement for any provider's harness and not a way around any provider's terms (see the design philosophy in the README). This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -126,6 +126,13 @@ Since M25-P32 the program starts only when you first type, and a card with no pr
 - **Bounds**: one look per two seconds per shown conversation; at most 40 sayings or 256 KiB at a look (more follows at the next looks, oldest first); an agy log over 64 MiB is not read (the tab keeps what it had). Lico writes nothing into the program's files.
 - **An agy card starts no program**: a click on the card of an agy conversation in Chats (and a second click on a card whose tab is closed) shows the end of what was said, read from the store, and starts nothing; the card is the one of a closed chat (gold), not the memory ring of a running program. The first line you send starts the program with the same conversation (`session/resume`) and sends the line. Callers of `session.create` that do not say `start: false` (the command line, agents) still get the program at once; only agy with a conversation accepts the flag.
 - **Not started on a held conversation**: `session.resume` answers `read_only` (HTTP 409) while another process drives the conversation, for every program.
+
+## The time of a line is there when the line is (`lico gui`, `0.9.14`, M25-P33)
+
+The times on the right of the conversation (the gutter) used to come after the lines when you scrolled far: a fling of the wheel, a jump to the top of a big conversation of agy, and the column stayed empty for a second or more, a tick for every 2,000 lines of the distance. **The window now asks for the times of the lines on the screen first**, as soon as a frame shows lines whose times it does not know (about 30 ms later, not at the next tick of a second), and a screen far from what it knew starts the known range again around itself, so the column is filled by one request. Measured on a private window with a store of 800 steps: the same fling of the wheel left the column empty until 1.71 s before, and has the times at the first look (0.33 s, when the screen stopped) now. The lines the view holds above and below the screen are still asked for ahead, once a second.
+
+- **What to try**: open a big conversation of agy from Chats, fling the wheel up (or press Home, or PageUp many times): the times on the right appear with the lines. A line that has no time of its own (before the first one the host recorded) is still marked `~` as before.
+- **The version**: `lico --version` and the title of the window say `0.9.14`. The patch rises with every phase now (the owner's word of 2026-11-28); the twelve phases since `0.9.1` are counted as `0.9.2` to `0.9.13` in the CHANGELOG and this build carries all of them.
 
 ## The left column asks again when the host was not there (`lico gui`, M25-P32 step 0, not yet released)
 

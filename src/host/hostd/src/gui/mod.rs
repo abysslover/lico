@@ -77,7 +77,7 @@ const MIN_FRAME: std::time::Duration = std::time::Duration::from_millis(100); //
 enum Ev {
     Sock(String), Theme(Option<bool>), // the desktop's answer to `system` (`M24-P11d`)
     Cmd(String),
-    Tick, // once a second in the first view: ask the host for the sessions again
+    Tick, Fast, // once a second in the first view: ask the host for the sessions again; Fast: a frame showed lines whose times are not known, ask for them at once (`M25-P33`)
     Paste(picture::Pasted), // the answer to a paste key: the selection's text or a picture, or why there is none
     Async(panel::AsyncDone), // non-blocking host RPC result (e.g. SSH remote files, login status check, session start)
     Host(update::Update), // the worker that brings the host to this build reports
@@ -691,7 +691,7 @@ impl ApplicationHandler<Ev> for App {
         match event {
             Ev::Sock(line) => self.on_sock_line(&line),
             Ev::Cmd(line) => self.handle_command(&line, event_loop),
-            Ev::Tick => self.ui_tick(), Ev::Theme(dark) => self.on_system_theme(dark),
+            Ev::Tick => self.ui_tick(), Ev::Fast => self.times_fast(), Ev::Theme(dark) => self.on_system_theme(dark),
             Ev::Paste(answer) => self.on_paste_answer(answer),
             Ev::Async(done) => self.on_async_done(done),
             Ev::Host(update::Update::Line(line)) => {
@@ -750,7 +750,7 @@ pub fn run(args: Vec<String>) {
     });
     let ui_mode = product || args.iter().any(|a| a == "--ui");
     if ui_mode {
-        let ticker = proxy_for_ticks;
+        let ticker = proxy_for_ticks; times::spawn_fast(ticker.clone());
         thread::spawn(move || loop {
             thread::sleep(std::time::Duration::from_millis(1000));
             if ticker.send_event(Ev::Tick).is_err() {
