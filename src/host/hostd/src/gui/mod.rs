@@ -22,6 +22,7 @@ mod scroll;
 mod scroll_oracle;
 mod sidebar;
 mod sidebar_calls;
+mod sidebar_heal; // a listing the host did not answer is asked again (M25-P33)
 mod sidebar_nav; mod dirops; mod dirmenu; mod archive; // the file operations of the Directories menu
 mod chatmenu; // the right-click menu of the chat: Model and Effort (`M25-P14c`)
 mod newchat;
@@ -183,6 +184,7 @@ impl App {
             self.show(&open, None);
         }
         self.send("{\"op\":\"status\"}");
+        self.sidebar_heal(); // a listing that failed while the host was being replaced is asked again (M25-P33)
     }
 
     /// The connection to the host ended. A window never starts, stops or replaces a host after its own start (an old window and a new one

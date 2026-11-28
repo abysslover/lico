@@ -216,7 +216,7 @@ impl App {
     pub(crate) fn ui_tick(&mut self) {
         self.ui.ticks += 1;
         self.panel_tick();
-        self.card_tick(); self.times_tick(); self.theme_tick();
+        self.card_tick(); self.times_tick(); self.theme_tick(); self.sidebar_heal();
         self.send("{\"op\":\"status\"}");
         if self.ui.ticks % 5 == 1 {
             self.send("{\"op\":\"account.list\"}");

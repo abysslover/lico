@@ -28,6 +28,7 @@
 "tests/test_read_only_window.py" = ["gui", "host"]
 "tests/test_seeded_times.py" = ["host"]
 "tests/test_seeded_times_window.py" = ["gui", "host"]
+"tests/test_sidebar_heals.py" = ["gui", "host"]
 "tests/test_clipboard_read.py" = ["cli"]
 "tests/test_clipboard_write.py" = ["cli", "gui", "host"]
 "tests/test_one_touch_window.py" = ["gui", "host"]

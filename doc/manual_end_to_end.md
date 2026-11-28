@@ -1,6 +1,6 @@
 # Owner end-to-end guide (`lico 0.9.1`)
 
-Version: 1.56.0
+Version: 1.57.0
 
 This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -118,6 +118,10 @@ The store is read by the pages that hold the end of it and not as a whole (a rea
 How to look: open a long conversation of agy from `Chats`, scroll up with the wheel until the first line of the conversation appears (the first question), look at the times at the left, scroll back with `End`. The lines are not copied into the session's record: what you scrolled to is read again when you scroll to it, and is let go when it scrolls away. Where the tail began is kept in one small file beside the session's record (`<record folder>.agy/<session>.agybefore`, a number, yours alone), which goes when the session is deleted.
 
 Not yet: the program starting only when you first type, and the memory ring of a card with no program (stage 2b of the same phase). A click on a card still starts the program, which brings the conversation into its own memory (measured at 198 MiB more than an idle program for a 104 MB conversation); the pages above are read without it.
+
+## The left column asks again when the host was not there (`lico gui`, M25-P32 step 0, not yet released)
+
+If the first screen of `lico gui` showed `(loading...)` above the folders and `Cannot read (host_unreachable)` below it, the window had asked the host for the folder listing at a moment when no host was listening (for example while it was replacing the host of an older build at its start), and nothing asked again. Now the left column asks again by itself, once a second, until the host answers, and at once when the window is attached to a new host; the same for the list of Chats. Nothing else changes: a folder that cannot be read still says so, and a column that already shows a folder is left alone.
 
 ## The first screen of an old conversation shows when each thing was said (`lico gui`, M25-P31, not yet released)
 
