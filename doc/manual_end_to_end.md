@@ -1,6 +1,6 @@
-# Owner end-to-end guide (`lico 0.9.18`)
+# Owner end-to-end guide (`lico 0.9.19`)
 
-Version: 1.63.0
+Version: 1.64.0
 
 Lico is a host for the providers' own programs in the family of `bash` under `tmux`: it is not a replacement for any provider's harness and not a way around any provider's terms (see the design philosophy in the README). This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -138,7 +138,7 @@ Since M25-P32 the program starts only when you first type, and a card with no pr
 - **When it cannot**: the bottom line says why, in these words: `only a Claude, Codex or agy session can be continued` (a Terminal, Bot, browser or Local LLM tab) and `this session has nothing recorded yet` (nothing was said in it).
 - **For scripts and agents**: `lico session continue <session> claude|codex|agy [--again <new session>]`, the socket operation `session.continue`, and the HTTP door with the same body. The reply has the new session, the file path, the number of records, and `pending: true` (the verdict comes later, as the line above).
 - **What it does not prove**: Lico proves that the program *read the file* (it began with the code). Whether the program then went on well from it is yours to judge: open the new session and look at what it says next. The check with the real three programs and real accounts is the owner's (gate G3 of the phase); the tests use doubles of the three programs.
-- **The version**: `lico --version` and the title of the window say `0.9.18`.
+- **The version**: `lico --version` and the title of the window say `0.9.19`.
 
 ## The old Codex conversations are in Chats too (`lico gui`, `lico records chats`, `0.9.18`, M25-P34)
 
@@ -148,7 +148,8 @@ Codex compresses a conversation that has been cold for a week (`rollout-...jsonl
 - **A conversation is listed once**: when Codex has written a plain file again beside the compressed one (the conversation went on), the plain one is the card.
 - **A compressed record that is cut off or is not a conversation is no card.** It is looked at once and not again until the file changes.
 - **The first listing takes a few seconds** (3.8 s for the 2,437 records of this machine, on one thread, in the background at the start of the host); a card's turns appear for the newest hundred first.
-- **The list is near its cap**: the index keeps at most 2,500 Codex records and this machine has 2,437, so as new conversations are added the oldest will be left out (the response says `left_out`). Raising the cap is the owner's word.
+- **The list has no practical cap** (`0.9.19`, M25-P35, your word of 2026-12-01: almost no bound if the speed allows): the index keeps up to 100,000 records of each home (this machine has 2,437). Measured on a synthetic home of 100,000 plain records: the first listing 1.9 s, a later one 0.54 s, the host 161 MiB; a compressed record costs 1.6 ms in the first listing, which runs in the background at the start of the host. A host started with `--chats-scan-max N` keeps only the newest N (the tests and a small machine use it; the response says `left_out` when records were left out).
+- **A conversation that Codex will not resume still opens** (`0.9.19`, M25-P35): Codex refuses to continue a conversation that was made with a model provider that is not configured here (330 of the 2,437 Codex records of this machine name `cohort-openai-https`, which `~/.codex/config.toml` does not have). Before, a click on such a card waited ten seconds and nothing opened. Now the tab opens in about a second, **disconnected**, with the end of what was said and one line of Codex's own words (`[Codex would not continue this conversation: ... no longer configured ...]`); a message sent in it asks Codex again and gets the same line at once. To go on with it, either restore that provider in `~/.codex/config.toml` (yours to do) or use `Continue in...` on the card, which hands the conversation to another program. A card whose first question carried images (one line of several MiB, past the 512 KiB the head reads) keeps the fallback title (`codex 01a15caa-1`)
 - **`lico records chats [claude|codex]`** prints counts only (cards, sub-agent records, whether older ones were left out, the time of the first listing); it reads and writes nothing. If the home of the profile keeps `projects` as a link, Claude shows 0 (see `lico records check` below).
 
 How to look: open `Chats`, scroll to the old Codex conversations (the oldest are from 2026-08-31), click one, and see its end in the tab and the program waiting in the terminal. This needs your Codex account: it is the owner's check (G3).

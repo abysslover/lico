@@ -58,6 +58,9 @@ pub fn run(args: Vec<String>) {
     if args.iter().any(|a| a == "--llm-proc-root") {
         crate::llm::set_proc_root(PathBuf::from(arg("--llm-proc-root", ""))); // a test gives the host a process table of its own
     }
+    if args.iter().any(|a| a == "--chats-scan-max") {
+        crate::chats::set_scan_max(arg("--chats-scan-max", "").parse().expect("chats-scan-max")); // fewer records in the index than the default bound (the tests of the bound)
+    }
     let base = if state_dir.is_empty() { socket_dir.clone() } else { PathBuf::from(&state_dir) };
     let log_dir = PathBuf::from(arg("--log-dir", base.join("lico-log").to_str().unwrap_or("lico-log")));
     // the session kind `agy` (M25): registered here, where its program is known, and before the sessions of an earlier run are recovered (a stored one needs its driver)

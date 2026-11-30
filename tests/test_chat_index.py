@@ -22,14 +22,15 @@ from tests.test_reconnect_window import codex_args
 
 CODEX_A = "019a1111-2222-7000-8000-0000000000a1"
 CODEX_B = "019a1111-2222-7000-8000-0000000000b2"
-BOUND = 2500  # `MAX_SCAN_FILES`: the records one home keeps in the index
+BOUND = 2500  # the records one home keeps in the index when the host is started with `--chats-scan-max 2500` (the default bound is 100,000 since M25-P35; the tests of the bound keep the small one so that they stay cheap)
 
 
-def _host(directory: str, root: Path):
+def _host(directory: str, root: Path, bound: int | None = BOUND):
     state_dir = root / "state"
     c_args, _c = claude_args(root)
     x_args, _x = codex_args(root)
-    host, _log = start(directory, extra=["--text", "--state-dir", str(state_dir), *c_args, *x_args], sessions=0, producing=0)
+    small = ["--chats-scan-max", str(bound)] if bound else []
+    host, _log = start(directory, extra=["--text", "--state-dir", str(state_dir), *small, *c_args, *x_args], sessions=0, producing=0)
     conn = Conn(host.socket)
     acc_c, acc_x = account(conn, "IndexClaude", "claude"), account(conn, "IndexCodex", "codex")
     return host, conn, state_dir / "accounts" / acc_c / "claude", state_dir / "accounts" / acc_x / "codex", state_dir
@@ -140,6 +141,28 @@ def test_a_home_of_more_records_than_the_bound_shows_the_newest_and_says_so_what
             assert again["total"] == BOUND and again["truncated"] is True and _ids(again)[0] == "cl-newest", again
             last = conn.call(op="session.chats", all=True, offset=BOUND - 100, limit=100)
             assert f"cl-{100:05d}" not in _ids(last) and f"cl-{101:05d}" in _ids(last), "the record that was the oldest kept one went out"
+        finally:
+            host.stop()
+
+
+def test_by_default_a_home_of_more_than_the_old_bound_is_listed_whole_and_not_said_to_be_cut():
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        proj = (root / "proj-whole").resolve()
+        proj.mkdir(mode=0o700, parents=True)
+        host, conn, c_home, _x_home, _state = _host(directory, root, bound=None)       # the host as it is started: the bound is 100,000
+        try:
+            base = 1_760_000_000
+            for n in range(BOUND + 100):
+                folder = c_home / "projects" / f"p{n % 40:02d}"
+                folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+                path = folder / f"cl-{n:05d}.jsonl"
+                path.write_text(f'{{"type":"user","cwd":"{proj}","message":{{"role":"user","content":"question {n}"}}}}\n', encoding="utf-8")
+                os.utime(path, (base + n, base + n))
+            first = _all(conn)
+            assert first["total"] == BOUND + 100 and first["truncated"] is False, first
+            listed = {i["provider_session"] for p in range(0, BOUND + 100, 100) for i in conn.call(op="session.chats", all=True, offset=p, limit=100)["items"]}
+            assert len(listed) == BOUND + 100 and f"cl-{0:05d}" in listed, "the oldest record is in the list: nothing is left out"
         finally:
             host.stop()
 

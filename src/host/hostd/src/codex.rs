@@ -42,6 +42,7 @@ pub struct Link {
     pub approval_map: HashMap<i64, Value>,
     buffers: HashMap<String, String>,
     pub ready: bool,
+    refused: bool, // the program answered the thread it was asked for with an error: it will not go on (`M25-P35`)
 }
 
 extern "C" {
@@ -348,7 +349,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         return Err("busy");
     };
     let (tx, rx) = mpsc::sync_channel::<(String, Option<String>)>(1024);
-    let mut link = Link { tx, active_turn: None, next_rpc: 0, pending: HashMap::new(), approval_map: HashMap::new(), buffers: HashMap::new(), ready: false };
+    let mut link = Link { tx, active_turn: None, next_rpc: 0, pending: HashMap::new(), approval_map: HashMap::new(), buffers: HashMap::new(), ready: false, refused: false };
     let init = json!({"clientInfo": {"name": "lico", "title": "Lico", "version": env!("CARGO_PKG_VERSION")}, "capabilities": {}});
     if rpc(&mut link, "initialize", init, Pending::Init, None).is_err() {
         unsafe { kill(-(pid as i32), 9) };
@@ -425,8 +426,12 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
     });
     let deadline = Instant::now() + READY_WAIT;
     while Instant::now() < deadline {
-        if session.lock().unwrap().codex.as_ref().map_or(false, |l| l.ready) {
+        let (ready, refused) = session.lock().unwrap().codex.as_ref().map_or((false, false), |l| (l.ready, l.refused));
+        if ready {
             return Ok(());
+        }
+        if refused {
+            break;
         }
         if session.lock().unwrap().state != State::Running {
             return Err("busy");
@@ -435,19 +440,30 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
     }
     // never ready: the process is stopped and the session is left as it was before (disconnected to resume, nothing to create)
     let mut s = session.lock().unwrap();
+    let refused = s.codex.as_ref().is_some_and(|l| l.refused);
     s.stop_process();
     s.codex = None;
     s.drop_program_approvals();
     s.set_state(if resume.is_some() { State::Disconnected } else { State::Exited });
-    Err("busy")
+    Err(if refused { "refused" } else { "busy" })
+}
+
+/// `refused` is told apart from `busy` inside this file only: a start of a session that the program refused, and a reconnect it refused, are `busy` for the caller at once (not after the wait).
+fn outside(done: Result<(), &'static str>) -> Result<(), &'static str> {
+    done.map_err(|code| if code == "refused" { "busy" } else { code })
 }
 
 pub fn start(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
-    spawn_provider(shared, session, None)
+    outside(spawn_provider(shared, session, None))
 }
 
 pub fn start_with_resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
-    spawn_provider(shared, session, resume)
+    // a conversation the program will not resume still opens: disconnected, with what was said (seeded before the start) and the program's words; a start that it refused is `busy`
+    let from_a_card = resume.is_some();
+    match spawn_provider(shared, session, resume) {
+        Err("refused") if from_a_card => Ok(()),
+        done => outside(done),
+    }
 }
 
 /// Bring a disconnected session back: a new provider process resumes the same thread, and
@@ -460,7 +476,7 @@ pub fn resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(),
         }
         s.codex_thread.clone()
     };
-    spawn_provider(shared, session, thread)?;
+    outside(spawn_provider(shared, session, thread))?;
     let mut s = session.lock().unwrap();
     record(&mut s, "[provider reconnected]");
     Ok(())
@@ -549,6 +565,10 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
                     let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
                     let _ = rpc(link, "model/list", json!({"limit": crate::offered::MAX_MODELS}), Pending::Models, None);
                 }
+            } else if let Some(reason) = failed {
+                // its own words (a provider that is no longer configured, a thread it cannot find) are said in the record, and the wait of the start ends here (`M25-P35`)
+                record(s, &format!("[Codex would not {}: {reason}]", if s.codex_thread.is_some() { "continue this conversation" } else { "start" }));
+                if let Some(link) = s.codex.as_mut() { link.refused = true; }
             }
         }
         Pending::Models => {

@@ -1,6 +1,6 @@
 # The Past Records Of The Three Programs On This Machine: A Structure-Only Survey
 
-- Version: 1.3.0 (this document's own version)
+- Version: 1.4.0 (this document's own version)
 - Taken: 2026-11-28, by `python -m lico_measure.record_survey` and `python -m lico_measure.record_survey --versions` (read-only; the output stays in `private/`)
 - Phase: [M25-P20](plans/202611/20261128/20261128_11_M25-P20_records_of_the_programs_own_files_plan.md)
 
@@ -26,6 +26,7 @@
 - `response_item` payload types: `message` (`role` `user`, `assistant`, `developer`; content blocks `input_text`, `output_text`, `encrypted_content`, `input_image`), `reasoning`, `function_call`, `function_call_output`, `custom_tool_call`, `custom_tool_call_output`, `compaction`, `additional_tools`. `event_msg` payload types: `item_completed` (`item.type`: `UserMessage`, `AgentMessage`, `Reasoning`, `CommandExecution`, `FileChange`, `McpToolCall`, `SubAgentActivity`, ...), `agent_message`, `task_started`, `task_complete`, `token_count`, `thread_settings_applied`, `configuration_update`.
 - **Verdict: plain: readable as it is. Compressed: readable with a decoder of our own** (decision: dashboard card OD-177, answer A: a small zstd decoder in the host, no new dependency).
 - **The Chats list** (`lico records chats codex`, M25-P34, 2026-12-01; counts only): 1,693 cards and 744 sub-agent records, 2,437 records in all, none left out of the index (its cap is 2,500); before M25-P34 the list showed the 62 plain records only. The first listing, which opens the head of every record (the first 512 KiB decoded of each compressed one), took 3.8 s on one thread.
+- **The model provider of a record** (`payload.model_provider` of the first line, counted by structure only, 2026-12-01, M25-P35): **330 of the 2,437 records name `cohort-openai-https`** (made by the Codex of a review tool, `originator` `tri_cohort_visual_review`) and the rest name `openai`. The installed Codex (0.172.0) reads such a record and then **refuses `thread/resume`** with `modelProviderNotConfigured` because its `config.toml` has no such provider; the host now says so in the tab instead of waiting. The first question of these records carries images (one line of several MiB, past the 512 KiB the head of a card reads), so their cards keep the fallback title.
 
 ## agy (`~/.gemini/antigravity-cli`)
 

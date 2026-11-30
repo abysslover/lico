@@ -37,7 +37,25 @@ use crate::session::{obj, State};
 
 pub const DEFAULT_LIMIT: usize = 20;
 pub const MAX_LIMIT: usize = 100;
-pub(super) const MAX_SCAN_FILES: usize = 2500;
+/// The most records of one home the index keeps (the newest) and a listing walks (`M25-P35`, the owner's word of 2026-12-01: almost no bound if the speed allows). An entry is about half a KiB and
+/// the first listing reads each head once, in the background; a later listing only looks at the files. A host can be started with a smaller bound (`--chats-scan-max`), as the tests of the bound do.
+pub(super) const MAX_SCAN_FILES: usize = 100_000;
+static SCAN_MAX: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(MAX_SCAN_FILES);
+
+/// The bound in force: `MAX_SCAN_FILES`, or the smaller one the host was started with.
+pub(super) fn scan_max() -> usize {
+    SCAN_MAX.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A bound that was asked for, kept between one record and `MAX_SCAN_FILES`.
+fn bounded(n: usize) -> usize {
+    n.clamp(1, MAX_SCAN_FILES)
+}
+
+/// Keep fewer records than `MAX_SCAN_FILES` (never more, never none): `lico host --chats-scan-max N`.
+pub fn set_scan_max(n: usize) {
+    SCAN_MAX.store(bounded(n), std::sync::atomic::Ordering::Relaxed);
+}
 const MAX_SCAN_LINES: usize = 60;
 const MAX_HEAD_BYTES: u64 = 64 * 1024;
 /// A Codex record opens with the program's instructions and its tool list, lines of tens of kilobytes each: the first question stands at 33 to 226 KiB on this machine (median 91), after the 64 KiB

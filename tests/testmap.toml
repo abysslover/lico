@@ -188,6 +188,7 @@
 "tests/test_chat_index.py" = ["host"]
 "tests/test_chats_subagents.py" = ["host"]
 "tests/test_chats_compressed_codex.py" = ["host"]
+"tests/test_codex_refused_thread.py" = ["host"]
 "tests/test_chats_subagent_cards_window.py" = ["gui", "host"]
 "tests/test_new_chat_modal.py" = ["gui", "host"]
 "tests/test_session_comms_and_ux_fixes.py" = ["cli", "gui", "host"]

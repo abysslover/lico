@@ -16,12 +16,14 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde_json::Value;
 
 use super::{claude_msg_text, clean_title, codex_msg_text, codex_stem_id, is_codex_system_text, norm_path, open_regular_nofollow, real_dir, Scanned, MAX_CODEX_HEAD_BYTES, MAX_HEAD_BYTES, MAX_SCAN_FILES, MAX_SCAN_LINES};
+use super::scan_max;
 use crate::core::Shared;
 use crate::folders::{derive_auto_title, valid_path_shape};
 use crate::provider_record::valid_provider_session;
 
 /// How many `*.jsonl` files a listing of one home looks at at the most; a home with more says it left some out. It bounds the walk, not the memory (the index keeps `MAX_SCAN_FILES`).
-const LIST_MAX: usize = 20_000;
+const LIST_MAX: usize = MAX_SCAN_FILES;
+const _: () = assert!(LIST_MAX >= MAX_SCAN_FILES, "the walk must see every record the index may keep, or `left_out` would be said wrongly");
 /// How many homes the registry keeps before it lets go of those nobody is using.
 const MAX_HOMES: usize = 64;
 /// The newest records of a home whose turn counts the background build prepares (one page of the window).
@@ -81,10 +83,11 @@ pub(super) struct Found {
 /// The newest `MAX_SCAN_FILES` of `listed` (newest first, a tie broken by the path so that the choice does not depend on the order the directory gave), and whether any were left out.
 /// A listing that fits is returned as it is: its order does not matter to the index.
 fn newest(mut listed: Vec<Listed>, listing_cut: bool) -> (Vec<Listed>, bool) {
-    let over = listed.len() > MAX_SCAN_FILES;
+    let bound = scan_max();
+    let over = listed.len() > bound;
     if over {
         listed.sort_by(|a, b| (b.1.secs, b.1.nanos).cmp(&(a.1.secs, a.1.nanos)).then_with(|| a.0.as_os_str().cmp(b.0.as_os_str())));
-        listed.truncate(MAX_SCAN_FILES);
+        listed.truncate(bound);
     }
     (listed, listing_cut || over)
 }
@@ -416,18 +419,23 @@ mod tests {
     }
 
     #[test]
+    fn a_bound_that_was_asked_for_stays_between_one_record_and_the_most() {
+        assert_eq!((super::super::bounded(0), super::super::bounded(2500), super::super::bounded(usize::MAX)), (1, 2500, MAX_SCAN_FILES));
+    }
+
+    #[test]
     fn the_newest_are_kept_a_tie_is_broken_by_the_path_and_the_rest_is_said_to_be_left_out() {
         let stamp = |secs| Stamp { size: 1, secs, nanos: 0 };
-        let many: Vec<Listed> = (0..MAX_SCAN_FILES + 3).map(|n| (PathBuf::from(format!("/h/{n:05}")), stamp(10 + n as i64))).collect();
+        let many: Vec<Listed> = (0..MAX_SCAN_FILES + 3).map(|n| (PathBuf::from(format!("/h/{n:07}")), stamp(10 + n as i64))).collect();
         let (kept, left_out) = newest(many, false);
         assert_eq!(kept.len(), MAX_SCAN_FILES);
         assert!(left_out, "three files were not kept");
-        assert_eq!(kept[0].0, PathBuf::from(format!("/h/{:05}", MAX_SCAN_FILES + 2)), "the newest first");
-        assert!(kept.iter().all(|(p, _)| p != &PathBuf::from("/h/00000")), "the oldest are the ones left out");
-        let tie: Vec<Listed> = (0..=MAX_SCAN_FILES).rev().map(|n| (PathBuf::from(format!("/h/{n:05}")), stamp(5))).collect();
+        assert_eq!(kept[0].0, PathBuf::from(format!("/h/{:07}", MAX_SCAN_FILES + 2)), "the newest first");
+        assert!(kept.iter().all(|(p, _)| p != &PathBuf::from("/h/0000000")), "the oldest are the ones left out");
+        let tie: Vec<Listed> = (0..=MAX_SCAN_FILES).rev().map(|n| (PathBuf::from(format!("/h/{n:07}")), stamp(5))).collect();
         let (kept, left_out) = newest(tie, false);
         assert!(left_out && kept.len() == MAX_SCAN_FILES);
-        assert!(kept.iter().all(|(p, _)| p != &PathBuf::from(format!("/h/{MAX_SCAN_FILES:05}"))), "a tie is broken by the path: the last path is the one left out");
+        assert!(kept.iter().all(|(p, _)| p != &PathBuf::from(format!("/h/{MAX_SCAN_FILES:07}"))), "a tie is broken by the path: the last path is the one left out");
         let few = vec![(PathBuf::from("/h/b"), stamp(5)), (PathBuf::from("/h/a"), stamp(5))];
         assert_eq!(newest(few.clone(), false).1, false, "all of them fit: nothing is left out");
         assert!(newest(few, true).1, "a listing that was cut says so even when what it found fits");

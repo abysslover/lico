@@ -42,6 +42,7 @@ parser.add_argument("--fixture", default="")
 parser.add_argument("--survive-eof", action="store_true")      # stay alive for a minute after the host's input ends (a provider that goes on with its turn)
 parser.add_argument("--grandchild", default="")                 # start a process of its own in the provider's group and write its pid here (a tool the provider started)
 parser.add_argument("--resume-delay", type=float, default=0.0)   # seconds before answering thread/resume (widens a race for a test)
+parser.add_argument("--refuse-thread", action="store_true")      # answer thread/start and thread/resume as Codex does for a provider that is no longer configured (M25-P35)
 args, _ = parser.parse_known_args()
 LINGER = "import sys, time; time.sleep(int(sys.argv[1]) / 10)"
 # the second argument is the file to wait for, the third the file to create after writing, the fourth a JSON list of the lines to write
@@ -162,6 +163,10 @@ def handle(message):
     elif method in ("thread/start", "thread/resume"):
         if method == "thread/resume":
             time.sleep(args.resume_delay)
+        if args.refuse_thread:
+            out({"id": rid, "error": {"code": -32600, "message": "This chat uses model provider \u201cgone-provider\u201d, which is no longer configured. Restore this provider\u2019s configuration to continue.",
+                                      "data": {"type": "modelProviderNotConfigured", "modelProvider": "gone-provider"}}})
+            return
         tid = params.get("threadId", "th-1")
         active["thread"] = tid
         out({"id": rid, "result": {"thread": thread_object(tid)}})
