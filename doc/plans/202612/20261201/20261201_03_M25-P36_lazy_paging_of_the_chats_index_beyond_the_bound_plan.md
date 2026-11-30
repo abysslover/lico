@@ -1,6 +1,6 @@
 # M25-P36 Plan: Beyond The Bound, The Chats Index Reads A Page Ahead Of The Scroll And Not The Whole Home Up Front
 
-- Status: draft (2026-12-01; written from the owner's words in the chat after P35: "to go over 100,000, read lazily: do not read everything first, read a page when it comes near"; nothing is built; the branch prefix `phase/M25-P36-` is NOT approved: the question is a card OD-181 on the dashboard, see "Questions")
+- Status: draft, kept as a draft by the owner's answer B to the card OD-181 (2026-12-01): nothing is built until a home reaches about 50,000 records (2026-12-01; written from the owner's words in the chat after P35: "to go over 100,000, read lazily: do not read everything first, read a page when it comes near"; nothing is built; the branch prefix `phase/M25-P36-` is NOT approved: the question is a card OD-181 on the dashboard, see "Questions")
 - Version: 1.0.0 (this document's own version)
 - Branch: `phase/M25-P36-lazy-chats-index` from `96a51e9` (the tip of M25-P35; local, nothing is pushed without the owner's word); not created yet
 - Approved: not yet
@@ -59,7 +59,7 @@ The owner's own: on a machine whose home is above the threshold (a test host sta
 
 ## Questions (dashboard, not here)
 
-OD-181 (2026-12-01): build this now, keep it a draft until a home nears the bound, or lazy for every size.
+OD-181 (2026-12-01): build this now, keep it a draft until a home nears the bound, or lazy for every size. **Answered B by the owner at 08:29 on 2026-12-01: keep it a draft, build it when a home reaches about 50,000 records.**
 
 ## Not in this phase
 
