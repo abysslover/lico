@@ -1,0 +1,25 @@
+lines_fast5 150376 fe1177b7ad6b8a192e192bf5cc7fa4772ed21cfceb8a0793b6dd3f52f507d133 level -5, checksum, size known
+lines_1 150376 fe1177b7ad6b8a192e192bf5cc7fa4772ed21cfceb8a0793b6dd3f52f507d133 level 1, checksum, size known
+lines_3 150376 fe1177b7ad6b8a192e192bf5cc7fa4772ed21cfceb8a0793b6dd3f52f507d133 level 3, checksum, size known
+lines_3_stream 150376 fe1177b7ad6b8a192e192bf5cc7fa4772ed21cfceb8a0793b6dd3f52f507d133 level 3, checksum, size not known (as Codex writes it)
+lines_9 150376 fe1177b7ad6b8a192e192bf5cc7fa4772ed21cfceb8a0793b6dd3f52f507d133 level 9, checksum, size known
+lines_19 150376 fe1177b7ad6b8a192e192bf5cc7fa4772ed21cfceb8a0793b6dd3f52f507d133 level 19, checksum, size known
+lines_3_nocheck 150376 fe1177b7ad6b8a192e192bf5cc7fa4772ed21cfceb8a0793b6dd3f52f507d133 level 3, no checksum, size not known
+mixed_3 159411 c3e413e2c5cbe2658218503769076c4493219f719f8cfaafe49edd2607cce424 text, noise and runs, level 3
+tiny_10 10 ea2900482e9cad0bced5170674179cb7316ed2c71563decfd3d103739cd7350d 10 bytes
+tiny_100 100 ff4c69cf57d7e43506709dcdb3e616518a5008404b606a36e73941b446b972c3 100 bytes
+tiny_1000 1000 5a74136e739a9527db5bf3cb3aeefe0922aebea985ad1a9c1b81f033de24a33c 1000 bytes
+run_300k 300000 12e1b9b179b29a4f7e5889b185d7ac71bff0ad1f49a7b391d0911b737a0f5381 one byte, 300000 times
+period7_210k 210000 30b49eec8878220b9e24b1b80374f53eceae6470850e1c9f084155fbb77ec6a6 a period of 7 bytes: matches that overlap themselves
+noise_20k 20000 aac5e91fd9b4f8e54743b6bcd723a570ec809a7c9c31ebcef9f8515d406f172a bytes that do not compress: raw blocks
+codex_2000 753963 cd86d16c843de97a0e4d7c149ff3d52cab929d2512893a4a6f553b3e360f78fd a record of Codex of 2000 questions and 2000 answers (4000 sayings), as Codex writes it
+codex_400 150363 ff6dee473408860da61a1d0159ea335fb090240fc654beeb41c2387d45e08124 a record of Codex of 400 questions and 400 answers
+codex_one 347 f54af7d8f03a7442d1aba073ed6fa21ea0bb7a679ba356a139808e771d90b67d a record of Codex of one question
+codex_part_a 367 5e6d4266dce69abfb6ca65cd53ca5527693eb3289cf07f04f20e78788aa5a19f the first lines of a record of two pairs, in a frame of their own
+codex_part_b 372 cf910dd4d0a42e989a42a0b282ea550087b56553dbba093617cda75c0f922cdb the middle lines of it
+codex_part_c 188 f5267d1fd2feaf6a3eb8a877f51dc099c0170a5e8dba3a653d0dac15e20bb189 the last line of it
+trim_6m 6000000 f0eb717e3c59503ae788b4c9114f0ccd464ef507d56a85fa9478c1408f243c61 6000000 bytes in a window of 128 KiB: the history is cut back many times
+window_8m 12582912 08028a7c578a01661fd2bf03a1ea64a23d23f6c1e701c023be1e0195d3f9a3a1 12 MiB in a window of 8 MiB (level 19), which is the bound and is decoded
+window_16m 12582912 08028a7c578a01661fd2bf03a1ea64a23d23f6c1e701c023be1e0195d3f9a3a1 12 MiB in one segment of 16 MiB: a window over the bound
+window_128m 12582912 08028a7c578a01661fd2bf03a1ea64a23d23f6c1e701c023be1e0195d3f9a3a1 a window of 128 MiB
+with_dictionary 3262 09e55074eeef44b3fbfcf225bf19cbfe9beb99c9920663c46ee163f5c4499d73 a frame made with a dictionary of a few KB (the reader has none)

@@ -61,7 +61,6 @@ roxmltree 0.20.0 | MIT OR Apache-2.0 | Yevhenii Reizner <razrfalcon@gmail.com>
 rustc-hash 2.1.3 | Apache-2.0 OR MIT | The Rust Project Developers
 rustix 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | Dan Gohman <dev@sunfishcode.online>; Jakub Konka <kubkon@jakubkonka.com>
 rustix 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | Dan Gohman <dev@sunfishcode.online>; Jakub Konka <kubkon@jakubkonka.com>
-ruzstd 0.9.1 | MIT | Moritz Borcherding <moritz.borcherding@web.de>
 scoped-tls 1.0.1 | MIT/Apache-2.0 | Alex Crichton <alex@alexcrichton.com>
 self_cell 1.3.0 | Apache-2.0 OR GPL-2.0-only | Lukas Bergdoll <lukas.bergdoll@gmail.com>
 serde 1.0.229 | MIT OR Apache-2.0 | Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>
@@ -88,7 +87,6 @@ tinyvec 1.13.3 | Zlib OR Apache-2.0 OR MIT | Lokathor <zefria@gmail.com>
 tracing 0.1.44 | MIT | Eliza Weisman <eliza@buoyant.io>; Tokio Contributors <team@tokio.rs>
 tracing-core 0.1.36 | MIT | Tokio Contributors <team@tokio.rs>
 ttf-parser 0.25.1 | MIT OR Apache-2.0 | Caleb Maclennan <caleb@alerque.com>; Laurenz Stampfl <laurenz.stampfl@gmail.com>; Yevhenii Reizner <razrfalcon@gmail.com>; خالد حسني (Khaled Hosny) <khaled@aliftype.com>
-twox-hash 2.1.5 | MIT | Jake Goulding <jake.goulding@gmail.com>
 unicode-bidi 0.3.18 | MIT OR Apache-2.0 | The Servo Project Developers
 unicode-ident 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | David Tolnay <dtolnay@gmail.com>
 unicode-linebreak 0.1.5 | Apache-2.0 | Axel Forsman <axelsfor@gmail.com>
@@ -3927,31 +3925,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-Carried by: ruzstd 0.9.1
-------------------------------------------------------------------------------
-MIT License
-
-Copyright (c) 2019 Moritz Borcherding
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-------------------------------------------------------------------------------
 Carried by: self_cell 1.3.0
 ------------------------------------------------------------------------------
 GNU GENERAL PUBLIC LICENSE
@@ -4790,31 +4763,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-
-------------------------------------------------------------------------------
-Carried by: twox-hash 2.1.5
-------------------------------------------------------------------------------
-The MIT License (MIT)
-
-Copyright (c) 2015 Jake Goulding
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 ------------------------------------------------------------------------------
 Carried by: unicode-bidi 0.3.18, unicode-segmentation 1.13.3

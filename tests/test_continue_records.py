@@ -138,6 +138,30 @@ def test_a_codex_record_that_codex_compressed_goes_on_in_another_program_like_a_
             host.stop()
 
 
+REAL_ID = "0f3a9c52-1111-4222-8333-444455556666"
+REAL_FIXTURE = REPO / "tests" / "fixtures" / "zstd" / "codex_400.zst"  # made by the real zstd program (level 3, with the checksum), 800 sayings
+
+
+def test_a_codex_record_made_by_the_real_zstd_program_goes_on_in_another_program_from_its_first_saying_to_its_last():
+    with private_dir() as directory:
+        folder = (Path(directory) / "work").resolve()
+        folder.mkdir()
+        put_records(directory, folder)
+        home = Path(directory) / "home"
+        write(home / ".codex" / "sessions" / "2026" / "11" / "01" / f"rollout-2026-11-01T10-00-00-{REAL_ID}.jsonl.zst", REAL_FIXTURE.read_bytes())
+        host, log = three_programs(directory)
+        try:
+            conn = Conn(host.socket)
+            reply = conn.call(op="session.continue", conversation={"program": "codex", "id": REAL_ID}, kind="claude")
+            assert reply["ok"] == 1 and reply["outside"] is True and reply["left_out"] == 0, reply
+            text = Path(reply["path"]).read_text()
+            assert ">> question number 0 about the old build" in text and "answer number 399 about the old build" in text, text[:400]
+            assert text.count(">> question number ") == 400, text.count(">> question number ")
+            assert verdict(log, reply["session"]) == ["[continued yes]"], lines(log, reply["session"])
+        finally:
+            host.stop()
+
+
 def test_a_conversation_that_cannot_be_read_is_refused_by_name_over_the_socket_the_http_door_and_the_command_line_and_no_session_is_made():
     with private_dir() as directory:
         folder = (Path(directory) / "work").resolve()

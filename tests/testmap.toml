@@ -404,6 +404,12 @@ cargo = ["agy_store::", "records::"]
 reason = "the store of a conversation of agy made with the real SQLite library, and what was said in it: the unit tests of the Rust reader include them (`include_bytes!`), and the generator is held to the same helper as the host test"
 
 [[sources]]
+glob = "tests/fixtures/zstd/*"
+tests = ["tests/test_continue_records.py"]
+cargo = ["records::"]
+reason = "compressed records made by the real zstd program, and the manifest with the SHA-256 of what each one decodes to (made by Python, not by Rust): the unit tests of the decoder include them (`include_bytes!`), and the hand-over test copies one into a Codex home"
+
+[[sources]]
 glob = "tests/agy_store_db.py"
 tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_follow_held.py"]
 reason = "the builder of a store like the one agy keeps (the real SQLite library, the table agy makes), imported by the host test and by the generator of the fixtures"

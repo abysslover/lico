@@ -8,7 +8,7 @@ mod copy;
 mod manifest;
 mod pass;
 mod schedule;
-mod sha256;
+pub(crate) mod sha256;
 mod sources;
 #[cfg(test)]
 mod tests;

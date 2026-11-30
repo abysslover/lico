@@ -1,6 +1,6 @@
 # The Past Records Of The Three Programs On This Machine: A Structure-Only Survey
 
-- Version: 1.2.0 (this document's own version)
+- Version: 1.2.1 (this document's own version)
 - Taken: 2026-11-28, by `python -m lico_measure.record_survey` and `python -m lico_measure.record_survey --versions` (read-only; the output stays in `private/`)
 - Phase: [M25-P20](plans/202611/20261128/20261128_11_M25-P20_records_of_the_programs_own_files_plan.md)
 
@@ -24,7 +24,7 @@
 - **28 distinct version strings** in `payload.cli_version` (9 in the plain records and 24 in the compressed ones, 5 in both; the 33 is the sum of the two lists); plain: `0.153.4`, `0.154.0`, `0.156.0`, `0.163.0`, `0.166.0` 6, `0.167.0` 33, `0.167.1` 2, `0.169.0` 14, `0.172.0` 3; compressed: `0.151.0` 17, `0.151.0-alpha.7.2` 3, `0.152.0` 43, `0.152.1` 7, `0.153.1` 44, `0.153.2` 4, `0.153.3` 12, `0.153.4` 121, `0.154.0` 9, `0.155.0` 4, `0.155.0-alpha.2.6` 18, `0.156.0` 10, `0.157.1` 1, `0.159.0` 423, `0.159.3` 11, `0.160.0` 1, `0.160.1` 17, `0.161.0` 44, `0.162.0` 8, `0.162.1` 194, `0.163.0` 1,279, `0.164.0` 31, `0.165.0` 65, `0.166.0` 8. 9 records hold two versions.
 - Every line holds `timestamp`, `type`, `payload` and `ordinal` (and some `metadata`). `type`: `session_meta`, `turn_context`, `response_item`, `event_msg`, `compacted`, `token_usage_record`, `world_state`, `inter_agent_communication_metadata`.
 - `response_item` payload types: `message` (`role` `user`, `assistant`, `developer`; content blocks `input_text`, `output_text`, `encrypted_content`, `input_image`), `reasoning`, `function_call`, `function_call_output`, `custom_tool_call`, `custom_tool_call_output`, `compaction`, `additional_tools`. `event_msg` payload types: `item_completed` (`item.type`: `UserMessage`, `AgentMessage`, `Reasoning`, `CommandExecution`, `FileChange`, `McpToolCall`, `SubAgentActivity`, ...), `agent_message`, `task_started`, `task_complete`, `token_count`, `thread_settings_applied`, `configuration_update`.
-- **Verdict: plain: readable as it is. Compressed: readable with a decoder** (decision: dashboard card OD-177).
+- **Verdict: plain: readable as it is. Compressed: readable with a decoder of our own** (decision: dashboard card OD-177, answer A: a small zstd decoder in the host, no new dependency).
 
 ## agy (`~/.gemini/antigravity-cli`)
 
@@ -36,7 +36,7 @@
 
 ## What follows
 
-One adapter for each program in the host (`records/`): the version lists above are the **measured** ones; a record of any other version is refused by name. The compressed Codex records are read too (`records/zstd.rs`, M25-P20e: a stream of the zstd frames, window at most 8 MiB; the card OD-177 stays open for the owner to confirm the crate).
+One adapter for each program in the host (`records/`): the version lists above are the **measured** ones; a record of any other version is refused by name. The compressed Codex records are read too (`records/zstd/`, M25-P20e/P20f: a stream of the zstd frames read by a decoder of our own, window at most 8 MiB, checked against the real `zstd` program; the owner's answer A to the card OD-177).
 
 ## What the full read found (`lico records check --versions`, 2026-11-28)
 
