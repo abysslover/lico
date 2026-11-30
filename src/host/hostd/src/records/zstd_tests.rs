@@ -279,3 +279,12 @@ fn a_plain_file_and_the_compressed_one_of_the_same_name_are_one_record_and_the_p
     put(&two.0, &format!("sessions/2026/09/01/rollout-2026-09-01T10-00-00-{ID}.jsonl.zst"), fixture("codex_one"));
     assert_eq!(read("codex", &two.0, ID, 1 << 20).unwrap_err(), Refusal::Ambiguous);
 }
+
+#[test]
+fn the_adapter_that_opens_a_tab_bounds_the_decoded_bytes_of_a_compressed_record_and_refuses_the_rest_by_name() {
+    let (scratch, _) = packed_home(fixture("codex_400"));
+    assert_eq!(read_codex_bounded(&scratch.0, ID, 1 << 20, 150_362).unwrap_err(), Refusal::TooLarge, "the record decodes to 150,363 bytes: one more than the bound");
+    let found = read_codex_bounded(&scratch.0, ID, 1 << 20, 150_363).unwrap();
+    assert_eq!(found.said.len(), 800, "and the bound itself is read whole");
+    assert_eq!(read_codex_bounded(&scratch.0, "not an id", 1 << 20, 1 << 20).unwrap_err(), Refusal::NotFound);
+}

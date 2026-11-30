@@ -1,4 +1,4 @@
-//! `lico records check [claude|codex|agy] [--versions]` (`M25-P20`, step 7): every conversation of this machine read through the adapters, and **counts only** printed: how many were read,
+//! `lico records chats [claude|codex]` (`M25-P34`) counts the cards of the Chats list. `lico records check [claude|codex|agy] [--versions]` (`M25-P20`, step 7): every conversation of this machine read through the adapters, and **counts only** printed: how many were read,
 //! how many hold nothing that was said, how many were refused by name (a version or a layout that was not measured, a compressed record) and how many failed. No text of a conversation, no
 //! path and no id is printed. It is the proof that the lists of `versions.rs` are the measured ones and the way to extend them: a version that is not in the list is shown with the number of
 //! conversations that carry it, and the run is the full read of every line that the survey (`doc/provider_records_survey.md`, the first and last lines of a sample) was not.
@@ -199,7 +199,29 @@ pub fn render(tallies: &[Tally], versions: bool) -> String {
     out
 }
 
-const USAGE: &str = "usage: lico records check [claude|codex|agy] [--versions]\n  read every conversation of this machine through the adapters of the programs' own records and print counts only (how many were read, refused by name, failed;\n  --versions: how many conversations carry each version)\n";
+const USAGE: &str = "usage: lico records check [claude|codex|agy] [--versions]\n  read every conversation of this machine through the adapters of the programs' own records and print counts only (how many were read, refused by name, failed;\n  --versions: how many conversations carry each version)\n       lico records chats [claude|codex]\n  count the cards the Chats list shows of each home, and say how long its first listing took (nothing is written; counts and a time only)\n";
+
+/// `lico records chats [claude|codex]` (`M25-P34`): the Chats list of each home, counted by the index the window reads (the first listing opens the head of every record), so that its cards can
+/// be set against the conversations of `check`. A record of a sub-agent is a record of the home and no card. Counts and a time only: no text, no path, no id.
+fn chats_run(args: &[&str], homes: &Homes, out: &mut dyn std::io::Write) -> i32 {
+    let programs: Vec<&'static str> = match args {
+        [] => vec!["claude", "codex"],
+        ["claude"] => vec!["claude"],
+        ["codex"] => vec!["codex"],
+        _ => {
+            eprint!("{USAGE}");
+            return 1;
+        }
+    };
+    for program in programs {
+        let Some(home) = homes.of(program) else { continue };
+        let started = std::time::Instant::now();
+        let Some((cards, others, left_out)) = crate::chats::list_size(program, home) else { continue };
+        let took = started.elapsed().as_secs_f64();
+        let _ = writeln!(out, "{program}: Chats list: {cards} cards, {others} records of sub-agents (no card), older left out: {}; first listing {took:.1} s", if left_out { "yes" } else { "no" });
+    }
+    0
+}
 
 /// `lico records ...`: the exit code (0 when every conversation was read or holds nothing, 1 for a usage error, 3 when any was refused by name or failed).
 pub fn run(args: &[String]) -> i32 {
@@ -208,6 +230,9 @@ pub fn run(args: &[String]) -> i32 {
 
 pub(super) fn run_in(args: &[String], homes: &Homes, out: &mut dyn std::io::Write) -> i32 {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let Some((&"chats", rest)) = words.split_first() {
+        return chats_run(rest, homes, out);
+    }
     let (programs, versions): (Vec<&'static str>, bool) = match words.as_slice() {
         ["check"] => (PROGRAMS.to_vec(), false),
         ["check", "--versions"] => (PROGRAMS.to_vec(), true),

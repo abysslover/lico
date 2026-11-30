@@ -17,6 +17,7 @@ mod turns;
 type Scanned = (String, String, String, u64, PathBuf, kin::Kin);
 
 pub use index::{count_of, prewarm};
+pub(crate) use index::list_size;
 pub use latest::latest_chat;
 pub use others::{others, sentence};
 pub use seed::seed_resumed_transcript;

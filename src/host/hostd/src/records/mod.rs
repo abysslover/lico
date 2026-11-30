@@ -170,6 +170,37 @@ pub fn read(program: &str, home: &Path, id: &str, cap: usize) -> Result<Found, R
     Ok(found)
 }
 
+/// The decoded bytes of a compressed record (`.jsonl.zst`) as a stream, for the Chats list (`M25-P34`): the head of a card, its turns. The stream ends with an error, never with a quiet end, when the
+/// record is cut off, is no zstd, needs more than the window allows or is longer than `limit` decoded bytes; a reader that wants only the first part simply stops reading.
+pub(crate) fn compressed_stream<R: std::io::Read>(source: R, limit: u64) -> impl std::io::Read {
+    zstd::Frames::new(source, limit)
+}
+
+/// The frames of the real `zstd` program that the tests of the Chats list read compressed records from (`tests/fixtures/zstd/`).
+#[cfg(test)]
+pub(crate) fn fixture(name: &str) -> &'static [u8] {
+    zstd_tests::fixture(name)
+}
+
+/// The data as one frame of raw blocks, for the tests of the Chats list that need a record of a size the real program's fixtures do not have.
+#[cfg(test)]
+pub(crate) fn raw_frame(data: &[u8]) -> Vec<u8> {
+    zstd_tests::raw_frame(data)
+}
+
+/// What was said in the Codex conversation `id` of `home`, plain or compressed, with a bound `limit` on the bytes of the record (decoded, for a compressed one): the adapter of `read` for the
+/// opening of a tab (`M25-P34`), which has to bound the time as well as the memory.
+pub(crate) fn read_codex_bounded(home: &Path, id: &str, cap: usize, limit: u64) -> Result<Found, Refusal> {
+    if !valid_provider_session(id) {
+        return Err(Refusal::NotFound);
+    }
+    let found = codex::read_bounded(home, id, cap, limit)?;
+    if found.said.is_empty() {
+        return Err(Refusal::Empty);
+    }
+    Ok(found)
+}
+
 /// The name a new session takes: the title the program gave, else the first thing the person said, else the program and the start of the id.
 pub fn name_of(found: &Found) -> String {
     let first = found.said.iter().find(|s| s.user).map(|s| s.text.as_str());

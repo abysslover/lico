@@ -246,6 +246,18 @@ pub(super) fn locate_codex_file(home: &Path, resume_id: &str) -> Option<PathBuf>
     search(&home.join("sessions"), 0, &mut left, resume_id, &mut fallback).or(fallback)
 }
 
+/// The most a compressed record may hold, decoded, for the opening of a tab to read it (`M25-P34`): the stream cannot be entered at its end, so what is said last is found by decoding all of it,
+/// and a bound keeps that to about two seconds (the whole check of this machine reads 34 GB decoded in 286 s, about 120 MB a second). A record that holds more opens without its past (as one that cannot be read does), and says what is said from there on.
+const MAX_SEED_DECODED: u64 = 256 << 20;
+
+/// What was said last in a Codex record that is compressed, read through the adapter of `records` (which decodes it as a stream in a bounded memory, and refuses by name a record of a version
+/// that was not measured, one that does not decode and one over the bound): nothing when it is refused.
+fn packed_turns(home: &Path, resume_id: &str, decoded_bound: u64) -> Vec<Turn> {
+    crate::records::read_codex_bounded(home, resume_id, MAX_SEED_BYTES as usize, decoded_bound)
+        .map(|found| found.said.into_iter().map(|s| (s.user, s.text, s.at)).collect())
+        .unwrap_or_default()
+}
+
 /// One thing said, as a record keeps it: whose, what, and when (seconds; `None` when the line carries no readable time).
 pub(crate) type Turn = (bool, String, Option<u64>);
 
@@ -457,13 +469,16 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
             Some(acc) => shared.accounts.lock().unwrap().homes(acc).map(|h| h.provider_home),
             None => unbound_codex_home(),
         };
-        home.and_then(|h| locate_codex_file(&h, resume_id))
-            .and_then(|p| open_regular_nofollow(&p))
-            .map(|(f, len, _)| {
-                followed_to = i64::try_from(len).ok();
-                read_turns_from_jsonl("codex", tail_of(f))
-            })
-            .unwrap_or_default()
+        match home {
+            None => Vec::new(),
+            Some(h) => match locate_codex_file(&h, resume_id).and_then(|p| open_regular_nofollow(&p)) {
+                Some((f, len, _)) => {
+                    followed_to = i64::try_from(len).ok();
+                    read_turns_from_jsonl("codex", tail_of(f))
+                }
+                None => packed_turns(&h, resume_id, MAX_SEED_DECODED), // no plain record: the conversation may be one that Codex compressed (nothing of it is followed: it is not written to)
+            },
+        }
     };
 
     if s.auto_title.is_none() {
@@ -489,6 +504,46 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const PACKED_ID: &str = "0f3a9c52-1111-4222-8333-444455556666";
+
+    /// A home whose sessions tree holds the frames `bytes` as the compressed record of `id`.
+    fn packed_home(id: &str, bytes: &[u8]) -> PathBuf {
+        let home = std::env::temp_dir().join(format!("lico_seed_{}", crate::core::random_hex(6)));
+        let dir = home.join("sessions").join("2026").join("11").join("01");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(format!("rollout-2026-11-01T10-00-00-{id}.jsonl.zst")), bytes).unwrap();
+        home
+    }
+
+    #[test]
+    fn the_past_of_a_resumed_compressed_conversation_is_read_from_its_stream_in_order_and_is_nothing_when_it_cannot_be_read() {
+        let whole = crate::records::fixture("codex_400");
+        let home = packed_home(PACKED_ID, whole);
+        let turns = packed_turns(&home, PACKED_ID, MAX_SEED_DECODED);
+        assert_eq!(turns.len(), 800, "400 questions and 400 answers");
+        assert!(turns[0].0 && turns[0].1 == "question number 0 about the old build", "{:?}", turns[0]);
+        assert!(!turns[799].0 && turns[799].1 == "answer number 399 about the old build", "{:?}", turns[799]);
+        assert!(turns.iter().all(|t| t.2.is_some()), "each saying has its time");
+        assert!(packed_turns(&home, "1f3a9c52-1111-4222-8333-444455556666", MAX_SEED_DECODED).is_empty(), "no such conversation");
+        assert!(packed_turns(&home, PACKED_ID, 150_362).is_empty(), "a record that decodes to more than the bound shows no past, not the first part of it");
+        assert_eq!(packed_turns(&home, PACKED_ID, 150_363).len(), 800, "and one that decodes to the bound is read whole");
+        let cut = packed_home(PACKED_ID, &whole[..whole.len() / 2]);
+        assert!(packed_turns(&cut, PACKED_ID, MAX_SEED_DECODED).is_empty(), "a record that is cut off shows no past, not the first half of it");
+        std::fs::remove_dir_all(&home).unwrap();
+        std::fs::remove_dir_all(&cut).unwrap();
+    }
+
+    #[test]
+    fn what_a_follower_looks_for_is_a_plain_record_and_never_a_compressed_one() {
+        let home = packed_home(PACKED_ID, crate::records::fixture("codex_one"));
+        assert_eq!(locate_codex_file(&home, PACKED_ID), None, "a compressed file has no byte position to follow from");
+        let day = home.join("sessions").join("2026").join("11").join("01");
+        let plain = day.join(format!("rollout-2026-11-01T10-00-00-{PACKED_ID}.jsonl"));
+        std::fs::write(&plain, "{}\n").unwrap();
+        assert_eq!(locate_codex_file(&home, PACKED_ID), Some(plain), "the plain record that Codex writes when the conversation goes on is found");
+        std::fs::remove_dir_all(&home).unwrap();
+    }
 
     /// What was said and by whom, without the times (those have their own tests).
     fn said_in(provider: &str, reader: impl Read) -> Vec<(bool, String)> {

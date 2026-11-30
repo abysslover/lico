@@ -187,6 +187,7 @@
 "tests/test_chats_of_all_sessions.py" = ["cli", "host"]
 "tests/test_chat_index.py" = ["host"]
 "tests/test_chats_subagents.py" = ["host"]
+"tests/test_chats_compressed_codex.py" = ["host"]
 "tests/test_chats_subagent_cards_window.py" = ["gui", "host"]
 "tests/test_new_chat_modal.py" = ["gui", "host"]
 "tests/test_session_comms_and_ux_fixes.py" = ["cli", "gui", "host"]
@@ -406,7 +407,7 @@ reason = "the store of a conversation of agy made with the real SQLite library, 
 [[sources]]
 glob = "tests/fixtures/zstd/*"
 tests = ["tests/test_continue_records.py"]
-cargo = ["records::"]
+cargo = ["records::", "chats::"]
 reason = "compressed records made by the real zstd program, and the manifest with the SHA-256 of what each one decodes to (made by Python, not by Rust): the unit tests of the decoder include them (`include_bytes!`), and the hand-over test copies one into a Codex home"
 
 [[sources]]

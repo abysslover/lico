@@ -368,6 +368,33 @@ fn the_check_counts_what_was_read_refused_and_failed_and_prints_no_text_no_path_
 }
 
 #[test]
+fn the_chats_count_says_how_many_cards_each_home_shows_compressed_ones_and_sub_agents_included_and_prints_counts_only() {
+    let dir = Scratch::new("records-chats");
+    let body = |docs: &[String]| docs.iter().map(|d| format!("{d}\n")).collect::<String>();
+    put(&dir.0, "claude/projects/-work-proj/aaaa-1.jsonl", body(&[claude("user", "2.1.330", "2026-11-01T10:00:00Z", json!("a secret question"))]).as_bytes());
+    put(&dir.0, "codex/sessions/2026/11/01/rollout-2026-11-01T10-00-00-1f3a9c52-1111-4222-8333-444455556666.jsonl", body(&[meta("0.167.0"), message("user", "input_text", "a plain question", "2026-11-01T10:00:00Z")]).as_bytes());
+    put(&dir.0, "codex/sessions/2026/09/02/rollout-2026-09-02T10-00-00-2f3a9c52-1111-4222-8333-444455556666.jsonl.zst", super::zstd_tests::fixture("codex_one"));
+    put(&dir.0, "codex/sessions/2026/09/03/rollout-2026-09-03T10-00-00-3f3a9c52-1111-4222-8333-444455556666.jsonl.zst", b"this is no compressed record");
+    let sub = json!({"timestamp": "2026-11-01T10:00:00Z", "type": "session_meta", "payload": {"id": "4f3a9c52-1111-4222-8333-444455556666", "cwd": "/work/proj", "source": {"subagent": {"thread_spawn": {"parent_thread_id": "1f3a9c52-1111-4222-8333-444455556666"}}}}}).to_string();
+    put(&dir.0, "codex/sessions/2026/11/02/rollout-2026-11-02T10-00-00-4f3a9c52-1111-4222-8333-444455556666.jsonl", body(&[sub, message("user", "input_text", "a task", "2026-11-01T10:00:00Z")]).as_bytes());
+    let homes = check::Homes { claude: Some(dir.0.join("claude")), codex: Some(dir.0.join("codex")), agy: None };
+    let mut out = Vec::new();
+    assert_eq!(check::run_in(&["chats".to_string()], &homes, &mut out), 0);
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("claude: Chats list: 1 cards, 0 records of sub-agents (no card), older left out: no; first listing "), "{text}");
+    assert!(text.contains("codex: Chats list: 2 cards, 1 records of sub-agents (no card), older left out: no; first listing "), "a plain one and a compressed one are cards, the sub-agent is none, the broken file is nothing: {text}");
+    for hidden in ["secret", "plain question", "aaaa-1", "0f3a9c52", "work", dir.0.to_str().unwrap()] {
+        assert!(!text.contains(hidden), "the count prints counts only: {hidden}");
+    }
+    let mut one = Vec::new();
+    assert_eq!(check::run_in(&["chats".into(), "codex".into()], &homes, &mut one), 0);
+    assert!(String::from_utf8(one).unwrap().starts_with("codex: Chats list: 2 cards"));
+    for bad in [vec!["chats".to_string(), "agy".to_string()], vec!["chats".to_string(), "codex".to_string(), "x".to_string()]] {
+        assert_eq!(check::run_in(&bad, &homes, &mut Vec::new()), 1, "{bad:?}");
+    }
+}
+
+#[test]
 fn the_check_counts_a_folder_that_is_a_link_as_one_failure_by_name_and_lists_nothing_behind_it() {
     let dir = Scratch::new("records-check-link");
     let good = [claude("user", "2.1.330", "2026-11-01T10:00:00Z", json!("a question")), claude("assistant", "2.1.332", "2026-11-01T10:00:01Z", json!("an answer"))];

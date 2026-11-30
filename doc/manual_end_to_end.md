@@ -1,6 +1,6 @@
-# Owner end-to-end guide (`lico 0.9.17`)
+# Owner end-to-end guide (`lico 0.9.18`)
 
-Version: 1.62.1
+Version: 1.63.0
 
 Lico is a host for the providers' own programs in the family of `bash` under `tmux`: it is not a replacement for any provider's harness and not a way around any provider's terms (see the design philosophy in the README). This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -138,7 +138,20 @@ Since M25-P32 the program starts only when you first type, and a card with no pr
 - **When it cannot**: the bottom line says why, in these words: `only a Claude, Codex or agy session can be continued` (a Terminal, Bot, browser or Local LLM tab) and `this session has nothing recorded yet` (nothing was said in it).
 - **For scripts and agents**: `lico session continue <session> claude|codex|agy [--again <new session>]`, the socket operation `session.continue`, and the HTTP door with the same body. The reply has the new session, the file path, the number of records, and `pending: true` (the verdict comes later, as the line above).
 - **What it does not prove**: Lico proves that the program *read the file* (it began with the code). Whether the program then went on well from it is yours to judge: open the new session and look at what it says next. The check with the real three programs and real accounts is the owner's (gate G3 of the phase); the tests use doubles of the three programs.
-- **The version**: `lico --version` and the title of the window say `0.9.17`.
+- **The version**: `lico --version` and the title of the window say `0.9.18`.
+
+## The old Codex conversations are in Chats too (`lico gui`, `lico records chats`, `0.9.18`, M25-P34)
+
+Codex compresses a conversation that has been cold for a week (`rollout-...jsonl.zst`), and **Chats** used to list only the plain ones: on this machine 62 of 2,437. Now the Codex cards of the home are **all** there, compressed or not, each with its folder, its title (the first thing asked), its age and its number of turns, newest first. The sub-agent records of Codex are no cards, as before (744 on this machine).
+
+- **A click on such a card resumes the conversation in a terminal** exactly as for a plain one, and the tab opens with the end of what was said, read from the compressed record (read-only, nothing is written or unpacked to a file). A very long record (over 256 MiB decoded, about two seconds) or one of a version that was not measured opens **without the past**: the program itself still brings the conversation back. `Continue in...` on the card is as before (read from the compressed record).
+- **A conversation is listed once**: when Codex has written a plain file again beside the compressed one (the conversation went on), the plain one is the card.
+- **A compressed record that is cut off or is not a conversation is no card.** It is looked at once and not again until the file changes.
+- **The first listing takes a few seconds** (3.8 s for the 2,437 records of this machine, on one thread, in the background at the start of the host); a card's turns appear for the newest hundred first.
+- **The list is near its cap**: the index keeps at most 2,500 Codex records and this machine has 2,437, so as new conversations are added the oldest will be left out (the response says `left_out`). Raising the cap is the owner's word.
+- **`lico records chats [claude|codex]`** prints counts only (cards, sub-agent records, whether older ones were left out, the time of the first listing); it reads and writes nothing. If the home of the profile keeps `projects` as a link, Claude shows 0 (see `lico records check` below).
+
+How to look: open `Chats`, scroll to the old Codex conversations (the oldest are from 2026-08-31), click one, and see its end in the tab and the program waiting in the terminal. This needs your Codex account: it is the owner's check (G3).
 
 ## A conversation that began outside Lico goes on too (`lico gui`, `lico session continue --conversation`, `lico records check`, `0.9.17`, M25-P20)
 

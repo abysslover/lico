@@ -2,11 +2,11 @@
 //!
 //! One index per provider home (a managed account's home, or the provider's own). It holds the newest `MAX_SCAN_FILES` records of the home: for each, the size and modification time it
 //! had when it was last read, and what its head says (session id, folder, title). A call refreshes the home it reads by an INCREMENTAL pass: the directories are listed, each record is
-//! `stat`ed (a link is never followed and only `*.jsonl` counts), and a record is opened again only when its size or time changed or it is new; one that is gone is dropped. So an answer is
+//! `stat`ed (a link is never followed and only `*.jsonl` counts, and `*.jsonl.zst` for Codex, `M25-P34`), and a record is opened again only when its size or time changed or it is new; one that is gone is dropped. So an answer is
 //! exact (a record written a moment ago is in it) and a repeated call costs one `stat` per record. The host builds the indexes of the homes that exist in the background when it starts
 //! (`prewarm`), so the first call finds them ready. Memory only: nothing of a record's text is written to a second place.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 use std::os::unix::fs::MetadataExt;
@@ -122,44 +122,70 @@ impl Home {
     }
 }
 
-/// `*.jsonl` regular files of `dir` and, up to `max_depth` levels down, below it; only those at `files_from` levels down or deeper are listed. A link is never followed (a linked folder is
-/// not entered, a linked file is not listed) and no file other than `*.jsonl` is looked at beyond its name.
-fn walk(dir: &Path, depth: usize, files_from: usize, max_depth: usize, limit: usize, out: &mut Vec<Listed>, cut: &mut bool) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        if *cut {
-            return;
-        }
-        let Ok(kind) = entry.file_type() else { continue };
-        if kind.is_dir() {
-            if depth < max_depth {
-                walk(&entry.path(), depth + 1, files_from, max_depth, limit, out, cut);
-            }
-        } else if kind.is_file() && depth >= files_from && entry.file_name().as_encoded_bytes().ends_with(b".jsonl") {
-            if out.len() >= limit {
-                *cut = true;
+/// What a listing of one home looks at: the records are `*.jsonl` regular files (and, for Codex, `*.jsonl.zst`, which Codex makes of a record that has been cold for a week, `M25-P34`) of the
+/// root and, up to `max_depth` levels down, below it; only those at `files_from` levels down or deeper are listed. A link is never followed (a linked folder is not entered, a linked file is
+/// not listed) and no file other than a record is looked at beyond its name.
+struct Walk {
+    files_from: usize,
+    max_depth: usize,
+    limit: usize,
+    packed: bool,
+    out: Vec<Listed>,
+    cut: bool,
+}
+
+impl Walk {
+    fn is_record(&self, name: &[u8]) -> bool {
+        name.ends_with(b".jsonl") || (self.packed && name.ends_with(b".jsonl.zst"))
+    }
+
+    fn dir(&mut self, dir: &Path, depth: usize) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            if self.cut {
                 return;
             }
-            if let Ok(meta) = entry.metadata() {
-                if meta.file_type().is_file() {
-                    out.push((entry.path(), Stamp { size: meta.len(), secs: meta.mtime(), nanos: meta.mtime_nsec() }));
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() {
+                if depth < self.max_depth {
+                    self.dir(&entry.path(), depth + 1);
+                }
+            } else if kind.is_file() && depth >= self.files_from && self.is_record(entry.file_name().as_encoded_bytes()) {
+                if self.out.len() >= self.limit {
+                    self.cut = true;
+                    return;
+                }
+                if let Ok(meta) = entry.metadata() {
+                    if meta.file_type().is_file() {
+                        self.out.push((entry.path(), Stamp { size: meta.len(), secs: meta.mtime(), nanos: meta.mtime_nsec() }));
+                    }
                 }
             }
         }
     }
 }
 
-/// The records of a home: a Claude home is `projects/<folder>/<session>.jsonl`, a Codex home `sessions/<year>/<month>/<day>/rollout-*.jsonl` (a few levels, as the provider keeps them).
+/// A compressed record whose plain one is listed too is one conversation, and the plain one is it: Codex writes a plain file again when a compressed conversation goes on and reads that one
+/// first (`records/codex.rs` says the same), so it is not listed twice.
+fn plain_wins(out: &mut Vec<Listed>) {
+    let plain: HashSet<Vec<u8>> = out.iter().map(|(path, _)| path.as_os_str().as_encoded_bytes()).filter(|name| !name.ends_with(b".zst")).map(<[u8]>::to_vec).collect();
+    out.retain(|(path, _)| path.as_os_str().as_encoded_bytes().strip_suffix(b".zst").is_none_or(|stem| !plain.contains(stem)));
+}
+
+/// The records of a home: a Claude home is `projects/<folder>/<session>.jsonl`, a Codex home `sessions/<year>/<month>/<day>/rollout-*.jsonl[.zst]` (a few levels, as the provider keeps them).
 fn list(kind: Kind, home: &Path, limit: usize) -> (Vec<Listed>, bool) {
     let (root, files_from, max_depth) = match kind {
         Kind::Claude => (home.join("projects"), 1, 1),
         Kind::Codex => (home.join("sessions"), 0, 5),
     };
-    let (mut out, mut cut) = (Vec::new(), false);
+    let mut walk = Walk { files_from, max_depth, limit, packed: kind == Kind::Codex, out: Vec::new(), cut: false };
     if real_dir(&root) {
-        walk(&root, 0, files_from, max_depth, limit, &mut out, &mut cut);
+        walk.dir(&root, 0);
     }
-    (out, cut)
+    if walk.packed {
+        plain_wins(&mut walk.out);
+    }
+    (walk.out, walk.cut)
 }
 
 /// A Claude transcript's head: its session id (the file name), its folder and the first thing the person asked. `None` when it has no folder or its name is no session id.
@@ -200,12 +226,17 @@ fn head_claude(path: &Path) -> Option<Scanned> {
     Some((stem.to_string(), cwd, title, mtime, path.to_path_buf(), kin))
 }
 
-/// A Codex transcript's head: its thread id (the `session_meta` record, else the file name), its folder and the first thing the person asked.
+/// A Codex transcript's head: its thread id (the `session_meta` record, else the file name), its folder and the first thing the person asked. A compressed record (`.jsonl.zst`, `M25-P34`) is
+/// read the same way from the first `MAX_CODEX_HEAD_BYTES` of what it holds decoded: no more of it is decoded than that, and nothing is written.
 fn head_codex(path: &Path) -> Option<Scanned> {
     let name = path.file_name()?.to_str()?;
-    let stem = name.strip_suffix(".jsonl")?;
-    let (file, _, mtime) = open_regular_nofollow(path)?;
-    let reader = BufReader::new(file.take(MAX_CODEX_HEAD_BYTES));
+    let (stem, packed) = match name.strip_suffix(".jsonl.zst") {
+        Some(stem) => (stem, true),
+        None => (name.strip_suffix(".jsonl")?, false),
+    };
+    let (file, len, mtime) = open_regular_nofollow(path)?;
+    let reader: Box<dyn Read> = if packed { Box::new(crate::records::compressed_stream(file.take(len), u64::MAX).take(MAX_CODEX_HEAD_BYTES)) } else { Box::new(file.take(MAX_CODEX_HEAD_BYTES)) };
+    let reader = BufReader::new(reader);
     let mut meta_id: Option<String> = None;
     let mut kin = super::kin::Kin::default();
     let mut found_cwd: Option<String> = None;
@@ -316,6 +347,14 @@ pub fn prewarm(shared: &Arc<Shared>) {
             }
         }
     });
+}
+
+/// What the Chats list holds of the home `home` of `provider`: its cards, the records of sub-agents that are no card, and whether older records were left out of the index. What
+/// `lico records chats` counts (`M25-P34`); `None` for a provider whose records the list does not read.
+pub(crate) fn list_size(provider: &str, home: &Path) -> Option<(usize, usize, bool)> {
+    let found = read(Kind::of(provider)?, home);
+    let cards = chats_among(&found.found);
+    Some((cards, found.found.len() - cards, found.left_out))
 }
 
 /// How many chats the provider's own home holds, for `account.list` (`None` when there is no such home).
@@ -451,6 +490,7 @@ mod tests {
         for n in 0..50 {
             fs::write(dir.join(format!("note-{n}.txt")), "x").unwrap();
         }
+        fs::write(dir.join("cl-packed.jsonl.zst"), crate::records::fixture("codex_one")).unwrap(); // only Codex compresses its records
         fs::write(home.join("projects").join("stray.jsonl"), "{}\n").unwrap(); // a file straight in `projects`: no folder level, no record
         let nested = dir.join("cl-real").join("subagents");
         fs::create_dir_all(&nested).unwrap();
@@ -538,6 +578,98 @@ mod tests {
         let item = serde_json::json!({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": wake_up}]}}).to_string();
         fs::write(&x, ["{\"type\":\"session_meta\",\"payload\":{\"cwd\":\"/work/b\"}}".to_string(), item, codex(wake_up), codex("fix the sidebar")].join("\n") + "\n").unwrap();
         assert!(head_codex(&x).unwrap().2.starts_with("fix the sidebar"), "the wake-up sentence typed into the terminal is no question, as a record or as an event");
+        fs::remove_dir_all(&home).unwrap();
+    }
+
+    /// The id of the records the real `zstd` program made (`tests/fixtures/zstd/make.py`): `session_meta` names it, the folder is `/work/proj`.
+    const PACKED_ID: &str = "0f3a9c52-1111-4222-8333-444455556666";
+
+    /// The frames of the fixture `fixture` as the compressed record of Codex conversation `id`, on day `day` of the sessions tree of `home`.
+    fn packed_record(home: &Path, day: &str, id: &str, bytes: &[u8]) -> PathBuf {
+        let dir = home.join("sessions").join("2026").join("11").join(day);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("rollout-2026-11-{day}T10-00-00-{id}.jsonl.zst"));
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    /// What the frames of the fixture `name` decode to.
+    fn decoded(name: &str) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        crate::records::compressed_stream(crate::records::fixture(name), u64::MAX).read_to_end(&mut bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn a_compressed_codex_record_is_a_card_with_the_head_its_plain_form_gives_and_a_plain_one_of_the_same_name_is_listed_in_its_place() {
+        let home = scratch("packed");
+        let packed = packed_record(&home, "01", PACKED_ID, crate::records::fixture("codex_one"));
+        let alone = scratch("packed_plain");
+        let plain = alone.join(format!("rollout-2026-11-01T10-00-00-{PACKED_ID}.jsonl"));
+        fs::write(&plain, decoded("codex_one")).unwrap();
+        let (sid, cwd, title, _, path, kin) = head_codex(&packed).unwrap();
+        let (plain_sid, plain_cwd, plain_title, _, _, plain_kin) = head_codex(&plain).unwrap();
+        assert_eq!((sid.as_str(), cwd.as_str(), path), (PACKED_ID, "/work/proj", packed.clone()));
+        assert!(title.starts_with("a secret question"), "{title}");
+        assert_eq!((sid, cwd, title, kin), (plain_sid, plain_cwd, plain_title, plain_kin), "the record gives the same head compressed or not");
+
+        let both = "2f3a9c52-1111-4222-8333-444455556666";
+        let twin = packed_record(&home, "02", both, crate::records::fixture("codex_one"));
+        fs::write(twin.with_extension(""), decoded("codex_one")).unwrap(); // Codex writes a plain file again when the conversation goes on
+        packed_record(&home, "03", "3f3a9c52-1111-4222-8333-444455556666", crate::records::fixture("codex_one"));
+        let (listed, cut) = list(Kind::Codex, &home, LIST_MAX);
+        let mut names: Vec<String> = listed.iter().map(|(p, _)| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert!(!cut);
+        assert_eq!(
+            names,
+            [
+                format!("rollout-2026-11-01T10-00-00-{PACKED_ID}.jsonl.zst"),
+                format!("rollout-2026-11-02T10-00-00-{both}.jsonl"),
+                "rollout-2026-11-03T10-00-00-3f3a9c52-1111-4222-8333-444455556666.jsonl.zst".to_string(),
+            ],
+            "each conversation once: the compressed one whose plain form exists is not listed beside it"
+        );
+        fs::remove_dir_all(&home).unwrap();
+        fs::remove_dir_all(&alone).unwrap();
+    }
+
+    #[test]
+    fn the_head_of_a_compressed_record_stops_where_the_head_of_a_plain_one_does() {
+        let home = scratch("packed_head");
+        let record = |id: &str, between: &[String]| {
+            let meta = serde_json::json!({"type": "session_meta", "payload": {"id": id, "cwd": "/work/proj"}}).to_string();
+            let question = serde_json::json!({"type": "event_msg", "payload": {"type": "user_message", "message": "the first question"}}).to_string();
+            let lines: Vec<String> = std::iter::once(meta).chain(between.iter().cloned()).chain(std::iter::once(question)).collect();
+            crate::records::raw_frame((lines.join("\n") + "\n").as_bytes())
+        };
+        let put = |id: &str, bytes: Vec<u8>| {
+            let path = home.join(format!("rollout-2026-11-01T10-00-00-{id}.jsonl.zst"));
+            fs::write(&path, bytes).unwrap();
+            path
+        };
+        let filler = serde_json::json!({"type": "turn_context", "payload": {"text": "x".repeat(MAX_CODEX_HEAD_BYTES as usize + 1000)}}).to_string();
+        let near = put(PACKED_ID, record(PACKED_ID, &[]));
+        assert!(head_codex(&near).unwrap().2.starts_with("the first question"));
+        let far_id = "2f3a9c52-1111-4222-8333-444455556666";
+        let far = put(far_id, record(far_id, &[filler]));
+        let title = head_codex(&far).unwrap().2;
+        assert!(title.starts_with("codex (") && !title.contains("first question"), "a question after more than the head's bytes of what the record holds decoded is not reached, as for a plain record: {title}");
+        fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn a_compressed_record_that_is_cut_off_or_no_zstd_or_holds_no_chat_is_no_card_and_is_not_opened_again_until_it_changes() {
+        let home = scratch("packed_bad");
+        packed_record(&home, "01", PACKED_ID, crate::records::fixture("codex_400"));
+        let whole = crate::records::fixture("codex_400");
+        packed_record(&home, "02", "2f3a9c52-1111-4222-8333-444455556666", &whole[..whole.len() / 2]);
+        packed_record(&home, "03", "3f3a9c52-1111-4222-8333-444455556666", b"this is not a compressed record at all");
+        packed_record(&home, "04", "4f3a9c52-1111-4222-8333-444455556666", crate::records::fixture("noise_20k"));
+        let mut index = Home::default();
+        assert_eq!(counted_update(&mut index, &home, Kind::Codex), 4, "each is opened once");
+        assert_eq!(ids(&index.read()), [PACKED_ID], "only the whole record is a chat");
+        assert_eq!(counted_update(&mut index, &home, Kind::Codex), 0, "the others are remembered as no chat until they change");
         fs::remove_dir_all(&home).unwrap();
     }
 
