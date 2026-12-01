@@ -9,9 +9,9 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
-## Unreleased — 2026-12-01 (`M25-P28b` step 0; takes the number `0.9.21` when P28b ends)
+## Unreleased — 2026-12-01 (`M25-P28b` step 0; takes the number `0.9.21` when M25-P37a ends)
 
-- **A Claude answer that follows a shell command is shown again** (M25-P28b step 0; found in the owner's own session: the question "Are you in the Bot place?" had its answer in the record, and the window showed only folded cards). The view closed a command card only at an `[exit N]` note, which Codex writes and Claude does not; the plain lines of an answer after a `$` command and its `> ` result lines were drawn as the command's output and folded with it. The first line after a command now tells the shape of its output: after `> ` result lines a plain line is the agent's, and plain output still ends only at its exit note. Tests: 2 Rust (the Claude record with the answer shown when the cards fold, and the Codex shape with a `> ` line inside its output), red before and green after, 4 of 4 mutation checks caught.
+- **A Claude answer that follows a shell command is shown again** (M25-P28b step 0, kept in M25-P37a's version; found in the owner's own session: the question "Are you in the Bot place?" had its answer in the record, and the window showed only folded cards). The view closed a command card only at an `[exit N]` note, which Codex writes and Claude does not; the plain lines of an answer after a `$` command and its `> ` result lines were drawn as the command's output and folded with it. The first line after a command now tells the shape of its output: after `> ` result lines a plain line is the agent's, and plain output still ends only at its exit note. Tests: 2 Rust (the Claude record with the answer shown when the cards fold, and the Codex shape with a `> ` line inside its output), red before and green after, 4 of 4 mutation checks caught.
 
 ## 0.9.20 — 2026-12-01 (`M25-P28a`)
 

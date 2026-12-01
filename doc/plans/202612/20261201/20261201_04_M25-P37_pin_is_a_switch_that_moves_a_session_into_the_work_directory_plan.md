@@ -1,0 +1,73 @@
+# M25-P37 Plan: Pin Is A Switch That Any Bot Session Can Be Put Into, And It Moves The Session Into The Work Directory And To The First Tab
+
+- Status: in_progress (2026-12-01; approved by the owner's order in the chat of 2026-12-01 that the next work goes in a new phase after the earlier work is pushed; the branch prefix `phase/M25-P37-` is taken from those words)
+- Version: 1.0.0 (this document's own version; the product version rises by one patch at the end of each sub-phase: P37a 0.9.21, P37b 0.9.22; the librarian P28c and the moving of a Bot with its folder P28d follow with 0.9.23 and 0.9.24)
+- Branch: `phase/M25-P37-pin-switch` from `b2694c4` (the tip of M25-P28a and its step 0; the branch `phase/M25-P28-pinned-bot` is pushed, main is not merged)
+- Approved: the chat order of 2026-12-01 (below, kept whole)
+- Milestone: [M25](../../../milestones/202611/20261126/20261126_01_M25_agy_as_a_lico_session_milestone.md)
+- Follows: [M25-P28](../../202611/20261128/20261128_05_M25-P28_pinned_bot_plan.md) (the pinned Bot: its host part P28a is done; **this phase replaces its window part P28b**, whose menu lines "Pin a Bot here" and "Unpin" give way to the switch the owner describes here; P28c and P28d stay as they are and follow this phase)
+
+## The owner's words (2026-12-01, the whole of them, kept)
+
+"일단 내가 기대하는 답. 네 저는 봇 공간에 있어요. 고정하시겠습니까? 라는 메시지와 각 봇들이 pin/unpin에 접근 가능하고, 내가 핀을 수동으로 토글할 수 있고, 그것은 토글이 가능한 형태로 토글버튼 말고 수평 슬라이드바로 enable disable 되는 형태로 표시할 수 있으면 좋겠음. 그래서 오른쪽으로 가면 pin이 활성화되면서 탭 어디에 있었던지 가장 첫탭이 되고, unpin을 하더라도 원래 있던 자리로 가는 것은 아님. 그리고 pin을 하면 현재 디렉토리로 들어가는게 핵심이므로 만약 이전 bots 공간에 있었더라도 핀을 하는 순간 작업 디렉토리 url로 가고 unpin하면 원래 bot 공간으로 나오는 식의 동작이 필요함. 일단 이전 작업등은 커밋 머지 등이 되었으면 push를 하고 다음 작업은 새로운 phase에서 진행"
+
+What came before it: the owner made a Claude session from the Bot icon and asked it "너의 lico내 공간은 어디지?" and then "너는 Bot 공간에 있나?". The record holds the answers; the second said "no sign that this session is in a Bot place" (right from what the program could see: it is told nothing of the Bots place), and its answer was folded away by a defect of the view (fixed in M25-P28b step 0, `b2694c4`).
+
+## What the owner will be able to do
+
+1. Ask a Claude session in the Bots place "are you in the Bot place?" and be answered **yes, and be asked whether to pin it**. The program is told, when it starts, where it is (the Bots place or a pinned Bot with its folder) and that it may offer to pin.
+2. Every Bot session can look at its place and **pin or unpin itself** through a tool (`bot`: `status`, `pin`, `unpin`); it acts on its own session only, never on another.
+3. Turn the pin **by hand with a horizontal slide switch** (right = pinned, left = not), not a toggle button, on every Bot session.
+4. **Pinning moves the session into the work directory**: a session that was in the Bots place goes, the moment it is pinned, to the folder the person is in (the folder the left side shows), with the same conversation; the address bar shows that folder. **Unpinning brings it back where it came from** (a session that came from the Bots place goes back to the Bots place, `lico://bots`).
+5. A pinned Bot's tab is **the very first tab, wherever it was**. Unpinning does **not** send it back to its old place: it stays where it is, an ordinary tab.
+
+## Decisions made from the owner's words (open to the owner's correction)
+
+- **D1 One switch, one meaning**: the switch is the pin. Its on state is the record `bots.json` of P28a (a Bot with its address `lico://bot/<id>`, always alive, the memory guard never closes it, kept by the host).
+- **D2 The current directory** is the folder the window's left side shows (the person's place, as for a new session: "the left side decides where things start"). The host keeps the latest folders in its settings (`dir_history`); the window sends the folder it shows with the pin, the tool and the command line take it as an argument, and a call without one uses the latest folder of the person. The reply names the folder.
+- **D3 Where it came from** is kept with the Bot (`origin`: the Bots place, or the folder it was in). Unpin goes to it. A session that was already in the folder it is pinned in is not moved at all.
+- **D4 Moving** a session is: the program must be idle (a turn running is `busy`, nothing is done), its process is ended as `session.close` does, the folder of the session is changed in the record, and the same conversation is resumed there (a new generation). Measured 2026-12-01 for Claude Code 2.1.333: `--resume <id>` from **another folder** continues the same conversation with the **same session id** and writes it under the new folder's project; no copy is needed. Codex and agy are measured in step S2; where a program cannot go on in another folder, the move is a continuation in a new session of the same program in the new folder (the P19 way, the old session left disconnected) and the Bot's address follows to the new session. Nothing is written in the folders themselves.
+- **D5 Tab order**: pinned Bots first, the one pinned last first of all ("the very first tab"); the rest as they are. Unpinning keeps no memory of the old place.
+- **D6 The address bar** of a pinned Bot shows its work directory (the owner's words: "작업 디렉토리 url"); the Bot's own address `lico://bot/<id>` is its name (shown with the switch, accepted in the bar, used by `lico bot` and the tool). An unpinned Bot-place session shows `lico://bots` as before.
+- **D7 The words and the place of the switch** are shown to the owner word for word before they are written (dashboard card), as for every text of the window.
+
+## Steps
+
+**P37a - the host (0.9.21)**
+- S1 `bot.pin` takes an existing session (`{session, dir?}`; the P28a form `{dir, kind}` stays and makes a new session as before): checks, moves (D4), records `origin` and `pinned_at`; `bot.unpin` moves back to `origin` and removes the record. Errors: the P28a codes, `busy` for a running turn, `bad_request` for a session that is not a session of a program the host can resume.
+- S2 The measure of Codex and agy resuming in another folder (the doubles first, then the real programs for one turn each where an account is signed in), and the fallback of D4 where one cannot.
+- S3 The `bot` tool of the tool connection (`mcp.rs`, `tools.rs`): `status` (place, folder, address, pinned), `pin` (folder optional, D2), `unpin`; the caller's own session only; the tool says in its description that the person's yes comes first.
+- S4 What the program is told at its start (Claude: the note appended to its system prompt, only for a session in the Bots place and for a pinned Bot): where it is, what pinning does, to offer it when asked about its place. Nothing is appended to a session in an ordinary folder.
+- S5 The command line (`lico bot pin --session ID [--dir DIR]`, `lico bot unpin ADDRESS`), the protocol notes, the Python mirror, the parity test, the guide, the changelog, the version 0.9.21.
+
+**P37b - the window (0.9.22)**
+- S6 The words and the picture of the switch, shown to the owner first (card).
+- S7 The switch on the session strip of every Bot session (and of a pinned Bot), drawn by the window's own toolkit in both themes and at both scales.
+- S8 The tab order of D5, no close cross on a pinned Bot, the program's picture and the fixed Bot icon, the address bar of D6.
+- S9 The real window test with the screens looked at (private host, never the owner's), the version 0.9.22, `~/bin/lico` rebuilt.
+
+## Acceptance
+
+| What | Checked by |
+|---|---|
+| A session in the Bots place pinned with a folder runs in that folder with the same conversation, keeps its id, and is kept alive | a Python test through the real host with the doubles of the programs, and one real Claude turn |
+| Unpin brings it back to the Bots place; the Bot is gone, the session stays | the same test |
+| A running turn refuses the move with `busy`, nothing changed | the same test |
+| The tool acts on the caller's own session only | a test with two sessions |
+| The note is appended only for a session in the Bots place and for a pinned Bot | a Rust test of the argument list |
+| The switch, the first tab, the address bar in both themes | the real window test (P37b) |
+
+## Not in this phase
+
+- A Bot that knows more than one directory, the librarian role and its first input (P28c), the moving of a pinned Bot when its folder moves or is gone (P28d).
+- The Codex and agy sessions' own tool connection: the tool is for the Claude connection of the host; Codex and agy get the switch and the command line (said plainly where it is not so).
+- Any write of the Bot to a file or a session of its own accord (the owner's answer OD-174: read only).
+
+## Risks
+
+- A tool that lets a session pin itself could be called by a prompt that the program read from a page or a file: it moves only that session, to an existing folder the host user can reach, at most 64 Bots, and the person sees the switch turn; the tool's text says the person's yes comes first.
+- A move ends and restarts a program: a turn in progress is never cut (`busy`), and a failed resume leaves the session disconnected in the new folder with the program's own words, as any failed resume does.
+
+## Report
+
+(to be written at the end of each sub-phase)
