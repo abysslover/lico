@@ -72,4 +72,12 @@ Pin a Bot in a work directory; ask it "what did we decide about X and where is i
 
 ## Report
 
-(Written at the end of each sub-phase.)
+### Step 0 (OD-185): the two real turns, done 2026-12-01 23:48
+
+- **What ran**: `python -m lico_measure bot-tool-measure --accept-billing` with the real `agy` 1.5.21 in ONE new throwaway conversation and TWO prompts, through a private test host (private home, socket and state; the owner's host was not touched). The host's double of the program made a session in the Bots place; the entry the host gave it at its open call (`lico mcp-stdio FILE`) was given to the real program at `session/new`; after `bot.pin` of a second private folder the real conversation was loaded again in that folder (`session/load`) with the new entry, as the host does it after a pin.
+- **Turn 1 (Bots place)**: the real model called the tool as `Run mcp_lico_bot` (kind `other`, completed) and copied the host's answer: place `bots`, pinned false, and `pin_into`, a private path that only the host knew. So the call went through the real relay to the host and back; it did not come out of the model.
+- **Turn 2 (after the pin, the conversation loaded again in the pinned folder)**: the same call returned place `bot`, pinned true, the address the pin had just made (12 random digits) and the folder of the pin. So the new key and the new entry of a start after a pin work with the real program.
+- **Approvals**: the program asked for none (agy asks no permission for a tool of a server it started; measured before, confirmed now), so none was allowed and none denied; no third prompt; nothing written outside the private run directory; the throwaway conversation stays in the program's own list, as the card said.
+- **New fact**: the real program adds an argument `toolSummary` to every call of a tool (the names of the arguments seen were `action` and `toolsummary`); the tool of the host takes it without complaint. The measure's own rule for allowing a call (no argument but `action`) would have denied a permission request for such a call; none was made.
+- **Not shown**: the model pinning itself after a person's yes on its own (the owner's own try, G3), and the actions that P28c adds.
+- **Tests**: `tests/test_bot_tool_measure.py`, 6 tests, among them a free dry run of the whole measure with the double as the program (the order of the open calls, the same conversation loaded again in another folder, two prompts and no third, the result files owner-only).

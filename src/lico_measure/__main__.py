@@ -181,6 +181,12 @@ def cmd_place_measure(args: argparse.Namespace) -> int:
     return place_measure.main(args)
 
 
+def cmd_bot_tool_measure(args: argparse.Namespace) -> int:
+    from . import bot_tool_measure
+
+    return bot_tool_measure.main(args)
+
+
 def cmd_p04(args: argparse.Namespace) -> int:
     """The M01-P04 scenarios: credential store, accounts, the Claude adapter against its simulator; the receipt is written first."""
     import hashlib
@@ -378,6 +384,11 @@ def main() -> int:
     place.add_argument("--provider-bin", default=None, help="the program to run instead of the agy on your PATH")
     place.add_argument("--accept-billing", action="store_true")
     place.set_defaults(func=cmd_place_measure)
+    bot_tool = sub.add_parser("bot-tool-measure", help="two real turns of agy to see whether it calls the tool bot through the relay of a private test host, in the Bots place and after a pin (M25-P28c step 0; can be billed)")
+    bot_tool.add_argument("--out", required=True)
+    bot_tool.add_argument("--provider-bin", default=None, help="the program to run instead of the agy in ~/.local/bin")
+    bot_tool.add_argument("--accept-billing", action="store_true")
+    bot_tool.set_defaults(func=cmd_bot_tool_measure)
     p04 = sub.add_parser("p04", help="run the M01-P04 scenarios (credential store, accounts, the Claude adapter)")
     p04.add_argument("--out", required=True)
     p04.add_argument("--allow-dirty", action="store_true")
