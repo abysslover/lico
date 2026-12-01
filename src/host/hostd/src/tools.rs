@@ -36,6 +36,7 @@ struct Key {
     generation: u64,
     secret: String,
     begun: bool, // the program has said `initialize` with it: it has read its config file by then
+    bot_only: bool, // the key reaches the tool `bot` and no other (M25-P40: a program that starts its MCP servers itself); its file stays while the key lives
 }
 
 /// Why a credential was not accepted. The word goes to the host's log with the refusal; it names a session when the key is known, and never shows the key or the secret.
@@ -99,8 +100,23 @@ impl Table {
         let _ = std::fs::remove_file(&path);
         let (key, secret) = (core::random_hex(16), core::random_hex(32));
         write_config(&path, port, &key, &secret)?;
-        self.keys.insert(key.clone(), Key { session: session.to_string(), generation, secret, begun: false });
+        self.keys.insert(key.clone(), Key { session: session.to_string(), generation, secret, begun: false, bot_only: false });
         Ok(Grant { key, path })
+    }
+
+    /// A key that reaches the tool `bot` only, with the config file the stdio relay of the program reads (`mcp_stdio`). The program starts the relay itself, and may start it again, so the file is not taken at the
+    /// first `initialize` as a Claude config is: it stays until the key ends (`release`, `forget`, `clear`, a newer key).
+    fn issue_bot_only(&mut self, dir: &Path, port: u16, session: &str, generation: u64) -> std::io::Result<Grant> {
+        let grant = self.issue(dir, port, session, generation)?;
+        if let Some(key) = self.keys.get_mut(&grant.key) {
+            key.bot_only = true;
+        }
+        Ok(grant)
+    }
+
+    /// Whether the key of a credential reaches `bot` only. A credential that is not known counts as limited, so nothing between the check of a credential and the answer can widen what it may do.
+    fn limited(&self, header: &str) -> bool {
+        parse(header).and_then(|(key, _)| self.keys.get(key)).is_none_or(|k| k.bot_only)
     }
 
     fn issue_token(&mut self, dir: &Path, session: &str, generation: u64) -> (String, String) {
@@ -110,7 +126,7 @@ impl Table {
         }
         let (key, secret) = (core::random_hex(16), core::random_hex(32));
         let bearer = format!("{key}.{secret}");
-        self.keys.insert(key.clone(), Key { session: session.to_string(), generation, secret, begun: false });
+        self.keys.insert(key.clone(), Key { session: session.to_string(), generation, secret, begun: false, bot_only: false });
         (key, bearer)
     }
 
@@ -140,6 +156,9 @@ impl Table {
             return; // only a credential that is whole and exact is the program's
         }
         let Some(known) = parse(header).and_then(|(key, _)| self.keys.get_mut(key)) else { return };
+        if known.bot_only {
+            return; // its program starts the relay again when it likes: the file stays, and a program with the tool `bot` alone is not on the connection that `works` speaks of
+        }
         if !std::mem::replace(&mut known.begun, true) {
             if let Ok(path) = file_of(dir, &known.session) {
                 let _ = std::fs::remove_file(path);
@@ -206,6 +225,14 @@ pub fn issue(shared: &Arc<Shared>, session: &str, generation: u64) -> Result<Gra
     state.table.issue(&dir, port, session, generation).map_err(|_| "busy")
 }
 
+/// A key for the program of an agy session (M25-P40) that reaches the tool `bot` only, and the config file its stdio relay reads. It ends with `release` of the process, as the others do.
+pub fn issue_bot_only(shared: &Arc<Shared>, session: &str, generation: u64) -> Result<Grant, &'static str> {
+    let mut state = state();
+    let dir = state.dir.clone().ok_or("busy")?;
+    let port = ensure_listener(&mut state, shared)?;
+    state.table.issue_bot_only(&dir, port, session, generation).map_err(|_| "busy")
+}
+
 /// Issue a loopback MCP bearer token `(key, port, bearer)` for a local `codex app-server` process (configured via `-c` + `LICO_MCP_TOKEN`, no config file on disk).
 pub fn issue_codex(shared: &Arc<Shared>, session: &str, generation: u64) -> Result<(String, u16, String), &'static str> {
     let mut state = state();
@@ -229,7 +256,7 @@ fn ensure_listener(state: &mut State, shared: &Arc<Shared>) -> Result<u16, &'sta
     }
 }
 
-/// Whether the program of `session` is on the tool connection now, so that a notice can send it to `read_handoff`.
+/// Whether the program of `session` is on the tool connection now, so that a notice can send it to `read_handoff`. A program that has the tool `bot` alone is not: it has no `read_handoff`.
 pub fn works(session: &str) -> bool {
     state().table.joined(session)
 }
@@ -327,10 +354,22 @@ fn mcp_rename(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>
     Ok(json!({"renamed": true, "session": caller, "name": done["name"]}).to_string())
 }
 
-/// Whether the session is in the Bots place (it has no folder) or is a pinned Bot: the tool `bot` is offered to it and to no other.
-fn offers_the_bot_tool(shared: &Shared, session: &str) -> bool {
-    let no_folder = core::find(shared, session).is_some_and(|found| found.lock().unwrap().settings.cwd.is_none());
-    no_folder || shared.cfg.registry_dir.parent().is_some_and(|state| crate::bots::of_session(state, session).is_some())
+/// Whether the session is in the Bots place (it has no folder), is a pinned Bot, or is the session a pin of its folder is making a Bot of: the tool `bot` is offered to it and to no other.
+pub(crate) fn offers_the_bot_tool(shared: &Shared, session: &str) -> bool {
+    let folder = core::find(shared, session).map(|found| found.lock().unwrap().settings.cwd.clone());
+    offered(shared, session, folder)
+}
+
+/// `offers_the_bot_tool` for the session whose program is being started, which is not in the registry yet: the caller has the session and says its folder (none: the Bots place).
+pub(crate) fn offers_the_bot_tool_to(shared: &Shared, session: &str, folder: Option<&str>) -> bool {
+    offered(shared, session, Some(folder.map(str::to_string)))
+}
+
+/// `folder` is `None` for a session that is not known, and `Some(its folder)` for one that is (the folder is none in the Bots place).
+fn offered(shared: &Shared, session: &str, folder: Option<Option<String>>) -> bool {
+    let no_folder = folder.as_ref().is_some_and(Option::is_none);
+    let being_pinned = folder.flatten().is_some_and(|dir| crate::bots::pinning(&dir)); // the Bot is written just after its program started (M25-P40)
+    no_folder || being_pinned || shared.cfg.registry_dir.parent().is_some_and(|state| crate::bots::of_session(state, session).is_some())
 }
 
 pub(crate) fn run(shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Result<Answer, String> {
@@ -417,7 +456,8 @@ fn serve_one(mut stream: TcpStream, shared: &Arc<Shared>, port: u16, limits: &Li
     // the person's setting is read for each message, so that switching it needs no restart (SF-06)
     let mut switches = mcp::Switches::read(&shared.cfg.handoff_dir);
     switches.bot = offers_the_bot_tool(shared, &session); // only a session of the Bots (a pinned Bot, or one in no folder) sees the tool `bot` (M25-P37)
-    let big = match mcp::handle_with(&request.body, switches, &mut |name, arguments| run(shared, &session, name, arguments), &mut || begin(&credential)) {
+    let reach = if state().table.limited(&credential) { mcp::Reach::BotOnly } else { mcp::Reach::Whole }; // read for each request from the key: a relay that is changed or replaced cannot widen it (M25-P40)
+    let big = match mcp::handle_scoped(&request.body, switches, reach, &mut |name, arguments| run(shared, &session, name, arguments), &mut || begin(&credential)) {
         Outcome::Accepted => {
             http::write_response(&mut stream, 202, "", "");
             false
@@ -635,6 +675,48 @@ mod tests {
         assert!(!new.path.exists());
         let third = table.issue(&folder.0, 1, "s1", 3).unwrap();
         assert!(third.path.exists(), "a resume is given a file again, to be taken at its own first initialize");
+    }
+
+    #[test]
+    fn a_key_that_reaches_the_tool_bot_only_is_known_as_limited_keeps_its_file_for_the_program_to_start_again_and_is_never_on_the_connection() {
+        let folder = Folder::new();
+        let mut table = Table::default();
+        let whole = table.issue(&folder.0, 1, "s1", 1).unwrap();
+        let alone = table.issue_bot_only(&folder.0, 1, "s2", 1).unwrap();
+        let (whole_header, alone_header) = (header_of(&whole, &table), header_of(&alone, &table));
+        assert!(!table.limited(&whole_header) && table.limited(&alone_header));
+        assert!(table.limited("Bearer nope") && table.limited("") && table.limited(&format!("Bearer {}.{}", "0".repeat(32), "0".repeat(64))), "a credential that is not known is limited, never widened");
+        assert_eq!(config_of(&alone)["mcpServers"]["lico"]["headers"]["Authorization"], alone_header, "the file of the relay is the one a Claude session gets");
+        assert_eq!(std::fs::metadata(&alone.path).unwrap().mode() & 0o777, 0o600);
+        table.begin(&folder.0, &alone_header);
+        table.begin(&folder.0, &alone_header);
+        assert!(alone.path.exists(), "the program starts its relay again when it likes: the file stays at the first initialize and at the next");
+        assert!(!table.joined("s2"), "the tool bot alone is not the connection that a notice may point to");
+        table.begin(&folder.0, &whole_header);
+        assert!(!whole.path.exists() && table.joined("s1"), "a whole key is as before");
+        assert_eq!(table.lookup(&alone_header), Some(("s2".to_string(), 1)), "and it is a key like the others: the session and the generation it was made for");
+    }
+
+    #[test]
+    fn the_end_of_the_process_or_of_the_session_takes_the_key_and_the_file_of_a_bot_only_key_and_a_newer_key_takes_its_place() {
+        let folder = Folder::new();
+        let mut table = Table::default();
+        let first = table.issue_bot_only(&folder.0, 1, "s1", 1).unwrap();
+        let first_header = header_of(&first, &table);
+        let second = table.issue_bot_only(&folder.0, 1, "s1", 2).unwrap();
+        assert!(table.lookup(&first_header).is_none() && second.path.exists(), "a start that came after takes the place of the one before");
+        table.release(&folder.0, &first.key);
+        assert!(second.path.exists() && table.limited(&header_of(&second, &table)), "the end of the old process leaves what the new one made");
+        table.release(&folder.0, &second.key);
+        assert!(!second.path.exists() && table.keys.is_empty());
+        let (third, fourth) = (table.issue_bot_only(&folder.0, 1, "s3", 1).unwrap(), table.issue_bot_only(&folder.0, 1, "s4", 1).unwrap());
+        table.forget(&folder.0, "s3");
+        assert!(!third.path.exists() && fourth.path.exists(), "a session closed or deleted");
+        table.clear(&folder.0);
+        assert!(!fourth.path.exists() && table.keys.is_empty(), "the host stops");
+        let whole = table.issue(&folder.0, 1, "s5", 1).unwrap();
+        let alone = table.issue_bot_only(&folder.0, 1, "s5", 2).unwrap();
+        assert!(table.lookup(&header_of(&alone, &table)).is_some() && table.keys.len() == 1 && alone.path == whole.path, "a session has one key, whatever its reach");
     }
 
     #[test]

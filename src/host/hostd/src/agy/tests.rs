@@ -14,6 +14,7 @@ use crate::driver::Link;
 use super::map::{answer, approval_prompt, map_stream, request_id_ok, valid_options, Approval, Mapped, Mapper, Rec, MAX_PENDING, MAX_PROMPT, MAX_RECORD, MAX_TOOLS, SIGN_IN_WORDS};
 
 mod note;
+mod servers;
 
 const FIXTURES: [(&str, &str); 3] = [
     ("turn_with_permission", include_str!("../../../../../tests/fixtures/agy_acp/turn_with_permission.json")),

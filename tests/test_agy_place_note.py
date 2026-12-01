@@ -32,6 +32,13 @@ def kinds(prompt):
     return [block["type"] for block in prompt]
 
 
+def given_the_tool(directory, start):
+    """Whether the open call of start number `start` of the agy double carried the tool server of the host (M25-P40): the note names the tool exactly then, since it names only what the program has."""
+    opened = [r for r in agy_starts(directory)[start]["requests"] if r.get("method") in ("session/new", "session/load", "session/resume")]
+    assert len(opened) == 1, opened
+    return bool(opened[0]["params"]["mcpServers"])
+
+
 def test_an_agy_session_of_the_bots_place_is_told_where_it_is_with_its_first_prompt_and_only_that_one():
     with private_dir() as directory:
         host, log = three_programs(directory)
@@ -46,7 +53,8 @@ def test_an_agy_session_of_the_bots_place_is_told_where_it_is_with_its_first_pro
             assert (note["uri"], note["mimeType"]) == (URI, "text/plain"), note
             for word in ("Bots place", "slide switch", "first tab", "replaces any earlier Lico note"):
                 assert word in note["text"], (word, note)
-            assert "\n" not in note["text"] and "mcp" not in note["text"] and "action=" not in note["text"], "one line, and no tool is named that the program has not"
+            assert "\n" not in note["text"], "one line"
+            assert given_the_tool(directory, 0) and 'mcp_lico_bot(action="pin")' in note["text"], "this start was given the tool (M25-P40), so the note names it as the program shows it"
             assert first[0][1] == {"type": "text", "text": "where are you?"}, "the words of the person are sent as they were said"
             say(conn, log, sid, "and now")
             assert [kinds(p) for p in prompts(directory, 0)] == [["resource", "text"], ["text"]], "the program keeps the note in its conversation: it is given once for a start"
@@ -72,7 +80,8 @@ def test_a_pin_and_an_unpin_tell_the_program_again_in_the_first_prompt_after_eac
             assert [kinds(p) for p in moved] == [["resource", "text"], ["text"]], moved
             text = moved[0][0]["resource"]["text"]
             assert "this session is the pinned Bot of the folder" in text and str(a.resolve()) in text and done["address"] in text and "replaces any earlier Lico note" in text, text
-            assert "\n" not in text and "mcp" not in text and "Bots place" not in text, "the note of the new place says the new place, in one line"
+            assert "\n" not in text and "Bots place" not in text, "the note of the new place says the new place, in one line"
+            assert given_the_tool(directory, 1) and 'mcp_lico_bot(action="unpin")' in text, "a pinned Bot is given the tool too, and the note names it"
             gone = unpin(conn, done["address"])
             assert (gone["ok"], gone["moved"]) == (1, True), gone
             idle(conn, sid)

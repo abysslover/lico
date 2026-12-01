@@ -11,7 +11,7 @@
 mod conn;
 mod map;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -42,6 +42,36 @@ const QUEUE: usize = 1024;
 const KEPT_ENV: [&str; 7] = ["PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"];
 /// What the host always puts after the arguments it was given (`--agy-arg`): the mode of the program, and no telemetry. `--dangerously-skip-permissions` is never passed.
 const FIXED_ARGS: [&str; 2] = ["acp", "--disable-telemetry"];
+/// The name of the one MCP server the host gives the program (M25-P40), and so the first part of the name the program shows the tool under: `mcp_<server>_<tool>` (measured with the real program, M25-P39).
+const SERVER: &str = "lico";
+
+/// The key of the tool connection of one start of the program (M25-P40). It ends with the start, wherever the start ends: a refusal on the way (the value is dropped with the function), or the end of the
+/// process (it is dropped with the actor, after the process is reaped).
+struct ToolKey(String);
+
+impl Drop for ToolKey {
+    fn drop(&mut self) {
+        crate::tools::release(&self.0);
+    }
+}
+
+/// The tool `bot` for this start of the program (M25-P40): for a session of the Bots place or a pinned Bot, the key that reaches that one tool and the server entry that makes the program start `mcp-stdio` of
+/// this very executable with the file of the key. The program asks no permission for a tool of a server it started (measured), so the key reaches nothing else. Nothing for a session that is offered no
+/// tool, when the executable is not where the host started from, or when no key can be made: the start then goes on as it did before, and the note does not name a tool the program was not given.
+fn bot_server(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Option<(ToolKey, Value)> {
+    let (id, generation, folder) = {
+        let s = session.lock().unwrap();
+        (s.id.clone(), s.generation, s.settings.cwd.clone())
+    };
+    let program = shared.cfg.job_bin.to_str().filter(|p| std::path::Path::new(p).is_absolute() && std::path::Path::new(p).is_file())?;
+    if !crate::tools::offers_the_bot_tool_to(shared, &id, folder.as_deref()) {
+        return None; // asked of the session in hand: the one whose program is being started is not in the registry yet
+    }
+    let grant = crate::tools::issue_bot_only(shared, &id, generation).ok()?;
+    let key = ToolKey(grant.key);
+    let file = grant.path.to_str()?;
+    Some((key, json!({"name": SERVER, "command": program, "args": ["mcp-stdio", file], "env": []})))
+}
 
 pub struct Agy {
     program: PathBuf,
@@ -183,7 +213,11 @@ impl Driver for Agy {
             Some(id) => Some(shared.accounts.lock().unwrap().homes(id).ok_or("unknown_account")?.home), // an account that was removed under a session: it is not started in another home
             None => None,
         };
-        let mut child = crate::procs::spawn_provider_process(self.command(&workspace, home.as_deref())).map_err(|_| "busy")?;
+        let (tool, servers) = match bot_server(&shared, &session) {
+            Some((key, server)) => (Some(key), vec![server]),
+            None => (None, Vec::new()),
+        };
+        let mut child = crate::procs::spawn_provider_process(self.command(&workspace, home.as_deref())).map_err(|_| "busy")?; // a failure from here to the actor drops `tool`: the key ends
         let pid = child.id();
         let stop = |child: &mut Child| {
             unsafe { kill(-(pid as i32), 9) };
@@ -226,6 +260,8 @@ impl Driver for Agy {
             }
             let _ = reader_tx.send(Msg::Closed);
         });
+        let mut conn = Conn::new(workspace.to_string_lossy().into_owned(), stored, true); // a request is held for the person; the mode of the session decides who answers it (`apply`)
+        conn.set_servers(servers);
         let actor = Actor {
             shared,
             session,
@@ -235,7 +271,8 @@ impl Driver for Agy {
             pending: pending.clone(),
             asked: asked.clone(),
             first_input: true,
-            conn: Conn::new(workspace.to_string_lossy().into_owned(), stored, true), // a request is held for the person; the mode of the session decides who answers it (`apply`)
+            tool,
+            conn,
         };
         thread::spawn(move || actor.run(child, rx));
         Ok(Box::new(Handle { tx, alive, pending, asked }))
@@ -252,6 +289,8 @@ struct Actor {
     asked: Asked,
     /// Whether the person has not yet spoken to this start of the program: the note of the place is given with the first words (`give_note`).
     first_input: bool,
+    /// The key of the tool `bot` this start was given, if it was (M25-P40): the note names the tool only then, and the key ends when the actor does.
+    tool: Option<ToolKey>,
     conn: Conn,
 }
 
@@ -266,7 +305,8 @@ impl Actor {
             let s = self.session.lock().unwrap();
             (s.id.clone(), s.settings.cwd.is_some())
         };
-        let note = self.shared.cfg.registry_dir.parent().and_then(|state| crate::bots::note_for_agy(state, &id, in_folder));
+        let tool = self.tool.is_some().then(|| format!("mcp_{SERVER}_{}", crate::mcp::BOT_TOOL));
+        let note = self.shared.cfg.registry_dir.parent().and_then(|state| crate::bots::note_for_agy(state, &id, in_folder, tool.as_deref()));
         self.conn.set_note(note);
     }
 

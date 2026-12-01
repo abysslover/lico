@@ -1,7 +1,7 @@
 # M25-P28 Plan: A Pinned Bot For A Work Directory, With A Fixed Address, That Always Lives, Sits First In The Tab Row, And Answers Like A Librarian From The Records
 
 - Status: in_progress (2026-12-01; approved by the owner's four answers on the dashboard of 2026-11-28, OD-173 to OD-176, which together are an actionable directive, and by the owner's order of 2026-12-01 in the chat, "그래서 계속 작업해줘": go on; the branch prefix `phase/M25-P28-` is taken from those words)
-- Version: 2.1.0 (this document's own version; the product version rises by one patch at the end of each sub-phase P28a, P28b, P28c, P28d, as for every phase)
+- Version: 2.2.0 (this document's own version; the product version rises by one patch at the end of each sub-phase P28a, P28b, P28c, P28d, as for every phase)
 - Branch: `phase/M25-P28-pinned-bot` from `e343812` (the tip of M25-P35/P36; local, nothing is pushed or merged without the owner's word)
 - Approved: OD-173, OD-174, OD-175, OD-176 (answered 2026-11-28 19:18 to 19:31), and the chat order of 2026-12-01
 - Milestone: [M25](../../../milestones/202611/20261126/20261126_01_M25_agy_as_a_lico_session_milestone.md)
@@ -21,7 +21,7 @@ The answers on the dashboard (2026-11-28):
 - OD-174, answered AGAIN in his own words (2026-12-01 21:07, dashboard `other`, node `17_lico/M25/P28`, go A and B; the whole of it): "읽기만 함, Bot이 쓰는 공간은 본인의 공간임. 즉 정확하게 말하면 본인이 한번 pin 되어서 들어간 상태에서 읽을 수 있고, 쓰는 것은 lico bot 공간 안에 본인 지정 URL에 저장함. 해당 프로젝트의 요약된 장기 기억 같은 것을 담당함. Diago-CBOT 프로젝트의 FM-index 등 구축이 필요할지 그런 것은 아직 확실하게 생각은 안 해봤지만, 세션이 바뀌어서 compact 등을 할 때 날아가는 정보를 줄여서 응답 정확도(해당 디렉토리에서)를 높이는 역할을 함."
   - Read as (the lead's reading, to be confirmed by the first build of P28c, which shows its words before it is built): the Bot **only reads** the folder and the sessions of the folder it was pinned into, as answer A said; **what it writes is its own**: it goes into the Bot's own space in the Lico Bots place, under the fixed address of that Bot (the URL of OD-176), and is the **summarised long-term memory of that project**, the part of what was said and decided that is lost when a session changes or compacts. The aim is the accuracy of the answers in that directory. Whether an index like the FM-index of the Diago-CBOT project is needed is **not decided** by the owner; it is not built, and nothing here depends on it.
   - What this changes in the design: **D6** below says the Bot never writes. It still never writes the folder and never a session; the one thing it may write is its own space. What the space holds, its size bound, how it is kept up to date when a session ends or compacts, and whether it is a file under the Bot's own state or something else are the questions of P28c, to be put to the owner as cards before the build (never only here).
-  - The order is unchanged: P39 and P40 (an agy session is told where it is, then offered the tool `bot`) come before P28c, so the Bot of any of the three programs can be pinned and told what it is.
+  - The order is unchanged: P39 and P40 (an agy session is told where it is, then offered the tool `bot`) come before P28c, so the Bot of any of the three programs can be pinned and told what it is (both are done: P39 `0.9.25`, the note; P40 `0.9.26`, the tool `bot` for agy, local, not pushed).
 
 ## What the owner will be able to do
 

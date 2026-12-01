@@ -111,6 +111,8 @@ pub struct Conn {
     note: Option<String>,
     /// Whether the program said in its `initialize` reply that it takes embedded context in a prompt (`promptCapabilities.embeddedContext`): the protocol lets a block of it be sent only then.
     can_embed: bool,
+    /// The MCP servers the program is given when it opens the conversation (M25-P40): the stdio entries it starts itself (`name`, `command`, `args`, `env`). None for a session that is offered no tool.
+    servers: Vec<Value>,
 }
 
 impl Conn {
@@ -132,7 +134,13 @@ impl Conn {
             choosing: HashMap::new(),
             note: None,
             can_embed: false,
+            servers: Vec::new(),
         }
+    }
+
+    /// The servers for `session/new`, `session/load` and `session/resume` of this start (`agy::bot_server`).
+    pub fn set_servers(&mut self, servers: Vec<Value>) {
+        self.servers = servers;
     }
 
     /// The note for the first prompt after this start (`bots::note_for_agy`): one line, which the reader of the program's store cuts out of the words of the person again.
@@ -204,7 +212,7 @@ impl Conn {
         self.phase = Phase::Opening;
         self.way = way;
         self.deadline = Some((now + OPEN_WAIT, way.method()));
-        let mut params = json!({"cwd": self.cwd, "mcpServers": []});
+        let mut params = json!({"cwd": self.cwd, "mcpServers": self.servers});
         if way != Way::New {
             params["sessionId"] = json!(self.stored.clone().unwrap_or_default());
         }

@@ -166,6 +166,17 @@ impl Switches {
     }
 }
 
+/// Which of the offered tools a credential reaches (M25-P40). `BotOnly` is the key of a program that starts its MCP servers itself (agy) and asks no permission for a tool of one: it is given
+/// the one tool that needs none, `bot` (the person's yes is asked in the words, and the move comes after the turn), and the decision is the host's, made for each request from the key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    Whole,
+    BotOnly,
+}
+
+/// What `initialize` tells a program that reaches only the tool `bot`: the shared text speaks of `send` and `create`, which it does not have.
+const BOT_INSTRUCTIONS: &str = "Lico session host. This connection has one tool, `bot`: it says where this session is (the Bots place, or the pinned Bot of a folder), pins the session into the folder the person is in, or lets it go. Call it only when the person asks, or after the person said yes; a pin or an unpin happens when this turn is over.";
+
 /// One block of a tool's answer.
 #[derive(Debug, PartialEq)]
 pub enum Block {
@@ -198,6 +209,9 @@ impl Answer {
         }
     }
 }
+
+/// What performs a tool for `handle_scoped`: the name and the arguments in, the answer or the text of an error out.
+pub type Run<'a> = dyn FnMut(&str, &Map<String, Value>) -> Result<Answer, String> + 'a;
 
 /// What to do with one HTTP request body.
 #[derive(Debug, PartialEq)]
@@ -253,8 +267,17 @@ fn offered(tool: &Tool, on: Switches) -> bool {
     }
 }
 
+/// Whether a credential of this reach may see and call the tool: it is offered, and a key that reaches `bot` only reaches no other.
+fn reaches(tool: &Tool, on: Switches, reach: Reach) -> bool {
+    offered(tool, on) && (reach == Reach::Whole || tool.name == BOT_TOOL)
+}
+
 pub(crate) fn list(on: Switches) -> Value {
-    let tools: Vec<Value> = TOOLS.iter().filter(|t| offered(t, on)).map(|t| json!({"name": t.name, "description": t.description, "inputSchema": schema(t)})).collect();
+    list_for(on, Reach::Whole)
+}
+
+fn list_for(on: Switches, reach: Reach) -> Value {
+    let tools: Vec<Value> = TOOLS.iter().filter(|t| reaches(t, on, reach)).map(|t| json!({"name": t.name, "description": t.description, "inputSchema": schema(t)})).collect();
     json!({"tools": tools})
 }
 
@@ -264,10 +287,17 @@ pub fn handle(body: &[u8], run: &mut dyn FnMut(&str, &Map<String, Value>) -> Res
     handle_with(body, Switches { write: false, panes: true, bot: false }, &mut |name, arguments| run(name, arguments).map(Answer::Text), begun)
 }
 
+/// `handle_scoped` for a credential that reaches every tool (what the host's own server does for a key of a Claude or Codex session; the tests of the tools).
+#[cfg(test)]
+pub fn handle_with(body: &[u8], on: Switches, run: &mut Run<'_>, begun: &mut dyn FnMut()) -> Outcome {
+    handle_scoped(body, on, Reach::Whole, run, begun)
+}
+
 /// Handle one message. `on` is the person's switches, read for this message: `clipboard_write` is not listed and is an unknown tool without writing, `pane` likewise with the panes off.
+/// `reach` is the scope of the credential (M25-P40): a key that reaches `bot` only lists it and calls it, and every other name is an unknown tool, as if it did not exist.
 /// `run` performs a tool: its Ok answer is the result, its Err text an error result that the model sees (`isError`).
 /// `begun` is called for each `initialize` request, before it is answered.
-pub fn handle_with(body: &[u8], on: Switches, run: &mut dyn FnMut(&str, &Map<String, Value>) -> Result<Answer, String>, begun: &mut dyn FnMut()) -> Outcome {
+pub fn handle_scoped(body: &[u8], on: Switches, reach: Reach, run: &mut Run<'_>, begun: &mut dyn FnMut()) -> Outcome {
     let Ok(parsed) = serde_json::from_slice::<Value>(body) else {
         return Outcome::Malformed(failure(Value::Null, -32700, "parse error"));
     };
@@ -293,10 +323,11 @@ pub fn handle_with(body: &[u8], on: Switches, run: &mut dyn FnMut(&str, &Map<Str
             begun();
             let asked = params.and_then(|p| p.get("protocolVersion")).and_then(Value::as_str).unwrap_or("");
             let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            result(id, json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": {"name": "lico", "version": env!("CARGO_PKG_VERSION")}, "instructions": INSTRUCTIONS}))
+            let instructions = if reach == Reach::BotOnly { BOT_INSTRUCTIONS } else { INSTRUCTIONS };
+            result(id, json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": {"name": "lico", "version": env!("CARGO_PKG_VERSION")}, "instructions": instructions}))
         }
         "ping" => result(id, json!({})),
-        "tools/list" => result(id, list(on)),
+        "tools/list" => result(id, list_for(on, reach)),
         "tools/call" => {
             let name = params.and_then(|p| p.get("name")).and_then(Value::as_str);
             let arguments = match params.and_then(|p| p.get("arguments")) {
@@ -305,7 +336,7 @@ pub fn handle_with(body: &[u8], on: Switches, run: &mut dyn FnMut(&str, &Map<Str
                 Some(_) => None,
             };
             let (Some(name), Some(arguments)) = (name, arguments) else { return error(id, -32602, "tools/call needs a name and arguments as an object") };
-            if !TOOLS.iter().any(|t| t.name == name && offered(t, on)) {
+            if !TOOLS.iter().any(|t| t.name == name && reaches(t, on, reach)) {
                 return error(id, -32602, "unknown tool");
             }
             let (content, failed) = match run(name, &arguments) {
@@ -420,6 +451,65 @@ mod tests {
         assert_eq!((outside["error"].clone(), ran.len()), (nothing["error"].clone(), 0), "as if it did not exist, and nothing ran");
         let inside = reply(handle_with(body.as_bytes(), Switches { bot: true, ..sw(false) }, &mut |name, _| { ran.push(name.to_string()); Ok(Answer::Text("ran".into())) }, &mut || {}));
         assert_eq!((inside["result"]["isError"].clone(), ran), (json!(false), vec!["bot".to_string()]));
+    }
+
+    fn listed_scoped(on: Switches, reach: Reach) -> Value {
+        let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).to_string();
+        reply(handle_scoped(body.as_bytes(), on, reach, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}))
+    }
+
+    /// The answer to a call of `name` through a credential of `reach`, and the tools that really ran.
+    fn called_scoped(on: Switches, reach: Reach, name: &str) -> (Value, Vec<String>) {
+        let body = json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": name, "arguments": {}}}).to_string();
+        let mut ran = Vec::new();
+        let got = reply(handle_scoped(body.as_bytes(), on, reach, &mut |name, _| { ran.push(name.to_string()); Ok(Answer::Text("ran".into())) }, &mut || {}));
+        (got, ran)
+    }
+
+    #[test]
+    fn a_key_that_reaches_the_tool_bot_only_lists_it_alone_whatever_else_is_switched_on_and_only_while_the_session_is_still_offered_it() {
+        let all = Switches { write: true, panes: true, bot: true };
+        assert_eq!(names_of(&listed_scoped(all, Reach::BotOnly)), ["bot"], "the writing and the panes are on, and the key still reaches the one tool");
+        assert_eq!(names_of(&listed_scoped(all, Reach::Whole)).len(), TOOLS.len(), "a whole key is as before");
+        assert_eq!(names_of(&listed_scoped(Switches { bot: false, ..all }, Reach::BotOnly)), Vec::<String>::new(), "a session that is no longer in the Bots place nor a pinned Bot is offered nothing through it");
+        let (alone, whole) = (listed_scoped(all, Reach::BotOnly), listed_scoped(all, Reach::Whole));
+        let entry = |list: &Value| list["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "bot").unwrap().clone();
+        assert_eq!(entry(&alone), entry(&whole), "the tool is the same tool, not a copy that says something else");
+        assert!(alone["result"].to_string().len() <= BOT_TOOL_ALLOWANCE + 12, "what the program pays for the list: the entry of the tool and the frame");
+    }
+
+    #[test]
+    fn a_call_through_a_key_that_reaches_the_tool_bot_only_runs_that_tool_and_every_other_name_is_an_unknown_tool_that_runs_nothing() {
+        let all = Switches { write: true, panes: true, bot: true };
+        let (nothing, _) = called_scoped(all, Reach::Whole, "no_such_tool");
+        for tool in TOOLS.iter().filter(|t| t.name != BOT_TOOL) {
+            let (got, ran) = called_scoped(all, Reach::BotOnly, tool.name);
+            assert_eq!((got["error"].clone(), ran.len()), (nothing["error"].clone(), 0), "{}: as if it did not exist, and nothing ran", tool.name);
+        }
+        let (got, ran) = called_scoped(all, Reach::BotOnly, BOT_TOOL);
+        assert_eq!((got["result"]["isError"].clone(), ran), (json!(false), vec!["bot".to_string()]));
+        let (got, ran) = called_scoped(Switches { bot: false, ..all }, Reach::BotOnly, BOT_TOOL);
+        assert_eq!((got["error"].clone(), ran.len()), (nothing["error"].clone(), 0), "a session that is no Bot's cannot call it through a key made when it was");
+        let (got, ran) = called_scoped(all, Reach::Whole, "sessions");
+        assert_eq!((got["result"]["isError"].clone(), ran), (json!(false), vec!["sessions".to_string()]), "a whole key still runs the others");
+    }
+
+    #[test]
+    fn initialize_through_a_key_that_reaches_the_tool_bot_only_says_what_it_has_and_the_shared_text_stays_for_the_others() {
+        let say = |reach| {
+            let body = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).to_string();
+            let mut begun = 0;
+            let got = reply(handle_scoped(body.as_bytes(), sw(false), reach, &mut |_, _| Ok(Answer::Text(String::new())), &mut || begun += 1));
+            (got["result"]["instructions"].as_str().unwrap().to_string(), begun)
+        };
+        let (own, begun) = say(Reach::BotOnly);
+        assert!(own.contains("`bot`") && own.contains("only when the person asks") && own.len() < 500, "{own}");
+        for word in ["send", "create", "rename", "Call Room", "mcp__lico__"] {
+            assert!(!own.contains(word), "{word}: it names nothing the program does not have: {own}");
+        }
+        assert_eq!(begun, 1, "the first initialize is still told to the host");
+        let (shared, _) = say(Reach::Whole);
+        assert!(shared.contains("mcp__lico__send") && !shared.contains("`bot`"), "{shared}");
     }
 
     #[test]

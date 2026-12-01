@@ -177,6 +177,34 @@ pub fn of_session(state: &Path, session: &str) -> Option<Bot> {
     load(state).ok()?.into_iter().find(|b| b.session == session)
 }
 
+/// The folders a pin is in the middle of making a Bot for. The session of a pin of a folder is made first (its program starts) and the Bot is written just after, so a program that is given its tool
+/// at its start (agy, M25-P40) would start with none: while the pin lasts, the session in that folder is counted as a Bot's (`pinning`).
+static PINNING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// A pin of the folder `dir` that is in the middle of it, until this is dropped (the record is written, or the pin failed).
+pub struct Pinning(String);
+
+impl Pinning {
+    pub fn begin(dir: &str) -> Pinning {
+        PINNING.lock().unwrap_or_else(|e| e.into_inner()).push(dir.to_string());
+        Pinning(dir.to_string())
+    }
+}
+
+impl Drop for Pinning {
+    fn drop(&mut self) {
+        let mut all = PINNING.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(at) = all.iter().position(|dir| *dir == self.0) {
+            all.remove(at);
+        }
+    }
+}
+
+/// Whether a pin of the folder `dir` is in the middle of it.
+pub fn pinning(dir: &str) -> bool {
+    PINNING.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|d| d == dir)
+}
+
 /// A new Bot. `bot_exists` when the directory has one already (the reply of the host names it), `busy` at the bound.
 pub fn add(state: &Path, bot: Bot) -> Result<(), &'static str> {
     edit(state, |bots| {
@@ -238,35 +266,37 @@ pub fn unpinned(state: &Path, entries: &[Value]) -> Vec<Value> {
 /// What the host tells a program of where it is (`--append-system-prompt`, M25-P37), so that "are you in the Bots place?" has an answer: the Bots place (a session that has no folder), or a pinned Bot. A session in
 /// a folder that is no Bot's is told nothing. The text names the tool `bot`, which only these sessions are offered.
 pub fn note_for(state: &Path, session: &str, in_folder: bool) -> Option<String> {
-    note_with(state, session, in_folder, Some("mcp__lico__bot"))
+    note_with(state, session, in_folder, Some("mcp__lico__bot"), false)
 }
 
 /// The same for `agy` (M25-P39), which is given the note in the first prompt after each start (embedded context: it keeps the note in its conversation, where an earlier note stays, so a note says that it
-/// replaces the ones before it) and is not offered the tool `bot`: the words name nothing it cannot call, and the note is ONE line (the reader of its store cuts it out of the words of the person by
-/// that line, `agy_store`).
-pub fn note_for_agy(state: &Path, session: &str, in_folder: bool) -> Option<String> {
-    note_with(state, session, in_folder, None)
+/// replaces the ones before it). The note is ONE line (the reader of its store cuts it out of the words of the person by that line, `agy_store`). `tool` is the name the program shows the tool `bot` under
+/// (`mcp_lico_bot`), and is given only when this start of the program was given the tool (M25-P40: the host starts no tool server for a session that is in a folder that is no Bot's, nor when the key could not be
+/// made): the words then name the tool, and otherwise they name nothing the program cannot call.
+pub fn note_for_agy(state: &Path, session: &str, in_folder: bool, tool: Option<&str>) -> Option<String> {
+    note_with(state, session, in_folder, tool, true)
 }
 
-fn note_with(state: &Path, session: &str, in_folder: bool, tool: Option<&str>) -> Option<String> {
+fn note_with(state: &Path, session: &str, in_folder: bool, tool: Option<&str>, agy: bool) -> Option<String> {
     let one_line = |text: &str| -> String { text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect() };
+    let head = if agy { "Lico note (it replaces any earlier Lico note)" } else { "Lico note" };
     match (of_session(state, session), tool) {
         (Some(bot), Some(tool)) => Some(format!(
-            "Lico note: this session is the pinned Bot of the folder \"{}\" (address {}); Lico keeps it alive, and pinned Bots are the first tabs. If the person asks where you are, say so. The person lets go of you with the slide switch on your tab; to let go yourself, ask the person first, then call {tool}(action=\"unpin\"); you go back to where you were. {tool}(action=\"status\") says the same.",
-            bot.dir,
+            "{head}: this session is the pinned Bot of the folder \"{}\" (address {}); Lico keeps it alive, and pinned Bots are the first tabs. If the person asks where you are, say so. The person lets go of you with the slide switch on your tab; to let go yourself, ask the person first, then call {tool}(action=\"unpin\"); you go back to where you were. {tool}(action=\"status\") says the same.",
+            if agy { one_line(&bot.dir) } else { bot.dir.clone() },
             bot.address()
         )),
         (Some(bot), None) => Some(format!(
-            "Lico note (it replaces any earlier Lico note): this session is the pinned Bot of the folder \"{}\" (address {}); Lico keeps it alive, and pinned Bots are the first tabs. If the person asks where you are, say so. The person lets go of you with the slide switch on your tab; you have no way to let go yourself.",
+            "{head}: this session is the pinned Bot of the folder \"{}\" (address {}); Lico keeps it alive, and pinned Bots are the first tabs. If the person asks where you are, say so. The person lets go of you with the slide switch on your tab; you have no way to let go yourself.",
             one_line(&bot.dir),
             bot.address()
         )),
         (None, Some(tool)) if !in_folder => Some(format!(
-            "Lico note: this session is in the Bots place (it has no work folder). If the person asks where you are, say so (check with {tool}(action=\"status\")) and ask whether to pin you: a pinned Bot is moved into the folder the person is in, becomes the first tab, and is kept alive. The person can also pin you with the slide switch on your tab. Pin only after a yes, with {tool}(action=\"pin\"); the move happens when your turn is over."
+            "{head}: this session is in the Bots place (it has no work folder). If the person asks where you are, say so (check with {tool}(action=\"status\")) and ask whether to pin you: a pinned Bot is moved into the folder the person is in, becomes the first tab, and is kept alive. The person can also pin you with the slide switch on your tab. Pin only after a yes, with {tool}(action=\"pin\"); the move happens when your turn is over."
         )),
-        (None, None) if !in_folder => Some(
-            "Lico note (it replaces any earlier Lico note): this session is in the Bots place (it has no work folder). If the person asks where you are, say so and offer to be pinned: a pinned Bot is moved into the folder the person is in, becomes the first tab, and is kept alive. The person pins you with the slide switch on your tab; you have no way to pin yourself.".to_string(),
-        ),
+        (None, None) if !in_folder => Some(format!(
+            "{head}: this session is in the Bots place (it has no work folder). If the person asks where you are, say so and offer to be pinned: a pinned Bot is moved into the folder the person is in, becomes the first tab, and is kept alive. The person pins you with the slide switch on your tab; you have no way to pin yourself."
+        )),
         (None, _) => None,
     }
 }
@@ -371,6 +401,22 @@ mod tests {
         let state = state();
         add(&state, bot(1, "/work/a")).unwrap();
         state
+    }
+
+    #[test]
+    fn a_pin_in_the_middle_of_it_counts_for_its_folder_alone_for_as_long_as_it_lasts_and_each_pin_for_itself() {
+        let (a, b) = ("/pinning/test/alpha", "/pinning/test/beta");
+        assert!(!pinning(a) && !pinning(b));
+        let first = Pinning::begin(a);
+        assert!(pinning(a) && !pinning(b), "the folder of the pin and no other");
+        for other in ["/pinning/test/alph", "/pinning/test", "/pinning/test/alpha/inner", "/pinning/test/alpha2", "/"] {
+            assert!(!pinning(other), "{other}: a folder is named whole, not by its beginning, by the folder above it or by one inside it");
+        }
+        let second = Pinning::begin(a); // a second pin of the same folder is refused later (`bot_exists`), and until then each is counted
+        drop(first);
+        assert!(pinning(a), "the first one ending does not end the second");
+        drop(second);
+        assert!(!pinning(a), "no pin, no folder");
     }
 
     #[test]
@@ -487,23 +533,46 @@ mod tests {
     }
 
     #[test]
-    fn the_note_for_agy_says_where_it_is_in_one_line_names_no_tool_and_says_that_it_replaces_an_earlier_note() {
+    fn the_note_for_agy_without_the_tool_says_where_it_is_in_one_line_names_no_tool_and_says_that_it_replaces_an_earlier_note() {
         let state = state();
-        let place = note_for_agy(&state, "s-none", false).unwrap();
+        let place = note_for_agy(&state, "s-none", false, None).unwrap();
         assert!(place.contains("Bots place") && place.contains("slide switch") && place.contains("first tab") && place.contains("replaces any earlier Lico note"), "{place}");
-        assert!(note_for_agy(&state, "s-none", true).is_none(), "a session in a folder that is no Bot's is told nothing");
+        assert!(note_for_agy(&state, "s-none", true, None).is_none(), "a session in a folder that is no Bot's is told nothing");
         add(&state, bot(1, "/work/a")).unwrap();
-        let pinned = note_for_agy(&state, &bot(1, "").session, true).unwrap();
+        let pinned = note_for_agy(&state, &bot(1, "").session, true, None).unwrap();
         assert!(pinned.contains("pinned Bot of the folder \"/work/a\"") && pinned.contains(&address(&bot(1, "").id)) && pinned.contains("first tabs") && pinned.contains("replaces any earlier Lico note"), "{pinned}");
-        assert_eq!(note_for_agy(&state, &bot(1, "").session, false), Some(pinned.clone()), "a pinned Bot is a pinned Bot whether the folder is told or not");
+        assert_eq!(note_for_agy(&state, &bot(1, "").session, false, None), Some(pinned.clone()), "a pinned Bot is a pinned Bot whether the folder is told or not");
         for note in [&place, &pinned] {
             assert!(!note.contains('\n') && !note.chars().any(char::is_control), "one line: {note:?}");
             assert!(!note.contains("mcp__") && !note.contains("action=") && !note.contains("mcp_lico"), "agy has no tool of the host yet: {note:?}");
         }
         // a folder name with a line break in it cannot make the note two lines
         add(&state, bot(2, "/work/two\nlines\tand\u{7}bell")).unwrap();
-        let odd = note_for_agy(&state, &bot(2, "").session, true).unwrap();
+        let odd = note_for_agy(&state, &bot(2, "").session, true, None).unwrap();
         assert!(!odd.chars().any(char::is_control) && odd.contains("/work/two lines and bell"), "{odd:?}");
+    }
+
+    #[test]
+    fn the_note_for_agy_with_the_tool_names_it_as_the_program_shows_it_and_is_still_one_line_that_replaces_an_earlier_note() {
+        let state = state();
+        let tool = Some("mcp_lico_bot");
+        let place = note_for_agy(&state, "s-none", false, tool).unwrap();
+        for word in ["Bots place", "mcp_lico_bot(action=\"status\")", "mcp_lico_bot(action=\"pin\")", "Pin only after a yes", "the move happens when your turn is over", "replaces any earlier Lico note"] {
+            assert!(place.contains(word), "{word}: {place}");
+        }
+        assert!(!place.contains("you have no way to pin yourself") && !place.contains("mcp__"), "{place}");
+        assert!(note_for_agy(&state, "s-none", true, tool).is_none(), "a session in a folder that is no Bot's is told nothing, with the tool or without");
+        add(&state, bot(1, "/work/two\nlines\tand\u{7}bell")).unwrap();
+        let pinned = note_for_agy(&state, &bot(1, "").session, true, tool).unwrap();
+        for word in ["pinned Bot of the folder", "/work/two lines and bell", "first tabs", "mcp_lico_bot(action=\"unpin\")", "ask the person first", "replaces any earlier Lico note"] {
+            assert!(pinned.contains(word), "{word}: {pinned}");
+        }
+        assert!(!pinned.contains("no way to let go"), "{pinned}");
+        for note in [&place, &pinned] {
+            assert!(!note.contains('\n') && !note.chars().any(char::is_control), "one line: {note:?}");
+        }
+        // the same place without the tool says what the program cannot do, and is the note of before
+        assert!(note_for_agy(&state, "s-none", false, None).unwrap().contains("you have no way to pin yourself"));
     }
 
     #[test]

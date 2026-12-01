@@ -63,6 +63,7 @@ mod login;
 mod login_cli;
 mod marks;
 mod mcp;
+mod mcp_stdio;
 mod memory;
 mod mention;
 mod native;
@@ -124,6 +125,7 @@ fn main() {
         (_, Some("archive")) => std::process::exit(conv_archive::run(&args[2..])), // the copy of every agent's conversations (M25-P29)
         (_, Some("records")) => std::process::exit(records::check::run(&args[2..])), // every past conversation read through the adapters, counts only (M25-P20)
         (_, Some("xjob")) => xjob::run(&args[2..]), // hidden: the job side of the helper process (no usage text names it)
+        (_, Some("mcp-stdio")) => std::process::exit(mcp_stdio::run(&args[2..])), // hidden: the tool connection of a program that starts its MCP servers itself (M25-P40; no usage text names it)
         (_, Some("version" | "--version")) => println!("{}", ident::cli_line()),
         _ => cli::run(args),
     }

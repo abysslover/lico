@@ -6,6 +6,10 @@ Modes are chosen by the text of the prompt:
   "fixture"   replays the agent messages of the fixture's turn (`--fixture`), waiting for the host's answer to its permission request; an answer that is not an
               allow ends the tool call as failed and the turn with a line saying the command was not run
   "say:J"     J is a JSON list of strings: each is one `agent_message_chunk`, as given
+  "tool:J"    J is `{"tool": ..., "arguments": {...}}` (and `"server"`, default `lico`, and `"fresh": true` to start the server again): the program starts the stdio server the host gave it in
+              `mcpServers` (the first time), speaks to it as the real program was measured to (M25-P39: `server/discover`, `initialize`, `notifications/initialized`, `tools/list`,
+              `notifications/roots/list_changed`, `tools/call`), shows the call as a tool call of kind `other` with NO permission request, and says what the tool answered
+              (`mcp_<server>_<tool> -> <text>`); every line sent to the server and got from it is logged to `<received>.mcp`
   "authfail"  the prompt fails with `-32000 Authentication required`
   "model?"    says `on: <model family>/<thought level>`: what a switch (`session/set_config_option`) left the session on
   "crash"     ends the process abruptly without answering
@@ -30,6 +34,7 @@ import argparse
 import json
 import os
 import queue
+import subprocess
 import sys
 import threading
 import time
@@ -77,6 +82,85 @@ def continuation_answer(text, reads):
     return f"{code} read {len(lines)} lines"
 
 
+class Relay:
+    """A stdio MCP server the host gave the program in `mcpServers` (M25-P40): started as the real program starts one (the command and the arguments of the entry, its `env` added to the
+    program's own), and spoken to one JSON line at a time in the order that was measured (`server/discover`, `initialize`, `notifications/initialized`, `tools/list`,
+    `notifications/roots/list_changed`, then `tools/call`). Every line sent and every line got is handed to `log`."""
+
+    def __init__(self, entry, log):
+        env = dict(os.environ)
+        for item in entry.get("env") or []:
+            env[item["name"]] = item["value"]
+        self.log, self.next_id, self.tools = log, 0, []
+        self.process = subprocess.Popen([entry["command"], *(entry.get("args") or [])], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+                                        text=True, encoding="utf-8", bufsize=1)
+        self.lines = queue.Queue()
+        threading.Thread(target=self.pump, daemon=True).start()
+
+    def pump(self):
+        for line in self.process.stdout:
+            self.lines.put(line)
+        self.lines.put(None)
+
+    def send(self, message):
+        try:
+            self.process.stdin.write(json.dumps(message) + "\n")
+            self.process.stdin.flush()
+        except OSError:
+            pass  # the server is gone: `request` reports the answer that never comes
+
+    def notify(self, method):
+        message = {"jsonrpc": "2.0", "method": method}
+        self.send(message)
+        self.log({"sent": message})
+
+    def request(self, method, params=None, timeout=15):
+        self.next_id += 1
+        message = {"jsonrpc": "2.0", "id": self.next_id, "method": method}
+        if params is not None:
+            message["params"] = params
+        self.send(message)
+        got = None
+        while got is None:
+            try:
+                line = self.lines.get(timeout=timeout)
+            except queue.Empty:
+                got = {"error": {"message": "no answer"}}
+                continue
+            if line is None:
+                self.lines.put(None)  # the end stays known to the next request
+                got = {"error": {"message": "the server ended"}}
+                continue
+            try:
+                answer = json.loads(line)
+            except ValueError:
+                got = {"error": {"message": "not JSON: %s" % line.strip()[:80]}}
+                continue
+            if isinstance(answer, dict) and answer.get("id") == self.next_id:
+                got = answer
+        self.log({"sent": message, "got": got})
+        return got
+
+    def handshake(self):
+        """What the real program asks of a server it has just started (measured, M25-P39): `server/discover` (an error is enough), `initialize`, the notification, `tools/list`."""
+        self.request("server/discover")
+        self.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "agy-double", "version": VERSION}})
+        self.notify("notifications/initialized")
+        listed = self.request("tools/list")
+        self.tools = [t.get("name") for t in ((listed.get("result") or {}).get("tools") or [])]
+        self.notify("notifications/roots/list_changed")
+
+    def close(self):
+        try:
+            self.process.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+
+
 class Sim:
     def __init__(self, received, fixture):
         self.received = received
@@ -84,6 +168,9 @@ class Sim:
         self.inbox = queue.Queue()
         self.sessions = {}
         self.config = {}  # per session: the model family and the thought level it runs on (a new process starts at the defaults, as the real program does)
+        self.servers = {}  # per session: the MCP servers the host gave at the open call of this process (a program keeps nothing of an earlier start)
+        self.relays = {}  # the servers that were started, by session and name: the first prompt that asks for a tool starts its server
+        self.calls = 0
         self.out = sys.stdout
         if received and os.path.exists(received + ".sessions"):
             with open(received + ".sessions", encoding="utf-8") as f:
@@ -98,6 +185,11 @@ class Sim:
     def send(self, message):
         self.out.write(json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False) + "\n")
         self.out.flush()
+
+    def log_mcp(self, entry):
+        if self.received:
+            with open(self.received + ".mcp", "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
     def save(self):
         if self.received:
@@ -162,6 +254,8 @@ class Sim:
         while True:
             message = self.next()
             if message is None:
+                for relay in self.relays.values():
+                    relay.close()
                 return
             if isinstance(message, dict) and "method" in message:
                 self.handle(message)
@@ -176,6 +270,7 @@ class Sim:
             sid = str(uuid.uuid4())
             self.sessions[sid] = []
             self.config[sid] = ("gemini-4-neon", "high")
+            self.servers[sid] = params.get("mcpServers") or []
             self.save()
             self.send({"id": ident, "result": {"sessionId": sid, "models": MODELS, "modes": MODES, "configOptions": self.options(sid)}})
             self.update(sid, {"sessionUpdate": "available_commands_update", "availableCommands": [{"name": "plan", "description": "Plan carefully before executing a task."}]})
@@ -186,6 +281,7 @@ class Sim:
                 code, text = (-32002, "Session not found: %s") if method == "session/load" else (-32603, "Failed to read session %s; retry, or load it with session/load")
                 self.send({"id": ident, "error": {"code": code, "message": text % sid}})
                 return
+            self.servers[sid] = params.get("mcpServers") or []
             if method == "session/load":
                 for turn in self.sessions[sid]:
                     kind = "user_message_chunk" if turn["role"] == "user" else "agent_message_chunk"
@@ -234,6 +330,10 @@ class Sim:
             answer = continuation_answer(text, READS[0])
             self.chunk(sid, answer)
             said.append(answer)
+        elif text.startswith("tool:"):
+            answer = self.use_tool(sid, text[5:])
+            self.chunk(sid, answer)
+            said.append(answer)
         elif text == "model?":
             model, level = self.config.get(sid, ("gemini-4-neon", "high"))
             self.chunk(sid, "on: %s/%s" % (model, level or "-"))
@@ -256,6 +356,39 @@ class Sim:
             self.sessions[sid].append({"role": "agent", "text": "".join(said)})
         self.save()
         self.send({"id": ident, "result": {"stopReason": stop}})
+
+    def use_tool(self, sid, text):
+        """A prompt that asks for a tool of a server the host gave the program (`{"tool": ..., "arguments": {...}, "server": "lico", "fresh": false}`): what the program shows of it (a tool call of
+        kind `other`, and NO permission request, as was measured) and what the model is told of the answer."""
+        try:
+            want = json.loads(text)
+        except ValueError:
+            return "the request for a tool is not JSON"
+        name = want.get("server", "lico")
+        entry = next((s for s in self.servers.get(sid, []) if s.get("name") == name), None)
+        if entry is None:
+            return "no tool server `%s` was given" % name
+        key = (sid, name)
+        if want.get("fresh") and key in self.relays:
+            self.relays.pop(key).close()  # the program starts the server again: the file of the connection must still be there
+        relay = self.relays.get(key)
+        if relay is None:
+            try:
+                relay = self.relays[key] = Relay(entry, self.log_mcp)
+            except OSError as why:
+                return "the tool server did not start: %s" % why.__class__.__name__
+            relay.handshake()
+        tool, arguments = want.get("tool", ""), want.get("arguments") or {}
+        self.calls += 1
+        title = "mcp_%s_%s" % (name, tool)
+        call = {"toolCallId": "m%d" % self.calls, "title": title, "kind": "other", "rawInput": arguments}
+        self.update(sid, {"sessionUpdate": "tool_call", "status": "in_progress", **call})
+        got = relay.request("tools/call", {"name": tool, "arguments": arguments})
+        result = got.get("result") or {}
+        failed = "error" in got or bool(result.get("isError"))
+        body = (got.get("error") or {}).get("message", "") if "error" in got else "".join(c.get("text", "") for c in result.get("content") or [])
+        self.update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": call["toolCallId"], "status": "failed" if failed else "completed"})
+        return "%s -> %s%s" % (title, "error: " if failed else "", body)
 
     def replay(self, sid, said):
         turn = []
