@@ -4,8 +4,11 @@
 //! A Bot is an ordinary session started in its work directory, in the mode that asks before it writes (the owner's answer to OD-174: it only reads), with a name made from the folder's own.
 //! It always lives: the memory guard does not see it (`bots::unpinned`), and `keep_alive` resumes it when it is found not running, unless the person closed it, its folder is gone, or its
 //! conversation is held by another process. A resume that does not hold is tried again after longer and longer waits (`bots::wait_ms`), never in a loop.
+//!
+//! A session that is there already can be pinned (M25-P37, `pin_session`): it is moved into the folder the person is in (a session of Claude, which the host has measured to resume from another folder with
+//! the same conversation) and its old place is kept in the record (`origin`), so that `unpin` puts it back there. A session is moved only while it is idle (`move_to`).
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -41,7 +44,7 @@ pub(super) fn pin(shared: &Arc<Shared>, dir: &str, kind: &str, account: Option<&
     let created = crate::new_session::session_create(shared, kind, 0, 0, shared.cfg.payload, account, "default", settings)?;
     let session = created.get("session").and_then(Value::as_str).ok_or("busy")?.to_string();
     let generation = created.get("generation").and_then(Value::as_i64).unwrap_or(1);
-    let bot = Bot { id: core::random_hex(bots::ID_LEN / 2), dir: canonical.clone(), session: session.clone(), program: kind.to_string(), created_at: now_secs() * 1000, paused: false };
+    let bot = Bot { id: core::random_hex(bots::ID_LEN / 2), dir: canonical.clone(), session: session.clone(), program: kind.to_string(), created_at: now_secs() * 1000, paused: false, origin: None, pinned_at: now_secs() * 1000 };
     if let Err(code) = bots::add(state, bot.clone()) {
         let _ = core::session_purge(shared, &session, generation); // the Bot was not recorded: no session is left behind for it
         return Err(code);
@@ -49,11 +52,242 @@ pub(super) fn pin(shared: &Arc<Shared>, dir: &str, kind: &str, account: Option<&
     Ok(obj(json!({"bot": bot.id, "address": bot.address(), "dir": canonical, "session": session, "generation": generation})))
 }
 
-/// `bot.unpin`: the Bot is no more; its session stays, an ordinary one that the guard may close again. `unknown_bot` for an address that names none.
+/// A move of a session is made while the keep-alive waits: a session that is stopped for a move is not a Bot that was lost.
+static MOVING: Mutex<()> = Mutex::new(());
+
+/// Whether the session runs on another machine (an account of `ssh`): its folder is not one of this machine's.
+fn remote(shared: &Shared, s: &crate::session::Session) -> bool {
+    s.account.as_deref().is_some_and(|id| shared.accounts.lock().unwrap().ssh_host(id).is_some())
+}
+
+/// Whether a session would move to `to` (none: the Bots place), and why not if it cannot: `Ok(false)` it is there already, `Err` a code of the protocol.
+fn check_move(shared: &Shared, s: &crate::session::Session, to: Option<&str>) -> Result<bool, &'static str> {
+    if s.settings.cwd.as_deref() == to {
+        return Ok(false);
+    }
+    if s.state == State::Exited {
+        return Err("session_exited");
+    }
+    if s.provider != "claude" || s.settings.worktree_repo.is_some() || remote(shared, s) {
+        return Err("option_unavailable");
+    }
+    crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // another process drives this conversation
+    if s.state == State::Running && (s.busy || !s.approvals.is_empty()) {
+        return Err("busy");
+    }
+    Ok(true)
+}
+
+/// Put an idle session into the folder `to` (none: the Bots place, a scratch workspace of its own) and bring its program back there with the same conversation. `Ok(false)`: it was there already.
+/// Only a session of Claude moves (the host has measured it: `--resume` from another folder keeps the conversation); of the others `option_unavailable`. A turn that runs, or a question
+/// that waits for the person, is `busy`: nothing is stopped for a move. A program that does not come back in the new folder is started again in the old one.
+fn move_to(shared: &Arc<Shared>, found: &Arc<Mutex<crate::session::Session>>, to: Option<String>) -> Result<bool, &'static str> {
+    let _one = MOVING.lock().unwrap_or_else(|e| e.into_inner());
+    let (was_running, from) = {
+        let mut s = found.lock().unwrap();
+        if !check_move(shared, &s, to.as_deref())? {
+            return Ok(false);
+        }
+        let was_running = s.state == State::Running;
+        let from = s.settings.cwd.clone();
+        if was_running {
+            s.stop_process();
+            crate::tools::forget(&s.id);
+            s.set_state(State::Disconnected);
+            s.set_busy(false);
+            s.input_tx = None;
+            s.claude = None;
+            s.drop_program_approvals();
+            s.generation += 1; // every older target is stale: the program is a new one
+        }
+        s.settings.cwd = to.clone();
+        (was_running, from)
+    };
+    if was_running {
+        if let Err(code) = crate::claude::restart_after_change(shared, found) {
+            found.lock().unwrap().settings.cwd = from; // the old place, and the program is tried there once
+            let _ = crate::claude::restart_after_change(shared, found);
+            return Err(code);
+        }
+    }
+    let mut s = found.lock().unwrap();
+    let place = to.as_deref().map_or("the Bots place".to_string(), |d| d.to_string());
+    crate::claude::note(&mut s, &format!("[moved to {place}]"));
+    drop(s);
+    crate::registry::save(shared);
+    Ok(true)
+}
+
+/// The folder the person used last that is still there (the first of the list `folders` keeps in `recent_folders.json`): where a pin with no folder named puts a session that is in no folder.
+fn newest_recent_folder(shared: &Shared) -> Option<String> {
+    crate::folders::stored(shared).0.into_iter().find(|f| Path::new(f).is_dir())
+}
+
+/// `bot.pin` of a session that is there already (M25-P37): it becomes the Bot of the folder `dir` (none named: the folder it is in, else the folder the person used last), moving there if it is
+/// not there. `bot_exists` when the folder has a Bot; a session that is a Bot's already is answered with its Bot. The place it left is kept (`origin`) for `unpin`.
+pub(super) fn pin_session(shared: &Arc<Shared>, session: &str, generation: Option<i64>, dir: Option<&str>) -> Reply {
+    let state = state_dir(shared)?;
+    let found = core::find(shared, session).ok_or("unknown_session")?;
+    bots::load(state).map_err(|_| "settings_failed")?; // a record that cannot be read is not written over
+    let (program, here) = {
+        let s = found.lock().unwrap();
+        core::check_generation(&s, generation)?;
+        if s.state == State::Exited {
+            return Err("session_exited");
+        }
+        (s.provider, s.settings.cwd.clone())
+    };
+    if let Some(bot) = bots::of_session(state, session) {
+        return Ok(obj(json!({"bot": bot.id, "address": bot.address(), "dir": bot.dir, "session": session, "generation": found.lock().unwrap().generation, "moved": false, "origin": bot.origin, "already": true})));
+    }
+    if !matches!(program, "claude" | "codex" | "agy") {
+        return Err("option_unavailable");
+    }
+    let wanted = match dir {
+        Some(d) => d.to_string(),
+        None => here.clone().or_else(|| newest_recent_folder(shared)).ok_or("folder_missing")?,
+    };
+    let canonical = crate::folders::check_folder(shared, &wanted)?;
+    if bots::of_dir(state, &canonical).is_some() {
+        return Err("bot_exists");
+    }
+    let moved = check_move(shared, &found.lock().unwrap(), Some(&canonical))?; // refused before anything is written
+    let origin = moved.then(|| here.clone().unwrap_or_default());
+    let now = now_secs() * 1000;
+    let bot = Bot { id: core::random_hex(bots::ID_LEN / 2), dir: canonical.clone(), session: session.to_string(), program: program.to_string(), created_at: now, paused: false, origin: origin.clone(), pinned_at: now };
+    bots::add(state, bot.clone())?; // the Bot is recorded before the program comes back in the folder: the program is told it is a Bot at its start
+    if let Err(code) = move_to(shared, &found, Some(canonical.clone())) {
+        let _ = bots::remove(state, &bot.id); // it did not move: it is not a Bot
+        return Err(code);
+    }
+    let generation = found.lock().unwrap().generation;
+    Ok(obj(json!({"bot": bot.id, "address": bot.address(), "dir": canonical, "session": session, "generation": generation, "moved": moved, "origin": origin})))
+}
+
+/// `bot.unpin`: the Bot is no more; its session stays, an ordinary one that the guard may close again, and one that the pin moved goes back to the place it left (a folder that is gone is
+/// the Bots place). A session that cannot be moved now (`busy`, a turn is running) leaves the Bot as it is. `unknown_bot` for an address that names none.
 pub(super) fn unpin(shared: &Arc<Shared>, address: &str) -> Reply {
     let id = bots::parse_address(address).ok_or("bad_request")?;
-    let removed = bots::remove(state_dir(shared)?, id)?;
-    Ok(obj(json!({"bot": removed.id, "session": removed.session})))
+    let state = state_dir(shared)?;
+    let bot = bots::load(state).map_err(|_| "settings_failed")?.into_iter().find(|b| b.id == id).ok_or("unknown_bot")?;
+    let mut back = None;
+    let moving = match (bot.origin.as_deref(), core::find(shared, &bot.session)) {
+        (Some(origin), Some(found)) => {
+            let to = (!origin.is_empty()).then(|| crate::folders::check_folder(shared, origin).ok()).flatten();
+            let checked = check_move(shared, &found.lock().unwrap(), to.as_deref());
+            match checked {
+                Ok(true) => Some((found, to)),
+                Ok(false) | Err("session_exited") => None,
+                Err(code) => return Err(code), // the Bot stays as it is
+            }
+        }
+        _ => None,
+    };
+    let removed = bots::remove(state, id)?; // it is no Bot when its program comes back where it was
+    if let Some((found, to)) = moving {
+        match move_to(shared, &found, to.clone()) {
+            Ok(true) => back = Some(to.unwrap_or_default()),
+            Ok(false) | Err("session_exited") => {}
+            Err(code) => {
+                let _ = bots::add(state, removed.clone());
+                return Err(code);
+            }
+        }
+    }
+    Ok(obj(json!({"bot": removed.id, "session": removed.session, "moved": back.is_some(), "dir": back})))
+}
+
+// ---- the tool of the program itself (M25-P37) ----------------------------------------------------------------------------------------------------------------
+
+/// What a program asked for with the tool while its own turn ran: a session is moved only while it is idle, and the program that asks is in a turn, so it is done when the turn is over.
+#[derive(Clone, Debug, PartialEq)]
+enum Later {
+    Pin(Option<String>),
+    Unpin(String),
+}
+
+static LATER: Mutex<BTreeMap<String, Later>> = Mutex::new(BTreeMap::new());
+
+/// What the host says to the program of a code that refused it (the program tells the person).
+fn why(code: &str) -> String {
+    let what = match code {
+        "busy" => "the session cannot be moved just now",
+        "bot_exists" => "this folder has a pinned Bot already",
+        "option_unavailable" => "this program cannot be moved into another folder; the person can pin it from the folder it is in",
+        "read_only" => "another program holds this conversation",
+        "session_exited" => "the program of this session has ended",
+        "folder_missing" | "folder_not_absolute" | "folder_not_directory" | "folder_unreadable" | "folder_protected" => "that is not a folder the host can use; ask the person which folder (`dir`)",
+        "unknown_bot" => "this session is not a pinned Bot",
+        _ => "the host refused it",
+    };
+    format!("{code}: {what}")
+}
+
+/// The tool `bot` of a program in the Bots place or a pinned Bot: `status` says where it is, `pin` puts it into a folder (`dir`, else the folder the person used last) and keeps it alive, `unpin` lets it go
+/// and puts it back where it was. Only for the session that asks. A move needs the session idle and the program that asks is in its turn, so it is made when the turn is over (`settle_later`).
+pub(crate) fn tool(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>) -> Result<String, String> {
+    let state = state_dir(shared).map_err(why)?;
+    let found = core::find(shared, caller).ok_or_else(|| why("unknown_session"))?;
+    let here = found.lock().unwrap().settings.cwd.clone();
+    let bot = bots::of_session(state, caller);
+    match arguments.get("action").and_then(Value::as_str) {
+        Some("status") => {
+            let place = if bot.is_some() { "bot" } else if here.is_none() { "bots" } else { "folder" };
+            let waiting = LATER.lock().unwrap().contains_key(caller);
+            Ok(json!({"place": place, "address": bot.as_ref().map(Bot::address), "dir": bot.as_ref().map(|b| b.dir.clone()).or(here), "pinned": bot.is_some(), "after_this_turn": waiting.then_some(true),
+                      "pin_into": newest_recent_folder(shared)})
+            .to_string())
+        }
+        Some("pin") => {
+            let dir = arguments.get("dir").and_then(Value::as_str);
+            match pin_session(shared, caller, None, dir) {
+                Ok(done) => Ok(json!({"pinned": true, "address": done["address"], "dir": done["dir"], "moved": done["moved"], "already": done.get("already")}).to_string()),
+                Err("busy") => {
+                    LATER.lock().unwrap().insert(caller.to_string(), Later::Pin(dir.map(str::to_string)));
+                    Ok(json!({"pinned": false, "after_this_turn": true, "note": "this session moves into the folder when this turn is over"}).to_string())
+                }
+                Err(code) => Err(why(code)),
+            }
+        }
+        Some("unpin") => {
+            let address = bot.ok_or_else(|| why("unknown_bot"))?.address();
+            match unpin(shared, &address) {
+                Ok(done) => Ok(json!({"unpinned": true, "moved": done["moved"], "dir": done["dir"]}).to_string()),
+                Err("busy") => {
+                    LATER.lock().unwrap().insert(caller.to_string(), Later::Unpin(address));
+                    Ok(json!({"unpinned": false, "after_this_turn": true, "note": "this session goes back when this turn is over"}).to_string())
+                }
+                Err(code) => Err(why(code)),
+            }
+        }
+        _ => Err("bad_request: action is status, pin or unpin (pin may name a folder in `dir`)".to_string()),
+    }
+}
+
+/// Called about once a second by the host: what a program asked for in its turn is done now that the session is idle. It is tried once: a refusal is a line in the session's own record.
+fn settle_later(shared: &Arc<Shared>) {
+    let waiting: Vec<(String, Later)> = LATER.lock().unwrap().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    for (session, what) in waiting {
+        let Some(found) = core::find(shared, &session) else {
+            LATER.lock().unwrap().remove(&session);
+            continue;
+        };
+        let idle = {
+            let s = found.lock().unwrap();
+            s.state != State::Running || (!s.busy && s.approvals.is_empty())
+        };
+        if !idle || LATER.lock().unwrap().remove(&session).is_none() {
+            continue;
+        }
+        let done = match &what {
+            Later::Pin(dir) => pin_session(shared, &session, None, dir.as_deref()).map(|_| ()),
+            Later::Unpin(address) => unpin(shared, address).map(|_| ()),
+        };
+        if let Err(code) = done {
+            let mut s = found.lock().unwrap();
+            crate::claude::note(&mut s, &format!("[{}: {code}]", if matches!(what, Later::Pin(_)) { "pin failed" } else { "unpin failed" }));
+        }
+    }
 }
 
 /// `bot.list`: every Bot with its folder, its session and the state of the session.
@@ -91,6 +325,9 @@ pub(super) fn resumed(shared: &Shared, session: &str) {
 /// A session was deleted: if it was a Bot's, the address names nothing any more.
 pub(super) fn purged(shared: &Shared, session: &str) {
     if let Ok(state) = state_dir(shared) {
+        if bots::of_session(state, session).is_some_and(|b| b.origin.as_deref() == Some("")) {
+            crate::folders::remove_scratch(shared, session, true); // the session came from the Bots place: its scratch workspace is still there, and the delete of a session in a folder does not look for it
+        }
         bots::forget_session(state, session);
     }
 }
@@ -105,6 +342,7 @@ static LAST_SCAN: AtomicU64 = AtomicU64::new(0);
 
 /// Called about once a second by the host: brings back the first pinned Bot that is not running (one at a time), if its turn has come.
 pub(super) fn keep_alive(shared: &Arc<Shared>) {
+    settle_later(shared);
     let pace = bots::pace(); // 5 s and 30 s as the host runs; the tests shorten both
     let now = now_ms();
     if shared.started.elapsed() < Duration::from_millis(pace.scan_ms) || now.saturating_sub(LAST_SCAN.load(Ordering::Relaxed)) < pace.scan_ms {
@@ -115,6 +353,7 @@ pub(super) fn keep_alive(shared: &Arc<Shared>) {
     let Ok(found) = bots::load(state) else { return };
     for bot in found.iter().filter(|b| !b.paused && Path::new(&b.dir).is_dir()) {
         let Some(session) = core::find(shared, &bot.session) else { continue };
+        let Ok(_not_moving) = MOVING.try_lock() else { return }; // a session is being moved (M25-P37): not lost, and looked at again at the next scan
         let (running, resumable, generation) = {
             let s = session.lock().unwrap();
             (s.state == State::Running, s.state == State::Disconnected, s.generation as i64)
@@ -137,5 +376,35 @@ pub(super) fn keep_alive(shared: &Arc<Shared>) {
             crate::guard::clear(&bot.session);
         }
         return; // one at a time
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    fn valid(request: Value) -> bool {
+        super::super::valid_request("bot.pin", request.as_object().unwrap())
+    }
+
+    #[test]
+    fn a_pin_is_of_a_new_session_or_of_one_that_is_there_and_never_a_mix() {
+        assert!(valid(json!({"op": "bot.pin", "dir": "/work/a", "kind": "claude"})));
+        assert!(valid(json!({"op": "bot.pin", "dir": "/work/a", "kind": "codex", "account": "a1"})));
+        assert!(valid(json!({"op": "bot.pin", "session": "s0000000000000001"})), "a session, in the folder it is in");
+        assert!(valid(json!({"op": "bot.pin", "session": "s0000000000000001", "generation": 3, "dir": "/work/a"})));
+        for bad in [
+            json!({"op": "bot.pin"}),
+            json!({"op": "bot.pin", "dir": "/work/a"}),
+            json!({"op": "bot.pin", "kind": "claude"}),
+            json!({"op": "bot.pin", "dir": "/work/a", "kind": "claude", "generation": 1}),
+            json!({"op": "bot.pin", "session": "s0000000000000001", "kind": "claude"}),
+            json!({"op": "bot.pin", "session": "s0000000000000001", "account": "a1"}),
+            json!({"op": "bot.pin", "session": "s0000000000000001", "generation": 0}),
+            json!({"op": "bot.pin", "session": "s0000000000000001", "dir": "a\u{0}b"}),
+            json!({"op": "bot.pin", "session": "s0000000000000001", "extra": true}),
+        ] {
+            assert!(!valid(bad.clone()), "{bad}");
+        }
     }
 }

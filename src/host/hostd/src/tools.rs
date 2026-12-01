@@ -327,6 +327,12 @@ fn mcp_rename(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>
     Ok(json!({"renamed": true, "session": caller, "name": done["name"]}).to_string())
 }
 
+/// Whether the session is in the Bots place (it has no folder) or is a pinned Bot: the tool `bot` is offered to it and to no other.
+fn offers_the_bot_tool(shared: &Shared, session: &str) -> bool {
+    let no_folder = core::find(shared, session).is_some_and(|found| found.lock().unwrap().settings.cwd.is_none());
+    no_folder || shared.cfg.registry_dir.parent().is_some_and(|state| crate::bots::of_session(state, session).is_some())
+}
+
 pub(crate) fn run(shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Result<Answer, String> {
     match name {
         "sessions" => Ok(Answer::Text(sessions(shared, caller))),
@@ -349,6 +355,7 @@ pub(crate) fn run(shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Ma
         "computer" => crate::computer::computer(shared, caller, arguments),
         "pane" => crate::pane::pane(shared, caller, arguments),
         "llm_endpoints" => crate::llm::tool::llm_endpoints(shared, caller, arguments).map(Answer::Text),
+        "bot" if offers_the_bot_tool(shared, caller) => crate::ipc::bot_tool(shared, caller, arguments).map(Answer::Text),
         _ => Err("unknown tool".into()),
     }
 }
@@ -408,7 +415,8 @@ fn serve_one(mut stream: TcpStream, shared: &Arc<Shared>, port: u16, limits: &Li
         Err(status) => return refuse(&mut stream, status, "", if status == 413 { TOO_LARGE } else { "bad request" }),
     };
     // the person's setting is read for each message, so that switching it needs no restart (SF-06)
-    let switches = mcp::Switches::read(&shared.cfg.handoff_dir);
+    let mut switches = mcp::Switches::read(&shared.cfg.handoff_dir);
+    switches.bot = offers_the_bot_tool(shared, &session); // only a session of the Bots (a pinned Bot, or one in no folder) sees the tool `bot` (M25-P37)
     let big = match mcp::handle_with(&request.body, switches, &mut |name, arguments| run(shared, &session, name, arguments), &mut || begin(&credential)) {
         Outcome::Accepted => {
             http::write_response(&mut stream, 202, "", "");

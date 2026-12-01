@@ -32,6 +32,11 @@ pub struct Bot {
     pub created_at: u64,
     /// The person closed the session: the host does not bring it back until the person does (`session.resume`).
     pub paused: bool,
+    /// Where the session was before the pin moved it (M25-P37): `Some("")` the Bots place (a session without a folder), `Some(folder)` a folder, `None` nowhere (it was made in the
+    /// folder, or was already in it). An unpin takes the session back there; a folder that is gone is the Bots place.
+    pub origin: Option<String>,
+    /// When the Bot was pinned (milliseconds): the window puts the Bot pinned last first of the tabs.
+    pub pinned_at: u64,
 }
 
 impl Bot {
@@ -40,7 +45,7 @@ impl Bot {
     }
 
     pub fn json(&self, dir_missing: bool) -> Value {
-        json!({"bot": self.id, "address": self.address(), "dir": self.dir, "session": self.session, "program": self.program, "created_at": self.created_at, "paused": self.paused, "dir_missing": dir_missing})
+        json!({"bot": self.id, "address": self.address(), "dir": self.dir, "session": self.session, "program": self.program, "created_at": self.created_at, "paused": self.paused, "dir_missing": dir_missing, "pinned_at": self.pinned_at, "origin": self.origin})
     }
 }
 
@@ -85,8 +90,18 @@ fn parse(text: &str) -> Result<Vec<Bot>, String> {
     let mut out: Vec<Bot> = Vec::new();
     for item in list {
         let text = |key: &str| item[key].as_str().unwrap_or("").to_string();
-        let bot = Bot { id: text("bot"), dir: text("dir"), session: text("session"), program: text("program"), created_at: item["created_at"].as_u64().unwrap_or(0), paused: item["paused"] == true };
-        let sound = valid_id(&bot.id) && Path::new(&bot.dir).is_absolute() && session_ok(&bot.session) && program_ok(&bot.program);
+        let created_at = item["created_at"].as_u64().unwrap_or(0);
+        let bot = Bot {
+            id: text("bot"),
+            dir: text("dir"),
+            session: text("session"),
+            program: text("program"),
+            created_at,
+            paused: item["paused"] == true,
+            origin: item["origin"].as_str().map(str::to_string),
+            pinned_at: item["pinned_at"].as_u64().unwrap_or(created_at), // a record of M25-P28a has no such field: it was pinned when it was made
+        };
+        let sound = valid_id(&bot.id) && Path::new(&bot.dir).is_absolute() && session_ok(&bot.session) && program_ok(&bot.program) && bot.origin.as_deref().is_none_or(|o| o.is_empty() || Path::new(o).is_absolute());
         if !sound {
             return Err(format!("{FILE} names a Bot that cannot be right: {:?}", bot.id));
         }
@@ -129,7 +144,10 @@ pub fn load(state: &Path) -> Result<Vec<Bot>, String> {
 fn save(state: &Path, bots: &[Bot]) -> std::io::Result<()> {
     let path = state.join(FILE);
     let temporary = state.join(format!("{FILE}.tmp"));
-    let list: Vec<Value> = bots.iter().map(|b| json!({"bot": b.id, "dir": b.dir, "session": b.session, "program": b.program, "created_at": b.created_at, "paused": b.paused})).collect();
+    let list: Vec<Value> = bots
+        .iter()
+        .map(|b| json!({"bot": b.id, "dir": b.dir, "session": b.session, "program": b.program, "created_at": b.created_at, "paused": b.paused, "origin": b.origin, "pinned_at": b.pinned_at}))
+        .collect();
     let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary)?;
     out.write_all(serde_json::to_string_pretty(&json!({"bots": list})).unwrap_or_default().as_bytes())?;
     out.sync_all()?;
@@ -204,6 +222,7 @@ pub fn set_paused(state: &Path, session: &str, paused: bool) {
 pub fn annotate(state: &Path, entry: &mut Value, session: &str) {
     if let Some(bot) = of_session(state, session) {
         entry["bot"] = json!(bot.id);
+        entry["bot_pinned_at"] = json!(bot.pinned_at);
         if !Path::new(&bot.dir).is_dir() {
             entry["bot_dir_missing"] = json!(true);
         }
@@ -214,6 +233,23 @@ pub fn annotate(state: &Path, entry: &mut Value, session: &str) {
 pub fn unpinned(state: &Path, entries: &[Value]) -> Vec<Value> {
     let pinned: Vec<String> = load(state).map(|b| b.into_iter().map(|b| b.session).collect()).unwrap_or_default();
     entries.iter().filter(|e| !e["session"].as_str().is_some_and(|s| pinned.iter().any(|p| p == s))).cloned().collect()
+}
+
+/// What the host tells a program of where it is (`--append-system-prompt`, M25-P37), so that "are you in the Bots place?" has an answer: the Bots place (a session that has no folder), or a pinned Bot. A session in
+/// a folder that is no Bot's is told nothing. The text names the tool `bot`, which only these sessions are offered.
+pub fn note_for(state: &Path, session: &str, in_folder: bool) -> Option<String> {
+    let tool = "mcp__lico__bot";
+    match of_session(state, session) {
+        Some(bot) => Some(format!(
+            "Lico note: this session is the pinned Bot of the folder \"{}\" (address {}); Lico keeps it alive. If the person asks where you are, say so. To let go, ask the person first, then call {tool}(action=\"unpin\"); you go back to where you were. {tool}(action=\"status\") says the same.",
+            bot.dir,
+            bot.address()
+        )),
+        None if !in_folder => Some(format!(
+            "Lico note: this session is in the Bots place (it has no work folder). If the person asks where you are, say so (check with {tool}(action=\"status\")) and ask whether to pin you: a pinned Bot is moved into the folder the person is in, and kept alive. Pin only after a yes, with {tool}(action=\"pin\"); the move happens when your turn is over."
+        )),
+        None => None,
+    }
 }
 
 /// The longest wait between two tries to bring a Bot back: half an hour.
@@ -269,7 +305,7 @@ mod tests {
     }
 
     fn bot(n: u8, dir: &str) -> Bot {
-        Bot { id: format!("{:012x}", n), dir: dir.into(), session: format!("s{:016x}", n), program: "claude".into(), created_at: 1, paused: false }
+        Bot { id: format!("{:012x}", n), dir: dir.into(), session: format!("s{:016x}", n), program: "claude".into(), created_at: 1, paused: false, origin: None, pinned_at: 1 }
     }
 
     #[test]
@@ -367,6 +403,28 @@ mod tests {
         assert_eq!((one["bot"].as_str(), one.get("bot_dir_missing")), (Some(bot(1, "").id.as_str()), None));
         assert_eq!((two["bot"].as_str(), two["bot_dir_missing"] == true), (Some(bot(2, "").id.as_str()), true));
         assert_eq!(none.get("bot"), None);
+    }
+
+    #[test]
+    fn the_place_a_pin_left_and_the_time_of_it_are_kept_and_a_record_of_the_first_build_was_pinned_when_it_was_made() {
+        let state = state();
+        let moved = Bot { origin: Some("/work/before".into()), pinned_at: 7, ..bot(1, "/work/a") };
+        let from_the_bots_place = Bot { origin: Some(String::new()), pinned_at: 9, ..bot(2, "/work/b") };
+        add(&state, moved.clone()).unwrap();
+        add(&state, from_the_bots_place.clone()).unwrap();
+        assert_eq!(load(&state).unwrap(), vec![moved.clone(), from_the_bots_place], "the place and the time come back as they were written, an empty place (the Bots place) too");
+        assert_eq!(moved.json(false)["origin"], json!("/work/before"));
+        assert_eq!(bot(3, "/w").json(false)["origin"], Value::Null);
+        let old = json!({"bots": [{"bot": bot(4, "").id, "dir": "/work/d", "session": bot(4, "").session, "program": "claude", "created_at": 55}]});
+        std::fs::write(state.join(FILE), old.to_string()).unwrap();
+        let read = load(&state).unwrap();
+        assert_eq!((read[0].origin.clone(), read[0].pinned_at), (None, 55), "no place, and pinned when it was made");
+        let mut entry = json!({});
+        annotate(&state, &mut entry, &bot(4, "").session);
+        assert_eq!(entry["bot_pinned_at"], json!(55));
+        let relative = json!({"bots": [{"bot": bot(5, "").id, "dir": "/work/e", "session": bot(5, "").session, "program": "claude", "origin": "work/relative"}]});
+        std::fs::write(state.join(FILE), relative.to_string()).unwrap();
+        assert!(load(&state).is_err(), "a place that is not an absolute path is not a record");
     }
 
     #[test]

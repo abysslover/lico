@@ -247,6 +247,10 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         if let Some(provider_session) = &resume {
             command.args(["--resume", provider_session]);
         }
+        let in_folder = session.lock().unwrap().settings.cwd.is_some();
+        if let Some(note) = shared.cfg.registry_dir.parent().and_then(|state| crate::bots::note_for(state, &id, in_folder)) {
+            command.args(["--append-system-prompt", &note]); // where the program is: the Bots place or a pinned Bot (M25-P37)
+        }
         for (flag, chosen) in [("--model", &model_opt), ("--effort", &effort_opt)] {
             if let Some(value) = chosen {
                 command.args([flag, value]);

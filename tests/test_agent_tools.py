@@ -177,12 +177,20 @@ def decode(path_or_bytes, tmp):
 
 
 def test_the_list_holds_capture_and_clipboard_read_and_clipboard_write_only_while_the_setting_says_so_and_without_a_restart(world):
-    sid, _ = world.session()
+    work = Path(world.directory) / "work"
+    work.mkdir(exist_ok=True)
+    sid, _ = world.session(cwd=str(work))
+    bots, _ = world.session()          # in no folder: the Bots place, which is offered the tool `bot` (M25-P37), at its own allowance (`BOT_TOOL_ALLOWANCE` in mcp.rs)
+    ordinary = ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"]
     names, size = tools_list(world, sid)
-    assert names == ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"] and size <= 5840, (names, size)
+    assert names == ordinary and size <= 5840, (names, size)
+    names, size = tools_list(world, bots)
+    assert names == ordinary + ["bot"] and size <= 5840 + 380, (names, size)
     settings(world, json.dumps({"clipboard_write": True}))
     names, size = tools_list(world, sid)
-    assert names[-1] == "clipboard_write" and size <= 5840, (names, size)
+    assert names[-1] == "clipboard_write" and "bot" not in names and size <= 5840, (names, size)
+    names, size = tools_list(world, bots)
+    assert names[-2:] == ["bot", "clipboard_write"] and size <= 5840 + 380, (names, size)
     settings(world, json.dumps({"clipboard_write": False}))
     assert "clipboard_write" not in tools_list(world, sid)[0]
     result = tool(world, sid, "clipboard_write", text="x")

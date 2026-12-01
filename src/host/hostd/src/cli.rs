@@ -39,7 +39,7 @@ pub(crate) const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session rebind ID ACCOUNT      move a session whose provider is gone to another account\n\
   session mode ID auto|default   switch a session's permission mode (restarts an idle Claude session cleanly)\n\
   session continue ID|--conversation PROGRAM:ID claude|codex|agy [--again ID | --account A --folder DIR --name N]   go on with a session (or with a conversation of a program's own files) in a new session of another program (--again: send once more to the one made before)\n\
-  bot pin DIR --program claude|codex|agy [--account ID] | bot unpin ADDRESS | bot list   a pinned Bot: the session of a work directory, with an address of its own (lico://bot/ID); the host keeps it alive, the memory guard never closes it\n\
+  bot pin DIR --program claude|codex|agy [--account ID] | bot pin --session ID [--dir DIR] | bot unpin ADDRESS | bot list   a pinned Bot: the session of a work directory, with an address of its own (lico://bot/ID); the host keeps it alive, the memory guard never closes it; a session that is there is moved into the folder and unpin puts it back\n\
   session choices ID | choose ID [--model NAME] [--effort LEVEL]   the model and the effort of a live session: what it offers, and a switch\n\
   account create --provider codex|claude|agy --label TEXT [--ssh-host HOST (not for agy)]\n\
   account rename ID LABEL        rename an account's label\n\

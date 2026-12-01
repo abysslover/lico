@@ -70,4 +70,23 @@ What came before it: the owner made a Claude session from the Bot icon and asked
 
 ## Report
 
-(to be written at the end of each sub-phase)
+### P37a - the host (0.9.21), 2026-12-01
+
+Built as planned, with these differences, said plainly:
+
+- **D2, the default folder.** The plan said the host keeps the latest folders in `dir_history`; the program has no such file. The default is `folders::newest_recent_folder`, the newest entry of `recent_folders.json` that is still a folder. The window part (P37b) sends the folder the left side shows with the pin, as the plan says.
+- **S2, Codex and agy.** Not measured with the real programs: a move of either is refused as `option_unavailable` (they can be pinned from the folder they are in). The measure needs the owner's accounts for four short turns and leaves two throwaway conversations, so it is a card: OD-183. Claude was measured by hand on 2026-12-01 and by the double in the tests.
+- **The tool list.** The tool `bot` is offered only to a session in the Bots place and to a pinned Bot; for every other session it is an unknown tool and the list stays within its 5,840 bytes. The two that are offered may have 380 bytes more (`BOT_TOOL_ALLOWANCE`, the entry itself pinned by a test so the allowance cannot be spent on anything else).
+- **What the program is told.** The notes say only what exists in 0.9.21: the first tab and the switch in the window are P37b's and are added to the notes there.
+
+| Acceptance | Checked by | Result |
+|---|---|---|
+| A Bots-place session pinned with a folder runs there with the same conversation, keeps its id, is kept alive | `tests/test_pin_session.py` (the doubles through the real host) | green; one real Claude turn is the owner's G3 |
+| Unpin brings it back, the Bot is gone, the session stays | the same | green |
+| A running turn refuses the move with `busy`, nothing changed | the same | green |
+| The tool acts on the caller's own session only | the same (two sessions) and `mcp::` | green |
+| The note only for a Bots-place session and a pinned Bot | `bots::` and the start line of the double | green |
+| Switch, first tab, address bar | P37b | not built |
+
+Tests: 6 Python + 5 Rust new; 71 Rust (`bots`, `mcp::`, `bot_cli`, `tools::`) and 29 Python (the new file, `test_pinned_bot.py`, `test_agent_tools.py`) green. Mutation checks: 15 changes, 14 caught (a busy check, the generation, the folder, a program that must not move, the place left, an unpin that cannot move, the way back, the deferred move, the answer for a session that is a Bot's already, the default folder, the scratch workspace at a delete, the offer of the tool, the note, the request shape); one survives (the keep-alive's wait while a session is moved). The cycle of the hubs stays at 56.
+

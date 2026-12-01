@@ -418,7 +418,7 @@ pub(crate) fn last_of(kind: &str, account: Option<&str>, mode: &str, chosen: &Se
 
 /// The record as stored: the folders, newest first, and what the last session was started with. A file that cannot be read
 /// or is not valid is an empty record, and a field of the wrong shape is dropped: it is a convenience, not a record of sessions.
-fn stored(shared: &Shared) -> (Vec<String>, Map<String, Value>) {
+pub(crate) fn stored(shared: &Shared) -> (Vec<String>, Map<String, Value>) {
     parse_record(&std::fs::read_to_string(recent_path(shared)).unwrap_or_default())
 }
 

@@ -103,7 +103,7 @@ def told(world, caller, number):
 
 
 def test_the_list_names_history_with_a_session_and_a_count_and_read_handoff_with_a_path_an_offset_and_a_limit(world):
-    sid, _ = world.session()
+    sid, _ = world.session_in_a_folder()
     status, body = rpc(world.config(sid), "tools/list", {})
     tools = {t["name"]: t for t in body["result"]["tools"]}
     assert status == 200 and list(tools) == ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"]

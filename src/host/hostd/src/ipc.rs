@@ -13,6 +13,7 @@ use crate::core::{self, Shared, MAX_REQUEST, OPS};
 use crate::session::{encode, obj, Sub};
 
 mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pinned Bots (`ipc/bots_ops.rs`, M25-P28a): a part of this module too
+pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
 
@@ -101,7 +102,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
     }
     let required: &[&str] = match op {
         "hello" | "capabilities" | "status" | "session.list" | "resources" | "account.list" | "host.stop" | "session.options" | "picture.slot" | "real_screen.stop" | "ssh.hosts" | "llm.discover" | "session.chats" | "call.list" | "bot.list" => &[],
-        "bot.pin" => &["dir", "kind"],
+        "bot.pin" => &[], // two shapes, `bot_pin_shape`: a new session (`dir`, `kind`, `account`) or one that is there (`session`, `generation`, `dir`)
         "bot.unpin" => &["bot"],
         "call.get" | "call.hangup" | "call.close" => &["call"],
         "call.start" => &["from", "to"],
@@ -157,6 +158,8 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("bot.pin", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
             ("bot.pin", "dir") => matches!(value, Value::String(s) if crate::folders::valid_path_shape(s)),
             ("bot.pin", "account") => valid_str(value, 64),
+            ("bot.pin", "session") => valid_str(value, 64),
+            ("bot.pin", "generation") => in_range(value, 1, i64::MAX),
             ("bot.unpin", "bot") => matches!(value, Value::String(s) if crate::bots::parse_address(s).is_some()),
             ("session.continue", "conversation") => valid_conversation(value),
             ("session.create", "endpoint") => matches!(value, Value::String(s) if crate::driver::parse_endpoint(s).is_some()),
@@ -255,6 +258,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
     required.iter().all(|key| request.contains_key(*key))
         && (op != "transfer.send" || transfer_shape(request))
         && (op != "clipboard.write" || clipboard_shape(request))
+        && (op != "bot.pin" || bot_pin_shape(request))
         && (op != "session.continue" || request.contains_key("session") != request.contains_key("conversation") && !(request.contains_key("again") && request.contains_key("conversation")))
         && (op != "settings.set"
             || [
@@ -298,6 +302,15 @@ fn valid_conversation(value: &Value) -> bool {
         _ => false,
     }) && fields.contains_key("program")
         && fields.contains_key("id")
+}
+
+/// A pin is of a new session (`dir` and `kind`, and perhaps an `account`) or of a session that is there (`session`, and perhaps a `generation` and a `dir`): never a mix of the two.
+fn bot_pin_shape(request: &Map<String, Value>) -> bool {
+    if request.contains_key("session") {
+        !request.contains_key("kind") && !request.contains_key("account")
+    } else {
+        request.contains_key("dir") && request.contains_key("kind") && !request.contains_key("generation")
+    }
 }
 
 fn clipboard_shape(request: &Map<String, Value>) -> bool {
@@ -391,6 +404,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "session.mode" => crate::admin::session_mode(shared, session, generation.unwrap_or(0), text(request, "mode")),
         "session.choices" => choices::choices(shared, session),
         "session.choose" => choices::choose(shared, session, generation.unwrap_or(0), request.get("model").and_then(Value::as_str), request.get("effort").and_then(Value::as_str)),
+        "bot.pin" if request.contains_key("session") => bots_ops::pin_session(shared, session, generation, request.get("dir").and_then(Value::as_str)), // a session that is there (M25-P37)
         "bot.pin" => bots_ops::pin(shared, text(request, "dir"), text(request, "kind"), request.get("account").and_then(Value::as_str)),
         "bot.unpin" => bots_ops::unpin(shared, text(request, "bot")),
         "bot.list" => bots_ops::list(shared),

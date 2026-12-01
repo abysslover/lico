@@ -103,7 +103,7 @@ def approved(world, sid, generation, to, text, **extra):
 
 
 def test_the_list_names_send_with_both_of_its_arguments_and_no_other(world):
-    sid, _ = world.session()
+    sid, _ = world.session_in_a_folder()
     status, body = rpc(world.config(sid), "tools/list", {})
     tools = {t["name"]: t for t in body["result"]["tools"]}
     assert status == 200 and list(tools) == ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"]

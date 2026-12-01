@@ -251,7 +251,7 @@ REPLIES = {
                      "account": {"type": STR}, "ssh_host": {"type": STR, "min_length": 1, "max_length": 128, "charset": "model"},
                      "provider": {"type": STR, "enum": ["codex", "claude", "agy"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
                      "scratch": {"type": BOOL}, "cwd": {"type": STR, "max_length": MAX_PATH}, "name": {"type": STR, "max_length": MAX_NAME},
-                     "auto_title": {"type": STR, "max_length": MAX_NAME}, "last_active_at": {"type": INT, "minimum": 0}, "tab_closed": {"type": BOOL}, "closed_by": {"type": STR, "max_length": 10}, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "bot_dir_missing": {"type": BOOL}, "native": {"type": STR, "max_length": 200},
+                     "auto_title": {"type": STR, "max_length": MAX_NAME}, "last_active_at": {"type": INT, "minimum": 0}, "tab_closed": {"type": BOOL}, "closed_by": {"type": STR, "max_length": 10}, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "bot_pinned_at": {"type": INT, "minimum": 0}, "bot_dir_missing": {"type": BOOL}, "native": {"type": STR, "max_length": 200},
                      "account_usage": USAGE, "tokens": TOKENS,
                      "finished_seq": {"type": INT, "minimum": -1},
                      "worktree": _obj({"repo": {"type": STR, "max_length": MAX_PATH}, "branch": {"type": STR, "max_length": 80}, "exists": {"type": BOOL}}),
@@ -331,11 +331,15 @@ REPLIES = {
     # a pinned Bot (M25-P28a): the Bot of a work directory, its address (`lico://bot/` and 12 hex digits, made once and never changed), its session; `bot.list` adds the program that runs it, whether the person closed it
     # (`paused`: the host does not bring it back), whether its folder is gone, and the state of the session
     "bot.pin": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "dir": {"type": STR, "max_length": MAX_PATH},
-                     "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}}, COMMON_REPLY_OPTIONAL),
-    "bot.unpin": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "session": {"type": STR}}, COMMON_REPLY_OPTIONAL),
+                     "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}},
+                    # a session that was there (M25-P37): `moved` (the pin put it in the folder), `origin` (where it was: "" the Bots place, none it did not move), `already` (it was a Bot's)
+                    {**COMMON_REPLY_OPTIONAL, "moved": {"type": BOOL}, "origin": {"type": [STR, "null"], "max_length": MAX_PATH}, "already": {"type": BOOL}}),
+    "bot.unpin": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "session": {"type": STR}},
+                      {**COMMON_REPLY_OPTIONAL, "moved": {"type": BOOL}, "dir": {"type": [STR, "null"], "max_length": MAX_PATH}}),
     "bot.list": _obj({"v": _V, "ok": _OK, "bots": {"type": "array", "items": {"type": "object", "required": {
         "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "dir": {"type": STR, "max_length": MAX_PATH}, "session": {"type": STR},
-        "program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "created_at": {"type": INT, "minimum": 0}, "paused": {"type": BOOL}, "dir_missing": {"type": BOOL}},
+        "program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "created_at": {"type": INT, "minimum": 0}, "paused": {"type": BOOL}, "dir_missing": {"type": BOOL},
+        "pinned_at": {"type": INT, "minimum": 0}, "origin": {"type": [STR, "null"], "max_length": MAX_PATH}},
         "optional": {"state": {"type": STR, "enum": ["running", "exited", "disconnected"]}}}}}, COMMON_REPLY_OPTIONAL),
     "transfer.send": _obj({"v": _V, "ok": _OK, "to": {"type": STR}, "request_id": {"type": STR}, "kind": {"type": STR, "enum": ["text", "lines", "conversation"]},
                            "delivery": {"type": STR, "enum": ["inline", "file"]}, "size": {"type": INT, "minimum": 1},
@@ -517,7 +521,9 @@ REQUESTS = {
                               "conversation": {"type": "object", "required": {"program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "id": {"type": STR, "min_length": 1, "max_length": 64}},
                                                "optional": {"account": {"type": STR, "max_length": 64}, "folder": {"type": STR, "max_length": MAX_PATH}, "name": {"type": STR, "max_length": MAX_NAME}}}}),
     # a pinned Bot (M25-P28a): `dir` is an absolute folder, `kind` the program the person chose, `bot` an address (`lico://bot/<12 hex>`) or the bare 12 hex digits
-    "bot.pin": _obj({"dir": {"type": STR, "min_length": 1, "max_length": MAX_PATH}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]}}, {**_COMMON_REQ, "account": {"type": STR, "max_length": 64}}),
+    # a pin of a new session (`dir`, `kind`, `account`) or of one that is there (`session`, `generation`, `dir`; M25-P37), the rule is `_bot_pin_shape`
+    "bot.pin": _obj({}, {**_COMMON_REQ, "dir": {"type": STR, "min_length": 1, "max_length": MAX_PATH}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]}, "account": {"type": STR, "max_length": 64},
+                         "session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}),
     "bot.unpin": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}}, _COMMON_REQ),
     "bot.list": _obj({}, _COMMON_REQ),
     "session.rebind": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
@@ -710,12 +716,21 @@ def _transfer_shape(body: dict) -> list[str]:
     return ["$.text: missing"] * ("text" not in body)
 
 
+def _bot_pin_shape(body: dict) -> list[str]:
+    """A pin is of a new session (`dir` and `kind`, perhaps an `account`) or of one that is there (`session`, perhaps a `generation` and a `dir`): never a mix."""
+    if "session" in body:
+        return [f"$.{key}: not allowed with a session" for key in ("kind", "account") if key in body]
+    return [f"$.{key}: missing" for key in ("dir", "kind") if key not in body] + ["$.generation: only with a session"] * ("generation" in body)
+
+
 def validate_request(op: str, message: dict) -> list[str]:
     errors: list[str] = []
     body = {k: v for k, v in message.items() if k != "op"}
     validate_object(body, REQUESTS[op], "$", errors)
     if op == "transfer.send":
         errors += _transfer_shape(body)
+    if op == "bot.pin":
+        errors += _bot_pin_shape(body)
     if op == "settings.set" and not any(
         k in body
         for k in (

@@ -94,6 +94,12 @@ class World:
         sid, generation = new_claude(self.conn, **extra)
         return sid, generation
 
+    def session_in_a_folder(self, **extra):
+        """A session in a folder: the tool `bot` is for a session in the Bots place and a pinned Bot only (M25-P37), so the ordinary list of tools is the list of this one."""
+        work = Path(self.directory) / "work"
+        work.mkdir(exist_ok=True)
+        return self.session(cwd=str(work), **extra)
+
     def config(self, sid):
         return config_of(self.directory, sid)
 
@@ -275,7 +281,7 @@ def test_json_rpc_answers_the_calls_the_program_makes_and_every_other_method_wit
 
 
 def test_the_list_of_tools_is_small_and_names_sessions_and_an_unknown_tool_or_a_wrong_argument_is_an_error(world):
-    sid, _ = world.session()
+    sid, _ = world.session_in_a_folder()
     config = world.config(sid)
     status, body = rpc(config, "tools/list", {})
     assert status == 200 and [t["name"] for t in body["result"]["tools"]] == ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"]

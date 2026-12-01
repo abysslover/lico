@@ -1,4 +1,4 @@
-# Owner end-to-end guide (`lico 0.9.20`)
+# Owner end-to-end guide (`lico 0.9.21`)
 
 Version: 1.65.0
 
@@ -138,7 +138,7 @@ Since M25-P32 the program starts only when you first type, and a card with no pr
 - **When it cannot**: the bottom line says why, in these words: `only a Claude, Codex or agy session can be continued` (a Terminal, Bot, browser or Local LLM tab) and `this session has nothing recorded yet` (nothing was said in it).
 - **For scripts and agents**: `lico session continue <session> claude|codex|agy [--again <new session>]`, the socket operation `session.continue`, and the HTTP door with the same body. The reply has the new session, the file path, the number of records, and `pending: true` (the verdict comes later, as the line above).
 - **What it does not prove**: Lico proves that the program *read the file* (it began with the code). Whether the program then went on well from it is yours to judge: open the new session and look at what it says next. The check with the real three programs and real accounts is the owner's (gate G3 of the phase); the tests use doubles of the three programs.
-- **The version**: `lico --version` and the title of the window say `0.9.20`.
+- **The version**: `lico --version` and the title of the window say `0.9.21`.
 
 ## The old Codex conversations are in Chats too (`lico gui`, `lico records chats`, `0.9.18`, M25-P34)
 
@@ -232,6 +232,16 @@ A **pinned Bot** is the session of one work directory that always lives and has 
 3. **Where it is kept.** The record is `bots.json` in the state folder (owner-only, replaced atomically); the sessions' own registry is not touched. A record that cannot be read is said once on standard error and is never written over. Deleting a Bot's session takes the Bot with it.
 4. **What is not there yet.** The Bot is made in the mode that asks before it writes, but nothing yet tells it to be a librarian (P28c) and the window does not yet show it first in the tab row with its picture (P28b); moving a folder with its Bot is P28d.
 5. **Not checked by Lico's tests.** The tests use the doubles of the three programs. That a **real** program is brought back after a restart of the host on your machine is yours to try once (G3).
+
+## Putting a session into a work directory (`lico bot pin --session`, `0.9.21`, M25-P37a; the window's slide switch is P37b)
+
+Any session can be made the Bot of a work directory, also one that is in the **Bots place** (a session made without a folder). `lico bot pin --session ID [--dir DIR]` does it; `lico bot unpin ADDRESS` lets it go. The **pin moves the session into the folder** (so that it is a Bot of the folder it is in): its program is stopped and comes back in that folder with the same conversation, and the **unpin puts it back where it was** (the Bots place, or the folder it was in before the pin). The window's slide switch that does the same is not built yet (P37b).
+
+1. **Which folder.** `--dir` names it; left out, it is the folder the session is in already and, for a session in the Bots place, the folder you used last (the newest of the folders Lico remembers that is still there). With no such folder the pin is refused as `folder_missing`; nothing is changed.
+2. **Only at rest.** A session that is in the middle of a turn, or that waits for your answer to a question, is `busy`: nothing is stopped for a move, and the Bot is not made. A session in the folder it is pinned in is not moved at all (the program is not touched). An unpin that cannot move the session now leaves the Bot as it was.
+3. **Only Claude moves.** Codex, agy, a session in a git worktree and a session of an account on another machine are refused as `option_unavailable` when a move is needed (the host has not measured that they resume from another folder). They can be pinned from the folder they are in.
+4. **The program knows.** A Claude session in the Bots place is told so at its start and asks you "do you want me pinned?"; it pins itself only after your yes, with the tool `bot` (`status`, `pin`, `unpin`), which only a session in the Bots place or a pinned Bot has. It is in its own turn when it asks, so the move happens when the turn is over; if the host refuses then, the record of the session has the line `[pin failed: CODE]`.
+5. **Not checked by Lico's tests.** The tests use the double of Claude. That a **real** Claude comes back in the folder with its conversation was measured by hand once (2026-12-01); try one pin and one unpin with your own account (G3).
 
 ## Local model sessions (`lico gui`, `lico session create --kind local`)
 

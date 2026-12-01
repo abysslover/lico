@@ -64,7 +64,7 @@ def test_capabilities_matches_across_socket_cli_and_http():
             assert v1.validate_response("capabilities", sock_cap) == []
             assert sock_cap["id"] == "cap-sock"
             assert sock_cap["protocol"] == 1
-            assert sock_cap["version"] == "0.9.20"
+            assert sock_cap["version"] == "0.9.21"
             assert "capabilities" in sock_cap["ops"]
             assert "account.rename" in sock_cap["ops"]
             assert "session.mode" in sock_cap["ops"]
@@ -98,6 +98,7 @@ def test_capabilities_matches_across_socket_cli_and_http():
                 "computer",
                 "pane",
                 "llm_endpoints",
+                "bot",
             }
             for route in (
                 "POST /v1",
