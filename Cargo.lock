@@ -620,7 +620,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.9.29"
+version = "0.9.30"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",

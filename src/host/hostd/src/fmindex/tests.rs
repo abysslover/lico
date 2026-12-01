@@ -1,0 +1,327 @@
+//! The tests of the FM-index (`M25-P28c-4`): the suffix array against a naive sort, the index against a naive scan (every place of every pattern, for small and for usual block sizes), the cuts, and the
+//! file (round trip, every kind of damage). The scan is the oracle: an index whose answers were never compared with a plain scan proves nothing (a lesson of the CBOT critiques).
+
+use super::sais::{build_sa, validate_sa_len};
+use super::*;
+
+/// A small deterministic generator (xorshift), so that a failure can be run again.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+}
+
+fn naive_sa(text: &[u8]) -> Vec<i32> {
+    let mut v: Vec<i32> = (0..text.len() as i32).collect();
+    v.sort_by(|&a, &b| text[a as usize..].cmp(&text[b as usize..]));
+    v
+}
+
+/// Every place of `pattern` in the documents, overlapping ones too, as (document, offset), in order.
+fn naive_places(docs: &[Vec<u8>], pattern: &[u8]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    if pattern.is_empty() {
+        return out;
+    }
+    for (d, doc) in docs.iter().enumerate() {
+        for at in 0..doc.len() {
+            if doc[at..].starts_with(pattern) {
+                out.push((d, at));
+            }
+        }
+    }
+    out
+}
+
+/// Documents of random bytes (none is 0x00 or 0xFF) over an alphabet of `alpha` bytes.
+fn random_docs(rng: &mut Rng, count: usize, longest: usize, alpha: usize) -> Vec<Vec<u8>> {
+    (0..count).map(|_| (0..rng.below(longest + 1)).map(|_| 1 + rng.below(alpha) as u8).collect()).collect()
+}
+
+/// Patterns to ask: every part of the documents of 1 to 4 bytes (a sample of them), and some that are in none.
+fn patterns_for(docs: &[Vec<u8>], rng: &mut Rng) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = vec![vec![0xFE], vec![1, 2, 3, 4, 5, 6, 7, 8, 9]];
+    for doc in docs.iter().filter(|d| !d.is_empty()) {
+        for _ in 0..4 {
+            let at = rng.below(doc.len());
+            let len = 1 + rng.below(4.min(doc.len() - at));
+            out.push(doc[at..at + len].to_vec());
+        }
+    }
+    out
+}
+
+#[test]
+fn the_suffix_array_of_nothing_and_of_one_byte() {
+    assert_eq!(build_sa(&[]).unwrap(), Vec::<i32>::new());
+    assert_eq!(build_sa(&[0]).unwrap(), vec![0]);
+}
+
+#[test]
+fn a_text_without_one_terminator_at_its_end_is_refused() {
+    for bad in [&b"abc"[..], b"ab\x00c\x00", b"\x00a", b"a\x00b"] {
+        assert_eq!(build_sa(bad), Err("terminator_not_unique_last"), "{bad:?}");
+    }
+}
+
+#[test]
+fn a_text_must_be_shorter_than_two_to_the_31_minus_one() {
+    assert!(validate_sa_len(0).is_ok());
+    assert!(validate_sa_len((1usize << 31) - 2).is_ok());
+    for bad in [(1usize << 31) - 1, 1usize << 31, usize::MAX] {
+        assert_eq!(validate_sa_len(bad), Err("text_too_long"), "n={bad}");
+    }
+}
+
+#[test]
+fn the_suffix_array_equals_a_naive_sort_on_small_and_tricky_texts() {
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+    for round in 0..2000usize {
+        let n = 1 + rng.below(90);
+        let alpha = [2usize, 3, 4, 254, 255][round % 5];
+        let mut text: Vec<u8> = (0..n - 1).map(|_| 1 + rng.below(alpha) as u8).collect();
+        if round % 11 == 0 {
+            text.fill(0xFF);
+        }
+        text.push(0x00);
+        assert_eq!(build_sa(&text).unwrap(), naive_sa(&text), "round={round} len={n}");
+    }
+}
+
+#[test]
+fn long_runs_and_periodic_texts_have_the_right_suffix_array() {
+    for text in [vec![b'a'; 3000], b"ab".repeat(1500), b"abcabcabd".repeat(200)] {
+        let mut text = text;
+        text.push(0);
+        assert_eq!(build_sa(&text).unwrap(), naive_sa(&text));
+    }
+}
+
+#[test]
+fn every_place_of_every_pattern_equals_a_naive_scan_for_small_and_usual_blocks() {
+    let mut rng = Rng(0x1234_5678_9ABC_DEF1);
+    for (round, (checkpoint, sample)) in [(1usize, 1usize), (2, 3), (4, 1), (8, 5), (16, 32), (64, 7), (1024, 32)].into_iter().enumerate() {
+        for alpha in [2usize, 4, 40, 250] {
+            let docs = random_docs(&mut rng, 3 + round, 60, alpha);
+            let fm = Fm::build_with(&docs, checkpoint, sample).unwrap();
+            assert_eq!(fm.docs(), docs.len());
+            for pattern in patterns_for(&docs, &mut rng) {
+                let truth = naive_places(&docs, &pattern);
+                assert_eq!(fm.places(&pattern), truth, "checkpoint {checkpoint} sample {sample} alpha {alpha} pattern {pattern:?}");
+                assert_eq!(fm.count(&pattern), truth.len());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_word_is_never_found_across_two_documents_nor_by_its_separator() {
+    let docs = vec![b"ab".to_vec(), b"cd".to_vec(), b"bc".to_vec()];
+    let fm = Fm::build_with(&docs, 2, 2).unwrap();
+    assert_eq!(fm.places(b"bc"), vec![(2, 0)]); // not (0, 1): the "b" of the first and the "c" of the second are two documents
+    assert_eq!(fm.count(b"abcd"), 0);
+    assert_eq!(fm.count(&[b'b', SEPARATOR, b'c']), 0);
+    assert_eq!(fm.count(&[b'a', b'b', SEPARATOR]), 0);
+    assert_eq!(fm.count(&[TERMINATOR]), 0);
+    assert_eq!(fm.count(b""), 0);
+}
+
+#[test]
+fn korean_words_are_found_where_they_are_and_in_longer_words() {
+    let docs: Vec<Vec<u8>> = ["회의록 2026 결정 사항", "작업 디렉토리의 결정", "unrelated text", "결정결정"].iter().map(|s| s.as_bytes().to_vec()).collect();
+    let fm = Fm::build_with(&docs, 4, 3).unwrap();
+    for word in ["결정", "디렉토리", "회의", "사항", "정사", "결정결정", "없는말"] {
+        assert_eq!(fm.places(word.as_bytes()), naive_places(&docs, word.as_bytes()), "{word}");
+    }
+    assert_eq!(fm.documents("결정".as_bytes(), 100).docs, vec![0, 1, 3]);
+}
+
+#[test]
+fn no_documents_and_empty_documents() {
+    let none: Vec<Vec<u8>> = Vec::new();
+    let fm = Fm::build(&none).unwrap();
+    assert_eq!((fm.len(), fm.docs(), fm.count(b"a")), (1, 0, 0));
+    assert!(Fm::from_bytes(&fm.to_bytes()).unwrap() == fm);
+
+    let docs = vec![Vec::new(), Vec::new(), b"x".to_vec(), Vec::new(), b"xy".to_vec()];
+    let fm = Fm::build_with(&docs, 2, 2).unwrap();
+    assert_eq!(fm.places(b"x"), vec![(2, 0), (4, 0)]);
+    assert_eq!(fm.places(b"y"), vec![(4, 1)]);
+    assert_eq!(fm.documents(b"x", 10).docs, vec![2, 4]);
+}
+
+#[test]
+fn the_documents_are_distinct_in_order_and_a_cut_is_said() {
+    let docs: Vec<Vec<u8>> = (0..30).map(|k| if k % 3 == 0 { b"ab ab ab".to_vec() } else { b"zz".to_vec() }).collect();
+    let fm = Fm::build_with(&docs, 4, 4).unwrap();
+    let all = fm.documents(b"ab", 1000);
+    assert!(all.complete);
+    assert_eq!((all.rows, all.docs.clone()), (30, (0..30).step_by(3).collect::<Vec<_>>()));
+    let cut = fm.documents(b"ab", 5);
+    assert!(!cut.complete, "5 of 30 places looked at");
+    assert_eq!(cut.rows, 30);
+    assert!(cut.docs.len() <= 5 && cut.docs.iter().all(|d| all.docs.contains(d)));
+    let exact = fm.documents(b"ab", 30);
+    assert!(exact.complete, "as many places as the pattern has is every place");
+    assert_eq!(fm.documents(b"qq", 5), Found { docs: Vec::new(), rows: 0, complete: true });
+}
+
+#[test]
+fn a_reserved_byte_and_a_bad_parameter_are_refused() {
+    assert_eq!(Fm::build(&[vec![b'a', SEPARATOR]]).err(), Some("reserved_byte"));
+    assert_eq!(Fm::build(&[vec![TERMINATOR]]).err(), Some("reserved_byte"));
+    assert_eq!(Fm::build_with(&[b"a".to_vec()], 3, 4).err(), Some("checkpoint_not_power_of_two"));
+    assert_eq!(Fm::build_with(&[b"a".to_vec()], 0, 4).err(), Some("checkpoint_not_power_of_two"));
+    assert_eq!(Fm::build_with(&[b"a".to_vec()], 1 << 31, 4).err(), Some("checkpoint_not_power_of_two"));
+    assert_eq!(Fm::build_with(&[b"a".to_vec()], 4, 0).err(), Some("sample_must_be_positive"));
+}
+
+#[test]
+fn a_file_round_trips_and_answers_the_same_and_is_not_big() {
+    let mut rng = Rng(77);
+    let docs = random_docs(&mut rng, 40, 400, 60);
+    let fm = Fm::build(&docs).unwrap();
+    let bytes = fm.to_bytes();
+    let back = Fm::from_bytes(&bytes).unwrap();
+    assert!(back == fm);
+    for pattern in patterns_for(&docs, &mut rng) {
+        assert_eq!(back.places(&pattern), naive_places(&docs, &pattern));
+    }
+    assert!(bytes.len() < fm.len() * 3, "{} bytes for a text of {}", bytes.len(), fm.len());
+}
+
+/// The checksum of a file made again after it was edited by hand, so that only the structure is what refuses it.
+fn reseal(mut bytes: Vec<u8>) -> Vec<u8> {
+    bytes.truncate(bytes.len() - 8);
+    let sum = checksum(&bytes);
+    bytes.extend_from_slice(&sum.to_le_bytes());
+    bytes
+}
+
+#[test]
+fn the_checksum_sees_a_change_of_any_bit_at_any_length_and_a_cut_a_growth_or_two_words_that_traded_places() {
+    let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+    // lengths on both sides of the blocks of 32 bytes it takes eight bytes at a time, and the tail it takes a byte at a time
+    for len in (0..=100usize).chain([255, 256, 257, 1000]) {
+        let bytes: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
+        let sum = checksum(&bytes);
+        assert_eq!(sum, checksum(&bytes.clone()), "the same bytes have the same sum ({len})");
+        for at in 0..len {
+            for bit in [0x01u8, 0x10, 0x80] {
+                let mut changed = bytes.clone();
+                changed[at] ^= bit;
+                assert_ne!(checksum(&changed), sum, "bit {bit:#x} of byte {at} of {len}");
+            }
+        }
+        if len > 0 {
+            assert_ne!(checksum(&bytes[..len - 1]), sum, "a file cut by a byte ({len})");
+        }
+        let mut longer = bytes.clone();
+        longer.push(0);
+        assert_ne!(checksum(&longer), sum, "a file that grew by a zero ({len})");
+    }
+    assert_ne!(checksum(&[0u8; 32]), checksum(&[0u8; 64]), "zeros of two lengths");
+    let words: Vec<u8> = (0..12 * 8).map(|_| rng.next() as u8).collect();
+    let sum = checksum(&words);
+    for i in 0..12 {
+        for j in i + 1..12 {
+            let mut swapped = words.clone();
+            for k in 0..8 {
+                swapped.swap(i * 8 + k, j * 8 + k);
+            }
+            assert_ne!(checksum(&swapped), sum, "words {i} and {j} traded places");
+        }
+    }
+}
+
+#[test]
+fn a_file_that_was_cut_or_changed_is_refused() {
+    let docs = vec![b"hello world".to_vec(), b"another one".to_vec()];
+    let bytes = Fm::build_with(&docs, 4, 3).unwrap().to_bytes();
+    assert!(Fm::from_bytes(&bytes).is_ok());
+    for cut in 0..bytes.len() {
+        assert_eq!(Fm::from_bytes(&bytes[..cut]).err(), Some("corrupt"), "cut to {cut} bytes");
+    }
+    for at in 0..bytes.len() {
+        let mut changed = bytes.clone();
+        changed[at] ^= 0x40;
+        assert!(Fm::from_bytes(&changed).is_err(), "byte {at} changed");
+    }
+    let mut longer = bytes.clone();
+    longer.push(0);
+    assert!(Fm::from_bytes(&longer).is_err());
+}
+
+#[test]
+fn a_file_made_by_hand_with_a_good_checksum_is_refused_by_its_structure() {
+    let docs = vec![b"hello world".to_vec(), b"another one".to_vec()];
+    let bytes = Fm::build_with(&docs, 4, 3).unwrap().to_bytes();
+    let set = |at: usize, value: u32| {
+        let mut b = bytes.clone();
+        b[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        reseal(b)
+    };
+    let field = |k: usize| 8 + 4 * k;
+    assert_eq!(Fm::from_bytes(&set(field(0), 2)).err(), Some("version"));
+    for (name, at, value) in [("n is zero", field(1), 0), ("n is too long", field(1), u32::MAX), ("shift", field(2), 31), ("sample", field(3), 0), ("sigma zero", field(4), 0), ("sigma over 256", field(4), 257), ("no kept places", field(6), 0), ("more kept places than text", field(6), 100_000)] {
+        assert_eq!(Fm::from_bytes(&set(at, value)).err(), Some("corrupt"), "{name}");
+    }
+    // a symbol list that is not in order, a table of counts that does not end at n, a transform with a byte that is not a symbol
+    let sym_at = HEAD;
+    let mut b = bytes.clone();
+    b.swap(sym_at, sym_at + 1);
+    assert_eq!(Fm::from_bytes(&reseal(b)).err(), Some("corrupt"), "symbols out of order");
+    let sigma = take_u32(&bytes, field(4)) as usize;
+    let c_at = HEAD + sigma;
+    assert_eq!(Fm::from_bytes(&set(c_at + 256 * 4, 3)).err(), Some("corrupt"), "C does not end at n");
+    assert_eq!(Fm::from_bytes(&set(c_at, 1)).err(), Some("corrupt"), "C does not begin at 0");
+    let n = take_u32(&bytes, field(1)) as usize;
+    let bwt_at = c_at + 257 * 4;
+    let missing = (0..=255u8).find(|b| !bytes[HEAD..HEAD + sigma].contains(b)).unwrap();
+    let mut b = bytes.clone();
+    b[bwt_at + n - 1] = missing;
+    assert_eq!(Fm::from_bytes(&reseal(b)).err(), Some("corrupt"), "a byte of the transform that is no symbol");
+    // the counts may not fall; no kept row, kept position or beginning of a document may lie past the text; nothing may follow the last array
+    assert_eq!(Fm::from_bytes(&set(c_at + 4, n as u32)).err(), Some("corrupt"), "the counts fall");
+    let (marked, ndocs) = (take_u32(&bytes, field(6)) as usize, take_u32(&bytes, field(5)) as usize);
+    let rows_at = bwt_at + n + (n.div_ceil(4) + 1) * sigma * 4 + n.div_ceil(8);
+    let (vals_at, starts_at) = (rows_at + marked * 4, rows_at + marked * 8);
+    assert_eq!(Fm::from_bytes(&set(rows_at + (marked - 1) * 4, n as u32)).err(), Some("corrupt"), "a kept row past the text");
+    assert_eq!(Fm::from_bytes(&set(vals_at, n as u32)).err(), Some("corrupt"), "a kept position past the text");
+    assert_eq!(Fm::from_bytes(&set(starts_at + (ndocs - 1) * 4, n as u32)).err(), Some("corrupt"), "a document that begins past the text");
+    let mut longer = bytes.clone();
+    longer.splice(bytes.len() - 8..bytes.len() - 8, [0u8; 4]);
+    assert_eq!(Fm::from_bytes(&reseal(longer)).err(), Some("corrupt"), "bytes after the last array");
+}
+
+#[test]
+fn an_index_that_is_not_whole_says_so_and_never_panics() {
+    let mut rng = Rng(5);
+    let docs = random_docs(&mut rng, 12, 80, 6);
+    let bytes = Fm::build_with(&docs, 4, 3).unwrap().to_bytes();
+    let (n, sigma, marked, ndocs) = (take_u32(&bytes, 12) as usize, take_u32(&bytes, 24) as usize, take_u32(&bytes, 32) as usize, take_u32(&bytes, 28) as usize);
+    let ckpt_len = (n.div_ceil(4) + 1) * sigma;
+    let rows_at = HEAD + sigma + 257 * 4 + n + ckpt_len * 4 + n.div_ceil(8);
+    let rows: Vec<u32> = take_u32s(&bytes[rows_at..rows_at + marked * 4]);
+    assert_eq!(rows.len(), marked);
+    assert!(take_u32s(&bytes[rows_at + marked * 8..rows_at + marked * 8 + ndocs * 4]).len() == ndocs);
+    // move one kept row to another row that is free: the bit of the old row stays set, so the walk that ends there finds no position
+    let k = (0..marked).find(|&k| rows[k] + 1 < rows.get(k + 1).copied().unwrap_or(n as u32)).expect("a row that can move");
+    let mut b = bytes.clone();
+    b[rows_at + k * 4..rows_at + k * 4 + 4].copy_from_slice(&(rows[k] + 1).to_le_bytes());
+    let broken = Fm::from_bytes(&reseal(b)).expect("a structure that is still valid");
+    let mut unknown = 0;
+    for b in 1..=254u8 {
+        let found = broken.documents(&[b], 100_000);
+        unknown += usize::from(!found.complete && found.rows > 0);
+    }
+    assert!(unknown > 0, "a walk that ends in the moved row must say that the index is not whole");
+}

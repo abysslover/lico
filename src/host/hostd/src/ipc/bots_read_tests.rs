@@ -287,7 +287,7 @@ fn the_text_of_a_search_names_the_place_of_every_hit_and_says_no_evidence_when_t
         passed: 2,
         cut: None,
     };
-    let (text, cut) = render(&b, &terms("cache"), Some(&files), Some(&commits), Some(&chats), 0);
+    let (text, cut) = render(&b, &terms("cache"), Some((&files, None)), Some(&commits), Some(&chats), 0);
     assert!(text.starts_with("find: cache in lico://bot/0123456789ab (/work/proj)\n"), "{text}");
     for line in [
         "files: 2 of 5 that hold every word (40 read, 3 passed over)",
@@ -303,15 +303,39 @@ fn the_text_of_a_search_names_the_place_of_every_hit_and_says_no_evidence_when_t
     assert_eq!(cut, ["files: time", "chats: the newest 40 were read, the older ones by title only"]);
     assert!(text.contains("limits: files: time; chats: the newest 40 were read"), "{text}");
     assert!(!text.contains("no evidence"));
-    let (none, _) = render(&b, &terms("cache"), Some(&Files::default()), Some(&None), Some(&Chats::default()), 0);
+    let (none, _) = render(&b, &terms("cache"), Some((&Files::default(), None)), Some(&None), Some(&Chats::default()), 0);
     assert!(none.contains("commits: not looked at") && none.contains("no evidence: nothing in the places looked at holds every word"), "{none}");
+}
+
+#[test]
+fn the_text_of_a_search_says_how_the_index_stood_in_one_line_under_the_files() {
+    let b = bot("/work/proj");
+    let files = Files { hits: Vec::new(), matched: 0, searched: 7, skipped: 1, cut: None };
+    let note = |state, covered, uncovered, unread, unusable, failed| Note { state, covered, uncovered, unread, unusable, failed };
+    for (n, want) in [
+        (note("none", 0, 40, 0, 0, None), "index: none (every file was read)"),
+        (note("building", 0, 40, 0, 0, None), "index: building (every file was read)"),
+        (note("fresh", 120, 0, 117, 0, None), "index: fresh (120 files in it, 117 of them not read, 0 not in it)"),
+        (note("partial", 100, 3, 90, 0, None), "index: partial (100 files in it, 90 of them not read, 3 not in it)"),
+        (note("partial", 100, 103, 0, 2, Some("settings_failed")), "index: partial (100 files in it, 0 of them not read, 103 not in it); 2 parts of it could not be used; the last build ended with settings_failed"),
+    ] {
+        let (text, _) = render(&b, &terms("cache"), Some((&files, Some(&n))), None, None, 0);
+        let lines: Vec<&str> = text.lines().collect();
+        let at = lines.iter().position(|l| l.starts_with("files: ")).expect("the files line");
+        assert_eq!(lines[at + 1], want, "{text}");
+    }
+    // a host with no state folder says nothing of an index, and neither does a search that did not look at the files
+    let (text, _) = render(&b, &terms("cache"), Some((&files, None)), None, None, 0);
+    assert!(!text.contains("index"), "{text}");
+    let (text, _) = render(&b, &terms("cache"), None, Some(&None), None, 0);
+    assert!(!text.contains("index"), "{text}");
 }
 
 #[test]
 fn a_text_longer_than_it_may_be_is_cut_at_a_whole_character_and_says_so() {
     let hit = bot_find::FileHit { path: "a.txt".into(), matches: 1, in_path: 0, lines: vec![bot_find::LineHit { n: 1, text: "ab".repeat(100) }] };
     let files = Files { hits: (0..400).map(|_| hit.clone()).collect(), matched: 400, searched: 400, skipped: 0, cut: None };
-    let (text, _) = render(&bot("/w"), &terms("ab"), Some(&files), None, None, 0);
+    let (text, _) = render(&bot("/w"), &terms("ab"), Some((&files, None)), None, None, 0);
     assert!(text.len() <= TEXT_MAX + 64 && text.ends_with("(cut: the answer is longer than it may be)\n"), "{}", text.len());
 }
 
@@ -356,6 +380,70 @@ fn a_search_of_the_files_of_the_folder_answers_in_one_text_and_refuses_what_is_n
     assert_eq!(most["files"].as_u64(), Some(bot_find::MAX_LIMIT as u64), "no more than the most, however many were asked for");
     let least = find(&w.shared, &b, "cache", Some("files"), Some(0)).unwrap();
     assert_eq!(least["files"].as_u64(), Some(1), "at least one");
+}
+
+fn real_now_ns() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as i64
+}
+
+/// The folder of thirty files, three of which have the cache in them.
+fn thirty_files(name: &str) -> crate::handoff::Scratch {
+    let folder = crate::handoff::Scratch::new(name);
+    for k in 0..30 {
+        let (dir, text) = (k % 3, if k % 10 == 0 { "the cache is cleared here\n" } else { "other words only\n" });
+        std::fs::create_dir_all(folder.0.join(format!("d{dir}"))).unwrap();
+        std::fs::write(folder.0.join(format!("d{dir}/f{k:02}.txt")), text).unwrap();
+    }
+    folder
+}
+
+#[test]
+fn a_search_goes_through_the_index_of_the_bot_and_the_reply_says_how_the_index_stood() {
+    let _turn = TURNS.lock().unwrap_or_else(|e| e.into_inner());
+    let w = world(&[]);
+    let state = w.shared.cfg.registry_dir.parent().unwrap().to_path_buf();
+    let folder = thirty_files("bots_read_index");
+    let b = Bot { id: "feedfeedfeed".into(), ..bot(folder.0.to_str().unwrap()) };
+    // the index is made here, at once, with the files old enough (a host makes it in the background)
+    let tune = bot_index::Tuning { young_ns: 0, ..bot_index::Tuning::default() };
+    let manifest = bot_index::build_now(Place { state: &state, id: &b.id, root: &folder.0 }, &tune, real_now_ns() + 3_600_000_000_000, &|| false).unwrap();
+    assert_eq!((manifest.docs(), manifest.left), (30, 0));
+    let plain = bot_find::files(&folder.0, &terms("cache"), 10, later());
+    assert_eq!((plain.matched, plain.searched), (3, 30));
+    let said = find(&w.shared, &b, "cache", Some("files"), None).unwrap();
+    assert_eq!(said["index"], json!({"state": "fresh", "covered": 30, "uncovered": 0, "unread": 27, "unusable": 0, "failed": null}));
+    assert_eq!(said["files"].as_u64(), Some(3));
+    let text = said["text"].as_str().unwrap();
+    assert!(text.lines().any(|l| l == "files: 3 of 3 that hold every word (3 read, 0 passed over)"), "{text}");
+    assert!(text.lines().any(|l| l == "index: fresh (30 files in it, 27 of them not read, 0 not in it)"), "{text}");
+    for hit in &plain.hits {
+        assert!(text.lines().any(|l| l == format!("  {}:{}: {}", hit.path, hit.lines[0].n, hit.lines[0].text)), "{} is not in\n{text}", hit.path);
+    }
+    // a file written after the index is read and found; the index says it covers the rest
+    std::fs::write(folder.0.join("new.txt"), "the cache again\n").unwrap();
+    let said = find(&w.shared, &b, "cache", Some("files"), None).unwrap();
+    assert_eq!(said["files"].as_u64(), Some(4));
+    assert_eq!((said["index"]["state"].as_str(), said["index"]["covered"].as_u64(), said["index"]["uncovered"].as_u64()), (Some("partial"), Some(30), Some(1)));
+    // a search of the commits only does not look at the files, and says nothing of the index
+    let none = find(&w.shared, &b, "cache", Some("commits"), None).unwrap();
+    assert!(none["index"].is_null() && none["files"].is_null(), "{none:?}");
+}
+
+#[test]
+fn a_bot_with_no_index_is_searched_as_ever_and_a_build_is_started_for_it() {
+    let _turn = TURNS.lock().unwrap_or_else(|e| e.into_inner());
+    let w = world(&[]);
+    let folder = thirty_files("bots_read_noindex");
+    let b = Bot { id: "feedfeedfeee".into(), ..bot(folder.0.to_str().unwrap()) };
+    let said = find(&w.shared, &b, "cache", Some("files"), None).unwrap();
+    assert_eq!(said["files"].as_u64(), Some(3), "the answer is the plain one");
+    assert!(matches!(said["index"]["state"].as_str(), Some("none" | "building")), "{said:?}");
+    assert_eq!((said["index"]["covered"].as_u64(), said["index"]["unread"].as_u64()), (Some(0), Some(0)), "nothing was spared");
+    let end = Instant::now() + Duration::from_secs(30);
+    while bot_index::building(&b.id) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(5)); // the build is the host's own, on a thread; it ends within a moment on thirty files
+    }
+    assert!(!bot_index::building(&b.id), "the build did not end");
 }
 
 #[test]

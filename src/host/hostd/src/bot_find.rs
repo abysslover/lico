@@ -32,7 +32,7 @@ const FILE_BYTES: u64 = 1 << 20;
 /// The most bytes of files one call reads.
 const READ_BUDGET: u64 = 64 << 20;
 /// The most files one call looks at (listed or walked), and how deep a walk goes.
-const MAX_FILES: usize = 20_000;
+pub(crate) const MAX_FILES: usize = 20_000;
 const WALK_DEPTH: usize = 12;
 /// The most the listing of `git` is read as, and the most of its log.
 const LIST_BYTES: usize = 8 << 20;
@@ -46,9 +46,9 @@ const GIT_WAIT: Duration = Duration::from_millis(1500);
 // `open` flags of Linux (the value of O_NOFOLLOW differs between the two architectures this program is built for). They are written here and not taken from `provider_record`, so that this file names
 // no other module of the program and stays outside the cycle of the hubs (tools/xtask/tests/tools.rs pins the size of that cycle).
 #[cfg(target_arch = "x86_64")]
-const O_NOFOLLOW: i32 = 0o400000;
+pub(crate) const O_NOFOLLOW: i32 = 0o400000;
 #[cfg(target_arch = "aarch64")]
-const O_NOFOLLOW: i32 = 0o100000;
+pub(crate) const O_NOFOLLOW: i32 = 0o100000;
 #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 compile_error!("the value of O_NOFOLLOW is not known for this architecture");
 const O_NONBLOCK: i32 = 0o4000; // a pipe that was put in place of the file is not waited for
@@ -331,11 +331,18 @@ fn run_bounded(mut cmd: Command, cap: usize, wait: Duration) -> Option<(Vec<u8>,
     Some((buf, cut, success || cut)) // a listing that was cut ends git by the broken pipe: what was read is what there is
 }
 
-/// A file of the folder as the search sees it: its path from the folder, its size and when it changed.
-struct Candidate {
-    rel: String,
-    size: u64,
-    mtime: i64,
+/// A file of the folder as the search sees it: its path from the folder, its size and when it changed (nanoseconds since the epoch, so that the index of `bot_corpus` can tell a file that was written again).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Candidate {
+    pub rel: String,
+    pub size: u64,
+    pub mtime_ns: i64,
+}
+
+/// The nanoseconds since the epoch at which a file changed.
+fn changed_at(meta: &std::fs::Metadata) -> i64 {
+    use std::os::unix::fs::MetadataExt;
+    meta.mtime().saturating_mul(1_000_000_000).saturating_add(meta.mtime_nsec())
 }
 
 /// The paths under `root` that a repository lists: the files it tracks, and the ones it does not track but does not ignore. A path with a hidden folder in it is kept only when it is tracked.
@@ -388,12 +395,12 @@ fn walked(root: &Path, deadline: Instant, max: usize) -> (Vec<String>, Option<&'
 }
 
 /// A path that stays under the folder: relative, with no `..`, no empty part and no NUL.
-fn plain_path(rel: &str) -> bool {
+pub(crate) fn plain_path(rel: &str) -> bool {
     !rel.is_empty() && !rel.contains('\0') && !rel.starts_with('/') && rel.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 /// Every directory on the way to `rel` is a real directory (not a link): checked once for each directory.
-fn way_is_plain(root: &Path, rel: &str, checked: &mut HashSet<PathBuf>) -> bool {
+pub(crate) fn way_is_plain(root: &Path, rel: &str, checked: &mut HashSet<PathBuf>) -> bool {
     let mut at = root.to_path_buf();
     let parts: Vec<&str> = rel.split('/').collect();
     for part in &parts[..parts.len() - 1] {
@@ -448,16 +455,60 @@ fn look(rel: &str, text: &str, terms: &Terms) -> Looked {
     Looked::Hit(FileHit { path: rel.to_string(), matches, in_path: in_path_mask.count_ones(), lines: best.into_iter().map(|(_, l)| l).collect() })
 }
 
-/// The file at `rel` under `root` as text, or why not: opened without following a link, a regular file of at most `FILE_BYTES`, with no NUL in its first 4 KiB.
-fn read_text(root: &Path, rel: &str) -> Option<Vec<u8>> {
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_NONBLOCK).open(root.join(rel)).ok()?;
-    let meta = file.metadata().ok()?;
-    if !meta.file_type().is_file() || meta.len() > FILE_BYTES {
-        return None;
+/// The text of a file as `look` matches it, for the index of `bot_corpus`: every line redacted and folded exactly as `look` does it, each line ended by a newline, so that a word (which holds no newline) is
+/// in the result when it is in a line of the file. A NUL (a file is text when its first 4 KiB have none; a later one is possible) is made a newline too: no word holds one, so it cuts a match as it
+/// cuts it in `look`. None when the file holds a private key (`look` passes such a file over, whatever the query).
+pub(crate) fn corpus_text(text: &str) -> Option<String> {
+    let mut out = String::with_capacity(text.len() + 1);
+    for line in text.lines() {
+        if key_line(line) {
+            return None;
+        }
+        out.push_str(&fold(&redact(line)));
+        out.push('\n');
     }
+    Some(if out.contains('\0') { out.replace('\0', "\n") } else { out })
+}
+
+/// What a file was when it was opened: its size and when it changed, as the open file says (not as a listing said, a moment before).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Stamp {
+    pub size: u64,
+    pub mtime_ns: i64,
+}
+
+/// What reading one file of the folder came to.
+pub(crate) enum Fetched {
+    /// The whole of a regular file of at most `FILE_BYTES` with no NUL in its first 4 KiB.
+    Text(Vec<u8>, Stamp),
+    /// A regular file with a NUL in its first 4 KiB: no text, and it will be none when it is read again.
+    Binary(Stamp),
+    /// Not read: a link, a pipe, a file that is not there, one that is too long, one that cannot be opened, or one that changed while it was read.
+    Failed,
+}
+
+/// The file at `rel` under `root`: opened without following a link, a regular file of at most `FILE_BYTES`, read whole, and refused when what was read is not what the open file said it had (it was written to
+/// while it was read).
+pub(crate) fn read_file(root: &Path, rel: &str) -> Fetched {
+    let Ok(file) = std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_NONBLOCK).open(root.join(rel)) else { return Fetched::Failed };
+    let Ok(meta) = file.metadata() else { return Fetched::Failed };
+    if !meta.file_type().is_file() || meta.len() > FILE_BYTES {
+        return Fetched::Failed;
+    }
+    let stamp = Stamp { size: meta.len(), mtime_ns: changed_at(&meta) };
     let mut bytes = Vec::with_capacity(meta.len() as usize);
-    file.take(FILE_BYTES).read_to_end(&mut bytes).ok()?;
-    (!bytes[..bytes.len().min(4096)].contains(&0)).then_some(bytes)
+    if file.take(FILE_BYTES).read_to_end(&mut bytes).is_err() || bytes.len() as u64 != stamp.size {
+        return Fetched::Failed;
+    }
+    if bytes[..bytes.len().min(4096)].contains(&0) { Fetched::Binary(stamp) } else { Fetched::Text(bytes, stamp) }
+}
+
+/// The file at `rel` under `root` as text, or none (see `read_file`).
+fn read_text(root: &Path, rel: &str) -> Option<Vec<u8>> {
+    match read_file(root, rel) {
+        Fetched::Text(bytes, _) => Some(bytes),
+        Fetched::Binary(_) | Fetched::Failed => None,
+    }
 }
 
 /// The bounds of one search of the files: the bytes it reads and the files it looks at.
@@ -479,35 +530,50 @@ pub fn files(root: &Path, terms: &Terms, limit: usize, deadline: Instant) -> Fil
 }
 
 pub(crate) fn files_within(root: &Path, terms: &Terms, limit: usize, deadline: Instant, caps: Caps) -> Files {
-    let mut found = Files::default();
+    scan(root, candidates(root, deadline, caps), terms, limit, deadline, caps)
+}
+
+/// The files a search looks at, newest first, and what the listing said of the rest.
+pub(crate) struct Listing {
+    pub candidates: Vec<Candidate>,
+    /// Files passed over before any is read: a path that is not plain, a secret name, not a regular file, too long.
+    pub skipped: usize,
+    /// Why the listing is not the whole folder: `files` (more files than a search looks at) or `time` (a walk that ran out of time).
+    pub cut: Option<&'static str>,
+}
+
+/// The files of `root` that a search may read: listed by the repository or walked, each looked at (not read), newest first.
+pub(crate) fn candidates(root: &Path, deadline: Instant, caps: Caps) -> Listing {
     let (paths, cut) = match listed(root) {
         Some((paths, cut)) if !paths.is_empty() => (paths, cut.then_some("files")), // a folder that the repository ignores lists nothing: it is walked
         _ => walked(root, deadline, caps.files),
     };
-    found.cut = cut;
-    let mut checked = HashSet::new();
-    let mut candidates: Vec<Candidate> = Vec::new();
+    let mut found = Listing { candidates: Vec::new(), skipped: 0, cut };
     for rel in paths {
         let name = rel.rsplit('/').next().unwrap_or(&rel);
         if !plain_path(&rel) || secret_name(name) {
             found.skipped += 1;
             continue;
         }
-        if candidates.len() >= caps.files {
+        if found.candidates.len() >= caps.files {
             found.cut.get_or_insert("files");
             break;
         }
         match std::fs::symlink_metadata(root.join(&rel)) {
-            Ok(meta) if meta.file_type().is_file() && meta.len() <= FILE_BYTES => {
-                use std::os::unix::fs::MetadataExt;
-                candidates.push(Candidate { rel, size: meta.len(), mtime: meta.mtime() });
-            }
+            Ok(meta) if meta.file_type().is_file() && meta.len() <= FILE_BYTES => found.candidates.push(Candidate { rel, size: meta.len(), mtime_ns: changed_at(&meta) }),
             _ => found.skipped += 1,
         }
     }
-    candidates.sort_by(|a, b| b.mtime.cmp(&a.mtime).then_with(|| a.rel.cmp(&b.rel)));
+    found.candidates.sort_by(|a, b| b.mtime_ns.cmp(&a.mtime_ns).then_with(|| a.rel.cmp(&b.rel)));
+    found
+}
+
+/// Read the candidates in their order and keep the files that hold every word. A caller that knows some of them hold no word (the index) gives the listing without them.
+pub(crate) fn scan(root: &Path, listing: Listing, terms: &Terms, limit: usize, deadline: Instant, caps: Caps) -> Files {
+    let mut found = Files { skipped: listing.skipped, cut: listing.cut, ..Files::default() };
+    let mut checked = HashSet::new();
     let mut budget = caps.bytes;
-    for candidate in candidates {
+    for candidate in listing.candidates {
         if Instant::now() >= deadline {
             found.cut.get_or_insert("time");
             break;

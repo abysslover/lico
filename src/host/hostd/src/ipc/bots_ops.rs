@@ -219,6 +219,7 @@ pub(super) fn unpin(shared: &Arc<Shared>, address: &str) -> Reply {
             }
         }
     }
+    crate::bot_index::forget(state, &removed.id); // what was made to speed up its search goes with it (a build that runs stops)
     Ok(obj(json!({"bot": removed.id, "session": removed.session, "moved": back.is_some(), "dir": back})))
 }
 
@@ -421,10 +422,14 @@ pub(super) fn resumed(shared: &Shared, session: &str) {
 /// A session was deleted: if it was a Bot's, the address names nothing any more.
 pub(super) fn purged(shared: &Shared, session: &str) {
     if let Ok(state) = state_dir(shared) {
-        if bots::of_session(state, session).is_some_and(|b| b.origin.as_deref() == Some("")) {
+        let bot = bots::of_session(state, session);
+        if bot.as_ref().is_some_and(|b| b.origin.as_deref() == Some("")) {
             crate::folders::remove_scratch(shared, session, true); // the session came from the Bots place: its scratch workspace is still there, and the delete of a session in a folder does not look for it
         }
         bots::forget_session(state, session);
+        if let Some(bot) = bot {
+            crate::bot_index::forget(state, &bot.id); // its index goes with it
+        }
     }
 }
 

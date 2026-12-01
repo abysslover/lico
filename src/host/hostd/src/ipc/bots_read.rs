@@ -15,7 +15,9 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
+use super::bots_ops::state_dir;
 use crate::bot_find::{self, Commit, Files, Terms};
+use crate::bot_index::{self, Note, Place};
 use crate::bots::{self, Bot};
 use crate::chats::{self, norm_path, ChatItem};
 use crate::continuation::{self, Head, Times};
@@ -226,12 +228,15 @@ fn when(secs: i64, offset: i64) -> String {
 }
 
 /// What a search found, as one text for a program to read, and the things that cut it short. A search that found nothing says so in words.
-fn render(bot: &Bot, terms: &Terms, files: Option<&Files>, commits: Option<&Option<Vec<Commit>>>, chats: Option<&Chats>, offset: i64) -> (String, Vec<String>) {
+fn render(bot: &Bot, terms: &Terms, files: Option<(&Files, Option<&Note>)>, commits: Option<&Option<Vec<Commit>>>, chats: Option<&Chats>, offset: i64) -> (String, Vec<String>) {
     let mut text = format!("find: {} in {} ({})\n", terms.words().join(" "), bot.address(), bot_find::clean(&bot.dir, 200));
     let (mut cut, mut found) = (Vec::new(), 0usize);
-    if let Some(files) = files {
+    if let Some((files, index)) = files {
         found += files.hits.len();
         text.push_str(&format!("files: {} of {} that hold every word ({} read, {} passed over)\n", files.hits.len(), files.matched, files.searched, files.skipped));
+        if let Some(index) = index {
+            text.push_str(&format!("index: {}\n", index.words()));
+        }
         for hit in &files.hits {
             if hit.lines.is_empty() {
                 text.push_str(&format!("  {} (in the path)\n", hit.path));
@@ -279,6 +284,19 @@ fn render(bot: &Bot, terms: &Terms, files: Option<&Files>, commits: Option<&Opti
     (text, cut)
 }
 
+/// The files of the Bot's folder that hold every word, read through the index of the Bot (`bot_index`: it spares the reading of the files that cannot hold them, and is made in the background); a host with no
+/// state folder to keep an index in reads them all, as the plain search does.
+fn files_of(shared: &Shared, bot: &Bot, terms: &Terms, limit: usize, deadline: Instant) -> (Files, Option<Note>) {
+    let root = Path::new(&bot.dir);
+    match state_dir(shared) {
+        Ok(state) => {
+            let (files, note) = bot_index::files(Place { state, id: &bot.id, root }, terms, limit, deadline);
+            (files, Some(note))
+        }
+        Err(_) => (bot_find::files(root, terms, limit, deadline), None),
+    }
+}
+
 /// `bot.find`: the files, the commits and the conversations of the Bot's folder that hold every word of `query`, each with the place it is written in. The files and the commits are searched on this thread,
 /// the conversations on a thread of their own, all with the one deadline of the call.
 pub(super) fn find(shared: &Arc<Shared>, bot: &Bot, query: &str, kind: Option<&str>, limit: Option<usize>) -> Reply {
@@ -293,16 +311,19 @@ pub(super) fn find(shared: &Arc<Shared>, bot: &Bot, query: &str, kind: Option<&s
     let apart = kinds.chats.then(|| chats_apart(shared, bot, &terms, limit, deadline));
     let (files, commits) = std::thread::scope(|scope| {
         let commits = kinds.commits.then(|| scope.spawn(|| bot_find::commits(root, &terms, limit)));
-        let files = kinds.files.then(|| bot_find::files(root, &terms, limit, deadline));
+        let files = kinds.files.then(|| files_of(shared, bot, &terms, limit, deadline));
         (files, commits.map(|c| c.join().unwrap_or(None)))
     });
     let wait = deadline.saturating_duration_since(Instant::now()) + Duration::from_millis(100);
     let chats = apart.map(|receiver| receiver.recv_timeout(wait).unwrap_or(Chats { cut: Some("time"), ..Chats::default() }));
-    let (text, cut) = render(bot, &terms, files.as_ref(), commits.as_ref(), chats.as_ref(), transfer::utc_offset(now_secs() as i64));
+    let (text, cut) = render(bot, &terms, files.as_ref().map(|(f, index)| (f, index.as_ref())), commits.as_ref(), chats.as_ref(), transfer::utc_offset(now_secs() as i64));
     let count = |n: Option<usize>| n.map_or(Value::Null, |n| json!(n));
+    let index = files.as_ref().and_then(|(_, index)| index.as_ref()).map_or(Value::Null, |n| {
+        json!({"state": n.state, "covered": n.covered, "uncovered": n.uncovered, "unread": n.unread, "unusable": n.unusable, "failed": n.failed})
+    });
     Ok(obj(json!({
-        "bot": bot.id, "dir": bot.dir, "words": terms.words(), "cut": cut, "text": text,
-        "files": count(files.as_ref().map(|f| f.hits.len())),
+        "bot": bot.id, "dir": bot.dir, "words": terms.words(), "cut": cut, "text": text, "index": index,
+        "files": count(files.as_ref().map(|(f, _)| f.hits.len())),
         "commits": count(commits.as_ref().map(|c| c.as_ref().map_or(0, Vec::len))),
         "chats": count(chats.as_ref().map(|c| c.hits.len())),
     })))

@@ -232,6 +232,8 @@ fn only_a_plain_text_file_is_read_whole_and_never_a_link_a_pipe_a_long_file_or_a
     dir.write("ok.txt", "hello\n").write("exact.txt", &"a".repeat(1 << 20)).write("long.txt", &"a".repeat((1 << 20) + 1)).write("binary.txt", "ab\0cd").write("late.txt", &format!("{}\0tail", "a".repeat(4096)));
     std::fs::create_dir(dir.path().join("sub")).unwrap();
     symlink(outside.path().join("words.txt"), dir.path().join("link.txt")).unwrap();
+    // a file far over the bound is refused before anything is made for it: a sparse file of a terabyte (a core dump or a disk image may be one) must not ask the host for a terabyte of memory
+    std::fs::File::create(dir.path().join("huge.bin")).unwrap().set_len(1 << 40).unwrap();
     assert!(Command::new("mkfifo").arg(dir.path().join("pipe")).status().unwrap().success());
     let root = dir.path().to_path_buf();
     let read = |rel: &'static str| {
@@ -241,9 +243,82 @@ fn only_a_plain_text_file_is_read_whole_and_never_a_link_a_pipe_a_long_file_or_a
     assert_eq!(read("ok.txt").as_deref(), Some(&b"hello\n"[..]));
     assert_eq!(read("exact.txt").map(|b| b.len()), Some(1 << 20), "the longest file that is read");
     assert_eq!(read("late.txt").map(|b| b.len()), Some(4096 + 5), "only the first 4 KiB tell whether it is text");
-    for refused in ["long.txt", "binary.txt", "link.txt", "sub", "pipe", "missing.txt"] {
+    for refused in ["long.txt", "huge.bin", "binary.txt", "link.txt", "sub", "pipe", "missing.txt"] {
         assert_eq!(read(refused), None, "{refused}");
     }
+}
+
+#[test]
+fn a_file_is_read_with_the_size_and_the_time_it_had_when_it_was_opened_in_nanoseconds_as_the_listing_says_them() {
+    let dir = Dir::plain();
+    dir.write("ok.txt", "hello\n").write("binary.bin", "ab\0cd").write("late.txt", &format!("{}\0tail", "a".repeat(4096))).write("other.txt", "x\n");
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    let stamped = SystemTime::UNIX_EPOCH + Duration::new(1_700_000_000, 123_456_789);
+    for rel in ["ok.txt", "binary.bin", "late.txt"] {
+        std::fs::OpenOptions::new().write(true).open(dir.path().join(rel)).unwrap().set_modified(stamped).unwrap();
+    }
+    let at = |size: u64| Stamp { size, mtime_ns: 1_700_000_000_123_456_789 };
+    assert!(matches!(read_file(dir.path(), "ok.txt"), Fetched::Text(bytes, stamp) if bytes == b"hello\n" && stamp == at(6)));
+    assert!(matches!(read_file(dir.path(), "binary.bin"), Fetched::Binary(stamp) if stamp == at(5)), "a NUL in the first 4 KiB: no text, and the stamp says what it was");
+    assert!(matches!(read_file(dir.path(), "late.txt"), Fetched::Text(bytes, stamp) if bytes.len() == 4096 + 5 && stamp == at(4096 + 5)), "a NUL after the first 4 KiB: text");
+    for refused in ["sub", "missing.txt", "sub/none.txt"] {
+        assert!(matches!(read_file(dir.path(), refused), Fetched::Failed), "{refused}");
+    }
+    // a file that gives more bytes than its size said (a file of the process table says 0 and gives text) is one that was written to while it was read: it is not taken
+    assert!(matches!(read_file(std::path::Path::new("/proc/self"), "status"), Fetched::Failed), "what was read is not what the open file said it had");
+    // what the listing says of a file is what the open file says of it: a build that finds them different knows the file was written in between
+    let listing = candidates(dir.path(), later(), Caps::default());
+    for rel in ["ok.txt", "binary.bin", "late.txt", "other.txt"] {
+        let listed = listing.candidates.iter().find(|c| c.rel == rel).unwrap_or_else(|| panic!("{rel} is listed"));
+        let (Fetched::Text(_, stamp) | Fetched::Binary(stamp)) = read_file(dir.path(), rel) else { panic!("{rel} is read") };
+        assert_eq!((listed.size, listed.mtime_ns), (stamp.size, stamp.mtime_ns), "{rel}");
+    }
+    let order: Vec<&str> = listing.candidates.iter().map(|c| c.rel.as_str()).collect();
+    assert_eq!(order, ["other.txt", "binary.bin", "late.txt", "ok.txt"], "newest first, the three that were stamped in 2023 after it, by name");
+}
+
+#[test]
+fn the_text_of_the_corpus_is_each_line_as_the_search_sees_it_and_none_for_a_file_with_a_key() {
+    assert_eq!(corpus_text("Alpha BETA\nline two\r\nlast").as_deref(), Some("alpha beta\nline two\nlast\n"), "folded, a line each, the CR LF ended and the last line ended too");
+    assert_eq!(corpus_text("").as_deref(), Some(""));
+    assert_eq!(corpus_text("\n\n").as_deref(), Some("\n\n"));
+    assert_eq!(corpus_text("password = hunter2zz\nTOKEN: abc\nplain\n").as_deref(), Some("password = <hidden>\ntoken: <hidden>\nplain\n"), "a word of a value is not there to be found, its place is");
+    assert_eq!(corpus_text("ab\0cd\nef").as_deref(), Some("ab\ncd\nef\n"), "a NUL cuts a match as it cuts it in the search");
+    let real = "Ünï straße İstanbul 한글 ÉCOLE";
+    assert_eq!(corpus_text(real), Some(format!("{}\n", fold(real))));
+    let begin = format!("{}BEGIN RSA PRIVATE KEY{}", "-----", "-----");
+    assert_eq!(corpus_text(&format!("alpha\n{begin}\nMIIE\n")), None, "the search passes a file with a key over, whatever is asked: no text of it is kept");
+    assert_eq!(corpus_text(&format!("a key is named here: {begin} and more")), None, "the rule of the search: a header anywhere in a line makes it the first line of a key");
+    assert!(corpus_text("a private key is kept in a safe place\n-----BEGIN CERTIFICATE-----\n").is_some(), "words about a key, and a certificate, are not a key");
+}
+
+#[test]
+fn a_word_is_in_the_text_of_the_corpus_exactly_when_the_search_finds_it_in_a_line_of_the_file() {
+    let sample = "Alpha beta\r\nlet Token = abc def;\npassword: hunter2zz Alpha\n  \"api_key\": \"x y\",\n한글 검색 ÉCOLE İstanbul straße\nab\0cd tab\there\r\nlast line without an end";
+    let corpus = corpus_text(sample).expect("no key in it");
+    let chars: Vec<char> = fold(sample).chars().collect();
+    let mut asked = std::collections::BTreeSet::new();
+    for start in 0..chars.len() {
+        for len in 1..=5.min(chars.len() - start) {
+            let word: String = chars[start..start + len].iter().collect();
+            if word.chars().all(|c| !c.is_whitespace() && !c.is_control()) {
+                asked.insert(word);
+            }
+        }
+    }
+    asked.extend(["zzz", "nothing", "<hidden>", "hidden", "hunter2zz", "api_key", "ab", "cd", "abcd"].map(String::from));
+    let (mut found, mut missed) = (0usize, 0usize);
+    for word in &asked {
+        let terms = Terms::parse(word).unwrap();
+        let by_search = matches!(look("", sample, &terms), Looked::Hit(_));
+        assert_eq!(corpus.contains(word.as_str()), by_search, "{word:?}");
+        if by_search {
+            found += 1;
+        } else {
+            missed += 1;
+        }
+    }
+    assert!(found > 100 && missed >= 8, "{found} found and {missed} not found: the test says little");
 }
 
 #[test]
