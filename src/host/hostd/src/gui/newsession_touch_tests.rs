@@ -165,3 +165,11 @@ fn the_terminal_and_agy_pictures_are_not_touched_by_this() {
     app.wizard_touch(4); // the terminal opens a shell at once, as before: the wizard is closed
     assert!(app.ui.panel.is_none(), "the terminal picture closes the panel and opens a terminal tab");
 }
+
+#[test]
+fn the_agy_picture_of_a_bot_session_has_no_folder_and_the_one_of_a_session_keeps_the_folder_on_the_left() {
+    assert_eq!(agy_start_folder(true, Some("/work/api".into())), None, "the robot asks for a session of the Bots place: no folder, a workspace of the host's own");
+    assert_eq!(agy_start_folder(false, Some("/work/api".into())).as_deref(), Some("/work/api"), "New session: the folder the left lists, the Home scope included (M23-P04d)");
+    assert_eq!(agy_start_folder(false, None), None, "the left lists none: the host gives a workspace of its own");
+    assert!(wizard(true, &[]).bot_session_wizard() && !both().bot_session_wizard(), "the wizard knows which of the two it is");
+}

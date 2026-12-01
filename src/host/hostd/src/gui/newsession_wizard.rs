@@ -193,10 +193,15 @@ impl App {
         self.ui.panel.as_ref().and_then(|p| Some((p, p.form.as_ref()?))).is_some_and(|(p, f)| !self.ui.ssh_hosts.contains_key(&p.account) && self.form_problem(p, f).is_none())
     }
 
+    /// Whether the wizard that is open is the one of a Bot session (the robot of the toolbar, `Ctrl+Shift+N`): a session of the Bots place, which has no folder.
+    fn bot_session_wizard(&self) -> bool {
+        self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).and_then(|f| f.wiz).is_some_and(|w| w.home)
+    }
+
     /// One touch (`M24-P02`): the folder is the one on the left (the rule of the Terminal and `agy` pictures; a Bot session has none, and when the left lists no folder of this machine the form's own
     /// stays), then the start when `one_touch_ready`. A start the host refuses leaves the person on step two with the reason in the notice. True when a start was made.
     fn one_touch(&mut self) -> bool {
-        let home = self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).and_then(|f| f.wiz).is_some_and(|w| w.home);
+        let home = self.bot_session_wizard();
         if let Some(dir) = self.terminal_start_dir().filter(|_| !home) {
             self.with_form(|_, f| f.folder = dir); // (the step the person may be shown next looks at the folder again: `wizard_go`)
         }
@@ -290,10 +295,10 @@ impl App {
     }
 
     /// The `agy` picture was chosen (`M25-P05`): a session of Lico's at once, in the folder the left lists (the rule of the Terminal picture and of `agy` since `M23-P04d`, the Home scope included;
-    /// when the left lists none the host gives it a workspace of its own), in `auto` as every program starts (`M25-P09`: the host answers each request of the program with the one-shot yes and says so;
+    /// when the left lists none the host gives it a workspace of its own, and a Bot session has none: `M25-P38`), in `auto` as every program starts (`M25-P09`: the host answers each request of the program with the one-shot yes and says so;
     /// the program's own skip flag is never passed; the Session menu switches to asking). It has no account and no other step. A start the host refuses leaves the person on the pictures with the reason in the notice.
     fn agy_session_start(&mut self) {
-        let cwd = self.terminal_start_dir();
+        let cwd = agy_start_folder(self.bot_session_wizard(), self.terminal_start_dir());
         let mut request = json!({"op": "session.create", "kind": "agy", "mode": "auto"});
         if let Some(dir) = &cwd {
             request["cwd"] = json!(dir);
@@ -581,6 +586,12 @@ impl App {
                 .collect(),
         )
     }
+}
+
+/// The folder the `agy` picture starts its session in: the one the left lists (the rule of the Terminal picture, `M23-P04d`, the Home scope included), and none for a Bot session (`M25-P38`: the
+/// robot and `Ctrl+Shift+N` ask for a session of the Bots place, so the host gives it a workspace of its own, as it does for the pictures of Claude and Codex, and its tab carries the pin switch).
+fn agy_start_folder(bot_session: bool, listed: Option<String>) -> Option<String> {
+    listed.filter(|_| !bot_session)
 }
 
 #[cfg(test)]
