@@ -1,6 +1,6 @@
 # M25-P37 Plan: Pin Is A Switch That Any Bot Session Can Be Put Into, And It Moves The Session Into The Work Directory And To The First Tab
 
-- Status: in_progress (2026-12-01; approved by the owner's order in the chat of 2026-12-01 that the next work goes in a new phase after the earlier work is pushed; the branch prefix `phase/M25-P37-` is taken from those words)
+- Status: done (2026-12-01: P37a 0.9.21, P37b 0.9.22 and step S2 0.9.23, published as PR #17, `main` `9d63833`; it was in_progress, approved: approved by the owner's order in the chat of 2026-12-01 that the next work goes in a new phase after the earlier work is pushed; the branch prefix `phase/M25-P37-` is taken from those words)
 - Version: 1.0.0 (this document's own version; the product version rises by one patch at the end of each sub-phase: P37a 0.9.21, P37b 0.9.22, S2 0.9.23; the librarian P28c and the moving of a Bot with its folder P28d follow with 0.9.24 and 0.9.25)
 - Branch: `phase/M25-P37-pin-switch` from `b2694c4` (the tip of M25-P28a and its step 0; the branch `phase/M25-P28-pinned-bot` is pushed, main is not merged)
 - Approved: the chat order of 2026-12-01 (below, kept whole)
@@ -66,7 +66,7 @@ What came before it: the owner made a Claude session from the Bot icon and asked
 ## Risks
 
 - A tool that lets a session pin itself could be called by a prompt that the program read from a page or a file: it moves only that session, to an existing folder the host user can reach, at most 64 Bots, and the person sees the switch turn; the tool's text says the person's yes comes first.
-- A move ends and restarts a program: a turn in progress is never cut (`busy`), and a failed resume leaves the session disconnected in the new folder with the program's own words, as any failed resume does.
+- A move ends and restarts a program: a turn in progress is never cut (`busy`), and a failed resume leaves the session disconnected with the program's own words, as any failed resume does (measured in S2: a move that did not come back is refused as `busy` and the session stays in the folder it had; agy is started without waiting for it, so one that dies at once leaves the session in the new folder, disconnected; the report of S2 says it).
 
 ## Report
 
