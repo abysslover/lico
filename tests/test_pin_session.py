@@ -232,7 +232,7 @@ def test_a_program_in_the_bots_place_has_the_tool_bot_and_a_program_in_a_folder_
                 status, body = rpc(world.config(who), "tools/list")
                 names = [t["name"] for t in body["result"]["tools"]]
                 assert ("bot" in names) is offered, (who, names)
-                assert len(json.dumps(body["result"], separators=(",", ":"))) <= 5840 + (660 if offered else 0), "the list budget, and the allowance of the tool `bot` only where it is offered"
+                assert len(json.dumps(body["result"], separators=(",", ":"))) <= 5840 + (770 if offered else 0), "the list budget, and the allowance of the tool `bot` only where it is offered"
             denied = rpc(world.config(in_folder), "tools/call", {"name": "bot", "arguments": {"action": "status"}})[1]
             assert "unknown tool" in json.dumps(denied), denied
 
@@ -252,6 +252,7 @@ def test_a_program_in_the_bots_place_has_the_tool_bot_and_a_program_in_a_folder_
             assert (error, asked["pinned"], asked["after_this_turn"]) == (False, False, True), asked
             assert (conn.call(op="bot.list")["bots"], len(starts(directory))) == ([], count), "nothing moved while the turn ran"
             wait_for(lambda: bool(conn.call(op="bot.list")["bots"]), timeout=30)
+            wait_for(lambda: entry(conn, sid)["state"] == "running", timeout=30)  # the Bot is recorded before its program is brought back in the folder: between the two the session is `disconnected`
             seen = entry(conn, sid)
             assert (seen["cwd"], seen["state"], "bot" in seen) == (str(a.resolve()), "running", True), seen
             assert "pinned Bot" in note_of(start_after(directory, count))

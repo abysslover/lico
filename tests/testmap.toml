@@ -44,6 +44,7 @@
 "tests/test_pinned_bot.py" = ["host"]
 "tests/test_pin_session.py" = ["host"]
 "tests/test_bot_librarian.py" = ["host"]
+"tests/test_bot_memory.py" = ["host"]
 "tests/test_pin_codex_agy.py" = ["host"]
 "tests/test_agy_place_note.py" = ["host"]
 "tests/test_agy_bot_tool.py" = ["host"]
@@ -285,6 +286,8 @@ bots = ["host"]   # the pinned Bots (M25-P28a): the record, the address and the 
 bot_cli = ["host"]
 bot_find = ["host"]   # what a pinned Bot finds in its folder (M25-P28c): words, reading rules, files, commits; a leaf, names no other module
 bot_find_tests = ["host"]
+bot_memory = ["host"]   # the memory note of a pinned Bot (M25-P28c-2): one text in the state folder, written whole, the version before kept once; a leaf, names no other module
+bot_memory_tests = ["host"]
 chats = ["host"]
 payload = ["host"]
 pending = ["host"]

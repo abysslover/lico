@@ -59,6 +59,8 @@ pub fn request(verb: &str, args: &[&str], cwd: &Path) -> Result<Value, &'static 
             }
             Ok(request)
         }
+        ("memory", [address]) => Ok(json!({"op": "bot.memory", "bot": address})),
+        ("memory", [address, "--previous"]) => Ok(json!({"op": "bot.memory", "bot": address, "previous": true})),
         _ => Err("usage"),
     }
 }
@@ -68,10 +70,10 @@ fn number(text: &str) -> Result<i64, &'static str> {
     text.parse().map_err(|_| "usage")
 }
 
-/// What the command prints and how it ends: the text of an answer that has one (`find`, `session`), else the reply as the host sent it; a reply that is not ok is printed too and ends the command with 2.
+/// What the command prints and how it ends: the text of an answer that has one (`find`, `session`, `memory`; an empty text is no text: a Bot with no note yet prints the reply), else the reply as the host sent it; a reply that is not ok is printed too and ends the command with 2.
 pub fn finish(reply: Value) {
     let ok = reply["ok"] == json!(1);
-    match reply.get("text").and_then(Value::as_str).filter(|_| ok) {
+    match reply.get("text").and_then(Value::as_str).filter(|text| ok && !text.is_empty()) {
         Some(text) => print!("{text}"),
         None => println!("{reply}"),
     }
@@ -121,6 +123,19 @@ mod tests {
         for bad in [&[][..], &[address], &[address, "c", "--before"], &[address, "c", "--before", "x"], &[address, "c", "--before", "1", "--before", "2"], &[address, "c", "extra"], &[address, "c", "--limit", "3"]] {
             assert_eq!(request("session", bad, at), Err("usage"), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_memory_names_the_bot_by_the_address_of_the_bot_or_of_its_note_or_by_its_id_and_asks_for_the_version_before_with_one_flag() {
+        let at = Path::new("/");
+        for address in ["lico://bot/0123456789ab", "lico://bot/0123456789ab/memory", "0123456789ab"] {
+            assert_eq!(request("memory", &[address], at).unwrap(), json!({"op": "bot.memory", "bot": address}));
+            assert_eq!(request("memory", &[address, "--previous"], at).unwrap(), json!({"op": "bot.memory", "bot": address, "previous": true}));
+            for bad in [&[address, "--previous", "--previous"][..], &[address, "--before"], &[address, "x"], &[address, "--previous", "x"]] {
+                assert_eq!(request("memory", bad, at), Err("usage"), "{bad:?}");
+            }
+        }
+        assert_eq!(request("memory", &[], at), Err("usage"));
     }
 
     #[test]

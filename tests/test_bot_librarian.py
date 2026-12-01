@@ -208,7 +208,7 @@ def test_the_tool_bot_and_the_command_line_find_and_read_for_a_pinned_bot_only()
             names = [t["name"] for t in rpc(as_bot, "tools/list", {})[1]["result"]["tools"]]
             assert "bot" in names, names
             tool = [t for t in rpc(as_bot, "tools/list", {})[1]["result"]["tools"] if t["name"] == "bot"][0]
-            assert set(tool["inputSchema"]["properties"]) == {"action", "dir", "query", "kind", "chat", "before"}, tool["inputSchema"]
+            assert set(tool["inputSchema"]["properties"]) == {"action", "dir", "query", "kind", "chat", "before", "text"}, tool["inputSchema"]
             error, text = call_tool(as_bot, action="find", query="ferry timetable", kind="files")
             assert error is False and "notes/plan.txt:1:" in text and "chats:" not in text, text
             error, text = call_tool(as_bot, action="find", query="ferry")

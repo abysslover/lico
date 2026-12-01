@@ -63,6 +63,7 @@ INVENTORY = {
     "bot.list": {"state": "host", "mutates": False},
     "bot.find": {"state": "host", "mutates": False},
     "bot.session": {"state": "host", "mutates": False},
+    "bot.memory": {"state": "host", "mutates": False},
     "account.credential": {"state": "host", "mutates": True},
     "account.affected": {"state": "host", "mutates": False},
     "account.remove": {"state": "host", "mutates": True},
@@ -342,7 +343,7 @@ REPLIES = {
         "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "dir": {"type": STR, "max_length": MAX_PATH}, "session": {"type": STR},
         "program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "created_at": {"type": INT, "minimum": 0}, "paused": {"type": BOOL}, "dir_missing": {"type": BOOL},
         "pinned_at": {"type": INT, "minimum": 0}, "origin": {"type": [STR, "null"], "max_length": MAX_PATH}},
-        "optional": {"state": {"type": STR, "enum": ["running", "exited", "disconnected"]}}}}}, COMMON_REPLY_OPTIONAL),
+        "optional": {"state": {"type": STR, "enum": ["running", "exited", "disconnected"]}, "memory_bytes": {"type": INT, "minimum": 0}, "memory_at": {"type": INT, "minimum": 0}}}}}, COMMON_REPLY_OPTIONAL),
     # what a pinned Bot reads of its folder (M25-P28c): `bot.find` answers with the words it searched (`words`), what it looked at and was cut short by (`cut`, each a line such as `files: time`), the text a program reads,
     # and how many files, commits and conversations hold every word (`null` for a place that was not asked for or not looked at, e.g. a folder that is no git repository)
     "bot.find": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "dir": {"type": STR, "max_length": MAX_PATH},
@@ -351,6 +352,8 @@ REPLIES = {
     # one page of a conversation, newest first: `before` is the number to ask again with for the page older than this one (`null`: nothing older is left)
     "bot.session": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "chat": {"type": STR, "max_length": 160}, "records": {"type": INT, "minimum": 1},
                          "left_out": {"type": INT, "minimum": 0}, "before": {"type": [INT, "null"], "minimum": 0}, "text": {"type": STR}}, COMMON_REPLY_OPTIONAL),
+    # the memory note of a Bot (M25-P28c-2): `text` is the note whole (empty, `bytes` 0 and `at` null when there is none yet), `previous` that it is the version before, `pinned` that the Bot is still pinned (a note outlives its Bot)
+    "bot.memory": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 40}, "pinned": {"type": BOOL}, "previous": {"type": BOOL}, "text": {"type": STR}, "bytes": {"type": INT, "minimum": 0}, "at": {"type": [INT, "null"], "minimum": 0}}, COMMON_REPLY_OPTIONAL),
     "transfer.send": _obj({"v": _V, "ok": _OK, "to": {"type": STR}, "request_id": {"type": STR}, "kind": {"type": STR, "enum": ["text", "lines", "conversation"]},
                            "delivery": {"type": STR, "enum": ["inline", "file"]}, "size": {"type": INT, "minimum": 1},
                            "receiver": {"type": STR, "enum": ["idle", "busy", "waiting_for_approval"]}, "hops": {"type": INT, "minimum": 0}},
@@ -542,6 +545,7 @@ REQUESTS = {
                      {**_COMMON_REQ, "kind": {"type": STR, "enum": ["all", "files", "commits", "chats"]}, "limit": {"type": INT, "minimum": 1, "maximum": 30}}),
     "bot.session": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}, "chat": {"type": STR, "min_length": 1, "max_length": 160}},
                         {**_COMMON_REQ, "before": {"type": INT, "minimum": 0}, "bytes": {"type": INT, "minimum": 1, "maximum": 49152}}),
+    "bot.memory": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 40}}, {**_COMMON_REQ, "previous": {"type": BOOL}}),
     "session.rebind": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                             "account": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.mode": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},

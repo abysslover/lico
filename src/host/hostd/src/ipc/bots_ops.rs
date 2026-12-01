@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::bot_memory;
 use crate::bots::{self, Bot};
 use crate::core::{self, Reply, Shared};
 use crate::session::{now_secs, obj, State};
@@ -245,6 +246,11 @@ fn why(code: &str) -> String {
         "not_in_folder" => "that conversation was not held in this Bot's folder or below it",
         "record_not_found" => "no conversation has that name here; use a name that `find` gave (provider:id)",
         "no_conversation_yet" => "nothing was said in that conversation",
+        "bad_request" => "an argument is missing or wrong (find needs `query`, chat needs `chat`, remember needs `text`)",
+        "empty" => "the note has nothing but blanks; write the whole note as text",
+        "too_long" => "the note is over 64 KiB; write a shorter whole note and keep what is still needed",
+        "bad_text" => "the note may hold text, newlines and tabs only, no other control character",
+        "settings_failed" => "the host could not read or write the note in its state folder; a note that was there is as it was",
         _ => "the host refused it",
     };
     format!("{code}: {what}")
@@ -254,6 +260,8 @@ fn why(code: &str) -> String {
 /// and puts it back where it was. Only for the session that asks. A move needs the session idle and the program that asks is in its turn, so it is made when the turn is over (`settle_later`).
 /// A pinned Bot also reads its folder (M25-P28c): `find` (`query`, perhaps `kind` and `limit`) names the files, commits and conversations that hold every word, `chat` (`chat`, perhaps `before`) reads one conversation that `find` named.
 /// Both read and neither writes; a session that is no pinned Bot is refused (`unknown_bot`).
+/// A pinned Bot keeps one note of its own (M25-P28c-2), the one thing it writes: `memory` gives it back as it is, `remember` (`text`) replaces it whole (the version before is kept once). The note a call
+/// reads or writes is always the one of the session that calls: there is no address to name, so a Bot cannot touch another Bot's note.
 pub(crate) fn tool(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>) -> Result<String, String> {
     let state = state_dir(shared).map_err(why)?;
     let found = core::find(shared, caller).ok_or_else(|| why("unknown_session"))?;
@@ -311,7 +319,24 @@ pub(crate) fn tool(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, V
             })?;
             Ok(reply.get("text").and_then(Value::as_str).map_or_else(|| Value::Object(reply.clone()).to_string(), str::to_string))
         }
-        _ => Err("bad_request: action is status, pin, unpin, find (with `query`) or chat (with `chat`; pin may name a folder in `dir`)".to_string()),
+        Some("memory") => {
+            let bot = bot.ok_or_else(|| why("unknown_bot"))?;
+            Ok(match bot_memory::read(state, &bot.id, false).map_err(why)? {
+                Some(note) => note.text,
+                None => "There is no note yet. Write one with action=remember.".to_string(),
+            })
+        }
+        Some("remember") => {
+            let bot = bot.ok_or_else(|| why("unknown_bot"))?;
+            let text = arguments.get("text").and_then(Value::as_str).ok_or_else(|| why("bad_request"))?;
+            let saved = bot_memory::write(state, &bot.id, text).map_err(why)?;
+            let mut answer = json!({"saved": true, "changed": saved.changed, "bytes": saved.meta.bytes, "address": bots::memory_address(&bot.id)});
+            if saved.meta.bytes > bot_memory::CONDENSE_BYTES {
+                answer["advice"] = json!("the note is over 48 KiB: write a shorter one soon and keep what is still needed (64 KiB is the most)");
+            }
+            Ok(answer.to_string())
+        }
+        _ => Err("bad_request: action is status, pin, unpin, find (with `query`), chat (with `chat`), memory or remember (with `text`); pin may name a folder in `dir`".to_string()),
     }
 }
 
@@ -343,11 +368,16 @@ fn settle_later(shared: &Arc<Shared>) {
 
 /// `bot.list`: every Bot with its folder, its session and the state of the session.
 pub(super) fn list(shared: &Arc<Shared>) -> Reply {
-    let found = bots::load(state_dir(shared)?).map_err(|_| "settings_failed")?;
+    let state = state_dir(shared)?;
+    let found = bots::load(state).map_err(|_| "settings_failed")?;
     let items: Vec<Value> = found
         .iter()
         .map(|b| {
             let mut item = b.json(!Path::new(&b.dir).is_dir());
+            if let Some(note) = bot_memory::meta(state, &b.id) {
+                item["memory_bytes"] = json!(note.bytes);
+                item["memory_at"] = json!(note.at);
+            }
             if let Some(s) = core::find(shared, &b.session) {
                 item["state"] = json!(core::state_name(&s.lock().unwrap()));
             }
@@ -355,6 +385,21 @@ pub(super) fn list(shared: &Arc<Shared>) -> Reply {
         })
         .collect();
     Ok(obj(json!({"bots": items})))
+}
+
+/// `bot.memory`: the memory note of a Bot (M25-P28c-2) for the person's own programs (`lico bot memory`); `previous` asks for the version before it. A note stays in the state folder when its Bot is let go, so the
+/// note of a Bot that is not pinned any more is read by its address for as long as the file is there; an address that names neither a pinned Bot nor a note is `unknown_bot`. A Bot that has no note yet answers
+/// with no text (`bytes` 0, `at` null). Nothing is written here: the note is written only by the Bot itself, through the tool.
+pub(super) fn memory(shared: &Arc<Shared>, address: &str, previous: bool) -> Reply {
+    let state = state_dir(shared)?;
+    let id = bots::parse_memory_address(address).ok_or("bad_request")?;
+    let pinned = bots::load(state).map_err(|_| "settings_failed")?.iter().any(|b| b.id == id);
+    if !pinned && bot_memory::meta(state, id).is_none() {
+        return Err("unknown_bot");
+    }
+    let note = bot_memory::read(state, id, previous)?;
+    let (text, bytes, at) = note.map_or((String::new(), 0, None), |n| (n.text, n.meta.bytes, Some(n.meta.at)));
+    Ok(obj(json!({"bot": id, "address": bots::memory_address(id), "pinned": pinned, "previous": previous, "text": text, "bytes": bytes, "at": at})))
 }
 
 /// The person closed a session (`by` is the guard's word only when the guard did): a Bot closed by the person is not brought back by the host.

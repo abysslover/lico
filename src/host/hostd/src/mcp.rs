@@ -14,8 +14,9 @@ const LIST_BUDGET: usize = 5840;
 /// What the tool `bot` may cost on top of that, in the list of a session that is offered it (M25-P37: a session in the Bots place or a pinned Bot; every other session's list stays within `LIST_BUDGET`).
 /// The cost of the tool's own entry is pinned below, so the allowance cannot be spent on anything else.
 /// M25-P28c-1 raised it from 380 to 660 on purpose: the entry teaches the two new actions `find` and `chat` and their four optional words (`query`, `kind`, `chat`, `before`), 639 bytes in all; every word is measured, none is spare.
+/// M25-P28c-2 raised it from 660 to 770 on purpose: the entry teaches the two actions `memory` and `remember` and one more optional word (`text`), 754 bytes in all (the words were cut to the least that says it).
 #[cfg(test)]
-const BOT_TOOL_ALLOWANCE: usize = 660;
+const BOT_TOOL_ALLOWANCE: usize = 770;
 
 pub struct Tool {
     pub name: &'static str,
@@ -131,9 +132,9 @@ pub const TOOLS: [Tool; 13] = [
     },
     Tool {
         name: BOT_TOOL,
-        description: "Where this session is; pin it into a folder (it moves after this turn) or unpin it, only when the person asks. A pinned Bot reads its folder: find, chat.",
-        args: &[("action", "status|pin|unpin|find|chat")],
-        optional: &[("dir", "pin: folder (default: last used)"), ("query", "find: words"), ("kind", "find: files|commits|chats"), ("chat", "chat: name from find"), ("before", "chat: older part")],
+        description: "Where this session is; pin it into a folder (it moves after this turn) or unpin it, only when the person asks. A pinned Bot reads its folder (find, chat) and keeps a note (memory, remember).",
+        args: &[("action", "status|pin|unpin|find|chat|memory|remember")],
+        optional: &[("dir", "pin: folder (default: last used)"), ("query", "find: words"), ("kind", "find: files|commits|chats"), ("chat", "chat: name from find"), ("before", "chat: older part"), ("text", "remember: whole note")],
     },
     Tool {
         name: WRITE_TOOL,
