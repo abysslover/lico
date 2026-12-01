@@ -355,10 +355,12 @@ impl App {
             }
         }
         let mut items = Vec::new();
-        let mut number = 0usize;
         self.ui.numbered.clear();
         let show_all = !self.tabs_shown();
         let shown = |r: &Row, cur: &str| show_all || !r.tab_closed || r.session == cur;
+        // `M25-P37b`: the pinned Bots are the first tabs, the newest pin first, wherever the list puts them; the others follow in the list's order
+        let pinned = super::super::bot_switch::pinned_first(self.ui.rows.iter().filter(|r| shown(r, &self.session)));
+        let mut others: Vec<String> = Vec::new();
         if self.ui.group_by_workspace {
             let mut roots: Vec<String> = Vec::new();
             for row in self.ui.rows.iter().filter(|r| shown(r, &self.session)) {
@@ -375,9 +377,14 @@ impl App {
                 let mut group_rows: Vec<&Row> = self.ui.rows.iter().filter(|r| shown(r, &self.session) && workspace_root(r) == root.as_str()).collect();
                 group_rows.sort_by_key(|r| row_sort_key(r));
                 for row in group_rows {
-                    number += 1;
-                    self.ui.numbered.push(row.session.clone());
-                    self.push_list_row(row, number, now, &mut items);
+                    let n = match pinned.iter().position(|p| *p == row.session) {
+                        Some(i) => i + 1,
+                        None => {
+                            others.push(row.session.clone());
+                            pinned.len() + others.len()
+                        }
+                    };
+                    self.push_list_row(row, n, now, &mut items);
                 }
             }
         } else {
@@ -402,12 +409,18 @@ impl App {
                 let mut group_rows: Vec<&Row> = self.ui.rows.iter().filter(|r| shown(r, &self.session) && &r.provider == provider && &r.account == account).collect();
                 group_rows.sort_by_key(|r| row_sort_key(r));
                 for row in group_rows {
-                    number += 1;
-                    self.ui.numbered.push(row.session.clone());
-                    self.push_list_row(row, number, now, &mut items);
+                    let n = match pinned.iter().position(|p| *p == row.session) {
+                        Some(i) => i + 1,
+                        None => {
+                            others.push(row.session.clone());
+                            pinned.len() + others.len()
+                        }
+                    };
+                    self.push_list_row(row, n, now, &mut items);
                 }
             }
         }
+        self.ui.numbered = pinned.iter().cloned().chain(others).collect();
         let sig: String = items.iter().map(|i| match i { ListItem::Heading(t) => t.clone(), ListItem::Row(_, t, c) => memrow::sig(t, c) }).collect::<Vec<_>>().join("\n");
         if sig != self.ui.list_sig {
             self.ui.list_sig = sig;
@@ -550,5 +563,30 @@ mod tests {
         a.ui.rows = vec![closed_recent, old_active, new_active];
         a.refresh_list();
         assert_eq!(a.ui.numbered, vec!["s_new", "s_old", "s_closed"]);
+    }
+    #[test]
+    fn pinned_bots_are_the_first_tabs_newest_pin_first_and_the_numbers_of_the_list_follow_the_tabs() {
+        let mut a = app(1.0, false);
+        let mut fresh = sample_row("s_new", "newest", None);
+        fresh.last_active_at = 5_000;
+        let mut older = sample_row("s_old", "older", None);
+        older.last_active_at = 1_000;
+        let mut first_pin = sample_row("s_p1", "api bot", None);
+        first_pin.cwd = "/work/api".into();
+        first_pin.bot = "aaaaaaaaaaaa".into();
+        first_pin.bot_pinned_at = 10;
+        first_pin.last_active_at = 10;
+        let mut second_pin = Row { session: "s_p2".into(), name: "web bot".into(), cwd: "/work/web".into(), bot: "bbbbbbbbbbbb".into(), bot_pinned_at: 20, last_active_at: 20, ..first_pin.clone() };
+        second_pin.generation = 1;
+        a.ui.rows = vec![fresh, older, first_pin, second_pin];
+        a.refresh_list();
+        assert_eq!(a.ui.numbered, vec!["s_p2", "s_p1", "s_new", "s_old"], "the pinned Bots first, the newest pin first, however long ago they said something");
+        let digit_of = |a: &super::super::super::App, id: &str| -> String {
+            a.ui.list_items.iter().find_map(|i| match i { ListItem::Row(s, text, _) if s == id => Some(text.trim_start_matches(|c: char| !c.is_ascii_digit()).chars().next().unwrap().to_string()), _ => None }).unwrap()
+        };
+        assert_eq!(["s_p2", "s_p1", "s_new", "s_old"].map(|id| digit_of(&a, id)), ["1", "2", "3", "4"], "Alt+1..9 and the digits of the list say what the tabs are");
+        a.ui.rows[2].bot.clear(); // let go: the tab keeps no place of its own, it goes where any session of its kind goes
+        a.refresh_list();
+        assert_eq!(a.ui.numbered, vec!["s_p2", "s_new", "s_old", "s_p1"]);
     }
 }

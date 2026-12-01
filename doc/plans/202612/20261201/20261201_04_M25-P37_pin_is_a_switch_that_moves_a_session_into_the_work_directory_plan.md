@@ -90,3 +90,26 @@ Built as planned, with these differences, said plainly:
 
 Tests: 6 Python + 5 Rust new; 71 Rust (`bots`, `mcp::`, `bot_cli`, `tools::`) and 29 Python (the new file, `test_pinned_bot.py`, `test_agent_tools.py`) green. Mutation checks: 15 changes, 14 caught (a busy check, the generation, the folder, a program that must not move, the place left, an unpin that cannot move, the way back, the deferred move, the answer for a session that is a Bot's already, the default folder, the scratch workspace at a delete, the offer of the tool, the note, the request shape); one survives (the keep-alive's wait while a session is moved). The cycle of the hubs stays at 56.
 
+### P37b - the window (0.9.22), 2026-12-01
+
+Built from the owner's words of 2026-12-01 and the dashboard answer OD-182 ("not hidden, but a slide bar that is always seen, right of the tab's title and before the tab's close"), with these differences from the plan above, said plainly:
+
+- **S6 words and picture.** The owner's own words (OD-182) fixed the place and the shape; the only texts are the one-line refusals (`Pin: wait until the answer is done`, `Pin: this folder has a Bot already`, `Pin: open a folder on the left first`, `Pin: only a Claude session on this machine can move; it is not moved yet`, `Unpin: ...`), shown in the header like every other one-line refusal of the window.
+- **S7 where the switch is.** On the **tab**, not on the session strip (OD-182): between the title and the close cross, always seen, 26 px wide at scale 1, a box of a click as high as the tab. Grey with the knob left = not pinned, green with the knob right = pinned. Drawn by the window's own boxes (`ui::rect`), so both themes and every scale follow; no new image.
+- **S8 what was not built.** (a) The close cross **stays** on a pinned Bot's tab (the owner's words put the switch before the cross; a pinned Bot closes as any session, the host keeps the Bot record and opens it again). (b) No separate Bot picture: the caption letter is `B` for a Bot and for a Bots-place session, and the switch says the rest. (c) The address bar is a display that copies on a click, so it takes no `lico://bot/ADDRESS`; it shows the Bot's folder, as D6 says, and `lico://bots` for a session in the Bots place. (d) A session in a folder that is no Bot's has no switch (the command line and the tool pin it).
+- **D2 in the window.** The folder sent with the pin is the folder the Directories list shows, also while the Bots entry above it is lit; with none shown (or an ssh host) the window sends none and the host takes the folder used last.
+- **D5 in the window.** The pinned Bots stand first, the newest pin first (the same second: by the session id); `Alt+1..9`, `Ctrl+Tab` and the digits of the list follow the tabs. The tab row, the numbers and the dump all take the order from one function (`bot_switch::pinned_first`).
+
+| Acceptance | Checked by | Result |
+|---|---|---|
+| The switch is on each tab of the Bots place and of a pinned Bot, between the title and the cross, not on a folder session | `tests/test_bot_switch_window.py` (the real window, a private host, the doubles) and `gui::bot_switch::` | green |
+| A slide pins in the folder on the left, the program restarts there with the same conversation and the note, the tab is the first | the same | green |
+| A second Bot in one folder is refused in one line, nothing stopped | the same | green |
+| Two pins: the newest first; a slide back lets one go to the Bots place, the address bar reads `lico://bots` | the same | green |
+| Both themes, the places do not change | the same (light theme step) and the screens below | green; the screens are for the owner's look |
+| A Codex session is refused in one line, nothing recorded | the same | green |
+
+Screens (private, not committed): `switch_1_off`, `switch_2_pinned`, `switch_3_two_pinned`, `switch_4_let_go`, `switch_5_refused`, `switch_6_light` (made with `LICO_M25_SCREENS`).
+
+Tests: 7 Rust (`gui::bot_switch` 6, `gui::ui::attn` 1, and the tab caption assertion) and 3 Python new; the suites of the changed files green. Mutation checks: 11 changes, all 11 caught (7 Rust changes and 4 through the real window: the place of the switch, the order of two pins, a pinned Bot pinned again, the side of the knob, the first place in the numbers, the caption, the busy word, the click target, the folder on the left, the presence, the request of an unpin).
+

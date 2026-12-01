@@ -11,6 +11,8 @@ pub(crate) mod memrow;
 pub struct Row {
     pub session: String,
     pub provider: String,
+    pub bot: String,        // the id of the pinned Bot this session is (M25-P28a), empty when it is none: its tab then carries the slide switch in its on place
+    pub bot_pinned_at: u64, // when it was pinned (unix seconds): the pinned Bots are the first tabs, the newest pin first (M25-P37b)
     pub held_by: String, // the name of another process that drives this session's conversation (M25-P30): the session is read-only here; empty when none does
     pub account: String,
     pub native: String, // the visible name of the provider's own default home when the session runs there (no account): `Native (~/.claude)`
@@ -147,7 +149,7 @@ impl Row {
             .as_object()
             .and_then(|t| Some((t.get("input")?.as_u64()?, t.get("output")?.as_u64()?)));
         Some(Row {
-            session: text("session"), provider: text("provider"), held_by: clean(entry["held_by"]["name"].as_str().unwrap_or("")), account: text("account"), native: clean(&text("native")), ssh_host: clean(&text("ssh_host")),
+            session: text("session"), provider: text("provider"), bot: clean(&text("bot")), bot_pinned_at: number("bot_pinned_at"), held_by: clean(entry["held_by"]["name"].as_str().unwrap_or("")), account: text("account"), native: clean(&text("native")), ssh_host: clean(&text("ssh_host")),
             model: clean(&text("model")), chosen_model: clean(&text("chosen_model")), effort: clean(&text("chosen_effort")), tokens,
             state: text("state"), state_at,
             activity: text("activity"), generation: entry["generation"].as_i64().unwrap_or(1),

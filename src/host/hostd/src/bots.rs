@@ -241,12 +241,12 @@ pub fn note_for(state: &Path, session: &str, in_folder: bool) -> Option<String> 
     let tool = "mcp__lico__bot";
     match of_session(state, session) {
         Some(bot) => Some(format!(
-            "Lico note: this session is the pinned Bot of the folder \"{}\" (address {}); Lico keeps it alive. If the person asks where you are, say so. To let go, ask the person first, then call {tool}(action=\"unpin\"); you go back to where you were. {tool}(action=\"status\") says the same.",
+            "Lico note: this session is the pinned Bot of the folder \"{}\" (address {}); Lico keeps it alive, and pinned Bots are the first tabs. If the person asks where you are, say so. The person lets go of you with the slide switch on your tab; to let go yourself, ask the person first, then call {tool}(action=\"unpin\"); you go back to where you were. {tool}(action=\"status\") says the same.",
             bot.dir,
             bot.address()
         )),
         None if !in_folder => Some(format!(
-            "Lico note: this session is in the Bots place (it has no work folder). If the person asks where you are, say so (check with {tool}(action=\"status\")) and ask whether to pin you: a pinned Bot is moved into the folder the person is in, and kept alive. Pin only after a yes, with {tool}(action=\"pin\"); the move happens when your turn is over."
+            "Lico note: this session is in the Bots place (it has no work folder). If the person asks where you are, say so (check with {tool}(action=\"status\")) and ask whether to pin you: a pinned Bot is moved into the folder the person is in, becomes the first tab, and is kept alive. The person can also pin you with the slide switch on your tab. Pin only after a yes, with {tool}(action=\"pin\"); the move happens when your turn is over."
         )),
         None => None,
     }

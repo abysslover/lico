@@ -243,6 +243,7 @@ impl App {
                     "effort": if r.effort.is_empty() { Value::Null } else { json!(r.effort) },
                     "tokens": r.tokens.map(|(i, o)| json!({"input": i, "output": o})),
                     "global": r.is_global(),
+                    "bot": if r.bot.is_empty() { Value::Null } else { json!(r.bot) },
                     "cwd": if r.cwd.is_empty() { Value::Null } else { json!(r.cwd) },
                     "ssh_host": if r.ssh_host.is_empty() { Value::Null } else { json!(r.ssh_host) },
                     "display_name": r.name(),

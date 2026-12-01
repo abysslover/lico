@@ -1,4 +1,4 @@
-# Owner end-to-end guide (`lico 0.9.21`)
+# Owner end-to-end guide (`lico 0.9.22`)
 
 Version: 1.65.0
 
@@ -138,7 +138,7 @@ Since M25-P32 the program starts only when you first type, and a card with no pr
 - **When it cannot**: the bottom line says why, in these words: `only a Claude, Codex or agy session can be continued` (a Terminal, Bot, browser or Local LLM tab) and `this session has nothing recorded yet` (nothing was said in it).
 - **For scripts and agents**: `lico session continue <session> claude|codex|agy [--again <new session>]`, the socket operation `session.continue`, and the HTTP door with the same body. The reply has the new session, the file path, the number of records, and `pending: true` (the verdict comes later, as the line above).
 - **What it does not prove**: Lico proves that the program *read the file* (it began with the code). Whether the program then went on well from it is yours to judge: open the new session and look at what it says next. The check with the real three programs and real accounts is the owner's (gate G3 of the phase); the tests use doubles of the three programs.
-- **The version**: `lico --version` and the title of the window say `0.9.21`.
+- **The version**: `lico --version` and the title of the window say `0.9.22`.
 
 ## The old Codex conversations are in Chats too (`lico gui`, `lico records chats`, `0.9.18`, M25-P34)
 
@@ -233,9 +233,16 @@ A **pinned Bot** is the session of one work directory that always lives and has 
 4. **What is not there yet.** The Bot is made in the mode that asks before it writes, but nothing yet tells it to be a librarian (P28c) and the window does not yet show it first in the tab row with its picture (P28b); moving a folder with its Bot is P28d.
 5. **Not checked by Lico's tests.** The tests use the doubles of the three programs. That a **real** program is brought back after a restart of the host on your machine is yours to try once (G3).
 
-## Putting a session into a work directory (`lico bot pin --session`, `0.9.21`, M25-P37a; the window's slide switch is P37b)
+## Putting a session into a work directory (the slide switch on the tab, `0.9.22`, M25-P37b; `lico bot pin --session`, `0.9.21`, M25-P37a)
 
 Any session can be made the Bot of a work directory, also one that is in the **Bots place** (a session made without a folder). `lico bot pin --session ID [--dir DIR]` does it; `lico bot unpin ADDRESS` lets it go. The **pin moves the session into the folder** (so that it is a Bot of the folder it is in): its program is stopped and comes back in that folder with the same conversation, and the **unpin puts it back where it was** (the Bots place, or the folder it was in before the pin). The window's slide switch that does the same is not built yet (P37b).
+
+**In the window (`0.9.22`).** Every tab of a session of the Bots place (the tabs marked `B`) and every pinned Bot has a **slide switch** between its title and its close cross: a grey bar with the knob on the left is not pinned, a green bar with the knob on the right is pinned. Click it once and the knob slides to the other side.
+
+- **Pin**: the session moves into **the folder the left side shows** (the folder of the Directories list, also while the Bots entry above it is lit), the program comes back there with the same conversation, the address bar of the tab shows that folder, and the tab becomes **the first tab**. The Bots that were pinned before stand after it: the newest pin is always the first. The left side shows no folder (it is hidden or on another machine): the host takes the folder you used last, and with none it says `open a folder on the left first`.
+- **Let go**: click the switch of a pinned Bot. The session goes back to where it came from (a session of the Bots place to the Bots place, the address bar says `lico://bots`), it is no Bot any more, and its tab keeps **no place of its own**: it is an ordinary tab among the others.
+- **When it cannot**, one line says why after the session's header: `Pin: wait until the answer is done` (a turn is running or a question waits for you), `Pin: this folder has a Bot already`, `Pin: only a Claude session on this machine can move; it is not moved yet` (Codex and agy), `Pin: open a folder on the left first`. Nothing is stopped or written then.
+- **What is not there**: a session in a folder that is no Bot's has no switch (pin it with `lico bot pin --session ID`); the close cross stays on a pinned Bot's tab, as you said; the bar of the address does not take `lico://bot/ADDRESS` (it only shows the place and copies it on a click).
 
 1. **Which folder.** `--dir` names it; left out, it is the folder the session is in already and, for a session in the Bots place, the folder you used last (the newest of the folders Lico remembers that is still there). With no such folder the pin is refused as `folder_missing`; nothing is changed.
 2. **Only at rest.** A session that is in the middle of a turn, or that waits for your answer to a question, is `busy`: nothing is stopped for a move, and the Bot is not made. A session in the folder it is pinned in is not moved at all (the program is not touched). An unpin that cannot move the session now leaves the Bot as it was.

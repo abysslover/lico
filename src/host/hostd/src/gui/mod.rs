@@ -2,6 +2,7 @@
 //! With `--ui` it shows the first view; commands arrive on stdin for tests, see `handle_command`.
 
 mod approval_modal;
+mod bot_switch; // the slide switch of a Bot tab: pin and unpin (`M25-P37b`)
 mod browser_cues;
 mod browser_view;
 #[cfg(test)]

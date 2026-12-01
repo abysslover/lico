@@ -20,6 +20,8 @@ pub enum Action {
     Session(String),
     Tab(String),
     CloseTab(String),
+    /// A click on the slide switch of the tab of session `.0`: it is pinned when it was not, let go when it was (`M25-P37b`).
+    BotSwitch(String),
     CallTab(String),
     CloseCallTab(String),
     CallHangup,

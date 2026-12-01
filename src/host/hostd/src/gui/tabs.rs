@@ -8,6 +8,7 @@
 use cosmic_text::{Color, SwashCache};
 use serde_json::{json, Value};
 
+use super::super::bot_switch;
 use super::super::controls::{self, Action};
 use super::super::editor;
 use super::super::App;
@@ -24,6 +25,9 @@ pub struct TabItemGeom {
     /// `M22-P03`: the call id of the room this session is in (the mark `⇄` on its tab), and the rect of the mark, whose click opens the room.
     pub room: Option<String>,
     pub mark_rect: Option<[f32; 4]>,
+    /// `M25-P37b`: the slide switch of a Bot tab (none on a tab that is no Bot's): the box of its click and whether the Bot is pinned.
+    pub switch_rect: Option<[f32; 4]>,
+    pub pinned: bool,
     pub rect: [f32; 4],
     pub close_rect: [f32; 4],
 }
@@ -90,8 +94,8 @@ impl App {
     fn tab_caption(&self, row: &Row) -> String {
         let prefix = if row.provider == "local" {
             "L" // it has no folder, and is not a Bot session
-        } else if row.is_global() {
-            "B" // a Bot session (M25-P18: was `H` for Home)
+        } else if row.is_global() || !row.bot.is_empty() {
+            "B" // a Bot session (M25-P18: was `H` for Home), in the Bots place or pinned in a folder (M25-P37b)
         } else if row.provider == "claude" {
             "C"
         } else if row.provider == "agy" {
@@ -130,6 +134,8 @@ impl App {
                     "unread": t.unread,
                     "room": t.room,
                     "mark_rect": t.mark_rect,
+                    "switch_rect": t.switch_rect,
+                    "pinned": t.pinned,
                     "rect": t.rect,
                     "close_rect": t.close_rect,
                 })
@@ -189,7 +195,7 @@ impl App {
         } else if self.ui.tab_scroll >= total {
             self.ui.tab_scroll = total - 1;
         }
-        let entries: Vec<(String, String, bool, bool, String, bool, bool, Option<String>)> = self
+        let entries: Vec<(String, String, bool, bool, String, bool, bool, Option<String>, Option<bool>)> = self
             .ui
             .numbered
             .iter()
@@ -204,6 +210,7 @@ impl App {
                     self.row_unread(r),
                     !r.approvals.is_empty(),
                     self.ui.sidebar.calls.room_of(&r.session).map(|c| c.call_id.clone()),
+                    bot_switch::has_switch(r).then(|| bot_switch::is_pinned(r)), // the slide switch of a Bot tab, and where it stands (`M25-P37b`)
                 ))
             })
             .collect();
@@ -271,7 +278,7 @@ impl App {
         let mark_glyph = "\u{21c4}";
         let widths: Vec<f32> = entries
             .iter()
-            .map(|(_, cap, .., room)| controls.width(fs, &if room.is_some() { format!("{cap} {mark_glyph}") } else { cap.clone() }) + 14.0 * s + close_w)
+            .map(|(_, cap, _, _, _, _, _, room, switch)| controls.width(fs, &if room.is_some() { format!("{cap} {mark_glyph}") } else { cap.clone() }) + 14.0 * s + close_w + if switch.is_some() { bot_switch::room(s) } else { 0.0 })
             .collect();
         let call_widths: Vec<f32> = call_entries
             .iter()
@@ -327,7 +334,7 @@ impl App {
             };
             let sess_limit_x = (tabs_limit_x - call_reserve).max(tx);
             for idx in self.ui.tab_scroll..entries.len() {
-                let (ref sid, ref cap, is_global, selected, ref state, unread, has_app, ref room) = entries[idx];
+                let (ref sid, ref cap, is_global, selected, ref state, unread, has_app, ref room, switch) = entries[idx];
                 let tw = widths[idx];
                 if tx + tw > sess_limit_x && (idx > self.ui.tab_scroll || call_reserve > 0.0) {
                     break;
@@ -348,16 +355,23 @@ impl App {
                 };
                 controls::fill(buf, width, height, trect, fill);
                 if selected {
-                    let accent = if is_global { 0xFF4E_D4B8 } else { 0xFF56_B4FF };
+                    let accent = if is_global || switch == Some(true) { 0xFF4E_D4B8 } else { 0xFF56_B4FF };
                     controls::fill(buf, width, height, [trect[0], trect[1], trect[2], trect[1] + 2.0 * s], accent);
                 }
                 let crect = [rx1 - close_w - 2.0 * s, by0 + 2.0 * s, rx1 - 2.0 * s, by1];
                 let label = if room.is_some() { format!("{cap} {mark_glyph}") } else { cap.clone() };
-                controls.text(fs, swash, buf, width, height, tx + 7.0 * s, by0 + s, (crect[0] - 2.0 * s) as i32, &label, text_col);
+                // `M25-P37b`: the slide switch of a Bot tab sits right of the title and before the cross; a tab too narrow to show it clear of the title has none drawn
+                let switch_at = switch.map(|pinned| (bot_switch::place(crect[0] - 2.0 * s, by0, y1 - 1.0, s, pinned), pinned)).filter(|(p, _)| p.hit[0] > tx + 12.0 * s);
+                let label_end = switch_at.as_ref().map_or(crect[0], |(p, _)| p.hit[0]) - 2.0 * s;
+                controls.text(fs, swash, buf, width, height, tx + 7.0 * s, by0 + s, label_end as i32, &label, text_col);
                 controls.target(trect, Action::Tab(sid.clone()));
+                if let Some((p, pinned)) = &switch_at {
+                    bot_switch::draw(buf, width, height, p, *pinned);
+                    controls.target(p.hit, Action::BotSwitch(sid.clone()));
+                }
                 // the mark: the last glyph of the label; it is registered after the tab, so its click wins and opens the room
                 let mark_rect = room.as_ref().and_then(|cid| {
-                    let x1 = (tx + 7.0 * s + controls.width(fs, &label)).min(crect[0] - 2.0 * s);
+                    let x1 = (tx + 7.0 * s + controls.width(fs, &label)).min(label_end);
                     let x0 = x1 - controls.width(fs, mark_glyph) - 6.0 * s;
                     (x1 > x0 && x0 > trect[0]).then(|| {
                         let r = [x0, by0, x1, y1 - 1.0];
@@ -372,6 +386,8 @@ impl App {
                     label,
                     room: room.clone(),
                     mark_rect,
+                    switch_rect: switch_at.as_ref().map(|(p, _)| p.hit),
+                    pinned: switch_at.as_ref().is_some_and(|(_, pinned)| *pinned),
                     global: is_global,
                     selected,
                     state: state.clone(),
@@ -513,5 +529,7 @@ mod tests {
         assert!(a.tab_caption(&no_folder).starts_with("L\u{b7}"), "{}", a.tab_caption(&no_folder));
         let bot = Row { cwd: String::new(), ..row("claude") }; // M25-P18: a Bot session (no folder) is B, not H
         assert!(a.tab_caption(&bot).starts_with("B\u{b7}"), "{}", a.tab_caption(&bot));
+        let pinned = Row { bot: "0123456789ab".into(), ..row("claude") }; // M25-P37b: a Bot pinned in its folder is still a B, the slide switch says it is on
+        assert!(a.tab_caption(&pinned).starts_with("B\u{b7}"), "{}", a.tab_caption(&pinned));
     }
 }

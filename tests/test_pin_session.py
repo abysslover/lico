@@ -21,7 +21,8 @@ from tests.test_tool_connection import World, rpc
 def starts(directory):
     """Each start of the Claude double, from the file it writes: its arguments, the conversation it took and the folder it ran in."""
     out = []
-    for line in (Path(directory) / "claude_received.txt").read_text().splitlines():
+    received = Path(directory) / "claude_received.txt"
+    for line in received.read_text().splitlines() if received.exists() else []:  # the double has not written a first line yet
         if line.startswith("ARGV "):
             out.append({"argv": json.loads(line[5:])})
         elif line.startswith("SESSION "):
@@ -29,6 +30,16 @@ def starts(directory):
         elif line.startswith("CWD "):
             out[-1]["cwd"] = line[4:]
     return out
+
+
+def settled(directory):
+    """The number of starts once the double has made all it is making: the host answers before the double has run, so the same number twice, half a second apart, with the last one complete."""
+    def stable():
+        before = starts(directory)
+        time.sleep(0.5)
+        after = starts(directory)
+        return len(after) if before and len(before) == len(after) and "cwd" in after[-1] else None
+    return wait_for(stable)
 
 
 def start_after(directory, count):
@@ -78,8 +89,9 @@ def test_a_session_in_the_bots_place_is_moved_into_the_folder_by_a_pin_and_back_
             say(conn, log, sid, "hello")
             first = starts(directory)[-1]
             assert "Bots place" in note_of(first) and "mcp__lico__bot" in note_of(first), "a program in the Bots place is told so"
+            assert "slide switch" in note_of(first) and "first tab" in note_of(first), "and told that the person can pin it with the switch on its tab, which makes it the first tab"
             # the pin moves it into the folder
-            count = len(starts(directory))
+            count = settled(directory)
             done = pin_session(conn, sid, generation=before["generation"], dir=str(a))
             assert (done["ok"], done["moved"], done["origin"], done["session"], done["dir"]) == (1, True, "", sid, str(a.resolve())), done
             assert done["generation"] > before["generation"], "a new program: every older target is stale"
@@ -89,6 +101,7 @@ def test_a_session_in_the_bots_place_is_moved_into_the_folder_by_a_pin_and_back_
             moved = start_after(directory, count)
             assert (moved["cwd"], moved["conversation"], "--resume" in moved["argv"]) == (str(a.resolve()), first["conversation"], True), (first, moved)
             assert "pinned Bot" in note_of(moved) and str(a.resolve()) in note_of(moved) and done["address"] in note_of(moved), "the new program knows it is a Bot, where and under which address"
+            assert "slide switch" in note_of(moved) and "first tabs" in note_of(moved), "and that the same switch lets go of it"
             say(conn, log, sid, "again")
             assert f"[moved to {a.resolve()}]" in lines(log, sid)
             listed = conn.call(op="bot.list")
@@ -98,11 +111,11 @@ def test_a_session_in_the_bots_place_is_moved_into_the_folder_by_a_pin_and_back_
             again = pin_session(conn, sid)
             assert (again["ok"], again["already"], again["bot"], again["moved"]) == (1, True, done["bot"], False), again
             other = new(conn)
-            count = len(starts(directory))
+            count = settled(directory)
             assert pin_session(conn, other, dir=str(a))["error"] == "bot_exists"
             assert (entry(conn, other)["scratch"], len(starts(directory))) == (True, count), "the refused session did not move"
             # the unpin puts it back in the Bots place, in its scratch workspace, with the same conversation
-            count = len(starts(directory))
+            count = settled(directory)
             gone = unpin(conn, done["address"])
             assert (gone["ok"], gone["moved"], gone["dir"], gone["session"]) == (1, True, "", sid), gone
             seen = entry(conn, sid)
@@ -123,7 +136,7 @@ def test_a_session_that_is_in_its_folder_already_is_pinned_where_it_is_and_nothi
         try:
             conn = Conn(host.socket)
             claude, codex = new(conn, cwd=str(a)), new(conn, "codex", cwd=str(b))
-            count = len(starts(directory))
+            count = settled(directory)
             first = pin_session(conn, claude)
             assert (first["ok"], first["moved"], first["origin"], first["dir"]) == (1, False, None, str(a.resolve())), first
             second = pin_session(conn, codex, dir=str(b))
@@ -159,7 +172,7 @@ def test_what_cannot_be_moved_now_is_refused_and_nothing_is_written_a_turn_that_
             person_turn = entry(conn, sid)["generation"]
             assert conn.call(op="input", session=sid, generation=person_turn, request_id="r-slow", text="slow:25")["ok"] == 1
             wait_for(lambda: any("tick 1" in line for line in lines(log, sid)), timeout=20)
-            count = len(starts(directory))
+            count = settled(directory)
             assert pin_session(conn, sid, dir=str(a))["error"] == "busy"
             assert (conn.call(op="bot.list")["bots"], entry(conn, sid)["scratch"], len(starts(directory))) == ([], True, count)
             wait_for(lambda: any("tick 24" in line for line in lines(log, sid)), timeout=20)
@@ -233,7 +246,7 @@ def test_a_program_in_the_bots_place_has_the_tool_bot_and_a_program_in_a_folder_
             assert call(action="bogus")[0] is True and call(action="unpin")[0] is True, "not a Bot: nothing to let go"
             # asked in a turn: the move waits for the turn to be over
             say(conn, log, sid, "hello")
-            count = len(starts(directory))
+            count = settled(directory)
             assert conn.call(op="input", session=sid, generation=entry(conn, sid)["generation"], request_id="r-slow", text="slow:30")["ok"] == 1
             wait_for(lambda: any("tick 1" in line for line in lines(log, sid)), timeout=20)
             error, asked = call(action="pin", dir=str(a))
