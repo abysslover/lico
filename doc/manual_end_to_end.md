@@ -1,6 +1,6 @@
-# Owner end-to-end guide (`lico 0.9.24`)
+# Owner end-to-end guide (`lico 0.9.25`)
 
-Version: 1.65.0
+Version: 1.66.0
 
 Lico is a host for the providers' own programs in the family of `bash` under `tmux`: it is not a replacement for any provider's harness and not a way around any provider's terms (see the design philosophy in the README). This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -138,7 +138,7 @@ Since M25-P32 the program starts only when you first type, and a card with no pr
 - **When it cannot**: the bottom line says why, in these words: `only a Claude, Codex or agy session can be continued` (a Terminal, Bot, browser or Local LLM tab) and `this session has nothing recorded yet` (nothing was said in it).
 - **For scripts and agents**: `lico session continue <session> claude|codex|agy [--again <new session>]`, the socket operation `session.continue`, and the HTTP door with the same body. The reply has the new session, the file path, the number of records, and `pending: true` (the verdict comes later, as the line above).
 - **What it does not prove**: Lico proves that the program *read the file* (it began with the code). Whether the program then went on well from it is yours to judge: open the new session and look at what it says next. The check with the real three programs and real accounts is the owner's (gate G3 of the phase); the tests use doubles of the three programs.
-- **The version**: `lico --version` and the title of the window say `0.9.24`.
+- **The version**: `lico --version` and the title of the window say `0.9.25`.
 
 ## The old Codex conversations are in Chats too (`lico gui`, `lico records chats`, `0.9.18`, M25-P34)
 
@@ -243,6 +243,7 @@ Any session can be made the Bot of a work directory, also one that is in the **B
 - **Let go**: click the switch of a pinned Bot. The session goes back to where it came from (a session of the Bots place to the Bots place, the address bar says `lico://bots`), it is no Bot any more, and its tab keeps **no place of its own**: it is an ordinary tab among the others.
 - **When it cannot**, one line says why after the session's header: `Pin: wait until the answer is done` (a turn is running or a question waits for you), `Pin: this folder has a Bot already`, `Pin: a session in a git worktree or on another machine cannot move; it is not moved`, `Pin: open a folder on the left first`. Nothing is stopped or written then.
 - **An agy tab with the switch** (since `0.9.24`, `M25-P38`): press the robot icon (or `Ctrl+Shift+N`) and choose the **agy** picture; the session is made in the Bots place at once and its tab has the switch, as one of Claude or Codex has. Before `0.9.24` the agy picture always started in the folder on the left, so no agy tab could have the switch (the owner's report of 2026-12-01: "the tab is not seen"). A session of agy that has had no turn at all also moves and comes back (measured with the real program on 2026-12-01, nothing billed).
+- **An agy session is told where it is** (since `0.9.25`, `M25-P39`): in a session of agy in the Bots place, ask "너는 지금 lico 어디에 있지?". It answers that it is in the Bots place and offers to be pinned; slide the switch on its tab, ask again, and it says it is the pinned Bot of the folder. The words go with the **first prompt after each start** (a pin or an unpin starts the program again, so the new place is told then); the line is not in what the tab shows (the tab shows what you said). A session of agy in a folder that is no Bot's is told nothing. agy cannot pin itself yet: you slide the switch (a tool for it is the next phase). Claude still reads its note from the start of its program, and Codex has the tool and no note.
 - **What is not there**: a session in a folder that is no Bot's has no switch (pin it with `lico bot pin --session ID`); the close cross stays on a pinned Bot's tab, as you said; the bar of the address does not take `lico://bot/ADDRESS` (it only shows the place and copies it on a click).
 
 1. **Which folder.** `--dir` names it; left out, it is the folder the session is in already and, for a session in the Bots place, the folder you used last (the newest of the folders Lico remembers that is still there). With no such folder the pin is refused as `folder_missing`; nothing is changed.

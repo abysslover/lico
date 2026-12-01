@@ -266,6 +266,59 @@ fn a_field_is_found_by_its_path_and_a_wire_that_is_damaged_or_old_says_nothing()
     assert_eq!(proto::said(14, &[0x08, 14, 0x9A, 0x01, 2, 0x1A, 0]), None);
 }
 
+/// A protobuf varint: seven bits at a time, the low bits first, the high bit of a byte saying that another follows.
+fn varint_bytes(mut n: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    loop {
+        let low = (n & 0x7F) as u8;
+        n >>= 7;
+        out.push(if n == 0 { low } else { low | 0x80 });
+        if n == 0 {
+            return out;
+        }
+    }
+}
+
+/// A field of a protobuf message that holds bytes: the key (a varint: field 19 needs two bytes), the length as a varint, the bytes.
+fn len_field(number: u32, bytes: &[u8]) -> Vec<u8> {
+    [varint_bytes((number << 3) | 2), varint_bytes(bytes.len() as u32), bytes.to_vec()].concat()
+}
+
+/// A step of the person as the real program writes it (measured, 1.5.21): field 19 holds the whole text as field 2 and a part for each block of the prompt as field 3 (the text in its field 1).
+fn user_step(joined: Option<&str>, parts: &[&str]) -> Vec<u8> {
+    let mut inside = joined.map(|j| len_field(2, j.as_bytes())).unwrap_or_default();
+    for part in parts {
+        inside.extend(len_field(3, &len_field(1, part.as_bytes())));
+    }
+    [vec![0x08, 14], len_field(19, &inside)].concat()
+}
+
+#[test]
+fn what_the_person_said_is_all_of_the_text_and_not_the_first_block_of_the_prompt() {
+    let whole = "first block\nsecond block";
+    assert_eq!(proto::said(14, &user_step(Some(whole), &["first block\n", "second block"])), Some((true, 0, whole)), "a prompt of two blocks has two parts; the whole text is what was said");
+    assert_eq!(proto::said(14, &user_step(None, &["only part", "ignored"])), Some((true, 0, "only part")), "a step with no whole text (the fixtures) is read by its first part, as before");
+    assert_eq!(proto::said(14, &user_step(Some("  \n"), &["the part"])), Some((true, 0, "the part")), "an empty whole text falls back to the first part");
+}
+
+#[test]
+fn the_note_of_the_host_is_cut_out_of_the_words_of_the_person_and_nothing_else_is() {
+    let header = NOTE_HEADER;
+    assert_eq!(header, format!("Content of {NOTE_URI}:\n"), "the header the reader cuts is the one agy writes in front of the block of the note");
+    let note = "Lico note (it replaces any earlier Lico note): this session is in the Bots place.\n";
+    let words = "Where are you?\nAnswer in one line.";
+    let step = user_step(Some(&format!("{header}{note}{words}")), &[&format!("{header}{note}"), words]);
+    assert_eq!(proto::said(14, &step), Some((true, 0, words)), "the words that follow the one line of the note are what was said, line breaks and all");
+    let only = user_step(Some(&format!("{header}{note}")), &[&format!("{header}{note}")]);
+    assert_eq!(proto::said(14, &only), None, "a note and no words says nothing");
+    let quoted = format!("I wrote this: {header}{note}{words}");
+    assert_eq!(proto::said(14, &user_step(Some(&quoted), &[])), Some((true, 0, quoted.as_str())), "only a note at the very start is the host's");
+    let plain = user_step(Some("Content of another thing:\nhello"), &[]);
+    assert_eq!(proto::said(14, &plain), Some((true, 0, "Content of another thing:\nhello")), "another block of embedded context is the person's own");
+    let agent = [vec![0x08, 15], len_field(20, &len_field(1, format!("{header}{note}{words}").as_bytes()))].concat();
+    assert_eq!(proto::said(15, &agent), Some((false, 0, format!("{header}{note}{words}").as_str())), "what the program says is never cut");
+}
+
 #[test]
 fn a_text_over_the_bound_is_cut_at_a_character_and_says_it_was_cut() {
     let long = "가".repeat(MAX_TEXT); // three bytes each

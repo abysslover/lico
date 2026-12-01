@@ -105,11 +105,23 @@ pub const AGENT: i64 = 15;
 /// plan, a change of state) says nothing here, and a text that is not UTF-8 or is empty says nothing.
 pub fn said(step_type: i64, payload: &[u8]) -> Option<(bool, i64, &str)> {
     let (user, paths): (bool, &[&[u64]]) = match step_type {
-        USER => (true, &[&[19, 3, 1]]),
+        USER => (true, &[&[19, 2], &[19, 3, 1]]), // all that was said (a prompt of several blocks has a part for each of them: the first part alone is not what was said), else the first part
         AGENT => (false, &[&[20, 8], &[20, 1]]), // the answer as the program renders it, else the plain text
         _ => return None,
     };
-    let text = paths.iter().find_map(|p| bytes_at(payload, p).and_then(|b| std::str::from_utf8(b).ok()).filter(|t| !t.trim().is_empty()))?;
+    let text = paths.iter().find_map(|p| {
+        let text = bytes_at(payload, p).and_then(|b| std::str::from_utf8(b).ok())?;
+        Some(if user { without_note(text) } else { text }).filter(|t| !t.trim().is_empty())
+    })?;
     let at = number_at(payload, &[5, 1, 1]).and_then(|n| i64::try_from(n).ok()).unwrap_or(0);
     Some((user, at, text))
+}
+
+/// The words of the person without the note of the host: `agy` keeps a block of embedded context inside the words of the person, as `Content of <address>:` and a line break, the text of the block
+/// and a line break. The note of the host (M25-P39) is one line, so what follows its line is what the person said; a note that is the whole text leaves nothing said.
+fn without_note(text: &str) -> &str {
+    match text.strip_prefix(super::NOTE_HEADER) {
+        Some(rest) => rest.split_once('\n').map_or("", |(_note, words)| words),
+        None => text,
+    }
 }

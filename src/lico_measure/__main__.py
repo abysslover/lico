@@ -175,6 +175,12 @@ def cmd_move_measure(args: argparse.Namespace) -> int:
     return move_measure.main(args)
 
 
+def cmd_place_measure(args: argparse.Namespace) -> int:
+    from . import place_measure
+
+    return place_measure.main(args)
+
+
 def cmd_p04(args: argparse.Namespace) -> int:
     """The M01-P04 scenarios: credential store, accounts, the Claude adapter against its simulator; the receipt is written first."""
     import hashlib
@@ -367,6 +373,11 @@ def main() -> int:
     move.add_argument("--provider-bin", default=None, help="the program to run instead of the one on your PATH")
     move.add_argument("--accept-billing", action="store_true")
     move.set_defaults(func=cmd_move_measure)
+    place = sub.add_parser("place-measure", help="two real turns of agy to see whether it reads a note given as embedded context and calls a stdio tool server given at session/new (M25-P39; can be billed)")
+    place.add_argument("--out", required=True)
+    place.add_argument("--provider-bin", default=None, help="the program to run instead of the agy on your PATH")
+    place.add_argument("--accept-billing", action="store_true")
+    place.set_defaults(func=cmd_place_measure)
     p04 = sub.add_parser("p04", help="run the M01-P04 scenarios (credential store, accounts, the Claude adapter)")
     p04.add_argument("--out", required=True)
     p04.add_argument("--allow-dirty", action="store_true")

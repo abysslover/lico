@@ -13,6 +13,8 @@ use super::{Asked, Handle, Msg};
 use crate::driver::Link;
 use super::map::{answer, approval_prompt, map_stream, request_id_ok, valid_options, Approval, Mapped, Mapper, Rec, MAX_PENDING, MAX_PROMPT, MAX_RECORD, MAX_TOOLS, SIGN_IN_WORDS};
 
+mod note;
+
 const FIXTURES: [(&str, &str); 3] = [
     ("turn_with_permission", include_str!("../../../../../tests/fixtures/agy_acp/turn_with_permission.json")),
     ("turn_signed_out", include_str!("../../../../../tests/fixtures/agy_acp/turn_signed_out.json")),
@@ -246,7 +248,7 @@ fn failure(id: &Value, code: i64, message: &str) -> Value {
 }
 
 fn initialized(resume: bool, load: bool) -> Value {
-    let mut caps = json!({"loadSession": load, "promptCapabilities": {"image": true}, "sessionCapabilities": {"close": {}}});
+    let mut caps = json!({"loadSession": load, "promptCapabilities": {"image": true, "embeddedContext": true}, "sessionCapabilities": {"close": {}}});
     if resume {
         caps["sessionCapabilities"]["resume"] = json!({});
     }

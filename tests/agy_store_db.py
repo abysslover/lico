@@ -36,13 +36,15 @@ def f_bytes(number, data):
     return varint(number << 3 | 2) + varint(len(data)) + data
 
 
-def payload(step_type, seconds, text=None, rendered=None, thinking=None, tool_text=None):
-    """The step as protobuf. `text` is the words of the person (type 14) or the plain answer (type 15); `rendered` the answer as the program renders it."""
+def payload(step_type, seconds, text=None, rendered=None, thinking=None, tool_text=None, joined=None, blocks=None):
+    """The step as protobuf. `text` is the words of the person (type 14) or the plain answer (type 15); `rendered` the answer as the program renders it. A prompt of several blocks is written as the
+    program writes it (measured, 1.5.21, M25-P39): the whole text as field 2 of the step's message `joined` and one part for each block of `blocks` (`text` is the one part when there are no `blocks`, as before)."""
     parts = [f_varint(1, step_type), f_varint(4, 3)]
     if seconds is not None:
         parts.append(f_bytes(5, f_bytes(1, f_varint(1, seconds) + f_varint(2, 7))))
     if step_type == USER:
-        parts.append(f_bytes(19, f_bytes(3, f_bytes(1, text)) + f_varint(9, 1)))
+        whole = f_bytes(2, joined) if joined is not None else b""
+        parts.append(f_bytes(19, whole + b"".join(f_bytes(3, f_bytes(1, block)) for block in (blocks if blocks is not None else [text])) + f_varint(9, 1)))
     elif step_type == AGENT:
         body = b""
         if text is not None:

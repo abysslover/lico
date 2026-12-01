@@ -234,6 +234,7 @@ impl Driver for Agy {
             alive: alive.clone(),
             pending: pending.clone(),
             asked: asked.clone(),
+            first_input: true,
             conn: Conn::new(workspace.to_string_lossy().into_owned(), stored, true), // a request is held for the person; the mode of the session decides who answers it (`apply`)
         };
         thread::spawn(move || actor.run(child, rx));
@@ -249,10 +250,26 @@ struct Actor {
     alive: Arc<AtomicBool>,
     pending: Arc<AtomicUsize>,
     asked: Asked,
+    /// Whether the person has not yet spoken to this start of the program: the note of the place is given with the first words (`give_note`).
+    first_input: bool,
     conn: Conn,
 }
 
 impl Actor {
+    /// Tells the conversation where the program is (M25-P39), as it is when the person first speaks to this start: the Bots place (a session with no folder), a pinned Bot, or nowhere that is the host's
+    /// (a session in a folder that is no Bot's is told nothing). A Bot recorded just after its program was started (`bot.pin` of a folder: the session is made, then the Bot is written) is told it is one.
+    fn give_note(&mut self) {
+        if !std::mem::take(&mut self.first_input) {
+            return;
+        }
+        let (id, in_folder) = {
+            let s = self.session.lock().unwrap();
+            (s.id.clone(), s.settings.cwd.is_some())
+        };
+        let note = self.shared.cfg.registry_dir.parent().and_then(|state| crate::bots::note_for_agy(state, &id, in_folder));
+        self.conn.set_note(note);
+    }
+
     fn run(mut self, mut child: Child, rx: Receiver<Msg>) {
         let effects = self.conn.start(Instant::now());
         let mut fatal = self.apply(effects, false);
@@ -262,7 +279,10 @@ impl Actor {
                 None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
             let (effects, heard) = match got {
-                Ok(Msg::Input { request_id, text }) => (self.conn.input(&request_id, &text), false),
+                Ok(Msg::Input { request_id, text }) => {
+                    self.give_note();
+                    (self.conn.input(&request_id, &text), false)
+                }
                 Ok(Msg::Answer { request_id, allow }) => (self.conn.answer(&request_id, allow), false),
                 Ok(Msg::Choose { token, what, value }) => (self.conn.choose(&token, &what, &value), false),
                 Ok(Msg::Line(Line::Text { text, bytes })) => match serde_json::from_str::<Value>(&text) {

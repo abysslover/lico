@@ -71,6 +71,8 @@ impl Way {
 struct Flight {
     request_id: String,
     observed: bool,
+    /// The note this prompt carried (M25-P39): given back when the program refused the prompt, which then was never in its conversation.
+    note: Option<String>,
 }
 
 /// Whether a message of the program shows that it took the prompt up: a word, a thought, a plan or a tool call of the turn, or a permission request. The updates of the session
@@ -104,6 +106,11 @@ pub struct Conn {
     held: Vec<Approval>,
     /// The switches sent and not yet answered: the id of the request -> (token, what, value).
     choosing: HashMap<String, (String, String, String)>,
+    /// What the host tells the program of where it is (M25-P39): it goes once, in front of the words of the first prompt after this start, as a block of embedded context (the program has no
+    /// start note of its own that the host may set, and a note it was given stays in its conversation).
+    note: Option<String>,
+    /// Whether the program said in its `initialize` reply that it takes embedded context in a prompt (`promptCapabilities.embeddedContext`): the protocol lets a block of it be sent only then.
+    can_embed: bool,
 }
 
 impl Conn {
@@ -123,7 +130,14 @@ impl Conn {
             deadline: None,
             held: Vec::new(),
             choosing: HashMap::new(),
+            note: None,
+            can_embed: false,
         }
+    }
+
+    /// The note for the first prompt after this start (`bots::note_for_agy`): one line, which the reader of the program's store cuts out of the words of the person again.
+    pub fn set_note(&mut self, note: Option<String>) {
+        self.note = note;
     }
 
     fn send(&mut self, out: &mut Vec<Effect>, message: Value) {
@@ -171,9 +185,14 @@ impl Conn {
             return;
         }
         let Some((request_id, text)) = self.queue.pop_front() else { return };
-        let params = json!({"sessionId": self.session_id(), "prompt": [{"type": "text", "text": text}]});
+        let mut blocks = vec![json!({"type": "text", "text": text})];
+        let note = self.note.take().filter(|_| self.can_embed);
+        if let Some(note) = &note {
+            blocks.insert(0, json!({"type": "resource", "resource": {"uri": crate::agy_store::NOTE_URI, "mimeType": "text/plain", "text": note}}));
+        }
+        let params = json!({"sessionId": self.session_id(), "prompt": blocks});
         self.request(out, "session/prompt", params);
-        self.flight = Some(Flight { request_id: request_id.clone(), observed: false });
+        self.flight = Some(Flight { request_id: request_id.clone(), observed: false, note });
         out.push(Effect::Submitted(request_id));
     }
 
@@ -296,6 +315,7 @@ impl Conn {
                 }
                 let caps = result.get("agentCapabilities");
                 self.can_load = caps.and_then(|c| c.get("loadSession")).and_then(Value::as_bool) == Some(true);
+                self.can_embed = caps.and_then(|c| c.get("promptCapabilities")).and_then(|p| p.get("embeddedContext")).and_then(Value::as_bool) == Some(true);
                 self.can_resume = caps.and_then(|c| c.get("sessionCapabilities")).and_then(|c| c.get("resume")).is_some_and(|r| !r.is_null());
                 let way = match (&self.stored, self.can_resume, self.can_load) {
                     (None, _, _) => Way::New,
@@ -341,6 +361,9 @@ impl Conn {
                 let Some(flight) = self.flight.take() else { return };
                 let ok = !failed && result.get("stopReason").and_then(Value::as_str) == Some("end_turn");
                 if !flight.observed {
+                    if failed {
+                        self.note = flight.note; // the program never took the prompt up, so it never had the note: the next prompt carries it
+                    }
                     out.push(if failed { Effect::Failed(flight.request_id) } else { Effect::Observed(flight.request_id) }); // an input the program refused was never taken up
                 }
                 self.end_turn(out, ok);
