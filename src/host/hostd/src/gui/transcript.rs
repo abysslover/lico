@@ -192,6 +192,9 @@ pub fn compute_visible_transcript(
 ) -> Vec<(usize, i64, String, u16)> {
     let mut out: Vec<(usize, i64, String, u16)> = Vec::new();
     let mut in_cmd = false;
+    // The open `$` card's output is of one of two shapes: plain lines closed by an `[exit N]` note (Codex), or result lines that all begin with `> ` and no exit note (Claude, agy).
+    // The first line after the command tells which; after result lines a plain line is the agent's own, not the command's.
+    let mut cmd_results: Option<bool> = None;
     let mut in_peer_turn = false;
     let mut in_peer_echo = false;
     let mut in_host_notice = false;
@@ -314,16 +317,20 @@ pub fn compute_visible_transcript(
         }
         let role = if text == "$" || text.starts_with("$ ") {
             in_cmd = true;
+            cmd_results = None;
             STYLE_CMD | ROLE_BOX
         } else if kind == LineKind::Tool {
             if starts_new_card(text) {
                 in_cmd = false;
+            } else if in_cmd && cmd_results.is_none() {
+                cmd_results = Some(text == ">" || text.starts_with("> "));
             }
             STYLE_TOOL | ROLE_BOX
         } else if is_tool_error_note(text) {
             in_cmd = false;
             STYLE_EXIT_ERR | ROLE_BOX | ROLE_ERR_ROW
-        } else if in_cmd && kind == LineKind::Agent {
+        } else if in_cmd && kind == LineKind::Agent && cmd_results != Some(true) {
+            cmd_results = Some(false);
             STYLE_CMD_OUT | ROLE_BOX
         } else {
             in_cmd = false;
