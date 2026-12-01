@@ -21,7 +21,7 @@ pub const MAX_REQUEST: usize = 4 * crate::ipc::MAX_INPUT_TEXT; // the text JSON-
 pub const OPS: &[&str] = &[
     "hello", "status", "snapshot", "subscribe", "unsubscribe", "session.create", "session.list", "session.resume", "session.purge", "input",
     "input.status", "approval.answer", "approval.text", "view.attach", "view.detach", "resources", "account.create", "account.list", "account.default", "session.rebind", "account.credential", "account.affected", "account.remove", "history", "stamps",
-    "account.login.start", "account.login.input", "account.login.status", "account.login.cancel", "host.stop", "session.options", "session.rename", "session.continue", "bot.pin", "bot.unpin", "bot.list", "bot.find", "bot.session", "bot.memory", "session.close", "transfer.send", "clipboard.write", "clipboard.done", "picture.slot", "settings.set", "display.ensure", "display.status", "display.stop", "real_screen.stop",
+    "account.login.start", "account.login.input", "account.login.status", "account.login.cancel", "host.stop", "session.options", "session.rename", "session.continue", "bot.pin", "bot.unpin", "bot.list", "bot.find", "bot.session", "bot.memory", "bot.refresh", "session.close", "transfer.send", "clipboard.write", "clipboard.done", "picture.slot", "settings.set", "display.ensure", "display.status", "display.stop", "real_screen.stop",
     "folder.git", "folder.list", "folder.read", "session.search", "session.chats", "llm.discover", "account.rename", "session.mode", "session.choices", "session.choose", "capabilities", "ssh.hosts", "ssh.check", "call.list", "call.get", "call.start", "call.say", "call.hangup", "call.close",
     "browser.open", "browser.list", "browser.close", "browser.shot", "browser.show", "browser.resize", "browser.hide", "browser.go", "browser.nav", "browser.watch", "browser.input", "browser.reopen", "browser.forget",
     "terminal.open", "terminal.list", "terminal.close", "terminal.input", "terminal.resize", "terminal.watch", "terminal.text",
@@ -719,7 +719,10 @@ pub fn input(shared: &Shared, session: &str, generation: Option<i64>, request_id
     }
     if origin == Origin::Person && s.tab_closed { s.tab_closed = false; crate::registry::mark_dirty(); }
     let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
-    Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})))
+    let reply = obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false}));
+    drop(s);
+    if origin == Origin::Person && attachment.is_none() { crate::ipc::slash_heard(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
+    Ok(reply)
 }
 
 pub fn input_status(shared: &Shared, session: &str, request_id: &str) -> Reply {

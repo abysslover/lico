@@ -13,7 +13,9 @@ use crate::core::{self, Shared, MAX_REQUEST, OPS};
 use crate::session::{encode, obj, Sub};
 
 mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pinned Bots (`ipc/bots_ops.rs`, M25-P28a): a part of this module too
+mod bots_refresh; // the listener of slash commands that asks a pinned Bot to bring its note up to date, and `bot.refresh` (`ipc/bots_refresh.rs`, M25-P28c-3): a part of this module too
 mod bots_read; // `bot.find` and `bot.session`: what a pinned Bot reads of its folder (`ipc/bots_read.rs`, M25-P28c): a part of this module too
+pub(crate) use bots_refresh::heard as slash_heard; // what `core::input` tells the listeners of a person's text once it was sent (M25-P28c-3)
 pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
@@ -107,7 +109,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "bot.unpin" => &["bot"],
         "bot.find" => &["bot", "query"],
         "bot.session" => &["bot", "chat"],
-        "bot.memory" => &["bot"],
+        "bot.memory" | "bot.refresh" => &["bot"],
         "call.get" | "call.hangup" | "call.close" => &["call"],
         "call.start" => &["from", "to"],
         "call.say" => &["call", "text"],
@@ -171,7 +173,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("bot.session", "chat") => valid_str(value, 160),
             ("bot.session", "before") => in_range(value, 0, i64::MAX),
             ("bot.session", "bytes") => in_range(value, 1, bots_read::PAGE_MAX as i64),
-            ("bot.memory", "bot") => matches!(value, Value::String(s) if crate::bots::parse_memory_address(s).is_some()),
+            ("bot.memory" | "bot.refresh", "bot") => matches!(value, Value::String(s) if crate::bots::parse_memory_address(s).is_some()),
             ("bot.memory", "previous") => value.is_boolean(),
             ("session.continue", "conversation") => valid_conversation(value),
             ("session.create", "endpoint") => matches!(value, Value::String(s) if crate::driver::parse_endpoint(s).is_some()),
@@ -422,6 +424,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "bot.list" => bots_ops::list(shared),
         "bot.find" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::find(shared, &bot, text(request, "query"), request.get("kind").and_then(Value::as_str), int(request, "limit").map(|n| n as usize))),
         "bot.memory" => bots_ops::memory(shared, text(request, "bot"), request.get("previous").and_then(Value::as_bool).unwrap_or(false)),
+        "bot.refresh" => bots_refresh::refresh(shared, text(request, "bot")),
         "bot.session" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::session(shared, &bot, text(request, "chat"), int(request, "before"), int(request, "bytes").map(|n| n as usize))),
         "session.continue" => match request.get("conversation").and_then(Value::as_object) {
             Some(conversation) => continued::outside(shared, conversation, text(request, "kind")),
@@ -638,4 +641,5 @@ pub fn connection(stream: UnixStream, shared: Arc<Shared>) {
 /// The host's keep-alive of the pinned Bots (M25-P28a), called about once a second.
 pub(crate) fn keep_bots_alive(shared: &Arc<Shared>) {
     bots_ops::keep_alive(shared);
+    bots_refresh::deliver_later(shared); // the asks to a Bot that wait for its program to be idle (M25-P28c-3)
 }

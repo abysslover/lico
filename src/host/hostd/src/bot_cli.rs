@@ -61,6 +61,7 @@ pub fn request(verb: &str, args: &[&str], cwd: &Path) -> Result<Value, &'static 
         }
         ("memory", [address]) => Ok(json!({"op": "bot.memory", "bot": address})),
         ("memory", [address, "--previous"]) => Ok(json!({"op": "bot.memory", "bot": address, "previous": true})),
+        ("refresh", [address]) => Ok(json!({"op": "bot.refresh", "bot": address})),
         _ => Err("usage"),
     }
 }
@@ -136,6 +137,18 @@ mod tests {
             }
         }
         assert_eq!(request("memory", &[], at), Err("usage"));
+    }
+
+    #[test]
+    fn a_refresh_names_the_bot_and_takes_nothing_else() {
+        let at = Path::new("/");
+        for address in ["lico://bot/0123456789ab", "lico://bot/0123456789ab/memory", "0123456789ab"] {
+            assert_eq!(request("refresh", &[address], at).unwrap(), json!({"op": "bot.refresh", "bot": address}));
+            for bad in [&[address, "--previous"][..], &[address, "x"], &[address, address]] {
+                assert_eq!(request("refresh", bad, at), Err("usage"), "{bad:?}");
+            }
+        }
+        assert_eq!(request("refresh", &[], at), Err("usage"));
     }
 
     #[test]

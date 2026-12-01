@@ -78,7 +78,7 @@ pub(super) fn bot_of(shared: &Shared, address: &str) -> Result<Bot, &'static str
 }
 
 /// Whether `folder` is `dir` or inside it (a folder is inside it by whole names: `/a/bc` is not inside `/a/b`).
-fn within(dir: &str, folder: &str) -> bool {
+pub(super) fn within(dir: &str, folder: &str) -> bool {
     let (dir, folder) = (norm_path(dir), norm_path(folder));
     folder == dir || (folder.starts_with(dir) && (dir == "/" || folder.as_bytes().get(dir.len()) == Some(&b'/')))
 }

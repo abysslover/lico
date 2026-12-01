@@ -20,7 +20,7 @@ use crate::bots::{self, Bot};
 use crate::core::{self, Reply, Shared};
 use crate::session::{now_secs, obj, State};
 
-fn state_dir(shared: &Shared) -> Result<&Path, &'static str> {
+pub(super) fn state_dir(shared: &Shared) -> Result<&Path, &'static str> {
     shared.cfg.registry_dir.parent().ok_or("settings_failed")
 }
 

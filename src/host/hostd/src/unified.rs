@@ -90,6 +90,7 @@ mod registry;
 mod search;
 mod session;
 mod signin;
+mod slash; // the listener of slash commands (M25-P28c-3): a leaf, names no other module
 mod ssh;
 mod ssh_remote;
 mod terminal;

@@ -45,6 +45,7 @@
 "tests/test_pin_session.py" = ["host"]
 "tests/test_bot_librarian.py" = ["host"]
 "tests/test_bot_memory.py" = ["host"]
+"tests/test_bot_slash.py" = ["host"]
 "tests/test_pin_codex_agy.py" = ["host"]
 "tests/test_agy_place_note.py" = ["host"]
 "tests/test_agy_bot_tool.py" = ["host"]
@@ -288,6 +289,8 @@ bot_find = ["host"]   # what a pinned Bot finds in its folder (M25-P28c): words,
 bot_find_tests = ["host"]
 bot_memory = ["host"]   # the memory note of a pinned Bot (M25-P28c-2): one text in the state folder, written whole, the version before kept once; a leaf, names no other module
 bot_memory_tests = ["host"]
+slash = ["host"]   # the listener of slash commands (M25-P28c-3): what a command is, how soon a Bot may be asked again, the asks that wait for an idle Bot and their words; a leaf, names no other module
+slash_tests = ["host"]
 chats = ["host"]
 payload = ["host"]
 pending = ["host"]
