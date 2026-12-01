@@ -1,6 +1,6 @@
-# Owner end-to-end guide (`lico 0.9.19`)
+# Owner end-to-end guide (`lico 0.9.20`)
 
-Version: 1.64.0
+Version: 1.65.0
 
 Lico is a host for the providers' own programs in the family of `bash` under `tmux`: it is not a replacement for any provider's harness and not a way around any provider's terms (see the design philosophy in the README). This guide is for the account owner administering Lico on Linux. Lico never reads a provider's login files and never stores a provider secret in plaintext; application-owned credentials live only in the OS keyring (`lico cred`, failing closed when the store is locked or missing), and each account owns a private directory (`0700`) that the provider itself populates when you sign in. A live provider session may incur provider usage charges.
 
@@ -138,7 +138,7 @@ Since M25-P32 the program starts only when you first type, and a card with no pr
 - **When it cannot**: the bottom line says why, in these words: `only a Claude, Codex or agy session can be continued` (a Terminal, Bot, browser or Local LLM tab) and `this session has nothing recorded yet` (nothing was said in it).
 - **For scripts and agents**: `lico session continue <session> claude|codex|agy [--again <new session>]`, the socket operation `session.continue`, and the HTTP door with the same body. The reply has the new session, the file path, the number of records, and `pending: true` (the verdict comes later, as the line above).
 - **What it does not prove**: Lico proves that the program *read the file* (it began with the code). Whether the program then went on well from it is yours to judge: open the new session and look at what it says next. The check with the real three programs and real accounts is the owner's (gate G3 of the phase); the tests use doubles of the three programs.
-- **The version**: `lico --version` and the title of the window say `0.9.19`.
+- **The version**: `lico --version` and the title of the window say `0.9.20`.
 
 ## The old Codex conversations are in Chats too (`lico gui`, `lico records chats`, `0.9.18`, M25-P34)
 
@@ -222,6 +222,16 @@ Claude, Codex and agy remove their own conversations by their own policy, withou
 **The address of a browser tab in the light look.** The field where the address is typed was dark in the light look, with dark text on it, so the address could not be read; it is now light with dark text, with the caret and the selection to be seen, and the empty field's words (`Search or type an address`) are readable. The dark look is as it was.
 
 **The memory line at the bottom left** (`mem sessions 430M  host 4M  window 150M`): the three figures are the running sessions together, the Lico host and **the Lico window itself** (the memory the program holds of its own); the last one is the one that was cut after its first digit when the list was narrower than the line. The line now takes the width of the list: when it does not fit, the `host` figure goes first, then the word `mem` (or the machine's `free 15%` share when memory runs low), and the figure of the window is always whole.
+
+## A pinned Bot for a work directory (`lico bot`, `0.9.20`, M25-P28a; the window and the librarian follow in P28b and P28c)
+
+A **pinned Bot** is the session of one work directory that always lives and has an address of its own. You make it from the work directory: `lico bot pin DIR --program claude|codex|agy [--account ID]` (the program is your choice and is kept with the Bot). The reply gives the **address**, `lico://bot/` and twelve lowercase hexadecimal digits: it is made once, is never used again and never changes. `lico bot list` shows every Bot (the address, the folder, the program, the session and its state, `paused`, and `dir_missing` when the folder is gone) and `lico bot unpin ADDRESS` takes a Bot out of the record; its session stays, an ordinary one. The address may be given whole or as the twelve digits.
+
+1. **One for each directory.** A second pin of the same folder is refused as `bot_exists`, whatever the program and whatever the path to the folder (a link to it counts as the folder). There is no Bot that knows many folders: you said that this comes later, when Lico has matured.
+2. **It always lives.** The memory guard does not see a pinned Bot, so it is never the one it closes, even when the guard is switched on and the Bot is red. The host brings a Bot back that is found not running (after a restart of the host, or when its program was lost), one at a time, the first time after about five seconds; when the program does not stay up the waits grow from 30 seconds to 30 minutes, so a Bot that cannot start (a lost sign-in, a folder that is gone) is not tried in a loop. A Bot **you closed** is not brought back until you resume it (`session.close` marks it `paused`, `session.resume` unmarks it). A Bot whose **folder is gone** stays, with its address, and is shown with `dir_missing`; the host does not resume it.
+3. **Where it is kept.** The record is `bots.json` in the state folder (owner-only, replaced atomically); the sessions' own registry is not touched. A record that cannot be read is said once on standard error and is never written over. Deleting a Bot's session takes the Bot with it.
+4. **What is not there yet.** The Bot is made in the mode that asks before it writes, but nothing yet tells it to be a librarian (P28c) and the window does not yet show it first in the tab row with its picture (P28b); moving a folder with its Bot is P28d.
+5. **Not checked by Lico's tests.** The tests use the doubles of the three programs. That a **real** program is brought back after a restart of the host on your machine is yours to try once (G3).
 
 ## Local model sessions (`lico gui`, `lico session create --kind local`)
 

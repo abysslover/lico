@@ -1,0 +1,411 @@
+//! Pinned Bots (M25-P28a): the record of them and the rules that need no other part of the host.
+//!
+//! A pinned Bot is a session that works for one physical work directory, has an address of its own (`lico://bot/<12 hex>`, made once, never reused, never changed by a move of the folder)
+//! and always lives. The owner's words of 2026-11-28 (OD-173 to OD-176): one for each directory, never one that knows everything; it only reads; the person chooses the program; it is first
+//! in the tab row and answers like a librarian. The record is a sidecar file of the state folder, `bots.json` (owner-only, replaced atomically): the registry of sessions is not touched,
+//! so a host of an older build still reads its own file. This file is a leaf (it names no other module of the host): the operations that make or resume sessions are in `ipc/bots_ops.rs`.
+//!
+//! A file that cannot be read is said once on standard error and its Bots are not known; no operation writes over such a file (`load` is an error then, and the operations that change the
+//! record refuse), so a damaged record is never replaced by an empty one.
+
+use serde_json::{json, Value};
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::SystemTime;
+
+/// The digits of an address: 12 lowercase hexadecimal.
+pub const ID_LEN: usize = 12;
+/// The most Bots one host keeps (one for each work directory; a bound so a record cannot grow without end).
+pub const MAX_BOTS: usize = 64;
+/// The scheme and place of an address.
+pub const PREFIX: &str = "lico://bot/";
+const FILE: &str = "bots.json";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bot {
+    pub id: String,
+    pub dir: String,
+    pub session: String,
+    pub program: String,
+    pub created_at: u64,
+    /// The person closed the session: the host does not bring it back until the person does (`session.resume`).
+    pub paused: bool,
+}
+
+impl Bot {
+    pub fn address(&self) -> String {
+        address(&self.id)
+    }
+
+    pub fn json(&self, dir_missing: bool) -> Value {
+        json!({"bot": self.id, "address": self.address(), "dir": self.dir, "session": self.session, "program": self.program, "created_at": self.created_at, "paused": self.paused, "dir_missing": dir_missing})
+    }
+}
+
+pub fn valid_id(id: &str) -> bool {
+    id.len() == ID_LEN && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+pub fn address(id: &str) -> String {
+    format!("{PREFIX}{id}")
+}
+
+/// The id an address names: `lico://bot/<id>` or the bare id. Anything else (another place, a longer id, a path inside it) is none.
+pub fn parse_address(text: &str) -> Option<&str> {
+    let id = text.strip_prefix(PREFIX).unwrap_or(text);
+    valid_id(id).then_some(id)
+}
+
+/// A session id as the record holds it: short and plain (the shape the registry gives is not named here, so that this file stays a leaf of the module graph; a session that does not exist is simply not found).
+fn session_ok(session: &str) -> bool {
+    !session.is_empty() && session.len() <= 64 && session.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+fn program_ok(program: &str) -> bool {
+    matches!(program, "claude" | "codex" | "agy")
+}
+
+// ---- the file --------------------------------------------------------------------------------------------------------------------------------------------
+
+/// Read-modify-write of the file goes one at a time.
+static LOCK: Mutex<()> = Mutex::new(());
+type Stamp = Option<(SystemTime, u64)>;
+/// The last read, with the time and size the file had then: a status call asks for the Bots of every session, and the file is read again only when it changed.
+static CACHE: Mutex<Option<(PathBuf, Stamp, Vec<Bot>)>> = Mutex::new(None);
+
+fn stamp(path: &Path) -> Stamp {
+    std::fs::metadata(path).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
+}
+
+fn parse(text: &str) -> Result<Vec<Bot>, String> {
+    let value = serde_json::from_str::<Value>(text).map_err(|e| format!("{FILE} is not valid: {e}"))?;
+    let list = value["bots"].as_array().ok_or_else(|| format!("{FILE} has no list of bots"))?;
+    let mut out: Vec<Bot> = Vec::new();
+    for item in list {
+        let text = |key: &str| item[key].as_str().unwrap_or("").to_string();
+        let bot = Bot { id: text("bot"), dir: text("dir"), session: text("session"), program: text("program"), created_at: item["created_at"].as_u64().unwrap_or(0), paused: item["paused"] == true };
+        let sound = valid_id(&bot.id) && Path::new(&bot.dir).is_absolute() && session_ok(&bot.session) && program_ok(&bot.program);
+        if !sound {
+            return Err(format!("{FILE} names a Bot that cannot be right: {:?}", bot.id));
+        }
+        if out.iter().any(|o| o.id == bot.id || o.dir == bot.dir || o.session == bot.session) {
+            return Err(format!("{FILE} names the same Bot, folder or session twice: {:?}", bot.id));
+        }
+        out.push(bot);
+    }
+    Ok(out)
+}
+
+/// The Bots of the state folder. `Err` says why the file cannot be used (and it is said on standard error once for each state of the file).
+pub fn load(state: &Path) -> Result<Vec<Bot>, String> {
+    let path = state.join(FILE);
+    let now = stamp(&path);
+    if let Some((p, s, bots)) = CACHE.lock().unwrap().as_ref() {
+        if *p == path && *s == now {
+            return Ok(bots.clone());
+        }
+    }
+    let read = match std::fs::read_to_string(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(format!("cannot read {FILE}: {e}")),
+        Ok(text) => parse(&text),
+    };
+    match &read {
+        Ok(bots) => *CACHE.lock().unwrap() = Some((path, now, bots.clone())),
+        Err(why) => {
+            static SAID: Mutex<Option<(PathBuf, Stamp)>> = Mutex::new(None);
+            let mut said = SAID.lock().unwrap();
+            if said.as_ref() != Some(&(path.clone(), now)) {
+                eprintln!("lico-host: the pinned Bots are not known: {why}");
+                *said = Some((path, now));
+            }
+        }
+    }
+    read
+}
+
+fn save(state: &Path, bots: &[Bot]) -> std::io::Result<()> {
+    let path = state.join(FILE);
+    let temporary = state.join(format!("{FILE}.tmp"));
+    let list: Vec<Value> = bots.iter().map(|b| json!({"bot": b.id, "dir": b.dir, "session": b.session, "program": b.program, "created_at": b.created_at, "paused": b.paused})).collect();
+    let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary)?;
+    out.write_all(serde_json::to_string_pretty(&json!({"bots": list})).unwrap_or_default().as_bytes())?;
+    out.sync_all()?;
+    std::fs::rename(&temporary, &path)?;
+    *CACHE.lock().unwrap() = None;
+    Ok(())
+}
+
+/// Change the record under the lock: `change` gets the Bots and says whether it changed them; a changed list is written. `Err` is a code of the protocol.
+fn edit<T>(state: &Path, change: impl FnOnce(&mut Vec<Bot>) -> Result<(bool, T), &'static str>) -> Result<T, &'static str> {
+    let _one = LOCK.lock().unwrap();
+    let mut bots = load(state).map_err(|_| "settings_failed")?;
+    let (changed, out) = change(&mut bots)?;
+    if changed {
+        save(state, &bots).map_err(|_| "settings_failed")?;
+    }
+    Ok(out)
+}
+
+/// The Bot of a work directory (the canonical path), if there is one.
+pub fn of_dir(state: &Path, dir: &str) -> Option<Bot> {
+    load(state).ok()?.into_iter().find(|b| b.dir == dir)
+}
+
+/// The Bot a session is, if it is one.
+pub fn of_session(state: &Path, session: &str) -> Option<Bot> {
+    load(state).ok()?.into_iter().find(|b| b.session == session)
+}
+
+/// A new Bot. `bot_exists` when the directory has one already (the reply of the host names it), `busy` at the bound.
+pub fn add(state: &Path, bot: Bot) -> Result<(), &'static str> {
+    edit(state, |bots| {
+        if bots.iter().any(|b| b.dir == bot.dir) {
+            return Err("bot_exists");
+        }
+        if bots.len() >= MAX_BOTS || bots.iter().any(|b| b.id == bot.id || b.session == bot.session) {
+            return Err("busy"); // at the bound, or an id or a session that is taken (the id comes from the random source: this is not expected)
+        }
+        bots.push(bot);
+        Ok((true, ()))
+    })
+}
+
+/// The Bot taken out of the record (its session stays, an ordinary one). `unknown_bot` when there is none.
+pub fn remove(state: &Path, id: &str) -> Result<Bot, &'static str> {
+    edit(state, |bots| {
+        let at = bots.iter().position(|b| b.id == id).ok_or("unknown_bot")?;
+        Ok((true, bots.remove(at)))
+    })
+}
+
+/// The Bot of a session that was deleted is gone with it: its address names nothing any more.
+pub fn forget_session(state: &Path, session: &str) {
+    let _ = edit(state, |bots| {
+        let before = bots.len();
+        bots.retain(|b| b.session != session);
+        Ok((bots.len() != before, ()))
+    });
+}
+
+/// The person closed the session of a Bot (`paused`), or brought it back. A write only when the mark changes.
+pub fn set_paused(state: &Path, session: &str, paused: bool) {
+    let _ = edit(state, |bots| {
+        let changed = bots.iter_mut().find(|b| b.session == session && b.paused != paused).map(|b| b.paused = paused).is_some();
+        Ok((changed, ()))
+    });
+}
+
+// ---- what the rest of the host asks ------------------------------------------------------------------------------------------------------------------
+
+/// The fields of a session's entry in `status` that say it is a Bot: `bot` (the id) and `bot_dir_missing` (the folder is gone).
+pub fn annotate(state: &Path, entry: &mut Value, session: &str) {
+    if let Some(bot) = of_session(state, session) {
+        entry["bot"] = json!(bot.id);
+        if !Path::new(&bot.dir).is_dir() {
+            entry["bot_dir_missing"] = json!(true);
+        }
+    }
+}
+
+/// The entries the memory guard may look at: a pinned Bot is never the guard's to close, so it is not among them (and not warned about as the heaviest).
+pub fn unpinned(state: &Path, entries: &[Value]) -> Vec<Value> {
+    let pinned: Vec<String> = load(state).map(|b| b.into_iter().map(|b| b.session).collect()).unwrap_or_default();
+    entries.iter().filter(|e| !e["session"].as_str().is_some_and(|s| pinned.iter().any(|p| p == s))).cloned().collect()
+}
+
+/// The longest wait between two tries to bring a Bot back: half an hour.
+const MAX_WAIT_MS: u64 = 1_800_000;
+
+/// How long after the `tries`-th try (the first is 1) to wait for the next: `retry_ms` after the first (30 s as the host runs), doubling after each, up to half an hour.
+pub fn wait_ms(tries: u32, retry_ms: u64) -> u64 {
+    (retry_ms << tries.saturating_sub(1).min(6)).min(MAX_WAIT_MS)
+}
+
+/// A session that has run this long since the last try has earned a fresh start of the waits.
+pub const STABLE_MS: u64 = 300_000;
+
+/// Whether a session found not running is tried now: never tried (`last` none), or the wait for the `tries`-th has passed.
+pub fn due(tries: u32, last: Option<u64>, now: u64, retry_ms: u64) -> bool {
+    last.is_none_or(|t| now.saturating_sub(t) >= wait_ms(tries, retry_ms))
+}
+
+/// Whether a running session last tried at `last` (none: never tried) has stayed up long enough for its next loss to start the waits again.
+pub fn stayed_up(last: Option<u64>, now: u64) -> bool {
+    last.is_some_and(|t| now.saturating_sub(t) >= STABLE_MS)
+}
+
+/// How the host paces its looks for a Bot that is not running: `scan_ms` is the gap between two looks (the first is one gap after the start), `retry_ms` the wait after the first try.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pace {
+    pub scan_ms: u64,
+    pub retry_ms: u64,
+}
+
+/// The pace the host uses: 5 s and 30 s. `LICO_BOT_SCAN_MS` (1 s to 60 s, the host's own loop beats once a second) and `LICO_BOT_RETRY_MS` (1 s to half an hour) change it, for tests that would otherwise wait
+/// the whole of it (as `LICO_GUARD_TYPING_QUIET_MS` does for the guard); read once.
+pub fn pace() -> Pace {
+    static PACE: std::sync::OnceLock<Pace> = std::sync::OnceLock::new();
+    *PACE.get_or_init(|| pace_from(std::env::var("LICO_BOT_SCAN_MS").ok().as_deref(), std::env::var("LICO_BOT_RETRY_MS").ok().as_deref()))
+}
+
+fn pace_from(scan: Option<&str>, retry: Option<&str>) -> Pace {
+    let pick = |raw: Option<&str>, default: u64, lowest: u64, highest: u64| raw.and_then(|v| v.parse().ok()).filter(|n| (lowest..=highest).contains(n)).unwrap_or(default);
+    Pace { scan_ms: pick(scan, 5_000, 1_000, 60_000), retry_ms: pick(retry, 30_000, 1_000, MAX_WAIT_MS) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn state() -> PathBuf {
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!("lico-bots-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn bot(n: u8, dir: &str) -> Bot {
+        Bot { id: format!("{:012x}", n), dir: dir.into(), session: format!("s{:016x}", n), program: "claude".into(), created_at: 1, paused: false }
+    }
+
+    #[test]
+    fn an_address_is_twelve_lowercase_hex_digits_and_names_nothing_else() {
+        let id = "0123456789ab";
+        assert_eq!((valid_id(id), address(id).as_str(), parse_address("lico://bot/0123456789ab"), parse_address(id)), (true, "lico://bot/0123456789ab", Some(id), Some(id)));
+        for bad in ["", "0123456789a", "0123456789abc", "0123456789AB", "0123456789ag", "lico://bots/0123456789ab", "lico://bot/0123456789ab/x", "lico://bot/", " 0123456789ab"] {
+            assert_eq!(parse_address(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_record_is_written_owner_only_and_read_back_and_a_second_pin_of_a_folder_is_refused() {
+        let state = state();
+        assert_eq!(load(&state).unwrap(), Vec::new());
+        add(&state, bot(1, "/work/a")).unwrap();
+        add(&state, bot(2, "/work/b")).unwrap();
+        assert_eq!(add(&state, bot(3, "/work/a")), Err("bot_exists"));
+        assert_eq!(load(&state).unwrap(), vec![bot(1, "/work/a"), bot(2, "/work/b")]);
+        assert_eq!(std::fs::metadata(state.join(FILE)).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!((of_dir(&state, "/work/b").unwrap().id, of_session(&state, &bot(1, "").session).unwrap().id), (bot(2, "").id, bot(1, "").id));
+        assert_eq!(remove(&state, &bot(1, "").id).unwrap().dir, "/work/a");
+        assert_eq!(remove(&state, &bot(1, "").id), Err("unknown_bot"));
+        forget_session(&state, &bot(2, "").session);
+        assert_eq!(load(&state).unwrap(), Vec::new());
+    }
+
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn the_record_holds_at_most_the_most_and_never_the_same_id_or_session_twice() {
+        let state = state();
+        for n in 0..MAX_BOTS as u8 {
+            add(&state, bot(n, &format!("/work/{n}"))).unwrap();
+        }
+        assert_eq!(add(&state, bot(200, "/work/one-too-many")), Err("busy"));
+        assert_eq!(load(&state).unwrap().len(), MAX_BOTS);
+        let other = state_with_one();
+        assert_eq!(add(&other, Bot { id: bot(1, "").id, ..bot(2, "/work/b") }), Err("busy"), "an id that is taken");
+        assert_eq!(add(&other, Bot { session: bot(1, "").session, ..bot(2, "/work/b") }), Err("busy"), "a session that is a Bot's already");
+    }
+
+    fn state_with_one() -> PathBuf {
+        let state = state();
+        add(&state, bot(1, "/work/a")).unwrap();
+        state
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_read_is_never_written_over() {
+        let state = state();
+        for damaged in ["not json", r#"{"bots": 3}"#, r#"{"bots": [{"bot": "x", "dir": "/w", "session": "s0000000000000001", "program": "claude"}]}"#] {
+            std::fs::write(state.join(FILE), damaged).unwrap();
+            assert!(load(&state).is_err(), "{damaged}");
+            assert_eq!(add(&state, bot(1, "/work/a")), Err("settings_failed"), "{damaged}");
+            assert_eq!(std::fs::read_to_string(state.join(FILE)).unwrap(), damaged, "the damaged file is left as it was");
+        }
+    }
+
+    #[test]
+    fn the_same_folder_session_or_id_twice_in_the_file_is_not_a_record() {
+        let state = state();
+        let (a, mut b) = (bot(1, "/work/a"), bot(2, "/work/b"));
+        for clash in [|b: &mut Bot, a: &Bot| b.dir = a.dir.clone(), |b: &mut Bot, a: &Bot| b.session = a.session.clone(), |b: &mut Bot, a: &Bot| b.id = a.id.clone()] {
+            clash(&mut b, &a);
+            let list: Vec<Value> = [&a, &b].iter().map(|x| json!({"bot": x.id, "dir": x.dir, "session": x.session, "program": x.program})).collect();
+            std::fs::write(state.join(FILE), json!({"bots": list}).to_string()).unwrap();
+            assert!(load(&state).is_err());
+            b = bot(2, "/work/b");
+        }
+        for odd in ["", "s0 1", &"s".repeat(65)] {
+            let list = json!([{"bot": a.id, "dir": a.dir, "session": odd, "program": a.program}]);
+            std::fs::write(state.join(FILE), json!({"bots": list}).to_string()).unwrap();
+            assert!(load(&state).is_err(), "a session id of the shape {odd:?} is not a record");
+        }
+    }
+
+    #[test]
+    fn a_pause_is_kept_and_the_entries_of_a_status_name_the_bot_and_a_missing_folder() {
+        let state = state();
+        let here = std::env::temp_dir().to_string_lossy().to_string();
+        add(&state, bot(1, &here)).unwrap();
+        add(&state, bot(2, "/no/such/folder/for/a/bot")).unwrap();
+        set_paused(&state, &bot(1, "").session, true);
+        assert!(of_dir(&state, &here).unwrap().paused);
+        set_paused(&state, &bot(1, "").session, false);
+        assert!(!of_dir(&state, &here).unwrap().paused);
+        let mut one = json!({"session": bot(1, "").session});
+        let mut two = json!({"session": bot(2, "").session});
+        let mut none = json!({"session": "s00000000000000ff"});
+        for entry in [&mut one, &mut two, &mut none] {
+            let id = entry["session"].as_str().unwrap().to_string();
+            annotate(&state, entry, &id);
+        }
+        assert_eq!((one["bot"].as_str(), one.get("bot_dir_missing")), (Some(bot(1, "").id.as_str()), None));
+        assert_eq!((two["bot"].as_str(), two["bot_dir_missing"] == true), (Some(bot(2, "").id.as_str()), true));
+        assert_eq!(none.get("bot"), None);
+    }
+
+    #[test]
+    fn the_guard_does_not_see_a_pinned_session() {
+        let state = state();
+        add(&state, bot(1, "/work/a")).unwrap();
+        let entries = vec![json!({"session": bot(1, "").session}), json!({"session": "s00000000000000ff"})];
+        let seen = unpinned(&state, &entries);
+        assert_eq!(seen, vec![json!({"session": "s00000000000000ff"})]);
+        assert_eq!(unpinned(&state.join("nowhere"), &entries).len(), 2, "no record, no Bot");
+    }
+
+    #[test]
+    fn the_waits_grow_to_half_an_hour_and_a_session_never_tried_is_due_at_once() {
+        let waits: Vec<u64> = (1..=9).map(|n| wait_ms(n, 30_000)).collect();
+        assert_eq!(waits, vec![30_000, 60_000, 120_000, 240_000, 480_000, 960_000, 1_800_000, 1_800_000, 1_800_000]);
+        assert_eq!((wait_ms(1, 10_000), wait_ms(3, 10_000)), (10_000, 40_000), "a shorter first wait, for the tests");
+        assert!(due(0, None, 0, 30_000));
+        assert!(!due(1, Some(1_000), 30_999, 30_000) && due(1, Some(1_000), 31_000, 30_000));
+        assert!(!due(3, Some(0), 119_999, 30_000) && due(3, Some(0), 120_000, 30_000));
+    }
+
+    #[test]
+    fn the_pace_is_five_and_thirty_seconds_and_the_environment_may_change_it_within_bounds() {
+        let usual = Pace { scan_ms: 5_000, retry_ms: 30_000 };
+        assert_eq!(pace_from(None, None), usual);
+        assert_eq!(pace_from(Some("1000"), Some("8000")), Pace { scan_ms: 1_000, retry_ms: 8_000 });
+        for odd in ["", "x", "999", "60001", "-5"] {
+            assert_eq!(pace_from(Some(odd), None).scan_ms, 5_000, "{odd:?}");
+        }
+        for odd in ["", "x", "999", "1800001"] {
+            assert_eq!(pace_from(None, Some(odd)).retry_ms, 30_000, "{odd:?}");
+        }
+        assert_eq!(pace_from(Some("60000"), Some("1800000")), Pace { scan_ms: 60_000, retry_ms: 1_800_000 });
+    }
+
+    #[test]
+    fn a_session_that_has_stayed_up_five_minutes_starts_the_waits_again_and_one_never_tried_has_nothing_to_reset() {
+        assert!(!stayed_up(None, 10_000_000));
+        assert!(!stayed_up(Some(1_000), 300_999) && stayed_up(Some(1_000), 301_000));
+    }
+}

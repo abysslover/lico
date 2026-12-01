@@ -39,6 +39,7 @@ pub(crate) const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session rebind ID ACCOUNT      move a session whose provider is gone to another account\n\
   session mode ID auto|default   switch a session's permission mode (restarts an idle Claude session cleanly)\n\
   session continue ID|--conversation PROGRAM:ID claude|codex|agy [--again ID | --account A --folder DIR --name N]   go on with a session (or with a conversation of a program's own files) in a new session of another program (--again: send once more to the one made before)\n\
+  bot pin DIR --program claude|codex|agy [--account ID] | bot unpin ADDRESS | bot list   a pinned Bot: the session of a work directory, with an address of its own (lico://bot/ID); the host keeps it alive, the memory guard never closes it\n\
   session choices ID | choose ID [--model NAME] [--effort LEVEL]   the model and the effort of a live session: what it offers, and a switch\n\
   account create --provider codex|claude|agy --label TEXT [--ssh-host HOST (not for agy)]\n\
   account rename ID LABEL        rename an account's label\n\
@@ -140,13 +141,11 @@ fn exchange(conn: &mut Conn, request: Value) -> Value {
 }
 
 fn expect_ok(reply: Value) -> Value {
-    if reply["ok"] == json!(1) {
-        println!("{reply}");
-        reply
-    } else {
-        println!("{reply}");
+    println!("{reply}");
+    if reply["ok"] != json!(1) {
         std::process::exit(2);
     }
+    reply
 }
 
 pub(crate) fn call_once(socket: &str, request: Value) -> Value {
@@ -372,6 +371,7 @@ pub fn run(args: Vec<String>) {
             let generation = session_generation(&mut conn, id);
             expect_ok(call(&mut conn, json!({"op": "session.rebind", "session": id, "generation": generation, "account": account})));
         }
+        ["bot", verb, rest @ ..] => drop(expect_ok(call(&mut connect(&socket), crate::bot_cli::request(verb, rest, &std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| die(1, USAGE))))),
         ["session", "continue", id, rest @ ..] => drop(expect_ok(call(&mut connect(&socket), crate::continue_cli::request(id, rest).unwrap_or_else(|_| die(1, USAGE))))),
         ["session", verb @ ("choices" | "choose"), id, rest @ ..] => drop(expect_ok(call(&mut connect(&socket), crate::choices_cli::request(verb, id, rest, || session_generation(&mut connect(&socket), id)).unwrap_or_else(|_| die(1, USAGE))))),
         ["session", "mode", id, mode] => {

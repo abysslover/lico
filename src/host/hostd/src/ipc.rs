@@ -12,6 +12,7 @@ use std::time::Duration;
 use crate::core::{self, Shared, MAX_REQUEST, OPS};
 use crate::session::{encode, obj, Sub};
 
+mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pinned Bots (`ipc/bots_ops.rs`, M25-P28a): a part of this module too
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
 
@@ -99,7 +100,9 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         return served; // an operation of an adapter (the browser): its own check, for both doors
     }
     let required: &[&str] = match op {
-        "hello" | "capabilities" | "status" | "session.list" | "resources" | "account.list" | "host.stop" | "session.options" | "picture.slot" | "real_screen.stop" | "ssh.hosts" | "llm.discover" | "session.chats" | "call.list" => &[],
+        "hello" | "capabilities" | "status" | "session.list" | "resources" | "account.list" | "host.stop" | "session.options" | "picture.slot" | "real_screen.stop" | "ssh.hosts" | "llm.discover" | "session.chats" | "call.list" | "bot.list" => &[],
+        "bot.pin" => &["dir", "kind"],
+        "bot.unpin" => &["bot"],
         "call.get" | "call.hangup" | "call.close" => &["call"],
         "call.start" => &["from", "to"],
         "call.say" => &["call", "text"],
@@ -151,6 +154,10 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create", "kind") => matches!(value.as_str(), Some("synthetic" | "codex" | "claude")) || value.as_str().is_some_and(|k| crate::driver::get(k).is_some()),
             ("session.continue", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
             ("session.continue", "again") => valid_str(value, 64),
+            ("bot.pin", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
+            ("bot.pin", "dir") => matches!(value, Value::String(s) if crate::folders::valid_path_shape(s)),
+            ("bot.pin", "account") => valid_str(value, 64),
+            ("bot.unpin", "bot") => matches!(value, Value::String(s) if crate::bots::parse_address(s).is_some()),
             ("session.continue", "conversation") => valid_conversation(value),
             ("session.create", "endpoint") => matches!(value, Value::String(s) if crate::driver::parse_endpoint(s).is_some()),
             ("session.create", "api") => matches!(value, Value::String(s) if crate::driver::parse_api(s).is_some()),
@@ -344,10 +351,17 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             let r = crate::held::refuse_resume(shared, session).and_then(|()| core::session_resume(shared, session, generation.unwrap_or(0))); // a program is not started on a conversation another process drives (M25-P32)
             if r.is_ok() {
                 crate::guard::clear(session);
+                bots_ops::resumed(shared, session); // a pinned Bot the person brought back is kept alive again
             }
             r
         }
-        "session.purge" => core::session_purge_with(shared, session, generation.unwrap_or(0), request.get("worktree").and_then(Value::as_str), request.get("force_dirty").and_then(Value::as_bool).unwrap_or(false)),
+        "session.purge" => {
+            let r = core::session_purge_with(shared, session, generation.unwrap_or(0), request.get("worktree").and_then(Value::as_str), request.get("force_dirty").and_then(Value::as_bool).unwrap_or(false));
+            if r.is_ok() {
+                bots_ops::purged(shared, session); // the address of a Bot whose session was deleted names nothing any more
+            }
+            r
+        }
         "session.close" => {
             let r = crate::lifecycle::session_close_opts(
                 shared,
@@ -359,6 +373,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             );
             if r.is_ok() {
                 crate::guard::record(session, request.get("by").and_then(Value::as_str));
+                bots_ops::closed(shared, session, request.get("by").and_then(Value::as_str)); // a pinned Bot the person closed is not brought back by the host
             }
             r
         }
@@ -376,6 +391,9 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "session.mode" => crate::admin::session_mode(shared, session, generation.unwrap_or(0), text(request, "mode")),
         "session.choices" => choices::choices(shared, session),
         "session.choose" => choices::choose(shared, session, generation.unwrap_or(0), request.get("model").and_then(Value::as_str), request.get("effort").and_then(Value::as_str)),
+        "bot.pin" => bots_ops::pin(shared, text(request, "dir"), text(request, "kind"), request.get("account").and_then(Value::as_str)),
+        "bot.unpin" => bots_ops::unpin(shared, text(request, "bot")),
+        "bot.list" => bots_ops::list(shared),
         "session.continue" => match request.get("conversation").and_then(Value::as_object) {
             Some(conversation) => continued::outside(shared, conversation, text(request, "kind")),
             None => continued::run(shared, session, text(request, "kind"), request.get("again").and_then(Value::as_str)),
@@ -586,4 +604,9 @@ pub fn connection(stream: UnixStream, shared: Arc<Shared>) {
     let _ = input.shutdown(std::net::Shutdown::Both); // frees a writer stuck on a peer that never reads
     sub.wake.notify_one();
     let _ = writer.join();
+}
+
+/// The host's keep-alive of the pinned Bots (M25-P28a), called about once a second.
+pub(crate) fn keep_bots_alive(shared: &Arc<Shared>) {
+    bots_ops::keep_alive(shared);
 }

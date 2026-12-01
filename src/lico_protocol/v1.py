@@ -24,7 +24,8 @@ ERRORS = ("bad_request", "unknown_op", "unknown_session", "stale_generation", "v
           "no_conversation_yet", "chain_depth", "expired", "record_not_found", "record_ambiguous", "record_format", "unknown_record_version", "record_compressed", "record_unreadable", "settings_failed",
           "xvfb_unavailable", "no_display",
           "worktree_needs_folder", "not_git_repo", "invalid_branch", "branch_exists", "worktree_failed", "worktree_dirty",
-          "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_python_missing", "remote_timeout", "remote_output_too_large", "remote_failed", "unknown_call", "read_only")
+          "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_python_missing", "remote_timeout", "remote_output_too_large", "remote_failed", "unknown_call", "read_only",
+          "unknown_bot", "bot_exists")
 
 # Every operation of the protocol and where it is implemented. "oracle" operations
 # exist in the reference prototype and in every conformance candidate; "host"
@@ -57,6 +58,9 @@ INVENTORY = {
     "session.choices": {"state": "host", "mutates": False},
     "session.choose": {"state": "host", "mutates": True},
     "session.continue": {"state": "host", "mutates": True},
+    "bot.pin": {"state": "host", "mutates": True},
+    "bot.unpin": {"state": "host", "mutates": True},
+    "bot.list": {"state": "host", "mutates": False},
     "account.credential": {"state": "host", "mutates": True},
     "account.affected": {"state": "host", "mutates": False},
     "account.remove": {"state": "host", "mutates": True},
@@ -247,7 +251,7 @@ REPLIES = {
                      "account": {"type": STR}, "ssh_host": {"type": STR, "min_length": 1, "max_length": 128, "charset": "model"},
                      "provider": {"type": STR, "enum": ["codex", "claude", "agy"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
                      "scratch": {"type": BOOL}, "cwd": {"type": STR, "max_length": MAX_PATH}, "name": {"type": STR, "max_length": MAX_NAME},
-                     "auto_title": {"type": STR, "max_length": MAX_NAME}, "last_active_at": {"type": INT, "minimum": 0}, "tab_closed": {"type": BOOL}, "closed_by": {"type": STR, "max_length": 10}, "native": {"type": STR, "max_length": 200},
+                     "auto_title": {"type": STR, "max_length": MAX_NAME}, "last_active_at": {"type": INT, "minimum": 0}, "tab_closed": {"type": BOOL}, "closed_by": {"type": STR, "max_length": 10}, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "bot_dir_missing": {"type": BOOL}, "native": {"type": STR, "max_length": 200},
                      "account_usage": USAGE, "tokens": TOKENS,
                      "finished_seq": {"type": INT, "minimum": -1},
                      "worktree": _obj({"repo": {"type": STR, "max_length": MAX_PATH}, "branch": {"type": STR, "max_length": 80}, "exists": {"type": BOOL}}),
@@ -324,6 +328,15 @@ REPLIES = {
     "session.continue": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "from": {"type": STR}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]},
                               "path": {"type": STR}, "records": {"type": INT, "minimum": 1}, "left_out": {"type": INT, "minimum": 0}, "pending": {"type": BOOL}, "again": {"type": BOOL}},
                              {**COMMON_REPLY_OPTIONAL, "outside": {"type": BOOL}}),
+    # a pinned Bot (M25-P28a): the Bot of a work directory, its address (`lico://bot/` and 12 hex digits, made once and never changed), its session; `bot.list` adds the program that runs it, whether the person closed it
+    # (`paused`: the host does not bring it back), whether its folder is gone, and the state of the session
+    "bot.pin": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "dir": {"type": STR, "max_length": MAX_PATH},
+                     "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}}, COMMON_REPLY_OPTIONAL),
+    "bot.unpin": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "session": {"type": STR}}, COMMON_REPLY_OPTIONAL),
+    "bot.list": _obj({"v": _V, "ok": _OK, "bots": {"type": "array", "items": {"type": "object", "required": {
+        "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "dir": {"type": STR, "max_length": MAX_PATH}, "session": {"type": STR},
+        "program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "created_at": {"type": INT, "minimum": 0}, "paused": {"type": BOOL}, "dir_missing": {"type": BOOL}},
+        "optional": {"state": {"type": STR, "enum": ["running", "exited", "disconnected"]}}}}}, COMMON_REPLY_OPTIONAL),
     "transfer.send": _obj({"v": _V, "ok": _OK, "to": {"type": STR}, "request_id": {"type": STR}, "kind": {"type": STR, "enum": ["text", "lines", "conversation"]},
                            "delivery": {"type": STR, "enum": ["inline", "file"]}, "size": {"type": INT, "minimum": 1},
                            "receiver": {"type": STR, "enum": ["idle", "busy", "waiting_for_approval"]}, "hops": {"type": INT, "minimum": 0}},
@@ -503,6 +516,10 @@ REQUESTS = {
                              {**_COMMON_REQ, "session": {"type": STR, "max_length": 64}, "again": {"type": STR, "max_length": 64},
                               "conversation": {"type": "object", "required": {"program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "id": {"type": STR, "min_length": 1, "max_length": 64}},
                                                "optional": {"account": {"type": STR, "max_length": 64}, "folder": {"type": STR, "max_length": MAX_PATH}, "name": {"type": STR, "max_length": MAX_NAME}}}}),
+    # a pinned Bot (M25-P28a): `dir` is an absolute folder, `kind` the program the person chose, `bot` an address (`lico://bot/<12 hex>`) or the bare 12 hex digits
+    "bot.pin": _obj({"dir": {"type": STR, "min_length": 1, "max_length": MAX_PATH}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]}}, {**_COMMON_REQ, "account": {"type": STR, "max_length": 64}}),
+    "bot.unpin": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}}, _COMMON_REQ),
+    "bot.list": _obj({}, _COMMON_REQ),
     "session.rebind": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                             "account": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.mode": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},

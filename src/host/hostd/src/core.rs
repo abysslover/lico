@@ -21,7 +21,7 @@ pub const MAX_REQUEST: usize = 4 * crate::ipc::MAX_INPUT_TEXT; // the text JSON-
 pub const OPS: &[&str] = &[
     "hello", "status", "snapshot", "subscribe", "unsubscribe", "session.create", "session.list", "session.resume", "session.purge", "input",
     "input.status", "approval.answer", "approval.text", "view.attach", "view.detach", "resources", "account.create", "account.list", "account.default", "session.rebind", "account.credential", "account.affected", "account.remove", "history", "stamps",
-    "account.login.start", "account.login.input", "account.login.status", "account.login.cancel", "host.stop", "session.options", "session.rename", "session.continue", "session.close", "transfer.send", "clipboard.write", "clipboard.done", "picture.slot", "settings.set", "display.ensure", "display.status", "display.stop", "real_screen.stop",
+    "account.login.start", "account.login.input", "account.login.status", "account.login.cancel", "host.stop", "session.options", "session.rename", "session.continue", "bot.pin", "bot.unpin", "bot.list", "session.close", "transfer.send", "clipboard.write", "clipboard.done", "picture.slot", "settings.set", "display.ensure", "display.status", "display.stop", "real_screen.stop",
     "folder.git", "folder.list", "folder.read", "session.search", "session.chats", "llm.discover", "account.rename", "session.mode", "session.choices", "session.choose", "capabilities", "ssh.hosts", "ssh.check", "call.list", "call.get", "call.start", "call.say", "call.hangup", "call.close",
     "browser.open", "browser.list", "browser.close", "browser.shot", "browser.show", "browser.resize", "browser.hide", "browser.go", "browser.nav", "browser.watch", "browser.input", "browser.reopen", "browser.forget",
     "terminal.open", "terminal.list", "terminal.close", "terminal.input", "terminal.resize", "terminal.watch", "terminal.text",
@@ -253,6 +253,7 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
         crate::folders::annotate(&mut entry, s);
         crate::held::annotate(&mut entry, s.provider, s.codex_thread.as_deref()); // `held_by`: the name and number of another process that drives the conversation (M25-P30)
         crate::worktree::annotate(shared, &mut entry, s); crate::native::annotate(shared, &mut entry, s);
+        if let Some(state) = shared.cfg.registry_dir.parent() { crate::bots::annotate(state, &mut entry, &s.id); } // `bot`: the session is a pinned Bot (M25-P28a)
     }
     if let Some(model) = &s.model {
         entry["model"] = json!(model);

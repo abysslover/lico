@@ -180,6 +180,7 @@ pub fn run(args: Vec<String>) {
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_secs(1));
             crate::vdisplay::sweep_idle();
+            crate::ipc::keep_bots_alive(&shared); // a pinned Bot that is not running is brought back (M25-P28a)
             let sessions: Vec<_> = shared.sessions.read().unwrap().clone();
             for session in sessions {
                 session.lock().unwrap().sync_log();

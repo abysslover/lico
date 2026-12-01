@@ -8,6 +8,8 @@ mod accounts;
 mod admin;
 mod agy;
 mod agy_store;
+mod bot_cli;
+mod bots;
 mod broker;
 mod call_room;
 mod calls;
