@@ -390,7 +390,8 @@ fn a_terminal_shows_what_the_program_writes_and_the_line_it_reads_comes_back_ech
 fn the_row_of_the_list_says_what_runs_where_and_what_ended() {
     let rig = Rig::new();
     let tab = rig.open("printf '\\033]0;the title\\007'; pwd; exit 5");
-    let w = rig.until(&tab, "the end", |w| w["running"] == json!(false));
+    // the end of the program is seen at once and its last output a moment later (a reader of its own takes it): the answer is waited for until it holds both
+    let w = rig.until(&tab, "the end and the title", |w| w["running"] == json!(false) && w["title"] == json!("the title"));
     assert_eq!(w["title"], json!("the title"));
     let list = rig.call(json!({"op": "terminal.list"})).unwrap();
     assert_eq!(list["max_terminals"], json!(8));

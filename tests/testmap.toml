@@ -43,6 +43,7 @@
 "tests/test_continue.py" = ["host"]
 "tests/test_pinned_bot.py" = ["host"]
 "tests/test_pin_session.py" = ["host"]
+"tests/test_bot_librarian.py" = ["host"]
 "tests/test_pin_codex_agy.py" = ["host"]
 "tests/test_agy_place_note.py" = ["host"]
 "tests/test_agy_bot_tool.py" = ["host"]
@@ -282,6 +283,8 @@ choices_cli = ["host"]
 continue_cli = ["host"]
 bots = ["host"]   # the pinned Bots (M25-P28a): the record, the address and the rules; the operations and the keep-alive are in ipc
 bot_cli = ["host"]
+bot_find = ["host"]   # what a pinned Bot finds in its folder (M25-P28c): words, reading rules, files, commits; a leaf, names no other module
+bot_find_tests = ["host"]
 chats = ["host"]
 payload = ["host"]
 pending = ["host"]

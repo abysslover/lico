@@ -25,7 +25,7 @@ ERRORS = ("bad_request", "unknown_op", "unknown_session", "stale_generation", "v
           "xvfb_unavailable", "no_display",
           "worktree_needs_folder", "not_git_repo", "invalid_branch", "branch_exists", "worktree_failed", "worktree_dirty",
           "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_python_missing", "remote_timeout", "remote_output_too_large", "remote_failed", "unknown_call", "read_only",
-          "unknown_bot", "bot_exists")
+          "unknown_bot", "bot_exists", "not_in_folder")
 
 # Every operation of the protocol and where it is implemented. "oracle" operations
 # exist in the reference prototype and in every conformance candidate; "host"
@@ -61,6 +61,8 @@ INVENTORY = {
     "bot.pin": {"state": "host", "mutates": True},
     "bot.unpin": {"state": "host", "mutates": True},
     "bot.list": {"state": "host", "mutates": False},
+    "bot.find": {"state": "host", "mutates": False},
+    "bot.session": {"state": "host", "mutates": False},
     "account.credential": {"state": "host", "mutates": True},
     "account.affected": {"state": "host", "mutates": False},
     "account.remove": {"state": "host", "mutates": True},
@@ -341,6 +343,14 @@ REPLIES = {
         "program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "created_at": {"type": INT, "minimum": 0}, "paused": {"type": BOOL}, "dir_missing": {"type": BOOL},
         "pinned_at": {"type": INT, "minimum": 0}, "origin": {"type": [STR, "null"], "max_length": MAX_PATH}},
         "optional": {"state": {"type": STR, "enum": ["running", "exited", "disconnected"]}}}}}, COMMON_REPLY_OPTIONAL),
+    # what a pinned Bot reads of its folder (M25-P28c): `bot.find` answers with the words it searched (`words`), what it looked at and was cut short by (`cut`, each a line such as `files: time`), the text a program reads,
+    # and how many files, commits and conversations hold every word (`null` for a place that was not asked for or not looked at, e.g. a folder that is no git repository)
+    "bot.find": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "dir": {"type": STR, "max_length": MAX_PATH},
+                      "words": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 64}}, "cut": {"type": "array", "items": {"type": STR}}, "text": {"type": STR},
+                      "files": {"type": [INT, "null"], "minimum": 0}, "commits": {"type": [INT, "null"], "minimum": 0}, "chats": {"type": [INT, "null"], "minimum": 0}}, COMMON_REPLY_OPTIONAL),
+    # one page of a conversation, newest first: `before` is the number to ask again with for the page older than this one (`null`: nothing older is left)
+    "bot.session": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "chat": {"type": STR, "max_length": 160}, "records": {"type": INT, "minimum": 1},
+                         "left_out": {"type": INT, "minimum": 0}, "before": {"type": [INT, "null"], "minimum": 0}, "text": {"type": STR}}, COMMON_REPLY_OPTIONAL),
     "transfer.send": _obj({"v": _V, "ok": _OK, "to": {"type": STR}, "request_id": {"type": STR}, "kind": {"type": STR, "enum": ["text", "lines", "conversation"]},
                            "delivery": {"type": STR, "enum": ["inline", "file"]}, "size": {"type": INT, "minimum": 1},
                            "receiver": {"type": STR, "enum": ["idle", "busy", "waiting_for_approval"]}, "hops": {"type": INT, "minimum": 0}},
@@ -526,6 +536,12 @@ REQUESTS = {
                          "session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}),
     "bot.unpin": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}}, _COMMON_REQ),
     "bot.list": _obj({}, _COMMON_REQ),
+    # what a pinned Bot reads of its folder (M25-P28c): `query` is one to eight words (at most 64 characters each, 200 in all), `kind` the place to look in (`all` or none: files, commits and conversations),
+    # `limit` how many of each to show; `chat` is a name `bot.find` gave (`provider:id`, with `@account` for a conversation of an account of Lico), `before` the number the answer before gave, `bytes` the size of the page
+    "bot.find": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}, "query": {"type": STR, "min_length": 1, "max_length": 200}},
+                     {**_COMMON_REQ, "kind": {"type": STR, "enum": ["all", "files", "commits", "chats"]}, "limit": {"type": INT, "minimum": 1, "maximum": 30}}),
+    "bot.session": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}, "chat": {"type": STR, "min_length": 1, "max_length": 160}},
+                        {**_COMMON_REQ, "before": {"type": INT, "minimum": 0}, "bytes": {"type": INT, "minimum": 1, "maximum": 49152}}),
     "session.rebind": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                             "account": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.mode": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},

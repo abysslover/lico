@@ -13,8 +13,9 @@ const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const LIST_BUDGET: usize = 5840;
 /// What the tool `bot` may cost on top of that, in the list of a session that is offered it (M25-P37: a session in the Bots place or a pinned Bot; every other session's list stays within `LIST_BUDGET`).
 /// The cost of the tool's own entry is pinned below, so the allowance cannot be spent on anything else.
+/// M25-P28c-1 raised it from 380 to 660 on purpose: the entry teaches the two new actions `find` and `chat` and their four optional words (`query`, `kind`, `chat`, `before`), 639 bytes in all; every word is measured, none is spare.
 #[cfg(test)]
-const BOT_TOOL_ALLOWANCE: usize = 380;
+const BOT_TOOL_ALLOWANCE: usize = 660;
 
 pub struct Tool {
     pub name: &'static str,
@@ -130,9 +131,9 @@ pub const TOOLS: [Tool; 13] = [
     },
     Tool {
         name: BOT_TOOL,
-        description: "Where this session is; pin it into a folder (it moves after this turn) or unpin it. Only when the person asks.",
-        args: &[("action", "status|pin|unpin")],
-        optional: &[("dir", "pin: folder (default: last used)")],
+        description: "Where this session is; pin it into a folder (it moves after this turn) or unpin it, only when the person asks. A pinned Bot reads its folder: find, chat.",
+        args: &[("action", "status|pin|unpin|find|chat")],
+        optional: &[("dir", "pin: folder (default: last used)"), ("query", "find: words"), ("kind", "find: files|commits|chats"), ("chat", "chat: name from find"), ("before", "chat: older part")],
     },
     Tool {
         name: WRITE_TOOL,
@@ -175,7 +176,7 @@ pub enum Reach {
 }
 
 /// What `initialize` tells a program that reaches only the tool `bot`: the shared text speaks of `send` and `create`, which it does not have.
-const BOT_INSTRUCTIONS: &str = "Lico session host. This connection has one tool, `bot`: it says where this session is (the Bots place, or the pinned Bot of a folder), pins the session into the folder the person is in, or lets it go. Call it only when the person asks, or after the person said yes; a pin or an unpin happens when this turn is over.";
+const BOT_INSTRUCTIONS: &str = "Lico session host. This connection has one tool, `bot`: it says where this session is (the Bots place, or the pinned Bot of a folder), pins the session into the folder the person is in, or lets it go. Call it only when the person asks, or after the person said yes; a pin or an unpin happens when this turn is over. A pinned Bot also reads its folder: `find` words in its files, commits and chats, then `chat` one conversation.";
 
 /// One block of a tool's answer.
 #[derive(Debug, PartialEq)]

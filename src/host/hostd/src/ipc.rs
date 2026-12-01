@@ -13,6 +13,7 @@ use crate::core::{self, Shared, MAX_REQUEST, OPS};
 use crate::session::{encode, obj, Sub};
 
 mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pinned Bots (`ipc/bots_ops.rs`, M25-P28a): a part of this module too
+mod bots_read; // `bot.find` and `bot.session`: what a pinned Bot reads of its folder (`ipc/bots_read.rs`, M25-P28c): a part of this module too
 pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
@@ -104,6 +105,8 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "hello" | "capabilities" | "status" | "session.list" | "resources" | "account.list" | "host.stop" | "session.options" | "picture.slot" | "real_screen.stop" | "ssh.hosts" | "llm.discover" | "session.chats" | "call.list" | "bot.list" => &[],
         "bot.pin" => &[], // two shapes, `bot_pin_shape`: a new session (`dir`, `kind`, `account`) or one that is there (`session`, `generation`, `dir`)
         "bot.unpin" => &["bot"],
+        "bot.find" => &["bot", "query"],
+        "bot.session" => &["bot", "chat"],
         "call.get" | "call.hangup" | "call.close" => &["call"],
         "call.start" => &["from", "to"],
         "call.say" => &["call", "text"],
@@ -160,7 +163,13 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("bot.pin", "account") => valid_str(value, 64),
             ("bot.pin", "session") => valid_str(value, 64),
             ("bot.pin", "generation") => in_range(value, 1, i64::MAX),
-            ("bot.unpin", "bot") => matches!(value, Value::String(s) if crate::bots::parse_address(s).is_some()),
+            ("bot.unpin" | "bot.find" | "bot.session", "bot") => matches!(value, Value::String(s) if crate::bots::parse_address(s).is_some()),
+            ("bot.find", "query") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= crate::bot_find::MAX_QUERY),
+            ("bot.find", "kind") => bots_read::Kinds::parse(value.as_str()).is_some() && value.is_string(),
+            ("bot.find", "limit") => in_range(value, 1, crate::bot_find::MAX_LIMIT as i64),
+            ("bot.session", "chat") => valid_str(value, 160),
+            ("bot.session", "before") => in_range(value, 0, i64::MAX),
+            ("bot.session", "bytes") => in_range(value, 1, bots_read::PAGE_MAX as i64),
             ("session.continue", "conversation") => valid_conversation(value),
             ("session.create", "endpoint") => matches!(value, Value::String(s) if crate::driver::parse_endpoint(s).is_some()),
             ("session.create", "api") => matches!(value, Value::String(s) if crate::driver::parse_api(s).is_some()),
@@ -408,6 +417,8 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "bot.pin" => bots_ops::pin(shared, text(request, "dir"), text(request, "kind"), request.get("account").and_then(Value::as_str)),
         "bot.unpin" => bots_ops::unpin(shared, text(request, "bot")),
         "bot.list" => bots_ops::list(shared),
+        "bot.find" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::find(shared, &bot, text(request, "query"), request.get("kind").and_then(Value::as_str), int(request, "limit").map(|n| n as usize))),
+        "bot.session" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::session(shared, &bot, text(request, "chat"), int(request, "before"), int(request, "bytes").map(|n| n as usize))),
         "session.continue" => match request.get("conversation").and_then(Value::as_object) {
             Some(conversation) => continued::outside(shared, conversation, text(request, "kind")),
             None => continued::run(shared, session, text(request, "kind"), request.get("again").and_then(Value::as_str)),

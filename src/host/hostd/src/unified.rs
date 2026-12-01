@@ -9,6 +9,7 @@ mod admin;
 mod agy;
 mod agy_store;
 mod bot_cli;
+mod bot_find;
 mod bots;
 mod broker;
 mod call_room;

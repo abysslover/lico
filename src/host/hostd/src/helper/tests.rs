@@ -219,7 +219,10 @@ fn a_deadline_of_zero_ends_the_job_at_once() {
     assert_eq!(e.reason, "timeout", "{e:?}");
     assert!(began.elapsed() < Duration::from_secs(1));
     if let Ok(text) = fs::read_to_string(&pidfile) {
-        assert!(!alive(text.trim().parse().unwrap()));
+        // the job can be ended after its shell has made the file and before the number is written into it: an empty file names no process
+        if !text.trim().is_empty() {
+            assert!(!alive(text.trim().parse().unwrap()));
+        }
     }
 }
 

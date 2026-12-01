@@ -76,10 +76,24 @@ fn config(t: &Tree) -> Config {
     Config { dir: t.arch.0.clone(), quiet_secs: 0, rate: 0, min_free: 0, now: NOW, dry_run: false, free: |_| None, limits: Limits::default() }
 }
 
+/// One pass of the program. The lock of a pass is an `flock`, which belongs to the open file and not to the thread: a program that another test starts (the tests of this binary run side by side
+/// and start `git` and others) has a copy of every file this test has open until it has been started, and so holds the lock a moment longer than the pass that took it, and the next pass of the
+/// same test finds it held. A pass is therefore asked again for up to two seconds before it is taken to be locked; a lock that is really held stays `locked` (see `one_pass_at_a_time`).
+fn pass_when_free(cfg: &Config, roots: &[sources::Root]) -> Report {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        let report = pass(cfg, roots).unwrap();
+        if !report.locked || std::time::Instant::now() >= end {
+            return report;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 fn run_with(t: &Tree, change: impl FnOnce(&mut Config)) -> Report {
     let mut cfg = config(t);
     change(&mut cfg);
-    pass(&cfg, &sources::roots(&t.home.0)).unwrap()
+    pass_when_free(&cfg, &sources::roots(&t.home.0))
 }
 
 fn run_pass(t: &Tree) -> Report {
@@ -365,7 +379,7 @@ fn one_pass_at_a_time() {
     fs::create_dir_all(&t.arch.0).unwrap();
     let holder = fs::OpenOptions::new().create(true).write(true).truncate(false).open(t.arch.0.join(".lock")).unwrap();
     assert!(copy::try_lock(&holder));
-    let report = run_pass(&t);
+    let report = pass(&config(&t), &sources::roots(&t.home.0)).unwrap();
     assert!(report.locked && report.per_agent.is_empty());
     assert!(!archived(&t, "claude", CLAUDE).exists());
     drop(holder);
@@ -390,8 +404,8 @@ fn the_archive_inside_a_source_is_never_walked_into_itself() {
     fs::create_dir_all(&inside).unwrap();
     let mut cfg = config(&t);
     cfg.dir = inside.clone();
-    pass(&cfg, &sources::roots(&t.home.0)).unwrap();
-    pass(&cfg, &sources::roots(&t.home.0)).unwrap();
+    assert!(!pass_when_free(&cfg, &sources::roots(&t.home.0)).locked);
+    assert!(!pass_when_free(&cfg, &sources::roots(&t.home.0)).locked);
     assert!(!inside.join("claude/main/projects/_archive").exists(), "a second pass did not copy the first one's copy");
 }
 

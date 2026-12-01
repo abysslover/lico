@@ -242,6 +242,9 @@ fn why(code: &str) -> String {
         "session_exited" => "the program of this session has ended",
         "folder_missing" | "folder_not_absolute" | "folder_not_directory" | "folder_unreadable" | "folder_protected" => "that is not a folder the host can use; ask the person which folder (`dir`)",
         "unknown_bot" => "this session is not a pinned Bot",
+        "not_in_folder" => "that conversation was not held in this Bot's folder or below it",
+        "record_not_found" => "no conversation has that name here; use a name that `find` gave (provider:id)",
+        "no_conversation_yet" => "nothing was said in that conversation",
         _ => "the host refused it",
     };
     format!("{code}: {what}")
@@ -249,6 +252,8 @@ fn why(code: &str) -> String {
 
 /// The tool `bot` of a program in the Bots place or a pinned Bot: `status` says where it is, `pin` puts it into a folder (`dir`, else the folder the person used last) and keeps it alive, `unpin` lets it go
 /// and puts it back where it was. Only for the session that asks. A move needs the session idle and the program that asks is in its turn, so it is made when the turn is over (`settle_later`).
+/// A pinned Bot also reads its folder (M25-P28c): `find` (`query`, perhaps `kind` and `limit`) names the files, commits and conversations that hold every word, `chat` (`chat`, perhaps `before`) reads one conversation that `find` named.
+/// Both read and neither writes; a session that is no pinned Bot is refused (`unknown_bot`).
 pub(crate) fn tool(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>) -> Result<String, String> {
     let state = state_dir(shared).map_err(why)?;
     let found = core::find(shared, caller).ok_or_else(|| why("unknown_session"))?;
@@ -284,7 +289,29 @@ pub(crate) fn tool(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, V
                 Err(code) => Err(why(code)),
             }
         }
-        _ => Err("bad_request: action is status, pin or unpin (pin may name a folder in `dir`)".to_string()),
+        Some(read @ ("find" | "chat")) => {
+            let bot = bot.ok_or_else(|| why("unknown_bot"))?;
+            let said = |key: &str| arguments.get(key).and_then(Value::as_str).filter(|text| !text.is_empty());
+            let whole = |key: &str| match arguments.get(key) {
+                Some(Value::Number(n)) => n.as_i64(),
+                Some(Value::String(text)) => text.trim().parse().ok(),
+                _ => None,
+            };
+            let answer = if read == "find" {
+                let query = said("query").ok_or_else(|| why("bad_request"))?;
+                super::bots_read::find(shared, &bot, query, said("kind"), whole("limit").and_then(|n| usize::try_from(n).ok()))
+            } else {
+                let chat = said("chat").ok_or_else(|| why("bad_request"))?;
+                super::bots_read::session(shared, &bot, chat, whole("before"), None)
+            };
+            let reply = answer.map_err(|code| match code {
+                "folder_missing" => "folder_missing: the folder of this Bot is not there any more".to_string(),
+                "busy" => "busy: other searches or reads are running; try again in a moment".to_string(),
+                _ => why(code),
+            })?;
+            Ok(reply.get("text").and_then(Value::as_str).map_or_else(|| Value::Object(reply.clone()).to_string(), str::to_string))
+        }
+        _ => Err("bad_request: action is status, pin, unpin, find (with `query`) or chat (with `chat`; pin may name a folder in `dir`)".to_string()),
     }
 }
 

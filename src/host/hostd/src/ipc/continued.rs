@@ -208,7 +208,7 @@ pub(super) fn run(shared: &Arc<Shared>, source: &str, kind: &str, again: Option<
 }
 
 /// The home of the program that holds a conversation: the home of the account named (an account of that program, or its own `native-...` entry), else the one the host gives the program itself.
-fn home_for(shared: &Shared, program: &str, account: Option<&str>) -> Option<PathBuf> {
+pub(super) fn home_for(shared: &Shared, program: &str, account: Option<&str>) -> Option<PathBuf> {
     let own = |shared: &Shared| if program == "agy" { crate::records::check::default_homes().agy } else { crate::native::home(shared, program) };
     match account {
         None => own(shared),

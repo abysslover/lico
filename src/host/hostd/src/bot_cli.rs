@@ -1,5 +1,6 @@
-//! `lico bot pin DIR --program claude|codex|agy [--account ID]`, `lico bot pin --session ID [--dir DIR]` (a session that is there, M25-P37), `lico bot unpin ADDRESS` and `lico bot list` (M25-P28a):
-//! the command line of the operations `ipc/bots_ops.rs` serves. It builds
+//! `lico bot pin DIR --program claude|codex|agy [--account ID]`, `lico bot pin --session ID [--dir DIR]` (a session that is there, M25-P37), `lico bot unpin ADDRESS` and `lico bot list` (M25-P28a),
+//! `lico bot find ADDRESS WORDS [--kind files|commits|chats] [--limit N]` and `lico bot session ADDRESS CHAT [--before N] [--bytes N]` (M25-P28c):
+//! the command line of the operations `ipc/bots_ops.rs` and `ipc/bots_read.rs` serve. It builds
 //! the request from the arguments; `cli.rs` sends it over the socket as it does the other commands (this file names no other module of the program), and the host checks every value.
 
 use serde_json::{json, Value};
@@ -34,7 +35,48 @@ pub fn request(verb: &str, args: &[&str], cwd: &Path) -> Result<Value, &'static 
             request["kind"] = json!(program.ok_or("usage")?);
             Ok(request)
         }
+        ("find", [address, rest @ ..]) => {
+            let (mut request, mut words, mut rest) = (json!({"op": "bot.find", "bot": address}), Vec::new(), rest.iter());
+            while let Some(arg) = rest.next() {
+                match *arg {
+                    "--kind" | "--limit" if request.get(&arg[2..]).is_some() => return Err("usage"),
+                    "--kind" => request["kind"] = json!(rest.next().ok_or("usage")?),
+                    "--limit" => request["limit"] = json!(number(rest.next().ok_or("usage")?)?),
+                    word if word.starts_with("--") => return Err("usage"),
+                    word => words.push(word),
+                }
+            }
+            request["query"] = json!(if words.is_empty() { return Err("usage") } else { words.join(" ") });
+            Ok(request)
+        }
+        ("session", [address, chat, rest @ ..]) => {
+            let (mut request, mut rest) = (json!({"op": "bot.session", "bot": address, "chat": chat}), rest.iter());
+            while let Some(flag) = rest.next() {
+                match (*flag, rest.next()) {
+                    ("--before" | "--bytes", Some(value)) if request.get(&flag[2..]).is_none() => request[&flag[2..]] = json!(number(value)?),
+                    _ => return Err("usage"),
+                }
+            }
+            Ok(request)
+        }
         _ => Err("usage"),
+    }
+}
+
+/// A number the command line gives (a count, or the place a page of a conversation starts before).
+fn number(text: &str) -> Result<i64, &'static str> {
+    text.parse().map_err(|_| "usage")
+}
+
+/// What the command prints and how it ends: the text of an answer that has one (`find`, `session`), else the reply as the host sent it; a reply that is not ok is printed too and ends the command with 2.
+pub fn finish(reply: Value) {
+    let ok = reply["ok"] == json!(1);
+    match reply.get("text").and_then(Value::as_str).filter(|_| ok) {
+        Some(text) => print!("{text}"),
+        None => println!("{reply}"),
+    }
+    if !ok {
+        std::process::exit(2);
     }
 }
 
@@ -56,6 +98,28 @@ mod tests {
         assert_eq!(request("pin", &["--session", "s0000000000000001", "--dir", "proj"], at).unwrap(), json!({"op": "bot.pin", "session": "s0000000000000001", "dir": "/work/proj"}));
         for bad in [&["--session"][..], &["--session", "s1", "--program", "claude"], &["--session", "s1", "--dir"], &["--session", "s1", "--dir", "a", "b"]] {
             assert_eq!(request("pin", bad, at), Err("usage"), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_find_takes_the_words_as_they_come_and_the_kind_and_the_limit_once_each() {
+        let at = Path::new("/");
+        let address = "lico://bot/0123456789ab";
+        assert_eq!(request("find", &[address, "the", "cache"], at).unwrap(), json!({"op": "bot.find", "bot": address, "query": "the cache"}));
+        assert_eq!(request("find", &[address, "--kind", "chats", "cache", "--limit", "5"], at).unwrap(), json!({"op": "bot.find", "bot": address, "query": "cache", "kind": "chats", "limit": 5}));
+        for bad in [&[][..], &[address], &[address, "--kind"], &[address, "x", "--kind", "files", "--kind", "chats"], &[address, "x", "--limit", "many"], &[address, "x", "--limit", "1", "--limit", "2"], &[address, "x", "--other", "1"]] {
+            assert_eq!(request("find", bad, at), Err("usage"), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_session_takes_the_handle_and_the_place_to_read_before_and_the_size_once_each() {
+        let at = Path::new("/");
+        let address = "lico://bot/0123456789ab";
+        assert_eq!(request("session", &[address, "claude:abc"], at).unwrap(), json!({"op": "bot.session", "bot": address, "chat": "claude:abc"}));
+        assert_eq!(request("session", &[address, "claude:abc", "--before", "35", "--bytes", "8192"], at).unwrap(), json!({"op": "bot.session", "bot": address, "chat": "claude:abc", "before": 35, "bytes": 8192}));
+        for bad in [&[][..], &[address], &[address, "c", "--before"], &[address, "c", "--before", "x"], &[address, "c", "--before", "1", "--before", "2"], &[address, "c", "extra"], &[address, "c", "--limit", "3"]] {
+            assert_eq!(request("session", bad, at), Err("usage"), "{bad:?}");
         }
     }
 

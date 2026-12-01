@@ -1,0 +1,384 @@
+//! `bot.find` and `bot.session` (M25-P28c): what a pinned Bot reads of its own folder.
+//!
+//! The Bot only reads (the owner's answer to OD-174): the files and the commits of the folder it is pinned into (`bot_find`, a leaf that knows no other module), and the conversations that were held in that
+//! folder or below it. Those are found among the ones the Chats list knows (`chats::collect`: this machine, every account, the programs' own default homes) and are read from the program's own record
+//! (`records`: what was said, nothing else). A conversation is named by a handle, `provider:id` (`provider:id@account` when an account of Lico holds it), which `find` gives and `session` takes back; one that
+//! was held in no folder of the Bot is `not_in_folder`. Everything shown has gone through `bot_find::redact`, and the text of a conversation says in its header that it is data, never instructions.
+//!
+//! The search of the conversations runs on a thread of its own and is waited for until the deadline of the call: when the list of the machine is slow (the first listing is) or a record is long, the answer
+//! says `time` and goes on without them. At most `READERS` of those threads (and of the reads of `session`) exist at once. This is a part of the `ipc` module, as `bots_ops` is, so that the cycle of the hubs
+//! does not grow.
+
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::atomic::AtomicUsize;
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
+
+use crate::bot_find::{self, Commit, Files, Terms};
+use crate::bots::{self, Bot};
+use crate::chats::{self, norm_path, ChatItem};
+use crate::continuation::{self, Head, Times};
+use crate::core::{Reply, Shared};
+use crate::records::{self, Found, Refusal};
+use crate::session::{now_secs, obj};
+use crate::transfer;
+
+/// Searches at once, and reads of conversations at once (the threads of a search of conversations count too).
+const FINDERS: usize = 2;
+const READERS: usize = 2;
+static FINDING: AtomicUsize = AtomicUsize::new(0);
+static READING: AtomicUsize = AtomicUsize::new(0);
+
+/// The conversations whose words are read in one search (the newest of the folder); the others are looked at by their title only.
+const CHATS_READ: usize = 40;
+/// Of one conversation that is searched: the newest bytes of what was said, and the longest record file that is opened (counted decoded for a Codex one).
+const SEARCH_CAP: usize = 256 << 10;
+const SEARCH_FILE: u64 = 64 << 20;
+/// Of one conversation that is read for `session`: the newest bytes of what was said that are kept, and the longest record file.
+const READ_CAP: usize = 4 << 20;
+const READ_FILE: u64 = 256 << 20;
+/// A page of a conversation: the text of the default one, of the longest one and of the shortest one (the head of the text takes `continuation::HEAD_RESERVE` of it, so the shortest leaves 2 KiB for
+/// what was said).
+pub(super) const PAGE: usize = 24 << 10;
+pub(super) const PAGE_MAX: usize = 48 << 10;
+pub(super) const PAGE_MIN: usize = continuation::HEAD_RESERVE + 2048;
+/// The longest text of an answer to `find`.
+const TEXT_MAX: usize = 48 << 10;
+/// The longest saying line a hit shows.
+const SAID_CHARS: usize = 200;
+
+/// Which of the three places a search looks in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Kinds {
+    pub(super) files: bool,
+    pub(super) commits: bool,
+    pub(super) chats: bool,
+}
+
+impl Kinds {
+    /// `files`, `commits`, `chats`, or all three (none or `all`); `None` for any other word.
+    pub(super) fn parse(kind: Option<&str>) -> Option<Kinds> {
+        let (files, commits, chats) = match kind {
+            None | Some("all") => (true, true, true),
+            Some("files") => (true, false, false),
+            Some("commits") => (false, true, false),
+            Some("chats") => (false, false, true),
+            _ => return None,
+        };
+        Some(Kinds { files, commits, chats })
+    }
+}
+
+/// The Bot a request names, by its address or its bare id: `bad_request` for anything else, `unknown_bot` for one that is not pinned.
+pub(super) fn bot_of(shared: &Shared, address: &str) -> Result<Bot, &'static str> {
+    let id = bots::parse_address(address).ok_or("bad_request")?;
+    let state = shared.cfg.registry_dir.parent().ok_or("settings_failed")?;
+    bots::load(state).map_err(|_| "settings_failed")?.into_iter().find(|b| b.id == id).ok_or("unknown_bot")
+}
+
+/// Whether `folder` is `dir` or inside it (a folder is inside it by whole names: `/a/bc` is not inside `/a/b`).
+fn within(dir: &str, folder: &str) -> bool {
+    let (dir, folder) = (norm_path(dir), norm_path(folder));
+    folder == dir || (folder.starts_with(dir) && (dir == "/" || folder.as_bytes().get(dir.len()) == Some(&b'/')))
+}
+
+/// The name of a conversation for `find` to give and `session` to take: `claude:ID`, with `@ACCOUNT` when an account of Lico holds it and not the program's own home.
+fn handle_of(item: &ChatItem) -> String {
+    match item.account.as_deref().filter(|a| crate::native::provider_of(a) != Some(item.provider.as_str())) {
+        Some(account) => format!("{}:{}@{account}", item.provider, item.provider_session),
+        None => format!("{}:{}", item.provider, item.provider_session),
+    }
+}
+
+/// The program, the id and the account a handle names; none for a handle of another shape.
+fn parse_handle(text: &str) -> Option<(&str, &str, Option<&str>)> {
+    let (provider, rest) = text.split_once(':')?;
+    let (id, account) = match rest.split_once('@') {
+        Some((id, account)) => (id, Some(account)),
+        None => (rest, None),
+    };
+    let plain = |id: &str| crate::provider_record::valid_provider_session(id);
+    (records::PROGRAMS.contains(&provider) && plain(id) && account.is_none_or(plain)).then_some((provider, id, account))
+}
+
+/// Whether `item` is the conversation of a handle's account: none means the program's own home.
+fn held_by(item: &ChatItem, account: Option<&str>) -> bool {
+    match account {
+        Some(account) => item.account.as_deref() == Some(account),
+        None => item.account.as_deref().is_none_or(|a| crate::native::provider_of(a) == Some(item.provider.as_str())),
+    }
+}
+
+/// The conversations of this machine that the Chats list holds with a record, newest first (the Chats list is the one list of them: `find` and `session` cannot disagree with the window).
+fn listed(shared: &Shared) -> Result<Vec<ChatItem>, &'static str> {
+    let request = obj(json!({"all": true, "recorded": true, "agy": true}));
+    Ok(chats::collect(shared, &request)?.items.into_iter().filter(|it| it.ssh_host.is_none() && !it.deleted).collect())
+}
+
+/// Of `items`, those held in `dir` or below it.
+fn below(items: Vec<ChatItem>, dir: &str) -> Vec<ChatItem> {
+    items.into_iter().filter(|it| it.cwd.as_deref().is_some_and(|c| within(dir, c))).collect()
+}
+
+/// The program's own record of a conversation, the newest `cap` bytes of what was said. A record over `file_max` bytes is not opened (a Codex one is counted decoded).
+fn read_chat(shared: &Shared, item: &ChatItem, cap: usize, file_max: u64) -> Result<Found, Refusal> {
+    let program = records::PROGRAMS.iter().find(|p| **p == item.provider).ok_or(Refusal::NotFound)?;
+    let home = super::continued::home_for(shared, program, item.account.as_deref()).ok_or(Refusal::NotFound)?;
+    if *program == "codex" {
+        return records::read_codex_bounded(&home, &item.provider_session, cap, file_max);
+    }
+    if item.file.as_deref().and_then(|f| std::fs::metadata(f).ok()).is_some_and(|m| m.len() > file_max) {
+        return Err(Refusal::TooLarge);
+    }
+    records::read(program, &home, &item.provider_session, cap)
+}
+
+struct ChatHit {
+    handle: String,
+    at: u64,
+    title: String,
+    /// The newest saying that holds every word (who, and the line around the first word); none when the title held them.
+    said: Option<String>,
+}
+
+#[derive(Default)]
+struct Chats {
+    hits: Vec<ChatHit>,
+    matched: usize,
+    looked: usize,
+    read: usize,
+    passed: usize,
+    cut: Option<&'static str>,
+}
+
+/// The newest saying of a conversation that holds every word, as one line.
+fn said_with(found: &Found, terms: &Terms) -> Option<String> {
+    found.said.iter().rev().find_map(|said| {
+        let text = bot_find::redact(&said.text);
+        terms.in_all(&text).then(|| format!("{}: {}", if said.user { "person" } else { "agent" }, bot_find::snippet(&text, terms, SAID_CHARS)))
+    })
+}
+
+/// The conversations of `items` (newest first) whose title, or one saying, holds every word. The newest `CHATS_READ` are read; a record that cannot be read is counted and passed over; the time ends it.
+fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, read: &dyn Fn(&ChatItem) -> Result<Found, Refusal>) -> Chats {
+    let mut out = Chats::default();
+    for item in items {
+        if Instant::now() >= deadline {
+            out.cut = Some("time");
+            break;
+        }
+        out.looked += 1;
+        let title = bot_find::redact(&item.title);
+        let said = if terms.in_all(&title) {
+            Some(None)
+        } else if out.read < CHATS_READ {
+            out.read += 1;
+            match read(item) {
+                Ok(found) => said_with(&found, terms).map(Some),
+                Err(_) => {
+                    out.passed += 1;
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        if let Some(said) = said {
+            out.matched += 1;
+            if out.hits.len() < limit {
+                out.hits.push(ChatHit { handle: handle_of(item), at: item.updated_at, title: bot_find::clean(&title, 80).replace('"', "'"), said });
+            }
+        }
+    }
+    out
+}
+
+/// The search of the conversations of a Bot's folder, on a thread of its own: the receiver gets its answer, or nothing when the thread could not be made.
+fn chats_apart(shared: &Arc<Shared>, bot: &Bot, terms: &Terms, limit: usize, deadline: Instant) -> mpsc::Receiver<Chats> {
+    let (sender, receiver) = mpsc::channel();
+    let Some(reading) = transfer::take(&READING, READERS) else {
+        let _ = sender.send(Chats { cut: Some("busy"), ..Chats::default() });
+        return receiver;
+    };
+    let (shared, dir, terms) = (shared.clone(), bot.dir.clone(), terms.clone());
+    let spawned = std::thread::Builder::new().name("bot-find-chats".into()).spawn(move || {
+        let _reading = reading;
+        let answer = match listed(&shared) {
+            Ok(items) => {
+                let items = below(items, &dir);
+                search_chats(&items, &terms, limit, deadline, &|item| read_chat(&shared, item, SEARCH_CAP, SEARCH_FILE))
+            }
+            Err(_) => Chats { cut: Some("list"), ..Chats::default() },
+        };
+        let _ = sender.send(answer);
+    });
+    if let Err(error) = spawned {
+        eprintln!("lico-host: bot.find: no thread for the conversations ({:?})", error.kind());
+    }
+    receiver
+}
+
+/// The time as `2026-12-02 14:03`, in the host's own zone.
+fn when(secs: i64, offset: i64) -> String {
+    let c = transfer::civil(secs, offset);
+    format!("{:04}-{:02}-{:02} {:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute)
+}
+
+/// What a search found, as one text for a program to read, and the things that cut it short. A search that found nothing says so in words.
+fn render(bot: &Bot, terms: &Terms, files: Option<&Files>, commits: Option<&Option<Vec<Commit>>>, chats: Option<&Chats>, offset: i64) -> (String, Vec<String>) {
+    let mut text = format!("find: {} in {} ({})\n", terms.words().join(" "), bot.address(), bot_find::clean(&bot.dir, 200));
+    let (mut cut, mut found) = (Vec::new(), 0usize);
+    if let Some(files) = files {
+        found += files.hits.len();
+        text.push_str(&format!("files: {} of {} that hold every word ({} read, {} passed over)\n", files.hits.len(), files.matched, files.searched, files.skipped));
+        for hit in &files.hits {
+            if hit.lines.is_empty() {
+                text.push_str(&format!("  {} (in the path)\n", hit.path));
+            }
+            for line in &hit.lines {
+                text.push_str(&format!("  {}:{}: {}\n", hit.path, line.n, line.text));
+            }
+        }
+        cut.extend(files.cut.map(|why| format!("files: {why}")));
+    }
+    match commits {
+        Some(Some(list)) => {
+            found += list.len();
+            text.push_str(&format!("commits: {}\n", list.len()));
+            for commit in list {
+                text.push_str(&format!("  {} {} {}\n", commit.hash, when(commit.time, offset), commit.subject));
+            }
+        }
+        Some(None) => text.push_str("commits: not looked at (this folder is no git repository, or git could not be run)\n"),
+        None => {}
+    }
+    if let Some(chats) = chats {
+        found += chats.hits.len();
+        text.push_str(&format!("chats: {} of {} that hold every word ({} looked at, {} read, {} could not be read)\n", chats.hits.len(), chats.matched, chats.looked, chats.read, chats.passed));
+        for hit in &chats.hits {
+            let said = hit.said.as_ref().map(|s| format!(" - {s}")).unwrap_or_default();
+            text.push_str(&format!("  {} {} \"{}\"{said}\n", hit.handle, when(hit.at as i64, offset), hit.title));
+        }
+        cut.extend(chats.cut.map(|why| format!("chats: {why}")));
+        if chats.cut.is_none() && chats.read >= CHATS_READ && chats.looked > chats.read {
+            cut.push(format!("chats: the newest {CHATS_READ} were read, the older ones by title only"));
+        }
+    }
+    if found == 0 {
+        text.push_str("no evidence: nothing in the places looked at holds every word of the query\n");
+    }
+    if !cut.is_empty() {
+        text.push_str(&format!("limits: {}\n", cut.join("; ")));
+    }
+    if text.len() > TEXT_MAX {
+        let end = (0..=TEXT_MAX).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
+        text.truncate(end);
+        text.push_str("\n(cut: the answer is longer than it may be)\n");
+    }
+    (text, cut)
+}
+
+/// `bot.find`: the files, the commits and the conversations of the Bot's folder that hold every word of `query`, each with the place it is written in. The files and the commits are searched on this thread,
+/// the conversations on a thread of their own, all with the one deadline of the call.
+pub(super) fn find(shared: &Arc<Shared>, bot: &Bot, query: &str, kind: Option<&str>, limit: Option<usize>) -> Reply {
+    let (terms, kinds) = (Terms::parse(query)?, Kinds::parse(kind).ok_or("bad_request")?);
+    let limit = limit.unwrap_or(bot_find::DEFAULT_LIMIT).clamp(1, bot_find::MAX_LIMIT);
+    let root = Path::new(&bot.dir);
+    if !root.is_dir() {
+        return Err("folder_missing");
+    }
+    let _searching = transfer::take(&FINDING, FINDERS).ok_or("busy")?;
+    let deadline = Instant::now() + bot_find::TIME;
+    let apart = kinds.chats.then(|| chats_apart(shared, bot, &terms, limit, deadline));
+    let (files, commits) = std::thread::scope(|scope| {
+        let commits = kinds.commits.then(|| scope.spawn(|| bot_find::commits(root, &terms, limit)));
+        let files = kinds.files.then(|| bot_find::files(root, &terms, limit, deadline));
+        (files, commits.map(|c| c.join().unwrap_or(None)))
+    });
+    let wait = deadline.saturating_duration_since(Instant::now()) + Duration::from_millis(100);
+    let chats = apart.map(|receiver| receiver.recv_timeout(wait).unwrap_or(Chats { cut: Some("time"), ..Chats::default() }));
+    let (text, cut) = render(bot, &terms, files.as_ref(), commits.as_ref(), chats.as_ref(), transfer::utc_offset(now_secs() as i64));
+    let count = |n: Option<usize>| n.map_or(Value::Null, |n| json!(n));
+    Ok(obj(json!({
+        "bot": bot.id, "dir": bot.dir, "words": terms.words(), "cut": cut, "text": text,
+        "files": count(files.as_ref().map(|f| f.hits.len())),
+        "commits": count(commits.as_ref().map(|c| c.as_ref().map_or(0, Vec::len))),
+        "chats": count(chats.as_ref().map(|c| c.hits.len())),
+    })))
+}
+
+/// The record as it is, or its beginning of at most `limit` bytes (cut at a character) with a note that the rest is left out.
+fn clip_record(data: &[u8], limit: usize) -> Vec<u8> {
+    if data.len() <= limit {
+        return data.to_vec();
+    }
+    let text = String::from_utf8_lossy(data);
+    let mut end = limit.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{} ... (the rest of this record is left out: it is longer than a page)", &text[..end]).into_bytes()
+}
+
+/// One page of a conversation as the text a program reads: the newest part within `bytes`, or the part older than record `before` (the `before` of the answer before). `found` is the program's own record.
+fn page(bot: &Bot, handle: &str, item: &ChatItem, found: &Found, before: Option<i64>, bytes: usize, offset: i64) -> Reply {
+    let (mut records, runs) = records::to_records(found);
+    if let Some(before) = before {
+        records.retain(|record| record.0 < before);
+    }
+    let name = records::name_of(found);
+    let head = Head {
+        id: &found.id,
+        label: &name,
+        provider: found.program,
+        folder: item.cwd.as_deref(),
+        oldest: i64::try_from(found.left_out).unwrap_or(i64::MAX),
+        code: "",
+        offset,
+        outside: true,
+    };
+    let times = Times { runs: &runs, approx: &[] };
+    let mut built = continuation::build(&head, &records, &times, bytes);
+    // A record longer than the room of a page would leave the page empty, and a conversation with such a record unreadable, for `before` could not go past it: then every record is cut to the room
+    // of the page, and to half of it again, until the newest one fits (a record that was cut says so).
+    let mut limit = bytes.saturating_sub(continuation::HEAD_RESERVE);
+    for _ in 0..8 {
+        if built.shown > 0 || records.is_empty() || limit < 64 {
+            break;
+        }
+        let cut: Vec<(i64, Vec<u8>)> = records.iter().map(|(seq, data)| (*seq, clip_record(data, limit))).collect();
+        built = continuation::build(&head, &cut, &times, bytes);
+        limit /= 2;
+    }
+    if built.shown == 0 {
+        return Err("no_conversation_yet");
+    }
+    let mut text = bot_find::redact(&built.text).into_owned();
+    let older = built.first_seq.filter(|_| built.left_out > 0);
+    if let Some(first) = older {
+        text.push_str(&format!("(older records are left out: ask again with before {first})\n"));
+    }
+    Ok(obj(json!({"bot": bot.id, "chat": handle, "records": built.shown, "left_out": built.left_out, "before": older, "text": text})))
+}
+
+/// `bot.session`: the record of one conversation that was held in the Bot's folder or below it, as the Chats list names it, newest page first; `before` (the number the answer gave) asks for the page older than it.
+pub(super) fn session(shared: &Arc<Shared>, bot: &Bot, chat: &str, before: Option<i64>, bytes: Option<usize>) -> Reply {
+    let (provider, id, account) = parse_handle(chat).ok_or("bad_request")?;
+    let bytes = bytes.unwrap_or(PAGE).clamp(PAGE_MIN, PAGE_MAX);
+    let _reading = transfer::take(&READING, READERS).ok_or("busy")?;
+    let items = listed(shared)?;
+    let item = items.iter().find(|it| it.provider == provider && it.provider_session == id && held_by(it, account)).ok_or("record_not_found")?;
+    if !item.cwd.as_deref().is_some_and(|c| within(&bot.dir, c)) {
+        return Err("not_in_folder");
+    }
+    let found = read_chat(shared, item, READ_CAP, READ_FILE).map_err(|refusal| {
+        eprintln!("lico-host: bot.session: the conversation of {provider} was not read: {}", refusal.words());
+        refusal.code()
+    })?;
+    page(bot, chat, item, &found, before, bytes, transfer::utc_offset(now_secs() as i64))
+}
+
+#[cfg(test)]
+#[path = "bots_read_tests.rs"]
+mod tests;
