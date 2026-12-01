@@ -8,6 +8,24 @@ use serde_json::json;
 use crate::core::{check_generation, find, Reply, Shared};
 use crate::session::{obj, State};
 
+/// The steps the provider reader takes when the process ends by itself, here taken first and by the host (a close, a move into another folder): the process, its tool connection (dead at once, not when its
+/// reader notices), its screen and its link end, the session is disconnected and its approvals and unanswered requests are stale. The session, its log, its folder and its conversation stay.
+pub(crate) fn end_program(s: &mut crate::session::Session) {
+    s.stop_process();
+    crate::tools::forget(&s.id);
+    crate::vdisplay::stop(&s.id);
+    crate::computer::real::revoke(&s.id);
+    s.set_state(State::Disconnected);
+    s.set_busy(false);
+    s.input_tx = None;
+    s.claude = None;
+    s.codex = None;
+    if let Some(mut link) = s.driver.take() {
+        link.stop();
+    }
+    s.drop_program_approvals();
+}
+
 /// End the process of a session that is running. A session that is already disconnected is closed (the answer is the same, so a
 /// second click or a second command does no harm); a session that cannot be resumed (its program has not
 /// told its own session id yet) is refused as `no_conversation_yet`, as closing it would be deleting it.
@@ -35,20 +53,7 @@ pub fn session_close_opts(
             crate::registry::mark_dirty();
         }
         if s.state == State::Running {
-            // the same steps as the provider reader takes when the process ends by itself, here taken first and by the host
-            s.stop_process();
-            crate::tools::forget(&s.id); // the tool connection of the process that ended is dead at once, not when its reader notices
-            crate::vdisplay::stop(&s.id);
-            crate::computer::real::revoke(&s.id);
-            s.set_state(State::Disconnected);
-            s.set_busy(false);
-            s.input_tx = None;
-            s.claude = None; // its approvals and unanswered requests are stale now
-            s.codex = None;
-            if let Some(mut link) = s.driver.take() {
-                link.stop();
-            }
-            s.drop_program_approvals();
+            end_program(&mut s);
             if s.provider == "claude" {
                 crate::claude::note(&mut s, "[session closed]");
             } else {

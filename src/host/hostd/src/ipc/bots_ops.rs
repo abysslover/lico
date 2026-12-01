@@ -60,6 +60,30 @@ fn remote(shared: &Shared, s: &crate::session::Session) -> bool {
     s.account.as_deref().is_some_and(|id| shared.accounts.lock().unwrap().ssh_host(id).is_some())
 }
 
+/// The programs the host moves into another folder: those that were measured to take their conversation with them. Measured with the real programs on 2026-12-01 (`lico_measure move-measure`, the report of
+/// M25-P37): Claude Code 2.1.333 by hand, Codex and agy by two real turns each (the second answered from the first, the id of the conversation the same all through). A program that is not measured is not moved.
+fn movable(provider: &str) -> bool {
+    matches!(provider, "claude" | "codex" | "agy")
+}
+
+/// The program of a session that has been ended comes back in the folder the session has now, with the same conversation, and says nothing of it (the move says it). Claude and Codex resume their
+/// thread, agy loads its conversation; a program that did not come back running is an error, so that the move is undone.
+fn bring_back(shared: &Arc<Shared>, found: &Arc<Mutex<crate::session::Session>>) -> Result<(), &'static str> {
+    let (provider, thread) = {
+        let s = found.lock().unwrap();
+        if s.state != State::Disconnected {
+            return Err("busy");
+        }
+        (s.provider, s.codex_thread.clone())
+    };
+    match crate::driver::get(provider) {
+        Some(driver) => crate::core::start_driver(&driver, shared, found)?,
+        None if provider == "claude" => crate::claude::restart_after_change(shared, found)?,
+        None => crate::codex::start_with_resume(shared, found, thread)?,
+    }
+    if found.lock().unwrap().state == State::Running { Ok(()) } else { Err("busy") }
+}
+
 /// Whether a session would move to `to` (none: the Bots place), and why not if it cannot: `Ok(false)` it is there already, `Err` a code of the protocol.
 fn check_move(shared: &Shared, s: &crate::session::Session, to: Option<&str>) -> Result<bool, &'static str> {
     if s.settings.cwd.as_deref() == to {
@@ -68,7 +92,7 @@ fn check_move(shared: &Shared, s: &crate::session::Session, to: Option<&str>) ->
     if s.state == State::Exited {
         return Err("session_exited");
     }
-    if s.provider != "claude" || s.settings.worktree_repo.is_some() || remote(shared, s) {
+    if !movable(s.provider) || s.settings.worktree_repo.is_some() || remote(shared, s) {
         return Err("option_unavailable");
     }
     crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // another process drives this conversation
@@ -91,28 +115,27 @@ fn move_to(shared: &Arc<Shared>, found: &Arc<Mutex<crate::session::Session>>, to
         let was_running = s.state == State::Running;
         let from = s.settings.cwd.clone();
         if was_running {
-            s.stop_process();
-            crate::tools::forget(&s.id);
-            s.set_state(State::Disconnected);
-            s.set_busy(false);
-            s.input_tx = None;
-            s.claude = None;
-            s.drop_program_approvals();
+            crate::lifecycle::end_program(&mut s);
             s.generation += 1; // every older target is stale: the program is a new one
         }
         s.settings.cwd = to.clone();
         (was_running, from)
     };
     if was_running {
-        if let Err(code) = crate::claude::restart_after_change(shared, found) {
+        if let Err(code) = bring_back(shared, found) {
             found.lock().unwrap().settings.cwd = from; // the old place, and the program is tried there once
-            let _ = crate::claude::restart_after_change(shared, found);
+            let _ = bring_back(shared, found);
             return Err(code);
         }
     }
     let mut s = found.lock().unwrap();
     let place = to.as_deref().map_or("the Bots place".to_string(), |d| d.to_string());
-    crate::claude::note(&mut s, &format!("[moved to {place}]"));
+    let line = format!("[moved to {place}]");
+    if s.provider == "claude" {
+        crate::claude::note(&mut s, &line);
+    } else {
+        crate::codex::note(&mut s, &line);
+    }
     drop(s);
     crate::registry::save(shared);
     Ok(true)
@@ -213,7 +236,7 @@ fn why(code: &str) -> String {
     let what = match code {
         "busy" => "the session cannot be moved just now",
         "bot_exists" => "this folder has a pinned Bot already",
-        "option_unavailable" => "this program cannot be moved into another folder; the person can pin it from the folder it is in",
+        "option_unavailable" => "this session cannot be moved into another folder (it is in a git worktree or on another machine); the person can pin it from the folder it is in",
         "read_only" => "another program holds this conversation",
         "session_exited" => "the program of this session has ended",
         "folder_missing" | "folder_not_absolute" | "folder_not_directory" | "folder_unreadable" | "folder_protected" => "that is not a folder the host can use; ask the person which folder (`dir`)",
@@ -385,6 +408,16 @@ mod tests {
 
     fn valid(request: Value) -> bool {
         super::super::valid_request("bot.pin", request.as_object().unwrap())
+    }
+
+    #[test]
+    fn only_the_programs_that_were_measured_to_take_their_conversation_along_are_moved() {
+        for measured in ["claude", "codex", "agy"] {
+            assert!(super::movable(measured), "{measured}: measured 2026-12-01");
+        }
+        for not_measured in ["local", "llm", "", "Claude"] {
+            assert!(!super::movable(not_measured), "{not_measured:?} is not moved");
+        }
     }
 
     #[test]

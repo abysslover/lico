@@ -1,6 +1,6 @@
 """M25-P37a: a session that is there is pinned (the host's part of the slide switch). The session is moved into the folder, its program comes back there with the same conversation and is told it is
 a Bot, and `unpin` puts it back where it was. Tried with the doubles of the programs through the real host: the move and the way back, a session that is in its folder already, what is refused (a
-turn that runs, a program that cannot move, a folder that is gone), the place left behind that is gone, and the tool `bot` that a program in the Bots place calls in its own turn (the move is made when
+turn that runs, a folder that is gone), the place left behind that is gone, and the tool `bot` that a program in the Bots place calls in its own turn (the move is made when
 the turn is over). Whether a real Claude resumes in another folder was measured by hand on 2026-12-01 (the plan, step S2); the tests here pin what the host does about it."""
 
 import json
@@ -152,20 +152,19 @@ def test_a_session_that_is_in_its_folder_already_is_pinned_where_it_is_and_nothi
             host.stop()
 
 
-def test_what_cannot_be_moved_now_is_refused_and_nothing_is_written_a_turn_that_runs_a_program_that_cannot_move_a_folder_that_is_not_there():
+def test_what_cannot_be_moved_now_is_refused_and_nothing_is_written_a_turn_that_runs_a_folder_that_is_not_there():
     with private_dir() as directory:
         a, b = folders(directory, "alpha", "beta")
         host, log = three_programs(directory)
         try:
             conn = Conn(host.socket)
             assert pin_session(conn, new(conn))["error"] == "folder_missing", "no folder named, none the session is in, none used last"
-            sid, codex = new(conn), new(conn, "codex")
+            sid = new(conn)
             say(conn, log, sid, "hello")
             assert pin_session(conn, sid, dir=str(a / "nope"))["error"] == "folder_missing"
             assert pin_session(conn, sid, dir="relative")["error"] == "folder_not_absolute"
             assert pin_session(conn, sid, generation=entry(conn, sid)["generation"] + 5, dir=str(a))["error"] == "stale_generation"
             assert pin_session(conn, "s0000000000000000", dir=str(a))["error"] == "unknown_session"
-            assert pin_session(conn, codex, dir=str(a))["error"] == "option_unavailable", "only a session of Claude moves"
             for bad in ({"op": "bot.pin", "session": sid, "kind": "claude"}, {"op": "bot.pin", "dir": str(a), "kind": "claude", "generation": 1}):
                 assert conn.call(**bad)["error"] == "bad_request", bad
             # a turn that runs: nothing stops for a move, nothing is recorded

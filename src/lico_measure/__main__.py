@@ -169,6 +169,12 @@ def cmd_real_turn(args: argparse.Namespace) -> int:
     return real_turn.main(args)
 
 
+def cmd_move_measure(args: argparse.Namespace) -> int:
+    from . import move_measure
+
+    return move_measure.main(args)
+
+
 def cmd_p04(args: argparse.Namespace) -> int:
     """The M01-P04 scenarios: credential store, accounts, the Claude adapter against its simulator; the receipt is written first."""
     import hashlib
@@ -355,6 +361,12 @@ def main() -> int:
     real.add_argument("--config-dir", default=None, help="the provider's own config directory to use instead of yours (a fresh one has none of your settings or hooks; sign in there once with the provider's own command)")
     real.add_argument("--allow-unpinned-version", action="store_true", help="run although the installed version is not the one the adapter is pinned to")
     real.set_defaults(func=cmd_real_turn)
+    move = sub.add_parser("move-measure", help="two real turns of Codex or agy to see whether a conversation survives a move into another folder (M25-P37 S2; can be billed)")
+    move.add_argument("--out", required=True)
+    move.add_argument("--provider", choices=["codex", "agy"], required=True)
+    move.add_argument("--provider-bin", default=None, help="the program to run instead of the one on your PATH")
+    move.add_argument("--accept-billing", action="store_true")
+    move.set_defaults(func=cmd_move_measure)
     p04 = sub.add_parser("p04", help="run the M01-P04 scenarios (credential store, accounts, the Claude adapter)")
     p04.add_argument("--out", required=True)
     p04.add_argument("--allow-dirty", action="store_true")

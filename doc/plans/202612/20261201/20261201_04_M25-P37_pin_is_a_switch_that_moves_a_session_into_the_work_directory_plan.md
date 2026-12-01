@@ -1,7 +1,7 @@
 # M25-P37 Plan: Pin Is A Switch That Any Bot Session Can Be Put Into, And It Moves The Session Into The Work Directory And To The First Tab
 
 - Status: in_progress (2026-12-01; approved by the owner's order in the chat of 2026-12-01 that the next work goes in a new phase after the earlier work is pushed; the branch prefix `phase/M25-P37-` is taken from those words)
-- Version: 1.0.0 (this document's own version; the product version rises by one patch at the end of each sub-phase: P37a 0.9.21, P37b 0.9.22; the librarian P28c and the moving of a Bot with its folder P28d follow with 0.9.23 and 0.9.24)
+- Version: 1.0.0 (this document's own version; the product version rises by one patch at the end of each sub-phase: P37a 0.9.21, P37b 0.9.22, S2 0.9.23; the librarian P28c and the moving of a Bot with its folder P28d follow with 0.9.24 and 0.9.25)
 - Branch: `phase/M25-P37-pin-switch` from `b2694c4` (the tip of M25-P28a and its step 0; the branch `phase/M25-P28-pinned-bot` is pushed, main is not merged)
 - Approved: the chat order of 2026-12-01 (below, kept whole)
 - Milestone: [M25](../../../milestones/202611/20261126/20261126_01_M25_agy_as_a_lico_session_milestone.md)
@@ -26,7 +26,7 @@ What came before it: the owner made a Claude session from the Bot icon and asked
 - **D1 One switch, one meaning**: the switch is the pin. Its on state is the record `bots.json` of P28a (a Bot with its address `lico://bot/<id>`, always alive, the memory guard never closes it, kept by the host).
 - **D2 The current directory** is the folder the window's left side shows (the person's place, as for a new session: "the left side decides where things start"). The host keeps the latest folders in its settings (`dir_history`); the window sends the folder it shows with the pin, the tool and the command line take it as an argument, and a call without one uses the latest folder of the person. The reply names the folder.
 - **D3 Where it came from** is kept with the Bot (`origin`: the Bots place, or the folder it was in). Unpin goes to it. A session that was already in the folder it is pinned in is not moved at all.
-- **D4 Moving** a session is: the program must be idle (a turn running is `busy`, nothing is done), its process is ended as `session.close` does, the folder of the session is changed in the record, and the same conversation is resumed there (a new generation). Measured 2026-12-01 for Claude Code 2.1.333: `--resume <id>` from **another folder** continues the same conversation with the **same session id** and writes it under the new folder's project; no copy is needed. Codex and agy are measured in step S2; where a program cannot go on in another folder, the move is a continuation in a new session of the same program in the new folder (the P19 way, the old session left disconnected) and the Bot's address follows to the new session. Nothing is written in the folders themselves.
+- **D4 Moving** a session is: the program must be idle (a turn running is `busy`, nothing is done), its process is ended as `session.close` does, the folder of the session is changed in the record, and the same conversation is resumed there (a new generation). Measured 2026-12-01 for Claude Code 2.1.333: `--resume <id>` from **another folder** continues the same conversation with the **same session id** and writes it under the new folder's project; no copy is needed. Codex and agy were measured in step S2 (2026-12-01, with the real programs, below): both go on in another folder with the same thread or conversation, so no continuation in a new session was needed; a program that cannot would still be refused as `option_unavailable`. Nothing is written in the folders themselves.
 - **D5 Tab order**: pinned Bots first, the one pinned last first of all ("the very first tab"); the rest as they are. Unpinning keeps no memory of the old place.
 - **D6 The address bar** of a pinned Bot shows its work directory (the owner's words: "작업 디렉토리 url"); the Bot's own address `lico://bot/<id>` is its name (shown with the switch, accepted in the bar, used by `lico bot` and the tool). An unpinned Bot-place session shows `lico://bots` as before.
 - **D7 The words and the place of the switch** are shown to the owner word for word before they are written (dashboard card), as for every text of the window.
@@ -35,7 +35,7 @@ What came before it: the owner made a Claude session from the Bot icon and asked
 
 **P37a - the host (0.9.21)**
 - S1 `bot.pin` takes an existing session (`{session, dir?}`; the P28a form `{dir, kind}` stays and makes a new session as before): checks, moves (D4), records `origin` and `pinned_at`; `bot.unpin` moves back to `origin` and removes the record. Errors: the P28a codes, `busy` for a running turn, `bad_request` for a session that is not a session of a program the host can resume.
-- S2 The measure of Codex and agy resuming in another folder (the doubles first, then the real programs for one turn each where an account is signed in), and the fallback of D4 where one cannot.
+- S2 (done, 0.9.23, report below) The measure of Codex and agy resuming in another folder (the doubles first, then the real programs for one turn each where an account is signed in), and the fallback of D4 where one cannot.
 - S3 The `bot` tool of the tool connection (`mcp.rs`, `tools.rs`): `status` (place, folder, address, pinned), `pin` (folder optional, D2), `unpin`; the caller's own session only; the tool says in its description that the person's yes comes first.
 - S4 What the program is told at its start (Claude: the note appended to its system prompt, only for a session in the Bots place and for a pinned Bot): where it is, what pinning does, to offer it when asked about its place. Nothing is appended to a session in an ordinary folder.
 - S5 The command line (`lico bot pin --session ID [--dir DIR]`, `lico bot unpin ADDRESS`), the protocol notes, the Python mirror, the parity test, the guide, the changelog, the version 0.9.21.
@@ -113,3 +113,34 @@ Screens (private, not committed): `switch_1_off`, `switch_2_pinned`, `switch_3_t
 
 Tests: 7 Rust (`gui::bot_switch` 6, `gui::ui::attn` 1, and the tab caption assertion) and 3 Python new; the suites of the changed files green. Mutation checks: 11 changes, all 11 caught (7 Rust changes and 4 through the real window: the place of the switch, the order of two pins, a pinned Bot pinned again, the side of the knob, the first place in the numbers, the caption, the busy word, the click target, the folder on the left, the presence, the request of an unpin).
 
+### S2 - Codex and agy move too (0.9.23), 2026-12-01
+
+Built from the owner's dashboard answer OD-183 = A ("run the measure with one tiny real Codex turn and one tiny real agy turn in NEW throwaway conversations, resume each from a second folder, keep the records, open the move only for programs that resume with the conversation intact, refuse the rest as now"; not approved: a turn in a conversation of the owner's, a write in a folder of the owner's, a move opened for a program that was not measured).
+
+**The measure** (`python -m lico_measure move-measure --accept-billing --provider codex|agy --out DIR`, a private host, two folders in a private run directory, every approval answered "deny" and counted; two real turns each, the third start of the program after the unpin has no turn):
+
+| Program | First turn | After the pin (program ended, started again in folder B) | Unpin (started again in the Bots place) | Same conversation all through | Second reply |
+|---|---|---|---|---|---|
+| Codex 0.172.0 | `OK-9811`, completed | `thread/resume` of the same thread `01a23105-...`, running in folder B | running | yes | `OK-9811`, completed |
+| agy 1.5.20 | `OK-7a0f`, completed | `session/load` of the same conversation `42e88893-...`, running in folder B | running | yes | `OK-7a0f`, completed |
+
+No approval was asked by either (none denied). The records are in `private/scratch/202612/20261201/00033_od183_codex_agy_move_measure/` (owner only). One Codex thread and one agy conversation were left in the programs' own lists, each with two lines, as the card said.
+
+**What was built.** `lifecycle::end_program` (the steps of `session.close`, now shared by the move), `bots_ops::movable` (Claude, Codex, agy), `bring_back` (agy and the other driver kinds by `core::start_driver`, Claude by `claude::restart_after_change`, Codex by `codex::start_with_resume` with the session's thread), a note `[moved to ...]` for each, and the words of the host and of the window (`a session in a git worktree or on another machine cannot move; it is not moved`). The tool `move-measure` stays in `lico_measure` for a new program or a new version of one of these.
+
+**Differences, said plainly.**
+- A **Codex** program that ends at once, or will not take the thread up again, makes the pin `busy`; nothing is recorded and the session is `disconnected` with its thread (the thread is passed to the start, which keeps it from becoming `exited`), and the person's resume brings the same thread back. An **agy** program is started without waiting for it (as at any start), so one that ends at once leaves the pin done and the session `disconnected` in the new folder, to be resumed as after any crash of that program.
+- Codex and agy are not told they are a Bot (the note is Claude's `--append-system-prompt`); they have the switch and the command line.
+- The Codex double learned `<received>.refuse_resume`.
+- The measure first read the transcript after the purge and found it empty; it now reads the records before the purge (the first Codex run's turn records were kept in the result file).
+
+| Acceptance | Checked by | Result |
+|---|---|---|
+| The real Codex and agy resume with their conversation from another folder | `move-measure` (two real turns each) | measured, both intact |
+| A Codex session moves with its thread and back | `tests/test_pin_codex_agy.py` (the double, the request log shows `thread/resume` and no `thread/start`) | green |
+| An agy session moves with its conversation and back | the same (`session/load`, no `session/new`, the folder of the process) | green |
+| A turn that runs is `busy`, nothing stopped; a worktree session is refused, nothing written | the same | green |
+| A program that does not come back leaves the session kept | the same | green |
+| The window slides a Codex session in like a Claude one, a running turn is refused in one line | `tests/test_bot_switch_window.py` | green |
+
+Mutation checks: 9 changes (a program that is not movable, twice; the Codex thread dropped; a turn that runs not `busy`; agy brought back by the Claude restart; the program not ended; the note lost; the agy link not stopped; `movable` accepting everything). 8 caught. **One equivalent**: leaving out `link.stop()` of the agy link changes nothing that can be seen, because dropping the link closes the channel and the watching thread ends on that as it does on `Stop`. One mutant (the Codex thread dropped) survived the first tests and was caught after the test of a Codex program that will not take the thread up again was added.

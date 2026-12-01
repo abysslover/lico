@@ -148,22 +148,34 @@ def test_a_slide_pins_the_session_in_the_folder_on_the_left_first_in_the_row_and
             shot(w, "switch_6_light.png")
 
 
-def test_a_session_of_a_program_that_cannot_move_yet_is_refused_in_a_line_and_nothing_is_stopped_or_written():
+def test_a_codex_session_slides_into_the_folder_like_a_claude_one_and_a_turn_that_runs_is_refused_in_a_line_and_nothing_is_stopped():
     with usual_umask(), private_dir() as directory:
         made: dict = {}
 
         def before(w):
-            reply = Conn(w.socket).call(op="session.create", kind="codex", name="gamma")
-            assert reply["ok"] == 1, reply
-            made["gamma"] = reply["session"]
+            conn = Conn(w.socket)
+            for name, kind in (("gamma", "codex"), ("delta", "claude")):
+                reply = conn.call(op="session.create", kind=kind, name=name)
+                assert reply["ok"] == 1, reply
+                made[name] = reply["session"]
+                assert conn.call(op="input", session=reply["session"], generation=reply["generation"], request_id=f"r-{name}", text=f"hello {name}")["ok"] == 1
+            for sid in made.values():
+                wait_for(lambda: (e := entry(conn, sid)) and e.get("activity") == "idle" and e.get("finished_seq") is not None, timeout=30)
+            running = conn.call(op="input", session=made["delta"], generation=entry(conn, made["delta"])["generation"], request_id="r-slow", text="slow:25")
+            assert running["ok"] == 1, running
+            wait_for(lambda: entry(conn, made["delta"]).get("activity") == "working", timeout=20)
 
         with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=before) as w:
-            ready(w, 1)
-            open_tab(w, made["gamma"])
+            ready(w, 2)
             conn = Conn(w.socket)
+            count = len(starts(directory))
+            slide(w, made["delta"])
+            line = wait_for(lambda: (h := w.ui()["header"]) and "Pin: wait until the answer is done" in h and h, timeout=30)
+            assert "\n" not in line and tab(w, made["delta"])["pinned"] is False and not entry(conn, made["delta"]).get("bot"), "a turn that runs is refused and nothing is recorded"
+            assert not conn.call(op="bot.list")["bots"] and len(starts(directory)) == count, "nothing was stopped"
             slide(w, made["gamma"])
-            line = wait_for(lambda: (h := w.ui()["header"]) and "Pin: only a Claude session on this machine can move" in h and h)
-            assert "\n" not in line and tab(w, made["gamma"])["pinned"] is False
-            assert not entry(conn, made["gamma"]).get("bot"), "nothing was recorded"
-            assert not conn.call(op="bot.list")["bots"], "no Bot was made"
-            shot(w, "switch_5_refused.png")
+            seen = wait_for(lambda: (e := entry(conn, made["gamma"])) and e.get("bot") and e, timeout=30)
+            assert seen["cwd"] == w.ui()["sidebar"]["cwd"], "pinned in the folder the left side shows, as a session of Claude is"
+            wait_for(lambda: order(w)[0] == made["gamma"] and tab(w, made["gamma"])["pinned"] is True, timeout=30)
+            wait_for(lambda: (e := entry(conn, made["gamma"])) and e["state"] == "running" and e.get("activity") == "idle", timeout=30)
+            shot(w, "switch_5_codex_pinned.png")

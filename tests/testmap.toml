@@ -42,6 +42,7 @@
 "tests/test_continue.py" = ["host"]
 "tests/test_pinned_bot.py" = ["host"]
 "tests/test_pin_session.py" = ["host"]
+"tests/test_pin_codex_agy.py" = ["host"]
 "tests/test_bot_switch_window.py" = ["gui", "host"]
 "tests/test_continue_records.py" = ["host"]
 "tests/test_continue_window.py" = ["gui", "host"]

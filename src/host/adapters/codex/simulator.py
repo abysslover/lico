@@ -22,6 +22,7 @@ test can see exactly what the host sent. Modes are chosen by the text of a turn:
   otherwise   echoes the text back, character for character
 `model/list` answers the models the way the real program (0.172.0) does (two with their efforts, one hidden); every `turn/start` is logged with its `model` and `effort`, so a test sees what the host sent.
 While the file `<received>.die` exists the program ends at once when it starts (after it has logged its arguments): a session that cannot come back.
+While the file `<received>.refuse_resume` exists a `thread/resume` is answered as `--refuse-thread` does (a `thread/start` still works): a thread that cannot be taken up again, after a first turn.
 """
 
 import argparse
@@ -163,7 +164,7 @@ def handle(message):
     elif method in ("thread/start", "thread/resume"):
         if method == "thread/resume":
             time.sleep(args.resume_delay)
-        if args.refuse_thread:
+        if args.refuse_thread or (method == "thread/resume" and args.received and os.path.exists(args.received + ".refuse_resume")):
             out({"id": rid, "error": {"code": -32600, "message": "This chat uses model provider \u201cgone-provider\u201d, which is no longer configured. Restore this provider\u2019s configuration to continue.",
                                       "data": {"type": "modelProviderNotConfigured", "modelProvider": "gone-provider"}}})
             return

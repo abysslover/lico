@@ -104,7 +104,7 @@ pub(crate) fn words(pin: bool, code: &str) -> String {
         "busy" => "wait until the answer is done".to_string(),
         "bot_exists" => "this folder has a Bot already".to_string(),
         "folder_missing" => "open a folder on the left first".to_string(),
-        "option_unavailable" => "only a Claude session on this machine can move; it is not moved yet".to_string(),
+        "option_unavailable" => "a session in a git worktree or on another machine cannot move; it is not moved".to_string(),
         "session_exited" => "the session has ended".to_string(),
         "read_only" | "held" => "another program is driving this conversation".to_string(),
         "unknown_session" | "unknown_bot" => "the session is gone".to_string(),
