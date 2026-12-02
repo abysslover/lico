@@ -15,6 +15,7 @@ Imports are read from the source, not listed by hand; what the map lists is what
 which process. Nothing is guessed from a file's name."""
 import ast
 import fnmatch
+import functools
 import re
 import subprocess
 import tomllib
@@ -92,6 +93,28 @@ def _candidates(parts):
         yield base + "/__init__.py"
 
 
+@functools.lru_cache(maxsize=4096)
+def _import_parts(path, text):
+    """The dotted names a Python source imports, as lists of parts (`import a.b` is `["a", "b"]`; `from . import x` is made absolute from `path`), or None when the text does not parse.
+    Parsing is what costs (about 1.8 s for the 520 Python files of this tree), and the answer depends on the text and the path only, so it is kept by both: a file that changed is another key."""
+    try:
+        tree = ast.parse(text, filename=path)
+    except SyntaxError:
+        return None
+    package = path.rsplit("/", 1)[0].removeprefix("src/").split("/") if "/" in path else []
+    wanted = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            wanted += [alias.name.split(".") for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module.split(".") if node.module else []
+            if node.level:
+                module = package[:len(package) - node.level + 1] + module
+            wanted.append(module)
+            wanted += [module + [alias.name] for alias in node.names]
+    return tuple(tuple(parts) for parts in wanted)
+
+
 def python_graph(files, root=REPO):
     """file -> the tracked Python files it imports (a module, or a name taken from a package)."""
     known = set(files)
@@ -100,21 +123,14 @@ def python_graph(files, root=REPO):
         if not path.endswith(".py") or not (path.startswith("src/") or path.startswith("tests/")):
             continue
         try:
-            tree = ast.parse((Path(root) / path).read_text(), filename=path)
-        except (OSError, SyntaxError, UnicodeDecodeError):
+            text = (Path(root) / path).read_text()
+        except (OSError, UnicodeDecodeError):
             graph[path] = set()
             continue
-        package = path.rsplit("/", 1)[0].removeprefix("src/").split("/") if "/" in path else []
-        wanted = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                wanted += [alias.name.split(".") for alias in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                module = node.module.split(".") if node.module else []
-                if node.level:
-                    module = package[:len(package) - node.level + 1] + module
-                wanted.append(module)
-                wanted += [module + [alias.name] for alias in node.names]
+        wanted = _import_parts(path, text)
+        if wanted is None:
+            graph[path] = set()
+            continue
         edges = set()
         for parts in wanted:
             for n in range(1, len(parts) + 1):               # `import a.b.c` runs a, a.b and a.b.c

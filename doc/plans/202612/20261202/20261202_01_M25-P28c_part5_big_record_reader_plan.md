@@ -61,4 +61,17 @@ Ask a pinned Bot for a word that was said only in one of the long sessions of it
 
 ## Report
 
-(written when the phase is done)
+**T, done (the commit `test(M25-P28c-5-T)`, no product number).** Seconds of test time, the same tests before (`private/suite/20261202-145442`) and after (a cold run of those files under `pri-heavy` with four workers), 66.1 s of work in all, about 16 s of the wall of a full run:
+
+| file | before | after | what was waited for |
+|---|---|---|---|
+| `tests/test_follow_held.py` | 47.4 s | 13.0 s | the follower looks every 2 s and the holder scan is kept 3 s; the test host now has `LICO_FOLLOW_EVERY_MS=250` and `LICO_HELD_KEEP_MS=250`, and a test that expects nothing waits 1.5 s (six looks; it was 4.5 s, two and a quarter looks, so it looks harder than before); one settle of 0.5 s after a window is let go, so that no look falls between the close and the write |
+| `tests/test_memory_guard_window.py` | 21.9 s | 7.7 s | the host looks at the memory every 3 s; the test host has `LICO_MEMORY_EVERY_MS=500` |
+| `tests/test_selection.py` | 23.7 s | 8.7 s | the import graph parsed every Python file of the tree on every call; `testmap._import_parts` keeps the parse by path and text (one regression test: a file that changed is parsed again) |
+| `tests/test_stamps.py` | 16.3 s | 13.8 s | seven fixed `sleep(1.2)` became `next_second()`, the wait for the next whole second of the wall clock (half a second on the average) |
+
+The three knobs live in the new leaf module `knob.rs` and only ever shorten (a value outside 100 ms (250 ms for the memory) to the default is ignored). Three races that the run of this change showed (each failed once under load and passed alone) are mended in the same commit, not retried: `tests/test_terminal_cli.py` and its Rust twin `terminal::tests::with_no_shell_asked_for_the_persons_shell_is_used_and_with_no_folder_the_home` took the end of the shell for the end of its output (`stty size` and `pwd` come a moment later), and `tests/test_call_rooms_and_mentions.py` read the lines of the window's model before the picture had a band for them; each now waits for the thing it asserts. The suite of the commit: 758 tests in 175 files, 756 passed and the three above failed once, then the 24 tests of the five files that had to run again passed (the rest by their receipts), 249.4 s for the first run (the owner's 180 s stays; the whole-binary run with the cold build is what it measures).
+
+Not done, and why: the registry waits of `test_pinned_bot.py`, `test_bot_memory.py` and `test_recovery.py` (1.5 s each, about 3 s in all: it needs a knob on the host's one-second tick, which also drives the Bots' keep-alive), the Bot pace floors of `test_pinned_bot.py` and `test_bot_slash.py` (they are the guard against a host that looks too often), and the real-clock dwell of `test_card_window.py` (it is what the test is about).
+
+(The rest is written when the phase is done.)

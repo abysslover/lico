@@ -539,9 +539,11 @@ fn with_no_shell_asked_for_the_persons_shell_is_used_and_with_no_folder_the_home
     assert_eq!(r["shell"], json!(host.vars.last().unwrap().1), "$SHELL");
     assert_eq!(r["cwd"], json!(rig.dir.to_string_lossy()), "the home folder");
     let tab = r["tab"].as_str().unwrap();
-    let w = rig.until(tab, "the end", |w| w["running"] == json!(false));
+    let home = rig.dir.to_string_lossy().to_string();
+    // the end of the shell and the last of its output are two things the watch may tell one after the other: under load the first comes without the second
+    let w = rig.until(tab, "the end and its output", |w| w["running"] == json!(false) && screen(w).starts_with(&home));
     assert_eq!(w["exit"], json!(4));
-    assert!(screen(&w).starts_with(&*rig.dir.to_string_lossy()), "{}", screen(&w));
+    assert!(screen(&w).starts_with(&home), "{}", screen(&w));
 }
 
 #[test]

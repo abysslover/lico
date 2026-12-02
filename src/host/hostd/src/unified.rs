@@ -39,6 +39,7 @@ mod dbus;
 mod echo;
 mod folders;
 mod fmindex; // the FM-index of a Bot's corpus (M25-P28c-4): a leaf, names no other module
+mod knob; // cadences a test host may shorten (M25-P28c-5-T): a leaf, names no other module
 mod driver;
 #[cfg(test)]
 mod driver_hubs_tests;

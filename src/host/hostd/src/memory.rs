@@ -32,6 +32,12 @@ use serde_json::{json, Value};
 use crate::session::{Session, State};
 
 const EVERY: Duration = Duration::from_secs(3);
+
+/// The same, as the host uses it: `LICO_MEMORY_EVERY_MS` (from 250 ms to the three seconds above, never longer) lets a test host look sooner; read once.
+fn every() -> Duration {
+    static D: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
+    *D.get_or_init(|| crate::knob::shortened("LICO_MEMORY_EVERY_MS", Duration::from_millis(250), EVERY))
+}
 /// A page of a `children` file is 4096 bytes, at most 8 for each pid: a listing this long may be more than one page.
 const ONE_PAGE: usize = 3500;
 
@@ -193,7 +199,7 @@ fn walk_with(roots: &[u32], files: bool) -> BTreeMap<u32, Figure> {
 fn refresh_if_stale() {
     let roots: Vec<u32> = {
         let mut c = cache();
-        if c.busy || c.at.map_or(false, |t| t.elapsed() < EVERY) {
+        if c.busy || c.at.map_or(false, |t| t.elapsed() < every()) {
             return;
         }
         c.busy = true;

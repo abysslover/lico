@@ -186,7 +186,7 @@ def test_mention_popup_shared_context_call_room_tab_sidebar_say_copy_and_hangup(
                 #    Call Room tab!
                 u_after_mention = wait_for(
                     lambda: (u := w.ui())
-                    and any(f"call {call_id[:7]}" in ln for ln in u["shown_lines"])
+                    and any(f"call {call_id[:7]}" in ln and i < len(u["layout"]["lines"]) for i, ln in enumerate(u["shown_lines"]))   # the picture has a band for the line: a look between the model and the draw has none yet
                     and any(ln.startswith(">> [peer reply from 'Pri-Avatar'") for ln in u["shown_lines"])
                     and u
                 )

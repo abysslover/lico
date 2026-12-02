@@ -26,6 +26,8 @@ from tests.test_chats_resume_latest import _claude_lines, _host, _text
 from tests.test_codex_adapter import usual_umask, wait_for
 from tests.test_seeded_times import at, epoch, secs_of
 
+FAST = {"LICO_FOLLOW_EVERY_MS": "250", "LICO_HELD_KEEP_MS": "250"}   # the host looks every quarter of a second, not every two or three (the knobs only ever shorten)
+LOOKS = 1.5   # what a test that expects nothing to appear waits: six looks of the host, where it was two and a quarter looks of 4.5 seconds at the person's own two
 LATE = 1_764_100_000   # long after the seconds of the first turns of the store, so that the time of opening cannot be mistaken for it
 
 
@@ -57,7 +59,7 @@ def agy_session(directory):
     folder = folder_in(directory)
     path = put_store(directory, turns(3))
     Path(directory, "agy_received.txt.sessions").write_text(json.dumps({CONVERSATION: EARLIER}), encoding="utf-8")
-    host, log, received = agy_host(directory)
+    host, log, received = agy_host(directory, FAST)
     conn = Conn(host.socket)
     made = conn.call(op="session.create", kind="agy", cwd=str(folder), resume_id=CONVERSATION)
     assert made["ok"] == 1, made
@@ -108,7 +110,7 @@ def test_what_another_process_writes_into_an_agy_conversation_appears_in_the_tab
 
             add(writer, 17, db.AGENT, db.payload(db.AGENT, LATE + 10, text="p", rendered="half an answer"), status=1)   # the program is still writing it
             add(writer, 18, db.TOOL, db.payload(db.TOOL, LATE + 11, tool_text="TOOL-OUTPUT-NEVER-SHOWN"))
-            time.sleep(4.5)   # two looks at least
+            time.sleep(LOOKS)   # six looks at least
             assert not seen(log, sid, "half an answer"), "an answer that is still being written is waited for"
             writer.execute("UPDATE steps SET status = 3, step_payload = ? WHERE idx = 17", (db.payload(db.AGENT, LATE + 10, text="p", rendered="a whole answer"),))
             writer.commit()
@@ -126,8 +128,9 @@ def test_what_is_said_while_no_window_shows_the_session_is_not_read_and_comes_wi
             wait_for(lambda: seen(log, sid, "said while a window looked"), timeout=15)
             watcher.close()
             watcher = None
+            time.sleep(0.5)   # two looks: the host has seen that no window shows the session and has let go of it, so that a look cannot fall between the close and the write
             add(writer, 16, db.USER, db.payload(db.USER, LATE + 20, text="said while nobody looked"))
-            time.sleep(4.5)
+            time.sleep(LOOKS)
             assert not seen(log, sid, "said while nobody looked"), "a session no window shows is not read"
             watcher = subscribe(host, sid)
             wait_for(lambda: seen(log, sid, "said while nobody looked"), timeout=15)
@@ -167,7 +170,7 @@ def test_a_conversation_that_no_other_process_holds_is_not_followed():
             writer = writer_of(path)
             add(writer, 15, db.USER, db.payload(db.USER, LATE, text="said by no one we know"))
             writer.close()   # the program that wrote it is gone: nothing holds the store
-            time.sleep(4.5)
+            time.sleep(LOOKS)
             assert holder_of(conn, sid) is None and not seen(log, sid, "said by no one we know"), "Lico's own program writes the log of its own session: the store is not read for it"
         finally:
             if watcher is not None:
@@ -183,7 +186,7 @@ def held_claude(root, directory, name):
     """A resumed Claude conversation (four old sayings in its record) that a process started with `--resume` holds, one window subscribed to it."""
     proj = (root / "proj").resolve()
     proj.mkdir(mode=0o700)
-    host, log, _c, _x, _rig = _host(directory, root)
+    host, log, _c, _x, _rig = _host(directory, root, env_overrides=FAST)
     conn = Conn(host.socket)
     acc = account(conn, "C", "claude")
     record = root / "state" / "accounts" / acc / "claude" / "projects" / "w" / f"{name}.jsonl"
@@ -208,7 +211,7 @@ def test_what_another_process_appends_to_a_claude_record_appears_with_its_time_a
                 half = claude_line(proj, "user", "second saying 2", at(2, 2)).encode()
                 out.write(half[:40])   # the program is in the middle of a line
             wait_for(lambda: seen(log, sid, "second saying 1"), timeout=15)
-            time.sleep(4.5)
+            time.sleep(LOOKS)
             assert not seen(log, sid, "second saying 2"), "a line that is not finished is waited for"
             with open(record, "ab") as out:
                 out.write(half[40:])
@@ -232,7 +235,7 @@ def test_a_claude_record_is_not_read_for_the_session_once_the_other_program_is_c
             wait_for(lambda: holder_of(conn, sid) is None, timeout=15)
             with open(record, "ab") as out:
                 out.write(claude_line(proj, "user", "after the holder left", at(3, 0)).encode())
-            time.sleep(4.5)
+            time.sleep(LOOKS)
             assert not seen(log, sid, "after the holder left")
         finally:
             holder.kill()
@@ -245,7 +248,7 @@ def test_what_another_process_appends_to_a_codex_rollout_appears_with_its_time()
         root = Path(directory)
         proj = (root / "proj").resolve()
         proj.mkdir(mode=0o700)
-        host, log, _c, _x, _rig = _host(directory, root)
+        host, log, _c, _x, _rig = _host(directory, root, env_overrides=FAST)
         holder = watcher = None
         try:
             conn = Conn(host.socket)
@@ -273,7 +276,7 @@ def test_what_another_process_appends_to_a_codex_rollout_appears_with_its_time()
             wait_for(lambda: holder_of(conn, sid), timeout=15)
             with open(rollout, "ab") as out:
                 out.write((json.dumps({"timestamp": at(1, 59), "type": "event_msg", "payload": {"type": "agent_message", "message": "event only"}}) + "\n").encode())
-            time.sleep(5)
+            time.sleep(LOOKS)
             assert not seen(log, sid, "event only"), "an event is the twin of a message that comes in its own time: only the message is said"
             with open(rollout, "ab") as out:
                 out.write(said(1, at(2, 0), "second saying 1").encode())

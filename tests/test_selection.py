@@ -141,6 +141,23 @@ def test_a_guard_listed_as_everywhere_runs_for_an_inert_change_too_and_its_recei
     assert receipts.key("tests/test_logic.py", graph, tmap, files, {}, {}, root=tree) == receipts.key("tests/test_logic.py", graph, TMAP, files, {}, {}, root=tree)
 
 
+def test_the_import_graph_follows_a_file_that_changed_though_an_earlier_call_kept_the_parse_of_the_old_text(tree):
+    # the parse of a source is kept (it is the 1.8 s of every selection of the real tree); it is kept by the path AND the text, so that a file that is written again is read again
+    files = sorted(TREE)
+    pure = "src/lico_measure/pure.py"
+    assert pure not in testmap.python_graph(files, tree)["tests/test_cred.py"]
+    (tree / "tests/test_cred.py").write_text("from lico_measure import pure\n")                 # the same path, another text
+    assert pure in testmap.python_graph(files, tree)["tests/test_cred.py"]
+    (tree / "tests/test_cred.py").write_text("x = 1\n")                                         # and back: the old text is found again, not another one
+    assert testmap.python_graph(files, tree)["tests/test_cred.py"] == set()
+    (tree / "tests/test_cred.py").write_text("def broken(:\n")                                  # a text that does not parse has no edge, and is no error
+    assert testmap.python_graph(files, tree)["tests/test_cred.py"] == set()
+    (tree / "src/lico_measure/tool.py").write_text("from . import pure\n")
+    (tree / "src/adapters/sim.py").write_text("from . import pure\n")                          # the same text in two packages: a relative name follows the path
+    graph = testmap.python_graph(files, tree)
+    assert graph["src/lico_measure/tool.py"] == {pure, "src/lico_measure/__init__.py"} and graph["src/adapters/sim.py"] == set()
+
+
 def test_a_new_test_file_the_map_does_not_list_runs_for_every_rust_change(tree):
     (tree / "tests/test_new.py").write_text("")
     files = sorted(TREE) + ["tests/test_new.py"]

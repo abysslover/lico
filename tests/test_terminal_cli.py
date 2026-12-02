@@ -75,7 +75,7 @@ def test_the_command_line_opens_types_shows_resizes_and_closes_a_terminal():
             tab = opened["tab"]
             wait_for(lambda: "hello" in term(host, "show", tab, "--text")[1])
             assert term_json(host, "send", tab, "abc", "--enter")["written"] == 4
-            shown = wait_for(lambda: (t := term(host, "show", tab, "--text")[1]) and "got:abc" in t and t)
+            shown = wait_for(lambda: (t := term(host, "show", tab, "--text")[1]) and "got:abc" in t and "30 100\n" in t and t)   # `stty size` is the next thing the command prints: a look between the two lines is not a failure
             assert "hello\nabc\ngot:abc\n" in shown, shown
             assert "30 100\n" in shown, "the pty has the size the command asked for"
             listed = term_json(host, "list")

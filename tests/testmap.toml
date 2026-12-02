@@ -243,6 +243,7 @@ gui = ["gui"]
 continuation = ["host"]
 conv_archive = ["cli", "host"]   # `lico archive` (cli) and the host that runs it on a schedule (host)
 handoff = ["host"]
+knob = ["host"]   # cadences a test host may shorten by an environment variable (M25-P28c-5-T): follow, held and memory read it; a leaf
 held = ["host"]   # who else holds a conversation (M25-P30): the host refuses its input and marks the session; the window half is under gui
 history = ["host"]
 host = ["host"]

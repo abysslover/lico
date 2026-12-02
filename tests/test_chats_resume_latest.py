@@ -35,7 +35,7 @@ def _text(role: str, text: str) -> dict:
     return {"type": role, "message": {"role": role, "content": content}}
 
 
-def _host(directory: str, root: Path, *, ssh: bool = False):
+def _host(directory: str, root: Path, *, ssh: bool = False, env_overrides: dict | None = None):
     c_args, c_rec = claude_args(root)
     x_args, x_rec = codex_args(root)
     extra = ["--text", "--state-dir", str(root / "state"), *c_args, *x_args]
@@ -43,7 +43,7 @@ def _host(directory: str, root: Path, *, ssh: bool = False):
     if ssh:
         rig = _make_remote_workbench_rig(root)
         extra += ["--ssh", str(rig[1]), "--ssh-config", str(rig[0])]
-    host, log_dir = start(directory, extra=extra, sessions=0, producing=0)
+    host, log_dir = start(directory, extra=extra, sessions=0, producing=0, env_overrides=env_overrides)
     return host, log_dir, c_rec, x_rec, rig
 
 

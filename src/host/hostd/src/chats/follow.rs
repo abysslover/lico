@@ -25,6 +25,12 @@ use super::{open_regular_nofollow, unbound_codex_home, MAX_SEED_BYTES};
 
 /// How often the sessions are looked at.
 const EVERY: Duration = Duration::from_secs(2);
+
+/// The same, as the host uses it: `LICO_FOLLOW_EVERY_MS` (from 100 ms to the two seconds above, never longer) lets a test host look sooner; read once.
+fn every() -> Duration {
+    static D: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
+    *D.get_or_init(|| crate::knob::shortened("LICO_FOLLOW_EVERY_MS", Duration::from_millis(100), EVERY))
+}
 /// How long a saying that the program is still writing is waited for before it is taken as it is.
 const WAIT: Duration = Duration::from_secs(120);
 /// What one look at a store takes: sayings, bytes of their text, steps looked at.
@@ -187,7 +193,7 @@ pub fn start(shared: Arc<Shared>) {
     std::thread::spawn(move || {
         let mut tracks: HashMap<String, Track> = HashMap::new();
         loop {
-            std::thread::sleep(EVERY);
+            std::thread::sleep(every());
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tick(&shared, &mut tracks))).is_err() {
                 tracks.clear(); // a look that failed is made again from the files
             }

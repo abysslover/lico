@@ -19,6 +19,12 @@ extern "C" {
 
 /// How an answer is kept: the status is asked for often, the holders change by a person's hand.
 const KEEP: Duration = Duration::from_secs(3);
+
+/// The same, as the host uses it: `LICO_HELD_KEEP_MS` (from 100 ms to the three seconds above, never longer) lets a test host see a change of holder sooner; read once.
+fn keep() -> Duration {
+    static D: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
+    *D.get_or_init(|| crate::knob::shortened("LICO_HELD_KEEP_MS", Duration::from_millis(100), KEEP))
+}
 /// The most parents looked at when a process is asked whether it is below the host.
 const ANCESTORS: usize = 32;
 /// The most a command line is read.
@@ -166,7 +172,7 @@ fn cache() -> &'static Mutex<Option<(Instant, Arc<Held>)>> {
 
 fn current() -> Arc<Held> {
     let mut cached = cache().lock().unwrap();
-    if let Some(held) = cached.as_ref().filter(|(at, _)| at.elapsed() < KEEP).map(|(_, held)| held.clone()) {
+    if let Some(held) = cached.as_ref().filter(|(at, _)| at.elapsed() < keep()).map(|(_, held)| held.clone()) {
         return held;
     }
     let held = Arc::new(scan(Path::new("/proc"), &[std::process::id()], Limits::DEFAULT));

@@ -33,7 +33,8 @@ def run(mib, check, auto_close=False, stall_s=None, env_extra=None):
             setting.write_text('{"warn_mb": 40, "limit_mb": 60' + (', "auto_close": true' if auto_close else "") + (f', "stall_s": {stall_s}' if stall_s else "") + "}")
             setting.chmod(0o600)
 
-        with ProductWindow(host_binary=LICO, host_args=args, before_window=session, env_extra=env_extra) as w:
+        looks = {"LICO_MEMORY_EVERY_MS": "500"}   # the host looks at the memory twice a second here, not every three seconds (the knob only ever shortens)
+        with ProductWindow(host_binary=LICO, host_args=args, before_window=session, env_extra={**looks, **(env_extra or {})}) as w:
             conn, sid, generation = Conn(w.socket), made["sid"], made["generation"]
             begin(conn, sid, generation, f"hold:{mib}:0:0")
             if auto_close:

@@ -24,6 +24,12 @@ def say(conn, sid, generation, k, text):
 LOG = [None]
 
 
+def next_second():
+    """Waits for the next whole second of the wall clock and a twentieth more. What the host stamps a record with is the second it was written in, so a record written after this falls in
+    a second of its own: the wait is what a fixed 1.2 s was for, and takes half a second on the average and never more than 1.05 s."""
+    time.sleep(1.0 - time.time() % 1.0 + 0.05)
+
+
 def times_dir(directory):
     return Path(directory) / "log.times"
 
@@ -45,7 +51,7 @@ def test_every_second_of_activity_is_a_run_and_the_reply_says_which_lines_it_cov
             sid, generation = made["session"], made["generation"]
             first = int(time.time())
             say(conn, sid, generation, 0, "one")
-            time.sleep(1.2)
+            next_second()
             say(conn, sid, generation, 1, "two")
             last = int(time.time())
             end = sessions(conn)[sid]["seq"] + 1
@@ -71,7 +77,7 @@ def test_the_range_asked_for_decides_which_runs_come_back():
             made = conn.call(op="session.create", kind="codex", account=a)
             sid, generation = made["session"], made["generation"]
             say(conn, sid, generation, 0, "one")
-            time.sleep(1.2)
+            next_second()
             say(conn, sid, generation, 1, "two")
             end = sessions(conn)[sid]["seq"] + 1
             every = runs_of(conn, sid, 0, end)["stamps"]
@@ -98,7 +104,7 @@ def test_the_times_are_in_a_file_beside_the_log_folder_owner_only_and_survive_a_
             made = conn.call(op="session.create", kind="codex", account=a)
             sid, generation = made["session"], made["generation"]
             say(conn, sid, generation, 0, "one")
-            time.sleep(1.2)
+            next_second()
             say(conn, sid, generation, 1, "two")
             end = sessions(conn)[sid]["seq"] + 1
             before = runs_of(conn, sid, 0, end)["stamps"]
@@ -115,7 +121,7 @@ def test_the_times_are_in_a_file_beside_the_log_folder_owner_only_and_survive_a_
             conn = Conn(host.socket)
             assert runs_of(conn, sid, 0, end)["stamps"] == before, "the same runs after a restart"
             resumed = conn.call(op="session.resume", session=sid, generation=generation)
-            time.sleep(1.2)                                                         # so that the new lines fall in a second of their own and begin a run
+            next_second()                                                         # so that the new lines fall in a second of their own and begin a run
             say(conn, sid, resumed["generation"], 2, "three")
             after = runs_of(conn, sid, 0, 100000)["stamps"]
             assert after[: len(before)] == before
@@ -266,12 +272,12 @@ def test_the_runs_of_records_the_log_lost_are_forgotten_at_a_restart_and_the_nex
             made = conn.call(op="session.create", kind="codex", account=a)
             sid, generation = made["session"], made["generation"]
             say(conn, sid, generation, 0, "one")
-            time.sleep(1.2)
+            next_second()
             say(conn, sid, generation, 1, "two")
             runs_before = runs_of(conn, sid, 0, 100000)["stamps"]
             assert len(runs_before) >= 2, "the second input began a run after the first"
             kept = runs_before[-1][0] + 1                                           # the log is cut right after the first record of that run: the run stays, the next one goes
-            time.sleep(1.2)
+            next_second()
             say(conn, sid, generation, 2, "three")
             runs_all = runs_of(conn, sid, 0, 100000)["stamps"]
             assert runs_all[: len(runs_before)] == runs_before and runs_all[-1][0] > kept, "the third input began a run past the cut"
@@ -288,7 +294,7 @@ def test_the_runs_of_records_the_log_lost_are_forgotten_at_a_restart_and_the_nex
             assert runs == runs_before, "the runs up to the cut stay (the one that begins at the last record too) and the later ones are forgotten"
             assert (times_dir(directory) / f"{sid}.times").stat().st_size == 16 * len(runs), "the file does not keep them either"
             resumed = conn.call(op="session.resume", session=sid, generation=generation)
-            time.sleep(1.2)
+            next_second()
             say(conn, sid, resumed["generation"], 3, "four")
             again = runs_of(conn, sid, 0, 100000)["stamps"]
             assert again[: len(runs)] == runs and again[-1][0] >= kept, "the records that take the numbers again have their own time"
