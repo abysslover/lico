@@ -182,7 +182,7 @@ fn text_from_stdin() -> String {
     text
 }
 
-fn flag(args: &[String], name: &str) -> Option<String> {
+pub(crate) fn flag(args: &[String], name: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
 }
 
@@ -514,68 +514,7 @@ pub fn run(args: Vec<String>) {
                 let status = quiet_ok(call(&mut connect(&socket), json!({"op": "status"})));
                 println!("{}", json!({"ok": 1, "settings": status["settings"]}));
             } else {
-                let parse_on_off = |v: String| match v.as_str() {
-                    "on" | "true" | "1" => true,
-                    "off" | "false" | "0" => false,
-                    _ => die(1, USAGE),
-                };
-                let mut request = json!({"op": "settings.set"});
-                let mut any = false;
-                for (name, key) in [("--clipboard-write", "clipboard_write"), ("--agent-panes", "agent_panes"), ("--notifications", "notifications")] {
-                    if let Some(v) = flag(&args, name) {
-                        request[key] = json!(parse_on_off(v));
-                        any = true;
-                    }
-                }
-                if let Some(v) = flag(&args, "--group-by") {
-                    if !matches!(v.as_str(), "account" | "workspace") {
-                        die(1, USAGE);
-                    }
-                    request["group_by"] = json!(v);
-                    any = true;
-                }
-                if let Some(v) = flag(&args, "--font-size") {
-                    let px: i64 = v.parse().unwrap_or_else(|_| die(1, USAGE));
-                    request["font_px"] = json!(px);
-                    any = true;
-                }
-                if let Some(v) = flag(&args, "--last-cwd") {
-                    if v.is_empty() {
-                        request["last_cwd"] = json!("");
-                    } else {
-                        let p = std::path::Path::new(&v);
-                        let abs = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().map(|d| d.join(p)).unwrap_or_else(|_| p.to_path_buf()) };
-                        request["last_cwd"] = json!(abs.to_string_lossy());
-                    }
-                    any = true;
-                }
-                if let Some(v) = flag(&args, "--last-view") {
-                    if !matches!(v.as_str(), "start" | "files" | "session") {
-                        die(1, USAGE);
-                    }
-                    request["last_view"] = json!(v);
-                    any = true;
-                }
-                if let Some(v) = flag(&args, "--last-session") {
-                    request["last_session"] = json!(v);
-                    any = true;
-                }
-                for (name, key) in [("--native-claude", "native_claude"), ("--native-codex", "native_codex")] {
-                    if let Some(v) = flag(&args, name) {
-                        if !matches!(v.as_str(), "on" | "off" | "ask") {
-                            die(1, USAGE);
-                        }
-                        request[key] = json!(v);
-                        any = true;
-                    }
-                }
-                if let Some(v) = flag(&args, "--show-hidden") {
-                    request["show_hidden"] = json!(parse_on_off(v));
-                    any = true;
-                }
-                if !any {
-                    die(1, USAGE);
-                }
+                let request = crate::settings_cli::request(&args).unwrap_or_else(|_| die(1, USAGE));
                 expect_ok(call(&mut connect(&socket), request));
             }
         }

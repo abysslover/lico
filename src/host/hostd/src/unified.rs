@@ -24,6 +24,7 @@ mod claude;
 mod cli;
 mod clipboard;
 mod continue_cli;
+mod settings_cli;
 mod base64;
 mod browser;
 mod browser_cli;

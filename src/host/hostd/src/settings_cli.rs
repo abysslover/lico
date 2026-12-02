@@ -1,0 +1,68 @@
+//! `lico settings [FLAGS]`: the request of the operation `settings.set` that the flags make. `cli.rs` sends it over the socket as it does the other commands; the host
+//! checks every value again. `Err` is a usage error (a value that is not one of the choices, a number that is not a number, or no flag at all).
+
+use serde_json::{json, Value};
+
+fn on_off(value: String) -> Result<bool, &'static str> {
+    match value.as_str() {
+        "on" | "true" | "1" => Ok(true),
+        "off" | "false" | "0" => Ok(false),
+        _ => Err("usage"),
+    }
+}
+
+/// One of the listed words, as the flag was given.
+fn one_of(value: String, choices: &[&str]) -> Result<Value, &'static str> {
+    if choices.contains(&value.as_str()) { Ok(json!(value)) } else { Err("usage") }
+}
+
+/// The request for the flags among `args` (the whole command line after the socket option, flags in any place).
+pub(crate) fn request(args: &[String]) -> Result<Value, &'static str> {
+    let flag = |name: &str| crate::cli::flag(args, name);
+    let mut request = json!({"op": "settings.set"});
+    let mut any = false;
+    for (name, key) in [("--clipboard-write", "clipboard_write"), ("--agent-panes", "agent_panes"), ("--notifications", "notifications")] {
+        if let Some(v) = flag(name) {
+            request[key] = json!(on_off(v)?);
+            any = true;
+        }
+    }
+    if let Some(v) = flag("--group-by") {
+        request["group_by"] = one_of(v, &["account", "workspace"])?;
+        any = true;
+    }
+    if let Some(v) = flag("--font-size") {
+        let px: i64 = v.parse().map_err(|_| "usage")?;
+        request["font_px"] = json!(px);
+        any = true;
+    }
+    if let Some(v) = flag("--last-cwd") {
+        if v.is_empty() {
+            request["last_cwd"] = json!("");
+        } else {
+            let p = std::path::Path::new(&v);
+            let abs = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().map(|d| d.join(p)).unwrap_or_else(|_| p.to_path_buf()) };
+            request["last_cwd"] = json!(abs.to_string_lossy());
+        }
+        any = true;
+    }
+    if let Some(v) = flag("--last-view") {
+        request["last_view"] = one_of(v, &["start", "files", "session"])?;
+        any = true;
+    }
+    if let Some(v) = flag("--last-session") {
+        request["last_session"] = json!(v);
+        any = true;
+    }
+    for (name, key) in [("--native-claude", "native_claude"), ("--native-codex", "native_codex")] {
+        if let Some(v) = flag(name) {
+            request[key] = one_of(v, &["on", "off", "ask"])?;
+            any = true;
+        }
+    }
+    if let Some(v) = flag("--show-hidden") {
+        request["show_hidden"] = json!(on_off(v)?);
+        any = true;
+    }
+    if any { Ok(request) } else { Err("usage") }
+}

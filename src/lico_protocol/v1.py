@@ -11,10 +11,10 @@ prototype clients keep working.
 from __future__ import annotations
 
 from .codex_mapping import shows_nothing
+from .v1_base import BOOL, COMMON_REPLY_OPTIONAL, INT, MAX_PATH, PROTOCOL, STR, _COMMON_REQ, _OK, _V, _obj
+from .v1_bots import BOT_INVENTORY, BOT_REPLIES, BOT_REQUESTS, bot_pin_shape
 
-PROTOCOL = 1
 MAX_INPUT_TEXT = 64 * 1024     # bytes of one `input`: newline and tab allowed, no other control character
-MAX_PATH = 1024                # characters of a folder path a session may be created in
 MAX_NAME = 60                  # characters of a session name
 MAX_REQUEST = 4 * MAX_INPUT_TEXT     # the text JSON-escaped (up to 3 times its size) and the rest of the line
 ERRORS = ("bad_request", "unknown_op", "unknown_session", "stale_generation", "version_unsupported", "too_large",
@@ -58,11 +58,7 @@ INVENTORY = {
     "session.choices": {"state": "host", "mutates": False},
     "session.choose": {"state": "host", "mutates": True},
     "session.continue": {"state": "host", "mutates": True},
-    "bot.pin": {"state": "host", "mutates": True},
-    "bot.unpin": {"state": "host", "mutates": True},
-    "bot.list": {"state": "host", "mutates": False},
-    "bot.find": {"state": "host", "mutates": False}, "bot.session": {"state": "host", "mutates": False}, "bot.memory": {"state": "host", "mutates": False},
-    "bot.refresh": {"state": "host", "mutates": True},
+    **BOT_INVENTORY,
     "account.credential": {"state": "host", "mutates": True},
     "account.affected": {"state": "host", "mutates": False},
     "account.remove": {"state": "host", "mutates": True},
@@ -95,13 +91,6 @@ INVENTORY = {
 }
 ORACLE_OPS = tuple(op for op, meta in INVENTORY.items() if meta["state"] == "oracle")
 
-INT, STR, BOOL = "integer", "string", "boolean"
-
-
-def _obj(required: dict, optional: dict | None = None) -> dict:
-    return {"type": "object", "required": required, "optional": optional or {}}
-
-
 # what an agent and all its descendants hold of their own (RssAnon + RssShmem), their VmRSS, and how many processes that is; kB
 MEMORY = {"type": "object", "required": {"private_kb": {"type": INT, "minimum": 0}, "rss_kb": {"type": INT, "minimum": 0}, "processes": {"type": INT, "minimum": 1}},
           "optional": {"max_rss_kb": {"type": INT, "minimum": 0}}}
@@ -120,9 +109,6 @@ USAGE = {
 }
 USAGE_OR_NULL = {**USAGE, "type": ["object", "null"]}
 
-COMMON_REPLY_OPTIONAL = {"id": {"type": STR, "max_length": 64}}
-_V = {"type": INT, "enum": [PROTOCOL]}
-_OK = {"type": INT, "enum": [1]}
 
 MAX_DIR_NAV = 48
 
@@ -330,30 +316,7 @@ REPLIES = {
     "session.continue": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "from": {"type": STR}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]},
                               "path": {"type": STR}, "records": {"type": INT, "minimum": 1}, "left_out": {"type": INT, "minimum": 0}, "pending": {"type": BOOL}, "again": {"type": BOOL}},
                              {**COMMON_REPLY_OPTIONAL, "outside": {"type": BOOL}}),
-    # a pinned Bot (M25-P28a): the Bot of a work directory, its address (`lico://bot/` and 12 hex digits, made once and never changed), its session; `bot.list` adds the program that runs it, whether the person closed it
-    # (`paused`: the host does not bring it back), whether its folder is gone, and the state of the session
-    "bot.pin": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "dir": {"type": STR, "max_length": MAX_PATH},
-                     "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}},
-                    # a session that was there (M25-P37): `moved` (the pin put it in the folder), `origin` (where it was: "" the Bots place, none it did not move), `already` (it was a Bot's)
-                    {**COMMON_REPLY_OPTIONAL, "moved": {"type": BOOL}, "origin": {"type": [STR, "null"], "max_length": MAX_PATH}, "already": {"type": BOOL}}),
-    "bot.unpin": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "session": {"type": STR}}, {**COMMON_REPLY_OPTIONAL, "moved": {"type": BOOL}, "dir": {"type": [STR, "null"], "max_length": MAX_PATH}}),
-    "bot.list": _obj({"v": _V, "ok": _OK, "bots": {"type": "array", "items": {"type": "object", "required": {
-        "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "dir": {"type": STR, "max_length": MAX_PATH}, "session": {"type": STR},
-        "program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "created_at": {"type": INT, "minimum": 0}, "paused": {"type": BOOL}, "dir_missing": {"type": BOOL},
-        "pinned_at": {"type": INT, "minimum": 0}, "origin": {"type": [STR, "null"], "max_length": MAX_PATH}},
-        "optional": {"state": {"type": STR, "enum": ["running", "exited", "disconnected"]}, "memory_bytes": {"type": INT, "minimum": 0}, "memory_at": {"type": INT, "minimum": 0}}}}}, COMMON_REPLY_OPTIONAL),
-    # what a pinned Bot reads of its folder (M25-P28c): `bot.find` answers with the words it searched (`words`), what it looked at and was cut short by (`cut`, each a line such as `files: time`), the text a program reads,
-    # and how many files, commits and conversations hold every word (`null` for a place that was not asked for; `commits` is 0 when git could not be run, e.g. a folder that is no git repository); `index` and `history` are how the index of the Bot's files and the index of the conversations stood (M25-P28c-4; `null` when that place was not asked for)
-    "bot.find": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "dir": {"type": STR, "max_length": MAX_PATH},
-                      "words": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 64}}, "cut": {"type": "array", "items": {"type": STR}}, "text": {"type": STR},
-                      "files": {"type": [INT, "null"], "minimum": 0}, "commits": {"type": [INT, "null"], "minimum": 0}, "chats": {"type": [INT, "null"], "minimum": 0},
-                      "index": {"type": ["object", "null"], "required": {"state": {"type": STR, "enum": ["none", "building", "fresh", "partial"]}, "covered": {"type": INT, "minimum": 0}, "uncovered": {"type": INT, "minimum": 0}, "unread": {"type": INT, "minimum": 0}, "unusable": {"type": INT, "minimum": 0}, "failed": {"type": [STR, "null"], "max_length": 32}}, "optional": {}}, "history": {"type": ["object", "null"], "required": {"state": {"type": STR, "enum": ["none", "building", "fresh", "partial"]}, "covered": {"type": INT, "minimum": 0}, "uncovered": {"type": INT, "minimum": 0}, "unread": {"type": INT, "minimum": 0}, "unusable": {"type": INT, "minimum": 0}, "late": {"type": INT, "minimum": 0}, "failed": {"type": [STR, "null"], "max_length": 32}}, "optional": {}}}, COMMON_REPLY_OPTIONAL),
-    # one page of a conversation, newest first: `before` is the number to ask again with for the page older than this one (`null`: nothing older is left)
-    "bot.session": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "chat": {"type": STR, "max_length": 160}, "records": {"type": INT, "minimum": 1},
-                         "left_out": {"type": INT, "minimum": 0}, "before": {"type": [INT, "null"], "minimum": 0}, "text": {"type": STR}}, COMMON_REPLY_OPTIONAL),
-    # the memory note of a Bot (M25-P28c-2): `text` is the note whole (empty, `bytes` 0 and `at` null when there is none yet), `previous` that it is the version before, `pinned` that the Bot is still pinned (a note outlives its Bot)
-    "bot.memory": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 40}, "pinned": {"type": BOOL}, "previous": {"type": BOOL}, "text": {"type": STR}, "bytes": {"type": INT, "minimum": 0}, "at": {"type": [INT, "null"], "minimum": 0}}, COMMON_REPLY_OPTIONAL),
-    "bot.refresh": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "asked": {"type": BOOL}, "wait": {"type": INT, "minimum": 0}}, COMMON_REPLY_OPTIONAL),
+    **BOT_REPLIES,
     "transfer.send": _obj({"v": _V, "ok": _OK, "to": {"type": STR}, "request_id": {"type": STR}, "kind": {"type": STR, "enum": ["text", "lines", "conversation"]},
                            "delivery": {"type": STR, "enum": ["inline", "file"]}, "size": {"type": INT, "minimum": 1},
                            "receiver": {"type": STR, "enum": ["idle", "busy", "waiting_for_approval"]}, "hops": {"type": INT, "minimum": 0}},
@@ -495,7 +458,6 @@ EVENTS = {
                       "approval_id": {"type": INT, "minimum": 1}, "prompt": {"type": STR, "max_length": 200}}, {"tool": {"type": STR, "enum": ["send", "create", "history", "capture", "clipboard_read", "clipboard_write", "computer"]}}),
 }
 
-_COMMON_REQ = {"v": _V, "id": {"type": STR, "max_length": 64}}
 REQUESTS = {
     "hello": _obj({}, _COMMON_REQ),
     "status": _obj({}, _COMMON_REQ),
@@ -533,20 +495,7 @@ REQUESTS = {
                              {**_COMMON_REQ, "session": {"type": STR, "max_length": 64}, "again": {"type": STR, "max_length": 64},
                               "conversation": {"type": "object", "required": {"program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "id": {"type": STR, "min_length": 1, "max_length": 64}},
                                                "optional": {"account": {"type": STR, "max_length": 64}, "folder": {"type": STR, "max_length": MAX_PATH}, "name": {"type": STR, "max_length": MAX_NAME}}}}),
-    # a pinned Bot (M25-P28a): `dir` is an absolute folder, `kind` the program the person chose, `bot` an address (`lico://bot/<12 hex>`) or the bare 12 hex digits
-    # a pin of a new session (`dir`, `kind`, `account`) or of one that is there (`session`, `generation`, `dir`; M25-P37), the rule is `_bot_pin_shape`
-    "bot.pin": _obj({}, {**_COMMON_REQ, "dir": {"type": STR, "min_length": 1, "max_length": MAX_PATH}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]}, "account": {"type": STR, "max_length": 64},
-                         "session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}),
-    "bot.unpin": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}}, _COMMON_REQ),
-    "bot.list": _obj({}, _COMMON_REQ),
-    # what a pinned Bot reads of its folder (M25-P28c): `query` is one to eight words (at most 64 characters each, 200 in all), `kind` the place to look in (`all` or none: files, commits and conversations),
-    # `limit` how many of each to show; `chat` is a name `bot.find` gave (`provider:id`, with `@account` for a conversation of an account of Lico), `before` the number the answer before gave, `bytes` the size of the page
-    "bot.find": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}, "query": {"type": STR, "min_length": 1, "max_length": 200}},
-                     {**_COMMON_REQ, "kind": {"type": STR, "enum": ["all", "files", "commits", "chats"]}, "limit": {"type": INT, "minimum": 1, "maximum": 30}}),
-    "bot.session": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}, "chat": {"type": STR, "min_length": 1, "max_length": 160}},
-                        {**_COMMON_REQ, "before": {"type": INT, "minimum": 0}, "bytes": {"type": INT, "minimum": 1, "maximum": 49152}}),
-    "bot.memory": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 40}}, {**_COMMON_REQ, "previous": {"type": BOOL}}),
-    "bot.refresh": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 40}}, _COMMON_REQ),
+    **BOT_REQUESTS,
     "session.rebind": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                             "account": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.mode": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
@@ -737,13 +686,6 @@ def _transfer_shape(body: dict) -> list[str]:
     return ["$.text: missing"] * ("text" not in body)
 
 
-def _bot_pin_shape(body: dict) -> list[str]:
-    """A pin is of a new session (`dir` and `kind`, perhaps an `account`) or of one that is there (`session`, perhaps a `generation` and a `dir`): never a mix."""
-    if "session" in body:
-        return [f"$.{key}: not allowed with a session" for key in ("kind", "account") if key in body]
-    return [f"$.{key}: missing" for key in ("dir", "kind") if key not in body] + ["$.generation: only with a session"] * ("generation" in body)
-
-
 def validate_request(op: str, message: dict) -> list[str]:
     errors: list[str] = []
     body = {k: v for k, v in message.items() if k != "op"}
@@ -751,7 +693,7 @@ def validate_request(op: str, message: dict) -> list[str]:
     if op == "transfer.send":
         errors += _transfer_shape(body)
     if op == "bot.pin":
-        errors += _bot_pin_shape(body)
+        errors += bot_pin_shape(body)
     if op == "settings.set" and not any(
         k in body
         for k in (
