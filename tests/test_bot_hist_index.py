@@ -142,7 +142,7 @@ def test_a_record_that_is_too_long_for_a_search_is_not_tried_again_once_the_inde
             big = "7c1d2e3f-0000-4000-8000-0000000000e2"
             record(directory, a, big, ("user", "the long talk about the old bridge"), ("assistant", "The old bridge is closed."))
             with open(Path(directory) / "home" / ".claude" / "projects" / "-work-alpha" / f"{big}.jsonl", "r+b") as long_record:
-                long_record.truncate(65 * 1024 * 1024)  # more than a search opens (64 MiB): a sparse file, nothing is written
+                long_record.truncate(2 * 1024**3 + 1)  # more than the index reads as a stream (2 GiB): a sparse file, nothing is written
             address = pin(conn, a)["address"]
             first = find(conn, address, "nonexistentword", kind="chats")
             assert first["ok"] == 1 and first["history"]["state"] == "building", first

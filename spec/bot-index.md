@@ -1,10 +1,10 @@
 # Bot index: what a pinned Bot searches, what its two indexes keep, and what they give back
 
-Version: 1.0.0
+Version: 1.1.0
 
 Kind: a general specification of a part of the product. It is not a dated artifact (it follows no `YYYYMM/YYYYMMDD/NNNNN_title` path) and it is changed in place; the `Version` line moves with every change (section 15).
 
-Written for: Lico 0.9.31, the release that brought the second index. The index of the files exists since 0.9.30.
+Written for: Lico 0.9.32, the release that holds the records over 64 MiB in the second index. The second index exists since 0.9.31 and the index of the files since 0.9.30.
 
 Authority: the code. Where a number below has a name, the name is the constant of the code that holds it, and the table of section 11 is compared with the code by a unit test (section 15); the other numbers are written from the code and are not compared. Where this document and the code disagree, the code is right and this document is a defect.
 
@@ -123,10 +123,11 @@ Its text is what the programs' own readers (`records`) give for it: the newest 7
 |---|---|---|---|
 | text of one conversation in the index | at most 8 MiB folded; over it the conversation is `Big` | `DOC_BYTES` | `hist_corpus.rs` |
 | said text read for the index, and by a search in depth | the newest 7 MiB | `READ_BYTES` | `hist_corpus.rs` |
-| record file that is opened (a Codex one counted decoded; an agy store has no file in the list and is read page by page up to the bound below) | at most 64 MiB; over it the reader refuses the record and the conversation is `Long` | `SEARCH_FILE` | `ipc/bots_chats.rs` |
+| record file that a search opens (a Codex one counted decoded; an agy store has no file in the list and is read page by page up to the bound below) | at most 64 MiB; over it the reader refuses the record | `SEARCH_FILE` | `ipc/bots_chats.rs` |
+| record file that the build opens for the index, as a stream that keeps only the newest said text (counted decoded for a Codex one) | at most 2 GiB (the bound of the programs' own readers); over it the conversation is `Long` | `BIG_FILE` | `ipc/bots_chats.rs` |
 | said text read by a plain search of a conversation | the newest 256 KiB | `SEARCH_CAP` | `ipc/bots_chats.rs` |
 
-A conversation that is `Big` (a text over the bound of the first row, or a record that is refused for a reason that stays) or `Long` (a record over the bound of the third row) is in the table with no text and is never ruled out. The two differ in what a search does: a `Big` one is read as it always was (it is one of the plain ones, of which the newest 40 are read), and a `Long` one is not tried, because the record would be refused again and a compressed Codex rollout is refused only after it was decoded up to the bound; the search counts it as `too long to read` and judges its title. A conversation that is busy (being written, or an agy store in the middle of a write) is left for the next build.
+A conversation that is `Big` (a text over the bound of the first row, or a record that is refused for a reason that stays) or `Long` (a record over the bound of the fourth row) is in the table with no text and is never ruled out. The two differ in what a search does: a `Big` one is read as it always was (it is one of the plain ones, of which the newest 40 are read), and a `Long` one is not tried, because the record would be refused again and a compressed Codex rollout is refused only after it was decoded up to the bound; the search counts it as `too long to read` and judges its title. A conversation whose record is over the bound of the third row and not over that of the fourth is `Over`: the build reads it a second time, as a stream with the bound of the fourth row, and it is in the table with its newest said text like a plain one (an `Over` conversation in which nothing was said has an empty text, which no word is in), so the index can rule it out; a text over the bound of the first row makes it `Long`. A conversation that is busy (being written, or an agy store in the middle of a write) is left for the next build.
 
 The stamp of a conversation is the size and the time of change (nanoseconds) of its record file, a regular file and not a link. An agy conversation has no file in the list; its stamp is that of its store, `conversations/<id>.db`, with its `-wal` file (the sizes added, the later time). The stamp is taken before the read and again after it; a record that changed in between, a record written less than 2 seconds before the build and a record that is busy (`Retry`) are left for the next build and counted as `left`.
 
@@ -397,12 +398,12 @@ A manifest is accepted only when it is exactly what the writer makes: the lines 
 | `open.txt` | the texts of the open unit (the last one, still filling), so that a build reads again only the conversations that are new or changed |
 
 ```
-lico-hist-index 1
+lico-hist-index 2
 built <seconds since the epoch>
 left <conversations left out>
 unit <name> <bytes> <checksum, 16 hexadecimal digits> sealed|open <documents>
-d t|b|l <record size> <record mtime ns> <handle>
-  ... one `d` line per conversation: `t` has its text in the unit, `b` is Big (no text), `l` is Long (no text; the record is over the bound a search opens) ...
+d t|b|l|o <record size> <record mtime ns> <handle>
+  ... one `d` line per conversation: `t` has its text in the unit, `b` is Big (no text), `l` is Long (no text; the record is over the bound the build opens), `o` is Over (its text is in the unit; the record is over the bound a search opens) ...
 end <units> <documents>
 ```
 
@@ -461,7 +462,7 @@ A query word is looked up as a substring in the whole text of a segment or unit:
 
 Files index, one segment at a time: ONE word narrows the segment, the pivot, which is the word with the fewest places in the text plus files whose path holds it. When the pivot has more than 16,384 places, or the walk back is not whole, every file of the segment is kept. Otherwise the files that hold the pivot in their text or in their path are kept and the other files of the segment are ruled out (the path is counted because a file whose path holds a word and whose text does not can still be a hit, section 8.3).
 
-Conversation index, one unit at a time: the words are ordered by their number of places in the unit, then alphabetically, and the rarest are used, up to three (`NARROW_WORDS`), the sets of documents they give being intersected. A word with no place in the unit rules out every conversation of it. A word with more than 16,384 places ends the use of words (the later ones have more), and a word whose walk back is not whole is passed over. When no word could be used, the unit is kept whole (counted as `common`). A `Big` conversation is kept whatever the sets say. A conversation that is kept, has its text in the unit, and is in a unit that told words apart is named (`likely`), which gives it the way `Deep` (section 8.5).
+Conversation index, one unit at a time: the words are ordered by their number of places in the unit, then alphabetically, and the rarest are used, up to three (`NARROW_WORDS`), the sets of documents they give being intersected. A word with no place in the unit rules out every conversation of it. A word with more than 16,384 places ends the use of words (the later ones have more), and a word whose walk back is not whole is passed over. When no word could be used, the unit is kept whole (counted as `common`). A `Big` or a `Long` conversation is kept whatever the sets say; an `Over` one is ruled out by them as a plain one is. A conversation that is kept, has its text in the unit (`t` or `o`), and is in a unit that told words apart is named (`likely`), which gives a plain one the way `Deep` (section 8.5).
 
 ### 8.3 Fold, redact, what the judge matches
 
@@ -503,7 +504,7 @@ The ways:
 |---|---|---|
 | `Skip` | a unit holds it and rules it out | does not read it; counts it in `N ruled out by the index`; its title is still judged |
 | `Deep` | a unit holds it with its text and names it | reads it up to 7 MiB of the newest sayings, within the deadline, not counted against the 40 |
-| `Long` | a unit holds it as `Long`: its record is over the bound a search opens | does not try it; counts it in `T too long to read`, which takes none of the 40; its title is still judged |
+| `Long` | a unit holds it as `Long` (its record is over `BIG_FILE`), or as `Over` and does not rule it out (its record is over the bound a search opens) | does not try it; counts it in `T too long to read`, which takes none of the 40; its title is still judged |
 | `Plain` | everything else: not held, `Big`, a unit with no word it can tell, a unit unusable or not reached, no index | the old rule: the newest 40 of these are read, the newest 256 KiB each; the older are judged by title only and counted |
 
 ### 8.6 Memory and processes
@@ -527,14 +528,14 @@ One call takes at most 3 seconds (`TIME`), all of it, files, commits and convers
 | a unit or segment missing, cut, changed, or of another layout | its documents are read; counted as `unusable`; a build makes it again |
 | deadline passes while units are asked | the units not reached keep their documents in (`late`); the warming thread opens them for the next search |
 | a record changed after it was indexed | its stamp differs, so it is not covered and is read |
-| a record that cannot be read for the index | in the table, never ruled out: as `Long` when the reader refuses it as too long (a search does not try it again), as `Big` for any other refusal or a text over 8 MiB (a search reads it as before) |
+| a record that cannot be read for the index | in the table and never ruled out, as `Big` for a refusal that stays or a text over 8 MiB (a search reads it as before); a record that a search refuses as too long is read once more as a stream (`BIG_FILE`): it is `Over` when that gives its newest said text (and can be ruled out), `Long` when that is refused as too long or any other way, or its text is over 8 MiB (a search does not try it again), and left for the next build when it is busy |
 | a record busy or changed while read | left for the next build; counted as `left`, not as new |
 | the state folder is not writable | the build ends with `settings_failed`; the note says so; searches read as before |
 | the host restarts | the units and the manifest are on disk; nothing is lost; a build that was running is begun again by the rules of 8.4 |
 
 ## 10. Not claimed
 
-- A conversation record over 64 MiB (`SEARCH_FILE`) is not searched by its words, with or without the index: it is judged by its title only; with the index a search counts it as `too long to read` (it is not tried), without a usable index among those that could not be read. In the archive of this machine 25 of the 120 Claude conversation files are over 64 MiB, 8 over 256 MiB and 2 over 1 GiB; those 25 hold 7.26 GiB of the 7.63 GiB (95 %), so by bytes most of the Claude records are out of the reach of a search by words (by count it is 21 % of the conversations; the others are reached). How much of the said text lies in those 25 records is not measured. A Codex record is counted decoded. A way to read the end of such a record without reading its beginning is not built. (The reading of one conversation page by page, `bot.session`, opens records of up to 256 MiB and keeps at most 4 MiB of the said text; it is not a search and has no index.)
+- A conversation record over 64 MiB (`SEARCH_FILE`) is not searched by its words by a plain read, with or without the index: it is judged by its title only; with the index a search counts it as `too long to read` (it is not tried), without a usable index among those that could not be read. The index holds the newest said text of such a record up to 2 GiB (`Over`) and rules it out when it cannot hold every word. In the archive of this machine 25 of the 120 Claude conversation files are over 64 MiB, 8 over 256 MiB and 2 over 1 GiB; those 25 hold 7.26 GiB of the 7.63 GiB (95 %), so by bytes most of the Claude records are out of the reach of a search by words (by count it is 21 % of the conversations; the others are reached). How much of the said text lies in those 25 records is not measured. A Codex record is counted decoded. A way to read the end of such a record without reading its beginning is not built. (The reading of one conversation page by page, `bot.session`, opens records of up to 256 MiB and keeps at most 4 MiB of the said text; it is not a search and has no index.)
 - agy conversations come from the Chats list: the sessions that Lico itself holds, and the newest 200 conversations of agy's own `history.jsonl` in the home of the host's user (the end of that file, at most 8 MiB of it). An agy conversation that is older than that, or that agy no longer lists, is not in the list, so not in the index, though its store may still be on disk (the census of section 5.5 counted every store of the archive).
 - The index holds the newest 7 MiB of the sayings of a conversation. An older saying is found by no search, with or without the index.
 - Sub-agent logs of Claude are not read.
@@ -580,6 +581,7 @@ Each row names a constant of the code, gives its value as the code has it, and n
 | `OPEN_TEXT_BYTES` | 64 MiB | `hist_corpus.rs` | the longest side file of the open unit |
 | `SEARCH_CAP` | 256 KiB | `ipc/bots_chats.rs` | newest said text read by a plain search |
 | `SEARCH_FILE` | 64 MiB | `ipc/bots_chats.rs` | longest record file a search opens |
+| `BIG_FILE` | 2 GiB | `ipc/bots_chats.rs` | longest record file the build opens, as a stream |
 | `CHATS_READ` | 40 | `ipc/bots_read.rs` | conversations a plain search reads |
 | `FINDERS` | 2 | `ipc/bots_read.rs` | searches at once |
 | `READERS` | 2 | `ipc/bots_read.rs` | conversation readers at once |

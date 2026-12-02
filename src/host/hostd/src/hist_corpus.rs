@@ -13,6 +13,8 @@
 //! because its record's size and time are not the conversation's now. A conversation whose text is longer than `DOC_BYTES`, or that could not be read, is in the table with no text (`Big`): it is never ruled out.
 //! One whose record is longer than a search opens (`Long`: the program refused it as too long) is in the table with no text as well, and a search does not try it again while its record is the one the table holds
 //! (the read that would be made is the one that failed, and for a compressed record it costs the decoding of everything up to the bound).
+//! A record longer than that, up to `BIG_FILE` (`M25-P28c-5`), is read once by the build as a stream that keeps only the newest of what was said, and is in the table with that text as any other (`Over`): the index
+//! can rule it out, and a search the index names it for reads it in the same way, inside a budget of bytes (a search never reads a conversation, however long its record, that the index says cannot hold every word).
 //!
 //! The words of a query are counted in a unit, and the conversations that hold the two or three rarest are the ones left in (the sets are cut across); a word with more than `MAX_ROWS` places in the unit is
 //! too common to tell its conversations apart and is passed over; a unit where no word can be told is left in whole. A unit is opened once for the life of the process (the file is mapped and checked whole,
@@ -50,7 +52,7 @@ pub(crate) const MAX_UNITS: usize = 1024;
 pub(crate) const MAX_DOCS: usize = 2_000_000;
 /// The side file of the open unit holds its texts, so at most this.
 pub(crate) const OPEN_TEXT_BYTES: u64 = 2 * UNIT_BYTES as u64;
-const MAGIC: &str = "lico-hist-index 1";
+const MAGIC: &str = "lico-hist-index 2";
 const TEXT_MAGIC: &str = "lico-hist-text 1";
 /// The end of the side file: `sum `, sixteen hexadecimal digits and a newline.
 const TRAILER: usize = 21;
@@ -63,12 +65,15 @@ pub struct Stamp {
     pub mtime_ns: i64,
 }
 
-/// Whether the index holds the text of a conversation or only its place in the table: `Big` has none and is read as before, `Long` has none because its record is longer than a search opens, which is not tried again.
+/// Whether the index holds the text of a conversation or only its place in the table: `Big` has none and is read as before, `Long` has none because its record is longer than a search opens, which is not tried
+/// again. `Over` has its text, as `Text` has, and its record is longer than a search opens (`M25-P28c-5`): the text is the newest of what was said, read as a stream, and a search that the index names it for
+/// reads it in the same way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Text,
     Big,
     Long,
+    Over,
 }
 
 impl Kind {
@@ -77,7 +82,13 @@ impl Kind {
             Kind::Text => 't',
             Kind::Big => 'b',
             Kind::Long => 'l',
+            Kind::Over => 'o',
         }
+    }
+
+    /// Whether the index holds the text of a conversation of this kind (and so can rule it out).
+    pub fn has_text(self) -> bool {
+        matches!(self, Kind::Text | Kind::Over)
     }
 }
 
@@ -182,6 +193,7 @@ impl Manifest {
                 "t" => Kind::Text,
                 "b" => Kind::Big,
                 "l" => Kind::Long,
+                "o" => Kind::Over,
                 _ => return None,
             };
             let (size, mtime_ns, handle) = (part.next()?.parse().ok()?, part.next()?.parse().ok()?, part.next()?);
@@ -310,6 +322,17 @@ impl Packer {
         self.texts.push(Vec::new());
     }
 
+    /// Put in a conversation whose record is longer than a search opens and whose newest text was read as a stream: it has its text, as one that is not over the bound has; one whose text is longer than a
+    /// unit takes of one conversation has none and is `Long`.
+    pub fn push_over(&mut self, stamp: Stamp, text: Vec<u8>) {
+        if text.len() > DOC_BYTES {
+            return self.push_long(stamp);
+        }
+        self.bytes += text.len() + 1;
+        self.docs.push(Doc { stamp, kind: Kind::Over });
+        self.texts.push(text);
+    }
+
     pub fn is_empty(&self) -> bool {
         self.docs.is_empty()
     }
@@ -393,7 +416,7 @@ fn read_open_text_within(dir: &Path, unit: &Unit, bound: u64) -> Option<Vec<Vec<
         let len: usize = std::str::from_utf8(take_line(body, &mut at)?).ok()?.parse().ok()?;
         let end = at.checked_add(len)?;
         let text = body.get(at..end)?;
-        if doc.kind != Kind::Text && !text.is_empty() {
+        if !doc.kind.has_text() && !text.is_empty() {
             return None;
         }
         texts.push(text.to_vec());
@@ -447,11 +470,11 @@ fn forget_unlisted(dir: &Path, manifest: &Manifest) {
 }
 
 /// The documents of `group` (documents of the unit) that may hold every word, among the ones the unit knows: the conversations that hold the rarest words (up to `NARROW_WORDS`, those with at most `MAX_ROWS`
-/// places, the sets cut across), and every one that has no text (`Big` and `Long`). None when no word can be told apart in this unit: then no conversation of the group may be left out.
+/// places, the sets cut across), and every one that has no text (`Big` and `Long`; `Over` has its text). None when no word can be told apart in this unit: then no conversation of the group may be left out.
 fn wanted<B: AsRef<[u8]>>(fm: &Fm<B>, unit: &Unit, group: &[usize], terms: &Terms) -> Option<HashSet<usize>> {
     let mut counted: Vec<(usize, &str)> = terms.words().iter().map(|w| (fm.count(w.as_bytes()), w.as_str())).collect();
     counted.sort_unstable();
-    let big = || group.iter().copied().filter(|&d| unit.docs[d].kind != Kind::Text);
+    let big = || group.iter().copied().filter(|&d| !unit.docs[d].kind.has_text());
     let mut sets: Option<HashSet<usize>> = None;
     let mut used = 0usize;
     for (places, word) in counted {
@@ -491,6 +514,8 @@ pub struct Narrowed {
     pub likely: Vec<bool>,
     /// For each conversation of the list: whether a unit that was opened holds it as `Long`, a record longer than a search opens (it is read by no search while its record is the one the table holds).
     pub long: Vec<bool>,
+    /// For each conversation of the list: whether a unit that was opened holds it as `Over`, a record longer than a search opens whose newest text the unit holds (when it is named, it is read as a stream).
+    pub over: Vec<bool>,
     /// How many covered conversations are left out.
     pub ruled_out: usize,
     /// How many units narrowed the conversations they cover; how many could not (every word too common); how many could not be opened (missing, cut, changed) and how many were not reached before the
@@ -504,7 +529,7 @@ pub struct Narrowed {
 /// Leave out of the search the covered conversations that cannot hold every word of the query, one unit at a time (a unit is opened once in the life of the process). Units that were not reached before the
 /// deadline leave their conversations in, as does a unit that cannot be used.
 pub fn narrow(state: &Path, manifest: &Manifest, cover: &[Option<(usize, usize)>], terms: &Terms, deadline: Instant) -> Narrowed {
-    let mut out = Narrowed { keep: vec![true; cover.len()], likely: vec![false; cover.len()], long: vec![false; cover.len()], ruled_out: 0, narrowed: 0, common: 0, unusable: 0, late: 0 };
+    let mut out = Narrowed { keep: vec![true; cover.len()], likely: vec![false; cover.len()], long: vec![false; cover.len()], over: vec![false; cover.len()], ruled_out: 0, narrowed: 0, common: 0, unusable: 0, late: 0 };
     let dir = dir(state);
     forget_unlisted(&dir, manifest);
     let mut groups: Vec<Vec<(usize, usize)>> = vec![Vec::new(); manifest.units.len()];
@@ -527,6 +552,7 @@ pub fn narrow(state: &Path, manifest: &Manifest, cover: &[Option<(usize, usize)>
         };
         for &(c, d) in group {
             out.long[c] = unit.docs[d].kind == Kind::Long;
+            out.over[c] = unit.docs[d].kind == Kind::Over;
         }
         let docs: Vec<usize> = group.iter().map(|&(_, d)| d).collect();
         let found = wanted(&*fm, unit, &docs, terms);
@@ -541,7 +567,7 @@ pub fn narrow(state: &Path, manifest: &Manifest, cover: &[Option<(usize, usize)>
                 out.keep[*c] = false;
                 out.ruled_out += 1;
             } else {
-                out.likely[*c] = unit.docs[*d].kind == Kind::Text;
+                out.likely[*c] = unit.docs[*d].kind.has_text();
             }
         }
     }

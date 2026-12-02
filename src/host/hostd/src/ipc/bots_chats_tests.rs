@@ -81,6 +81,9 @@ enum How {
     Busy,
     WrittenWhileRead,
     LongThenWritten,
+    /// A record over the bound of a search whose newest text was read as a stream.
+    Over,
+    OverThenWritten,
 }
 
 /// A conversation of the tests: its handle, the size and the time of its record, the time it was last written to, and what was said in it.
@@ -131,12 +134,13 @@ fn build_with(state: &Path, tune: &Tuning, now_ns: i64, convs: &[Conv], cancelle
             How::Big | How::BigThenWritten => Read::Big,
             How::Long | How::LongThenWritten => Read::Long,
             How::Busy => Read::Retry,
+            How::Over | How::OverThenWritten => Read::Over(text_of(&convs[*k])),
             _ => Read::Text(text_of(&convs[*k])),
         }
     };
     let restamp = |k: &usize| {
         let mut stamp = stamp_of_conv(&convs[*k]);
-        if matches!(convs[*k].how, How::WrittenWhileRead | How::LongThenWritten | How::BigThenWritten) {
+        if matches!(convs[*k].how, How::WrittenWhileRead | How::LongThenWritten | How::BigThenWritten | How::OverThenWritten) {
             stamp.size += 1;
         }
         Some(stamp)
@@ -455,6 +459,50 @@ fn a_record_the_programs_refuse_as_too_long_is_in_the_table_as_long_and_the_plan
     assert_eq!(plan(state.path(), &all, &mine, &terms("nowhere"), far(), &tune(), 0).ways, [Way::Skip, Way::Long, Way::Skip, Way::Plain, Way::Skip], "a long one is not ruled out, and it is not read");
     all[1].as_mut().unwrap().size += 1; // the record was written again: what the index knows of it is old, and it may be short now
     assert_eq!(plan(state.path(), &all, &mine, &terms("alpha"), far(), &tune(), 0).ways[1], Way::Plain);
+}
+
+#[test]
+fn a_record_over_the_bound_is_read_by_the_index_as_a_stream_and_by_nothing_else_is_it_asked_twice() {
+    let asked = RefCell::new(Vec::new());
+    let by = |first: Result<Found, Refusal>, second: Result<Found, Refusal>| {
+        asked.borrow_mut().clear();
+        let got = read_in_two_stages(|file_max| {
+            asked.borrow_mut().push(file_max);
+            if file_max == SEARCH_FILE { first.clone() } else { second.clone() }
+        });
+        (got, asked.borrow().clone())
+    };
+    assert_eq!(by(Ok(found(&["Alpha"])), Err(Refusal::NotFound)), (Read::Text(b"alpha\n".to_vec()), vec![SEARCH_FILE]), "a record a search opens is read once, as before");
+    assert_eq!(by(Err(Refusal::Busy), Err(Refusal::NotFound)), (Read::Retry, vec![SEARCH_FILE]));
+    assert_eq!(by(Err(Refusal::NotFound), Err(Refusal::TooLarge)), (Read::Big, vec![SEARCH_FILE]), "a refusal that is not the size is not asked again");
+    assert_eq!(by(Err(Refusal::TooLarge), Ok(found(&["Beta GAMMA", "delta"]))), (Read::Over(b"beta gamma\ndelta\n".to_vec()), vec![SEARCH_FILE, BIG_FILE]), "the newest text, folded as any other");
+    assert_eq!(by(Err(Refusal::TooLarge), Err(Refusal::Empty)), (Read::Over(Vec::new()), vec![SEARCH_FILE, BIG_FILE]), "nothing was said in it: no word can be in it");
+    assert_eq!(by(Err(Refusal::TooLarge), Err(Refusal::Busy)).0, Read::Retry);
+    for why in [Refusal::TooLarge, Refusal::NotFound, Refusal::Unreadable, Refusal::Compressed] {
+        assert_eq!(by(Err(Refusal::TooLarge), Err(why.clone())).0, Read::Long, "{why:?}: no search tries a record that the stream could not read");
+    }
+    let long = "x".repeat(hist_corpus::DOC_BYTES + 1);
+    assert_eq!(by(Err(Refusal::TooLarge), Ok(found(&[long.as_str()]))).0, Read::Long, "a text over the bound of a document has none, and the record is not tried again");
+    assert!(BIG_FILE > SEARCH_FILE && BIG_FILE == records::MAX_RECORD, "the stream is bound by the programs' own readers");
+}
+
+#[test]
+fn a_record_over_the_bound_is_in_the_table_with_its_text_is_carried_by_the_open_unit_and_is_left_when_written_while_it_was_read() {
+    let state = State::new();
+    let mut convs = vec![conv(0, &["alpha"]), conv(1, &["beta gamma"]), conv(2, &["delta"]), conv(3, &["epsilon"])];
+    convs[1].how = How::Over;
+    convs[3].how = How::OverThenWritten;
+    let (manifest, read) = build(state.path(), NOW_NS, &convs);
+    let kinds: Vec<Kind> = manifest.units.iter().flat_map(|u| u.docs.iter().map(|d| d.kind)).collect();
+    assert_eq!((kinds, manifest.left, read.len()), (vec![Kind::Text, Kind::Over, Kind::Text], 1, 4), "a record written while it was read is left for the next build, whatever it answered");
+    let (again, read) = build(state.path(), NOW_NS + 1_000_000_000, &convs[..3]);
+    assert!(read.is_empty(), "nothing is read again: the text of an over record is in the side file of the open unit, as the text of any other is");
+    assert_eq!(again.units.iter().flat_map(|u| u.docs.iter().map(|d| d.kind)).collect::<Vec<_>>(), [Kind::Text, Kind::Over, Kind::Text]);
+    assert_eq!(hist_corpus::read_open_text(&hist_corpus::dir(state.path()), again.units.last().unwrap()).unwrap().iter().filter(|t| t.as_slice() == b"beta gamma\n").count(), 1);
+    let all: Vec<Option<Stamp>> = convs[..3].iter().map(|c| Some(stamp_of_conv(c))).collect();
+    let mine = [0, 1, 2];
+    assert_eq!(plan(state.path(), &all, &mine, &terms("alpha"), far(), &tune(), 0).ways, [Way::Deep, Way::Skip, Way::Skip], "the words are not in the text of the over record: it is ruled out as any other is");
+    assert_eq!(plan(state.path(), &all, &mine, &terms("beta"), far(), &tune(), 0).ways[1], Way::Long, "named by the words, and not opened by a search yet");
 }
 
 #[test]

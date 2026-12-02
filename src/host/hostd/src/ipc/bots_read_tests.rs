@@ -613,9 +613,11 @@ fn spec_count(n: u64) -> String {
     out
 }
 
-/// A size in bytes the way the specification writes it: a whole number of MiB or KiB says so, any other number is a count.
+/// A size in bytes the way the specification writes it: a whole number of GiB, MiB or KiB says so (GiB only from 1 GiB up, MiB from 1 MiB up), any other number is a count.
 fn spec_bytes(n: u64) -> String {
-    if n >= 1 << 20 && n.is_multiple_of(1 << 20) {
+    if n >= 1 << 30 && n.is_multiple_of(1 << 30) {
+        format!("{} GiB", n >> 30)
+    } else if n >= 1 << 20 && n.is_multiple_of(1 << 20) {
         format!("{} MiB", n >> 20)
     } else if n >= 1 << 10 && n.is_multiple_of(1 << 10) {
         format!("{} KiB", n >> 10)
@@ -706,6 +708,7 @@ fn the_specification_of_the_index_states_the_constants_the_code_has() {
         ("OPEN_TEXT_BYTES", "hist_corpus.rs", spec_bytes(crate::hist_corpus::OPEN_TEXT_BYTES)),
         ("SEARCH_CAP", "ipc/bots_chats.rs", bytes(SEARCH_CAP)),
         ("SEARCH_FILE", "ipc/bots_chats.rs", spec_bytes(SEARCH_FILE)),
+        ("BIG_FILE", "ipc/bots_chats.rs", spec_bytes(bots_chats::BIG_FILE)),
         ("CHATS_READ", "ipc/bots_read.rs", count(CHATS_READ)),
         ("FINDERS", "ipc/bots_read.rs", count(FINDERS)),
         ("READERS", "ipc/bots_read.rs", count(READERS)),
