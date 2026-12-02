@@ -12,7 +12,7 @@ const T0: u64 = 1_795_000_000;
 /// The searches of the files and the commits share the process's places (`FINDING`): the tests that fill or use them take turns.
 static TURNS: Mutex<()> = Mutex::new(());
 
-fn item(provider: &str, id: &str, cwd: Option<&str>, title: &str, at: u64) -> ChatItem {
+pub(super) fn item(provider: &str, id: &str, cwd: Option<&str>, title: &str, at: u64) -> ChatItem {
     ChatItem {
         provider: provider.into(),
         provider_session: id.into(),
@@ -34,11 +34,11 @@ fn item(provider: &str, id: &str, cwd: Option<&str>, title: &str, at: u64) -> Ch
     }
 }
 
-fn said(user: bool, text: &str) -> Said {
+pub(super) fn said(user: bool, text: &str) -> Said {
     Said { user, text: text.into(), at: Some(T0) }
 }
 
-fn found(id: &str, said: Vec<Said>) -> Found {
+pub(super) fn found(id: &str, said: Vec<Said>) -> Found {
     Found { program: "claude", id: id.into(), versions: Vec::new(), folder: Some("/work/proj".into()), title: None, said, left_out: 0, skipped: 0 }
 }
 
@@ -46,7 +46,7 @@ fn bot(dir: &str) -> Bot {
     Bot { id: "0123456789ab".into(), dir: dir.into(), session: "s1".into(), program: "claude".into(), created_at: 0, paused: false, origin: None, pinned_at: 0 }
 }
 
-fn terms(query: &str) -> Terms {
+pub(super) fn terms(query: &str) -> Terms {
     Terms::parse(query).unwrap()
 }
 
@@ -249,6 +249,23 @@ fn a_long_record_the_index_names_is_read_as_a_stream_and_one_left_for_the_budget
 }
 
 #[test]
+fn a_long_record_whose_read_ends_at_the_deadline_is_left_unread_and_not_counted_as_read_and_the_call_ends_there_with_what_it_has() {
+    let items: Vec<ChatItem> = (0..3).map(|n| item("claude", &format!("c{n}"), Some("/w"), "chat", T0 - n as u64)).collect();
+    let read = |it: &ChatItem, way: Way| -> Result<Found, Refusal> {
+        if way == Way::Huge {
+            std::thread::sleep(Duration::from_millis(60)); // the reader of a record stops at the deadline of its thread and says it could not read
+            return Err(Refusal::Unreadable);
+        }
+        Ok(found(&it.provider_session, vec![said(false, "a needle")]))
+    };
+    let ways = [Way::Plain, Way::Huge, Way::Plain];
+    let out = search_chats(&items, &terms("needle"), 10, Instant::now() + Duration::from_millis(30), &ways, &read);
+    assert_eq!((out.read, out.passed, out.huge, out.spent, out.looked, out.cut, out.matched), (1, 0, 0, 1, 2, Some("time"), 1), "the one before was read; the long one is left unread, and the one after is not tried");
+    let out = search_chats(&items, &terms("needle"), 10, later(), &ways, &read);
+    assert_eq!((out.read, out.passed, out.huge, out.spent, out.cut), (3, 1, 1, 0, None), "a long record that fails with time to spare is a record that could not be read, as before");
+}
+
+#[test]
 fn a_conversation_known_to_be_too_long_is_not_tried_takes_none_of_the_forty_and_its_title_still_finds_it() {
     let items: Vec<ChatItem> = (0..CHATS_READ + 22).map(|n| item("claude", &format!("c{n}"), Some("/w"), if n == 1 { "the needle notes" } else { "chat" }, T0 - n as u64)).collect();
     let all_long = vec![Way::Long; items.len()];
@@ -425,7 +442,7 @@ fn the_text_of_a_search_names_the_place_of_every_hit_and_says_no_evidence_when_t
     let budget = Chats { ruled_out: 4, huge: 1, spent: 2, ..Chats::default() };
     let (text, cut) = render(&b, &terms("cache"), Some((&Files::default(), None)), Some(&None), Some(&budget), 0);
     assert!(text.lines().any(|l| l == "chats: 0 of 0 that hold every word (0 looked at, 0 read, 0 could not be read, 4 ruled out by the index, 1 of them long records read in depth, 2 long records left unread)"), "{text}");
-    assert_eq!(cut, ["chats: 2 long records that the index names were left unread, the budget of this call for such records was used up"]);
+    assert_eq!(cut, ["chats: 2 long records that the index names were left unread, the budget or the time of this call for such records was used up"]);
     assert!(!none.contains("left unread") && !none.contains("long records read"), "a search that read none says nothing of them");
 }
 

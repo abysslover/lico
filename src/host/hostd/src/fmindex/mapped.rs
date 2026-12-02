@@ -14,6 +14,8 @@ extern "C" {
     fn mmap(addr: *mut u8, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> *mut u8;
     fn munmap(addr: *mut u8, len: usize) -> i32;
     fn madvise(addr: *mut u8, len: usize, advice: i32) -> i32;
+    fn mincore(addr: *mut u8, len: usize, vec: *mut u8) -> i32;
+    fn sysconf(name: i32) -> i64;
 }
 
 const PROT_READ: i32 = 1;
@@ -24,6 +26,8 @@ const MAP_FAILED: usize = usize::MAX;
 const MADV_RANDOM: i32 = 1;
 /// The pages are let go of by this process (the file keeps them in the page cache while there is room; the next touch finds them there).
 const MADV_DONTNEED: i32 = 4;
+/// `sysconf` name of the size of a page.
+const SC_PAGESIZE: i32 = 30;
 
 /// A whole file, mapped read-only. It gives its bytes as a slice (`AsRef<[u8]>`) for as long as it lives.
 pub struct Mapped {
@@ -56,6 +60,20 @@ impl Mapped {
     pub fn release(&self) {
         // SAFETY: the range is this map; the pages of a read-only private map of a file hold nothing but the file, so letting go of them loses nothing.
         unsafe { madvise(self.ptr as *mut u8, self.len, MADV_DONTNEED) };
+    }
+
+    /// How many of every thousand pages of this map are in the page cache, that is, would be read from memory and not from the disk when touched; none when the system cannot tell.
+    pub fn resident_permille(&self) -> Option<u32> {
+        // SAFETY: a plain query of the system for the size of a page.
+        let page = usize::try_from(unsafe { sysconf(SC_PAGESIZE) }).ok().filter(|page| *page > 0)?;
+        let pages = self.len.div_ceil(page);
+        let mut said = vec![0u8; pages];
+        // SAFETY: the range is this map, which starts on a page; `said` has the one byte for each page of it that the call writes, and nothing is read or changed in the map.
+        if unsafe { mincore(self.ptr as *mut u8, self.len, said.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        let there = said.iter().filter(|byte| **byte & 1 == 1).count();
+        u32::try_from(there * 1000 / pages).ok()
     }
 }
 

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use super::until::Late;
 use super::zstd::Frames;
 use super::{folder_of, open_regular, plain, versions, Found, Refusal, MAX_RECORD};
 use crate::chats::Sayings;
@@ -94,7 +95,7 @@ pub(super) fn read_bounded(home: &Path, id: &str, cap: usize, limit: u64) -> Res
 }
 
 pub(super) fn parse(reader: impl Read, id: &str, cap: usize) -> Result<Found, Refusal> {
-    let mut reader = BufReader::with_capacity(64 << 10, reader);
+    let mut reader = BufReader::with_capacity(64 << 10, Late(reader));
     let (mut said, mut line, mut seen) = (Sayings::new("codex", cap), Vec::new(), Vec::<String>::new());
     let (mut folder, mut skipped) = (None, 0u64);
     loop {

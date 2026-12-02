@@ -125,8 +125,8 @@ Its text is what the programs' own readers (`records`) give for it: the newest 7
 | said text read for the index, and by a search in depth | the newest 7 MiB | `READ_BYTES` | `hist_corpus.rs` |
 | record file that a search opens (a Codex one counted decoded; an agy store has no file in the list and is read page by page up to the bound below) | at most 64 MiB; over it the reader refuses the record | `SEARCH_FILE` | `ipc/bots_chats.rs` |
 | record file that the build opens for the index, and a search opens for a record the index names, as a stream that keeps only the newest said text (counted decoded for a Codex one) | at most 2 GiB (the bound of the programs' own readers); over it the conversation is `Long` | `BIG_FILE` | `ipc/bots_chats.rs` |
-| bytes of such long records that one search reads in depth, in all (the size of the record file; a Codex rollout counts eight times, being stored compressed and read decoded) | at most 512 MiB; the newest conversations have it first | `HUGE_BYTES` | `ipc/bots_chats.rs` |
-| weight of a Codex rollout against that budget | 8 | `CODEX_WEIGHT` | `ipc/bots_chats.rs` |
+| bytes of such long records that one search reads in depth, in all (the size of the record file; a Codex rollout counts twice, being stored compressed and read decoded) | at most 256 MiB; the newest conversations have it first | `HUGE_BYTES` | `ipc/bots_chats.rs` |
+| weight of a Codex rollout against that budget | 2 | `CODEX_WEIGHT` | `ipc/bots_chats.rs` |
 | said text read by a plain search of a conversation | the newest 256 KiB | `SEARCH_CAP` | `ipc/bots_chats.rs` |
 
 A conversation that is `Big` (a text over the bound of the first row, or a record that is refused for a reason that stays) or `Long` (a record over the bound of the fourth row) is in the table with no text and is never ruled out. The two differ in what a search does: a `Big` one is read as it always was (it is one of the plain ones, of which the newest 40 are read), and a `Long` one is not tried, because the record would be refused again and a compressed Codex rollout is refused only after it was decoded up to the bound; the search counts it as `too long to read` and judges its title. A conversation whose record is over the bound of the third row and not over that of the fourth is `Over`: the build reads it a second time, as a stream with the bound of the fourth row, and it is in the table with its newest said text like a plain one (an `Over` conversation in which nothing was said has an empty text, which no word is in), so the index can rule it out, and a search that the index names it for reads it as a stream (section 8.5); a text over the bound of the first row makes it `Long`. A conversation that is busy (being written, or an agy store in the middle of a write) is left for the next build.
@@ -148,7 +148,7 @@ The rules of a build may be made shorter and never longer, for tests that would 
 | `LICO_HIST_INDEX_SPACING_MS` | conversations | 300,000 | 0 |
 | `LICO_HIST_INDEX_MIN_NEW` | conversations | 32 | 1 |
 | `LICO_HIST_INDEX_AGE_SECS` | conversations | 3,600 | 0 |
-| `LICO_HIST_HUGE_BYTES` | conversations (a search) | 536,870,912 | 0 |
+| `LICO_HIST_HUGE_BYTES` | conversations (a search) | 268,435,456 | 0 |
 
 ## 5. The rest of the data
 
@@ -309,7 +309,7 @@ The reply is one JSON object:
 | `bot` | the id of the Bot (12 hexadecimal digits) |
 | `dir` | the folder of the Bot |
 | `words` | the words of the query as searched: folded, distinct, at most 8 |
-| `cut` | a list of lines that say what was left out, e.g. `files: time`, `chats: time`, `chats: busy`, `chats: list`, `chats: the newest 40 were read, the older ones by title only`, `chats: 2 long records that the index names were left unread, the budget of this call for such records was used up` |
+| `cut` | a list of lines that say what was left out, e.g. `files: time`, `chats: time`, `chats: busy`, `chats: list`, `chats: the newest 40 were read, the older ones by title only`, `chats: 2 long records that the index names were left unread, the budget or the time of this call for such records was used up` |
 | `text` | what a program reads (below), at most 48 KiB (`TEXT_MAX`); a longer text is cut at a whole character and ends with `(cut: the answer is longer than it may be)` |
 | `files`, `commits`, `chats` | the number of hits shown of each place; `null` for a place that was not asked for. `commits` is 0 also when the folder is no git repository or git could not be run (the `text` then says the commits were not looked at) |
 | `index` | how the files index stood, an object (section 6.3), or `null` when the files were not asked for or the host keeps no index |
@@ -352,7 +352,7 @@ Both indexes say how they stood in each search, as the object in the reply and a
 | `uncovered` | files it does not cover (all read) | conversations it does not hold (read as before) |
 | `unread` | covered files not read because they cannot hold every word | held conversations not read because they cannot hold every word |
 | `unusable` | segments that could not be used (missing, cut or changed); their files were read | units that could not be used; their conversations were read as before |
-| `late` | | units not reached before the deadline of the call; their conversations were read as before |
+| `late` | | units not used by the call, because half of its time had gone (the narrowing has the first half) or because fewer than nine tenths of their pages were in the page cache (section 8.6); their conversations were read as before |
 | `failed` | why the last build ended without an index, or `null` | the same |
 
 The states: `none` there is no index (every file or conversation was read as before); `building` a build runs, or this search started one; `fresh` the index covers everything of this search; `partial` it covers some and the rest was read.
@@ -497,9 +497,9 @@ The sealed units of the conversation index are kept as they are while they are w
 1. `listed`: the Chats list of the machine, newest first; remote and deleted conversations are dropped.
 2. The conversations held in the Bot's folder or below it (by whole names: `/a/bc` is not inside `/a/b`).
 3. The stamp of every conversation of the list (not only the Bot's own: the build decisions are for the whole machine).
-4. `plan`: the units that hold the Bot's conversations are asked for the words (a unit is opened once per process, queried, and its pages let go of at once); each conversation gets a way.
+4. `plan`: the units that hold the Bot's conversations are asked for the words (a unit is opened once per process, queried, and its pages let go of at once; the narrowing has the first half of the call's time, then the units it did not reach keep their conversations in); each conversation gets a way.
 5. `search_chats`, newest first, the conversations of the Bot only.
-6. After it: a build is started when `plan` says so; a thread `bot-hist-warm` opens every unit once when a search could not reach them in time.
+6. After it: a build is started when `plan` says so; a thread `bot-hist-warm` brings every unit into memory and opens it when a search could not use them (the deadline, or pages not in memory).
 
 The ways:
 
@@ -512,11 +512,13 @@ The ways:
 | `Spent` | the same, and the budget of the call is used up | does not read it; counts it in `S long records left unread` and says so in `cut`; its title is still judged |
 | `Plain` | everything else: not held, `Big`, a unit with no word it can tell, a unit unusable or not reached, no index | the old rule: the newest 40 of these are read, the newest 256 KiB each; the older are judged by title only and counted |
 
-The budget of long records: the conversations of the Bot that are `Over` and named are taken newest first; each costs the size of its record file (a Codex rollout eight times, `CODEX_WEIGHT`) and takes that much off the budget `HUGE_BYTES` of the call; one that does not fit is `Spent`, and a smaller one after it may still fit. A record that is ruled out costs nothing. A read of one long record is not cut once it has begun (the deadline of the call is looked at between conversations), but the reply does not wait for it: the search of the conversations runs on a thread of its own and the call answers at its deadline (section 8.7); the budget is what keeps that thread, and the reader it holds, from being busy for long. What was said before the newest 7 MiB of a long record (`READ_BYTES`) is not found in it, as for any conversation that is read in depth.
+The budget of long records: the conversations of the Bot that are `Over` and named are taken newest first; each costs the size of its record file (a Codex rollout twice, `CODEX_WEIGHT`) and takes that much off the budget `HUGE_BYTES` of the call; one that does not fit is `Spent`, and a smaller one after it may still fit. A record that is ruled out costs nothing. A read of any record ends at the deadline of the call (the reader of a record looks at it for every 64 KiB it reads, `records/until.rs`): a long record that was not read to its end is counted as left unread, like one the budget could not pay for; any other record that was being read is not counted as looked at; and the search ends there with the answer it has (`chats: time`). Without that a record of a gigabyte, read as a stream at about 140 MiB a second, outlasted the call, and so did a plain or deep read of a record of tens of megabytes that was under way when the time came: the call waits 100 milliseconds for its thread after the deadline and then answers with nothing (the real archive showed it: about one search in three), and the thread kept one of the two readers busy until it ended. The budget is what keeps the reads of a call near the time it has. What was said before the newest 7 MiB of a long record (`READ_BYTES`) is not found in it, as for any conversation that is read in depth.
 
 ### 8.6 Memory and processes
 
 A unit of the conversation index is a file of some 64 MiB that is never written after it is made. It is mapped as a private read-only mapping (`mmap` with `PROT_READ` and `MAP_PRIVATE`), with the advice `MADV_RANDOM` (a search jumps about the file, so the system does not read ahead). After each use the pages are let go of by this process (`MADV_DONTNEED`); the page cache keeps them while there is room, so the next search finds them there and the share of the host stays small. A unit is opened (mapped and checked whole) once for each process; its key is the directory, name, size, checksum and number of documents, so a unit that is replaced is opened again. The segments of the files index are small (about 8 MiB) and are not mapped: they are read whole and let go of.
+
+Before a search uses a unit it asks the system (`mincore`) how many of the unit's pages are in the page cache; a unit with fewer than nine tenths of them is not touched and is counted `late`. The reason is measured: a page that is not in memory is a read of the disk, 6 to 8 ms on the rotating disk of the machine where this was measured, a search of one word touches hundreds of pages, and the advice `MADV_RANDOM` turns read-ahead off, so a search that met a cold index waited on page faults for more than its 3 seconds (a thread in uninterruptible wait for the page, with no processor time) and held one of the two readers while it did. The warming thread reads the file of such a unit in order, 1 MiB at a time (some 230 MiB/s on that disk, against some 4 MiB/s page by page), then opens it (checks it whole, once for the process); the build does the same for the units of the index that it keeps. The index never answers, so a search that left a cold unit out answers as the plain search does, and says it in the line `chats:` (`N of its parts were not reached in time`).
 
 Measured on 2026-12-02 on this machine, in a scratch folder and not in the state folder of a host: a build of one unit of 32 MiB of text took 2.4 s and 196 MiB at its peak; the count of a word in a unit took 11 microseconds at the median and 26 at the 95th percentile.
 
@@ -533,7 +535,8 @@ One call takes at most 3 seconds (`TIME`), all of it, files, commits and convers
 | no index yet | reads everything as before and starts a build |
 | manifest not whole, or not exactly as the writer makes it | the same: no index |
 | a unit or segment missing, cut, changed, or of another layout | its documents are read; counted as `unusable`; a build makes it again |
-| deadline passes while units are asked | the units not reached keep their documents in (`late`); the warming thread opens them for the next search |
+| deadline passes while units are asked, or half of the call has gone | the units not reached keep their documents in (`late`); the warming thread opens them for the next search |
+| the pages of a unit are not in the page cache (after a restart, or when a large read has pushed them out) | the unit is not touched, its documents are read as before and counted `late`; the warming thread reads its file in order and opens it for the next search |
 | a record changed after it was indexed | its stamp differs, so it is not covered and is read |
 | a record that cannot be read for the index | in the table and never ruled out, as `Big` for a refusal that stays or a text over 8 MiB (a search reads it as before); a record that a search refuses as too long is read once more as a stream (`BIG_FILE`): it is `Over` when that gives its newest said text (and can be ruled out), `Long` when that is refused as too long or any other way, or its text is over 8 MiB (a search does not try it again), and left for the next build when it is busy |
 | a record busy or changed while read | left for the next build; counted as `left`, not as new |
@@ -589,8 +592,8 @@ Each row names a constant of the code, gives its value as the code has it, and n
 | `SEARCH_CAP` | 256 KiB | `ipc/bots_chats.rs` | newest said text read by a plain search |
 | `SEARCH_FILE` | 64 MiB | `ipc/bots_chats.rs` | longest record file a search opens |
 | `BIG_FILE` | 2 GiB | `ipc/bots_chats.rs` | longest record file the build and a search open, as a stream |
-| `HUGE_BYTES` | 512 MiB | `ipc/bots_chats.rs` | bytes of long records one search reads in depth, in all |
-| `CODEX_WEIGHT` | 8 | `ipc/bots_chats.rs` | times a Codex rollout counts against that budget |
+| `HUGE_BYTES` | 256 MiB | `ipc/bots_chats.rs` | bytes of long records one search reads in depth, in all |
+| `CODEX_WEIGHT` | 2 | `ipc/bots_chats.rs` | times a Codex rollout counts against that budget |
 | `CHATS_READ` | 40 | `ipc/bots_read.rs` | conversations a plain search reads |
 | `FINDERS` | 2 | `ipc/bots_read.rs` | searches at once |
 | `READERS` | 2 | `ipc/bots_read.rs` | conversation readers at once |

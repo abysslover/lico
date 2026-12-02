@@ -225,9 +225,9 @@ fn the_environment_can_make_the_rules_of_a_build_shorter_and_never_longer() {
     assert_eq!(env(&[("LICO_HIST_INDEX_UNIT_BYTES", "1023")]).unit_bytes, default.unit_bytes, "a unit under a kibibyte is refused");
     assert_eq!(env(&[("LICO_HIST_INDEX_UNIT_BYTES", "1024")]).unit_bytes, 1024);
     assert_eq!(env(&[("LICO_HIST_INDEX_YOUNG_MS", "2001")]).young_ns, default.young_ns, "two seconds are the longest a record is young");
-    assert_eq!(default.huge_bytes, 512 << 20);
+    assert_eq!(default.huge_bytes, 256 << 20);
     assert_eq!((env(&[("LICO_HIST_HUGE_BYTES", "1048576")]).huge_bytes, env(&[("LICO_HIST_HUGE_BYTES", "0")]).huge_bytes), (1 << 20, 0), "the budget of long records may be made shorter, or none");
-    assert_eq!(env(&[("LICO_HIST_HUGE_BYTES", "536870913")]).huge_bytes, default.huge_bytes, "and never longer");
+    assert_eq!(env(&[("LICO_HIST_HUGE_BYTES", "268435457")]).huge_bytes, default.huge_bytes, "and never longer");
 }
 
 #[test]

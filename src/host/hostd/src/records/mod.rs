@@ -16,6 +16,9 @@ mod claude;
 mod codex;
 #[cfg(test)]
 mod tests;
+mod until;
+#[cfg(test)]
+mod until_tests;
 pub mod versions;
 mod zstd;
 #[cfg(test)]
@@ -27,6 +30,8 @@ use std::path::Path;
 use crate::codex::{clip, sanitize};
 use crate::leads;
 use crate::provider_record::{valid_provider_session, O_NOFOLLOW, O_NONBLOCK};
+
+pub(crate) use until::until;
 
 /// The programs whose records are read here.
 pub const PROGRAMS: [&str; 3] = ["claude", "codex", "agy"];

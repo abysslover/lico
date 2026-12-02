@@ -46,6 +46,8 @@ pub(crate) const NARROW_WORDS: usize = 3;
 const DIR: &str = "hist_index";
 const MANIFEST: &str = "manifest";
 const OPEN_TEXT: &str = "open.txt";
+/// Of every thousand pages of a unit, how many must be in the page cache for a search to touch it (`in_memory`).
+const WARM_PERMILLE: u32 = 900;
 /// What a manifest may be: its bytes, the units and the conversations in it.
 pub(crate) const MANIFEST_BYTES: u64 = 64 << 20;
 pub(crate) const MAX_UNITS: usize = 1024;
@@ -518,8 +520,8 @@ pub struct Narrowed {
     pub over: Vec<bool>,
     /// How many covered conversations are left out.
     pub ruled_out: usize,
-    /// How many units narrowed the conversations they cover; how many could not (every word too common); how many could not be opened (missing, cut, changed) and how many were not reached before the
-    /// deadline: the conversations of those two are kept.
+    /// How many units narrowed the conversations they cover; how many could not (every word too common); how many could not be opened (missing, cut, changed) and how many were not used, because the deadline
+    /// had come or their pages are not in memory (the warm-up brings them): the conversations of those two are kept.
     pub narrowed: usize,
     pub common: usize,
     pub unusable: usize,
@@ -527,8 +529,13 @@ pub struct Narrowed {
 }
 
 /// Leave out of the search the covered conversations that cannot hold every word of the query, one unit at a time (a unit is opened once in the life of the process). Units that were not reached before the
-/// deadline leave their conversations in, as does a unit that cannot be used.
+/// deadline, and units whose pages are not in memory (`in_memory`), leave their conversations in, as does a unit that cannot be used.
 pub fn narrow(state: &Path, manifest: &Manifest, cover: &[Option<(usize, usize)>], terms: &Terms, deadline: Instant) -> Narrowed {
+    narrow_with(state, manifest, cover, terms, deadline, &in_memory)
+}
+
+/// `narrow`, with the judgement of whether a unit is in memory given (the tests give their own).
+fn narrow_with(state: &Path, manifest: &Manifest, cover: &[Option<(usize, usize)>], terms: &Terms, deadline: Instant, resident: &dyn Fn(&Path, &Unit) -> bool) -> Narrowed {
     let mut out = Narrowed { keep: vec![true; cover.len()], likely: vec![false; cover.len()], long: vec![false; cover.len()], over: vec![false; cover.len()], ruled_out: 0, narrowed: 0, common: 0, unusable: 0, late: 0 };
     let dir = dir(state);
     forget_unlisted(&dir, manifest);
@@ -542,7 +549,7 @@ pub fn narrow(state: &Path, manifest: &Manifest, cover: &[Option<(usize, usize)>
         if group.is_empty() {
             continue;
         }
-        if Instant::now() >= deadline {
+        if Instant::now() >= deadline || !resident(&dir, unit) {
             out.late += 1;
             continue;
         }
@@ -578,6 +585,47 @@ pub fn narrow(state: &Path, manifest: &Manifest, cover: &[Option<(usize, usize)>
 /// unit leaves them in the page cache for the next search and in no process.
 pub fn usable(state: &Path, unit: &Unit) -> bool {
     opened(&dir(state), unit).is_some()
+}
+
+/// Whether the pages of the file of a unit are in the page cache, at least `WARM_PERMILLE` of every thousand: the file is mapped for a moment and the system is asked. A search touches the pages of an index
+/// at random, and a page that is not in memory costs a read of the disk (6 to 8 ms on the rotating disk of this machine, and a search touches hundreds of pages), so a unit that is not in memory is left to the
+/// warm-up, which reads it in order. True when this cannot be told, and for a file that is not the one the manifest says: `opened` judges that.
+fn in_memory(dir: &Path, unit: &Unit) -> bool {
+    let Ok(file) = std::fs::OpenOptions::new().read(true).custom_flags(bot_find::O_NOFOLLOW).open(dir.join(&unit.name)) else { return true };
+    let Ok(meta) = file.metadata() else { return true };
+    if !meta.file_type().is_file() || meta.len() != unit.bytes {
+        return true;
+    }
+    Mapped::open(&file).ok().and_then(|map| map.resident_permille()).is_none_or(|permille| permille >= WARM_PERMILLE)
+}
+
+/// Read the file of a unit from its start to its end in blocks of 1 MiB and let the bytes go: the pages stay in the page cache for the searches that follow. A disk gives some 200 MiB/s to a read in order and some
+/// 4 MiB/s to the pages of a search one by one. The bytes read, none for a file that is not the one the manifest says (not a plain file, or not its length).
+fn read_in(dir: &Path, unit: &Unit) -> Option<u64> {
+    let mut file = std::fs::OpenOptions::new().read(true).custom_flags(bot_find::O_NOFOLLOW).open(dir.join(&unit.name)).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.file_type().is_file() || meta.len() != unit.bytes {
+        return None;
+    }
+    let (mut block, mut total) = (vec![0u8; 1 << 20], 0u64);
+    loop {
+        match file.read(&mut block) {
+            Ok(0) => return Some(total),
+            Ok(n) => total += n as u64,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+}
+
+/// Bring a unit into memory and open it: when its pages are not in the page cache its file is read in order first (`read_in`), then the unit is opened and checked (once in the life of the process), from memory.
+/// True when the unit can be used.
+pub fn warm(state: &Path, unit: &Unit) -> bool {
+    let dir = dir(state);
+    if !in_memory(&dir, unit) {
+        read_in(&dir, unit);
+    }
+    opened(&dir, unit).is_some()
 }
 
 #[cfg(test)]

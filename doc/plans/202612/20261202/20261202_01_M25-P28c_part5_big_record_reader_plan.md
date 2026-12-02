@@ -1,7 +1,7 @@
 # M25-P28c-5 Plan: A Bot's Search Finds Words Inside Conversation Records Over 64 MiB, And The Tests Waste Less Time
 
-- Status: in_progress (2026-12-02; approved by the owner's answer A to the dashboard card OD-189 of 2026-12-02 15:29, by his chat order of the same day, "이제 merge, push 등을 하고 다음 phase 수행. 대시 보드 결정은 함.", and by his second order of the same day, "다만 진행하면서 현재 테스트 코드 등에 비효율서 있는지 파악해서 개선하면서 진행.")
-- Version: 1.0.0 (this document's own version; the product rises by one patch at the end of the phase: P28c-5 is 0.9.32)
+- Status: in_progress (built 2026-12-02, waiting for the owner: G3, the acceptance run and the word to publish; approved by the owner's answer A to the dashboard card OD-189 of 2026-12-02 15:29, by his chat order of the same day, "이제 merge, push 등을 하고 다음 phase 수행. 대시 보드 결정은 함.", and by his second order of the same day, "다만 진행하면서 현재 테스트 코드 등에 비효율서 있는지 파악해서 개선하면서 진행.")
+- Version: 1.1.0 (this document's own version; the product rises by one patch at the end of the phase: P28c-5 is 0.9.32)
 - Branch: `phase/M25-P28-c5-big-record-reader` from `1c61362` (the tip of `main` after the publication of PR #18; the prefix `phase/M25-P28-` is the one the owner approved)
 - Approved: OD-189 A (2026-12-02 15:29), the chat orders above
 - Follows: [M25-P28c](../20261201/20261201_08_M25-P28c_librarian_plan.md) (the two indexes; its Report names the 104 records over 64 MiB that a search judges by title only) and [the specification of the indexes](../../../../spec/bot-index.md)
@@ -74,4 +74,39 @@ The three knobs live in the new leaf module `knob.rs` and only ever shorten (a v
 
 Not done, and why: the registry waits of `test_pinned_bot.py`, `test_bot_memory.py` and `test_recovery.py` (1.5 s each, about 3 s in all: it needs a knob on the host's one-second tick, which also drives the Bots' keep-alive), the Bot pace floors of `test_pinned_bot.py` and `test_bot_slash.py` (they are the guard against a host that looks too often), and the real-clock dwell of `test_card_window.py` (it is what the test is about).
 
-(The rest is written when the phase is done.)
+**S1, done (`343cdd8`, 0.9.31 + 4 tests).** The kind `Over` (letter `o`) in the packer, the table and the side file; the build reads a record that a search refuses as too long once more as a stream that keeps only the newest said text (up to `READ_BYTES`, 7 MiB), bound `BIG_FILE` 2 GiB (a Codex rollout counted decoded); a record over 2 GiB stays `Long`; the manifest says `lico-hist-index 2`, so an index of 0.9.31 is made again once.
+
+**S2, done (`71bc2a0`, 0.9.31 + 4 tests).** The way `Huge`: the index names an `Over` conversation, the search reads its record as a stream and judges it as it judges every other; the plain way of an `Over` conversation stays `Long`; a call reads at most `HUGE_BYTES` of such records, newest first, and the line `chats:` says how many it read in depth and how many it left; `bot.session` opens a record of up to 2 GiB; `LICO_HIST_HUGE_BYTES` for tests (shortening only).
+
+**S3, done (the commit `feat(M25-P28c-5-S3)`, 0.9.32, 9 new tests).** The real measure found three defects that no unit test had shown, and S3 repairs them before the documents: (1) a read of a long record outlived the call (`records/until.rs`: a deadline kept for the thread and a wrapper of the readers of Claude and Codex that fails with `TimedOut` after it; set for every way of reading); (2) a unit whose pages were not in memory made every search wait on the disk (`mincore` check, `Mapped::resident_permille`, `hist_corpus::warm`, the unit is left to the warming thread and its conversations are counted `late`); (3) the narrowing could take the whole call (it has the first half, `narrowing_time`). The documents: `spec/bot-index.md` 1.2.0, the protocol note 0.1.32, the manual, `CHANGELOG.md`, `README.md`, `PLAN.md`, the version 0.9.32.
+
+**Acceptance (checked on 2026-12-02).**
+
+| Acceptance | Result |
+|---|---|
+| a record over 64 MiB and under 2 GiB is in the index with its newest `READ_BYTES` of said text, one over 2 GiB is `Long` | met (S1 tests of the build with sparse records and of the manifest; the real archive: 1,684 conversations with text, 103 of them `Over`, one `Long`, one `Big`) |
+| a search finds a word only such a record holds, finds nothing for a word it does not hold, and the index never answers | met (S2 tests with real records, Claude plain and Codex compressed and plain, against the plain read; the real run found long records in depth, 1 to 3 in one call) |
+| the plain way does not read an `Over` record and counts it as before | met (unit test of the plan) |
+| a call reads at most the budget and says how many it left | met (unit test with the budget lowered; the real run said `N long records left unread` on the common words) |
+| `bot.session` opens a record over 256 MiB | met (unit test; the real run: Claude 100 to 1,096 MiB in 0.7 to 7.3 s, Codex 49 to 436 MiB in 1.0 to 6.2 s) |
+| an index of 0.9.31 is not used and is made again | met (unit test of the manifest and the build; the real build started from none) |
+| the real measure of the first build and of a deep read is in the Report | met, below |
+| the tests of step T take less time with the same assertions | met, the table of T |
+
+**The real measure** (a private host with a private home and state on hard links of the archive; the release binary; `pri-io -- nice -n 10`; only counts, sizes and times kept; the machine carried other work, load 1 to 6, the disk busy). Seven runs, the last four of the final sources or near them:
+
+| Figure | 0.9.31 | 0.9.32 (range over the runs) |
+|---|---|---|
+| first build, processor time | 131 s | 290 to 342 s |
+| first build, wall time | about 2 min | 317 to 721 s |
+| peak memory of the host | 253 MiB | 259 to 315 MiB |
+| memory after the build | 35 MiB | 37 to 63 MiB |
+| the index on the disk | 117 MB | 363 to 384 MB |
+| indexed searches: 32 answers, empty at the deadline (`time`/`busy`, no hit) | not measured | 25, about 16, 10, 5 over the four runs that followed each repair; the last run: 21 with hits, 4 whole and empty, 7 empty at the deadline |
+| the Chats listing alone, cold / warm | 22 s / 22 ms | 22 s / 22 ms (not changed) |
+
+**Deviations from the plan, said plainly.** (1) The budget of long reads in one call is **256 MiB**, not the lead's default of 512, and a Codex rollout is counted **twice** (`CODEX_WEIGHT` 2; the first guess was 8): measured, a Codex rollout is read at 40 to 90 MiB of record a second and a Claude record at 133 to 184. (2) The plan said the field `history` of `bot.find` would gain the number of `Over` conversations; **it does not**, the field is as in 0.9.31 and the line `chats:` is where the call says what it did with long records. (3) Four repairs that the plan did not foresee (the deadline of every read, the cold-unit check and the warming, the half of the call for the narrowing, `HUGE_BYTES` and the weight above), each shown first by the real archive and each with tests. (4) The first build is about 2.3 times the processor time and 3 times the disk of 0.9.31: the plan named "some minutes of processor time, once"; it is 5 minutes of processor time.
+
+**Not claimed, and the limits that are left.** The first search on a cold or loaded machine can still end `chats: time` (and the next one `busy` while the abandoned thread finishes: a word of a thousand places in every unit was the case in the last run); a plain read of a cold record waits on the disk; the five biggest records (over a gigabyte) are left to a title search by the budget and counted; a word said before the newest 7 MiB of a long record is not found in it; `bot.session` of a 1 GiB record takes 6 to 10 s. The acceptance run, the push, the PR and the merge are the owner's. The dashboard card OD-189 stays open until the owner has seen this.
+
+**Tests added over the phase**: 17 in Rust (S1 4, S2 4, S3 9: the index and the manifest, the plan and the budget, the search of long records, the deadline of a read, of its thread and of the search, the half of the call, the cold unit and the warm-up) and 1 in Python (T, the import-graph parse kept by path and text); no test was weakened and no limit was raised (180 s, 1,536 MiB, 300 s of the hook stay).

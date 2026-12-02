@@ -38,8 +38,8 @@ pub(super) const SEARCH_FILE: u64 = 64 << 20;
 pub(super) const BIG_FILE: u64 = records::MAX_RECORD;
 /// What one search may read, in all, of the records that are longer than a search opens (`Way::Huge`), counted in `read_cost`: a call stays near its time whatever the archive holds, and says how many records it
 /// left (`Way::Spent`). A Codex rollout counts `CODEX_WEIGHT` times, since it is stored compressed and read decoded.
-pub(super) const HUGE_BYTES: u64 = 512 << 20;
-pub(super) const CODEX_WEIGHT: u64 = 8;
+pub(super) const HUGE_BYTES: u64 = 256 << 20;
+pub(super) const CODEX_WEIGHT: u64 = 2;
 
 /// The name of a conversation for `find` to give and `session` to take: `claude:ID`, with `@ACCOUNT` when an account of Lico holds it and not the program's own home.
 pub(super) fn handle_of(item: &ChatItem) -> String {
@@ -398,7 +398,7 @@ pub(super) fn build_now<T>(
         if cancelled() {
             return Err("cancelled");
         }
-        if !hist_corpus::usable(state, unit) {
+        if !hist_corpus::warm(state, unit) {
             intact = false;
         } else if unit.sealed {
             sealed.push(unit.clone());
@@ -474,10 +474,11 @@ pub(super) fn build_now<T>(
     Ok(manifest)
 }
 
-/// Open every unit of `manifest` once, so that the searches that follow find them ready (a unit is opened and checked whole once in the life of the process, which on a cold disk takes longer than a search may).
+/// Bring every unit of `manifest` into memory and open it once, so that the searches that follow find them ready (a unit is opened and checked whole once in the life of the process, and one whose pages are
+/// not in the page cache is read in order first: touched page by page, as a search touches it, a cold disk takes longer than a search may).
 fn warm_units(state: &Path, manifest: &Manifest) {
     for unit in &manifest.units {
-        hist_corpus::usable(state, unit);
+        hist_corpus::warm(state, unit);
     }
 }
 

@@ -180,13 +180,29 @@ fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Insta
             None
         } else {
             plain += usize::from(way == Way::Plain);
-            out.read += 1;
-            out.huge += usize::from(way == Way::Huge);
             match read(item, way) {
-                Ok(found) => said_with(&found, terms).map(Some),
-                Err(_) => {
-                    out.passed += 1;
+                // the call's time came while a record was being read (the reader stops at the deadline of its thread): a long record is left unread, as one that the budget could not pay for is; any other is not counted
+                // as looked at, and the call ends here, with what it has, in time to answer
+                Err(_) if Instant::now() >= deadline => {
+                    if way != Way::Huge {
+                        out.looked -= 1;
+                        plain -= usize::from(way == Way::Plain);
+                        out.cut = Some("time");
+                        break;
+                    }
+                    out.spent += 1;
                     None
+                }
+                result => {
+                    out.read += 1;
+                    out.huge += usize::from(way == Way::Huge);
+                    match result {
+                        Ok(found) => said_with(&found, terms).map(Some),
+                        Err(_) => {
+                            out.passed += 1;
+                            None
+                        }
+                    }
                 }
             }
         };
@@ -208,12 +224,19 @@ struct Ask<'a> {
     deadline: Instant,
 }
 
+/// When the narrowing by the index must stop, for a call that ends at `deadline`: halfway. A word that has thousands of places in each unit costs a walk of them in every unit (some 0.2 s a unit, measured
+/// on the real archive), and the reads that follow need time too; the units not reached by then keep their conversations in, as when the deadline comes.
+fn narrowing_time(now: Instant, deadline: Instant) -> Instant {
+    now + deadline.saturating_duration_since(now) / 2
+}
+
 /// The conversations of the Bot's folder among `items` (the whole list, newest first), searched with what the index tells of them when this host keeps one (it has a state folder): the index is asked for the
 /// words of the query, a search that finds it missing or old starts a build in the background, and one that could not reach every unit in time has them opened for the next. `now_ms` is the time for the rules of a build.
 fn search_in_folder(shared: &Arc<Shared>, items: Vec<ChatItem>, ask: &Ask, tune: &HistTuning, now_ms: u64) -> Chats {
     let Ask { dir, terms, limit, deadline } = *ask;
     let read = |item: &ChatItem, way: Way| {
         let deep = matches!(way, Way::Deep | Way::Huge);
+        let _until = records::until(deadline); // a record is read as a stream, and the call does not wait for the end of it: the read stops at the deadline
         read_chat(shared, item, if deep { crate::hist_corpus::READ_BYTES } else { SEARCH_CAP }, if way == Way::Huge { BIG_FILE } else { SEARCH_FILE })
     };
     let Ok(state) = state_dir(shared) else {
@@ -221,7 +244,7 @@ fn search_in_folder(shared: &Arc<Shared>, items: Vec<ChatItem>, ask: &Ask, tune:
     };
     let stamps: Vec<_> = items.iter().map(|item| bots_chats::stamp_of(shared, item)).collect();
     let mine = indices_below(&items, dir);
-    let plan = bots_chats::plan(state, &stamps, &mine, terms, deadline, tune, now_ms);
+    let plan = bots_chats::plan(state, &stamps, &mine, terms, narrowing_time(Instant::now(), deadline), tune, now_ms);
     let mine_items: Vec<ChatItem> = mine.iter().map(|&k| items[k].clone()).collect();
     let mut out = search_chats(&mine_items, terms, limit, deadline, &plan.ways, &read);
     let (build_started, _) = bots_chats::follow(shared, state, tune, now_ms, &plan, || bots_chats::candidates(&items, &stamps));
@@ -308,7 +331,7 @@ fn render(bot: &Bot, terms: &Terms, files: Option<(&Files, Option<&Note>)>, comm
         }
         cut.extend(chats.cut.map(|why| format!("chats: {why}")));
         if chats.spent > 0 {
-            cut.push(format!("chats: {} long records that the index names were left unread, the budget of this call for such records was used up", chats.spent));
+            cut.push(format!("chats: {} long records that the index names were left unread, the budget or the time of this call for such records was used up", chats.spent));
         }
         if chats.cut.is_none() && chats.titles_only > 0 {
             cut.push(format!("chats: the newest {CHATS_READ} were read, the older ones by title only"));
@@ -453,3 +476,6 @@ pub(super) fn session(shared: &Arc<Shared>, bot: &Bot, chat: &str, before: Optio
 #[cfg(test)]
 #[path = "bots_read_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "bots_read_time_tests.rs"]
+mod time_tests;

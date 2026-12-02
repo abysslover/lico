@@ -6,6 +6,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::until::Late;
 use super::{folder_of, plain, title_of, versions, Found, Refusal, MAX_RECORD};
 use crate::chats::Sayings;
 use crate::provider_record::{locate, next_line, Fault, Line};
@@ -30,7 +31,7 @@ pub(super) fn read(home: &Path, id: &str, cap: usize) -> Result<Found, Refusal> 
 }
 
 pub(super) fn parse(reader: impl Read, id: &str, cap: usize) -> Result<Found, Refusal> {
-    let mut reader = BufReader::with_capacity(64 << 10, reader);
+    let mut reader = BufReader::with_capacity(64 << 10, Late(reader));
     let (mut said, mut line, mut seen) = (Sayings::new("claude", cap), Vec::new(), Vec::<String>::new());
     let (mut folder, mut ai, mut custom, mut skipped) = (None, None, None, 0u64);
     loop {

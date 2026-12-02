@@ -1,0 +1,44 @@
+//! The time of a search of the conversations (`M25-P28c-5`): a record that is being read when the call's time comes is not waited for, whatever way it is read, and the search answers in time with what it has.
+
+use super::tests::{found, item, said, terms};
+use super::*;
+
+const T0: u64 = 1_795_000_000;
+
+#[test]
+fn a_record_of_any_way_whose_read_ends_at_the_deadline_is_not_counted_and_the_call_ends_there() {
+    let items: Vec<ChatItem> = (0..3).map(|n| item("claude", &format!("c{n}"), Some("/w"), "chat", T0 - n as u64)).collect();
+    for interrupted in [Way::Plain, Way::Deep] {
+        let read = |it: &ChatItem, way: Way| -> Result<Found, Refusal> {
+            if way == interrupted {
+                std::thread::sleep(Duration::from_millis(60)); // the reader stops at the deadline of its thread and says it could not read
+                return Err(Refusal::Unreadable);
+            }
+            Ok(found(&it.provider_session, vec![said(false, "a needle")]))
+        };
+        let others = if interrupted == Way::Plain { Way::Deep } else { Way::Plain };
+        let ways = [others, interrupted, others];
+        let out = search_chats(&items, &terms("needle"), 10, Instant::now() + Duration::from_millis(30), &ways, &read);
+        assert_eq!(
+            (out.read, out.passed, out.looked, out.cut, out.matched),
+            (1, 0, 1, Some("time"), 1),
+            "{interrupted:?}: the one before was read; the one that the time came in is neither read nor passed nor looked at, and the one after is not tried"
+        );
+    }
+}
+
+#[test]
+fn a_record_that_cannot_be_read_with_time_to_spare_is_passed_over_as_ever_and_the_search_goes_on() {
+    let items: Vec<ChatItem> = (0..3).map(|n| item("claude", &format!("c{n}"), Some("/w"), "chat", T0 - n as u64)).collect();
+    let read = |it: &ChatItem, _: Way| -> Result<Found, Refusal> { if it.provider_session == "c1" { Err(Refusal::Unreadable) } else { Ok(found(&it.provider_session, vec![said(false, "a needle")])) } };
+    let out = search_chats(&items, &terms("needle"), 10, Instant::now() + Duration::from_secs(3600), &[], &read);
+    assert_eq!((out.read, out.passed, out.looked, out.cut, out.matched), (3, 1, 3, None, 2));
+}
+
+#[test]
+fn the_narrowing_by_the_index_has_the_first_half_of_the_call_and_none_when_the_time_is_gone() {
+    let now = Instant::now();
+    assert_eq!(narrowing_time(now, now + Duration::from_secs(3)), now + Duration::from_millis(1500), "half of what the call has left");
+    assert_eq!(narrowing_time(now, now), now, "no time left: none for the narrowing");
+    assert_eq!(narrowing_time(now, now - Duration::from_secs(1)), now, "a deadline that has passed does not give it a time before now");
+}

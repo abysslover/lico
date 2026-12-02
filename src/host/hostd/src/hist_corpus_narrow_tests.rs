@@ -371,3 +371,49 @@ fn an_index_whose_walk_is_not_whole_tells_no_conversations_apart() {
     assert!(!broken.documents(b"shared", MAX_ROWS).complete, "an index with its kept rows moved is a valid file whose answer is not whole");
     assert_eq!(wanted(&broken, &unit, &group, &terms("shared")), None, "an answer that is not whole tells nothing apart, so no conversation of the group may be left out");
 }
+
+#[test]
+fn a_unit_that_is_not_in_memory_is_not_touched_and_keeps_its_conversations_and_the_warm_up_reads_it_in_order_and_opens_it() {
+    let state = State::new();
+    let dir = state.dir();
+    let first = packed(&dir, 1, 0, true, &[("a:1", Some("alpha\n")), ("a:2", Some("beta\n"))]);
+    let second = packed(&dir, 1, 1, true, &[("b:1", Some("alpha gamma\n"))]);
+    let manifest = Manifest { built: 1, left: 0, units: vec![first.clone(), second.clone()] };
+    let covered = cover(&manifest, &[stamp("a:1", 1, 1), stamp("a:2", 2, 2), stamp("b:1", 1, 1)]);
+    let asked = std::cell::RefCell::new(Vec::new());
+    let cold = |_: &Path, unit: &Unit| {
+        asked.borrow_mut().push(unit.name.clone());
+        unit.name != second.name
+    };
+
+    let narrowed = narrow_with(state.path(), &manifest, &covered, &terms("alpha"), far(), &cold);
+    assert_eq!(
+        (narrowed.keep.as_slice(), narrowed.ruled_out, narrowed.narrowed, narrowed.late, narrowed.unusable),
+        (&[true, false, true][..], 1, 1, 1, 0),
+        "the unit in memory narrows as it did; the one that is not is left in whole and counted as not reached, and nothing in it is ruled out"
+    );
+    assert_eq!(*asked.borrow(), vec![first.name.clone(), second.name.clone()], "each unit that holds a conversation of the search is asked, in order");
+    assert_eq!(opened_in(&dir), 1, "the unit that is not in memory is not opened: opening it would read the pages one by one");
+
+    assert_eq!(read_in(&dir, &second), Some(second.bytes), "the warm-up reads the whole file");
+    assert!(warm(state.path(), &second));
+    assert_eq!(opened_in(&dir), 2, "and opens the unit");
+    let wrong_length = Unit { bytes: second.bytes + 1, ..second.clone() };
+    assert_eq!(read_in(&dir, &wrong_length), None, "a file that is not of the length the manifest says is not read");
+    assert!(!warm(state.path(), &wrong_length));
+    std::os::unix::fs::symlink(dir.join(&second.name), dir.join("u9k9.fm")).unwrap();
+    assert_eq!(read_in(&dir, &Unit { name: "u9k9.fm".into(), ..second.clone() }), None, "a link is not followed");
+}
+
+#[test]
+fn a_unit_just_written_is_in_memory_and_a_unit_that_cannot_be_told_is_left_to_the_open_that_judges_it() {
+    let state = State::new();
+    let dir = state.dir();
+    let unit = packed(&dir, 1, 0, true, &[("a:1", Some("alpha beta gamma\n"))]);
+    assert!(in_memory(&dir, &unit), "the pages of a file that was just written are in the page cache");
+    let file = std::fs::File::open(dir.join(&unit.name)).unwrap();
+    let map = Mapped::open(&file).unwrap();
+    assert!(map.resident_permille().is_some_and(|permille| permille >= WARM_PERMILLE), "the system says so too: {:?}", map.resident_permille());
+    assert!(in_memory(&dir, &Unit { name: "u7k7.fm".into(), ..unit.clone() }), "a file that is not there: true, `opened` refuses it");
+    assert!(in_memory(&dir, &Unit { bytes: unit.bytes + 1, ..unit.clone() }), "a length that is not the manifest's: true, `opened` refuses it");
+}
