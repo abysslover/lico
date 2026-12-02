@@ -236,7 +236,7 @@ extern "C" {
 }
 
 /// The calling thread asks for the least share of the processor (Linux keeps a nice value for each thread): the build is a favour to later searches, never a cost to this one.
-fn lower_priority() {
+pub(crate) fn lower_priority() {
     unsafe { setpriority(0, 0, 19) };
 }
 

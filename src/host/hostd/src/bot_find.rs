@@ -28,20 +28,20 @@ pub const MAX_LIMIT: usize = 30;
 /// How long one call may take, all of it.
 pub const TIME: Duration = Duration::from_secs(3);
 /// A file longer than this is not read.
-const FILE_BYTES: u64 = 1 << 20;
+pub(crate) const FILE_BYTES: u64 = 1 << 20;
 /// The most bytes of files one call reads.
-const READ_BUDGET: u64 = 64 << 20;
+pub(crate) const READ_BUDGET: u64 = 64 << 20;
 /// The most files one call looks at (listed or walked), and how deep a walk goes.
 pub(crate) const MAX_FILES: usize = 20_000;
-const WALK_DEPTH: usize = 12;
+pub(crate) const WALK_DEPTH: usize = 12;
 /// The most the listing of `git` is read as, and the most of its log.
-const LIST_BYTES: usize = 8 << 20;
-const LOG_BYTES: usize = 64 << 10;
+pub(crate) const LIST_BYTES: usize = 8 << 20;
+pub(crate) const LOG_BYTES: usize = 64 << 10;
 /// What a line or a snippet keeps, in characters, and how many lines of a file are shown.
 pub const LINE_CHARS: usize = 200;
-const LINES_PER_FILE: usize = 3;
+pub(crate) const LINES_PER_FILE: usize = 3;
 /// What `git` is given to run.
-const GIT_WAIT: Duration = Duration::from_millis(1500);
+pub(crate) const GIT_WAIT: Duration = Duration::from_millis(1500);
 
 // `open` flags of Linux (the value of O_NOFOLLOW differs between the two architectures this program is built for). They are written here and not taken from `provider_record`, so that this file names
 // no other module of the program and stays outside the cycle of the hubs (tools/xtask/tests/tools.rs pins the size of that cycle).
@@ -340,7 +340,7 @@ pub(crate) struct Candidate {
 }
 
 /// The nanoseconds since the epoch at which a file changed.
-fn changed_at(meta: &std::fs::Metadata) -> i64 {
+pub(crate) fn changed_at(meta: &std::fs::Metadata) -> i64 {
     use std::os::unix::fs::MetadataExt;
     meta.mtime().saturating_mul(1_000_000_000).saturating_add(meta.mtime_nsec())
 }

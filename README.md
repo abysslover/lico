@@ -42,7 +42,7 @@ full IDE, an embedded browser runtime, or an autonomous cloud scheduler.
   Closing or hiding `lico gui` never stops running work; hidden tabs release UI
   resources and reattach from a host snapshot plus subsequent events.
 - **Measured lightweight single executable.** Lico ships as one self-contained
-  Rust binary (`lico`, `0.9.30`) with a hand-drawn native client rather than a
+  Rust binary (`lico`, `0.9.31`) with a hand-drawn native client rather than a
   bundled webview. Resource budgets are enforced by automated measurement: an
   idle window stays well under `50 MiB` RSS (`~25 MiB` window / `~36 MiB` client
   tree; `~7.6 MiB` host), scaling from `10` to `100` background sessions adds
@@ -85,6 +85,7 @@ independently.
 - [Product specification](doc/product/202610/20261023/00001_product_spec/product_spec.md) and [roadmap](doc/product/202610/20261025/00001_roadmap/roadmap.md)
 - [Owner end-to-end guide](doc/manual_end_to_end.md) and [host build reference](src/host/README.md)
 - [Current status and approval gates](PLAN.md)
+- [Specification of the Bot index](spec/bot-index.md) (what a Bot's search reads, what the rest of a conversation record holds, and how the index of the files and the index of the conversations work; kept true by a test)
 - [Documentation index](doc/README.md), [experiments](exp/README.md), [source](src/README.md), and [tests](tests/README.md)
 - [Contributing](CONTRIBUTING.md)
 

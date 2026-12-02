@@ -467,3 +467,10 @@ def test_the_rig_and_the_tree_know_only_the_product_rows_the_retired_prototypes_
     for gone in ("src/lico_measure/legacy.py", "src/lico_measure/hostcmp.py", "src/candidates", "src/host/rust", "src/host/c"):
         assert not (testmap.REPO / gone).exists(), gone
     assert "legacy_candidates" not in (testmap.REPO / "pyproject.toml").read_text()
+
+
+def test_a_change_of_the_specification_of_the_bot_index_runs_the_unit_test_that_holds_it_to_the_code_and_the_other_documents_stay_inert():
+    result, _ = real("spec/bot-index.md")
+    assert result.cargo == {"ipc::"} and not result.everything and not result.xtask, "the one document that a unit test reads"
+    for document in ("README.md", "src/README.md", "tests/README.md", "doc/manual_end_to_end.md"):
+        assert not real(document)[0].cargo and not real(document)[0].everything, f"{document} is a document that no test reads"

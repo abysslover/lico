@@ -47,6 +47,7 @@
 "tests/test_bot_memory.py" = ["host"]
 "tests/test_bot_slash.py" = ["host"]
 "tests/test_bot_index.py" = ["host"]
+"tests/test_bot_hist_index.py" = ["host"]
 "tests/test_pin_codex_agy.py" = ["host"]
 "tests/test_agy_place_note.py" = ["host"]
 "tests/test_agy_bot_tool.py" = ["host"]
@@ -292,6 +293,9 @@ bot_corpus = ["host"]   # the manifest and the segment files of a Bot's index (M
 bot_corpus_tests = ["host"]
 bot_index = ["host"]   # the build of a Bot's index on a thread of its own and the search that uses it (M25-P28c-4): the corpus text, the segments, when a build is wanted
 bot_index_tests = ["host"]
+hist_corpus = ["host"]   # the conversations of this machine as FM-indexes in units of a fixed size of said text (M25-P28c-4b): the manifest, the sealed and the open unit, the side file of the open unit's texts, the narrowing of a search by the rarest words; names bot_find, bot_corpus and fmindex only
+hist_corpus_tests = ["host"]
+hist_corpus_narrow_tests = ["host"]
 bot_memory = ["host"]   # the memory note of a pinned Bot (M25-P28c-2): one text in the state folder, written whole, the version before kept once; a leaf, names no other module
 bot_memory_tests = ["host"]
 slash = ["host"]   # the listener of slash commands (M25-P28c-3): what a command is, how soon a Bot may be asked again, the asks that wait for an idle Bot and their words; a leaf, names no other module
@@ -458,12 +462,30 @@ glob = "src/lico_host/**"
 tests = ["tests/test_protocol_conformance.py"]
 reason = "the reference host in Python, run as `python -m lico_host` by the conformance test"
 
+[[sources]]
+glob = "spec/**"
+tests = []
+cargo = ["ipc::"]
+reason = "the specification of the Bot index: a unit test of ipc/bots_read_tests.rs (run with the rest of the ipc module) reads it (include_str!) and holds its table of constants, its defaults and its version line to the code, so a change of the document runs that test (the one place that is not inert among the documents)"
+
 [[inert]]
 glob = "tests/system_tests.toml"
 reason = "the short list of Rust system tests, read by `cargo xtask system` only"
 
 [[inert]]
-glob = "**/*.md"
+glob = "*.md"
+reason = "documents at the root"
+
+[[inert]]
+glob = "components/**/*.md"
+reason = "documents"
+
+[[inert]]
+glob = "src/**/*.md"
+reason = "documents"
+
+[[inert]]
+glob = "tests/**/*.md"
 reason = "documents"
 
 [[inert]]

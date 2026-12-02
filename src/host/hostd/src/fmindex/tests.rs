@@ -1,8 +1,9 @@
 //! The tests of the FM-index (`M25-P28c-4`): the suffix array against a naive sort, the index against a naive scan (every place of every pattern, for small and for usual block sizes), the cuts, and the
-//! file (round trip, every kind of damage). The scan is the oracle: an index whose answers were never compared with a plain scan proves nothing (a lesson of the CBOT critiques).
+//! file (round trip, every kind of damage), and the same file read through a map. The scan is the oracle: an index whose answers were never compared with a plain scan proves nothing (a lesson of the CBOT critiques).
 
 use super::sais::{build_sa, validate_sa_len};
 use super::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// A small deterministic generator (xorshift), so that a failure can be run again.
 struct Rng(u64);
@@ -324,4 +325,127 @@ fn an_index_that_is_not_whole_says_so_and_never_panics() {
         unknown += usize::from(!found.complete && found.rows > 0);
     }
     assert!(unknown > 0, "a walk that ends in the moved row must say that the index is not whole");
+}
+
+static FILES: AtomicUsize = AtomicUsize::new(0);
+
+/// A file of its own under the temporary directory, removed with the value.
+struct TempFile(std::path::PathBuf);
+
+impl TempFile {
+    fn new(bytes: &[u8]) -> TempFile {
+        let path = std::env::temp_dir().join(format!("lico-fm-{}-{}", std::process::id(), FILES.fetch_add(1, Ordering::Relaxed)));
+        std::fs::write(&path, bytes).unwrap();
+        TempFile(path)
+    }
+
+    fn mapped(&self) -> Result<Fm<Mapped>> {
+        Fm::open(Mapped::open(&std::fs::File::open(&self.0).unwrap())?)
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+#[test]
+fn a_mapped_file_answers_what_the_index_in_memory_answers_and_after_its_pages_were_let_go() {
+    let mut rng = Rng(0xfeed_beef_0001);
+    for (checkpoint, sample) in [(4usize, 3usize), (1024, 32)] {
+        let docs = random_docs(&mut rng, 25, 300, 40);
+        let fm = Fm::build_with(&docs, checkpoint, sample).unwrap();
+        let file = TempFile::new(fm.as_bytes());
+        let mapped = file.mapped().unwrap();
+        assert_eq!((mapped.docs(), mapped.as_bytes()), (fm.docs(), fm.as_bytes()));
+        let patterns = patterns_for(&docs, &mut rng);
+        for round in 0..2 {
+            for pattern in &patterns {
+                let truth = naive_places(&docs, pattern);
+                assert_eq!(mapped.places(pattern), truth, "round {round} pattern {pattern:?}");
+                assert_eq!(mapped.documents(pattern, 7), fm.documents(pattern, 7));
+            }
+            mapped.image().release(); // the second round reads the same file again, from the page cache
+        }
+    }
+}
+
+#[test]
+fn a_file_that_is_empty_cut_or_changed_is_refused_through_a_map_too() {
+    let empty = TempFile::new(b"");
+    assert_eq!(empty.mapped().err(), Some("empty"));
+    let bytes = Fm::build_with(&[b"hello world".to_vec(), b"another one".to_vec()], 4, 3).unwrap().to_bytes();
+    for cut in [1, 8, HEAD, HEAD + 8, bytes.len() / 2, bytes.len() - 1] {
+        assert_eq!(TempFile::new(&bytes[..cut]).mapped().err(), Some("corrupt"), "cut to {cut} bytes");
+    }
+    for at in [0, 9, HEAD, bytes.len() / 2, bytes.len() - 9] {
+        let mut changed = bytes.clone();
+        changed[at] ^= 0x40;
+        assert_eq!(TempFile::new(&changed).mapped().err(), Some("corrupt"), "byte {at} changed");
+    }
+    assert!(TempFile::new(&bytes).mapped().is_ok());
+}
+
+#[test]
+fn a_mapped_index_is_asked_by_threads_at_once_and_shows_no_bytes_in_a_failed_test() {
+    let mut rng = Rng(0xfeed_beef_0002);
+    let docs = random_docs(&mut rng, 60, 500, 30);
+    let file = TempFile::new(Fm::build(&docs).unwrap().as_bytes());
+    let mapped = std::sync::Arc::new(file.mapped().unwrap());
+    let patterns = patterns_for(&docs, &mut rng);
+    std::thread::scope(|scope| {
+        for lane in 0..4 {
+            let (mapped, docs, patterns) = (&mapped, &docs, &patterns);
+            scope.spawn(move || {
+                for pattern in patterns.iter().skip(lane) {
+                    assert_eq!(mapped.count(pattern), naive_places(docs, pattern).len());
+                }
+            });
+        }
+    });
+    let shown = format!("{mapped:?}");
+    assert!(shown.starts_with("Fm {") && shown.len() < 100, "{shown}");
+}
+
+
+/// What `/proc/self/smaps` says of the mapping that holds the address `at`: the kilobytes of it that this process has now, and the flags of it (`rr` is the advice for reads in no order).
+pub(crate) fn mapping_of(at: usize) -> (usize, String) {
+    let smaps = std::fs::read_to_string("/proc/self/smaps").unwrap();
+    let (mut inside, mut resident, mut flags) = (false, None, String::new());
+    for line in smaps.lines() {
+        let range = line.split_whitespace().next().and_then(|word| word.split_once('-'));
+        if let Some((lo, hi)) = range.and_then(|(lo, hi)| Some((usize::from_str_radix(lo, 16).ok()?, usize::from_str_radix(hi, 16).ok()?))) {
+            inside = lo <= at && at < hi;
+        } else if inside {
+            if let Some(kib) = line.strip_prefix("Rss:") {
+                resident = kib.trim().trim_end_matches("kB").trim().parse().ok();
+            }
+            if let Some(list) = line.strip_prefix("VmFlags:") {
+                flags = list.trim().to_string();
+            }
+        }
+    }
+    (resident.expect("the address is in a mapping of this process"), flags)
+}
+
+#[test]
+fn a_mapped_file_is_advised_for_reads_in_no_order_and_gives_its_pages_back_when_let_go_of() {
+    let bytes: Vec<u8> = (0..8usize << 20).map(|k| (k % 251) as u8 + 1).collect();
+    let file = TempFile::new(&bytes);
+    let mapped = Mapped::open(&std::fs::File::open(&file.0).unwrap()).unwrap();
+    let at = mapped.as_ref().as_ptr() as usize;
+    let touch = |m: &Mapped| m.as_ref().iter().step_by(4096).map(|&b| u64::from(b)).sum::<u64>();
+    let (before, flags) = mapping_of(at);
+    let has = |name: &str| flags.split_whitespace().any(|f| f == name);
+    assert!(has("rr"), "the system was told that the file is read in no order: {flags}");
+    assert!(has("rd") && !has("wr") && !has("ms"), "the map is readable, not writable and not shared: {flags}");
+    assert!(before < 8192, "a file nobody read is not in the process: {before} kB");
+    let first = touch(&mapped);
+    assert!(mapping_of(at).0 >= 8192, "every page of the 8 MiB was read: {} kB", mapping_of(at).0);
+    mapped.release();
+    assert_eq!(mapping_of(at).0, 0, "the process has none of its pages after they were let go of");
+    assert_eq!(touch(&mapped), first, "the same bytes come again from the file");
+    assert!(mapping_of(at).0 >= 8192);
+    assert_eq!(mapped.as_ref(), &bytes[..]);
 }

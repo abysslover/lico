@@ -12,6 +12,7 @@ mod bot_cli;
 mod bot_corpus; // the manifest and the segments of a Bot's index, and how a search is narrowed by them (M25-P28c-4): names bot_find and fmindex only
 mod bot_find;
 mod bot_index; // the build of that index on a thread of its own, and the search that uses it (M25-P28c-4): names bot_corpus, bot_find and fmindex
+mod hist_corpus; // the conversations of this machine as FM-indexes in units of a fixed size of said text (M25-P28c-4b): the manifest, the units, the narrowing; names bot_find, bot_corpus (its way to write a file) and fmindex only
 mod bot_memory;
 mod bots;
 mod broker;

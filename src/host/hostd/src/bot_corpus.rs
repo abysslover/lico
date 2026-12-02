@@ -33,9 +33,9 @@ pub const MAX_ROWS: usize = 16_384;
 const DIR: &str = "bot_index";
 const MANIFEST: &str = "manifest";
 /// What a manifest may be: its bytes, the files in it and the segments in it (a search looks at 20,000 files and the corpus holds at most `CORPUS_BYTES`).
-const MANIFEST_BYTES: u64 = 32 << 20;
-const MAX_DOCS: usize = 100_000;
-const MAX_SEGMENTS: usize = 64;
+pub(crate) const MANIFEST_BYTES: u64 = 32 << 20;
+pub(crate) const MAX_DOCS: usize = 100_000;
+pub(crate) const MAX_SEGMENTS: usize = 64;
 const MAGIC: &str = "lico-bot-index 1";
 
 /// A file of the corpus: its path from the folder, its size and when it changed, as they were when it was read.
@@ -175,7 +175,7 @@ pub fn cover(manifest: &Manifest, candidates: &[Candidate]) -> Vec<Option<(usize
 }
 
 /// The segment of a manifest as an index, or none when the file is not the one the manifest says: a plain file (a link is not followed) of the length it says, with the checksum it says, whole by the checks
-/// of `Fm::from_bytes`, with as many documents as the manifest lists.
+/// of `Fm::open`, with as many documents as the manifest lists.
 fn load_segment(dir: &Path, seg: &Segment) -> Option<Fm> {
     let file = std::fs::OpenOptions::new().read(true).custom_flags(bot_find::O_NOFOLLOW).open(dir.join(&seg.name)).ok()?;
     let meta = file.metadata().ok()?;
@@ -188,7 +188,7 @@ fn load_segment(dir: &Path, seg: &Segment) -> Option<Fm> {
     if bytes.len() as u64 != seg.bytes || u64::from_le_bytes(tail.try_into().ok()?) != seg.sum {
         return None;
     }
-    let fm = Fm::from_bytes(&bytes).ok()?;
+    let fm = Fm::open(bytes).ok()?;
     (fm.docs() == seg.docs.len()).then_some(fm)
 }
 

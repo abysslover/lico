@@ -1,0 +1,370 @@
+//! The second file of the tests of the index of the conversations (`hist_corpus.rs`): which conversations the narrowing leaves out, what a unit must be to be used, and how a unit is opened, let go of and swept. It is a child
+//! module of `hist_corpus_tests.rs` and uses its helpers.
+//!
+//! The model of the narrowing is written here from the rule of the module (the three rarest words that can be told apart, the conversations that hold all of them, every `Big` one) on plain strings; the answer of
+//! `narrow` must be the model's, conversation for conversation. A unit that a test damages is damaged BEFORE it is first used: a unit is mapped once in the life of the process, and in real life a unit is never changed
+//! in place.
+
+use super::*;
+
+/// The text of a document made of words of a small stock (lines of one to six words, and now and then a word glued to another).
+fn random_text(rng: &mut Rng) -> String {
+    const STOCK: [&str; 10] = ["alpha", "beta", "gamma", "delta", "한글", "색인", "ta", "x", "alphabet", "key"];
+    let mut text = String::new();
+    for _ in 0..rng.below(5) {
+        let words: Vec<String> = (0..1 + rng.below(6))
+            .map(|_| {
+                let word = STOCK[rng.below(STOCK.len())];
+                if rng.below(6) == 0 { format!("{word}{}", STOCK[rng.below(STOCK.len())]) } else { word.to_string() }
+            })
+            .collect();
+        text.push_str(&words.join(" "));
+        text.push('\n');
+    }
+    text
+}
+
+/// How many times `needle` is in `haystack`, overlapping places counted.
+fn places_of(haystack: &[u8], needle: &[u8]) -> usize {
+    (0..haystack.len()).filter(|&at| haystack[at..].starts_with(needle)).count()
+}
+
+/// The conversations of a unit as a model holds them: the kind and the text (empty for a big one).
+type Shape = Vec<(Kind, String)>;
+
+/// What `narrow` must keep in one unit, written from the rule: of the words of the query, the three with the fewest places in the unit (ties by the word) that have at most `MAX_ROWS` places, the
+/// conversations that hold all of them, and every one without a text (a big one, a long one). None when not one word can be told apart.
+fn model_unit(unit: &Shape, query: &Terms) -> Option<Vec<bool>> {
+    let joined: Vec<u8> = unit.iter().flat_map(|(_, t)| t.bytes().chain([0xFF])).collect();
+    let mut counted: Vec<(usize, &str)> = query.words().iter().map(|w| (places_of(&joined, w.as_bytes()), w.as_str())).collect();
+    counted.sort();
+    let (mut chosen, mut used): (Option<Vec<bool>>, usize) = (None, 0);
+    for (places, word) in counted {
+        if places > MAX_ROWS || used == NARROW_WORDS {
+            break;
+        }
+        let holds: Vec<bool> = unit.iter().map(|(_, t)| t.contains(word)).collect();
+        let now: Vec<bool> = match &chosen {
+            None => holds,
+            Some(before) => before.iter().zip(&holds).map(|(a, b)| *a && *b).collect(),
+        };
+        let empty = now.iter().all(|k| !k);
+        chosen = Some(now);
+        used += 1;
+        if empty {
+            break;
+        }
+    }
+    chosen.map(|c| c.iter().zip(unit).map(|(c, (kind, _))| *c || *kind != Kind::Text).collect())
+}
+
+/// The units of `shape` written into `dir` (the last one open when `open_last`), with the stamps `(handle, k + 1, k + 1)` of their conversations.
+fn pack_all(dir: &Path, round: u64, shape: &[Shape], open_last: bool) -> Manifest {
+    let mut units = Vec::new();
+    for (u, unit) in shape.iter().enumerate() {
+        let mut packer = Packer::new(UNIT_BYTES);
+        for (k, (kind, text)) in unit.iter().enumerate() {
+            let at = stamp(&format!("codex:{round}-{u}-{k}"), k as u64 + 1, k as i64 + 1);
+            match kind {
+                Kind::Text => packer.push(at, Some(text.as_bytes().to_vec())),
+                Kind::Big => packer.push(at, None),
+                Kind::Long => packer.push_long(at),
+            }
+        }
+        units.push(packer.flush(dir, round, u, !(open_last && u + 1 == shape.len())).unwrap());
+    }
+    Manifest { built: 1, left: 0, units }
+}
+
+#[test]
+fn narrowing_keeps_exactly_the_conversations_that_hold_the_rarest_words_and_every_big_one() {
+    const WORDS: [&str; 15] = ["alpha", "beta", "gamma", "delta", "한글", "색인", "ta", "x", "alphabet", "key", "zzz", "ALPHA", "betagamma", "ta", "한글색인"];
+    let mut rng = Rng(0x1234_5678_9abc_def1);
+    let (mut asked, mut narrowed_some, mut told_apart) = (0, 0, 0);
+    for round in 0..8u64 {
+        let state = State::new();
+        let dir = state.dir();
+        let shape: Vec<Shape> = (0..1 + rng.below(3)).map(|_| (0..1 + rng.below(9)).map(|_| match rng.below(8) { 0 => (Kind::Big, String::new()), 1 => (Kind::Long, String::new()), _ => (Kind::Text, random_text(&mut rng)) }).collect()).collect();
+        let manifest = pack_all(&dir, round, &shape, round % 2 == 0);
+        let mut wanted: Vec<Stamp> = manifest.units.iter().flat_map(|u| u.docs.iter().map(|d| d.stamp.clone())).collect();
+        wanted.push(stamp("codex:new", 1, 1)); // a conversation that no unit holds
+        let covered = cover(&manifest, &wanted);
+        assert_eq!(covered.iter().filter(|c| c.is_some()).count(), wanted.len() - 1);
+        for _ in 0..60 {
+            let query: Vec<&str> = (0..1 + rng.below(4)).map(|_| WORDS[rng.below(WORDS.len())]).collect();
+            let query = terms(&query.join(" "));
+            let narrowed = narrow(state.path(), &manifest, &covered, &query, far());
+
+            let (mut keep, mut likely, mut narrowed_units, mut common_units) = (Vec::new(), Vec::new(), 0, 0);
+            for unit in &shape {
+                match model_unit(unit, &query) {
+                    Some(k) => {
+                        narrowed_units += 1;
+                        likely.extend(k.iter().zip(unit).map(|(k, (kind, _))| *k && *kind == Kind::Text));
+                        keep.extend(k);
+                    }
+                    None => {
+                        common_units += 1;
+                        likely.extend(unit.iter().map(|_| false));
+                        keep.extend(unit.iter().map(|_| true));
+                    }
+                }
+            }
+            keep.push(true);
+            likely.push(false);
+            let ruled_out = keep.iter().filter(|k| !**k).count();
+            let mut long: Vec<bool> = shape.iter().flatten().map(|(kind, _)| *kind == Kind::Long).collect();
+            long.push(false);
+            let expected = Narrowed { keep, likely, long, ruled_out, narrowed: narrowed_units, common: common_units, unusable: 0, late: 0 };
+            assert_eq!(narrowed, expected, "{:?}", query.words());
+            // what matters most: a conversation that holds every word, and one without a text, is never left out
+            for (c, (kind, text)) in shape.iter().flatten().enumerate() {
+                if *kind != Kind::Text || query.words().iter().all(|w| text.contains(w.as_str())) {
+                    assert!(narrowed.keep[c], "{:?} must stay in for conversation {c}", query.words());
+                }
+            }
+            asked += 1;
+            narrowed_some += usize::from(narrowed.ruled_out > 0);
+            told_apart += usize::from(narrowed.narrowed > 0);
+        }
+    }
+    assert!(narrowed_some * 3 > asked, "the narrowing left something out in only {narrowed_some} of {asked} queries");
+    assert!(told_apart * 3 > asked * 2, "words were told apart in only {told_apart} of {asked} queries");
+}
+
+#[test]
+fn a_word_that_is_too_common_narrows_nothing_a_word_that_is_absent_leaves_only_the_big_ones() {
+    let state = State::new();
+    let dir = state.dir();
+    let common = "a ".repeat(MAX_ROWS + 4);
+    let unit = packed(&dir, 7, 0, true, &[("c:many", Some(common.as_str())), ("c:few", Some("b rare\n")), ("c:none", Some("c\n")), ("c:big", None)]);
+    let manifest = Manifest { built: 1, left: 0, units: vec![unit] };
+    let mut wanted: Vec<Stamp> = manifest.units[0].docs.iter().map(|d| d.stamp.clone()).collect();
+    wanted.push(stamp("c:new", 9, 9));
+    let covered = cover(&manifest, &wanted);
+    assert_eq!(covered.iter().filter(|c| c.is_some()).count(), 4);
+
+    let ask = |query: &str| {
+        let n = narrow(state.path(), &manifest, &covered, &terms(query), far());
+        (n.keep, n.ruled_out, n.narrowed, n.common)
+    };
+    assert_eq!(ask("a"), (vec![true; 5], 0, 0, 1), "{} places of `a` are too many to tell the conversations apart", MAX_ROWS + 5);
+    assert_eq!(ask("a rare"), (vec![false, true, false, true, true], 2, 1, 0), "the rarest word takes over; the big one and the new one stay in");
+    assert_eq!(ask("zq"), (vec![false, false, false, true, true], 3, 1, 0), "no text holds it: only the big one and the new one are left");
+    assert_eq!(ask("ZQ rare"), ([false; 5].iter().enumerate().map(|(k, _)| k >= 3).collect::<Vec<_>>(), 3, 1, 0), "two words: the sets are cut across");
+    let likely = |query: &str| narrow(state.path(), &manifest, &covered, &terms(query), far()).likely;
+    assert_eq!(likely("a"), vec![false; 5], "a word too common to tell the conversations apart names none of them");
+    assert_eq!(likely("a rare"), vec![false, true, false, false, false], "the one text the rarest word names is likely; the big one and the new one are kept, not likely");
+    assert_eq!(likely("zq"), vec![false; 5], "a word no text holds names none");
+    let nothing = narrow(state.path(), &manifest, &[None; 5], &terms("rare"), far());
+    assert_eq!((nothing.keep, nothing.ruled_out, nothing.narrowed, nothing.unusable), (vec![true; 5], 0, 0, 0), "conversations that no unit covers are read, and no unit is opened for them");
+}
+
+#[test]
+fn a_unit_that_is_missing_cut_changed_or_not_the_one_the_manifest_says_narrows_nothing_and_is_counted() {
+    let docs: [(&str, Option<&str>); 2] = [("a:1", Some("alpha beta\n")), ("a:2", Some("gamma\n"))];
+    let control = State::new();
+    let unit = packed(&control.dir(), 1, 0, true, &docs);
+    let manifest = Manifest { built: 1, left: 0, units: vec![unit] };
+    let covered = cover(&manifest, &[stamp("a:1", 1, 1), stamp("a:2", 2, 2)]);
+    let narrowed = narrow(control.path(), &manifest, &covered, &terms("alpha"), far());
+    assert_eq!((narrowed.keep, narrowed.unusable, narrowed.narrowed), (vec![true, false], 0, 1), "the intact unit narrows");
+
+    type Damage = fn(&Path, &Unit);
+    let read = |dir: &Path, unit: &Unit| std::fs::read(dir.join(&unit.name)).unwrap();
+    let cases: Vec<(&str, Damage)> = vec![
+        ("missing", |dir: &Path, unit: &Unit| std::fs::remove_file(dir.join(&unit.name)).unwrap()),
+        ("cut by a byte", |dir: &Path, unit: &Unit| {
+            let bytes = std::fs::read(dir.join(&unit.name)).unwrap();
+            std::fs::write(dir.join(&unit.name), &bytes[..bytes.len() - 1]).unwrap();
+        }),
+        ("grown by a byte", |dir: &Path, unit: &Unit| {
+            let bytes = std::fs::read(dir.join(&unit.name)).unwrap();
+            std::fs::write(dir.join(&unit.name), [bytes, vec![0]].concat()).unwrap();
+        }),
+        ("a byte changed", |dir: &Path, unit: &Unit| {
+            let mut bytes = std::fs::read(dir.join(&unit.name)).unwrap();
+            let middle = bytes.len() / 2;
+            bytes[middle] ^= 1;
+            std::fs::write(dir.join(&unit.name), bytes).unwrap();
+        }),
+        ("empty", |dir: &Path, unit: &Unit| std::fs::write(dir.join(&unit.name), b"").unwrap()),
+        ("a link", |dir: &Path, unit: &Unit| {
+            std::fs::rename(dir.join(&unit.name), dir.join("real.bin")).unwrap();
+            symlink(dir.join("real.bin"), dir.join(&unit.name)).unwrap();
+        }),
+        ("a folder", |dir: &Path, unit: &Unit| {
+            std::fs::remove_file(dir.join(&unit.name)).unwrap();
+            std::fs::create_dir(dir.join(&unit.name)).unwrap();
+        }),
+        ("the file of another unit under its name", |dir: &Path, unit: &Unit| {
+            let other = packed(dir, 99, 99, true, &[("z:1", Some("zzzz zzzz\n")), ("z:2", Some("q\n"))]);
+            std::fs::rename(dir.join(&other.name), dir.join(&unit.name)).unwrap();
+        }),
+    ];
+    for (what, damage) in cases {
+        let state = State::new();
+        let dir = state.dir();
+        let unit = packed(&dir, 1, 0, true, &docs);
+        assert!(!read(&dir, &unit).is_empty());
+        damage(&dir, &unit);
+        let manifest = Manifest { built: 1, left: 0, units: vec![unit] };
+        let narrowed = narrow(state.path(), &manifest, &covered, &terms("alpha"), far());
+        assert_eq!((narrowed.keep.as_slice(), narrowed.ruled_out, narrowed.narrowed, narrowed.unusable), (&[true, true][..], 0, 0, 1), "{what}");
+    }
+
+    let state = State::new();
+    let mut unit = packed(&state.dir(), 1, 0, true, &docs);
+    unit.docs.push(doc("a:3", 3, 3, Kind::Text));
+    let manifest = Manifest { built: 1, left: 0, units: vec![unit] };
+    let covered = cover(&manifest, &[stamp("a:1", 1, 1), stamp("a:3", 3, 3)]);
+    let narrowed = narrow(state.path(), &manifest, &covered, &terms("alpha"), far());
+    assert_eq!((narrowed.keep, narrowed.unusable), (vec![true, true], 1), "the manifest lists more conversations than the unit has");
+}
+
+#[test]
+fn a_unit_that_holds_none_of_the_conversations_of_a_search_is_not_opened_and_the_deadline_leaves_the_rest_in() {
+    let state = State::new();
+    let dir = state.dir();
+    let first = packed(&dir, 1, 0, true, &[("a:1", Some("alpha\n")), ("a:2", Some("beta\n"))]);
+    let second = packed(&dir, 1, 1, true, &[("b:1", Some("gamma\n"))]);
+    let third = packed(&dir, 1, 2, true, &[("c:1", Some("delta\n"))]);
+    std::fs::write(dir.join(&second.name), b"garbage").unwrap();
+    let manifest = Manifest { built: 1, left: 0, units: vec![first, second, third] };
+    let covered = cover(&manifest, &[stamp("a:1", 1, 1), stamp("a:2", 2, 2), stamp("c:1", 1, 1)]);
+    assert_eq!(covered, vec![Some((0, 0)), Some((0, 1)), Some((2, 0))]);
+
+    let narrowed = narrow(state.path(), &manifest, &covered, &terms("alpha"), far());
+    assert_eq!((narrowed.keep.as_slice(), narrowed.ruled_out, narrowed.narrowed, narrowed.unusable), (&[true, false, false][..], 2, 2, 0), "the damaged unit is not asked: nothing of it is wanted");
+
+    let late = narrow(state.path(), &manifest, &covered, &terms("alpha"), Instant::now());
+    assert_eq!((late.keep.as_slice(), late.ruled_out, late.narrowed, late.late), (&[true; 3][..], 0, 0, 2), "the deadline had passed: every unit that is asked about is left in whole");
+}
+
+#[test]
+fn a_unit_is_opened_once_in_the_life_of_the_process_and_let_go_of_when_the_manifest_stops_naming_it() {
+    fn cached(dir: &Path) -> usize {
+        locked().iter().filter(|(key, _)| key.0 == dir).count()
+    }
+    let state = State::new();
+    let dir = state.dir();
+    let first = packed(&dir, 1, 0, true, &[("a:1", Some("alpha\n"))]);
+    let second = packed(&dir, 1, 1, true, &[("b:1", Some("beta\n"))]);
+    let manifest = Manifest { built: 1, left: 0, units: vec![first, second] };
+    let covered = cover(&manifest, &[stamp("a:1", 1, 1), stamp("b:1", 1, 1)]);
+    assert_eq!(cached(&dir), 0);
+    for _ in 0..3 {
+        let narrowed = narrow(state.path(), &manifest, &covered, &terms("alpha"), far());
+        assert_eq!((narrowed.keep.as_slice(), narrowed.narrowed), (&[true, false][..], 2));
+        assert_eq!(cached(&dir), 2, "two units, each opened once");
+    }
+    let elsewhere = State::new();
+    let stranger = packed(&elsewhere.dir(), 1, 0, true, &[("z:1", Some("zeta\n"))]);
+    assert!(usable(elsewhere.path(), &stranger));
+    assert_eq!(cached(&elsewhere.dir()), 1);
+    let smaller = Manifest { units: vec![manifest.units[0].clone()], ..manifest.clone() };
+    let covered_smaller = cover(&smaller, &[stamp("a:1", 1, 1)]);
+    narrow(state.path(), &smaller, &covered_smaller, &terms("alpha"), far());
+    assert_eq!(cached(&dir), 1, "a unit that the manifest does not name is let go of");
+    assert_eq!(cached(&elsewhere.dir()), 1, "and the units of another folder are not touched by it");
+    let replaced = packed(&dir, 1, 0, true, &[("a:1", Some("alpha again\n"))]);
+    assert_eq!(replaced.name, smaller.units[0].name, "the same name, other bytes");
+    let swapped = Manifest { units: vec![replaced], ..manifest.clone() };
+    narrow(state.path(), &swapped, &cover(&swapped, &[stamp("a:1", 1, 1)]), &terms("alpha"), far());
+    assert_eq!(cached(&dir), 1, "a unit that was replaced under its name is let go of, not kept beside the new one");
+
+    forget(state.path());
+    assert_eq!(cached(&dir), 0);
+    assert!(!dir.exists(), "the folder is gone");
+    forget(state.path()); // an index that is not there is no error
+}
+
+#[test]
+fn the_files_are_private_and_a_sweep_removes_only_what_the_manifest_does_not_name() {
+    let state = State::new();
+    let dir = state.dir();
+    assert_eq!(mode(&dir), 0o700);
+    let sealed = packed(&dir, 1, 0, true, &[("a:1", Some("alpha\n"))]);
+    let open = packed(&dir, 1, 1, false, &[("a:2", Some("beta\n"))]);
+    let manifest = Manifest { built: 1, left: 0, units: vec![sealed.clone(), open.clone()] };
+    store(&dir, &manifest).unwrap();
+    for name in [&sealed.name, &open.name, "open.txt", "manifest"] {
+        assert_eq!(mode(&dir.join(name)), 0o600, "{name}");
+    }
+    for stranger in ["u9k9.fm", "manifest.tmp", "u1k2.fm.tmp", "notes.txt", "S1.fm"] {
+        std::fs::write(dir.join(stranger), b"x").unwrap();
+    }
+    let names = || {
+        let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    };
+
+    sweep(&dir, Some(&manifest));
+    let mut expected = vec!["S1.fm".to_string(), "manifest".into(), "notes.txt".into(), "open.txt".into(), open.name.clone(), sealed.name.clone()];
+    expected.sort();
+    assert_eq!(names(), expected, "the unlisted unit and the temporary files go; the strangers stay");
+
+    let closed = Manifest { units: vec![sealed.clone()], ..manifest.clone() };
+    sweep(&dir, Some(&closed));
+    let mut expected = vec!["S1.fm".to_string(), "manifest".into(), "notes.txt".into(), sealed.name.clone()];
+    expected.sort();
+    assert_eq!(names(), expected, "with no open unit the open unit and the side file go");
+
+    sweep(&dir, None);
+    assert_eq!(names(), ["S1.fm", "manifest", "notes.txt"], "with no manifest no unit is named");
+    sweep(&dir.join("not-there"), None); // a folder that is not there is no error
+}
+
+#[test]
+fn a_unit_is_usable_when_it_is_the_one_the_manifest_says_and_not_otherwise() {
+    let state = State::new();
+    let dir = state.dir();
+    let unit = packed(&dir, 3, 0, true, &[("c:one", Some("alpha\n")), ("c:two", Some("beta\n"))]);
+    assert!(usable(state.path(), &unit));
+    assert!(usable(state.path(), &unit), "asked again it is the one that was opened before");
+    let wrong_sum = Unit { sum: unit.sum ^ 1, ..unit.clone() };
+    assert!(!usable(state.path(), &wrong_sum), "the checksum is not the one the manifest says");
+    let wrong_length = Unit { bytes: unit.bytes + 1, ..unit.clone() };
+    assert!(!usable(state.path(), &wrong_length), "the length is not the one the manifest says, though the file is whole and its checksum is the one it says");
+    let wrong_count = Unit { docs: unit.docs[..1].to_vec(), ..unit.clone() };
+    assert!(!usable(state.path(), &wrong_count), "the manifest lists fewer conversations than the unit has");
+    let missing = Unit { name: "u9k9.fm".into(), ..unit.clone() };
+    assert!(!usable(state.path(), &missing), "no such file");
+}
+
+#[test]
+fn a_unit_is_let_go_of_by_this_process_when_it_was_opened_and_after_each_search() {
+    let state = State::new();
+    let dir = state.dir();
+    let handles: Vec<String> = (0..30).map(|k| format!("c:{k}")).collect();
+    let texts: Vec<String> = (0..30).map(|k| format!("conversation {k} {}\n", "words said about the pages of an index ".repeat(200))).collect();
+    let docs: Vec<(&str, Option<&str>)> = handles.iter().zip(&texts).map(|(h, t)| (h.as_str(), Some(t.as_str()))).collect();
+    let unit = packed(&dir, 5, 0, true, &docs);
+    let image = unit.bytes as usize;
+    let resident = |fm: &Fm<Mapped>| crate::fmindex::mapping_of(fm.image().as_ref().as_ptr() as usize).0;
+
+    let fm = opened(&dir, &unit).unwrap();
+    assert!(image > 256 << 10, "a unit of {image} bytes is more than a few pages");
+    assert_eq!(resident(&fm), 0, "the checks of opening read the whole file, and its pages are let go of");
+    let manifest = Manifest { built: 1, left: 0, units: vec![unit.clone()] };
+    let covered = cover(&manifest, &(0..30).map(|k| stamp(&format!("c:{k}"), k as u64 + 1, k as i64 + 1)).collect::<Vec<_>>());
+    let narrowed = narrow(state.path(), &manifest, &covered, &terms("conversation words"), far());
+    assert_eq!(narrowed.narrowed, 1);
+    assert_eq!(resident(&fm), 0, "a search touches the pages that it needs, and they are let go of when it is done");
+    assert!(usable(state.path(), &unit));
+    assert_eq!(resident(&fm), 0);
+}
+
+#[test]
+fn an_index_whose_walk_is_not_whole_tells_no_conversations_apart() {
+    let docs: Vec<String> = (0..40).map(|k| if k % 2 == 0 { format!("shared words of conversation {k}\n") } else { format!("something else in conversation {k}\n") }).collect();
+    let texts: Vec<&[u8]> = docs.iter().map(|t| t.as_bytes()).collect();
+    let unit = Unit { name: "u1.fm".into(), bytes: 1, sum: 1, sealed: true, docs: (0..40).map(|k| doc(&format!("a:{k}"), 1, 1, Kind::Text)).collect() };
+    let group: Vec<usize> = (0..40).collect();
+    let whole = Fm::build(&texts).unwrap();
+    assert_eq!(wanted(&whole, &unit, &group, &terms("shared")).map(|set| set.len()), Some(20), "a whole index names the 20 conversations that hold the word");
+    let broken = Fm::build(&texts).unwrap().with_the_kept_rows_moved();
+    assert!(!broken.documents(b"shared", MAX_ROWS).complete, "an index with its kept rows moved is a valid file whose answer is not whole");
+    assert_eq!(wanted(&broken, &unit, &group, &terms("shared")), None, "an answer that is not whole tells nothing apart, so no conversation of the group may be left out");
+}

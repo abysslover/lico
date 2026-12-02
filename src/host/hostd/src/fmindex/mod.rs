@@ -10,9 +10,14 @@
 //! by `0xFF`, then one `0x00`; a word is never found across two documents because a word has no `0xFF`. A word is found where it is, in any document, as a part of a longer word too: the same test as
 //! `str::contains` that the scan of `bot_find` makes, so that the index and the scan answer alike (the tests make every answer of the one equal to the answer of a naive scan).
 
+mod mapped;
 mod sais;
 #[cfg(test)]
 mod tests;
+
+pub use mapped::Mapped;
+#[cfg(test)]
+pub(crate) use tests::mapping_of; // what the system says of a map, for the tests of the modules that map units
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -29,33 +34,36 @@ const VERSION: u32 = 1;
 /// The magic and the seven numbers of the header: version, n, shift, sample, sigma, documents, kept positions.
 const HEAD: usize = 8 + 4 * 7;
 
-/// An FM-index over a list of documents. Built once (`build`), read many times, never changed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Fm {
+/// Where the arrays lie in the image (the offset of each; the lengths follow from the header).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Offsets {
+    bwt: usize,
+    ckpt: usize,
+    bits: usize,
+    rows: usize,
+    vals: usize,
+    starts: usize,
+}
+
+/// An FM-index over a list of documents, kept as its own file: the image is the bytes of the file (a `Vec<u8>` that was built or read, or a `Mapped` file), the arrays are read out of it where they lie, and
+/// nothing is copied from it. Built once (`build`), read many times, never changed.
+#[derive(Clone)]
+pub struct Fm<B = Vec<u8>> {
+    image: B,
     /// The length of the text of the index (the documents, a separator after each, and the terminator).
     n: usize,
     /// The counts are kept at every `1 << shift` rows.
     shift: u32,
-    /// The suffix array is kept at the positions that are a multiple of this.
-    sample: usize,
     /// How many different bytes the text has.
     sigma: usize,
     /// The column of a byte in the counts (`-1` for a byte that the text does not have).
     col: [i16; 256],
-    /// The bytes the text has, in order (`sym[col[b]] == b`).
-    sym: Vec<u8>,
     /// How many bytes of the text are smaller than `b`: where the rows of `b` begin.
     c: [u32; 257],
-    /// The byte before each suffix, in the order of the suffixes.
-    bwt: Vec<u8>,
-    /// For every block of rows: how many of each byte there are in the rows before it (`(blocks + 1) * sigma` numbers).
-    ckpt: Vec<u32>,
-    /// Which rows have a kept position (one bit each), those rows (in order) and their positions.
-    marked_bits: Vec<u8>,
-    marked_rows: Vec<u32>,
-    marked_vals: Vec<u32>,
-    /// Where each document begins in the text.
-    starts: Vec<u32>,
+    /// How many documents, and how many rows keep a position of the suffix array.
+    ndocs: usize,
+    marked: usize,
+    at: Offsets,
 }
 
 /// The documents that hold a pattern.
@@ -76,7 +84,7 @@ fn count_byte(haystack: &[u8], needle: u8) -> usize {
 /// A checksum of a file (64 bits, eight bytes at a time in four lanes that do not wait for one another): it finds a file that was cut or changed, it keeps nobody out. Every step is a one-to-one
 /// map of the word it takes in (xor, multiply by an odd number, rotate), so that a change of one word, of the length or of the tail always changes the sum. The first version of it (FNV-1a, a byte
 /// at a time) was measured on 2026-12-02 at 1.3 ns a byte and made a third of the time of a search of a big folder, which loads every file of the index; this one is about twenty times faster.
-fn checksum(bytes: &[u8]) -> u64 {
+pub fn checksum(bytes: &[u8]) -> u64 {
     const K: u64 = 0x9e37_79b9_7f4a_7c15;
     let mut lane = [0x243f_6a88_85a3_08d3u64, 0x1319_8a2e_0370_7344, 0xa409_3822_299f_31d0, 0x082e_fa98_ec4e_6c89];
     let mut blocks = bytes.chunks_exact(32);
@@ -99,12 +107,51 @@ fn put_u32s(out: &mut Vec<u8>, values: &[u32]) {
     values.iter().for_each(|v| out.extend_from_slice(&v.to_le_bytes()));
 }
 
+#[cfg(test)]
 fn take_u32s(bytes: &[u8]) -> Vec<u32> {
     bytes.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
 }
 
 fn take_u32(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
+/// What a build has made, before it is put in the one image.
+struct Parts {
+    n: usize,
+    shift: u32,
+    sample: usize,
+    sigma: usize,
+    sym: Vec<u8>,
+    c: [u32; 257],
+    bwt: Vec<u8>,
+    ckpt: Vec<u32>,
+    bits: Vec<u8>,
+    rows: Vec<u32>,
+    vals: Vec<u32>,
+    starts: Vec<u32>,
+}
+
+/// The file of a build: the header, the arrays one after the other (each let go of as soon as it is copied, so that the peak is not both), and the checksum of all of it.
+fn assemble(parts: Parts) -> Result<Vec<u8>> {
+    let Parts { n, shift, sample, sigma, sym, c, bwt, ckpt, bits, rows, vals, starts } = parts;
+    let mut out: Vec<u8> = Vec::new();
+    out.try_reserve_exact(HEAD + sigma + 257 * 4 + n + ckpt.len() * 4 + bits.len() + rows.len() * 8 + starts.len() * 4 + 8).map_err(|_| "alloc_failed")?;
+    out.extend_from_slice(&MAGIC);
+    put_u32s(&mut out, &[VERSION, n as u32, shift, sample as u32, sigma as u32, starts.len() as u32, rows.len() as u32]);
+    out.extend_from_slice(&sym);
+    put_u32s(&mut out, &c);
+    out.extend_from_slice(&bwt);
+    drop(bwt);
+    put_u32s(&mut out, &ckpt);
+    drop(ckpt);
+    out.extend_from_slice(&bits);
+    put_u32s(&mut out, &rows);
+    put_u32s(&mut out, &vals);
+    put_u32s(&mut out, &starts);
+    let sum = checksum(&out);
+    out.extend_from_slice(&sum.to_le_bytes());
+    Ok(out)
 }
 
 impl Fm {
@@ -180,16 +227,138 @@ impl Fm {
             }
         }
 
-        let mut marked_bits = vec![0u8; n.div_ceil(8)];
-        let (mut marked_rows, mut marked_vals) = (Vec::with_capacity(n / sample + 1), Vec::with_capacity(n / sample + 1));
+        let mut bits = vec![0u8; n.div_ceil(8)];
+        let (mut rows, mut vals) = (Vec::with_capacity(n / sample + 1), Vec::with_capacity(n / sample + 1));
         for (row, &at) in sa.iter().enumerate() {
             if (at as usize).is_multiple_of(sample) {
-                marked_bits[row >> 3] |= 1u8 << (row & 7);
-                marked_rows.push(row as u32);
-                marked_vals.push(at as u32);
+                bits[row >> 3] |= 1u8 << (row & 7);
+                rows.push(row as u32);
+                vals.push(at as u32);
             }
         }
-        Ok(Fm { n, shift, sample, sigma, col, sym, c, bwt, ckpt, marked_bits, marked_rows, marked_vals, starts })
+        drop(sa);
+        Fm::open(assemble(Parts { n, shift, sample, sigma, sym, c, bwt, ckpt, bits, rows, vals, starts })?)
+    }
+
+    /// The index of a file made by `to_bytes`, copied (see `open`): the tests make their files by hand with it.
+    #[cfg(test)]
+    pub fn from_bytes(bytes: &[u8]) -> Result<Fm> {
+        Fm::open(bytes.to_vec())
+    }
+
+    /// For the tests: this index with each kept row moved to the next row where that is free. The structure is valid and the file is sealed as any other, but a walk that ends in a row that moved finds no
+    /// position, so what the index says of a word is not whole (`complete` is false) while every check of the file passes: the state a bug of the build, or a file made by hand, could leave.
+    #[cfg(test)]
+    pub(crate) fn with_the_kept_rows_moved(mut self) -> Fm {
+        for k in 0..self.marked {
+            let next = if k + 1 < self.marked { self.row(k + 1) } else { self.n as u32 };
+            let now = self.row(k);
+            if now + 1 < next {
+                let at = self.at.rows + 4 * k;
+                self.image[at..at + 4].copy_from_slice(&(now + 1).to_le_bytes());
+            }
+        }
+        let body = self.image.len() - 8;
+        let sum = checksum(&self.image[..body]);
+        self.image[body..].copy_from_slice(&sum.to_le_bytes());
+        self
+    }
+}
+
+impl<B: AsRef<[u8]>> PartialEq for Fm<B> {
+    fn eq(&self, other: &Fm<B>) -> bool {
+        self.bytes() == other.bytes()
+    }
+}
+
+impl<B: AsRef<[u8]>> Eq for Fm<B> {}
+
+impl<B: AsRef<[u8]>> std::fmt::Debug for Fm<B> {
+    /// The size of it, not the bytes (an index is megabytes: a failed test must not print them).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Fm {{ text: {}, docs: {}, bytes: {} }}", self.n, self.ndocs, self.bytes().len())
+    }
+}
+
+impl<B: AsRef<[u8]>> Fm<B> {
+    /// The index that a file is, in the bytes of it (the image is kept: a `Vec<u8>` is taken over, a `Mapped` is read where it lies). Every field is checked before it is used, so that a file that was cut,
+    /// changed or made by hand is refused (`corrupt`, `version`) and an index that is returned can be asked anything without a panic. The checks read all of the file once: the checksum, the table of
+    /// symbols, the transform and the arrays of numbers.
+    pub fn open(image: B) -> Result<Fm<B>> {
+        let (n, shift, sigma, ndocs, marked, col, c, at) = {
+            let bytes = image.as_ref();
+            if bytes.len() < HEAD + 8 || bytes[..8] != MAGIC {
+                return Err("corrupt");
+            }
+            let (body, tail) = bytes.split_at(bytes.len() - 8);
+            if checksum(body) != u64::from_le_bytes(tail.try_into().map_err(|_| "corrupt")?) {
+                return Err("corrupt");
+            }
+            let field = |k: usize| take_u32(body, 8 + 4 * k) as usize;
+            if field(0) != VERSION as usize {
+                return Err("version");
+            }
+            let (n, shift, sample, sigma, ndocs, marked) = (field(1), field(2), field(3), field(4), field(5), field(6));
+            if n == 0 || n >= (1usize << 31) - 1 || shift > 30 || sample == 0 || sigma == 0 || sigma > 256 || marked == 0 || marked > n {
+                return Err("corrupt");
+            }
+            let blocks = n.div_ceil(1usize << shift);
+            let ckpt_len = (blocks + 1).checked_mul(sigma).ok_or("corrupt")?;
+            // the arrays, one after the other; every length is a number of this file's own header, so the sum is the length of the file or the file is refused
+            let sizes = [sigma, 257 * 4, n, ckpt_len * 4, n.div_ceil(8), marked * 4, marked * 4, ndocs * 4];
+            let mut start = [0usize; 9];
+            start[0] = HEAD;
+            for (k, size) in sizes.iter().enumerate() {
+                start[k + 1] = start[k].checked_add(*size).ok_or("corrupt")?;
+            }
+            if start[8] != body.len() {
+                return Err("corrupt");
+            }
+            let part = |k: usize| &body[start[k]..start[k + 1]];
+            let sym = part(0);
+            if sym.windows(2).any(|w| w[0] >= w[1]) {
+                return Err("corrupt");
+            }
+            let mut col = [-1i16; 256];
+            for (j, &b) in sym.iter().enumerate() {
+                col[b as usize] = j as i16;
+            }
+            let mut c = [0u32; 257];
+            for (k, slot) in c.iter_mut().enumerate() {
+                *slot = take_u32(part(1), 4 * k);
+            }
+            if c[0] != 0 || c[256] as usize != n || c.windows(2).any(|w| w[0] > w[1]) {
+                return Err("corrupt");
+            }
+            if part(2).iter().any(|&b| col[b as usize] < 0) {
+                return Err("corrupt");
+            }
+            // the kept rows rise and lie in the text, the kept positions and the beginnings of the documents lie in it, and the beginnings rise
+            if !rises_below(part(5), n) || !below(part(6), n) || !rises_below(part(7), n) {
+                return Err("corrupt");
+            }
+            (n, shift as u32, sigma, ndocs, marked, col, c, Offsets { bwt: start[2], ckpt: start[3], bits: start[4], rows: start[5], vals: start[6], starts: start[7] })
+        };
+        Ok(Fm { image, n, shift, sigma, col, c, ndocs, marked, at })
+    }
+
+    fn bytes(&self) -> &[u8] {
+        self.image.as_ref()
+    }
+
+    /// The file this index is, as it lies (the last eight bytes are its checksum).
+    pub fn as_bytes(&self) -> &[u8] {
+        self.bytes()
+    }
+
+    /// The file as a vector (a copy).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.bytes().to_vec()
+    }
+
+    /// What the index is read out of.
+    pub fn image(&self) -> &B {
+        &self.image
     }
 
     /// The length of the text of the index (the tests size an index by it; the host never asks).
@@ -200,7 +369,32 @@ impl Fm {
 
     /// How many documents the index holds.
     pub fn docs(&self) -> usize {
-        self.starts.len()
+        self.ndocs
+    }
+
+    /// The `i`th count of the table of counts.
+    fn ckpt(&self, i: usize) -> usize {
+        take_u32(self.bytes(), self.at.ckpt + 4 * i) as usize
+    }
+
+    /// The rows `lo..hi` of the transform.
+    fn bwt(&self, lo: usize, hi: usize) -> &[u8] {
+        &self.bytes()[self.at.bwt + lo..self.at.bwt + hi]
+    }
+
+    /// The `k`th kept row.
+    fn row(&self, k: usize) -> u32 {
+        take_u32(self.bytes(), self.at.rows + 4 * k)
+    }
+
+    /// The position in the text of the `k`th kept row.
+    fn val(&self, k: usize) -> u32 {
+        take_u32(self.bytes(), self.at.vals + 4 * k)
+    }
+
+    /// Where the `d`th document begins in the text.
+    fn start(&self, d: usize) -> u32 {
+        take_u32(self.bytes(), self.at.starts + 4 * d)
     }
 
     /// How many times `b` is in the first `i` rows of the transform; `col` is its column.
@@ -208,14 +402,14 @@ impl Fm {
         let r = i >> self.shift;
         let base = r << self.shift;
         if i == base {
-            return self.ckpt[r * self.sigma + col] as usize;
+            return self.ckpt(r * self.sigma + col);
         }
         let next = base + (1usize << self.shift);
         if next <= self.n && next - i < i - base {
             // the count at the next block, less what lies between `i` and it: the shorter walk
-            (self.ckpt[(r + 1) * self.sigma + col] as usize).saturating_sub(count_byte(&self.bwt[i..next], b))
+            self.ckpt((r + 1) * self.sigma + col).saturating_sub(count_byte(self.bwt(i, next), b))
         } else {
-            self.ckpt[r * self.sigma + col] as usize + count_byte(&self.bwt[base..i], b)
+            self.ckpt(r * self.sigma + col) + count_byte(self.bwt(base, i), b)
         }
     }
 
@@ -246,6 +440,20 @@ impl Fm {
         ep - sp
     }
 
+    /// The kept row `row`, if it is one: its place among the kept rows.
+    fn kept(&self, row: u32) -> Option<usize> {
+        let (mut lo, mut hi) = (0usize, self.marked);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            match self.row(mid).cmp(&row) {
+                std::cmp::Ordering::Less => lo = mid + 1,
+                std::cmp::Ordering::Equal => return Some(mid),
+                std::cmp::Ordering::Greater => hi = mid,
+            }
+        }
+        None
+    }
+
     /// Where in the text the suffix of row `row` begins: back by one byte at a time to a row whose position is kept. None for an index that is not whole.
     pub fn position(&self, mut row: usize) -> Option<usize> {
         let mut steps = 0usize;
@@ -253,10 +461,10 @@ impl Fm {
             if row >= self.n {
                 return None;
             }
-            if (self.marked_bits[row >> 3] >> (row & 7)) & 1 == 1 {
+            if (self.bytes()[self.at.bits + (row >> 3)] >> (row & 7)) & 1 == 1 {
                 break;
             }
-            let b = self.bwt[row];
+            let b = self.bwt(row, row + 1)[0];
             let col = self.col[b as usize];
             if col < 0 || steps > self.n {
                 return None;
@@ -264,15 +472,23 @@ impl Fm {
             row = self.c[b as usize] as usize + self.occ(col as usize, b, row);
             steps += 1;
         }
-        let at = self.marked_rows.binary_search(&(row as u32)).ok()?;
-        Some(self.marked_vals[at] as usize + steps)
+        let at = self.kept(row as u32)?;
+        Some(self.val(at) as usize + steps)
     }
 
     /// The document that holds text position `at`, and the offset in it.
     pub fn doc_of(&self, at: usize) -> Option<(usize, usize)> {
-        let after = self.starts.partition_point(|&s| s as usize <= at);
-        let doc = after.checked_sub(1)?;
-        Some((doc, at - self.starts[doc] as usize))
+        let (mut lo, mut hi) = (0usize, self.ndocs); // how many documents begin at or before `at`
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if self.start(mid) as usize <= at {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let doc = lo.checked_sub(1)?;
+        Some((doc, at - self.start(doc) as usize))
     }
 
     /// The documents that hold `pattern`, looking at the first `max_rows` places of it. `complete` is false when the pattern has more places than that (it is too common to be told apart cheaply) or
@@ -304,98 +520,20 @@ impl Fm {
         out.sort_unstable();
         out
     }
+}
 
-    /// For the tests: this index with each kept row moved to the next row where that is free. The structure is valid and the file is sealed as any other, but a walk that ends in a row that moved finds no
-    /// position, so what the index says of a word is not whole (`complete` is false) while every check of the file passes: the state a bug of the build, or a file made by hand, could leave.
-    #[cfg(test)]
-    pub(crate) fn with_the_kept_rows_moved(mut self) -> Fm {
-        for k in 0..self.marked_rows.len() {
-            let next = self.marked_rows.get(k + 1).copied().unwrap_or(self.n as u32);
-            if self.marked_rows[k] + 1 < next {
-                self.marked_rows[k] += 1;
-            }
-        }
-        self
-    }
+/// Whether every number of `words` (little-endian, four bytes each) is below `limit`.
+fn below(words: &[u8], limit: usize) -> bool {
+    words.chunks_exact(4).all(|w| (u32::from_le_bytes([w[0], w[1], w[2], w[3]]) as usize) < limit)
+}
 
-    /// The index as a file: a header, the arrays, and a checksum of all of it.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(HEAD + self.n * 2 + 64);
-        out.extend_from_slice(&MAGIC);
-        put_u32s(&mut out, &[VERSION, self.n as u32, self.shift, self.sample as u32, self.sigma as u32, self.starts.len() as u32, self.marked_rows.len() as u32]);
-        out.extend_from_slice(&self.sym);
-        put_u32s(&mut out, &self.c);
-        out.extend_from_slice(&self.bwt);
-        put_u32s(&mut out, &self.ckpt);
-        out.extend_from_slice(&self.marked_bits);
-        put_u32s(&mut out, &self.marked_rows);
-        put_u32s(&mut out, &self.marked_vals);
-        put_u32s(&mut out, &self.starts);
-        let sum = checksum(&out);
-        out.extend_from_slice(&sum.to_le_bytes());
-        out
-    }
-
-    /// The index of a file made by `to_bytes`. Every field is checked before it is used, so that a file that was cut, changed or made by hand is refused (`corrupt`, `version`) and an index that is
-    /// returned can be asked anything without a panic.
-    pub fn from_bytes(bytes: &[u8]) -> Result<Fm> {
-        if bytes.len() < HEAD + 8 || bytes[..8] != MAGIC {
-            return Err("corrupt");
-        }
-        let (body, tail) = bytes.split_at(bytes.len() - 8);
-        if checksum(body) != u64::from_le_bytes(tail.try_into().map_err(|_| "corrupt")?) {
-            return Err("corrupt");
-        }
-        let field = |k: usize| take_u32(body, 8 + 4 * k) as usize;
-        if field(0) != VERSION as usize {
-            return Err("version");
-        }
-        let (n, shift, sample, sigma, ndocs, marked) = (field(1), field(2), field(3), field(4), field(5), field(6));
-        if n == 0 || n >= (1usize << 31) - 1 || shift > 30 || sample == 0 || sigma == 0 || sigma > 256 || marked == 0 || marked > n {
-            return Err("corrupt");
-        }
-        let blocks = n.div_ceil(1usize << shift);
-        let ckpt_len = (blocks + 1).checked_mul(sigma).ok_or("corrupt")?;
-        // the arrays, one after the other; every length is a number of this file's own header, so the sum is the length of the file or the file is refused
-        let sizes = [sigma, 257 * 4, n, ckpt_len * 4, n.div_ceil(8), marked * 4, marked * 4, ndocs * 4];
-        let mut at = HEAD;
-        let mut parts: Vec<&[u8]> = Vec::with_capacity(sizes.len());
-        for size in sizes {
-            let end = at.checked_add(size).ok_or("corrupt")?;
-            parts.push(body.get(at..end).ok_or("corrupt")?);
-            at = end;
-        }
-        if at != body.len() {
-            return Err("corrupt");
-        }
-        let sym = parts[0].to_vec();
-        if sym.windows(2).any(|w| w[0] >= w[1]) {
-            return Err("corrupt");
-        }
-        let mut col = [-1i16; 256];
-        for (j, &b) in sym.iter().enumerate() {
-            col[b as usize] = j as i16;
-        }
-        let c_all = take_u32s(parts[1]);
-        let mut c = [0u32; 257];
-        c.copy_from_slice(&c_all);
-        if c[0] != 0 || c[256] as usize != n || c.windows(2).any(|w| w[0] > w[1]) {
-            return Err("corrupt");
-        }
-        let bwt = parts[2].to_vec();
-        if bwt.iter().any(|&b| col[b as usize] < 0) {
-            return Err("corrupt");
-        }
-        let ckpt = take_u32s(parts[3]);
-        let marked_bits = parts[4].to_vec();
-        let (marked_rows, marked_vals) = (take_u32s(parts[5]), take_u32s(parts[6]));
-        if marked_rows.windows(2).any(|w| w[0] >= w[1]) || marked_rows.iter().any(|&r| r as usize >= n) || marked_vals.iter().any(|&v| v as usize >= n) {
-            return Err("corrupt");
-        }
-        let starts = take_u32s(parts[7]);
-        if starts.windows(2).any(|w| w[0] >= w[1]) || starts.iter().any(|&s| s as usize >= n) {
-            return Err("corrupt");
-        }
-        Ok(Fm { n, shift: shift as u32, sample, sigma, col, sym, c, bwt, ckpt, marked_bits, marked_rows, marked_vals, starts })
-    }
+/// Whether the numbers of `words` are below `limit` and each is more than the one before.
+fn rises_below(words: &[u8], limit: usize) -> bool {
+    let mut before: Option<u32> = None;
+    words.chunks_exact(4).all(|w| {
+        let now = u32::from_le_bytes([w[0], w[1], w[2], w[3]]);
+        let ok = (now as usize) < limit && before.is_none_or(|b| b < now);
+        before = Some(now);
+        ok
+    })
 }
