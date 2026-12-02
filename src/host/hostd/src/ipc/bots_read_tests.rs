@@ -236,6 +236,19 @@ fn a_conversation_the_index_names_is_read_in_depth_and_does_not_use_up_the_newes
 }
 
 #[test]
+fn a_long_record_the_index_names_is_read_as_a_stream_and_one_left_for_the_budget_is_counted_and_still_found_by_its_title() {
+    let items: Vec<ChatItem> = (0..CHATS_READ + 4).map(|n| item("claude", &format!("c{n}"), Some("/w"), if n == 1 { "the needle notes" } else { "chat" }, T0 - n as u64)).collect();
+    let mut ways = vec![Way::Plain; items.len()];
+    (ways[0], ways[1], ways[2]) = (Way::Huge, Way::Spent, Way::Spent);
+    let log = ReadLog::default();
+    let out = search_chats(&items, &terms("needle"), 10, later(), &ways, &logged_read(&log, |id| vec![said(false, if id == "c0" { "a needle in a long record" } else { "nothing" })]));
+    assert_eq!((out.huge, out.spent, out.read, out.titles_only, out.matched), (1, 1, CHATS_READ + 1, 1, 2), "one long record was read, one was left (the other one that was left is found by its title, which asks for no read), and the forty plain ones were still read");
+    assert_eq!(log.borrow().iter().filter(|(_, way)| *way == Way::Huge).map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c0"], "the one that was read was told that it is a long one");
+    let handles: Vec<&str> = out.hits.iter().map(|h| h.handle.as_str()).collect();
+    assert_eq!(handles, ["claude:c0", "claude:c1"], "the long record holds the word, and the one that was left is found by its title");
+}
+
+#[test]
 fn a_conversation_known_to_be_too_long_is_not_tried_takes_none_of_the_forty_and_its_title_still_finds_it() {
     let items: Vec<ChatItem> = (0..CHATS_READ + 22).map(|n| item("claude", &format!("c{n}"), Some("/w"), if n == 1 { "the needle notes" } else { "chat" }, T0 - n as u64)).collect();
     let all_long = vec![Way::Long; items.len()];
@@ -264,7 +277,7 @@ fn with_the_index_a_search_finds_what_the_plain_search_finds_and_the_older_ones_
     let items: Vec<ChatItem> = (0..70).rev().map(|k| item("claude", &format!("c{k}"), Some("/w"), "chat", T0 + k as u64)).collect();
     let number = |it: &ChatItem| it.provider_session[1..].parse::<usize>().unwrap();
     let stamp = |it: &ChatItem| Stamp { handle: handle_of(it), size: 100 + number(it) as u64, mtime_ns: (number(it) as i64 + 1) * 1_000_000_000 };
-    let tune = HistTuning { unit_bytes: 300, young_ns: 2_000_000_000, spacing_ms: 0, min_new: 2, age_secs: 100 };
+    let tune = HistTuning { unit_bytes: 300, young_ns: 2_000_000_000, spacing_ms: 0, min_new: 2, age_secs: 100, huge_bytes: 0 };
     let list: Vec<bots_chats::Candidate<usize>> = items.iter().enumerate().map(|(k, it)| bots_chats::Candidate { stamp: stamp(it), at: it.updated_at, item: k }).collect();
     let read_text = |k: &usize| bots_chats::Read::Text(crate::hist_corpus::doc_text(composite_said(number(&items[*k])).iter().map(String::as_str)).unwrap());
     let restamp = |k: &usize| Some(stamp(&items[*k]));
@@ -381,6 +394,8 @@ fn the_text_of_a_search_names_the_place_of_every_hit_and_says_no_evidence_when_t
         passed: 2,
         ruled_out: 0,
         too_long: 0,
+        huge: 0,
+        spent: 0,
         titles_only: 10,
         cut: None,
         history: None,
@@ -407,6 +422,11 @@ fn the_text_of_a_search_names_the_place_of_every_hit_and_says_no_evidence_when_t
     let (text, _) = render(&b, &terms("cache"), Some((&Files::default(), None)), Some(&None), Some(&long), 0);
     assert!(text.lines().any(|l| l == "chats: 0 of 0 that hold every word (0 looked at, 0 read, 0 could not be read, 4 ruled out by the index, 3 too long to read)"), "{text}");
     assert!(!none.contains("too long"), "a search that passed over no long conversation says nothing of them");
+    let budget = Chats { ruled_out: 4, huge: 1, spent: 2, ..Chats::default() };
+    let (text, cut) = render(&b, &terms("cache"), Some((&Files::default(), None)), Some(&None), Some(&budget), 0);
+    assert!(text.lines().any(|l| l == "chats: 0 of 0 that hold every word (0 looked at, 0 read, 0 could not be read, 4 ruled out by the index, 1 of them long records read in depth, 2 long records left unread)"), "{text}");
+    assert_eq!(cut, ["chats: 2 long records that the index names were left unread, the budget of this call for such records was used up"]);
+    assert!(!none.contains("left unread") && !none.contains("long records read"), "a search that read none says nothing of them");
 }
 
 #[test]
@@ -709,6 +729,8 @@ fn the_specification_of_the_index_states_the_constants_the_code_has() {
         ("SEARCH_CAP", "ipc/bots_chats.rs", bytes(SEARCH_CAP)),
         ("SEARCH_FILE", "ipc/bots_chats.rs", spec_bytes(SEARCH_FILE)),
         ("BIG_FILE", "ipc/bots_chats.rs", spec_bytes(bots_chats::BIG_FILE)),
+        ("HUGE_BYTES", "ipc/bots_chats.rs", spec_bytes(bots_chats::HUGE_BYTES)),
+        ("CODEX_WEIGHT", "ipc/bots_chats.rs", spec_count(bots_chats::CODEX_WEIGHT)),
         ("CHATS_READ", "ipc/bots_read.rs", count(CHATS_READ)),
         ("FINDERS", "ipc/bots_read.rs", count(FINDERS)),
         ("READERS", "ipc/bots_read.rs", count(READERS)),
@@ -743,6 +765,7 @@ fn the_specification_of_the_index_states_the_constants_the_code_has() {
         ("LICO_HIST_INDEX_SPACING_MS", spec_count(chats.spacing_ms)),
         ("LICO_HIST_INDEX_MIN_NEW", count(chats.min_new)),
         ("LICO_HIST_INDEX_AGE_SECS", spec_count(chats.age_secs)),
+        ("LICO_HIST_HUGE_BYTES", spec_count(chats.huge_bytes)),
     ];
     let rows = spec_rows(spec, "### 4.5 What the environment may change");
     let listed: Vec<(String, String)> = rows.iter().map(|row| (row[0].replace('`', ""), row[2].clone())).collect();

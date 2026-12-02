@@ -36,6 +36,10 @@ pub(super) const SEARCH_FILE: u64 = 64 << 20;
 /// The longest record file that is read as a stream, for the index and for the search the index names it for: the newest of what was said is kept and nothing else, so the memory is the same as for a short one and
 /// the time is the pass over the whole record (`M25-P28c-5`). It is the bound of the programs' own readers.
 pub(super) const BIG_FILE: u64 = records::MAX_RECORD;
+/// What one search may read, in all, of the records that are longer than a search opens (`Way::Huge`), counted in `read_cost`: a call stays near its time whatever the archive holds, and says how many records it
+/// left (`Way::Spent`). A Codex rollout counts `CODEX_WEIGHT` times, since it is stored compressed and read decoded.
+pub(super) const HUGE_BYTES: u64 = 512 << 20;
+pub(super) const CODEX_WEIGHT: u64 = 8;
 
 /// The name of a conversation for `find` to give and `session` to take: `claude:ID`, with `@ACCOUNT` when an account of Lico holds it and not the program's own home.
 pub(super) fn handle_of(item: &ChatItem) -> String {
@@ -71,13 +75,16 @@ pub(super) fn read_chat(shared: &Shared, item: &ChatItem, cap: usize, file_max: 
 
 /// How a search reads one conversation: as it always did (`Plain`: the newest `CHATS_READ` of these are read, the newest `SEARCH_CAP` bytes of each), in depth (`Deep`: the index says that every word is
 /// somewhere in it, so it is read as far as the index's text goes, whatever its age), or not at all: `Skip` (the index says that it cannot hold every word) and `Long` (the index says that its record is longer
-/// than a search opens, which the read that would be made would find out again; it is counted and its title is still looked at).
+/// than a search opens, which the read that would be made would find out again; it is counted and its title is still looked at). `Huge` is the way of a record longer than a search opens that the index names: it
+/// is read as a stream, in depth, inside the budget of the search (`HUGE_BYTES`); `Spent` is the same record when the budget is used up (it is counted and its title is still looked at).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Way {
     Plain,
     Deep,
     Skip,
     Long,
+    Huge,
+    Spent,
 }
 
 /// How the index stood in a search, for the answer: `none` (there is none), `building`, `fresh` (it holds every conversation of the folder), `partial` (it holds some, and the rest were read as before).
@@ -127,11 +134,13 @@ pub(super) struct Tuning {
     pub(super) spacing_ms: u64,
     pub(super) min_new: usize,
     pub(super) age_secs: u64,
+    /// The bytes of records longer than a search opens that one search may read in depth.
+    pub(super) huge_bytes: u64,
 }
 
 impl Default for Tuning {
     fn default() -> Tuning {
-        Tuning { unit_bytes: hist_corpus::UNIT_BYTES, young_ns: 2_000_000_000, spacing_ms: 300_000, min_new: 32, age_secs: 3_600 }
+        Tuning { unit_bytes: hist_corpus::UNIT_BYTES, young_ns: 2_000_000_000, spacing_ms: 300_000, min_new: 32, age_secs: 3_600, huge_bytes: HUGE_BYTES }
     }
 }
 
@@ -151,6 +160,7 @@ impl Tuning {
             spacing_ms: pick("LICO_HIST_INDEX_SPACING_MS", base.spacing_ms, 0),
             min_new: pick("LICO_HIST_INDEX_MIN_NEW", base.min_new as u64, 1) as usize,
             age_secs: pick("LICO_HIST_INDEX_AGE_SECS", base.age_secs, 0),
+            huge_bytes: pick("LICO_HIST_HUGE_BYTES", base.huge_bytes, 0),
         }
     }
 }
@@ -299,11 +309,20 @@ pub(super) fn plan(state: &Path, all: &[Option<Stamp>], mine: &[usize], terms: &
     let (mut ways, mut unread, mut unusable, mut late) = (vec![Way::Plain; mine.len()], 0, 0, 0);
     if let Some(manifest) = &manifest {
         let narrowed = hist_corpus::narrow(state, manifest, &cover_mine, terms, deadline);
+        let mut budget = tune.huge_bytes;
         for (k, way) in ways.iter_mut().enumerate() {
             *way = if !narrowed.keep[k] {
                 Way::Skip
-            } else if narrowed.long[k] || narrowed.over[k] {
-                Way::Long // a record over the bound of a search is not opened by a search yet (the stream of a search that the index names it for follows)
+            } else if narrowed.long[k] || (narrowed.over[k] && !narrowed.likely[k]) {
+                Way::Long // a record over the bound of a search that the index does not name is not opened by a search
+            } else if narrowed.over[k] {
+                let cost = all[mine[k]].as_ref().map_or(u64::MAX, read_cost);
+                if cost <= budget {
+                    budget -= cost; // newest first: the newest records have the budget first
+                    Way::Huge
+                } else {
+                    Way::Spent
+                }
             } else if narrowed.likely[k] {
                 Way::Deep
             } else {
@@ -325,6 +344,15 @@ pub(super) fn plan(state: &Path, all: &[Option<Stamp>], mine: &[usize], terms: &
         note: Note { state: state_word, covered, uncovered, unread, unusable, late, failed },
         build: wants_build(manifest.as_ref(), dense.len(), uncovered_all, unusable, now_ms / 1000, tune),
         warm: late > 0,
+    }
+}
+
+/// What reading a record in depth costs a search against its budget (`HUGE_BYTES`): the size of its file, and a Codex rollout `CODEX_WEIGHT` times (it is stored compressed and read decoded).
+fn read_cost(stamp: &Stamp) -> u64 {
+    if stamp.handle.starts_with("codex:") {
+        stamp.size.saturating_mul(CODEX_WEIGHT)
+    } else {
+        stamp.size
     }
 }
 

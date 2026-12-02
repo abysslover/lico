@@ -18,9 +18,9 @@ from tests.test_continue import program_args
 from tests.test_pinned_bot import pin
 
 
-def hist_host(directory):
+def hist_host(directory, more_env=None):
     """A host with the doubles as its programs and the index made as soon as it is wanted: a record is old enough at once, a build may follow a build at once, one new conversation or an index of any age asks for one."""
-    env = {"LICO_HIST_INDEX_YOUNG_MS": "0", "LICO_HIST_INDEX_SPACING_MS": "0", "LICO_HIST_INDEX_MIN_NEW": "1", "LICO_HIST_INDEX_AGE_SECS": "0"}
+    env = {"LICO_HIST_INDEX_YOUNG_MS": "0", "LICO_HIST_INDEX_SPACING_MS": "0", "LICO_HIST_INDEX_MIN_NEW": "1", "LICO_HIST_INDEX_AGE_SECS": "0", **(more_env or {})}
     with usual_umask():
         return start(directory, extra=program_args(directory), sessions=0, producing=0, history=0, retain=100000, env_overrides=env)
 
@@ -162,6 +162,58 @@ def test_a_record_that_is_too_long_for_a_search_is_not_tried_again_once_the_inde
                 long_record.truncate(66 * 1024 * 1024)
             again = find(conn, address, "nonexistentword", kind="chats")
             assert "too long to read" not in again["text"] and re.search(r"1 could not be read", again["text"]), again["text"]
+        finally:
+            host.stop()
+
+
+def a_long_record(directory, a, sid, mib=65):
+    """A conversation whose record is longer than a search opens (64 MiB): what was said is at its head and the rest is a sparse file (nothing is written)."""
+    record(directory, a, sid, ("user", "the long talk about the weather"), ("assistant", "The old bridge is closed since the flood."))
+    with open(Path(directory) / "home" / ".claude" / "projects" / "-work-alpha" / f"{sid}.jsonl", "r+b") as long_record:
+        long_record.truncate(mib * 1024 * 1024)
+
+
+def test_a_record_over_64_mib_is_read_as_a_stream_when_the_index_names_it_and_is_ruled_out_by_its_words():
+    with private_dir() as directory:
+        host, _ = hist_host(directory)
+        try:
+            conn = Conn(host.socket)
+            a, _other = a_world(directory)
+            big = "7c1d2e3f-0000-4000-8000-0000000000e3"
+            a_long_record(directory, a, big)
+            address = pin(conn, a)["address"]
+            first = find(conn, address, "flood", kind="chats")
+            assert first["history"]["state"] == "building" and handles(first) == [], "without the index a search refuses a record that long: " + first["text"]
+            assert re.search(r"1 could not be read", first["text"]), first["text"]
+
+            found = fresh(conn, address, "flood")
+            assert handles(found) == [f"claude:{big}"] and "bridge is closed" in found["text"], "the index holds what was said in it, and the search reads the record as a stream: " + found["text"]
+            assert re.search(r"^chats: 1 of 1 that hold every word \(5 looked at, 1 read, 0 could not be read, 4 ruled out by the index, 1 of them long records read in depth\)$", found["text"], re.M), found["text"]
+            assert "left unread" not in found["text"] and "limits:" not in found["text"], found["text"]
+            kept = (Path(directory) / "hist_index" / "manifest").read_text()
+            assert len(re.findall(r"^d o ", kept, re.M)) == 1 and len(re.findall(r"^d l ", kept, re.M)) == 0, "the record is in the table as one over the bound, with its text"
+
+            # a word that is not in it rules it out: the record is not read again, and a word of another conversation does not take it
+            nothing = find(conn, address, "nonexistentword", kind="chats")
+            assert re.search(r"^chats: 0 of 0 that hold every word \(5 looked at, 0 read, 0 could not be read, 5 ruled out by the index\)$", nothing["text"], re.M), nothing["text"]
+            assert handles(find(conn, address, "binder", kind="chats")) == [f"claude:{IN_ID}", f"claude:{DEEP_ID}"]
+        finally:
+            host.stop()
+
+
+def test_a_search_reads_long_records_only_up_to_its_budget_and_says_how_many_it_left():
+    with private_dir() as directory:
+        host, _ = hist_host(directory, {"LICO_HIST_HUGE_BYTES": str(1 << 20)})  # a megabyte: not even one record of 65 MiB
+        try:
+            conn = Conn(host.socket)
+            a, _other = a_world(directory)
+            big = "7c1d2e3f-0000-4000-8000-0000000000e4"
+            a_long_record(directory, a, big)
+            address = pin(conn, a)["address"]
+            left = fresh(conn, address, "flood")
+            assert handles(left) == [], "the record was named by the index and the budget did not take it: " + left["text"]
+            assert re.search(r"^chats: 0 of 0 that hold every word \(5 looked at, 0 read, 0 could not be read, 4 ruled out by the index, 1 long records left unread\)$", left["text"], re.M), left["text"]
+            assert any("left unread" in why for why in left["cut"]) and "limits: " in left["text"], (left["cut"], left["text"])
         finally:
             host.stop()
 

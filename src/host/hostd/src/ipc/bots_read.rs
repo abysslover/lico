@@ -18,7 +18,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
-use super::bots_chats::{self, handle_of, listed, read_chat, Note as HistNote, Tuning as HistTuning, Way, SEARCH_CAP, SEARCH_FILE};
+use super::bots_chats::{self, handle_of, listed, read_chat, Note as HistNote, Tuning as HistTuning, Way, BIG_FILE, SEARCH_CAP, SEARCH_FILE};
 use super::bots_ops::state_dir;
 use crate::bot_find::{self, Commit, Files, Terms};
 use crate::bot_index::{self, Note, Place};
@@ -40,7 +40,6 @@ static READING: AtomicUsize = AtomicUsize::new(0);
 const CHATS_READ: usize = 40;
 /// Of one conversation that is read for `session`: the newest bytes of what was said that are kept, and the longest record file.
 const READ_CAP: usize = 4 << 20;
-const READ_FILE: u64 = 256 << 20;
 /// A page of a conversation: the text of the default one, of the longest one and of the shortest one (the head of the text takes `continuation::HEAD_RESERVE` of it, so the shortest leaves 2 KiB for
 /// what was said).
 pub(super) const PAGE: usize = 24 << 10;
@@ -135,6 +134,9 @@ struct Chats {
     ruled_out: usize,
     too_long: usize,
     titles_only: usize,
+    /// Records longer than a search opens that the index named and the search read in depth (they are in `read` too), and ones it named and left, the budget of the call being used up.
+    huge: usize,
+    spent: usize,
     cut: Option<&'static str>,
     /// How the index of the conversations stood (none when the host keeps none).
     history: Option<HistNote>,
@@ -170,12 +172,16 @@ fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Insta
         } else if way == Way::Long {
             out.too_long += 1; // the read would fail as it did when the index was made; it takes none of the newest `CHATS_READ` either
             None
+        } else if way == Way::Spent {
+            out.spent += 1; // named by the index, and the budget of bytes of long records is used up: its title was judged, and the answer says that it was left
+            None
         } else if way == Way::Plain && plain >= CHATS_READ {
             out.titles_only += 1;
             None
         } else {
             plain += usize::from(way == Way::Plain);
             out.read += 1;
+            out.huge += usize::from(way == Way::Huge);
             match read(item, way) {
                 Ok(found) => said_with(&found, terms).map(Some),
                 Err(_) => {
@@ -206,7 +212,10 @@ struct Ask<'a> {
 /// words of the query, a search that finds it missing or old starts a build in the background, and one that could not reach every unit in time has them opened for the next. `now_ms` is the time for the rules of a build.
 fn search_in_folder(shared: &Arc<Shared>, items: Vec<ChatItem>, ask: &Ask, tune: &HistTuning, now_ms: u64) -> Chats {
     let Ask { dir, terms, limit, deadline } = *ask;
-    let read = |item: &ChatItem, way: Way| read_chat(shared, item, if way == Way::Deep { crate::hist_corpus::READ_BYTES } else { SEARCH_CAP }, SEARCH_FILE);
+    let read = |item: &ChatItem, way: Way| {
+        let deep = matches!(way, Way::Deep | Way::Huge);
+        read_chat(shared, item, if deep { crate::hist_corpus::READ_BYTES } else { SEARCH_CAP }, if way == Way::Huge { BIG_FILE } else { SEARCH_FILE })
+    };
     let Ok(state) = state_dir(shared) else {
         return search_chats(&below(items, dir), terms, limit, deadline, &[], &read);
     };
@@ -287,7 +296,9 @@ fn render(bot: &Bot, terms: &Terms, files: Option<(&Files, Option<&Note>)>, comm
         found += chats.hits.len();
         let ruled = if chats.ruled_out > 0 { format!(", {} ruled out by the index", chats.ruled_out) } else { String::new() };
         let long = if chats.too_long > 0 { format!(", {} too long to read", chats.too_long) } else { String::new() };
-        text.push_str(&format!("chats: {} of {} that hold every word ({} looked at, {} read, {} could not be read{ruled}{long})\n", chats.hits.len(), chats.matched, chats.looked, chats.read, chats.passed));
+        let huge = if chats.huge > 0 { format!(", {} of them long records read in depth", chats.huge) } else { String::new() };
+        let spent = if chats.spent > 0 { format!(", {} long records left unread", chats.spent) } else { String::new() };
+        text.push_str(&format!("chats: {} of {} that hold every word ({} looked at, {} read, {} could not be read{ruled}{long}{huge}{spent})\n", chats.hits.len(), chats.matched, chats.looked, chats.read, chats.passed));
         if let Some(history) = &chats.history {
             text.push_str(&format!("history: {}\n", history.words()));
         }
@@ -296,6 +307,9 @@ fn render(bot: &Bot, terms: &Terms, files: Option<(&Files, Option<&Note>)>, comm
             text.push_str(&format!("  {} {} \"{}\"{said}\n", hit.handle, when(hit.at as i64, offset), hit.title));
         }
         cut.extend(chats.cut.map(|why| format!("chats: {why}")));
+        if chats.spent > 0 {
+            cut.push(format!("chats: {} long records that the index names were left unread, the budget of this call for such records was used up", chats.spent));
+        }
         if chats.cut.is_none() && chats.titles_only > 0 {
             cut.push(format!("chats: the newest {CHATS_READ} were read, the older ones by title only"));
         }
@@ -429,7 +443,7 @@ pub(super) fn session(shared: &Arc<Shared>, bot: &Bot, chat: &str, before: Optio
     if !item.cwd.as_deref().is_some_and(|c| within(&bot.dir, c)) {
         return Err("not_in_folder");
     }
-    let found = read_chat(shared, item, READ_CAP, READ_FILE).map_err(|refusal| {
+    let found = read_chat(shared, item, READ_CAP, BIG_FILE).map_err(|refusal| {
         eprintln!("lico-host: bot.session: the conversation of {provider} was not read: {}", refusal.words());
         refusal.code()
     })?;

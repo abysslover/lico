@@ -30,6 +30,26 @@ fn a_plan_leaves_out_names_or_leaves_alone_each_conversation_as_the_index_knows_
 }
 
 #[test]
+fn a_search_reads_the_long_records_the_index_names_newest_first_up_to_its_budget_and_a_smaller_one_after_the_rest_still_fits() {
+    let state = State::new();
+    let mut convs: Vec<Conv> = (0..7).map(|k| conv(k, &[&format!("needle w{k}"), "tail"])).collect();
+    // the newest first: 6 is a Codex rollout of 10 MiB (it counts eight times), then 100, 200, 100, 300 and 20 MiB, and 0 is a short record
+    for (k, mib) in [(1, 20u64), (2, 300), (3, 100), (4, 200), (5, 100), (6, 10)] {
+        convs[k].how = How::Over;
+        convs[k].size = mib << 20;
+    }
+    convs[6].handle = "codex:c6".into();
+    let (_, _) = build(state.path(), NOW_NS, &convs);
+    let all: Vec<Option<Stamp>> = convs.iter().map(|c| Some(stamp_of_conv(c))).collect();
+    let mine = [6, 5, 4, 3, 2, 1, 0];
+    let ways = |tune: &Tuning, query: &str| plan(state.path(), &all, &mine, &terms(query), far(), tune, 0).ways;
+    // 80 (the rollout) + 100 + 200 + 100 = 480 of the 512 MiB; the 300 does not fit and is left, the 20 after it still does
+    assert_eq!(ways(&tune(), "needle"), [Way::Huge, Way::Huge, Way::Huge, Way::Huge, Way::Spent, Way::Huge, Way::Deep]);
+    assert_eq!(ways(&Tuning { huge_bytes: 0, ..tune() }, "needle"), [Way::Spent, Way::Spent, Way::Spent, Way::Spent, Way::Spent, Way::Spent, Way::Deep], "no budget: every one that is named is left, counted");
+    assert_eq!(ways(&tune(), "w4"), [Way::Skip, Way::Skip, Way::Huge, Way::Skip, Way::Skip, Way::Skip, Way::Skip], "the words rule out the long records too, and a record that is ruled out costs no budget");
+}
+
+#[test]
 fn the_state_of_the_index_is_none_fresh_partial_or_building() {
     let state = State::new();
     let convs = seven();

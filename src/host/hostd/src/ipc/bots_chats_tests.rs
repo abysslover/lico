@@ -122,7 +122,7 @@ fn seven() -> Vec<Conv> {
 
 /// The rules of a build for the tests: a unit is full at 50 bytes (three of the conversations above), a record is young for two seconds, and nothing waits.
 fn tune() -> Tuning {
-    Tuning { unit_bytes: 50, young_ns: 2_000_000_000, spacing_ms: 0, min_new: 2, age_secs: 100 }
+    Tuning { unit_bytes: 50, young_ns: 2_000_000_000, spacing_ms: 0, min_new: 2, age_secs: 100, huge_bytes: HUGE_BYTES }
 }
 
 /// A build of `convs` at `now_ns`, with the conversations read from the table; what was read, in the order it was read, is given back with the answer. `cancelled` is asked as `build_now` asks it.
@@ -219,12 +219,15 @@ fn the_environment_can_make_the_rules_of_a_build_shorter_and_never_longer() {
     assert_eq!((default.unit_bytes, default.young_ns, default.spacing_ms, default.min_new, default.age_secs), (32 << 20, 2_000_000_000, 300_000, 32, 3_600));
     assert_eq!(env(&[]), default);
     let shorter = env(&[("LICO_HIST_INDEX_UNIT_BYTES", "4096"), ("LICO_HIST_INDEX_YOUNG_MS", "0"), ("LICO_HIST_INDEX_SPACING_MS", "50"), ("LICO_HIST_INDEX_MIN_NEW", "1"), ("LICO_HIST_INDEX_AGE_SECS", "0")]);
-    assert_eq!(shorter, Tuning { unit_bytes: 4096, young_ns: 0, spacing_ms: 50, min_new: 1, age_secs: 0 });
+    assert_eq!(shorter, Tuning { unit_bytes: 4096, young_ns: 0, spacing_ms: 50, min_new: 1, age_secs: 0, huge_bytes: HUGE_BYTES });
     let refused = env(&[("LICO_HIST_INDEX_UNIT_BYTES", "999999999999"), ("LICO_HIST_INDEX_YOUNG_MS", "x"), ("LICO_HIST_INDEX_SPACING_MS", "-1"), ("LICO_HIST_INDEX_MIN_NEW", "0"), ("LICO_HIST_INDEX_AGE_SECS", "99999")]);
     assert_eq!(refused, default, "a value that is longer than the default, not a number, or under the least is not used");
     assert_eq!(env(&[("LICO_HIST_INDEX_UNIT_BYTES", "1023")]).unit_bytes, default.unit_bytes, "a unit under a kibibyte is refused");
     assert_eq!(env(&[("LICO_HIST_INDEX_UNIT_BYTES", "1024")]).unit_bytes, 1024);
     assert_eq!(env(&[("LICO_HIST_INDEX_YOUNG_MS", "2001")]).young_ns, default.young_ns, "two seconds are the longest a record is young");
+    assert_eq!(default.huge_bytes, 512 << 20);
+    assert_eq!((env(&[("LICO_HIST_HUGE_BYTES", "1048576")]).huge_bytes, env(&[("LICO_HIST_HUGE_BYTES", "0")]).huge_bytes), (1 << 20, 0), "the budget of long records may be made shorter, or none");
+    assert_eq!(env(&[("LICO_HIST_HUGE_BYTES", "536870913")]).huge_bytes, default.huge_bytes, "and never longer");
 }
 
 #[test]
@@ -502,7 +505,7 @@ fn a_record_over_the_bound_is_in_the_table_with_its_text_is_carried_by_the_open_
     let all: Vec<Option<Stamp>> = convs[..3].iter().map(|c| Some(stamp_of_conv(c))).collect();
     let mine = [0, 1, 2];
     assert_eq!(plan(state.path(), &all, &mine, &terms("alpha"), far(), &tune(), 0).ways, [Way::Deep, Way::Skip, Way::Skip], "the words are not in the text of the over record: it is ruled out as any other is");
-    assert_eq!(plan(state.path(), &all, &mine, &terms("beta"), far(), &tune(), 0).ways[1], Way::Long, "named by the words, and not opened by a search yet");
+    assert_eq!(plan(state.path(), &all, &mine, &terms("beta"), far(), &tune(), 0).ways[1], Way::Huge, "named by the words: a search reads it as a stream");
 }
 
 #[test]
