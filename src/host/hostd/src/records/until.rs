@@ -25,6 +25,12 @@ impl Drop for Until {
     }
 }
 
+/// The deadline now kept for this thread (the tests ask what a read would be bound by).
+#[cfg(test)]
+pub(crate) fn current() -> Option<Instant> {
+    UNTIL.with(Cell::get)
+}
+
 /// A stream that fails with `TimedOut` from the deadline of this thread on (and reads as it is when the thread has none).
 pub(super) struct Late<R>(pub(super) R);
 

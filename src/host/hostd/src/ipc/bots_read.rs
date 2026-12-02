@@ -180,7 +180,12 @@ fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Insta
             None
         } else {
             plain += usize::from(way == Way::Plain);
-            match read(item, way) {
+            // a record is read as a stream, and the call does not wait for the end of it: whatever the way, the read stops at the deadline of the call
+            let result = {
+                let _until = records::until(deadline);
+                read(item, way)
+            };
+            match result {
                 // the call's time came while a record was being read (the reader stops at the deadline of its thread): a long record is left unread, as one that the budget could not pay for is; any other is not counted
                 // as looked at, and the call ends here, with what it has, in time to answer
                 Err(_) if Instant::now() >= deadline => {
@@ -236,7 +241,6 @@ fn search_in_folder(shared: &Arc<Shared>, items: Vec<ChatItem>, ask: &Ask, tune:
     let Ask { dir, terms, limit, deadline } = *ask;
     let read = |item: &ChatItem, way: Way| {
         let deep = matches!(way, Way::Deep | Way::Huge);
-        let _until = records::until(deadline); // a record is read as a stream, and the call does not wait for the end of it: the read stops at the deadline
         read_chat(shared, item, if deep { crate::hist_corpus::READ_BYTES } else { SEARCH_CAP }, if way == Way::Huge { BIG_FILE } else { SEARCH_FILE })
     };
     let Ok(state) = state_dir(shared) else {

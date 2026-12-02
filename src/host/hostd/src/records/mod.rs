@@ -32,6 +32,8 @@ use crate::leads;
 use crate::provider_record::{valid_provider_session, O_NOFOLLOW, O_NONBLOCK};
 
 pub(crate) use until::until;
+#[cfg(test)]
+pub(crate) use until::current as until_now;
 
 /// The programs whose records are read here.
 pub const PROGRAMS: [&str; 3] = ["claude", "codex", "agy"];

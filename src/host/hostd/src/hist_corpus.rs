@@ -596,7 +596,12 @@ fn in_memory(dir: &Path, unit: &Unit) -> bool {
     if !meta.file_type().is_file() || meta.len() != unit.bytes {
         return true;
     }
-    Mapped::open(&file).ok().and_then(|map| map.resident_permille()).is_none_or(|permille| permille >= WARM_PERMILLE)
+    Mapped::open(&file).ok().and_then(|map| map.resident_permille()).is_none_or(warm_enough)
+}
+
+/// Whether a unit with `permille` of every thousand of its pages in the page cache is in memory for a search: nine tenths of them.
+fn warm_enough(permille: u32) -> bool {
+    permille >= WARM_PERMILLE
 }
 
 /// Read the file of a unit from its start to its end in blocks of 1 MiB and let the bytes go: the pages stay in the page cache for the searches that follow. A disk gives some 200 MiB/s to a read in order and some

@@ -42,3 +42,20 @@ fn the_narrowing_by_the_index_has_the_first_half_of_the_call_and_none_when_the_t
     assert_eq!(narrowing_time(now, now), now, "no time left: none for the narrowing");
     assert_eq!(narrowing_time(now, now - Duration::from_secs(1)), now, "a deadline that has passed does not give it a time before now");
 }
+
+#[test]
+fn a_record_is_read_bound_by_the_deadline_of_the_call_whatever_the_way_and_the_thread_has_none_after() {
+    let items: Vec<ChatItem> = (0..3).map(|n| item("claude", &format!("c{n}"), Some("/w"), "chat", T0 - n as u64)).collect();
+    let deadline = Instant::now() + Duration::from_secs(3600);
+    let seen = std::cell::RefCell::new(Vec::new());
+    let read = |it: &ChatItem, way: Way| -> Result<Found, Refusal> {
+        seen.borrow_mut().push((way, records::until_now()));
+        Ok(found(&it.provider_session, vec![said(false, "a needle")]))
+    };
+    let ways = [Way::Plain, Way::Deep, Way::Huge];
+    assert_eq!(records::until_now(), None, "no deadline before the search");
+    let out = search_chats(&items, &terms("needle"), 10, deadline, &ways, &read);
+    assert_eq!(out.read, 3);
+    assert_eq!(*seen.borrow(), vec![(Way::Plain, Some(deadline)), (Way::Deep, Some(deadline)), (Way::Huge, Some(deadline))], "each read, of every way, is bound by the deadline of the call");
+    assert_eq!(records::until_now(), None, "and the thread has none when the search is over");
+}

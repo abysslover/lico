@@ -417,3 +417,9 @@ fn a_unit_just_written_is_in_memory_and_a_unit_that_cannot_be_told_is_left_to_th
     assert!(in_memory(&dir, &Unit { name: "u7k7.fm".into(), ..unit.clone() }), "a file that is not there: true, `opened` refuses it");
     assert!(in_memory(&dir, &Unit { bytes: unit.bytes + 1, ..unit.clone() }), "a length that is not the manifest's: true, `opened` refuses it");
 }
+
+#[test]
+fn a_unit_is_in_memory_from_nine_tenths_of_its_pages_and_not_below() {
+    assert!(!warm_enough(0) && !warm_enough(1) && !warm_enough(500) && !warm_enough(899), "a unit with less than nine tenths of its pages in the cache is left to the warm-up");
+    assert!(warm_enough(900) && warm_enough(901) && warm_enough(1000), "from nine tenths on, a search may touch it");
+}
