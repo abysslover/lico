@@ -193,6 +193,23 @@ fn a_page_the_host_stopped_early_says_that_more_goes_on_from_where_it_stopped() 
     assert!(rows_of(&w).iter().all(|r| !r.0.starts_with("The host ran out of time")));
 }
 
+#[test]
+fn a_cut_with_no_page_to_go_on_from_does_not_promise_more_and_says_the_answer_may_be_short() {
+    let with_hits = Words { trail: vec![None], hits: vec![hit("claude:a", None, None)], cut: true, ..Default::default() };
+    let rows = rows_of(&with_hits);
+    assert!(rows.iter().all(|r| !r.0.contains("More goes on") && r.1 != Row::More), "{rows:?}");
+    assert!(rows.iter().any(|r| r.0.starts_with("The host could not read everything in time")), "{rows:?}");
+    let nothing = Words { asked: "alpha".into(), trail: vec![None], cut: true, ..Default::default() };
+    assert_eq!(
+        rows_of(&nothing),
+        [("Nothing found for \"alpha\", but the host could not read everything in time: ask again in a minute.".to_string(), Row::Nothing)],
+        "a late answer is not 'nothing has all of': the host did not look everywhere"
+    );
+    let at_a_page = Words { next: Some("claude:z".into()), ..nothing };
+    let rows = rows_of(&at_a_page);
+    assert!(rows[0].0.starts_with("Nothing has all of") && rows[1].0.starts_with("The host ran out of time") && rows.iter().any(|r| r.1 == Row::More), "{rows:?}");
+}
+
 // the window with a host that answers from a script
 
 #[test]

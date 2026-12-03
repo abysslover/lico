@@ -7,7 +7,7 @@
 //! of the tool `bot` runs this, so a program in a Bot's place cannot ask it.
 
 use serde_json::{json, Value};
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use super::bots_chats::{self, handle_of, listed, Tuning as HistTuning};
@@ -49,13 +49,53 @@ fn hits_json(out: &Chats) -> Vec<Value> {
         .collect()
 }
 
-/// `find.words`: the words of `query` in the conversations of this machine, `limit` hits from the page that follows `after`.
+/// The answer of the call, from what a search found (`out`) and the name of the page that follows (`next`).
+fn answer(terms: &Terms, out: &Chats, next: Option<String>) -> Reply {
+    let (mut text, mut cut) = (format!("find: {}\n", terms.words().join(" ")), Vec::new());
+    chats_text(out, transfer::utc_offset(now_secs() as i64), &mut text, &mut cut);
+    if out.matched == 0 {
+        text.push_str(if out.cut.is_some() { "no evidence yet: the search ended before the end of the list\n" } else { "no evidence: no conversation of this machine holds every word\n" });
+    }
+    if !cut.is_empty() {
+        text.push_str(&format!("limits: {}\n", cut.join("; ")));
+    }
+    Ok(obj(json!({
+        "words": terms.words(), "cut": cut, "text": text, "hits": hits_json(out), "matched": out.matched, "looked": out.looked, "next": next, "history": history_json(out.history.as_ref()),
+    })))
+}
+
+/// What the call answers when the search was not back in time: nothing found, nothing looked at, no page to go on from (the search is still reading and the next ask may find the disk warm).
+fn too_late(terms: &Terms) -> Reply {
+    let mut out = Chats::default();
+    out.cut = Some("time");
+    answer(terms, &out, None)
+}
+
+/// Runs `work` on a thread of its own and waits for its reply at most `wait`. A read that waits for the disk cannot be called back at a deadline (the first search after the disk went cold waited 45 s for 8
+/// records on this machine, in the uninterruptible wait for a page), so the call answers with `late` when the thread is not back and leaves the thread to end by itself, holding `keep` (its place among the
+/// readers) until it does: the person's window is told at its time, whatever the disk does, as a Bot's search is (`bots_read::chats_apart`).
+fn within<K: Send + 'static>(wait: Duration, keep: K, work: impl FnOnce() -> Reply + Send + 'static, late: impl FnOnce() -> Reply) -> Reply {
+    let (sender, receiver) = mpsc::channel();
+    let spawned = std::thread::Builder::new().name("find-words".into()).spawn(move || {
+        let _keep = keep;
+        let _ = sender.send(work());
+    });
+    if spawned.is_err() {
+        return Err("busy");
+    }
+    receiver.recv_timeout(wait).unwrap_or_else(|_| late())
+}
+
+/// `find.words`: the words of `query` in the conversations of this machine, `limit` hits from the page that follows `after`. The list and the search are one piece of work on a thread of its own (the first
+/// listing of a host that has just started takes a minute or more), and the call answers at `TIME` and a tenth of a second with what it has.
 pub(super) fn find(shared: &Arc<Shared>, query: &str, limit: Option<usize>, after: Option<&str>) -> Reply {
     let terms = Terms::parse(query)?;
     let _searching = transfer::take(&FINDING, FINDERS).ok_or("busy")?;
-    let _reading = transfer::take(&READING, READERS).ok_or("busy")?;
+    let reading = transfer::take(&READING, READERS).ok_or("busy")?;
     let deadline = Instant::now() + TIME;
-    find_in(shared, &listed(shared)?, &terms, limit, after, deadline)
+    let wait = deadline.saturating_duration_since(Instant::now()) + Duration::from_millis(100);
+    let (shared, words, after) = (shared.clone(), terms.clone(), after.map(str::to_string));
+    within(wait, reading, move || find_in(&shared, &listed(&shared)?, &words, limit, after.as_deref(), deadline), || too_late(&terms))
 }
 
 /// `find` in the list `items` (the Chats list, newest first) and until `deadline`: the part the tests reach without the machine's own homes.
@@ -63,18 +103,7 @@ fn find_in(shared: &Arc<Shared>, items: &[ChatItem], terms: &Terms, limit: Optio
     let limit = limit.unwrap_or(bot_find::DEFAULT_LIMIT).clamp(1, bot_find::MAX_LIMIT);
     let from = page_start(items, after).ok_or("record_not_found")?;
     let out = search_in_folder(shared, items, &Ask { dir: None, from, terms, limit, deadline }, &HistTuning::host(), bots_chats::now_ms());
-    let (mut text, mut cut) = (format!("find: {}\n", terms.words().join(" ")), Vec::new());
-    chats_text(&out, transfer::utc_offset(now_secs() as i64), &mut text, &mut cut);
-    if out.matched == 0 {
-        text.push_str("no evidence: no conversation of this machine holds every word\n");
-    }
-    if !cut.is_empty() {
-        text.push_str(&format!("limits: {}\n", cut.join("; ")));
-    }
-    Ok(obj(json!({
-        "words": terms.words(), "cut": cut, "text": text, "hits": hits_json(&out), "matched": out.matched, "looked": out.looked,
-        "next": next_after(&out, items, from), "history": history_json(out.history.as_ref()),
-    })))
+    answer(terms, &out, next_after(&out, items, from))
 }
 
 #[cfg(test)]

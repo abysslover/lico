@@ -126,3 +126,59 @@ fn no_action_of_the_tool_bot_runs_it_so_a_program_in_a_bots_place_cannot_ask_it(
     let actions = tool.args.iter().find(|(name, _)| *name == "action").unwrap().1;
     assert_eq!(actions.split('|').collect::<Vec<_>>(), ["status", "pin", "unpin", "find", "chat", "memory", "remember"], "the actions the tool offers: a new one is a decision of its own, and this search is not among them");
 }
+
+/// A reply that says which work it is, so that a test sees whose answer it got.
+fn marked(mark: &str) -> Reply {
+    Ok(obj(json!({"mark": mark})))
+}
+
+#[test]
+fn work_that_is_back_in_time_is_answered_as_it_is_and_gives_back_its_place() {
+    let place = Arc::new(());
+    let reply = within(Duration::from_secs(20), place.clone(), || marked("work"), || marked("late")).unwrap();
+    assert_eq!(reply["mark"], json!("work"), "a thread that is back in time gives its own reply");
+    let ended = Instant::now() + Duration::from_secs(5);
+    while Arc::strong_count(&place) > 1 && Instant::now() < ended {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(Arc::strong_count(&place), 1, "the place among the readers is given back when the thread ends");
+}
+
+#[test]
+fn work_that_is_not_back_is_left_to_end_alone_while_the_call_answers_late_and_the_place_stays_taken_until_it_ends() {
+    let (place, release) = (Arc::new(()), Arc::new(std::sync::atomic::AtomicBool::new(false)));
+    let held = release.clone();
+    let began = Instant::now();
+    let reply = within(
+        Duration::from_millis(100),
+        place.clone(),
+        move || {
+            while !held.load(std::sync::atomic::Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            marked("work")
+        },
+        || marked("late"),
+    )
+    .unwrap();
+    assert_eq!(reply["mark"], json!("late"), "the call answers for itself when the thread is not back");
+    assert!(began.elapsed() < Duration::from_secs(5), "and it does not wait for the thread: {:?}", began.elapsed());
+    assert_eq!(Arc::strong_count(&place), 2, "the thread still holds its place while it reads");
+    release.store(true, std::sync::atomic::Ordering::SeqCst);
+    let ended = Instant::now() + Duration::from_secs(5);
+    while Arc::strong_count(&place) > 1 && Instant::now() < ended {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(Arc::strong_count(&place), 1, "it gives the place back when it ends");
+}
+
+#[test]
+fn a_late_answer_says_time_has_found_nothing_looked_at_nothing_and_names_no_page_and_does_not_say_the_list_was_read() {
+    let reply = too_late(&Terms::parse("Needle  17_lico").unwrap()).unwrap();
+    assert_eq!(reply["words"], json!(["needle", "17_lico"]));
+    assert_eq!((reply["cut"].clone(), reply["hits"].clone(), reply["matched"].clone(), reply["looked"].clone()), (json!(["chats: time"]), json!([]), json!(0), json!(0)));
+    assert_eq!((reply["next"].clone(), reply["history"].clone()), (Value::Null, Value::Null), "no page to go on from and nothing is known of the index");
+    let text = reply["text"].as_str().unwrap();
+    assert!(text.starts_with("find: needle 17_lico\n") && text.contains("limits: chats: time"), "{text}");
+    assert!(text.contains("no evidence yet") && !text.contains("holds every word"), "a search that did not end does not say that no conversation holds the words: {text}");
+}
