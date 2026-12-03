@@ -127,6 +127,7 @@
 "tests/test_resource_scope.py" = []
 "tests/test_rig_teardown.py" = ["gui", "host"]
 "tests/test_selection.py" = []
+"tests/test_job_tmp.py" = []
 "tests/test_session_actions_window.py" = ["gui", "host"]
 "tests/test_send_to_session_window.py" = ["gui", "host"]
 "tests/test_reconnect_window.py" = ["gui", "host"]

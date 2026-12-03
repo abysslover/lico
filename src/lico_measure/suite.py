@@ -21,6 +21,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tomllib
@@ -161,14 +162,32 @@ def verify_job(out):
     return job
 
 
+def remove_tree(path):
+    """Removes a folder a job left, a read-only folder in it included; what still cannot be removed stays (nothing else depends on it)."""
+    def force(func, name, _error):
+        try:
+            os.chmod(os.path.dirname(name), 0o700)
+            os.chmod(name, 0o700)
+            func(name)
+        except OSError:
+            pass
+    shutil.rmtree(path, onexc=force)
+
+
 def execute(job, slot, env):
+    """Runs a job. It gets a temporary folder of its own (`TMPDIR`, which `std::env::temp_dir()` and `tempfile` in the tests find) that is removed when the job ends, however it ends:
+    the scratch folders of the tests are not all removed by the tests (`gui/archive_tests.rs` left a sparse file of 9 GiB in each of 614 folders of /tmp, 2026-12-03)."""
     job.slot = slot
     began = time.monotonic()
-    with open(job.log, "wb") as log:
-        proc = subprocess.Popen(job.argv, cwd=job.cwd, env={**env, **job.extra_env, "LICO_WORKER": str(slot)}, stdout=log, stderr=subprocess.STDOUT,
-                                start_new_session=True)
-        job.pid = proc.pid
-        job.rc = proc.wait()
+    tmp = tempfile.mkdtemp(prefix="lico-job-", dir=env.get("TMPDIR") or "/tmp")
+    try:
+        with open(job.log, "wb") as log:
+            proc = subprocess.Popen(job.argv, cwd=job.cwd, env={**env, "TMPDIR": tmp, **job.extra_env, "LICO_WORKER": str(slot)}, stdout=log, stderr=subprocess.STDOUT,
+                                    start_new_session=True)
+            job.pid = proc.pid
+            job.rc = proc.wait()
+    finally:
+        remove_tree(tmp)
     job.seconds = time.monotonic() - began
     if job.ledger and job.ledger.exists():
         job.rows = json.loads(job.ledger.read_text())["tests"]
