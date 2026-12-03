@@ -1,15 +1,16 @@
 //! Claude Code's own record of a conversation: `<home>/projects/<project folder>/<id>.jsonl`, one JSON object a line (`M25-P20`). Found, opened and bounded as the older whole-conversation
 //! reader does (`provider_record`); what was said is what the Chats list says (`chats::Sayings`). Every `user` and `assistant` line must name a measured version of the program.
 
-use std::io::{BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use serde_json::Value;
 
 use super::until::Late;
+use super::window::Stream;
 use super::{folder_of, plain, title_of, versions, Found, Refusal, MAX_RECORD};
 use crate::chats::Sayings;
-use crate::provider_record::{locate, next_line, Fault, Line};
+use crate::provider_record::{locate, next_line_at, Fault, Line};
 
 fn refusal(fault: Fault) -> Refusal {
     match fault {
@@ -30,12 +31,29 @@ pub(super) fn read(home: &Path, id: &str, cap: usize) -> Result<Found, Refusal> 
     parse(file.take(len), id, cap) // what was there when it was opened: a line the program is writing now is a cut one
 }
 
+/// The record from `start` bytes in, as a stream (a file is sought), and how far in that is: `start` bytes, or the whole length when the record is shorter.
+pub(super) fn open_at(home: &Path, id: &str, start: u64) -> Result<(Stream, u64), Refusal> {
+    let mut file = locate(home, id).map_err(refusal)?;
+    let len = file.metadata().map_err(|_| Refusal::Unreadable)?.len();
+    if len > MAX_RECORD {
+        return Err(Refusal::TooLarge);
+    }
+    let start = start.min(len);
+    file.seek(SeekFrom::Start(start)).map_err(|_| Refusal::Unreadable)?;
+    Ok((Stream::File(file.take(len - start)), start))
+}
+
 pub(super) fn parse(reader: impl Read, id: &str, cap: usize) -> Result<Found, Refusal> {
-    let mut reader = BufReader::with_capacity(64 << 10, Late(reader));
+    parse_window(&mut BufReader::with_capacity(64 << 10, Late(reader)), id, cap, &mut 0, u64::MAX)
+}
+
+/// The sayings of the lines that start before offset `to` of a record: the reader stands at the start of a line, at offset `at`, which moves on as lines are read (`records::window` cuts a record into
+/// pieces by it). A whole record is `to` at the end of the world.
+pub(super) fn parse_window(reader: &mut impl BufRead, id: &str, cap: usize, at: &mut u64, to: u64) -> Result<Found, Refusal> {
     let (mut said, mut line, mut seen) = (Sayings::new("claude", cap), Vec::new(), Vec::<String>::new());
     let (mut folder, mut ai, mut custom, mut skipped) = (None, None, None, 0u64);
-    loop {
-        match next_line(&mut reader, &mut line).map_err(|_| Refusal::Unreadable)? {
+    while *at < to {
+        match next_line_at(reader, &mut line, at).map_err(|_| Refusal::Unreadable)? {
             Line::End => break,
             Line::Long => {
                 skipped += 1;

@@ -20,6 +20,9 @@ mod until;
 #[cfg(test)]
 mod until_tests;
 pub mod versions;
+mod window;
+#[cfg(test)]
+mod window_tests;
 mod zstd;
 #[cfg(test)]
 mod zstd_tests;
@@ -32,6 +35,7 @@ use crate::leads;
 use crate::provider_record::{valid_provider_session, O_NOFOLLOW, O_NONBLOCK};
 
 pub(crate) use until::until;
+pub(crate) use window::{piece, pieces, PIECE_BYTES};
 #[cfg(test)]
 pub(crate) use until::current as until_now;
 

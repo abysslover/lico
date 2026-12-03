@@ -30,26 +30,30 @@ fn a_plan_leaves_out_names_or_leaves_alone_each_conversation_as_the_index_knows_
 }
 
 #[test]
-fn a_search_reads_the_long_records_the_index_names_newest_first_up_to_its_budget_and_a_smaller_one_after_the_rest_still_fits() {
+fn a_search_reads_the_pieces_the_index_names_newest_first_up_to_its_budget_and_a_cheaper_one_after_the_rest_still_fits() {
     let state = State::new();
-    let mut convs: Vec<Conv> = (0..7).map(|k| conv(k, &[&format!("needle w{k}"), "tail"])).collect();
-    // the newest first: 6 is a Codex rollout that weighs 80 MiB against the budget (`CODEX_WEIGHT` times its file), then 100, 200, 100, 300 and 20 MiB, and 0 is a short record
-    for (k, mib) in [(1, 20u64), (2, 300), (3, 100), (4, 200), (5, 100)] {
-        convs[k].how = How::Over;
-        convs[k].size = mib << 20;
+    let mut convs: Vec<Conv> = (0..7).map(|k| conv(k, &[&format!("needle w{k} p0"), "tail"])).collect();
+    convs[0].said = vec!["needle w0".into(), "tail".into()]; // the short record: read whole, never cut
+    // the newest first. A piece of a Claude record costs 32 MiB; a piece `k` of a Codex rollout 64 MiB (`CODEX_WEIGHT` times) and `k` times 8 MiB for the bytes decoded before it
+    for (k, codex, pieces) in [(6, true, 2), (5, false, 4), (4, true, 3), (3, true, 1), (2, false, 1), (1, false, 1)] {
+        convs[k].how = How::Cut;
+        convs[k].said = (0..pieces).map(|p| format!("needle w{k} p{p}")).collect();
+        if codex {
+            convs[k].handle = format!("codex:c{k}");
+        }
     }
-    convs[6].how = How::Over;
-    convs[6].size = (80 << 20) / CODEX_WEIGHT;
-    convs[6].handle = "codex:c6".into();
-    let (_, _) = build(state.path(), NOW_NS, &convs);
+    build(state.path(), NOW_NS, &convs);
     let all: Vec<Option<Stamp>> = convs.iter().map(|c| Some(stamp_of_conv(c))).collect();
     let mine = [6, 5, 4, 3, 2, 1, 0];
     let ways = |tune: &Tuning, query: &str| plan(state.path(), &all, &mine, &terms(query), far(), tune, 0).ways;
-    let tune = Tuning { huge_bytes: 512 << 20, ..tune() }; // the budget is set here, so that the sums below do not move with the default
-    // 80 (the rollout) + 100 + 200 + 100 = 480 of the 512 MiB; the 300 does not fit and is left, the 20 after it still does
-    assert_eq!(ways(&tune, "needle"), [Way::Huge, Way::Huge, Way::Huge, Way::Huge, Way::Spent, Way::Huge, Way::Deep]);
+    let tune = Tuning { huge_bytes: 400 << 20, ..tune() }; // the budget is set here, so that the sums below do not move with the default
+    let huge = |pieces, left| Way::Huge { pieces, left };
+    // 136 (the rollout of two pieces: 72 and 64) + 128 (four pieces) = 264 of the 400 MiB; of the next rollout (three pieces: 80, 72, 64) the newest is paid for (56 are left) and two are left; the rollout of one piece
+    // (64) is left; the next Claude record of one piece (32) is paid for (24 are left), and the last one (32) is not
+    assert_eq!(ways(&tune, "needle"), [huge(0b11, 0), huge(0b1111, 0), huge(0b100, 2), Way::Spent, huge(0b1, 0), Way::Spent, Way::Deep]);
     assert_eq!(ways(&Tuning { huge_bytes: 0, ..tune }, "needle"), [Way::Spent, Way::Spent, Way::Spent, Way::Spent, Way::Spent, Way::Spent, Way::Deep], "no budget: every one that is named is left, counted");
-    assert_eq!(ways(&tune, "w4"), [Way::Skip, Way::Skip, Way::Huge, Way::Skip, Way::Skip, Way::Skip, Way::Skip], "the words rule out the long records too, and a record that is ruled out costs no budget");
+    assert_eq!(ways(&tune, "w4"), [Way::Skip, Way::Skip, huge(0b111, 0), Way::Skip, Way::Skip, Way::Skip, Way::Skip], "the words rule out the long records too, and a record that is ruled out costs no budget");
+    assert_eq!(ways(&tune, "needle p1"), [huge(0b10, 0), huge(0b10, 0), huge(0b10, 0), Way::Skip, Way::Skip, Way::Skip, Way::Skip], "only the pieces that hold the words are named, and a record that has none of them is ruled out");
 }
 
 #[test]
@@ -136,6 +140,23 @@ fn a_search_that_could_not_reach_every_unit_in_time_reads_as_before_and_asks_for
     let in_time = plan(state.path(), &all, &mine, &terms("word1"), far(), &tune(), NOW_NS as u64 / 1_000_000);
     assert!(!in_time.warm);
     assert_eq!(in_time.ways, [Way::Skip, Way::Deep, Way::Skip, Way::Skip, Way::Skip, Way::Skip, Way::Skip], "'word1' is in the conversation 1 and, as a part of a word, nowhere else");
+}
+
+#[test]
+fn a_record_cut_in_pieces_is_not_opened_by_a_search_whose_words_the_index_cannot_tell_apart() {
+    let state = State::new();
+    let mut convs: Vec<Conv> = (0..3).map(|k| conv(k, &[&format!("common w{k}"), "tail"])).collect();
+    convs[1].how = How::Cut;
+    convs[1].said = vec!["common ".repeat(crate::bot_corpus::MAX_ROWS + 4), "common second".into()];
+    build(state.path(), NOW_NS, &convs);
+    let all: Vec<Option<Stamp>> = convs.iter().map(|c| Some(stamp_of_conv(c))).collect();
+    let mine = [0, 1, 2];
+    let now_ms = NOW_NS as u64 / 1_000_000;
+    let told = plan(state.path(), &all, &mine, &terms("common"), far(), &tune(), now_ms);
+    assert_eq!(told.ways[1], Way::Long, "`common` has too many places to tell the documents apart: the record that is cut is left unread and counted, as one over the bound is");
+    assert!(told.ways[0] != Way::Skip && told.ways[2] != Way::Skip, "and no short conversation is left out: {:?}", told.ways);
+    let rare = plan(state.path(), &all, &mine, &terms("second"), far(), &tune(), now_ms);
+    assert_eq!(rare.ways, [Way::Skip, Way::Huge { pieces: 0b10, left: 0 }, Way::Skip], "a word the index can tell apart names the piece that holds it, and that piece is read");
 }
 
 /// A model of the words of a conversation as the index holds them: the sayings folded, one to a line.

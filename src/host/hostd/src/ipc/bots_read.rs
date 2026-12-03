@@ -19,6 +19,7 @@ use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use super::bots_chats::{self, handle_of, listed, read_chat, Note as HistNote, Tuning as HistTuning, Way, BIG_FILE, SEARCH_CAP, SEARCH_FILE};
+use super::bots_pieces;
 use super::bots_ops::state_dir;
 use crate::bot_find::{self, Commit, Files, Terms};
 use crate::bot_index::{self, Note, Place};
@@ -134,9 +135,11 @@ struct Chats {
     ruled_out: usize,
     too_long: usize,
     titles_only: usize,
-    /// Records longer than a search opens that the index named and the search read in depth (they are in `read` too), and ones it named and left, the budget of the call being used up.
+    /// Records longer than a search opens that the index named and the search read in depth (they are in `read` too), ones it named and left, the budget of the call being used up, and the pieces of the ones it
+    /// read that it left for the same reason.
     huge: usize,
     spent: usize,
+    pieces_left: usize,
     cut: Option<&'static str>,
     /// How the index of the conversations stood (none when the host keeps none).
     history: Option<HistNote>,
@@ -189,9 +192,8 @@ fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Insta
                 // the call's time came while a record was being read (the reader stops at the deadline of its thread): a long record is left unread, as one that the budget could not pay for is; any other is not counted
                 // as looked at, and the call ends here, with what it has, in time to answer
                 Err(_) if Instant::now() >= deadline => {
-                    if way != Way::Huge {
+                    if !matches!(way, Way::Huge { .. }) {
                         out.looked -= 1;
-                        plain -= usize::from(way == Way::Plain);
                         out.cut = Some("time");
                         break;
                     }
@@ -200,7 +202,10 @@ fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Insta
                 }
                 result => {
                     out.read += 1;
-                    out.huge += usize::from(way == Way::Huge);
+                    if let Way::Huge { left, .. } = way {
+                        out.huge += 1;
+                        out.pieces_left += usize::from(left);
+                    }
                     match result {
                         Ok(found) => said_with(&found, terms).map(Some),
                         Err(_) => {
@@ -239,9 +244,9 @@ fn narrowing_time(now: Instant, deadline: Instant) -> Instant {
 /// words of the query, a search that finds it missing or old starts a build in the background, and one that could not reach every unit in time has them opened for the next. `now_ms` is the time for the rules of a build.
 fn search_in_folder(shared: &Arc<Shared>, items: Vec<ChatItem>, ask: &Ask, tune: &HistTuning, now_ms: u64) -> Chats {
     let Ask { dir, terms, limit, deadline } = *ask;
-    let read = |item: &ChatItem, way: Way| {
-        let deep = matches!(way, Way::Deep | Way::Huge);
-        read_chat(shared, item, if deep { crate::hist_corpus::READ_BYTES } else { SEARCH_CAP }, if way == Way::Huge { BIG_FILE } else { SEARCH_FILE })
+    let read = |item: &ChatItem, way: Way| match way {
+        Way::Huge { pieces, .. } => bots_pieces::read(shared, item, pieces),
+        _ => read_chat(shared, item, if way == Way::Deep { crate::hist_corpus::READ_BYTES } else { SEARCH_CAP }, SEARCH_FILE),
     };
     let Ok(state) = state_dir(shared) else {
         return search_chats(&below(items, dir), terms, limit, deadline, &[], &read);
@@ -325,6 +330,7 @@ fn render(bot: &Bot, terms: &Terms, files: Option<(&Files, Option<&Note>)>, comm
         let long = if chats.too_long > 0 { format!(", {} too long to read", chats.too_long) } else { String::new() };
         let huge = if chats.huge > 0 { format!(", {} of them long records read in depth", chats.huge) } else { String::new() };
         let spent = if chats.spent > 0 { format!(", {} long records left unread", chats.spent) } else { String::new() };
+        let spent = if chats.pieces_left > 0 { format!("{spent}, {} pieces of long records left unread", chats.pieces_left) } else { spent };
         text.push_str(&format!("chats: {} of {} that hold every word ({} looked at, {} read, {} could not be read{ruled}{long}{huge}{spent})\n", chats.hits.len(), chats.matched, chats.looked, chats.read, chats.passed));
         if let Some(history) = &chats.history {
             text.push_str(&format!("history: {}\n", history.words()));
@@ -336,6 +342,9 @@ fn render(bot: &Bot, terms: &Terms, files: Option<(&Files, Option<&Note>)>, comm
         cut.extend(chats.cut.map(|why| format!("chats: {why}")));
         if chats.spent > 0 {
             cut.push(format!("chats: {} long records that the index names were left unread, the budget or the time of this call for such records was used up", chats.spent));
+        }
+        if chats.pieces_left > 0 {
+            cut.push(format!("chats: {} pieces of long records that the index names were left unread, the budget of this call for such records was used up", chats.pieces_left));
         }
         if chats.cut.is_none() && chats.titles_only > 0 {
             cut.push(format!("chats: the newest {CHATS_READ} were read, the older ones by title only"));
@@ -483,3 +492,6 @@ mod tests;
 #[cfg(test)]
 #[path = "bots_read_time_tests.rs"]
 mod time_tests;
+#[cfg(test)]
+#[path = "bots_read_pieces_tests.rs"]
+mod pieces_tests;

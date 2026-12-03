@@ -11,18 +11,19 @@
 //! Units are filled oldest first. A unit that reaches its size is **sealed** and never changed; the rest go in the one **open** unit, which a build makes again (its texts are kept in a side file, so that only
 //! the conversations that are new or changed are read again). A conversation that changed after its unit was sealed is put in the open unit whole; the old entry stays where it is and never matches again,
 //! because its record's size and time are not the conversation's now. A conversation whose text is longer than `DOC_BYTES`, or that could not be read, is in the table with no text (`Big`): it is never ruled out.
-//! One whose record is longer than a search opens (`Long`: the program refused it as too long) is in the table with no text as well, and a search does not try it again while its record is the one the table holds
-//! (the read that would be made is the one that failed, and for a compressed record it costs the decoding of everything up to the bound).
-//! A record longer than that, up to `BIG_FILE` (`M25-P28c-5`), is read once by the build as a stream that keeps only the newest of what was said, and is in the table with that text as any other (`Over`): the index
-//! can rule it out, and a search the index names it for reads it in the same way, inside a budget of bytes (a search never reads a conversation, however long its record, that the index says cannot hold every word).
+//! One whose record is longer than a search opens and could not be cut into pieces (`Long`: the program refused it as too long) is in the table with no text as well, and a search does not try it again while its
+//! record is the one the table holds (the read that would be made is the one that failed).
+//! A record longer than a search opens, up to `BIG_FILE`, is cut by its own bytes into pieces of 32 MiB (`M25-P28e`, `hist_pieces`): the build reads it once as a stream, each piece is a document of its own with the
+//! text said in it (`Piece`), so that every saying of the record can be told from the index; the index can rule out a piece, and a search the index names pieces for reads those pieces and no others, inside a budget
+//! of bytes (a search never reads a conversation, however long its record, that the index says cannot hold every word).
 //!
 //! The words of a query are counted in a unit, and the conversations that hold the two or three rarest are the ones left in (the sets are cut across); a word with more than `MAX_ROWS` places in the unit is
 //! too common to tell its conversations apart and is passed over; a unit where no word can be told is left in whole. A unit is opened once for the life of the process (the file is mapped and checked whole,
 //! its checksum and every field), and let go of by this process after each use (`Mapped::release`), so that the host's own share of memory stays small while the pages stay in the page cache.
 //!
 //! The state folder holds `hist_index/manifest` (plain text, replaced whole by a rename), the units `u<stamp>k<n>.fm` (never changed after they are written) and `open.txt` (the texts of the open unit).
-//! A manifest that is not whole, a unit that is not the one the manifest says (length, checksum, number of documents) and a side file that is not the open unit's are refused. This file is a leaf: it names
-//! `bot_find`, `bot_corpus` (its way of writing a file) and `fmindex`, three leaves, and no session and no lock of the host.
+//! A manifest that is not whole, a unit that is not the one the manifest says (length, checksum, number of documents, runs of pieces) and a side file that is not the open unit's are refused. This file is a leaf: it
+//! names `bot_find`, `bot_corpus` (its way of writing a file), `fmindex` and `hist_pieces`, four leaves, and no session and no lock of the host.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -34,6 +35,7 @@ use std::time::Instant;
 use crate::bot_corpus::{write_private, MAX_ROWS};
 use crate::bot_find::{self, Terms};
 use crate::fmindex::{self, Fm, Mapped};
+use crate::hist_pieces::{self, Pieces};
 
 /// The text of a unit that is full, at most (a unit may pass it by one conversation), and the longest text of one conversation that is indexed.
 pub const UNIT_BYTES: usize = 32 << 20;
@@ -54,7 +56,7 @@ pub(crate) const MAX_UNITS: usize = 1024;
 pub(crate) const MAX_DOCS: usize = 2_000_000;
 /// The side file of the open unit holds its texts, so at most this.
 pub(crate) const OPEN_TEXT_BYTES: u64 = 2 * UNIT_BYTES as u64;
-const MAGIC: &str = "lico-hist-index 2";
+const MAGIC: &str = "lico-hist-index 3";
 const TEXT_MAGIC: &str = "lico-hist-text 1";
 /// The end of the side file: `sum `, sixteen hexadecimal digits and a newline.
 const TRAILER: usize = 21;
@@ -67,30 +69,31 @@ pub struct Stamp {
     pub mtime_ns: i64,
 }
 
-/// Whether the index holds the text of a conversation or only its place in the table: `Big` has none and is read as before, `Long` has none because its record is longer than a search opens, which is not tried
-/// again. `Over` has its text, as `Text` has, and its record is longer than a search opens (`M25-P28c-5`): the text is the newest of what was said, read as a stream, and a search that the index names it for
-/// reads it in the same way.
+/// Whether the index holds the text of a conversation or only its place in the table: `Big` has none and is read as before, `Long` has none because its record is longer than a search opens and could not be cut,
+/// which is not tried again. A `Piece` is one document of a record longer than a search opens, cut by its own bytes (`M25-P28e`, `hist_pieces`): piece `k` of `of`, with the text said in it (`text`), or with none
+/// when it said more than the index takes of it (it is then never ruled out and is read when it is wanted).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Text,
     Big,
     Long,
-    Over,
+    Piece { k: u8, of: u8, text: bool },
 }
 
 impl Kind {
-    fn letter(self) -> char {
+    /// The word of a manifest line for this kind.
+    fn token(self) -> String {
         match self {
-            Kind::Text => 't',
-            Kind::Big => 'b',
-            Kind::Long => 'l',
-            Kind::Over => 'o',
+            Kind::Text => "t".into(),
+            Kind::Big => "b".into(),
+            Kind::Long => "l".into(),
+            Kind::Piece { k, of, text } => hist_pieces::token(k, of, text),
         }
     }
 
     /// Whether the index holds the text of a conversation of this kind (and so can rule it out).
     pub fn has_text(self) -> bool {
-        matches!(self, Kind::Text | Kind::Over)
+        matches!(self, Kind::Text | Kind::Piece { text: true, .. })
     }
 }
 
@@ -146,7 +149,7 @@ impl Manifest {
                 if !handle_ok(&doc.stamp.handle) {
                     return None;
                 }
-                out.push_str(&format!("d {} {} {} {}\n", doc.kind.letter(), doc.stamp.size, doc.stamp.mtime_ns, doc.stamp.handle));
+                out.push_str(&format!("d {} {} {} {}\n", doc.kind.token(), doc.stamp.size, doc.stamp.mtime_ns, doc.stamp.handle));
             }
         }
         out.push_str(&format!("end {} {}\n", self.units.len(), self.docs()));
@@ -154,7 +157,7 @@ impl Manifest {
     }
 
     /// The manifest a text is, or none when it is not whole and exactly as `render` makes it: the lines in their order, every count as it says, a name of the shape this file makes told once, at most one open
-    /// unit and that the last. What a person edited by hand is refused the same.
+    /// unit and that the last, the pieces of a record in whole runs. What a person edited by hand is refused the same.
     pub fn parse(text: &str) -> Option<Manifest> {
         let mut lines = text.strip_suffix('\n')?.split('\n');
         if lines.next()? != MAGIC {
@@ -168,7 +171,7 @@ impl Manifest {
             let line = lines.next()?;
             if let Some(rest) = line.strip_prefix("end ") {
                 let (count, docs) = rest.split_once(' ')?;
-                let whole = want == 0 && lines.next().is_none() && count.parse::<usize>().ok()? == units.len() && docs.parse::<usize>().ok()? == total;
+                let whole = want == 0 && lines.next().is_none() && count.parse::<usize>().ok()? == units.len() && docs.parse::<usize>().ok()? == total && units.iter().all(|u| hist_pieces::runs_whole(&u.docs));
                 return whole.then_some(Manifest { built, left, units });
             }
             if let Some(rest) = line.strip_prefix("unit ") {
@@ -195,8 +198,7 @@ impl Manifest {
                 "t" => Kind::Text,
                 "b" => Kind::Big,
                 "l" => Kind::Long,
-                "o" => Kind::Over,
-                _ => return None,
+                other => hist_pieces::parse_token(other)?,
             };
             let (size, mtime_ns, handle) = (part.next()?.parse().ok()?, part.next()?.parse().ok()?, part.next()?);
             if want == 0 || !handle_ok(handle) {
@@ -265,12 +267,12 @@ pub fn sweep(dir: &Path, manifest: Option<&Manifest>) {
     }
 }
 
-/// For each conversation of the list now, the (unit, document) that holds its text as it is now: the same handle with the same size and the same time of change. None for one that is new, or whose record was
-/// written since (an entry of an older record stays in its unit and is never found).
+/// For each conversation of the list now, the (unit, document) that holds its text as it is now: the same handle with the same size and the same time of change (the first piece, for a record that is cut). None
+/// for one that is new, or whose record was written since (an entry of an older record stays in its unit and is never found).
 pub fn cover(manifest: &Manifest, wanted: &[Stamp]) -> Vec<Option<(usize, usize)>> {
     let mut place: HashMap<(&str, u64, i64), (usize, usize)> = HashMap::new();
     for (u, unit) in manifest.units.iter().enumerate() {
-        for (d, doc) in unit.docs.iter().enumerate() {
+        for (d, doc) in unit.docs.iter().enumerate().filter(|(_, doc)| !hist_pieces::is_later(doc)) {
             place.insert((&doc.stamp.handle, doc.stamp.size, doc.stamp.mtime_ns), (u, d));
         }
     }
@@ -324,15 +326,20 @@ impl Packer {
         self.texts.push(Vec::new());
     }
 
-    /// Put in a conversation whose record is longer than a search opens and whose newest text was read as a stream: it has its text, as one that is not over the bound has; one whose text is longer than a
-    /// unit takes of one conversation has none and is `Long`.
-    pub fn push_over(&mut self, stamp: Stamp, text: Vec<u8>) {
-        if text.len() > DOC_BYTES {
+    /// Put in a conversation whose record is longer than a search opens and was cut into pieces (`M25-P28e`): a document for each piece, in the order of the pieces, with the text of the piece or with none
+    /// (`hist_pieces::bound` says which pieces keep theirs). None, or more pieces than a record has, is `Long`.
+    pub fn push_pieces(&mut self, stamp: Stamp, texts: Vec<Option<Vec<u8>>>) {
+        if texts.is_empty() || texts.len() > hist_pieces::MAX_PIECES {
             return self.push_long(stamp);
         }
-        self.bytes += text.len() + 1;
-        self.docs.push(Doc { stamp, kind: Kind::Over });
-        self.texts.push(text);
+        let of = texts.len() as u8;
+        for (k, text) in hist_pieces::bound(texts).into_iter().enumerate() {
+            let kind = Kind::Piece { k: k as u8, of, text: text.is_some() };
+            let text = text.unwrap_or_default();
+            self.bytes += text.len() + 1;
+            self.docs.push(Doc { stamp: stamp.clone(), kind });
+            self.texts.push(text);
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -471,8 +478,8 @@ fn forget_unlisted(dir: &Path, manifest: &Manifest) {
     locked().retain(|(key, _)| key.0 != dir || manifest.units.iter().any(|u| u.name == key.1 && u.bytes == key.2 && u.sum == key.3 && u.docs.len() == key.4));
 }
 
-/// The documents of `group` (documents of the unit) that may hold every word, among the ones the unit knows: the conversations that hold the rarest words (up to `NARROW_WORDS`, those with at most `MAX_ROWS`
-/// places, the sets cut across), and every one that has no text (`Big` and `Long`; `Over` has its text). None when no word can be told apart in this unit: then no conversation of the group may be left out.
+/// The documents of `group` (documents of the unit) that may hold every word, among the ones the unit knows: the documents that hold the rarest words (up to `NARROW_WORDS`, those with at most `MAX_ROWS`
+/// places, the sets cut across), and every one that has no text (`Big`, `Long` and a piece with none). None when no word can be told apart in this unit: then no document of the group may be left out.
 fn wanted<B: AsRef<[u8]>>(fm: &Fm<B>, unit: &Unit, group: &[usize], terms: &Terms) -> Option<HashSet<usize>> {
     let mut counted: Vec<(usize, &str)> = terms.words().iter().map(|w| (fm.count(w.as_bytes()), w.as_str())).collect();
     counted.sort_unstable();
@@ -516,8 +523,9 @@ pub struct Narrowed {
     pub likely: Vec<bool>,
     /// For each conversation of the list: whether a unit that was opened holds it as `Long`, a record longer than a search opens (it is read by no search while its record is the one the table holds).
     pub long: Vec<bool>,
-    /// For each conversation of the list: whether a unit that was opened holds it as `Over`, a record longer than a search opens whose newest text the unit holds (when it is named, it is read as a stream).
-    pub over: Vec<bool>,
+    /// For each conversation of the list: whether it is one whose record is cut into pieces, in a unit that was opened, and which of the pieces may hold every word (`Pieces::Named`; a conversation none of whose
+    /// pieces may is left out, and `keep` says so). A conversation whose unit could not tell the words apart is `Unknown`: its pieces are not read, as a record that is too long is not.
+    pub pieces: Vec<Pieces>,
     /// How many covered conversations are left out.
     pub ruled_out: usize,
     /// How many units narrowed the conversations they cover; how many could not (every word too common); how many could not be opened (missing, cut, changed) and how many were not used, because the deadline
@@ -536,7 +544,7 @@ pub fn narrow(state: &Path, manifest: &Manifest, cover: &[Option<(usize, usize)>
 
 /// `narrow`, with the judgement of whether a unit is in memory given (the tests give their own).
 fn narrow_with(state: &Path, manifest: &Manifest, cover: &[Option<(usize, usize)>], terms: &Terms, deadline: Instant, resident: &dyn Fn(&Path, &Unit) -> bool) -> Narrowed {
-    let mut out = Narrowed { keep: vec![true; cover.len()], likely: vec![false; cover.len()], long: vec![false; cover.len()], over: vec![false; cover.len()], ruled_out: 0, narrowed: 0, common: 0, unusable: 0, late: 0 };
+    let mut out = Narrowed { keep: vec![true; cover.len()], likely: vec![false; cover.len()], long: vec![false; cover.len()], pieces: vec![Pieces::No; cover.len()], ruled_out: 0, narrowed: 0, common: 0, unusable: 0, late: 0 };
     let dir = dir(state);
     forget_unlisted(&dir, manifest);
     let mut groups: Vec<Vec<(usize, usize)>> = vec![Vec::new(); manifest.units.len()];
@@ -559,9 +567,11 @@ fn narrow_with(state: &Path, manifest: &Manifest, cover: &[Option<(usize, usize)
         };
         for &(c, d) in group {
             out.long[c] = unit.docs[d].kind == Kind::Long;
-            out.over[c] = unit.docs[d].kind == Kind::Over;
+            if matches!(unit.docs[d].kind, Kind::Piece { .. }) {
+                out.pieces[c] = Pieces::Unknown;
+            }
         }
-        let docs: Vec<usize> = group.iter().map(|&(_, d)| d).collect();
+        let docs: Vec<usize> = group.iter().flat_map(|&(_, d)| d..(d + hist_pieces::group_len(&unit.docs[d])).min(unit.docs.len())).collect();
         let found = wanted(&*fm, unit, &docs, terms);
         fm.image().release();
         let Some(wanted) = found else {
@@ -570,11 +580,23 @@ fn narrow_with(state: &Path, manifest: &Manifest, cover: &[Option<(usize, usize)
         };
         out.narrowed += 1;
         for (c, d) in group {
-            if !wanted.contains(d) {
+            let doc = &unit.docs[*d];
+            let named = match doc.kind {
+                Kind::Piece { of, .. } => match hist_pieces::named(*d, usize::from(of), &wanted) {
+                    0 => None,
+                    mask => Some(Pieces::Named(mask)),
+                },
+                _ => wanted.contains(d).then_some(Pieces::No),
+            };
+            let Some(named) = named else {
                 out.keep[*c] = false;
                 out.ruled_out += 1;
+                continue;
+            };
+            if named == Pieces::No {
+                out.likely[*c] = doc.kind.has_text();
             } else {
-                out.likely[*c] = unit.docs[*d].kind.has_text();
+                out.pieces[*c] = named;
             }
         }
     }

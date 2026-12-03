@@ -26,7 +26,6 @@ struct World {
     shared: Arc<Shared>,
     kind: &'static str,
     keys: Arc<MemKeys>,
-    dir: PathBuf,
 }
 
 fn world(name: &str) -> World {
@@ -48,7 +47,7 @@ fn world(name: &str) -> World {
     let kind: &'static str = Box::leak(format!("local-{name}").into_boxed_str());
     let keys = Arc::new(MemKeys::default());
     crate::driver::register(Arc::new(Local::with_kind(keys.clone(), kind)));
-    World { shared, kind, keys, dir }
+    World { shared, kind, keys }
 }
 
 fn settings(addr: SocketAddr, api: crate::driver::Api, context: u32) -> Settings {

@@ -5,6 +5,7 @@ is and the index is made again; a Bot narrows the one index by the folder of eac
 private HOME, the conversations being synthetic Claude records; the times that keep a build from starting too soon are shortened by the environment variables of the host that can only shorten them. How fast
 it is on the real archive is measured by hand and written in the report."""
 
+import json
 import re
 import time
 from pathlib import Path
@@ -191,12 +192,57 @@ def test_a_record_over_64_mib_is_read_as_a_stream_when_the_index_names_it_and_is
             assert re.search(r"^chats: 1 of 1 that hold every word \(5 looked at, 1 read, 0 could not be read, 4 ruled out by the index, 1 of them long records read in depth\)$", found["text"], re.M), found["text"]
             assert "left unread" not in found["text"] and "limits:" not in found["text"], found["text"]
             kept = (Path(directory) / "hist_index" / "manifest").read_text()
-            assert len(re.findall(r"^d o ", kept, re.M)) == 1 and len(re.findall(r"^d l ", kept, re.M)) == 0, "the record is in the table as one over the bound, with its text"
+            assert len(re.findall(r"^d p0/1 ", kept, re.M)) == 1 and len(re.findall(r"^d l ", kept, re.M)) == 0, "the record is in the table as one piece with its text (its sparse tail is one line, which starts in the first piece: the pieces are cut by the starts of lines)"
 
             # a word that is not in it rules it out: the record is not read again, and a word of another conversation does not take it
             nothing = find(conn, address, "nonexistentword", kind="chats")
             assert re.search(r"^chats: 0 of 0 that hold every word \(5 looked at, 0 read, 0 could not be read, 5 ruled out by the index\)$", nothing["text"], re.M), nothing["text"]
             assert handles(find(conn, address, "binder", kind="chats")) == [f"claude:{IN_ID}", f"claude:{DEEP_ID}"]
+        finally:
+            host.stop()
+
+
+def a_record_with_what_is_said_far_apart(directory, a, sid):
+    """A real record of about 69 MiB (not a sparse one): the head says the zeppelin (not in the title, which is the first thing the person said, or the title would find it), then lines that say nothing up to the second piece of 32 MiB, 4 MB of sayings there, lines that say nothing up to the third
+    piece, and 4 MB of sayings there that end with the marzipan. Of what was said after the head there are 8 MB, which is more than the 7 MiB that 0.9.32 kept of a long record: its newest."""
+    record(directory, a, sid, ("user", "the old talk about the hangar"), ("assistant", "The zeppelin hangar is closed."))
+    filler = (json.dumps({"type": "attachment", "attachment": {"type": "x" * 30000}}) + "\n").encode()
+
+    def pad_to(out, size):
+        while out.tell() < size:
+            out.write(filler)
+
+    def say(out, first, last, closing):
+        for n in range(first, last):
+            text = f"talk {n} " + "lorem ipsum " * 330 + (closing if n == last - 1 else "")
+            doc = {"type": "assistant", "version": "2.1.330", "timestamp": f"2026-11-02T10:{n // 60 % 60:02d}:{n % 60:02d}Z", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
+            out.write((json.dumps(doc) + "\n").encode())
+
+    with open(Path(directory) / "home" / ".claude" / "projects" / "-work-alpha" / f"{sid}.jsonl", "ab") as out:
+        pad_to(out, 33 << 20)
+        say(out, 0, 1050, "")
+        pad_to(out, 65 << 20)
+        say(out, 1050, 2100, "marzipan")
+
+
+def test_a_word_said_only_far_back_in_a_long_record_is_found_by_the_piece_that_holds_it_and_one_that_no_one_saying_holds_is_not():
+    with private_dir() as directory:
+        host, _ = hist_host(directory)
+        try:
+            conn = Conn(host.socket)
+            a, _other = a_world(directory)
+            far = "7c1d2e3f-0000-4000-8000-0000000000e5"
+            a_record_with_what_is_said_far_apart(directory, a, far)
+            address = pin(conn, a)["address"]
+            old = fresh(conn, address, "zeppelin")
+            assert handles(old) == [f"claude:{far}"] and "zeppelin hangar is closed" in old["text"], "the head of the record is older than the newest 7 MiB of what was said in it, and the piece that holds it is read: " + old["text"]
+            assert re.search(r"1 of them long records read in depth\)$", old["text"], re.M) and "left unread" not in old["text"], old["text"]
+            kept = (Path(directory) / "hist_index" / "manifest").read_text()
+            assert len(re.findall(r"^d [pP][0-9]+/3 ", kept, re.M)) == 3, "the record is in the table as three pieces of 32 MiB: " + kept
+            new = find(conn, address, "marzipan", kind="chats")
+            assert handles(new) == [f"claude:{far}"] and "marzipan" in new["text"], new["text"]
+            both = find(conn, address, "zeppelin marzipan", kind="chats")
+            assert handles(both) == [] and re.search(r"0 read, 0 could not be read, 5 ruled out by the index\)$", both["text"], re.M), "the two words are in pieces of their own and in no one saying: " + both["text"]
         finally:
             host.stop()
 

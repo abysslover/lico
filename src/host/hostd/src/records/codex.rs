@@ -3,16 +3,17 @@
 //! `session_meta` line must name a measured version of the program (`payload.cli_version`; compressing adds none and changes none); a conversation that was resumed holds two of them.
 //! What was said is what the Chats list says (`chats::Sayings`): the messages of the record, and the events of it only when it holds no message of its own.
 
-use std::io::{BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use super::until::Late;
+use super::window::Stream;
 use super::zstd::Frames;
 use super::{folder_of, open_regular, plain, versions, Found, Refusal, MAX_RECORD};
 use crate::chats::Sayings;
-use crate::provider_record::{next_line, Line};
+use crate::provider_record::{next_line_at, Line};
 
 /// Folders of the sessions tree looked into (`sessions/YYYY/MM/DD/` is three deep).
 const MAX_DEPTH: usize = 5;
@@ -94,12 +95,41 @@ pub(super) fn read_bounded(home: &Path, id: &str, cap: usize, limit: u64) -> Res
     Err(Refusal::NotFound)
 }
 
+/// The record from `start` bytes in, as a stream, and how far in that is: a plain file is sought; a compressed one is decoded from its start, so it is not brought on (the caller reads past what it does not want).
+/// A file that disappears between the look and the opening is looked for once more, as `read_bounded` does.
+pub(super) fn open_at(home: &Path, id: &str, start: u64, limit: u64) -> Result<(Stream, u64), Refusal> {
+    for attempt in 0..2 {
+        let (path, packed) = locate(home, id)?;
+        let mut file = match open_regular(&path) {
+            Ok(file) => file,
+            Err(Refusal::NotFound) if attempt == 0 => continue,
+            Err(other) => return Err(other),
+        };
+        let len = file.metadata().map_err(|_| Refusal::Unreadable)?.len();
+        if len > limit {
+            return Err(Refusal::TooLarge);
+        }
+        if packed {
+            return Ok((Stream::Frames(Frames::new(file.take(len), limit)), 0));
+        }
+        let start = start.min(len);
+        file.seek(SeekFrom::Start(start)).map_err(|_| Refusal::Unreadable)?;
+        return Ok((Stream::File(file.take(len - start)), start));
+    }
+    Err(Refusal::NotFound)
+}
+
 pub(super) fn parse(reader: impl Read, id: &str, cap: usize) -> Result<Found, Refusal> {
-    let mut reader = BufReader::with_capacity(64 << 10, Late(reader));
+    parse_window(&mut BufReader::with_capacity(64 << 10, Late(reader)), id, cap, &mut 0, u64::MAX, true)
+}
+
+/// The sayings of the lines that start before offset `to` of a record (see `claude::parse_window`). The version of the program is named by the first lines of a record, so a record that names none is
+/// refused when the window is `first` (the one that starts the record) and not otherwise.
+pub(super) fn parse_window(reader: &mut impl BufRead, id: &str, cap: usize, at: &mut u64, to: u64, first: bool) -> Result<Found, Refusal> {
     let (mut said, mut line, mut seen) = (Sayings::new("codex", cap), Vec::new(), Vec::<String>::new());
     let (mut folder, mut skipped) = (None, 0u64);
-    loop {
-        match next_line(&mut reader, &mut line).map_err(|_| Refusal::Unreadable)? {
+    while *at < to {
+        match next_line_at(reader, &mut line, at).map_err(|_| Refusal::Unreadable)? {
             Line::End => break,
             Line::Long => {
                 skipped += 1;
@@ -128,7 +158,7 @@ pub(super) fn parse(reader: impl Read, id: &str, cap: usize) -> Result<Found, Re
         }
         said.feed(&value);
     }
-    if seen.is_empty() {
+    if first && seen.is_empty() {
         return Err(Refusal::UnknownVersion { program: "Codex", version: String::new() }); // a record that names no version is not one that was measured
     }
     let left_out = said.dropped;

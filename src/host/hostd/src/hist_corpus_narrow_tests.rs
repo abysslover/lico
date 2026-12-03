@@ -58,18 +58,53 @@ fn model_unit(unit: &Shape, query: &Terms) -> Option<Vec<bool>> {
     chosen.map(|c| c.iter().zip(unit).map(|(c, (kind, _))| *c || !kind.has_text()).collect())
 }
 
-/// The units of `shape` written into `dir` (the last one open when `open_last`), with the stamps `(handle, k + 1, k + 1)` of their conversations.
+/// A unit of the model: conversations of one document each, and now and then a record cut in pieces (a run of documents of the kind `Piece`; the text of a piece that has none is empty).
+fn random_unit(rng: &mut Rng) -> Shape {
+    let mut unit: Shape = Vec::new();
+    for _ in 0..1 + rng.below(9) {
+        match rng.below(9) {
+            0 => unit.push((Kind::Big, String::new())),
+            1 => unit.push((Kind::Long, String::new())),
+            2 => {
+                let of = 1 + rng.below(4) as u8;
+                for k in 0..of {
+                    let text = rng.below(4) != 0;
+                    unit.push((Kind::Piece { k, of, text }, if text { random_text(rng) } else { String::new() }));
+                }
+            }
+            _ => unit.push((Kind::Text, random_text(rng))),
+        }
+    }
+    unit
+}
+
+/// The conversations of a unit of the model as (the first document, how many documents): a record cut in pieces is one.
+fn conversations(unit: &Shape) -> Vec<(usize, usize)> {
+    let (mut out, mut at) = (Vec::new(), 0);
+    while at < unit.len() {
+        let len = match unit[at].0 {
+            Kind::Piece { of, .. } => usize::from(of),
+            _ => 1,
+        };
+        out.push((at, len));
+        at += len;
+    }
+    out
+}
+
+/// The units of `shape` written into `dir` (the last one open when `open_last`), with the stamps `(handle, n + 1, n + 1)` of their conversations (the pieces of a record have one).
 fn pack_all(dir: &Path, round: u64, shape: &[Shape], open_last: bool) -> Manifest {
     let mut units = Vec::new();
     for (u, unit) in shape.iter().enumerate() {
         let mut packer = Packer::new(UNIT_BYTES);
-        for (k, (kind, text)) in unit.iter().enumerate() {
-            let at = stamp(&format!("codex:{round}-{u}-{k}"), k as u64 + 1, k as i64 + 1);
+        for (n, (first, len)) in conversations(unit).into_iter().enumerate() {
+            let at = stamp(&format!("codex:{round}-{u}-{n}"), n as u64 + 1, n as i64 + 1);
+            let (kind, text) = &unit[first];
             match kind {
                 Kind::Text => packer.push(at, Some(text.as_bytes().to_vec())),
                 Kind::Big => packer.push(at, None),
                 Kind::Long => packer.push_long(at),
-                Kind::Over => packer.push_over(at, text.as_bytes().to_vec()),
+                Kind::Piece { .. } => packer.push_pieces(at, unit[first..first + len].iter().map(|(k, t)| k.has_text().then(|| t.as_bytes().to_vec())).collect()),
             }
         }
         units.push(packer.flush(dir, round, u, !(open_last && u + 1 == shape.len())).unwrap());
@@ -78,16 +113,17 @@ fn pack_all(dir: &Path, round: u64, shape: &[Shape], open_last: bool) -> Manifes
 }
 
 #[test]
-fn narrowing_keeps_exactly_the_conversations_that_hold_the_rarest_words_and_every_big_one() {
+fn narrowing_keeps_exactly_the_conversations_that_hold_the_rarest_words_and_every_big_one_and_names_the_pieces_that_may() {
     const WORDS: [&str; 15] = ["alpha", "beta", "gamma", "delta", "한글", "색인", "ta", "x", "alphabet", "key", "zzz", "ALPHA", "betagamma", "ta", "한글색인"];
     let mut rng = Rng(0x1234_5678_9abc_def1);
-    let (mut asked, mut narrowed_some, mut told_apart) = (0, 0, 0);
+    let (mut asked, mut narrowed_some, mut told_apart, mut pieces_named) = (0, 0, 0, 0);
     for round in 0..8u64 {
         let state = State::new();
         let dir = state.dir();
-        let shape: Vec<Shape> = (0..1 + rng.below(3)).map(|_| (0..1 + rng.below(9)).map(|_| match rng.below(9) { 0 => (Kind::Big, String::new()), 1 => (Kind::Long, String::new()), 2 => (Kind::Over, random_text(&mut rng)), _ => (Kind::Text, random_text(&mut rng)) }).collect()).collect();
+        let shape: Vec<Shape> = (0..1 + rng.below(3)).map(|_| random_unit(&mut rng)).collect();
         let manifest = pack_all(&dir, round, &shape, round % 2 == 0);
         let mut wanted: Vec<Stamp> = manifest.units.iter().flat_map(|u| u.docs.iter().map(|d| d.stamp.clone())).collect();
+        wanted.dedup(); // the pieces of a record have one stamp, and the conversation is one of the list
         wanted.push(stamp("codex:new", 1, 1)); // a conversation that no unit holds
         let covered = cover(&manifest, &wanted);
         assert_eq!(covered.iter().filter(|c| c.is_some()).count(), wanted.len() - 1);
@@ -96,34 +132,49 @@ fn narrowing_keeps_exactly_the_conversations_that_hold_the_rarest_words_and_ever
             let query = terms(&query.join(" "));
             let narrowed = narrow(state.path(), &manifest, &covered, &query, far());
 
-            let (mut keep, mut likely, mut narrowed_units, mut common_units) = (Vec::new(), Vec::new(), 0, 0);
+            let (mut keep, mut likely, mut long, mut pieces) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            let (mut narrowed_units, mut common_units) = (0, 0);
             for unit in &shape {
-                match model_unit(unit, &query) {
-                    Some(k) => {
-                        narrowed_units += 1;
-                        likely.extend(k.iter().zip(unit).map(|(k, (kind, _))| *k && kind.has_text()));
-                        keep.extend(k);
-                    }
-                    None => {
-                        common_units += 1;
-                        likely.extend(unit.iter().map(|_| false));
-                        keep.extend(unit.iter().map(|_| true));
+                let told = model_unit(unit, &query);
+                if told.is_some() {
+                    narrowed_units += 1;
+                } else {
+                    common_units += 1;
+                }
+                for (first, len) in conversations(unit) {
+                    let kind = unit[first].0;
+                    let docs: Vec<bool> = (first..first + len).map(|d| told.as_ref().is_none_or(|k| k[d])).collect();
+                    long.push(kind == Kind::Long);
+                    if matches!(kind, Kind::Piece { .. }) {
+                        let mask = docs.iter().enumerate().filter(|(_, k)| **k).fold(0u64, |m, (k, _)| m | 1 << k);
+                        keep.push(mask != 0);
+                        likely.push(false);
+                        pieces.push(if told.is_some() && mask != 0 { Pieces::Named(mask) } else { Pieces::Unknown });
+                    } else {
+                        keep.push(docs[0]);
+                        likely.push(told.is_some() && docs[0] && kind.has_text());
+                        pieces.push(Pieces::No);
                     }
                 }
             }
             keep.push(true);
             likely.push(false);
-            let ruled_out = keep.iter().filter(|k| !**k).count();
-            let mut long: Vec<bool> = shape.iter().flatten().map(|(kind, _)| *kind == Kind::Long).collect();
             long.push(false);
-            let mut over: Vec<bool> = shape.iter().flatten().map(|(kind, _)| *kind == Kind::Over).collect();
-            over.push(false);
-            let expected = Narrowed { keep, likely, long, over, ruled_out, narrowed: narrowed_units, common: common_units, unusable: 0, late: 0 };
+            pieces.push(Pieces::No);
+            let ruled_out = keep.iter().filter(|k| !**k).count();
+            let expected = Narrowed { keep, likely, long, pieces, ruled_out, narrowed: narrowed_units, common: common_units, unusable: 0, late: 0 };
             assert_eq!(narrowed, expected, "{:?}", query.words());
-            // what matters most: a conversation that holds every word, and one without a text, is never left out
-            for (c, (kind, text)) in shape.iter().flatten().enumerate() {
-                if !kind.has_text() || query.words().iter().all(|w| text.contains(w.as_str())) {
-                    assert!(narrowed.keep[c], "{:?} must stay in for conversation {c}", query.words());
+            // what matters most: a document that holds every word, and one without a text, is never left out, and a piece of the same kind is among the pieces named
+            let mut c = 0;
+            for unit in &shape {
+                for (first, len) in conversations(unit) {
+                    let held = |d: usize| !unit[d].0.has_text() || query.words().iter().all(|w| unit[d].1.contains(w.as_str()));
+                    assert!(narrowed.keep[c] || !(first..first + len).any(held), "{:?} must stay in for conversation {c}", query.words());
+                    if let Pieces::Named(mask) = narrowed.pieces[c] {
+                        pieces_named += 1;
+                        assert!((first..first + len).all(|d| !held(d) || mask >> (d - first) & 1 == 1), "{:?}: a piece that may hold the words is named in conversation {c}", query.words());
+                    }
+                    c += 1;
                 }
             }
             asked += 1;
@@ -133,6 +184,7 @@ fn narrowing_keeps_exactly_the_conversations_that_hold_the_rarest_words_and_ever
     }
     assert!(narrowed_some * 3 > asked, "the narrowing left something out in only {narrowed_some} of {asked} queries");
     assert!(told_apart * 3 > asked * 2, "words were told apart in only {told_apart} of {asked} queries");
+    assert!(pieces_named > asked / 4, "pieces were named in only {pieces_named} of {asked} queries");
 }
 
 #[test]

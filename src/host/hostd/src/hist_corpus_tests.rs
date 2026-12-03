@@ -86,14 +86,14 @@ fn doc(handle: &str, size: u64, mtime_ns: i64, kind: Kind) -> Doc {
     Doc { stamp: stamp(handle, size, mtime_ns), kind }
 }
 
-/// A manifest of two sealed units and an open one, with both kinds of conversation, a time before the epoch and a handle with an account.
+/// A manifest of two sealed units and an open one, with every kind of conversation (a record cut in two pieces, one with its text and one with none), a time before the epoch and a handle with an account.
 fn sample() -> Manifest {
     Manifest {
         built: 1_764_000_000,
         left: 2,
         units: vec![
             Unit { name: "u1k0.fm".into(), bytes: 4096, sum: 0xdead_beef_0123_4567, sealed: true, docs: vec![doc("claude:aaa@work", 10, -5, Kind::Text), doc("codex:bbb", 20, 1_700_000_000_123_456_789, Kind::Big)] },
-            Unit { name: "u2k1.fm".into(), bytes: 100, sum: 7, sealed: true, docs: vec![doc("agy:ccc", 0, 0, Kind::Text), doc("claude:ooo", 7, 8, Kind::Over)] },
+            Unit { name: "u2k1.fm".into(), bytes: 100, sum: 7, sealed: true, docs: vec![doc("agy:ccc", 0, 0, Kind::Text), doc("claude:ooo", 7, 8, Kind::Piece { k: 0, of: 2, text: true }), doc("claude:ooo", 7, 8, Kind::Piece { k: 1, of: 2, text: false })] },
             Unit { name: "u2k2.fm".into(), bytes: 200, sum: 8, sealed: false, docs: vec![doc("codex:ddd", 1, 2, Kind::Text), doc("claude:eee", 3, 4, Kind::Text)] },
         ],
     }
@@ -112,10 +112,11 @@ fn packed(dir: &Path, no: u64, n: usize, sealed: bool, docs: &[(&str, Option<&st
 fn a_manifest_is_written_and_read_back_as_it_was() {
     let manifest = sample();
     let text = manifest.render().unwrap();
-    assert!(text.starts_with("lico-hist-index 2\nbuilt 1764000000\nleft 2\nunit u1k0.fm 4096 deadbeef01234567 sealed 2\nd t 10 -5 claude:aaa@work\nd b 20 1700000000123456789 codex:bbb\n"), "{text}");
-    assert!(text.ends_with("unit u2k2.fm 200 0000000000000008 open 2\nd t 1 2 codex:ddd\nd t 3 4 claude:eee\nend 3 6\n"), "{text}");
+    assert!(text.starts_with("lico-hist-index 3\nbuilt 1764000000\nleft 2\nunit u1k0.fm 4096 deadbeef01234567 sealed 2\nd t 10 -5 claude:aaa@work\nd b 20 1700000000123456789 codex:bbb\n"), "{text}");
+    assert!(text.ends_with("unit u2k2.fm 200 0000000000000008 open 2\nd t 1 2 codex:ddd\nd t 3 4 claude:eee\nend 3 7\n"), "{text}");
     assert_eq!(Manifest::parse(&text), Some(manifest.clone()));
-    assert_eq!(manifest.docs(), 6);
+    assert!(text.contains("unit u2k1.fm 100 0000000000000007 sealed 3\nd t 0 0 agy:ccc\nd p0/2 7 8 claude:ooo\nd P1/2 7 8 claude:ooo\n"), "{text}");
+    assert_eq!(manifest.docs(), 7);
     let nothing = Manifest { built: 0, left: 0, units: Vec::new() };
     assert_eq!(Manifest::parse(&nothing.render().unwrap()), Some(nothing));
     let unit = |n: usize| Unit { name: format!("u{n}.fm"), bytes: 1, sum: 1, sealed: true, docs: Vec::new() };
@@ -128,7 +129,7 @@ fn a_manifest_is_written_and_read_back_as_it_was() {
 fn a_manifest_that_is_not_whole_or_not_as_it_is_written_is_refused() {
     let good = sample().render().unwrap();
     assert!(Manifest::parse(&good).is_some());
-    let by_hand = |body: &str| format!("lico-hist-index 2\nbuilt 1\nleft 0\n{body}");
+    let by_hand = |body: &str| format!("lico-hist-index 3\nbuilt 1\nleft 0\n{body}");
     let moved = |edit: fn(&mut Manifest)| {
         let mut manifest = sample();
         edit(&mut manifest);
@@ -137,16 +138,17 @@ fn a_manifest_that_is_not_whole_or_not_as_it_is_written_is_refused() {
     let cases: Vec<(&str, String)> = vec![
         ("nothing", String::new()),
         ("no newline at the end", good.trim_end().to_string()),
-        ("the version of the index of 0.9.31, which holds a record over the bound as a long one with no text", good.replace("lico-hist-index 2", "lico-hist-index 1")),
-        ("a later version", good.replace("lico-hist-index 2", "lico-hist-index 3")),
-        ("the magic of the other index", good.replace("lico-hist-index 2", "lico-bot-index 1")),
+        ("the version of the index of 0.9.31, which holds a record over the bound as a long one with no text", good.replace("lico-hist-index 3", "lico-hist-index 1")),
+        ("the version of the index of 0.9.32, which holds the newest text of a record over the bound and no pieces", good.replace("lico-hist-index 3", "lico-hist-index 2")),
+        ("a later version", good.replace("lico-hist-index 3", "lico-hist-index 4")),
+        ("the magic of the other index", good.replace("lico-hist-index 3", "lico-bot-index 1")),
         ("a time that is no number", good.replace("built 1764000000", "built soon")),
         ("a negative count", good.replace("left 2", "left -2")),
         ("a unit that has more conversations than it says", good.replacen("sealed 2\n", "sealed 3\n", 1)),
         ("a unit that has fewer conversations than it says", good.replacen("sealed 2\n", "sealed 1\n", 1)),
-        ("the end that counts too few units", good.replace("end 3 6", "end 2 6")),
-        ("the end that counts too many conversations", good.replace("end 3 6", "end 3 7")),
-        ("no end", good.replace("end 3 6\n", "")),
+        ("the end that counts too few units", good.replace("end 3 7", "end 2 7")),
+        ("the end that counts too many conversations", good.replace("end 3 7", "end 3 8")),
+        ("no end", good.replace("end 3 7\n", "")),
         ("a line after the end", format!("{good}unit u9.fm 1 1 sealed 0\n")),
         ("a blank line", good.replace("left 2\n", "left 2\n\n")),
         ("a kind that is not known", good.replacen("d t ", "d x ", 1)),
@@ -172,6 +174,13 @@ fn a_manifest_that_is_not_whole_or_not_as_it_is_written_is_refused() {
         ("an end before the conversations a unit says it has", by_hand("unit u1.fm 1 1 sealed 2\nd t 1 1 a:1\nend 1 2\n")),
         ("a unit that begins before the conversations of the one before are told", by_hand("unit u1.fm 1 1 sealed 2\nd t 1 1 a:1\nunit u2.fm 1 1 sealed 0\nend 2 2\n")),
         ("a unit that says as many conversations as a number can", by_hand("unit u1.fm 1 1 sealed 18446744073709551615\nend 1 18446744073709551615\n")),
+        ("a run of pieces that ends with its unit before its last piece", by_hand("unit u1.fm 1 1 sealed 1\nd p0/2 1 1 a:1\nend 1 1\n")),
+        ("a run of pieces that does not begin at its first piece", by_hand("unit u1.fm 1 1 sealed 1\nd p1/2 1 1 a:1\nend 1 1\n")),
+        ("a run of pieces with the piece of another record in it", by_hand("unit u1.fm 1 1 sealed 2\nd p0/2 1 1 a:1\nd p1/2 2 1 a:1\nend 1 2\n")),
+        ("a run of pieces cut by a conversation of another kind", by_hand("unit u1.fm 1 1 sealed 3\nd p0/2 1 1 a:1\nd t 1 1 a:1\nd p1/2 1 1 a:1\nend 1 3\n")),
+        ("a run of pieces that goes on past its last piece", by_hand("unit u1.fm 1 1 sealed 3\nd p0/2 1 1 a:1\nd p1/2 1 1 a:1\nd p1/2 1 1 a:1\nend 1 3\n")),
+        ("a piece that says a number in another way than the manifest writes it", by_hand("unit u1.fm 1 1 sealed 2\nd p00/2 1 1 a:1\nd p1/2 1 1 a:1\nend 1 2\n")),
+        ("a piece past the last of its record", by_hand("unit u1.fm 1 1 sealed 1\nd p2/2 1 1 a:1\nend 1 1\n")),
         ("a second unit whose count passes the end of a number", by_hand("unit u1.fm 1 1 sealed 1\nd t 1 1 a:1\nunit u2.fm 1 1 sealed 18446744073709551615\nend 2 0\n")),
     ];
     for (what, text) in &cases {
@@ -451,48 +460,62 @@ fn a_long_conversation_is_kept_whatever_the_words_and_is_marked_only_when_its_un
 }
 
 #[test]
-fn a_record_over_the_bound_is_a_kind_that_has_its_text_in_the_packer_the_table_and_the_side_file() {
+fn a_record_cut_in_pieces_is_a_run_of_documents_in_the_packer_the_table_and_the_side_file() {
     let state = State::new();
     let dir = state.dir();
-    let mut packer = Packer::new(30);
+    let mut packer = Packer::new(22);
     packer.push(stamp("a:1", 1, 1), Some(b"alpha\n".to_vec()));
-    packer.push_over(stamp("a:2", 2, 2), b"newest of a long record\n".to_vec());
-    packer.push_over(stamp("a:3", 3, 3), vec![b'x'; DOC_BYTES + 1]);
-    assert_eq!(packer.docs().iter().map(|d| d.kind).collect::<Vec<_>>(), [Kind::Text, Kind::Over, Kind::Long], "a text longer than a unit takes of one conversation is no text: the record is `Long`");
-    assert!(packer.full(), "the text of an over one is counted as the text of any other is (7 and 25 bytes of text, and the long one's one byte, are over 30)");
+    assert!(!packer.full());
+    packer.push_pieces(stamp("a:2", 2, 2), vec![Some(b"first piece\n".to_vec()), None, Some(Vec::new())]);
+    assert!(packer.full(), "the text of the pieces is counted as the text of any other conversation is (7 and 15 bytes are 22)");
+    packer.push_pieces(stamp("a:3", 3, 3), Vec::new());
+    packer.push_pieces(stamp("a:4", 4, 4), vec![Some(vec![b'x'; 5]); hist_pieces::MAX_PIECES + 1]);
+    let piece = |k, text| Kind::Piece { k, of: 3, text };
+    assert_eq!(packer.docs().iter().map(|d| d.kind).collect::<Vec<_>>(), [Kind::Text, piece(0, true), piece(1, false), piece(2, true), Kind::Long, Kind::Long], "a record of no piece, or of more than a record has, is `Long`; a piece with no text is one with none");
     let unit = packer.flush(&dir, 4, 0, false).unwrap();
     let manifest = Manifest { built: 1, left: 0, units: vec![unit.clone()] };
     let text = manifest.render().unwrap();
-    assert!(text.contains("d t 1 1 a:1\nd o 2 2 a:2\nd l 3 3 a:3\nend 1 3\n"), "{text}");
+    assert!(text.contains("d t 1 1 a:1\nd p0/3 2 2 a:2\nd P1/3 2 2 a:2\nd p2/3 2 2 a:2\nd l 3 3 a:3\nd l 4 4 a:4\nend 1 6\n"), "{text}");
     assert_eq!(Manifest::parse(&text), Some(manifest));
-    assert_eq!(read_open_text(&dir, &unit), Some(vec![b"alpha\n".to_vec(), b"newest of a long record\n".to_vec(), Vec::new()]), "the text of an over one is kept in the side file, as a text one is");
-    std::fs::write(dir.join("open.txt"), side_file(&unit.name, &[b"alpha\n", b"text", b"text"])).unwrap();
-    assert_eq!(read_open_text(&dir, &unit), None, "a text where a long conversation is");
-    assert!(Kind::Over.has_text() && Kind::Text.has_text() && !Kind::Big.has_text() && !Kind::Long.has_text());
+    assert_eq!(read_open_text(&dir, &unit), Some(vec![b"alpha\n".to_vec(), b"first piece\n".to_vec(), Vec::new(), Vec::new(), Vec::new(), Vec::new()]), "the text of a piece is kept in the side file, as that of any other document is");
+    let wrong: [&[u8]; 6] = [b"alpha\n", b"first piece\n", b"text", b"", b"", b""];
+    std::fs::write(dir.join("open.txt"), side_file(&unit.name, &wrong)).unwrap();
+    assert_eq!(read_open_text(&dir, &unit), None, "a text where a piece that has none is");
+    assert!(Kind::Piece { k: 0, of: 2, text: true }.has_text() && Kind::Text.has_text() && !Kind::Piece { k: 1, of: 2, text: false }.has_text() && !Kind::Big.has_text() && !Kind::Long.has_text());
 }
 
 #[test]
-fn a_record_over_the_bound_is_ruled_out_by_its_words_named_by_them_and_marked_only_when_its_unit_was_opened() {
+fn a_conversation_is_covered_at_its_first_piece_and_one_whose_record_was_written_since_is_not_covered() {
+    let manifest = sample();
+    let (cut, plain) = (stamp("claude:ooo", 7, 8), stamp("agy:ccc", 0, 0));
+    assert_eq!(cover(&manifest, &[cut.clone(), plain, stamp("claude:ooo", 7, 9), stamp("claude:ooo", 8, 8)]), [Some((1, 1)), Some((1, 0)), None, None], "the record is where its first piece is; a record that was written since is no longer the one the pieces were read from");
+}
+
+#[test]
+fn a_record_cut_in_pieces_is_ruled_out_by_its_words_named_piece_by_piece_and_marked_only_when_its_unit_was_opened() {
     let state = State::new();
     let mut packer = Packer::new(UNIT_BYTES);
     packer.push(stamp("c:one", 1, 1), Some(b"alpha\n".to_vec()));
-    packer.push_over(stamp("c:over", 2, 2), b"beta gamma\n".to_vec());
+    packer.push_pieces(stamp("c:cut", 2, 2), vec![Some(b"beta gamma\n".to_vec()), Some(b"beta\nalpha\n".to_vec()), Some(b"delta\n".to_vec())]);
     packer.push_long(stamp("c:long", 3, 3));
     let unit = packer.flush(&state.dir(), 7, 0, true).unwrap();
     let manifest = Manifest { built: 1, left: 0, units: vec![unit] };
-    let all = [stamp("c:one", 1, 1), stamp("c:over", 2, 2), stamp("c:long", 3, 3)];
+    let all = [stamp("c:one", 1, 1), stamp("c:cut", 2, 2), stamp("c:long", 3, 3)];
     let covered = cover(&manifest, &all);
-    let n = narrow(state.path(), &manifest, &covered, &terms("nowhere"), far());
-    assert_eq!((n.keep, n.over, n.long, n.ruled_out), (vec![false, false, true], vec![false, true, false], vec![false, false, true], 2), "no text holds the word: the over one is ruled out as any other with a text is, and it is marked");
-    let n = narrow(state.path(), &manifest, &covered, &terms("beta"), far());
-    assert_eq!((n.keep, n.likely, n.over), (vec![false, true, true], vec![false, true, false], vec![false, true, false]), "the over one holds the word: it is named, and it is the only one");
-    let n = narrow(state.path(), &manifest, &covered, &terms("beta alpha"), far());
-    assert_eq!((n.keep, n.over), (vec![false, false, true], vec![false, true, false]), "a record whose newest text lacks one of the words is ruled out even if it holds the other");
-    // a unit whose file is not there says nothing of its conversations, the over one included: it is not marked, and it is kept
+    let ask = |query: &str| {
+        let n = narrow(state.path(), &manifest, &covered, &terms(query), far());
+        (n.keep, n.pieces, n.long, n.ruled_out)
+    };
+    assert_eq!(ask("nowhere"), (vec![false, false, true], vec![Pieces::No, Pieces::Unknown, Pieces::No], vec![false, false, true], 2), "no text holds the word: the record is ruled out as any other with a text is");
+    assert_eq!(ask("beta"), (vec![false, true, true], vec![Pieces::No, Pieces::Named(0b011), Pieces::No], vec![false, false, true], 1), "two pieces hold the word: they are the ones named");
+    assert_eq!(ask("beta alpha").0, [false, true, true], "the second piece holds both words");
+    assert_eq!(ask("beta alpha").1[1], Pieces::Named(0b010), "and it is the only one named");
+    assert_eq!(ask("gamma delta").0, [false, false, true], "each word is in a piece of its own and no single piece holds both: the record is ruled out, though it holds them both");
+    // a unit whose file is not there says nothing of its conversations, the cut one included: it is not marked, and it is kept
     let other = State::new();
     other.dir();
     let n = narrow(other.path(), &manifest, &covered, &terms("nowhere"), far());
-    assert_eq!((n.keep, n.over, n.unusable), (vec![true, true, true], vec![false, false, false], 1));
+    assert_eq!((n.keep, n.pieces, n.unusable), (vec![true, true, true], vec![Pieces::No; 3], 1));
 }
 
 #[path = "hist_corpus_narrow_tests.rs"]

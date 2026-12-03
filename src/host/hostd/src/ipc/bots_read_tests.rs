@@ -42,7 +42,7 @@ pub(super) fn found(id: &str, said: Vec<Said>) -> Found {
     Found { program: "claude", id: id.into(), versions: Vec::new(), folder: Some("/work/proj".into()), title: None, said, left_out: 0, skipped: 0 }
 }
 
-fn bot(dir: &str) -> Bot {
+pub(super) fn bot(dir: &str) -> Bot {
     Bot { id: "0123456789ab".into(), dir: dir.into(), session: "s1".into(), program: "claude".into(), created_at: 0, paused: false, origin: None, pinned_at: 0 }
 }
 
@@ -239,11 +239,11 @@ fn a_conversation_the_index_names_is_read_in_depth_and_does_not_use_up_the_newes
 fn a_long_record_the_index_names_is_read_as_a_stream_and_one_left_for_the_budget_is_counted_and_still_found_by_its_title() {
     let items: Vec<ChatItem> = (0..CHATS_READ + 4).map(|n| item("claude", &format!("c{n}"), Some("/w"), if n == 1 { "the needle notes" } else { "chat" }, T0 - n as u64)).collect();
     let mut ways = vec![Way::Plain; items.len()];
-    (ways[0], ways[1], ways[2]) = (Way::Huge, Way::Spent, Way::Spent);
+    (ways[0], ways[1], ways[2]) = (Way::Huge { pieces: 0b10, left: 3 }, Way::Spent, Way::Spent);
     let log = ReadLog::default();
     let out = search_chats(&items, &terms("needle"), 10, later(), &ways, &logged_read(&log, |id| vec![said(false, if id == "c0" { "a needle in a long record" } else { "nothing" })]));
-    assert_eq!((out.huge, out.spent, out.read, out.titles_only, out.matched), (1, 1, CHATS_READ + 1, 1, 2), "one long record was read, one was left (the other one that was left is found by its title, which asks for no read), and the forty plain ones were still read");
-    assert_eq!(log.borrow().iter().filter(|(_, way)| *way == Way::Huge).map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c0"], "the one that was read was told that it is a long one");
+    assert_eq!((out.huge, out.spent, out.pieces_left, out.read, out.titles_only, out.matched), (1, 1, 3, CHATS_READ + 1, 1, 2), "one long record was read (and three of its pieces were left), one was left (the other one that was left is found by its title, which asks for no read), and the forty plain ones were still read");
+    assert_eq!(log.borrow().iter().filter(|(_, way)| matches!(way, Way::Huge { .. })).map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c0"], "the one that was read was told that it is a long one");
     let handles: Vec<&str> = out.hits.iter().map(|h| h.handle.as_str()).collect();
     assert_eq!(handles, ["claude:c0", "claude:c1"], "the long record holds the word, and the one that was left is found by its title");
 }
@@ -252,13 +252,13 @@ fn a_long_record_the_index_names_is_read_as_a_stream_and_one_left_for_the_budget
 fn a_long_record_whose_read_ends_at_the_deadline_is_left_unread_and_not_counted_as_read_and_the_call_ends_there_with_what_it_has() {
     let items: Vec<ChatItem> = (0..3).map(|n| item("claude", &format!("c{n}"), Some("/w"), "chat", T0 - n as u64)).collect();
     let read = |it: &ChatItem, way: Way| -> Result<Found, Refusal> {
-        if way == Way::Huge {
+        if matches!(way, Way::Huge { .. }) {
             std::thread::sleep(Duration::from_millis(60)); // the reader of a record stops at the deadline of its thread and says it could not read
             return Err(Refusal::Unreadable);
         }
         Ok(found(&it.provider_session, vec![said(false, "a needle")]))
     };
-    let ways = [Way::Plain, Way::Huge, Way::Plain];
+    let ways = [Way::Plain, Way::Huge { pieces: 1, left: 0 }, Way::Plain];
     let out = search_chats(&items, &terms("needle"), 10, Instant::now() + Duration::from_millis(30), &ways, &read);
     assert_eq!((out.read, out.passed, out.huge, out.spent, out.looked, out.cut, out.matched), (1, 0, 0, 1, 2, Some("time"), 1), "the one before was read; the long one is left unread, and the one after is not tried");
     let out = search_chats(&items, &terms("needle"), 10, later(), &ways, &read);
@@ -412,7 +412,7 @@ fn the_text_of_a_search_names_the_place_of_every_hit_and_says_no_evidence_when_t
         ruled_out: 0,
         too_long: 0,
         huge: 0,
-        spent: 0,
+        spent: 0, pieces_left: 0,
         titles_only: 10,
         cut: None,
         history: None,

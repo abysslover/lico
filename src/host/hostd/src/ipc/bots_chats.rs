@@ -9,8 +9,8 @@
 //! manifest as they are now (new ones, ones that were written since), reads each one's said text as far as `hist_corpus::READ_BYTES`, and puts them oldest first in units of `hist_corpus::UNIT_BYTES` of text: a
 //! unit that is full is sealed and never changed, the rest are in the open unit, which every build makes again from its side file and the new texts. The units are written first and the manifest last, by a
 //! rename: a build that does not end changes nothing a search sees, and the units an older manifest named are swept at the start of the next build (a search may be using them).
-//! A record that a search refuses as too long (over `SEARCH_FILE`) is read by the build once more, as a stream that keeps only the newest of what was said, up to `BIG_FILE`, and is in the table with that
-//! text as `Over` (`M25-P28c-5`); one that the stream cannot read either is `Long`, as before.
+//! A record that a search refuses as too long (over `SEARCH_FILE`) is read by the build once more, as a stream cut into pieces of 32 MiB, up to `BIG_FILE` (`M25-P28e`, `bots_pieces`), and is in the table as a
+//! document for each piece, each with the text said in it; one that the stream cannot read either is `Long`, as before.
 //!
 //! When a search starts a build (`wants_build`): there is no index; or the conversations of this machine that the index does not hold, beyond the ones a build had to leave out, are at least 32; or there are some
 //! and the index is an hour old; or a unit that holds conversations of the folder could not be used. The environment can make these shorter, for tests that would otherwise wait the whole of them
@@ -27,8 +27,11 @@ use crate::bot_find::{self, Terms};
 use crate::chats::{self, ChatItem};
 use crate::core::Shared;
 use crate::hist_corpus::{self, Kind, Manifest, Packer, Stamp, Unit};
+use crate::hist_pieces::Pieces;
 use crate::records::{self, Found, Refusal};
 use crate::session::obj;
+
+use super::bots_pieces;
 
 /// Of one conversation that is searched: the newest bytes of what was said, and the longest record file that is opened (counted decoded for a Codex one).
 pub(super) const SEARCH_CAP: usize = 256 << 10;
@@ -36,8 +39,8 @@ pub(super) const SEARCH_FILE: u64 = 64 << 20;
 /// The longest record file that is read as a stream, for the index and for the search the index names it for: the newest of what was said is kept and nothing else, so the memory is the same as for a short one and
 /// the time is the pass over the whole record (`M25-P28c-5`). It is the bound of the programs' own readers.
 pub(super) const BIG_FILE: u64 = records::MAX_RECORD;
-/// What one search may read, in all, of the records that are longer than a search opens (`Way::Huge`), counted in `read_cost`: a call stays near its time whatever the archive holds, and says how many records it
-/// left (`Way::Spent`). A Codex rollout counts `CODEX_WEIGHT` times, since it is stored compressed and read decoded.
+/// What one search may read, in all, of the records that are longer than a search opens (`Way::Huge`), counted by `bots_pieces::piece_cost`: a call stays near its time whatever the archive holds, and says how many
+/// records and pieces it left (`Way::Spent`). A Codex rollout counts `CODEX_WEIGHT` times, since it is stored compressed and read decoded.
 pub(super) const HUGE_BYTES: u64 = 256 << 20;
 pub(super) const CODEX_WEIGHT: u64 = 2;
 
@@ -75,15 +78,16 @@ pub(super) fn read_chat(shared: &Shared, item: &ChatItem, cap: usize, file_max: 
 
 /// How a search reads one conversation: as it always did (`Plain`: the newest `CHATS_READ` of these are read, the newest `SEARCH_CAP` bytes of each), in depth (`Deep`: the index says that every word is
 /// somewhere in it, so it is read as far as the index's text goes, whatever its age), or not at all: `Skip` (the index says that it cannot hold every word) and `Long` (the index says that its record is longer
-/// than a search opens, which the read that would be made would find out again; it is counted and its title is still looked at). `Huge` is the way of a record longer than a search opens that the index names: it
-/// is read as a stream, in depth, inside the budget of the search (`HUGE_BYTES`); `Spent` is the same record when the budget is used up (it is counted and its title is still looked at).
+/// than a search opens, which the read that would be made would find out again; it is counted and its title is still looked at). `Huge` is the way of a record longer than a search opens that the index names pieces of
+/// (`M25-P28e`): the pieces in `pieces` (bit `k` is piece `k`) are read, in depth, inside the budget of the search (`HUGE_BYTES`), and `left` more that the budget could not pay for are not; `Spent` is the same
+/// record when the budget pays for none of them (it is counted and its title is still looked at).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Way {
     Plain,
     Deep,
     Skip,
     Long,
-    Huge,
+    Huge { pieces: u64, left: u8 },
     Spent,
 }
 
@@ -177,8 +181,8 @@ pub(super) struct Candidate<T> {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Read {
     Text(Vec<u8>),
-    /// A record longer than a search opens, whose newest text was read as a stream: it is in the table with that text.
-    Over(Vec<u8>),
+    /// A record longer than a search opens, read as a stream and cut into pieces: it is in the table as a document for each piece, with its text or with none (`hist_pieces::bound`).
+    Pieces(Vec<Option<Vec<u8>>>),
     Big,
     Long,
     Retry,
@@ -227,29 +231,28 @@ fn index_read(result: Result<Found, Refusal>) -> Read {
     }
 }
 
-/// What a read of a record that a search refuses as too long gives the index (`read_for_index` makes it with `BIG_FILE`): its text as a stream kept the newest of it (`Over`); a record that holds nothing said has an
-/// empty text; one that is being written is left for the next build; one that is refused again, or cannot be read, is `Long`, so that no search tries it (the read would be made again and fail again).
-fn over_read(result: Result<Found, Refusal>) -> Read {
+/// What the reading of a record that a search refuses as too long gives the index (`bots_pieces::texts_for_index`: the text of each of its pieces, a piece with nothing said having an empty one); one that is being
+/// written is left for the next build; one that is refused again, or cannot be read, is `Long`, so that no search tries it (the read would be made again and fail again).
+fn pieces_read(result: Result<Vec<Option<Vec<u8>>>, Refusal>) -> Read {
     match result {
-        Ok(found) => hist_corpus::doc_text(found.said.iter().map(|s| s.text.as_str())).map_or(Read::Long, Read::Over),
-        Err(Refusal::Empty) => Read::Over(Vec::new()),
+        Ok(texts) => Read::Pieces(texts),
         Err(Refusal::Busy) => Read::Retry,
         Err(_) => Read::Long,
     }
 }
 
 /// The text of a conversation for the index as `read` gives it for a bound on the size of the record file (the newest `hist_corpus::READ_BYTES` of what was said): the record is first read as a search reads it
-/// (`SEARCH_FILE`), and one that is refused as too long is read again as a stream (`BIG_FILE`).
-pub(super) fn read_in_two_stages(read: impl Fn(u64) -> Result<Found, Refusal>) -> Read {
+/// (`SEARCH_FILE`), and one that is refused as too long is read again by `pieces`, as a stream cut into pieces.
+pub(super) fn read_in_two_stages(read: impl Fn(u64) -> Result<Found, Refusal>, pieces: impl FnOnce() -> Result<Vec<Option<Vec<u8>>>, Refusal>) -> Read {
     match read(SEARCH_FILE) {
-        Err(Refusal::TooLarge) => over_read(read(BIG_FILE)),
+        Err(Refusal::TooLarge) => pieces_read(pieces()),
         other => index_read(other),
     }
 }
 
-/// The text of a conversation for the index: the newest `hist_corpus::READ_BYTES` of what was said, as `read_chat` gives it, with a record over `SEARCH_FILE` read as a stream.
+/// The text of a conversation for the index: the newest `hist_corpus::READ_BYTES` of what was said, as `read_chat` gives it, with a record over `SEARCH_FILE` read as a stream cut into pieces.
 pub(super) fn read_for_index(shared: &Shared, item: &ChatItem) -> Read {
-    read_in_two_stages(|file_max| read_chat(shared, item, hist_corpus::READ_BYTES, file_max))
+    read_in_two_stages(|file_max| read_chat(shared, item, hist_corpus::READ_BYTES, file_max), || bots_pieces::texts_for_index(shared, item))
 }
 
 static RUNNING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -313,13 +316,13 @@ pub(super) fn plan(state: &Path, all: &[Option<Stamp>], mine: &[usize], terms: &
         for (k, way) in ways.iter_mut().enumerate() {
             *way = if !narrowed.keep[k] {
                 Way::Skip
-            } else if narrowed.long[k] || (narrowed.over[k] && !narrowed.likely[k]) {
-                Way::Long // a record over the bound of a search that the index does not name is not opened by a search
-            } else if narrowed.over[k] {
-                let cost = all[mine[k]].as_ref().map_or(u64::MAX, read_cost);
-                if cost <= budget {
-                    budget -= cost; // newest first: the newest records have the budget first
-                    Way::Huge
+            } else if narrowed.long[k] || narrowed.pieces[k] == Pieces::Unknown {
+                Way::Long // a record over the bound of a search whose pieces the index cannot tell apart is not opened by a search
+            } else if let Pieces::Named(mask) = narrowed.pieces[k] {
+                let handle = all[mine[k]].as_ref().map_or("", |s| s.handle.as_str());
+                let (paid, left) = bots_pieces::afford(handle, mask, &mut budget); // newest first: the newest records have the budget first
+                if paid != 0 {
+                    Way::Huge { pieces: paid, left: left as u8 }
                 } else {
                     Way::Spent
                 }
@@ -347,29 +350,38 @@ pub(super) fn plan(state: &Path, all: &[Option<Stamp>], mine: &[usize], terms: &
     }
 }
 
-/// What reading a record in depth costs a search against its budget (`HUGE_BYTES`): the size of its file, and a Codex rollout `CODEX_WEIGHT` times (it is stored compressed and read decoded).
-fn read_cost(stamp: &Stamp) -> u64 {
-    if stamp.handle.starts_with("codex:") {
-        stamp.size.saturating_mul(CODEX_WEIGHT)
-    } else {
-        stamp.size
-    }
-}
-
 /// The key of a stamp as `hist_corpus::cover` says two stamps are the same.
 fn same_key(s: &Stamp) -> (&str, u64, i64) {
     (&s.handle, s.size, s.mtime_ns)
 }
 
-/// What a build puts in the unit for a conversation: its text (`None`: it has none and is never ruled out), the text of one whose record is longer than a search opens, or the mark of one that no search reads.
+/// What a build puts in the unit for a conversation: its text (`None`: it has none and is never ruled out), the text of each piece of one whose record is longer than a search opens, or the mark of one that no
+/// search reads.
 enum Put {
     Text(Option<Vec<u8>>),
-    Over(Vec<u8>),
+    Pieces(Vec<Option<Vec<u8>>>),
     Long,
 }
 
-/// The kind and the text a conversation of a build already had in the open unit (carried over from its side file), or nothing.
-type Known = Option<(Kind, Vec<u8>)>;
+/// The documents a conversation of a build already had in the open unit (carried over from its side file), each with its kind and its text: one, or a run of pieces. Or nothing.
+type Known = Option<Vec<(Kind, Vec<u8>)>>;
+
+/// What a conversation that a build carries over from the open unit is put in the new unit as: none for a run that is not one document, or one run of pieces whole (the manifest does not hold others).
+fn put_of(mut group: Vec<(Kind, Vec<u8>)>) -> Option<Put> {
+    if let Kind::Piece { of, .. } = group.first()?.0 {
+        let whole = group.len() == usize::from(of) && group.iter().enumerate().all(|(k, (kind, _))| matches!(kind, Kind::Piece { k: at, of: n, .. } if usize::from(*at) == k && *n == of));
+        return whole.then(|| Put::Pieces(group.into_iter().map(|(kind, text)| kind.has_text().then_some(text)).collect()));
+    }
+    if group.len() != 1 {
+        return None;
+    }
+    match group.remove(0) {
+        (Kind::Text, text) => Some(Put::Text(Some(text))),
+        (Kind::Big, _) => Some(Put::Text(None)),
+        (Kind::Long, _) => Some(Put::Long),
+        _ => None,
+    }
+}
 
 /// Make the index for the conversations of `list`, on this thread: the units, then the manifest. `now_ns` is the time the records are judged young by; `read` gives the text of a conversation and `restamp` its
 /// stamp now (a conversation that was written while it was read is left for the next build); `cancelled` is asked before each conversation and before the manifest is written (`cancelled` as the error: nothing was
@@ -393,7 +405,7 @@ pub(super) fn build_now<T>(
     let (stamp_ns, built) = (now_ns.max(0) as u64, (now_ns.max(0) / 1_000_000_000) as u64);
     let current: HashSet<(&str, u64, i64)> = list.iter().map(|c| same_key(&c.stamp)).collect();
     let (mut sealed, mut open, mut intact) = (Vec::new(), None::<Unit>, true);
-    let mut carried: HashMap<(String, u64, i64), (Kind, Vec<u8>)> = HashMap::new();
+    let mut carried: HashMap<(String, u64, i64), Vec<(Kind, Vec<u8>)>> = HashMap::new();
     for unit in old.iter().flat_map(|m| m.units.iter()) {
         if cancelled() {
             return Err("cancelled");
@@ -403,11 +415,12 @@ pub(super) fn build_now<T>(
         } else if unit.sealed {
             sealed.push(unit.clone());
         } else if let Some(texts) = hist_corpus::read_open_text(&dir, unit) {
-            let before = carried.len();
+            let mut kept = 0usize;
             for (doc, text) in unit.docs.iter().zip(texts).filter(|(doc, _)| current.contains(&same_key(&doc.stamp))) {
-                carried.insert((doc.stamp.handle.clone(), doc.stamp.size, doc.stamp.mtime_ns), (doc.kind, text));
+                carried.entry((doc.stamp.handle.clone(), doc.stamp.size, doc.stamp.mtime_ns)).or_default().push((doc.kind, text));
+                kept += 1;
             }
-            intact &= carried.len() - before == unit.docs.len();
+            intact &= kept == unit.docs.len();
             open = Some(unit.clone());
         } // an open unit whose side file is lost is not carried: its conversations that are still listed have no text in `todo` and are read again
     }
@@ -429,11 +442,8 @@ pub(super) fn build_now<T>(
         if cancelled() {
             return Err("cancelled");
         }
-        let put = match text {
-            Some((Kind::Text, text)) => Put::Text(Some(text)),
-            Some((Kind::Big, _)) => Put::Text(None),
-            Some((Kind::Long, _)) => Put::Long,
-            Some((Kind::Over, text)) => Put::Over(text),
+        let put = match text.and_then(put_of) {
+            Some(put) => put,
             None if cand.stamp.mtime_ns > now_ns - tune.young_ns => {
                 left += 1; // written a moment ago: it could be written again in the same tick of the clock and keep its time
                 continue;
@@ -443,7 +453,7 @@ pub(super) fn build_now<T>(
                 let same = || restamp(&cand.item).as_ref() == Some(&cand.stamp);
                 match got {
                     Read::Text(text) if same() => Put::Text(Some(text)),
-                    Read::Over(text) if same() => Put::Over(text),
+                    Read::Pieces(texts) if same() => Put::Pieces(texts),
                     Read::Big if same() => Put::Text(None),
                     Read::Long if same() => Put::Long,
                     _ => {
@@ -455,7 +465,7 @@ pub(super) fn build_now<T>(
         };
         match put {
             Put::Text(text) => packer.push(cand.stamp, text),
-            Put::Over(text) => packer.push_over(cand.stamp, text),
+            Put::Pieces(texts) => packer.push_pieces(cand.stamp, texts),
             Put::Long => packer.push_long(cand.stamp),
         }
         if packer.full() {

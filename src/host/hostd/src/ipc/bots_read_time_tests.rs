@@ -52,10 +52,11 @@ fn a_record_is_read_bound_by_the_deadline_of_the_call_whatever_the_way_and_the_t
         seen.borrow_mut().push((way, records::until_now()));
         Ok(found(&it.provider_session, vec![said(false, "a needle")]))
     };
-    let ways = [Way::Plain, Way::Deep, Way::Huge];
+    let huge = Way::Huge { pieces: 1, left: 0 };
+    let ways = [Way::Plain, Way::Deep, huge];
     assert_eq!(records::until_now(), None, "no deadline before the search");
     let out = search_chats(&items, &terms("needle"), 10, deadline, &ways, &read);
     assert_eq!(out.read, 3);
-    assert_eq!(*seen.borrow(), vec![(Way::Plain, Some(deadline)), (Way::Deep, Some(deadline)), (Way::Huge, Some(deadline))], "each read, of every way, is bound by the deadline of the call");
+    assert_eq!(*seen.borrow(), vec![(Way::Plain, Some(deadline)), (Way::Deep, Some(deadline)), (huge, Some(deadline))], "each read, of every way, is bound by the deadline of the call");
     assert_eq!(records::until_now(), None, "and the thread has none when the search is over");
 }

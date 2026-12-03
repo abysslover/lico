@@ -81,9 +81,9 @@ enum How {
     Busy,
     WrittenWhileRead,
     LongThenWritten,
-    /// A record over the bound of a search whose newest text was read as a stream.
-    Over,
-    OverThenWritten,
+    /// A record over the bound of a search that was read as a stream cut into pieces: one piece for each thing said in it.
+    Cut,
+    CutThenWritten,
 }
 
 /// A conversation of the tests: its handle, the size and the time of its record, the time it was last written to, and what was said in it.
@@ -110,6 +110,11 @@ fn text_of(c: &Conv) -> Vec<u8> {
     hist_corpus::doc_text(c.said.iter().map(String::as_str)).unwrap()
 }
 
+/// The text of each piece of a record that was cut: a piece for each thing said.
+fn pieces_of(c: &Conv) -> Vec<Option<Vec<u8>>> {
+    c.said.iter().map(|s| hist_corpus::doc_text([s.as_str()])).collect()
+}
+
 /// The candidates of a build for the conversations, newest first as the Chats list has them.
 fn candidates_of(convs: &[Conv]) -> Vec<Candidate<usize>> {
     convs.iter().enumerate().rev().map(|(k, c)| Candidate { stamp: stamp_of_conv(c), at: c.at, item: k }).collect()
@@ -134,13 +139,13 @@ fn build_with(state: &Path, tune: &Tuning, now_ns: i64, convs: &[Conv], cancelle
             How::Big | How::BigThenWritten => Read::Big,
             How::Long | How::LongThenWritten => Read::Long,
             How::Busy => Read::Retry,
-            How::Over | How::OverThenWritten => Read::Over(text_of(&convs[*k])),
+            How::Cut | How::CutThenWritten => Read::Pieces(pieces_of(&convs[*k])),
             _ => Read::Text(text_of(&convs[*k])),
         }
     };
     let restamp = |k: &usize| {
         let mut stamp = stamp_of_conv(&convs[*k]);
-        if matches!(convs[*k].how, How::WrittenWhileRead | How::LongThenWritten | How::BigThenWritten | How::OverThenWritten) {
+        if matches!(convs[*k].how, How::WrittenWhileRead | How::LongThenWritten | How::BigThenWritten | How::CutThenWritten) {
             stamp.size += 1;
         }
         Some(stamp)
@@ -465,47 +470,58 @@ fn a_record_the_programs_refuse_as_too_long_is_in_the_table_as_long_and_the_plan
 }
 
 #[test]
-fn a_record_over_the_bound_is_read_by_the_index_as_a_stream_and_by_nothing_else_is_it_asked_twice() {
+fn a_record_over_the_bound_is_read_by_the_index_as_pieces_once_and_by_nothing_else_is_it_cut() {
     let asked = RefCell::new(Vec::new());
-    let by = |first: Result<Found, Refusal>, second: Result<Found, Refusal>| {
+    let cut = Cell::new(0);
+    let by = |first: Result<Found, Refusal>, pieces: Result<Vec<Option<Vec<u8>>>, Refusal>| {
         asked.borrow_mut().clear();
-        let got = read_in_two_stages(|file_max| {
-            asked.borrow_mut().push(file_max);
-            if file_max == SEARCH_FILE { first.clone() } else { second.clone() }
-        });
-        (got, asked.borrow().clone())
+        cut.set(0);
+        let got = read_in_two_stages(
+            |file_max| {
+                asked.borrow_mut().push(file_max);
+                first.clone()
+            },
+            || {
+                cut.set(cut.get() + 1);
+                pieces.clone()
+            },
+        );
+        (got, asked.borrow().clone(), cut.get())
     };
-    assert_eq!(by(Ok(found(&["Alpha"])), Err(Refusal::NotFound)), (Read::Text(b"alpha\n".to_vec()), vec![SEARCH_FILE]), "a record a search opens is read once, as before");
-    assert_eq!(by(Err(Refusal::Busy), Err(Refusal::NotFound)), (Read::Retry, vec![SEARCH_FILE]));
-    assert_eq!(by(Err(Refusal::NotFound), Err(Refusal::TooLarge)), (Read::Big, vec![SEARCH_FILE]), "a refusal that is not the size is not asked again");
-    assert_eq!(by(Err(Refusal::TooLarge), Ok(found(&["Beta GAMMA", "delta"]))), (Read::Over(b"beta gamma\ndelta\n".to_vec()), vec![SEARCH_FILE, BIG_FILE]), "the newest text, folded as any other");
-    assert_eq!(by(Err(Refusal::TooLarge), Err(Refusal::Empty)), (Read::Over(Vec::new()), vec![SEARCH_FILE, BIG_FILE]), "nothing was said in it: no word can be in it");
-    assert_eq!(by(Err(Refusal::TooLarge), Err(Refusal::Busy)).0, Read::Retry);
+    let two = || Ok(vec![Some(b"beta gamma\n".to_vec()), None, Some(Vec::new())]);
+    assert_eq!(by(Ok(found(&["Alpha"])), Err(Refusal::NotFound)), (Read::Text(b"alpha\n".to_vec()), vec![SEARCH_FILE], 0), "a record a search opens is read once, as before, and is not cut");
+    assert_eq!(by(Err(Refusal::Busy), two()), (Read::Retry, vec![SEARCH_FILE], 0));
+    assert_eq!(by(Err(Refusal::NotFound), two()), (Read::Big, vec![SEARCH_FILE], 0), "a refusal that is not the size is not cut");
+    assert_eq!(by(Err(Refusal::TooLarge), two()), (Read::Pieces(vec![Some(b"beta gamma\n".to_vec()), None, Some(Vec::new())]), vec![SEARCH_FILE], 1), "the text of each piece as the stream gave it: one with none, and one that said nothing");
+    assert_eq!(by(Err(Refusal::TooLarge), Err(Refusal::Busy)), (Read::Retry, vec![SEARCH_FILE], 1), "a record that is being written is left for the next build");
     for why in [Refusal::TooLarge, Refusal::NotFound, Refusal::Unreadable, Refusal::Compressed] {
         assert_eq!(by(Err(Refusal::TooLarge), Err(why.clone())).0, Read::Long, "{why:?}: no search tries a record that the stream could not read");
     }
-    let long = "x".repeat(hist_corpus::DOC_BYTES + 1);
-    assert_eq!(by(Err(Refusal::TooLarge), Ok(found(&[long.as_str()]))).0, Read::Long, "a text over the bound of a document has none, and the record is not tried again");
     assert!(BIG_FILE > SEARCH_FILE && BIG_FILE == records::MAX_RECORD, "the stream is bound by the programs' own readers");
 }
 
 #[test]
-fn a_record_over_the_bound_is_in_the_table_with_its_text_is_carried_by_the_open_unit_and_is_left_when_written_while_it_was_read() {
+fn a_record_cut_in_pieces_is_in_the_table_with_the_text_of_each_piece_is_carried_by_the_open_unit_and_is_left_when_written_while_it_was_read() {
     let state = State::new();
-    let mut convs = vec![conv(0, &["alpha"]), conv(1, &["beta gamma"]), conv(2, &["delta"]), conv(3, &["epsilon"])];
-    convs[1].how = How::Over;
-    convs[3].how = How::OverThenWritten;
+    let mut convs = vec![conv(0, &["alpha"]), conv(1, &["beta gamma", "zeta"]), conv(2, &["delta"]), conv(3, &["epsilon"])];
+    convs[1].how = How::Cut;
+    convs[3].how = How::CutThenWritten;
     let (manifest, read) = build(state.path(), NOW_NS, &convs);
     let kinds: Vec<Kind> = manifest.units.iter().flat_map(|u| u.docs.iter().map(|d| d.kind)).collect();
-    assert_eq!((kinds, manifest.left, read.len()), (vec![Kind::Text, Kind::Over, Kind::Text], 1, 4), "a record written while it was read is left for the next build, whatever it answered");
+    let piece = |k, of| Kind::Piece { k, of, text: true };
+    assert_eq!((kinds, manifest.left, read.len()), (vec![Kind::Text, piece(0, 2), piece(1, 2), Kind::Text], 1, 4), "a record written while it was read is left for the next build, whatever it answered");
     let (again, read) = build(state.path(), NOW_NS + 1_000_000_000, &convs[..3]);
-    assert!(read.is_empty(), "nothing is read again: the text of an over record is in the side file of the open unit, as the text of any other is");
-    assert_eq!(again.units.iter().flat_map(|u| u.docs.iter().map(|d| d.kind)).collect::<Vec<_>>(), [Kind::Text, Kind::Over, Kind::Text]);
-    assert_eq!(hist_corpus::read_open_text(&hist_corpus::dir(state.path()), again.units.last().unwrap()).unwrap().iter().filter(|t| t.as_slice() == b"beta gamma\n").count(), 1);
+    assert!(read.is_empty(), "nothing is read again: the text of each piece is in the side file of the open unit, as the text of any other is");
+    assert_eq!(again.units.iter().flat_map(|u| u.docs.iter().map(|d| d.kind)).collect::<Vec<_>>(), [Kind::Text, piece(0, 2), piece(1, 2), Kind::Text]);
+    let texts = hist_corpus::read_open_text(&hist_corpus::dir(state.path()), again.units.last().unwrap()).unwrap();
+    assert!(texts.iter().any(|t| t.as_slice() == b"beta gamma\n") && texts.iter().any(|t| t.as_slice() == b"zeta\n"), "{texts:?}");
     let all: Vec<Option<Stamp>> = convs[..3].iter().map(|c| Some(stamp_of_conv(c))).collect();
     let mine = [0, 1, 2];
-    assert_eq!(plan(state.path(), &all, &mine, &terms("alpha"), far(), &tune(), 0).ways, [Way::Deep, Way::Skip, Way::Skip], "the words are not in the text of the over record: it is ruled out as any other is");
-    assert_eq!(plan(state.path(), &all, &mine, &terms("beta"), far(), &tune(), 0).ways[1], Way::Huge, "named by the words: a search reads it as a stream");
+    let ways = |query: &str| plan(state.path(), &all, &mine, &terms(query), far(), &tune(), 0).ways;
+    assert_eq!(ways("alpha"), [Way::Deep, Way::Skip, Way::Skip], "the words are not in a piece of the cut record: it is ruled out as any other is");
+    assert_eq!(ways("beta"), [Way::Skip, Way::Huge { pieces: 0b01, left: 0 }, Way::Skip], "named by the words: a search reads the piece that holds them, as a stream");
+    assert_eq!(ways("zeta"), [Way::Skip, Way::Huge { pieces: 0b10, left: 0 }, Way::Skip], "and the other piece for the other word");
+    assert_eq!(ways("beta zeta"), [Way::Skip; 3], "no one piece holds both, so no one saying does: the record is ruled out, as the judge would find");
 }
 
 #[test]

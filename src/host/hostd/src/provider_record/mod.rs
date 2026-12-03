@@ -154,13 +154,20 @@ pub enum Line {
 /// The next line into `buf` (without its line end), read by `lines::read_line` with the bound `MAX_LINE`: a string that takes the line over it is cut to its head and the size left out;
 /// a line that is too long even so is read past and not kept (`buf` is empty then). `Unended` is a last line with no line end.
 pub fn next_line(reader: &mut impl BufRead, buf: &mut Vec<u8>) -> std::io::Result<Line> {
-    let (kept, line) = match lines::read_line(reader, MAX_LINE)? {
-        Next::Whole { kept, .. } => (kept, Line::Whole),
-        Next::Unended { kept } => (kept, Line::Unended),
-        Next::Over { .. } => (Vec::new(), Line::Long),
-        Next::End => (Vec::new(), Line::End),
+    next_line_at(reader, buf, &mut 0)
+}
+
+/// `next_line`, and `at` moved past the line that was read, line end included: when `at` was the offset of the line in the stream it is the offset of the next one (a record is cut into pieces by the
+/// offset at which each line starts, `records::window`). A last line with no line end, and the end, leave it where it was.
+pub fn next_line_at(reader: &mut impl BufRead, buf: &mut Vec<u8>, at: &mut u64) -> std::io::Result<Line> {
+    let (kept, line, bytes) = match lines::read_line(reader, MAX_LINE)? {
+        Next::Whole { kept, bytes } => (kept, Line::Whole, bytes as u64 + 1),
+        Next::Unended { kept } => (kept, Line::Unended, 0),
+        Next::Over { bytes } => (Vec::new(), Line::Long, bytes as u64 + 1),
+        Next::End => (Vec::new(), Line::End, 0),
     };
     *buf = kept;
+    *at += bytes;
     Ok(line)
 }
 
