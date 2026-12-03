@@ -16,9 +16,10 @@ fn one_of(value: String, choices: &[&str]) -> Result<Value, &'static str> {
     if choices.contains(&value.as_str()) { Ok(json!(value)) } else { Err("usage") }
 }
 
-/// The request for the flags among `args` (the whole command line after the socket option, flags in any place).
-pub(crate) fn request(args: &[String]) -> Result<Value, &'static str> {
-    let flag = |name: &str| crate::cli::flag(args, name);
+/// The request for the flags among `args` (the whole command line after the socket option, flags in any place). `flag` reads the value of one flag of `args`: the command line gives it, so that this
+/// module names nothing of `cli` (it was made a module of its own to give `cli.rs` room, and a module that names the one that names it would be a second one in the cycle of the hubs).
+pub(crate) fn request(args: &[String], flag: fn(&[String], &str) -> Option<String>) -> Result<Value, &'static str> {
+    let flag = |name: &str| flag(args, name);
     let mut request = json!({"op": "settings.set"});
     let mut any = false;
     for (name, key) in [("--clipboard-write", "clipboard_write"), ("--agent-panes", "agent_panes"), ("--notifications", "notifications")] {

@@ -516,7 +516,7 @@ pub fn run(args: Vec<String>) {
                 let status = quiet_ok(call(&mut connect(&socket), json!({"op": "status"})));
                 println!("{}", json!({"ok": 1, "settings": status["settings"]}));
             } else {
-                let request = crate::settings_cli::request(&args).unwrap_or_else(|_| die(1, USAGE));
+                let request = crate::settings_cli::request(&args, flag).unwrap_or_else(|_| die(1, USAGE));
                 expect_ok(call(&mut connect(&socket), request));
             }
         }

@@ -535,3 +535,6 @@ mod pieces_tests;
 #[cfg(test)]
 #[path = "bots_read_folder_tests.rs"]
 mod folder_tests;
+#[cfg(test)]
+#[path = "bots_spec_tests.rs"]
+mod spec_tests;
