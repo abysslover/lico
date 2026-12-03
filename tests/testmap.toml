@@ -48,6 +48,7 @@
 "tests/test_bot_slash.py" = ["host"]
 "tests/test_bot_index.py" = ["host"]
 "tests/test_bot_hist_index.py" = ["host"]
+"tests/test_find_words.py" = ["host"]
 "tests/test_pin_codex_agy.py" = ["host"]
 "tests/test_agy_place_note.py" = ["host"]
 "tests/test_agy_bot_tool.py" = ["host"]
@@ -289,6 +290,7 @@ continue_cli = ["host"]
 settings_cli = ["cli"]   # the request `lico settings` makes from its flags; run by the tests that start the plain command
 bots = ["host"]   # the pinned Bots (M25-P28a): the record, the address and the rules; the operations and the keep-alive are in ipc
 bot_cli = ["host"]
+find_cli = ["host"]   # the request `lico find` makes from its words and flags (M25-P28e); run by the tests that start the real command
 bot_find = ["host"]   # what a pinned Bot finds in its folder (M25-P28c): words, reading rules, files, commits; a leaf, names no other module
 bot_find_tests = ["host"]
 bot_corpus = ["host"]   # the manifest and the segment files of a Bot's index (M25-P28c-4): the text format, the checks of a segment, the narrowing of a search by the rarest word; names bot_find and fmindex only

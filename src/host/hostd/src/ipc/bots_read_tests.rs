@@ -404,7 +404,7 @@ fn the_text_of_a_search_names_the_place_of_every_hit_and_says_no_evidence_when_t
     };
     let commits = Some(vec![Commit { hash: "abc1234".into(), time: T0 as i64, subject: "fix the cache".into() }]);
     let chats = Chats {
-        hits: vec![ChatHit { handle: "claude:abc-123".into(), at: T0, title: "the cache".into(), said: Some("agent: the cache is cleared".into()) }],
+        hits: vec![ChatHit { handle: "claude:abc-123".into(), at: T0, title: "the cache".into(), folder: None, account: None, open: None, said: Some("agent: the cache is cleared".into()) }],
         matched: 1,
         looked: 50,
         read: CHATS_READ,

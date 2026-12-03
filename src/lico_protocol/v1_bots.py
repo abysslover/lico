@@ -6,12 +6,15 @@ from __future__ import annotations
 
 from .v1_base import BOOL, COMMON_REPLY_OPTIONAL, INT, MAX_PATH, STR, _COMMON_REQ, _OK, _V, _obj
 
+HISTORY = {"type": ["object", "null"], "required": {"state": {"type": STR, "enum": ["none", "building", "fresh", "partial"]}, "covered": {"type": INT, "minimum": 0}, "uncovered": {"type": INT, "minimum": 0}, "unread": {"type": INT, "minimum": 0}, "unusable": {"type": INT, "minimum": 0}, "late": {"type": INT, "minimum": 0}, "failed": {"type": [STR, "null"], "max_length": 32}}, "optional": {}}  # how the index of the conversations stood: `bot.find` and `find.words` say it the same way
+
 BOT_INVENTORY = {
     "bot.pin": {"state": "host", "mutates": True},
     "bot.unpin": {"state": "host", "mutates": True},
     "bot.list": {"state": "host", "mutates": False},
     "bot.find": {"state": "host", "mutates": False}, "bot.session": {"state": "host", "mutates": False}, "bot.memory": {"state": "host", "mutates": False},
     "bot.refresh": {"state": "host", "mutates": True},
+    "find.words": {"state": "host", "mutates": False},
 }
 
 BOT_REPLIES = {
@@ -32,13 +35,19 @@ BOT_REPLIES = {
     "bot.find": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "dir": {"type": STR, "max_length": MAX_PATH},
                       "words": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 64}}, "cut": {"type": "array", "items": {"type": STR}}, "text": {"type": STR},
                       "files": {"type": [INT, "null"], "minimum": 0}, "commits": {"type": [INT, "null"], "minimum": 0}, "chats": {"type": [INT, "null"], "minimum": 0},
-                      "index": {"type": ["object", "null"], "required": {"state": {"type": STR, "enum": ["none", "building", "fresh", "partial"]}, "covered": {"type": INT, "minimum": 0}, "uncovered": {"type": INT, "minimum": 0}, "unread": {"type": INT, "minimum": 0}, "unusable": {"type": INT, "minimum": 0}, "failed": {"type": [STR, "null"], "max_length": 32}}, "optional": {}}, "history": {"type": ["object", "null"], "required": {"state": {"type": STR, "enum": ["none", "building", "fresh", "partial"]}, "covered": {"type": INT, "minimum": 0}, "uncovered": {"type": INT, "minimum": 0}, "unread": {"type": INT, "minimum": 0}, "unusable": {"type": INT, "minimum": 0}, "late": {"type": INT, "minimum": 0}, "failed": {"type": [STR, "null"], "max_length": 32}}, "optional": {}}}, COMMON_REPLY_OPTIONAL),
+                      "index": {"type": ["object", "null"], "required": {"state": {"type": STR, "enum": ["none", "building", "fresh", "partial"]}, "covered": {"type": INT, "minimum": 0}, "uncovered": {"type": INT, "minimum": 0}, "unread": {"type": INT, "minimum": 0}, "unusable": {"type": INT, "minimum": 0}, "failed": {"type": [STR, "null"], "max_length": 32}}, "optional": {}}, "history": HISTORY}, COMMON_REPLY_OPTIONAL),
     # one page of a conversation, newest first: `before` is the number to ask again with for the page older than this one (`null`: nothing older is left)
     "bot.session": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "chat": {"type": STR, "max_length": 160}, "records": {"type": INT, "minimum": 1},
                          "left_out": {"type": INT, "minimum": 0}, "before": {"type": [INT, "null"], "minimum": 0}, "text": {"type": STR}}, COMMON_REPLY_OPTIONAL),
     # the memory note of a Bot (M25-P28c-2): `text` is the note whole (empty, `bytes` 0 and `at` null when there is none yet), `previous` that it is the version before, `pinned` that the Bot is still pinned (a note outlives its Bot)
     "bot.memory": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 40}, "pinned": {"type": BOOL}, "previous": {"type": BOOL}, "text": {"type": STR}, "bytes": {"type": INT, "minimum": 0}, "at": {"type": [INT, "null"], "minimum": 0}}, COMMON_REPLY_OPTIONAL),
     "bot.refresh": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "asked": {"type": BOOL}, "wait": {"type": INT, "minimum": 0}}, COMMON_REPLY_OPTIONAL),
+    # the word search of the window (M25-P28e): the conversations of this machine whose title, folder or one saying holds every word; `hits` newest first, `matched` how many held them in the part of the list looked at, `looked` how many were looked at,
+    # `next` the name to send as `after` for the page that follows (null: no more), `cut` what ended the search early, `history` how the index stood (as in `bot.find`)
+    "find.words": _obj({"v": _V, "ok": _OK, "words": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 64}}, "cut": {"type": "array", "items": {"type": STR}}, "text": {"type": STR},
+                        "hits": {"type": "array", "items": {"type": "object", "required": {"handle": {"type": STR, "max_length": 160}, "program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "at": {"type": INT, "minimum": 0}, "title": {"type": STR, "max_length": 200},
+                                                                                        "folder": {"type": [STR, "null"], "max_length": MAX_PATH}, "account": {"type": [STR, "null"], "max_length": 64}, "session": {"type": [STR, "null"], "max_length": 64}, "said": {"type": [STR, "null"], "max_length": 400}}, "optional": {}}},
+                        "matched": {"type": INT, "minimum": 0}, "looked": {"type": INT, "minimum": 0}, "next": {"type": [STR, "null"], "max_length": 160}, "history": HISTORY}, COMMON_REPLY_OPTIONAL),
 }
 
 BOT_REQUESTS = {
@@ -56,6 +65,8 @@ BOT_REQUESTS = {
                         {**_COMMON_REQ, "before": {"type": INT, "minimum": 0}, "bytes": {"type": INT, "minimum": 1, "maximum": 49152}}),
     "bot.memory": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 40}}, {**_COMMON_REQ, "previous": {"type": BOOL}}),
     "bot.refresh": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 40}}, _COMMON_REQ),
+    # the word search (M25-P28e): `query` is one to eight words (at most 64 characters each, 200 in all), `limit` how many hits to show, `after` the name a reply gave as `next`
+    "find.words": _obj({"query": {"type": STR, "min_length": 1, "max_length": 200}}, {**_COMMON_REQ, "limit": {"type": INT, "minimum": 1, "maximum": 30}, "after": {"type": STR, "min_length": 1, "max_length": 160}}),
 }
 
 

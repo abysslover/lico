@@ -15,6 +15,7 @@ use crate::session::{encode, obj, Sub};
 mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pinned Bots (`ipc/bots_ops.rs`, M25-P28a): a part of this module too
 mod bots_refresh; // the listener of slash commands that asks a pinned Bot to bring its note up to date, and `bot.refresh` (`ipc/bots_refresh.rs`, M25-P28c-3): a part of this module too
 mod bots_chats; // the index of the conversations of this machine as the host uses it: the plan of a search and the build in the background (`ipc/bots_chats.rs`, M25-P28c-4b): a part of this module too
+mod find_words; // `find.words`: the search of the conversations of this machine, for the window's word search and `lico find` (`ipc/find_words.rs`, M25-P28e)
 mod bots_read; // `bot.find` and `bot.session`: what a pinned Bot reads of its folder (`ipc/bots_read.rs`, M25-P28c): a part of this module too
 mod bots_pieces; // the long records read in pieces as the host uses them: what the build reads of a record, what a search reads of the pieces the index names, and what that costs (`ipc/bots_pieces.rs`, M25-P28e): a part of this module too
 pub(crate) use bots_refresh::heard as slash_heard; // what `core::input` tells the listeners of a person's text once it was sent (M25-P28c-3)
@@ -147,7 +148,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "settings.set" => &[],
         "folder.git" | "folder.list" => &["cwd"],
         "folder.read" => &["path"],
-        "session.search" => &["query"],
+        "session.search" | "find.words" => &["query"],
         _ => &["view"], // view.detach
     };
     for (key, value) in request {
@@ -172,6 +173,9 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("bot.find", "query") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= crate::bot_find::MAX_QUERY),
             ("bot.find", "kind") => bots_read::Kinds::parse(value.as_str()).is_some() && value.is_string(),
             ("bot.find", "limit") => in_range(value, 1, crate::bot_find::MAX_LIMIT as i64),
+            ("find.words", "query") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= crate::bot_find::MAX_QUERY),
+            ("find.words", "limit") => in_range(value, 1, crate::bot_find::MAX_LIMIT as i64),
+            ("find.words", "after") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= 160),
             ("bot.session", "chat") => valid_str(value, 160),
             ("bot.session", "before") => in_range(value, 0, i64::MAX),
             ("bot.session", "bytes") => in_range(value, 1, bots_read::PAGE_MAX as i64),
@@ -425,6 +429,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "bot.unpin" => bots_ops::unpin(shared, text(request, "bot")),
         "bot.list" => bots_ops::list(shared),
         "bot.find" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::find(shared, &bot, text(request, "query"), request.get("kind").and_then(Value::as_str), int(request, "limit").map(|n| n as usize))),
+        "find.words" => find_words::find(shared, text(request, "query"), int(request, "limit").map(|n| n as usize), request.get("after").and_then(Value::as_str)),
         "bot.memory" => bots_ops::memory(shared, text(request, "bot"), request.get("previous").and_then(Value::as_bool).unwrap_or(false)),
         "bot.refresh" => bots_refresh::refresh(shared, text(request, "bot")),
         "bot.session" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::session(shared, &bot, text(request, "chat"), int(request, "before"), int(request, "bytes").map(|n| n as usize))),

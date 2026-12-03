@@ -13,6 +13,7 @@
 //! as far as the index's text goes, whatever their age); the others are read as before, the newest `CHATS_READ` of them. The index never answers: whatever it keeps is read and judged here as ever.
 
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::path::Path;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{mpsc, Arc};
@@ -32,10 +33,10 @@ use crate::session::{now_secs, obj};
 use crate::transfer;
 
 /// Searches at once, and reads of conversations at once (the threads of a search of conversations count too).
-const FINDERS: usize = 2;
-const READERS: usize = 2;
-static FINDING: AtomicUsize = AtomicUsize::new(0);
-static READING: AtomicUsize = AtomicUsize::new(0);
+pub(super) const FINDERS: usize = 2;
+pub(super) const READERS: usize = 2;
+pub(super) static FINDING: AtomicUsize = AtomicUsize::new(0);
+pub(super) static READING: AtomicUsize = AtomicUsize::new(0);
 
 /// The conversations whose words are read in one search when the index does not tell them apart (the newest of the folder); the others are looked at by their title only.
 const CHATS_READ: usize = 40;
@@ -115,19 +116,24 @@ fn below(items: Vec<ChatItem>, dir: &str) -> Vec<ChatItem> {
     items.into_iter().filter(|it| it.cwd.as_deref().is_some_and(|c| within(dir, c))).collect()
 }
 
-struct ChatHit {
-    handle: String,
-    at: u64,
-    title: String,
-    /// The newest saying that holds every word (who, and the line around the first word); none when the title held them.
-    said: Option<String>,
+pub(super) struct ChatHit {
+    pub(super) handle: String,
+    pub(super) at: u64,
+    pub(super) title: String,
+    /// The folder the conversation was held in, as the search of the whole machine shows it (a Bot's search does not: every conversation it finds is in the Bot's folder); the words may be in it.
+    pub(super) folder: Option<String>,
+    /// The account of Lico (or the program's own home) that holds the conversation, and the session of Lico that has it open, as the Chats list says them (the window opens a hit as it opens a card).
+    pub(super) account: Option<String>,
+    pub(super) open: Option<String>,
+    /// The newest saying that holds every word (who, and the line around the first word); none when the title (or the folder) held them.
+    pub(super) said: Option<String>,
 }
 
 #[derive(Default)]
-struct Chats {
-    hits: Vec<ChatHit>,
-    matched: usize,
-    looked: usize,
+pub(super) struct Chats {
+    pub(super) hits: Vec<ChatHit>,
+    pub(super) matched: usize,
+    pub(super) looked: usize,
     read: usize,
     passed: usize,
     /// Conversations the index ruled out (they were not read), ones whose record the index knows to be longer than a search opens (they were not tried), and ones that only their title was looked at (the index
@@ -140,9 +146,9 @@ struct Chats {
     huge: usize,
     spent: usize,
     pieces_left: usize,
-    cut: Option<&'static str>,
+    pub(super) cut: Option<&'static str>,
     /// How the index of the conversations stood (none when the host keeps none).
-    history: Option<HistNote>,
+    pub(super) history: Option<HistNote>,
 }
 
 /// The newest saying of a conversation that holds every word, as one line.
@@ -153,10 +159,19 @@ fn said_with(found: &Found, terms: &Terms) -> Option<String> {
     })
 }
 
+/// The search of a Bot's conversations as the tests ask it (no folder in the judge); the host's calls go through `search_in_folder`, which names the place.
+#[cfg(test)]
+fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>) -> Chats {
+    search_chats_in(items, terms, limit, deadline, ways, read, false)
+}
+
 /// The conversations of `items` (newest first) whose title, or one saying, holds every word. `ways` says how each is read (a shorter list leaves the rest `Plain`): the ones the index rules out are not read, the
 /// ones it knows to be too long to open are not tried (counted apart, and they take none of the newest `CHATS_READ`), the ones it names are read in depth (`read` is told, and reads as far as the index's text
 /// goes), and of the others the newest `CHATS_READ` are read, each as the plain search always read it. A record that cannot be read is counted and passed over; the time ends it.
-fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>) -> Chats {
+///
+/// With `with_folder` the folder of a conversation is part of what the title is judged on (`M25-P28e`: the search of the whole machine finds a conversation by a word of its path; the title and the folder are one
+/// line, so a word of each may be typed together). A Bot's search does not ask for it: every conversation it looks at is in the Bot's folder, and its path would hold any word of the Bot's address.
+fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>, with_folder: bool) -> Chats {
     let mut out = Chats::default();
     let mut plain = 0usize;
     for (k, item) in items.iter().enumerate() {
@@ -167,7 +182,12 @@ fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Insta
         out.looked += 1;
         let title = bot_find::redact(&item.title);
         let way = ways.get(k).copied().unwrap_or(Way::Plain);
-        let said = if terms.in_all(&title) {
+        let folder = item.cwd.as_deref().filter(|_| with_folder).map(|f| bot_find::redact(f));
+        let head = match &folder {
+            Some(f) => Cow::Owned(format!("{title}\n{f}")),
+            None => title.clone(),
+        };
+        let said = if terms.in_all(&head) {
             Some(None)
         } else if way == Way::Skip {
             out.ruled_out += 1;
@@ -219,19 +239,20 @@ fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Insta
         if let Some(said) = said {
             out.matched += 1;
             if out.hits.len() < limit {
-                out.hits.push(ChatHit { handle: handle_of(item), at: item.updated_at, title: bot_find::clean(&title, 80).replace('"', "'"), said });
+                out.hits.push(ChatHit { handle: handle_of(item), at: item.updated_at, title: bot_find::clean(&title, 80).replace('"', "'"), folder: folder.as_deref().map(|f| bot_find::clean(f, 200)), account: item.account.clone(), open: item.open_session.clone(), said });
             }
         }
     }
     out
 }
 
-/// What a search of the conversations of a folder is asked: the folder, the words, how many hits to keep, and when to stop.
-struct Ask<'a> {
-    dir: &'a str,
-    terms: &'a Terms,
-    limit: usize,
-    deadline: Instant,
+/// What a search of conversations is asked: the folder (none: every conversation of this machine, from the place `from` of the list on, `M25-P28e`), the words, how many hits to keep, and when to stop.
+pub(super) struct Ask<'a> {
+    pub(super) dir: Option<&'a str>,
+    pub(super) from: usize,
+    pub(super) terms: &'a Terms,
+    pub(super) limit: usize,
+    pub(super) deadline: Instant,
 }
 
 /// When the narrowing by the index must stop, for a call that ends at `deadline`: halfway. A word that has thousands of places in each unit costs a walk of them in every unit (some 0.2 s a unit, measured
@@ -242,21 +263,30 @@ fn narrowing_time(now: Instant, deadline: Instant) -> Instant {
 
 /// The conversations of the Bot's folder among `items` (the whole list, newest first), searched with what the index tells of them when this host keeps one (it has a state folder): the index is asked for the
 /// words of the query, a search that finds it missing or old starts a build in the background, and one that could not reach every unit in time has them opened for the next. `now_ms` is the time for the rules of a build.
-fn search_in_folder(shared: &Arc<Shared>, items: Vec<ChatItem>, ask: &Ask, tune: &HistTuning, now_ms: u64) -> Chats {
-    let Ask { dir, terms, limit, deadline } = *ask;
+pub(super) fn search_in_folder(shared: &Arc<Shared>, items: &[ChatItem], ask: &Ask, tune: &HistTuning, now_ms: u64) -> Chats {
+    let Ask { dir, from, terms, limit, deadline } = *ask;
+    let with_folder = dir.is_none();
+    let from = from.min(items.len());
     let read = |item: &ChatItem, way: Way| match way {
         Way::Huge { pieces, .. } => bots_pieces::read(shared, item, pieces),
         _ => read_chat(shared, item, if way == Way::Deep { crate::hist_corpus::READ_BYTES } else { SEARCH_CAP }, SEARCH_FILE),
     };
     let Ok(state) = state_dir(shared) else {
-        return search_chats(&below(items, dir), terms, limit, deadline, &[], &read);
+        let kept = match dir {
+            Some(dir) => below(items.to_vec(), dir),
+            None => items[from..].to_vec(),
+        };
+        return search_chats_in(&kept, terms, limit, deadline, &[], &read, with_folder);
     };
     let stamps: Vec<_> = items.iter().map(|item| bots_chats::stamp_of(shared, item)).collect();
-    let mine = indices_below(&items, dir);
+    let mine = match dir {
+        Some(dir) => indices_below(items, dir),
+        None => (from..items.len()).collect(),
+    };
     let plan = bots_chats::plan(state, &stamps, &mine, terms, narrowing_time(Instant::now(), deadline), tune, now_ms);
     let mine_items: Vec<ChatItem> = mine.iter().map(|&k| items[k].clone()).collect();
-    let mut out = search_chats(&mine_items, terms, limit, deadline, &plan.ways, &read);
-    let (build_started, _) = bots_chats::follow(shared, state, tune, now_ms, &plan, || bots_chats::candidates(&items, &stamps));
+    let mut out = search_chats_in(&mine_items, terms, limit, deadline, &plan.ways, &read, with_folder);
+    let (build_started, _) = bots_chats::follow(shared, state, tune, now_ms, &plan, || bots_chats::candidates(items, &stamps));
     let mut note = plan.note;
     if build_started {
         note.state = "building";
@@ -276,7 +306,7 @@ fn chats_apart(shared: &Arc<Shared>, bot: &Bot, terms: &Terms, limit: usize, dea
     let spawned = std::thread::Builder::new().name("bot-find-chats".into()).spawn(move || {
         let _reading = reading;
         let answer = match listed(&shared) {
-            Ok(items) => search_in_folder(&shared, items, &Ask { dir: &dir, terms: &terms, limit, deadline }, &HistTuning::host(), bots_chats::now_ms()),
+            Ok(items) => search_in_folder(&shared, &items, &Ask { dir: Some(&dir), from: 0, terms: &terms, limit, deadline }, &HistTuning::host(), bots_chats::now_ms()),
             Err(_) => Chats { cut: Some("list"), ..Chats::default() },
         };
         let _ = sender.send(answer);
@@ -288,9 +318,38 @@ fn chats_apart(shared: &Arc<Shared>, bot: &Bot, terms: &Terms, limit: usize, dea
 }
 
 /// The time as `2026-12-02 14:03`, in the host's own zone.
-fn when(secs: i64, offset: i64) -> String {
+pub(super) fn when(secs: i64, offset: i64) -> String {
     let c = transfer::civil(secs, offset);
     format!("{:04}-{:02}-{:02} {:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute)
+}
+
+/// What a search of conversations found, as the lines of an answer: how many held every word and what was looked at, the state of the index, each hit (with its folder when the search of the whole machine gave one),
+/// and what cut the search short.
+pub(super) fn chats_text(chats: &Chats, offset: i64, text: &mut String, cut: &mut Vec<String>) {
+    let ruled = if chats.ruled_out > 0 { format!(", {} ruled out by the index", chats.ruled_out) } else { String::new() };
+    let long = if chats.too_long > 0 { format!(", {} too long to read", chats.too_long) } else { String::new() };
+    let huge = if chats.huge > 0 { format!(", {} of them long records read in depth", chats.huge) } else { String::new() };
+    let spent = if chats.spent > 0 { format!(", {} long records left unread", chats.spent) } else { String::new() };
+    let spent = if chats.pieces_left > 0 { format!("{spent}, {} pieces of long records left unread", chats.pieces_left) } else { spent };
+    text.push_str(&format!("chats: {} of {} that hold every word ({} looked at, {} read, {} could not be read{ruled}{long}{huge}{spent})\n", chats.hits.len(), chats.matched, chats.looked, chats.read, chats.passed));
+    if let Some(history) = &chats.history {
+        text.push_str(&format!("history: {}\n", history.words()));
+    }
+    for hit in &chats.hits {
+        let said = hit.said.as_ref().map(|s| format!(" - {s}")).unwrap_or_default();
+        let folder = hit.folder.as_ref().map(|f| format!(" ({f})")).unwrap_or_default();
+        text.push_str(&format!("  {} {} \"{}\"{folder}{said}\n", hit.handle, when(hit.at as i64, offset), hit.title));
+    }
+    cut.extend(chats.cut.map(|why| format!("chats: {why}")));
+    if chats.spent > 0 {
+        cut.push(format!("chats: {} long records that the index names were left unread, the budget or the time of this call for such records was used up", chats.spent));
+    }
+    if chats.pieces_left > 0 {
+        cut.push(format!("chats: {} pieces of long records that the index names were left unread, the budget of this call for such records was used up", chats.pieces_left));
+    }
+    if chats.cut.is_none() && chats.titles_only > 0 {
+        cut.push(format!("chats: the newest {CHATS_READ} were read, the older ones by title only"));
+    }
 }
 
 /// What a search found, as one text for a program to read, and the things that cut it short. A search that found nothing says so in words.
@@ -326,29 +385,7 @@ fn render(bot: &Bot, terms: &Terms, files: Option<(&Files, Option<&Note>)>, comm
     }
     if let Some(chats) = chats {
         found += chats.hits.len();
-        let ruled = if chats.ruled_out > 0 { format!(", {} ruled out by the index", chats.ruled_out) } else { String::new() };
-        let long = if chats.too_long > 0 { format!(", {} too long to read", chats.too_long) } else { String::new() };
-        let huge = if chats.huge > 0 { format!(", {} of them long records read in depth", chats.huge) } else { String::new() };
-        let spent = if chats.spent > 0 { format!(", {} long records left unread", chats.spent) } else { String::new() };
-        let spent = if chats.pieces_left > 0 { format!("{spent}, {} pieces of long records left unread", chats.pieces_left) } else { spent };
-        text.push_str(&format!("chats: {} of {} that hold every word ({} looked at, {} read, {} could not be read{ruled}{long}{huge}{spent})\n", chats.hits.len(), chats.matched, chats.looked, chats.read, chats.passed));
-        if let Some(history) = &chats.history {
-            text.push_str(&format!("history: {}\n", history.words()));
-        }
-        for hit in &chats.hits {
-            let said = hit.said.as_ref().map(|s| format!(" - {s}")).unwrap_or_default();
-            text.push_str(&format!("  {} {} \"{}\"{said}\n", hit.handle, when(hit.at as i64, offset), hit.title));
-        }
-        cut.extend(chats.cut.map(|why| format!("chats: {why}")));
-        if chats.spent > 0 {
-            cut.push(format!("chats: {} long records that the index names were left unread, the budget or the time of this call for such records was used up", chats.spent));
-        }
-        if chats.pieces_left > 0 {
-            cut.push(format!("chats: {} pieces of long records that the index names were left unread, the budget of this call for such records was used up", chats.pieces_left));
-        }
-        if chats.cut.is_none() && chats.titles_only > 0 {
-            cut.push(format!("chats: the newest {CHATS_READ} were read, the older ones by title only"));
-        }
+        chats_text(chats, offset, &mut text, &mut cut);
     }
     if found == 0 {
         text.push_str("no evidence: nothing in the places looked at holds every word of the query\n");
@@ -365,7 +402,7 @@ fn render(bot: &Bot, terms: &Terms, files: Option<(&Files, Option<&Note>)>, comm
 }
 
 /// How the index of the conversations stood, as the reply says it in numbers (null when the conversations were not searched, or the host keeps no index).
-fn history_json(note: Option<&HistNote>) -> Value {
+pub(super) fn history_json(note: Option<&HistNote>) -> Value {
     note.map_or(Value::Null, |n| json!({"state": n.state, "covered": n.covered, "uncovered": n.uncovered, "unread": n.unread, "unusable": n.unusable, "late": n.late, "failed": n.failed}))
 }
 
@@ -495,3 +532,6 @@ mod time_tests;
 #[cfg(test)]
 #[path = "bots_read_pieces_tests.rs"]
 mod pieces_tests;
+#[cfg(test)]
+#[path = "bots_read_folder_tests.rs"]
+mod folder_tests;

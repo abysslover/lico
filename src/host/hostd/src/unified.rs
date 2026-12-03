@@ -9,6 +9,7 @@ mod admin;
 mod agy;
 mod agy_store;
 mod bot_cli;
+mod find_cli; // `lico find WORDS`: the command line of the word search `find.words` (M25-P28e)
 mod bot_corpus; // the manifest and the segments of a Bot's index, and how a search is narrowed by them (M25-P28c-4): names bot_find and fmindex only
 mod bot_find;
 mod bot_index; // the build of that index on a thread of its own, and the search that uses it (M25-P28c-4): names bot_corpus, bot_find and fmindex
