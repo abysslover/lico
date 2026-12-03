@@ -74,7 +74,8 @@ Written 2026-12-03 (the phase is built and committed locally on `phase/M25-P28-e
 | S6a | `b4dc0a9` | 0.9.33, `spec/bot-index.md` Version 2.0.0, the specification test in its own file |
 | S6b | `f58d44f` | defect of the first real measure: `find.words` waited 45 s on a cold disk; now it runs on a thread of its own and answers at its time |
 | S6b2 | `64a344a` | defect of the second real measure: a long record the budget could not pay for was unreachable by paging; a page now ends before it and the next starts at it |
-| S6c | this commit | the documents: `CHANGELOG.md`, `PLAN.md`, `README.md`, the manual, the protocol note, this report |
+| S6c | `8785fbe` | the documents: `CHANGELOG.md`, `PLAN.md`, `README.md`, the manual, the protocol note, this report |
+| S7 | the commit after the documents | the window says the true reason of a short answer (the index of the conversations was not ready, so only the newest 40 were read for what was said) and what its heading counts (`found so far` while there is a page to go on to); the dump carries `unindexed` |
 
 Step S2 (the search reads a piece) is inside `7d971f3`: the piece reader and the budget (`bots_pieces`) were one piece of work with the pieces of the index.
 
@@ -115,10 +116,11 @@ The Chats list held 1,789 conversations. The 69 words (one for each piece of the
 | `settings_cli.rs`, made in S0, joined the cycle of the hubs | the version bump (a commit that touches no manifest does not run the tools' tests) | it takes the flag reader as a parameter; the ratchet is 56 again |
 | `test_agy_scroll_rows_window` red under load (54 rows read where 57 were needed) | the commit hook, twice, with the same numbers | the check compares over the rows that are there (at least 20 of 30); the relation it pins is unchanged |
 | the selection of the suite for a commit did not pick up the tools' tests when no manifest changed, and receipts were written only at the end | the same version bump | named for the owner; this phase changed nothing in it |
+| a search for a word said many times gave 5 hits, and the window said the time had run out | the owner trying the window while the index of the conversations was still being made (a finished index gave 38 to 39 hits for the same word in 11 to 12 pages) | S7: the window reads `history.state` of the answer and says the index is not ready and why the answer is short; the heading says `found so far` with a page to go on to |
 
 ### Tests
 
-About 89 new tests over the phase (79 in Rust net of the ones moved between files, 10 in Python); each pins a relationship named in its step's commit message. No test weakened, no limit raised, no allowlist entry. A hand-made mutation of the rules of each step, every mutant killed: 19 (S3 and S4), 25 (S5), 9 (S6b), 11 (S6b2); the first two runs found tests missing, which were added. The suite of the hook is green: 791 tests in 180 files, 250 to 271 s of the 300 s wall (the wall is shared with other users of the machine; the quiet-wait practice waited for a quiet machine, no limit was raised or bypassed).
+About 89 new tests over the phase (79 in Rust net of the ones moved between files, 10 in Python); each pins a relationship named in its step's commit message. No test weakened, no limit raised, no allowlist entry. A hand-made mutation of the rules of each step, every mutant killed: 19 (S3 and S4), 25 (S5), 9 (S6b), 11 (S6b2), 14 (S7; one survived, the field of the dump, and a test was added); the first two runs found tests missing, which were added. The suite of the hook is green: 791 tests in 180 files, 250 to 271 s of the 300 s wall (the wall is shared with other users of the machine; the quiet-wait practice waited for a quiet machine, no limit was raised or bypassed).
 
 ### Not claimed
 

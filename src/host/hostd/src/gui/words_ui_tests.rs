@@ -167,6 +167,18 @@ fn a_hit_is_a_line_of_age_program_and_title_then_its_folder_then_its_saying_and_
 }
 
 #[test]
+fn a_count_with_a_page_to_go_on_to_is_a_count_so_far_and_never_the_total() {
+    let heading = |page: usize, next: Option<&str>| {
+        let w = Words { asked: "alpha".into(), trail: vec![None; page], matched: 13, hits: vec![hit("claude:a", None, None)], next: next.map(str::to_string), ..Default::default() };
+        rows_of(&w)[0].0.clone()
+    };
+    assert_eq!(heading(1, None), "\"alpha\"   13 found", "the whole list was looked at: the count is the total");
+    assert_eq!(heading(1, Some("claude:a")), "\"alpha\"   13 found so far");
+    assert_eq!(heading(2, None), "Page 2   \"alpha\"   13 left");
+    assert_eq!(heading(3, Some("claude:a")), "Page 3   \"alpha\"   13 more so far");
+}
+
+#[test]
 fn the_line_the_arrows_are_on_is_marked() {
     let w = Words { trail: vec![None], hits: vec![hit("claude:a", None, None), hit("claude:b", None, None)], focus: Some(1), ..Default::default() };
     let rows = rows_of(&w);
@@ -208,6 +220,68 @@ fn a_cut_with_no_page_to_go_on_from_does_not_promise_more_and_says_the_answer_ma
     let at_a_page = Words { next: Some("claude:z".into()), ..nothing };
     let rows = rows_of(&at_a_page);
     assert!(rows[0].0.starts_with("Nothing so far has all of") && rows[1].0.starts_with("The host stopped reading here") && rows.iter().any(|r| r.1 == Row::More), "{rows:?}");
+}
+
+#[test]
+fn a_search_made_without_the_index_says_so_and_not_that_the_time_ran_out() {
+    let said = |rows: &[(String, Row)]| rows.iter().filter(|r| r.0 == INDEX_NOT_READY).count();
+    let late = |rows: &[(String, Row)]| rows.iter().any(|r| r.0.contains("could not read everything in time"));
+    let with_hits = Words { trail: vec![None], asked: "alpha".into(), hits: vec![hit("claude:a", None, None)], cut: true, unindexed: true, ..Default::default() };
+    let rows = rows_of(&with_hits);
+    assert_eq!((said(&rows), late(&rows)), (1, false), "{rows:?}");
+    let nothing = Words { hits: vec![], ..with_hits.clone() };
+    assert_eq!(
+        rows_of(&nothing),
+        [("Nothing found for \"alpha\" yet.".to_string(), Row::Nothing), (INDEX_NOT_READY.to_string(), Row::Nothing)],
+        "no hit and no index is not 'nothing has all of', and not 'ask again in a minute' either"
+    );
+    let at_a_page = Words { next: Some("claude:a".into()), ..with_hits };
+    let rows = rows_of(&at_a_page);
+    assert!(said(&rows) == 1 && rows.iter().any(|r| r.0.starts_with("The host stopped reading here")), "both reasons are told: {rows:?}");
+}
+
+#[test]
+fn the_sentence_about_the_index_is_told_only_when_something_was_left_unread() {
+    let all_read = Words { trail: vec![None], hits: vec![hit("claude:a", None, None)], cut: false, unindexed: true, ..Default::default() };
+    assert!(rows_of(&all_read).iter().all(|r| r.0 != INDEX_NOT_READY), "a machine with few conversations is read whole, with or without the index");
+    let ready = Words { cut: true, unindexed: false, ..all_read };
+    assert!(rows_of(&ready).iter().all(|r| r.0 != INDEX_NOT_READY), "a time cut with the index ready is a time cut");
+}
+
+#[test]
+fn the_state_of_the_index_in_the_answer_decides_whether_the_window_says_it_is_not_ready() {
+    let cut = json!(["chats: the newest 40 were read, the older ones by title only"]);
+    let mut a = app(1.0, false);
+    a.words_toggle();
+    for (history, expected) in [
+        (json!({"state": "building"}), true),
+        (json!({"state": "none"}), true),
+        (json!({"state": "fresh"}), false),
+        (json!({"state": "partial"}), false),
+        (json!({}), false),
+        (Value::Null, false),
+    ] {
+        let mut reply = page(vec![hit_json("claude:a", "One", None, None)], 1, None);
+        (reply["cut"], reply["history"]) = (cut.clone(), history.clone());
+        a.on_words_async(0, reply);
+        assert_eq!(words(&a).unindexed, expected, "{history}");
+    }
+    let mut reply = page(vec![], 0, None);
+    (reply["cut"], reply["history"]) = (json!(["time"]), Value::Null);
+    a.on_words_async(0, reply);
+    assert!(words(&a).cut && !words(&a).unindexed, "a late answer carries no index state");
+}
+
+#[test]
+fn a_refusal_forgets_that_the_last_answer_was_made_without_the_index() {
+    let mut a = app(1.0, false);
+    a.words_toggle();
+    let mut reply = page(vec![hit_json("claude:a", "One", None, None)], 1, None);
+    (reply["cut"], reply["history"]) = (json!(["chats: the newest 40 were read, the older ones by title only"]), json!({"state": "building"}));
+    a.on_words_async(0, reply);
+    assert!(words(&a).unindexed);
+    a.on_words_async(0, json!({"ok": 0, "error": "busy"}));
+    assert!(!words(&a).unindexed && words(&a).hits.is_empty());
 }
 
 // the window with a host that answers from a script
@@ -467,6 +541,18 @@ fn a_click_on_a_line_of_no_hit_is_not_taken_and_a_click_on_more_turns_the_page()
     assert!(a.words_click(more));
     assert_eq!(words(&a).hits[0].handle, "claude:b");
     assert_eq!(host.join().unwrap().len(), 2);
+}
+
+#[test]
+fn the_dump_of_the_window_tells_whether_the_answer_was_made_without_the_index() {
+    let mut a = app(1.0, false);
+    a.words_toggle();
+    for (state, expected) in [("building", true), ("fresh", false)] {
+        let mut reply = page(vec![hit_json("claude:a", "One", None, None)], 1, None);
+        (reply["cut"], reply["history"]) = (json!(["chats: the newest 40 were read, the older ones by title only"]), json!({"state": state}));
+        a.on_words_async(0, reply);
+        assert_eq!(a.words_json()["unindexed"], json!(expected), "{state}");
+    }
 }
 
 #[test]

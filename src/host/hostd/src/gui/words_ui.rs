@@ -20,6 +20,9 @@ const SECONDS: u64 = 10;
 /// The longest a title, a folder or a saying is shown in the window (a longer one is cut and says so).
 const SHOWN: usize = 110;
 
+/// What the screen says when the host searched without the index of the conversations: why the answer may be short and how long it lasts (the first index of a machine takes up to an hour).
+const INDEX_NOT_READY: &str = "The index of your conversations is not ready yet (the first time it takes up to an hour): only the newest 40 were read for what was said, the older ones by their title. Ask again later.";
+
 /// One conversation the host named.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
@@ -51,8 +54,10 @@ pub struct Words {
     pub focus: Option<usize>,
     /// The request in flight (0: none).
     pub pending: u64,
-    /// The host stopped at its time limit, so the page may hold less than there is.
+    /// The host stopped at its time limit, or read only the newest conversations for what was said, so the page may hold less than there is.
     pub cut: bool,
+    /// The index of the conversations was not ready for this search (it is being made, or there is none): the host read the newest conversations only and judged the older ones by title.
+    pub unindexed: bool,
     /// What went wrong, in words (nothing was searched then).
     pub failure: Option<String>,
 }
@@ -153,6 +158,8 @@ impl Words {
         } else if self.trail.is_empty() {
             rows.push(("Type the words you look for, then press Enter.".into(), Row::Nothing));
             rows.push(("It looks in every conversation on this machine, in every folder: in its title, its folder and what was said.".into(), Row::Nothing));
+        } else if self.hits.is_empty() && self.cut && self.next.is_none() && self.unindexed {
+            rows.push((format!("Nothing found for \"{}\" yet.", self.asked), Row::Nothing));
         } else if self.hits.is_empty() && self.cut && self.next.is_none() {
             rows.push((format!("Nothing found for \"{}\", but the host could not read everything in time: ask again in a minute.", self.asked), Row::Nothing));
         } else if self.hits.is_empty() && self.cut && self.next.is_some() {
@@ -162,12 +169,22 @@ impl Words {
         } else {
             let page = self.trail.len();
             let first = if page > 1 { format!("Page {page}   ") } else { String::new() };
-            rows.push((format!("{first}\"{}\"   {} {}", self.asked, self.matched, if page > 1 { "left" } else { "found" }), Row::Nothing));
+            // the count is of the part of the list the host looked at from where this page starts: with a page to go on to it is a count so far, never the total
+            let word = match (page > 1, self.next.is_some()) {
+                (false, false) => "found",
+                (false, true) => "found so far",
+                (true, false) => "left",
+                (true, true) => "more so far",
+            };
+            rows.push((format!("{first}\"{}\"   {} {word}", self.asked, self.matched), Row::Nothing));
         }
         if self.cut && self.next.is_some() {
             rows.push(("The host stopped reading here: More goes on from where it stopped.".into(), Row::Nothing));
-        } else if self.cut && !self.hits.is_empty() {
+        } else if self.cut && !self.hits.is_empty() && !self.unindexed {
             rows.push(("The host could not read everything in time, so this may not be all of it: ask again in a minute.".into(), Row::Nothing));
+        }
+        if self.cut && self.unindexed {
+            rows.push((INDEX_NOT_READY.into(), Row::Nothing));
         }
         for (i, hit) in self.hits.iter().enumerate() {
             let mark = if self.focus == Some(i) { ">" } else { " " };
@@ -253,13 +270,14 @@ impl App {
         w.pending = 0;
         if reply["ok"] != json!(1) {
             w.hits.clear();
-            (w.matched, w.next, w.cut) = (0, None, false);
+            (w.matched, w.next, w.cut, w.unindexed) = (0, None, false, false);
             w.failure = Some(refusal(reply["error"].as_str().unwrap_or("unknown")));
         } else {
             w.hits = reply["hits"].as_array().into_iter().flatten().filter_map(Hit::from_json).collect();
             w.matched = reply["matched"].as_u64().unwrap_or(w.hits.len() as u64);
             w.next = reply["next"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
             w.cut = reply["cut"].as_array().is_some_and(|c| !c.is_empty());
+            w.unindexed = matches!(reply["history"]["state"].as_str(), Some("building" | "none"));
         }
         self.dirty = true;
     }
@@ -344,7 +362,7 @@ impl App {
     pub(crate) fn words_json(&self) -> Value {
         let Some(w) = self.words_ref() else { return Value::Null };
         let hits: Vec<Value> = w.hits.iter().map(|h| json!({"handle": h.handle, "program": h.program, "title": h.title, "folder": h.folder, "said": h.said, "open": h.session})).collect();
-        json!({"asked": w.asked, "page": w.trail.len(), "matched": w.matched, "hits": hits, "next": w.next, "focus": w.focus, "pending": w.pending != 0, "cut": w.cut, "failure": w.failure})
+        json!({"asked": w.asked, "page": w.trail.len(), "matched": w.matched, "hits": hits, "next": w.next, "focus": w.focus, "pending": w.pending != 0, "cut": w.cut, "unindexed": w.unindexed, "failure": w.failure})
     }
 }
 
