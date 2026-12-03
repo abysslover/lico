@@ -53,6 +53,15 @@ full IDE, an embedded browser runtime, or an autonomous cloud scheduler.
   permission modes, accounts, quotas (`5h` and weekly `7d`), and on-demand
   local/SSH directory browsing, while scripts and agents use the exact same host
   contract through the `lico` CLI, loopback HTTP (`/v1`), and loopback MCP tools.
+- **A word search of every conversation on the machine, on a local index.** The
+  sixth icon of the toolbar (a magnifying glass) and `lico find WORDS` list the
+  conversations of Claude, Codex and agy that hold every word typed, in their
+  title, their folder (a word of a path finds the conversations held there) or
+  one saying. The index (an FM-index of what was said, kept in the owner-only
+  state folder, built in the background at the lowest priority) only rules
+  conversations out and never answers; a record over 64 MiB is held in pieces of
+  32 MiB, so a saying anywhere in a record of a gigabyte is found. A call ends
+  at 8 seconds and says what it left out (`spec/bot-index.md`).
 - **Official authentication and strict account isolation.** Lico uses official
   provider sign-in flows only and stores application-owned secrets exclusively in
   the OS keyring (failing closed when unavailable, with no plaintext fallback).

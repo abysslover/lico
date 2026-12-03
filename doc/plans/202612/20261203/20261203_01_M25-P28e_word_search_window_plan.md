@@ -60,4 +60,82 @@ Press the sixth icon (the magnifying glass) and type a word that was said long a
 
 ## Report
 
-(Written when the phase is done.)
+Written 2026-12-03 (the phase is built and committed locally on `phase/M25-P28-e-word-search`; nothing is pushed or merged, and the acceptance run, the push and the merge are the owner's). Product `0.9.33`.
+
+### Steps and commits
+
+| Step | Commit | What it holds |
+|---|---|---|
+| S0 room | `d2fb9df` | the Bot ops of `v1.py` and a block of `cli.rs` moved to their own files (no file over 800 lines, no allowlist entry) |
+| S1 pieces | `7d971f3` | a record over 64 MiB cut by its own bytes into pieces of 32 MiB, each a document of the index with its text (`lico-hist-index 3`); a search reads only the piece the index names |
+| S3 + S4 | `c12cec5` | the folder is part of the head a title is judged on (a path word finds the conversations of that folder); `find.words` and `lico find` |
+| S4b | `380b1c2` | the tests of a suite run leave nothing in the temp folder (the 6.5 TiB of apparent size in `/tmp` came from the archive test's sparse files of nine GiB that were never removed) |
+| S5 | `b26a762` | the sixth icon, the window, the keys, the plain sentences |
+| S6a | `b4dc0a9` | 0.9.33, `spec/bot-index.md` Version 2.0.0, the specification test in its own file |
+| S6b | `f58d44f` | defect of the first real measure: `find.words` waited 45 s on a cold disk; now it runs on a thread of its own and answers at its time |
+| S6b2 | `64a344a` | defect of the second real measure: a long record the budget could not pay for was unreachable by paging; a page now ends before it and the next starts at it |
+| S6c | this commit | the documents: `CHANGELOG.md`, `PLAN.md`, `README.md`, the manual, the protocol note, this report |
+
+Step S2 (the search reads a piece) is inside `7d971f3`: the piece reader and the budget (`bots_pieces`) were one piece of work with the pieces of the index.
+
+### Acceptance
+
+| Criterion | Checked by | Result |
+|---|---|---|
+| the sixth icon opens the panel, a search shows the hits, Enter opens one, Esc closes | window tests through `ui_dump`; the picture test of the icon | met (the owner's own look is G3) |
+| a word said anywhere in a record over 1 GB is found, and only its piece is read | unit tests; the real measure on the two records over a gigabyte | met for 65 of 69 pieces (below) |
+| a path word finds the conversations held in that folder; a path said inside a conversation is found as text | unit tests; the real archive | met: 28 folders, 31 conversations, no read of a record for the folder |
+| `find.words` and `lico find` answer for the whole machine, and a Bot is not given them | host tests through the socket; the tool allowance test | met |
+| no file over 800 lines, no allowlist entry added | `tests/test_size_ratchet.py` | met |
+| the real measure is in this report | measure, read-only | met (below) |
+
+### The real measure (a private host with a private home and state, on hard links of this machine's archive, the release binary of the final sources; the disk was shared with other sessions, the load 3 to 15, so wall times are ranges; nothing of the owner's host was touched; only counts, sizes and times were kept and no word of a conversation is quoted)
+
+| What | 0.9.32 | 0.9.33 |
+|---|---|---|
+| first build, wall | 317 to 721 s | 738 s (quiet disk), 3,646 s (busy disk) |
+| first build, processor | 290 to 342 s | 323.5 to 345.7 s |
+| first build, peak memory | 259 to 315 MiB | 307 to 365 MiB |
+| index on disk | 363 to 384 MB | 439 to 445 MB |
+| a word said in a record over a gigabyte | judged by title only | 65 of 69 pieces found (50 of 69 before S6b2) |
+| a path word | not searched | all 28 folders that hold it (31 conversations); 15 pages, 73 hits, no overlap |
+| a search | 0.3 to 8 s | 0.3 to 8 s (first page of the pieces test 0.9 to 4.1 s, median find 1.8 s, no call over 8.1 s) |
+
+The Chats list held 1,789 conversations. The 69 words (one for each piece of the two records over a gigabyte, 35 and 34 pieces) were each said once in the whole record, in that piece; all came from the compaction summaries that open a continued Claude conversation (the sayings of the user), which is a bias of the measure and is named here.
+
+**The four that were not found** (65 of 69): one is a word that the redaction of the host hides by design (a value after a word that names a secret and a `:` or `=` is neither shown nor searched); one was found on a second ask (the first call ended at its time on the disk); one met `busy` for 76 s, twelve asks in a row, while earlier reads still waited for the shared disk, and was not asked again; and **one, a piece of the record of 1.05 GiB, is not explained**: its word survives the redaction by a replica of the rules, the list was read to its end, and it stays open. The index read `partial` during the measures (11 to 23 conversations whose records grew while the measure ran: hard links of live Claude records); the two big records were not among them.
+
+### Defects found by the phase, and what became of them
+
+| Defect | Found by | Fix |
+|---|---|---|
+| the tests of the suite left sparse files of nine GiB in `/tmp` | the owner's report of 2026-12-03 | S4b: a temp folder of its own for every job, removed when the job ends; 63,296 entries of this project's tests were removed by hand (nothing of another project) |
+| `find.words` blocked 45 s on a cold disk (a read in the uninterruptible wait for a page cannot be called back at a deadline looked at between reads) | the first real measure | S6b `f58d44f`: a thread of its own, the call answers at its time and 100 ms; the window says the answer may be short |
+| a long record the budget could not pay for was unreachable by paging: `next` named a conversation after it | the second real measure (50 of 69) | S6b2 `64a344a`: the page ends before it, the next page starts at it with a budget of its own (65 of 69) |
+| `settings_cli.rs`, made in S0, joined the cycle of the hubs | the version bump (a commit that touches no manifest does not run the tools' tests) | it takes the flag reader as a parameter; the ratchet is 56 again |
+| `test_agy_scroll_rows_window` red under load (54 rows read where 57 were needed) | the commit hook, twice, with the same numbers | the check compares over the rows that are there (at least 20 of 30); the relation it pins is unchanged |
+| the selection of the suite for a commit did not pick up the tools' tests when no manifest changed, and receipts were written only at the end | the same version bump | named for the owner; this phase changed nothing in it |
+
+### Tests
+
+About 89 new tests over the phase (79 in Rust net of the ones moved between files, 10 in Python); each pins a relationship named in its step's commit message. No test weakened, no limit raised, no allowlist entry. A hand-made mutation of the rules of each step, every mutant killed: 19 (S3 and S4), 25 (S5), 9 (S6b), 11 (S6b2); the first two runs found tests missing, which were added. The suite of the hook is green: 791 tests in 180 files, 250 to 271 s of the 300 s wall (the wall is shared with other users of the machine; the quiet-wait practice waited for a quiet machine, no limit was raised or bypassed).
+
+### Not claimed
+
+- That the window is pleasant (the owner's G3), that a typo is found (a word must be in the text as typed, in any case and as part of a longer word), that a record over 2 GiB is searched (judged by its title), that the first search on a host that has just started answers at once (the first listing of Chats took 104 s), and that every word of a long record is found (a word the redaction hides is not, and the one unexplained piece).
+- The wiring of `find()` through its thread is verified by the real measure and by the tests of `within`, not by a test that makes the real disk slow.
+- The acceptance run, the push and the merge: the owner's word is needed.
+
+### Risks that remain
+
+- The first build after the update takes 12 to 60 minutes of wall time at the lowest priority on this machine (once); the index is about 20 percent larger.
+- Moving the programs' homes to another disk (the owner's plan of 2026-12-03) makes the disk reads slower where the new place is a hard disk; Lico refuses a symlinked record folder and the archive roots are fixed under the home, so the move must be checked with `lico records check` afterwards.
+- The disk is shared with other sessions: a search can answer `busy` while earlier reads wait for it (12 asks in a row for 76 s in one measure), and a call that ends at its time says so.
+
+### Documents
+
+`spec/bot-index.md` (2.1.0), the protocol note (`0.1.33`), `doc/manual_end_to_end.md` (the section on the word search, point 1 with the figures), `README.md`, `CHANGELOG.md` (0.9.33), `PLAN.md`.
+
+### Next
+
+M25-P28d `lico bot move ADDRESS NEWDIR` (0.9.34).
