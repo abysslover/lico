@@ -188,9 +188,9 @@ fn more_and_back_are_lines_only_when_there_is_a_page_to_go_to() {
 #[test]
 fn a_page_the_host_stopped_early_says_that_more_goes_on_from_where_it_stopped() {
     let w = Words { trail: vec![None], hits: vec![hit("claude:a", None, None)], cut: true, next: Some("claude:a".into()), ..Default::default() };
-    assert!(rows_of(&w).iter().any(|r| r.0.starts_with("The host ran out of time")));
+    assert!(rows_of(&w).iter().any(|r| r.0.starts_with("The host stopped reading here")));
     let w = Words { cut: false, ..w };
-    assert!(rows_of(&w).iter().all(|r| !r.0.starts_with("The host ran out of time")));
+    assert!(rows_of(&w).iter().all(|r| !r.0.starts_with("The host stopped reading here")));
 }
 
 #[test]
@@ -207,7 +207,7 @@ fn a_cut_with_no_page_to_go_on_from_does_not_promise_more_and_says_the_answer_ma
     );
     let at_a_page = Words { next: Some("claude:z".into()), ..nothing };
     let rows = rows_of(&at_a_page);
-    assert!(rows[0].0.starts_with("Nothing has all of") && rows[1].0.starts_with("The host ran out of time") && rows.iter().any(|r| r.1 == Row::More), "{rows:?}");
+    assert!(rows[0].0.starts_with("Nothing so far has all of") && rows[1].0.starts_with("The host stopped reading here") && rows.iter().any(|r| r.1 == Row::More), "{rows:?}");
 }
 
 // the window with a host that answers from a script

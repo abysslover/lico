@@ -54,6 +54,14 @@ def settled(client, sid, until=lambda s: True, timeout=20.0):
         time.sleep(0.1)
 
 
+def bottom_shifted(paged, moved, k, want=30, least=20):
+    """Whether the bottom of `paged` is the rows of `moved` that lie `k` rows higher, compared over `want` rows. The lines of the page above may have arrived in front of `paged` while `moved` holds only what had
+    arrived when it was read (on a loaded machine one page of it: 54 rows, where a page key moves 27 and `want` + 27 rows are needed), so the comparison is over the rows `moved` has above the shift, at least
+    `least` of them: what is compared is still the rows that stayed in sight, never fewer than `least`."""
+    rows = min(want, len(moved) - k)
+    return rows >= least and paged[-rows:] == moved[-rows - k:-k]
+
+
 def test_wheel_and_page_keys_move_by_rows_as_shown_keep_what_is_in_sight_and_the_screen_stays_full():
     with private_dir() as directory:
         xvfb = Xvfb()
@@ -81,7 +89,7 @@ def test_wheel_and_page_keys_move_by_rows_as_shown_keep_what_is_in_sight_and_the
             # a page key: a screen less one row at most, never past the point where the screen is still full
             xdo(xvfb.display, "key", "Prior")
             paged = settled(client, sid, lambda s: s["screen"][-30:] != moved[-30:])["screen"]
-            dropped = [k for k in range(1, rows_avail) if paged[-30:] == moved[-30 - k:-k]]   # (lines of the page above may have arrived in front: the bottom is what is compared)
+            dropped = [k for k in range(1, rows_avail) if bottom_shifted(paged, moved, k)]
             assert dropped, ("the rows in sight stay, only fewer at the bottom", len(moved), len(paged), rows_avail, paged[-2:], moved[-4:])
 
             # page keys up through the store to the first saying: the screen is full at every stop (never blank rows below the last line), and at the top it is the first question and what follows

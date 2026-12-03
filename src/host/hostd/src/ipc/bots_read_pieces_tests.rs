@@ -2,6 +2,7 @@
 
 use super::tests::{bot, found, item, said, terms};
 use super::*;
+use crate::hist_corpus::Stamp;
 
 const T0: u64 = 1_795_000_000;
 
@@ -34,4 +35,75 @@ fn a_record_the_budget_pays_for_none_of_is_spent_and_one_it_pays_in_part_is_read
     let (text, cut) = render(&bot("/w"), &terms("needle"), None, None, Some(&out), 0);
     assert!(text.contains("1 of them long records read in depth, 1 long records left unread, 4 pieces of long records left unread)"), "{text}");
     assert_eq!(cut.len(), 2, "{cut:?}");
+}
+
+/// Five Claude records that were cut into pieces (a piece holds a needle, the other none), newest first, in an index made here; the budget of a call pays for two of them (a piece of a Claude record costs 32 MiB).
+struct Records {
+    state: crate::handoff::Scratch,
+    items: Vec<ChatItem>,
+    stamps: Vec<Option<Stamp>>,
+    tune: HistTuning,
+}
+
+fn five_records(name: &str) -> Records {
+    let state = crate::handoff::Scratch::new(name);
+    let items: Vec<ChatItem> = (0..5).map(|n| item("claude", &format!("c{n}"), Some("/w"), "chat", T0 - n as u64)).collect();
+    let stamp = |n: usize| Stamp { handle: handle_of(&items[n]), size: 100 + n as u64, mtime_ns: (n as i64 + 1) * 1_000_000_000 };
+    let tune = HistTuning { unit_bytes: 4096, young_ns: 2_000_000_000, spacing_ms: 0, min_new: 2, age_secs: 100, huge_bytes: 64 << 20 };
+    let list: Vec<bots_chats::Candidate<usize>> = (0..5).map(|n| bots_chats::Candidate { stamp: stamp(n), at: T0 - n as u64, item: n }).collect();
+    let read = |_: &usize| bots_chats::Read::Pieces(vec![crate::hist_corpus::doc_text(["a needle"]), crate::hist_corpus::doc_text(["tail"])]);
+    let restamp = |n: &usize| Some(stamp(*n));
+    bots_chats::build_now(&state.0, &tune, 1_000_000_000_000, list, &read, &restamp, &|| false).unwrap();
+    let stamps = (0..5).map(|n| Some(stamp(n))).collect();
+    Records { state, items, stamps, tune }
+}
+
+/// One page of the search of `terms` from the place `from` of the list, as the host makes it: the plan for the rest of the list, then the walk, then the name of the page that follows.
+fn page(r: &Records, from: usize, whole: bool) -> (Chats, Option<String>) {
+    let t = terms("needle");
+    let mine: Vec<usize> = (from..r.items.len()).collect();
+    let plan = bots_chats::plan(&r.state.0, &r.stamps, &mine, &t, Instant::now() + Duration::from_secs(3600), &r.tune, 0);
+    let read = |it: &ChatItem, _: Way| -> Result<Found, Refusal> { Ok(found(&it.provider_session, vec![said(false, "a needle")])) };
+    let out = search_chats_in(&r.items[from..], &t, 10, Instant::now() + Duration::from_secs(3600), &plan.ways, &read, whole);
+    let next = crate::ipc::find_words::next_after(&out, &r.items, from);
+    (out, next)
+}
+
+#[test]
+fn a_page_of_the_whole_machine_ends_before_the_first_long_record_the_budget_cannot_pay_in_full_and_the_next_page_starts_at_it() {
+    let r = five_records("bots_read_pages");
+    let (mut from, mut seen, mut looked) = (0, Vec::new(), Vec::new());
+    for _ in 0..10 {
+        let (out, next) = page(&r, from, true);
+        seen.extend(out.hits.iter().map(|h| h.handle.clone()));
+        looked.push((out.looked, out.spent, out.cut));
+        let Some(next) = next else { break };
+        from = r.items.iter().position(|it| handle_of(it) == next).unwrap() + 1;
+    }
+    assert_eq!(seen, ["claude:c0", "claude:c1", "claude:c2", "claude:c3", "claude:c4"], "every record is reached, once, newest first");
+    assert_eq!(looked, [(2, 0, Some("budget")), (2, 0, Some("budget")), (1, 0, None)], "two records a page, the third is not counted as left: the page ends before it and the next one starts at it");
+    crate::hist_corpus::forget(&r.state.0);
+}
+
+#[test]
+fn a_search_of_a_bot_has_no_page_to_go_on_from_and_leaves_the_records_the_budget_could_not_pay_for_counted_as_before() {
+    let r = five_records("bots_read_nopages");
+    let (out, next) = page(&r, 0, false);
+    assert_eq!((out.looked, out.spent, out.cut, out.matched, next), (5, 3, None, 2, None), "it goes on to the end of the list, and says how many it left");
+    crate::hist_corpus::forget(&r.state.0);
+}
+
+#[test]
+fn the_first_record_of_a_page_is_read_as_far_as_the_budget_goes_and_a_page_never_ends_before_it_and_a_title_that_holds_the_words_needs_no_read() {
+    let items: Vec<ChatItem> = (0..4).map(|n| item("claude", &format!("c{n}"), Some("/w"), if n == 3 { "the needle notes" } else { "chat" }, T0 - n as u64)).collect();
+    let read = |it: &ChatItem, _: Way| -> Result<Found, Refusal> { Ok(found(&it.provider_session, vec![said(false, "a needle")])) };
+    let walk = |ways: &[Way]| search_chats_in(&items, &terms("needle"), 10, Instant::now() + Duration::from_secs(3600), ways, &read, true);
+    let spent_first = walk(&[Way::Spent, Way::Plain, Way::Plain, Way::Plain]);
+    assert_eq!((spent_first.looked, spent_first.spent, spent_first.cut), (4, 1, None), "a record the budget cannot pay for at the start of a page is counted and passed, or the page after it would never move");
+    let partial_first = walk(&[Way::Huge { pieces: 0b1, left: 2 }, Way::Plain, Way::Plain, Way::Plain]);
+    assert_eq!((partial_first.looked, partial_first.pieces_left, partial_first.cut), (4, 2, None), "the first record of a page is read in the pieces that are paid for, and the others it names are said to be left");
+    let partial_later = walk(&[Way::Plain, Way::Huge { pieces: 0b1, left: 1 }, Way::Plain, Way::Plain]);
+    assert_eq!((partial_later.looked, partial_later.cut, partial_later.pieces_left, partial_later.read), (1, Some("budget"), 0, 1), "a record that is paid for in part is not read in part when something is before it on the page: it starts the next one");
+    let by_title = walk(&[Way::Plain, Way::Plain, Way::Plain, Way::Spent]);
+    assert_eq!((by_title.looked, by_title.cut, by_title.matched, by_title.spent), (4, None, 4, 0), "the title holds the words: a hit with no read, whatever the budget");
 }

@@ -155,6 +155,8 @@ impl Words {
             rows.push(("It looks in every conversation on this machine, in every folder: in its title, its folder and what was said.".into(), Row::Nothing));
         } else if self.hits.is_empty() && self.cut && self.next.is_none() {
             rows.push((format!("Nothing found for \"{}\", but the host could not read everything in time: ask again in a minute.", self.asked), Row::Nothing));
+        } else if self.hits.is_empty() && self.cut && self.next.is_some() {
+            rows.push((format!("Nothing so far has all of \"{}\".", self.asked), Row::Nothing));
         } else if self.hits.is_empty() {
             rows.push((format!("Nothing has all of \"{}\".", self.asked), Row::Nothing));
         } else {
@@ -163,7 +165,7 @@ impl Words {
             rows.push((format!("{first}\"{}\"   {} {}", self.asked, self.matched, if page > 1 { "left" } else { "found" }), Row::Nothing));
         }
         if self.cut && self.next.is_some() {
-            rows.push(("The host ran out of time: More goes on from where it stopped.".into(), Row::Nothing));
+            rows.push(("The host stopped reading here: More goes on from where it stopped.".into(), Row::Nothing));
         } else if self.cut && !self.hits.is_empty() {
             rows.push(("The host could not read everything in time, so this may not be all of it: ask again in a minute.".into(), Row::Nothing));
         }

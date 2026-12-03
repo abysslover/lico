@@ -169,9 +169,11 @@ fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Insta
 /// ones it knows to be too long to open are not tried (counted apart, and they take none of the newest `CHATS_READ`), the ones it names are read in depth (`read` is told, and reads as far as the index's text
 /// goes), and of the others the newest `CHATS_READ` are read, each as the plain search always read it. A record that cannot be read is counted and passed over; the time ends it.
 ///
-/// With `with_folder` the folder of a conversation is part of what the title is judged on (`M25-P28e`: the search of the whole machine finds a conversation by a word of its path; the title and the folder are one
-/// line, so a word of each may be typed together). A Bot's search does not ask for it: every conversation it looks at is in the Bot's folder, and its path would hold any word of the Bot's address.
-fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>, with_folder: bool) -> Chats {
+/// With `whole` the search is the one of the whole machine (`M25-P28e`), which has two rules a Bot's search does not. The folder of a conversation is part of what the title is judged on (it finds a conversation
+/// by a word of its path; the title and the folder are one line, so a word of each may be typed together), where a Bot's search does not ask for it: every conversation it looks at is in the Bot's folder, and its path
+/// would hold any word of the Bot's address. And it is read in pages: the page ends before the first long record that the budget of the call could not pay for in full (`cut` says `budget`), so that the page
+/// that follows starts at that record with a budget of its own and no record is passed over for good (a Bot's search has no page to go on from: it leaves such a record, counted, and goes on).
+fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>, whole: bool) -> Chats {
     let mut out = Chats::default();
     let mut plain = 0usize;
     for (k, item) in items.iter().enumerate() {
@@ -182,11 +184,17 @@ fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: In
         out.looked += 1;
         let title = bot_find::redact(&item.title);
         let way = ways.get(k).copied().unwrap_or(Way::Plain);
-        let folder = item.cwd.as_deref().filter(|_| with_folder).map(|f| bot_find::redact(f));
+        let folder = item.cwd.as_deref().filter(|_| whole).map(|f| bot_find::redact(f));
         let head = match &folder {
             Some(f) => Cow::Owned(format!("{title}\n{f}")),
             None => title.clone(),
         };
+        // the page ends here, with something before it on the page, when the budget could not pay in full for a long record that its title does not find: the page that follows starts at it
+        if whole && out.looked > 1 && !terms.in_all(&head) && matches!(way, Way::Spent | Way::Huge { left: 1.., .. }) {
+            out.looked -= 1;
+            out.cut = Some("budget");
+            break;
+        }
         let said = if terms.in_all(&head) {
             Some(None)
         } else if way == Way::Skip {
@@ -265,7 +273,7 @@ fn narrowing_time(now: Instant, deadline: Instant) -> Instant {
 /// words of the query, a search that finds it missing or old starts a build in the background, and one that could not reach every unit in time has them opened for the next. `now_ms` is the time for the rules of a build.
 pub(super) fn search_in_folder(shared: &Arc<Shared>, items: &[ChatItem], ask: &Ask, tune: &HistTuning, now_ms: u64) -> Chats {
     let Ask { dir, from, terms, limit, deadline } = *ask;
-    let with_folder = dir.is_none();
+    let whole = dir.is_none();
     let from = from.min(items.len());
     let read = |item: &ChatItem, way: Way| match way {
         Way::Huge { pieces, .. } => bots_pieces::read(shared, item, pieces),
@@ -276,7 +284,7 @@ pub(super) fn search_in_folder(shared: &Arc<Shared>, items: &[ChatItem], ask: &A
             Some(dir) => below(items.to_vec(), dir),
             None => items[from..].to_vec(),
         };
-        return search_chats_in(&kept, terms, limit, deadline, &[], &read, with_folder);
+        return search_chats_in(&kept, terms, limit, deadline, &[], &read, whole);
     };
     let stamps: Vec<_> = items.iter().map(|item| bots_chats::stamp_of(shared, item)).collect();
     let mine = match dir {
@@ -285,7 +293,7 @@ pub(super) fn search_in_folder(shared: &Arc<Shared>, items: &[ChatItem], ask: &A
     };
     let plan = bots_chats::plan(state, &stamps, &mine, terms, narrowing_time(Instant::now(), deadline), tune, now_ms);
     let mine_items: Vec<ChatItem> = mine.iter().map(|&k| items[k].clone()).collect();
-    let mut out = search_chats_in(&mine_items, terms, limit, deadline, &plan.ways, &read, with_folder);
+    let mut out = search_chats_in(&mine_items, terms, limit, deadline, &plan.ways, &read, whole);
     let (build_started, _) = bots_chats::follow(shared, state, tune, now_ms, &plan, || bots_chats::candidates(items, &stamps));
     let mut note = plan.note;
     if build_started {

@@ -23,7 +23,7 @@ pub(super) const TIME: Duration = Duration::from_secs(8);
 
 /// Where the page after this one starts: after the last hit when there are more hits than were kept, else after the last conversation looked at when the time ended the search before the end of the list.
 /// `from` is the place of the first conversation of this page in `items`.
-fn next_after(out: &Chats, items: &[ChatItem], from: usize) -> Option<String> {
+pub(super) fn next_after(out: &Chats, items: &[ChatItem], from: usize) -> Option<String> {
     if out.matched > out.hits.len() {
         return out.hits.last().map(|hit| hit.handle.clone());
     }
