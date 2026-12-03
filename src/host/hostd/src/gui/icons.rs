@@ -42,6 +42,8 @@ pub(crate) enum Icon {
     Paste,
     /// Bars that grow from the left (`.0` of `.1` filled, the others hollow): an effort of the model, from the lowest to the highest (`M25-P14b`).
     Level(u8, u8),
+    /// A lens with a handle, a magnifier: the word search of the whole machine, the sixth button of the bar (`M25-P28e`).
+    Search,
 }
 
 impl Icon {
@@ -73,6 +75,7 @@ impl Icon {
             Icon::Copy => "copy",
             Icon::Paste => "paste",
             Icon::Level(..) => "level",
+            Icon::Search => "search",
         }
     }
 
@@ -87,7 +90,7 @@ impl Icon {
     }
 
     #[cfg(test)]
-    pub(crate) const ALL: [Icon; 25] = [Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4)];
+    pub(crate) const ALL: [Icon; 26] = [Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search];
 }
 
 type Put<'a> = dyn FnMut(f32, f32, f32, f32, u32) + 'a;
@@ -381,6 +384,13 @@ pub(crate) fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: 
                 let at = |d: f32| (cx + d * a.cos(), cy - d * a.sin());
                 stroke(&mut put, at(side * 0.32), at(side * 0.5 - tc * 0.5), tc, ink);
             }
+        }
+        Icon::Search => {
+            // a lens (a ring with a hole of the button's colour) at the upper left and a handle that runs from it to the lower right
+            let (rr, lens) = (side * 0.34, (x0 + side * 0.34, y0 + side * 0.34));
+            disc(&mut put, lens, rr, ink);
+            disc(&mut put, lens, (rr - t).max(1.0), ground);
+            stroke(&mut put, (lens.0 + rr * 0.72, lens.1 + rr * 0.72), (x1 - t * 0.5, y1 - t * 0.5), t * 1.1, ink);
         }
         Icon::Auto => {
             // a disc whose left half is solid and whose right half is a ring: the dark and the light of the desktop in one picture

@@ -66,6 +66,8 @@ pub enum Cmd {
     FontReset,
     /// The theme button's press (`M24-P11d`): dark, light, system, and round again. It has no line in a menu, as the other buttons of the bar that are pictures.
     CycleTheme,
+    /// The word search of the whole machine (`M25-P28e`): the magnifier of the bar opens it, and presses it again to close it. It has no line in a menu either.
+    Words,
     ToggleClipWrite,
     TogglePanes,
     ToggleNotifications,
@@ -149,6 +151,7 @@ pub(crate) fn place_of(cmd: Cmd) -> Place {
         | Cmd::FindConversation
         | Cmd::SearchAll
         | Cmd::CycleTheme
+        | Cmd::Words
         | Cmd::Older
         | Cmd::Newer
         | Cmd::Newest => Place::Key,
@@ -387,6 +390,7 @@ impl App {
             Cmd::NewBrowser => self.browser_prompt(false),
             Cmd::NewLocalBrowser => self.browser_prompt(true),
             Cmd::CycleTheme => self.cycle_theme(),
+            Cmd::Words => self.words_toggle(),
             Cmd::ReopenTab => self.browser_reopen(),
             Cmd::ForgetPages => self.browser_forget_pages(),
             Cmd::Accounts => self.panel_open(Step::Accounts),

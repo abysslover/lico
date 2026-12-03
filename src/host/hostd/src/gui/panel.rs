@@ -2,14 +2,11 @@
 //! (the input line is the one text field: a label, a code the provider asked for, or the folder of the form). Everything is a request to the host on a connection of its own;
 //! a pasted code goes to the host's login operation and is cleared from the window at once. Nothing here reads a provider's files.
 
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
-use std::time::Duration;
-
 use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
+use super::jobs::call_socket_within;
 use super::App;
 
 /// How many blank lines the first screen of a new account (`Step::Label`, opened from the list) keeps for the three pictures of the providers: the pictures are painted over them, the text
@@ -34,6 +31,7 @@ pub enum Step {
     Files,         // on-demand working-directory file viewer (files_ui.rs)
     Choices,       // the model and the effort of the open session (choices_ui.rs, `M25-P14b`)
     Continue,      // the two pictures of `Continue in...` (continue_ui.rs, `M25-P19b`)
+    Words,         // the word search of the whole machine, the words on the input line (words_ui.rs, `M25-P28e`)
 }
 
 pub(crate) use super::jobs::{AsyncDone, AsyncJob};
@@ -62,6 +60,7 @@ pub struct Panel {
     pub choices: Option<choices_ui::Choices>, // what the window `Model and effort` holds
     pub cont: Option<super::continue_ui::Pick>, // what the screen `Continue in` holds (`M25-P19b`)
     pub back: Option<super::signin_ui::Back>, // where Esc or a success of the sign-in leaves to, when a lost login opened it (`M25-P23b`)
+    pub words: Option<super::words_ui::Words>, // what the window `Search words` holds (`M25-P28e`)
 }
 
 /// The window opens the sign-in address by itself unless this is set (read by the window only; the tests set it where no browser is wanted).
@@ -71,32 +70,6 @@ pub(crate) fn auto_open_off() -> bool {
 
 /// How long the window waits for an ordinary reply of the host.
 const CALL_SECONDS: u64 = 8;
-
-/// One request on a connection of its own, waiting at most `seconds` for the reply.
-pub(crate) fn call_socket_within(socket: &str, request: Value, seconds: u64) -> Value {
-    let Ok(mut conn) = UnixStream::connect(socket) else { return json!({"ok": 0, "error": "host_unreachable"}) };
-    conn.set_read_timeout(Some(Duration::from_secs(seconds))).ok();
-    conn.set_write_timeout(Some(Duration::from_secs(seconds))).ok();
-    let mut line = request.to_string();
-    line.push('\n');
-    if conn.write_all(line.as_bytes()).is_err() {
-        return json!({"ok": 0, "error": "host_unreachable"});
-    }
-    let mut reader = BufReader::new(conn);
-    loop {
-        let mut reply = String::new();
-        match reader.read_line(&mut reply) {
-            Ok(n) if n > 0 => {
-                if let Ok(value) = serde_json::from_str::<Value>(&reply) {
-                    if value.get("ok").is_some() {
-                        return value;
-                    }
-                }
-            }
-            _ => return json!({"ok": 0, "error": "host_timeout"}),
-        }
-    }
-}
 
 impl App {
     pub(crate) fn host_call(&self, request: Value) -> Value {
@@ -151,6 +124,7 @@ impl App {
             AsyncJob::Terminal(job) => self.on_terminal_async(job, done.reply),
             AsyncJob::Archive { .. } => self.on_archive_async(done.job, done.reply),
             AsyncJob::Choices { req_id } => self.on_choices_async(req_id, done.reply),
+            AsyncJob::Words { req_id } => self.on_words_async(req_id, done.reply),
             AsyncJob::CallGet { .. } | AsyncJob::CallSay { .. } | AsyncJob::CallAction => self.on_call_async(done.job, done.reply),
         }
     }
@@ -179,7 +153,7 @@ impl App {
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
         let stash = self.ed.take();
         self.preedit.clear();
-        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None });
+        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None, words: None });
         self.sync_quiet();
         if step == Step::Accounts {
             self.load_accounts();
@@ -205,7 +179,7 @@ impl App {
     }
 
     pub(crate) fn text_mode(&self) -> bool {
-        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
+        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename | Step::Words) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
     }
 
     /// The sign-in code is being typed: it is drawn as stars and never put in the window's model.
@@ -299,6 +273,7 @@ impl App {
             }
             Step::Choices => { let (heading, lines) = self.choices_view(p); body.extend(lines); heading }
             Step::Continue => { let (heading, lines) = self.continue_view(p); body.extend(lines); heading }
+            Step::Words => { let (heading, lines) = self.words_view(p); body.extend(lines); heading }
             Step::Keys => {
                 body.extend([
                     "Ctrl+N new session   Ctrl+A accounts   Ctrl+E working directory files (F5 refresh)   Ctrl+Q quit", "F10 or Alt+F, Alt+S, Alt+V, Alt+H  the menus (arrows, Enter, Esc)", "Ctrl+Tab, Ctrl+Shift+Tab  next, previous session   Alt+1 to Alt+9  session by number",
@@ -346,7 +321,7 @@ impl App {
 
     pub(crate) fn panel_json(&self) -> Value {
         match (self.panel_view(), self.ui.panel.as_ref()) {
-            (Some((title, body)), Some(p)) => json!({"open": true, "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json()}),
+            (Some((title, body)), Some(p)) => json!({"open": true, "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json()}),
             _ => Value::Null,
         }
     }
@@ -391,7 +366,7 @@ impl App {
             if !matches!(self.host_call(json!({"op": "account.login.status", "account": account}))["state"].as_str(), Some("waiting" | "browser" | "code")) {
                 break; // the cancelled login has ended
             }
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(std::time::Duration::from_millis(50));
         }
         let reply = self.host_call(json!({"op": "account.login.start", "account": account, "method": method}));
         if let Some(p) = self.ui.panel.as_mut() {
@@ -507,7 +482,7 @@ impl App {
         if self.nav_key(event) {
             return true;
         }
-        if self.form_key(event) || self.files_key(event) || self.choices_key(event) || self.continue_key(event) {
+        if self.form_key(event) || self.files_key(event) || self.choices_key(event) || self.continue_key(event) || self.words_key(event) {
             return true;
         }
         let text_mode = self.text_mode();
@@ -585,7 +560,7 @@ impl App {
 
     /// A click on a line of a panel: the Y or N of a question, a choice of the send panel; false when the line is neither.
     pub(crate) fn panel_click(&mut self, line: usize) -> bool {
-        self.confirm_click(line) || self.send_click(line) || self.files_click(line) || self.accounts_or_label_click(line)
+        self.confirm_click(line) || self.send_click(line) || self.files_click(line) || self.words_click(line) || self.accounts_or_label_click(line)
     }
 
     pub(crate) fn submit_text(&mut self, step: Step, text: &str) {
@@ -595,6 +570,7 @@ impl App {
         match step {
             Step::Rename => self.rename_submit(text),
             Step::AccountRename => self.account_rename_submit(text),
+            Step::Words => self.words_ask(text),
             Step::Label => {
                 let (provider, ssh_host, from_form) = self
                     .ui

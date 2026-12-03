@@ -90,10 +90,10 @@ fn local_exit_and_quit_slash_commands_dismiss_tab_without_sending_input_and_tool
     app.refresh_list();
     app.push_line(0, "hello world".into());
 
-    // the toolbar is the account icon and the three others (and Copy while lines are selected); Send to session is the Session menu's entry (M22-P04)
+    // the toolbar is the account icon and the four others, the sixth being the word search (and Copy while lines are selected); Send to session is the Session menu's entry (M22-P04)
     let send = |app: &super::super::App| app.menu_entries(1).into_iter().find(|e| e.cmd == super::super::menu::Cmd::SendTo).map(|e| e.reason);
     let btns = app.toolbar_entries();
-    assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "new_browser", "theme"]);
+    assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "new_browser", "theme", "words"]);
     assert_eq!(btns.iter().map(|b| b.label.as_str()).skip(1).take(2).collect::<Vec<_>>(), ["New Bot session", "New session"], "M25-P10: the Bot session comes before the session and has the owner's name for it");
     assert_eq!(send(&app), Some(Some("nothing to send: type in the input box or select lines")));
 

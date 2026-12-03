@@ -252,6 +252,11 @@ impl App {
         let Some(entry) = self.ui.sidebar.chats.items.get(idx).cloned() else {
             return;
         };
+        self.chats_activate(entry);
+    }
+
+    /// What a click on a card does, for the conversation the card stands for (the window `Search words` opens a hit the same way, `M25-P28e`).
+    pub(crate) fn chats_activate(&mut self, entry: ChatEntry) {
         if entry.provider == "browser" {
             self.browser_open_page(&entry.provider_session); // a remembered page is no session: a click opens it in a new tab
             return;

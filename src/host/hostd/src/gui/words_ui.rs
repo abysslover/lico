@@ -1,0 +1,347 @@
+//! `M25-P28e`: the word search of the whole machine, from the window. The sixth button of the bar (a magnifier) opens a screen; the person types words on the input line and presses Enter, and the
+//! host's `find.words` names the conversations of this machine, whatever folder they were held in, whose title, folder or one saying holds every word (the index it asks is the local one, and nothing
+//! leaves the machine). A hit is two lines (the program, how long ago and the title; the folder), three when a saying holds the words (the saying under the folder). A click, or Enter on the hit
+//! the arrows are on, opens the conversation as a click on a card of Chats does (`chats_activate`); the pages are asked for one at a time (Page Down and `More`, Page Up and `Back`). Nothing here
+//! reads a program's files, and what a hit says was cleaned by the host.
+
+use serde_json::{json, Value};
+use winit::event::KeyEvent;
+use winit::keyboard::{Key, NamedKey};
+
+use super::chatcard::age_label;
+use super::panel::{Panel, Step};
+use super::sidebar_chats::ChatEntry;
+use super::App;
+
+/// How many hits a page asks for: a hit is two or three lines and the screen has no scrolling, so the page is what fits a small window.
+pub(crate) const PAGE: usize = 6;
+/// How long the window waits for the host (the host stops by itself after eight seconds).
+const SECONDS: u64 = 10;
+/// The longest a title, a folder or a saying is shown in the window (a longer one is cut and says so).
+const SHOWN: usize = 110;
+
+/// One conversation the host named.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hit {
+    pub handle: String,
+    pub program: String,
+    pub at: u64,
+    pub title: String,
+    pub folder: Option<String>,
+    pub account: Option<String>,
+    /// The session of Lico that holds the conversation, if one does.
+    pub session: Option<String>,
+    /// The saying that holds the words, when the title and the folder do not.
+    pub said: Option<String>,
+}
+
+/// What the screen holds: the page on the screen, how to get to the next and the earlier ones, and where the keys are.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Words {
+    /// The words of the page on the screen.
+    pub asked: String,
+    pub hits: Vec<Hit>,
+    /// How many held every word from the place the page starts at (the host's `matched`).
+    pub matched: u64,
+    /// The name the next page starts after, when there is one.
+    pub next: Option<String>,
+    /// Where each page shown so far starts (`after`; the first is none), the last being the page on the screen: Back asks the one before it again.
+    pub trail: Vec<Option<String>>,
+    /// The hit the arrows are on; none while the keys are on the input line.
+    pub focus: Option<usize>,
+    /// The request in flight (0: none).
+    pub pending: u64,
+    /// The host stopped at its time limit, so the page may hold less than there is.
+    pub cut: bool,
+    /// What went wrong, in words (nothing was searched then).
+    pub failure: Option<String>,
+}
+
+/// What a line of the screen stands for, for a click.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Row {
+    Nothing,
+    Hit(usize),
+    More,
+    Back,
+}
+
+/// What the host's refusal says on the screen.
+pub(crate) fn refusal(code: &str) -> String {
+    match code {
+        "bad_request" => "Use one to eight words, no more than 200 letters.".into(),
+        "busy" => "The host is busy with other searches; try again.".into(),
+        "record_not_found" => "That page is gone; ask again.".into(),
+        "host_unreachable" | "host_timeout" => "The host did not answer in time.".into(),
+        other => format!("not searched ({other})"),
+    }
+}
+
+fn program_word(program: &str) -> &str {
+    match program {
+        "claude" => "Claude",
+        "codex" => "Codex",
+        other => other,
+    }
+}
+
+/// `text` on one line and at most `SHOWN` characters, the cut marked; the host has cleaned it already, and this is the window's own bound.
+fn shown(text: &str) -> String {
+    crate::bot_find::clean(text, SHOWN)
+}
+
+/// The folder as the screen shows it: a long one keeps its end, which is the name of the project.
+fn folder_shown(folder: &str) -> String {
+    let one = crate::bot_find::clean(folder, usize::MAX); // whole first: the end of it is what is kept
+    let count = one.chars().count();
+    if count <= 80 {
+        return one;
+    }
+    let tail: String = one.chars().skip(count - 77).collect();
+    format!("...{tail}")
+}
+
+impl Hit {
+    fn from_json(value: &Value) -> Option<Hit> {
+        let text = |key: &str| value[key].as_str().map(str::to_string);
+        Some(Hit {
+            handle: text("handle").filter(|h| !h.is_empty())?,
+            program: text("program").unwrap_or_default(),
+            at: value["at"].as_u64().unwrap_or(0),
+            title: shown(value["title"].as_str().unwrap_or("")),
+            folder: text("folder").filter(|f| !f.is_empty()),
+            account: text("account"),
+            session: text("session"),
+            said: text("said").filter(|s| !s.is_empty()).map(|s| shown(&s)),
+        })
+    }
+
+    /// The card this hit is: what a click on a card of Chats would open.
+    pub(crate) fn entry(&self) -> ChatEntry {
+        let (_, rest) = self.handle.split_once(':').unwrap_or(("", self.handle.as_str()));
+        let id = rest.split('@').next().unwrap_or(rest).to_string(); // `program:ID` or `program:ID@account`
+        let cwd = self.folder.clone().filter(|f| !f.contains("<hidden>")); // the host hid a secret in the name: it is no folder to go to
+        ChatEntry {
+            provider: self.program.clone(),
+            provider_session: id,
+            account: self.account.clone(),
+            account_label: None,
+            ssh_host: None,
+            cwd,
+            global: false,
+            title: self.title.clone(),
+            updated_at: self.at,
+            open_session: self.session.clone(),
+            open_state: None,
+            running_elsewhere: false,
+            subagents: 0,
+            deleted: false,
+        }
+    }
+}
+
+impl Words {
+    /// The lines of the screen and what each stands for. `now` is the time the ages are counted from.
+    pub(crate) fn rows(&self, now: u64) -> Vec<(String, Row)> {
+        let mut rows: Vec<(String, Row)> = Vec::new();
+        if self.pending != 0 {
+            rows.push(("Looking...".into(), Row::Nothing));
+            return rows;
+        }
+        if let Some(why) = &self.failure {
+            rows.push((why.clone(), Row::Nothing));
+        } else if self.trail.is_empty() {
+            rows.push(("Type the words you look for, then press Enter.".into(), Row::Nothing));
+            rows.push(("It looks in every conversation on this machine, in every folder: in its title, its folder and what was said.".into(), Row::Nothing));
+        } else if self.hits.is_empty() {
+            rows.push((format!("Nothing has all of \"{}\".", self.asked), Row::Nothing));
+        } else {
+            let page = self.trail.len();
+            let first = if page > 1 { format!("Page {page}   ") } else { String::new() };
+            rows.push((format!("{first}\"{}\"   {} {}", self.asked, self.matched, if page > 1 { "left" } else { "found" }), Row::Nothing));
+        }
+        if self.cut {
+            rows.push(("The host ran out of time: More goes on from where it stopped.".into(), Row::Nothing));
+        }
+        for (i, hit) in self.hits.iter().enumerate() {
+            let mark = if self.focus == Some(i) { ">" } else { " " };
+            rows.push((format!("{mark} {:>4}  {}  {}", age_label(now, hit.at), program_word(&hit.program), hit.title), Row::Hit(i)));
+            if let Some(folder) = &hit.folder {
+                rows.push((format!("        {}", folder_shown(folder)), Row::Hit(i)));
+            }
+            if let Some(said) = &hit.said {
+                rows.push((format!("        \"{said}\""), Row::Hit(i)));
+            }
+        }
+        if self.trail.len() > 1 {
+            rows.push(("  < Back   (Page Up)".into(), Row::Back));
+        }
+        if self.next.is_some() {
+            rows.push(("  More >   (Page Down)".into(), Row::More));
+        }
+        if !self.hits.is_empty() {
+            rows.push((String::new(), Row::Nothing));
+            rows.push(("Down  choose a line   Enter  open it   a click opens it too".into(), Row::Nothing));
+        }
+        rows
+    }
+}
+
+impl App {
+    fn words_ref(&self) -> Option<&Words> {
+        self.ui.panel.as_ref().filter(|p| p.step == Step::Words).and_then(|p| p.words.as_ref())
+    }
+
+    fn words_mut(&mut self) -> Option<&mut Words> {
+        self.ui.panel.as_mut().filter(|p| p.step == Step::Words).and_then(|p| p.words.as_mut())
+    }
+
+    /// The button of the bar: opens the screen, or closes it when it is open.
+    pub(crate) fn words_toggle(&mut self) {
+        if self.words_ref().is_some() {
+            self.panel_close();
+            return;
+        }
+        self.panel_open(Step::Words);
+        if let Some(p) = self.ui.panel.as_mut() {
+            p.words = Some(Words::default());
+        }
+    }
+
+    pub(crate) fn words_view(&self, p: &Panel) -> (String, Vec<String>) {
+        let Some(w) = p.words.as_ref() else { return ("Search words".into(), Vec::new()) };
+        ("Search words".into(), w.rows(self.clock_now()).into_iter().map(|r| r.0).collect())
+    }
+
+    /// Enter on the input line: a new search for the words typed (the first page).
+    pub(crate) fn words_ask(&mut self, text: &str) {
+        self.words_page(text.to_string(), vec![None]);
+    }
+
+    /// Asks the page that starts at the last place of `trail` for `query`.
+    fn words_page(&mut self, query: String, trail: Vec<Option<String>>) {
+        let has_proxy = self.ui.proxy.is_some();
+        let mut request = json!({"op": "find.words", "query": query, "limit": PAGE});
+        if let Some(Some(after)) = trail.last() {
+            request["after"] = json!(after);
+        }
+        let Some(w) = self.words_mut() else { return };
+        (w.focus, w.failure, w.asked, w.trail) = (None, None, query, trail);
+        w.pending = u64::MAX; // until the request has an id: with no event loop the answer comes before `spawn_host_call` returns
+        let id = self.spawn_host_call(request, SECONDS, |req_id| super::jobs::AsyncJob::Words { req_id });
+        if has_proxy {
+            if let Some(w) = self.words_mut() {
+                w.pending = id;
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// The host's answer: the page, or the reason there is none. An answer to a request that is not the one in flight (the screen was closed and opened again) is dropped.
+    pub(crate) fn on_words_async(&mut self, req_id: u64, reply: Value) {
+        let has_proxy = self.ui.proxy.is_some();
+        let Some(w) = self.words_mut() else { return };
+        if has_proxy && w.pending != req_id {
+            return;
+        }
+        w.pending = 0;
+        if reply["ok"] != json!(1) {
+            w.hits.clear();
+            (w.matched, w.next, w.cut) = (0, None, false);
+            w.failure = Some(refusal(reply["error"].as_str().unwrap_or("unknown")));
+        } else {
+            w.hits = reply["hits"].as_array().into_iter().flatten().filter_map(Hit::from_json).collect();
+            w.matched = reply["matched"].as_u64().unwrap_or(w.hits.len() as u64);
+            w.next = reply["next"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
+            w.cut = reply["cut"].as_array().is_some_and(|c| !c.is_empty());
+        }
+        self.dirty = true;
+    }
+
+    fn words_more(&mut self) {
+        let Some(w) = self.words_ref().filter(|w| w.pending == 0) else { return };
+        let Some(next) = w.next.clone() else { return };
+        let (query, mut trail) = (w.asked.clone(), w.trail.clone());
+        trail.push(Some(next));
+        self.words_page(query, trail);
+    }
+
+    fn words_back(&mut self) {
+        let Some(w) = self.words_ref().filter(|w| w.pending == 0 && w.trail.len() > 1) else { return };
+        let (query, mut trail) = (w.asked.clone(), w.trail.clone());
+        trail.pop();
+        self.words_page(query, trail);
+    }
+
+    /// Opens hit `i`: the screen closes and the conversation opens as a click on its card does.
+    fn words_open_hit(&mut self, i: usize) {
+        let Some(entry) = self.words_ref().and_then(|w| w.hits.get(i)).map(Hit::entry) else { return };
+        self.panel_close();
+        self.chats_activate(entry);
+    }
+
+    /// The keys of the screen. Down moves from the input line onto the hits and Up back; Enter on a hit opens it (Enter on the input line is the panel's: it searches); Page Down and Page Up turn the
+    /// pages. A letter typed while the arrows are on a hit takes the keys back to the input line, and goes into it.
+    pub(crate) fn words_key(&mut self, event: &KeyEvent) -> bool {
+        self.words_press(&event.logical_key, event.repeat)
+    }
+
+    /// `words_key` for one key: a key with Control or Alt held is not the screen's.
+    pub(crate) fn words_press(&mut self, key: &Key, repeat: bool) -> bool {
+        if self.ui.mods.control_key() || self.ui.mods.alt_key() {
+            return false;
+        }
+        let Some(w) = self.words_ref() else { return false };
+        let (count, focus) = (w.hits.len(), w.focus);
+        match key {
+            Key::Named(NamedKey::ArrowDown) if count > 0 => {
+                let to = focus.map_or(0, |i| (i + 1).min(count - 1));
+                self.words_focus(Some(to));
+            }
+            Key::Named(NamedKey::ArrowUp) if focus.is_some() => self.words_focus(focus.and_then(|i| i.checked_sub(1))),
+            Key::Named(NamedKey::PageDown) => self.words_more(),
+            Key::Named(NamedKey::PageUp) => self.words_back(),
+            Key::Named(NamedKey::Enter) if focus.is_some() => {
+                if !repeat {
+                    self.words_open_hit(focus.unwrap_or(0));
+                }
+            }
+            Key::Character(_) | Key::Named(NamedKey::Space | NamedKey::Backspace) if focus.is_some() => {
+                self.words_focus(None);
+                return false;
+            }
+            _ => return false,
+        }
+        self.dirty = true;
+        true
+    }
+
+    fn words_focus(&mut self, to: Option<usize>) {
+        if let Some(w) = self.words_mut() {
+            w.focus = to;
+        }
+    }
+
+    /// A click on a line of the screen: a hit opens, `More` and `Back` turn the page. False for a line that is none of these.
+    pub(crate) fn words_click(&mut self, line: usize) -> bool {
+        let Some(w) = self.words_ref() else { return false };
+        match w.rows(self.clock_now()).get(line).map(|r| r.1) {
+            Some(Row::Hit(i)) => self.words_open_hit(i),
+            Some(Row::More) => self.words_more(),
+            Some(Row::Back) => self.words_back(),
+            Some(Row::Nothing) | None => return false,
+        }
+        true
+    }
+
+    /// The screen in the window's dump: what was asked, the hits by name and where the keys are.
+    pub(crate) fn words_json(&self) -> Value {
+        let Some(w) = self.words_ref() else { return Value::Null };
+        let hits: Vec<Value> = w.hits.iter().map(|h| json!({"handle": h.handle, "program": h.program, "title": h.title, "folder": h.folder, "said": h.said, "open": h.session})).collect();
+        json!({"asked": w.asked, "page": w.trail.len(), "matched": w.matched, "hits": hits, "next": w.next, "focus": w.focus, "pending": w.pending != 0, "cut": w.cut, "failure": w.failure})
+    }
+}
+
+#[cfg(test)]
+#[path = "words_ui_tests.rs"]
+mod tests;

@@ -1,7 +1,12 @@
 //! What a request to the host that does not block the window comes back as (`AsyncJob`) and its answer (`AsyncDone`): the window starts the request on a worker thread
-//! (`App::spawn_host_call`) and handles the answer when the event loop gets it. Moved out of `panel.rs`, which has a size limit, without any change.
+//! (`App::spawn_host_call`) and handles the answer when the event loop gets it. Moved out of `panel.rs`, which has a size limit, without any change; the one request on a connection of its own
+//! (`call_socket_within`) is here too, since `M25-P28e` needed the room.
 
-use serde_json::Value;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::time::Duration;
+
+use serde_json::{json, Value};
 
 pub(crate) enum AsyncJob {
     FilesDir { req_id: u64, ssh_host: String, dir: String, keep_cursor: bool, fallback_tilde: bool, refreshed: bool },
@@ -21,9 +26,37 @@ pub(crate) enum AsyncJob {
     Archive { extract: bool },
     /// The host's answer to `session.choices` or to `session.choose` for the window `Model and effort` (`M25-P14b`).
     Choices { req_id: u64 },
+    /// The host's answer to `find.words` for the window `Search words` (`M25-P28e`).
+    Words { req_id: u64 },
 }
 
 pub(crate) struct AsyncDone {
     pub job: AsyncJob,
     pub reply: Value,
+}
+
+/// One request on a connection of its own, waiting at most `seconds` for the reply.
+pub(crate) fn call_socket_within(socket: &str, request: Value, seconds: u64) -> Value {
+    let Ok(mut conn) = UnixStream::connect(socket) else { return json!({"ok": 0, "error": "host_unreachable"}) };
+    conn.set_read_timeout(Some(Duration::from_secs(seconds))).ok();
+    conn.set_write_timeout(Some(Duration::from_secs(seconds))).ok();
+    let mut line = request.to_string();
+    line.push('\n');
+    if conn.write_all(line.as_bytes()).is_err() {
+        return json!({"ok": 0, "error": "host_unreachable"});
+    }
+    let mut reader = BufReader::new(conn);
+    loop {
+        let mut reply = String::new();
+        match reader.read_line(&mut reply) {
+            Ok(n) if n > 0 => {
+                if let Ok(value) = serde_json::from_str::<Value>(&reply) {
+                    if value.get("ok").is_some() {
+                        return value;
+                    }
+                }
+            }
+            _ => return json!({"ok": 0, "error": "host_timeout"}),
+        }
+    }
 }

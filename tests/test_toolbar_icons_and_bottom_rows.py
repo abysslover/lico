@@ -44,11 +44,11 @@ def test_the_toolbar_is_four_icon_buttons_the_tab_row_has_none_and_no_word_says_
             w.proc.stdin.flush()
             u = wait_for(lambda: (x := w.ui()) and x["toolbar"]["shown"] and x["sidebar"]["shown"] and x["start_screen"] and x)
 
-            # the toolbar: four icon buttons (the account first), square, with their words in the state; the text buttons are not drawn
+            # the toolbar: six icon buttons (the account first, the word search last), square, with their words in the state; the text buttons are not drawn
             buttons = u["toolbar"]["buttons"]
-            assert [b["id"] for b in buttons] == ["accounts", "new_bot", "new_session", "new_browser", "theme"], [b["id"] for b in buttons]
-            assert [b["icon"] for b in buttons] == ["account", "bot", "plus", "browser", "moon"]
-            assert [b["label"] for b in buttons] == ["Accounts", "New Bot session", "New session", "Open browser", "Theme: dark"]
+            assert [b["id"] for b in buttons] == ["accounts", "new_bot", "new_session", "new_browser", "theme", "words"], [b["id"] for b in buttons]
+            assert [b["icon"] for b in buttons] == ["account", "bot", "plus", "browser", "moon", "search"]
+            assert [b["label"] for b in buttons] == ["Accounts", "New Bot session", "New session", "Open browser", "Theme: dark", "Search words"]
             assert all(b["enabled"] and b["rect"] for b in buttons)
             # M24-P09: each icon is a square of TWICE the old side (one text line and a pixel), at any text size or scale: the menu bar's height is (line + 6) x scale (M24-P11g: it was
             # line + 4, the height of the left column's tabs now), so the scale is the menu bar's height over (font + 10)

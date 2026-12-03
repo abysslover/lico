@@ -49,6 +49,7 @@
 "tests/test_bot_index.py" = ["host"]
 "tests/test_bot_hist_index.py" = ["host"]
 "tests/test_find_words.py" = ["host"]
+"tests/test_words_window.py" = ["gui", "host"]
 "tests/test_pin_codex_agy.py" = ["host"]
 "tests/test_agy_place_note.py" = ["host"]
 "tests/test_agy_bot_tool.py" = ["host"]

@@ -332,7 +332,7 @@ mod window {
         let mut a = app(1.0, false);
         let ids = |a: &crate::gui::App| a.toolbar_entries().iter().map(|b| (b.id, b.icon.map(Icon::name), b.label.clone(), b.reason)).collect::<Vec<_>>();
         let tail = |a: &crate::gui::App| ids(a).split_off(3);
-        assert_eq!(tail(&a), [("new_browser", Some("browser"), "Open browser".to_string(), None), ("theme", Some("moon"), "Theme: dark".to_string(), None)]);
+        assert_eq!(tail(&a), [("new_browser", Some("browser"), "Open browser".to_string(), None), ("theme", Some("moon"), "Theme: dark".to_string(), None), ("words", Some("search"), "Search words".to_string(), None)]);
         a.sync_theme(&json!({"theme": "light"}));
         assert_eq!(tail(&a)[1], ("theme", Some("sun"), "Theme: light".to_string(), None));
         a.sync_theme(&json!({"theme": "system"}));
