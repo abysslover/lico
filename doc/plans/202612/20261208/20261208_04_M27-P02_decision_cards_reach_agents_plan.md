@@ -1,10 +1,10 @@
 # M27-P02 Plan: Decision Cards That Reach The Agents
 
-- Status: draft (2026-12-08; the owner's chat order "푸시 병합 후 다음 단계 진행" starts the next step; the one word still missing is the branch prefix `phase/M27-P02-`, which the guard of this repository holds back until the owner says it, so no code is written before it)
-- Version: 1.1.0 (1.1.0 changes the scope: the telling compacts an idle session first, a session over the person's limit is never compacted or woken, a card belongs to a lineage and not to a session, and the session rotation is a phase of its own at the end, P12; 1.0.0 was the first draft; this document's own version; the product rises by one patch in the last step: P02 is 0.9.37)
-- Branch: `phase/M27-P02-decision-cards` (to be made when the prefix is given); this plan rides on `doc/M27-P02-plan`
-- Follows: [M27](../../../milestones/202612/20261208/20261208_01_M27_agentic_project_workspace_milestone.md) 2.2.0 (R1, R2, R5, D5 to D9; the review points a1 to a4, c4, c5); [P01](20261208_03_M27-P01_board_and_project_plan.md) (the store, published as `a9ddeb1`)
-- Waits on: the prefix word `phase/M27-P02-`; nothing else (every design question below has the lead's default and a place where the owner may change it)
+- Status: in_progress (2026-12-08; approved by the owner's chat words "이제 접두 허가를 하므로 코드를 진행" after the plan 1.0.1, which gave the branch prefix `phase/M27-P02-`)
+- Version: 1.0.1 (1.0.1 changes the scope (the owner's rule: a document's version rises by the patch only, never the minor, unless the owner says so): the telling compacts an idle session first, a session over the person's limit is never compacted or woken, a card belongs to a lineage and not to a session, and the session rotation is a phase of its own at the end, P12; 1.0.0 was the first draft; this document's own version; the product rises by one patch in the last step: P02 is 0.9.37)
+- Branch: `phase/M27-P02-decision-cards` (from `doc/M27-P02-plan`, which holds this plan)
+- Follows: [M27](../../../milestones/202612/20261208/20261208_01_M27_agentic_project_workspace_milestone.md) 2.2.1 (R1, R2, R5, D5 to D9; the review points a1 to a4, c4, c5); [P01](20261208_03_M27-P01_board_and_project_plan.md) (the store, published as `a9ddeb1`)
+- Waits on: nothing (every design question below has the lead's default and a place where the owner may change it)
 
 ## What this phase is for
 
