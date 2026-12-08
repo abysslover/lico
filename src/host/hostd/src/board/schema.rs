@@ -1,0 +1,64 @@
+//! The tables of the board, as numbered migrations (`PRAGMA user_version` says how many have run). A change of the shape is a new entry at the end, never an edit of an old one.
+
+/// Migration 1: the tables of P01. `tasks`, `edges`, `artifacts` and `deliveries` come with the phases that use them.
+const V1: &str = "
+CREATE TABLE cards(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ver INTEGER NOT NULL DEFAULT 1,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  options TEXT NOT NULL DEFAULT '[]',
+  state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open','answered','done','withdrawn')),
+  asker TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL);
+CREATE TABLE answers(
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  card INTEGER NOT NULL REFERENCES cards(id),
+  option TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  by TEXT NOT NULL,
+  at INTEGER NOT NULL);
+CREATE TABLE events(
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  card INTEGER,
+  session TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '');
+CREATE TABLE notes(
+  key TEXT PRIMARY KEY,
+  ver INTEGER NOT NULL DEFAULT 1,
+  text TEXT NOT NULL,
+  updated_at INTEGER NOT NULL);
+
+CREATE TRIGGER answers_no_update BEFORE UPDATE ON answers BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+CREATE TRIGGER answers_no_delete BEFORE DELETE ON answers BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+CREATE TRIGGER events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+CREATE TRIGGER events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+CREATE TRIGGER cards_no_delete BEFORE DELETE ON cards BEGIN SELECT RAISE(ABORT, 'never-deleted'); END;
+CREATE TRIGGER notes_no_delete BEFORE DELETE ON notes BEGIN SELECT RAISE(ABORT, 'never-deleted'); END;
+
+CREATE VIRTUAL TABLE card_fts USING fts5(title, body, content='cards', content_rowid='id');
+CREATE TRIGGER cards_ai AFTER INSERT ON cards BEGIN
+  INSERT INTO card_fts(rowid, title, body) VALUES (new.id, new.title, new.body); END;
+CREATE TRIGGER cards_au AFTER UPDATE ON cards BEGIN
+  INSERT INTO card_fts(card_fts, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);
+  INSERT INTO card_fts(rowid, title, body) VALUES (new.id, new.title, new.body); END;
+
+CREATE VIRTUAL TABLE note_fts USING fts5(key, text, content='notes', content_rowid='rowid');
+CREATE TRIGGER notes_ai AFTER INSERT ON notes BEGIN
+  INSERT INTO note_fts(rowid, key, text) VALUES (new.rowid, new.key, new.text); END;
+CREATE TRIGGER notes_au AFTER UPDATE ON notes BEGIN
+  INSERT INTO note_fts(note_fts, rowid, key, text) VALUES ('delete', old.rowid, old.key, old.text);
+  INSERT INTO note_fts(rowid, key, text) VALUES (new.rowid, new.key, new.text); END;
+
+-- what was said by answers and events: written once, never changed, so a plain table of its own
+CREATE VIRTUAL TABLE said_fts USING fts5(kind UNINDEXED, ref UNINDEXED, text);
+CREATE TRIGGER answers_ai AFTER INSERT ON answers BEGIN
+  INSERT INTO said_fts(kind, ref, text) VALUES ('answer', new.card, new.option || ' ' || new.note); END;
+CREATE TRIGGER events_ai AFTER INSERT ON events BEGIN
+  INSERT INTO said_fts(kind, ref, text) VALUES ('event', coalesce(new.card, ''), new.kind || ' ' || new.body); END;
+";
+
+pub const MIGRATIONS: &[&str] = &[V1];

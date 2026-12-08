@@ -218,6 +218,7 @@
 accounts = ["host"]
 admin = ["host"]
 bin = ["synth"]           # src/bin/synth_agent.rs: the agent test double
+board = ["host"]   # the decision board of a project (M27-P01): its own sqlite file; no other module reads it yet, the host operations that do come with S5
 broker = ["host"]
 call_room = ["host"]
 calls = ["host"]

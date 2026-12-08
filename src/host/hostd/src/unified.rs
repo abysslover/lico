@@ -16,6 +16,7 @@ mod bot_index; // the build of that index on a thread of its own, and the search
 mod hist_corpus; // the conversations of this machine as FM-indexes in units of a fixed size of said text (M25-P28c-4b): the manifest, the units, the narrowing; names bot_find, bot_corpus (its way to write a file) and fmindex only
 mod hist_pieces; // the pieces of a long record in the index of the conversations: how a record cut by its own bytes is named in the manifest, which pieces may hold the words (M25-P28e); names hist_corpus's Doc and Kind only
 mod bot_memory;
+mod board; // the decision board of a project: its database, its verbs, the word search and the project record (M27-P01)
 mod bots;
 mod broker;
 mod call_room;

@@ -1,0 +1,142 @@
+//! Tests of the database of a board (M27-P01): how it opens, its mode, its migrations, the append-only rules, and a damaged file. Each test works in a temporary folder of its own.
+
+use super::*;
+use std::os::unix::fs::MetadataExt;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+pub(super) fn scratch() -> PathBuf {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("lico-board-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_new_database_is_made_owner_only_with_its_folder_and_has_the_version_of_the_program() {
+    let dir = scratch();
+    let path = dir.join("boards").join("a").join("board.sqlite");
+    let conn = db::open(&path).unwrap();
+    assert_eq!(path.metadata().unwrap().mode() & 0o777, 0o600);
+    assert_eq!(path.parent().unwrap().metadata().unwrap().mode() & 0o777, 0o700);
+    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    assert_eq!(version, db::schema_version());
+    assert_eq!(db::check(&conn).unwrap(), vec!["ok".to_string()]);
+}
+
+#[test]
+fn a_database_file_with_a_wider_mode_is_narrowed_when_it_is_opened() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch();
+    let path = dir.join("board.sqlite");
+    drop(Board::open(&path).unwrap());
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    drop(Board::open(&path).unwrap());
+    assert_eq!(path.metadata().unwrap().mode() & 0o777, 0o600);
+}
+
+#[test]
+fn the_files_the_engine_adds_beside_the_database_are_owner_only_too() {
+    let dir = scratch();
+    let path = dir.join("board.sqlite");
+    let mut board = Board::open(&path).unwrap();
+    board.card_put(&store::NewCard { id: None, expect_ver: None, title: "t", body: "", options: "[]", asker: "s" }).unwrap();
+    for suffix in ["-wal", "-shm"] {
+        let side = dir.join(format!("board.sqlite{suffix}"));
+        assert!(side.exists(), "{suffix} is there while the board is open");
+        assert_eq!(side.metadata().unwrap().mode() & 0o777, 0o600, "{suffix}");
+    }
+}
+
+#[test]
+fn a_database_that_is_opened_again_keeps_what_was_written() {
+    let dir = scratch();
+    let path = dir.join("board.sqlite");
+    {
+        let mut board = Board::open(&path).unwrap();
+        board.note_put("plan", "first", None).unwrap();
+    }
+    let board = Board::open(&path).unwrap();
+    assert_eq!(board.note_get("plan").unwrap().text, "first");
+}
+
+#[test]
+fn a_database_made_by_a_newer_program_is_refused_and_left_as_it_is() {
+    let dir = scratch();
+    let path = dir.join("board.sqlite");
+    drop(Board::open(&path).unwrap());
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.pragma_update(None, "user_version", db::schema_version() + 1).unwrap();
+    drop(conn);
+    let before = std::fs::read(&path).unwrap();
+    assert_eq!(Board::open(&path).err(), Some(Error::Newer(db::schema_version() + 1)));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn a_file_that_is_not_a_database_is_damaged_and_is_not_replaced_by_an_empty_board() {
+    let dir = scratch();
+    let path = dir.join("board.sqlite");
+    std::fs::write(&path, b"this is not a database, it is only text that is long enough to be read as a page header").unwrap();
+    let before = std::fs::read(&path).unwrap();
+    assert!(matches!(Board::open(&path).err(), Some(Error::Damaged(_))));
+    assert_eq!(std::fs::read(&path).unwrap(), before, "the file is untouched");
+}
+
+#[test]
+fn a_damaged_database_is_set_aside_with_its_side_files_only_when_asked_and_a_new_one_opens() {
+    let dir = scratch();
+    let path = dir.join("board.sqlite");
+    std::fs::write(&path, vec![7u8; 4096]).unwrap();
+    std::fs::write(dir.join("board.sqlite-wal"), b"w").unwrap();
+    let aside = db::set_aside(&path, 42).unwrap();
+    assert!(aside.ends_with("board.sqlite.damaged-42") && aside.exists());
+    assert!(dir.join("board.sqlite.damaged-42-wal").exists());
+    assert!(!path.exists());
+    assert_eq!(Board::open(&path).unwrap().counts().unwrap().cards, 0);
+}
+
+#[test]
+fn an_answer_and_an_event_can_be_neither_changed_nor_removed_even_by_a_statement_of_the_engine() {
+    let dir = scratch();
+    let path = dir.join("board.sqlite");
+    let mut board = Board::open(&path).unwrap();
+    let card = board.card_put(&store::NewCard { id: None, expect_ver: None, title: "Which?", body: "", options: "[]", asker: "s" }).unwrap();
+    board.answer(card.id, "A", "yes", "window").unwrap();
+    board.note_put("k", "text", None).unwrap();
+    for sql in ["UPDATE answers SET option = 'B'", "DELETE FROM answers", "UPDATE events SET body = 'x'", "DELETE FROM events", "DELETE FROM cards", "DELETE FROM notes"] {
+        let said = board.conn.execute(sql, []).err().map(Error::from);
+        assert!(matches!(said, Some(Error::Refused(_))), "{sql}: {said:?}");
+    }
+    let counts = board.counts().unwrap();
+    assert_eq!((counts.cards, counts.answers), (1, 1));
+}
+
+#[test]
+fn a_killed_writer_leaves_a_database_that_opens_with_nothing_half_written() {
+    // a child process makes writes in a loop and is killed; the board opens and every card has its event
+    let dir = scratch();
+    let path = dir.join("board.sqlite");
+    drop(Board::open(&path).unwrap());
+    let me = std::env::current_exe().unwrap();
+    let mut child = std::process::Command::new(me).args(["--exact", "board::db_tests::the_writer_the_killed_test_starts", "--nocapture", "--ignored"]).env("LICO_BOARD_KILL_PATH", &path).stdout(std::process::Stdio::piped()).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let board = Board::open(&path).unwrap();
+    assert_eq!(db::check(&board.conn).unwrap(), vec!["ok".to_string()]);
+    let counts = board.counts().unwrap();
+    let made: i64 = board.conn.query_row("SELECT count(*) FROM events WHERE kind = 'card.made'", [], |r| r.get(0)).unwrap();
+    assert!(counts.cards > 0, "the writer made progress before it was killed");
+    assert_eq!(counts.cards, made, "a card and its event are one write: {counts:?}");
+}
+
+#[test]
+#[ignore = "the writer that the test above starts as a process and kills"]
+fn the_writer_the_killed_test_starts() {
+    let Ok(path) = std::env::var("LICO_BOARD_KILL_PATH") else { return };
+    let mut board = Board::open(std::path::Path::new(&path)).unwrap();
+    for i in 0.. {
+        let _ = board.card_put(&store::NewCard { id: None, expect_ver: None, title: &format!("card {i}"), body: "", options: "[]", asker: "s" });
+    }
+}
