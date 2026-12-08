@@ -1,15 +1,17 @@
 # M27-P01 Plan: The Board And The Project, The Store Every Later Phase Stands On
 
 - Status: draft (2026-12-08; written on the owner's chat order "다음 계획서를 작성"; not approved to build: the first phase of M27 needs the owner's G1/G2 word and a branch prefix)
-- Version: 1.0.0 (this document's own version; the product rises by one patch in the last step: P01 is 0.9.36)
+- Version: 1.1.0 (1.1.0: the owner's answer to OD-210 and the engine probe replace the journal by a real DBMS, sqlite by default; this document's own version; the product rises by one patch in the last step: P01 is 0.9.36)
 - Branch: none yet; the prefix `phase/M27-P01-` is not in the local guard and is added only with the owner's word
 - Follows: [M27](../../../milestones/202612/20261208/20261208_01_M27_agentic_project_workspace_milestone.md) 2.2.0 (D3, D4, D5, D7); [the QA analysis](../../../product/202612/20261208/20261208_01_agentic_workflow_qa_analysis.md) (F03, F06, F10, F13)
-- Waits on: the card OD-210 (storage engine, default B below); nothing else
+- Waits on: nothing for the plan (OD-210 answered 2026-12-08 18:08); the owner's word to build and the branch prefix `phase/M27-P01-` are still needed
 
 ## The owner's words
 
 - (2026-12-08) one shared store per project that every session of the project can use, kept by Lico, which loops and graphs stand on; answers must reach the agents without the person retyping them in chat.
 - (2026-12-08, the order for this plan) "lico의 host에는 전용 protocol을 설계해서 초고속으로 내부에서 대화를 할 수 없는 건가? 아무튼 다음 계획서를 작성"
+
+- (2026-12-08 18:08, OD-210 answered `other`) the problem was the care of a store when its content is edited in the middle or the file grows, so **a DBMS is a must**; sqlite is not insisted on, a light and fast alternative is fine, but a plain file gets into trouble as the project grows and when words are searched in full text to see "was this already done?" and an index would have to be made by hand, so a DBMS is preferred.
 
 ## The owner's question, answered first (measured, not guessed)
 
@@ -29,19 +31,20 @@ So the answer is yes for the part that can be fast (the board and its verbs), an
 
 ## Decisions (the lead's reading)
 
-- **B1 Engine: an append-only journal, not a sqlite file** (default of the card OD-210; D3 says "sqlite", but Lico has only a sqlite reader, no writer, and the build is pinned and offline). One line per change: `{"seq", "kind", "project", "at", "body", "check"}`, written and synced before the host answers; the index lives in memory; a torn last line is cut at the next start and said in `lico board check`. An answer and its event are **one line**, so a half-written answer cannot exist (D5). If the owner answers A, a library step goes before this plan and the verbs below stay unchanged.
-- **B2 Kinds of line in P01**: `project`, `card` (put/update with a version), `answer` (append-only), `event` (append-only), `note` (the Bot-style single text per key); `task`, `edge`, `artifact`, `delivery` are named in the format version and left empty until their phases.
-- **B3 A write carries the version it read**; a stale version is refused with `stale` and the current one (a lost update is impossible, F03); `answer` and `event` lines are never rewritten (a later line may supersede, never alter).
-- **B4 Where**: `<state>/boards/<project id>/board.journal` plus `project.json` (folder, `former` folders, as a Bot has); one writer, the host; the CLI and tools go through the host.
-- **B5 Size and lifetime**: a journal is read at start in one pass (5,000 cards, 50,000 events well under 1 s, to be measured in S5); a compaction is not in P01 (a later phase if the measure asks for it); `lico board purge PROJECT` is the one way to delete, and asks the person.
+- **B1 Engine: a real DBMS, sqlite 3.46 bundled in the binary** (the owner's answer to OD-210 reversed the journal of version 1.0.0). The probe of 2026-12-08 (`private/scratch/202612/20261208/00009_m27_p01/engine_probe/`, a stand-alone crate `rusqlite 0.32` with `bundled`; no product code touched) measured: built in 34 s; a binary of 2.2 MB with the whole engine; **the same hash from two builds in two folders and two target folders**; 5,000 cards with their full-text index and 50,000 events filled in one transaction in 127 ms; an index search of two words over 5,000 cards in 0.48 ms; the Korean word search found its rows; `UPDATE` and `DELETE` on `events` refused by triggers; reopening 50,100 events in 0.8 ms; **100 single writes each synced to disk in 1.9 s (19 ms a write)**, which is the cost of one answer and is fine, and bursts go in one transaction. Why not another engine: pure-Rust engines were **not measured here** (the lead's reading is that the usual ones are key-value stores without a word index, or young); sqlite is the one DBMS with a full-text index (FTS5) inside the same file, and D3 already said sqlite. A **second engine behind the same verbs stays possible** because no agent sees SQL (D4).
+- **B2 Tables in P01**: `projects`, `cards` (a `ver` column; a write carries the version it read), `answers` and `events` (append-only by triggers: no `UPDATE`, no `DELETE`), `notes` (the single text per key), and the index `board_fts` (FTS5, `unicode61`) over card titles and bodies, answers, notes and events' text; `tasks`, `edges`, `artifacts`, `deliveries` are created by the phases that use them through numbered migrations (`PRAGMA user_version`). One `board.search WORDS` verb answers "was this already done?" in words, with the card and the line, never free SQL. Korean is matched by whole word (the tokenizer cuts at spaces and signs); an ending that joins a word ("결정을", "결정이") is not found by "결정", and the **trigram tokenizer** (substring match, larger index) is measured in S2 and chosen there with its size.
+- **B3 A write carries the version it read**; a stale version is refused with `stale` and the current one (a lost update is impossible, F03); an answer and its event are written in **one transaction** (D5); `answers` and `events` are never altered (a later row may supersede, never alter).
+- **B4 Where**: `<state>/boards/<project id>/board.sqlite` (mode 0600, with its `-wal` and `-shm`; WAL on, `synchronous=FULL` for answers and cards, one connection owned by the host, the CLI and tools go through the host) and `project.json` (folder, `former` folders, as a Bot has).
+- **B5 Size and lifetime**: no compaction code, the engine does it (`wal_checkpoint`, `VACUUM` on `lico board check --repair`); `lico board check` runs `PRAGMA integrity_check` and `quick_check`; a database that fails the check is kept aside and the host starts a new one only after the person says so; 5,000 cards and 50,000 events open and answer in well under 1 s (measured above, to be measured again on the product in S5); `lico board purge PROJECT` is the one way to delete, and asks the person.
 - **B6 `sessions` grows**: each session shows its folder, role (ordinary, Bot, steward), kind, state, `waits_on` (a card id, empty until P02) and **one short-id length** shared by all (F06, F13: today two lengths of id are in use).
 
 ## Steps
 
-- **S0** this plan (and the card OD-210).
+- **S0** this plan (and the card OD-210, answered).
+- **S0b - the engine probe, done** (2026-12-08): see B1. Left for S2: the build on the product's own `Cargo.lock` (the crates it adds are `rusqlite`, `libsqlite3-sys`, `fallible-iterator`, `fallible-streaming-iterator`, `hashlink`, `smallvec` and what they pull in; the probe's lock file also lists crates for other targets that a Linux build does not compile; the exact list is the `Cargo.lock` diff), the licence notices (sqlite is public domain, `rusqlite` MIT), the crates kept for the offline build in `private/cargo-home`, and the size of `lico` before and after.
 - **S1 - the measure, free.** Round trip of the host (done: 0.00 to 0.01 s); the delay from `lico session send` to the first record of an idle Claude session and to a running one (queued or not), with `lico-claude` and one labelled tiny turn each; written into the report. Nothing built.
-- **S2 - the journal module** `board/journal.rs` (append, sync, read, torn-tail cut, check line) and `board/model.rs` (kinds, version, ids); under 800 lines each; tests: round trip, torn tail, bad check refused, restart and purge lose nothing.
-- **S3 - the store** `board/store.rs`: verbs with versions (`project.open`, `card.put/get/list`, `event.add`, `note.put/get`), the answer line through the host-internal function only; tests: lost update refused, answer cannot be altered or removed, `events` append-only.
+- **S2 - the engine** `board/db.rs` (open, pragmas, numbered migrations by `user_version`, check) and `board/schema.rs` (the tables, triggers and the full-text index of B2); under 800 lines each; the dependency step of S0b; the tokenizer chosen by measure; tests: open and migrate, a newer database refused, triggers refuse `UPDATE` and `DELETE`, a damaged file is kept aside, restart and purge lose nothing.
+- **S3 - the store** `board/store.rs` and `board/search.rs`: verbs with versions (`project.open`, `card.put/get/list`, `event.add`, `note.put/get`, `board.search`), the answer row through the host-internal function only; tests: lost update refused, answer cannot be altered or removed, `events` append-only.
 - **S4 - the project** `board/project.rs`: id from the folder (git root rule), `project.show`, `project.move` (record first, back out if refused, as `bots::move_record`), `former` bounded at 8.
 - **S5 - host ops and CLI**: `board.*`, `project.*` in `ipc/` (own file), the protocol note row, the Python mirror in a new `v1_board.py` (`v1.py` is at 800), `lico board show|cards|check|purge`, `lico project show|move` in `cli_board.rs` (`cli.rs` is at 800), `sessions` fields of B6; the read of 5,000 cards and 50,000 events timed.
 - **S6 - checks**: hand mutation of the version rule, the torn-tail rule and the append-only rule (each mutant caught); the suite in receipted chunks if the hook wall needs it; no limit raised; a private host run (own socket and state folder, never the running host) for restart, purge and move.
@@ -53,18 +56,20 @@ So the answer is yes for the part that can be fast (the board and its verbs), an
 |---|---|
 | a write with a stale version is refused with the current version | unit test + `lico board` on a private run |
 | an answer line cannot be altered or removed; an event cannot be rewritten | unit tests; mutation |
-| a kill during a write leaves a journal that opens, with the torn line cut and said | unit test (torn tail) + private run |
+| a kill during a write leaves a database that opens with no half-written answer | private run (kill -9 during a burst, then `lico board check`) |
+| `board.search` finds a card by a word of its title, body, answer or note, and a Korean whole word | unit tests + private run; the tokenizer choice in the report |
 | restart and `purge` lose nothing that was not purged | private run |
 | a moved folder is the same project, `former` kept, a refused move changes nothing | unit tests + private run |
 | nothing is written in the project folder | test that lists the folder before and after |
 | no verb of P01 answers a card | host test (op list) |
 | `sessions` shows folder, role, kind, state, `waits_on` and one id length | host test + `lico status` |
-| 5,000 cards and 50,000 events open in under 1 s | measure, written in the report |
-| no file over 800 lines, no allowlist entry; no new dependency | size ratchet; `Cargo.lock` diff |
+| 5,000 cards and 50,000 events open and a word search answers in under 1 s | measure on the product, written in the report |
+| the one new dependency set builds offline, gives the same hash in two folders, and the binary's growth is written | `Cargo.lock` diff; the acceptance run of the suite (two clean clones); `ls -l` before and after |
+| no file over 800 lines, no allowlist entry | size ratchet |
 
 ## Personal data and security
 
-The journal holds what the owner and the sessions put on a board, so it is private: a state-folder file with the permissions of the other state files (user only), never in a project folder, never in a commit; it is not in the archive roots; the redaction the host already has is applied to text shown in logs. The host socket is open to processes of the same user (F08): P01 adds no verb that answers or grants, so it widens nothing; the socket question stays its own phase (P10). A purge asks the person.
+The database holds what the owner and the sessions put on a board, so it is private: a state-folder file with the permissions of the other state files (user only), never in a project folder, never in a commit; it is not in the archive roots; the redaction the host already has is applied to text shown in logs. The host socket is open to processes of the same user (F08): P01 adds no verb that answers or grants, so it widens nothing; the socket question stays its own phase (P10). A purge asks the person.
 
 ## Manual inspection (the owner)
 
@@ -72,7 +77,8 @@ What: `lico board show` and `lico project show` of the project of this folder on
 
 ## Risks, said to the owner
 
-- A journal cannot be opened by a sqlite tool (card OD-210; an export can come later).
+- One new dependency set (sqlite and its Rust binding) enters a build that had none like it: about 2 MB of binary and a C compile (the build already has the `cc` crate); the probe's hash check passed, the suite's own clean-clone check is S2's acceptance and may still fail; if it does, the engine behind the verbs is changed, not the verbs.
+- A pause of 19 ms on each synced write: fine for an answer, wrong for a stream of events; events of a burst go in one transaction.
 - The person's answer by CLI is not in P01 because an agent's shell could call it; the window (P04) and the chat quote (P05) carry the answer, so **until P04 there is no way to answer a board card**; the present dashboard stays the place to answer (the bridge, P03).
 - The project rule (git root, else the folder) may put two folders of one repository on one board; the owner may want per-folder boards; `project.move` and an id make a later split possible.
 
