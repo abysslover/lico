@@ -134,6 +134,26 @@ impl State {
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
+/// The sessions that were red at the last `status` reply, and when that reply was: the telling of a decision (M27-P02) reads it, because a session over the person's limit is never woken or compacted.
+static RED: Mutex<(u64, Vec<String>)> = Mutex::new((0, Vec::new()));
+/// How long the last figures count: with no `status` reply for this long nothing is known, and nothing is held back (an answer that does not arrive is the worse mistake).
+const RED_FRESH_MS: u64 = 30_000;
+
+/// The sessions of `entries` that are over the limit, with the time of the reply.
+fn red_of(entries: &[Value], limits: &Limits, now: u64) -> (u64, Vec<String>) {
+    (now, entries.iter().filter(|e| limits.level(e["memory"]["max_rss_kb"].as_u64().unwrap_or(0)) == Level::Red).filter_map(|e| e["session"].as_str().map(str::to_string)).collect())
+}
+
+/// Whether the figures taken at `seen.0` still count at `now` and name `session`.
+fn red_in(seen: &(u64, Vec<String>), now: u64, session: &str) -> bool {
+    now.saturating_sub(seen.0) < RED_FRESH_MS && seen.1.iter().any(|s| s == session)
+}
+
+/// Whether `session` was over the person's memory limit (red) at a `status` reply less than 30 seconds ago.
+pub fn is_red(session: &str) -> bool {
+    red_in(&RED.lock().unwrap(), now_ms(), session)
+}
+
 fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
@@ -281,6 +301,7 @@ pub fn step(state_dir: &Path, entries: &[Value]) -> Step {
     let cfg = read_config(state_dir);
     let now = now_ms();
     let machine = meminfo();
+    *RED.lock().unwrap() = red_of(entries, &cfg.limits, now);
     let mut g = STATE.lock().unwrap();
     let st = g.get_or_insert_with(State::default);
     let resume = st.queue.get_or_insert_with(|| ResumeQueue::new(RESUME_GAP_MS)).next(now);
@@ -552,5 +573,13 @@ mod tests {
         st.loops.closed("red_idle", t - 1);
         st.loops.closed("red_idle", t - 2);
         assert!(!ids(plan(&all, &cfg, &mut st, t, None)).contains(&"red_idle".to_string()), "twice in ten minutes: warn only");
+    }
+    #[test]
+    fn a_session_is_red_for_the_telling_only_while_the_last_status_figures_are_fresh() {
+        let limits = Limits { warn_mb: 400, limit_mb: 500 };
+        let seen = red_of(&[entry("heavy", 520 * 1024, "idle", 0), entry("light", 50 * 1024, "idle", 0)], &limits, 100_000);
+        assert!(red_in(&seen, 100_000, "heavy") && !red_in(&seen, 100_000, "light") && !red_in(&seen, 100_000, "unknown"));
+        assert!(red_in(&seen, 100_000 + RED_FRESH_MS - 1, "heavy"));
+        assert!(!red_in(&seen, 100_000 + RED_FRESH_MS, "heavy"), "figures 30 seconds old say nothing: the answer is told rather than held back");
     }
 }

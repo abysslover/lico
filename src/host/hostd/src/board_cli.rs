@@ -9,12 +9,12 @@ fn absolute(dir: &str, cwd: &Path) -> String {
     if Path::new(dir).is_absolute() { Path::new(dir).to_path_buf() } else { cwd.join(dir) }.to_string_lossy().to_string()
 }
 
-fn number(text: &str) -> Result<u64, &'static str> {
+pub(crate) fn number(text: &str) -> Result<u64, &'static str> {
     text.parse::<u64>().map_err(|_| "usage")
 }
 
 /// The words of `args` that are not flags, and the flags (`--name value`, each once) split off; `names` are the flags the command takes.
-fn flags<'a>(args: &[&'a str], names: &[&str]) -> Result<(Vec<&'a str>, Vec<(String, &'a str)>), &'static str> {
+pub(crate) fn flags<'a>(args: &[&'a str], names: &[&str]) -> Result<(Vec<&'a str>, Vec<(String, &'a str)>), &'static str> {
     let (mut words, mut given, mut rest) = (Vec::new(), Vec::<(String, &str)>::new(), args.iter());
     while let Some(arg) = rest.next() {
         if let Some(name) = arg.strip_prefix("--") {
@@ -29,7 +29,7 @@ fn flags<'a>(args: &[&'a str], names: &[&str]) -> Result<(Vec<&'a str>, Vec<(Str
     Ok((words, given))
 }
 
-fn scope(given: &[(String, &str)], cwd: &Path) -> (&'static str, Value) {
+pub(crate) fn scope(given: &[(String, &str)], cwd: &Path) -> (&'static str, Value) {
     match given.iter().find(|(n, _)| n == "project") {
         Some((_, id)) => ("project", json!(id)),
         None => ("dir", json!(cwd.to_string_lossy())),

@@ -44,6 +44,10 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "board.check",
     "board.aside",
     "board.purge",
+    // the person's side of the decision cards (M27-P02)
+    "decision.list",
+    "decision.get",
+    "decision.answer",
 ];
 
 /// Loopback HTTP routes served by `src/host/hostd/src/http.rs`.

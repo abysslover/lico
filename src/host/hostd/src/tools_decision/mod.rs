@@ -1,0 +1,125 @@
+//! The tool `decision` of an agent (M27-P02): ask the person a decision as a card on the board of the project, read the cards, acknowledge an answer, withdraw or replace a card. A leaf: it names
+//! the board and nothing of the host (the caller, the project and the board arrive as arguments), so that the cycle of the hubs does not grow.
+//!
+//! **There is no action that answers.** The person's answer is written by the host after the person gave it (the window, the terminal command, later a checked chat quote), and is **told** to the asker:
+//! an agent never polls. `ack` is the asker's own word that it saw the answer, started on it, or finished it; only the asker's own cards can be acknowledged, withdrawn or replaced.
+
+use crate::board::cards::Ask;
+use crate::board::store::Card;
+use crate::board::{Board, Error};
+use serde_json::{json, Map, Value};
+
+/// The most cards `list` gives: the newest ones.
+pub const LIST_LIMIT: i64 = 20;
+
+fn arg<'a>(arguments: &'a Map<String, Value>, key: &str) -> Result<&'a str, String> {
+    match arguments.get(key) {
+        None | Some(Value::Null) => Ok(""),
+        Some(Value::String(s)) => Ok(s),
+        Some(_) => Err(format!("{key} must be text")),
+    }
+}
+
+fn card_number(arguments: &Map<String, Value>) -> Result<i64, String> {
+    arg(arguments, "card")?.trim().parse::<i64>().ok().filter(|n| *n >= 1).ok_or_else(|| "card: the number of the card".to_string())
+}
+
+/// What a refusal of the board says to the agent, in words it can act on.
+fn why(error: Error) -> String {
+    match error {
+        Error::NotFound => "no such card in this project".into(),
+        Error::Refused("not_asker") => "that card is not yours: only the session that asked it can do this".into(),
+        Error::Refused("not_open") => "the card is not open any more".into(),
+        Error::Refused("not_answered") => "the card has no answer yet".into(),
+        Error::Refused("too_many_open") => "you have too many open cards: withdraw one first".into(),
+        Error::Refused("bad_card") => "the card is not valid: title one line <=200, body <=64 KiB, options a JSON list of at most 12 {id (1-3 letters or digits), text, pro, con}, request_id plain letters and digits".into(),
+        Error::Refused(other) => other.to_string(),
+        other => other.code().to_string(),
+    }
+}
+
+fn ask_of<'a>(arguments: &'a Map<String, Value>, asker: &'a str) -> Result<Ask<'a>, String> {
+    let options = arg(arguments, "options")?;
+    Ok(Ask {
+        title: arg(arguments, "title")?,
+        body: arg(arguments, "body")?,
+        options: if options.is_empty() { "[]" } else { options },
+        recommendation: arg(arguments, "recommend")?,
+        if_undecided: arg(arguments, "if_undecided")?,
+        not_approved: arg(arguments, "not_approved")?,
+        asker,
+        req: arg(arguments, "request_id")?,
+    })
+}
+
+/// One card as a line of `list`: its number, title and state; for the asker's own answered card also the answer and where the telling stands.
+fn row(board: &Board, card: &Card, lineage: &str) -> Value {
+    let mut row = json!({"card": card.id, "title": card.title, "state": card.state});
+    if card.asker == lineage {
+        row["mine"] = json!(true);
+        if let Ok(answer) = board.answer_get(card.id) {
+            row["answer"] = json!({"option": answer.option, "note": answer.note});
+            if let Ok(d) = board.delivery_get(card.id) {
+                row["delivery"] = json!(d.state);
+            }
+        }
+    }
+    row
+}
+
+/// Perform `arguments` of the tool for the session whose lineage is `lineage` on the board of its project. The answer is a short JSON text.
+pub fn run(board: &mut Board, lineage: &str, arguments: &Map<String, Value>) -> Result<String, String> {
+    let action = arg(arguments, "action")?;
+    match action {
+        "ask" => {
+            let (card, made) = board.ask(&ask_of(arguments, lineage)?).map_err(why)?;
+            Ok(json!({"card": card.id, "state": card.state, "new": made, "note": "the answer is told to you here; do not poll; then ack it"}).to_string())
+        }
+        "replace" => {
+            let old = card_number(arguments)?;
+            let (card, made) = board.replace(old, &ask_of(arguments, lineage)?).map_err(why)?;
+            Ok(json!({"card": card.id, "replaces": old, "state": card.state, "new": made}).to_string())
+        }
+        "withdraw" => {
+            let card = board.withdraw_own(card_number(arguments)?, lineage).map_err(why)?;
+            Ok(json!({"card": card.id, "state": card.state}).to_string())
+        }
+        "ack" => {
+            let kind = match arg(arguments, "kind")? {
+                "" => "seen",
+                other => other,
+            };
+            let d = board.ack(card_number(arguments)?, lineage, kind).map_err(|e| if e == Error::Refused("bad_ack") { "kind: seen, started or done".to_string() } else { why(e) })?;
+            Ok(json!({"card": d.card, "delivery": d.state}).to_string())
+        }
+        "get" => {
+            let card = board.card_get(card_number(arguments)?).map_err(why)?;
+            let options: Value = serde_json::from_str(&card.options).unwrap_or_else(|_| json!([]));
+            let mut got = json!({"card": card.id, "title": card.title, "body": card.body, "options": options, "recommendation": card.recommendation, "if_undecided": card.if_undecided, "not_approved": card.not_approved, "state": card.state});
+            if card.asker == lineage {
+                got["mine"] = json!(true);
+                if let Ok(answer) = board.answer_get(card.id) {
+                    got["answer"] = json!({"option": answer.option, "note": answer.note});
+                }
+                if let Ok(d) = board.delivery_get(card.id) {
+                    got["delivery"] = json!(d.state);
+                }
+            }
+            Ok(got.to_string())
+        }
+        "list" => {
+            let mine = !matches!(arg(arguments, "scope")?, "all");
+            // the cards that wait for an answer or for the asker's ack, newest last; a card that is closed is not listed
+            let mut rows = Vec::new();
+            for card in board.cards_of(mine.then_some(lineage), None, 200).map_err(why)?.iter().rev().filter(|c| c.state == "open" || (c.state == "answered" && c.asker == lineage)).take(LIST_LIMIT as usize) {
+                rows.push(row(board, card, lineage));
+            }
+            rows.reverse();
+            Ok(json!({"cards": rows}).to_string())
+        }
+        _ => Err("action: ask, list, get, ack, withdraw or replace".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests;

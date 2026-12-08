@@ -64,7 +64,7 @@ fn a_card_that_was_changed_is_found_by_its_new_words_and_no_longer_by_the_old() 
 fn the_answers_the_notes_and_the_events_are_found_by_their_words_too() {
     let mut b = board();
     let one = card(&mut b, "A question", "");
-    b.answer(one, "A", "because of the migration order", "window").unwrap();
+    b.answer(one, "other", "because of the migration order", "window").unwrap();
     b.note_put("plan/notes", "remember the checkpoint rule", None).unwrap();
     b.event_add("told", Some(one), "s", "delivered at the boundary").unwrap();
     let kinds = |w: &str| b.search(w, 10).unwrap().into_iter().map(|h| (h.kind, h.reference)).collect::<Vec<_>>();

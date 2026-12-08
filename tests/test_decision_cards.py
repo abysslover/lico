@@ -1,0 +1,187 @@
+"""M27-P02: decision cards that reach the agents, through the real executables. A session asks a card with the tool `decision` (the real tool connection of a session in a folder), the person answers
+(the socket operation of the host, or `lico decision answer` at a terminal), and the host tells the asker in its own words within seconds; the asker acknowledges with the tool. What the Rust tests prove
+(the rules of the telling, the store, the tool) is not repeated: here the doors are, the clock of the host's tick, and what survives the end of the host. The program is the double of Claude."""
+
+from __future__ import annotations
+
+import json
+import os
+import pty
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+from lico_measure.p02 import LICO, ProtoConn as Conn
+from lico_measure.rig import private_dir
+
+from tests.test_board_cli import ENV, lico, ok, repo_named
+from tests.test_claude_adapter import claude_host, lines_of, new_claude, records
+from tests.test_codex_adapter import wait_for
+from tests.test_tool_connection import config_of, rpc
+
+
+def tool(directory, sid, **arguments):
+    """One call of the tool `decision` through the connection of the session: the text of its answer and whether it was an error."""
+    status, body = rpc(config_of(directory, sid), "tools/call", {"name": "decision", "arguments": arguments})
+    assert status == 200, (status, body)
+    result = body["result"]
+    return result["content"][0]["text"], bool(result["isError"])
+
+
+def asked(directory, sid, **arguments):
+    text, error = tool(directory, sid, action="ask", **arguments)
+    assert not error, text
+    return json.loads(text)["card"]
+
+
+def notice(log, sid, card):
+    """The telling of `card` as the program received it, in one text, or ''."""
+    found = "\n".join(records(log, sid))
+    return found if f"| decision {card}]" in found else ""
+
+
+def said(line):
+    """All the text of one line the program received (its JSON), joined: what the program was sent."""
+    def strings(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, dict):
+            for item in value.values():
+                yield from strings(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from strings(item)
+    return "\n".join(strings(json.loads(line)))
+
+
+def get(host, work, card):
+    return ok(host, "decision", "get", str(card), cwd=work)
+
+
+@pytest.fixture()
+def world():
+    with private_dir() as directory:
+        host, log, received = claude_host(directory)
+        try:
+            yield directory, host, log, Conn(host.socket), received
+        finally:
+            host.stop()
+
+
+OPTIONS = json.dumps([{"id": "A", "text": "ship it", "pro": "fast"}, {"id": "B", "text": "wait", "con": "slow"}])
+
+
+def test_an_answer_reaches_the_asker_in_seconds_and_its_acknowledgements_are_on_the_board(world):
+    directory, host, log, conn, received = world
+    work = repo_named(directory, "repo")
+    sid, _ = new_claude(conn, cwd=str(work))
+    number = asked(directory, sid, title="Ship the build?", body="tests are green", options=OPTIONS, recommend="A, it is small", request_id="r1")
+    assert asked(directory, sid, title="Ship the build?", options=OPTIONS, request_id="r1") == number, "a retried ask is the same card"
+    assert get(host, work, number)["state"] == "open" and get(host, work, number)["asker"] == sid
+    text, error = tool(directory, sid, action="answer", card=str(number), option="A")
+    assert error, "no action of the tool answers a card"
+    assert get(host, work, number)["state"] == "open"
+
+    began = time.time()
+    answered = conn.call(op="decision.answer", dir=str(work), card=number, option="A", note="after the 3rd")
+    assert answered["ok"] == 1 and answered["state"] == "answered", answered
+    told = wait_for(lambda: notice(log, sid, number), timeout=8)
+    assert time.time() - began < 8
+    assert "chose A (ship it)" in told and 'Their note: "after the 3rd"' in told and f"card {number}, seen" in told, told
+    delivery = get(host, work, number)["delivery"]
+    assert delivery["state"] == "told" and delivery["told"] == 1 and delivery["ack_ms"] is None, delivery
+
+    assert json.loads(tool(directory, sid, action="ack", card=str(number))[0])["delivery"] == "seen"
+    delivery = get(host, work, number)["delivery"]
+    assert delivery["state"] == "seen" and delivery["ack_ms"] >= 0, delivery
+    time.sleep(2.5)
+    heads = [r for r in records(log, sid) if r.startswith(">> [from lico") and f"| decision {number}]" in r]
+    assert len(heads) == 1 and get(host, work, number)["delivery"]["told"] == 1, ("an acknowledged answer is not told again", heads)
+    assert json.loads(tool(directory, sid, action="ack", card=str(number), kind="done")[0])["delivery"] == "done"
+    assert get(host, work, number)["state"] == "done"
+
+
+def test_another_session_cannot_withdraw_or_acknowledge_a_card_it_did_not_ask(world):
+    directory, host, log, conn, received = world
+    work = repo_named(directory, "repo")
+    first, _ = new_claude(conn, cwd=str(work))
+    second, _ = new_claude(conn, cwd=str(work))
+    number = asked(directory, first, title="Which?", options=OPTIONS)
+    for action in ("withdraw", "ack"):
+        text, error = tool(directory, second, action=action, card=str(number))
+        assert error, (action, text)
+    assert get(host, work, number)["state"] == "open"
+    conn.call(op="decision.answer", dir=str(work), card=number, option="B")
+    wait_for(lambda: notice(log, first, number), timeout=8)
+    assert not notice(log, second, number), "only the asker is told"
+    assert tool(directory, second, action="ack", card=str(number))[1], "and only the asker acknowledges"
+
+
+def test_a_card_with_no_live_asker_waits_and_the_answer_and_the_wait_survive_the_end_of_the_host(world):
+    directory, host, log, conn, received = world
+    work = repo_named(directory, "repo")
+    ok(host, "board", "card", "put", "Nobody home?", "--options", '["yes","no"]', "--asker", "gone", cwd=work)
+    answered = conn.call(op="decision.answer", dir=str(work), card=1, option="yes")
+    assert answered["ok"] == 1, answered
+    wait_for(lambda: get(host, work, 1)["delivery"]["state"] == "waiting", timeout=8)
+    host.stop()                                    # killed: no goodbye
+    host2, _, _ = claude_host(directory)
+    try:
+        after = get(host2, work, 1)
+        assert after["state"] == "answered" and after["answer"]["option"] == "yes", after
+        assert after["delivery"]["state"] == "waiting" and after["delivery"]["told"] == 0, after
+        time.sleep(2.5)
+        assert get(host2, work, 1)["delivery"]["told"] == 0, "nobody was told: nobody was there"
+    finally:
+        host2.stop()
+
+
+def terminal_run(host, work, args, typed):
+    """`lico decision ...` with a terminal for its standard input, the person typing `typed`: (code, standard output)."""
+    master, slave = pty.openpty()
+    proc = subprocess.Popen([str(LICO), "--socket", host.socket, *args], env=ENV, stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=work)
+    os.close(slave)
+    os.write(master, typed.encode())
+    out, _ = proc.communicate(timeout=30)
+    os.close(master)
+    return proc.returncode, out
+
+
+def test_the_command_answers_only_at_a_terminal_and_only_when_the_card_number_is_typed_again(world):
+    directory, host, log, conn, received = world
+    work = repo_named(directory, "repo")
+    ok(host, "board", "card", "put", "Which?", "--options", '["yes","no"]', "--asker", "gone", cwd=work)
+    code, out, err = lico(host, "decision", "answer", "1", "yes", cwd=work)
+    assert code == 1 and out == "" and "terminal" in err, (code, out, err)
+    assert get(host, work, 1)["state"] == "open", "a command with no terminal answered nothing"
+    code, out = terminal_run(host, work, ["decision", "answer", "1", "yes"], "2\n")
+    assert code == 1 and out == "" and get(host, work, 1)["state"] == "open", "a wrong number answered nothing"
+    code, out = terminal_run(host, work, ["decision", "answer", "1", "other"], "1\n")
+    assert code == 2 and json.loads(out)["error"] == "note_needed", (code, out)
+    code, out = terminal_run(host, work, ["decision", "answer", "1", "yes", "--note", "go"], "1\n")
+    assert code == 0 and json.loads(out)["state"] == "answered", (code, out)
+    assert get(host, work, 1)["answer"]["by"] == "terminal"
+    code, out, _ = lico(host, "decision", "list", "--state", "answered", cwd=work)
+    assert code == 0 and [c["card"] for c in json.loads(out)["cards"]] == [1]
+
+
+def test_a_new_sessions_first_input_carries_one_line_for_each_answer_that_waits_and_only_once(world):
+    directory, host, log, conn, received = world
+    work = repo_named(directory, "repo")
+    for title in ("First?", "Second?"):
+        ok(host, "board", "card", "put", title, "--options", '["yes","no"]', "--asker", "gone", cwd=work)
+    for card in (1, 2):
+        assert conn.call(op="decision.answer", dir=str(work), card=card, option="no")["ok"] == 1
+    wait_for(lambda: all(get(host, work, c)["delivery"]["state"] == "waiting" for c in (1, 2)), timeout=8)
+    sid, generation = new_claude(conn, cwd=str(work))
+    assert not [r for r in records(log, sid) if "| decisions]" in r], "a new session is sent nothing of its own"
+    for number, text in enumerate(("hello there", "and again"), 1):
+        reply = conn.call(op="input", session=sid, generation=generation, request_id=f"first-{number}", text=text)
+        assert reply["ok"] == 1, reply
+        wait_for(lambda: any(text in line for line in lines_of(received)), timeout=8)
+    got = [said(line) for line in lines_of(received) if "hello there" in line or "and again" in line]
+    assert len(got) == 2, got
+    assert got[0].count("| decisions]") == 1 and 'card 1, "First?": no' in got[0] and 'card 2, "Second?": no' in got[0] and got[0].index("| decisions]") < got[0].index("hello there"), got[0]
+    assert "| decisions]" not in got[1], "the second input is as typed"

@@ -17,7 +17,10 @@ mod bot_index; // the build of that index on a thread of its own, and the search
 mod hist_corpus; // the conversations of this machine as FM-indexes in units of a fixed size of said text (M25-P28c-4b): the manifest, the units, the narrowing; names bot_find, bot_corpus (its way to write a file) and fmindex only
 mod hist_pieces; // the pieces of a long record in the index of the conversations: how a record cut by its own bytes is named in the manifest, which pieces may hold the words (M25-P28e); names hist_corpus's Doc and Kind only
 mod bot_memory;
-mod board; // the decision board of a project: its database, its verbs, the word search and the project record (M27-P01)
+mod board; // the decision board of a project: its database, its verbs, the word search and the project record (M27-P01); a leaf, so the tools may use it
+mod board_ops; // the operations of the board on the socket (M27-P01, moved out of `board` by M27-P02 so that `board` names nothing of the host)
+mod decision_cli; // `lico decision list|get|answer`: the command line of the decision operations (M27-P02)
+mod decision_tell; // the rules of the telling of an answered card to the asker session (M27-P02): pure, names only the board
 mod bots;
 mod broker;
 mod call_room;
@@ -109,6 +112,7 @@ mod terminal_cli;
 mod testgate;
 mod tokens;
 mod tools;
+mod tools_decision; // the logic of the tool `decision`: a leaf that names only the board (M27-P02)
 mod tools_sessions;
 mod transfer;
 mod vdisplay;
@@ -122,7 +126,7 @@ fn main() {
     memory::init_allocator();
     browser::register(); // the browser tab's operations (M17-P06): nothing runs until a tab is opened
     terminal::register(); // the terminal's operations (M23-P02): nothing runs until a terminal is opened
-    board::register(); // the operations of the decision board (M27-P01): nothing is opened until a board is asked for
+    board_ops::register(); // the operations of the decision board (M27-P01): nothing is opened until a board is asked for
     driver::register(std::sync::Arc::new(local::Local::new(std::sync::Arc::new(local::Keyring)))); // the session kind `local` (M16-P06)
     let args: Vec<String> = std::env::args().collect();
     let name = std::path::Path::new(&args[0]).file_name().and_then(|n| n.to_str()).unwrap_or("lico").to_string();

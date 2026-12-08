@@ -224,7 +224,7 @@ impl Worker {
     }
 
     fn turn(&mut self, job: Job) {
-        let config = Config { tools: hosttools::tool_defs(&self.shared), limits: Limits::default() };
+        let config = Config { tools: hosttools::tool_defs(&self.shared, &self.id), limits: Limits::default() };
         let mut history = self.convo.messages().to_vec();
         let mut tools = hosttools::HostTools { shared: self.shared.clone(), id: self.id.clone() };
         let clock = Clock { cancel: &self.cancel, started: Instant::now() };

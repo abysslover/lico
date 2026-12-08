@@ -232,7 +232,7 @@ def test_a_program_in_the_bots_place_has_the_tool_bot_and_a_program_in_a_folder_
                 status, body = rpc(world.config(who), "tools/list")
                 names = [t["name"] for t in body["result"]["tools"]]
                 assert ("bot" in names) is offered, (who, names)
-                assert len(json.dumps(body["result"], separators=(",", ":"))) <= 5840 + (770 if offered else 0), "the list budget, and the allowance of the tool `bot` only where it is offered"
+                assert len(json.dumps(body["result"], separators=(",", ":"))) <= 5840 + (770 if offered else 980), "the list budget, and the allowance of the tool `bot` where it is offered (the Bots place), else the one of the tool `decision` (a folder has a project)"
             denied = rpc(world.config(in_folder), "tools/call", {"name": "bot", "arguments": {"action": "status"}})[1]
             assert "unknown tool" in json.dumps(denied), denied
 

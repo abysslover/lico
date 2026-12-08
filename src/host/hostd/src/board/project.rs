@@ -100,6 +100,14 @@ pub fn get(state: &Path, id: &str) -> Result<Project, Error> {
     load(state)?.into_iter().find(|p| p.id == id).ok_or(Error::NotFound)
 }
 
+/// A new project id: `ID_LEN` lowercase hexadecimal characters from the system's random source (this module names nothing of the host, so that the tools can use the board without joining its cycle).
+fn random_id() -> String {
+    use std::io::Read;
+    let mut buf = vec![0u8; ID_LEN / 2];
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut buf)).expect("urandom");
+    buf.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// The project of the folder `dir` (its root by `root_of`), made when there is none. A folder that was the project's before a move finds that project too.
 pub fn for_folder(state: &Path, dir: &Path) -> Result<Project, Error> {
     let root = root_of(dir)?.to_string_lossy().to_string();
@@ -110,7 +118,7 @@ pub fn for_folder(state: &Path, dir: &Path) -> Result<Project, Error> {
         if all.len() >= MAX_PROJECTS {
             return Err(Error::Refused("too_many_projects"));
         }
-        let p = Project { id: crate::core::random_hex(ID_LEN / 2), dir: root, former: Vec::new(), created_at: super::now_ms() };
+        let p = Project { id: random_id(), dir: root, former: Vec::new(), created_at: super::now_ms() };
         all.push(p.clone());
         Ok((true, p))
     })

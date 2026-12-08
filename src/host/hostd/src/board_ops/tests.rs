@@ -1,8 +1,9 @@
 //! Tests of the operations of the board (M27-P01): what the host accepts, what each operation does to the stores, and that none of them answers a card or writes in a project's folder.
 
-use super::db_tests::scratch;
-use super::ops::{run, valid, NAMES};
-use super::*;
+use crate::board::db_tests::scratch;
+use crate::board::Boards;
+use super::{run, valid, NAMES};
+use std::path::PathBuf;
 use serde_json::{json, Map, Value};
 
 fn request(v: Value) -> Map<String, Value> {
@@ -30,13 +31,14 @@ fn world() -> (Boards, PathBuf, String) {
 }
 
 #[test]
-fn the_operations_are_listed_all_of_them_are_socket_only_and_none_of_them_answers() {
+fn the_operations_are_listed_all_of_them_are_socket_only_and_only_the_decision_verb_answers() {
     for op in NAMES {
         assert!(crate::core::OPS.contains(&op), "{op} is in the host's list of operations");
         assert!(crate::admin::SOCKET_ONLY_OPS.contains(&op), "{op} is refused over POST /v1");
-        assert!(!op.contains("answer") && !op.contains("decide"), "{op} would let a shell of an agent answer");
+        // the one verb that answers is `decision.answer` (plan C3): socket-only, and no tool of an agent offers it (the tool tests pin that); the cards of P01 are answered by no verb at all
+        assert!(op == "decision.answer" || (!op.contains("answer") && !op.contains("decide")), "{op} would let a shell of an agent answer");
     }
-    assert_eq!(NAMES.len(), 13);
+    assert_eq!(NAMES.len(), 16);
 }
 
 #[test]

@@ -26,6 +26,7 @@ pub const OPS: &[&str] = &[
     "browser.open", "browser.list", "browser.close", "browser.shot", "browser.show", "browser.resize", "browser.hide", "browser.go", "browser.nav", "browser.watch", "browser.input", "browser.reopen", "browser.forget",
     "terminal.open", "terminal.list", "terminal.close", "terminal.input", "terminal.resize", "terminal.watch", "terminal.text",
     "project.show", "project.move", "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
+    "decision.list", "decision.get", "decision.answer",
 ];
 pub const REPLAY_CHUNK: usize = 256;
 const MAX_EVENTS: usize = 256;
@@ -681,6 +682,7 @@ pub fn input(shared: &Shared, session: &str, generation: Option<i64>, request_id
         Some(crate::mention::PersonRoute::Augmented { llm_text }) => Some(llm_text),
         _ => None,
     };
+    let llm_buf = crate::ipc::with_waiting_line(shared, session, origin, text, llm_buf); // the answers that wait, once for each session (M27-P02)
     let send_text = llm_buf.as_deref().unwrap_or(text);
     let found = find(shared, session).ok_or("unknown_session")?;
     let mut s = found.lock().unwrap();

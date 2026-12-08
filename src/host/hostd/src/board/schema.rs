@@ -1,6 +1,6 @@
 //! The tables of the board, as numbered migrations (`PRAGMA user_version` says how many have run). A change of the shape is a new entry at the end, never an edit of an old one.
 
-/// Migration 1: the tables of P01. `tasks`, `edges`, `artifacts` and `deliveries` come with the phases that use them.
+/// Migration 1: the tables of P01. `tasks`, `edges` and `artifacts` come with the phases that use them.
 const V1: &str = "
 CREATE TABLE cards(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -61,4 +61,28 @@ CREATE TRIGGER events_ai AFTER INSERT ON events BEGIN
   INSERT INTO said_fts(kind, ref, text) VALUES ('event', coalesce(new.card, ''), new.kind || ' ' || new.body); END;
 ";
 
-pub const MIGRATIONS: &[&str] = &[V1];
+/// Migration 2 (M27-P02): the card of the owner's dashboard (what the asker recommends, what happens if nobody decides, what the answer does not allow), the request key that makes a retried
+/// ask the same card, the card a new one replaces, and `deliveries`: for each answered card where the telling stands (told count, state, time to the first ack, what the telling cost).
+const V2: &str = "
+ALTER TABLE cards ADD COLUMN recommendation TEXT NOT NULL DEFAULT '';
+ALTER TABLE cards ADD COLUMN if_undecided TEXT NOT NULL DEFAULT '';
+ALTER TABLE cards ADD COLUMN not_approved TEXT NOT NULL DEFAULT '';
+ALTER TABLE cards ADD COLUMN req TEXT NOT NULL DEFAULT '';
+ALTER TABLE cards ADD COLUMN replaces INTEGER REFERENCES cards(id);
+CREATE UNIQUE INDEX cards_req ON cards(asker, req) WHERE req <> '';
+
+CREATE TABLE deliveries(
+  card INTEGER PRIMARY KEY REFERENCES cards(id),
+  lineage TEXT NOT NULL,
+  answered_at INTEGER NOT NULL,
+  told INTEGER NOT NULL DEFAULT 0,
+  last_told_at INTEGER NOT NULL DEFAULT 0,
+  first_told_at INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','told','seen','started','done','stalled','waiting')),
+  first_ack_at INTEGER NOT NULL DEFAULT 0,
+  compacted INTEGER NOT NULL DEFAULT 0,
+  turns_started INTEGER NOT NULL DEFAULT 0);
+CREATE TRIGGER deliveries_no_delete BEFORE DELETE ON deliveries BEGIN SELECT RAISE(ABORT, 'never-deleted'); END;
+";
+
+pub const MIGRATIONS: &[&str] = &[V1, V2];

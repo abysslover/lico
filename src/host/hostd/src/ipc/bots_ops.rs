@@ -58,7 +58,7 @@ pub(super) fn pin(shared: &Arc<Shared>, dir: &str, kind: &str, account: Option<&
 static MOVING: Mutex<()> = Mutex::new(());
 
 /// Whether the session runs on another machine (an account of `ssh`): its folder is not one of this machine's.
-fn remote(shared: &Shared, s: &crate::session::Session) -> bool {
+pub(super) fn remote(shared: &Shared, s: &crate::session::Session) -> bool {
     s.account.as_deref().is_some_and(|id| shared.accounts.lock().unwrap().ssh_host(id).is_some())
 }
 

@@ -1,0 +1,131 @@
+//! The telling of the person's answers to the sessions that asked (M27-P02), called about once a second by the host. The rules are `decision_tell` (pure); this file looks at the sessions, sends the notices as
+//! notices of the host (`Origin::Host`, like the other notices) and writes into the board what happened: told, waiting, stalled. A part of the `ipc` module, as `bots_refresh` is, so that the cycle of the hubs does
+//! not grow.
+//!
+//! What the host never does here: it never ends or resumes a session, never types into a session that waits for the person's answer to a request of its program, never wakes or compacts a session over the
+//! person's limit, and never wakes a session to repeat a notice. Whatever it cannot do now it writes down as `waiting` and does when it can.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use super::bots_ops::state_dir;
+use crate::board::{self, answer::Delivery};
+use crate::core::{self, Shared};
+use crate::decision_tell::{self as tell, Compaction, Stand, Step};
+use crate::session::{Origin, State};
+
+/// The programs that take `/compact` as a command of the host and compact (measured, M27-P02 S0; see the CHANGELOG). A program not in the list is told without it.
+const COMPACTING_PROGRAMS: &[&str] = &[];
+/// A session is compacted at most once in this time (a session that was just compacted has nothing to gain).
+const COMPACT_SPACING_MS: i64 = 600_000;
+
+/// `/compact` was sent to a session and the notice waits for it: (when it was sent, whether the session was seen at work since).
+static COMPACTING: Mutex<Option<HashMap<String, (i64, bool)>>> = Mutex::new(None);
+/// When each session was last compacted by the host.
+static COMPACTED: Mutex<Option<HashMap<String, i64>>> = Mutex::new(None);
+
+/// What the host sees of the session of a delivery.
+fn stand_of(shared: &Shared, state: &std::path::Path, session: &str, now: i64) -> Stand {
+    let Some(found) = core::find(shared, session) else { return Stand::Gone };
+    let (st, busy, blocked, provider) = {
+        let s = found.lock().unwrap();
+        (s.state, s.busy, !s.approvals.is_empty(), s.provider)
+    };
+    match st {
+        State::Exited => return Stand::Gone,
+        State::Disconnected => return Stand::Blocked,
+        State::Running => {}
+    }
+    if blocked {
+        return Stand::Blocked;
+    }
+    if busy {
+        return Stand::Busy;
+    }
+    let over_limit = crate::guard::is_red(session);
+    let spaced = COMPACTED.lock().unwrap().as_ref().and_then(|m| m.get(session)).is_none_or(|at| now - at >= COMPACT_SPACING_MS);
+    let can_compact = !over_limit && spaced && COMPACTING_PROGRAMS.contains(&provider) && crate::bots::of_session(state, session).is_none();
+    Stand::Idle { over_limit, can_compact }
+}
+
+fn send(shared: &Shared, session: &str, request: &str, text: &str) -> bool {
+    match core::input(shared, session, None, request, text, Origin::Host, None) {
+        Ok(_) => true,
+        Err(code) => {
+            eprintln!("lico-host: decision notice not sent session={session} cause={code}");
+            false
+        }
+    }
+}
+
+/// One tick: every delivery of every project that has a board, in the order the cards were answered.
+pub(super) fn tick(shared: &Arc<Shared>) {
+    let Ok(state) = state_dir(shared) else { return };
+    let Ok(projects) = board::project::load(state) else { return };
+    let boards = board::boards_for(state);
+    let now = board::now_ms();
+    for project in projects {
+        if !boards.path(&project.id).exists() {
+            continue; // a project that never had a card has no board: none is made for the telling
+        }
+        let Ok(live) = boards.with(&project.id, |b| b.deliveries_live()) else { continue };
+        for d in live {
+            work(shared, state, &project.id, &d, now);
+        }
+    }
+}
+
+fn work(shared: &Arc<Shared>, state: &std::path::Path, project: &str, d: &Delivery, now: i64) {
+    let boards = board::boards_for(state);
+    let note = |f: &dyn Fn(&mut board::Board) -> Result<Delivery, board::Error>| {
+        if let Err(e) = boards.with(project, |b| f(b)) {
+            eprintln!("lico-host: decision delivery not written card={} cause={}", d.card, e.code());
+        }
+    };
+    let session = super::decisions::session_of(&d.lineage);
+    // a compaction the host asked for decides first: the session that works on it is not told, and the one that finished is told with the mark
+    let waiting = COMPACTING.lock().unwrap().as_ref().and_then(|m| m.get(&session).copied());
+    if let Some((since, seen_busy)) = waiting {
+        let busy = core::find(shared, &session).is_some_and(|f| f.lock().unwrap().busy);
+        match tell::compaction(now, since, seen_busy, busy) {
+            Compaction::Running => {
+                if busy && !seen_busy {
+                    COMPACTING.lock().unwrap().get_or_insert_with(HashMap::new).insert(session.clone(), (since, true));
+                }
+                return;
+            }
+            over => {
+                COMPACTING.lock().unwrap().get_or_insert_with(HashMap::new).remove(&session);
+                told(shared, project, d, &session, now, over == Compaction::Over, state);
+                return;
+            }
+        }
+    }
+    let stand = stand_of(shared, state, &session, now);
+    match tell::plan(now, d, stand) {
+        Step::Nothing => {}
+        Step::Wait => note(&|b| b.delivery_wait(d.card, now)),
+        Step::Stall => note(&|b| b.delivery_stall(d.card, now)),
+        Step::Compact => {
+            if send(shared, &session, &format!("dec-compact-{}", d.card), "/compact") {
+                COMPACTING.lock().unwrap().get_or_insert_with(HashMap::new).insert(session.clone(), (now, false));
+                COMPACTED.lock().unwrap().get_or_insert_with(HashMap::new).insert(session.clone(), now);
+            }
+        }
+        Step::Tell => told(shared, project, d, &session, now, false, state),
+    }
+}
+
+/// Send the notice and write that it was sent. A notice that could not be sent is tried again at the next tick.
+fn told(shared: &Arc<Shared>, project: &str, d: &Delivery, session: &str, now: i64, compacted: bool, state: &std::path::Path) {
+    let boards = board::boards_for(state);
+    let Ok((card, answer)) = boards.with(project, |b| Ok((b.card_get(d.card)?, b.answer_get(d.card)?))) else { return };
+    let again = (d.told > 0).then_some((d.told + 1, tell::MAX_TELLINGS));
+    let text = tell::told_text(&crate::transfer::hhmm_now(), &card, &answer, again);
+    let started_turn = !core::find(shared, session).is_some_and(|f| f.lock().unwrap().busy);
+    if send(shared, session, &format!("dec-{}-{}", d.card, d.told + 1), &text) {
+        if let Err(e) = boards.with(project, |b| b.delivery_told(d.card, now, compacted, started_turn)) {
+            eprintln!("lico-host: decision delivery not written card={} cause={}", d.card, e.code());
+        }
+    }
+}

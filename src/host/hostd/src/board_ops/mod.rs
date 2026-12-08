@@ -1,19 +1,25 @@
-//! The operations of the board (M27-P01): `project.show`, `project.move`, `board.show`, `.cards`, `.card.get`, `.card.put`, `.card.withdraw`, `.note.get`, `.note.put`, `.search`, `.check`, `.aside` and
+//! The operations of the board (M27-P01), in a module of their own so that the board itself stays a leaf the tools can use without joining the cycle of the hubs (M27-P02): `project.show`, `project.move`, `board.show`, `.cards`, `.card.get`, `.card.put`, `.card.withdraw`, `.note.get`, `.note.put`, `.search`, `.check`, `.aside` and
 //! `.purge`. They plug in through the driver port (`driver::register_ops`), like the terminal's, and are socket-only (`admin::SOCKET_ONLY_OPS`): what a board holds is private, and `POST /v1` does not read it.
 //!
-//! **No operation here answers a card.** `Board::answer` is the host's own function; the person's answer is written only by the window (P04) or by a host-checked chat quote (P05). A verb here would be callable
-//! by the shell of any agent, because a Lico session's shell carries nothing that tells the host who runs it. The `asker` a caller gives is what the caller says it is (P03 makes the host name the session itself).
+//! `decision.list`, `decision.get` and `decision.answer` are the person's side of the cards of P02. **Only `decision.answer` writes a person's answer**, and the command that calls it
+//! (`lico decision answer`) asks the person to type the card number at a terminal; the tool of an agent has no such action, because a Lico session's shell carries nothing that tells the host
+//! who runs it. A script on the socket can still send the operation: that is stated in the plan (C3) and left to the trust of the socket (P10). The `asker` a caller of the board gives is what the
+//! caller says it is; the tool `decision` takes it from the session the host knows.
 
-use super::store::{Card, NewCard, MAX_BODY, MAX_NOTE, MAX_OPTIONS, MAX_TITLE};
-use super::{project, Boards, Error};
+mod decisions;
+#[cfg(test)]
+mod tests;
+
+use crate::board::store::{Card, NewCard, MAX_BODY, MAX_NOTE, MAX_OPTIONS, MAX_TITLE};
+use crate::board::{project, Boards, Error};
 use crate::driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::path::Path;
+use std::sync::Arc;
 
-pub const NAMES: [&str; 13] = [
+pub const NAMES: [&str; 16] = [
     "project.show", "project.move", "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
+    "decision.list", "decision.get", "decision.answer",
 ];
 
 type Reply = Result<Map<String, Value>, &'static str>;
@@ -45,11 +51,15 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
         "board.note.put" => &["key", "text", "ver"],
         "board.search" => &["query", "limit"],
         "board.purge" | "board.aside" => &["confirm"],
+        "decision.list" => &["state", "limit"],
+        "decision.get" => &["card"],
+        "decision.answer" => &["card", "option", "note"],
         _ => return false,
     };
     let required: &[&str] = match op {
         "project.show" => &["dir"],
-        "board.card.get" => &["card"],
+        "board.card.get" | "decision.get" => &["card"],
+        "decision.answer" => &["card", "option"],
         "board.card.put" => &["title"],
         "board.card.withdraw" => &["card", "ver"],
         "board.note.get" => &["key"],
@@ -78,6 +88,8 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
                 "key" => matches!(v, Value::String(s) if !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._/-".contains(&b))),
                 "text" => text_field(v, MAX_NOTE, true),
                 "query" => text_field(v, 200, false),
+                "option" => text_field(v, 64, false) && !v.as_str().is_some_and(|s| s.contains('\n')),
+                "note" => text_field(v, MAX_BODY, true),
                 "confirm" => matches!(v, Value::String(s) if project::valid_id(s)),
                 _ => false,
             }
@@ -103,8 +115,7 @@ fn code(error: Error) -> &'static str {
 }
 
 fn card_json(card: &Card) -> Value {
-    let options: Value = serde_json::from_str(&card.options).unwrap_or_else(|_| json!([]));
-    json!({"card": card.id, "ver": card.ver, "title": card.title, "body": card.body, "options": options, "state": card.state, "asker": card.asker, "created_at": card.created_at, "updated_at": card.updated_at})
+    crate::board::view::card_json(card)
 }
 
 fn dir_missing(p: &project::Project) -> bool {
@@ -150,7 +161,7 @@ pub fn run(boards: &Boards, op: &str, request: &Map<String, Value>) -> Reply {
     }
 }
 
-fn board_op(board: &mut super::Board, id: &str, op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, Error> {
+fn board_op(board: &mut crate::board::Board, id: &str, op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, Error> {
     let text = |key: &str| request.get(key).and_then(Value::as_str).unwrap_or_default();
     let int = |key: &str| request.get(key).and_then(Value::as_i64);
     match op {
@@ -185,23 +196,18 @@ fn board_op(board: &mut super::Board, id: &str, op: &str, request: &Map<String, 
             Ok(obj(json!({"project": id, "hits": rows})))
         }
         "board.check" => Ok(obj(json!({"project": id, "result": board.check()?}))),
+        "decision.list" | "decision.get" | "decision.answer" => decisions::run(board, id, op, request),
         _ => Err(Error::Refused("bad_request")),
     }
 }
 
-/// The adapter: one `Boards` for each state folder a host runs with (a host has one; the tests have one each).
+/// The adapter: the operations over the boards of the state folder the host runs with.
 #[derive(Default)]
-pub struct BoardOps {
-    by_state: Mutex<HashMap<PathBuf, Arc<Boards>>>,
-}
+pub struct BoardOps;
 
 impl BoardOps {
     pub fn new() -> Arc<BoardOps> {
-        Arc::new(BoardOps::default())
-    }
-
-    fn boards(&self, state: &Path) -> Arc<Boards> {
-        self.by_state.lock().unwrap_or_else(|e| e.into_inner()).entry(state.to_path_buf()).or_insert_with(|| Arc::new(Boards::new(state))).clone()
+        Arc::new(BoardOps)
     }
 }
 
@@ -215,9 +221,14 @@ impl Ops for BoardOps {
     fn call(&self, shared: &Opaque, op: &str, request: &Map<String, Value>) -> Reply {
         let shared = shared.clone().downcast::<crate::core::Shared>().map_err(|_| "board_failed")?;
         let state = shared.cfg.registry_dir.parent().ok_or("settings_failed")?;
-        run(&self.boards(state), op, request)
+        run(&crate::board::boards_for(state), op, request)
     }
     fn stop(&self) {
-        self.by_state.lock().unwrap_or_else(|e| e.into_inner()).clear(); // the connections close; what was written is on disk
+        crate::board::release_all(); // the connections close; what was written is on disk
     }
+}
+
+/// Registers the operations of the board with the host (called once, from the root); nothing is opened until a board is asked for.
+pub fn register() {
+    crate::driver::register_ops(BoardOps::new());
 }

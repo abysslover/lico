@@ -80,3 +80,25 @@ What: on a private run, `lico decision list` before and after an answer, and the
 - Real programs may not call `ack` (not measured until P11): then the card shows `stalled` and the person is told on the board, nothing else changes.
 - The definition of the tool costs tokens in every session: kept to one tool, typed text arguments, an allowance stated.
 - The answer verb is callable by an agent that owns a terminal (C3); P10 decides the socket's trust.
+
+## Report
+
+Written 2026-12-08, local, nothing pushed. Branch `phase/M27-P02-decision-cards`; the commit shas are added to the milestone row when the owner has read this.
+
+**What was built (S1 to S8)**: migration 2 of the board (card columns, request key, the `deliveries` table, a trigger against deletes); `board/cards.rs`, `board/answer.rs`, `board/view.rs`; the three operations `decision.list|get|answer` in `board_ops/decisions.rs`; the tool in `tools_decision/` (leaf, no host import); the telling as the pure rule `decision_tell` (leaf) and its driver `ipc/decision_tick.rs`; the first-input line (`ipc/decisions.rs`); the commands `lico decision list|get|answer`; `lico 0.9.37`.
+
+**Deviations from the steps, said plainly**
+
+- **S0 (the measure of the compaction) is not done.** It needs billed turns of a real program, and the card OD-212 asking for them has no answer yet. So `COMPACTING_PROGRAMS` is an empty list: today an idle session is told at once and nothing is compacted. The rule (compact first, never over the limit, never on a re-telling) is built and mutation-tested; only the list of programs that take `/compact` is missing. It is filled after the measure.
+- The plan named `board/decision_ops.rs` and `decision_tell.rs`; the files are `board_ops/decisions.rs` and the module `decision_tell/` (the board operations moved into their own module `board_ops/` so that `board` stays a leaf).
+- The operations `ask`, `ack`, `withdraw`, `replace` are not host operations: the tool calls the board directly (the asker is known to the host there), so the list of socket-only operations grew by three, not seven.
+- Over the person's limit is read from the last `status` reply of the session (fresh for 30 s; stale means not red); no new probe was added.
+
+**Acceptance (checked by the unit tests, the mutation list and `tests/test_decision_cards.py` through the real executables)**: the rules of the telling (3 tellings, 60 s apart, `stalled` after 10 minutes from the first telling, no wake or compaction on a re-telling, no compaction over the limit), the request key, only the asker, two projects apart, no action that answers, the answer verb needs a terminal and the typed number, the tool list of a session without the tool unchanged, the allowance stated (980 bytes), and the line in the first input once. Not met until S0: "an idle one under its limit has it after the compaction"; the time of a compaction is not measured.
+
+**Mutation**: 12 hand mutants of the rules (`private/scratch/202612/20261208/00013_m27_p02/mutate.py`, `mut1.log`), all caught, no survivor. **Module graph**: largest cycle still 56.
+
+**Risks seen while building**
+
+- `decision.answer` is reachable by a script that owns a terminal on the socket (as the plan said, C3); P10 decides the trust.
+- A killed-writer test of the store was flaky under parallel load (a fixed 400 ms sleep); it now waits for progress.

@@ -4,7 +4,7 @@ use super::*;
 use std::os::unix::fs::MetadataExt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-pub(super) fn scratch() -> PathBuf {
+pub(crate) fn scratch() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!("lico-board-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&dir);
@@ -102,7 +102,7 @@ fn an_answer_and_an_event_can_be_neither_changed_nor_removed_even_by_a_statement
     let path = dir.join("board.sqlite");
     let mut board = Board::open(&path).unwrap();
     let card = board.card_put(&store::NewCard { id: None, expect_ver: None, title: "Which?", body: "", options: "[]", asker: "s" }).unwrap();
-    board.answer(card.id, "A", "yes", "window").unwrap();
+    board.answer(card.id, "other", "yes", "window").unwrap();
     board.note_put("k", "text", None).unwrap();
     for sql in ["UPDATE answers SET option = 'B'", "DELETE FROM answers", "UPDATE events SET body = 'x'", "DELETE FROM events", "DELETE FROM cards", "DELETE FROM notes"] {
         let said = board.conn.execute(sql, []).err().map(Error::from);
@@ -120,7 +120,13 @@ fn a_killed_writer_leaves_a_database_that_opens_with_nothing_half_written() {
     drop(Board::open(&path).unwrap());
     let me = std::env::current_exe().unwrap();
     let mut child = std::process::Command::new(me).args(["--exact", "board::db_tests::the_writer_the_killed_test_starts", "--nocapture", "--ignored"]).env("LICO_BOARD_KILL_PATH", &path).stdout(std::process::Stdio::piped()).spawn().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(400));
+    // killed once it has made progress (not after a fixed time: a loaded machine may start the child late)
+    let watcher = Board::open(&path).unwrap();
+    let began = std::time::Instant::now();
+    while watcher.counts().unwrap().cards < 3 && began.elapsed() < std::time::Duration::from_secs(20) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    drop(watcher);
     child.kill().unwrap();
     child.wait().unwrap();
     let board = Board::open(&path).unwrap();
@@ -139,4 +145,31 @@ fn the_writer_the_killed_test_starts() {
     for i in 0.. {
         let _ = board.card_put(&store::NewCard { id: None, expect_ver: None, title: &format!("card {i}"), body: "", options: "[]", asker: "s" });
     }
+}
+
+#[test]
+fn a_database_made_by_the_first_migration_is_upgraded_with_its_cards_kept_and_still_found_by_search() {
+    let dir = scratch();
+    let path = dir.join("board.sqlite");
+    {
+        // the board as P01 left it: only migration 1, one answered card and one open card
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(schema::MIGRATIONS[0]).unwrap();
+        conn.execute_batch("INSERT INTO cards(title, body, options, asker, created_at, updated_at) VALUES ('Old question', 'body words', '[\"yes\",\"no\"]', 's1', 1, 1), ('Open one', '', '[]', '', 2, 2);
+                            INSERT INTO answers(card, option, note, by, at) VALUES (1, 'yes', 'long ago', 'window', 3);
+                            UPDATE cards SET state = 'answered' WHERE id = 1;
+                            PRAGMA user_version = 1;")
+            .unwrap();
+    }
+    let mut board = Board::open(&path).unwrap();
+    let version: i64 = board.conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    assert_eq!(version, 2);
+    let old = board.card_get(1).unwrap();
+    assert_eq!((old.title.as_str(), old.state.as_str(), old.recommendation.as_str(), old.req.as_str(), old.replaces), ("Old question", "answered", "", "", 0), "a card of P01 has empty new fields");
+    assert_eq!(board.counts().unwrap().answers, 1);
+    assert_eq!(board.search("body", 5).unwrap().len(), 1, "the full-text index survived the new columns");
+    assert_eq!(board.delivery_get(1).err(), Some(Error::NotFound), "an answer of P01 has no delivery: it was never to be told");
+    let (card, _) = board.ask(&cards::Ask { title: "New", options: "[]", asker: "s2", ..cards::Ask::default() }).unwrap();
+    assert_eq!(card.id, 3, "ids go on where they were");
+    assert_eq!(board.search("New", 5).unwrap().len(), 1, "a card made after the upgrade is searched too");
 }

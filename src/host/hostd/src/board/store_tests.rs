@@ -9,7 +9,7 @@ fn board() -> Board {
 }
 
 fn new_card<'a>(title: &'a str) -> NewCard<'a> {
-    NewCard { id: None, expect_ver: None, title, body: "the body", options: "[{\"key\":\"A\",\"text\":\"yes\"}]", asker: "s_a" }
+    NewCard { id: None, expect_ver: None, title, body: "the body", options: "[{\"id\":\"A\",\"text\":\"yes\"}]", asker: "s_a" }
 }
 
 #[test]
@@ -92,16 +92,16 @@ fn a_card_is_answered_once_and_an_answered_card_is_not_edited() {
 }
 
 #[test]
-fn a_card_is_withdrawn_by_version_and_done_only_after_it_was_answered() {
+fn a_card_is_withdrawn_by_version_and_done_only_through_the_askers_ack_after_the_answer() {
     let mut b = board();
     let one = b.card_put(&new_card("one")).unwrap();
-    assert_eq!(b.card_done(one.id, 1, "s").err(), Some(Error::Refused("wrong_state")));
     assert_eq!(b.card_withdraw(one.id, 5, "s").err(), Some(Error::Stale { current: 1 }));
     assert_eq!(b.card_withdraw(one.id, 1, "s").unwrap().state, "withdrawn");
     assert_eq!(b.answer(one.id, "A", "", "window").err(), Some(Error::Refused("not_open")));
     let two = b.card_put(&new_card("two")).unwrap();
     let two = b.answer(two.id, "A", "", "window").unwrap();
-    assert_eq!(b.card_done(two.id, two.ver, "s").unwrap().state, "done");
+    b.ack(two.id, "s_a", "done").unwrap();
+    assert_eq!(b.card_get(two.id).unwrap().state, "done");
 }
 
 #[test]

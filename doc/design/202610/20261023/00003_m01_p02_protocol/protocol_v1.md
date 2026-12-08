@@ -104,6 +104,9 @@ session id exists beyond `unknown_session`, and a rejected request has no effect
 | `board.check` (M27-P01) | host | no | the engine's own integrity check of the board: `result`, `["ok"]` when sound |
 | `board.aside` (M27-P01) | host | yes | put a damaged board file aside (`board.sqlite.damaged-<ms>`, with its side files) so that the next use makes a new one; `project` and `confirm`, the same id twice, as a purge is asked for (the command asks the person at a terminal to type it) |
 | `board.purge` (M27-P01) | host | yes | delete everything of a project's board and its record; `project` and `confirm`, the same id twice (the command asks the person at a terminal to type it). The one way a board is deleted. No operation of the board answers a card: the person's answer is written only by the window (M27-P04) or by a host-checked quotation in the chat (M27-P05) |
+| `decision.list` (M27-P02) | host | no | the cards of a project's board as the owner's dashboard shows them (`project` or `dir`, one of the two; `state` optional, `limit` 1 to 200, default 50), each with its `delivery` (told count, state, the time from the answer to the asker's first acknowledgement) |
+| `decision.get` (M27-P02) | host | no | one card (`project` or `dir`, `card`) with its `answer` and `delivery` |
+| `decision.answer` (M27-P02) | host | yes | the person's answer to an open card (`project` or `dir`, `card`, `option`: one of the card's option ids or `other`, `note`: required with `other`); written as answered by `terminal`; `bad_option`, `note_needed`, `not_open`. Socket only and never offered to an agent's tool: the command `lico decision answer` asks at a terminal and has the person type the card number |
 
 Anything not in this table is refused as `unknown_op`.
 

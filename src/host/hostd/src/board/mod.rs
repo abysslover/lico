@@ -5,20 +5,24 @@
 //! and Lico writes nothing in the folder. Nobody gets free SQL: the verbs of `store` and `search` are the whole of what a caller can do, each write carries the version it read, and `answers`
 //! and `events` can never be altered (triggers of the database refuse it). The module names no other module of the host: a leaf like `bots`, so the operations that serve it live elsewhere.
 //!
-//! Nothing here can make a person's answer: `Board::answer` is for the host's own code that has checked who answers (the window of a later phase, a chat quote checked by the host), and
-//! no operation of the protocol calls it in P01.
+//! Nothing here lets an agent make a person's answer: `Board::answer` is for the host's own code that has checked who answers (the terminal command of P02, the window of a later phase, a chat
+//! quote checked by the host); no tool of an agent calls it.
 
+pub mod answer;
+pub mod cards;
 pub mod db;
-pub mod ops;
 pub mod project;
 pub mod schema;
 pub mod search;
 pub mod store;
+pub mod view;
 
 #[cfg(test)]
-mod db_tests;
+mod answer_tests;
 #[cfg(test)]
-mod ops_tests;
+mod cards_tests;
+#[cfg(test)]
+pub(crate) mod db_tests;
 #[cfg(test)]
 mod project_tests;
 #[cfg(test)]
@@ -28,7 +32,7 @@ mod store_tests;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 pub use store::Board;
 
@@ -159,7 +163,18 @@ impl Boards {
     }
 }
 
-/// Registers the operations of the board with the host (called once, from the root); nothing is opened until a board is asked for.
-pub fn register() {
-    crate::driver::register_ops(ops::BoardOps::new());
+fn all() -> &'static Mutex<HashMap<PathBuf, Arc<Boards>>> {
+    static ALL: OnceLock<Mutex<HashMap<PathBuf, Arc<Boards>>>> = OnceLock::new();
+    ALL.get_or_init(Default::default)
+}
+
+/// The boards of one state folder, shared by everything of this process that reads or writes a board (the operations of the socket and the tools of the agents): one open connection for each
+/// project, whoever asks. A host has one state folder; the tests have one each.
+pub fn boards_for(state: &Path) -> Arc<Boards> {
+    all().lock().unwrap_or_else(|e| e.into_inner()).entry(state.to_path_buf()).or_insert_with(|| Arc::new(Boards::new(state))).clone()
+}
+
+/// Let go of every open connection (the host is stopping); what was written is on disk and the next `boards_for` opens again.
+pub fn release_all() {
+    all().lock().unwrap_or_else(|e| e.into_inner()).clear();
 }

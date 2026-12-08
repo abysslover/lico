@@ -7,7 +7,6 @@ use rusqlite::{params, Connection, OptionalExtension};
 pub const MAX_TITLE: usize = 200;
 pub const MAX_BODY: usize = 64 * 1024;
 pub const MAX_OPTIONS: usize = 16 * 1024;
-#[cfg(test)] // read by `event_add` below
 pub const MAX_EVENT_BODY: usize = 16 * 1024;
 pub const MAX_NOTE: usize = 64 * 1024;
 pub const MAX_CARDS: i64 = 100_000;
@@ -24,6 +23,14 @@ pub struct Card {
     pub asker: String,
     pub created_at: i64,
     pub updated_at: i64,
+    /// What the asker recommends, what happens if nobody decides, what the answer does not allow (M27-P02; empty for a card of P01).
+    pub recommendation: String,
+    pub if_undecided: String,
+    pub not_approved: String,
+    /// The request key the asker gave: the same key from the same asker is the same card.
+    pub req: String,
+    /// The card this one replaces (0 when none).
+    pub replaces: i64,
 }
 
 /// A card to make (`id: None`) or to change (`id` and the `expect_ver` it was read at).
@@ -61,15 +68,36 @@ fn valid_options(text: &str) -> bool {
     text.len() <= MAX_OPTIONS && matches!(serde_json::from_str::<serde_json::Value>(text), Ok(serde_json::Value::Array(a)) if a.len() <= 12)
 }
 
-fn valid_name(text: &str, longest: usize) -> bool {
+pub(super) fn valid_name(text: &str, longest: usize) -> bool {
     !text.is_empty() && text.len() <= longest && text.bytes().all(|b| b.is_ascii_alphanumeric() || b"._/-".contains(&b))
 }
 
-fn card_of(r: &rusqlite::Row) -> rusqlite::Result<Card> {
-    Ok(Card { id: r.get(0)?, ver: r.get(1)?, title: r.get(2)?, body: r.get(3)?, options: r.get(4)?, state: r.get(5)?, asker: r.get(6)?, created_at: r.get(7)?, updated_at: r.get(8)? })
+pub(super) fn card_of(r: &rusqlite::Row) -> rusqlite::Result<Card> {
+    Ok(Card {
+        id: r.get(0)?,
+        ver: r.get(1)?,
+        title: r.get(2)?,
+        body: r.get(3)?,
+        options: r.get(4)?,
+        state: r.get(5)?,
+        asker: r.get(6)?,
+        created_at: r.get(7)?,
+        updated_at: r.get(8)?,
+        recommendation: r.get(9)?,
+        if_undecided: r.get(10)?,
+        not_approved: r.get(11)?,
+        req: r.get(12)?,
+        replaces: r.get::<_, Option<i64>>(13)?.unwrap_or(0),
+    })
 }
 
-const CARD_COLUMNS: &str = "id, ver, title, body, options, state, asker, created_at, updated_at";
+pub(super) const CARD_COLUMNS: &str = "id, ver, title, body, options, state, asker, created_at, updated_at, recommendation, if_undecided, not_approved, req, replaces";
+
+/// One line of the log, in the transaction of the change it tells of.
+pub(super) fn log(conn: &rusqlite::Connection, at: i64, kind: &str, card: Option<i64>, session: &str, body: &str) -> Result<(), Error> {
+    conn.execute("INSERT INTO events(at, kind, card, session, body) VALUES (?1, ?2, ?3, ?4, ?5)", params![at, kind, card, session, body])?;
+    Ok(())
+}
 
 impl Board {
     pub fn open(path: &std::path::Path) -> Result<Board, Error> {
@@ -144,13 +172,7 @@ impl Board {
         self.card_state(id, expect_ver, "open", "withdrawn", "card.withdrawn", session)
     }
 
-    /// The work of an answered card is carried out (`done`).
-    #[cfg(test)] // host-internal: the host's own code calls it from M27-P02 (delivery) and M27-P04 (the window's answer); no operation of the board does
-    pub fn card_done(&mut self, id: i64, expect_ver: i64, session: &str) -> Result<Card, Error> {
-        self.card_state(id, expect_ver, "answered", "done", "card.done", session)
-    }
-
-    fn card_state(&mut self, id: i64, expect_ver: i64, from: &str, to: &str, kind: &str, session: &str) -> Result<Card, Error> {
+    pub(super) fn card_state(&mut self, id: i64, expect_ver: i64, from: &str, to: &str, kind: &str, session: &str) -> Result<Card, Error> {
         let now = now_ms();
         let tx = self.conn.transaction()?;
         let changed = tx.execute("UPDATE cards SET state = ?1, ver = ver + 1, updated_at = ?2 WHERE id = ?3 AND ver = ?4 AND state = ?5", params![to, now, id, expect_ver, from])?;
@@ -168,29 +190,7 @@ impl Board {
         Ok(card)
     }
 
-    /// The person's answer to an open card: the answer row, the card's change of state and the event are one transaction. **For the host's own code only**, after it has checked who answers; no
-    /// operation of the protocol calls it in P01.
-    #[cfg(test)] // host-internal: the host's own code calls it from M27-P02 (delivery) and M27-P04 (the window's answer); no operation of the board does
-    pub fn answer(&mut self, card: i64, option: &str, note: &str, by: &str) -> Result<Card, Error> {
-        if option.is_empty() || option.len() > 64 || note.len() > MAX_BODY || by.is_empty() {
-            return Err(Error::Refused("bad_answer"));
-        }
-        let now = now_ms();
-        let tx = self.conn.transaction()?;
-        let changed = tx.execute("UPDATE cards SET state = 'answered', ver = ver + 1, updated_at = ?1 WHERE id = ?2 AND state = 'open'", params![now, card])?;
-        if changed == 0 {
-            let exists: Option<i64> = tx.query_row("SELECT id FROM cards WHERE id = ?", [card], |r| r.get(0)).optional()?;
-            return Err(if exists.is_none() { Error::NotFound } else { Error::Refused("not_open") });
-        }
-        tx.execute("INSERT INTO answers(card, option, note, by, at) VALUES (?1, ?2, ?3, ?4, ?5)", params![card, option, note, by, now])?;
-        tx.execute("INSERT INTO events(at, kind, card, session, body) VALUES (?1, 'card.answered', ?2, '', ?3)", params![now, card, option])?;
-        let card = tx.query_row(&format!("SELECT {CARD_COLUMNS} FROM cards WHERE id = ?"), [card], card_of)?;
-        tx.commit()?;
-        Ok(card)
-    }
-
     /// Add a line to the log of the board. `kind` is a short lowercase name (`card.made`, `told`, ...).
-    #[cfg(test)] // host-internal: the host's own code calls it from M27-P02 (delivery) and M27-P04 (the window's answer); no operation of the board does
     pub fn event_add(&mut self, kind: &str, card: Option<i64>, session: &str, body: &str) -> Result<i64, Error> {
         if !valid_name(kind, 64) || body.len() > MAX_EVENT_BODY || session.len() > 64 {
             return Err(Error::Refused("bad_event"));
