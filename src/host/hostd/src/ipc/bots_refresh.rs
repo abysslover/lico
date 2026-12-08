@@ -156,7 +156,7 @@ mod tests {
         static N: AtomicUsize = AtomicUsize::new(0);
         let state = std::env::temp_dir().join(format!("lico-refresh-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(&state).unwrap();
-        let bot = bots::Bot { id: "000000000001".into(), dir: "/work/a".into(), session: "s0000000000000001".into(), program: "claude".into(), created_at: 1, paused: false, origin: None, pinned_at: 1 };
+        let bot = bots::Bot { id: "000000000001".into(), dir: "/work/a".into(), session: "s0000000000000001".into(), program: "claude".into(), created_at: 1, paused: false, origin: None, pinned_at: 1, former: Vec::new() };
         bots::add(&state, bot.clone()).unwrap();
         let ask = Ask { bot: bot.id.clone(), session: bot.session.clone(), text: String::new(), since: 0 };
         assert!(still_asked(&state, &ask));
@@ -178,7 +178,7 @@ mod tests {
         static N: AtomicUsize = AtomicUsize::new(0);
         let state = std::env::temp_dir().join(format!("lico-by-hand-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(&state).unwrap();
-        let open = bots::Bot { id: "00000000b001".into(), dir: "/work/a".into(), session: "s0000000000000b01".into(), program: "claude".into(), created_at: 1, paused: false, origin: None, pinned_at: 1 };
+        let open = bots::Bot { id: "00000000b001".into(), dir: "/work/a".into(), session: "s0000000000000b01".into(), program: "claude".into(), created_at: 1, paused: false, origin: None, pinned_at: 1, former: Vec::new() };
         let other = bots::Bot { id: "00000000b002".into(), dir: "/work/b".into(), session: "s0000000000000b02".into(), ..open.clone() };
         bots::add(&state, open.clone()).unwrap();
         bots::add(&state, other.clone()).unwrap();

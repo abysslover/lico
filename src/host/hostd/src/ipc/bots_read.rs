@@ -106,14 +106,25 @@ fn held_by(item: &ChatItem, account: Option<&str>) -> bool {
     }
 }
 
-/// The places in `items` of those held in `dir` or below it.
-fn indices_below(items: &[ChatItem], dir: &str) -> Vec<usize> {
-    (0..items.len()).filter(|&k| items[k].cwd.as_deref().is_some_and(|c| within(dir, c))).collect()
+/// Whether a conversation held in `folder` is a Bot's: held in its folder `dir` or below it, or (M25-P28d) in a folder it worked for before the person moved it (`former`) or below one.
+fn held_in(dir: &str, former: &[String], folder: &str) -> bool {
+    within(dir, folder) || former.iter().any(|f| within(f, folder))
 }
 
-/// Of `items`, those held in `dir` or below it.
-fn below(items: Vec<ChatItem>, dir: &str) -> Vec<ChatItem> {
-    items.into_iter().filter(|it| it.cwd.as_deref().is_some_and(|c| within(dir, c))).collect()
+/// The former folders of a Bot that are still its own: a folder that another Bot holds now is that Bot's, so a Bot that gave one up does not read the conversations of the project that came there after it.
+pub(super) fn former_of(shared: &Shared, bot: &Bot) -> Vec<String> {
+    let others: Vec<String> = state_dir(shared).ok().and_then(|state| bots::load(state).ok()).map(|all| all.into_iter().filter(|b| b.id != bot.id).map(|b| b.dir).collect()).unwrap_or_default();
+    bot.former.iter().filter(|f| !others.contains(f)).cloned().collect()
+}
+
+/// The places in `items` of those held in `dir` (or a former folder) or below it.
+fn indices_below(items: &[ChatItem], dir: &str, former: &[String]) -> Vec<usize> {
+    (0..items.len()).filter(|&k| items[k].cwd.as_deref().is_some_and(|c| held_in(dir, former, c))).collect()
+}
+
+/// Of `items`, those held in `dir` (or a former folder) or below it.
+fn below(items: Vec<ChatItem>, dir: &str, former: &[String]) -> Vec<ChatItem> {
+    items.into_iter().filter(|it| it.cwd.as_deref().is_some_and(|c| held_in(dir, former, c))).collect()
 }
 
 pub(super) struct ChatHit {
@@ -254,9 +265,10 @@ fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: In
     out
 }
 
-/// What a search of conversations is asked: the folder (none: every conversation of this machine, from the place `from` of the list on, `M25-P28e`), the words, how many hits to keep, and when to stop.
+/// What a search of conversations is asked: the folder and the folders it was before a move (none: every conversation of this machine, from the place `from` of the list on, `M25-P28e`), the words, how many hits to keep, and when to stop.
 pub(super) struct Ask<'a> {
     pub(super) dir: Option<&'a str>,
+    pub(super) former: &'a [String],
     pub(super) from: usize,
     pub(super) terms: &'a Terms,
     pub(super) limit: usize,
@@ -272,7 +284,7 @@ fn narrowing_time(now: Instant, deadline: Instant) -> Instant {
 /// The conversations of the Bot's folder among `items` (the whole list, newest first), searched with what the index tells of them when this host keeps one (it has a state folder): the index is asked for the
 /// words of the query, a search that finds it missing or old starts a build in the background, and one that could not reach every unit in time has them opened for the next. `now_ms` is the time for the rules of a build.
 pub(super) fn search_in_folder(shared: &Arc<Shared>, items: &[ChatItem], ask: &Ask, tune: &HistTuning, now_ms: u64) -> Chats {
-    let Ask { dir, from, terms, limit, deadline } = *ask;
+    let Ask { dir, former, from, terms, limit, deadline } = *ask;
     let whole = dir.is_none();
     let from = from.min(items.len());
     let read = |item: &ChatItem, way: Way| match way {
@@ -281,14 +293,14 @@ pub(super) fn search_in_folder(shared: &Arc<Shared>, items: &[ChatItem], ask: &A
     };
     let Ok(state) = state_dir(shared) else {
         let kept = match dir {
-            Some(dir) => below(items.to_vec(), dir),
+            Some(dir) => below(items.to_vec(), dir, former),
             None => items[from..].to_vec(),
         };
         return search_chats_in(&kept, terms, limit, deadline, &[], &read, whole);
     };
     let stamps: Vec<_> = items.iter().map(|item| bots_chats::stamp_of(shared, item)).collect();
     let mine = match dir {
-        Some(dir) => indices_below(items, dir),
+        Some(dir) => indices_below(items, dir, former),
         None => (from..items.len()).collect(),
     };
     let plan = bots_chats::plan(state, &stamps, &mine, terms, narrowing_time(Instant::now(), deadline), tune, now_ms);
@@ -311,10 +323,11 @@ fn chats_apart(shared: &Arc<Shared>, bot: &Bot, terms: &Terms, limit: usize, dea
         return receiver;
     };
     let (shared, dir, terms) = (shared.clone(), bot.dir.clone(), terms.clone());
+    let former = former_of(&shared, bot);
     let spawned = std::thread::Builder::new().name("bot-find-chats".into()).spawn(move || {
         let _reading = reading;
         let answer = match listed(&shared) {
-            Ok(items) => search_in_folder(&shared, &items, &Ask { dir: Some(&dir), from: 0, terms: &terms, limit, deadline }, &HistTuning::host(), bots_chats::now_ms()),
+            Ok(items) => search_in_folder(&shared, &items, &Ask { dir: Some(&dir), former: &former, from: 0, terms: &terms, limit, deadline }, &HistTuning::host(), bots_chats::now_ms()),
             Err(_) => Chats { cut: Some("list"), ..Chats::default() },
         };
         let _ = sender.send(answer);
@@ -521,7 +534,8 @@ pub(super) fn session(shared: &Arc<Shared>, bot: &Bot, chat: &str, before: Optio
     let _reading = transfer::take(&READING, READERS).ok_or("busy")?;
     let items = listed(shared)?;
     let item = items.iter().find(|it| it.provider == provider && it.provider_session == id && held_by(it, account)).ok_or("record_not_found")?;
-    if !item.cwd.as_deref().is_some_and(|c| within(&bot.dir, c)) {
+    let former = former_of(shared, bot);
+    if !item.cwd.as_deref().is_some_and(|c| held_in(&bot.dir, &former, c)) {
         return Err("not_in_folder");
     }
     let found = read_chat(shared, item, READ_CAP, BIG_FILE).map_err(|refusal| {
@@ -543,6 +557,9 @@ mod pieces_tests;
 #[cfg(test)]
 #[path = "bots_read_folder_tests.rs"]
 mod folder_tests;
+#[cfg(test)]
+#[path = "bots_read_former_tests.rs"]
+mod former_tests;
 #[cfg(test)]
 #[path = "bots_spec_tests.rs"]
 mod spec_tests;

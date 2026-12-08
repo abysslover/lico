@@ -1,4 +1,4 @@
-//! `lico bot pin DIR --program claude|codex|agy [--account ID]`, `lico bot pin --session ID [--dir DIR]` (a session that is there, M25-P37), `lico bot unpin ADDRESS` and `lico bot list` (M25-P28a),
+//! `lico bot pin DIR --program claude|codex|agy [--account ID]`, `lico bot pin --session ID [--dir DIR]` (a session that is there, M25-P37), `lico bot unpin ADDRESS` and `lico bot list` (M25-P28a), `lico bot move ADDRESS NEWDIR` (M25-P28d),
 //! `lico bot find ADDRESS WORDS [--kind files|commits|chats] [--limit N]` and `lico bot session ADDRESS CHAT [--before N] [--bytes N]` (M25-P28c):
 //! the command line of the operations `ipc/bots_ops.rs` and `ipc/bots_read.rs` serve. It builds
 //! the request from the arguments; `cli.rs` sends it over the socket as it does the other commands (this file names no other module of the program), and the host checks every value.
@@ -11,6 +11,7 @@ pub fn request(verb: &str, args: &[&str], cwd: &Path) -> Result<Value, &'static 
     match (verb, args) {
         ("list", []) => Ok(json!({"op": "bot.list"})),
         ("unpin", [address]) => Ok(json!({"op": "bot.unpin", "bot": address})),
+        ("move", [address, dir]) => Ok(json!({"op": "bot.move", "bot": address, "dir": if Path::new(dir).is_absolute() { Path::new(dir).to_path_buf() } else { cwd.join(dir) }.to_string_lossy()})),
         ("pin", ["--session", session, rest @ ..]) => {
             let mut request = json!({"op": "bot.pin", "session": session});
             match rest {
@@ -159,6 +160,16 @@ mod tests {
         let cases: [(&str, &[&str]); 8] = [("pin", &[]), ("pin", &["d"]), ("pin", &["d", "--program"]), ("pin", &["d", "--program", "a", "--program", "b"]), ("pin", &["d", "--x", "y"]), ("unpin", &[]), ("list", &["x"]), ("other", &[])];
         for (verb, args) in cases {
             assert_eq!(request(verb, args, at), Err("usage"), "{verb} {args:?}");
+        }
+    }
+
+    #[test]
+    fn a_move_names_the_bot_and_the_folder_it_is_in_now_and_a_relative_folder_is_taken_from_where_the_command_is_run() {
+        let address = "lico://bot/0123456789ab";
+        assert_eq!(request("move", &[address, "/work/new"], Path::new("/x")).unwrap(), json!({"op": "bot.move", "bot": address, "dir": "/work/new"}));
+        assert_eq!(request("move", &["0123456789ab", "new/place"], Path::new("/work")).unwrap(), json!({"op": "bot.move", "bot": "0123456789ab", "dir": "/work/new/place"}));
+        for bad in [&[][..], &[address], &[address, "/a", "/b"]] {
+            assert_eq!(request("move", bad, Path::new("/")), Err("usage"), "{bad:?}");
         }
     }
 }

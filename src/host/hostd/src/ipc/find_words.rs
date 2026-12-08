@@ -102,7 +102,7 @@ pub(super) fn find(shared: &Arc<Shared>, query: &str, limit: Option<usize>, afte
 fn find_in(shared: &Arc<Shared>, items: &[ChatItem], terms: &Terms, limit: Option<usize>, after: Option<&str>, deadline: Instant) -> Reply {
     let limit = limit.unwrap_or(bot_find::DEFAULT_LIMIT).clamp(1, bot_find::MAX_LIMIT);
     let from = page_start(items, after).ok_or("record_not_found")?;
-    let out = search_in_folder(shared, items, &Ask { dir: None, from, terms, limit, deadline }, &HistTuning::host(), bots_chats::now_ms());
+    let out = search_in_folder(shared, items, &Ask { dir: None, former: &[], from, terms, limit, deadline }, &HistTuning::host(), bots_chats::now_ms());
     answer(terms, &out, next_after(&out, items, from))
 }
 

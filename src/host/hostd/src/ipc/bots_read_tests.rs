@@ -43,7 +43,7 @@ pub(super) fn found(id: &str, said: Vec<Said>) -> Found {
 }
 
 pub(super) fn bot(dir: &str) -> Bot {
-    Bot { id: "0123456789ab".into(), dir: dir.into(), session: "s1".into(), program: "claude".into(), created_at: 0, paused: false, origin: None, pinned_at: 0 }
+    Bot { id: "0123456789ab".into(), dir: dir.into(), session: "s1".into(), program: "claude".into(), created_at: 0, paused: false, origin: None, pinned_at: 0, former: Vec::new() }
 }
 
 pub(super) fn terms(query: &str) -> Terms {
@@ -111,7 +111,7 @@ fn only_the_conversations_held_in_the_folder_or_below_it_are_the_bots() {
         item("claude", "d", Some("/work"), "t", 2),
         item("claude", "e", None, "t", 1),
     ];
-    let kept: Vec<String> = below(all, "/work/proj").into_iter().map(|it| it.provider_session).collect();
+    let kept: Vec<String> = below(all, "/work/proj", &[]).into_iter().map(|it| it.provider_session).collect();
     assert_eq!(kept, ["a", "b"]);
 }
 

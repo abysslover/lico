@@ -67,15 +67,15 @@ fn the_search_of_the_whole_machine_looks_at_every_conversation_of_the_list_from_
     let world = world(&[]);
     let items: Vec<ChatItem> = (0..5).map(|n| item("claude", &format!("c{n}"), Some(&format!("/work/p{n}")), &format!("note {n} needle"), T0 - n as u64)).collect();
     let tune = HistTuning::host();
-    let all = search_in_folder(&world.shared, &items, &Ask { dir: None, from: 0, terms: &terms("needle"), limit: 10, deadline: later() }, &tune, 0);
+    let all = search_in_folder(&world.shared, &items, &Ask { dir: None, former: &[], from: 0, terms: &terms("needle"), limit: 10, deadline: later() }, &tune, 0);
     assert_eq!((all.matched, all.looked), (5, 5), "no folder narrows the list: the conversations of every folder are looked at");
-    let page = search_in_folder(&world.shared, &items, &Ask { dir: None, from: 3, terms: &terms("needle"), limit: 10, deadline: later() }, &tune, 0);
+    let page = search_in_folder(&world.shared, &items, &Ask { dir: None, former: &[], from: 3, terms: &terms("needle"), limit: 10, deadline: later() }, &tune, 0);
     let handles: Vec<&str> = page.hits.iter().map(|h| h.handle.as_str()).collect();
     assert_eq!((handles, page.looked), (["claude:c3", "claude:c4"].to_vec(), 2), "a page starts at its place and looks at the rest");
-    let past = search_in_folder(&world.shared, &items, &Ask { dir: None, from: 99, terms: &terms("needle"), limit: 10, deadline: later() }, &tune, 0);
+    let past = search_in_folder(&world.shared, &items, &Ask { dir: None, former: &[], from: 99, terms: &terms("needle"), limit: 10, deadline: later() }, &tune, 0);
     assert_eq!((past.matched, past.looked), (0, 0), "a place past the end of the list is the end of the list");
-    let inside = search_in_folder(&world.shared, &items, &Ask { dir: Some("/work/p2"), from: 0, terms: &terms("needle"), limit: 10, deadline: later() }, &tune, 0);
+    let inside = search_in_folder(&world.shared, &items, &Ask { dir: Some("/work/p2"), former: &[], from: 0, terms: &terms("needle"), limit: 10, deadline: later() }, &tune, 0);
     assert_eq!((inside.matched, inside.looked), (1, 1), "a Bot's search is the folder's, as before");
-    let by_path = |dir| search_in_folder(&world.shared, &items, &Ask { dir, from: 0, terms: &terms("p2"), limit: 10, deadline: later() }, &tune, 0).matched;
+    let by_path = |dir| search_in_folder(&world.shared, &items, &Ask { dir, former: &[], from: 0, terms: &terms("p2"), limit: 10, deadline: later() }, &tune, 0).matched;
     assert_eq!((by_path(None), by_path(Some("/work/p2"))), (1, 0), "a word of a path finds a conversation of the whole machine, and the search of a Bot does not judge the path");
 }

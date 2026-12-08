@@ -47,6 +47,7 @@
 "tests/test_bot_memory.py" = ["host"]
 "tests/test_bot_slash.py" = ["host"]
 "tests/test_bot_index.py" = ["host"]
+"tests/test_bot_move.py" = ["host"]
 "tests/test_bot_hist_index.py" = ["host"]
 "tests/test_find_words.py" = ["host"]
 "tests/test_words_window.py" = ["gui", "host"]
@@ -291,6 +292,7 @@ choices_cli = ["host"]
 continue_cli = ["host"]
 settings_cli = ["cli"]   # the request `lico settings` makes from its flags; run by the tests that start the plain command
 bots = ["host"]   # the pinned Bots (M25-P28a): the record, the address and the rules; the operations and the keep-alive are in ipc
+bots_former_tests = ["host"]   # the record of a moved Bot (M25-P28d): set_dir, restore, the former folders and how they are read back
 bot_cli = ["host"]
 find_cli = ["host"]   # the request `lico find` makes from its words and flags (M25-P28e); run by the tests that start the real command
 bot_find = ["host"]   # what a pinned Bot finds in its folder (M25-P28c): words, reading rules, files, commits; a leaf, names no other module

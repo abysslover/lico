@@ -46,7 +46,7 @@ pub(super) fn pin(shared: &Arc<Shared>, dir: &str, kind: &str, account: Option<&
     let created = crate::new_session::session_create(shared, kind, 0, 0, shared.cfg.payload, account, "default", settings)?;
     let session = created.get("session").and_then(Value::as_str).ok_or("busy")?.to_string();
     let generation = created.get("generation").and_then(Value::as_i64).unwrap_or(1);
-    let bot = Bot { id: core::random_hex(bots::ID_LEN / 2), dir: canonical.clone(), session: session.clone(), program: kind.to_string(), created_at: now_secs() * 1000, paused: false, origin: None, pinned_at: now_secs() * 1000 };
+    let bot = Bot { id: core::random_hex(bots::ID_LEN / 2), dir: canonical.clone(), session: session.clone(), program: kind.to_string(), created_at: now_secs() * 1000, paused: false, origin: None, pinned_at: now_secs() * 1000, former: Vec::new() };
     if let Err(code) = bots::add(state, bot.clone()) {
         let _ = core::session_purge(shared, &session, generation); // the Bot was not recorded: no session is left behind for it
         return Err(code);
@@ -179,7 +179,7 @@ pub(super) fn pin_session(shared: &Arc<Shared>, session: &str, generation: Optio
     let moved = check_move(shared, &found.lock().unwrap(), Some(&canonical))?; // refused before anything is written
     let origin = moved.then(|| here.clone().unwrap_or_default());
     let now = now_secs() * 1000;
-    let bot = Bot { id: core::random_hex(bots::ID_LEN / 2), dir: canonical.clone(), session: session.to_string(), program: program.to_string(), created_at: now, paused: false, origin: origin.clone(), pinned_at: now };
+    let bot = Bot { id: core::random_hex(bots::ID_LEN / 2), dir: canonical.clone(), session: session.to_string(), program: program.to_string(), created_at: now, paused: false, origin: origin.clone(), pinned_at: now, former: Vec::new() };
     bots::add(state, bot.clone())?; // the Bot is recorded before the program comes back in the folder: the program is told it is a Bot at its start
     if let Err(code) = move_to(shared, &found, Some(canonical.clone())) {
         let _ = bots::remove(state, &bot.id); // it did not move: it is not a Bot
@@ -221,6 +221,32 @@ pub(super) fn unpin(shared: &Arc<Shared>, address: &str) -> Reply {
     }
     crate::bot_index::forget(state, &removed.id); // what was made to speed up its search goes with it (a build that runs stops)
     Ok(obj(json!({"bot": removed.id, "session": removed.session, "moved": back.is_some(), "dir": back})))
+}
+
+/// `bot.move` (M25-P28d): the Bot `address` works for the folder `dir` from now on, and keeps its address, its note, its session and its program. The person moved the directory and says where it is now; nothing is
+/// written in any folder. `dir` is checked as a pin checks it and no other Bot may hold it (`bot_exists`); the Bot's own folder named again is no move. The session is moved as a pin moves one (`check_move`, `move_to`):
+/// an idle program comes back in the new folder with the same conversation, a running turn is `busy` and nothing is changed, a session that is not running (its folder is gone, or the person closed it) only gets its new folder.
+/// The record is written before the program comes back (its start note names the folder) and is put back as it was when the move does not hold. The folder it leaves is kept as a former folder of the Bot, and the
+/// index of its files, made for the old paths, is forgotten.
+pub(super) fn move_bot(shared: &Arc<Shared>, address: &str, dir: &str) -> Reply {
+    let id = bots::parse_address(address).ok_or("bad_request")?;
+    let state = state_dir(shared)?;
+    let all = bots::load(state).map_err(|_| "settings_failed")?;
+    let bot = all.iter().find(|b| b.id == id).ok_or("unknown_bot")?;
+    let found = core::find(shared, &bot.session).ok_or("unknown_session")?;
+    let canonical = crate::folders::check_folder(shared, dir)?;
+    if canonical == bot.dir {
+        let generation = found.lock().unwrap().generation;
+        return Ok(obj(json!({"bot": bot.id, "address": bot.address(), "dir": canonical, "from": canonical, "session": bot.session, "generation": generation, "moved": false, "already": true})));
+    }
+    if all.iter().any(|b| b.dir == canonical) {
+        return Err("bot_exists");
+    }
+    check_move(shared, &found.lock().unwrap(), Some(&canonical))?; // refused before anything is written
+    let (was, moved) = bots::move_record(state, id, &canonical, || move_to(shared, &found, Some(canonical.clone())))?;
+    crate::bot_index::forget(state, id); // made for the paths of the old folder: made again at the next search
+    let generation = found.lock().unwrap().generation;
+    Ok(obj(json!({"bot": was.id, "address": was.address(), "dir": canonical, "from": was.dir, "session": was.session, "generation": generation, "moved": moved})))
 }
 
 // ---- the tool of the program itself (M25-P37) ----------------------------------------------------------------------------------------------------------------

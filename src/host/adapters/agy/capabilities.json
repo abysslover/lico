@@ -3,7 +3,7 @@
  "provider": "agy",
  "path": "agy acp over standard input and output (the Agent Client Protocol: JSON-RPC 2.0, one JSON object per line)",
  "version": {
-  "cli": "1.5.22",
+  "cli": "1.5.25",
   "pinned": true,
   "checked": "2026-11-28",
   "how": "the installed binary run with a private empty home and a minimal environment: no sign-in, no model turn",
@@ -22,8 +22,8 @@
    "protocolVersion": 1,
    "loadSession": true,
    "promptCapabilities": {"image": true, "audio": false, "embeddedContext": true},
-   "sessionCapabilities": ["additionalDirectories", "close", "list", "load", "resume"],
-   "agentInfo": {"name": "Antigravity ACP Server", "version": "1.5.22"},
+   "sessionCapabilities": ["additionalDirectories", "close", "fork", "list", "load", "resume"],
+   "agentInfo": {"name": "Antigravity ACP Server", "version": "1.5.25"},
    "authMethods": ["agent-platform", "gemini-api-key", "oauth-business", "oauth-personal"]
   },
   "session/new": {
@@ -39,7 +39,7 @@
   "errors": {
    "session/load of an unknown session": -32002,
    "session/resume of an unknown session": -32603,
-   "session/prompt to an unknown session": -32602,
+   "session/prompt to an unknown session": -32002,
    "an unknown method": -32601
   }
  },

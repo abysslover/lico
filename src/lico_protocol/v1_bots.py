@@ -1,4 +1,4 @@
-"""The operations on a pinned Bot (M25-P28a to M25-P37): their place in the inventory, the shape of their requests and replies, and the rule that a pin is of a new session or of one that is there.
+"""The operations on a pinned Bot (M25-P28a to M25-P28d): their place in the inventory, the shape of their requests and replies, and the rule that a pin is of a new session or of one that is there.
 
 They live in their own file so that `v1.py` stays under the size limit; `v1.py` merges them into `INVENTORY`, `REPLIES` and `REQUESTS` at the place they stood."""
 
@@ -10,7 +10,7 @@ HISTORY = {"type": ["object", "null"], "required": {"state": {"type": STR, "enum
 
 BOT_INVENTORY = {
     "bot.pin": {"state": "host", "mutates": True},
-    "bot.unpin": {"state": "host", "mutates": True},
+    "bot.unpin": {"state": "host", "mutates": True}, "bot.move": {"state": "host", "mutates": True},
     "bot.list": {"state": "host", "mutates": False},
     "bot.find": {"state": "host", "mutates": False}, "bot.session": {"state": "host", "mutates": False}, "bot.memory": {"state": "host", "mutates": False},
     "bot.refresh": {"state": "host", "mutates": True},
@@ -25,10 +25,14 @@ BOT_REPLIES = {
                     # a session that was there (M25-P37): `moved` (the pin put it in the folder), `origin` (where it was: "" the Bots place, none it did not move), `already` (it was a Bot's)
                     {**COMMON_REPLY_OPTIONAL, "moved": {"type": BOOL}, "origin": {"type": [STR, "null"], "max_length": MAX_PATH}, "already": {"type": BOOL}}),
     "bot.unpin": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "session": {"type": STR}}, {**COMMON_REPLY_OPTIONAL, "moved": {"type": BOOL}, "dir": {"type": [STR, "null"], "max_length": MAX_PATH}}),
+    # a Bot moved with its directory (M25-P28d): `dir` is its folder now, `from` the one it left, `moved` that the session was put in it (a session that was not running only has its new folder), `already` that it was in that folder
+    "bot.move": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "dir": {"type": STR, "max_length": MAX_PATH}, "from": {"type": STR, "max_length": MAX_PATH},
+                      "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "moved": {"type": BOOL}}, {**COMMON_REPLY_OPTIONAL, "already": {"type": BOOL}}),
     "bot.list": _obj({"v": _V, "ok": _OK, "bots": {"type": "array", "items": {"type": "object", "required": {
         "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "dir": {"type": STR, "max_length": MAX_PATH}, "session": {"type": STR},
         "program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "created_at": {"type": INT, "minimum": 0}, "paused": {"type": BOOL}, "dir_missing": {"type": BOOL},
-        "pinned_at": {"type": INT, "minimum": 0}, "origin": {"type": [STR, "null"], "max_length": MAX_PATH}},
+        "pinned_at": {"type": INT, "minimum": 0}, "origin": {"type": [STR, "null"], "max_length": MAX_PATH},
+        "former": {"type": "array", "max_items": 8, "items": {"type": STR, "max_length": MAX_PATH}}},
         "optional": {"state": {"type": STR, "enum": ["running", "exited", "disconnected"]}, "memory_bytes": {"type": INT, "minimum": 0}, "memory_at": {"type": INT, "minimum": 0}}}}}, COMMON_REPLY_OPTIONAL),
     # what a pinned Bot reads of its folder (M25-P28c): `bot.find` answers with the words it searched (`words`), what it looked at and was cut short by (`cut`, each a line such as `files: time`), the text a program reads,
     # and how many files, commits and conversations hold every word (`null` for a place that was not asked for; `commits` is 0 when git could not be run, e.g. a folder that is no git repository); `index` and `history` are how the index of the Bot's files and the index of the conversations stood (M25-P28c-4; `null` when that place was not asked for)
@@ -56,6 +60,7 @@ BOT_REQUESTS = {
     "bot.pin": _obj({}, {**_COMMON_REQ, "dir": {"type": STR, "min_length": 1, "max_length": MAX_PATH}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]}, "account": {"type": STR, "max_length": 64},
                          "session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}),
     "bot.unpin": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}}, _COMMON_REQ),
+    "bot.move": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}, "dir": {"type": STR, "min_length": 1, "max_length": MAX_PATH}}, _COMMON_REQ),
     "bot.list": _obj({}, _COMMON_REQ),
     # what a pinned Bot reads of its folder (M25-P28c): `query` is one to eight words (at most 64 characters each, 200 in all), `kind` the place to look in (`all` or none: files, commits and conversations),
     # `limit` how many of each to show; `chat` is a name `bot.find` gave (`provider:id`, with `@account` for a conversation of an account of Lico), `before` the number the answer before gave, `bytes` the size of the page

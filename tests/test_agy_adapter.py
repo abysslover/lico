@@ -19,7 +19,7 @@ ADAPTER = REPO / "src" / "host" / "adapters" / "agy"
 SIM = ADAPTER / "simulator.py"
 FIXTURES = REPO / "tests" / "fixtures" / "agy_acp"
 NAMES = ["turn_with_permission", "turn_signed_out", "resume_with_replay"]
-PINNED = "1.5.22"   # the version the record describes; a new installed version fails the contract test until the record is made again
+PINNED = "1.5.25"   # the version the record describes; a new installed version fails the contract test until the record is made again
 
 
 def fixture(name):
@@ -238,7 +238,7 @@ def test_the_simulator_replays_for_a_load_not_for_a_resume_refuses_what_it_does_
         assert first.call("session/prompt", {"sessionId": sid, "prompt": [{"type": "text", "text": "hello"}]})["result"] == {"stopReason": "end_turn"}
         failed = first.call("session/prompt", {"sessionId": sid, "prompt": [{"type": "text", "text": "authfail"}]})
         assert failed["error"]["code"] == ref.AUTH_REQUIRED and ref.SIGN_IN_WORDS in ref.map_stream(first.stream).records
-        assert first.call("session/prompt", {"sessionId": "nope", "prompt": []})["error"]["code"] == -32602 and first.call("nonsense/method", {})["error"]["code"] == -32601
+        assert first.call("session/prompt", {"sessionId": "nope", "prompt": []})["error"]["code"] == -32002 and first.call("nonsense/method", {})["error"]["code"] == -32601
     finally:
         first.close()
     second = Acp(argv)

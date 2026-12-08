@@ -19,6 +19,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const ID_LEN: usize = 12;
 /// The most Bots one host keeps (one for each work directory; a bound so a record cannot grow without end).
 pub const MAX_BOTS: usize = 64;
+/// The most former folders a Bot keeps (M25-P28d): the oldest is let go when a move would make one more.
+pub const MAX_FORMER: usize = 8;
 /// The scheme and place of an address.
 pub const PREFIX: &str = "lico://bot/";
 const FILE: &str = "bots.json";
@@ -37,6 +39,8 @@ pub struct Bot {
     pub origin: Option<String>,
     /// When the Bot was pinned (milliseconds): the window puts the Bot pinned last first of the tabs.
     pub pinned_at: u64,
+    /// The folders the Bot worked for before the person moved it (M25-P28d, `set_dir`), newest first, at most `MAX_FORMER`, none twice, never `dir`: the conversations held there are still the Bot's.
+    pub former: Vec<String>,
 }
 
 impl Bot {
@@ -45,7 +49,7 @@ impl Bot {
     }
 
     pub fn json(&self, dir_missing: bool) -> Value {
-        json!({"bot": self.id, "address": self.address(), "dir": self.dir, "session": self.session, "program": self.program, "created_at": self.created_at, "paused": self.paused, "dir_missing": dir_missing, "pinned_at": self.pinned_at, "origin": self.origin})
+        json!({"bot": self.id, "address": self.address(), "dir": self.dir, "session": self.session, "program": self.program, "created_at": self.created_at, "paused": self.paused, "dir_missing": dir_missing, "pinned_at": self.pinned_at, "origin": self.origin, "former": self.former})
     }
 }
 
@@ -96,6 +100,20 @@ fn stamp(path: &Path) -> Stamp {
     std::fs::metadata(path).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
 }
 
+/// The former folders of a record: none when the field is not there, `None` when it is there and is not a list of strings.
+fn former_of(value: &Value) -> Option<Vec<String>> {
+    match value {
+        Value::Null => Some(Vec::new()),
+        Value::Array(list) => list.iter().map(|f| f.as_str().map(str::to_string)).collect(),
+        _ => None,
+    }
+}
+
+/// Whether the former folders of a Bot are as a move makes them: absolute, no more than `MAX_FORMER`, none twice, none the Bot's own folder.
+fn former_sound(bot: &Bot) -> bool {
+    bot.former.len() <= MAX_FORMER && bot.former.iter().enumerate().all(|(at, f)| Path::new(f).is_absolute() && *f != bot.dir && !bot.former[..at].contains(f))
+}
+
 fn parse(text: &str) -> Result<Vec<Bot>, String> {
     let value = serde_json::from_str::<Value>(text).map_err(|e| format!("{FILE} is not valid: {e}"))?;
     let list = value["bots"].as_array().ok_or_else(|| format!("{FILE} has no list of bots"))?;
@@ -112,8 +130,9 @@ fn parse(text: &str) -> Result<Vec<Bot>, String> {
             paused: item["paused"] == true,
             origin: item["origin"].as_str().map(str::to_string),
             pinned_at: item["pinned_at"].as_u64().unwrap_or(created_at), // a record of M25-P28a has no such field: it was pinned when it was made
+            former: former_of(&item["former"]).ok_or_else(|| format!("{FILE} names a Bot whose former folders are not a list of folders: {:?}", text("bot")))?, // a record before M25-P28d has none
         };
-        let sound = valid_id(&bot.id) && Path::new(&bot.dir).is_absolute() && session_ok(&bot.session) && program_ok(&bot.program) && bot.origin.as_deref().is_none_or(|o| o.is_empty() || Path::new(o).is_absolute());
+        let sound = valid_id(&bot.id) && Path::new(&bot.dir).is_absolute() && session_ok(&bot.session) && program_ok(&bot.program) && bot.origin.as_deref().is_none_or(|o| o.is_empty() || Path::new(o).is_absolute()) && former_sound(&bot);
         if !sound {
             return Err(format!("{FILE} names a Bot that cannot be right: {:?}", bot.id));
         }
@@ -158,7 +177,7 @@ fn save(state: &Path, bots: &[Bot]) -> std::io::Result<()> {
     let temporary = state.join(format!("{FILE}.tmp"));
     let list: Vec<Value> = bots
         .iter()
-        .map(|b| json!({"bot": b.id, "dir": b.dir, "session": b.session, "program": b.program, "created_at": b.created_at, "paused": b.paused, "origin": b.origin, "pinned_at": b.pinned_at}))
+        .map(|b| json!({"bot": b.id, "dir": b.dir, "session": b.session, "program": b.program, "created_at": b.created_at, "paused": b.paused, "origin": b.origin, "pinned_at": b.pinned_at, "former": b.former}))
         .collect();
     let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary)?;
     out.write_all(serde_json::to_string_pretty(&json!({"bots": list})).unwrap_or_default().as_bytes())?;
@@ -237,6 +256,50 @@ pub fn remove(state: &Path, id: &str) -> Result<Bot, &'static str> {
         let at = bots.iter().position(|b| b.id == id).ok_or("unknown_bot")?;
         Ok((true, bots.remove(at)))
     })
+}
+
+/// The Bot `id` moved to the folder `dir` (M25-P28d): `dir` is its folder, the folder it leaves is its newest former folder (a folder it comes back to is none), and the rest of the record is as it was.
+/// Returns the Bot as it was, for `restore`. `unknown_bot` when there is none, `bot_exists` when another Bot holds `dir`; a Bot that is in `dir` already is not changed and nothing is written.
+pub fn set_dir(state: &Path, id: &str, dir: &str) -> Result<Bot, &'static str> {
+    edit(state, |bots| {
+        let at = bots.iter().position(|b| b.id == id).ok_or("unknown_bot")?;
+        if bots.iter().any(|b| b.dir == dir && b.id != id) {
+            return Err("bot_exists");
+        }
+        let was = bots[at].clone();
+        if was.dir == dir {
+            return Ok((false, was));
+        }
+        let mut former = vec![was.dir.clone()];
+        former.extend(was.former.iter().filter(|f| *f != dir).cloned());
+        former.truncate(MAX_FORMER);
+        (bots[at].dir, bots[at].former) = (dir.to_string(), former);
+        Ok((true, was))
+    })
+}
+
+/// The Bot as it was before `set_dir` (the move did not hold): the record of the same id is put back. `unknown_bot` when the Bot has been let go meanwhile.
+pub fn restore(state: &Path, was: Bot) -> Result<(), &'static str> {
+    edit(state, |bots| {
+        let at = bots.iter().position(|b| b.id == was.id).ok_or("unknown_bot")?;
+        if bots.iter().any(|b| b.dir == was.dir && b.id != was.id) {
+            return Err("bot_exists"); // another pin took the folder the Bot left meanwhile: the file never holds a folder twice, the Bot stays where the move put it
+        }
+        bots[at] = was;
+        Ok((true, ()))
+    })
+}
+/// Write the move of the Bot `id` to `dir`, then run `mover` (the program is brought back in the new folder, which is told its folder in its start note, so the record comes first), and write the
+/// record back as it was if `mover` is refused. The Bot as it was, and what `mover` said, are returned.
+pub fn move_record<T>(state: &Path, id: &str, dir: &str, mover: impl FnOnce() -> Result<T, &'static str>) -> Result<(Bot, T), &'static str> {
+    let was = set_dir(state, id, dir)?;
+    match mover() {
+        Ok(said) => Ok((was, said)),
+        Err(code) => {
+            let _ = restore(state, was); // it did not move: the Bot is as it was
+            Err(code)
+        }
+    }
 }
 
 /// The Bot of a session that was deleted is gone with it: its address names nothing any more.
@@ -365,6 +428,10 @@ fn pace_from(scan: Option<&str>, retry: Option<&str>) -> Pace {
 }
 
 #[cfg(test)]
+#[path = "bots_former_tests.rs"]
+mod former_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -377,7 +444,7 @@ mod tests {
     }
 
     fn bot(n: u8, dir: &str) -> Bot {
-        Bot { id: format!("{:012x}", n), dir: dir.into(), session: format!("s{:016x}", n), program: "claude".into(), created_at: 1, paused: false, origin: None, pinned_at: 1 }
+        Bot { id: format!("{:012x}", n), dir: dir.into(), session: format!("s{:016x}", n), program: "claude".into(), created_at: 1, paused: false, origin: None, pinned_at: 1, former: Vec::new() }
     }
 
     #[test]
