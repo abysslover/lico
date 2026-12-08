@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.35 — 2026-12-08 (`M25-P41`)
+
+- **The tab of the active session stays in view when the order of the tabs changes** (found by the owner's first day in Lico, M27 friction FR3: a new session renamed `lico-claude` was at the far left of the strip while the strip stayed scrolled past it; the owner's chat order of 2026-12-08: the small step is planned and done quickly). The order of the tabs follows the most recent activity, so the place of a session changes whenever another session speaks, while the scroll offset of the strip is an index and did not move; the strip was brought to the active tab only at a switch of session.
+- **The rule** (`gui/attn.rs`, `keep_the_active_tab_in_view`, called by `refresh_list` after the order is rebuilt): when the place of the active session changed, the offset goes back to it if it is now before the offset, and the next draw brings it into view if it is after; a strip the person scrolled by hand with `<` and `>` is left alone while the place of the active tab does not change. No change of the order itself, of `Alt+1..9`, of the host or of any stored data.
+- **Tests**: 3 new unit tests in `gui/attn.rs` (the active session moving to the front pulls the strip back, the active tab moving later arms the draw, a hand scroll with an unchanged order stays); the first two were red before the fix (offset stayed 2); hand mutation of the rule, 3 changes, 3 caught.
+- **Not in this phase**: showing only the sessions of the open folder in the strip and folding old disconnected sessions (M27 P04); a draw-side change was planned and dropped because nothing could test it and the rule above already leaves the offset at or before the active tab.
+
 ## 0.9.34 — 2026-12-08 (`M25-P28d`)
 
 - **The directory of a pinned Bot moves with its Bot** (from the owner's answer OD-176 of 2026-11-28, "the address of the time of making stays; the Bot can move smoothly together with the physical directory, like a static page that is moved", and the chat order of 2026-12-08 to go on to the next work): `lico bot move ADDRESS NEWDIR` and the host operation `bot.move` (`bot`, `dir`) say where the directory is now. The person moves the directory (`mv`); Lico writes nothing in either folder and moves no file.

@@ -343,6 +343,19 @@ impl App {
         items.push(ListItem::Row(row.session.clone(), format!("{marker}{digit} {short} {state}{approvals}{wt} {age}"), memrow::cell(row)));
     }
 
+    /// `M25-P41`: the order of the tabs follows the most recent activity, so the place of the active session moves while the offset of the strip is an index that does not. When its place changed
+    /// the strip goes back to it if it is now before the offset, and the next draw brings it into view if it is after; a person's own scroll is left alone while the place stays.
+    fn keep_the_active_tab_in_view(&mut self, place_before: Option<usize>) {
+        let place = self.ui.numbered.iter().position(|id| *id == self.session);
+        if place == place_before {
+            return;
+        }
+        if let Some(at) = place {
+            self.ui.tab_scroll = self.ui.tab_scroll.min(at);
+            self.ui.tab_ensure_visible = true;
+        }
+    }
+
     /// The list as the host last said it: group headings and rows with their numbers; the boxes are made when it is drawn (see `draw_ui`).
     pub(crate) fn refresh_list(&mut self) {
         let now = self.clock_now();
@@ -355,6 +368,7 @@ impl App {
             }
         }
         let mut items = Vec::new();
+        let place_before = self.ui.numbered.iter().position(|id| *id == self.session);
         self.ui.numbered.clear();
         let show_all = !self.tabs_shown();
         let shown = |r: &Row, cur: &str| show_all || !r.tab_closed || r.session == cur;
@@ -421,6 +435,7 @@ impl App {
             }
         }
         self.ui.numbered = pinned.iter().cloned().chain(others).collect();
+        self.keep_the_active_tab_in_view(place_before);
         let sig: String = items.iter().map(|i| match i { ListItem::Heading(t) => t.clone(), ListItem::Row(_, t, c) => memrow::sig(t, c) }).collect::<Vec<_>>().join("\n");
         if sig != self.ui.list_sig {
             self.ui.list_sig = sig;
@@ -588,5 +603,51 @@ mod tests {
         a.ui.rows[2].bot.clear(); // let go: the tab keeps no place of its own, it goes where any session of its kind goes
         a.refresh_list();
         assert_eq!(a.ui.numbered, vec!["s_p2", "s_new", "s_old", "s_p1"]);
+    }
+
+    /// Three sessions in the order of the list (most recent first), `active` the one in the pane, and the strip scrolled to `scroll`.
+    fn strip_of_three(active: &str, scroll: usize) -> super::super::super::App {
+        let mut a = app(1.0, false);
+        let mut rows = Vec::new();
+        for (id, at) in [("s_a", 3_000), ("s_b", 2_000), ("s_c", 1_000)] {
+            let mut r = sample_row(id, id, None);
+            r.last_active_at = at;
+            rows.push(r);
+        }
+        a.ui.rows = rows;
+        a.session = active.into();
+        a.refresh_list();
+        a.ui.tab_scroll = scroll;
+        a.ui.tab_ensure_visible = false;
+        a
+    }
+
+    #[test]
+    fn the_active_session_that_moves_to_the_front_pulls_the_strip_back_to_it() {
+        // M25-P41: the order follows the most recent activity, the offset is an index, so a session that speaks and moves to the front left the strip scrolled past it (the owner's first day in Lico)
+        let mut a = strip_of_three("s_c", 2);
+        assert_eq!(a.ui.numbered, vec!["s_a", "s_b", "s_c"]);
+        a.ui.rows[2].last_active_at = 9_000; // the active session speaks: it is now the first tab
+        a.refresh_list();
+        assert_eq!(a.ui.numbered, vec!["s_c", "s_a", "s_b"]);
+        assert_eq!(a.ui.tab_scroll, 0, "the active tab is at the front and the strip must start at it");
+    }
+
+    #[test]
+    fn the_active_tab_that_moves_later_is_brought_into_view_by_the_next_draw() {
+        let mut a = strip_of_three("s_a", 0);
+        a.ui.rows[1].last_active_at = 9_000; // another session speaks: the active one is now the second tab
+        a.refresh_list();
+        assert_eq!(a.ui.numbered, vec!["s_b", "s_a", "s_c"]);
+        assert!(a.ui.tab_ensure_visible, "the draw is told to bring the active tab into view");
+    }
+
+    #[test]
+    fn a_strip_the_person_scrolled_by_hand_stays_while_the_order_does_not_change() {
+        let mut a = strip_of_three("s_a", 2); // the person scrolled past the active tab with the arrows
+        a.refresh_list();
+        a.refresh_list();
+        assert_eq!(a.ui.tab_scroll, 2, "nothing changed in the order: the person's scroll is not undone");
+        assert!(!a.ui.tab_ensure_visible);
     }
 }
