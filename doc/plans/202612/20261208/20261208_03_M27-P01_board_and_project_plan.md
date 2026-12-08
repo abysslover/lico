@@ -1,8 +1,8 @@
 # M27-P01 Plan: The Board And The Project, The Store Every Later Phase Stands On
 
-- Status: draft (2026-12-08; written on the owner's chat order "다음 계획서를 작성"; not approved to build: the first phase of M27 needs the owner's G1/G2 word and a branch prefix)
+- Status: in_progress (2026-12-08; approved by the owner's chat order "착수 승인 접두 허가" after plan 1.1.0, which also gave the branch prefix `phase/M27-P01-`)
 - Version: 1.1.0 (1.1.0: the owner's answer to OD-210 and the engine probe replace the journal by a real DBMS, sqlite by default; this document's own version; the product rises by one patch in the last step: P01 is 0.9.36)
-- Branch: none yet; the prefix `phase/M27-P01-` is not in the local guard and is added only with the owner's word
+- Branch: `phase/M27-P01-board-and-project` (from `doc/M27-agentic-project-workspace`, with the two commits of M25-P41 cherry-picked so that the version 0.9.35 is below it)
 - Follows: [M27](../../../milestones/202612/20261208/20261208_01_M27_agentic_project_workspace_milestone.md) 2.2.0 (D3, D4, D5, D7); [the QA analysis](../../../product/202612/20261208/20261208_01_agentic_workflow_qa_analysis.md) (F03, F06, F10, F13)
 - Waits on: nothing for the plan (OD-210 answered 2026-12-08 18:08); the owner's word to build and the branch prefix `phase/M27-P01-` are still needed
 
@@ -82,6 +82,16 @@ What: `lico board show` and `lico project show` of the project of this folder on
 - The person's answer by CLI is not in P01 because an agent's shell could call it; the window (P04) and the chat quote (P05) carry the answer, so **until P04 there is no way to answer a board card**; the present dashboard stays the place to answer (the bridge, P03).
 - The project rule (git root, else the folder) may put two folders of one repository on one board; the owner may want per-folder boards; `project.move` and an id make a later split possible.
 
-## Report
+## Report (in progress)
 
-Not written (the phase is not started).
+### S1 - the measure with `lico-claude` (2026-12-08, Sonnet 5.5, three tiny billed turns, labelled texts; code `private/scratch/202612/20261208/00009_m27_p01/notice_delay.py`, output `notice_delay.json`)
+
+| What | Measured |
+|---|---|
+| host round trip (`lico capabilities`, 5 runs) | 0.00 to 0.01 s |
+| idle session: `session send` to the host's record of the text | 0.55 s |
+| idle session: `session send` to the first words of the reply | 1.44 s, turn completed at 1.46 s |
+| running session (a `sleep 12` in its shell): a second `session send` 4 s into the turn | accepted at once (the call returned at 4.003 s, the text recorded at 4.006 s) |
+| the answer to the first text and the answer to the queued text | **both at 15.486 s, in one turn**: the queued text was folded into the turn that was running, no extra turn |
+
+What it means for P02 (nothing is built on it here): a text told to a **running** session costs no extra turn and is read at its next boundary; a text told to an **idle** session starts a turn (about 1.4 s for a tiny one) that is billed. So the telling of a card is sent **while a turn runs when one runs**, and an idle session is woken only for a card that blocks it (D6 and the review point c4 stand). The transport adds nothing worth shaving (milliseconds). One measure, one session, Sonnet: not a claim about Codex or agy.
