@@ -64,7 +64,7 @@ def test_capabilities_matches_across_socket_cli_and_http():
             assert v1.validate_response("capabilities", sock_cap) == []
             assert sock_cap["id"] == "cap-sock"
             assert sock_cap["protocol"] == 1
-            assert sock_cap["version"] == "0.9.35"
+            assert sock_cap["version"] == "0.9.36"
             assert "capabilities" in sock_cap["ops"]
             assert "account.rename" in sock_cap["ops"]
             assert "session.mode" in sock_cap["ops"]
@@ -84,6 +84,19 @@ def test_capabilities_matches_across_socket_cli_and_http():
                 "terminal.resize",
                 "terminal.watch",
                 "terminal.text",
+                "project.show",
+                "project.move",
+                "board.show",
+                "board.cards",
+                "board.card.get",
+                "board.card.put",
+                "board.card.withdraw",
+                "board.note.get",
+                "board.note.put",
+                "board.search",
+                "board.check",
+                "board.aside",
+                "board.purge",
             ]
             assert set(sock_cap["mcp_tools"]) == {
                 "sessions",

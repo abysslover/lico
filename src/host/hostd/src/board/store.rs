@@ -7,6 +7,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 pub const MAX_TITLE: usize = 200;
 pub const MAX_BODY: usize = 64 * 1024;
 pub const MAX_OPTIONS: usize = 16 * 1024;
+#[cfg(test)] // read by `event_add` below
 pub const MAX_EVENT_BODY: usize = 16 * 1024;
 pub const MAX_NOTE: usize = 64 * 1024;
 pub const MAX_CARDS: i64 = 100_000;
@@ -144,6 +145,7 @@ impl Board {
     }
 
     /// The work of an answered card is carried out (`done`).
+    #[cfg(test)] // host-internal: the host's own code calls it from M27-P02 (delivery) and M27-P04 (the window's answer); no operation of the board does
     pub fn card_done(&mut self, id: i64, expect_ver: i64, session: &str) -> Result<Card, Error> {
         self.card_state(id, expect_ver, "answered", "done", "card.done", session)
     }
@@ -168,6 +170,7 @@ impl Board {
 
     /// The person's answer to an open card: the answer row, the card's change of state and the event are one transaction. **For the host's own code only**, after it has checked who answers; no
     /// operation of the protocol calls it in P01.
+    #[cfg(test)] // host-internal: the host's own code calls it from M27-P02 (delivery) and M27-P04 (the window's answer); no operation of the board does
     pub fn answer(&mut self, card: i64, option: &str, note: &str, by: &str) -> Result<Card, Error> {
         if option.is_empty() || option.len() > 64 || note.len() > MAX_BODY || by.is_empty() {
             return Err(Error::Refused("bad_answer"));
@@ -187,6 +190,7 @@ impl Board {
     }
 
     /// Add a line to the log of the board. `kind` is a short lowercase name (`card.made`, `told`, ...).
+    #[cfg(test)] // host-internal: the host's own code calls it from M27-P02 (delivery) and M27-P04 (the window's answer); no operation of the board does
     pub fn event_add(&mut self, kind: &str, card: Option<i64>, session: &str, body: &str) -> Result<i64, Error> {
         if !valid_name(kind, 64) || body.len() > MAX_EVENT_BODY || session.len() > 64 {
             return Err(Error::Refused("bad_event"));

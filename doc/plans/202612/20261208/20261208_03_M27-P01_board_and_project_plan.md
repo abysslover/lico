@@ -82,7 +82,7 @@ What: `lico board show` and `lico project show` of the project of this folder on
 - The person's answer by CLI is not in P01 because an agent's shell could call it; the window (P04) and the chat quote (P05) carry the answer, so **until P04 there is no way to answer a board card**; the present dashboard stays the place to answer (the bridge, P03).
 - The project rule (git root, else the folder) may put two folders of one repository on one board; the owner may want per-folder boards; `project.move` and an id make a later split possible.
 
-## Report (in progress)
+## Report
 
 ### S1 - the measure with `lico-claude` (2026-12-08, Sonnet 5.5, three tiny billed turns, labelled texts; code `private/scratch/202612/20261208/00009_m27_p01/notice_delay.py`, output `notice_delay.json`)
 
@@ -95,3 +95,54 @@ What: `lico board show` and `lico project show` of the project of this folder on
 | the answer to the first text and the answer to the queued text | **both at 15.486 s, in one turn**: the queued text was folded into the turn that was running, no extra turn |
 
 What it means for P02 (nothing is built on it here): a text told to a **running** session costs no extra turn and is read at its next boundary; a text told to an **idle** session starts a turn (about 1.4 s for a tiny one) that is billed. So the telling of a card is sent **while a turn runs when one runs**, and an idle session is woken only for a card that blocks it (D6 and the review point c4 stand). The transport adds nothing worth shaving (milliseconds). One measure, one session, Sonnet: not a claim about Codex or agy.
+
+### S2-S7 - what was built and measured (2026-12-08, local, nothing pushed; code of the measures and the mutations in `private/scratch/202612/20261208/00009_m27_p01/`)
+
+Commits on `phase/M27-P01-board-and-project`: `1e9c349` (S2-S4: the engine, the store, the search, the project map, the seven new crates with the notices, the Codex pin), and the S5-S7 commit that carries the operations, the commands, the `sessions` fields, the protocol note, `0.9.36` and this report.
+
+**Deviations from the steps, said plainly**
+
+- S5 named a Python mirror `v1_board.py`. None was made: the 13 operations are socket-only and go through the driver port like the terminal's and the browser's, which have no mirror either (`v1.py` is at 800 lines and takes none). The protocol note has the 13 rows; `tests/test_control_parity.py` pins the list of operations.
+- S5 named `cli_board.rs`; the file is `board_cli.rs` (the naming of the neighbours `bot_cli.rs`). The host ops are `board/ops.rs`, not an `ipc/` file (there is none).
+- A stale refusal carries only its code (`stale`), not the current version: the driver port's errors are static codes. The caller reads the card again, which is what the command line does.
+- The one id length (B6) is not done: the 7-character display is the window's, a window change, left to P04.
+- `Board::answer`, `card_done` and `event_add` exist only under `cfg(test)` until P02/P04 call them (no dead code, no `allow`).
+
+**Acceptance**
+
+| Acceptance | Result | Checked by |
+|---|---|---|
+| a write with a stale version is refused | met | Rust store and ops tests; `test_board_cli.py` (`stale`, exit 2) |
+| an answer cannot be altered or removed; an event cannot be rewritten | met | triggers of the engine; store tests; mutation caught |
+| a kill leaves a database that opens, no half-written answer | met for the host: 25 acknowledged cards with 25 events after the host was killed and started again, `integrity_check` ok | `test_board_cli.py` |
+| search finds a word of title, body, note; a Korean word with an ending | met | Rust tests; `test_board_cli.py`; measure below |
+| restart and purge lose nothing that was not purged | met | ops test (two projects, one purged); `test_board_cli.py` |
+| a moved folder is the same project, `former` kept, a refused move changes nothing | met | project tests; `test_board_cli.py` (`project_exists`) |
+| nothing is written in the project folder | met | tests list the folder before and after (Rust and Python) |
+| no verb of P01 answers a card | met | ops test over the list of 13; `test_board_cli.py` (`board answer`/`decide` are usage errors, no op with `answer` in its name) |
+| `sessions` shows folder, role, kind, state, `waits_on` | met except the one id length (P04) | `tools_sessions` test; the tool list stays inside the 5,840-byte budget |
+| 5,000 cards and 50,000 events open and a word search answers in under 1 s | met | measure below |
+| the dependency set builds offline, the binary growth is written | built offline; growth +1,628,992 bytes (13,137,720 to 14,766,712); **the identical-hash acceptance run of the suite (two clean clones) has not been run**: it is the owner's publication stage | `Cargo.lock` diff, `ls -l` |
+| no file over 800 lines, no allowlist entry | the files this phase adds or changes are under 800 (`tools.rs` 779, `cli.rs` 751, `mcp.rs` 653); `core.rs` is 932 as before (one line added) and is the ratchet's, not new debt; the ratchet runs in the suite | `wc -l`, suite |
+
+**The measure on the product** (a private host on a real disk, own state folder, never the running host; `measure_board.py`, `measure_board.json`): 5,000 cards made over the socket in 130.9 s (about 26 ms for a card with its event and its word index, every write synced), then every card changed 9 times (45,000 more writes, 1,346 s in all): 5,000 cards, 50,000 events; `board.sqlite` 7.0 MiB with a 4.1 MiB write-ahead log. After the host was killed and started again:
+
+| What | Time |
+|---|---|
+| first `board.show` (opens the file) | 5 ms |
+| search of a word held by one card | 0.2 ms |
+| search of a Korean word with an ending (20 hits) | 5 ms |
+| search of two words, first one after the restart (20 hits) | 52 ms; later ones 2 to 9 ms (`measure_board_more.py`) |
+| `board.cards` page of 500 | 4 ms; open cards, page of 100: 0.8 ms |
+| `board.check` (`integrity_check`) | 52 ms |
+| one more synced write on the filled board | 55 ms |
+
+The first line of `measure_board.json` has a two-word search that found nothing: the words were in the titles that the 9 changes had overwritten; the second measure used words that are there. A synced write is 26 to 55 ms here, not the 19 ms of the probe: the risk of the plan (a stream of events must go in one transaction) stands.
+
+**Mutation** (by hand, the sources touched after each restore): 12 mutants of the rules of the store (`mutate_board.out`): one survived, the file mode (the shell umask 0077 hid it), fixed by narrowing the mode explicitly and a test that widens the file first; and 13 mutants of the operations, the command line and the `sessions` tool (`mutate_ops.out`): 9 caught at once, 4 survived (a purge accepted with a folder beside the project, fields of another operation, a move needing only one of project and folder, an aside that keeps the open connection); each got a test or a simpler rule (the move's two fields are now stated once) and the four mutants are caught on the rerun (`mutate_ops2.out`). Board-related Rust tests: 114 pass in 2 s.
+
+**Risks seen while building**
+
+- A purge or an aside needs a terminal where the person types the id, but an agent that runs in a terminal of its own could still script it; the socket's trust is P10's, not P01's. Until then a purge is no less dangerous than `rm` in the same shell.
+- The window has no way to answer a card until P04, as the plan said; the dashboard stays the place to answer until the bridge (P03).
+- The Codex program updated itself during the work (0.172.0 to 0.174.0): the adapter contract test went red and the pin was moved in `1e9c349`; it will happen again.

@@ -31,6 +31,9 @@ pub(crate) const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                  a browser tab (http or https; the engine is installed by itself the first time, the command waits for that and says so; it is started with the first tab and ended with the last; --local lets that tab reach this computer's own addresses; shot writes the newest frame to a new PNG)\n\
   terminal open [--cwd DIR] [--shell PATH] [--size COLSxROWS] | list | close ID | send ID TEXT [--enter] | show ID [--scroll N] [--text] | resize ID COLSxROWS\n\
                  a terminal: your own shell on a pty, with no window yet (it runs as you; only this socket opens one, never the HTTP door); show prints the screen (--text: as plain text)\n\
+  project show [DIR] | move PROJECT DIR      the project of a folder (its git root; an id the host keeps, so a moved folder is the same project)\n\
+  board show|check|cards [--state S] [--after N] [--limit N] | card N | card put TITLE [--body T] [--options JSON] [--card N --ver V] | card withdraw N --ver V | note KEY | note put KEY TEXT [--ver V] | search WORDS [--limit N] [--project ID]\n\
+                 the decision board of a project (a sqlite file in the state folder, never in the project): `board aside --project ID` keeps a damaged one beside a new one, `board purge --project ID` deletes it, each after you type the id; no command answers a card\n\
   session options                models and efforts the installed Claude Code offers, and the recent folders\n\
   session rename ID [NAME]       give a session a name (no name = take it away)\n\
   session close ID [--keep-worktree|--remove-worktree] [--force-dirty]\n\
@@ -373,6 +376,13 @@ pub fn run(args: Vec<String>) {
             expect_ok(call(&mut conn, json!({"op": "session.rebind", "session": id, "generation": generation, "account": account})));
         }
         ["find", rest @ ..] => crate::bot_cli::finish(call(&mut connect(&socket), crate::find_cli::request(rest).unwrap_or_else(|_| die(1, USAGE)))),
+        ["project", rest @ ..] => crate::board_cli::finish(call(&mut connect(&socket), crate::board_cli::project_request(rest, &std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| die(1, USAGE)))),
+        ["board", verb @ ("purge" | "aside"), rest @ ..] => {
+            let id = crate::board_cli::purge_target(rest).unwrap_or_else(|| die(1, USAGE));
+            let typed = crate::board_cli::typed_id(id).unwrap_or_else(|| die(1, "a board is purged or set aside only from a terminal, by typing its project id again"));
+            crate::board_cli::finish(call(&mut connect(&socket), crate::board_cli::confirmed_request(verb, rest, &typed).unwrap_or_else(|_| die(1, "the id typed is not the project's: nothing was changed"))))
+        }
+        ["board", rest @ ..] => crate::board_cli::finish(call(&mut connect(&socket), crate::board_cli::board_request(rest, &std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| die(1, USAGE)))),
         ["bot", verb, rest @ ..] => crate::bot_cli::finish(call(&mut connect(&socket), crate::bot_cli::request(verb, rest, &std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| die(1, USAGE)))),
         ["session", "continue", id, rest @ ..] => drop(expect_ok(call(&mut connect(&socket), crate::continue_cli::request(id, rest).unwrap_or_else(|_| die(1, USAGE))))),
         ["session", verb @ ("choices" | "choose"), id, rest @ ..] => drop(expect_ok(call(&mut connect(&socket), crate::choices_cli::request(verb, id, rest, || session_generation(&mut connect(&socket), id)).unwrap_or_else(|_| die(1, USAGE))))),

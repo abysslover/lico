@@ -9,6 +9,7 @@
 //! no operation of the protocol calls it in P01.
 
 pub mod db;
+pub mod ops;
 pub mod project;
 pub mod schema;
 pub mod search;
@@ -16,6 +17,8 @@ pub mod store;
 
 #[cfg(test)]
 mod db_tests;
+#[cfg(test)]
+mod ops_tests;
 #[cfg(test)]
 mod project_tests;
 #[cfg(test)]
@@ -137,7 +140,26 @@ impl Boards {
         Ok(())
     }
 
+    /// Put a damaged database aside (kept as `board.sqlite.damaged-<ms>`, with its side files) so that the next use of the board makes a new one. For the person's say-so only; nothing does it by itself.
+    pub fn aside(&self, id: &str) -> Result<(), Error> {
+        if !project::valid_id(id) {
+            return Err(Error::Refused("bad_project"));
+        }
+        project::get(&self.state, id)?;
+        self.forget(id);
+        match db::set_aside(&self.path(id), now_ms()) {
+            Ok(_) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(Error::NotFound),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     pub fn state(&self) -> &Path {
         &self.state
     }
+}
+
+/// Registers the operations of the board with the host (called once, from the root); nothing is opened until a board is asked for.
+pub fn register() {
+    crate::driver::register_ops(ops::BoardOps::new());
 }

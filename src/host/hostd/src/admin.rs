@@ -30,6 +30,20 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "terminal.resize",
     "terminal.watch",
     "terminal.text",
+    // what a board holds is private to the person: the socket (owner-only) reads and writes it, `POST /v1` does not (M27-P01)
+    "project.show",
+    "project.move",
+    "board.show",
+    "board.cards",
+    "board.card.get",
+    "board.card.put",
+    "board.card.withdraw",
+    "board.note.get",
+    "board.note.put",
+    "board.search",
+    "board.check",
+    "board.aside",
+    "board.purge",
 ];
 
 /// Loopback HTTP routes served by `src/host/hostd/src/http.rs`.

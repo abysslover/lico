@@ -9,6 +9,7 @@ mod admin;
 mod agy;
 mod agy_store;
 mod bot_cli;
+mod board_cli;
 mod find_cli; // `lico find WORDS`: the command line of the word search `find.words` (M25-P28e)
 mod bot_corpus; // the manifest and the segments of a Bot's index, and how a search is narrowed by them (M25-P28c-4): names bot_find and fmindex only
 mod bot_find;
@@ -108,6 +109,7 @@ mod terminal_cli;
 mod testgate;
 mod tokens;
 mod tools;
+mod tools_sessions;
 mod transfer;
 mod vdisplay;
 mod worktree;
@@ -120,6 +122,7 @@ fn main() {
     memory::init_allocator();
     browser::register(); // the browser tab's operations (M17-P06): nothing runs until a tab is opened
     terminal::register(); // the terminal's operations (M23-P02): nothing runs until a terminal is opened
+    board::register(); // the operations of the decision board (M27-P01): nothing is opened until a board is asked for
     driver::register(std::sync::Arc::new(local::Local::new(std::sync::Arc::new(local::Keyring)))); // the session kind `local` (M16-P06)
     let args: Vec<String> = std::env::args().collect();
     let name = std::path::Path::new(&args[0]).file_name().and_then(|n| n.to_str()).unwrap_or("lico").to_string();

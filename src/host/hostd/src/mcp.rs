@@ -39,7 +39,7 @@ macro_rules! names {
 pub const TOOLS: [Tool; 13] = [
     Tool {
         name: "sessions",
-        description: concat!("List other Lico sessions (id, name, kind, state, busy). ", names!()),
+        description: concat!("List other Lico sessions (id, name, kind, state, busy, folder, role). ", names!()),
         args: &[],
         optional: &[],
     },

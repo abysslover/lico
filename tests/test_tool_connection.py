@@ -295,7 +295,7 @@ def test_the_list_of_tools_is_small_and_names_sessions_and_an_unknown_tool_or_a_
         assert rpc(config, "tools/call", params)[1]["error"]["code"] == -32602, params
 
 
-def test_sessions_lists_the_other_sessions_with_five_fields_and_nothing_else_and_asks_for_no_approval(world):
+def test_sessions_lists_the_other_sessions_with_eight_fields_and_nothing_else_and_asks_for_no_approval(world):
     caller, _ = world.session()
     named, named_generation = world.session(name="api-server")
     busy, busy_generation = world.session()
@@ -310,10 +310,10 @@ def test_sessions_lists_the_other_sessions_with_five_fields_and_nothing_else_and
     assert status == 200 and body["result"]["isError"] is False
     rows = {r["id"]: r for r in json.loads(body["result"]["content"][0]["text"])["sessions"]}
     assert caller not in rows and {named, busy, unnamed, long_named} <= set(rows)
-    assert rows[named] == {"id": named, "name": "api-server", "kind": "claude", "state": "running", "busy": False}
+    assert rows[named] == {"id": named, "name": "api-server", "kind": "claude", "state": "running", "busy": False, "folder": None, "role": "ordinary", "waits_on": None}
     assert rows[long_named]["name"] == long_name
     assert rows[busy]["busy"] is True and rows[busy]["name"] is None and rows[unnamed]["state"] == "disconnected"
-    assert all(set(r) == {"id", "name", "kind", "state", "busy"} for r in rows.values())             # no folder, no account, no model, no history
+    assert all(set(r) == {"id", "name", "kind", "state", "busy", "folder", "role", "waits_on"} for r in rows.values())   # the folder, the role and what it waits on (M27-P01), no account, no model, no history
     assert status_of(world.conn, caller).get("approvals") is None
 
 

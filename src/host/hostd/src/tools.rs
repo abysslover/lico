@@ -328,20 +328,6 @@ fn noted(limits: &Limits, status: u16, why: &Refusal) -> Option<String> {
     http::take(&limits.noted, NOTED_PER_SECOND, NOTED_BURST).then(|| refusal_line(status, why))
 }
 
-/// The other sessions of the host that run a provider: five fields each, nothing of their folder, account, model or history.
-fn sessions(shared: &Shared, caller: &str) -> String {
-    let list: Vec<_> = shared.sessions.read().unwrap().clone();
-    let rows: Vec<Value> = list
-        .iter()
-        .filter_map(|s| {
-            let s = s.lock().unwrap();
-            // a name was checked where it came in (create, rename, the registry): at most 60 characters, no control or hidden character
-            (s.id != caller && !s.purged && !s.provider.is_empty()).then(|| json!({"id": s.id, "name": s.settings.name, "kind": s.provider, "state": core::state_name(&s), "busy": s.busy}))
-        })
-        .collect();
-    json!({"sessions": rows}).to_string()
-}
-
 fn mcp_rename(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>) -> Result<String, String> {
     crate::calls::counted(crate::calls::window(), caller, Instant::now())?;
     let Some(raw) = arguments.get("name").and_then(Value::as_str) else {
@@ -370,6 +356,18 @@ fn offered(shared: &Shared, session: &str, folder: Option<Option<String>>) -> bo
     let no_folder = folder.as_ref().is_some_and(Option::is_none);
     let being_pinned = folder.flatten().is_some_and(|dir| crate::bots::pinning(&dir)); // the Bot is written just after its program started (M25-P40)
     no_folder || being_pinned || shared.cfg.registry_dir.parent().is_some_and(|state| crate::bots::of_session(state, session).is_some())
+}
+
+/// The other sessions of the host that run a provider (not the caller, not a purged one), as `tools_sessions` words them.
+fn sessions(shared: &Shared, caller: &str) -> String {
+    let list: Vec<_> = shared.sessions.read().unwrap().clone();
+    let bots = shared.cfg.registry_dir.parent().and_then(|state| crate::bots::load(state).ok()).unwrap_or_default();
+    let rows = list.iter().filter_map(|s| {
+        let s = s.lock().unwrap();
+        // a name was checked where it came in (create, rename, the registry): at most 60 characters, no control or hidden character
+        (s.id != caller && !s.purged && !s.provider.is_empty()).then(|| crate::tools_sessions::row(&s.id, s.settings.name.as_deref(), &s.provider, core::state_name(&s), s.busy, s.settings.cwd.as_deref(), bots.iter().any(|b| b.session == s.id)))
+    });
+    crate::tools_sessions::answer(rows.collect())
 }
 
 pub(crate) fn run(shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Result<Answer, String> {
