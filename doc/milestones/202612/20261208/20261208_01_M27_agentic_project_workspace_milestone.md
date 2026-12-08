@@ -1,8 +1,8 @@
-# M27 - A Decision Board That Reaches The Agents: The Project Workspace For Loops And Graphs, Release 0.9.36 To 0.9.46
+# M27 - A Decision Board That Reaches The Agents: The Project Workspace For Loops And Graphs, Release 0.9.36 To 0.9.47
 
-- Status: in_progress (P01 published 2026-12-08, PR #21, `main` `a9ddeb1`; P02 planned; the owner ordered on 2026-12-08 to go on with the decision work together with `lico-claude`; G1 is not recorded as a formal word, so no code before the plan of P01 is shown; `M25-P41` took 0.9.35, so the phases now run 0.9.36 to 0.9.46)
+- Status: in_progress (P01 published 2026-12-08, PR #21, `main` `a9ddeb1`; P02 planned; the owner ordered on 2026-12-08 to go on with the decision work together with `lico-claude`; G1 is not recorded as a formal word, so no code before the plan of P01 is shown; `M25-P41` took 0.9.35, so the phases now run 0.9.36 to 0.9.47)
 - Approved: not recorded (G1 open); design defaults answered: OD-207 = A (project grant), OD-208 = B (state folder only), 2026-12-08
-- Version: 2.2.0 (2.2.0 adds the review of `lico-claude` of 2026-12-08, the measure of the present dashboard tool inside a Lico session, the shift of the phase versions by one, and two corrections; 2.1.0 adds the owner's third message: Lico as the place of all agent work, and the bridge phase P03; 2.0.0 re-centres the milestone on the owner's second message of 2026-12-08; 1.0.0 had the board and the grant as its core and the decision board as one item that did not exist)
+- Version: 2.3.0 (2.3.0 adds the phase P12, the rotation of a session over the person's limit with a last-work handoff, at the end so that no phase carries a letter, and the compaction before a telling in P02; 2.2.0 adds the review of `lico-claude` of 2026-12-08, the measure of the present dashboard tool inside a Lico session, the shift of the phase versions by one, and two corrections; 2.1.0 adds the owner's third message: Lico as the place of all agent work, and the bridge phase P03; 2.0.0 re-centres the milestone on the owner's second message of 2026-12-08; 1.0.0 had the board and the grant as its core and the decision board as one item that did not exist)
 - Given by: user, 2026-12-08 (chat; the words are quoted below)
 - Project: Lico
 - Updated: 2026-12-08
@@ -78,7 +78,7 @@ Settled by the agents (`conventions/06_doctrine.md`); not put to the owner. The 
 | D12 | **The socket question (F08) is a phase of its own and a card of its own**; nothing changes who may open the socket until the owner says | a security posture, not a feature |
 | D13 | **No workflow file format and no visual graph editor in this milestone**: Lico gives the primitives; the graph is written by the planner or the person | scope |
 | D14 | **The present dashboard is bridged, not replaced, and never written by Lico.** The host reads its store read-only and delivers the answers of cards that a Lico session posted to that session, as D5/D6 say; the person keeps one dashboard for the projects that are not yet in Lico. Whether the `pri-decision` command works inside a Lico session at all is measured first | R8; the owner's third message |
-| D15 | **Patch +1 per phase, never a minor, never 1.0.0**: 0.9.36 to 0.9.46 | the owner's version pace |
+| D15 | **Patch +1 per phase, never a minor, never 1.0.0**: 0.9.36 to 0.9.47 | the owner's version pace |
 | D17 | **No web page, no new network port; the dashboard is a fixed tab of the Lico window.** The owner's reason (2026-12-08, corrected): the present dashboard is slow, gets slower as the cards of each project grow, and has to be kept open in Chrome; it is not the port as such. So the board is a file read by the host, the window is part of the Lico window and reads it in pages, and the telling of D5/D6 and the bridge of P03 use the host's own session path and the files of the present dashboard, not a server. The loopback MCP address that Claude and Codex already use is unchanged by M27 | the owner's remark; nothing to start, find, secure or keep open in a browser |
 | D16 | **Test budget as before**: at most about 100 unit tests per development turn; the 800-line limit has no exception, a new concern is a new module; the suite's limits stay (180 s, 1,536 MiB, hook 300 s) | standing orders |
 
@@ -107,6 +107,7 @@ Order is by dependency; each phase raises the patch by one in its last step and 
 | P09 | **Recall.** Tool `recall`: read-only, project scope by default, citations as data, an event for each use, masked by the existing redaction | 0.9.44 | a worker asks about last week; another project's conversation is refused; the events show who read what | F01 F07 F11 | - | - | - | not_started |
 | P10 | **The socket** (D12): the content-reading ops ask the session's credential, or the documents say they are open; the owner's card decides | 0.9.45 | the probe Q10 of the analysis re-run: "refused" or "documented open" | F08 | - | - | - | not_started |
 | P11 | **Rehearse and measure.** `lico project rehearse` plays a graph with the doubles; one real measure of the whole (two billed turns per program, by a card) | 0.9.46 | the free rehearsal at once; the real measure only after the owner's card | F14 | - | - | - | not_started |
+| P12 | **Rotation of a session over the person's limit.** A limit the person sets (for example 200k, 300k), the context size of a session, and the rule of the owner: a session at work is never ended; when it is idle and over its limit it is retired and a successor takes over **not the whole conversation but the last work** in the structure of `start_agent.sh` (a `[PRI-HANDOFF]` header, the names of the project documents that exist and no excerpt of them, the last turns uncut, the tools last used); the cards of the lineage and the answers that wait go in the successor's first input, so the answer costs no turn of its own | 0.9.47 | with the doubles: a session over the limit at work stays; idle, it is ended and the successor starts with the handoff text and the waiting answer; the cards keep their lineage | R2 c4 | - | - | - | not_started |
 
 P01 and P02 are the heart; P03 makes it work for the owner's own projects: after them an agent can ask the owner and get the answer reliably, which is the owner's first complaint. P01 and P02 can be inspected without any real program. P04 to P09 are first checked on the doubles and measured once in P11.
 
@@ -153,7 +154,7 @@ Lico is a local tool, so the rules of `05_security.md` apply by their meaning, n
 | b | it would build **P03 first** (the host notice reaching a live Claude session is the biggest unknown) | the lead's reading: P01 stays first (the board holds the cards), but its step S1 measures the host notice on a free double and on `lico-claude` with a labelled text before the schema is fixed |
 | e1 | "Out of scope" listed the bridge that D14 and P03 build | corrected in this version |
 | e2 | R8 cited Done-when 11 for the friction list, it is 12 | corrected in this version |
-| e3 | 0.9.35 was taken by the M25-P41 fix (`45b6a15`) | the phases now run 0.9.36 to 0.9.46 |
+| e3 | 0.9.35 was taken by the M25-P41 fix (`45b6a15`) | the phases now run 0.9.36 to 0.9.47 |
 
 ## Friction log: what hurt when the owner first worked only in Lico (2026-12-08)
 
