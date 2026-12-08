@@ -135,6 +135,18 @@ Lico is a local tool, so the rules of `05_security.md` apply by their meaning, n
 | Cost: a loop runs and bills while the owner is away | the budget is a hard ceiling in the grant (P08) and `Pause`; `on_no_answer` is `hold` by default (D9); the first real run uses the smallest budget |
 | A module over 800 lines | each concern is a module of its own (cards, delivery, grant, board, tasks, recall); no exception |
 
+## Friction log: what hurt when the owner first worked only in Lico (2026-12-08)
+
+Kept here so that each item becomes a phase of this or a later milestone, or a stated no (Done-when 12). Evidence: the owner's screenshot of the window and a read-only `lico status`.
+
+| # | What was seen | Evidence | Where it goes |
+|---|---|---|---|
+| FR1 | 15 of 16 sessions are old and `disconnected` and all stay in the list; there is no fold or hide, only a purge (not reversible) | `lico status`: 16 sessions, 1 running | P04 tree: active sessions first, old ones folded |
+| FR2 | The tab strip is global: the Bot tabs (`B`) and agy tabs of other places show in the window of a project, so a new session is one of many | screenshot: `B` and `A` tabs before the project's own | P04: the strip shows the project's sessions; the others are in the tree |
+| FR3 | The owner could not find the tab of the new, renamed session (`lico-claude`) in the strip: the active session's text was in the pane, but its tab was not among the 5 shown; the host had the name (`lico status`) and the code scrolls the strip to the active tab only when the active session changes | screenshot; `tabs.rs` `sync_active_tab_scroll` and the draw; cause **not found** | a small fix phase before or in P04, with a test that the active tab is always in view after a create, a rename and a close |
+| FR4 | The new session's status line says `claude-haiku-5-5`; a development session probably wants a stronger model, and the owner did not choose it | screenshot status line | check the default of a new session; P04 or a settings item |
+| FR5 | (works) The session renamed itself with the tool `mcp__lico__rename`: the tool path of Claude is reachable from a session that Lico runs | screenshot | evidence for P03 (the `pri-decision` measure is still to be made) |
+
 ## Blocked on
 
 - **G1**: the owner approves this milestone (Status to `in_progress`) before any phase plan is written or any code is built. The answers OD-207 (A) and OD-208 (B) fixed design defaults only and do not approve a phase.
