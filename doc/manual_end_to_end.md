@@ -352,7 +352,7 @@ Your answer of 2026-11-28 to the card OD-176: "the address of the time of making
 - **The Bot cannot move itself.** The tool `bot` of the programs has no `move` action: the Bot only reads, and where it works is yours to say.
 
 1. **Try it.** Pin a Bot in a folder, say something to it, `mv` the folder, see `lico bot list` say `dir_missing`, run `lico bot move lico://bot/<id> NEW`, and see that the Bot is running again in `NEW` (same address, `lico bot memory` the same note) and that `lico bot find <id> <a word said before the move>` still finds the conversations held in the old folder.
-2. **What is not claimed.** The doubles of the programs show what Lico does about the move. That a **real** conversation goes on after its **old folder is gone** was measured with the real programs by hand and is written in the report of the phase (or said there as not measured); that the two Bots of two projects never mix is the rule above, not a property of the programs.
+2. **What is not claimed.** The doubles of the programs show what Lico does about the move. That a **real** conversation goes on after its **old folder is gone** was measured with the real programs (Claude Code 2.1.339, Codex 0.174.0 and agy 1.5.25 each went on in the same conversation after the directory was renamed and the Bot was moved; the table is in the report of the phase), and it is not claimed for another version of a program; that the two Bots of two projects never mix is the rule above, not a property of the programs.
 
 ## Local model sessions (`lico gui`, `lico session create --kind local`)
 
