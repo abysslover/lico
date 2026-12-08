@@ -78,6 +78,7 @@ Settled by the agents (`conventions/06_doctrine.md`); not put to the owner. The 
 | D13 | **No workflow file format and no visual graph editor in this milestone**: Lico gives the primitives; the graph is written by the planner or the person | scope |
 | D14 | **The present dashboard is bridged, not replaced, and never written by Lico.** The host reads its store read-only and delivers the answers of cards that a Lico session posted to that session, as D5/D6 say; the person keeps one dashboard for the projects that are not yet in Lico. Whether the `pri-decision` command works inside a Lico session at all is measured first | R8; the owner's third message |
 | D15 | **Patch +1 per phase, never a minor, never 1.0.0**: 0.9.35 to 0.9.45 | the owner's version pace |
+| D17 | **No new network port.** The board is a file read by the host; the window is part of the Lico window, not a web page; the telling of D5/D6 and the bridge of P03 use the host's own session path and the files of the present dashboard, not a server. The loopback MCP address that Claude and Codex already use is unchanged by M27; whether it should give way to the stdio route that agy already has is a separate question for the owner (said 2026-12-08: running a port is inconvenient) | the owner's remark; one thing less to start, find and secure |
 | D16 | **Test budget as before**: at most about 100 unit tests per development turn; the 800-line limit has no exception, a new concern is a new module; the suite's limits stay (180 s, 1,536 MiB, hook 300 s) | standing orders |
 
 ## Out of scope
