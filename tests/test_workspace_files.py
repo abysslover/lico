@@ -212,19 +212,20 @@ def test_gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here():
                 "accounts",
                 "new_bot",
                 "new_session",
-                "new_browser",
-                "theme",
                 "words",
+                "new_browser",
+                "dashboard",
                 "files_host",
                 "new_here",
                 "refresh_files",
                 "toggle_hidden",
                 "prev_page",
                 "next_page",
+                "theme",  # M27-P04: the theme is last, alone at the right edge, after the Files screen's words
             ]
             # M24-P09: the icons are twice the old size but the Files screen's text buttons keep theirs (half an icon: one line and a pixel), centred in the taller row
             icon = u_files["toolbar"]["buttons"][0]["rect"]
-            for b in u_files["toolbar"]["buttons"][6:]:
+            for b in u_files["toolbar"]["buttons"][6:-1]:  # the six icons come first, the theme (an icon) is last
                 th = b["rect"][3] - b["rect"][1]
                 assert abs(th - (icon[3] - icon[1]) / 2) <= 2, (b["id"], b["rect"], icon)
                 assert abs((b["rect"][1] + b["rect"][3]) / 2 - (icon[1] + icon[3]) / 2) <= 1, ("centred in the row", b["id"], b["rect"], icon)

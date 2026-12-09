@@ -1,5 +1,5 @@
-//! The right-click menu of the chat (`M25-P14c`): a right click in the conversation of a Claude, Codex or agy session opens a small menu of two lines, `Model: <the one that runs>` and
-//! `Effort: <the one that runs>`; a click, Enter or Space on a line opens the window of the model and the effort (`panel/choices_ui.rs`) with the keys on that row; Escape, a click elsewhere or another
+//! The right-click menu of the chat (`M25-P14c`): a right click in the conversation of a Claude, Codex or agy session opens a small menu of three lines, `Model: <the one that runs>`,
+//! `Effort: <the one that runs>` and `Rename` (`M27-P04`: the field window of F2); a click, Enter or Space on the first two opens the window of the model and the effort (`panel/choices_ui.rs`) with the keys on that row; Escape, a click elsewhere or another
 //! mouse button closes it. A terminal, a browser tab, a local model, an ended session, an open screen and any other popup get no menu. The values on the lines are what the window already knows of
 //! the session (what the program reported and what was chosen); the window then asks the host for the live ones.
 
@@ -20,6 +20,8 @@ pub(crate) enum Kind {
     Effort,
     /// The one line of the menu of a Chats card (`M25-P19b`): the conversation goes on in another program.
     Continue,
+    /// The third line of the chat's menu (`M27-P04`): the same field window as F2.
+    Rename,
 }
 
 /// One line of the menu: what it opens and its words.
@@ -55,7 +57,7 @@ pub(crate) fn items(model: &str, effort: &str) -> Vec<Item> {
             format!("{name}: {value}")
         }
     };
-    vec![Item { kind: Kind::Model, label: line("Model", model) }, Item { kind: Kind::Effort, label: line("Effort", effort) }]
+    vec![Item { kind: Kind::Model, label: line("Model", model) }, Item { kind: Kind::Effort, label: line("Effort", effort) }, Item { kind: Kind::Rename, label: "Rename".into() }]
 }
 
 /// The line after `from` going down or up; `from` at the ends (the selection stops there).
@@ -66,7 +68,7 @@ pub(crate) fn step(len: usize, from: usize, down: bool) -> usize {
 /// The row of the window that a line opens.
 pub(crate) fn group_of(kind: Kind) -> Group {
     match kind {
-        Kind::Model | Kind::Continue => Group::Model, // (`Continue` opens another screen: `chatmenu_run` does not ask)
+        Kind::Model | Kind::Continue | Kind::Rename => Group::Model, // (`Continue` and `Rename` open another screen: `chatmenu_run` does not ask)
         Kind::Effort => Group::Effort,
     }
 }
@@ -83,7 +85,6 @@ impl App {
         self.ui.panel.is_some()
             || self.ui.menu_open.is_some()
             || self.ui.sidebar.dirmenu.is_some()
-            || self.ui.sidebar.newchat.is_some()
             || self.sidebar_host_popup_open()
             || self.ui.sidebar.nav.popup_open
             || self.mention_candidates().is_some()
@@ -195,6 +196,7 @@ impl App {
                     Some(conversation) => self.continue_open_outside(conversation),
                     None => self.continue_open(&menu.card.clone().unwrap_or_default()),
                 },
+                Kind::Rename => self.ask_open(super::panel::confirm::Act::Rename),
                 kind => self.choices_open(group_of(kind), None),
             }
         }

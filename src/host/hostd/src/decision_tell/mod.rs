@@ -3,18 +3,15 @@
 //!
 //! The rules are the owner's (2026-12-08): the asker's session is told in the way that costs least. **A session that is at work** is told at once: the text is folded into the turn that runs and
 //! starts no turn of its own. **An idle session** is a finished task, so it may be compacted first and then told (the glue decides whether it can be: the setting, the size of its context, the program).
-//! **A session over the person's limit is never woken and never compacted**: the card waits. A re-telling only ever goes into a turn that runs, never wakes a session. At most three tellings a minute
-//! apart; ten minutes after the first telling without an acknowledgement the delivery is `stalled`, never silently.
+//! **A session over the person's limit is never woken and never compacted**: the card waits.
+//!
+//! **M27-P04 (D12, D13): a delivery counts as read.** An answer is told **once**: there is no second telling, no gap between tellings and no stall. What can be told afterwards is a *change* of the
+//! answer, as one short line (`change_text`), never the card again; it goes only into a turn that runs, never wakes an idle session and never reaches a session that is over the limit, blocked or gone.
 
 use crate::board::answer::{Answer, Delivery};
 use crate::board::cards::OTHER;
 use crate::board::store::Card;
 
-pub const MAX_TELLINGS: i64 = 3;
-/// The least time between two tellings of one answer.
-pub const GAP_MS: i64 = 60_000;
-/// How long after the first telling an answer that was not acknowledged is called `stalled`.
-pub const STALL_MS: i64 = 600_000;
 /// The longest note of the person that is put into a telling whole; a longer one is cut and the agent is told where to read the rest.
 pub const NOTE_CUT: usize = 3_000;
 
@@ -38,24 +35,23 @@ pub enum Step {
     Nothing,
     /// No session can be told: the delivery waits (it is marked, and told when a session comes).
     Wait,
-    /// Tell now. The text goes into the running turn (`Busy`) or starts one (`Idle`).
+    /// Tell the answer now, the one telling it will ever have. The text goes into the running turn (`Busy`) or starts one (`Idle`).
     Tell,
+    /// Tell the change of the answer now, as one line, into the turn that runs.
+    Change,
     /// Send `/compact` first, and tell when the session is idle again.
     Compact,
-    /// Told and not acknowledged for ten minutes.
-    Stall,
 }
 
-/// What to do about one delivery that is not acknowledged, at `now` (milliseconds).
-pub fn plan(now: i64, d: &Delivery, stand: Stand) -> Step {
-    if !matches!(d.state.as_str(), "pending" | "told" | "waiting") {
+/// What to do about one delivery, given what the host sees of the session.
+pub fn plan(d: &Delivery, stand: Stand) -> Step {
+    if d.told > 0 {
+        // delivered: counts as read. Only a change that is due is told, and only into a turn that runs
+        return if d.change_due && d.state != "done" && stand == Stand::Busy { Step::Change } else { Step::Nothing };
+    }
+    if !matches!(d.state.as_str(), "pending" | "waiting") {
         return Step::Nothing;
     }
-    if d.state == "told" && d.first_told_at > 0 && now - d.first_told_at >= STALL_MS {
-        return Step::Stall;
-    }
-    let first = d.told == 0;
-    let may_retell = d.told < MAX_TELLINGS && now - d.last_told_at >= GAP_MS;
     match stand {
         Stand::Gone => {
             if d.state == "waiting" {
@@ -65,13 +61,7 @@ pub fn plan(now: i64, d: &Delivery, stand: Stand) -> Step {
             }
         }
         Stand::Blocked => Step::Nothing,
-        Stand::Busy => {
-            if first || may_retell {
-                Step::Tell
-            } else {
-                Step::Nothing
-            }
-        }
+        Stand::Busy => Step::Tell,
         Stand::Idle { over_limit: true, .. } => {
             if d.state == "pending" {
                 Step::Wait
@@ -80,9 +70,7 @@ pub fn plan(now: i64, d: &Delivery, stand: Stand) -> Step {
             }
         }
         Stand::Idle { can_compact, .. } => {
-            if !first {
-                Step::Nothing // a re-telling never wakes a session
-            } else if can_compact {
+            if can_compact {
                 Step::Compact
             } else {
                 Step::Tell
@@ -102,9 +90,8 @@ fn option_words(card: &Card, id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 
-/// The text of a telling, as the agent reads it: written to be understood after a compaction (the card is named in a line), never a command beyond the card. `again` is `(n, of)` for a re-telling.
-/// `hhmm` is the time the host writes in its notices.
-pub fn told_text(hhmm: &str, card: &Card, answer: &Answer, again: Option<(i64, i64)>) -> String {
+/// The text of a telling, as the agent reads it: written to be understood after a compaction (the card is named in a line), never a command beyond the card. `hhmm` is the time the host writes in its notices.
+pub fn told_text(hhmm: &str, card: &Card, answer: &Answer) -> String {
     let chose = if answer.option == OTHER { "chose their own words".to_string() } else { format!("chose {}", option_words(card, &answer.option)) };
     let note = if answer.note.trim().is_empty() {
         String::new()
@@ -117,13 +104,34 @@ pub fn told_text(hhmm: &str, card: &Card, answer: &Answer, again: Option<(i64, i
     } else {
         format!(" Their note: \"{}\".", answer.note.trim())
     };
-    let again = again.map(|(n, of)| format!("Again ({n} of {of}): ")).unwrap_or_default();
-    let mut text = format!("[from lico | {hhmm} | decision {id}]\n{again}Your card {id}, \"{title}\": the person {chose}.{note}\n", id = card.id, title = card.title);
+    let mut text = format!("[from lico | {hhmm} | decision {id}]\nYour card {id}, \"{title}\": the person {chose}.{note}\n", id = card.id, title = card.title);
     if !card.not_approved.trim().is_empty() {
         text.push_str(&format!("Not approved: {}\n", card.not_approved.trim()));
     }
     text.push_str(&format!("Act on it, then reply with the tool decision (action ack, card {}, seen).", card.id));
     text
+}
+
+/// The longest note of a change that is put into its line whole.
+pub const CHANGE_NOTE_CUT: usize = 500;
+
+/// The line that tells a change of an answer (M27-P04, D13): the option the session was last told, the option that stands now, and the person's note when there is one. Never the card again. The session may
+/// read the card with the tool decision if it needs the options. The same option again is `confirmed`.
+pub fn change_text(hhmm: &str, card: i64, was: &str, now: &Answer) -> String {
+    let outcome = if was == now.option { "confirmed".to_string() } else { format!("now {}", now.option) };
+    let note: String = now.note.split_whitespace().collect::<Vec<_>>().join(" ");
+    let note = if note.is_empty() {
+        String::new()
+    } else if note.len() > CHANGE_NOTE_CUT {
+        let mut end = CHANGE_NOTE_CUT;
+        while !note.is_char_boundary(end) {
+            end -= 1;
+        }
+        format!(" Note: {} (cut here; the tool decision, action get, card {card}, has all of it).", &note[..end])
+    } else {
+        format!(" Note: {note}.")
+    };
+    format!("[from lico | {hhmm} | decision {card}]\nDecision {card} changed by the owner: was {was}, {outcome}.{note}")
 }
 
 /// The words put before the first input of a new session when answers of an earlier session of the project wait (one line for each card, at most `MAX_WAITING` of them): the card, the choice, and where to

@@ -249,7 +249,7 @@ def test_mention_popup_shared_context_call_room_tab_sidebar_say_copy_and_hangup(
                 # 7. M22-P03: the left side has no Calls tab. A room is seen between the agents: the tab of each of its two sessions carries the mark `⇄` (`room` is the call id),
                 #    and a click on the mark opens the room. Close the room's tab; the mark brings it back.
                 sb = u_after_say["sidebar"]
-                assert sb["tab_labels"] == ["Directories", "Chats"] and sb.get("calls_tab_rect") is None and "call_entries" not in sb and "call_peer_starters" not in sb
+                assert sb["tab_labels"] == ["Directories", "Chats", "Bots"] and sb.get("calls_tab_rect") is None and "call_entries" not in sb and "call_peer_starters" not in sb
                 by_session = {t["session"]: t for t in u_after_say["tabs"]["items"]}
                 assert by_session[s_lico]["room"] == call_id and by_session[s_avatar]["room"] == call_id, by_session
                 assert "⇄" in by_session[s_lico]["label"] and by_session[s_lico]["mark_rect"] is not None

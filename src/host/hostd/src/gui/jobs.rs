@@ -16,7 +16,7 @@ pub(crate) enum AsyncJob {
     SidebarDir { req_id: u64, ssh_host: Option<String>, dir: String, keep_page: bool, fallback_root: bool },
     SidebarNavSave,
     SidebarChats { req_id: u64, scope_key: String, page: usize },
-    ChatResume { req_id: u64, created_cwd: Option<String> }, NewChatLast { req_id: u64, account: String }, NewChatStart { req_id: u64, created_cwd: Option<String>, resume: bool },
+    ChatResume { req_id: u64, created_cwd: Option<String> },
     CallGet { call_id: String }, CallSay { call_id: String, text: String },
     CallAction,
     LlmFind { req_id: u64 },

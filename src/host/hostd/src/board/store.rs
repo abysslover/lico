@@ -31,6 +31,9 @@ pub struct Card {
     pub req: String,
     /// The card this one replaces (0 when none).
     pub replaces: i64,
+    /// The asker that took its answered card back for a correction (M27-P04: `amend`), and what it said; empty when the card was never amended.
+    pub amended_by: String,
+    pub amend_note: String,
 }
 
 /// A card to make (`id: None`) or to change (`id` and the `expect_ver` it was read at).
@@ -88,10 +91,12 @@ pub(super) fn card_of(r: &rusqlite::Row) -> rusqlite::Result<Card> {
         not_approved: r.get(11)?,
         req: r.get(12)?,
         replaces: r.get::<_, Option<i64>>(13)?.unwrap_or(0),
+        amended_by: r.get(14)?,
+        amend_note: r.get(15)?,
     })
 }
 
-pub(super) const CARD_COLUMNS: &str = "id, ver, title, body, options, state, asker, created_at, updated_at, recommendation, if_undecided, not_approved, req, replaces";
+pub(super) const CARD_COLUMNS: &str = "id, ver, title, body, options, state, asker, created_at, updated_at, recommendation, if_undecided, not_approved, req, replaces, amended_by, amend_note";
 
 /// One line of the log, in the transaction of the change it tells of.
 pub(super) fn log(conn: &rusqlite::Connection, at: i64, kind: &str, card: Option<i64>, session: &str, body: &str) -> Result<(), Error> {

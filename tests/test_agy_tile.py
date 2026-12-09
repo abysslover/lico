@@ -10,11 +10,11 @@ from pathlib import Path
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
-from tests.gui_helpers import centre
+from tests.gui_helpers import centre, menu_click
 from tests.test_agy_session import simulator_args, started_as
 from tests.test_codex_adapter import usual_umask, wait_for
 from tests.test_pin_codex_agy import agy_starts
-from tests.test_terminal_tab import new_session_button, rig, shot, walk_then_choose_home
+from tests.test_terminal_tab import new_session_button, rig, shot, walk_into_inner
 
 FAKE = '#!/bin/sh\necho "agy-up $# args in $(pwd)"\nsleep 60\n'
 
@@ -85,8 +85,9 @@ def test_the_agy_picture_is_second_and_starts_a_session_that_asks_in_the_folder_
             shot(w, "12_agy_started_from_new_session.png")
 
 
-def test_agy_starts_in_the_folder_the_left_lists_also_when_the_scope_is_home():
-    """The owner's report (2026-11-20): the folder agy ran in had nothing to do with the work directory. The simulator's first line says where it ran."""
+def test_agy_starts_in_the_folder_the_left_lists_after_a_walk_into_a_subfolder():
+    """The owner's report (2026-11-20): the folder agy ran in had nothing to do with the work directory. The simulator's first line says where it ran. (M27-P04: the Home row that made the scope Home
+    is gone, and a session of the Bots place would be a second start of the simulator, so this test walks into the subfolder and no longer sets the scope; the terminal test keeps the Home scope.)"""
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
         project = root.resolve() / "project"
@@ -98,7 +99,7 @@ def test_agy_starts_in_the_folder_the_left_lists_also_when_the_scope_is_home():
 
         received = root / "agy_received.txt"
         with ProductWindow(**rig(root, path_prefix=str(root / "bin"), before_window=before, host_args=simulator_args(received))) as w:
-            listed = walk_then_choose_home(w, project)
+            listed = walk_into_inner(w, project)
             w.click(*centre(agy_tile(w)["rect"]))
             wait_for(lambda: (u := w.ui()) and u["panel"] is None and len(u["rows"]) == 1)
             first = wait_for(lambda: started_as(received))[0]
@@ -131,11 +132,12 @@ def test_agy_in_the_home_bin_is_found_and_a_file_that_cannot_run_is_not_and_a_gr
 
 
 def bot_tiles(w: ProductWindow) -> list[dict]:
-    """The pictures of the first step of New Bot session (the robot of the toolbar), once they are drawn."""
+    """The pictures of the first step of New Bot session (Session > New Bot session, Ctrl+Shift+N), once they are drawn. M27-P04: the robot of the toolbar makes the Bot of the folder on the left, so the
+    global Bot of these tests is asked for by the menu line that is still there."""
     w.proc.stdin.write("load\n")
     w.proc.stdin.flush()
     wait_for(lambda: (x := w.ui()) and x["toolbar"]["shown"] and x["toolbar"]["buttons"][0]["rect"])
-    w.click(*centre(next(b for b in w.ui()["toolbar"]["buttons"] if b["id"] == "new_bot")["rect"]))
+    menu_click(w, 1, "New Bot session")
     return wait_for(lambda: (p := w.ui()["panel"]) and p["form"] and p["form"]["tiles"] and all(t["rect"] for t in p["form"]["tiles"]) and p["form"]["tiles"])
 
 

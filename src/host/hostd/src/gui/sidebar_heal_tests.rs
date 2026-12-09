@@ -69,7 +69,7 @@ fn the_list_of_chats_is_asked_again_when_the_host_was_not_there_and_not_for_anot
     busy.sidebar_heal();
     assert_eq!(busy.ui.async_seq, before, "not while a request is on the way");
     let mut refused = window(None);
-    refused.ui.sidebar.chats.error = Some("That chat is running in another terminal; it cannot be resumed from here. Use + New chat for a new one.".into());
+    refused.ui.sidebar.chats.error = Some("That chat is running in another terminal; it cannot be resumed from here. Use the + button for a new session.".into());
     let before = refused.ui.async_seq;
     refused.sidebar_heal();
     assert_eq!(refused.ui.async_seq, before, "an answer of the host is not asked again");

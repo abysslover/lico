@@ -33,6 +33,10 @@ pub struct ToolBtn {
     pub reason: Option<&'static str>,
     /// An icon button (`M22-P04`): square, drawn by the window; `label` is its word (the state, the hover line). `None`: a text button.
     pub icon: Option<Icon>,
+    /// A gap of half an icon's width before this button: it starts a group of the bar (`M27-P04`: Account, Bot and New session, Search words and Open browser, Dashboard).
+    pub gap_before: bool,
+    /// The button stays at the right edge of the bar and is not one of the groups (the theme, `M27-P04`).
+    pub at_right: bool,
 }
 
 #[derive(Default)]
@@ -138,17 +142,25 @@ impl App {
     /// menus. The account icon is lit while the host says there is no account at all (it is the first step); the robot and the plus are never greyed, because Local LLM needs no account
     /// (the wizard greys the Claude and Codex icons itself). With the Files panel open the panel's own buttons follow the icons: they act on what the panel shows.
     pub(crate) fn toolbar_entries(&self) -> Vec<ToolBtn> {
-        let icon_btn = |label: &str, id: &'static str, cmd: Cmd, icon: Icon| ToolBtn { label: label.into(), id, cmd, active: false, reason: None, icon: Some(icon) };
+        let icon_btn = |label: &str, id: &'static str, cmd: Cmd, icon: Icon| ToolBtn { label: label.into(), id, cmd, active: false, reason: None, icon: Some(icon), gap_before: false, at_right: false };
         let none_yet = self.ui.account_kinds.as_ref().is_some_and(Vec::is_empty);
         let mut accounts = icon_btn(if none_yet { "Accounts: none yet, add one to use Claude or Codex" } else { "Accounts" }, "accounts", Cmd::Accounts, Icon::Account);
         accounts.active = none_yet;
+        let (bot_word, dashboard_reason) = self.bot_and_dashboard_words();
+        let after_gap = |mut b: ToolBtn| {
+            b.gap_before = true;
+            b
+        };
+        let mut dashboard = icon_btn("Dashboard", "dashboard", Cmd::Dashboard, Icon::Dashboard);
+        dashboard.reason = dashboard_reason;
+        // the order of the owner's words of 2026-12-09: Account, (Bot, New session), (Search words, Open browser), Dashboard, and the theme alone at the right edge
         let mut out = vec![
             accounts,
-            icon_btn("New Bot session", "new_bot", Cmd::NewGlobalSession, Icon::Bot),
+            after_gap(icon_btn(&bot_word, "new_bot", Cmd::BotHere, Icon::Bot)),
             icon_btn("New session", "new_session", Cmd::NewSession, Icon::Plus),
+            after_gap(icon_btn("Search words", "words", Cmd::Words, Icon::Search)),
             icon_btn("Open browser", "new_browser", Cmd::NewBrowser, Icon::Browser),
-            icon_btn(&self.ui.theme.label(), "theme", Cmd::CycleTheme, self.ui.theme.icon()),
-            icon_btn("Search words", "words", Cmd::Words, Icon::Search),
+            after_gap(dashboard),
         ];
         let in_files = self.ui.panel.as_ref().is_some_and(|p| p.step == super::super::panel::Step::Files);
         if in_files {
@@ -156,7 +168,7 @@ impl App {
             let hidden_label = if self.ui.show_hidden { "Hidden: on" } else { "Hidden: off" };
             let (host_label, host_active, host_reason) = self.files_host_toolbar_state();
             let new_here_reason = self.files_new_here_reason();
-            let text = |label: String, id: &'static str, cmd: Cmd, active: bool, reason: Option<&'static str>| ToolBtn { label, id, cmd, active, reason, icon: None };
+            let text = |label: String, id: &'static str, cmd: Cmd, active: bool, reason: Option<&'static str>| ToolBtn { label, id, cmd, active, reason, icon: None, gap_before: false, at_right: false };
             out.extend([
                 text(host_label, "files_host", Cmd::CycleFilesHost, host_active, host_reason),
                 text("+ New here".into(), "new_here", Cmd::NewInViewedDir, false, new_here_reason),
@@ -167,8 +179,11 @@ impl App {
             ]);
         }
         if self.can_copy() {
-            out.push(ToolBtn { label: "Copy".into(), id: "copy", cmd: Cmd::Copy, active: false, reason: None, icon: None });
+            out.push(ToolBtn { label: "Copy".into(), id: "copy", cmd: Cmd::Copy, active: false, reason: None, icon: None, gap_before: false, at_right: false });
         }
+        let mut theme = icon_btn(&self.ui.theme.label(), "theme", Cmd::CycleTheme, self.ui.theme.icon());
+        theme.at_right = true;
+        out.push(theme);
         out
     }
 
@@ -188,6 +203,8 @@ impl App {
                 cmd,
                 Cmd::NewSession
                     | Cmd::NewGlobalSession
+                    | Cmd::BotHere
+                    | Cmd::Dashboard
                     | Cmd::Accounts
                     | Cmd::CycleTheme
                     | Cmd::Words
@@ -242,7 +259,7 @@ impl App {
                     "enabled": b.reason.is_none(),
                     "active": b.active,
                     "reason": b.reason,
-                    "rect": self.ui.toolbar_geom.rects.get(i),
+                    "rect": self.ui.toolbar_geom.rects.get(i).filter(|r| r[2] > r[0]),
                 })
             })
             .collect();
@@ -313,17 +330,45 @@ impl App {
         let hover = self.ui.toolbar_geom.hover;
         let mut tip: Option<String> = None;
         let texts = tool_entries.iter().filter(|b| b.icon.is_none()).count();
-        let room = width as f32 - 4.0 * s - tx;
+        let edge = width as f32 - 4.0 * s;
+        let groups = tool_entries.iter().filter(|b| b.gap_before).count() as f32;
+        let room = edge - tx - groups * 0.5 * side;
         let text_widths: f32 = tool_entries.iter().filter(|b| b.icon.is_none()).map(|b| controls.width(fs, &b.label)).sum();
         let icon_w = icon_fit(side, text_button_h(s, line_h), tool_entries.len() - texts, text_widths, texts, room, s);
         let widths: Vec<f32> = tool_entries.iter().map(|b| if b.icon.is_some() { icon_w } else { controls.width(fs, &b.label) }).collect();
         let (pad, gap) = toolbar_spacing(&widths, texts, room, s);
+        // a comma of the owner's words: half an icon; when the row is so narrow that the icons are already at their least and the buttons still do not fit with it, the comma closes up
+        let used = |gap_of_group: f32| widths.iter().sum::<f32>() + texts as f32 * pad * s + widths.len().saturating_sub(1) as f32 * gap * s + groups * gap_of_group;
+        let group_gap = if used(0.5 * icon_w) > edge - tx { 0.0 } else { 0.5 * icon_w };
+        // what stands at the right edge takes its place first; the others close up from the left and stop where it begins
+        let right_w: f32 = tool_entries.iter().zip(&widths).filter(|(b, _)| b.at_right).map(|(_, w)| *w + gap * s).sum();
+        // the panel's own buttons come before the theme: when the row is so narrow that the icons are at their least and the words of a panel (the Files screen) still do not fit beside the theme, the
+        // theme is left out of the row (it is a line of the View menu too) so that no word of the panel is pushed out (`M27-P04`: the Dashboard made the row one icon longer)
+        let left_w = used(group_gap) - tool_entries.iter().zip(&widths).filter(|(b, _)| b.at_right).map(|(_, w)| *w + gap * s).sum::<f32>();
+        let theme_out = texts > 0 && left_w + right_w + group_gap.min(8.0 * s) > edge - tx;
+        let right_w = if theme_out { 0.0 } else { right_w };
+        let stop = edge - right_w - if theme_out { 0.0 } else { group_gap.min(8.0 * s) };
+        let mut right_x = edge;
         for (i, btn) in tool_entries.iter().enumerate() {
             let bw = if btn.icon.is_some() { icon_w } else { widths[i] + pad * s };
-            if tx + bw > width as f32 - 4.0 * s {
-                break;
+            if btn.at_right && theme_out {
+                self.ui.toolbar_geom.rects.push([0.0; 4]);
+                continue;
             }
-            let r = button_rect(btn.icon.is_some(), tx, bw, by0, side, text_h);
+            let x = if btn.at_right {
+                right_x -= bw;
+                right_x
+            } else {
+                if btn.gap_before && i > 0 {
+                    tx += group_gap;
+                }
+                tx
+            };
+            if !btn.at_right && x + bw > stop {
+                self.ui.toolbar_geom.rects.push([0.0; 4]); // it does not fit: no box, so no click and no hover (the indexes of the buttons stay)
+                continue;
+            }
+            let r = button_rect(btn.icon.is_some(), x, bw, by0, side, text_h);
             let (fill, col) = if btn.reason.is_some() {
                 (0xFF1B_222D, dim)
             } else if btn.active || (btn.icon.is_some() && hover == Some(i)) {
@@ -343,12 +388,16 @@ impl App {
                 None => controls.button(fs, swash, buf, width, height, r, &btn.label, fill, col, Action::Toolbar(i)),
             }
             self.ui.toolbar_geom.rects.push(r);
-            tx += bw + gap * s;
+            if btn.at_right {
+                right_x -= gap * s;
+            } else {
+                tx += bw + gap * s;
+            }
         }
         // the word of the icon the pointer is over, after the last button
         if let Some(label) = tip {
             let lx = tx + 6.0 * s;
-            if lx + controls.width(fs, &label) < width as f32 - 4.0 * s {
+            if lx + controls.width(fs, &label) < stop {
                 controls.text(fs, swash, buf, width, height, lx, by0 + (side - lh) * 0.5, width as i32, &label, dim);
             }
         }

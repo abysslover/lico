@@ -107,10 +107,14 @@ impl App {
         (self.sidebar_shown() && !sb.global_scope).then(|| path_text(sb.ssh_host.as_deref(), &sb.cwd, None))
     }
 
-    /// Whether the bar is on a folder at rest (not counting the pointer): the Files panel's, or the directory the sidebar shows. When it is not, a Bot session's bar says `lico://bots`, which is what the
-    /// strip above it would say too (`M25-P25`: the place of a Bot session is said once).
-    pub(crate) fn path_on_a_folder(&self) -> bool {
-        self.path_selected().is_some()
+    /// The place of the open session when it is a Bot on this machine (`M27-P04`): `lico://bots/<its folder>`, or `lico://bots` for a global Bot. The place wins over the directory the sidebar shows, because
+    /// the bar then says what the session is.
+    fn path_bot_place(&self) -> Option<String> {
+        let row = self.ui.rows.iter().find(|r| r.session == self.session)?;
+        if row.bot.is_empty() || !row.ssh_host.is_empty() {
+            return None;
+        }
+        Some(if row.cwd.is_empty() { BOTS_PATH.to_string() } else { format!("{BOTS_PATH}/{}", row.cwd.trim_start_matches('/')) })
     }
 
     /// The working directory of the active session (none for a Bot session).
@@ -120,7 +124,8 @@ impl App {
     }
 
     fn path_now(&self) -> (String, Source) {
-        pick(self.path_pointed(), self.path_selected(), self.path_session())
+        let bot = self.path_bot_place();
+        pick(self.path_pointed(), if bot.is_some() { None } else { self.path_selected() }, bot.or_else(|| self.path_session()))
     }
 
     /// The pointer moved: true when the path under it changed and the bar has to be drawn again.

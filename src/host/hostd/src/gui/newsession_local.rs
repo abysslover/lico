@@ -1,20 +1,8 @@
-//! The Local provider of the new-session form (M16-P07): the one look for model servers (only when the person asks on the Server row), what it found, the form on Local from
-//! "+ New chat", and the way back to the other providers for the forms that name a folder. Kept in its own file so that the form stays under the size limit.
+//! The Local provider of the new-session form (M16-P07): the one look for model servers (only when the person asks on the Server row), what it found, and the way back to the other providers for the forms that name a folder. Kept in its own file so that the form stays under the size limit.
 
 use super::*;
 
 impl App {
-    /// The form on Local with the given server and model (from + New chat's Options...): the one server is offered at once, no look is made.
-    pub(crate) fn form_choose_local(&mut self, addr: &str, api: &str, model: &str) {
-        let server = Server { addr: addr.into(), api: api.into(), models: vec![model.into()], wants_key: false, remembered: true };
-        self.with_form(|p, f| {
-            (p.provider, f.local, f.focus) = ("local".into(), true, Field::Server);
-            p.account.clear();
-            (f.servers, f.kept, f.server, f.local_model) = (vec![server.clone()], Some(server), 0, model.into());
-        });
-        self.form_resume();
-    }
-
     /// The forms that name a folder or a host are for the other providers: a form that opened on Local (the last choice) goes to the first provider with an account.
     pub(super) fn form_leave_local(&mut self) {
         self.with_form(|p, f| {

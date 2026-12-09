@@ -12,6 +12,7 @@ pub mod answer;
 pub mod cards;
 pub mod db;
 pub mod project;
+pub mod revise;
 pub mod schema;
 pub mod search;
 pub mod store;
@@ -25,6 +26,8 @@ mod cards_tests;
 pub(crate) mod db_tests;
 #[cfg(test)]
 mod project_tests;
+#[cfg(test)]
+mod revise_tests;
 #[cfg(test)]
 mod search_tests;
 #[cfg(test)]

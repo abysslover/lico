@@ -86,10 +86,13 @@ def test_the_account_icon_leads_the_toolbar_it_is_lit_while_there_is_no_account_
         with ProductWindow(**kwargs) as w:
             _ready(w)
             buttons = wait_for(lambda: (b := w.ui()["toolbar"]["buttons"]) and b[0]["active"] and b)  # the host has answered: there is no account
-            assert [b["id"] for b in buttons] == ["accounts", "new_bot", "new_session", "new_browser", "theme", "words"], [b["id"] for b in buttons]
-            assert [b["icon"] for b in buttons] == ["account", "bot", "plus", "browser", "moon", "search"]
-            assert buttons[0]["label"].startswith("Accounts: none yet") and [b["active"] for b in buttons] == [True, False, False, False, False, False]
-            assert all(b["enabled"] and b["reason"] is None and b["rect"] for b in buttons), "the plus and the house are not greyed: Local LLM needs no account"
+            assert [b["id"] for b in buttons] == ["accounts", "new_bot", "new_session", "words", "new_browser", "dashboard", "theme"], [b["id"] for b in buttons]  # M27-P04: the owner's order, the theme last
+            assert [b["icon"] for b in buttons] == ["account", "bot", "plus", "search", "browser", "dashboard", "moon"]
+            assert buttons[0]["label"].startswith("Accounts: none yet") and [b["active"] for b in buttons] == [True, False, False, False, False, False, False]
+            # the Dashboard is the one that may be greyed (it needs a folder: M27-P04); the plus and the robot never are: Local LLM needs no account, and the robot makes a global Bot with no folder
+            has_folder = bool(w.ui()["sidebar"]["cwd"]) and not w.ui()["sidebar"]["global_scope"]
+            assert all(b["enabled"] and b["reason"] is None for b in buttons if b["id"] != "dashboard") and all(b["rect"] for b in buttons), "the plus and the robot are not greyed: Local LLM needs no account"
+            assert next(b for b in buttons if b["id"] == "dashboard")["enabled"] is has_folder
             assert all(a["rect"][2] <= b["rect"][0] for a, b in zip(buttons, buttons[1:])), "left to right, the account first"
             # drawn: the lit icon's box is not the colour of the one beside it
             assert _gray(w, buttons[0]["rect"], 2) > _gray(w, buttons[1]["rect"], 2), "the account icon is lit"
@@ -256,7 +259,7 @@ def test_the_house_opens_the_same_wizard_for_a_home_session_with_no_folder_and_s
         with ProductWindow(**kwargs) as w:
             conn = Conn(w.socket)
             _ready(w)
-            w.click(*centre(_button(w, "new_bot")["rect"]))
+            menu_click(w, 1, "New Bot session")  # M27-P04: the robot makes the Bot of the current folder; the Bots-place session is Session > New Bot session (Ctrl+Shift+N)
             first = _step(w, 0)
             assert step_title(first) == "New Bot session - step 1 of 3 - Choose" and first["form"]["wizard"]["home"] is True
             _shift_click(w, *centre(first["form"]["tiles"][0]["rect"]))

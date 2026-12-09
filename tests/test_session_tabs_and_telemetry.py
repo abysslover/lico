@@ -12,6 +12,7 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from lico_protocol.v1 import validate_response
 from tests.account_helpers import account
+from tests.gui_helpers import menu_click
 from tests.test_claude_adapter import status_of
 from tests.test_codex_adapter import usual_umask, wait_for
 from tests.test_new_session_screen import claude_args
@@ -110,8 +111,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
 
             # 2. Create a dedicated Home general session via the toolbar's house button (M22-P04: the tab row has no `+G` any more)
             assert "new_global_rect" not in u0["tabs"]
-            new_g_rect = next(b for b in u0["toolbar"]["buttons"] if b["id"] == "new_bot")["rect"]
-            w.click(*_centre(new_g_rect))
+            menu_click(w, 1, "New Bot session")  # M27-P04: the robot of the toolbar makes the Bot of the current folder; the Bots-place session is on the Session menu (Ctrl+Shift+N)
             uf = wait_for(
                 lambda: (u := w.ui())
                 and u["panel"]
@@ -141,7 +141,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             assert s_global not in (s_claude, s_codex)
             global_tab = next(t for t in ug["tabs"]["items"] if t["session"] == s_global)
             assert global_tab["global"] is True and global_tab["label"].startswith("B\u00b7")
-            assert "Bots" in ug["telemetry"]["cwd_text"] and "Home" not in ug["telemetry"]["cwd_text"]
+            assert ug["telemetry"]["cwd_text"] == "" and ug["telemetry"]["cwd_rect"] is None  # M27-P04: the strip shows no folder and no place word for a session on this machine
             assert ug["telemetry"]["tokens_text"] == "Tok: in:-- out:--"
 
             # 3. Emit live token + quota events on Claude & Codex sessions and verify telemetry bar
@@ -212,7 +212,8 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             assert uc["telemetry"]["tokens_text"] == "Tok: in:95.7k out:85"
             assert "5h:93%" in uc["telemetry"]["quota_text"] and "Wk:78%" in uc["telemetry"]["quota_text"]
             assert uc["telemetry"]["quota_level"] == "ok"
-            assert uc["telemetry"]["cwd_text"] == str(proj)
+            assert uc["telemetry"]["cwd_text"] == "" and uc["telemetry"]["cwd_rect"] is None  # M27-P04: the folder is the path bar's alone
+            assert uc["path_bar"]["text"] == str(proj), uc["path_bar"]
             if made["effort"]:
                 assert f"({made['effort'].capitalize()})" in uc["telemetry"]["model_text"]
 
@@ -229,9 +230,9 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             assert "Wk:8%" in ux["telemetry"]["quota_text"]
             assert ux["telemetry"]["quota_level"] == "critical"
 
-            # Clicking CWD segment on telemetry bar opens Working directory files at `proj`
-            assert ux["telemetry"]["cwd_rect"] is not None
-            w.click(*_centre(ux["telemetry"]["cwd_rect"]))
+            # M27-P04: the strip's folder segment is gone (the path bar says the folder); the View menu's `Working directory files` opens the files at `proj`
+            assert ux["telemetry"]["cwd_rect"] is None
+            menu_click(w, 2, "Working directory files")
             ufiles = wait_for(
                 lambda: (u := w.ui())
                 and u["panel"]

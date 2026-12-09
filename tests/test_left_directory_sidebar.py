@@ -1,6 +1,6 @@
 """M07-P02: two-tab left workspace sidebar (`[ Directories ]` | `[ Chats ]`),
 active working-directory & Global highlighting, async session-switch sync,
-`-> active` jump-back, in-memory filename filter, `.dot` toggle, pagination,
+session-switch jump-back (M27-P04: the `-> active` button is gone), in-memory filename filter, `.dot` toggle, pagination,
 inline UTF-8 preview (`Esc` straight back to chat), external opener, and `Ctrl+B` collapse."""
 
 from __future__ import annotations
@@ -47,7 +47,8 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
         (proj_b / ".env.example").write_text("PORT=8080\n", encoding="utf-8")
         (proj_b / "notes.md").write_text("# Beta Notes\nInline sidebar preview check.\n", encoding="utf-8")
         (proj_b / "report.html").write_text("<!doctype html><h1>Beta Report</h1>\n", encoding="utf-8")
-        for idx in range(28):
+        # M27-P04 removed three rows above the list, so a page holds up to 40 lines (the clamp): 60 files keep two pages
+        for idx in range(60):
             (proj_b / f"item_{idx:02d}.txt").write_text(f"row {idx}\n", encoding="utf-8")
         (nested_b / "deep.txt").write_text("deep file\n", encoding="utf-8")
 
@@ -121,7 +122,7 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             assert ub["sidebar"]["active_cwd_highlighted"] is True
             assert ub["sidebar"]["total_pages"] >= 2
 
-            # 3. Switching to a Bots session (one with no folder) highlights the Bots pill while keeping proj_b browsable
+            # 3. Switching to a Bots session (one with no folder) turns the global scope on (M27-P04: there is no Bots pill any more) while keeping proj_b browsable
             tab_g = next(t for t in ub["tabs"]["items"] if t["session"] == s_g)
             w.click(*_tab_click_xy(tab_g))
             ug = wait_for(lambda: (u := w.ui()) and u["selected"] == s_g and u["sidebar"]["global_highlighted"] is True and u)
@@ -140,7 +141,8 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             w.click(*_centre(ub_p2["sidebar"]["prev_rect"]))
             ub_p1 = wait_for(lambda: (u := w.ui()) and u["sidebar"]["page"] == 1 and u)
 
-            # 5. Navigate into `nested/` -> `active_cwd_highlighted` turns False, `can_jump_active` turns True, `-> active` jumps back
+            # 5. Navigate into `nested/` -> `active_cwd_highlighted` turns False and `can_jump_active` turns True. M27-P04: the `-> active` button and the highlighted folder line are gone
+            #    (`jump_active_rect` and `active_dir_rect` are None); the way back is to select the session again, which syncs the left side to its folder
             nested_entry = next(e for e in ub_p1["sidebar"]["entries"] if e["name"] == "nested")
             w.click(*_centre(nested_entry["rect"]))
             u_nested = wait_for(
@@ -151,10 +153,15 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             )
             assert u_nested["sidebar"]["active_cwd_highlighted"] is False
             assert u_nested["sidebar"]["can_jump_active"] is True
-            assert u_nested["sidebar"]["jump_active_rect"] is not None
-            w.click(*_centre(u_nested["sidebar"]["jump_active_rect"]))
+            assert u_nested["sidebar"]["jump_active_rect"] is None and u_nested["sidebar"]["active_dir_rect"] is None and u_nested["sidebar"]["global_rect"] is None
+            tab_a2 = next(t for t in u_nested["tabs"]["items"] if t["session"] == s_a)
+            w.click(*_tab_click_xy(tab_a2))
+            wait_for(lambda: (u := w.ui()) and u["selected"] == s_a and u["sidebar"]["cwd"] == str(proj_a.resolve()) and u)
+            tab_b3 = next(t for t in w.ui()["tabs"]["items"] if t["session"] == s_b)
+            w.click(*_tab_click_xy(tab_b3))
             ub_back = wait_for(
                 lambda: (u := w.ui())
+                and u["selected"] == s_b
                 and u["sidebar"]["cwd"] == str(proj_b.resolve())
                 and u["sidebar"]["active_cwd_highlighted"] is True
                 and u

@@ -59,6 +59,6 @@ def test_the_conversation_has_no_line_of_status_at_its_top_and_the_strip_at_the_
             t = u["telemetry"]
             assert t["shown"] and t["status_text"].startswith("claude | Work | ") and "idle" in t["status_text"], t["status_text"]
             assert u["header"].startswith("claude | Work | "), u["header"]
-            # the session has no folder (a Bot session): its place is said once (M25-P25), by the path bar, and the strip leaves its copy out
+            # the session has no folder (a Bot session): its place is said once (M25-P25), by the path bar; M27-P04: the strip never shows a folder
             assert u["path_bar"]["text"] == "lico://bots" and t["cwd_rect"] is None and t["cwd_text"] == "", (u["path_bar"], t["cwd_text"], t["cwd_rect"])
             assert t["status_text"] not in "\n".join(u["shown_lines"]), "the status is not a line of the conversation"

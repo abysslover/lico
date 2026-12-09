@@ -51,8 +51,9 @@ def search(w: ProductWindow, text: str) -> dict:
 
 def open_screen(w: ProductWindow) -> dict:
     buttons = w.ui()["toolbar"]["buttons"]
-    assert buttons[-1]["id"] == "words" and (buttons[-1]["icon"], buttons[-1]["label"]) == ("search", "Search words"), buttons
-    w.click(*centre(buttons[-1]["rect"]))
+    words = next(b for b in buttons if b["id"] == "words")  # M27-P04: the magnifier is the fourth icon (the theme is the last one now)
+    assert (words["icon"], words["label"]) == ("search", "Search words"), buttons
+    w.click(*centre(words["rect"]))
     return wait_for(lambda: (u := w.ui())["panel"] and u["panel"]["title"] == "Search words" and u["panel"]["text_entry"] and u["panel"])
 
 

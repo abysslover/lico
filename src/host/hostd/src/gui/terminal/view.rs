@@ -374,7 +374,6 @@ impl App {
             || self.files_host_popup_open()
             || self.sidebar_host_popup_open()
             || self.sidebar_bookmarks_popup_open()
-            || self.ui.sidebar.newchat.is_some()
             || self.modal_approval_row().is_some()
     }
 

@@ -56,7 +56,7 @@ def test_a_working_session_is_closed_resumed_renamed_and_deleted_from_the_window
             # F2 takes the present name into the line; Enter keeps the new one in the host
             w.key("F2")
             line = panel(w)
-            assert line["title"] == "Rename session" and line["text_entry"] and line["input"] == "api", line
+            assert line["title"] == "Rename" and line["text_entry"] and line["input"] == "api", line
             w.key("ctrl+u")
             w.type_text("backend")
             w.key("Return")
@@ -79,7 +79,7 @@ def test_a_working_session_is_closed_resumed_renamed_and_deleted_from_the_window
             assert (project / "sentinel.txt").read_text() == "mine" and project.is_dir()
             # a double click on the other row opens it and asks for its name; Esc leaves it as it was; the draft of the deleted one is nowhere
             w.click(*row_centre(w, b), times=2)
-            assert panel(w)["title"] == "Rename session" and w.ui()["selected"] == b
+            assert panel(w)["title"] == "Rename" and w.ui()["selected"] == b
             w.key("Escape")
             assert panel(w) is None and w.ui()["input"] == "" and "name" not in status_of(conn, b)
             scratch = [p for p in Path(w.directory).rglob(b) if p.is_dir() and p.parent.name == "workspaces"]  # not the inbox of received files, which has the id too

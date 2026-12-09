@@ -1,8 +1,8 @@
 //! The operations of the board (M27-P01), in a module of their own so that the board itself stays a leaf the tools can use without joining the cycle of the hubs (M27-P02): `project.show`, `project.move`, `board.show`, `.cards`, `.card.get`, `.card.put`, `.card.withdraw`, `.note.get`, `.note.put`, `.search`, `.check`, `.aside` and
 //! `.purge`. They plug in through the driver port (`driver::register_ops`), like the terminal's, and are socket-only (`admin::SOCKET_ONLY_OPS`): what a board holds is private, and `POST /v1` does not read it.
 //!
-//! `decision.list`, `decision.get` and `decision.answer` are the person's side of the cards of P02. **Only `decision.answer` writes a person's answer**, and the command that calls it
-//! (`lico decision answer`) asks the person to type the card number at a terminal; the tool of an agent has no such action, because a Lico session's shell carries nothing that tells the host
+//! `decision.list`, `decision.get`, `decision.answer` and `decision.change` are the person's side of the cards of P02 (the change of an answer is M27-P04). **Only `decision.answer` and `decision.change` write a person's answer**, and the command that calls them
+//! (`lico decision answer|change`) asks the person to type the card number at a terminal; the tool of an agent has no such action, because a Lico session's shell carries nothing that tells the host
 //! who runs it. A script on the socket can still send the operation: that is stated in the plan (C3) and left to the trust of the socket (P10). The `asker` a caller of the board gives is what the
 //! caller says it is; the tool `decision` takes it from the session the host knows.
 
@@ -17,9 +17,9 @@ use serde_json::{json, Map, Value};
 use std::path::Path;
 use std::sync::Arc;
 
-pub const NAMES: [&str; 16] = [
+pub const NAMES: [&str; 17] = [
     "project.show", "project.move", "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
-    "decision.list", "decision.get", "decision.answer",
+    "decision.list", "decision.get", "decision.answer", "decision.change",
 ];
 
 type Reply = Result<Map<String, Value>, &'static str>;
@@ -53,13 +53,14 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
         "board.purge" | "board.aside" => &["confirm"],
         "decision.list" => &["state", "limit"],
         "decision.get" => &["card"],
-        "decision.answer" => &["card", "option", "note"],
+        "decision.answer" => &["card", "option", "note", "via"],
+        "decision.change" => &["card", "option", "note", "tell", "via"],
         _ => return false,
     };
     let required: &[&str] = match op {
         "project.show" => &["dir"],
         "board.card.get" | "decision.get" => &["card"],
-        "decision.answer" => &["card", "option"],
+        "decision.answer" | "decision.change" => &["card", "option"],
         "board.card.put" => &["title"],
         "board.card.withdraw" => &["card", "ver"],
         "board.note.get" => &["key"],
@@ -90,6 +91,8 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
                 "query" => text_field(v, 200, false),
                 "option" => text_field(v, 64, false) && !v.as_str().is_some_and(|s| s.contains('\n')),
                 "note" => text_field(v, MAX_BODY, true),
+                "tell" => v.is_boolean(),
+                "via" => matches!(v.as_str(), Some("window" | "terminal")),
                 "confirm" => matches!(v, Value::String(s) if project::valid_id(s)),
                 _ => false,
             }
@@ -196,7 +199,7 @@ fn board_op(board: &mut crate::board::Board, id: &str, op: &str, request: &Map<S
             Ok(obj(json!({"project": id, "hits": rows})))
         }
         "board.check" => Ok(obj(json!({"project": id, "result": board.check()?}))),
-        "decision.list" | "decision.get" | "decision.answer" => decisions::run(board, id, op, request),
+        "decision.list" | "decision.get" | "decision.answer" | "decision.change" => decisions::run(board, id, op, request),
         _ => Err(Error::Refused("bad_request")),
     }
 }

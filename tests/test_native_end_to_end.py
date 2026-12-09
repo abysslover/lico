@@ -1,4 +1,4 @@
-"""M11-P03: the whole M11 flow in one window on synthetic homes, a private socket and mocked providers (no billable turn; the owner's real homes are never read): a person who
+"""M11-P03: the whole M11 flow in one window (M27-P04: the `+ New chat` dialog is gone, so the live chat is refused by its Chats card and by the host's `resume_latest`) on synthetic homes, a private socket and mocked providers (no billable turn; the owner's real homes are never read): a person who
 used Claude Code before Lico finds those chats again. No first-run question (the default home is on since M22-P02), the account list with Native, the latest Native chat, a Claude process in the folder
 (a fake: a script named `claude`) that is writing it (listed `[elsewhere]`, Resume refused, New allowed), a closed chat of the same folder that resumes in the default home
 with the provider's own login (the process environment is the default home's, nothing of a managed account), and the hint of an account that has no chat here."""
@@ -23,10 +23,6 @@ from tests.test_new_session_screen import claude_args
 
 def _centre(rect: list[float]) -> tuple[float, float]:
     return (rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0
-
-
-def _key(w: ProductWindow, *keys: str) -> None:
-    subprocess.run(["xdotool", "key", *keys], env=w.env, check=True)
 
 
 def test_earlier_chats_are_found_again_through_native_and_a_chat_another_terminal_writes_cannot_be_resumed():
@@ -71,22 +67,20 @@ def test_earlier_chats_are_found_again_through_native_and_a_chat_another_termina
                 by_id = {e["provider_session"]: e for e in listed["chats_entries"]}
                 assert (by_id["cl-before-lico"]["running_elsewhere"], by_id["cl-open-terminal"]["running_elsewhere"]) == (False, True), by_id
                 assert by_id["cl-before-lico"]["account_label"] == "Native (~/.claude)", by_id
-                w.click(*_centre(listed["dir_tab_rect"]))
-                wait_for(lambda: w.ui()["sidebar"]["tab"] == "directories")
 
-                # 3. the dialog: Native is in the account list; its latest chat is the live one: Resume is refused, nothing starts, New is allowed
-                w.click(*_centre(w.ui()["sidebar"]["new_chat_rect"]))
-                nc = wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u)
-                assert [a["label"] for a in nc["accounts"]] == ["ClaudeWork", "EmptyOne", "Native (~/.claude)", "Native (~/.codex)"], nc  # Codex has no managed account here: its default home is the only one, and open
-                _key(w, "Down", "Down")
-                nc = wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u["selected"] == 2 and u["last_line"].startswith("Last Session") and u)
-                assert "work the other terminal writes" in nc["last_line"] and "running in another terminal; it cannot be resumed from here" in nc["last_line"], nc["last_line"]
+                # 3. M27-P04: the `+ New chat` dialog is gone. Native is still among the window's entries; the live chat is refused by its card (no tab, no start, the reason in the header),
+                #    and by the host when a script asks for the latest chat (`resume_latest`): nothing starts either
+                assert [n["label"] for n in w.ui()["sidebar"]["native"]] == ["Native (~/.claude)", "Native (~/.codex)"], w.ui()["sidebar"]["native"]  # Codex has no managed account here: its default home is the only one, and open
+                live_card = next(e for e in listed["chats_entries"] if e["provider_session"] == "cl-open-terminal")
+                assert "work the other terminal writes" in live_card["title"], live_card["title"]
                 tabs_before, starts_before = len(w.ui()["tabs"]["items"]), len(argv_of(c_rec))
-                _key(w, "Return")
-                wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u["last_line"].startswith("This chat is running in another terminal"))
+                w.click(*_centre(live_card["rect"]))
+                wait_for(lambda: "running in another terminal; it cannot be resumed from here" in w.ui()["header"])
                 assert len(w.ui()["tabs"]["items"]) == tabs_before and len(argv_of(c_rec)) == starts_before
-                _key(w, "Escape")
-                wait_for(lambda: w.ui()["sidebar"]["new_chat"] is None)
+                native_id = next(n["account"] for n in w.ui()["sidebar"]["native"] if n["provider"] == "claude")
+                refused = conn.call(op="session.create", kind="claude", account=native_id, cwd=str(proj), mode="auto", resume_latest=True)
+                assert refused["ok"] == 0 and refused["error"] == "chat_running_elsewhere", refused  # the host decides again, now: the default home's latest chat is the live one
+                assert len(w.ui()["tabs"]["items"]) == tabs_before and len(argv_of(c_rec)) == starts_before
 
                 # 4. the closed chat of the same folder resumes from the Chats tab, in the default home, with the provider's own login
                 w.click(*_centre(w.ui()["sidebar"]["chats_tab_rect"]))
@@ -102,14 +96,10 @@ def test_earlier_chats_are_found_again_through_native_and_a_chat_another_termina
                 assert not any(made["work"] in v or made["empty"] in v for v in env.values()), "nothing of a managed account"
                 wait_for(lambda: "Native (~/.claude)" in w.ui()["header"])
 
-                # 5. an account that has no chat here says where the others are
-                w.click(*_centre(w.ui()["sidebar"]["dir_tab_rect"]))
-                wait_for(lambda: w.ui()["sidebar"]["tab"] == "directories")
-                w.click(*_centre(w.ui()["sidebar"]["new_chat_rect"]))
-                wait_for(lambda: w.ui()["sidebar"]["new_chat"])
-                _key(w, "Down")
-                hint = wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u["selected"] == 1 and u["last_line"].startswith("No earlier chat") and u)
-                assert "2 chats of this folder exist under other accounts or homes (Native (~/.claude): 2)" in hint["last_line"], hint["last_line"]
+                # 5. an account that has no chat here says where the others are (the host's words; the dialog that showed them is gone)
+                made_new = conn.call(op="session.create", kind="claude", account=made["empty"], cwd=str(proj), mode="auto", resume_latest=True)
+                assert made_new["ok"] == 1 and made_new["resumed"] is False, made_new
+                assert "2 chats of this folder exist under other accounts or homes (Native (~/.claude): 2)" in made_new["note"], made_new["note"]
         finally:
             terminal.kill()
             terminal.wait()

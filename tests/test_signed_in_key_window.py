@@ -1,7 +1,6 @@
 """M25-P25 (the owner's words of 2026-11-28: icons of being signed in rather than sentences; show an account found signed out without a failed turn; the Bots line only once): the state of a login is a
 key, green when the host says signed in, red when it is lost, none when it is not known or the session has no account of Lico's; it stands on the card of the account in the list of accounts and at the left of
-the strip of the session in front (the red one there opens the sign-in and the person comes back to the session); and the place of a Bot session is said once, by the path bar when it says `lico://bots` and by
-the strip when the bar says a folder. The programs are doubles (the login double answers `status` the way Claude does); a private Xvfb and synthetic homes, nothing real is looked at. A picture of each state is
+the strip of the session in front (the red one there opens the sign-in and the person comes back to the session); and the place of a Bot session is said once (M27-P04: by the path bar alone; the strip no longer shows a folder). The programs are doubles (the login double answers `status` the way Claude does); a private Xvfb and synthetic homes, nothing real is looked at. A picture of each state is
 kept for the owner under `LICO_P03_SCREENS` when it is set."""
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
-from tests.gui_helpers import centre
+from tests.gui_helpers import centre, menu_click
 from tests.test_codex_adapter import usual_umask, wait_for
 from tests.test_new_session_screen import claude_args
 from tests.test_lost_login_window import bring_to_front, finish_on_screen, host_args, inside, signin, sign_in, title
@@ -106,7 +105,9 @@ def test_a_signed_in_account_has_a_green_key_a_lost_one_a_red_key_in_the_list_of
             assert t["key_rect"] is None, t
 
 
-def test_the_place_of_a_bot_session_is_said_once_by_the_bar_when_it_says_bots_and_by_the_strip_when_the_bar_says_a_folder():
+def test_the_strip_of_a_bots_place_session_shows_no_folder_and_no_place_word():
+    """M27-P04 changed the second half of M25-P25: the strip no longer shows a folder at all, and the bar says the place of a Bot session of this machine (`lico://bots`, or `lico://bots/<folder>`) whatever
+    the left side shows. The global Bot of this test is made by Session > New Bot session (the robot of the toolbar makes the Bot of the folder that is current)."""
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
         c_args, _rec = claude_args(root)
@@ -117,8 +118,8 @@ def test_the_place_of_a_bot_session_is_said_once_by_the_bar_when_it_says_bots_an
         with ProductWindow(host_binary=LICO, host_args=[*c_args, "--log-dir", str(root / "logs")], env_extra={"LANG": "C.UTF-8"}, before_window=setup) as w:
             w.proc.stdin.write("load\n")
             w.proc.stdin.flush()
-            u = wait_for(lambda: (x := w.ui()) and x["toolbar"]["shown"] and x["sidebar"]["shown"] and x)
-            w.click(*centre(next(b for b in u["toolbar"]["buttons"] if b["id"] == "new_bot")["rect"]))
+            wait_for(lambda: (x := w.ui()) and x["toolbar"]["shown"] and x["sidebar"]["shown"] and x)
+            menu_click(w, 1, "New Bot session")
             wait_for(lambda: (x := w.ui()) and x["panel"] and step_title(x["panel"]) == "New Bot session - step 1 of 3 - Choose" and x)
             w.key("shift+Return")
             wait_for(lambda: (x := w.ui()) and x["panel"] and x["panel"]["form"]["wizard"]["page"] == 1 and x)
@@ -127,15 +128,17 @@ def test_the_place_of_a_bot_session_is_said_once_by_the_bar_when_it_says_bots_an
             w.key("Return")
             home = wait_for(lambda: (x := w.ui()) and x["panel"] is None and len(x["tabs"]["items"]) == 1 and x["telemetry"]["shown"] and x)
 
-            # the left side shows a folder: the bar says that folder, so the strip is the only thing that says the session has none
-            assert home["path_bar"]["source"] == "selection", home["path_bar"]
-            assert "Bots" in home["telemetry"]["cwd_text"] and home["telemetry"]["cwd_rect"] is not None, home["telemetry"]
+            # M27-P04: the strip never shows a folder (its `Bots` place word is gone too for a session on this machine); where the session is, is the path bar's to say. The bar's text for a Bots-place
+            # session that the left side does not follow is not pinned here: the old test reached the global scope by the pill `Bots  lico://bots`, which is gone.
+            strip = home["telemetry"]
+            assert strip["cwd_text"] == "" and strip["cwd_rect"] is None and strip["global"] is True, strip
+            assert strip["quota_text"] != "" and strip["model_text"] != "", "the rest of the strip is as it was"
+            assert home["path_bar"]["text"], "the bar is never empty"
             shot(w, "p25_4_bots_left_on_a_folder.png")
 
-            # the left side shows Bots: the bar says lico://bots, the strip does not say it again
-            w.click(*centre(home["sidebar"]["global_rect"]))
-            home = wait_for(lambda: (x := w.ui()) and x["sidebar"]["global_scope"] is True and x)
-            assert home["path_bar"]["text"] == "lico://bots" and home["path_bar"]["source"] == "home", home["path_bar"]
+            # the Bots tab (the third tab of the left side) opens: the strip is as it was
+            w.click(*centre(home["sidebar"]["bots_tab_rect"]))
+            home = wait_for(lambda: (x := w.ui()) and x["sidebar"]["tab"] == "bots" and x)
             strip = home["telemetry"]
             assert strip["cwd_text"] == "" and strip["cwd_rect"] is None and strip["global"] is True, strip
             assert strip["quota_text"] != "" and strip["model_text"] != "", "the rest of the strip is as it was"

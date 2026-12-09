@@ -35,10 +35,10 @@ fn the_operations_are_listed_all_of_them_are_socket_only_and_only_the_decision_v
     for op in NAMES {
         assert!(crate::core::OPS.contains(&op), "{op} is in the host's list of operations");
         assert!(crate::admin::SOCKET_ONLY_OPS.contains(&op), "{op} is refused over POST /v1");
-        // the one verb that answers is `decision.answer` (plan C3): socket-only, and no tool of an agent offers it (the tool tests pin that); the cards of P01 are answered by no verb at all
+        // the verbs that write a person's answer are `decision.answer` and `decision.change` (plan C3, M27-P04): socket-only, and no tool of an agent offers it (the tool tests pin that); the cards of P01 are answered by no verb at all
         assert!(op == "decision.answer" || (!op.contains("answer") && !op.contains("decide")), "{op} would let a shell of an agent answer");
     }
-    assert_eq!(NAMES.len(), 16);
+    assert_eq!(NAMES.len(), 17);
 }
 
 #[test]
@@ -207,4 +207,59 @@ fn the_board_is_checked_shown_and_survives_a_restart_and_a_purge_takes_everythin
     assert_eq!(call(&boards, json!({"op": "board.show", "project": id})).err(), Some("unknown_project_or_card"));
     assert!(!state.join("boards").join(&id).exists());
     assert_eq!(call(&boards, json!({"op": "board.show", "project": other})).unwrap()["cards"], json!(1), "the other project is untouched");
+}
+
+fn card_with_options(boards: &Boards, id: &str) -> i64 {
+    boards.with(id, |b| Ok(b.ask(&crate::board::cards::Ask { title: "Deploy?", options: r#"[{"id":"A","text":"yes"},{"id":"B","text":"no"}]"#, asker: "s1", ..Default::default() })?.0.id)).unwrap()
+}
+
+#[test]
+fn the_change_and_the_answer_take_their_own_fields_and_a_source_of_the_window_or_the_terminal_only() {
+    let at = |op: &str, extra: Value| {
+        let mut r = json!({"op": op, "dir": "/work/a", "card": 1, "option": "A"});
+        r.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        ok(r)
+    };
+    assert!(at("decision.change", json!({})) && at("decision.change", json!({"note": "n", "tell": false, "via": "window"})) && at("decision.change", json!({"tell": true, "via": "terminal"})));
+    assert!(!at("decision.change", json!({"tell": "no"})) && !at("decision.change", json!({"tell": 0})) && !at("decision.change", json!({"via": "chat"})) && !at("decision.change", json!({"by": "window"})), "tell is a yes or no, via is window or terminal");
+    assert!(at("decision.answer", json!({"via": "window"})) && !at("decision.answer", json!({"via": "agent"})));
+    assert!(!at("decision.answer", json!({"tell": false})), "a first answer has no one to leave untold");
+    assert!(!ok(json!({"op": "decision.change", "dir": "/work/a", "card": 1})) && !ok(json!({"op": "decision.change", "dir": "/work/a", "option": "A"})), "a change names the card and the option");
+}
+
+#[test]
+fn an_answer_is_written_by_its_source_and_a_change_keeps_the_history_the_revision_and_the_untold_mark() {
+    let (boards, work, id) = world();
+    let card = card_with_options(&boards, &id);
+    let dir = work.to_string_lossy().to_string();
+    let answered = call(&boards, json!({"op": "decision.answer", "dir": dir, "card": card, "option": "A", "via": "window"})).unwrap();
+    assert_eq!((answered["state"].as_str(), answered["revision"].as_i64(), answered["delivery"]["state"].as_str()), (Some("answered"), Some(1), Some("pending")));
+    assert_eq!(call(&boards, json!({"op": "decision.get", "dir": dir, "card": card})).unwrap()["answer"]["by"], "window");
+    assert_eq!(call(&boards, json!({"op": "decision.change", "dir": dir, "card": card + 1, "option": "B"})).err(), Some("unknown_project_or_card"));
+    boards.with(&id, |b| b.delivery_told(card, 10, false, true).map(|_| ())).unwrap();
+    let changed = call(&boards, json!({"op": "decision.change", "dir": dir, "card": card, "option": "B", "note": "chat said so", "tell": false})).unwrap();
+    assert_eq!((changed["revision"].as_i64(), changed["changed_untold"].as_bool(), changed["delivery"]["change_due"].as_bool()), (Some(2), Some(true), Some(false)), "recorded only: the delivery is not touched");
+    assert_eq!((changed["answer"]["option"].as_str(), changed["earlier"][0]["option"].as_str()), (Some("B"), Some("A")), "the reply of a change already says what stands and what was before");
+    let got = call(&boards, json!({"op": "decision.get", "dir": dir, "card": card})).unwrap();
+    assert_eq!((got["answer"]["option"].as_str(), got["answer"]["rev"].as_i64(), got["answer"]["tell"].as_bool(), got["revision"].as_i64()), (Some("B"), Some(2), Some(false), Some(2)));
+    assert_eq!(got["earlier"].as_array().unwrap().len(), 1);
+    assert_eq!((got["earlier"][0]["option"].as_str(), got["earlier"][0]["at"].as_i64().is_some()), (Some("A"), true), "the earlier answer reads option, note and at");
+    let told = call(&boards, json!({"op": "decision.change", "dir": dir, "card": card, "option": "A"})).unwrap();
+    assert_eq!((told["changed_untold"].as_bool(), told["delivery"]["change_due"].as_bool(), told["delivery"]["told_option"].as_str()), (Some(false), Some(true), Some("A")), "told by default; the session knows what the host told it");
+    let listed = call(&boards, json!({"op": "decision.list", "dir": dir})).unwrap();
+    let one = &listed["cards"][0];
+    assert_eq!((one["revision"].as_i64(), one["delivery"]["state"].as_str(), one["answer"]["option"].as_str(), one["earlier"].as_array().map(Vec::len)), (Some(3), Some("told"), Some("A"), Some(2)), "a list carries the same as a get");
+}
+
+#[test]
+fn an_amended_card_is_open_has_no_answer_and_all_its_answers_are_earlier() {
+    let (boards, work, id) = world();
+    let card = card_with_options(&boards, &id);
+    let dir = work.to_string_lossy().to_string();
+    call(&boards, json!({"op": "decision.answer", "dir": dir, "card": card, "option": "A"})).unwrap();
+    boards.with(&id, |b| b.amend(card, "s1", "I read the old tests").map(|_| ())).unwrap();
+    let got = call(&boards, json!({"op": "decision.get", "dir": dir, "card": card})).unwrap();
+    assert_eq!((got["state"].as_str(), got["answer"].is_null(), got["earlier"].as_array().unwrap().len(), got["amended_by"].as_str(), got["amend_note"].as_str()), (Some("open"), true, 1, Some("s1"), Some("I read the old tests")));
+    assert_eq!(call(&boards, json!({"op": "decision.change", "dir": dir, "card": card, "option": "B"})).err(), Some("not_answered"), "an open card is answered, not changed");
+    assert_eq!(call(&boards, json!({"op": "decision.answer", "dir": dir, "card": card, "option": "B"})).unwrap()["revision"], 2, "answered again: the second answer of the card");
 }

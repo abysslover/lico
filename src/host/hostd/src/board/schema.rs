@@ -85,4 +85,18 @@ CREATE TABLE deliveries(
 CREATE TRIGGER deliveries_no_delete BEFORE DELETE ON deliveries BEGIN SELECT RAISE(ABORT, 'never-deleted'); END;
 ";
 
-pub const MIGRATIONS: &[&str] = &[V1, V2];
+/// Migration 3 (M27-P04 S7): a delivery counts as read (the state `stalled` goes: every such delivery is `told`), an answer can be changed (a new row of the same card, numbered by `rev`, with the person's
+/// say whether the session is told), the asker can amend an answered card (it goes back to open and says who and why), and a delivery remembers which option the session was last told and whether a
+/// change waits to be told as one line.
+const V3: &str = "
+ALTER TABLE answers ADD COLUMN rev INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE answers ADD COLUMN tell INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE cards ADD COLUMN amended_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE cards ADD COLUMN amend_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE deliveries ADD COLUMN told_option TEXT NOT NULL DEFAULT '';
+ALTER TABLE deliveries ADD COLUMN change_due INTEGER NOT NULL DEFAULT 0;
+UPDATE deliveries SET state = 'told' WHERE state = 'stalled';
+UPDATE deliveries SET told_option = coalesce((SELECT a.option FROM answers a WHERE a.card = deliveries.card ORDER BY a.seq DESC LIMIT 1), '') WHERE told > 0;
+";
+
+pub const MIGRATIONS: &[&str] = &[V1, V2, V3];

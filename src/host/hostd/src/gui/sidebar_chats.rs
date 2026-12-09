@@ -78,7 +78,7 @@ pub(super) fn calc_chats_ps(tab_y1: f32, hint_y: f32, lh: f32, s: f32, ssh: bool
 /// What the sidebar says for a refused request: a host of another build does not know the operation, which is not a fault of the folder.
 pub(super) fn chats_error_text(code: &str) -> String {
     match code {
-        "chat_running_elsewhere" => "That chat is running in another terminal; it cannot be resumed from here. Use + New chat for a new one.".into(),
+        "chat_running_elsewhere" => "That chat is running in another terminal; it cannot be resumed from here. Use the + button for a new session.".into(),
         "unknown_op" => "This host is another build than this window and does not know chats; run `lico host stop`, then reopen the window.".into(),
         other => other.to_string(),
     }

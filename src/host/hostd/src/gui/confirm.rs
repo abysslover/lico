@@ -145,7 +145,7 @@ impl App {
             worktree_exists: row.worktree_exists && act != Act::MemoryResume, // the question has one answer: the worktree is kept
             dirty_confirm: false,
             mb: row.max_rss_kb / 1024,
-            detail: String::new(),
+            detail: if act == Act::Rename && !row.bot.is_empty() { "bot".to_string() } else { String::new() }, // a Bot session: the hint says an empty name goes back to Bot
         };
         if matches!(act, Act::Close | Act::CloseTab) && !ask.working && !ask.worktree_exists {
             let prefix = if act == Act::CloseTab { "Close tab" } else { "Close session" };
@@ -421,7 +421,10 @@ impl App {
         }
         let folder = if ask.cwd.is_empty() { "Its scratch workspace is removed with it.".to_string() } else { format!("The folder {} is not touched.", ask.cwd) };
         match ask.act {
-            Act::Rename => ("Rename session".into(), vec![format!("Type the new name of {named} and press Enter."), "An empty name takes the name away. At most 60 characters.".into(), "The host keeps the name: other windows and the command line show it too.".into()]),
+            Act::Rename => {
+                let empty = if ask.detail == "bot" { "Empty goes back to Bot." } else { "Empty goes back to the first name." };
+                ("Rename".into(), vec![format!("Type the new name of {named}."), format!("Enter saves, Esc cancels. {empty}"), "At most 60 characters. Other windows and the command line show the name too.".into()])
+            }
             Act::Close | Act::CloseTab => ("Close session".into(), vec![format!("Stop the work of {named} and close it?"), "The turn that is running ends and what it has not said yet is lost.".into(), "The session and its conversation stay; Chats / Ctrl+R brings it back.".into(), String::new(), "Y  stop and close".into(), "N  keep it running".into()]),
             Act::MemoryResume => super::memask::view(ask),
             Act::NewFolder => crate::gui::dirmenu::new_folder_view(ask),

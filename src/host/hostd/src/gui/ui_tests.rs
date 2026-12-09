@@ -93,8 +93,8 @@ fn local_exit_and_quit_slash_commands_dismiss_tab_without_sending_input_and_tool
     // the toolbar is the account icon and the four others, the sixth being the word search (and Copy while lines are selected); Send to session is the Session menu's entry (M22-P04)
     let send = |app: &super::super::App| app.menu_entries(1).into_iter().find(|e| e.cmd == super::super::menu::Cmd::SendTo).map(|e| e.reason);
     let btns = app.toolbar_entries();
-    assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "new_browser", "theme", "words"]);
-    assert_eq!(btns.iter().map(|b| b.label.as_str()).skip(1).take(2).collect::<Vec<_>>(), ["New Bot session", "New session"], "M25-P10: the Bot session comes before the session and has the owner's name for it");
+    assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "words", "new_browser", "dashboard", "theme"]);
+    assert_eq!(btns.iter().map(|b| b.label.as_str()).skip(1).take(2).collect::<Vec<_>>(), ["New global Bot", "New session"], "M25-P10/M27-P04: the Bot comes before the session; a row with no folder is the global space, so the robot says it makes a global Bot");
     assert_eq!(send(&app), Some(Some("nothing to send: type in the input box or select lines")));
 
     app.ui.sel = Some((0, 0));

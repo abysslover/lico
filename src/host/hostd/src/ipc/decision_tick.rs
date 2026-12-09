@@ -1,9 +1,9 @@
 //! The telling of the person's answers to the sessions that asked (M27-P02), called about once a second by the host. The rules are `decision_tell` (pure); this file looks at the sessions, sends the notices as
-//! notices of the host (`Origin::Host`, like the other notices) and writes into the board what happened: told, waiting, stalled. A part of the `ipc` module, as `bots_refresh` is, so that the cycle of the hubs does
+//! notices of the host (`Origin::Host`, like the other notices) and writes into the board what happened: told (once, and that counts as read), waiting, a change told. A part of the `ipc` module, as `bots_refresh` is, so that the cycle of the hubs does
 //! not grow.
 //!
 //! What the host never does here: it never ends or resumes a session, never types into a session that waits for the person's answer to a request of its program, never wakes or compacts a session over the
-//! person's limit, and never wakes a session to repeat a notice. Whatever it cannot do now it writes down as `waiting` and does when it can.
+//! person's limit, and never wakes a session to tell a change. Whatever it cannot do now it writes down as `waiting` and does when it can.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -83,7 +83,10 @@ fn work(shared: &Arc<Shared>, state: &std::path::Path, project: &str, d: &Delive
         }
     };
     let session = super::decisions::session_of(&d.lineage);
-    // a compaction the host asked for decides first: the session that works on it is not told, and the one that finished is told with the mark
+    // a compaction the host asked for decides first: the session that works on it is not told, and the one that finished is told with the mark. A change is a line for a turn that runs: it waits
+    if d.told > 0 && COMPACTING.lock().unwrap().as_ref().is_some_and(|m| m.contains_key(&session)) {
+        return;
+    }
     let waiting = COMPACTING.lock().unwrap().as_ref().and_then(|m| m.get(&session).copied());
     if let Some((since, seen_busy)) = waiting {
         let busy = core::find(shared, &session).is_some_and(|f| f.lock().unwrap().busy);
@@ -102,10 +105,9 @@ fn work(shared: &Arc<Shared>, state: &std::path::Path, project: &str, d: &Delive
         }
     }
     let stand = stand_of(shared, state, &session, now);
-    match tell::plan(now, d, stand) {
+    match tell::plan(d, stand) {
         Step::Nothing => {}
         Step::Wait => note(&|b| b.delivery_wait(d.card, now)),
-        Step::Stall => note(&|b| b.delivery_stall(d.card, now)),
         Step::Compact => {
             if send(shared, &session, &format!("dec-compact-{}", d.card), "/compact") {
                 COMPACTING.lock().unwrap().get_or_insert_with(HashMap::new).insert(session.clone(), (now, false));
@@ -113,6 +115,7 @@ fn work(shared: &Arc<Shared>, state: &std::path::Path, project: &str, d: &Delive
             }
         }
         Step::Tell => told(shared, project, d, &session, now, false, state),
+        Step::Change => told_change(shared, project, d, &session, now, state),
     }
 }
 
@@ -120,12 +123,23 @@ fn work(shared: &Arc<Shared>, state: &std::path::Path, project: &str, d: &Delive
 fn told(shared: &Arc<Shared>, project: &str, d: &Delivery, session: &str, now: i64, compacted: bool, state: &std::path::Path) {
     let boards = board::boards_for(state);
     let Ok((card, answer)) = boards.with(project, |b| Ok((b.card_get(d.card)?, b.answer_get(d.card)?))) else { return };
-    let again = (d.told > 0).then_some((d.told + 1, tell::MAX_TELLINGS));
-    let text = tell::told_text(&crate::transfer::hhmm_now(), &card, &answer, again);
+    let text = tell::told_text(&crate::transfer::hhmm_now(), &card, &answer);
     let started_turn = !core::find(shared, session).is_some_and(|f| f.lock().unwrap().busy);
-    if send(shared, session, &format!("dec-{}-{}", d.card, d.told + 1), &text) {
+    if send(shared, session, &format!("dec-{}-1", d.card), &text) {
         if let Err(e) = boards.with(project, |b| b.delivery_told(d.card, now, compacted, started_turn)) {
             eprintln!("lico-host: decision delivery not written card={} cause={}", d.card, e.code());
+        }
+    }
+}
+
+/// Tell the change of an answer as one line, into the turn that runs (the plan only asks for this while the session is at work). A line that could not be sent is tried again at the next tick.
+fn told_change(shared: &Arc<Shared>, project: &str, d: &Delivery, session: &str, now: i64, state: &std::path::Path) {
+    let boards = board::boards_for(state);
+    let Ok(answer) = boards.with(project, |b| b.answer_get(d.card)) else { return }; // an amended card has no answer until it is answered again
+    let text = tell::change_text(&crate::transfer::hhmm_now(), d.card, &d.told_option, &answer);
+    if send(shared, session, &format!("dec-{}-c{}", d.card, answer.rev), &text) {
+        if let Err(e) = boards.with(project, |b| b.delivery_change_told(d.card, now)) {
+            eprintln!("lico-host: decision change not written card={} cause={}", d.card, e.code());
         }
     }
 }

@@ -32,6 +32,7 @@ pub enum Step {
     Choices,       // the model and the effort of the open session (choices_ui.rs, `M25-P14b`)
     Continue,      // the two pictures of `Continue in...` (continue_ui.rs, `M25-P19b`)
     Words,         // the word search of the whole machine, the words on the input line (words_ui.rs, `M25-P28e`)
+    Dashboard,     // the decision cards of the work directory's project, the note on the input line (dashboard_ui.rs, `M27-P04`)
 }
 
 pub(crate) use super::jobs::{AsyncDone, AsyncJob};
@@ -61,6 +62,7 @@ pub struct Panel {
     pub cont: Option<super::continue_ui::Pick>, // what the screen `Continue in` holds (`M25-P19b`)
     pub back: Option<super::signin_ui::Back>, // where Esc or a success of the sign-in leaves to, when a lost login opened it (`M25-P23b`)
     pub words: Option<super::words_ui::Words>, // what the window `Search words` holds (`M25-P28e`)
+    pub dashboard: Option<super::dashboard_ui::Dashboard>, // what the window `Dashboard` holds (`M27-P04`)
 }
 
 /// The window opens the sign-in address by itself unless this is set (read by the window only; the tests set it where no browser is wanted).
@@ -118,7 +120,6 @@ impl App {
             AsyncJob::SidebarDir { .. } => self.on_sidebar_async(done.job, done.reply),
             AsyncJob::SidebarNavSave => self.on_sidebar_nav_saved(done.reply),
             AsyncJob::SidebarChats { .. } | AsyncJob::ChatResume { .. } => self.on_chats_async(done.job, done.reply),
-            AsyncJob::NewChatLast { .. } | AsyncJob::NewChatStart { .. } => self.on_newchat_async(done.job, done.reply),
             AsyncJob::LlmFind { .. } | AsyncJob::LocalScan { .. } => self.on_llm_async(done.job, done.reply),
             AsyncJob::Browser(job) => self.on_browser_async(job, done.reply),
             AsyncJob::Terminal(job) => self.on_terminal_async(job, done.reply),
@@ -153,7 +154,7 @@ impl App {
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
         let stash = self.ed.take();
         self.preedit.clear();
-        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None, words: None });
+        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None, words: None, dashboard: None });
         self.sync_quiet();
         if step == Step::Accounts {
             self.load_accounts();
@@ -179,7 +180,7 @@ impl App {
     }
 
     pub(crate) fn text_mode(&self) -> bool {
-        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename | Step::Words) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
+        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename | Step::Words | Step::Dashboard) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
     }
 
     /// The sign-in code is being typed: it is drawn as stars and never put in the window's model.
@@ -274,6 +275,7 @@ impl App {
             Step::Choices => { let (heading, lines) = self.choices_view(p); body.extend(lines); heading }
             Step::Continue => { let (heading, lines) = self.continue_view(p); body.extend(lines); heading }
             Step::Words => { let (heading, lines) = self.words_view(p); body.extend(lines); heading }
+            Step::Dashboard => { let (heading, lines) = self.dashboard_view(p); body.extend(lines); heading }
             Step::Keys => {
                 body.extend([
                     "Ctrl+N new session   Ctrl+A accounts   Ctrl+E working directory files (F5 refresh)   Ctrl+Q quit", "F10 or Alt+F, Alt+S, Alt+V, Alt+H  the menus (arrows, Enter, Esc)", "Ctrl+Tab, Ctrl+Shift+Tab  next, previous session   Alt+1 to Alt+9  session by number",
@@ -321,7 +323,7 @@ impl App {
 
     pub(crate) fn panel_json(&self) -> Value {
         match (self.panel_view(), self.ui.panel.as_ref()) {
-            (Some((title, body)), Some(p)) => json!({"open": true, "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json()}),
+            (Some((title, body)), Some(p)) => json!({"open": true, "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json(), "dashboard": self.dashboard_json()}),
             _ => Value::Null,
         }
     }
@@ -482,7 +484,7 @@ impl App {
         if self.nav_key(event) {
             return true;
         }
-        if self.form_key(event) || self.files_key(event) || self.choices_key(event) || self.continue_key(event) || self.words_key(event) {
+        if self.form_key(event) || self.files_key(event) || self.choices_key(event) || self.continue_key(event) || self.words_key(event) || self.dashboard_key(event) {
             return true;
         }
         let text_mode = self.text_mode();
@@ -560,17 +562,18 @@ impl App {
 
     /// A click on a line of a panel: the Y or N of a question, a choice of the send panel; false when the line is neither.
     pub(crate) fn panel_click(&mut self, line: usize) -> bool {
-        self.confirm_click(line) || self.send_click(line) || self.files_click(line) || self.words_click(line) || self.accounts_or_label_click(line)
+        self.confirm_click(line) || self.send_click(line) || self.files_click(line) || self.words_click(line) || self.dashboard_click(line) || self.accounts_or_label_click(line)
     }
 
     pub(crate) fn submit_text(&mut self, step: Step, text: &str) {
-        if text.is_empty() && step != Step::Rename {
+        if text.is_empty() && !matches!(step, Step::Rename | Step::Dashboard) {
             return; // an empty name is a name taken away; the other lines have nothing to send
         }
         match step {
             Step::Rename => self.rename_submit(text),
             Step::AccountRename => self.account_rename_submit(text),
             Step::Words => self.words_ask(text),
+            Step::Dashboard => self.dashboard_submit(text),
             Step::Label => {
                 let (provider, ssh_host, from_form) = self
                     .ui

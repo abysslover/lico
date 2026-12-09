@@ -10,16 +10,16 @@ fn labels(items: &[Item]) -> Vec<String> {
 }
 
 #[test]
-fn the_menu_has_a_line_for_the_model_and_one_for_the_effort_each_with_what_runs() {
+fn the_menu_has_a_line_for_the_model_one_for_the_effort_each_with_what_runs_and_a_rename_line() {
     let list = items("Opus", "high");
-    assert_eq!(labels(&list), ["Model: Opus", "Effort: high"]);
-    assert_eq!(list.iter().map(|i| i.kind).collect::<Vec<_>>(), [Kind::Model, Kind::Effort]);
+    assert_eq!(labels(&list), ["Model: Opus", "Effort: high", "Rename"]);
+    assert_eq!(list.iter().map(|i| i.kind).collect::<Vec<_>>(), [Kind::Model, Kind::Effort, Kind::Rename]);
 }
 
 #[test]
 fn a_value_that_is_not_known_leaves_the_name_alone_and_a_long_one_is_cut_with_dots() {
-    assert_eq!(labels(&items("", "")), ["Model", "Effort"]);
-    assert_eq!(labels(&items("  ", "medium")), ["Model", "Effort: medium"], "spaces are no value");
+    assert_eq!(labels(&items("", "")), ["Model", "Effort", "Rename"]);
+    assert_eq!(labels(&items("  ", "medium")), ["Model", "Effort: medium", "Rename"], "spaces are no value");
     let long = "m".repeat(60);
     let cut = &items(&long, "")[0].label;
     assert!(cut.starts_with("Model: mmm") && cut.ends_with("..."), "{cut}");
@@ -66,7 +66,7 @@ fn a_right_click_in_the_chat_of_an_agent_session_opens_the_menu_at_the_pointer_w
         let (x, y) = in_chat(&a);
         assert!(right_at(&mut a, x, y), "{provider}");
         let menu = a.ui.chatmenu.as_ref().expect("the menu");
-        assert_eq!((menu.at, labels(&menu.items), menu.sel), (((x as f32), (y as f32)), vec!["Model: Opus".to_string(), "Effort: high".to_string()], 0), "{provider}");
+        assert_eq!((menu.at, labels(&menu.items), menu.sel), (((x as f32), (y as f32)), vec!["Model: Opus".to_string(), "Effort: high".to_string(), "Rename".to_string()], 0), "{provider}");
     }
     let mut a = chat("claude", "running");
     a.ui.rows[0].chosen_model = "sonnet".into();
@@ -151,7 +151,7 @@ fn the_hover_moves_the_selection_only_over_a_line_that_exists_and_says_so_only_w
     right_at(&mut a, x, y);
     assert!(a.chatmenu_hover(1) && a.ui.chatmenu.as_ref().unwrap().sel == 1);
     assert!(!a.chatmenu_hover(1), "no change");
-    assert!(!a.chatmenu_hover(2) && a.ui.chatmenu.as_ref().unwrap().sel == 1, "there is no third line");
+    assert!(!a.chatmenu_hover(3) && a.ui.chatmenu.as_ref().unwrap().sel == 1, "there is no fourth line");
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn a_frame_draws_the_menu_inside_the_window_and_makes_each_line_a_target() {
     let mut buf = vec![0u32; W * H];
     a.compose(&mut buf, W, H, 0);
     let menu = a.ui.chatmenu.as_ref().unwrap();
-    assert_eq!(menu.rects.len(), 2);
+    assert_eq!(menu.rects.len(), 3);
     assert!(menu.rect[0] >= 0.0 && menu.rect[2] <= W as f32 && menu.rect[1] >= 0.0 && menu.rect[3] <= H as f32, "kept inside the window: {:?}", menu.rect);
     assert!(menu.rects[0][3] <= menu.rects[1][1] + 0.5, "the lines are one under the other");
     let at = |r: &Rect| buf[((r[1] + r[3]) / 2.0) as usize * W + (r[2] - 6.0) as usize];
@@ -175,7 +175,7 @@ fn a_frame_draws_the_menu_inside_the_window_and_makes_each_line_a_target() {
         assert_eq!(a.ui.controls.hit_at((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0), Some(Action::ChatMenuItem(i)));
     }
     let dump = a.chatmenu_json();
-    assert_eq!((dump["open"].clone(), dump["items"].as_array().map(Vec::len)), (json!(true), Some(2)));
+    assert_eq!((dump["open"].clone(), dump["items"].as_array().map(Vec::len)), (json!(true), Some(3)));
     assert_eq!(dump["items"][0]["label"], "Model: Opus");
     a.chatmenu_close();
     assert_eq!(a.chatmenu_json(), json!({"open": false}));
@@ -198,14 +198,7 @@ fn any_other_popup_that_is_open_gets_the_click_and_the_chat_gets_no_menu() {
 }
 
 #[test]
-fn the_modal_of_a_new_chat_and_the_list_of_mentions_get_the_click_and_the_chat_gets_no_menu() {
-    let mut a = chat("claude", "running");
-    a.socket = "/nonexistent/lico.sock".into();
-    (a.ui.sidebar.cwd, a.ui.sidebar.global_scope, a.ui.sidebar.unreachable) = ("/tmp/work".into(), false, false);
-    a.sidebar_new_chat_open();
-    assert!(a.ui.sidebar.newchat.is_some(), "the modal is open (the test's own premise)");
-    let (x, y) = in_chat(&a);
-    assert!(!right_at(&mut a, x, y) && a.ui.chatmenu.is_none(), "the modal of a new chat is open");
+fn the_list_of_mentions_gets_the_click_and_the_chat_gets_no_menu() {
     let mut a = chat("claude", "running");
     a.ui.rows.push(Row { session: "session-s1".into(), provider: "codex".into(), state: "running".into(), generation: 1, ..Default::default() });
     a.ed.put("@");
@@ -222,4 +215,16 @@ fn a_right_click_on_something_the_chat_makes_clickable_is_not_the_menus() {
     a.ui.controls.target([fx - 5.0, fy - 5.0, fx + 5.0, fy + 5.0], Action::Allow);
     assert!(!right_at(&mut a, x, y) && a.ui.chatmenu.is_none(), "a target of the chat keeps its own click");
     assert!(right_at(&mut a, x + 40.0, y), "beside the target the menu opens");
+}
+
+#[test]
+fn the_rename_line_opens_the_field_window_of_f2_for_the_session_with_the_name_it_has() {
+    let mut a = chat("claude", "running");
+    let (x, y) = in_chat(&a);
+    right_at(&mut a, x, y);
+    a.chatmenu_run(2);
+    let panel = a.ui.panel.as_ref().expect("the rename window opened");
+    assert_eq!(panel.step, crate::gui::panel::Step::Rename);
+    assert_eq!(panel.ask.as_ref().map(|k| k.act), Some(crate::gui::panel::confirm::Act::Rename));
+    assert!(a.ui.chatmenu.is_none(), "the menu closed first");
 }

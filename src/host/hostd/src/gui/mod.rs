@@ -25,8 +25,7 @@ mod sidebar;
 mod sidebar_calls;
 mod sidebar_heal; // a listing the host did not answer is asked again (M25-P33)
 mod sidebar_nav; mod dirops; mod dirmenu; mod archive; // the file operations of the Directories menu
-mod chatmenu; mod continue_ui; mod words_ui; // the right-click menu of the chat: Model and Effort (`M25-P14c`); the window's side of continuing a conversation in another program (`M25-P19b`)
-mod newchat;
+mod chatmenu; mod continue_ui; mod words_ui; mod dashboard_ui; // the right-click menu of the chat: Model and Effort (`M25-P14c`); the window's side of continuing a conversation in another program (`M25-P19b`)
 mod jobs;
 mod llm_find;
 mod llm_rows;
@@ -34,9 +33,9 @@ mod local_rows;
 mod pathbar;
 mod windowstate;
 mod native_prompt;
-mod newchat_draw;
+
 mod chatcard; mod sidebar_chats; mod terminal; // the Chats tab: the list and its fetch, and what a card says and draws
-mod sidebar_tabs;
+mod sidebar_tabs; mod sidebar_bots;
 mod sidebar_render;
 mod tool_fold; mod times; mod blocks; mod block_fold; mod theme; mod theme_host; // when each line was written (`M24-P11a`), the blocks and the gutter (`M24-P11b`), a click selects a whole block and a second one folds it (`M24-P11c`)
 mod transcript;

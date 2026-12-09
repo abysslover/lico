@@ -117,7 +117,7 @@ def test_a_slide_pins_the_session_in_the_folder_on_the_left_first_in_the_row_and
             shot(w, "switch_2_pinned.png")
             # the folder of the Bot is the address of its tab
             open_tab(w, made["alpha"])
-            wait_for(lambda: w.ui()["path_bar"]["text"] == str(a.resolve()))
+            wait_for(lambda: w.ui()["path_bar"]["text"] == "lico://bots/" + str(a.resolve()).lstrip("/"))  # M27-P04: a Bot of a folder says lico://bots/<its folder>
             # a second Bot in the same folder is refused, in one line, and nothing moves
             count = settled(directory)
             slide(w, made["beta"])

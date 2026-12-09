@@ -331,14 +331,14 @@ mod window {
     fn the_theme_button_follows_the_browser_in_the_bar_and_says_what_it_is() {
         let mut a = app(1.0, false);
         let ids = |a: &crate::gui::App| a.toolbar_entries().iter().map(|b| (b.id, b.icon.map(Icon::name), b.label.clone(), b.reason)).collect::<Vec<_>>();
-        let tail = |a: &crate::gui::App| ids(a).split_off(3);
-        assert_eq!(tail(&a), [("new_browser", Some("browser"), "Open browser".to_string(), None), ("theme", Some("moon"), "Theme: dark".to_string(), None), ("words", Some("search"), "Search words".to_string(), None)]);
+        let last = |a: &crate::gui::App| ids(a).pop().expect("a button");
+        assert_eq!(last(&a), ("theme", Some("moon"), "Theme: dark".to_string(), None), "the theme stands alone at the right, after the Dashboard");
         a.sync_theme(&json!({"theme": "light"}));
-        assert_eq!(tail(&a)[1], ("theme", Some("sun"), "Theme: light".to_string(), None));
+        assert_eq!(last(&a), ("theme", Some("sun"), "Theme: light".to_string(), None));
         a.sync_theme(&json!({"theme": "system"}));
-        assert_eq!(tail(&a)[1], ("theme", Some("auto"), "Theme: system (now dark)".to_string(), None));
+        assert_eq!(last(&a), ("theme", Some("auto"), "Theme: system (now dark)".to_string(), None));
         a.on_system_theme(Some(false));
-        assert_eq!(tail(&a)[1], ("theme", Some("auto"), "Theme: system (now light)".to_string(), None), "never greyed, whatever the state");
+        assert_eq!(last(&a), ("theme", Some("auto"), "Theme: system (now light)".to_string(), None), "never greyed, whatever the state");
     }
 
     #[test]
@@ -352,8 +352,8 @@ mod window {
         a.panel_close();
         a.toolbar_click(index);
         assert_eq!(a.ui.theme.choice, Choice::System);
-        let browser = a.toolbar_entries().iter().position(|b| b.id == "new_browser").unwrap();
-        assert_eq!(browser + 1, index, "the theme is the icon after the browser");
+        let entries = a.toolbar_entries();
+        assert!(entries[index].at_right && index + 1 == entries.len(), "the theme is the last icon and stays at the right edge");
     }
 
     #[test]

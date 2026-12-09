@@ -18,6 +18,10 @@ pub const TITLES: [&str; 5] = ["File", "Session", "View", "Help", "More"];
 pub enum Cmd {
     NewSession,
     NewGlobalSession,
+    /// The robot of the toolbar (`M27-P04`): the Bot of the folder, or a global Bot with no folder.
+    BotHere,
+    /// The Dashboard of the work directory (`M27-P04`).
+    Dashboard,
     NewBrowser,
     NewLocalBrowser,
     ReopenTab,
@@ -152,6 +156,8 @@ pub(crate) fn place_of(cmd: Cmd) -> Place {
         | Cmd::SearchAll
         | Cmd::CycleTheme
         | Cmd::Words
+        | Cmd::BotHere
+        | Cmd::Dashboard
         | Cmd::Older
         | Cmd::Newer
         | Cmd::Newest => Place::Key,
@@ -391,6 +397,8 @@ impl App {
             Cmd::NewLocalBrowser => self.browser_prompt(true),
             Cmd::CycleTheme => self.cycle_theme(),
             Cmd::Words => self.words_toggle(),
+            Cmd::BotHere => self.bot_here(),
+            Cmd::Dashboard => self.dashboard_toggle(),
             Cmd::ReopenTab => self.browser_reopen(),
             Cmd::ForgetPages => self.browser_forget_pages(),
             Cmd::Accounts => self.panel_open(Step::Accounts),

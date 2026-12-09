@@ -1,8 +1,8 @@
-//! The tool `decision` of an agent (M27-P02): ask the person a decision as a card on the board of the project, read the cards, acknowledge an answer, withdraw or replace a card. A leaf: it names
+//! The tool `decision` of an agent (M27-P02): ask the person a decision as a card on the board of the project, read the cards, acknowledge an answer, withdraw, replace or amend a card. A leaf: it names
 //! the board and nothing of the host (the caller, the project and the board arrive as arguments), so that the cycle of the hubs does not grow.
 //!
 //! **There is no action that answers.** The person's answer is written by the host after the person gave it (the window, the terminal command, later a checked chat quote), and is **told** to the asker:
-//! an agent never polls. `ack` is the asker's own word that it saw the answer, started on it, or finished it; only the asker's own cards can be acknowledged, withdrawn or replaced.
+//! an agent never polls. `ack` is the asker's own word that it saw the answer, started on it, or finished it; only the asker's own cards can be acknowledged, withdrawn, replaced or amended. **`ack` is only a note for the board** (M27-P04): an answer is told once and a delivery counts as read; `amend` takes an answered card back for a correction (the person answers again, and the change is told to the asker as one line).
 
 use crate::board::cards::Ask;
 use crate::board::store::Card;
@@ -31,6 +31,8 @@ fn why(error: Error) -> String {
         Error::Refused("not_asker") => "that card is not yours: only the session that asked it can do this".into(),
         Error::Refused("not_open") => "the card is not open any more".into(),
         Error::Refused("not_answered") => "the card has no answer yet".into(),
+        Error::Refused("not_amendable") => "only an answered card can be amended, not a closed one".into(),
+        Error::Refused("bad_note") => "note: what was wrong, 1 to 500 bytes".into(),
         Error::Refused("too_many_open") => "you have too many open cards: withdraw one first".into(),
         Error::Refused("bad_card") => "the card is not valid: title one line <=200, body <=64 KiB, options a JSON list of at most 12 {id (1-3 letters or digits), text, pro, con}, request_id plain letters and digits".into(),
         Error::Refused(other) => other.to_string(),
@@ -101,11 +103,18 @@ pub fn run(board: &mut Board, lineage: &str, arguments: &Map<String, Value>) -> 
                 if let Ok(answer) = board.answer_get(card.id) {
                     got["answer"] = json!({"option": answer.option, "note": answer.note});
                 }
+                if !card.amend_note.is_empty() {
+                    got["amended"] = json!(card.amend_note);
+                }
                 if let Ok(d) = board.delivery_get(card.id) {
                     got["delivery"] = json!(d.state);
                 }
             }
             Ok(got.to_string())
+        }
+        "amend" => {
+            let card = board.amend(card_number(arguments)?, lineage, arg(arguments, "note")?).map_err(why)?;
+            Ok(json!({"card": card.id, "state": card.state, "note": "the person answers again; you are told the change as one line"}).to_string())
         }
         "list" => {
             let mine = !matches!(arg(arguments, "scope")?, "all");
@@ -117,7 +126,7 @@ pub fn run(board: &mut Board, lineage: &str, arguments: &Map<String, Value>) -> 
             rows.reverse();
             Ok(json!({"cards": rows}).to_string())
         }
-        _ => Err("action: ask, list, get, ack, withdraw or replace".into()),
+        _ => Err("action: ask, list, get, ack, withdraw, replace or amend".into()),
     }
 }
 

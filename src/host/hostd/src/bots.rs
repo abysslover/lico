@@ -23,6 +23,8 @@ pub const MAX_BOTS: usize = 64;
 pub const MAX_FORMER: usize = 8;
 /// The scheme and place of an address.
 pub const PREFIX: &str = "lico://bot/";
+/// The address a person sees (M27-P04): `lico://bots/<absolute path of the work directory>`, without the leading slash of the path. The 12 hex of `PREFIX` stay inside.
+pub const PATH_PREFIX: &str = "lico://bots/";
 const FILE: &str = "bots.json";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -48,8 +50,13 @@ impl Bot {
         address(&self.id)
     }
 
+    /// The address the person sees: the Bot is where its folder is.
+    pub fn place(&self) -> String {
+        path_address(&self.dir)
+    }
+
     pub fn json(&self, dir_missing: bool) -> Value {
-        json!({"bot": self.id, "address": self.address(), "dir": self.dir, "session": self.session, "program": self.program, "created_at": self.created_at, "paused": self.paused, "dir_missing": dir_missing, "pinned_at": self.pinned_at, "origin": self.origin, "former": self.former})
+        json!({"bot": self.id, "address": self.address(), "dir": self.dir, "session": self.session, "program": self.program, "created_at": self.created_at, "place": self.place(), "paused": self.paused, "dir_missing": dir_missing, "pinned_at": self.pinned_at, "origin": self.origin, "former": self.former})
     }
 }
 
@@ -65,6 +72,34 @@ pub fn address(id: &str) -> String {
 pub fn parse_address(text: &str) -> Option<&str> {
     let id = text.strip_prefix(PREFIX).unwrap_or(text);
     valid_id(id).then_some(id)
+}
+
+/// The address of the Bot of the work directory `dir`: `lico://bots/` and the path without its leading slash (`/a/b` is `lico://bots/a/b`).
+pub fn path_address(dir: &str) -> String {
+    format!("{PATH_PREFIX}{}", dir.trim_start_matches('/'))
+}
+
+/// The work directory an address of the form `lico://bots/<path>` names (absolute, no `..`, no empty or `.` component, no NUL or newline). The root (`lico://bots/`) and anything else is none.
+pub fn parse_path_address(text: &str) -> Option<String> {
+    let rest = text.strip_prefix(PATH_PREFIX)?;
+    if rest.is_empty() || rest.contains(['\0', '\n']) || rest.split('/').any(|c| c.is_empty() || c == "." || c == "..") {
+        return None;
+    }
+    Some(format!("/{rest}"))
+}
+
+/// The Bot a text names: its address `lico://bot/<id>`, the bare id, or its place `lico://bots/<path>`.
+pub fn find<'a>(all: &'a [Bot], text: &str) -> Option<&'a Bot> {
+    match (parse_address(text), parse_path_address(text)) {
+        (Some(id), _) => all.iter().find(|b| b.id == id),
+        (None, Some(dir)) => all.iter().find(|b| b.dir == dir),
+        (None, None) => None,
+    }
+}
+
+/// Whether `text` is an address of a Bot in any of its forms (it may still name none).
+pub fn valid_text(text: &str) -> bool {
+    parse_address(text).is_some() || parse_path_address(text).is_some()
 }
 
 /// The address of the memory note of a Bot (M25-P28c-2): `lico://bot/<id>/memory`.
@@ -445,6 +480,20 @@ mod tests {
 
     fn bot(n: u8, dir: &str) -> Bot {
         Bot { id: format!("{:012x}", n), dir: dir.into(), session: format!("s{:016x}", n), program: "claude".into(), created_at: 1, paused: false, origin: None, pinned_at: 1, former: Vec::new() }
+    }
+
+    #[test]
+    fn the_place_of_a_bot_is_its_path_and_names_the_bot_whatever_form_the_text_has() {
+        assert_eq!(path_address("/srv/work/api"), "lico://bots/srv/work/api");
+        assert_eq!(parse_path_address("lico://bots/srv/work/api").as_deref(), Some("/srv/work/api"));
+        for bad in ["", "lico://bots", "lico://bots/", "lico://bots//a", "lico://bots/a//b", "lico://bots/a/", "lico://bots/a/../b", "lico://bots/./a", "lico://bot/0123456789ab", "/srv/work", "lico://bots/a\nb"] {
+            assert_eq!(parse_path_address(bad), None, "{bad:?}");
+        }
+        let all = [bot(1, "/srv/work/api"), bot(2, "/srv/work")];
+        for (text, want) in [("lico://bots/srv/work/api", Some(1)), ("lico://bots/srv/work", Some(2)), ("lico://bot/000000000001", Some(1)), ("000000000002", Some(2)), ("lico://bots/srv/wor", None), ("lico://bots/srv/work/api/x", None), ("nonsense", None)] {
+            assert_eq!(find(&all, text).map(|b| b.id.clone()), want.map(|n| format!("{n:012x}")), "{text:?}");
+        }
+        assert_eq!(all[0].json(false)["place"], "lico://bots/srv/work/api", "the record says the place the person sees; the hex stays in `bot` and `address`");
     }
 
     #[test]

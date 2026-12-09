@@ -74,12 +74,13 @@ def test_the_button_goes_round_dark_light_system_paints_the_window_and_the_host_
         with ProductWindow(host_binary=LICO, host_args=["--log-dir", str(root / "logs")], env_extra=env, path_prefix=str(bin_dir)) as w:
             u = _ready(w)
             ids = [b["id"] for b in u["toolbar"]["buttons"]]
-            assert ids[-3:] == ["new_browser", "theme", "words"], ids
+            assert ids == ["accounts", "new_bot", "new_session", "words", "new_browser", "dashboard", "theme"], ids  # M27-P04: the theme is the last icon, alone at the right edge
             button = _button(w)
             assert (button["icon"], button["label"], button["enabled"], button["active"]) == ("moon", "Theme: dark", True, False)
             assert _theme(u) == {"choice": "dark", "mode": "dark", "system": "unknown"} and u["theme"]["asked"] == 0
             browser = next(b for b in u["toolbar"]["buttons"] if b["id"] == "new_browser")
-            assert browser["rect"][2] <= button["rect"][0], "the theme icon is the one after the browser"
+            dashboard = next(b for b in u["toolbar"]["buttons"] if b["id"] == "dashboard")
+            assert dashboard["rect"][2] < button["rect"][0] and u["toolbar"]["buttons"][-1]["id"] == "theme", "the theme icon is the one after the Dashboard, apart from the groups"
             side = button["rect"][3] - button["rect"][1]
             assert abs((browser["rect"][3] - browser["rect"][1]) - side) <= 1 and abs((button["rect"][2] - button["rect"][0]) - side) <= 1, "as big as the others"
             main = [u["layout"]["list_w"] + 300, 500]

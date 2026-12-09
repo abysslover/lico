@@ -17,7 +17,7 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 
 from tests.test_board_cli import ENV, lico, ok, repo_named
-from tests.test_claude_adapter import claude_host, lines_of, new_claude, records
+from tests.test_claude_adapter import claude_host, lines_of, new_claude, records, status_of
 from tests.test_codex_adapter import wait_for
 from tests.test_tool_connection import config_of, rpc
 
@@ -185,3 +185,78 @@ def test_a_new_sessions_first_input_carries_one_line_for_each_answer_that_waits_
     assert len(got) == 2, got
     assert got[0].count("| decisions]") == 1 and 'card 1, "First?": no' in got[0] and 'card 2, "Second?": no' in got[0] and got[0].index("| decisions]") < got[0].index("hello there"), got[0]
     assert "| decisions]" not in got[1], "the second input is as typed"
+
+
+def heads_of(log, sid, card):
+    """The notices of the host about `card` that the program received, one text each (the lines the log shows after the header, up to the first line that is not part of what was sent)."""
+    found, current = [], None
+    for record in records(log, sid):
+        if record.startswith(">> [from lico") and f"| decision {card}]" in record:
+            current = [record]
+            found.append(current)
+        elif current is not None and record.startswith(">> "):
+            current.append(record)
+        else:
+            current = None
+    return ["\n".join(lines) for lines in found]
+
+
+def test_an_answer_is_told_once_a_change_as_one_line_without_the_card_an_untold_change_not_at_all_and_an_amend_reopens_without_telling_the_asker(world):
+    """M27-P04 S7 (D12, D13): a delivery counts as read, so the answer is told once; a change is told as one short line into a turn that runs and never wakes an idle session; a change the person
+    did not want told is only recorded; the asker's amend reopens the card, it is not told of it, and the person's new answer reaches it as one line (was <the option it was told>, now <new>)."""
+    directory, host, log, conn, received = world
+    work = repo_named(directory, "repo")
+    end = Path(f"{received}.end")
+    sid, generation = new_claude(conn, cwd=str(work))
+    number = asked(directory, sid, title="Ship the build?", options=json.dumps([{"id": "A", "text": "ship it"}, {"id": "B", "text": "wait"}, {"id": "C", "text": "later"}]))
+
+    answered = conn.call(op="decision.answer", dir=str(work), card=number, option="A", via="window")
+    assert answered["ok"] == 1 and answered["revision"] == 1, answered
+    assert get(host, work, number)["answer"]["by"] == "window"
+    told = wait_for(lambda: notice(log, sid, number), timeout=8)
+    assert "chose A (ship it)" in told, told
+    delivery = get(host, work, number)["delivery"]
+    assert (delivery["state"], delivery["told"], delivery["delivered"], delivery["told_option"]) == ("told", 1, True, "A"), delivery
+
+    # the session works on: a change is a line for a turn that runs
+    assert conn.call(op="input", session=sid, generation=generation, request_id="busy-1", text="stall")["ok"] == 1
+    wait_for(lambda: "stalling" in records(log, sid))
+    changed = conn.call(op="decision.change", dir=str(work), card=number, option="B", note="the tests were old", via="window")
+    assert changed["ok"] == 1 and changed["revision"] == 2 and changed["answer"]["option"] == "B", changed
+    line = f"Decision {number} changed by the owner: was A, now B. Note: the tests were old."
+    wait_for(lambda: any(line in r for r in heads_of(log, sid, number)), timeout=8)
+    heads = heads_of(log, sid, number)
+    assert len(heads) == 2 and sum("Your card" in r for r in heads) == 1, ("the card was told once; the change is a line, not the card", heads)
+    change = [r for r in heads if line in r][0]
+    assert "Your card" not in change and "Act on it" not in change and "Ship the build?" not in change, change
+    delivery = get(host, work, number)["delivery"]
+    assert (delivery["told"], delivery["change_due"], delivery["told_option"]) == (2, False, "B"), delivery
+    earlier = get(host, work, number)["earlier"]
+    assert [e["option"] for e in earlier] == ["A"] and get(host, work, number)["revision"] == 2, "the first answer stays readable"
+
+    # a change the person did not want told: recorded, never told
+    quiet = conn.call(op="decision.change", dir=str(work), card=number, option="C", tell=False, via="window")
+    assert quiet["ok"] == 1 and quiet["changed_untold"] is True and quiet["delivery"]["change_due"] is False, quiet
+    time.sleep(2.5)
+    assert len(heads_of(log, sid, number)) == 2 and get(host, work, number)["delivery"]["told"] == 2, "an unticked change tells nothing"
+
+    # the asker takes the card back: it is open, nobody is told, and an idle session is not woken by the new answer
+    end.touch()
+    wait_for(lambda: status_of(conn, sid)["activity"] == "idle")
+    text, error = tool(directory, sid, action="amend", card=str(number), note="I read the old tests")
+    assert not error and json.loads(text)["state"] == "open", (text, error)
+    after = get(host, work, number)
+    assert after["state"] == "open" and after["answer"] is None and after["amend_note"] == "I read the old tests" and len(after["earlier"]) == 3, after
+    conn.call(op="decision.answer", dir=str(work), card=number, option="A", note="now with the right tests", via="window")
+    assert get(host, work, number)["delivery"]["change_due"] is True
+    time.sleep(2.5)
+    assert len(heads_of(log, sid, number)) == 2 and not any("amend" in r.lower() for r in heads_of(log, sid, number)), "neither the amend nor the new answer woke the idle session"
+
+    # the next turn that runs carries the one line: was B (what it was told), now A
+    end.unlink()
+    assert conn.call(op="input", session=sid, generation=generation, request_id="busy-2", text="stall")["ok"] == 1
+    line = f"Decision {number} changed by the owner: was B, now A. Note: now with the right tests."
+    wait_for(lambda: any(line in r for r in heads_of(log, sid, number)), timeout=8)
+    assert len(heads_of(log, sid, number)) == 3 and sum("Your card" in r for r in heads_of(log, sid, number)) == 1
+    end.touch()
+    wait_for(lambda: status_of(conn, sid)["activity"] == "idle")

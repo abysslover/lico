@@ -163,7 +163,7 @@ fn a_database_made_by_the_first_migration_is_upgraded_with_its_cards_kept_and_st
     }
     let mut board = Board::open(&path).unwrap();
     let version: i64 = board.conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-    assert_eq!(version, 2);
+    assert_eq!(version, 3);
     let old = board.card_get(1).unwrap();
     assert_eq!((old.title.as_str(), old.state.as_str(), old.recommendation.as_str(), old.req.as_str(), old.replaces), ("Old question", "answered", "", "", 0), "a card of P01 has empty new fields");
     assert_eq!(board.counts().unwrap().answers, 1);
@@ -172,4 +172,33 @@ fn a_database_made_by_the_first_migration_is_upgraded_with_its_cards_kept_and_st
     let (card, _) = board.ask(&cards::Ask { title: "New", options: "[]", asker: "s2", ..cards::Ask::default() }).unwrap();
     assert_eq!(card.id, 3, "ids go on where they were");
     assert_eq!(board.search("New", 5).unwrap().len(), 1, "a card made after the upgrade is searched too");
+}
+
+#[test]
+fn a_database_of_the_second_migration_is_upgraded_a_stalled_delivery_is_told_and_what_was_told_is_remembered() {
+    let dir = scratch();
+    let path = dir.join("board.sqlite");
+    {
+        // the board as P02 left it: two answered cards, one told twice and stalled, one never told; no column of migration 3
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(schema::MIGRATIONS[0]).unwrap();
+        conn.execute_batch(schema::MIGRATIONS[1]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO cards(title, options, asker, created_at, updated_at, state) VALUES ('Told', '[{\"id\":\"A\",\"text\":\"yes\"}]', 's1', 1, 1, 'answered'), ('Never', '[{\"id\":\"A\",\"text\":\"yes\"}]', 's1', 2, 2, 'answered');
+             INSERT INTO answers(card, option, note, by, at) VALUES (1, 'A', '', 'window', 3), (2, 'A', '', 'window', 4);
+             INSERT INTO deliveries(card, lineage, answered_at, told, last_told_at, first_told_at, state) VALUES (1, 's1', 3, 2, 100, 50, 'stalled'), (2, 's1', 4, 0, 0, 0, 'pending');
+             PRAGMA user_version = 2;",
+        )
+        .unwrap();
+    }
+    let b = Board::open(&path).unwrap();
+    let version: i64 = b.conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    assert_eq!(version, 3);
+    let d = b.delivery_get(1).unwrap();
+    assert_eq!((d.state.as_str(), d.told, d.told_option.as_str(), d.change_due), ("told", 2, "A", false), "stalled counts as delivered now, and the board remembers what the session was told");
+    assert_eq!((b.delivery_get(2).unwrap().told_option.as_str(), b.delivery_get(2).unwrap().state.as_str()), ("", "pending"));
+    let a = b.answer_get(1).unwrap();
+    assert_eq!((a.rev, a.tell), (1, true), "an old answer is the first and was to be told");
+    assert_eq!(b.card_get(1).unwrap().amended_by, "");
+    assert_eq!(b.deliveries_live().unwrap().len(), 1, "only the never told one is left for the tick");
 }

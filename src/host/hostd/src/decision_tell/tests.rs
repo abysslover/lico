@@ -9,70 +9,74 @@ const IDLE: Stand = Stand::Idle { over_limit: false, can_compact: false };
 const IDLE_BIG: Stand = Stand::Idle { over_limit: false, can_compact: true };
 const RED: Stand = Stand::Idle { over_limit: true, can_compact: false };
 
-fn delivery(state: &str, told: i64, first_told_at: i64, last_told_at: i64) -> Delivery {
-    Delivery { card: 1, lineage: "s1".into(), answered_at: 0, told, last_told_at, first_told_at, state: state.into(), first_ack_at: 0, compacted: false, turns_started: 0 }
+fn delivery(state: &str, told: i64, change_due: bool) -> Delivery {
+    Delivery { card: 1, lineage: "s1".into(), answered_at: 0, told, last_told_at: 0, state: state.into(), first_ack_at: 0, compacted: false, turns_started: 0, told_option: if told > 0 { "A".into() } else { String::new() }, change_due }
 }
 
 fn pending() -> Delivery {
-    delivery("pending", 0, 0, 0)
+    delivery("pending", 0, false)
 }
 
 #[test]
 fn a_session_at_work_is_told_at_once_and_an_idle_one_is_told_or_compacted_first() {
-    assert_eq!(plan(5, &pending(), Stand::Busy), Step::Tell, "folded into the turn that runs");
-    assert_eq!(plan(5, &pending(), IDLE), Step::Tell);
-    assert_eq!(plan(5, &pending(), IDLE_BIG), Step::Compact, "an idle session is a finished task: compact, then tell");
+    assert_eq!(plan(&pending(), Stand::Busy), Step::Tell, "folded into the turn that runs");
+    assert_eq!(plan(&pending(), IDLE), Step::Tell);
+    assert_eq!(plan(&pending(), IDLE_BIG), Step::Compact, "an idle session is a finished task: compact, then tell");
 }
 
 #[test]
 fn a_session_over_the_limit_is_never_woken_or_compacted_and_the_card_waits() {
-    assert_eq!(plan(5, &pending(), RED), Step::Wait);
-    assert_eq!(plan(5, &delivery("waiting", 0, 0, 0), RED), Step::Nothing, "already waiting: nothing to write again");
+    assert_eq!(plan(&pending(), RED), Step::Wait);
+    assert_eq!(plan(&delivery("waiting", 0, false), RED), Step::Nothing, "already waiting: nothing to write again");
     let both = Stand::Idle { over_limit: true, can_compact: true };
-    assert_eq!(plan(5, &pending(), both), Step::Wait, "over the limit wins over compaction");
+    assert_eq!(plan(&pending(), both), Step::Wait, "over the limit wins over compaction");
 }
 
 #[test]
 fn no_live_session_means_waiting_and_a_delivery_that_waits_is_told_when_a_session_comes() {
-    assert_eq!(plan(5, &pending(), Stand::Gone), Step::Wait);
-    assert_eq!(plan(5, &delivery("waiting", 0, 0, 0), Stand::Gone), Step::Nothing);
-    assert_eq!(plan(5, &delivery("waiting", 0, 0, 0), IDLE), Step::Tell, "a successor session of the lineage takes it");
-    assert_eq!(plan(5, &delivery("waiting", 0, 0, 0), Stand::Busy), Step::Tell);
+    assert_eq!(plan(&pending(), Stand::Gone), Step::Wait);
+    assert_eq!(plan(&delivery("waiting", 0, false), Stand::Gone), Step::Nothing);
+    assert_eq!(plan(&delivery("waiting", 0, false), IDLE), Step::Tell, "a successor session of the lineage takes it");
+    assert_eq!(plan(&delivery("waiting", 0, false), Stand::Busy), Step::Tell);
 }
 
 #[test]
 fn a_session_that_waits_for_the_persons_answer_is_not_typed_into() {
-    assert_eq!(plan(5, &pending(), Stand::Blocked), Step::Nothing);
-    assert_eq!(plan(5, &delivery("told", 1, 0, 0), Stand::Blocked), Step::Nothing);
+    assert_eq!(plan(&pending(), Stand::Blocked), Step::Nothing);
+    assert_eq!(plan(&delivery("told", 1, true), Stand::Blocked), Step::Nothing, "neither the answer nor a change");
 }
 
+/// M27-P04 (D12): the P02 pinned a second and third telling a minute apart and a stall after ten minutes. A delivery counts as read now: whatever the session does and however long it takes, a told
+/// delivery is never told again and never stalls. This test replaces the two P02 tests that pinned the repeat and the stall.
 #[test]
-fn a_retelling_is_a_minute_apart_at_most_three_and_only_into_a_turn_that_runs() {
-    let told = |n: i64, at: i64| delivery("told", n, 1_000, at);
-    assert_eq!(plan(1_000 + GAP_MS - 1, &told(1, 1_000), Stand::Busy), Step::Nothing, "not before a minute");
-    assert_eq!(plan(1_000 + GAP_MS, &told(1, 1_000), Stand::Busy), Step::Tell);
-    assert_eq!(plan(1_000 + 2 * GAP_MS, &told(2, 1_000 + GAP_MS), Stand::Busy), Step::Tell);
-    assert_eq!(plan(1_000 + 3 * GAP_MS, &told(3, 1_000 + 2 * GAP_MS), Stand::Busy), Step::Nothing, "the third was the last");
-    for stand in [IDLE, IDLE_BIG, RED] {
-        assert_eq!(plan(1_000 + GAP_MS, &told(1, 1_000), stand), Step::Nothing, "a re-telling never wakes or compacts a session: {stand:?}");
+fn a_told_delivery_counts_as_read_it_is_never_told_again_and_never_stalls() {
+    for state in ["told", "seen", "started", "done"] {
+        for stand in [Stand::Busy, Stand::Gone, Stand::Blocked, IDLE, IDLE_BIG, RED] {
+            assert_eq!(plan(&delivery(state, 1, false), stand), Step::Nothing, "{state} {stand:?}");
+            assert_eq!(plan(&delivery(state, 3, false), stand), Step::Nothing, "{state} {stand:?}");
+        }
     }
 }
 
 #[test]
-fn ten_minutes_after_the_first_telling_without_an_acknowledgement_the_delivery_stalls_whatever_the_session_does() {
-    let told = delivery("told", 3, 1_000, 121_000);
-    assert_eq!(plan(1_000 + STALL_MS - 1, &told, Stand::Busy), Step::Nothing);
-    for stand in [Stand::Busy, IDLE, RED, Stand::Gone, Stand::Blocked] {
-        assert_eq!(plan(1_000 + STALL_MS, &told, stand), Step::Stall, "{stand:?}");
+fn an_answer_that_was_acknowledged_before_it_was_told_is_left_alone() {
+    for state in ["seen", "started", "done"] {
+        assert_eq!(plan(&delivery(state, 0, false), Stand::Busy), Step::Nothing, "{state}: the asker read it in a list and acknowledged: nothing to tell");
     }
-    assert_eq!(plan(1_000 + STALL_MS, &delivery("pending", 0, 0, 0), IDLE), Step::Tell, "the ten minutes run from the first telling, not from the answer");
 }
 
+/// M27-P04 (D13): a change is one line, into a turn that runs, never waking or compacting anyone.
 #[test]
-fn a_delivery_that_was_acknowledged_or_stalled_is_left_alone() {
-    for state in ["seen", "started", "done", "stalled"] {
-        assert_eq!(plan(9_999_999, &delivery(state, 2, 1_000, 61_000), Stand::Busy), Step::Nothing, "{state}");
+fn a_change_is_told_only_into_a_turn_that_runs_and_never_wakes_compacts_or_reaches_a_session_that_cannot_take_it() {
+    for state in ["told", "seen", "started"] {
+        assert_eq!(plan(&delivery(state, 1, true), Stand::Busy), Step::Change, "{state}");
+        for stand in [IDLE, IDLE_BIG, RED, Stand::Gone, Stand::Blocked] {
+            assert_eq!(plan(&delivery(state, 1, true), stand), Step::Nothing, "{state} {stand:?}: a change never wakes a session");
+        }
     }
+    assert_eq!(plan(&delivery("told", 1, false), Stand::Busy), Step::Nothing, "nothing due, nothing told");
+    assert_eq!(plan(&delivery("done", 1, true), Stand::Busy), Step::Nothing, "a card the asker finished is not told of a change");
+    assert_eq!(plan(&delivery("pending", 0, true), Stand::Busy), Step::Tell, "a delivery never told gets its one telling, whole, and not a line");
 }
 
 fn card_and_answer(options: &str, option: &str, note: &str, not_approved: &str) -> (Card, Answer) {
@@ -87,7 +91,7 @@ const OPTIONS: &str = r#"[{"id":"A","text":"ship it"},{"id":"B","text":"wait"}]"
 #[test]
 fn the_notice_names_the_card_the_choice_in_the_options_words_and_what_to_do_next() {
     let (card, answer) = card_and_answer(OPTIONS, "A", "", "");
-    let text = told_text("09:30", &card, &answer, None);
+    let text = told_text("09:30", &card, &answer);
     assert_eq!(
         text,
         format!("[from lico | 09:30 | decision {id}]\nYour card {id}, \"Deploy the build?\": the person chose A (ship it).\nAct on it, then reply with the tool decision (action ack, card {id}, seen).", id = card.id)
@@ -95,23 +99,52 @@ fn the_notice_names_the_card_the_choice_in_the_options_words_and_what_to_do_next
 }
 
 #[test]
-fn the_notice_carries_the_note_and_what_the_card_did_not_approve_and_says_when_it_is_again() {
+fn the_notice_carries_the_note_and_what_the_card_did_not_approve_and_never_says_it_is_again() {
     let (card, answer) = card_and_answer(OPTIONS, "B", "after the 3rd", "no schema change");
-    let text = told_text("09:31", &card, &answer, Some((2, 3)));
-    assert!(text.contains("Again (2 of 3): Your card"), "{text}");
+    let text = told_text("09:31", &card, &answer);
+    assert!(!text.contains("Again"), "there is no second telling any more (M27-P04): {text}");
     assert!(text.contains("chose B (wait). Their note: \"after the 3rd\"."), "{text}");
     assert!(text.contains("\nNot approved: no schema change\n"), "{text}");
     let (card, answer) = card_and_answer(OPTIONS, "other", "do half of it", "");
-    assert!(told_text("09:32", &card, &answer, None).contains("the person chose their own words. Their note: \"do half of it\"."));
+    assert!(told_text("09:32", &card, &answer).contains("the person chose their own words. Their note: \"do half of it\"."));
 }
 
 #[test]
 fn a_long_note_is_cut_at_a_character_and_the_agent_is_told_where_to_read_the_rest() {
     let note = "한".repeat(NOTE_CUT); // three bytes each: the cut falls inside a character
     let (card, answer) = card_and_answer(OPTIONS, "other", &note, "");
-    let text = told_text("09:33", &card, &answer, None);
+    let text = told_text("09:33", &card, &answer);
     assert!(text.contains("(cut here; the tool decision, action get, card"), "{text}");
     assert!(text.len() < NOTE_CUT + 400, "the notice stays small: {}", text.len());
+    assert!(text.contains("한한한"));
+}
+
+fn answer_of(option: &str, note: &str) -> Answer {
+    Answer { card: 12, option: option.into(), note: note.into(), by: "window".into(), at: 0, rev: 2, tell: true }
+}
+
+#[test]
+fn a_change_is_one_line_with_the_option_told_before_and_the_one_that_stands_and_never_the_card() {
+    let text = change_text("09:40", 12, "B", &answer_of("C", ""));
+    assert_eq!(text, "[from lico | 09:40 | decision 12]\nDecision 12 changed by the owner: was B, now C.");
+    let text = change_text("09:40", 12, "B", &answer_of("C", "told you in the chat\nafter the 3rd"));
+    assert_eq!(text, "[from lico | 09:40 | decision 12]\nDecision 12 changed by the owner: was B, now C. Note: told you in the chat after the 3rd.");
+    assert_eq!(text.lines().count(), 2, "the host's header and one line");
+    assert!(text.is_ascii() && !text.contains("Your card") && !text.contains("Act on it"), "{text}");
+}
+
+#[test]
+fn a_change_back_to_the_option_the_session_was_told_is_confirmed_not_a_change_to_itself() {
+    assert_eq!(change_text("09:41", 12, "B", &answer_of("B", "")), "[from lico | 09:41 | decision 12]\nDecision 12 changed by the owner: was B, confirmed.");
+    assert!(change_text("09:41", 12, "B", &answer_of("B", "same, with a reason")).ends_with("was B, confirmed. Note: same, with a reason."));
+}
+
+#[test]
+fn a_long_note_of_a_change_is_cut_at_a_character_and_points_to_the_tool() {
+    let note = "한".repeat(CHANGE_NOTE_CUT); // three bytes each: the cut falls inside a character
+    let text = change_text("09:42", 12, "A", &answer_of("other", &note));
+    assert!(text.contains("(cut here; the tool decision, action get, card 12,"), "{text}");
+    assert!(text.len() < CHANGE_NOTE_CUT + 200, "the line stays short: {}", text.len());
     assert!(text.contains("한한한"));
 }
 

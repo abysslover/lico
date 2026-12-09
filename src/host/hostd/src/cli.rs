@@ -34,8 +34,8 @@ pub(crate) const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   project show [DIR] | move PROJECT DIR      the project of a folder (its git root; an id the host keeps, so a moved folder is the same project)\n\
   board show|check|cards [--state S] [--after N] [--limit N] | card N | card put TITLE [--body T] [--options JSON] [--card N --ver V] | card withdraw N --ver V | note KEY | note put KEY TEXT [--ver V] | search WORDS [--limit N] [--project ID]\n\
                  the decision board of a project (a sqlite file in the state folder, never in the project): `board aside --project ID` keeps a damaged one beside a new one, `board purge --project ID` deletes it, each after you type the id; `board` never answers a card\n\
-  decision list [--state S] [--limit N] | get N | answer N OPTION [--note TEXT] [--project ID]\n\
-                 the cards agents ask the person: `answer` works at a terminal only and has you type the card number again; OPTION is one of the card's option ids or `other` with a note\n\
+  decision list [--state S] [--limit N] | get N | answer|change N OPTION [--note TEXT] [--no-tell] [--project ID]\n\
+                 the cards agents ask the person: `answer` and `change` work at a terminal only and have you type the card number again; OPTION is one of the card's option ids or `other` with a note; `change` tells the session as one line unless `--no-tell`\n\
   session options                models and efforts the installed Claude Code offers, and the recent folders\n\
   session rename ID [NAME]       give a session a name (no name = take it away)\n\
   session close ID [--keep-worktree|--remove-worktree] [--force-dirty]\n\
@@ -379,10 +379,10 @@ pub fn run(args: Vec<String>) {
         }
         ["find", rest @ ..] => crate::bot_cli::finish(call(&mut connect(&socket), crate::find_cli::request(rest).unwrap_or_else(|_| die(1, USAGE)))),
         ["project", rest @ ..] => crate::board_cli::finish(call(&mut connect(&socket), crate::board_cli::project_request(rest, &std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| die(1, USAGE)))),
-        ["decision", "answer", rest @ ..] => {
+        ["decision", verb @ ("answer" | "change"), rest @ ..] => {
             let card = crate::decision_cli::answer_target(rest).unwrap_or_else(|| die(1, USAGE));
-            let typed = crate::decision_cli::typed_card(card, rest.get(1).copied().unwrap_or("")).unwrap_or_else(|| die(1, "a card is answered only from a terminal, by typing its number again"));
-            crate::board_cli::finish(call(&mut connect(&socket), crate::decision_cli::answer_request(rest, &std::env::current_dir().unwrap_or_default(), &typed).unwrap_or_else(|_| die(1, "the number typed is not the card's: nothing was changed"))))
+            let typed = crate::decision_cli::typed_card(verb, card, rest).unwrap_or_else(|| die(1, "a card is answered only from a terminal, by typing its number again"));
+            crate::board_cli::finish(call(&mut connect(&socket), crate::decision_cli::answer_request(verb, rest, &std::env::current_dir().unwrap_or_default(), &typed).unwrap_or_else(|_| die(1, "the number typed is not the card's: nothing was changed"))))
         }
         ["decision", rest @ ..] => crate::board_cli::finish(call(&mut connect(&socket), crate::decision_cli::request(rest, &std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| die(1, USAGE)))),
         ["board", verb @ ("purge" | "aside"), rest @ ..] => {

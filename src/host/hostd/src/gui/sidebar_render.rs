@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use super::controls::{self, Action};
 use super::editor;
 use super::panel::files_ui::HOST_POPUP_MAX_VIS;
-use super::sidebar::{SidebarEntryGeom, SidebarGeom, BOTS_LABEL};
+use super::sidebar::{SidebarEntryGeom, SidebarGeom};
 use super::sidebar_tabs::{palette, TAB_LABELS};
 use super::ui::memrow;
 use super::{App, BACKGROUND};
@@ -105,7 +105,7 @@ impl App {
         let mut out = json!({
             "shown": self.sidebar_shown(),
             "collapsed": sb.collapsed,
-            "tab": match sb.tab { 0 => "directories", _ => "chats" },
+            "tab": match sb.tab { 0 => "directories", 1 => "chats", _ => "bots" },
             "tab_index": sb.tab,
             "global_scope": sb.global_scope,
             "active_cwd_highlighted": self.sidebar_is_active_cwd(),
@@ -146,13 +146,11 @@ impl App {
             "host_items": host_items,
         });
         out["tab_labels"] = json!(TAB_LABELS);
+        out["bots_tab_rect"] = json!(sb.geom.bots_tab_rect);
+        out["bots_lines"] = json!(sb.bots.shown);
         out["new_chat_rect"] = json!(sb.geom.new_chat_rect);
         out["list_rect"] = json!(sb.geom.list_rect);
         out["dirmenu"] = self.dirmenu_json();
-        out["new_chat_enabled"] = json!(self.newchat_gate().is_ok());
-        out["new_chat_reason"] = json!(self.newchat_gate().err());
-        out["new_chat"] = self.newchat_json();
-        out["home_label"] = json!(BOTS_LABEL);
         out["llm_find"] = self.llm_json();
         out["native"] = json!(sb.native_entries.iter().map(|e| json!({"account": e.id, "provider": e.provider, "label": e.label, "state": e.state, "chosen": e.chosen, "chats": e.chats})).collect::<Vec<_>>());
         self.insert_chats_json(&mut out);
@@ -185,9 +183,6 @@ impl App {
         controls::fill(buf, width, height, [0.0, top, x_right, hint_y], BACKGROUND);
 
         let tab_idx = self.ui.sidebar.tab;
-        let is_active_cwd = self.sidebar_is_active_cwd();
-        let is_glob_hi = self.sidebar_is_global_highlighted();
-        let can_jump = self.sidebar_can_jump_active();
         let can_back = self.ui.sidebar.nav.can_back();
         let can_fwd = self.ui.sidebar.nav.can_forward();
         let hist_len = self.ui.sidebar.nav.history.len();
@@ -197,16 +192,13 @@ impl App {
         let bm_pop = self.ui.sidebar.nav.popup_open;
         let show_hidden = self.ui.show_hidden;
         let ssh_host = self.ui.sidebar.ssh_host.clone();
-        let cwd = self.ui.sidebar.cwd.clone();
         let parent = self.ui.sidebar.parent.clone();
-        let new_chat_ok = self.newchat_gate().is_ok();
         let filter = self.ui.sidebar.filter.clone();
         let filter_focused = self.ui.sidebar.filter_focused;
         let loading = self.ui.sidebar.loading.clone();
         let unreachable = self.ui.sidebar.unreachable;
         let error = self.ui.sidebar.error.clone();
         let filtered = self.ui.sidebar.filtered_indices();
-        let char_w = self.char_w();
 
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
@@ -217,35 +209,40 @@ impl App {
         let dim = Color::rgb(0x5E, 0x6C, 0x7E);
         let dir_ink = Color::rgb(0x88, 0xC8, 0xFF);
         let gold_ink = Color::rgb(0xFA, 0xD2, 0x6E);
-        let teal_ink = Color::rgb(0x64, 0xE2, 0xCB);
 
         // 1. Top 2-Tab Header (`[ Directories ]` | `[ Chats ]`): the first thing at the top of the window (the menu bar and the toolbar are to its right).
         let rows = super::ui::toolbar::top_rows(s, lh); // the rows at the top, level with the menu bar and the icons at the right (`M24-P11g`)
         let tab_y1 = top + rows.first;
         controls::fill(buf, width, height, [0.0, top, x_right, tab_y1], 0xFF13_1A23);
         controls::fill(buf, width, height, [0.0, tab_y1 - 1.0, x_right, tab_y1], 0xFF2B_3646);
-        let split = (x_right * 0.5).floor();
-        let d_rect = [2.0 * s, top + 2.0 * s, split - 1.0 * s, tab_y1 - 1.0];
-        let p_rect = [split + 1.0 * s, top + 2.0 * s, x_right - 2.0 * s, tab_y1 - 1.0];
+        let (split1, split2) = ((x_right / 3.0).floor(), (x_right * 2.0 / 3.0).floor());
+        let d_rect = [2.0 * s, top + 2.0 * s, split1 - 1.0 * s, tab_y1 - 1.0];
+        let p_rect = [split1 + 1.0 * s, top + 2.0 * s, split2 - 1.0 * s, tab_y1 - 1.0];
+        let b_rect = [split2 + 1.0 * s, top + 2.0 * s, x_right - 2.0 * s, tab_y1 - 1.0];
         let tint = |tab: usize| {
             let p = palette(tab, usize::from(tab_idx) == tab);
             (p.fill, ink_color(p.ink))
         };
         let (d_fill, d_col) = tint(0);
         let (p_fill, p_col) = tint(1);
+        let (b_fill, b_col) = tint(2);
         controls::fill(buf, width, height, d_rect, d_fill);
         controls::fill(buf, width, height, p_rect, p_fill);
-        let active_bar = [d_rect, p_rect][usize::from(tab_idx).min(1)];
-        let bar_col = palette(usize::from(tab_idx).min(1), true).bar;
+        controls::fill(buf, width, height, b_rect, b_fill);
+        let active_bar = [d_rect, p_rect, b_rect][usize::from(tab_idx).min(2)];
+        let bar_col = palette(usize::from(tab_idx).min(2), true).bar;
         controls::fill(buf, width, height, [active_bar[0], active_bar[1], active_bar[2], active_bar[1] + 2.0 * s], bar_col);
         controls.text(fs, swash, buf, width, height, d_rect[0] + 6.0 * s, d_rect[1] + s, d_rect[2] as i32, TAB_LABELS[0], d_col);
         controls.target(d_rect, Action::SidebarTab(0));
         controls.text(fs, swash, buf, width, height, p_rect[0] + 6.0 * s, p_rect[1] + s, p_rect[2] as i32, TAB_LABELS[1], p_col);
         controls.target(p_rect, Action::SidebarTab(1));
+        controls.text(fs, swash, buf, width, height, b_rect[0] + 6.0 * s, b_rect[1] + s, b_rect[2] as i32, TAB_LABELS[2], b_col);
+        controls.target(b_rect, Action::SidebarTab(2));
 
         let mut geom = SidebarGeom {
             dir_tab_rect: Some(d_rect),
             chats_tab_rect: Some(p_rect),
+            bots_tab_rect: Some(b_rect),
             ..Default::default()
         };
 
@@ -256,6 +253,10 @@ impl App {
 
         if tab_idx == 1 {
             self.draw_chats_sidebar(buf, width, height, x_right, tab_y1, hint_y, total_mem, geom);
+            return;
+        }
+        if tab_idx == 2 {
+            self.draw_bots_sidebar(buf, width, height, x_right, tab_y1, hint_y, total_mem, geom);
             return;
         }
 
@@ -392,70 +393,7 @@ impl App {
         }
         y += row_h + 4.0 * s;
 
-        // 4. The Bots pill: the virtual directory of the sessions that have no folder (`BOTS_LABEL`; the dump keeps the key `home_label`)
-        let g_rect = [4.0 * s, y, x_right - 4.0 * s, y + lh + 2.0 * s];
-        let (g_fill, g_col, g_lbl) = if is_glob_hi {
-            (0xFF17_3436, teal_ink, format!("\u{2605} {BOTS_LABEL}  [active]"))
-        } else {
-            (0xFF15_1D28, muted, format!("\u{25cb} {BOTS_LABEL}"))
-        };
-        controls::fill(buf, width, height, g_rect, g_fill);
-        if is_glob_hi {
-            controls::fill(buf, width, height, [g_rect[0], g_rect[1], g_rect[0] + 3.0 * s, g_rect[3]], 0xFF4E_D4B8);
-        }
-        controls.text(fs, swash, buf, width, height, g_rect[0] + 7.0 * s, y + s, g_rect[2] as i32, &g_lbl, g_col);
-        controls.target(g_rect, Action::SidebarGlobal);
-        geom.global_rect = Some(g_rect);
-        y += lh + 5.0 * s;
-
-        // 5. Highlighted Active / Viewed Working Directory row (`★ <cwd> [active]` or `<cwd>` + `[-> active]`)
-        let dir_rect = [4.0 * s, y, x_right - 4.0 * s, y + lh + 3.0 * s];
-        let jump_w = if can_jump { controls.width(fs, "-> active") + 10.0 * s } else { 0.0 };
-        let dir_fill = if is_active_cwd { 0xFF1E_3552 } else { 0xFF16_202D };
-        controls::fill(buf, width, height, dir_rect, dir_fill);
-        if is_active_cwd {
-            controls::fill(buf, width, height, [dir_rect[0], dir_rect[1], dir_rect[0] + 3.0 * s, dir_rect[3]], 0xFFF5_C451);
-        }
-        let raw_dir = match &ssh_host {
-            Some(h) => format!("ssh:{h}:{}", if cwd.is_empty() { "~" } else { cwd.as_str() }),
-            None => if cwd.is_empty() { "(loading...)".into() } else { cwd.clone() },
-        };
-        let avail_dir_cols = (((dir_rect[2] - jump_w - (dir_rect[0] + 8.0 * s)).max(32.0)) / (char_w * s)) as usize;
-        let dir_label = if is_active_cwd {
-            format!("\u{2605} {}", tail_path(&raw_dir, avail_dir_cols.saturating_sub(3)))
-        } else {
-            tail_path(&raw_dir, avail_dir_cols)
-        };
-        controls.text(
-            fs,
-            swash,
-            buf,
-            width,
-            height,
-            dir_rect[0] + 7.0 * s,
-            y + 1.5 * s,
-            (dir_rect[2] - jump_w - 2.0 * s) as i32,
-            &dir_label,
-            if is_active_cwd { gold_ink } else { ink },
-        );
-        let main_dir_rect = [dir_rect[0], dir_rect[1], dir_rect[2] - jump_w, dir_rect[3]];
-        controls.target(main_dir_rect, Action::SidebarActiveDir);
-        geom.active_dir_rect = Some(main_dir_rect);
-        if can_jump {
-            let j_rect = [dir_rect[2] - jump_w, dir_rect[1] + s, dir_rect[2] - s, dir_rect[3] - s];
-            controls.button(fs, swash, buf, width, height, j_rect, "-> active", 0xFF28_3E5A, dir_ink, Action::SidebarJumpActive);
-            geom.jump_active_rect = Some(j_rect);
-        }
-        y += lh + 6.0 * s;
-
-        // 5b. "+ New chat" on its own row above the parent row (also when there is no parent), for the viewed directory
-        {
-            let r = [4.0 * s, y, x_right - 4.0 * s, y + lh + 2.0 * s];
-            let (fill, col) = if new_chat_ok { (0xFF1B_2D45, dir_ink) } else { (0xFF17_1F2B, dim) };
-            controls.button(fs, swash, buf, width, height, r, "+ New chat", fill, col, Action::SidebarNewChat);
-            geom.new_chat_rect = Some(r);
-            y += lh + 6.0 * s;
-        }
+        // (`M27-P04`: the Bots pill, the line of the viewed folder and the `+ New chat` row are gone; the path bar at the bottom says the folder and the toolbar makes the sessions and the Bots)
 
         // 6. Optional `[..] (parent)` row when not filtering
         if parent.is_some() && filter.trim().is_empty() && !unreachable {
@@ -471,7 +409,7 @@ impl App {
         let list_avail_h = (nav_y - y).max(0.0);
         let ps = ((list_avail_h / lh).floor() as usize).clamp(1, 40);
         self.ui.sidebar.page_size = ps;
-        geom.list_rect = Some([0.0, dir_rect[1], x_right, nav_y]);
+        geom.list_rect = Some([0.0, y, x_right, nav_y]);
 
         // 7. Directory entries or status message
         if unreachable {

@@ -184,7 +184,7 @@ impl App {
         }
         let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         let in_list = self.ui.sidebar.geom.list_rect.is_some_and(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
-        if !in_list || !self.sidebar_shown() || self.ui.sidebar.collapsed || self.ui.sidebar.tab != 0 || self.ui.menu_open.is_some() || self.ui.sidebar.newchat.is_some() {
+        if !in_list || !self.sidebar_shown() || self.ui.sidebar.collapsed || self.ui.sidebar.tab != 0 || self.ui.menu_open.is_some() {
             return was;
         }
         let row = match self.ui.controls.hit_at(x, y) {

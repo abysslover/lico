@@ -1,4 +1,4 @@
-"""M11-P02 in the window: the Chats tab marks a chat that another program is writing, the `+ New chat` dialog says so and refuses Resume (New works), and an empty Resume
+"""M11-P02 in the window: the Chats tab marks a chat that another program is writing, the card of it refuses Resume in the window and so does the host (New works; M27-P04: the `+ New chat` dialog is gone), and an empty Resume
 says how many chats of the folder are under other accounts and homes. A private Xvfb, synthetic homes, mocked providers: no real terminal or home is looked at."""
 
 from __future__ import annotations
@@ -58,29 +58,30 @@ def test_the_window_marks_a_live_chat_refuses_its_resume_allows_new_and_hints_wh
             listed = wait_for(lambda: (s := w.ui()["sidebar"]) and s["tab"] == "chats" and s["chats_loading"] is False and s["chats_total"] >= 2 and s)
             by_id = {e["provider_session"]: e for e in listed["chats_entries"]}
             assert by_id["cl-live"]["running_elsewhere"] is True and by_id["cl-closed"]["running_elsewhere"] is False, by_id
-            w.click(*_centre(listed["dir_tab_rect"]))
-            wait_for(lambda: w.ui()["sidebar"]["tab"] == "directories")
 
-            # the dialog says so, refuses Resume, and New is allowed
-            w.click(*_centre(w.ui()["sidebar"]["new_chat_rect"]))
-            nc = wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u["last_line"].startswith("Last Session") and u)
-            assert nc["selected"] == 0 and nc["accounts"][0]["label"] == "ClaudeWork", nc
-            assert "running in another terminal; it cannot be resumed from here" in nc["last_line"] and "chat that another terminal writes" in nc["last_line"], nc["last_line"]
+            # M27-P04: the `+ New chat` dialog is gone. The card of the live chat is refused in the window (no tab, no start, the reason in the header), the host refuses the same Resume for a script,
+            # and a New session is allowed (the host operation the dialog's New used)
+            live_card = by_id["cl-live"]
+            assert "chat that another terminal writes" in live_card["title"], live_card["title"]
             before_tabs, before_starts = len(w.ui()["tabs"]["items"]), len(argv_of(c_rec))
-            _key(w, "Return")
-            refused = wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u["last_line"].startswith("This chat is running in another terminal") and u)
-            assert refused["open"] and len(w.ui()["tabs"]["items"]) == before_tabs and len(argv_of(c_rec)) == before_starts, "nothing was started"
-            _key(w, "Right")
-            wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u["resume"] is False and u["last_line"].startswith("New starts"))
-            _key(w, "Return")
-            wait_for(lambda: w.ui()["sidebar"]["new_chat"] is None and len(w.ui()["tabs"]["items"]) == before_tabs + 1)
+            w.click(*_centre(live_card["rect"]))
+            wait_for(lambda: "running in another terminal; it cannot be resumed from here" in w.ui()["header"])
+            assert len(w.ui()["tabs"]["items"]) == before_tabs and len(argv_of(c_rec)) == before_starts, "nothing was started"
+            conn = Conn(w.socket)
+            work = next(a["account"] for a in conn.call(op="account.list")["accounts"] if a["label"] == "ClaudeWork")
+            refused = conn.call(op="session.create", kind="claude", account=work, cwd=str(proj), mode="auto", resume_latest=True)
+            assert refused["ok"] == 0 and refused["error"] == "chat_running_elsewhere", refused
+            assert len(w.ui()["tabs"]["items"]) == before_tabs and len(argv_of(c_rec)) == before_starts, "nothing was started"
+            fresh = conn.call(op="session.create", kind="claude", account=work, cwd=str(proj), mode="auto")
+            assert fresh["ok"] == 1, fresh
+            wait_for(lambda: len(w.ui()["tabs"]["items"]) == before_tabs + 1)
             wait_for(lambda: len(argv_of(c_rec)) == before_starts + 1)
             assert "--resume" not in argv_of(c_rec)[-1], argv_of(c_rec)[-1]
 
-            # an account without a chat here: Resume would open a new one, and the hint says where the other chats are
-            w.click(*_centre(w.ui()["sidebar"]["new_chat_rect"]))
-            wait_for(lambda: w.ui()["sidebar"]["new_chat"])
-            _key(w, "Down")
-            hint = wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u["selected"] == 1 and u["last_line"].startswith("No earlier chat") and u)
-            assert "3 chats of this folder exist under other accounts or homes (" in hint["last_line"] and "ClaudeWork: 2" in hint["last_line"] and "Native (~/.claude): 1" in hint["last_line"], hint["last_line"]
-            assert "chat of the default home" not in hint["last_line"], "counts only, no title"
+            # an account without a chat here: Resume would open a new one, and the host's note says where the other chats are
+            empty = next(a["account"] for a in conn.call(op="account.list")["accounts"] if a["label"] == "EmptyOne")
+            hinted = conn.call(op="session.create", kind="claude", account=empty, cwd=str(proj), mode="auto", resume_latest=True)
+            assert hinted["ok"] == 1 and hinted["resumed"] is False, hinted
+            note = hinted["note"]
+            assert "3 chats of this folder exist under other accounts or homes (" in note and "ClaudeWork: 2" in note and "Native (~/.claude): 1" in note, note
+            assert "chat of the default home" not in note, "counts only, no title"

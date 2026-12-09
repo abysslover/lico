@@ -173,7 +173,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("bot.pin", "account") => valid_str(value, 64),
             ("bot.pin", "session") => valid_str(value, 64),
             ("bot.pin", "generation") => in_range(value, 1, i64::MAX),
-            ("bot.unpin" | "bot.move" | "bot.find" | "bot.session", "bot") => matches!(value, Value::String(s) if crate::bots::parse_address(s).is_some()),
+            ("bot.unpin" | "bot.move" | "bot.find" | "bot.session", "bot") => matches!(value, Value::String(s) if crate::bots::valid_text(s)),
             ("bot.find", "query") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= crate::bot_find::MAX_QUERY),
             ("bot.find", "kind") => bots_read::Kinds::parse(value.as_str()).is_some() && value.is_string(),
             ("bot.find", "limit") => in_range(value, 1, crate::bot_find::MAX_LIMIT as i64),

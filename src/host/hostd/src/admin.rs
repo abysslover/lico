@@ -48,6 +48,7 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "decision.list",
     "decision.get",
     "decision.answer",
+    "decision.change",
 ];
 
 /// Loopback HTTP routes served by `src/host/hostd/src/http.rs`.

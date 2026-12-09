@@ -1,7 +1,7 @@
 //! `bot.pin`, `bot.unpin` and `bot.list` (M25-P28a), and the keep-alive of the pinned Bots: the parts of the pinned Bot that make, look at or resume sessions. The record and the rules that need
 //! no other module are in `bots.rs` (a leaf); this file is a part of the `ipc` module so that the cycle of the hubs does not grow.
 //!
-//! A Bot is an ordinary session started in its work directory, in the mode that asks before it writes (the owner's answer to OD-174: it only reads), with a name made from the folder's own.
+//! A Bot is an ordinary session started in its work directory, in the mode that asks before it writes (the owner's answer to OD-174: it only reads), with the name `Bot` (the person renames it).
 //! It always lives: the memory guard does not see it (`bots::unpinned`), and `keep_alive` resumes it when it is found not running, unless the person closed it, its folder is gone, or its
 //! conversation is held by another process. A resume that does not hold is tried again after longer and longer waits (`bots::wait_ms`), never in a loop.
 //!
@@ -24,11 +24,8 @@ pub(super) fn state_dir(shared: &Shared) -> Result<&Path, &'static str> {
     shared.cfg.registry_dir.parent().ok_or("settings_failed")
 }
 
-/// `Bot <the folder's own name>`, within the bound of a name and without the characters a name may not hold.
-fn name_of(dir: &str) -> String {
-    let base: String = Path::new(dir).file_name().map(|n| n.to_string_lossy().chars().filter(|c| !crate::folders::refused_char(*c)).collect()).unwrap_or_default();
-    format!("Bot {base}").trim().chars().take(crate::folders::MAX_NAME).collect()
-}
+/// The name of a new Bot (M27-P04): `Bot`, whatever the folder is called. The person renames it; a rename is kept.
+const NAME: &str = "Bot";
 
 /// `bot.pin`: a Bot for the work directory `dir`, run by the program `kind` (the person's choice, kept with the Bot). One for each directory: `bot_exists` when there is one.
 pub(super) fn pin(shared: &Arc<Shared>, dir: &str, kind: &str, account: Option<&str>) -> Reply {
@@ -42,7 +39,7 @@ pub(super) fn pin(shared: &Arc<Shared>, dir: &str, kind: &str, account: Option<&
         return Err("bot_exists");
     }
     let _pinning = bots::Pinning::begin(&canonical); // until the Bot is written below: a program that is given its tool at its start (agy) starts with it
-    let settings = crate::folders::Settings { cwd: Some(canonical.clone()), name: Some(name_of(&canonical)), ..crate::folders::Settings::default() };
+    let settings = crate::folders::Settings { cwd: Some(canonical.clone()), name: Some(NAME.to_string()), ..crate::folders::Settings::default() };
     let created = crate::new_session::session_create(shared, kind, 0, 0, shared.cfg.payload, account, "default", settings)?;
     let session = created.get("session").and_then(Value::as_str).ok_or("busy")?.to_string();
     let generation = created.get("generation").and_then(Value::as_i64).unwrap_or(1);
@@ -192,9 +189,12 @@ pub(super) fn pin_session(shared: &Arc<Shared>, session: &str, generation: Optio
 /// `bot.unpin`: the Bot is no more; its session stays, an ordinary one that the guard may close again, and one that the pin moved goes back to the place it left (a folder that is gone is
 /// the Bots place). A session that cannot be moved now (`busy`, a turn is running) leaves the Bot as it is. `unknown_bot` for an address that names none.
 pub(super) fn unpin(shared: &Arc<Shared>, address: &str) -> Reply {
-    let id = bots::parse_address(address).ok_or("bad_request")?;
+    if !bots::valid_text(address) {
+        return Err("bad_request");
+    }
     let state = state_dir(shared)?;
-    let bot = bots::load(state).map_err(|_| "settings_failed")?.into_iter().find(|b| b.id == id).ok_or("unknown_bot")?;
+    let all = bots::load(state).map_err(|_| "settings_failed")?;
+    let bot = bots::find(&all, address).cloned().ok_or("unknown_bot")?;
     let mut back = None;
     let moving = match (bot.origin.as_deref(), core::find(shared, &bot.session)) {
         (Some(origin), Some(found)) => {
@@ -208,7 +208,7 @@ pub(super) fn unpin(shared: &Arc<Shared>, address: &str) -> Reply {
         }
         _ => None,
     };
-    let removed = bots::remove(state, id)?; // it is no Bot when its program comes back where it was
+    let removed = bots::remove(state, &bot.id)?; // it is no Bot when its program comes back where it was
     if let Some((found, to)) = moving {
         match move_to(shared, &found, to.clone()) {
             Ok(true) => back = Some(to.unwrap_or_default()),
@@ -229,10 +229,12 @@ pub(super) fn unpin(shared: &Arc<Shared>, address: &str) -> Reply {
 /// The record is written before the program comes back (its start note names the folder) and is put back as it was when the move does not hold. The folder it leaves is kept as a former folder of the Bot, and the
 /// index of its files, made for the old paths, is forgotten.
 pub(super) fn move_bot(shared: &Arc<Shared>, address: &str, dir: &str) -> Reply {
-    let id = bots::parse_address(address).ok_or("bad_request")?;
+    if !bots::valid_text(address) {
+        return Err("bad_request");
+    }
     let state = state_dir(shared)?;
     let all = bots::load(state).map_err(|_| "settings_failed")?;
-    let bot = all.iter().find(|b| b.id == id).ok_or("unknown_bot")?;
+    let bot = bots::find(&all, address).ok_or("unknown_bot")?;
     let found = core::find(shared, &bot.session).ok_or("unknown_session")?;
     let canonical = crate::folders::check_folder(shared, dir)?;
     if canonical == bot.dir {
@@ -243,8 +245,8 @@ pub(super) fn move_bot(shared: &Arc<Shared>, address: &str, dir: &str) -> Reply 
         return Err("bot_exists");
     }
     check_move(shared, &found.lock().unwrap(), Some(&canonical))?; // refused before anything is written
-    let (was, moved) = bots::move_record(state, id, &canonical, || move_to(shared, &found, Some(canonical.clone())))?;
-    crate::bot_index::forget(state, id); // made for the paths of the old folder: made again at the next search
+    let (was, moved) = bots::move_record(state, &bot.id.clone(), &canonical, || move_to(shared, &found, Some(canonical.clone())))?;
+    crate::bot_index::forget(state, &bot.id); // made for the paths of the old folder: made again at the next search
     let generation = found.lock().unwrap().generation;
     Ok(obj(json!({"bot": was.id, "address": was.address(), "dir": canonical, "from": was.dir, "session": was.session, "generation": generation, "moved": moved})))
 }

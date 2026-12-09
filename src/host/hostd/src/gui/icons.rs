@@ -44,6 +44,8 @@ pub(crate) enum Icon {
     Level(u8, u8),
     /// A lens with a handle, a magnifier: the word search of the whole machine, the sixth button of the bar (`M25-P28e`).
     Search,
+    /// A page with four bars of different heights: the Dashboard of the work directory (`M27-P04`).
+    Dashboard,
 }
 
 impl Icon {
@@ -76,6 +78,7 @@ impl Icon {
             Icon::Paste => "paste",
             Icon::Level(..) => "level",
             Icon::Search => "search",
+            Icon::Dashboard => "dashboard",
         }
     }
 
@@ -90,7 +93,7 @@ impl Icon {
     }
 
     #[cfg(test)]
-    pub(crate) const ALL: [Icon; 26] = [Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search];
+    pub(crate) const ALL: [Icon; 27] = [Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard];
 }
 
 type Put<'a> = dyn FnMut(f32, f32, f32, f32, u32) + 'a;
@@ -391,6 +394,20 @@ pub(crate) fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: 
             disc(&mut put, lens, rr, ink);
             disc(&mut put, lens, (rr - t).max(1.0), ground);
             stroke(&mut put, (lens.0 + rr * 0.72, lens.1 + rr * 0.72), (x1 - t * 0.5, y1 - t * 0.5), t * 1.1, ink);
+        }
+        Icon::Dashboard => {
+            // a page (a frame of the button's stroke) with four bars that stand on its floor, each taller than the one before: the counts of the work directory
+            put(x0, y0, x1, y0 + t, ink);
+            put(x0, y1 - t, x1, y1, ink);
+            put(x0, y0, x0 + t, y1, ink);
+            put(x1 - t, y0, x1, y1, ink);
+            let inner = side - 2.0 * t;
+            let bar = ((inner - 5.0) / 4.0).floor().max(1.0);
+            for k in 0..4 {
+                let bx = (x0 + t + 1.0 + k as f32 * (bar + 1.0)).round();
+                let top = (y1 - t - 1.0 - (inner - 2.0) * (0.3 + 0.2 * k as f32)).round();
+                put(bx, top, bx + bar, y1 - t - 1.0, ink);
+            }
         }
         Icon::Auto => {
             // a disc whose left half is solid and whose right half is a ring: the dark and the light of the desktop in one picture

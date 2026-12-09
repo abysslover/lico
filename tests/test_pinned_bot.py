@@ -58,7 +58,7 @@ def test_a_pin_makes_one_bot_for_a_folder_with_an_address_of_its_own_and_a_secon
             first = pin(conn, a)
             assert first["ok"] == 1, first
             seen = entry(conn, first["session"])
-            assert (seen["bot"], seen["cwd"], seen["mode"], seen["name"], seen["provider"], seen["state"]) == (first["bot"], str(a.resolve()), "default", "Bot alpha", "claude", "running"), seen
+            assert (seen["bot"], seen["cwd"], seen["mode"], seen["name"], seen["provider"], seen["state"]) == (first["bot"], str(a.resolve()), "default", "Bot", "claude", "running"), seen
             assert "bot_dir_missing" not in seen
             # one for each directory: the same folder again, by a link to it as well, is refused whatever the program
             (Path(directory) / "link").symlink_to(a)
@@ -78,10 +78,15 @@ def test_a_pin_makes_one_bot_for_a_folder_with_an_address_of_its_own_and_a_secon
                 reply = conn.call(op="bot.pin", **fields)
                 assert (reply["ok"], reply["error"]) == (0, error), (fields, reply)
             assert conn.call(op="bot.unpin", bot="lico://bot/000000000000")["error"] == "unknown_bot"
-            for bad in ("", "lico://bot/xyz", "lico://bots/" + first["bot"], first["bot"].upper()):
+            for bad in ("", "lico://bot/xyz", "lico://bots/", "lico://bots/a/../b", first["bot"].upper()):
                 assert conn.call(op="bot.unpin", bot=bad)["error"] == "bad_request", bad
+            # the place is the address the person sees (M27-P04): a path nobody has is no Bot, and the Bot's own place names it
+            assert conn.call(op="bot.unpin", bot="lico://bots/" + first["bot"])["error"] == "unknown_bot"
+            listed_now = [x for x in conn.call(op="bot.list")["bots"] if x["bot"] == first["bot"]][0]
+            assert listed_now["place"] == "lico://bots" + str(a.resolve()) and first["bot"] not in listed_now["place"], listed_now
+            assert conn.call(op="bot.memory", bot=listed_now["place"])["error"] == "bad_request", "the note is still asked by its address"
             # unpin by the address and by the bare id; the session stays, an ordinary one; the folder may be pinned again and gets an address that was never used
-            gone = conn.call(op="bot.unpin", bot=first["address"])
+            gone = conn.call(op="bot.unpin", bot=listed_now["place"])
             assert gone["ok"] == 1 and gone["session"] == first["session"] and v1.validate_response("bot.unpin", gone) == [], gone
             assert "bot" not in entry(conn, first["session"]) and entry(conn, first["session"])["state"] == "running"
             again = pin(conn, a, "agy")

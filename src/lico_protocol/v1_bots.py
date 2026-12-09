@@ -29,7 +29,7 @@ BOT_REPLIES = {
     "bot.move": _obj({"v": _V, "ok": _OK, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "dir": {"type": STR, "max_length": MAX_PATH}, "from": {"type": STR, "max_length": MAX_PATH},
                       "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "moved": {"type": BOOL}}, {**COMMON_REPLY_OPTIONAL, "already": {"type": BOOL}}),
     "bot.list": _obj({"v": _V, "ok": _OK, "bots": {"type": "array", "items": {"type": "object", "required": {
-        "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "dir": {"type": STR, "max_length": MAX_PATH}, "session": {"type": STR},
+        "bot": {"type": STR, "min_length": 12, "max_length": 12}, "address": {"type": STR, "max_length": 32}, "place": {"type": STR, "max_length": MAX_PATH + 12}, "dir": {"type": STR, "max_length": MAX_PATH}, "session": {"type": STR},
         "program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "created_at": {"type": INT, "minimum": 0}, "paused": {"type": BOOL}, "dir_missing": {"type": BOOL},
         "pinned_at": {"type": INT, "minimum": 0}, "origin": {"type": [STR, "null"], "max_length": MAX_PATH},
         "former": {"type": "array", "max_items": 8, "items": {"type": STR, "max_length": MAX_PATH}}},
@@ -55,18 +55,18 @@ BOT_REPLIES = {
 }
 
 BOT_REQUESTS = {
-    # a pinned Bot (M25-P28a): `dir` is an absolute folder, `kind` the program the person chose, `bot` an address (`lico://bot/<12 hex>`) or the bare 12 hex digits
+    # a pinned Bot (M25-P28a): `dir` is an absolute folder, `kind` the program the person chose, `bot` an address (`lico://bot/<12 hex>`), the bare 12 hex digits or the place of the Bot (`lico://bots/<path>`)
     # a pin of a new session (`dir`, `kind`, `account`) or of one that is there (`session`, `generation`, `dir`; M25-P37), the rule is `_bot_pin_shape`
     "bot.pin": _obj({}, {**_COMMON_REQ, "dir": {"type": STR, "min_length": 1, "max_length": MAX_PATH}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]}, "account": {"type": STR, "max_length": 64},
                          "session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}),
-    "bot.unpin": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}}, _COMMON_REQ),
-    "bot.move": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}, "dir": {"type": STR, "min_length": 1, "max_length": MAX_PATH}}, _COMMON_REQ),
+    "bot.unpin": _obj({"bot": {"type": STR, "min_length": 12, "max_length": MAX_PATH + 12}}, _COMMON_REQ),
+    "bot.move": _obj({"bot": {"type": STR, "min_length": 12, "max_length": MAX_PATH + 12}, "dir": {"type": STR, "min_length": 1, "max_length": MAX_PATH}}, _COMMON_REQ),
     "bot.list": _obj({}, _COMMON_REQ),
     # what a pinned Bot reads of its folder (M25-P28c): `query` is one to eight words (at most 64 characters each, 200 in all), `kind` the place to look in (`all` or none: files, commits and conversations),
     # `limit` how many of each to show; `chat` is a name `bot.find` gave (`provider:id`, with `@account` for a conversation of an account of Lico), `before` the number the answer before gave, `bytes` the size of the page
-    "bot.find": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}, "query": {"type": STR, "min_length": 1, "max_length": 200}},
+    "bot.find": _obj({"bot": {"type": STR, "min_length": 12, "max_length": MAX_PATH + 12}, "query": {"type": STR, "min_length": 1, "max_length": 200}},
                      {**_COMMON_REQ, "kind": {"type": STR, "enum": ["all", "files", "commits", "chats"]}, "limit": {"type": INT, "minimum": 1, "maximum": 30}}),
-    "bot.session": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 32}, "chat": {"type": STR, "min_length": 1, "max_length": 160}},
+    "bot.session": _obj({"bot": {"type": STR, "min_length": 12, "max_length": MAX_PATH + 12}, "chat": {"type": STR, "min_length": 1, "max_length": 160}},
                         {**_COMMON_REQ, "before": {"type": INT, "minimum": 0}, "bytes": {"type": INT, "minimum": 1, "maximum": 49152}}),
     "bot.memory": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 40}}, {**_COMMON_REQ, "previous": {"type": BOOL}}),
     "bot.refresh": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 40}}, _COMMON_REQ),

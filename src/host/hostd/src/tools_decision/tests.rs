@@ -52,8 +52,8 @@ fn a_bad_card_is_refused_in_words_the_agent_can_act_on_and_nothing_is_made() {
     }
     assert_eq!(call(&mut b, "s1", json!({"action": "ask", "title": 5})).unwrap_err(), "title must be text");
     assert_eq!(call(&mut b, "s1", json!({"action": "ask", "title": "t", "options": [1]})).unwrap_err(), "options must be text", "the options are JSON written as text, like every argument");
-    assert_eq!(call(&mut b, "s1", json!({"action": "nope"})).unwrap_err(), "action: ask, list, get, ack, withdraw or replace");
-    assert_eq!(call(&mut b, "s1", json!({})).unwrap_err(), "action: ask, list, get, ack, withdraw or replace");
+    assert_eq!(call(&mut b, "s1", json!({"action": "nope"})).unwrap_err(), "action: ask, list, get, ack, withdraw, replace or amend");
+    assert_eq!(call(&mut b, "s1", json!({})).unwrap_err(), "action: ask, list, get, ack, withdraw, replace or amend");
     assert_eq!(b.counts().unwrap().cards, 0);
 }
 
@@ -61,7 +61,7 @@ fn a_bad_card_is_refused_in_words_the_agent_can_act_on_and_nothing_is_made() {
 fn a_card_number_is_a_whole_number_of_one_or_more() {
     let mut b = board();
     for card in [json!("x"), json!("0"), json!("-1"), json!(""), json!("1.5")] {
-        for action in ["get", "ack", "withdraw", "replace"] {
+        for action in ["get", "ack", "withdraw", "replace", "amend"] {
             assert_eq!(call(&mut b, "s1", json!({"action": action, "card": card, "title": "t"})).unwrap_err(), "card: the number of the card", "{action} {card}");
         }
     }
@@ -75,8 +75,8 @@ fn only_the_asker_acks_withdraws_or_replaces_and_the_other_hears_that_the_card_i
     let mut b = board();
     let id = ask(&mut b, "s1", "Deploy?");
     let card = id.to_string();
-    for action in ["ack", "withdraw", "replace"] {
-        let said = call(&mut b, "s2", json!({"action": action, "card": card, "title": "x"})).unwrap_err();
+    for action in ["ack", "withdraw", "replace", "amend"] {
+        let said = call(&mut b, "s2", json!({"action": action, "card": card, "title": "x", "note": "x"})).unwrap_err();
         assert!(said.contains("not yours"), "{action}: {said}");
     }
     assert_eq!(b.card_get(id).unwrap().state, "open", "nothing changed");
@@ -166,4 +166,35 @@ fn no_action_answers_a_card() {
         assert!(call(&mut b, "s1", json!({"action": action, "card": id.to_string(), "option": "A"})).is_err(), "{action}");
     }
     assert_eq!((b.counts().unwrap().answers, b.card_get(id).unwrap().state), (0, "open".to_string()));
+}
+
+#[test]
+fn an_amend_takes_my_answered_card_back_for_a_correction_and_is_not_an_answer() {
+    let mut b = board();
+    let id = ask(&mut b, "s1", "Deploy?");
+    let card = id.to_string();
+    assert!(call(&mut b, "s1", json!({"action": "amend", "card": card, "note": "x"})).unwrap_err().contains("no answer yet"), "an open card has nothing to amend");
+    b.answer(id, "A", "go", "window").unwrap();
+    for bad in [json!({"action": "amend", "card": card}), json!({"action": "amend", "card": card, "note": "  "}), json!({"action": "amend", "card": card, "note": "x".repeat(501)})] {
+        assert_eq!(call(&mut b, "s1", bad).unwrap_err(), "note: what was wrong, 1 to 500 bytes");
+    }
+    let got = call(&mut b, "s1", json!({"action": "amend", "card": card, "note": "I read the old tests"})).unwrap();
+    assert_eq!((got["card"].as_i64(), got["state"].as_str()), (Some(id), Some("open")));
+    let card_now = b.card_get(id).unwrap();
+    assert_eq!((card_now.state.as_str(), card_now.amended_by.as_str()), ("open", "s1"));
+    let mine = call(&mut b, "s1", json!({"action": "get", "card": card})).unwrap();
+    assert!(mine.get("answer").is_none(), "no answer stands: {mine}");
+    assert_eq!(mine["amended"], "I read the old tests");
+    let listed = call(&mut b, "s1", json!({"action": "list"})).unwrap();
+    assert_eq!((listed["cards"][0]["state"].as_str(), listed["cards"][0].get("answer").is_none()), (Some("open"), true), "an amended card is an open card in the list");
+    assert!(call(&mut b, "s1", json!({"action": "ack", "card": card})).unwrap_err().contains("no answer yet"), "and nothing to acknowledge");
+}
+
+#[test]
+fn a_closed_card_is_not_amended_in_words_the_agent_can_act_on() {
+    let mut b = board();
+    let id = ask(&mut b, "s1", "Deploy?");
+    b.answer(id, "A", "", "window").unwrap();
+    call(&mut b, "s1", json!({"action": "ack", "card": id.to_string(), "kind": "done"})).unwrap();
+    assert_eq!(call(&mut b, "s1", json!({"action": "amend", "card": id.to_string(), "note": "x"})).unwrap_err(), "only an answered card can be amended, not a closed one");
 }

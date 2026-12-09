@@ -43,6 +43,7 @@ fn an_answer_writes_the_row_the_card_the_delivery_and_the_event_in_one_step_and_
     assert_eq!((card.state.as_str(), card.ver), ("answered", 2));
     let d = b.delivery_get(id).unwrap();
     assert_eq!((d.lineage.as_str(), d.state.as_str(), d.told, d.first_ack_at, d.compacted, d.turns_started), ("s1", "pending", 0, 0, false, 0));
+    assert_eq!((d.told_option.as_str(), d.change_due), ("", false), "nothing was told, and no change waits");
     assert!(d.answered_at > 0);
     assert_eq!(events(&b), ["card.made", "card.answered"]);
     assert_eq!(b.answer(id, "B", "", "window").err(), Some(Error::Refused("not_open")));
@@ -75,7 +76,8 @@ fn the_answer_row_and_the_delivery_cannot_be_altered_or_removed_by_a_statement_o
 }
 
 #[test]
-fn a_telling_is_counted_in_the_database_with_what_it_cost_and_survives_a_restart() {
+fn a_telling_is_counted_in_the_database_with_what_it_cost_and_survives_a_restart_and_is_made_once() {
+    // M27-P04 (D12): a delivery counts as read, so the telling is made once; P02 pinned a second and third telling and this test pinned them on purpose
     let dir = scratch();
     let path = dir.join("board.sqlite");
     let id = {
@@ -83,34 +85,31 @@ fn a_telling_is_counted_in_the_database_with_what_it_cost_and_survives_a_restart
         let id = asked(&mut b, "s1");
         b.answer(id, "A", "", "window").unwrap();
         let d = b.delivery_told(id, 1_000, true, true).unwrap();
-        assert_eq!((d.told, d.last_told_at, d.state.as_str(), d.compacted, d.turns_started), (1, 1_000, "told", true, 1));
-        let d = b.delivery_told(id, 61_000, false, false).unwrap();
-        assert_eq!((d.told, d.last_told_at, d.compacted, d.turns_started), (2, 61_000, true, 1), "a re-telling adds a count, and the compaction already done stays on the record");
+        assert_eq!((d.told, d.last_told_at, d.state.as_str(), d.compacted, d.turns_started, d.told_option.as_str()), (1, 1_000, "told", true, 1, "A"), "what the session was told is on the record");
+        assert_eq!(b.delivery_told(id, 61_000, false, false).err(), Some(Error::Refused("already_told")), "a delivered answer is not told a second time");
+        assert_eq!(b.delivery_get(id).unwrap().told, 1);
         id
     };
     let b = Board::open(&path).unwrap();
     let d = b.delivery_get(id).unwrap();
-    assert_eq!((d.told, d.last_told_at, d.state.as_str()), (2, 61_000, "told"), "a restart loses nothing and resets nothing");
-    assert_eq!(b.deliveries_live().unwrap(), vec![d]);
-    assert_eq!(events(&b).iter().filter(|k| *k == "delivery.told").count(), 2);
+    assert_eq!((d.told, d.last_told_at, d.state.as_str()), (1, 1_000, "told"), "a restart loses nothing and resets nothing");
+    assert!(b.deliveries_live().unwrap().is_empty(), "a told delivery is not looked at again by the tick");
+    assert_eq!(events(&b).iter().filter(|k| *k == "delivery.told").count(), 1);
 }
 
 #[test]
-fn a_delivery_that_waits_is_told_later_and_a_told_one_stalls_but_only_a_told_one() {
+fn a_delivery_that_waits_is_told_later_and_there_is_no_stall_any_more() {
     let mut b = board();
     let id = asked(&mut b, "s1");
     b.answer(id, "A", "", "window").unwrap();
-    assert_eq!(b.delivery_stall(id, 5).err(), Some(Error::Refused("wrong_state")), "never told: nothing to stall");
     assert_eq!(b.delivery_wait(id, 5).unwrap().state, "waiting");
     assert_eq!(b.delivery_wait(id, 6).unwrap().state, "waiting", "asking again is not an error");
     assert_eq!(events(&b).iter().filter(|k| *k == "delivery.waiting").count(), 1, "and it is not logged twice");
     assert_eq!(b.delivery_told(id, 10, false, true).unwrap().state, "told", "a session came: it is told");
     assert_eq!(b.delivery_wait(id, 11).err(), Some(Error::Refused("wrong_state")), "a told delivery does not go back to waiting");
-    let d = b.delivery_stall(id, 600_010).unwrap();
-    assert_eq!(d.state, "stalled");
-    assert_eq!(events(&b).last().map(String::as_str), Some("delivery.stalled"), "never silently");
-    assert_eq!(b.delivery_told(id, 600_020, false, false).unwrap().state, "stalled", "a late telling does not hide the stall");
-    assert_eq!(b.deliveries_live().unwrap().len(), 0, "a stalled delivery is no longer looked at by the tick");
+    // the tick never looks at it again, however long it has been: M27-P04 removed the stall of P02 (the old migration still lists the word, the program never writes it)
+    assert_eq!(b.deliveries_live().unwrap().len(), 0);
+    assert!(!events(&b).iter().any(|k| k.contains("stall")), "and nothing is logged as stalled");
 }
 
 #[test]
@@ -138,12 +137,12 @@ fn only_the_asker_acknowledges_in_order_and_done_closes_the_card() {
     let card = b.card_get(id).unwrap();
     assert_eq!((card.state.as_str(), card.ver), ("done", 3));
     assert_eq!(events(&b).iter().filter(|k| *k == "card.done").count(), 1);
-    assert_eq!(b.delivery_told(id, 9, false, false).err(), Some(Error::Refused("already_acknowledged")), "an acknowledged delivery is not told again");
+    assert_eq!(b.delivery_told(id, 9, false, false).err(), Some(Error::Refused("already_told")), "an acknowledged delivery is not told again");
     assert!(b.deliveries_live().unwrap().is_empty());
 }
 
 #[test]
-fn an_asker_may_acknowledge_straight_to_done_and_a_stalled_or_waiting_delivery_still_acknowledges() {
+fn an_asker_may_acknowledge_straight_to_done_and_a_told_or_waiting_delivery_still_acknowledges() {
     let mut b = board();
     let one = asked(&mut b, "s1");
     b.answer(one, "A", "", "window").unwrap();
@@ -151,8 +150,7 @@ fn an_asker_may_acknowledge_straight_to_done_and_a_stalled_or_waiting_delivery_s
     let two = asked(&mut b, "s1");
     b.answer(two, "A", "", "window").unwrap();
     b.delivery_told(two, 1, false, false).unwrap();
-    b.delivery_stall(two, 2).unwrap();
-    assert_eq!(b.ack(two, "s1", "seen").unwrap().state, "seen", "a late ack after the stall is welcome");
+    assert_eq!(b.ack(two, "s1", "seen").unwrap().state, "seen", "an ack after the telling is only a note on the board");
     let three = asked(&mut b, "s1");
     b.answer(three, "A", "", "window").unwrap();
     b.delivery_wait(three, 1).unwrap();

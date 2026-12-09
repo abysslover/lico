@@ -433,30 +433,42 @@ def test_a_terminal_starts_in_the_folder_on_the_left_also_when_a_session_is_in_f
             assert started["tabs"][0]["cwd"] == str(project / "inner"), "the folder on the left, not the session's " + str(project) + ": " + str(started["tabs"])
 
 
-def walk_then_choose_home(w: ProductWindow, project: Path) -> Path:
-    """Walks Directories into `project/inner`, then clicks the Home row: the scope is Home and the list goes on showing `inner` (M23-P04d). Returns the folder the list shows."""
+def walk_into_inner(w: ProductWindow, project: Path) -> Path:
+    """Walks Directories into `project/inner` and returns that folder (M27-P04: the Home row that made the scope Home is gone, so the scope is not touched here)."""
     side = wait_for(lambda: (s := w.ui()["sidebar"]) and s["cwd"] == str(project) and s["loading"] is None and any(e["name"] == "inner" and e["rect"] for e in s["entries"]) and s)
     w.click(*centre(next(e for e in side["entries"] if e["name"] == "inner")["rect"]))
-    wait_for(lambda: (s := w.ui()["sidebar"]) and s["cwd"] == str(project / "inner") and s["loading"] is None and s["global_rect"])
-    w.click(*centre(w.ui()["sidebar"]["global_rect"]))
-    side = wait_for(lambda: (s := w.ui()["sidebar"]) and s["global_scope"] is True and s)
-    assert side["cwd"] == str(project / "inner"), "the Home row changes the scope, not the list: " + str(side["cwd"])
+    wait_for(lambda: (s := w.ui()["sidebar"]) and s["cwd"] == str(project / "inner") and s["loading"] is None)
     return project / "inner"
 
 
 def test_a_terminal_starts_in_the_folder_the_left_lists_also_when_the_scope_is_home():
-    """The owner's report (2026-11-20, after M23-P04c): the folder agy ran in had nothing to do with the work directory. With a session that has no folder in front, or after a click on the
-    Home row, the scope is Home while Directories goes on listing a folder; that folder is the work directory (the owner's word), and the rule used to skip it for the last folder kept."""
+    """The owner's report (2026-11-20, after M23-P04c): the folder agy ran in had nothing to do with the work directory. With a session that has no folder in front the scope is Home while Directories
+    goes on listing a folder; that folder is the work directory (the owner's word), and the rule used to skip it for the last folder kept. M27-P04: the Home row is gone, so the scope is made Home
+    by selecting the tab of a session that has no folder (a double of Claude in the Bots place)."""
+    from tests.account_helpers import account
+    from tests.test_new_session_screen import claude_args
+
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
         project = root.resolve() / "project"
         (project / "inner").mkdir(parents=True)
+        args, _received = claude_args(directory)
+        made: dict[str, str] = {}
 
         def before(w: ProductWindow) -> None:
-            assert Conn(w.socket).call(op="settings.set", last_cwd=str(project), last_view="start")["ok"] == 1
+            conn = Conn(w.socket)
+            acc = account(conn, "Work", "claude")
+            assert conn.call(op="settings.set", last_cwd=str(project), last_view="start")["ok"] == 1
+            opened = conn.call(op="session.create", kind="claude", account=acc, mode="auto")  # no folder: a session of the Bots place
+            assert opened["ok"] == 1, opened
+            made["bots"] = opened["session"]
 
-        with ProductWindow(**rig(root, before_window=before)) as w:
-            listed = walk_then_choose_home(w, project)
+        with ProductWindow(**rig(root, host_args=args, before_window=before)) as w:
+            listed = walk_into_inner(w, project)
+            bots_tab = wait_for(lambda: next((t for t in w.ui()["tabs"]["items"] if t["session"] == made["bots"] and t["rect"]), None))
+            w.click(*centre(bots_tab["rect"]))
+            side = wait_for(lambda: (s := w.ui()["sidebar"]) and s["global_scope"] is True and s)
+            assert side["cwd"] == str(listed), "the session of the Bots place changes the scope, not the list: " + str(side["cwd"])
             started = terminal_from_the_icon(w)
             assert started["tabs"][0]["cwd"] == str(listed), "the folder the left lists, not the one kept (" + str(project) + "): " + str(started["tabs"])
 

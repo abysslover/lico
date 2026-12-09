@@ -1,4 +1,6 @@
-"""M22-P03: the left side of the window has two tabs (Directories, Chats), one virtual directory called Bots (`lico://bots`, M25-P18: it was called Home, `lico://home`), and a Chats tab that lists every past session of this
+"""M27-P04 note: the left side has three tabs now (Directories, Chats, Bots) and the Bots pill of the Directories tab is gone; the test keeps its name and still pins the rest as written below.
+
+M22-P03: the left side of the window has two tabs (Directories, Chats), one virtual directory called Bots (`lico://bots`, M25-P18: it was called Home, `lico://home`), and a Chats tab that lists every past session of this
 machine newest first, whatever folder the Directories tab is on. A card names its folder; a click on it goes to that folder (Home for a session without one) at once.
 
 What this pins down: the tab labels and that the Calls tab is gone; the Bots pill's words (the window never says Global, and since M25-P18 not Home either); that the list is fetched when the window starts, so the tab opens
@@ -48,11 +50,11 @@ def test_two_tabs_a_home_pill_and_one_list_of_every_session_whose_cards_name_the
             s = wait_for(lambda: (x := w.ui()["sidebar"]) and x["shown"] is True and x["tab"] == "directories" and x["chats_total"] >= 3 and x)
             assert s["chats_load_count"] >= 1 and s["chats_loading"] is False, s
 
-            # two tabs, no Calls; the pill says Bots and its virtual path, never the old word
-            assert s["tab_labels"] == ["Directories", "Chats"], s["tab_labels"]
+            # M27-P04: three tabs (the Bots tab is the third), no Calls; the Bots pill of the Directories tab (`Bots  lico://bots`) is gone and so is the key that carried its words
+            assert s["tab_labels"] == ["Directories", "Chats", "Bots"], s["tab_labels"]
             assert s.get("calls_tab_rect") is None and "call_entries" not in s and "call_peer_starters" not in s
-            assert s["home_label"] == "Bots  lico://bots", s["home_label"]
-            assert "Global" not in " ".join([*s["tab_labels"], s["home_label"]]) and "Home" not in s["home_label"]
+            assert s.get("home_label") is None and s["global_rect"] is None and s["bots_tab_rect"] is not None, s
+            assert "Global" not in " ".join(s["tab_labels"]) and "Home" not in " ".join(s["tab_labels"])
             assert "native_prompt" not in s, "the question about the provider's own home is gone: the setting is on by default"
 
             w.click(*_centre(s["chats_tab_rect"]))

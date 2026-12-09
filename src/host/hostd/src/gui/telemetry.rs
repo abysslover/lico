@@ -39,11 +39,10 @@ pub(crate) fn bots_place(ssh_host: &str) -> String {
     if ssh_host.is_empty() { crate::gui::sidebar::BOTS_LABEL.to_string() } else { format!("Bots [ssh:{ssh_host}]") }
 }
 
-/// Whether the strip leaves the place of a Bot session out because the path bar under it says it (`M25-P25`, the owner's word: the Bots line only once): a Bot session on this machine, while the bar is not on a
-/// folder (then it says `lico://bots`). A Bot session on an ssh host keeps its `Bots [ssh:HOST]` (the bar does not say the host), and while the bar says a folder the strip's place is the only thing that says the
-/// session has none. A session in a folder is never left out: the strip's folder is its own.
-pub(crate) fn place_is_said_by_the_bar(global: bool, ssh_host: &str, bar_on_a_folder: bool) -> bool {
-    global && ssh_host.is_empty() && !bar_on_a_folder
+/// Whether the strip leaves the place out because the path bar says it (`M27-P04`, the owner's words of 2026-12-09: the path bar is the one source of the folder and the strip no longer shows it). The one
+/// place the strip keeps is that of a Bot session on another machine, `Bots [ssh:HOST]`, which the bar does not say.
+pub(crate) fn place_is_said_by_the_bar(global: bool, ssh_host: &str) -> bool {
+    !(global && !ssh_host.is_empty())
 }
 
 pub fn fmt_tokens(n: u64) -> String {
@@ -384,7 +383,7 @@ impl App {
         let mark = self.signin_mark(&account);
         let key_side = (hint_y - telem_y - 2.0 * s).max(8.0);
         let key_w = if mark == Mark::None { 0.0 } else { key_side + 4.0 * s };
-        let hide_place = place_is_said_by_the_bar(global, &ssh_host, self.path_on_a_folder());
+        let hide_place = place_is_said_by_the_bar(global, &ssh_host);
         // the longest form of the state part that leaves the notices their columns and the folder its own
         let cols = |text: &str| super::display_cols(text);
         let status_text = super::statusline::strip_form(&forms, &notices, (width - list_w) as f32 - key_w, s, char_w, listed.then(|| [cols(&model_text), cols(&tokens_text), cols(&quota_text)])).to_string();
@@ -507,17 +506,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_strip_leaves_the_bots_place_out_only_when_the_path_bar_says_it_too_never_for_ssh_nor_for_a_session_in_a_folder() {
-        // (global, ssh host, bar on a folder) -> left out
-        let table = [
-            (true, "", false, true),       // a Bot session, the bar says lico://bots: once
-            (true, "", true, false),       // the bar says a folder: the strip's place is the only word that the session has none
-            (true, "gpu-box", false, false), // the bar does not say the host
-            (false, "", false, false),     // a session in a folder: the strip's folder is its own
-            (false, "", true, false),
-        ];
-        for (global, host, on_folder, left_out) in table {
-            assert_eq!(place_is_said_by_the_bar(global, host, on_folder), left_out, "global {global}, host {host:?}, bar on a folder {on_folder}");
+    fn the_strip_shows_no_folder_and_keeps_only_the_place_of_a_bot_on_another_machine() {
+        // (global, ssh host) -> left out
+        let table = [(true, "", true), (true, "gpu-box", false), (false, "", true), (false, "gpu-box", true)];
+        for (global, host, left_out) in table {
+            assert_eq!(place_is_said_by_the_bar(global, host), left_out, "global {global}, host {host:?}");
         }
     }
 

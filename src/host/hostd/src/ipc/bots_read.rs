@@ -76,9 +76,12 @@ impl Kinds {
 
 /// The Bot a request names, by its address or its bare id: `bad_request` for anything else, `unknown_bot` for one that is not pinned.
 pub(super) fn bot_of(shared: &Shared, address: &str) -> Result<Bot, &'static str> {
-    let id = bots::parse_address(address).ok_or("bad_request")?;
+    if !bots::valid_text(address) {
+        return Err("bad_request");
+    }
     let state = shared.cfg.registry_dir.parent().ok_or("settings_failed")?;
-    bots::load(state).map_err(|_| "settings_failed")?.into_iter().find(|b| b.id == id).ok_or("unknown_bot")
+    let all = bots::load(state).map_err(|_| "settings_failed")?;
+    bots::find(&all, address).cloned().ok_or("unknown_bot")
 }
 
 /// Whether `folder` is `dir` or inside it (a folder is inside it by whole names: `/a/bc` is not inside `/a/b`).

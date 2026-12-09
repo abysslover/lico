@@ -1,7 +1,7 @@
 """M25-P14b and M25-P14c in the real window: `/model` and `/effort` typed in the chat of a Claude, Codex or agy session open one window for the model and the effort (cards for the models, pictures of bars for the
 efforts, the ring and the tick), a click or Enter switches it through `session.choose`, `/model sonnet` switches without a click, and the text is never sent to the agent. The programs are the doubles
 of `src/host/adapters/*/simulator.py` (never the real ones); what a real turn does after a switch is the owner's gate G3. With `LICO_M25_SCREENS` set the test also saves the screens as pictures there,
-for the owner's look. M25-P14c: a right click in the chat of such a session opens a menu of two lines, `Model: ...` and `Effort: ...`, and a click, Enter or Space on a line opens the same window on that row."""
+for the owner's look. M25-P14c: a right click in the chat of such a session opens a menu of two lines, `Model: ...` and `Effort: ...`, and a click, Enter or Space on a line opens the same window on that row. M27-P04: a third line, `Rename`, opens the field window of F2."""
 
 from __future__ import annotations
 
@@ -231,7 +231,7 @@ def chatmenu(w: ProductWindow) -> dict:
     return w.ui()["chatmenu"]
 
 
-def test_a_right_click_in_the_chat_opens_a_menu_of_two_lines_and_a_line_opens_the_window_on_its_row():
+def test_a_right_click_in_the_chat_opens_a_menu_of_three_lines_and_a_line_opens_the_window_on_its_row():
     with usual_umask(), private_dir() as directory:
         args, received = claude_args(directory)
         made = {}
@@ -246,7 +246,7 @@ def test_a_right_click_in_the_chat_opens_a_menu_of_two_lines_and_a_line_opens_th
             point = chat_point(w)
             w.click(*point, button=3)
             shown = wait_for(lambda: (m := chatmenu(w)) and m["open"] and m["rect"][2] > m["rect"][0] and m)
-            assert [i["label"].split(":")[0] for i in shown["items"]] == ["Model", "Effort"] and shown["selected"] == 0
+            assert [i["label"].split(":")[0] for i in shown["items"]] == ["Model", "Effort", "Rename"] and shown["selected"] == 0  # M27-P04: Rename is the third line
             assert all(i["rect"] and i["rect"][2] > i["rect"][0] for i in shown["items"]), shown
             shot(w, "model_chat_menu.png")
             # the click on the line of the effort opens the window with the keys on the efforts' row, and the menu is gone
@@ -303,6 +303,23 @@ def test_a_right_click_in_the_chat_opens_a_menu_of_two_lines_and_a_line_opens_th
             w.click(point[0] + 200.0, point[1] + 100.0)
             wait_for(lambda: not chatmenu(w)["open"])
             assert w.ui()["panel"] is None
+            # M27-P04: the third line, Rename, opens the field window of F2 with the present name (a click, or Down Down and Enter); the program is asked nothing
+            w.click(*point, button=3)
+            third = wait_for(lambda: (m := chatmenu(w)) and m["open"] and m["items"][2]["label"] == "Rename" and m)
+            w.click(*centre(third["items"][2]["rect"]))
+            wait_for(lambda: (p := w.ui()["panel"]) and p.get("text_entry") is True and "Rename" in p.get("title", "") and p)
+            assert chatmenu(w) == {"open": False}, "the menu is gone"
+            w.key("Escape")
+            wait_for(lambda: w.ui()["panel"] is None)
+            w.click(*point, button=3)
+            wait_for(lambda: chatmenu(w)["open"])
+            w.key("Down")
+            w.key("Down")
+            wait_for(lambda: chatmenu(w)["selected"] == 2)
+            w.key("Return")
+            wait_for(lambda: (p := w.ui()["panel"]) and p.get("text_entry") is True and "Rename" in p.get("title", ""))
+            w.key("Escape")
+            wait_for(lambda: w.ui()["panel"] is None)
             assert [r["request"] for r in control_requests(received)] == [{"subtype": "set_model", "model": "opus"}], "only the pick asked the program, the menu did not"
 
 

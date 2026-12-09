@@ -1,6 +1,6 @@
 # Lico control protocol v1 (M01-P02 S01)
 
-Version: 0.1.34
+Version: 0.1.35
 
 Status: proposed with M01-P02; the Python reference in `src/lico_host` is the
 oracle and `src/lico_protocol/v1.py` holds the machine-readable schemas.
@@ -105,8 +105,9 @@ session id exists beyond `unknown_session`, and a rejected request has no effect
 | `board.aside` (M27-P01) | host | yes | put a damaged board file aside (`board.sqlite.damaged-<ms>`, with its side files) so that the next use makes a new one; `project` and `confirm`, the same id twice, as a purge is asked for (the command asks the person at a terminal to type it) |
 | `board.purge` (M27-P01) | host | yes | delete everything of a project's board and its record; `project` and `confirm`, the same id twice (the command asks the person at a terminal to type it). The one way a board is deleted. No operation of the board answers a card: the person's answer is written only by the window (M27-P04) or by a host-checked quotation in the chat (M27-P05) |
 | `decision.list` (M27-P02) | host | no | the cards of a project's board as the owner's dashboard shows them (`project` or `dir`, one of the two; `state` optional, `limit` 1 to 200, default 50), each with its `delivery` (told count, state, the time from the answer to the asker's first acknowledgement) |
-| `decision.get` (M27-P02) | host | no | one card (`project` or `dir`, `card`) with its `answer` and `delivery` |
-| `decision.answer` (M27-P02) | host | yes | the person's answer to an open card (`project` or `dir`, `card`, `option`: one of the card's option ids or `other`, `note`: required with `other`); written as answered by `terminal`; `bad_option`, `note_needed`, `not_open`. Socket only and never offered to an agent's tool: the command `lico decision answer` asks at a terminal and has the person type the card number |
+| `decision.get` (M27-P02) | host | no | one card (`project` or `dir`, `card`) with its `answer` (the one that stands; null while the card is open, which an amended card is), `earlier` (the answers before it, each `{option, note, at, rev}`), `revision` (how many answers the card has had), `changed_untold` and `delivery` (M27-P04) |
+| `decision.answer` (M27-P02) | host | yes | the person's answer to an open card (`project` or `dir`, `card`, `option`: one of the card's option ids or `other`, `note`: required with `other`); written as answered by `via` (`window` or `terminal`, default `terminal`); `bad_option`, `note_needed`, `not_open`. Socket only and never offered to an agent's tool: the command `lico decision answer` asks at a terminal and has the person type the card number |
+| `decision.change` (M27-P04) | host | yes | the person changes the answer of an answered card (`project` or `dir`, `card`, `option`, `note`, `via` as for `decision.answer`, `tell`: whether the asker's session is told, default true): a new answer row of the same card (the earlier answers stay readable), the revision rises; a delivery that was told is told one short line `Decision N changed by the owner: was X, now Y.`, only into a turn that runs, and changes made before it goes out fold into one; `tell` false only records (`changed_untold`); `not_answered`, `not_changeable`. Socket only: the command `lico decision change` asks at a terminal and has the person type the card number |
 
 Anything not in this table is refused as `unknown_op`.
 

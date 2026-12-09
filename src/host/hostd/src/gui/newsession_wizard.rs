@@ -202,7 +202,9 @@ impl App {
     /// stays), then the start when `one_touch_ready`. A start the host refuses leaves the person on step two with the reason in the notice. True when a start was made.
     fn one_touch(&mut self) -> bool {
         let home = self.bot_session_wizard();
-        if let Some(dir) = self.terminal_start_dir().filter(|_| !home) {
+        if let Some(dir) = self.bot_dir() {
+            self.with_form(|_, f| f.folder = dir); // the Bot of this folder: the folder on the left does not matter
+        } else if let Some(dir) = self.terminal_start_dir().filter(|_| !home) {
             self.with_form(|_, f| f.folder = dir); // (the step the person may be shown next looks at the folder again: `wizard_go`)
         }
         if !self.one_touch_ready() {
@@ -268,9 +270,21 @@ impl App {
             self.dirty = true;
             return;
         }
+        if self.bot_dir().is_some() && matches!(kind, "terminal" | "local") {
+            self.with_form(|p, f| {
+                f.focus = Field::Pick(i);
+                p.notice = "A Bot is a Claude, Codex or agy session.".into();
+            });
+            self.dirty = true;
+            return;
+        }
         if kind == "terminal" {
             self.panel_close();
             self.terminal_open_here();
+            return;
+        }
+        if kind == "agy" && self.bot_dir().is_some() {
+            self.bot_pin_agy();
             return;
         }
         if kind == "agy" {

@@ -1,5 +1,5 @@
 """M11-P01, changed by M22-P02: the provider's own default home is open from the start (the first-run question `Use your existing Claude/Codex login and its chats?` is no longer asked),
-the Settings menu entries that turn it off and on, `Native` in the `+ New chat` dialog, the Chats tab, and the name beside the input target. A private Xvfb, synthetic homes under the window's own HOME, mocked
+the Settings menu entries that turn it off and on, the two `Native` entries (the `+ New chat` dialog that listed them is gone since M27-P04), the Chats tab, and the name beside the input target. A private Xvfb, synthetic homes under the window's own HOME, mocked
 providers; the owner's real homes are never read."""
 
 from __future__ import annotations
@@ -68,12 +68,8 @@ def test_no_question_is_asked_and_the_settings_menu_turns_native_off_and_on():
             time.sleep(2.5)  # a negative: no question comes, during this window start or after it
             assert "native_prompt" not in w.ui()["sidebar"]  # M22-P03: the question is gone from the window
 
-            # the dialog lists the managed accounts and the two Native entries
-            w.click(*_centre(w.ui()["sidebar"]["new_chat_rect"]))
-            nc = wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u)
-            assert [a["label"] for a in nc["accounts"]] == ["ClaudeWork", "CodexWork", "Native (~/.claude)", "Native (~/.codex)"], nc
-            _key(w, "Escape")
-            wait_for(lambda: w.ui()["sidebar"]["new_chat"] is None)
+            # M27-P04: the `+ New chat` dialog is gone; the window still carries the two Native entries it listed (the window's own state, filled from the host's account list)
+            assert [n["label"] for n in w.ui()["sidebar"]["native"]] == ["Native (~/.claude)", "Native (~/.codex)"], w.ui()["sidebar"]["native"]
 
             # the View menu: Native Claude is on; one click turns it off, the next turns it on
             _key(w, "alt+v")
@@ -89,7 +85,7 @@ def test_no_question_is_asked_and_the_settings_menu_turns_native_off_and_on():
             wait_for(lambda: {n["provider"]: n["state"] for n in conn.call(op="account.list")["native"]}["claude"] == "on")
 
 
-def test_native_is_open_from_the_start_in_the_dialog_the_chats_tab_and_the_header_and_resume_runs_in_the_default_home():
+def test_native_is_open_from_the_start_in_the_chats_tab_and_the_header_and_resume_runs_in_the_default_home():
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
         proj = (root / "proj-alpha").resolve()
@@ -112,16 +108,14 @@ def test_native_is_open_from_the_start_in_the_dialog_the_chats_tab_and_the_heade
             w.click(*_centre(listed["dir_tab_rect"]))
             wait_for(lambda: w.ui()["sidebar"]["tab"] == "directories")
 
-            # the dialog lists the two managed accounts and the two Native entries
-            w.click(*_centre(w.ui()["sidebar"]["new_chat_rect"]))
-            nc = wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u)
-            assert [a["label"] for a in nc["accounts"]] == ["ClaudeWork", "CodexWork", "Native (~/.claude)", "Native (~/.codex)"], nc
-            _key(w, "Down", "Down")
-            nc = wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u["selected"] == 2 and u["last_line"].startswith("Last Session") and u)
-            assert nc["last_line"].endswith("native new task (2 turns)"), nc["last_line"]
+            # M27-P04: the dialog's Resume is the Chats tab's one click on the card of the default home's latest chat: it resumes in the default home
+            assert [n["label"] for n in w.ui()["sidebar"]["native"]] == ["Native (~/.claude)", "Native (~/.codex)"], w.ui()["sidebar"]["native"]
+            w.click(*_centre(w.ui()["sidebar"]["chats_tab_rect"]))
+            card = wait_for(lambda: next((e for e in w.ui()["sidebar"]["chats_entries"] if e["provider_session"] == "cl-nat-new" and e["rect"]), None))
+            assert "native new task" in card["title"], card["title"]
             before = len(argv_of(c_rec))
-            _key(w, "Return")
-            wait_for(lambda: w.ui()["sidebar"]["new_chat"] is None and len(w.ui()["tabs"]["items"]) == 2)
+            w.click(*_centre(card["rect"]))
+            wait_for(lambda: len(w.ui()["tabs"]["items"]) == 2)
             wait_for(lambda: len(argv_of(c_rec)) == before + 1 and "cl-nat-new" in argv_of(c_rec)[-1])
             # the name beside the input target says where this session runs
             wait_for(lambda: "Native (~/.claude)" in w.ui()["header"])

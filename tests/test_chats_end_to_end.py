@@ -1,11 +1,10 @@
-"""M10-P04: the whole M10 flow in one window on mocked providers (no billable turn): the three tabs are named Directories, Chats and Calls; the Chats tab, `lico chat
-latest` and the New chat dialog read the same latest chat of the folder; Resume opens a tab whose transcript is that chat and the Chats tab then shows it open; the old
+"""M10-P04: the whole M10 flow in one window on mocked providers (no billable turn): the three tabs are named Directories, Chats and Bots (M27-P04; the `+ New chat` dialog is gone); the Chats tab and `lico chat
+latest` read the same latest chat of the folder; one click on its card resumes it and opens a tab whose transcript is that chat and the Chats tab then shows it open; the old
 name `session.past` is an ordinary unknown operation."""
 
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 
 from lico_measure.captures import ProductWindow
@@ -29,7 +28,7 @@ class _Host:
         self.socket = socket
 
 
-def test_the_chats_tab_the_command_and_the_new_chat_dialog_agree_and_resume_opens_the_latest_chat():
+def test_the_chats_tab_and_the_command_agree_and_one_click_resume_opens_the_latest_chat():
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
         proj = (root / "proj-e2e").resolve()
@@ -56,9 +55,9 @@ def test_the_chats_tab_the_command_and_the_new_chat_dialog_agree_and_resume_open
             w.click((tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0)
             wait_for(lambda: (u := w.ui()) and u["sidebar"]["cwd"] == str(proj) and u)
 
-            # 1. the two tabs and what the Chats tab lists (M22-P03: every session of this machine, whatever the folder)
+            # 1. the three tabs and what the Chats tab lists (M22-P03: every session of this machine, whatever the folder)
             sb = w.ui()["sidebar"]
-            assert sb["tab_labels"] == ["Directories", "Chats"]
+            assert sb["tab_labels"] == ["Directories", "Chats", "Bots"]
             w.click(*_centre(sb["chats_tab_rect"]))
             listed = wait_for(lambda: (u := w.ui()["sidebar"]) and u["tab"] == "chats" and u["chats_loading"] is False and u["chats_total"] >= 2 and u)
             ids = [e["provider_session"] for e in listed["chats_entries"] if e["provider_session"].startswith("cl-e2e")]
@@ -70,13 +69,13 @@ def test_the_chats_tab_the_command_and_the_new_chat_dialog_agree_and_resume_open
             latest = json.loads(cli(_Host(w.socket), "chat", "latest", "--cwd", str(proj), "--account", made["acc"]).stdout)
             assert [i["provider_session"] for i in latest["items"]] == ["cl-e2e-new"] and latest["items"][0]["turns"] == 2, latest
 
-            # 3. the dialog shows the same chat and Resume opens a tab whose transcript is that chat
-            w.click(*_centre(w.ui()["sidebar"]["new_chat_rect"]))
-            nc = wait_for(lambda: (u := w.ui()["sidebar"]["new_chat"]) and u["last_line"].startswith("Last Session") and u)
-            assert nc["last_line"].endswith("Newest e2e task (2 turns)"), nc["last_line"]
+            # 3. M27-P04: the `+ New chat` dialog is gone; the Chats tab's card of the same latest chat is the way in, and one click on it resumes it in a tab whose transcript is that chat
+            w.click(*_centre(w.ui()["sidebar"]["chats_tab_rect"]))
+            card = wait_for(lambda: next((e for e in w.ui()["sidebar"]["chats_entries"] if e["provider_session"] == "cl-e2e-new" and e["rect"]), None))
+            assert "Newest e2e task" in card["title"], card["title"]
             before = len(argv_of(c_rec))
-            subprocess.run(["xdotool", "key", "Return"], env=w.env, check=True)
-            wait_for(lambda: w.ui()["sidebar"]["new_chat"] is None and len(w.ui()["tabs"]["items"]) == 2)
+            w.click(*_centre(card["rect"]))
+            wait_for(lambda: len(w.ui()["tabs"]["items"]) == 2)
             wait_for(lambda: len(argv_of(c_rec)) == before + 1 and "cl-e2e-new" in argv_of(c_rec)[-1])
             opened = next(t for t in w.ui()["tabs"]["items"] if t["session"] != u0["tabs"]["items"][0]["session"])
             wait_for(lambda: any(">> Newest e2e task" in r for r in _records(log_dir, opened["session"])))
