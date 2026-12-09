@@ -82,6 +82,9 @@ def test_a_new_tab_asks_for_an_address_then_the_page_is_painted_and_the_address_
         assert b["bar"]["focus"] and b["bar"]["text"] == "Search or type an address" and b["bar"]["enabled"] is False, b["bar"]
         assert b["row"] == b["header"] and "F1 help" in b["row"], "the row under the page says what the header says, not the address"
         assert b["bar"]["back"][1] < b["rect"][1] and b["bar"]["field"][2] > b["bar"]["field"][0] + 200, "the bar is above the page and the field has room"
+        # M27-P04b: the icon shows a tab in the strip at once (the owner's words of 2026-12-09); it is the one in front and it is no host tab
+        assert [(e["id"], e["selected"]) for e in b["strip"]] == [("new", True)] and "New tab" in b["strip"][0]["caption"], b["strip"]
+        assert Conn(w.socket).call(op="browser.list")["tabs"] == [], "the host has no tab before an address is sent"
         shot(w, "1_new_tab_empty_page_bar_focused.png")
         w.key("F1")                                            # the help comes with F1 and goes with the same key
         b = wait_for(lambda: (b := browser(w)) and b["help"] and b["page"] == "help" and b)
@@ -94,6 +97,7 @@ def test_a_new_tab_asks_for_an_address_then_the_page_is_painted_and_the_address_
         tab = wait_for(lambda: browser(w)["active"])
         t = painted(w, tab)
         b = browser(w)
+        assert [e["id"] for e in b["strip"]] == [tab] and b["strip"][0]["selected"], "the host's tab takes the place of the prompt's tab"
         # the fake's frame is a JPEG (the engine is asked for JPEG, M20-P02): its blue (90) comes back to within the rounding of YCbCr
         assert abs((b["last_pixel"] & 0xFF) - 0x5A) <= 4 and (b["last_pixel"] >> 24) == 0xFF, f"the first pixel of the fake's frame is painted at the page area: {b['last_pixel']:#x}"
         assert b["rect"][2] > 400 and b["rect"][3] > 200 and b["rect"][0] > 0, b["rect"]

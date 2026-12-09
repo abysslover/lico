@@ -189,6 +189,9 @@ impl App {
     }
 
     pub(crate) fn browser_activate(&mut self, id: &str) {
+        if id == super::browser_strip::PROMPT_TAB {
+            return self.browser_prompt_choose();
+        }
         if self.browser_tab(id).is_none() {
             return;
         }
@@ -212,6 +215,9 @@ impl App {
     }
 
     pub(crate) fn browser_close_ui(&mut self, id: &str) {
+        if id == super::browser_strip::PROMPT_TAB {
+            return self.browser_prompt_close();
+        }
         let socket_empty = self.socket.is_empty();
         if !socket_empty {
             self.browser_call(json!({"op": "browser.close", "tab": id}), 8, BrowserJob::Done);
@@ -774,7 +780,7 @@ impl App {
     pub(crate) fn browser_json(&self) -> Value {
         let b = &self.ui.browser;
         json!({
-            "active": b.active, "prompt": b.prompt, "page_focus": b.page_focus, "queued": b.queue.len(), "rect": b.rect, "shown": self.browser_active(), "help": b.help, "last_pixel": b.last_pixel, "bar": self.browser_bar_json(), "page": if b.help { "help" } else if self.browser_has_frame() { "frame" } else { "blank" }, "listed": b.listed,
+            "active": b.active, "prompt": b.prompt, "page_focus": b.page_focus, "queued": b.queue.len(), "rect": b.rect, "shown": self.browser_active(), "help": b.help, "last_pixel": b.last_pixel, "bar": self.browser_bar_json(), "page": if b.help { "help" } else if self.browser_has_frame() { "frame" } else { "blank" }, "listed": b.listed, "strip": self.browser_strip_entries().into_iter().map(|e| json!({"id": e.0, "caption": e.1, "selected": e.2, "local": e.3})).collect::<Vec<_>>(),
             "header": self.browser_header(), "row": b.row, "pointer": if b.pointer_on_page { "crosshair" } else { "default" },
             "help_lines": if b.help && self.browser_active() { self.browser_help_lines() } else { Vec::new() },
             "tabs": b.tabs.iter().map(|t| json!({

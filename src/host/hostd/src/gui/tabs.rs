@@ -247,7 +247,7 @@ impl App {
                 (cid.clone(), cap, active, sel, status, round)
             })
             .collect();
-        let browser_entries: Vec<(String, String, bool, bool)> = self.ui.browser.tabs.iter().map(|t| (t.id.clone(), super::super::browser_view::caption(t), self.browser_active() && self.ui.browser.active.as_deref() == Some(t.id.as_str()), t.local)).collect();
+        let browser_entries: Vec<(String, String, bool, bool)> = self.browser_strip_entries();
         // `M23-P04a`: a terminal tab in which an agent runs shows the agent's picture where the text `>_` was
         let strip = self.terminal_strip();
         let terminal_entries: Vec<(String, String, bool)> = strip.iter().map(|(id, cap, shown, _)| (id.clone(), cap.clone(), *shown)).collect();

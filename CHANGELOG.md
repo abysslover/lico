@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.39 — 2026-12-09 (`M27-P04b`)
+
+- The browser icon of the toolbar (and the entries "New browser tab" and "New local browser tab" of the Session menu) shows a tab in the strip at once: "New tab" (the local one "New tab" with `/L`),
+  the one in front, with the address row focused. The host has no tab until an address is sent, so this one is the window's own entry (`browser_strip.rs`): the host's tab takes its place when the
+  address is sent, choosing another tab or pressing its cross ends it, and choosing it again brings the address row back with what was typed. The Dashboard stays a view with no tab.
+  The `ui` dump of the browser says the strip (`strip`). The owner's chat words of 2026-12-09: the recommended change is right and the prefix is given; local, not pushed.
+
 ## 0.9.38 — 2026-12-09 (`M27-P04`)
 
 - **The project window** (the fourth phase of M27, built before the bridge P03 at the owner's word; the owner's chat words of 2026-12-09: the prefix `phase/M27-P04-` is given and the answer of the card OD-218 is A). A Dashboard icon of the toolbar opens the cards of the folder of the open session (a directory is a project): `Open N   Waiting N   Answered N`, the cards newest first with the open ones first, a click opens a card, **the answer is the note, the choice of an option and ONE `Send` in the same card**, and an answered card can be changed in the same place (`Change answer`, `Save change`, the tick box `Tell the session about the change`). A session that has no folder (a Bot of the global space) gets no Dashboard and the icon says why. The screen reads the host only (`decision.list`, one call for the newest 200 cards) and sends `decision.answer` or `decision.change` with `via: window`.

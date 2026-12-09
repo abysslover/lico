@@ -4,6 +4,9 @@
 mod approval_modal;
 mod bot_switch; // the slide switch of a Bot tab: pin and unpin (`M25-P37b`)
 mod browser_cues;
+mod browser_strip;
+#[cfg(test)]
+mod browser_strip_tests;
 mod browser_view;
 #[cfg(test)]
 mod browser_view_tests;
