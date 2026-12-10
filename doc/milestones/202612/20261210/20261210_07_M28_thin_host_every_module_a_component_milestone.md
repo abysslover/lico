@@ -26,7 +26,7 @@ Any change of behaviour (a move and a behaviour change never share a commit); ra
 
 | Phase | What |
 |---|---|
-| P01 | (plan 1.0.0 written, draft) the small shared leaves (`base64`, payload, procs, knob, `random_hex`, `trim_heap`, path and name checks) as one crate, so that the later cuts have nothing to share by copy |
+| P01 | (built locally, 0.9.44) the small shared leaves (`base64`, hex and the synthetic payload makers, knob, `random_hex`, `size_text`, `trim_heap`, the shape check of a path) as the component `lico-util 0.0.1`, so that the later cuts have nothing to share by copy; `procs` is not a leaf (global spawner state) and stays for P06 |
 | P02 | the search cluster with `lico-fmindex` |
 | P03 | the board family |
 | P04 | the bots tree |
