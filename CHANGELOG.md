@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.42 — 2026-12-10 (`M26-P02`)
+
+- **The 800-line check sees the components and the tools.** `tests/test_size_ratchet.py` counted only `src/` and `tests/`, so two files of the crates split out of the host had grown to 911 and 854 lines unseen.
+  It now counts `components/` and `tools/` too (a test fails when the old rule is put back); no allowlist entry was added.
+- **The two files are split, by a move only.** The 34 contract tests of `lico-proxy` are one test program of three files (`tests/contract/`; `lico-proxy 0.4.2`, the test names gain the module `table::` or `traffic::`); `lib.rs`
+  of `lico-browser-view` is `lib.rs`, `address.rs` and `tab.rs` (`lico-browser-view 0.9.1`, no public name changed). The receipts of both (and of `lico-sandbox`, which has the proxy as a dev-dependency) are recorded again.
+  No behaviour changed. Local, not pushed.
+
 ## 0.9.41 — 2026-12-10 (`M26-P01`)
 
 - **`fmindex` is a component of its own.** The FM-index (the text index of the Bot search) moved out of the `lico` crate to `components/fmindex/` as `lico-fmindex 0.0.1`: its own `SPEC.md` (API, the seven invariants,
