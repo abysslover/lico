@@ -1,7 +1,7 @@
 # M28-P02 Plan: The Search Cluster Becomes One Component (`lico-search`)
 
-- Status: in_progress (2026-12-11; the milestone is approved by the owner's chat word of 2026-12-10 and the owner's word "다음 적절한 내용 진행"; the guard holds the prefix `phase/M28-`; written before any code, as the milestone says)
-- Version: 1.0.0
+- Status: built locally, all five steps ticked; the owner reading and the push are open; was in_progress (2026-12-11; the milestone is approved by the owner's chat word of 2026-12-10 and the owner's word "다음 적절한 내용 진행"; the guard holds the prefix `phase/M28-`; written before any code, as the milestone says)
+- Version: 1.0.1 (1.0.1: all steps done; 1.0.0: the first plan)
 - Branch: `phase/M28-P02-search-cluster`, stacked on `phase/M28-P01-shared-leaves` (nothing is pushed)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md), item 1 of "Done when"
 - Follows: M28-P01 (`lico-util 0.0.1`, the host names it directly)
@@ -41,11 +41,11 @@
 
 ## Steps
 
-- [ ] 1. The specification `components/search/SPEC.md` and the manifest (`[package.metadata.lico]`, budget), written from the compiler's list of the names used outside.
-- [ ] 2. The move: the five modules and their six test files go to `components/search/src/` verbatim (tests as `mod tests;` files beside their module, as they are today); the module gates in `lib.rs` of the host are removed; the callers (`ipc.rs`, `ipc/*.rs`, the two window files) name `lico_search::...` in the same commit, because the paths are module prefixes and a rewrite is mechanical; `pub(crate)` becomes `pub` only where the compiler asks.
-- [ ] 3. The test map: the eleven `["host"]` lines of `tests/testmap.toml` are replaced by the component's own entry, `tests/test_selection.py` and `spec/bot-index.md` keep the test that holds the spec to the code (it now names the component), `spec/host-gui.md` loses the row `bot_find`; the receipt is recorded (`cargo xtask test lico-search --record`), `check`, `graph` and `verify` run.
-- [ ] 4. Re-measure with the method of M28-P01 (largest build process of the cold host test build, the builds after an edit, test counts, release size) and say the numbers as they are.
-- [ ] 5. The program version 0.9.45 (the one raise of this phase), CHANGELOG, the release program rebuilt and relinked (`~/bin/lico`), the report.
+- [x] 1. (done in the move commit `87b7dfa`) The specification `components/search/SPEC.md` and the manifest (`[package.metadata.lico]`, budget), written from the compiler's list of the names used outside.
+- [x] 2. (done, `87b7dfa`; the compiler listed the about twenty names made `pub`; the three test-only functions are behind the feature `testing`) The move: the five modules and their six test files go to `components/search/src/` verbatim (tests as `mod tests;` files beside their module, as they are today); the module gates in `lib.rs` of the host are removed; the callers (`ipc.rs`, `ipc/*.rs`, the two window files) name `lico_search::...` in the same commit, because the paths are module prefixes and a rewrite is mechanical; `pub(crate)` becomes `pub` only where the compiler asks.
+- [x] 3. (done, `87b7dfa`; the hook also showed two leftovers of M28-P01 in `tests/test_selection.py` and `tests/testmap.toml`, which are fixed in the same commit; the table of `spec/bot-index.md` keeps its bare file names because a unit test compares them with the code) The test map: the eleven `["host"]` lines of `tests/testmap.toml` are replaced by the component's own entry, `tests/test_selection.py` and `spec/bot-index.md` keep the test that holds the spec to the code (it now names the component), `spec/host-gui.md` loses the row `bot_find`; the receipt is recorded (`cargo xtask test lico-search --record`), `check`, `graph` and `verify` run.
+- [x] 4. (done, `private/scratch/202612/20261211/00003_m28_p01_measure/`: cold host test build 1,438 MiB, host edit about 945, window edit about 686, tests 2,427; the first run of the host edit appended to a file that had moved out of the host and left a stray file, so it was repeated on `notify.rs`) Re-measure with the method of M28-P01 (largest build process of the cold host test build, the builds after an edit, test counts, release size) and say the numbers as they are.
+- [x] 5. (done: `lico 0.9.45 (commit 87b7dfa)` from the clean tree, `~/bin/lico` reads it, the report `doc/reports/202612/20261211/20261211_02_M28-P02_search_cluster_report.md`) The program version 0.9.45 (the one raise of this phase), CHANGELOG, the release program rebuilt and relinked (`~/bin/lico`), the report.
 
 ## Acceptance
 
