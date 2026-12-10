@@ -343,8 +343,8 @@ fn the_check_counts_what_was_read_refused_and_failed_and_prints_no_text_no_path_
     put(&dir.0, "claude/projects/-work-proj/aaaa-3.jsonl", body(&[json!({"type": "ai-title", "aiTitle": "nothing said"}).to_string()]).as_bytes());
     put(&dir.0, "claude/projects/-work-proj/not an id.jsonl", b"{}\n");
     put(&dir.0, "codex/sessions/2026/11/01/rollout-2026-11-01T10-00-00-0f3a9c52-1111-4222-8333-444455556666.jsonl", body(&[meta("0.167.0"), message("user", "input_text", "a secret question", "2026-11-01T10:00:00Z")]).as_bytes());
-    put(&dir.0, "codex/sessions/2026/09/01/rollout-2026-09-01T10-00-00-1f3a9c52-1111-4222-8333-444455556666.jsonl.zst", &super::zstd_tests::needs_a_dictionary());
-    put(&dir.0, "codex/sessions/2026/09/02/rollout-2026-09-02T10-00-00-2f3a9c52-1111-4222-8333-444455556666.jsonl.zst", super::zstd_tests::fixture("codex_one"));
+    put(&dir.0, "codex/sessions/2026/09/01/rollout-2026-09-01T10-00-00-1f3a9c52-1111-4222-8333-444455556666.jsonl.zst", &lico_zstd::testing::needs_a_dictionary());
+    put(&dir.0, "codex/sessions/2026/09/02/rollout-2026-09-02T10-00-00-2f3a9c52-1111-4222-8333-444455556666.jsonl.zst", lico_zstd::testing::fixture("codex_one"));
     put(&dir.0, &format!("agy/.gemini/antigravity-cli/conversations/{ID}.db"), MEASURED);
     put(&dir.0, "agy/.gemini/antigravity-cli/conversations/layout-1.db", LAYOUT);
     let homes = check::Homes { claude: Some(dir.0.join("claude")), codex: Some(dir.0.join("codex")), agy: Some(dir.0.join("agy")) };
@@ -373,7 +373,7 @@ fn the_chats_count_says_how_many_cards_each_home_shows_compressed_ones_and_sub_a
     let body = |docs: &[String]| docs.iter().map(|d| format!("{d}\n")).collect::<String>();
     put(&dir.0, "claude/projects/-work-proj/aaaa-1.jsonl", body(&[claude("user", "2.1.330", "2026-11-01T10:00:00Z", json!("a secret question"))]).as_bytes());
     put(&dir.0, "codex/sessions/2026/11/01/rollout-2026-11-01T10-00-00-1f3a9c52-1111-4222-8333-444455556666.jsonl", body(&[meta("0.167.0"), message("user", "input_text", "a plain question", "2026-11-01T10:00:00Z")]).as_bytes());
-    put(&dir.0, "codex/sessions/2026/09/02/rollout-2026-09-02T10-00-00-2f3a9c52-1111-4222-8333-444455556666.jsonl.zst", super::zstd_tests::fixture("codex_one"));
+    put(&dir.0, "codex/sessions/2026/09/02/rollout-2026-09-02T10-00-00-2f3a9c52-1111-4222-8333-444455556666.jsonl.zst", lico_zstd::testing::fixture("codex_one"));
     put(&dir.0, "codex/sessions/2026/09/03/rollout-2026-09-03T10-00-00-3f3a9c52-1111-4222-8333-444455556666.jsonl.zst", b"this is no compressed record");
     let sub = json!({"timestamp": "2026-11-01T10:00:00Z", "type": "session_meta", "payload": {"id": "4f3a9c52-1111-4222-8333-444455556666", "cwd": "/work/proj", "source": {"subagent": {"thread_spawn": {"parent_thread_id": "1f3a9c52-1111-4222-8333-444455556666"}}}}}).to_string();
     put(&dir.0, "codex/sessions/2026/11/02/rollout-2026-11-02T10-00-00-4f3a9c52-1111-4222-8333-444455556666.jsonl", body(&[sub, message("user", "input_text", "a task", "2026-11-01T10:00:00Z")]).as_bytes());

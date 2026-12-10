@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.48 — 2026-12-11 (`M28-P05`)
+
+- **The zstd decoder of the compressed records is a component of its own.** `lico-zstd 0.0.1` (`components/zstd/`, its own `SPEC.md`, the 25 fixtures made by the real `zstd` program now in `components/zstd/fixtures/`) holds the decoder that `records/zstd/` was (RFC 8878, every frame to the end, bounded in decoded bytes and in memory). It depends on nothing (std only); its one edge to the host was a three-value error, which is now its own `Fault` (`Unreadable`, `Unsupported`, `TooLarge`) and which the host translates to its `Refusal` in one `From` (`Unsupported` is what the host calls `Compressed`).
+  A move, no behaviour changed: `records/codex.rs`, `records/window.rs` and `compressed_stream` name `lico_zstd::...`; the tests of the decoder alone (16, with the three contract tests 19) moved with it, the tests about records stay in the host.
+  Local, not pushed.
+
 ## 0.9.47 — 2026-12-11 (`M28-P04`)
 
 - **The pinned Bots are a component of their own.** `lico-bots 0.0.1` (`components/bots/`, its own `SPEC.md`, the 49 unit tests that lived with the code and 6 contract tests, receipt recorded) holds the record of the pinned Bots (`bots`: one for each work directory, the address made once, the former folders of a moved Bot, the words of the start note), the memory note of a Bot (`bot_memory`) and the request builder of `lico bot ...` (`bot_cli`). It depends on `serde_json` only; the three modules named nothing else of the host, which the compiler confirmed.

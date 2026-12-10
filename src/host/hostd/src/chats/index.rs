@@ -590,7 +590,7 @@ mod tests {
         fs::remove_dir_all(&home).unwrap();
     }
 
-    /// The id of the records the real `zstd` program made (`tests/fixtures/zstd/make.py`): `session_meta` names it, the folder is `/work/proj`.
+    /// The id of the records the real `zstd` program made (`components/zstd/fixtures/make.py`): `session_meta` names it, the folder is `/work/proj`.
     const PACKED_ID: &str = "0f3a9c52-1111-4222-8333-444455556666";
 
     /// The frames of the fixture `fixture` as the compressed record of Codex conversation `id`, on day `day` of the sessions tree of `home`.

@@ -1,0 +1,198 @@
+{
+  "component": "lico-zstd",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 60
+    },
+    "compile_s": 3.7,
+    "peak_mib": 35.8,
+    "wall_s": 3.82
+  },
+  "date": "2026-12-10",
+  "hash": "9bc901414cae4bf074eec4c0be6f54e6dfbcd9503b50d72174990a6e17eb7f97",
+  "inputs": {
+    "dependencies": [],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "5c55f51fec27ccd6c16974827aaaa342757411fa638e3959d7f70c3498a7accb"
+      ],
+      [
+        "SPEC.md",
+        "71fdbaeb918abb4a0ff8fff18c99d60ae3e44e701ff149621d487f5f66515ee5"
+      ],
+      [
+        "fixtures/codex_2000.zst",
+        "b99e42ef884e110156d5e3adaa561db048f4709f1cb16abd95185d31bd077de0"
+      ],
+      [
+        "fixtures/codex_400.zst",
+        "df83fc3e0a47073d4738cbab43ff1e151b4f657698675cfc981ab4e979a95e93"
+      ],
+      [
+        "fixtures/codex_one.zst",
+        "29d3812b98f355223269a6f42dcf06b1741adfa7f603a442e69b143dc84fd0ea"
+      ],
+      [
+        "fixtures/codex_part_a.zst",
+        "44c435dcd444fa1afa08c9f924e3c8a3976401f00875ea6982a8eaee0def99b6"
+      ],
+      [
+        "fixtures/codex_part_b.zst",
+        "1f3ab81d2be0ae85ef65eac87a2c3a11ddde6dfc12faf827e8ad756e4ddcfc6e"
+      ],
+      [
+        "fixtures/codex_part_c.zst",
+        "0ecad632a2e12fbf8b09a2e20744cc84d7d871efc5ff764e1b61b0970ecf5851"
+      ],
+      [
+        "fixtures/lines_1.zst",
+        "d74d88b8989f5e608764cee17e83f9d899ac27689c08b7cf4bce73bd7111929c"
+      ],
+      [
+        "fixtures/lines_19.zst",
+        "74aaa1892a6737ff2b61ff5c896c74a7fd44dee370a790fd3eb386b2b78b319e"
+      ],
+      [
+        "fixtures/lines_3.zst",
+        "286fcde38374ca154bc71c905d0b0326ecb0be92ba9e0f93781b9bbc9e589f24"
+      ],
+      [
+        "fixtures/lines_3_nocheck.zst",
+        "3626dfaa7c9c90183bd2dfd30c8dcda69d389ea4773dfe222f6b83c61c25a7b1"
+      ],
+      [
+        "fixtures/lines_3_stream.zst",
+        "5c0f6234347e58869ca9e7b70034883d8c22f37f651bbaa75afde27f1ad67c75"
+      ],
+      [
+        "fixtures/lines_9.zst",
+        "0100b4f8b6caa56827f096e1912b76796843e1803f64159cf3f4cfe3aa9c6d06"
+      ],
+      [
+        "fixtures/lines_fast5.zst",
+        "b768c455e4e77b896ca690d3806391a4f0b29b819d3e07b973630f09ed9374cf"
+      ],
+      [
+        "fixtures/make.py",
+        "8478ab6b55ded310ab664106af81b675d5630ace151423eb32ca1364c02d090a"
+      ],
+      [
+        "fixtures/manifest.txt",
+        "1ab2ced51a590961b065a8cb8be80502e3227d8475c849505e5124ac140a5f40"
+      ],
+      [
+        "fixtures/mixed_3.zst",
+        "fddfb51ae4840466fb94f2938a264baf515e440b5666661ddc77de7e41b81858"
+      ],
+      [
+        "fixtures/noise_20k.zst",
+        "415ea103a394681d217caeff73f71c032506dd823da4ec8a2b3656f5dec6b0f1"
+      ],
+      [
+        "fixtures/period7_210k.zst",
+        "36cee2dd17b8fb68cee163460c7f0e67a1bf41b7bdd6fe5e611a1bc48650c91f"
+      ],
+      [
+        "fixtures/run_300k.zst",
+        "8216d20ab27ef7addc31116ec48937fee21b7b3268e0690c7e632338247c1d70"
+      ],
+      [
+        "fixtures/tiny_10.zst",
+        "d8611f8a552166c8f0993383ec15cf653de33325d2898d0338136b0011df0e09"
+      ],
+      [
+        "fixtures/tiny_100.zst",
+        "f659cc342c5d59a8bb645e637186ce8d9a35348a6357d909d77eb8ed5ac457d4"
+      ],
+      [
+        "fixtures/tiny_1000.zst",
+        "57a47ac6641f9adef1118f4789a2ffc033cd7dd46f1ae7c5d006500340987e6d"
+      ],
+      [
+        "fixtures/trim_6m.zst",
+        "b2957fb291eadc1ee57b3f9bf2815e46fcc72e055bdf2ee8fead497fbe31936d"
+      ],
+      [
+        "fixtures/window_128m.zst",
+        "e6a653a582687e3cc5f2222c2336937c5fce5917864d97352397c648072324ca"
+      ],
+      [
+        "fixtures/window_16m.zst",
+        "fcc0cb9e4398f0570003e61401683d307b5354b4bfda8af826bcbd14030d659a"
+      ],
+      [
+        "fixtures/window_8m.zst",
+        "d4055952d74c74d51c9af4316800c1cbcb38d3d2d600686de2db88f3defe86ae"
+      ],
+      [
+        "fixtures/with_dictionary.zst",
+        "539ba13d0e92f42c230135edcd7f4a33924a1d9075afd6f3b10a2afaf1b24929"
+      ],
+      [
+        "src/bits.rs",
+        "efc75bf9bd315983d92352005b1981e56a8d09536618c79b651d3369dffc416b"
+      ],
+      [
+        "src/block.rs",
+        "91ab9eb72983029a91288e670c34eea9b9c92cb4f6fc2457f30a13e9f7e7657e"
+      ],
+      [
+        "src/codes.rs",
+        "35f30e3d3d143ab0f946deb324c6a065de99a063fdd93072b606859442ba1b83"
+      ],
+      [
+        "src/frame.rs",
+        "f7071186fc8c83595cf737b608f6373d28439072b83dd7a61360929d67b675d8"
+      ],
+      [
+        "src/fse.rs",
+        "4857147bd1c497e75a997dd6def63477a1d7d832d4befdd5e095b7d049d07d56"
+      ],
+      [
+        "src/hand_tests.rs",
+        "f4e6cc2bb0ee8d478e880c2bb84c097b3555fd73ad371f1a9be01840cb911c90"
+      ],
+      [
+        "src/huffman.rs",
+        "a1d4f967b1b74ecac19579156aea5afcd515cbefa74114f9af4f588d1a6b8f01"
+      ],
+      [
+        "src/lib.rs",
+        "31c40c0806c1b61b27da6b19dcdb6c95c4c7b064d55a1a1600040315062635ec"
+      ],
+      [
+        "src/parts_tests.rs",
+        "fb11203ff73f75ba9a12c7aa882de750f413af8641d3184b6c29509773a3923b"
+      ],
+      [
+        "src/testing.rs",
+        "03c7a942a6638b7795a6590740313ebdc271c6c6eba978b89876a652778abfa9"
+      ],
+      [
+        "src/tests.rs",
+        "ce6d8faab128ccfcef71ad6f099054978a7fee7e7854b17a59c1e85e4ab87ccb"
+      ],
+      [
+        "src/xxh64.rs",
+        "4b2211807d2729f07fe3ce6fc7d6fec81d498d1683f061f9a17f9adee0710153"
+      ],
+      [
+        "tests/contract.rs",
+        "d36b09fd9ed0ab9c95eefd7d2d7c6ea33df7d77879fe1d70c201a82793069e6c"
+      ]
+    ],
+    "lock": "",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 19,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 19
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

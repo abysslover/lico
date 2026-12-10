@@ -1,0 +1,25 @@
+[package]
+name = "lico-zstd"
+version = "0.0.1"
+edition = "2021"
+description = "A decoder of zstd frames (RFC 8878) for the compressed records of the programs: every frame to the end of the stream, bounded in decoded bytes and in memory, and a named fault for what it cannot or will not decode."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# The real program's frames and the frame builders that a test of a record reader needs; for whoever tests with the component, never in the production build.
+testing = []
+
+[dependencies]
+
+[dev-dependencies]
+lico-zstd = { path = ".", features = ["testing"] }
+
+[package.metadata.lico]
+purpose = "Decode the zstd frames of a stream one after the other, bounded in decoded bytes and in memory, and name by a Fault what it cannot or will not decode. It owns no file, no path, no record format and no type of the host."
+spec = "SPEC.md"
+depends = []
+external = []
+budget = { mib = 256, seconds = 60 }

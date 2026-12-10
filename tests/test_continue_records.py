@@ -139,7 +139,7 @@ def test_a_codex_record_that_codex_compressed_goes_on_in_another_program_like_a_
 
 
 REAL_ID = "0f3a9c52-1111-4222-8333-444455556666"
-REAL_FIXTURE = REPO / "tests" / "fixtures" / "zstd" / "codex_400.zst"  # made by the real zstd program (level 3, with the checksum), 800 sayings
+REAL_FIXTURE = REPO / "components" / "zstd" / "fixtures" / "codex_400.zst"  # made by the real zstd program (level 3, with the checksum), 800 sayings
 
 
 def test_a_codex_record_made_by_the_real_zstd_program_goes_on_in_another_program_from_its_first_saying_to_its_last():

@@ -1,7 +1,7 @@
-"""Makes the zstd frames that the reader of compressed records (src/host/hostd/src/records/zstd/) is tested with, by the real `zstd` program (any 1.5), and `manifest.txt`.
+"""Makes the zstd frames that the reader of compressed records (the component `lico-zstd`, components/zstd/) is tested with, by the real `zstd` program (any 1.5), and `manifest.txt`.
 
 Each line of the manifest is `name length sha256 how`: the length and the SHA-256 are of the plain bytes the frame decodes to, computed here and not by the program under test; the unit
-tests decode each file with the reader of the host and compare. Run: `python3 tests/fixtures/zstd/make.py` (the files are written next to this one).
+tests decode each file with the reader of the host and compare. Run: `python3 components/zstd/fixtures/make.py` (the files are written next to this one).
 """
 import hashlib
 import json

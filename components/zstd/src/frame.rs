@@ -3,7 +3,7 @@
 
 use super::block::{self, Entropy};
 use super::xxh64::Xxh64;
-use crate::records::Refusal;
+use crate::Fault;
 
 /// The largest window of a frame that is decoded (Codex's level 3 gives 2 MiB at most; three files measured at 2 MiB, 65 KiB and 928 KiB); a frame that asks for more is a record that Lico does not decode.
 pub(super) const MAX_WINDOW: u64 = 8 << 20;
@@ -41,9 +41,9 @@ fn number(bytes: &[u8]) -> u64 {
 impl Header {
     /// The header whose first byte is `descriptor` and whose other bytes are `rest` (`header_rest` of them). A window over the bound and a dictionary are what Lico does not decode; a
     /// reserved bit set is a frame that is not one.
-    pub(super) fn parse(descriptor: u8, rest: &[u8]) -> Result<Header, Refusal> {
+    pub(super) fn parse(descriptor: u8, rest: &[u8]) -> Result<Header, Fault> {
         if descriptor & 0x08 != 0 || rest.len() != header_rest(descriptor) {
-            return Err(Refusal::Unreadable);
+            return Err(Fault::Unreadable);
         }
         let single = descriptor & 0x20 != 0;
         let (mut window, mut at) = (0u64, 0usize);
@@ -55,7 +55,7 @@ impl Header {
         }
         let dictionary = [0, 1, 2, 4][usize::from(descriptor & 3)];
         if number(&rest[at..at + dictionary]) != 0 {
-            return Err(Refusal::Compressed);
+            return Err(Fault::Unsupported);
         }
         at += dictionary;
         let content = match descriptor >> 6 {
@@ -67,7 +67,7 @@ impl Header {
             window = content.unwrap_or(0);
         }
         if window > MAX_WINDOW {
-            return Err(Refusal::Compressed);
+            return Err(Fault::Unsupported);
         }
         Ok(Header { window, content, checksum: descriptor & 4 != 0 })
     }
@@ -86,13 +86,13 @@ pub(super) enum Kind {
 }
 
 /// The header of a block: whether it is the last of the frame, its kind, and its size (for a run, the size it decodes to; its body is one byte).
-pub(super) fn block_header(bytes: [u8; 3]) -> Result<(bool, Kind, usize), Refusal> {
+pub(super) fn block_header(bytes: [u8; 3]) -> Result<(bool, Kind, usize), Fault> {
     let value = u32::from(bytes[0]) | (u32::from(bytes[1]) << 8) | (u32::from(bytes[2]) << 16);
     let kind = match (value >> 1) & 3 {
         0 => Kind::Raw,
         1 => Kind::Run,
         2 => Kind::Compressed,
-        _ => return Err(Refusal::Unreadable),
+        _ => return Err(Fault::Unreadable),
     };
     Ok((value & 1 != 0, kind, (value >> 3) as usize))
 }
@@ -151,7 +151,7 @@ impl Decoder {
     }
 
     /// The block of `kind` that `body` holds, decoded onto the history; `size` is what its header says. `Unreadable` for a block that does not add up.
-    pub(super) fn block(&mut self, last: bool, kind: Kind, size: usize, body: &[u8]) -> Result<(), Refusal> {
+    pub(super) fn block(&mut self, last: bool, kind: Kind, size: usize, body: &[u8]) -> Result<(), Fault> {
         if self.read == self.history.len() && self.history.len() > self.window as usize + SLACK {
             self.history.drain(..self.history.len() - self.window as usize);
             self.read = self.history.len();
@@ -164,7 +164,7 @@ impl Decoder {
             Kind::Compressed => block::decode(&mut self.entropy, &mut self.literals, body, &mut self.history, self.window, limit),
         };
         if done.is_none() {
-            return Err(Refusal::Unreadable);
+            return Err(Fault::Unreadable);
         }
         let made = &self.history[start..];
         self.produced += made.len() as u64;
@@ -172,14 +172,14 @@ impl Decoder {
             sum.update(made);
         }
         if self.content.is_some_and(|content| self.produced > content) {
-            return Err(Refusal::Unreadable);
+            return Err(Fault::Unreadable);
         }
         self.last = last;
         Ok(())
     }
 
     /// At the end of the frame: the size it said it has, and the checksum it ends with when it has one (the low 32 bits of the XXH64 of everything, as the four bytes `written` say).
-    pub(super) fn finish(&self, written: Option<[u8; 4]>) -> Result<(), Refusal> {
+    pub(super) fn finish(&self, written: Option<[u8; 4]>) -> Result<(), Fault> {
         let size_wrong = self.content.is_some_and(|content| self.produced != content);
         let sum_wrong = match (&self.sum, written) {
             (Some(sum), Some(bytes)) => sum.digest() as u32 != u32::from_le_bytes(bytes),
@@ -187,7 +187,7 @@ impl Decoder {
             _ => true,
         };
         if size_wrong || sum_wrong {
-            Err(Refusal::Unreadable)
+            Err(Fault::Unreadable)
         } else {
             Ok(())
         }

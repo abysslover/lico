@@ -8,13 +8,13 @@ use std::io::{self, Read};
 use super::codes::{LITERAL_BITS, MATCH_BITS};
 use super::fse::{self, Table};
 use super::Frames;
-use crate::records::Refusal;
+use crate::Fault;
 
-fn decode(frame: &[u8]) -> (io::Result<Vec<u8>>, Option<Refusal>) {
+fn decode(frame: &[u8]) -> (io::Result<Vec<u8>>, Option<Fault>) {
     let mut frames = Frames::new(frame, 1 << 20);
     let mut out = Vec::new();
     let result = frames.read_to_end(&mut out).map(|_| out);
-    (result, frames.refusal())
+    (result, frames.fault())
 }
 
 /// A frame with a window of 1 KiB (no single segment, no size said, no checksum): `blocks` as `(last, kind, body)`, kind 0 raw, 2 compressed.
@@ -115,7 +115,7 @@ fn a_sequence_stream_with_a_bit_that_nothing_reads_is_not_a_block_that_adds_up()
         let mut body = raw_literals(b"abcd");
         body.extend(sequences(&[(4, 2, 1, 0), (0, 1, 1, 0)], Some(spare)));
         let (out, why) = decode(&frame_of(&[(true, 2, body)]));
-        assert!(out.is_err() && why == Some(Refusal::Unreadable), "spare bit {spare}");
+        assert!(out.is_err() && why == Some(Fault::Unreadable), "spare bit {spare}");
     }
 }
 
@@ -131,7 +131,7 @@ fn a_huffman_stream_with_a_bit_that_nothing_reads_is_not_a_block_that_adds_up() 
     let (out, why) = decode(&block(4));
     assert_eq!((out.unwrap(), why), (vec![0, 1, 1, 0], None));
     let (short, why) = decode(&block(3));
-    assert!(short.is_err() && why == Some(Refusal::Unreadable), "three symbols out of a stream of four leave a bit");
+    assert!(short.is_err() && why == Some(Fault::Unreadable), "three symbols out of a stream of four leave a bit");
 }
 
 #[test]
@@ -148,5 +148,5 @@ fn a_match_that_reaches_back_over_the_window_is_refused_and_one_inside_it_is_cop
     let inside = inside.unwrap();
     assert!(why.is_none() && inside.len() == 2051 && inside[2048..] == inside[1048..1051], "the window is 1024 and the offset 1000");
     let (over, why) = decode(&frame(1500));
-    assert!(over.is_err() && why == Some(Refusal::Unreadable), "the window is 1024 and the offset 1500, with the bytes there");
+    assert!(over.is_err() && why == Some(Fault::Unreadable), "the window is 1024 and the offset 1500, with the bytes there");
 }

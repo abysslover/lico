@@ -3,7 +3,7 @@
 Codex compresses a record that has been cold for a week, and the list looked at `*.jsonl` only: of the 2,427 records on the machine of the owner it showed 62. The host now lists the compressed
 records too (the head of each is read through the decoder of `records/zstd/`, nothing is written or decompressed to the disk), counts their turns, opens a resumed one with the end of what was
 said, and never lists a conversation twice when Codex has written a plain file again beside the compressed one. Tried with the double of the program; the frames are made here from raw blocks
-(what the format allows) with a skippable frame between two of them. The frames of the real `zstd` program are the Rust tests' (`tests/fixtures/zstd/`).
+(what the format allows) with a skippable frame between two of them. The frames of the real `zstd` program are the Rust tests' (`components/zstd/fixtures/`).
 """
 
 import json

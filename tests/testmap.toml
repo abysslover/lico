@@ -449,10 +449,10 @@ cargo = ["agy_store::", "records::"]
 reason = "the store of a conversation of agy made with the real SQLite library, and what was said in it: the unit tests of the Rust reader include them (`include_bytes!`), and the generator is held to the same helper as the host test"
 
 [[sources]]
-glob = "tests/fixtures/zstd/*"
+glob = "components/zstd/fixtures/*"
 tests = ["tests/test_continue_records.py"]
 cargo = ["records::", "chats::"]
-reason = "compressed records made by the real zstd program, and the manifest with the SHA-256 of what each one decodes to (made by Python, not by Rust): the unit tests of the decoder include them (`include_bytes!`), and the hand-over test copies one into a Codex home"
+reason = "compressed records made by the real zstd program, and the manifest with the SHA-256 of what each one decodes to (made by Python, not by Rust): the unit tests of the decoder (the component `lico-zstd`) include them (`include_bytes!`), and the hand-over test copies one into a Codex home"
 
 [[sources]]
 glob = "tests/agy_store_db.py"
@@ -490,6 +490,10 @@ glob = "spec/bot-index.md"
 tests = []
 cargo = ["ipc::"]
 reason = "the specification of the Bot index: a unit test of ipc/bots_spec_tests.rs (run with the rest of the ipc module) reads it (include_str!) and holds its table of constants, its defaults and its version line to the code, so a change of the document runs that test (the one place that is not inert among the documents)"
+
+[[inert]]
+glob = "tests/fixtures/zstd/*"
+reason = "the old place of the zstd fixtures, which moved to components/zstd/fixtures (M28-P05): only their removal is a change here; this entry is deleted in the next commit"
 
 [[inert]]
 glob = "tests/system_tests.toml"

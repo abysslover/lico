@@ -10,7 +10,7 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Take};
 
 use super::until::Late;
-use super::zstd::Frames;
+use lico_zstd::Frames;
 use super::{claude, codex, Found, Refusal, MAX_RECORD};
 use crate::provider_record::{next_line_at, valid_provider_session};
 
@@ -42,7 +42,7 @@ impl Stream {
     fn refusal(&self) -> Option<Refusal> {
         match self {
             Stream::File(_) => None,
-            Stream::Frames(frames) => frames.refusal(),
+            Stream::Frames(frames) => frames.fault().map(Refusal::from),
         }
     }
 }

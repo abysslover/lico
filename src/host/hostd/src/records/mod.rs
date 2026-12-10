@@ -23,7 +23,6 @@ pub mod versions;
 mod window;
 #[cfg(test)]
 mod window_tests;
-mod zstd;
 #[cfg(test)]
 mod zstd_tests;
 
@@ -92,10 +91,21 @@ pub enum Refusal {
     UnknownVersion { program: &'static str, version: String },
     /// A store of another layout than the measured one (`what` names which part).
     Layout { program: &'static str, what: &'static str },
-    /// A compressed record that Lico does not decode: a frame that needs a dictionary or a window over the bound (`zstd.rs`).
+    /// A compressed record that Lico does not decode: a frame that needs a dictionary or a window over the bound (`lico-zstd`).
     Compressed,
     /// The record holds nothing that was said.
     Empty,
+}
+
+/// What the decoder of compressed records names, in the words of this module (the one place the two meet).
+impl From<lico_zstd::Fault> for Refusal {
+    fn from(fault: lico_zstd::Fault) -> Refusal {
+        match fault {
+            lico_zstd::Fault::Unreadable => Refusal::Unreadable,
+            lico_zstd::Fault::Unsupported => Refusal::Compressed,
+            lico_zstd::Fault::TooLarge => Refusal::TooLarge,
+        }
+    }
 }
 
 impl Refusal {
@@ -184,19 +194,19 @@ pub fn read(program: &str, home: &Path, id: &str, cap: usize) -> Result<Found, R
 /// The decoded bytes of a compressed record (`.jsonl.zst`) as a stream, for the Chats list (`M25-P34`): the head of a card, its turns. The stream ends with an error, never with a quiet end, when the
 /// record is cut off, is no zstd, needs more than the window allows or is longer than `limit` decoded bytes; a reader that wants only the first part simply stops reading.
 pub(crate) fn compressed_stream<R: std::io::Read>(source: R, limit: u64) -> impl std::io::Read {
-    zstd::Frames::new(source, limit)
+    lico_zstd::Frames::new(source, limit)
 }
 
-/// The frames of the real `zstd` program that the tests of the Chats list read compressed records from (`tests/fixtures/zstd/`).
+/// The frames of the real `zstd` program that the tests of the Chats list read compressed records from (`components/zstd/fixtures/`).
 #[cfg(test)]
 pub(crate) fn fixture(name: &str) -> &'static [u8] {
-    zstd_tests::fixture(name)
+    lico_zstd::testing::fixture(name)
 }
 
 /// The data as one frame of raw blocks, for the tests of the Chats list that need a record of a size the real program's fixtures do not have.
 #[cfg(test)]
 pub(crate) fn raw_frame(data: &[u8]) -> Vec<u8> {
-    zstd_tests::raw_frame(data)
+    lico_zstd::testing::raw_frame(data)
 }
 
 /// What was said in the Codex conversation `id` of `home`, plain or compressed, with a bound `limit` on the bytes of the record (decoded, for a compressed one): the adapter of `read` for the
