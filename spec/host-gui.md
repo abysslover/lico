@@ -4,7 +4,7 @@ Version: 1.0.0
 
 Kind: a general specification of a part of the product. It is not a dated artifact and it is changed in place
 
-Written for: Lico 0.9.42, the release in which the window was cut out of the host crate (M26-P03)
+Written for: Lico 0.9.43, the release in which the window was cut out of the host crate (M26-P03)
 
 Authority: the code. The tables of section 3 are compared with the code by `cargo check -p lico -p lico-gui --tests` (a name that is not `pub` stops the build) and the last table is the list that `private/scratch/202612/20261210/00006_m26_p03_probe/` produced from the compiler's own errors
 

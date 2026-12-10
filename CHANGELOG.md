@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.43 — 2026-12-10 (`M26-P03`)
+
+- **The window is a crate of its own.** The workspace has three packages for the program: `lico-host` (the library `lico_host`, the host, in `src/host/hostd`), `lico-gui` (the library `lico_gui`, the window, 49,502 lines and 926 tests, in `src/host/gui`) and `lico` (the executable, a thin `main.rs` in `src/host/lico`).
+  All three carry one version, which a test pins. The module is still called `gui`, so no test name changed and the test selection by module (`gui::`) works as before; the test count is the sum of the two libraries.
+  A move only, no behaviour changed: only what the window names was made `pub` (the list is in `spec/host-gui.md`), and the test support the window tests need (`handoff::Scratch`, `clipboard::x_support`) reaches them through the feature `testing`, which the window asks for as a dev-dependency only, so the program contains none of it.
+- **What it buys, measured in the probe and said as it is.** After an edit of a host source the test build peaks at about 1,016 MiB (it was about 1,606), after an edit of a window source at about 686 MiB; the cold build of the host library still peaks at 1,573 MiB, which is 37 MiB over the bound of 1,536 MiB, and the bound is not raised: the further cut is milestone M28.
+- **Also**: the Codex adapter pin moves from 0.174.0 to 0.175.0 because the installed program updated itself (the hashes of `ClientRequest.json` and `ServerNotification.json` change, one server notification is new; the ten server requests and every mapped method are unchanged; no real turn was run, so the record stays `unverified`).
+  `spec/host-gui.md` is declared inert in the test map. Local, not pushed.
+
 ## 0.9.42 — 2026-12-10 (`M26-P02`)
 
 - **The 800-line check sees the components and the tools.** `tests/test_size_ratchet.py` counted only `src/` and `tests/`, so two files of the crates split out of the host had grown to 911 and 854 lines unseen.
