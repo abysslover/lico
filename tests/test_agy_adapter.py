@@ -93,11 +93,17 @@ class Acp:
 INIT = {"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}, "clientInfo": {"name": "lico", "version": "0"}}
 
 
-def test_the_record_is_pinned_and_describes_what_the_installed_agy_answers_without_a_sign_in(tmp_path):
-    """A1: initialize, the keys of session/new, the modes and the error codes are read from the installed program with a private empty home and a minimal environment."""
+def test_the_record_is_pinned_and_never_launches_with_the_permission_bypass():
+    """A1 (the part that cannot drift): the record is pinned at one version and its launch line never carries the permission bypass."""
     cap = json.loads((ADAPTER / "capabilities.json").read_text(encoding="utf-8"))
     assert cap["version"]["pinned"] and cap["version"]["cli"] == PINNED and cap["unverified"] and all(u.get("reason") for u in cap["unsupported"])
     assert "--dangerously-skip-permissions" in cap["launch"]["never"] and "--dangerously-skip-permissions" not in cap["launch"]["argv"]
+
+
+@pytest.mark.live   # asks the installed agy, which updates itself: `python -m lico_measure.drift check`, never the commit gate
+def test_the_record_describes_what_the_installed_agy_answers_without_a_sign_in(tmp_path):
+    """A1: initialize, the keys of session/new, the modes and the error codes are read from the installed program with a private empty home and a minimal environment."""
+    cap = json.loads((ADAPTER / "capabilities.json").read_text(encoding="utf-8"))
     agy = shutil.which("agy")
     if agy is None:
         pytest.skip("agy is not installed on this machine")

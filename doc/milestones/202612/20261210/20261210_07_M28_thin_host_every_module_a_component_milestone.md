@@ -30,6 +30,7 @@ Any change of behaviour (a move and a behaviour change never share a commit); ra
 | P02 | (built locally, 0.9.45) the search cluster (`bot_find`, `bot_corpus`, `bot_index`, `hist_corpus`, `hist_pieces`) as the component `lico-search 0.0.1` with `lico-fmindex`; the cold test build of the host library 1,534 to 1,438 MiB |
 | P03 | (built locally, 0.9.46) the decision board (`board`, the tool `decision`, the telling rules) as the component `lico-board 0.0.1`; `board_ops` and `board_cli` stay in the host because they name `driver` and `core::Shared` |
 | P04 | (built locally, 0.9.47) the pinned Bots (`bots`, `bot_memory`, `bot_cli`) as the component `lico-bots 0.0.1`; the operations in `ipc/bots_*.rs` stay in the host (they name `core`, `driver`, the socket) |
+| P04a | (built locally, no program version) the drift check: the one test that asks the installed `agy` is marked `live` and leaves the commit gate; `python -m lico_measure.drift check` warns, `accept agy` re-pins the seven files |
 | P05 | the records (the first cut that needs ports) |
 | P06 | the rest of the apex over the host library: browser, terminal, agy, local, `conv_archive` |
 | P07 | the hub (`core::Shared` and the back edges, by ports) and the two older size entries |

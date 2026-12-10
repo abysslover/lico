@@ -23,6 +23,7 @@
 "tests/test_build_commit.py" = []
 "tests/test_measure_tree.py" = []
 "tests/test_place_measure.py" = []
+"tests/test_drift.py" = []
 "tests/test_record_survey.py" = []
 "tests/test_capture_cli.py" = ["cli"]
 "tests/test_archive_cli.py" = ["cli"]
@@ -371,6 +372,16 @@ tests = ["tests/test_no_hidden_characters.py"]
 glob = "src/host/hostd/build.rs"
 tests = ["tests/test_build_commit.py"]
 reason = "the build script that bakes the commit in: the test compiles it alone and runs it in throw-away repositories"
+
+[[sources]]
+glob = "pyproject.toml"
+tests = ["tests/test_selection.py", "tests/test_agy_adapter.py", "tests/test_drift.py"]
+reason = "the pytest options and the markers (acceptance, live): the files that read it or carry a marked test; a change of anything else in it must widen this line"
+
+[[sources]]
+glob = "src/lico_measure/drift.py"
+tests = ["tests/test_drift.py"]
+reason = "the drift check of a program that updates itself: its test runs it against a fake program and a copy of the pin files"
 
 [[sources]]
 glob = "tests/testmap.toml"
