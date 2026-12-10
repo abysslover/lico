@@ -1,0 +1,69 @@
+# The program in three packages: what the window and the executable take from the host library
+
+Version: 1.0.0
+
+Kind: a general specification of a part of the product. It is not a dated artifact and it is changed in place
+
+Written for: Lico 0.9.42, the release in which the window was cut out of the host crate (M26-P03)
+
+Authority: the code. The tables of section 3 are compared with the code by `cargo check -p lico -p lico-gui --tests` (a name that is not `pub` stops the build) and the last table is the list that `private/scratch/202612/20261210/00006_m26_p03_probe/` produced from the compiler's own errors
+
+Privacy of this document: it holds names of modules and functions and counts. It holds no path of this machine and no content of any conversation
+
+## 1. What this is
+
+The program `lico` is built from three packages of one workspace, because the executable needs both the host and the window and Cargo allows no cycle of packages:
+
+| Package | Path | Kind | Holds |
+|---|---|---|---|
+| `lico-host` | `src/host/hostd` | library `lico_host` (and the test double `lico-synth-agent`) | every module of the program except the window; `build.rs` (the commit baked into the program) |
+| `lico-gui` | `src/host/gui` | library `lico_gui` | the window: the module `gui` and everything under it |
+| `lico` | `src/host/lico` | the executable `lico` | `main.rs`: the dispatch of the roles (`host`, `cred`, `gui`, the command line and the others) |
+
+The window is a leaf: nothing in `lico-host` names `lico_gui`, and only `main.rs` calls it (`lico_gui::run`). The module in the window crate is still called `gui` (`lib.rs` is `pub mod gui; pub use gui::run;`), so that the name of every window test, `gui::...`, and every path inside the window is what it was in one crate; the selection of tests by module name (`tests/testmap.toml`, `src/lico_measure/testmap.py`) relies on that.
+
+## 2. Rules
+
+1. **The library never names the window.** The direction is `lico` to `lico-gui` to `lico-host`; a name the host would need from the window is a decision for the owner, not a dependency.
+2. **Only what the list names is public.** A host module is `pub mod` in `lib.rs` only if the window or `main.rs` names it; an item inside it is `pub` only if the window names it (a `pub(crate)` item that the window needed was made `pub`; nothing else was widened). The list below is the record of the widening; a name the window takes that is not public stops the build, and the table is brought to the code in the same commit.
+3. **Test-only names reach the window's tests through a feature.** `handoff::Scratch` (a folder that goes with a test) and `clipboard::x_support` (a fake X server, its owner and a fake picture; the scenarios stay in `tests_x`, which only the host compiles) are compiled in the library under `#[cfg(any(test, feature = "testing"))]`; the window crate asks for the feature as a dev-dependency only, so the program never contains them. `testgate` is the same (a gate that lets tests that start X servers or load fonts run one set at a time).
+4. **One version.** The three packages carry the version of the program; `tests/test_version_rules.py` fails when they differ. `lico --version` reads the library's version (`ident.rs`), which is the program's.
+5. **The window's own dependencies stay with it**: `winit`, `softbuffer`, `cosmic-text` and `unicode-linebreak` are dependencies of `lico-gui` alone, so building or testing the library compiles none of them.
+6. **The feature `install_seam`** of the test builds belongs to the library (where the code is); the executable forwards it (`install_seam = ["lico-host/install_seam"]`).
+
+## 3. The list
+
+What the window takes from the host library (22 modules, 57 names; counted from the `lico_host::` paths in `src/host/gui/src/gui`, a mention in a comment is not counted):
+
+| Module | Names |
+|---|---|
+| `base64` | `base64_decode`, `base64_encode` |
+| `bot_find` | `clean` |
+| `call_room` | `strip_call_done`, `strip_call_done_display_line` |
+| `capture` | `screen_png` |
+| `clipboard` | the module itself; `Clip`, `ClipError`, `Read`, `ReadLimits`, `Selection`, `Want`, `open`, `png_size`, `read_selection`, `settings`; test support `x_support` |
+| `codex` | `dropped` (made `pub`) |
+| `core` | `build_id`, `random_hex` |
+| `driver` | `parse_api`, `parse_endpoint` |
+| `folders` | `MAX_NAME`, `refused_char`, `shows_nothing`, `valid_name`, `valid_path_shape` |
+| `handoff` | test support `Scratch` |
+| `ident` | `builds`, `title`, `window_line` |
+| `ipc` | `MAX_INPUT_TEXT`, `valid_label` |
+| `leads` | `TAG`, `agent_text` |
+| `memory` | the module; `Figure`, `own`, `trim_heap` |
+| `mention` | `parse_slash_rename` |
+| `native` | `CLAUDE_ID`, `CODEX_ID` |
+| `pending` | `PAGE` |
+| `provider_record` | `versions_text` |
+| `stamps` | `Stamps` |
+| `testgate` | test support `FONT_SYSTEMS`, `Pass`, `X_SERVERS` |
+| `transfer` | the module; `INLINE_MAX`, `civil`, `size_text`, and made `pub`: `line_count`, `lines_word`, `utc_offset` |
+| `worktree` | `valid_branch_shape` |
+
+Made `pub` by the cut, all of them (the rest was `pub` already inside a module the window can now reach): `codex::dropped`, `transfer::line_count`, `transfer::lines_word`, `transfer::utc_offset`, and the test support of `clipboard::x_support` (`Xvfb` and its field `name`, `Serve`, `Owner`, `serve`, `fake_png`) and of `handoff` (`Scratch`, its `new`).
+
+What `main.rs` takes (14 modules, each named in its `use lico_host::{...}` line): `board_ops`, `browser`, `cli`, `conv_archive`, `credcmd`, `driver`, `host`, `ident`, `local`, `mcp_stdio`, `memory`, `records`, `terminal`, `xjob`.
+
+## 4. Changing this
+
+A new name that the window or the executable needs from the host is added to the table and made `pub` in the same commit, as a patch of the program. A cycle is never closed by making the library name the window: the name moves down into the library instead.

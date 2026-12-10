@@ -344,12 +344,14 @@ xjob = ["cli"]
 unified = ["*"]           # the dispatch: every role goes through it
 
 [rust]
-# Files that change the binary itself, whatever the module: every test that starts it, and the whole `cargo test --bin lico`.
+# Files that change the binary itself, whatever the module: every test that starts it, and the whole unit-test run of the library and the window (`cargo test -p lico-host -p lico-gui --lib`).
 everything = [
     "Cargo.toml",
     "Cargo.lock",
     ".cargo/config.toml",
     "src/host/hostd/Cargo.toml",
+    "src/host/gui/Cargo.toml",          # the window crate (M26-P03)
+    "src/host/lico/Cargo.toml",         # the executable (M26-P03)
     "src/host/hostd/build-release.sh",
     "src/host/hostd/build.rs",          # bakes the commit into the binary
     "src/host/hostd/NOTICES.txt",       # printed by `lico licenses`, compiled in
@@ -368,6 +370,8 @@ triggers = [
     "Cargo.lock",
     ".cargo/config.toml",
     "src/host/hostd/Cargo.toml",
+    "src/host/gui/Cargo.toml",
+    "src/host/lico/Cargo.toml",
     "src/host/hostd/build-release.sh",
     "src/host/hostd/build.rs",
     "src/host/hostd/NOTICES.txt",
@@ -505,6 +509,10 @@ reason = "the short list of Rust system tests, read by `cargo xtask system` only
 [[inert]]
 glob = "*.md"
 reason = "documents at the root"
+
+[[inert]]
+glob = "spec/host-gui.md"
+reason = "the specification of the cut between the window crate and the host library: a document that no test reads (the code is held to it by the compiler: what the window uses is what is pub)"
 
 [[inert]]
 glob = "components/**/*.md"

@@ -139,14 +139,14 @@ pub fn sweep(root: &Path, now: u64) {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 extern "C" {
     fn umask(mask: u32) -> u32;
 }
 
 /// The test binary runs with the umask most people have, whatever the shell it was started from: under 077 a folder or file made with a mode that is too wide would
 /// come out private all the same, and a test of its mode could not fail.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub(crate) fn usual_umask() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -154,13 +154,13 @@ pub(crate) fn usual_umask() {
     });
 }
 
-#[cfg(test)]
-pub(crate) struct Scratch(pub PathBuf);
+#[cfg(any(test, feature = "testing"))]
+pub struct Scratch(pub PathBuf);
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl Scratch {
     /// A folder under the temporary directory that goes with the test.
-    pub(crate) fn new(tag: &str) -> Scratch {
+    pub fn new(tag: &str) -> Scratch {
         usual_umask();
         static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let path = std::env::temp_dir().join(format!("lico-handoff-{tag}-{}-{}", std::process::id(), COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
@@ -176,7 +176,7 @@ pub(crate) fn mode_of(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);

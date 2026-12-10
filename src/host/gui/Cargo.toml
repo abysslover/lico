@@ -1,0 +1,27 @@
+[package]
+name = "lico-gui"
+version = "0.9.42"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+publish = false
+
+[lib]
+name = "lico_gui"
+path = "src/lib.rs"
+
+[dependencies]
+lico-host = { path = "../hostd" }
+winit = { version = "=0.30.13", default-features = false, features = ["x11", "wayland", "wayland-dlopen", "rwh_06"] }
+softbuffer = { version = "=0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+cosmic-text = "=0.19.0"
+unicode-linebreak = "=0.1.5"
+x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+lico-browser-view = { path = "../../../components/browser-view" }
+lico-memguard = { path = "../../../components/memguard" }
+lico-frame = { path = "../../../components/frame" }
+lico-vt = { path = "../../../components/vt" }
+
+[dev-dependencies]
+lico-host = { path = "../hostd", features = ["testing"] }

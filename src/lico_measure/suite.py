@@ -55,7 +55,7 @@ def over_budget(rows, table):
 def source_hash(files):
     """A hash of everything the product binary is built from: the crate, the components it uses (not their receipts), the license text compiled in."""
     hasher = hashlib.sha256()
-    for path in sorted(f for f in files if f.startswith(("src/host/hostd/", "components/")) and not f.endswith("/RECEIPT.json") or f in ("LICENSE", "Cargo.toml", "Cargo.lock")):
+    for path in sorted(f for f in files if f.startswith(("src/host/hostd/", "src/host/gui/", "src/host/lico/", "components/")) and not f.endswith("/RECEIPT.json") or f in ("LICENSE", "Cargo.toml", "Cargo.lock")):
         hasher.update(f"{path} {receipts.digest(REPO / path)}\n".encode())
     return hasher.hexdigest()
 
@@ -73,7 +73,7 @@ def ensure_build(files):
         return "build: skipped (the sources hash to the one the binary was built from)", 0.0
     env = dict(os.environ, CARGO_HOME=str(REPO / "private" / "cargo-home"), CARGO_TARGET_DIR=str(out), CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS=COMPILE_JOBS)
     began = time.monotonic()
-    done = subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "--manifest-path", "src/host/hostd/Cargo.toml", "--bins"],
+    done = subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "-p", "lico", "-p", "lico-host", "--bins"],
                           cwd=REPO, env=env, capture_output=True, text=True)
     if not done.returncode:
         # the test double of the browser engine (M17-P07): the window tests of the browser tab run it in place of the real engine
@@ -86,11 +86,11 @@ def ensure_build(files):
 
 
 def ensure_cargo_test_build():
-    """Compile `cargo test --bin lico --no-run` before worker threads start so rustc memory never overlaps GUI workers."""
+    """Compile `cargo test -p lico-host -p lico-gui --lib --no-run` before worker threads start so rustc memory never overlaps GUI workers."""
     env = dict(os.environ, CARGO_HOME=str(REPO / "private" / "cargo-home"), CARGO_TARGET_DIR=str(receipts.build_root() / "host_hostd_test"),
                CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS=COMPILE_JOBS)
     began = time.monotonic()
-    done = subprocess.run(["cargo", "test", "--bin", "lico", "--no-run", "--locked", "--offline", "--manifest-path", "src/host/hostd/Cargo.toml"],
+    done = subprocess.run(["cargo", "test", "-p", "lico-host", "-p", "lico-gui", "--lib", "--no-run", "--locked", "--offline"],
                           cwd=REPO, env=env, capture_output=True, text=True)
     seconds = time.monotonic() - began
     if done.returncode:
@@ -121,12 +121,12 @@ def pytest_job(test_file, out):
 
 def cargo_job(filters, out):
     """The Rust unit tests: one run of the test binary, its own target directory (the tests build in the dev profile)."""
-    job = Job("cargo test --bin lico" + "".join(f" {f}" for f in filters), None, REPO / "src" / "host" / "hostd", {})
+    job = Job("cargo test -p lico-host -p lico-gui" + "".join(f" {f}" for f in filters), None, REPO, {})
     job.log = out / "cargo.log"
     job.extra_env = {"CARGO_NET_OFFLINE": "true", "CARGO_HOME": str(REPO / "private" / "cargo-home"),
                      "CARGO_TARGET_DIR": str(receipts.build_root() / "host_hostd_test"), "CARGO_BUILD_JOBS": COMPILE_JOBS,
                      "LICO_BIN": str(receipts.build_root() / "host_hostd" / "release" / "lico"), "RUST_TEST_THREADS": TEST_THREADS}      # the real program, for the unit tests that start it (helper::tests)
-    job.argv = ["cargo", "test", "--bin", "lico", *(["--", *filters] if filters else [])]      # cargo takes one filter; libtest takes any number after --
+    job.argv = ["cargo", "test", "-p", "lico-host", "-p", "lico-gui", "--lib", *(["--", *filters] if filters else [])]      # cargo takes one filter; libtest takes any number after --
     return job
 
 
@@ -200,7 +200,7 @@ def selected_nothing(job):
     """A run of the unit tests with module filters in which no test ran proves nothing: the filters name a module that is not there any more (it became a component, was renamed) or a typo.
     Cargo says `ok` for it, so the log is read: tests ran, or the job failed."""
     argv = job.argv or []
-    if job.ledger is not None or argv[:4] != ["cargo", "test", "--bin", "lico"] or "--" not in argv or not job.log or not Path(job.log).exists():
+    if job.ledger is not None or argv[:6] != ["cargo", "test", "-p", "lico-host", "-p", "lico-gui"] or "--" not in argv or not job.log or not Path(job.log).exists():
         return False
     text = Path(job.log).read_text(errors="replace")
     return "test result:" in text and sum(int(n) for n in re.findall(r"(\d+) passed", text)) == 0
@@ -280,7 +280,7 @@ def run(args):
     if run_cargo:
         if use_receipt and receipts.valid("cargo", cargo_key):
             cargo_skipped = True
-            print("skipped (receipt) cargo test --bin lico", flush=True)
+            print("skipped (receipt) cargo test -p lico-host -p lico-gui", flush=True)
         else:
             test_build_s = ensure_cargo_test_build()
             build_s += test_build_s

@@ -1,5 +1,5 @@
 //! `cargo xtask <command>`: the tools of the component rules (M15-P02). Commands:
-//!   graph  [--root FILE] [--json OUT] [--cut]   the module graph of the crate (default root: src/host/hostd/src/unified.rs)
+//!   graph  [--root FILE] [--json OUT] [--cut]   the module graph of the crate (default root: src/host/hostd/src/lib.rs)
 //!   check  [--root DIR]                         the manifests and the dependency graph of the components; non-zero when anything is wrong
 //!   test   NAME [--root DIR] [--record]         the isolated run of a component against its budget; --record writes its RECEIPT.json when it passes
 //!   verify [--root DIR]                         every receipt against the inputs as they are now, naming what changed
@@ -27,7 +27,7 @@ fn main() -> ExitCode {
     };
     match command {
         "graph" => {
-            let file = arg(&args, "--root").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("src/host/hostd/src/unified.rs"));
+            let file = arg(&args, "--root").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("src/host/hostd/src/lib.rs"));
             let g = match graph::analyse(&file) {
                 Ok(g) => g,
                 Err(e) => {

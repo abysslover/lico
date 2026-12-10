@@ -1,5 +1,5 @@
 [package]
-name = "lico"
+name = "lico-host"
 version = "0.9.42"
 edition = "2021"
 rust-version = "1.89"
@@ -8,24 +8,22 @@ publish = false
 
 # One program with several roles: the session host, the command line, the credential command and
 # the primary client are subcommands of `lico` (or run by the name they are linked under).
-[[bin]]
-name = "lico"
-path = "src/unified.rs"
-
 # A test double for an agent; never part of the shipped program.
 [[bin]]
 name = "lico-synth-agent"
 path = "src/bin/synth_agent.rs"
 
+[lib]
+name = "lico_host"
+path = "src/lib.rs"
+
 [features]
+# The test-only names the window's own tests use (handoff::Scratch, clipboard::tests_x): the window crate asks for them as a dev-dependency.
+testing = []
 # Test builds only (`cargo xtask system`): a host that takes the engine's release address and hashes from a file named by a variable. The release build has no such code.
 install_seam = []
 
 [dependencies]
-winit = { version = "=0.30.13", default-features = false, features = ["x11", "wayland", "wayland-dlopen", "rwh_06"] }
-softbuffer = { version = "=0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
-cosmic-text = "=0.19.0"
-unicode-linebreak = "=0.1.5"
 x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 rusqlite = { version = "=0.32.1", default-features = false, features = ["bundled"] }

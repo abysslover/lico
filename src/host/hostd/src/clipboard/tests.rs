@@ -2,6 +2,7 @@
 //! and the safe writer of the picture. The reader against a real X server is `tests_x`; the real command is `tests/test_clipboard_read.py`.
 
 use super::job::{parse_args, save, Params, IMAGE_DEFAULT, MAX_BYTES_CEILING, TEXT_DEFAULT, TIMEOUT_CEILING_MS, TIMEOUT_DEFAULT_MS};
+use super::x_support::head;
 use super::*;
 use crate::handoff::{mode_of, Scratch};
 use std::path::Path;
@@ -109,16 +110,6 @@ fn the_target_is_picked_from_what_the_owner_offers() {
 }
 
 // ---- the PNG header ----------------------------------------------------------------------------------------------------------
-
-/// The 33 bytes a reader looks at, with any width and height (a forged header: nothing after it).
-pub(super) fn head(w: u32, h: u32) -> Vec<u8> {
-    let mut v = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
-    v.extend_from_slice(b"IHDR");
-    v.extend_from_slice(&w.to_be_bytes());
-    v.extend_from_slice(&h.to_be_bytes());
-    v.extend_from_slice(&[8, 2, 0, 0, 0, 0, 0, 0, 0]);
-    v
-}
 
 fn size(data: &[u8]) -> Result<(u32, u32), &'static str> {
     png_size(data).map_err(|e| e.reason)

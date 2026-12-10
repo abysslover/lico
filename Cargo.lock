@@ -663,28 +663,8 @@ dependencies = [
 name = "lico"
 version = "0.9.42"
 dependencies = [
- "cosmic-text",
- "lico-browser-view",
- "lico-cdp",
- "lico-convo",
- "lico-engine",
- "lico-fmindex",
- "lico-frame",
- "lico-llm-fake",
- "lico-llm-http",
- "lico-llm-wire",
- "lico-memguard",
- "lico-png",
- "lico-proxy",
- "lico-sandbox",
- "lico-toolloop",
- "lico-vt",
- "rusqlite",
- "serde_json",
- "softbuffer",
- "unicode-linebreak",
- "winit",
- "x11rb",
+ "lico-gui",
+ "lico-host",
 ]
 
 [[package]]
@@ -745,6 +725,47 @@ name = "lico-frame"
 version = "0.2.0"
 dependencies = [
  "lico-png",
+]
+
+[[package]]
+name = "lico-gui"
+version = "0.9.42"
+dependencies = [
+ "cosmic-text",
+ "lico-browser-view",
+ "lico-frame",
+ "lico-host",
+ "lico-memguard",
+ "lico-vt",
+ "serde_json",
+ "softbuffer",
+ "unicode-linebreak",
+ "winit",
+ "x11rb",
+]
+
+[[package]]
+name = "lico-host"
+version = "0.9.42"
+dependencies = [
+ "lico-browser-view",
+ "lico-cdp",
+ "lico-convo",
+ "lico-engine",
+ "lico-fmindex",
+ "lico-frame",
+ "lico-llm-fake",
+ "lico-llm-http",
+ "lico-llm-wire",
+ "lico-memguard",
+ "lico-png",
+ "lico-proxy",
+ "lico-sandbox",
+ "lico-toolloop",
+ "lico-vt",
+ "rusqlite",
+ "serde_json",
+ "x11rb",
 ]
 
 [[package]]

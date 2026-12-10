@@ -1,0 +1,20 @@
+[package]
+name = "lico"
+version = "0.9.42"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+publish = false
+
+# The executable: one program with several roles (the session host, the command line, the credential command and the window).
+[[bin]]
+name = "lico"
+path = "src/main.rs"
+
+[features]
+# Test builds only (`cargo xtask system`): forwarded to the library, where the code is.
+install_seam = ["lico-host/install_seam"]
+
+[dependencies]
+lico-host = { path = "../hostd" }
+lico-gui = { path = "../gui" }

@@ -6,7 +6,8 @@ from pathlib import Path
 from lico_measure import testmap
 
 APPROVED = tomllib.loads((testmap.REPO / "tests" / "version_steps_approved.toml").read_text()).get("step", [])
-MANIFESTS = ["src/host/hostd/Cargo.toml"]
+# The three packages of the program (M26-P03): the library, the window, the executable. They carry one version (the last test below).
+MANIFESTS = ["src/host/hostd/Cargo.toml", "src/host/gui/Cargo.toml", "src/host/lico/Cargo.toml"]
 
 
 def parse(text):
@@ -91,3 +92,9 @@ def test_the_rule_is_written_where_the_agents_are_pointed_and_names_this_test_an
     for named in ("tests/test_version_rules.py", "tests/version_steps_approved.toml", "starts at `0.0.1`"):
         assert named in spec, f"spec/versioning.md no longer names {named}"
     assert "spec/versioning.md" in (testmap.REPO / "CONTRIBUTING.md").read_text()
+
+
+def test_the_three_packages_of_the_program_carry_one_version():
+    """`lico --version` is read from the library (`ident.rs`), the window and the executable are built from the same checkout: a different number in one of them would say a program that no one built."""
+    versions = {path: name_and_version((testmap.REPO / path).read_text())[1] for path in MANIFESTS}
+    assert len(set(versions.values())) == 1, versions

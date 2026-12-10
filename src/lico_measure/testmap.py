@@ -5,7 +5,7 @@
 A changed file selects tests by what it is:
   a test file          itself, and every test file that imports it
   a Python source      the test files that import it, directly or through other modules
-  a Rust source        `cargo test --bin lico <module>::` for the module and for every module that uses it, plus the test
+  a Rust source        `cargo test -p lico-host -p lico-gui --lib -- <module>::` for the module and for every module that uses it, plus the test
                        files that start a process running that code (the "areas" of the map)
   a file the map calls inert (a document)   nothing
   any change but an inert one      also the tests the map lists as `always` (guards that read the whole tree, cheap)
@@ -157,9 +157,21 @@ def importers(graph, start):
 
 # --- Rust modules ---------------------------------------------------------------------------------------------
 
+GUI_SRC = "src/host/gui/src/"           # the window crate (`lico-gui`): everything in it is the one module `gui`, as it was before the crate was cut out
+MAIN_SRC = "src/host/lico/src/main.rs"  # the executable (`lico`): the root that names the roles, so a change in it selects all, as `unified.rs` did
+HOST_ROOT = HOSTD + "lib.rs"            # the library root (`lico-host`): the list of modules and which are pub, the same
+
+
 def rust_module(path):
-    """src/host/hostd/src/gui/ui.rs -> "gui" (the top-level module a file belongs to); None if it is not one of the crate's files."""
-    if not path.startswith(HOSTD) or not path.endswith(".rs"):
+    """src/host/hostd/src/core.rs -> "core", src/host/gui/src/gui/ui.rs -> "gui" (the top-level module a file belongs to; the window crate is the module
+    `gui`, the library root and the executable are `unified`); None if it is not one of the program's files."""
+    if not path.endswith(".rs"):
+        return None
+    if path.startswith(GUI_SRC):
+        return "gui"
+    if path in (MAIN_SRC, HOST_ROOT):
+        return "unified"
+    if not path.startswith(HOSTD):
         return None
     return path.removeprefix(HOSTD).split("/")[0].removesuffix(".rs")
 
@@ -221,7 +233,10 @@ def rust_uses(files, root=REPO, unreadable=None):
     for path in files:
         module = rust_module(path)
         if module and not path.startswith(HOSTD + "bin/"):
-            texts.setdefault(module, []).append((Path(root) / path).read_text(errors="replace"))
+            text = (Path(root) / path).read_text(errors="replace")
+            if path.startswith(GUI_SRC):
+                text = text.replace("lico_host::", "crate::")        # the window names the host through its crate: the same as `crate::name` was before the cut
+            texts.setdefault(module, []).append(text)
     uses = {}
     for module, parts in texts.items():
         used, bad = set(), []

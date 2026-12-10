@@ -3,18 +3,18 @@
  "provider": "codex",
  "path": "codex app-server over standard input and output (JSON lines)",
  "version": {
-  "cli": "0.174.0",
+  "cli": "0.175.0",
   "pinned": true,
-  "checked": "2026-12-08",
+  "checked": "2026-12-10",
   "how": "the installed binary run with a private empty home and a minimal environment: no sign-in, no model turn",
-  "fixtures_recorded_with": "0.163.0 (still valid against the 0.174.0 schema, checked by the contract test)"
+  "fixtures_recorded_with": "0.163.0 (still valid against the 0.175.0 schema, checked by the contract test)"
  },
  "protocol_schema": {
   "generated_with": "codex app-server generate-json-schema",
   "sha256": {
-   "ClientRequest.json": "1ce79b3aadeb283cebc89a43883788e2d6232cbf8d983ae924c6d05e96356c14",
+   "ClientRequest.json": "1b627cf9cdba1cadd85ff60079afcc6997ff859ce7374e108fa617c377463e00",
    "ServerRequest.json": "6e980b6375042a4c33a9f3288270fa2d04677114ebbdf6774389a8f0f5cc1daa",
-   "ServerNotification.json": "dd20650a4616e0cf5f2609d57c2649bf0c57b2b2f492941763cd16a64275f67d",
+   "ServerNotification.json": "160581a5ca0805c490648b0c56e9d9fae0743fe96a7531f4c20ab9dfc2d8dfa1",
    "ClientNotification.json": "706cf248d75027c84a3c63348d0ed507182e8eba40069dd17541793de029145a"
   },
   "client_requests": 110,
@@ -30,7 +30,7 @@
    "item/tool/requestUserInput",
    "mcpServer/elicitation/request"
   ],
-  "server_notifications": 87
+  "server_notifications": 88
  },
  "handshake": [
   "initialize",

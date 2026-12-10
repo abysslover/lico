@@ -13,6 +13,7 @@ import pytest
 from lico_measure import receipts, rig, suite, testmap
 
 HOSTD = "src/host/hostd/src/"
+GUI = "src/host/gui/src/gui/"       # the window crate (M26-P03): its module is still called gui
 TMAP = {
     "areas": {"tests/test_window.py": ["gui", "host"], "tests/test_host.py": ["host"], "tests/test_cred.py": ["cred"], "tests/test_logic.py": [],
               "tests/test_user.py": []},
@@ -245,7 +246,7 @@ def test_every_test_file_holds_a_test_or_is_named_acceptance_only():
 
 
 def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_alone_and_a_core_change_does_not():
-    result, tests = real(HOSTD + "gui/ui.rs")
+    result, tests = real(GUI + "ui.rs")
     assert "tests/test_menu_bar.py" in tests and "tests/test_credential_store.py" not in tests and "tests/test_recovery.py" not in tests
     assert result.cargo == {"gui::"} and not result.everything
     result, tests = real(HOSTD + "core.rs")
@@ -256,7 +257,7 @@ def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_a
     result, tests = real("src/lico_measure/captures.py")
     assert "tests/test_menu_bar.py" in tests and "tests/test_recovery.py" not in tests
     assert real("a/file/nobody/declared.bin")[1] == REAL_TESTS
-    print(f"real map: gui/ui.rs -> {len(real(HOSTD + 'gui/ui.rs')[1])} of {len(REAL_TESTS)} test files; core.rs -> {len(real(HOSTD + 'core.rs')[1])}; a test file -> 4 (itself and the three guards)")
+    print(f"real map: gui/ui.rs -> {len(real(GUI + 'ui.rs')[1])} of {len(REAL_TESTS)} test files; core.rs -> {len(real(HOSTD + 'core.rs')[1])}; a test file -> 4 (itself and the three guards)")
 
 
 def test_the_rust_scan_reads_grouped_imports_nested_groups_aliases_and_ignores_comments(tmp_path):
@@ -308,11 +309,28 @@ LEGACY_FILES = ["tests/test_korean_ime.py", "tests/test_view_lifecycle.py", "tes
 
 
 def test_the_cargo_job_hands_several_module_filters_to_the_test_binary_not_to_cargo(tmp_path):
-    # `cargo test --bin lico a:: b::` is refused ("unexpected argument"); libtest takes any number of filters after `--` (a core.rs change found this)
+    # `cargo test a:: b::` is refused ("unexpected argument"); libtest takes any number of filters after `--` (a core.rs change found this)
     argv = suite.cargo_job(["core::", "gui::", "session::"], tmp_path).argv
-    assert argv[:4] == ["cargo", "test", "--bin", "lico"] and argv[4:] == ["--", "core::", "gui::", "session::"]
-    assert suite.cargo_job([], tmp_path).argv == ["cargo", "test", "--bin", "lico"]               # no filter: every unit test
+    packages = ["cargo", "test", "-p", "lico-host", "-p", "lico-gui", "--lib"]                      # the library and the window crate, one run (M26-P03)
+    assert argv[:len(packages)] == packages and argv[len(packages):] == ["--", "core::", "gui::", "session::"]
+    assert suite.cargo_job([], tmp_path).argv == packages                                          # no filter: every unit test
     print("cargo argv for a core.rs change:", " ".join(argv))
+
+
+def test_the_window_crate_is_the_module_gui_and_the_two_roots_are_the_module_unified():
+    assert testmap.rust_module(GUI + "ui.rs") == "gui" and testmap.rust_module("src/host/gui/src/lib.rs") == "gui"
+    assert testmap.rust_module("src/host/lico/src/main.rs") == "unified" and testmap.rust_module(HOSTD + "lib.rs") == "unified"
+    assert testmap.rust_module(HOSTD + "core.rs") == "core" and testmap.rust_module("src/host/hostd/build.rs") is None
+
+
+def test_a_host_module_that_the_window_names_through_its_crate_selects_the_window(tmp_path):
+    files = {HOSTD + "lib.rs": "pub mod core;\nmod keyring;\n", HOSTD + "core.rs": "", HOSTD + "keyring.rs": "", GUI + "mod.rs": "mod ui;\nuse lico_host::core::Thing;\n", GUI + "ui.rs": "use lico_host::{keyring, core::Other};\n"}
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    uses = testmap.rust_uses(sorted(files), tmp_path)
+    assert uses["gui"] == {"core", "keyring"}, "`lico_host::x` in the window is what `crate::x` was before the cut"
+    assert testmap.rust_dependents(uses, "core") == {"core", "gui"} and testmap.rust_dependents(uses, "gui") == {"gui"}
 
 
 # --- receipts --------------------------------------------------------------------------------------------------

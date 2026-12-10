@@ -54,7 +54,7 @@ extern "C" {
 }
 
 /// Seconds east of UTC that the local time has at that moment (0 when the system cannot say).
-pub(crate) fn utc_offset(secs: i64) -> i64 {
+pub fn utc_offset(secs: i64) -> i64 {
     let mut tm = Tm { sec: 0, min: 0, hour: 0, mday: 0, mon: 0, year: 0, wday: 0, yday: 0, isdst: 0, gmtoff: 0, zone: std::ptr::null() };
     if unsafe { localtime_r(&secs, &mut tm) }.is_null() {
         0
@@ -147,11 +147,11 @@ pub(crate) fn defused(text: &str) -> String {
     text.split_inclusive('\n').map(|piece| piece.strip_suffix('\n').map_or_else(|| defuse(piece), |line| defuse(line) + "\n")).collect()
 }
 
-pub(crate) fn line_count(text: &str) -> usize {
+pub fn line_count(text: &str) -> usize {
     text.split_inclusive('\n').count()
 }
 
-pub(crate) fn lines_word(count: usize) -> String {
+pub fn lines_word(count: usize) -> String {
     format!("{count} line{}", if count == 1 { "" } else { "s" })
 }
 

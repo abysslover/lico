@@ -329,14 +329,16 @@ fn recording_writes_what_was_measured_next_to_each_test_and_nothing_else_changes
 
 #[test]
 fn the_adapter_of_the_local_kind_and_the_port_stay_outside_the_cycle_of_the_hubs() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/unified.rs");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/lib.rs");
     let g = graph::analyse(&root).expect("the program's source is read");
     let biggest = g.sccs.iter().map(Vec::len).max().unwrap();
     assert_eq!(biggest, 56, "the cycle of the hubs is the one measured in M15-P01 (48), the two modules that joined it in M24, pane (P05) and mcp (P05b), and the six that joined it in M25: signin (P13), offered_probe (P14e), agy_store (P26), held (P30), continuation (P19, the record of a session as the file another program reads) and records (P20, the readers of the programs' own past records, named by the host operation that continues a conversation); a new kind of session must not make it larger, and the number goes down when the module split of M26 takes modules out of it");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     assert!(!in_cycle("local") && !in_cycle("driver"), "the adapter and the port are not part of the cycle");
     let importers = |m: &str| g.prod.keys().filter(|(_, to)| to == m).map(|(from, _)| from.as_str()).collect::<Vec<_>>();
-    assert_eq!(importers("local"), ["unified"], "nothing but the root names the adapter");
+    assert!(importers("local").is_empty(), "no module of the library names the adapter");
+    let main = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/lico/src/main.rs")).unwrap();
+    assert!(main.contains("local::Local::new"), "the executable is what names it (the root of the program moved out of the library with the cut of M26-P03)");
     assert!(g.prod.keys().all(|(from, to)| from != "driver" || to == "driver"), "the port depends on nothing of the program");
     for hub in ["core", "session", "folders", "transfer", "handoff", "codex"] {
         assert!(g.prod.keys().all(|(from, to)| !(to == "local" && from == hub)), "{hub} must not name the adapter");
@@ -345,13 +347,15 @@ fn the_adapter_of_the_local_kind_and_the_port_stay_outside_the_cycle_of_the_hubs
 
 #[test]
 fn the_browser_adapter_stays_outside_the_cycle_of_the_hubs_and_only_the_root_names_it() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/unified.rs");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/lib.rs");
     let g = graph::analyse(&root).expect("the program's source is read");
     assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap(), 56, "M17-P06 must not make the cycle of the hubs larger (48 before and after; 50 since the pane tool of M24: pane and mcp; 56 since M25: signin, offered_probe, agy_store, held, continuation and records)");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     assert!(!in_cycle("browser"), "the adapter is not part of the cycle");
     let importers = |m: &str| g.prod.keys().filter(|(_, to)| to == m).map(|(from, _)| from.as_str()).collect::<Vec<_>>();
-    assert_eq!(importers("browser"), ["unified"], "nothing but the root names the adapter");
+    assert!(importers("browser").is_empty(), "no module of the library names the adapter");
+    let main = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/lico/src/main.rs")).unwrap();
+    assert!(main.contains("browser::register()"), "the executable is what names it (M26-P03)");
     for hub in ["core", "ipc", "http", "cli", "session", "folders", "transfer", "handoff", "codex", "admin"] {
         assert!(g.prod.keys().all(|(from, to)| !(to == "browser" && from == hub)), "{hub} must not name the adapter");
     }

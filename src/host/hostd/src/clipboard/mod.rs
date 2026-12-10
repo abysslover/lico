@@ -27,7 +27,9 @@ mod write_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-pub(crate) mod tests_x;
+mod tests_x;
+#[cfg(any(test, feature = "testing"))]
+pub mod x_support;
 
 use std::os::unix::io::AsRawFd;
 use std::time::{Duration, Instant};
