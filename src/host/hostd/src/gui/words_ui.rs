@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
+use super::board_ui::{Look, Mark};
 use super::chatcard::age_label;
 use super::panel::{Panel, Step};
 use super::sidebar_chats::ChatEntry;
@@ -210,7 +211,37 @@ impl Words {
     }
 }
 
+impl Words {
+    /// How each line of `rows` is drawn over its text (the same length): a hit's first line is a row of the board, the folder and the saying under it are dim lines, the pages are buttons.
+    pub(crate) fn looks(&self, now: u64) -> Vec<Look> {
+        let mut seen: Vec<(usize, u8)> = Vec::new(); // how many lines of each hit were met
+        self.rows(now)
+            .into_iter()
+            .map(|(text, row)| match row {
+                Row::Hit(i) => {
+                    let met = seen.iter().filter(|s| s.0 == i).count();
+                    seen.push((i, 0));
+                    let Some(hit) = self.hits.get(i) else { return Look::Plain };
+                    if met == 0 {
+                        Look::Row { mark: Mark::Neutral, cells: vec![program_word(&hit.program).to_string(), hit.title.clone(), age_label(now, hit.at)], open: false, focused: self.focus == Some(i) }
+                    } else {
+                        Look::Said(text.trim_start().to_string())
+                    }
+                }
+                Row::More => Look::Pager { label: "More >".into(), focused: false },
+                Row::Back => Look::Pager { label: "< Back".into(), focused: false },
+                Row::Nothing => Look::Plain,
+            })
+            .collect()
+    }
+}
+
 impl App {
+    /// How each line of the open word search is drawn (none when it is not open).
+    pub(crate) fn words_looks(&self) -> Option<Vec<Look>> {
+        Some(self.words_ref()?.looks(self.clock_now()))
+    }
+
     fn words_ref(&self) -> Option<&Words> {
         self.ui.panel.as_ref().filter(|p| p.step == Step::Words).and_then(|p| p.words.as_ref())
     }

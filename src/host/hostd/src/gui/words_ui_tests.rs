@@ -564,3 +564,26 @@ fn the_dump_of_the_window_tells_what_was_asked_and_where_the_keys_are() {
     let j = a.words_json();
     assert_eq!((j["page"].clone(), j["focus"].clone(), j["pending"].clone(), j["hits"][1]["handle"].clone()), (json!(1), json!(0), json!(false), json!("claude:h1")));
 }
+
+// the board
+
+#[test]
+fn every_line_has_a_look_and_a_hit_is_a_row_with_its_folder_and_saying_dim_under_it() {
+    let w = Words {
+        asked: "alpha".into(),
+        matched: 2,
+        next: Some("n".into()),
+        trail: vec![None, Some("a".into())],
+        hits: vec![hit("claude:a", Some("/work/one"), Some("alpha said")), hit("codex:b", None, None)],
+        focus: Some(1),
+        ..Default::default()
+    };
+    let (rows, looks) = (w.rows(NOW), w.looks(NOW));
+    assert_eq!(rows.len(), looks.len(), "one look for each line of the text");
+    let kinds: Vec<&str> = looks.iter().map(|l| match l { Look::Plain => "plain", Look::Row { .. } => "row", Look::Said(_) => "said", Look::Pager { .. } => "pager", _ => "other" }).collect();
+    assert_eq!(kinds[1..], ["row", "said", "said", "row", "pager", "pager", "plain", "plain"], "{kinds:?} {rows:?}");
+    let Look::Row { cells, focused, .. } = &looks[1] else { panic!() };
+    assert_eq!((cells[0].as_str(), cells[1].as_str(), *focused), ("Claude", "A title", false));
+    assert!(matches!(&looks[4], Look::Row { focused: true, .. }), "the hit the arrows are on is the ringed row");
+    assert!(matches!(&looks[2], Look::Said(f) if f == "/work/one") && matches!(&looks[3], Look::Said(s) if s == "\"alpha said\""));
+}

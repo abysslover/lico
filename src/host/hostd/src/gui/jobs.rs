@@ -28,6 +28,8 @@ pub(crate) enum AsyncJob {
     Choices { req_id: u64 },
     /// The host's answer to `find.words` for the window `Search words` (`M25-P28e`).
     Words { req_id: u64 },
+    /// The host's answer to the `decision.list` of the Dashboard that waits for the board to change (`M27-P04c`).
+    Dashboard { req_id: u64 },
 }
 
 pub(crate) struct AsyncDone {

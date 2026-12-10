@@ -9,6 +9,20 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.40 — 2026-12-10 (`M27-P04c`)
+
+- **The Dashboard and the word search are a board.** Over the same text lines (the text stays the model for the keys, the dump and the tests, and shows alone when the window is too small) the window paints
+  the four tabs (Unanswered, Recorded, Decided, All, each with its count) as boxes, a heading, the rows as a lit band with a state dot, a title that takes what the other columns leave, who asked and
+  how long ago, and a click on a title opens the card as an accordion in the same page: round choices, the tick box, drawn `Send`/`Change` buttons, the box of the note, and a pager (`< Earlier`, `Later >`).
+  The word search uses the same columns (program, title, age) with the folder and the saying dim under a hit. New: `board_ui.rs` (layout without pixels), `board_cards.rs` (the painter),
+  `dashboard_host.rs` (the talks with the host).
+- **The host list is paged and tells when the board changes.** The Dashboard asks `decision.list` for one tab and one page (what the height of the window holds, at most 30 rows) and keeps nothing more;
+  `Later`/`Earlier` follow the host's cursor; a card's body and options are read with `decision.get` when its accordion opens; one more request waits at the host (`after_rev`, `hold_ms`) and the screen
+  is read again only when the board changes, so an open Dashboard that nobody touches wakes nothing. An answer made through the socket reaches the open screen without a touch. An answered card leaves the
+  Unanswered tab and shows in Recorded until its delivery is read.
+- Measured: the first page of a tab with 100,000 cards 3 ms in the host (0.9.40's backend of `5cdf410`), the layout of 5,000 rows 0.05 s in a debug test (bound 150 ms), 21 hand mutations of the window rules all caught.
+  The owner's reading of the pictures (G3) is still to come; local, not pushed.
+
 ## 0.9.39 — 2026-12-09 (`M27-P04b`)
 
 - The browser icon of the toolbar (and the entries "New browser tab" and "New local browser tab" of the Session menu) shows a tab in the strip at once: "New tab" (the local one "New tab" with `/L`),

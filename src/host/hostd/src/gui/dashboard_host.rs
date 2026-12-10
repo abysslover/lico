@@ -1,0 +1,246 @@
+//! `M27-P04c-S2`: the Dashboard's talks with the host. One page of the tab on the screen is read by `decision.list` with the tab, the cursor of the page and what the height holds; the four counts come
+//! with it. The window keeps one page of cards and nothing else: a card's body and options are asked with `decision.get` when its accordion opens. While the Dashboard is open one more request waits at
+//! the host (`after_rev`, `hold_ms`) and comes back when the board changes or after `HOLD_MS`: the screen is read again only then, so an open Dashboard that nobody touches wakes nothing.
+
+use serde_json::{json, Value};
+
+use super::board_ui::page_rows;
+use super::dashboard_ui::{refusal, CardView, Dashboard, OTHER, TABS};
+use super::jobs::AsyncJob;
+use super::panel::Step;
+use super::App;
+
+/// How long the host holds the request that waits for a change of the board (it allows 25 seconds).
+const HOLD_MS: u64 = 20_000;
+/// How long the window waits for that request (the hold and a margin).
+const HOLD_WAIT: u64 = 30;
+/// The lines of the screen that are not rows of a page: the top rows, the title, the counts, the tabs, a line of words, the heading, the two edges of the page, the prompt and the hint.
+const CHROME_LINES: usize = 14;
+/// The most rows a page holds, whatever the height.
+const MOST_ROWS: usize = 30;
+
+impl App {
+    /// The button of the bar: opens the Dashboard of the folder, or closes it when it is open (one for each project: it never opens a second).
+    pub(crate) fn dashboard_toggle(&mut self) {
+        if self.dashboard_ref().is_some() {
+            self.panel_close();
+            return;
+        }
+        let Some(dir) = self.project_dir() else {
+            self.ui.flash = Some("Dashboard: open a session in a folder first".into());
+            self.dirty = true;
+            return;
+        };
+        self.panel_open(Step::Dashboard);
+        if let Some(p) = self.ui.panel.as_mut() {
+            p.dashboard = Some(Dashboard { dir, tell: true, ..Dashboard::default() });
+        }
+        self.dashboard_load();
+    }
+
+    /// How many rows the window can hold: what the height of the window gives, less the lines that are not rows (none known yet: the screen's own default).
+    fn dashboard_fit(&mut self) {
+        let lines = self.window.as_ref().map_or(0, |w| (w.inner_size().height as f32 / (self.line_h() * self.ui.scale.max(1.0))) as usize);
+        let per = if lines == 0 { 0 } else { page_rows(lines, CHROME_LINES, 1, MOST_ROWS) };
+        if let Some(d) = self.dashboard_mut() {
+            d.per_page = per;
+        }
+    }
+
+    /// Asks the host for the page of the tab on the screen, then for the card that is open in it (its words may have changed), and sets the watch for the next change.
+    pub(crate) fn dashboard_load(&mut self) {
+        self.dashboard_fit();
+        let Some(d) = self.dashboard_ref() else { return };
+        let mut request = json!({"op": "decision.list", "dir": d.dir, "tab": TABS[d.tab.min(TABS.len() - 1)].0, "limit": d.per()});
+        if let Some(cursor) = d.trail.last() {
+            request["cursor"] = json!(cursor);
+        }
+        let reply = self.host_call(request);
+        self.dashboard_absorb(&reply, true);
+        self.dashboard_refresh_open_card();
+        self.dashboard_watch();
+        self.dirty = true;
+    }
+
+    /// Takes the host's reply: the counts and the revision always, the page when `page` (the reply is for the page on the screen), the sentence for a refusal.
+    fn dashboard_absorb(&mut self, reply: &Value, page: bool) {
+        let failure = (reply["ok"] != json!(1)).then(|| refusal(reply["error"].as_str().unwrap_or("unknown")));
+        let Some(d) = self.dashboard_mut() else { return };
+        if let Some(why) = failure {
+            d.line = why;
+            return;
+        }
+        let count = |k: &str| reply["counts"][k].as_u64();
+        if let (Some(a), Some(b), Some(c), Some(all)) = (count("unanswered"), count("recorded"), count("decided"), count("all")) {
+            d.counts = Some([a, b, c, all]);
+        }
+        d.rev = reply["rev"].as_u64().unwrap_or(d.rev);
+        if page {
+            let kept = d.expanded.and_then(|id| d.cards.iter().find(|c| c.id == id)).cloned();
+            d.cards = reply["rows"].as_array().into_iter().flatten().filter_map(CardView::from_json).collect();
+            if let Some(full) = kept {
+                if let Some(slot) = d.cards.iter_mut().find(|c| c.id == full.id) {
+                    *slot = CardView { state: slot.state.clone(), delivery: slot.delivery.clone(), ..full };
+                }
+            }
+            d.next = reply["next"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
+            d.top = 0;
+            if d.expanded.is_some_and(|id| !d.cards.iter().any(|c| c.id == id)) {
+                (d.expanded, d.chosen, d.changing) = (None, None, false);
+            }
+        }
+    }
+
+    /// The card whose accordion is open is read again with `decision.get` (its options and the answer it has now), since the page holds only the slim row.
+    pub(crate) fn dashboard_refresh_open_card(&mut self) {
+        let Some((dir, id)) = self.dashboard_ref().and_then(|d| d.expanded.map(|id| (d.dir.clone(), id))) else { return };
+        let reply = self.host_call(json!({"op": "decision.get", "dir": dir, "card": id}));
+        self.dashboard_fill_card(id, &reply);
+    }
+
+    fn dashboard_fill_card(&mut self, id: i64, reply: &Value) {
+        let earlier = reply["answer"]["option"].as_str().map(str::to_string);
+        let full = (reply["ok"] == json!(1)).then(|| CardView::from_json(reply)).flatten();
+        if let Some(d) = self.dashboard_mut() {
+            if let (Some(full), Some(slot)) = (full, d.cards.iter_mut().find(|c| c.id == id)) {
+                *slot = full;
+            }
+            if d.expanded == Some(id) {
+                d.earlier = earlier;
+            }
+        }
+    }
+
+    /// Starts the request that waits at the host for the board to change, unless one is waiting already. Without the window's event loop (the tests of the model) nothing waits: it would hold the caller.
+    pub(crate) fn dashboard_watch(&mut self) {
+        if self.ui.proxy.is_none() {
+            return;
+        }
+        let Some(d) = self.dashboard_ref().filter(|d| d.held == 0) else { return };
+        let request = json!({"op": "decision.list", "dir": d.dir, "tab": TABS[d.tab.min(TABS.len() - 1)].0, "limit": d.per(), "after_rev": d.rev, "hold_ms": HOLD_MS});
+        let id = self.spawn_host_call(request, HOLD_WAIT, |req_id| AsyncJob::Dashboard { req_id });
+        if let Some(d) = self.dashboard_mut() {
+            d.held = id;
+        }
+    }
+
+    /// The held request came back: the board changed (read the screen again), nothing changed in the hold (ask again), or the host could not be reached (stop asking until the person does something).
+    pub(crate) fn on_dashboard_async(&mut self, req_id: u64, reply: Value) {
+        let Some(d) = self.dashboard_mut().filter(|d| d.held == req_id) else { return };
+        d.held = 0;
+        if reply["ok"] != json!(1) {
+            return;
+        }
+        if reply["unchanged"] != json!(true) {
+            self.dashboard_load();
+        } else {
+            self.dashboard_watch();
+        }
+    }
+
+    /// A tab is chosen: its first page.
+    pub(crate) fn dashboard_tab(&mut self, to: usize) {
+        let to = to.min(TABS.len() - 1);
+        let Some(d) = self.dashboard_mut() else { return };
+        if d.tab == to {
+            return;
+        }
+        (d.tab, d.top, d.expanded, d.chosen, d.changing, d.earlier, d.line) = (to, 0, None, None, false, None, String::new());
+        d.trail.clear();
+        self.dashboard_load();
+    }
+
+    /// The pages turn: within the cards held, else by the host's cursor (one page forward, or back to the cursor before).
+    pub(crate) fn dashboard_turn(&mut self, later: bool) {
+        let Some(d) = self.dashboard_mut() else { return };
+        d.focus = None;
+        let per = d.per();
+        if later {
+            if d.top + per < d.cards.len() {
+                d.top += per;
+                return;
+            }
+            let Some(next) = d.next.clone() else { return };
+            d.trail.push(next);
+        } else if d.top > 0 {
+            d.top = d.top.saturating_sub(per);
+            return;
+        } else if d.trail.pop().is_none() {
+            return;
+        }
+        (d.expanded, d.chosen, d.changing, d.earlier) = (None, None, false, None);
+        self.dashboard_load();
+    }
+
+    /// A card opens or folds. An open card is read with `decision.get`: the page holds only its slim row.
+    pub(crate) fn dashboard_expand(&mut self, i: usize) {
+        let Some(card) = self.dashboard_ref().and_then(|d| d.cards.get(i)).cloned() else { return };
+        let folded = self.dashboard_ref().is_some_and(|d| d.expanded == Some(card.id));
+        if let Some(d) = self.dashboard_mut() {
+            d.expanded = (!folded).then_some(card.id);
+            (d.chosen, d.changing, d.earlier, d.line) = (None, false, None, String::new());
+        }
+        if !folded {
+            self.dashboard_refresh_open_card();
+        }
+    }
+
+    /// Enter on the input line is the note: it sends when an option is chosen.
+    pub(crate) fn dashboard_submit(&mut self, text: &str) {
+        self.dashboard_send(text);
+    }
+
+    /// Sends the answer (or the change): the option chosen on the open card and the note on the input line (the person's own words when `Other` is chosen).
+    pub(crate) fn dashboard_send(&mut self, typed: &str) {
+        let Some(d) = self.dashboard_ref().cloned() else { return };
+        let Some(card) = d.expanded.and_then(|id| d.cards.iter().find(|c| c.id == id)).cloned() else { return };
+        let Some(option) = d.chosen.clone() else {
+            self.dashboard_say("Choose an option first.");
+            return;
+        };
+        let note = if typed.is_empty() { self.ed.text().to_string() } else { typed.to_string() };
+        let note = note.trim().to_string();
+        if option == OTHER && note.is_empty() {
+            self.dashboard_say("Write your own words on the input line first.");
+            return;
+        }
+        let change = card.state != "open";
+        let mut request = json!({"op": if change { "decision.change" } else { "decision.answer" }, "dir": d.dir, "card": card.id, "option": option, "via": "window"});
+        if !note.is_empty() {
+            request["note"] = json!(note);
+        }
+        if change {
+            request["tell"] = json!(d.tell);
+        }
+        let reply = self.host_call(request);
+        if reply["ok"] != json!(1) {
+            self.dashboard_say(&refusal(reply["error"].as_str().unwrap_or("unknown")));
+            self.dashboard_load();
+            return;
+        }
+        self.ed.clear();
+        let who = self.session_word(&card.asker);
+        let word = card.options.iter().find(|o| o.id == option).map_or_else(|| "your own words".to_string(), |o| o.id.to_uppercase());
+        let line = match (change, d.tell) {
+            (false, _) => format!("Answered: {word}. Delivered to {who}."),
+            (true, true) => format!("Changed to {word}. The session is told in one line."),
+            (true, false) => format!("Changed to {word}. The session is not told."),
+        };
+        if let Some(dd) = self.dashboard_mut() {
+            (dd.chosen, dd.changing, dd.expanded) = (None, false, None);
+        }
+        self.dashboard_load();
+        self.dashboard_say(&line);
+    }
+
+    pub(crate) fn dashboard_say(&mut self, text: &str) {
+        if let Some(d) = self.dashboard_mut() {
+            d.line = text.to_string();
+        }
+        self.dirty = true;
+    }
+}
+
+#[cfg(test)]
+#[path = "dashboard_host_tests.rs"]
+mod tests;

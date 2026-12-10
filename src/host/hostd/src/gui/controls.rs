@@ -58,6 +58,8 @@ pub enum Action {
     /// A click on the card of model `.0` / on the picture of effort `.0` (the index in the program's list) of the window `Model and effort` (`M25-P14b`).
     ChoiceModel(usize),
     ChoiceEffort(usize),
+    /// A click on tab `.0` of the Dashboard's drawn tabs (`M27-P04c`).
+    BoardTab(usize),
     /// A click on box `.1` of the row at line `.0` of the wizard's second or third step (`M22-P07`).
     WizardChoose(usize, usize),
     SidebarFilter,

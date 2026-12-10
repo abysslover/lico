@@ -7,12 +7,11 @@ use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
+use super::board_ui::{Look, Mark, TabLook};
 use super::chatcard::age_label;
 use super::panel::{Panel, Step};
 use super::App;
 
-/// How many cards the host is asked for: the newest page of the board (the host allows at most 200).
-const LIST: u64 = 200;
 /// How many cards the screen shows at once (it has no scrolling): Page Up and Page Down turn.
 pub(crate) const VISIBLE: usize = 5;
 /// The longest a title, a note or a body line is shown (a longer one is cut).
@@ -60,7 +59,20 @@ pub(crate) enum Row {
     Tell,
     Earlier,
     Later,
+    /// The line of the four tabs: Left and Right choose one when the arrows are on it, a press goes to the next.
+    Tabs,
 }
+
+/// One line of the screen: its text (the model), what a press on it does, and how the window draws it over the text.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Line {
+    pub text: String,
+    pub row: Row,
+    pub look: Look,
+}
+
+/// The tabs of the Dashboard as the host names them, and the words the screen gives them.
+pub(crate) const TABS: [(&str, &str); 4] = [("unanswered", "Unanswered"), ("recorded", "Recorded"), ("decided", "Decided"), ("all", "All")];
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Dashboard {
@@ -78,6 +90,16 @@ pub struct Dashboard {
     pub line: String,
     /// The answer the expanded card has now (the option id), when it was answered.
     pub earlier: Option<String>,
+    /// The tab on the screen (the index in `TABS`) and the counts of the four as the host last said them (none: counted from the cards held, as the tests do).
+    pub tab: usize,
+    pub counts: Option<[u64; 4]>,
+    /// The revision of the board the cards were read at, the cursor of the page after this one, and the cursors of the pages left behind (the first page has none).
+    pub rev: u64,
+    pub next: Option<String>,
+    pub trail: Vec<String>,
+    /// How many cards a page holds (what the height holds; none: `VISIBLE`) and the number of the request the host holds until the board changes (none: 0).
+    pub per_page: usize,
+    pub held: u64,
 }
 
 /// `text` on one line, cut at `SHOWN` characters.
@@ -97,7 +119,7 @@ pub(crate) fn refusal(code: &str) -> String {
 }
 
 impl CardView {
-    fn from_json(v: &Value) -> Option<CardView> {
+    pub(crate) fn from_json(v: &Value) -> Option<CardView> {
         let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
         let options = v["options"]
             .as_array()
@@ -124,82 +146,124 @@ impl CardView {
             recommendation: text("recommendation"),
             if_undecided: text("if_undecided"),
             not_approved: text("not_approved"),
-            delivery: v["delivery"]["state"].as_str().unwrap_or_default().to_string(),
+            delivery: v["delivery"]["state"].as_str().or_else(|| v["delivery"].as_str()).unwrap_or_default().to_string(),
             revision: v["revision"].as_u64().unwrap_or(1),
             amended_by: text("amended_by"),
         })
     }
-
-    /// The option an id names, or the person's own words.
-    fn option(&self, id: &str) -> Option<&Opt> {
-        self.options.iter().find(|o| o.id == id)
-    }
 }
 
 impl Dashboard {
+    /// What the counts line says: open, waiting and answered. The host's counts when it gave them (waiting is the Recorded tab, answered is Recorded and Decided), else counted from the cards held.
     fn counts(&self) -> (usize, usize, usize) {
+        if let Some(c) = self.counts {
+            return (c[0] as usize, c[1] as usize, (c[1] + c[2]) as usize);
+        }
         let open = self.cards.iter().filter(|c| c.state == "open").count();
         let waiting = self.cards.iter().filter(|c| c.delivery == "waiting").count();
         let answered = self.cards.iter().filter(|c| c.state != "open" && c.state != "withdrawn").count();
         (open, waiting, answered)
     }
 
+    /// The four tabs' counts: the host's, else counted from the cards held.
+    pub(crate) fn tab_counts(&self) -> [u64; 4] {
+        self.counts.unwrap_or_else(|| {
+            let mut c = [0u64; 4];
+            for card in &self.cards {
+                c[card.mark_tab()] += 1;
+                c[3] += 1;
+            }
+            c
+        })
+    }
+
+    /// How many cards a page holds.
+    pub(crate) fn per(&self) -> usize {
+        if self.per_page == 0 {
+            VISIBLE
+        } else {
+            self.per_page
+        }
+    }
+
     /// The lines of the screen and what each stands for. `now` counts the ages from; `name` gives the words of a session for the id that asked.
     pub(crate) fn rows(&self, now: u64, name: &dyn Fn(&str) -> String) -> Vec<(String, Row)> {
-        let mut rows: Vec<(String, Row)> = Vec::new();
-        let line = |rows: &mut Vec<(String, Row)>, t: String| rows.push((t, Row::Nothing));
+        self.lines(now, name).into_iter().map(|l| (l.text, l.row)).collect()
+    }
+
+    /// The lines with their looks, the one the arrows are on marked.
+    pub(crate) fn lines(&self, now: u64, name: &dyn Fn(&str) -> String) -> Vec<Line> {
+        let mut lines: Vec<Line> = Vec::new();
+        let plain = |lines: &mut Vec<Line>, t: String| lines.push(Line { text: t, row: Row::Nothing, look: Look::Plain });
         let (open, waiting, answered) = self.counts();
-        line(&mut rows, format!("Open {open}   Waiting {waiting}   Answered {answered}"));
+        lines.push(Line { text: format!("Open {open}   Waiting {waiting}   Answered {answered}"), row: Row::Nothing, look: Look::Counts });
+        let counts = self.tab_counts();
+        let tabs: Vec<TabLook> = TABS.iter().enumerate().map(|(i, (_, word))| TabLook { name: (*word).to_string(), count: counts[i], active: i == self.tab, focused: false }).collect();
+        let tab_text = tabs.iter().map(|t| if t.active { format!("[{} {}]", t.name, t.count) } else { format!("{} {}", t.name, t.count) }).collect::<Vec<_>>().join("   ");
+        lines.push(Line { text: tab_text, row: Row::Tabs, look: Look::Tabs(tabs) });
         if !self.line.is_empty() {
-            line(&mut rows, self.line.clone());
+            plain(&mut lines, self.line.clone());
         }
-        line(&mut rows, String::new());
-        let shown_cards: Vec<usize> = (self.top..self.cards.len()).take(VISIBLE).collect();
-        if self.cards.is_empty() {
-            line(&mut rows, "No cards yet. An agent in this folder asks here with the tool decision.".into());
+        plain(&mut lines, String::new());
+        let shown_cards: Vec<usize> = (self.top..self.cards.len()).take(self.per()).collect();
+        if counts[3] == 0 {
+            plain(&mut lines, "No cards yet. An agent in this folder asks here with the tool decision.".into());
         } else if open == 0 {
-            line(&mut rows, "No decisions are waiting for you.".into());
+            plain(&mut lines, "No decisions are waiting for you.".into());
         }
-        if self.top > 0 {
-            rows.push(("  < Earlier   (Page Up)".into(), Row::Earlier));
+        if counts[3] > 0 && self.cards.is_empty() && !(open == 0 && self.tab == 0) {
+            plain(&mut lines, "Nothing in this tab.".into());
+        }
+        if self.top > 0 || !self.trail.is_empty() {
+            lines.push(Line { text: "  < Earlier   (Page Up)".into(), row: Row::Earlier, look: Look::Pager { label: "< Earlier".into(), focused: false } });
+        }
+        if !shown_cards.is_empty() {
+            lines.push(Line { text: "       State      Title      Asked by      Age".into(), row: Row::Nothing, look: Look::Head(vec!["State".into(), "Title".into(), "Asked by".into(), "Age".into()]) });
         }
         for &i in &shown_cards {
             let card = &self.cards[i];
-            let mark = if self.expanded == Some(card.id) { "v" } else { ">" };
-            let state = match (card.state.as_str(), card.delivery.as_str()) {
-                ("open", _) => "open".to_string(),
-                ("withdrawn", _) => "withdrawn".to_string(),
-                (_, "waiting") => "waiting".to_string(),
-                _ => "answered".to_string(),
-            };
-            rows.push((format!("{mark} {:>4}  {state:<9}  {}", card.id, card.title), Row::Card(i)));
-            if self.expanded == Some(card.id) {
-                self.detail(&mut rows, card, now, name);
+            let open_now = self.expanded == Some(card.id);
+            let mark = if open_now { "v" } else { ">" };
+            let (word, kind) = card.state_word();
+            let who = name(&card.asker);
+            let ago = age_label(now, card.at);
+            lines.push(Line {
+                text: format!("{mark} {:>4}  {word:<9}  {}", card.id, card.title),
+                row: Row::Card(i),
+                look: Look::Row { mark: kind, cells: vec![word.to_string(), card.title.clone(), who, ago], open: open_now, focused: false },
+            });
+            if open_now {
+                self.detail(&mut lines, card, now, name);
             }
         }
-        if self.top + VISIBLE < self.cards.len() {
-            rows.push(("  Later >   (Page Down)".into(), Row::Later));
+        if self.top + self.per() < self.cards.len() || self.next.is_some() {
+            lines.push(Line { text: "  Later >   (Page Down)".into(), row: Row::Later, look: Look::Pager { label: "Later >".into(), focused: false } });
         }
-        rows
+        if let Some(at) = self.focus.filter(|f| *f < lines.len()) {
+            lines[at].look.focus(self.tab);
+        }
+        lines
     }
 
-    fn detail(&self, rows: &mut Vec<(String, Row)>, card: &CardView, now: u64, name: &dyn Fn(&str) -> String) {
-        let said = |rows: &mut Vec<(String, Row)>, t: String| rows.push((t, Row::Nothing));
+    fn detail(&self, lines: &mut Vec<Line>, card: &CardView, now: u64, name: &dyn Fn(&str) -> String) {
+        let said = |lines: &mut Vec<Line>, t: String| lines.push(Line { text: t, row: Row::Nothing, look: Look::Plain });
         let ago = match age_label(now, card.at).as_str() {
             "now" => "just now".to_string(),
             a => format!("{a} ago"),
         };
-        said(rows, format!("        Asked by {}, {ago}", name(&card.asker)));
+        said(lines, format!("        Asked by {}, {ago}", name(&card.asker)));
         if !card.amended_by.is_empty() {
-            said(rows, format!("        Amended by {}", name(&card.amended_by)));
+            said(lines, format!("        Amended by {}", name(&card.amended_by)));
         }
         for body in card.body.lines().filter(|l| !l.trim().is_empty()).take(3) {
-            said(rows, format!("        {}", shown(body)));
+            said(lines, format!("        {}", shown(body)));
         }
         let answered = card.state != "open" && card.state != "withdrawn";
         let choosing = !answered || self.changing;
         for o in &card.options {
-            let mark = if choosing && self.chosen.as_deref() == Some(o.id.as_str()) {
+            let stands = !self.changing && answered && self.earlier.as_deref() == Some(o.id.as_str());
+            let on = (choosing && self.chosen.as_deref() == Some(o.id.as_str())) || stands;
+            let mark = if on {
                 "(*)"
             } else if self.earlier.as_deref() == Some(o.id.as_str()) {
                 "(=)"
@@ -213,27 +277,32 @@ impl Dashboard {
                 _ => "",
             };
             let row = if choosing { Row::Option(o.id.clone()) } else { Row::Nothing };
-            rows.push((format!("      {mark} {}  {}{rec}{tail}", o.id.to_uppercase(), shown(&o.text)), row));
+            let label = format!("{}  {}", o.id.to_uppercase(), shown(&o.text));
+            let tag = format!("{}{}", rec.trim(), if rec.is_empty() || tail.is_empty() { "" } else { ",  " }) + tail.trim();
+            lines.push(Line { text: format!("      {mark} {label}{rec}{tail}"), row, look: Look::Radio { on, label, tag, focused: false } });
             if !o.pro.is_empty() {
-                said(rows, format!("              For: {}", shown(&o.pro)));
+                said(lines, format!("              For: {}", shown(&o.pro)));
             }
             if !o.con.is_empty() {
-                said(rows, format!("              Against: {}", shown(&o.con)));
+                said(lines, format!("              Against: {}", shown(&o.con)));
             }
         }
         if choosing {
-            let mark = if self.chosen.as_deref() == Some(OTHER) { "(*)" } else { "( )" };
-            rows.push((format!("      {mark} Other (your own words)"), Row::Option(OTHER.into())));
+            let on = self.chosen.as_deref() == Some(OTHER);
+            let mark = if on { "(*)" } else { "( )" };
+            lines.push(Line { text: format!("      {mark} Other (your own words)"), row: Row::Option(OTHER.into()), look: Look::Radio { on, label: "Other (your own words)".into(), tag: String::new(), focused: false } });
         }
         if !card.if_undecided.is_empty() {
-            said(rows, format!("        If nobody decides: {}", shown(&card.if_undecided)));
+            said(lines, format!("        If nobody decides: {}", shown(&card.if_undecided)));
         }
         if !card.not_approved.is_empty() {
-            said(rows, format!("        Not approved: {}", shown(&card.not_approved)));
+            said(lines, format!("        Not approved: {}", shown(&card.not_approved)));
         }
+        let button = |lines: &mut Vec<Line>, label: &str, row: Row| lines.push(Line { text: format!("      [ {label} ]"), row, look: Look::Button { label: label.to_string(), focused: false } });
         if card.state == "open" {
-            said(rows, "        Write a note if you like, choose an option, then press Send.".into());
-            rows.push(("      [ Send ]".into(), Row::Send));
+            said(lines, "        Write a note if you like, choose an option, then press Send.".into());
+            lines.push(Line { text: "        Your note is written on the line below.".into(), row: Row::Nothing, look: Look::Note });
+            button(lines, "Send", Row::Send);
         } else if answered {
             let told = match card.delivery.as_str() {
                 "waiting" => "Waiting for a session of this project".to_string(),
@@ -241,19 +310,21 @@ impl Dashboard {
                 _ => format!("Delivered to {}", name(&card.asker)),
             };
             if !told.is_empty() {
-                said(rows, format!("        {told}"));
+                said(lines, format!("        {told}"));
             }
             if card.revision > 1 {
-                said(rows, format!("        Changed {} times", card.revision - 1));
+                said(lines, format!("        Changed {} times", card.revision - 1));
             }
             if self.changing {
                 let e = self.earlier.clone().unwrap_or_default().to_uppercase();
-                said(rows, format!("        Change your answer. {} already has the earlier one ({e}).", name(&card.asker)));
-                rows.push((format!("      [{}] Tell the session about the change", if self.tell { "x" } else { " " }), Row::Tell));
-                said(rows, "        Only one short line is sent: was B, now C. Untick it if you already told the session in the chat.".into());
-                rows.push(("      [ Save change ]".into(), Row::Send));
+                said(lines, format!("        Change your answer. {} already has the earlier one ({e}).", name(&card.asker)));
+                let label = "Tell the session about the change".to_string();
+                lines.push(Line { text: format!("      [{}] {label}", if self.tell { "x" } else { " " }), row: Row::Tell, look: Look::Check { on: self.tell, label, focused: false } });
+                said(lines, "        Only one short line is sent: was B, now C. Untick it if you already told the session in the chat.".into());
+                lines.push(Line { text: "        Your note is written on the line below.".into(), row: Row::Nothing, look: Look::Note });
+                button(lines, "Save change", Row::Send);
             } else {
-                rows.push(("      [ Change answer ]".into(), Row::Change));
+                button(lines, "Change answer", Row::Change);
             }
         }
     }
@@ -264,17 +335,38 @@ impl Dashboard {
     }
 }
 
+impl CardView {
+    /// The index in `TABS` of the tab (not `All`) that holds the card, as the host decides it.
+    fn mark_tab(&self) -> usize {
+        match (self.state.as_str(), self.delivery.as_str()) {
+            ("open", _) => 0,
+            ("answered", "pending" | "waiting" | "stalled") => 1,
+            _ => 2,
+        }
+    }
+
+    /// The word and the mark of the card's state.
+    fn state_word(&self) -> (&'static str, Mark) {
+        match (self.state.as_str(), self.mark_tab()) {
+            ("withdrawn", _) => ("withdrawn", Mark::Withdrawn),
+            (_, 0) => ("open", Mark::Open),
+            (_, 1) => ("recorded", Mark::Recorded),
+            _ => ("decided", Mark::Decided),
+        }
+    }
+}
+
 impl App {
-    fn dashboard_ref(&self) -> Option<&Dashboard> {
+    pub(super) fn dashboard_ref(&self) -> Option<&Dashboard> {
         self.ui.panel.as_ref().filter(|p| p.step == Step::Dashboard).and_then(|p| p.dashboard.as_ref())
     }
 
-    fn dashboard_mut(&mut self) -> Option<&mut Dashboard> {
+    pub(super) fn dashboard_mut(&mut self) -> Option<&mut Dashboard> {
         self.ui.panel.as_mut().filter(|p| p.step == Step::Dashboard).and_then(|p| p.dashboard.as_mut())
     }
 
     /// The word a session goes by on the screen: the name the person gave it, else its title, else the program's.
-    fn session_word(&self, id: &str) -> String {
+    pub(super) fn session_word(&self, id: &str) -> String {
         self.ui
             .rows
             .iter()
@@ -284,55 +376,13 @@ impl App {
             .unwrap_or_else(|| "the session".to_string())
     }
 
-    /// The button of the bar: opens the Dashboard of the folder, or closes it when it is open (one for each project: it never opens a second).
-    pub(crate) fn dashboard_toggle(&mut self) {
-        if self.dashboard_ref().is_some() {
-            self.panel_close();
-            return;
-        }
-        let Some(dir) = self.project_dir() else {
-            self.ui.flash = Some("Dashboard: open a session in a folder first".into());
-            self.dirty = true;
-            return;
-        };
-        self.panel_open(Step::Dashboard);
-        if let Some(p) = self.ui.panel.as_mut() {
-            p.dashboard = Some(Dashboard { dir, tell: true, ..Dashboard::default() });
-        }
-        self.dashboard_load();
-    }
-
-    /// Asks the host for the cards (the open ones first, then the answered ones: the newest page of each).
-    pub(crate) fn dashboard_load(&mut self) {
-        let Some(dir) = self.dashboard_ref().map(|d| d.dir.clone()) else { return };
-        let mut cards: Vec<CardView> = Vec::new();
-        let mut failure = None;
-        let reply = self.host_call(json!({"op": "decision.list", "dir": dir, "limit": LIST}));
-        if reply["ok"] != json!(1) {
-            failure = Some(refusal(reply["error"].as_str().unwrap_or("unknown")));
-        } else {
-            cards = reply["cards"].as_array().into_iter().flatten().filter_map(CardView::from_json).collect();
-            cards.reverse(); // the host lists the oldest first: the newest is the one the person wants
-            cards.sort_by_key(|c| c.state != "open"); // the open ones first, each group newest first (the sort keeps the order)
-        }
-        if let Some(d) = self.dashboard_mut() {
-            if let Some(why) = failure {
-                d.line = why;
-            } else {
-                d.cards = cards;
-                d.top = d.top.min(d.cards.len().saturating_sub(1));
-            }
-        }
-        self.dirty = true;
-    }
-
     pub(crate) fn dashboard_view(&self, p: &Panel) -> (String, Vec<String>) {
         let Some(d) = p.dashboard.as_ref() else { return ("Dashboard".into(), Vec::new()) };
         let name = |id: &str| self.session_word(id);
         (format!("Dashboard  {}", d.dir), d.rows(self.clock_now(), &name).into_iter().map(|r| r.0).collect())
     }
 
-    fn dashboard_rows(&self) -> Vec<(String, Row)> {
+    pub(crate) fn dashboard_rows(&self) -> Vec<(String, Row)> {
         let name = |id: &str| self.session_word(id);
         self.dashboard_ref().map(|d| d.rows(self.clock_now(), &name)).unwrap_or_default()
     }
@@ -362,86 +412,13 @@ impl App {
             }
             Row::Earlier => self.dashboard_turn(false),
             Row::Later => self.dashboard_turn(true),
+            Row::Tabs => {
+                let next = self.dashboard_ref().map_or(0, |d| (d.tab + 1) % TABS.len());
+                self.dashboard_tab(next);
+            }
         }
         self.dirty = true;
         true
-    }
-
-    fn dashboard_turn(&mut self, later: bool) {
-        if let Some(d) = self.dashboard_mut() {
-            d.top = if later { (d.top + VISIBLE).min(d.cards.len().saturating_sub(1)) } else { d.top.saturating_sub(VISIBLE) };
-            d.focus = None;
-        }
-    }
-
-    fn dashboard_expand(&mut self, i: usize) {
-        let Some(card) = self.dashboard_ref().and_then(|d| d.cards.get(i)).cloned() else { return };
-        let folded = self.dashboard_ref().is_some_and(|d| d.expanded == Some(card.id));
-        let mut earlier = None;
-        if !folded && card.state != "open" {
-            let dir = self.dashboard_ref().map(|d| d.dir.clone()).unwrap_or_default();
-            let reply = self.host_call(json!({"op": "decision.get", "dir": dir, "card": card.id}));
-            earlier = reply["answer"]["option"].as_str().map(str::to_string);
-        }
-        if let Some(d) = self.dashboard_mut() {
-            d.expanded = (!folded).then_some(card.id);
-            (d.chosen, d.changing, d.earlier, d.line) = (None, false, earlier, String::new());
-        }
-    }
-
-    /// Enter on the input line is the note: it sends when an option is chosen.
-    pub(crate) fn dashboard_submit(&mut self, text: &str) {
-        self.dashboard_send(text);
-    }
-
-    /// Sends the answer (or the change): the option chosen on the open card and the note on the input line (the person's own words when `Other` is chosen).
-    fn dashboard_send(&mut self, typed: &str) {
-        let Some(d) = self.dashboard_ref().cloned() else { return };
-        let Some(card) = d.expanded.and_then(|id| d.cards.iter().find(|c| c.id == id)).cloned() else { return };
-        let Some(option) = d.chosen.clone() else {
-            self.dashboard_say("Choose an option first.");
-            return;
-        };
-        let note = if typed.is_empty() { self.ed.text().to_string() } else { typed.to_string() };
-        let note = note.trim().to_string();
-        if option == OTHER && note.is_empty() {
-            self.dashboard_say("Write your own words on the input line first.");
-            return;
-        }
-        let change = card.state != "open";
-        let mut request = json!({"op": if change { "decision.change" } else { "decision.answer" }, "dir": d.dir, "card": card.id, "option": option, "via": "window"});
-        if !note.is_empty() {
-            request["note"] = json!(note);
-        }
-        if change {
-            request["tell"] = json!(d.tell);
-        }
-        let reply = self.host_call(request);
-        if reply["ok"] != json!(1) {
-            self.dashboard_say(&refusal(reply["error"].as_str().unwrap_or("unknown")));
-            self.dashboard_load();
-            return;
-        }
-        self.ed.clear();
-        let who = self.session_word(&card.asker);
-        let word = card.option(&option).map_or_else(|| "your own words".to_string(), |o| o.id.to_uppercase());
-        let line = match (change, d.tell) {
-            (false, _) => format!("Answered: {word}. Delivered to {who}."),
-            (true, true) => format!("Changed to {word}. The session is told in one line."),
-            (true, false) => format!("Changed to {word}. The session is not told."),
-        };
-        if let Some(dd) = self.dashboard_mut() {
-            (dd.chosen, dd.changing, dd.expanded) = (None, false, None);
-        }
-        self.dashboard_load();
-        self.dashboard_say(&line);
-    }
-
-    fn dashboard_say(&mut self, text: &str) {
-        if let Some(d) = self.dashboard_mut() {
-            d.line = text.to_string();
-        }
-        self.dirty = true;
     }
 
     /// The keys of the screen: Down and Up move between the lines that can be pressed, Enter presses one (Enter on the input line is the panel's: it sends the note with the chosen option), Page Down
@@ -457,7 +434,16 @@ impl App {
         let Some(focus) = self.dashboard_ref().map(|d| d.focus) else { return false };
         let rows = self.dashboard_rows();
         let stops = Dashboard::stops(&rows);
+        let on_tabs = focus.and_then(|f| rows.get(f)).is_some_and(|r| r.1 == Row::Tabs);
         match key {
+            Key::Named(NamedKey::ArrowLeft) if on_tabs => {
+                let to = self.dashboard_ref().map_or(0, |d| d.tab.saturating_sub(1));
+                self.dashboard_tab(to);
+            }
+            Key::Named(NamedKey::ArrowRight) if on_tabs => {
+                let to = self.dashboard_ref().map_or(0, |d| (d.tab + 1).min(TABS.len() - 1));
+                self.dashboard_tab(to);
+            }
             Key::Named(NamedKey::ArrowDown) if !stops.is_empty() => {
                 let to = focus.and_then(|f| stops.iter().copied().find(|s| *s > f)).or_else(|| focus.is_none().then(|| stops[0])).or(focus);
                 self.dashboard_focus(to);
@@ -497,12 +483,33 @@ impl App {
         self.dashboard_activate(line)
     }
 
-    /// The screen in the window's dump: the project, the cards by number and state, what is chosen and where the keys are.
+    /// How each line of the open Dashboard is drawn over its text (none when no Dashboard is open).
+    pub(crate) fn dashboard_looks(&self) -> Option<Vec<Look>> {
+        let d = self.dashboard_ref()?;
+        let name = |id: &str| self.session_word(id);
+        Some(d.lines(self.clock_now(), &name).into_iter().map(|l| l.look).collect())
+    }
+
+    /// A click on a tab of the drawn row of tabs.
+    pub(crate) fn board_click(&mut self, action: &super::controls::Action) -> bool {
+        let super::controls::Action::BoardTab(i) = action else { return false };
+        self.dashboard_tab(*i);
+        self.dirty = true;
+        true
+    }
+
+    /// The screen in the window's dump: the project, the cards by number and state, the tabs with the box each was drawn at, what is chosen and where the keys are.
     pub(crate) fn dashboard_json(&self) -> Value {
         let Some(d) = self.dashboard_ref() else { return Value::Null };
         let (open, waiting, answered) = d.counts();
         let cards: Vec<Value> = d.cards.iter().map(|c| json!({"card": c.id, "title": c.title, "state": c.state, "delivery": c.delivery, "asker": c.asker, "options": c.options.iter().map(|o| o.id.clone()).collect::<Vec<_>>()})).collect();
-        json!({"dir": d.dir, "open": open, "waiting": waiting, "answered": answered, "cards": cards, "expanded": d.expanded, "chosen": d.chosen, "changing": d.changing, "tell": d.tell, "focus": d.focus, "top": d.top, "line": d.line})
+        let counts = d.tab_counts();
+        let rect = |i: usize| self.ui.toolbar_geom.board.iter().find(|(n, k, _)| *n == "tab" && *k == i).map(|(_, _, r)| json!(r));
+        let tabs: Vec<Value> = TABS.iter().enumerate().map(|(i, (id, word))| json!({"id": id, "name": word, "count": counts[i], "active": i == d.tab, "rect": rect(i)})).collect();
+        json!({
+            "dir": d.dir, "open": open, "waiting": waiting, "answered": answered, "cards": cards, "expanded": d.expanded, "chosen": d.chosen, "changing": d.changing, "tell": d.tell, "focus": d.focus, "top": d.top, "line": d.line,
+            "tab": TABS[d.tab.min(TABS.len() - 1)].0, "tabs": tabs, "rev": d.rev, "page": d.trail.len(), "more": d.next.is_some(), "per_page": d.per(), "watching": d.held != 0, "pictured": !self.ui.toolbar_geom.board.is_empty(),
+        })
     }
 }
 

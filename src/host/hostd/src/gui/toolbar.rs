@@ -21,6 +21,8 @@ mod account_cards;
 mod login_cards;
 #[path = "choices_cards.rs"]
 mod choices_cards;
+#[path = "board_cards.rs"]
+mod board_cards;
 #[cfg(test)]
 #[path = "toprows_tests.rs"]
 mod toprows_tests;
@@ -56,6 +58,8 @@ pub struct ToolbarGeom {
     pub login: Vec<(&'static str, [f32; 4])>,
     /// The cards of the models and the pictures of the efforts of the window `Model and effort` as it drew them last: the row (`model` or `effort`), the index in the program's list and the box (`M25-P14b`, see `choices_cards.rs`).
     pub choices: Vec<(&'static str, usize, [f32; 4])>,
+    /// The boxes of the board as the window drew them last: the part (`tab`), its index and its box (`M27-P04c`, see `board_cards.rs`).
+    pub board: Vec<(&'static str, usize, [f32; 4])>,
 }
 
 /// The height of a text button of the toolbar (the Files panel's words): one line and a pixel, as the icons were before `M24-P09`.

@@ -126,6 +126,7 @@ impl App {
             AsyncJob::Archive { .. } => self.on_archive_async(done.job, done.reply),
             AsyncJob::Choices { req_id } => self.on_choices_async(req_id, done.reply),
             AsyncJob::Words { req_id } => self.on_words_async(req_id, done.reply),
+            AsyncJob::Dashboard { req_id } => self.on_dashboard_async(req_id, done.reply),
             AsyncJob::CallGet { .. } | AsyncJob::CallSay { .. } | AsyncJob::CallAction => self.on_call_async(done.job, done.reply),
         }
     }

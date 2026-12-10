@@ -68,6 +68,18 @@ def open_dashboard(w: ProductWindow) -> dict:
     return wait_for(lambda: (u := w.ui())["panel"] and u["panel"]["title"].startswith("Dashboard") and u["panel"]["dashboard"] and u["panel"])
 
 
+def click_tab(w: ProductWindow, tab: str) -> None:
+    """A click on the drawn box of a tab of the Dashboard (the window's dump says where it was drawn)."""
+    tabs = {t["id"]: t for t in dashboard(w)["tabs"]}
+    assert tabs[tab]["rect"], f"the tab {tab} was drawn: {tabs}"
+    w.click(*centre(tabs[tab]["rect"]))
+    wait_for(lambda: dashboard(w)["tab"] == tab)
+
+
+def titles(w: ProductWindow) -> list[str]:
+    return [c["title"] for c in dashboard(w)["cards"]]
+
+
 def card_of(w: ProductWindow, work: Path, number: int) -> dict:
     reply = Conn(w.socket).call(op="decision.get", dir=str(work), card=number)
     assert reply["ok"] == 1, reply
@@ -84,6 +96,8 @@ def test_the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card
             assert (shown["waiting"], shown["answered"]) == (0, 0), shown
             assert any(line.startswith("Open 2   Waiting 0   Answered 0") for line in w.ui()["panel"]["body"]), w.ui()["panel"]["body"]
             shot(w, "dashboard_1_cards.png")
+            assert dashboard(w)["tab"] == "unanswered" and dashboard(w)["pictured"], dashboard(w)
+            assert [(t["id"], t["count"], t["active"]) for t in dashboard(w)["tabs"]] == [("unanswered", 2, True), ("recorded", 0, False), ("decided", 0, False), ("all", 2, False)]
             first = next(c["card"] for c in shown["cards"] if c["title"] == "Ship the build?")
             click_line(w, "Ship the build?")
             wait_for(lambda: dashboard(w)["expanded"] == first)
@@ -99,6 +113,9 @@ def test_the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card
             wait_for(lambda: dashboard(w)["answered"] == 1 and dashboard(w)["open"] == 1)
             shot(w, "dashboard_3_answered.png")
             assert any("Answered: A. Delivered to" in line for line in w.ui()["panel"]["body"]), "the card closes after Send and the screen says what happened"
+            assert wait_for(lambda: titles(w) == ["Rename the module?"] and titles(w)), "the answered card left the Unanswered tab"
+            click_tab(w, "all")
+            wait_for(lambda: sorted(titles(w)) == ["Rename the module?", "Ship the build?"])
             click_line(w, "Ship the build?")
             wait_for(lambda: dashboard(w)["expanded"] == first)
             click_line(w, "[ Change answer ]")
@@ -129,3 +146,28 @@ def test_the_dashboard_of_a_folder_without_cards_says_so_and_a_global_view_offer
             assert any("No cards yet." in line for line in opened["body"]), opened["body"]
             shot(w, "dashboard_5_empty.png")
             assert json.dumps(dashboard(w)["cards"]) == "[]"
+
+
+def test_the_tabs_are_boxes_inside_the_window_and_an_answer_made_elsewhere_reaches_the_open_screen_without_a_touch():
+    with usual_umask(), private_dir() as directory:
+        with ProductWindow(host_binary=LICO, host_args=program_args(directory)) as w:
+            work, sid = a_project(w)
+            open_dashboard(w)
+            shown = wait_for(lambda: (d := dashboard(w)) and d["open"] == 2 and d["watching"] and d)
+            u = w.ui()
+            rects = [t["rect"] for t in shown["tabs"]]
+            assert all(rects), shown["tabs"]
+            for left, right in zip(rects, rects[1:]):
+                assert left[2] <= right[0], f"two tabs touch: {rects}"
+            assert all(0 <= r[0] < r[2] <= u["layout"]["window_size"][0] and 0 <= r[1] < r[3] <= u["layout"]["window_size"][1] for r in rects), rects
+            first = next(c["card"] for c in shown["cards"] if c["title"] == "Ship the build?")
+            answered = Conn(w.socket).call(op="decision.answer", dir=str(work), card=first, option="A", via="terminal")
+            assert answered["ok"] == 1, answered
+            wait_for(lambda: (d := dashboard(w)) and d["open"] == 1 and d["answered"] == 1 and titles(w) == ["Rename the module?"])
+            shot(w, "dashboard_6_changed_elsewhere.png")
+            click_tab(w, "all")
+            wait_for(lambda: sorted(titles(w)) == ["Rename the module?", "Ship the build?"])
+            states = {t["id"]: t["count"] for t in dashboard(w)["tabs"]}
+            assert states["unanswered"] == 1 and states["recorded"] + states["decided"] == 1 and states["all"] == 2, states
+            click_tab(w, "unanswered")
+            wait_for(lambda: titles(w) == ["Rename the module?"])
