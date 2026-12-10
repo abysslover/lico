@@ -63,14 +63,14 @@ Cutting a crate is worth doing only if the owner of the module and the owner of 
 
 ## Steps (small green commits; a move and a behaviour change never share a commit)
 
-- [ ] 1. This note; the prefix word; the branch; the milestone note of M26.
-- [ ] 2. Pin the present: the 20 tests green on the unchanged code (receipt noted); the three new contract tests written against the code where it is, each shown to fail under a hand mutation before it counts.
-- [ ] 3. The move to `components/fmindex/` (a move only): `Cargo.toml`, `SPEC.md`, the sources and `tests.rs`; `lico` depends on `lico-fmindex` (path and version); the imports `crate::fmindex::` of the six files become `lico_fmindex::`; `unified.rs` loses the `mod`; the five test-support names behind the feature `testing`; the label `"fmindex/mod.rs"` of the two constants in `ipc/bots_spec_tests.rs` follows the file.
+- [x] 1. This note; the prefix word; the branch; the milestone note of M26.
+- [x] 2. Pin the present: the 20 tests green on the unchanged code (receipt noted); the three new contract tests written against the code where it is, each shown to fail under a hand mutation before it counts.
+- [x] 3. The move to `components/fmindex/` (a move only): `Cargo.toml`, `SPEC.md`, the sources and `tests.rs`; `lico` depends on `lico-fmindex` (path and version); the imports `crate::fmindex::` of the six files become `lico_fmindex::`; `unified.rs` loses the `mod`; the five test-support names behind the feature `testing`; the label `"fmindex/mod.rs"` of the two constants in `ipc/bots_spec_tests.rs` follows the file.
 - [x] 3b. The consumers' tests looked at once (rule 3 of the split): a list of the tests of `bot_index`, `bot_corpus`, `hist_corpus` that check the index and not the consumer, each with the component test that already covers it or the reason it stays; the host's `Uses` list written beside its spec (rule 1). Nothing is deleted without the named proof.
-- [ ] 4. The manifest check (taught the first-version rule: a new component at any version but `0.0.1` is refused, with a test of both cases), the graph (`cargo xtask graph` shows `fmindex` as a component with no edge into `lico`), `cargo xtask test fmindex --record`, `RECEIPT.json`.
-- [ ] 5. The test map: the line of `fmindex`; the check that a filter selecting 0 tests fails; the hook selects by component (items 2 and 3 above): a change of the host alone runs no test of the component, a change under `components/fmindex/` runs its tests (rule 2).
-- [ ] 6. The identity (item 1 above), shown by a build after a change under `components/` only.
-- [ ] 7. The measure: the largest build process of a rebuild of the test profile before and after (`/usr/bin/time -v`, with a real change of a source file, not a new file), the test binary size, the time of the hook's test run; the numbers are said as measured, the saving is expected to be small (about 1 percent of the lines), and the model of Phase 0 (linear in lines) is checked against it.
+- [x] 4. The manifest check (taught the first-version rule: a new component at any version but `0.0.1` is refused, with a test of both cases), the graph (`cargo xtask graph` shows `fmindex` as a component with no edge into `lico`), `cargo xtask test fmindex --record`, `RECEIPT.json`.
+- [x] 5. The test map: the line of `fmindex`; the check that a filter selecting 0 tests fails; the hook selects by component (items 2 and 3 above): a change of the host alone runs no test of the component, a change under `components/fmindex/` runs its tests (rule 2).
+- [x] 6. The identity (item 1 above), shown by a build after a change under `components/` only.
+- [x] 7. The measure: the largest build process of a rebuild of the test profile before and after (`/usr/bin/time -v`, with a real change of a source file, not a new file), the test binary size, the time of the hook's test run; the numbers are said as measured, the saving is expected to be small (about 1 percent of the lines), and the model of Phase 0 (linear in lines) is checked against it.
 - [ ] 8. The version of the program (the next free patch), the CHANGELOG, the release binary rebuilt and relinked; the report with the numbers, the mutations and the deviations.
 
 ## Audit of the consumers' tests (step 3b, rule 3 of the split; done 2026-12-10)
@@ -88,6 +88,27 @@ Every test of `bot_index_tests.rs` (20), `bot_corpus_tests.rs` (13), `hist_corpu
 | `ipc/bots_spec_tests`: the constants of section 11 | `CHECKPOINT`, `SAMPLE` | stays: it pins the spec against the component's constants |
 
 Result: **no test checks a relationship that the component already pins, so none moves and none goes; no test was deleted or weakened.** The count of unit tests of `lico` stayed at what the move left (2,411; the 23 moved at the move). The host's `Uses` list is section 13.1 of `spec/bot-index.md` (rule 1).
+
+## Measured (step 7, 2026-12-10)
+
+Method: `private/scratch/202612/20261210/00004_m26_p01_measure/measure.sh`. Two detached worktrees, one at `464af46` (the commit before the move: `fmindex` inside `lico`) and one at `1ce5ddf` (after: `lico-fmindex` a component), each with its own target folder; `cargo test --bin lico --no-run --locked --offline` under `pri-heavy` with the suite's two compile jobs, wrapped in `/usr/bin/time -v` (the largest resident set of any process of the build, `ru_maxrss` of the children). The rebuilds follow a real edit (one comment line appended to the existing `bot_find.rs`, reverted afterwards). One run of each; the two runs of the unchanged text (the rebuild after the edit and the rebuild after the revert) differ by 27 MiB, so differences under about 2 percent are not to be read.
+
+| Measure | Before | After | Change |
+|---|---|---|---|
+| largest build process, cold build | 2,337.5 MiB | 2,322.5 MiB | -15.0 MiB (-0.6 %) |
+| largest build process, rebuild after an edit of a host source | 1,615.6 MiB | 1,608.5 MiB | -7.1 MiB (-0.4 %) |
+| largest build process, rebuild after the revert of the edit (same text as the commit) | 1,588.4 MiB | 1,589.9 MiB | +1.5 MiB |
+| largest build process, rebuild after an edit of the component source | not applicable | 1,534.0 MiB | one run, inside the noise |
+| wall time, cold build (2 jobs) | 1 min 42.9 s | 1 min 41.8 s | -1.1 s |
+| wall time, rebuild after an edit of a host source | 6.98 s | 7.14 s | +0.16 s |
+| test binary | 135,269,304 bytes | 134,930,648 bytes | -338,656 bytes (-0.25 %) |
+| unit tests that ran in `lico` | 2,420 (2,419 passed, 1 failed) | 2,397 (2,396 passed, 1 failed) | -23, exactly the tests that moved |
+| wall time of the unit tests | 40.7 s | 40.1 s | -0.6 s |
+| lines of the host moved | 1,490 of 131,204 (1.1 %) | | |
+
+The one failure in each tree is the same test (`helper::tests::the_host_is_unchanged_by_jobs`): it needs the release program, which a bare worktree has not built (the suite builds it). It is an artifact of the method, equal on both sides, and not a result.
+
+What it says: the saving is what the plan expected, **about 1 percent of the lines and no measurable change of the build** (the model of Phase 0, linear in lines, predicts -1 percent; the measured -0.4 to -0.6 percent is inside the noise of the method). The pilot does **not** bring the gate under its bound: a rebuild after an edit of a host source still peaks at about 1,610 MiB against 1,536 MiB, and the bound stays. That is the answer the pilot is for: a component of this size cannot move the bound, so the `gui` crate is the next phase, by the card OD-220.
 
 ## Acceptance
 
