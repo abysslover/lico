@@ -492,10 +492,6 @@ cargo = ["ipc::"]
 reason = "the specification of the Bot index: a unit test of ipc/bots_spec_tests.rs (run with the rest of the ipc module) reads it (include_str!) and holds its table of constants, its defaults and its version line to the code, so a change of the document runs that test (the one place that is not inert among the documents)"
 
 [[inert]]
-glob = "tests/fixtures/zstd/*"
-reason = "the old place of the zstd fixtures, which moved to components/zstd/fixtures (M28-P05): only their removal is a change here; this entry is deleted in the next commit"
-
-[[inert]]
 glob = "tests/system_tests.toml"
 reason = "the short list of Rust system tests, read by `cargo xtask system` only"
 

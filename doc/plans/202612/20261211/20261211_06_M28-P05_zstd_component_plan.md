@@ -1,7 +1,7 @@
 # M28-P05 Plan: The Zstd Decoder Of The Records Becomes A Component (`lico-zstd`); The Rest Of `records` Is Surveyed
 
-- Status: in_progress (2026-12-11; the milestone is approved by the owner's words of 2026-12-10; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0
+- Status: done (2026-12-11, report 1.0.0; the milestone is approved by the owner's words of 2026-12-10; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1 (1.0.1: all steps done; 1.0.0: the first plan)
 - Branch: `phase/M28-P05-zstd-component`, stacked on `phase/M28-P04a-drift-check`
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P04 (`lico-bots 0.0.1`), M28-P04a (the drift check)
@@ -34,11 +34,11 @@ The milestone row says "the records (the first cut that needs ports)". The surve
 
 ## Steps
 
-1. [ ] S1 Create `components/zstd/` (`Cargo.toml` with `[package.metadata.lico]`, `SPEC.md` from the table above); move `records/zstd/*` verbatim with the decoder-only tests (`hand_tests`, `parts_tests`, and the decoder tests of `zstd_tests.rs`); replace `Refusal` by `Fault` by prefix; `src/testing.rs` holds `fixture` and `raw_frame`.
-2. [ ] S2 The host: `records/mod.rs` drops `mod zstd`, maps `Fault` to `Refusal` once; `codex.rs`, `compressed_stream`, and the chats tests call `lico_zstd::...`; `tests/testmap.toml` lines of the moved module deleted; `tests/test_selection.py` gets the component in the `Cargo.lock` set.
-3. [ ] S3 Record the receipt (`cargo xtask test lico-zstd --record`), check, graph, verify.
-4. [ ] S4 Measure as in P01 to P04 (cold host test build, host edit, tests with none lost, release size) and survey the rest of `records` for P05b: which edges are ports, which are moves of the lower module first (`provider_record` and `agy_store` are candidates to become components before `records` can).
-5. [ ] S5 Raise the patch (0.9.48) in the three Cargo.toml files, `Cargo.lock`, `README.md`, the two tests that pin it, `spec/versioning.md`, `spec/host-gui.md`; CHANGELOG with the measure; the report; the milestone row.
+1. [x] S1 Create `components/zstd/` (`Cargo.toml` with `[package.metadata.lico]`, `SPEC.md` from the table above); move `records/zstd/*` verbatim with the decoder-only tests (`hand_tests`, `parts_tests`, and the decoder tests of `zstd_tests.rs`); replace `Refusal` by `Fault` by prefix; `src/testing.rs` holds `fixture` and `raw_frame`.
+2. [x] S2 The host: `records/mod.rs` drops `mod zstd`, maps `Fault` to `Refusal` once; `codex.rs`, `compressed_stream`, and the chats tests call `lico_zstd::...`; `tests/testmap.toml` lines of the moved module deleted; `tests/test_selection.py` gets the component in the `Cargo.lock` set.
+3. [x] S3 Record the receipt (`cargo xtask test lico-zstd --record`), check, graph, verify.
+4. [x] S4 Measure as in P01 to P04 (cold host test build, host edit, tests with none lost, release size) and survey the rest of `records` for P05b: which edges are ports, which are moves of the lower module first (`provider_record` and `agy_store` are candidates to become components before `records` can).
+5. [x] S5 Raise the patch (0.9.48) in the three Cargo.toml files, `Cargo.lock`, `README.md`, the two tests that pin it, `spec/versioning.md`, `spec/host-gui.md`; CHANGELOG with the measure; the report; the milestone row.
 
 ## Acceptance
 
