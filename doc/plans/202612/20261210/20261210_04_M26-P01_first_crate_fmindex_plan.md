@@ -1,7 +1,7 @@
 # M26-P01 Plan: The First Crate Cut Out Of `lico`, `fmindex` (The Pilot Of The Split)
 
 - Status: in_progress for the plan and the specification (2026-12-10; Approved: the owner's answer A of the card OD-220 and the chat word "진행" of the same day); **no code moves until the owner gives the prefix `phase/M26-P01-`**
-- Version: 1.0.1 (1.0.1: the first version of the component is `0.0.1` by the owner's word and the rules are written down in the version rules note; 1.0.0: the first plan)
+- Version: 1.0.2 (1.0.2: the version rules live in spec/versioning.md and are enforced by a test, not in a dated note; 1.0.1: the first version of the component is `0.0.1` by the owner's word and the rules are written down in the version rules note; 1.0.0: the first plan)
 - Branch: `doc/M26-P01-plan` (this note; local, not pushed); the code branch will be `phase/M26-P01-fmindex-crate` after the prefix
 - Milestone: M26, the split of the `lico` crate (the milestone note follows this plan; the rules are the accepted [component rules](../../../product/202611/20261114/00001_component_rules/component_rules.md) of M15)
 - Follows: the Phase 0 report (private handoff folder `componentsplit/phase0/PHASE0_REPORT.md`, 2026-12-10), the card OD-220 (answer A: `fmindex` as a pilot, then the `gui` crate), the plan M15-P03 (the precedent: `png`)
@@ -39,7 +39,7 @@ The gate of the commit is heavy because the whole crate is rebuilt and retested;
 | E1 | errors are `&'static str` words (`unreadable`, `empty`, `map_failed`, and the check words); the words are part of the contract | SEEN IN CODE |
 | Dependencies | none (std only; the five C functions are declared by hand); used by `lico` only; layer 0 | SEEN IN CODE |
 | Edge to cut | none: the module names no other module | SEEN IN CODE |
-| Versioning rule | major = the contract breaks (an API name, an error word, the file format); minor = it grows; patch = nothing in it changes. **First version `0.0.1`** (the owner, 2026-12-10; the rules are in [the version rules](../../../product/202612/20261210/00001_version_rules/version_rules.md)) | PROPOSED |
+| Versioning rule | major = the contract breaks (an API name, an error word, the file format); minor = it grows; patch = nothing in it changes. **First version `0.0.1`** (the owner, 2026-12-10; the rules are in [the version rules](../../../../spec/versioning.md)) | PROPOSED |
 | Contract tests | the 20 existing tests move as they are; new: `the_public_names_are_exactly_these` (API), `a_cut_or_flipped_image_is_an_error_and_never_a_panic` (I5), `the_error_words_are_these` (E1) | SEEN IN CODE / new PROPOSED |
 | Pattern | a plain extraction (no upward edge to invert, so no port), plus the `testing` feature as the adapter for the consumers' tests | PROPOSED |
 | Budget | the default 256 MiB and 30 s, to be confirmed by `cargo xtask test fmindex` | PROPOSED |

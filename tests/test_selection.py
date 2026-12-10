@@ -228,11 +228,11 @@ def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_a
     assert {"tests/test_menu_bar.py", "tests/test_recovery.py"} <= set(tests) and "tests/test_credential_store.py" not in tests
     assert {"core::", "gui::", "session::"} <= result.cargo
     result, tests = real("tests/test_menu_bar.py")
-    assert tests == ["tests/test_menu_bar.py", "tests/test_no_hidden_characters.py", "tests/test_size_ratchet.py"] and not result.cargo       # itself, and the guards that read the whole tree
+    assert tests == ["tests/test_menu_bar.py", "tests/test_no_hidden_characters.py", "tests/test_size_ratchet.py", "tests/test_version_rules.py"] and not result.cargo       # itself, and the guards that read the whole tree
     result, tests = real("src/lico_measure/captures.py")
     assert "tests/test_menu_bar.py" in tests and "tests/test_recovery.py" not in tests
     assert real("a/file/nobody/declared.bin")[1] == REAL_TESTS
-    print(f"real map: gui/ui.rs -> {len(real(HOSTD + 'gui/ui.rs')[1])} of {len(REAL_TESTS)} test files; core.rs -> {len(real(HOSTD + 'core.rs')[1])}; a test file -> 3 (itself and the two guards)")
+    print(f"real map: gui/ui.rs -> {len(real(HOSTD + 'gui/ui.rs')[1])} of {len(REAL_TESTS)} test files; core.rs -> {len(real(HOSTD + 'core.rs')[1])}; a test file -> 4 (itself and the three guards)")
 
 
 def test_the_rust_scan_reads_grouped_imports_nested_groups_aliases_and_ignores_comments(tmp_path):

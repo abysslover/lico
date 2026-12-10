@@ -94,6 +94,7 @@ independently.
 - [Product specification](doc/product/202610/20261023/00001_product_spec/product_spec.md) and [roadmap](doc/product/202610/20261025/00001_roadmap/roadmap.md)
 - [Owner end-to-end guide](doc/manual_end_to_end.md) and [host build reference](src/host/README.md)
 - [Current status and approval gates](PLAN.md)
+- [Versions: the rules for the program, the components and the documents](spec/versioning.md)
 - [Specification of the Bot index](spec/bot-index.md) (what a Bot's search reads, what the rest of a conversation record holds, and how the index of the files and the index of the conversations work; kept true by a test)
 - [Documentation index](doc/README.md), [experiments](exp/README.md), [source](src/README.md), and [tests](tests/README.md)
 - [Contributing](CONTRIBUTING.md)

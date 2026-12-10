@@ -92,6 +92,7 @@
 "tests/test_editor_selection.py" = ["gui", "host"]
 "tests/test_first_view.py" = ["gui", "host", "synth"]
 "tests/test_no_hidden_characters.py" = []
+"tests/test_version_rules.py" = []
 "tests/test_mark_table.py" = []
 "tests/test_folders.py" = ["cli", "host"]
 "tests/test_forged_leads.py" = ["host"]
@@ -379,7 +380,7 @@ triggers = [
 [always]
 # Guards that read the whole tree: cheap (a file read each), so they run for every change that is not inert, and their receipt
 # names every source and test file.
-tests = ["tests/test_size_ratchet.py"]
+tests = ["tests/test_size_ratchet.py", "tests/test_version_rules.py"]
 
 [everywhere]
 # No tracked text file holds a character that draws as nothing or as something else (tests/test_no_hidden_characters.py).
@@ -483,7 +484,17 @@ tests = ["tests/test_protocol_conformance.py"]
 reason = "the reference host in Python, run as `python -m lico_host` by the conformance test"
 
 [[sources]]
-glob = "spec/**"
+glob = "tests/version_steps_approved.toml"
+tests = ["tests/test_version_rules.py"]
+reason = "the steps of a version that the owner allowed, which the version rule test reads"
+
+[[sources]]
+glob = "spec/versioning.md"
+tests = ["tests/test_version_rules.py"]
+reason = "the version rule that the test enforces: it reads the file and holds it to its own names"
+
+[[sources]]
+glob = "spec/bot-index.md"
 tests = []
 cargo = ["ipc::"]
 reason = "the specification of the Bot index: a unit test of ipc/bots_spec_tests.rs (run with the rest of the ipc module) reads it (include_str!) and holds its table of constants, its defaults and its version line to the code, so a change of the document runs that test (the one place that is not inert among the documents)"

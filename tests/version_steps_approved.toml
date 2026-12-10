@@ -1,0 +1,8 @@
+# Steps of a version that the rule "patch only, new components at 0.0.1" (CONTRIBUTING.md, "Versions") does not allow by itself.
+# One entry per step, with the owner's words or the card number. The test accepts exactly the step named and no other.
+# [[step]]
+# crate = "lico-example"        # the package name in its Cargo.toml
+# from = "0.0.1"                # absent for a new crate
+# to = "0.1.0"
+# approved = "the owner's chat words of 2026-12-10"
+step = []
