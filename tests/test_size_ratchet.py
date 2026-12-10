@@ -7,9 +7,9 @@ ALLOWLIST = tomllib.loads((testmap.REPO / "tests" / "size_allowlist.toml").read_
 
 
 def counted(files, root=testmap.REPO):
-    """path -> number of lines, for the Rust and Python files under src/ and tests/."""
+    """path -> number of lines, for the Rust and Python files under src/, tests/, components/ and tools/ (the crates split out of the host are counted like the host)."""
     return {f: len((Path(root) / f).read_text(errors="replace").splitlines())
-            for f in files if f.endswith((".rs", ".py")) and f.startswith(("src/", "tests/"))}
+            for f in files if f.endswith((".rs", ".py")) and f.startswith(("src/", "tests/", "components/", "tools/"))}
 
 
 def problems(lines, allowed, limit):
@@ -45,3 +45,12 @@ def test_the_guard_names_a_new_big_file_a_grown_one_and_a_stale_entry():
     ]
     assert problems({"src/c.py": 1100}, {"src/c.py": 1200}, 800) == []          # shrinking is free
 
+
+def test_the_files_of_the_components_and_the_tools_are_counted_like_the_host(tmp_path):
+    files = {"src/a.rs": 3, "tests/b.py": 4, "components/x/src/lib.rs": 801, "components/x/tests/t/main.rs": 5, "tools/xtask/src/graph.rs": 6, "doc/c.md": 900, "exp/d.py": 900}
+    for name, n in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("x\n" * n)
+    lines = counted(list(files), tmp_path)
+    assert lines == {"src/a.rs": 3, "tests/b.py": 4, "components/x/src/lib.rs": 801, "components/x/tests/t/main.rs": 5, "tools/xtask/src/graph.rs": 6}
+    assert problems(lines, {}, 800) == ["components/x/src/lib.rs has 801 lines, over the limit of 800: split it, or ask the owner for an entry in tests/size_allowlist.toml"]
