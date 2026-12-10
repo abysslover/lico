@@ -1,7 +1,7 @@
 # M26-P01 Plan: The First Crate Cut Out Of `lico`, `fmindex` (The Pilot Of The Split)
 
-- Status: in_progress for the plan and the specification (2026-12-10; Approved: the owner's answer A of the card OD-220 and the chat word "진행" of the same day); **no code moves until the owner gives the prefix `phase/M26-P01-`**
-- Version: 1.0.2 (1.0.2: the version rules live in spec/versioning.md and are enforced by a test, not in a dated note; 1.0.1: the first version of the component is `0.0.1` by the owner's word and the rules are written down in the version rules note; 1.0.0: the first plan)
+- Status: in_progress (2026-12-10; Approved: the owner's answer A of the card OD-220 and the chat word "진행" of the same day; the prefix `phase/M26-P01-` was given the same day, "그 다음에 접두어 시작")
+- Version: 1.0.3 (1.0.3: what a split means, in the owner's words of 2026-12-10, is written as rules and the steps follow them; three corrections found by reading the code: `from_bytes` is test-only, the error words are eleven, the test-support names are three; 1.0.2: the version rules live in spec/versioning.md and are enforced by a test, not in a dated note; 1.0.1: the first version of the component is `0.0.1` by the owner's word and the rules are written down in the version rules note; 1.0.0: the first plan)
 - Branch: `doc/M26-P01-plan` (this note; local, not pushed); the code branch will be `phase/M26-P01-fmindex-crate` after the prefix
 - Milestone: M26, the split of the `lico` crate (the milestone note follows this plan; the rules are the accepted [component rules](../../../product/202611/20261114/00001_component_rules/component_rules.md) of M15)
 - Follows: the Phase 0 report (private handoff folder `componentsplit/phase0/PHASE0_REPORT.md`, 2026-12-10), the card OD-220 (answer A: `fmindex` as a pilot, then the `gui` crate), the plan M15-P03 (the precedent: `png`)
@@ -10,6 +10,16 @@
 ## The owner's words (2026-12-10)
 
 The gate of the commit is heavy because the whole crate is rebuilt and retested; split the crate, now. The card OD-220 was answered A: cut `fmindex` first as a pilot (about 1 percent of the build), then go straight to the `gui` crate. The chat word was "진행".
+
+## What the split means (the owner's words, 2026-12-10)
+
+Cutting a crate is worth doing only if the owner of the module and the owner of the host can each work without the other. The owner said: the module and the host each keep their own specification and contract documents; the host does not care how the logic of the module changed as long as the API did not; the module guarantees its behaviour; and the tests go with the module, finished there, so that the host does not do them again and has only the least tests of its own. These become the rules of this pilot, and of every component after it:
+
+1. **Two documents, one contract.** The component's `SPEC.md` says what it promises (API, invariants, error words, versioning, the test-support names). The host side says what it relies on: one short `Uses` list (the names of the component it calls, the version it pins) kept with the host's own spec, so a change in either is a change of a named line.
+2. **Behaviour is proved in the component.** Every test of what the index does (answers equal a naive scan, damaged files refused, the map) lives in the component and its receipt is the proof. The host's gate does not run them again: a change of the host alone runs no component test (the receipt is valid); a change of the component runs its tests, and the tests of the host's thin use of it.
+3. **The host keeps only tests of its own logic.** After the move each test of a consumer (`bot_index`, `bot_corpus`, `hist_corpus` and their tests) is looked at once: a test that checks what the consumer does with an answer stays; a test that really checks the index (the same relationship the component already pins) is shown to be covered by a named component test and then moves or goes with that proof written in the commit. No test is deleted or weakened without that proof.
+4. **A change inside is not the host's concern.** A patch of the component that keeps its API (and its test receipt) does not make the host retest; the host takes a new version on purpose by changing its pin (the version rules, [spec/versioning.md](../../../../spec/versioning.md)).
+5. **Test support is part of the contract.** The few helpers the host's tests need (`from_bytes`, `with_the_kept_rows_moved`, `mapping_of`) are the component's fault-injection names behind the feature `testing`; they are listed in `SPEC.md` and in the names test, so the host does not reach into anything else.
 
 ## What this phase is for
 
@@ -27,8 +37,8 @@ The gate of the commit is heavy because the whole crate is rebuilt and retested;
 | Purpose | An FM-index over a list of documents: which documents of a corpus hold a word, found without reading them; the file format of the index and its check; the read-only map of an index file. It owns nothing else: no corpus, no text folding, no search policy, no file layout of a Bot. | SEEN IN CODE (module doc) / wording PROPOSED |
 | API: constants | `SEPARATOR = 0xFF`, `TERMINATOR = 0x00`, `CHECKPOINT = 1024`, `SAMPLE = 32` | SEEN IN CODE |
 | API: types | `Fm<B = Vec<u8>>`, `Found`, `Mapped` | SEEN IN CODE |
-| API: functions | `checksum(&[u8]) -> u64`; `Fm::build`, `build_with(docs, checkpoint, sample)`, `from_bytes`, `open(image: B)`, `as_bytes`, `to_bytes`, `image`, `len`, `docs`, `range`, `count`, `position`, `doc_of`, `documents(pattern, max_rows) -> Found`, `places`; `Mapped::open(&File)`, `release`, `resident_permille` | SEEN IN CODE |
-| Test support | feature `testing` (off by default; only the consumers' `[dev-dependencies]` turn it on): `Fm::with_the_kept_rows_moved` (today `pub(crate)`, used by the tests of `bot_corpus` and `hist_corpus_narrow`) and `mapping_of` (today `pub(crate)` in `tests.rs`, used by `hist_corpus_narrow_tests`); never in the production binary | SEEN IN CODE (the two users) / feature PROPOSED |
+| API: functions | `checksum(&[u8]) -> u64`; `Fm::build`, `build_with(docs, checkpoint, sample)`, `open(image: B)`, `as_bytes`, `to_bytes`, `image`, `len`, `docs`, `range`, `count`, `position`, `doc_of`, `documents(pattern, max_rows) -> Found`, `places`; `Mapped::open(&File)`, `release`, `resident_permille` | SEEN IN CODE |
+| Test support | feature `testing` (off by default; only the consumers' `[dev-dependencies]` turn it on), three names: `Fm::from_bytes` (today `pub` but `#[cfg(test)]` only, used by `bot_index_tests`), `Fm::with_the_kept_rows_moved` (`pub(crate)`, `#[cfg(test)]`, used by the tests of `bot_corpus` and `hist_corpus_narrow`) and `mapping_of` (`pub(crate)` in `tests.rs`, used by `hist_corpus_narrow_tests`); never in the production binary | SEEN IN CODE (the three users) / feature PROPOSED |
 | Not API | `sais` (the suffix array building), the layout constants of the header, the check functions | SEEN IN CODE |
 | I1 | an answer of the index equals the answer of a naive scan of the documents (`count`, `places`, `documents`), for any pattern without `0x00`/`0xFF` | SEEN IN CODE (the tests make every answer equal to a scan) |
 | I2 | a word is never found across two documents (a word has no separator) | SEEN IN CODE |
@@ -36,11 +46,11 @@ The gate of the commit is heavy because the whole crate is rebuilt and retested;
 | I4 | a file that was cut, changed or of another kind is refused by name and never answers (every field is checked before use; one checksum) | SEEN IN CODE |
 | I5 | no panic on any input bytes: a bad image is `Err(&'static str)` | PROPOSED (a fuzz-like test over cut and flipped images) |
 | I6 | the map is read-only and private; a `Mapped` is `Send + Sync`; it gives its bytes as a slice for as long as it lives | SEEN IN CODE (the SAFETY comments) |
-| E1 | errors are `&'static str` words (`unreadable`, `empty`, `map_failed`, and the check words); the words are part of the contract | SEEN IN CODE |
+| E1 | errors are `&'static str` words, eleven: `alloc_failed`, `checkpoint_not_power_of_two`, `corrupt`, `empty`, `map_failed`, `reserved_byte`, `sample_must_be_positive`, `terminator_not_unique_last`, `text_too_long`, `unreadable`, `version` (the last two of the `sais` kind come from `sais.rs`); the words are part of the contract | SEEN IN CODE |
 | Dependencies | none (std only; the five C functions are declared by hand); used by `lico` only; layer 0 | SEEN IN CODE |
 | Edge to cut | none: the module names no other module | SEEN IN CODE |
 | Versioning rule | major = the contract breaks (an API name, an error word, the file format); minor = it grows; patch = nothing in it changes. **First version `0.0.1`** (the owner, 2026-12-10; the rules are in [the version rules](../../../../spec/versioning.md)) | PROPOSED |
-| Contract tests | the 20 existing tests move as they are; new: `the_public_names_are_exactly_these` (API), `a_cut_or_flipped_image_is_an_error_and_never_a_panic` (I5), `the_error_words_are_these` (E1) | SEEN IN CODE / new PROPOSED |
+| Contract tests | the 20 existing tests move as they are; three new, written and green on the unchanged code in step 2: `the_public_names_are_exactly_these` (API: typed names and a scan of every `pub` item), `a_cut_or_flipped_image_is_an_error_and_never_a_panic` (I5: every cut and every flipped byte, sealed again, then asked), `the_error_words_are_these` (E1: the scan of the eleven words and each word a caller can make happen) | SEEN IN CODE / written |
 | Pattern | a plain extraction (no upward edge to invert, so no port), plus the `testing` feature as the adapter for the consumers' tests | PROPOSED |
 | Budget | the default 256 MiB and 30 s, to be confirmed by `cargo xtask test fmindex` | PROPOSED |
 
@@ -55,9 +65,10 @@ The gate of the commit is heavy because the whole crate is rebuilt and retested;
 
 - [ ] 1. This note; the prefix word; the branch; the milestone note of M26.
 - [ ] 2. Pin the present: the 20 tests green on the unchanged code (receipt noted); the three new contract tests written against the code where it is, each shown to fail under a hand mutation before it counts.
-- [ ] 3. The move to `components/fmindex/` (a move only): `Cargo.toml`, `SPEC.md`, the sources and `tests.rs`; `lico` depends on `lico-fmindex` (path and version); the imports `crate::fmindex::` of the six files become `lico_fmindex::`; `unified.rs` loses the `mod`; the two helpers behind the feature `testing`.
+- [ ] 3. The move to `components/fmindex/` (a move only): `Cargo.toml`, `SPEC.md`, the sources and `tests.rs`; `lico` depends on `lico-fmindex` (path and version); the imports `crate::fmindex::` of the six files become `lico_fmindex::`; `unified.rs` loses the `mod`; the three helpers behind the feature `testing`; the label `"fmindex/mod.rs"` of the two constants in `ipc/bots_spec_tests.rs` follows the file.
+- [ ] 3b. The consumers' tests looked at once (rule 3 of the split): a list of the tests of `bot_index`, `bot_corpus`, `hist_corpus` that check the index and not the consumer, each with the component test that already covers it or the reason it stays; the host's `Uses` list written beside its spec (rule 1). Nothing is deleted without the named proof.
 - [ ] 4. The manifest check (taught the first-version rule: a new component at any version but `0.0.1` is refused, with a test of both cases), the graph (`cargo xtask graph` shows `fmindex` as a component with no edge into `lico`), `cargo xtask test fmindex --record`, `RECEIPT.json`.
-- [ ] 5. The test map: the line of `fmindex`; the check that a filter selecting 0 tests fails; the hook selects by component (items 2 and 3 above).
+- [ ] 5. The test map: the line of `fmindex`; the check that a filter selecting 0 tests fails; the hook selects by component (items 2 and 3 above): a change of the host alone runs no test of the component, a change under `components/fmindex/` runs its tests (rule 2).
 - [ ] 6. The identity (item 1 above), shown by a build after a change under `components/` only.
 - [ ] 7. The measure: the largest build process of a rebuild of the test profile before and after (`/usr/bin/time -v`, with a real change of a source file, not a new file), the test binary size, the time of the hook's test run; the numbers are said as measured, the saving is expected to be small (about 1 percent of the lines), and the model of Phase 0 (linear in lines) is checked against it.
 - [ ] 8. The version of the program (the next free patch), the CHANGELOG, the release binary rebuilt and relinked; the report with the numbers, the mutations and the deviations.

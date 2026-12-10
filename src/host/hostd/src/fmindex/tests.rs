@@ -449,3 +449,145 @@ fn a_mapped_file_is_advised_for_reads_in_no_order_and_gives_its_pages_back_when_
     assert!(mapping_of(at).0 >= 8192);
     assert_eq!(mapped.as_ref(), &bytes[..]);
 }
+
+/// What `pub` says in a source: the head of each line that begins an item or a field with `pub ` (not `pub(crate)`), up to the first of `(<:;={`.
+fn public_heads(source: &str) -> Vec<String> {
+    let mut heads: Vec<String> = source
+        .lines()
+        .map(str::trim_start)
+        .filter(|line| line.starts_with("pub "))
+        .map(|line| line.split(['(', '<', ':', ';', '=', '{']).next().unwrap_or(line).trim_end().to_string())
+        .collect();
+    heads.sort();
+    heads
+}
+
+/// The error words a source can give: each literal after `Err(` and after `map_err(|_| `.
+fn error_words(source: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    for lead in ["Err(\"", "map_err(|_| \""] {
+        let mut rest = source;
+        while let Some(at) = rest.find(lead) {
+            rest = &rest[at + lead.len()..];
+            words.push(rest[..rest.find('"').unwrap()].to_string());
+        }
+    }
+    words.sort();
+    words.dedup();
+    words
+}
+
+#[test]
+fn the_public_names_are_exactly_these() {
+    // the names and the signatures: a name that goes, or a signature that changes, stops this from compiling
+    let _: (u8, u8, usize, usize) = (SEPARATOR, TERMINATOR, CHECKPOINT, SAMPLE);
+    let _: fn(&[u8]) -> u64 = checksum;
+    type Built = std::result::Result<Fm, &'static str>;
+    let _: fn(&[Vec<u8>]) -> Built = Fm::build::<Vec<u8>>;
+    let _: fn(&[Vec<u8>], usize, usize) -> Built = Fm::build_with::<Vec<u8>>;
+    let _: fn(&[u8]) -> Built = Fm::from_bytes;
+    let _: fn(Vec<u8>) -> Built = Fm::open;
+    let _: fn(&Fm) -> &[u8] = Fm::as_bytes;
+    let _: fn(&Fm) -> Vec<u8> = Fm::to_bytes;
+    let _: fn(&Fm) -> &Vec<u8> = Fm::image;
+    let _: fn(&Fm) -> usize = Fm::len;
+    let _: fn(&Fm) -> usize = Fm::docs;
+    let _: fn(&Fm, &[u8]) -> (usize, usize) = Fm::range;
+    let _: fn(&Fm, &[u8]) -> usize = Fm::count;
+    let _: fn(&Fm, usize) -> Option<usize> = Fm::position;
+    let _: fn(&Fm, usize) -> Option<(usize, usize)> = Fm::doc_of;
+    let _: fn(&Fm, &[u8], usize) -> Found = Fm::documents;
+    let _: fn(&Fm, &[u8]) -> Vec<(usize, usize)> = Fm::places;
+    let _: fn(&std::fs::File) -> std::result::Result<Mapped, &'static str> = Mapped::open;
+    let _: fn(&Mapped) = Mapped::release;
+    let _: fn(&Mapped) -> Option<u32> = Mapped::resident_permille;
+    fn send_sync<T: Send + Sync + AsRef<[u8]>>() {}
+    send_sync::<Mapped>();
+    // `Found` has these three fields and no other (a literal that names them all)
+    let found = Found { docs: vec![1], rows: 2, complete: true };
+    assert_eq!((found.docs, found.rows, found.complete), (vec![1], 2, true));
+    // and no `pub` item that this list does not name
+    let mut heads = public_heads(include_str!("mod.rs"));
+    heads.extend(public_heads(include_str!("mapped.rs")));
+    heads.sort();
+    let expected = [
+        "pub complete", "pub const CHECKPOINT", "pub const SAMPLE", "pub const SEPARATOR", "pub const TERMINATOR", "pub docs", "pub fn as_bytes", "pub fn build", "pub fn build_with", "pub fn checksum",
+        "pub fn count", "pub fn doc_of", "pub fn docs", "pub fn documents", "pub fn from_bytes", "pub fn image", "pub fn len", "pub fn open", "pub fn open", "pub fn places", "pub fn position",
+        "pub fn range", "pub fn release", "pub fn resident_permille", "pub fn to_bytes", "pub rows", "pub struct Fm", "pub struct Found", "pub struct Mapped", "pub use mapped",
+    ];
+    assert_eq!(heads, expected, "the public surface of the index changed: this is a change of its contract");
+}
+
+#[test]
+fn the_error_words_are_these() {
+    let mut words = error_words(include_str!("mod.rs"));
+    words.extend(error_words(include_str!("mapped.rs")));
+    words.extend(error_words(include_str!("sais.rs")));
+    words.sort();
+    words.dedup();
+    let expected = [
+        "alloc_failed", "checkpoint_not_power_of_two", "corrupt", "empty", "map_failed", "reserved_byte", "sample_must_be_positive", "terminator_not_unique_last", "text_too_long", "unreadable", "version",
+    ];
+    assert_eq!(words, expected, "the error words are part of the contract: a word that is added, renamed or dropped is a change of it");
+    // the words a caller can make happen are said as they are (the others need a failed allocation, a failed system call or a text of 2 GiB)
+    let docs = vec![b"hello world".to_vec()];
+    assert_eq!(Fm::build_with(&docs, 3, 3).err(), Some("checkpoint_not_power_of_two"));
+    assert_eq!(Fm::build_with(&docs, 4, 0).err(), Some("sample_must_be_positive"));
+    assert_eq!(Fm::build(&[vec![b'a', SEPARATOR]]).err(), Some("reserved_byte"));
+    assert_eq!(Fm::build(&[vec![b'a', TERMINATOR]]).err(), Some("reserved_byte"));
+    assert_eq!(Fm::from_bytes(&[]).err(), Some("corrupt"));
+    let bytes = Fm::build_with(&docs, 4, 3).unwrap().to_bytes();
+    let mut other = bytes.clone();
+    other[8..12].copy_from_slice(&2u32.to_le_bytes());
+    assert_eq!(Fm::from_bytes(&reseal(other)).err(), Some("version"));
+    assert_eq!(TempFile::new(b"").mapped().err(), Some("empty"));
+    let folder = std::fs::File::open(std::env::temp_dir()).unwrap();
+    assert_eq!(Mapped::open(&folder).err(), Some("map_failed"));
+}
+
+#[test]
+fn a_cut_or_flipped_image_is_an_error_and_never_a_panic() {
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    let mut rng = Rng(0x00c0_ffee_5eed);
+    let docs = random_docs(&mut rng, 10, 60, 5);
+    let bytes = Fm::build_with(&docs, 4, 3).unwrap().to_bytes();
+    // what is asked of an index that was accepted: nothing may panic, whatever its answers are
+    let ask = |fm: &Fm| {
+        for pattern in [&b"a"[..], b"ab", b"abc", b"\x01", b"zz"] {
+            let _ = (fm.range(pattern), fm.count(pattern), fm.places(pattern), fm.documents(pattern, 1000), fm.documents(pattern, 1));
+        }
+        for at in (0..fm.len() + 3).step_by(7) {
+            let _ = (fm.position(at), fm.doc_of(at));
+        }
+    };
+    let mut accepted = 0usize;
+    // every cut, whether it is sealed again or not
+    for cut in 0..bytes.len() {
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            assert!(Fm::from_bytes(&bytes[..cut]).is_err(), "a cut");
+            if cut > 8 {
+                if let Ok(fm) = Fm::from_bytes(&reseal(bytes[..cut].to_vec())) {
+                    ask(&fm);
+                }
+            }
+        }));
+        assert!(result.is_ok(), "cut to {cut} bytes: a panic or an index that was accepted");
+    }
+    // every byte flipped, with the checksum sealed again so that only the structure can refuse it
+    for at in 0..bytes.len() - 8 {
+        for bit in [0x01u8, 0x08, 0x80] {
+            let mut flipped = bytes.clone();
+            flipped[at] ^= bit;
+            let outcome = catch_unwind(AssertUnwindSafe(|| {
+                assert!(Fm::from_bytes(&flipped).is_err(), "the checksum must see byte {at}");
+                Fm::from_bytes(&reseal(flipped.clone())).map(|fm| ask(&fm)).is_ok()
+            }));
+            match outcome {
+                Ok(was_accepted) => accepted += usize::from(was_accepted),
+                Err(_) => panic!("byte {at} flipped by {bit:#x}: a panic"),
+            }
+        }
+    }
+    // some flips leave a valid structure (a byte of the transform that is another symbol): those answer, wrongly perhaps, and never panic
+    assert!(accepted > 0, "the test must reach the questions as well as the refusals");
+}
