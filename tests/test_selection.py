@@ -105,6 +105,15 @@ def test_a_rust_module_the_map_does_not_know_selects_everything(tree):
     assert chosen(tree, HOSTD + "newmod.rs")[0].everything
 
 
+def test_a_removed_file_of_a_module_that_left_the_tree_does_not_select_everything_but_a_file_that_is_there_still_does(tree):
+    gone = HOSTD + "left/mod.rs"                                      # not in the tree: the module became a component
+    result, tests = chosen(tree, gone)
+    assert not result.everything and not result.cargo and tests == [] and result.reasons[0][1].startswith("inert: a removed file"), result.reasons
+    (tree / (HOSTD + "newmod.rs")).write_text("")
+    assert chosen(tree, HOSTD + "newmod.rs")[0].everything             # a file that exists and is in no map is still default-deny
+    assert chosen(tree, HOSTD + "core.rs")[0].cargo == {"core::", "gui::"}, "a mapped module is selected as before"
+
+
 def test_a_build_input_selects_every_test_that_starts_the_product_and_makes_the_acceptance_run_due(tree):
     result, tests = chosen(tree, "src/host/hostd/Cargo.lock")
     assert tests == ["tests/test_cred.py", "tests/test_host.py", "tests/test_window.py"] and "" in result.cargo

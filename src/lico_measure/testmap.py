@@ -337,6 +337,9 @@ def select(paths, tmap=None, files=None, root=REPO):
             result.cargo |= {f"{m}::" for m in sorted(dependents)}
             result.files |= {f for f in test_files if runs(f, areas)}
             result.reasons.append((path, f"rust module {module}; used by {', '.join(sorted(dependents - {module})) or 'nothing'}; areas {', '.join(sorted(areas))}"))
+        elif module is not None and module not in module_areas and not (Path(root) / path).exists():
+            # a file of a module that has left the tree (it became a component): what named it changed in the same commit, or the build says so
+            result.reasons.append((path, f"inert: a removed file of rust module {module}, which is no longer in the map"))
         elif module is not None:
             everything(path, f"rust module {module} is not in the map")
         elif path.startswith("tests/fixtures/"):
