@@ -1,6 +1,6 @@
 [package]
 name = "lico-host"
-version = "0.9.43"
+version = "0.9.44"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -41,6 +41,7 @@ lico-memguard = { path = "../../../components/memguard" }
 lico-frame = { path = "../../../components/frame" }
 lico-vt = { path = "../../../components/vt" }
 lico-fmindex = { path = "../../../components/fmindex" }
+lico-util = { path = "../../../components/util" }
 
 [dev-dependencies]
 lico-png = { path = "../../../components/png", features = ["testing"] }

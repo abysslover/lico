@@ -95,17 +95,7 @@ pub fn civil(secs: i64, offset: i64) -> Civil {
 }
 
 // ---------------------------------------------------------------------------------- words
-/// `4 B`, `4.0 KiB`, `1.5 MiB`: a tenth of a unit, rounded half up, in whole numbers.
-pub fn size_text(bytes: usize) -> String {
-    let tenths = |unit: usize| (bytes * 10 + unit / 2) / unit;
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else if tenths(1024) < 10_240 {
-        format!("{}.{} KiB", tenths(1024) / 10, tenths(1024) % 10)
-    } else {
-        format!("{}.{} MiB", tenths(1 << 20) / 10, tenths(1 << 20) % 10)
-    }
-}
+pub use lico_util::size::size_text;
 
 /// How a session is called in a header: the name the person gave it, else the last part of its folder, else the start of its id; the characters that would end the header early
 /// or split it (`'`, `[`, `]`, `|`, `(`, `)`) become `_`.

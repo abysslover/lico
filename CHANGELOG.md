@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.44 — 2026-12-11 (`M28-P01`)
+
+- **The small shared leaves are a component of their own.** `lico-util 0.0.1` (`components/util/`, its own `SPEC.md`, 15 tests, receipt recorded) holds what several parts of Lico shared and what needs nothing of the host: base64, hex, the cadence knob of a test host, `random_hex`, the size text, the shape check of a name or folder path (with the list of code points removed from provider text), the allocator trim, and the synthetic makers of test data.
+  A move only, no behaviour changed: the host keeps one-line re-exports at the old paths (`base64`, `payload`, `knob`, `core::random_hex`, `memory::trim_heap`, `transfer::size_text`, `folders::{MAX_PATH, refused_char, valid_path_shape}`, `codex::dropped`) so that the 65 files that name them did not change in the same commit; the synthetic agent names the component directly. The four `#[allow(dead_code)]` lines the moved code carried are gone (a public function of a library needs none).
+  `procs` stays in the host on purpose: it holds process-global state (the spawner and the list of groups to end), so it is not a leaf and goes with the terminal and agy cut. Local, not pushed.
+
 ## 0.9.43 — 2026-12-10 (`M26-P03`)
 
 - **The window is a crate of its own.** The workspace has three packages for the program: `lico-host` (the library `lico_host`, the host, in `src/host/hostd`), `lico-gui` (the library `lico_gui`, the window, 49,502 lines and 926 tests, in `src/host/gui`) and `lico` (the executable, a thin `main.rs` in `src/host/lico`).

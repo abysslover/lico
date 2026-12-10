@@ -1,0 +1,49 @@
+# lico-util 0.0.1 - specification
+
+Written in M28-P01 (the small shared leaves; the plan is `doc/plans/202612/20261210/20261210_09_M28-P01_shared_leaves_plan.md`) from the code as it stood in the host: every function here is the host's own, moved without a change of behaviour. The `#[allow(dead_code)]` lines the host kept on four of them are gone (a public function of a library needs none).
+
+## Purpose
+
+Small pure functions that several parts of Lico share and that need nothing of the host. It owns no state, no file, no socket and no policy. It is the place the later cuts (the search cluster, the board family, the bots tree, the records) take these from, so that none of them copies one or depends on the host for it.
+
+## API
+
+| Name | Meaning |
+|---|---|
+| `base64::base64_encode(&[u8]) -> String`, `base64::base64_decode(&str) -> Option<Vec<u8>>` | standard base64 with `=` padding; the decoder refuses anything that is not canonical |
+| `hex::hex(&[u8]) -> String`, `hex::unhex(&str) -> Option<Vec<u8>>` | lower-case hexadecimal text of bytes, and back (upper case, an odd length or another character is `None`) |
+| `knob::millis_from(Option<&str>, floor, default) -> u64`, `knob::shortened(name, floor, default) -> Duration` | a cadence a test may shorten through an environment variable: a value outside `floor..=default` is ignored |
+| `random::random_hex(bytes) -> String` | `2 * bytes` lower-case hex characters read from `/dev/urandom` |
+| `size::size_text(bytes) -> String` | `4 B`, `4.0 KiB`, `1.5 MiB` |
+| `shape::MAX_PATH`, `shape::dropped(u32) -> bool`, `shape::refused_char(char) -> bool`, `shape::valid_path_shape(&str) -> bool` | the shape of a name or folder path and the list of code points removed from provider text |
+| `heap::trim_heap()` | asks the C allocator to give free pages back |
+| `synthetic::{payload, text_line, realistic_line}` | deterministic makers of test data from a sequence number; production code does not import them |
+
+The public names are exactly these.
+
+## Invariants
+
+- **I1** `base64_decode(base64_encode(b)) == Some(b)` for every byte string; `base64_decode` is `None` for a text that is not canonical base64 (wrong length, a character outside the alphabet, bits left over in the last group).
+- **I2** `unhex(hex(b)) == Some(b)`; `hex` writes lower case only and `unhex` reads lower case only.
+- **I3** `millis_from` never returns a value above `default` or below `floor` unless it is `default`; an unreadable value is `default`.
+- **I4** `random_hex(n)` is `2n` hex characters from the system source, and panics only if the source cannot be read.
+- **I5** `size_text` rounds half up to one decimal and writes MiB from 1,024 KiB (a value that rounds to 1,024.0 KiB is written as MiB).
+- **I6** `valid_path_shape` is false for the empty text, for more than `MAX_PATH` characters (characters, not bytes), and for any control character or character `dropped` names; U+200C and U+200D stay.
+- **I7** `trim_heap` changes no data and does nothing off Linux with glibc.
+- **I8** the synthetic makers are a pure function of their arguments; the standard text workload is the one every earlier measurement used (its three test lines pin it).
+
+## Errors
+
+None cross the boundary: `Option` for the decoders, a panic only for an unreadable system source.
+
+## Dependencies
+
+The standard library only (`depends = []`, `external = []`).
+
+## Versioning
+
+Adding a function is a patch. Changing what a function returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest.
+
+## Contract tests
+
+`tests/contract.rs`, one per public name and per invariant above, using the public names only; the two tests of the knob and the two of the synthetic workload moved here with their code (`src/knob.rs`, `src/synthetic.rs`).

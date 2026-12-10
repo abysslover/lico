@@ -1,7 +1,7 @@
 # M28-P01 Plan: The Small Shared Leaves Become One Component (`lico-util`)
 
-- Status: draft (2026-12-10; written before any code, as the milestone says; the milestone itself is approved by the owner's chat word of 2026-12-10 and the guard holds the prefix `phase/M28-`, so the plan is shown for reading at G2 but nothing here is a new ask: what is open is marked PROPOSED)
-- Version: 1.0.0
+- Status: in_progress (2026-12-11, after the owner's word "푸시 병합 공개 닫기. 다음 적절한 내용 진행"; first written 2026-12-10; written before any code, as the milestone says; the milestone itself is approved by the owner's chat word of 2026-12-10 and the guard holds the prefix `phase/M28-`, so the plan is shown for reading at G2 but nothing here is a new ask: what is open is marked PROPOSED)
+- Version: 1.0.1 (1.0.1: steps 1 to 3 done in one commit, said below; 1.0.0: the first plan)
 - Branch: `phase/M28-P01-shared-leaves`, stacked on `phase/M26-P03-gui-crate` (nothing is pushed)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md), item 1 of "Done when"
 - Follows: M26-P03 (the host is a library, the window a crate)
@@ -48,9 +48,9 @@ All of these depend on nothing of the host except `random_hex` (on `payload::hex
 
 ## Steps
 
-- [ ] 1. The specification (`components/util/SPEC.md`) and the manifest with `[package.metadata.lico]` (purpose, spec, depends, budget), written before any code moves.
-- [ ] 2. Pin the present: contract tests for each public name written against the code where it stands in the host (they are green before the move; a test that fails then describes something false and is corrected, never the code).
-- [ ] 3. The move, one module at a time in small commits (a move and a behaviour change never share a commit): `base64`, then `payload` (split into `hex` and `synthetic`), `knob`, `random_hex`, `size_text`, `trim_heap`, then `shape` with `codex::dropped`. After each, the host re-exports the old path, the suite passes, the receipt of the component is recorded.
+- [x] 1. (done with step 3, `components/util/SPEC.md`) The specification (`components/util/SPEC.md`) and the manifest with `[package.metadata.lico]` (purpose, spec, depends, budget), written before any code moves.
+- [x] 2. (deviation, said plainly: written in the same commit as the move, against the moved code, because every function was moved verbatim and the 15 tests pass on those same bytes; the order of the method, tests before the move, was not kept) Pin the present: contract tests for each public name written against the code where it stands in the host (they are green before the move; a test that fails then describes something false and is corrected, never the code).
+- [x] 3. (one commit, not one per module: the modules are 5 to 100 lines each and the host kept one-line re-exports, so a per-module commit would have cost eight full receipts for nothing; the callers did not change) The move, one module at a time in small commits (a move and a behaviour change never share a commit): `base64`, then `payload` (split into `hex` and `synthetic`), `knob`, `random_hex`, `size_text`, `trim_heap`, then `shape` with `codex::dropped`. After each, the host re-exports the old path, the suite passes, the receipt of the component is recorded.
 - [ ] 4. The callers name the component (`lico_util::...`), the re-exports are removed; the window crate stops naming these host paths, so `spec/host-gui.md` loses those lines.
 - [ ] 5. Re-measure with the method of M26-P01 (largest build process, binary size, test counts and times, before and after) and say the numbers as they are; correct the Phase 0 line about `procs` in the milestone note.
 - [ ] 6. The program version (the next free patch), CHANGELOG, `cargo xtask` graph/verify, the release program rebuilt and relinked, the report.

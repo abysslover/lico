@@ -1,0 +1,18 @@
+[package]
+name = "lico-util"
+version = "0.0.1"
+edition = "2021"
+description = "Small pure functions that several parts of Lico share: base64, hex, a cadence knob read from the environment, random hex, the size text, the shape check of a name or folder path, the allocator trim."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+
+[package.metadata.lico]
+purpose = "Small pure functions that several parts of Lico share and that need nothing of the host: base64, hex, a cadence knob, random hex from the system, the size text, the shape check of a name or folder path, the allocator trim. It owns no state, no file, no socket and no policy."
+spec = "SPEC.md"
+depends = []
+external = []
+budget = { mib = 256, seconds = 30 }

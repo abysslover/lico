@@ -106,18 +106,7 @@ pub fn init_allocator() {
     }
 }
 
-/// Ask the C allocator to return free heap and arena pages to the kernel after a large transient buffer or view is dropped (`MB-06`).
-pub fn trim_heap() {
-    #[cfg(all(target_os = "linux", target_env = "gnu"))]
-    {
-        extern "C" {
-            fn malloc_trim(pad: usize) -> i32;
-        }
-        unsafe {
-            let _ = malloc_trim(0);
-        }
-    }
-}
+pub use lico_util::heap::trim_heap;
 
 pub fn json_of(f: &Figure) -> Value {
     json!({"private_kb": f.private_kb, "rss_kb": f.rss_kb, "max_rss_kb": f.max_rss_kb, "processes": f.processes})

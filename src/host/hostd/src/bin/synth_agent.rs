@@ -6,8 +6,8 @@
 //! beginning with `ask` raises an approval) and `P <n> <allow|deny>` (an approval answer).
 //! It uses no network, credential or provider.
 
-#[path = "../payload.rs"]
-mod payload;
+use lico_util::hex::{hex, unhex};
+use lico_util::synthetic::{payload, realistic_line, text_line};
 
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
@@ -30,9 +30,9 @@ fn main() {
     let realistic = args.iter().any(|a| a == "--realistic-text"); // the same lines with ordinary words only
     let text_mode = realistic || args.iter().any(|a| a == "--text"); // records are UTF-8 lines shaped like agent output
     let line_for = move |seq: i64| match (text_mode, realistic) {
-        (true, true) => payload::realistic_line(seq, size).into_bytes(),
-        (true, false) => payload::text_line(seq, size).into_bytes(),
-        _ => payload::payload(seq, size),
+        (true, true) => realistic_line(seq, size).into_bytes(),
+        (true, false) => text_line(seq, size).into_bytes(),
+        _ => payload(seq, size),
     };
     let stay = args.iter().any(|a| a == "--stay"); // an idle agent keeps handling input after its history
     let out: Out = Arc::new(Mutex::new(std::io::stdout()));
@@ -43,8 +43,8 @@ fn main() {
             let parts: Vec<&str> = line.splitn(3, ' ').collect();
             match parts.as_slice() {
                 ["I", rid, text_hex] => {
-                    let text = payload::unhex(text_hex).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
-                    if !emit(&writer, &format!("R {}", payload::hex(format!("echo {text}").as_bytes()))) {
+                    let text = unhex(text_hex).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+                    if !emit(&writer, &format!("R {}", hex(format!("echo {text}").as_bytes()))) {
                         return;
                     }
                     if text.starts_with("ask") {
@@ -54,7 +54,7 @@ fn main() {
                     emit(&writer, &format!("E {rid}"));
                 }
                 ["P", n, answer] => {
-                    emit(&writer, &format!("R {}", payload::hex(format!("approval {n} {answer}").as_bytes())));
+                    emit(&writer, &format!("R {}", hex(format!("approval {n} {answer}").as_bytes())));
                 }
                 _ => {}
             }
@@ -62,7 +62,7 @@ fn main() {
     });
     let mut seq = 0i64;
     while seq < history {
-        if !emit(&out, &format!("R {}", payload::hex(&line_for(seq)))) {
+        if !emit(&out, &format!("R {}", hex(&line_for(seq)))) {
             return;
         }
         seq += 1;
@@ -77,7 +77,7 @@ fn main() {
     let mut next_at = Instant::now();
     loop {
         next_at += interval;
-        if !emit(&out, &format!("R {}", payload::hex(&line_for(seq)))) {
+        if !emit(&out, &format!("R {}", hex(&line_for(seq)))) {
             return;
         }
         seq += 1;

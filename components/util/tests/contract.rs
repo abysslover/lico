@@ -1,0 +1,123 @@
+//! The contract of `lico-util`: one test per public name and per invariant of `SPEC.md`. It uses the public names only.
+
+use lico_util::base64::{base64_decode, base64_encode};
+use lico_util::heap::trim_heap;
+use lico_util::hex::{hex, unhex};
+use lico_util::knob::{millis_from, shortened};
+use lico_util::random::random_hex;
+use lico_util::shape::{dropped, refused_char, valid_path_shape, MAX_PATH};
+use lico_util::size::size_text;
+use lico_util::synthetic::{payload, realistic_line, text_line};
+use std::time::Duration;
+
+fn bytes_of(n: usize) -> Vec<u8> {
+    (0..n).map(|i| (i * 131 + 7) as u8).collect()
+}
+
+#[test]
+fn base64_matches_the_vectors_of_rfc_4648() {
+    for (plain, coded) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg=="), ("fooba", "Zm9vYmE="), ("foobar", "Zm9vYmFy")] {
+        assert_eq!(base64_encode(plain.as_bytes()), coded);
+        assert_eq!(base64_decode(coded).as_deref(), Some(plain.as_bytes()));
+    }
+}
+
+#[test]
+fn base64_round_trips_every_length_and_refuses_what_is_not_base64() {
+    for n in 0..=300 {
+        let b = bytes_of(n);
+        assert_eq!(base64_decode(&base64_encode(&b)), Some(b), "length {n}");
+    }
+    let all: Vec<u8> = (0..=255).collect();
+    assert_eq!(base64_decode(&base64_encode(&all)), Some(all));
+    for refused in ["Zg", "Zg=", "Z!==", "====", "Zh==", "Zm9v\n", "Zm9 v", "Zm9vYg=a"] {
+        assert_eq!(base64_decode(refused), None, "{refused:?}");
+    }
+}
+
+#[test]
+fn hex_is_lower_case_and_round_trips_every_byte() {
+    let all: Vec<u8> = (0..=255).collect();
+    let text = hex(&all);
+    assert_eq!(text.len(), 512);
+    assert!(text.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)));
+    assert_eq!(unhex(&text), Some(all));
+    assert_eq!(hex(&[0x00, 0x0f, 0xa5, 0xff]), "000fa5ff");
+    assert_eq!(unhex(""), Some(Vec::new()));
+}
+
+#[test]
+fn unhex_refuses_an_odd_length_upper_case_and_anything_else() {
+    for refused in ["a", "abc", "AB", "0g", "zz", " 0", "0x"] {
+        assert_eq!(unhex(refused), None, "{refused:?}");
+    }
+}
+
+#[test]
+fn the_knob_only_shortens() {
+    assert_eq!(millis_from(Some("300"), 100, 2_000), 300);
+    assert_eq!(millis_from(Some(" 300 "), 100, 2_000), 300);
+    for raw in [None, Some(""), Some("fast"), Some("-5"), Some("1.5"), Some("99"), Some("2001")] {
+        assert_eq!(millis_from(raw, 100, 2_000), 2_000, "{raw:?}");
+    }
+    assert_eq!(shortened("LICO_UTIL_CONTRACT_NOBODY_SETS_THIS", Duration::from_millis(100), Duration::from_secs(2)), Duration::from_secs(2));
+}
+
+#[test]
+fn random_hex_is_twice_as_long_as_its_bytes_in_lower_case_hex_and_differs_between_calls() {
+    for n in [0usize, 1, 8, 16, 32] {
+        let a = random_hex(n);
+        assert_eq!(a.len(), 2 * n);
+        assert!(a.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)), "{a}");
+    }
+    assert_ne!(random_hex(16), random_hex(16), "2^-128 of a coincidence");
+}
+
+#[test]
+fn the_size_text_has_a_tenth_of_a_unit_rounded_half_up() {
+    for (bytes, text) in [(0, "0 B"), (1, "1 B"), (1023, "1023 B"), (1024, "1.0 KiB"), (1536, "1.5 KiB"), (1_000_000, "976.6 KiB"), (1_048_064, "1023.5 KiB"), (1_048_575, "1.0 MiB"), (1_048_576, "1.0 MiB"), (5 << 20, "5.0 MiB"), (1_610_612_736, "1536.0 MiB")] {
+        assert_eq!(size_text(bytes), text, "{bytes}");
+    }
+}
+
+#[test]
+fn a_path_shape_is_refused_when_empty_too_long_or_hiding_something() {
+    assert!(valid_path_shape("/work/a b/한글"));
+    assert!(valid_path_shape(&"a".repeat(MAX_PATH)));
+    assert!(!valid_path_shape(&"a".repeat(MAX_PATH + 1)));
+    assert!(valid_path_shape(&"한".repeat(MAX_PATH)), "characters are counted, not bytes");
+    assert!(!valid_path_shape(""));
+    for hidden in ["a\nb", "a\tb", "a\u{0}b", "a\u{202e}b", "a\u{200b}b", "a\u{feff}b", "a\u{2028}b", "a\u{e0041}b", "a\u{7f}b"] {
+        assert!(!valid_path_shape(hidden), "{hidden:?}");
+    }
+    assert!(valid_path_shape("a\u{200d}b") && valid_path_shape("a\u{200c}b"), "the joiner and the non-joiner stay");
+}
+
+#[test]
+fn the_dropped_list_has_the_edges_it_always_had() {
+    for code in [0u32, 8, 0x0b, 0x0c, 0x0e, 0x1f, 0x7f, 0x9f, 0x061c, 0x200b, 0x200e, 0x200f, 0x2028, 0x2029, 0x202a, 0x202e, 0x2060, 0x2064, 0x2066, 0x2069, 0xfeff, 0xe0000, 0xe007f] {
+        assert!(dropped(code), "{code:#x}");
+    }
+    for code in [9u32, 10, 13, 0x20, 0x7e, 0xa0, 0x200c, 0x200d, 0x2065, 0xe0080, 0x41] {
+        assert!(!dropped(code), "{code:#x}");
+    }
+    assert!(refused_char('\t') && refused_char('\n'), "a tab and a line feed are controls: refused in a name though not dropped from text");
+}
+
+#[test]
+fn the_synthetic_makers_are_deterministic_and_of_the_asked_size() {
+    assert_eq!(payload(5, 100), payload(5, 100));
+    assert_ne!(payload(5, 100), payload(6, 100));
+    assert_eq!(payload(5, 100).len(), 100);
+    assert_eq!(payload(5, 0).len(), 0);
+    assert_eq!(text_line(3, 80), text_line(3, 80));
+    assert!(text_line(3, 80).len() <= 80 && realistic_line(3, 80).len() <= 80);
+}
+
+#[test]
+fn trimming_the_heap_changes_no_data() {
+    let kept = bytes_of(1 << 20);
+    let copy = kept.clone();
+    trim_heap();
+    assert_eq!(kept, copy);
+}

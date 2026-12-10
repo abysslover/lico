@@ -17,7 +17,7 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::core::{Reply, Shared};
 use crate::session::{obj, Session};
 
-pub const MAX_PATH: usize = 1024; // characters
+pub use lico_util::shape::{refused_char, valid_path_shape, MAX_PATH};
 pub const MAX_NAME: usize = 60; // characters
 const RECENT: usize = 10;
 const HELP_LIMIT: Duration = Duration::from_secs(3);
@@ -36,16 +36,6 @@ pub struct Settings {
     pub resume_latest: bool,             // a request, not a choice that is kept: continue the latest chat of the folder and account (`M10-P02`)
     pub without_program: bool,           // a request too (`start: false`, agy only): the session is made with its record and no program, which starts at the first input (`M25-P32`)
     pub target: Option<crate::driver::Target>, // where the model of a local session is (M16-P06): a loopback endpoint, the format, the model and the window
-}
-
-/// A character a name or a folder path never holds: a control character, or one that draws nothing or reorders text
-/// (the list `codex::dropped` removes from provider text), so a name read from a list cannot hide behind one.
-pub fn refused_char(c: char) -> bool {
-    c.is_control() || crate::codex::dropped(c as u32)
-}
-
-pub fn valid_path_shape(text: &str) -> bool {
-    !text.is_empty() && text.chars().count() <= MAX_PATH && !text.chars().any(refused_char)
 }
 
 /// A text with something in it that shows nothing: every character is white space or draws nothing (`leads::ignorable`: the default-ignorable
