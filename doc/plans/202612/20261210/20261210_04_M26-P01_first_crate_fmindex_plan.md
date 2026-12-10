@@ -1,7 +1,7 @@
 # M26-P01 Plan: The First Crate Cut Out Of `lico`, `fmindex` (The Pilot Of The Split)
 
 - Status: in_progress for the plan and the specification (2026-12-10; Approved: the owner's answer A of the card OD-220 and the chat word "진행" of the same day); **no code moves until the owner gives the prefix `phase/M26-P01-`**
-- Version: 1.0.0 (1.0.0: the first plan)
+- Version: 1.0.1 (1.0.1: the first version of the component is `0.0.1` by the owner's word and the rules are written down in the version rules note; 1.0.0: the first plan)
 - Branch: `doc/M26-P01-plan` (this note; local, not pushed); the code branch will be `phase/M26-P01-fmindex-crate` after the prefix
 - Milestone: M26, the split of the `lico` crate (the milestone note follows this plan; the rules are the accepted [component rules](../../../product/202611/20261114/00001_component_rules/component_rules.md) of M15)
 - Follows: the Phase 0 report (private handoff folder `componentsplit/phase0/PHASE0_REPORT.md`, 2026-12-10), the card OD-220 (answer A: `fmindex` as a pilot, then the `gui` crate), the plan M15-P03 (the precedent: `png`)
@@ -39,7 +39,7 @@ The gate of the commit is heavy because the whole crate is rebuilt and retested;
 | E1 | errors are `&'static str` words (`unreadable`, `empty`, `map_failed`, and the check words); the words are part of the contract | SEEN IN CODE |
 | Dependencies | none (std only; the five C functions are declared by hand); used by `lico` only; layer 0 | SEEN IN CODE |
 | Edge to cut | none: the module names no other module | SEEN IN CODE |
-| Versioning rule | major = the contract breaks (an API name, an error word, the file format); minor = it grows; patch = nothing in it changes. **First version `0.1.0`** (the pilot; the owner may say another) | PROPOSED |
+| Versioning rule | major = the contract breaks (an API name, an error word, the file format); minor = it grows; patch = nothing in it changes. **First version `0.0.1`** (the owner, 2026-12-10; the rules are in [the version rules](../../../product/202612/20261210/00001_version_rules/version_rules.md)) | PROPOSED |
 | Contract tests | the 20 existing tests move as they are; new: `the_public_names_are_exactly_these` (API), `a_cut_or_flipped_image_is_an_error_and_never_a_panic` (I5), `the_error_words_are_these` (E1) | SEEN IN CODE / new PROPOSED |
 | Pattern | a plain extraction (no upward edge to invert, so no port), plus the `testing` feature as the adapter for the consumers' tests | PROPOSED |
 | Budget | the default 256 MiB and 30 s, to be confirmed by `cargo xtask test fmindex` | PROPOSED |
@@ -56,7 +56,7 @@ The gate of the commit is heavy because the whole crate is rebuilt and retested;
 - [ ] 1. This note; the prefix word; the branch; the milestone note of M26.
 - [ ] 2. Pin the present: the 20 tests green on the unchanged code (receipt noted); the three new contract tests written against the code where it is, each shown to fail under a hand mutation before it counts.
 - [ ] 3. The move to `components/fmindex/` (a move only): `Cargo.toml`, `SPEC.md`, the sources and `tests.rs`; `lico` depends on `lico-fmindex` (path and version); the imports `crate::fmindex::` of the six files become `lico_fmindex::`; `unified.rs` loses the `mod`; the two helpers behind the feature `testing`.
-- [ ] 4. The manifest check, the graph (`cargo xtask graph` shows `fmindex` as a component with no edge into `lico`), `cargo xtask test fmindex --record`, `RECEIPT.json`.
+- [ ] 4. The manifest check (taught the first-version rule: a new component at any version but `0.0.1` is refused, with a test of both cases), the graph (`cargo xtask graph` shows `fmindex` as a component with no edge into `lico`), `cargo xtask test fmindex --record`, `RECEIPT.json`.
 - [ ] 5. The test map: the line of `fmindex`; the check that a filter selecting 0 tests fails; the hook selects by component (items 2 and 3 above).
 - [ ] 6. The identity (item 1 above), shown by a build after a change under `components/` only.
 - [ ] 7. The measure: the largest build process of a rebuild of the test profile before and after (`/usr/bin/time -v`, with a real change of a source file, not a new file), the test binary size, the time of the hook's test run; the numbers are said as measured, the saving is expected to be small (about 1 percent of the lines), and the model of Phase 0 (linear in lines) is checked against it.
@@ -78,8 +78,8 @@ The owner has nothing to look at (no screen changes); the report carries the num
 
 - The saving is small by design; the pilot may show that the gate is still over its limit. That is the answer it is for: the `gui` crate is the next phase, by the card.
 - The two helpers behind the feature `testing` are the only change of visibility; if a consumer test needs more, it is named in the report, not opened silently.
-- The version `0.1.0` of the component is a proposal; the precedent `png` stands at `1.0.0`.
+- Existing components keep their versions (the version rules forbid lowering them); only the new one starts at `0.0.1`.
 
 ## What waits on the owner
 
-The prefix `phase/M26-P01-`; the first version number of the component (`0.1.0` proposed).
+The prefix `phase/M26-P01-`.
