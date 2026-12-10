@@ -196,9 +196,22 @@ def execute(job, slot, env):
     return job
 
 
+def selected_nothing(job):
+    """A run of the unit tests with module filters in which no test ran proves nothing: the filters name a module that is not there any more (it became a component, was renamed) or a typo.
+    Cargo says `ok` for it, so the log is read: tests ran, or the job failed."""
+    argv = job.argv or []
+    if job.ledger is not None or argv[:4] != ["cargo", "test", "--bin", "lico"] or "--" not in argv or not job.log or not Path(job.log).exists():
+        return False
+    text = Path(job.log).read_text(errors="replace")
+    return "test result:" in text and sum(int(n) for n in re.findall(r"(\d+) passed", text)) == 0
+
+
 def passed(job, acceptance_only):
     """rc 0; or pytest's 5 (nothing collected) for a file the map names as acceptance-only, whose every test the daily run leaves out.
-    Anywhere else nothing collected is a mistake - a mistyped marker, an addopts that deselects everything - and not a pass."""
+    Anywhere else nothing collected is a mistake - a mistyped marker, an addopts that deselects everything - and not a pass.
+    The unit tests run with module filters must run at least one test (`selected_nothing`)."""
+    if job.rc == 0 and selected_nothing(job):
+        return False
     return job.rc == 0 or (job.rc == 5 and job.ledger is not None and job.name in acceptance_only)
 
 
@@ -313,7 +326,8 @@ def run(args):
                 slots.put(slot)
             finished.append(job)
             count = len(job.rows) or "-"
-            print(f"[{time.monotonic() - began:6.1f} s] {'ok  ' if passed(job, acceptance_only) else 'FAIL'} {job.name}  {count} tests  {job.seconds:.1f} s  (worker {job.slot})", flush=True)
+            print(f"[{time.monotonic() - began:6.1f} s] {'ok  ' if passed(job, acceptance_only) else 'FAIL'} {job.name}  {count} tests  {job.seconds:.1f} s  (worker {job.slot})"
+                  + ("  no test ran: a filter that selects nothing proves nothing" if job.rc == 0 and selected_nothing(job) else ""), flush=True)
 
     threads = [threading.Thread(target=worker) for _ in range(workers)]
     try:

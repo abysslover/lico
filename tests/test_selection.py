@@ -114,6 +114,21 @@ def test_a_removed_file_of_a_module_that_left_the_tree_does_not_select_everythin
     assert chosen(tree, HOSTD + "core.rs")[0].cargo == {"core::", "gui::"}, "a mapped module is selected as before"
 
 
+def test_a_run_of_the_unit_tests_with_filters_in_which_no_test_ran_is_a_failure_and_one_in_which_tests_ran_is_not(tmp_path):
+    job = suite.cargo_job(["gone::"], tmp_path)
+    job.rc = 0
+    job.log.write_text("running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2411 filtered out; finished in 0.00s\n")
+    assert suite.selected_nothing(job) and not suite.passed(job, set()), "cargo says ok, the run proved nothing"
+    job.log.write_text("running 3 tests\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 2408 filtered out; finished in 0.10s\n")
+    assert not suite.selected_nothing(job) and suite.passed(job, set())
+    everything = suite.cargo_job([], tmp_path)                       # no filter: the whole binary, never judged by this rule
+    everything.rc = 0
+    everything.log.write_text("test result: ok. 0 passed; 0 failed\n")
+    assert not suite.selected_nothing(everything) and suite.passed(everything, set())
+    job.log.unlink()
+    assert not suite.selected_nothing(job), "no log: nothing to judge"
+
+
 def test_a_build_input_selects_every_test_that_starts_the_product_and_makes_the_acceptance_run_due(tree):
     result, tests = chosen(tree, "src/host/hostd/Cargo.lock")
     assert tests == ["tests/test_cred.py", "tests/test_host.py", "tests/test_window.py"] and "" in result.cargo
