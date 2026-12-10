@@ -26,7 +26,7 @@ Any change of behaviour (a move and a behaviour change never share a commit); ra
 
 | Phase | What |
 |---|---|
-| P01 | the small shared leaves (`base64`, payload, procs, knob, `random_hex`, `trim_heap`, path and name checks) as one crate, so that the later cuts have nothing to share by copy |
+| P01 | (plan 1.0.0 written, draft) the small shared leaves (`base64`, payload, procs, knob, `random_hex`, `trim_heap`, path and name checks) as one crate, so that the later cuts have nothing to share by copy |
 | P02 | the search cluster with `lico-fmindex` |
 | P03 | the board family |
 | P04 | the bots tree |
