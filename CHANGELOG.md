@@ -13,7 +13,7 @@ binaries (`python3 -m lico_measure.suite acceptance`).
 
 - **The pinned Bots are a component of their own.** `lico-bots 0.0.1` (`components/bots/`, its own `SPEC.md`, the 49 unit tests that lived with the code and 6 contract tests, receipt recorded) holds the record of the pinned Bots (`bots`: one for each work directory, the address made once, the former folders of a moved Bot, the words of the start note), the memory note of a Bot (`bot_memory`) and the request builder of `lico bot ...` (`bot_cli`). It depends on `serde_json` only; the three modules named nothing else of the host, which the compiler confirmed.
   A move only, no behaviour changed: `ipc/bots_*.rs`, `ipc.rs`, `cli.rs`, `core.rs`, `claude.rs`, `agy/`, `lifecycle.rs`, `tools.rs` and `ipc/decision_tick.rs` name `lico_bots::...`; no name had to be made `pub`. One assertion of one test (the head that `slash::ask_text` writes for a note update) moved to `slash_tests` of the host, because the component may not name `slash`; both halves keep every assertion.
-  Local, not pushed.
+  Measured, one run each and said as it is: the cold test build of the host library peaks at 1,286 MiB (it was 1,331), 250 MiB under the bound of 1,536 MiB; the build after an edit of a host source at about 894 MiB (it was about 911), after an edit of a window source at about 685 (unchanged); the tests are 926 (window) + 1,220 (host) + 117 (`lico-board`) + 106 (`lico-search`) + 55 (`lico-bots`) + 15 (`lico-util`) = 2,439, the 49 that moved counted once, the 6 contract tests and the one split-off `slash` test new; the release program grew from 15,407,568 to 15,429,648 bytes (+0.14 percent) with 8 warnings as before; the biggest cycle of the hubs stays at 54. Local, not pushed.
 
 ## 0.9.46 — 2026-12-11 (`M28-P03`)
 

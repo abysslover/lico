@@ -1,7 +1,7 @@
 # M28-P04 Plan: The Pinned Bots Become One Component (`lico-bots`)
 
-- Status: in_progress (2026-12-11; the milestone is approved by the owner's chat word of 2026-12-10 and the owner's words "다음 적절한 내용 진행" and "계속 진행"; the guard holds the prefix `phase/M28-`; written before any code, as the milestone says)
-- Version: 1.0.0
+- Status: built locally, all five steps ticked; the owner reading and the push are open; was in_progress (2026-12-11; the milestone is approved by the owner's chat word of 2026-12-10 and the owner's words "다음 적절한 내용 진행" and "계속 진행"; the guard holds the prefix `phase/M28-`; written before any code, as the milestone says)
+- Version: 1.0.1 (1.0.1: all steps done; 1.0.0: the first plan)
 - Branch: `phase/M28-P04-bots-component`, stacked on `phase/M28-P03-board-component` (nothing is pushed)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md), item 1 of "Done when"
 - Follows: M28-P03 (`lico-board 0.0.1`)
@@ -35,16 +35,16 @@ The record of the pinned Bots (`bots`), the memory note of a Bot (`bot_memory`) 
 | Errors | what the functions return today (`Result<_, String>` or `&'static str`); nothing new crosses the boundary |
 | Dependencies | `serde_json` (the same pin) and the standard library; no other component and no module of the host (SEEN) |
 | Versioning | adding a name is a patch; changing the format of `bots.json` or of a note, or what a function returns for an input it already accepted, is a minor and needs the owner's word; the host pins the version in its manifest |
-| Contract tests | the 49 unit tests move with their code under the same names; a short `tests/contract.rs` names every public name the host uses and exercises the record (add, address, unpin, a damaged file refused) through the public surface only |
+| Contract tests | the 49 unit tests move with their code under the same names; a short `tests/contract.rs` (six tests) names every public name the host uses and exercises the record (add, address, unpin, a damaged file refused) through the public surface only |
 | Pattern | none beyond the move: the three modules already form a layer with no edge to the host, so nothing needs a port |
 
 ## Steps
 
-- [ ] 1. The specification `components/bots/SPEC.md` and the manifest (`[package.metadata.lico]`, budget 256 MiB / 60 s), written from the compiler's list of the names used outside.
-- [ ] 2. The move: the three modules and the two test files go to `components/bots/src/` verbatim; the `mod` lines of the host library are removed; the host files name `lico_bots::...` in the same commit (a prefix rewrite, no re-export); the `slash` assertions go to a test of the host; `pub(crate)` becomes `pub` only where the compiler asks.
-- [ ] 3. The test map and the receipts: the five `["host"]` lines of `tests/testmap.toml` are replaced by the component's entry, the component set of `tests/test_selection.py` gains `lico-bots`, the spec files that name the paths are checked (`spec/bot-index.md` keeps its bare file names), the receipt is recorded, `check`, `graph` and `verify` run.
-- [ ] 4. Re-measure with the method of M28-P03 and say the numbers as they are; tighten the cycle ratchet if the cycle shrank.
-- [ ] 5. The program version 0.9.47 (the one raise of this phase), CHANGELOG, the release program rebuilt and relinked (`~/bin/lico`), the report.
+- [x] 1. (done in the move commit `f868a9c`; the compiler asked for no name to be made `pub`) The specification `components/bots/SPEC.md` and the manifest (`[package.metadata.lico]`, budget 256 MiB / 60 s), written from the compiler's list of the names used outside.
+- [x] 2. (done, `f868a9c`; the `slash` assertion is the test `the_head_of_a_note_update_is_the_one_the_start_note_of_a_bot_describes` in `slash_tests.rs`) The move: the three modules and the two test files go to `components/bots/src/` verbatim; the `mod` lines of the host library are removed; the host files name `lico_bots::...` in the same commit (a prefix rewrite, no re-export); the `slash` assertions go to a test of the host; `pub(crate)` becomes `pub` only where the compiler asks.
+- [x] 3. (done, `f868a9c`; five testmap lines gone, receipt: 55 passed) The test map and the receipts: the five `["host"]` lines of `tests/testmap.toml` are replaced by the component's entry, the component set of `tests/test_selection.py` gains `lico-bots`, the spec files that name the paths are checked (`spec/bot-index.md` keeps its bare file names), the receipt is recorded, `check`, `graph` and `verify` run.
+- [x] 4. (done, `private/scratch/202612/20261211/00003_m28_p01_measure/out_p04`: cold host test build 1,286 MiB, host edit 894, window edit 685, tests 2,439) Re-measure with the method of M28-P03 and say the numbers as they are; tighten the cycle ratchet if the cycle shrank.
+- [x] 5. (done: `lico 0.9.47 (commit f868a9c, ...)` from the clean tree, `~/bin/lico` reads it, the report `doc/reports/202612/20261211/20261211_04_M28-P04_bots_component_report.md`) The program version 0.9.47 (the one raise of this phase), CHANGELOG, the release program rebuilt and relinked (`~/bin/lico`), the report.
 
 ## Acceptance
 
