@@ -35,7 +35,7 @@ pub fn valid_branch_shape(text: &str) -> bool {
         && !text.contains("..")
         && !text.contains("//")
         && !text.contains("@{")
-        && !text.chars().any(|c| c.is_whitespace() || crate::folders::refused_char(c) || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\'))
+        && !text.chars().any(|c| c.is_whitespace() || lico_util::shape::refused_char(c) || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\'))
 }
 
 fn run_git(args: &[&str]) -> Option<(bool, String)> {
@@ -87,7 +87,7 @@ pub fn git_toplevel(folder: &str) -> Option<String> {
         return None;
     }
     let canonical = std::fs::canonicalize(out.trim()).ok()?;
-    canonical.to_str().filter(|s| crate::folders::valid_path_shape(s)).map(str::to_string)
+    canonical.to_str().filter(|s| lico_util::shape::valid_path_shape(s)).map(str::to_string)
 }
 
 /// Socket op `folder.git`: tells `lico gui`'s new-session screen whether `cwd` is inside a valid git repository.
@@ -256,7 +256,7 @@ mod tests {
 
     #[test]
     fn create_dirty_check_and_remove_keep_the_branch_and_never_touch_the_parent_repo() {
-        let base = std::env::temp_dir().join(format!("lico_wt_test_{}", crate::core::random_hex(6)));
+        let base = std::env::temp_dir().join(format!("lico_wt_test_{}", lico_util::random::random_hex(6)));
         let repo = init_repo(&base.join("repo"));
         std::fs::write(Path::new(&repo).join("parent_untracked.txt"), "keep me\n").unwrap();
         let ws = base.join("workspaces");

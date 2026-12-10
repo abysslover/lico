@@ -12,7 +12,8 @@ use super::super::editor::MAX_TEXT;
 use super::super::ui::Row;
 use super::super::App;
 use super::{Panel, Step};
-use lico_host::transfer::{line_count, lines_word, size_text, INLINE_MAX};
+use lico_host::transfer::{line_count, lines_word, INLINE_MAX};
+use lico_util::size::size_text;
 
 const _: () = assert!(MAX_TEXT == 64 * 1024, "the words below say 64 KiB");
 

@@ -17,6 +17,7 @@ use crate::core::{self, Shared};
 use crate::lines::{self, Line};
 use crate::session::MAX_APPROVALS;
 use crate::session::{InputState, Session, State};
+use lico_util::shape::dropped;
 
 const MAX_PROVIDER_LINE: usize = 256 * 1024;
 const MAX_RECORD: usize = 4096;
@@ -50,7 +51,6 @@ extern "C" {
 }
 
 // ------------------------------------------------------------------ sanitizing
-pub use lico_util::shape::dropped;
 
 /// Remove terminal escape sequences and control characters from untrusted provider text; a tab or a line break becomes a space (a record is one line).
 pub fn sanitize(text: &str) -> String {

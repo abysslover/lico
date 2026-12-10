@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 /// A state folder with a `handoff` folder in it, and the settings file's path there.
 fn state() -> (PathBuf, PathBuf, PathBuf) {
-    let root = std::env::temp_dir().join(format!("lico-agent-panes-{}", crate::core::random_hex(6)));
+    let root = std::env::temp_dir().join(format!("lico-agent-panes-{}", lico_util::random::random_hex(6)));
     let handoff = root.join("handoff");
     std::fs::create_dir_all(&handoff).unwrap();
     let file = settings_path(&handoff);

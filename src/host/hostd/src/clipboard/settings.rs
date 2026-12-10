@@ -88,7 +88,7 @@ fn valid_dir_nav_item(value: &Value, with_label: bool) -> bool {
         return false;
     }
     obj.iter().all(|(k, v)| match k.as_str() {
-        "cwd" => matches!(v, Value::String(s) if s.is_empty() || crate::folders::valid_path_shape(s)),
+        "cwd" => matches!(v, Value::String(s) if s.is_empty() || lico_util::shape::valid_path_shape(s)),
         "global" => v.is_boolean(),
         "page" => v.as_i64().is_some_and(|n| (0..=10_000).contains(&n)),
         "ssh_host" => matches!(v, Value::Null) || matches!(v, Value::String(s) if crate::ssh::valid_ssh_host(s)),
@@ -97,7 +97,7 @@ fn valid_dir_nav_item(value: &Value, with_label: bool) -> bool {
             Value::String(s)
                 if !s.is_empty()
                     && s.chars().count() <= 80
-                    && !s.chars().any(crate::folders::refused_char)
+                    && !s.chars().any(lico_util::shape::refused_char)
                     && !crate::folders::shows_nothing(s)
         ),
         _ => false,
@@ -302,7 +302,7 @@ pub fn last_session_value(path: &Path) -> Option<String> {
 /// Saved working directory in `lico gui`, resolved and checked to be a readable directory outside the state folder.
 pub fn last_cwd_value(path: &Path) -> Option<String> {
     let raw = read_object(path).and_then(|map| map.get("last_cwd").and_then(Value::as_str).map(str::to_string))?;
-    if !crate::folders::valid_path_shape(&raw) || !Path::new(&raw).is_absolute() {
+    if !lico_util::shape::valid_path_shape(&raw) || !Path::new(&raw).is_absolute() {
         return None;
     }
     let canon = std::fs::canonicalize(&raw).ok()?;
@@ -322,7 +322,7 @@ pub fn last_cwd_value(path: &Path) -> Option<String> {
             }
         }
     }
-    canon.to_str().filter(|s| crate::folders::valid_path_shape(s)).map(str::to_string)
+    canon.to_str().filter(|s| lico_util::shape::valid_path_shape(s)).map(str::to_string)
 }
 
 /// Whether dot-prefixed directory entries (`.git`, `.env`, etc.) are shown in `lico gui` (`Files`). Default `false`.
@@ -459,7 +459,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> cra
         }
     }
     if let Some(cwd) = patch.last_cwd {
-        if !cwd.is_empty() && (!crate::folders::valid_path_shape(cwd) || !Path::new(cwd).is_absolute()) {
+        if !cwd.is_empty() && (!lico_util::shape::valid_path_shape(cwd) || !Path::new(cwd).is_absolute()) {
             return Err("bad_request");
         }
     }
@@ -588,7 +588,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> cra
     if text.len() as u64 > MAX_SETTINGS_BYTES {
         return Err("settings_failed");
     }
-    let tmp = parent.join(format!(".{FILE_NAME}.{}", crate::core::random_hex(8)));
+    let tmp = parent.join(format!(".{FILE_NAME}.{}", lico_util::random::random_hex(8)));
     let written = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -624,7 +624,7 @@ mod tests {
 
     #[test]
     fn workspace_fields_round_trip_clear_cleanly_and_drop_missing_or_state_dirs_on_readback() {
-        let root = std::env::temp_dir().join(format!("lico-settings-unit-{}", crate::core::random_hex(6)));
+        let root = std::env::temp_dir().join(format!("lico-settings-unit-{}", lico_util::random::random_hex(6)));
         let state = root.join("state");
         let handoff = state.join("handoff");
         let work = root.join("project");

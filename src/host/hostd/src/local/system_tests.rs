@@ -22,7 +22,7 @@ struct Rig {
 impl Rig {
     fn start(name: &str, script: Script) -> Rig {
         let binary = std::env::var("LICO_BIN").unwrap_or_else(|_| panic!("LICO_BIN must name the release binary (cargo xtask system sets it); a system test never skips"));
-        let dir = std::env::temp_dir().join(format!("lico_system_{name}_{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico_system_{name}_{}", lico_util::random::random_hex(6)));
         let state = dir.join("state");
         std::fs::create_dir_all(dir.join("proc/net")).unwrap();
         for table in ["tcp", "tcp6"] {

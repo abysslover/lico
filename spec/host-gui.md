@@ -4,7 +4,7 @@ Version: 1.0.0
 
 Kind: a general specification of a part of the product. It is not a dated artifact and it is changed in place
 
-Written for: Lico 0.9.43, the release in which the window was cut out of the host crate (M26-P03)
+Written for: Lico 0.9.44 (the window was cut out of the host crate in 0.9.43, M26-P03; the small shared leaves left the list in 0.9.44, M28-P01)
 
 Authority: the code. The tables of section 3 are compared with the code by `cargo check -p lico -p lico-gui --tests` (a name that is not `pub` stops the build) and the last table is the list that `private/scratch/202612/20261210/00006_m26_p03_probe/` produced from the compiler's own errors
 
@@ -33,34 +33,34 @@ The window is a leaf: nothing in `lico-host` names `lico_gui`, and only `main.rs
 
 ## 3. The list
 
-What the window takes from the host library (22 modules, 57 names; counted from the `lico_host::` paths in `src/host/gui/src/gui`, a mention in a comment is not counted):
+What the window takes from the host library (20 modules, 49 names; counted from the `lico_host::` paths in `src/host/gui/src/gui`, a mention in a comment is not counted):
 
 | Module | Names |
 |---|---|
-| `base64` | `base64_decode`, `base64_encode` |
 | `bot_find` | `clean` |
 | `call_room` | `strip_call_done`, `strip_call_done_display_line` |
 | `capture` | `screen_png` |
 | `clipboard` | the module itself; `Clip`, `ClipError`, `Read`, `ReadLimits`, `Selection`, `Want`, `open`, `png_size`, `read_selection`, `settings`; test support `x_support` |
-| `codex` | `dropped` (made `pub`) |
-| `core` | `build_id`, `random_hex` |
+| `core` | `build_id` |
 | `driver` | `parse_api`, `parse_endpoint` |
-| `folders` | `MAX_NAME`, `refused_char`, `shows_nothing`, `valid_name`, `valid_path_shape` |
+| `folders` | `MAX_NAME`, `shows_nothing`, `valid_name` |
 | `handoff` | test support `Scratch` |
 | `ident` | `builds`, `title`, `window_line` |
 | `ipc` | `MAX_INPUT_TEXT`, `valid_label` |
 | `leads` | `TAG`, `agent_text` |
-| `memory` | the module; `Figure`, `own`, `trim_heap` |
+| `memory` | the module; `Figure`, `own` |
 | `mention` | `parse_slash_rename` |
 | `native` | `CLAUDE_ID`, `CODEX_ID` |
 | `pending` | `PAGE` |
 | `provider_record` | `versions_text` |
 | `stamps` | `Stamps` |
 | `testgate` | test support `FONT_SYSTEMS`, `Pass`, `X_SERVERS` |
-| `transfer` | the module; `INLINE_MAX`, `civil`, `size_text`, and made `pub`: `line_count`, `lines_word`, `utc_offset` |
+| `transfer` | the module; `INLINE_MAX`, `civil`, and made `pub`: `line_count`, `lines_word`, `utc_offset` |
 | `worktree` | `valid_branch_shape` |
 
-Made `pub` by the cut, all of them (the rest was `pub` already inside a module the window can now reach): `codex::dropped`, `transfer::line_count`, `transfer::lines_word`, `transfer::utc_offset`, and the test support of `clipboard::x_support` (`Xvfb` and its field `name`, `Serve`, `Owner`, `serve`, `fake_png`) and of `handoff` (`Scratch`, its `new`).
+Made `pub` by the cut, all of them (the rest was `pub` already inside a module the window can now reach): `transfer::line_count`, `transfer::lines_word`, `transfer::utc_offset`, and the test support of `clipboard::x_support` (`Xvfb` and its field `name`, `Serve`, `Owner`, `serve`, `fake_png`) and of `handoff` (`Scratch`, its `new`).
+
+The small shared leaves (`base64`, `hex`, `knob`, `random_hex`, `size_text`, `trim_heap`, the shape check of a path with `dropped`, the synthetic payload makers) are the component `lico-util` (M28-P01): the window names them as `lico_util::...`, a dependency of its own, and the host library names them there too; none is listed above.
 
 What `main.rs` takes (14 modules, each named in its `use lico_host::{...}` line): `board_ops`, `browser`, `cli`, `conv_archive`, `credcmd`, `driver`, `host`, `ident`, `local`, `mcp_stdio`, `memory`, `records`, `terminal`, `xjob`.
 

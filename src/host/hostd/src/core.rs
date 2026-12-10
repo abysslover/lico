@@ -14,8 +14,8 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::payload;
 use crate::session::{obj, rec_line, InputState, LogView, Origin, Session, State, Sub};
+use lico_util::random::random_hex;
 
 pub const MAX_REQUEST: usize = 4 * crate::ipc::MAX_INPUT_TEXT; // the text JSON-escaped (up to 3 times its size) and the rest of the line
 pub const OPS: &[&str] = &[
@@ -109,7 +109,6 @@ extern "C" {
     fn prctl(option: i32, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> i32;
 }
 
-pub use lico_util::random::random_hex;
 
 pub fn state_name(s: &Session) -> &'static str {
     match s.state {
@@ -177,7 +176,7 @@ pub fn start_session(shared: &Arc<Shared>, producing: bool, rate: u64, history: 
             let mut parts = line.splitn(3, ' ');
             match (parts.next(), parts.next(), parts.next()) {
                 (Some("R"), Some(data), None) => {
-                    if let Some(bytes) = payload::unhex(data) {
+                    if let Some(bytes) = lico_util::hex::unhex(data) {
                         owner.lock().unwrap().append(bytes);
                     }
                 }
@@ -624,7 +623,7 @@ pub fn history(shared: &Shared, session: &str, before: i64, limit: i64) -> Reply
     let from = (before - limit).max(oldest.min(before));
     let records = view.read(from, before, limit as usize).map_err(|_| "busy")?;
     let lines: Vec<Value> = records.iter().map(|(seq, data)| {
-        if text_mode { json!([seq, String::from_utf8_lossy(data)]) } else { json!([seq, format!("{:08} {}", seq, payload::hex(&data[..data.len().min(44)]))]) }
+        if text_mode { json!([seq, String::from_utf8_lossy(data)]) } else { json!([seq, format!("{:08} {}", seq, lico_util::hex::hex(&data[..data.len().min(44)]))]) }
     }).collect();
     Ok(obj(json!({"session": session, "lines": lines, "oldest": crate::chats::agy_history::oldest(&found, session, oldest)})))
 }
@@ -709,7 +708,7 @@ pub fn input(shared: &Shared, session: &str, generation: Option<i64>, request_id
         s.record_input(request_id, shown, origin, crate::session::now_secs());
     } else {
         if s.input_tx.is_none() { return Err("session_exited"); }
-        let line = format!("I {request_id} {}", payload::hex(text.as_bytes()));
+        let line = format!("I {request_id} {}", lico_util::hex::hex(text.as_bytes()));
         match s.input_tx.as_ref().map(|tx| tx.try_send(line)) {
             Some(Ok(())) => s.record_input(request_id, text, origin, crate::session::now_secs()),
             Some(Err(mpsc::TrySendError::Full(_))) => return Err("busy"),
@@ -870,7 +869,7 @@ pub fn events(shared: &Shared, session: &str, after: i64) -> Reply {
     let events: Vec<Value> = records
         .iter()
         .map(|(seq, data)| {
-            let mut event = json!({"v": 1, "ev": "rec", "session": id, "generation": generation, "seq": seq, "data": payload::hex(data)});
+            let mut event = json!({"v": 1, "ev": "rec", "session": id, "generation": generation, "seq": seq, "data": lico_util::hex::hex(data)});
             if text_mode {
                 event["text"] = Value::String(String::from_utf8_lossy(data).into_owned());
             }

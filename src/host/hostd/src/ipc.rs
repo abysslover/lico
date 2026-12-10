@@ -101,7 +101,7 @@ pub fn valid_text(value: &Value) -> bool {
 
 /// An account label: 1 to 40 characters, none a control character or one that draws nothing or reorders text, and not only characters that show nothing (the same rule as a name).
 pub fn valid_label(value: &Value) -> bool {
-    matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= 40 && !s.chars().any(crate::folders::refused_char) && !crate::folders::shows_nothing(s))
+    matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= 40 && !s.chars().any(lico_util::shape::refused_char) && !crate::folders::shows_nothing(s))
 }
 
 /// Strict validation mirroring the v1 request schemas: unknown fields are refused.
@@ -169,7 +169,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.continue", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
             ("session.continue", "again") => valid_str(value, 64),
             ("bot.pin", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
-            ("bot.pin" | "bot.move", "dir") => matches!(value, Value::String(s) if crate::folders::valid_path_shape(s)),
+            ("bot.pin" | "bot.move", "dir") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
             ("bot.pin", "account") => valid_str(value, 64),
             ("bot.pin", "session") => valid_str(value, 64),
             ("bot.pin", "generation") => in_range(value, 1, i64::MAX),
@@ -203,7 +203,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("history", "before") => in_range(value, i64::MIN, i64::MAX), // below zero: a line of an agy conversation's own store (`M25-P26`)
             ("stamps", "from" | "until") => in_range(value, i64::MIN, i64::MAX),
             ("history", "limit") => in_range(value, 1, 200),
-            ("session.create", "cwd") => matches!(value, Value::String(s) if crate::folders::valid_path_shape(s)),
+            ("session.create", "cwd") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
             ("session.create", "worktree_branch") => matches!(value, Value::String(s) if crate::worktree::valid_branch_shape(s)),
             ("session.close" | "session.purge", "worktree") => matches!(value.as_str(), Some("keep" | "remove")),
             ("session.close" | "session.purge", "force_dirty") => value.is_boolean(),
@@ -231,7 +231,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("view.detach", "view") => valid_str(value, 64),
             ("clipboard.write", "kind") => matches!(value.as_str(), Some("text" | "image")),
             ("clipboard.write", "text") => matches!(value, Value::String(s) if !s.is_empty() && s.len() <= MAX_INPUT_TEXT), // any character: a clipboard holds what it holds
-            ("clipboard.write", "path") => matches!(value, Value::String(s) if s.starts_with('/') && crate::folders::valid_path_shape(s)),
+            ("clipboard.write", "path") => matches!(value, Value::String(s) if s.starts_with('/') && lico_util::shape::valid_path_shape(s)),
             ("clipboard.write", "timeout_ms") => in_range(value, 1, crate::clipwrite::TIMEOUT_CEILING_MS),
             ("clipboard.done", "req") => valid_request_id(value),
             ("clipboard.done", "ok") => value.is_boolean(),
@@ -244,14 +244,14 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("settings.set", "group_by") => matches!(value.as_str(), Some("account" | "workspace")),
             ("settings.set", "theme") => matches!(value.as_str(), Some("dark" | "light" | "system")),
             ("settings.set", "font_px") => in_range(value, crate::clipboard::settings::MIN_FONT_PX, crate::clipboard::settings::MAX_FONT_PX),
-            ("settings.set", "last_cwd") => matches!(value, Value::String(s) if s.is_empty() || crate::folders::valid_path_shape(s)),
+            ("settings.set", "last_cwd") => matches!(value, Value::String(s) if s.is_empty() || lico_util::shape::valid_path_shape(s)),
             ("settings.set", "last_view") => matches!(value.as_str(), Some("start" | "files" | "session")),
             ("settings.set", "last_session") => matches!(value, Value::String(s) if s.is_empty() || crate::clipboard::settings::valid_session_ref(s)),
             ("settings.set", "dir_history") => crate::clipboard::settings::valid_dir_history_array(value),
             ("settings.set", "dir_history_idx") => in_range(value, 0, crate::clipboard::settings::MAX_DIR_NAV as i64 - 1),
             ("settings.set", "dir_bookmarks") => crate::clipboard::settings::valid_dir_bookmarks_array(value),
             ("folder.git", "cwd") => valid_str(value, 1024),
-            ("folder.list", "cwd") | ("folder.read", "path") => matches!(value, Value::String(s) if crate::folders::valid_path_shape(s)),
+            ("folder.list", "cwd") | ("folder.read", "path") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
             ("folder.list", "show_hidden") => value.is_boolean(),
             ("folder.git" | "folder.list" | "folder.read", "ssh_host") => {
                 matches!(value, Value::Null) || matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s))
@@ -261,7 +261,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("ssh.check", "host") => matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s)),
             ("session.search", "query") => crate::search::valid_query(value),
             ("session.search", "limit") => in_range(value, 1, crate::search::MAX_LIMIT as i64),
-            ("session.chats", "cwd") => matches!(value, Value::String(s) if crate::folders::valid_path_shape(s)),
+            ("session.chats", "cwd") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
             ("session.chats", "global" | "all") => value.is_boolean(),
             ("session.chats", "ssh_host") => matches!(value, Value::Null) || matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s)),
             ("session.chats", "account") => valid_request_id(value),
@@ -321,7 +321,7 @@ fn valid_conversation(value: &Value) -> bool {
         "program" => matches!(v.as_str(), Some("claude" | "codex" | "agy")),
         "id" => matches!(v, Value::String(s) if crate::provider_record::valid_provider_session(s)),
         "account" => valid_request_id(v),
-        "folder" => matches!(v, Value::String(s) if crate::folders::valid_path_shape(s) && std::path::Path::new(s).is_absolute()),
+        "folder" => matches!(v, Value::String(s) if lico_util::shape::valid_path_shape(s) && std::path::Path::new(s).is_absolute()),
         "name" => matches!(v, Value::String(s) if !s.trim().is_empty() && crate::folders::valid_name(s)),
         _ => false,
     }) && fields.contains_key("program")

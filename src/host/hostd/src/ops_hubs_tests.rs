@@ -38,7 +38,7 @@ fn request(v: Value) -> Map<String, Value> {
 #[test]
 fn an_operation_of_an_adapter_is_validated_and_dispatched_by_the_hubs_for_both_doors() {
     driver::register_ops(Arc::new(Echo));
-    let dir = std::env::temp_dir().join(format!("lico_ops_hubs_{}", crate::core::random_hex(6)));
+    let dir = std::env::temp_dir().join(format!("lico_ops_hubs_{}", lico_util::random::random_hex(6)));
     let shared = crate::driver_hubs_tests::shared(&dir);
     assert!(crate::ipc::valid_request("dummy.echo", &request(json!({"op": "dummy.echo", "n": 3}))));
     assert!(!crate::ipc::valid_request("dummy.echo", &request(json!({"op": "dummy.echo", "n": "3"}))), "the adapter's own validation decides");

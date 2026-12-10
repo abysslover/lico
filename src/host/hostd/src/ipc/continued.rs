@@ -195,7 +195,7 @@ pub(super) fn run(shared: &Arc<Shared>, source: &str, kind: &str, again: Option<
     let place = Waiting::take().ok_or("busy")?;
     let (records, first) = read_records(&from)?;
     let (runs, approx) = times_of(shared, &from.id, first, from.last)?;
-    let (code, now) = (core::random_hex(4), crate::session::now_secs() as i64);
+    let (code, now) = (lico_util::random::random_hex(4), crate::session::now_secs() as i64);
     let offset = transfer::utc_offset(now);
     let head = Head { id: &from.id, label: &from.label, provider: from.provider, folder: from.folder.as_deref(), oldest: first.max(from.oldest), code: &code, offset, outside: false };
     let built = continuation::build(&head, &records, &Times { runs: &runs, approx: &approx }, FILE_CAP);
@@ -240,7 +240,7 @@ pub(super) fn outside(shared: &Arc<Shared>, conversation: &serde_json::Map<Strin
         })?
     };
     let (records, runs) = crate::records::to_records(&found);
-    let (code, now) = (core::random_hex(4), crate::session::now_secs() as i64);
+    let (code, now) = (lico_util::random::random_hex(4), crate::session::now_secs() as i64);
     let offset = transfer::utc_offset(now);
     let name = text("name").map_or_else(|| crate::records::name_of(&found), str::to_string);
     // The folder the person names is checked by the creation of the session (and refused by name); the one the record names is used only when it is still there.
@@ -289,7 +289,7 @@ fn deliver(shared: &Arc<Shared>, head: &Head, built: continuation::Built, kind: 
         let s = found.lock().unwrap();
         (s.last_seq(), s.generation)
     };
-    let sent = core::input(shared, &new, None, &format!("c-{}", core::random_hex(8)), &text, Origin::Person, None);
+    let sent = core::input(shared, &new, None, &format!("c-{}", lico_util::random::random_hex(8)), &text, Origin::Person, None);
     if let Err(code) = sent {
         let _ = std::fs::remove_file(&path);
         undo(&new);
@@ -303,7 +303,7 @@ fn deliver(shared: &Arc<Shared>, head: &Head, built: continuation::Built, kind: 
     }
     watch(shared.clone(), new.clone(), head.code.to_string(), cursor, place);
     eprintln!("lico-host: continued from={} to={new} program={kind} records={} left_out={} again={} outside={}", head.id, built.shown, built.left_out, !made, head.outside);
-    crate::memory::trim_heap();
+    lico_util::heap::trim_heap();
     Ok(obj(json!({"session": new, "generation": generation, "from": head.id, "kind": kind, "path": path.to_string_lossy(), "records": built.shown, "left_out": built.left_out, "pending": true, "again": !made, "outside": head.outside})))
 }
 

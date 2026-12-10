@@ -118,7 +118,7 @@ mod tests {
     use super::*;
 
     fn params<'a>(font: Option<&'a Path>, ca: Option<&'a Path>) -> Params<'a> {
-        Params { engine_dir: Path::new("/home/u/.local/share/lico/browser/moli-v1.1.25"), font_dir: font, scratch: Path::new("/state/browser/scratch-1"), cdp_port: 41000, guard_port: 42000, proxy_url: "http://lico:GUARDTOKEN@127.0.0.1:42000", ca_bundle: ca }
+        Params { engine_dir: Path::new("/work/u/.local/share/lico/browser/moli-v1.1.25"), font_dir: font, scratch: Path::new("/state/browser/scratch-1"), cdp_port: 41000, guard_port: 42000, proxy_url: "http://lico:GUARDTOKEN@127.0.0.1:42000", ca_bundle: ca }
     }
 
     fn system() -> Vec<PathBuf> {
@@ -130,7 +130,7 @@ mod tests {
         let font = PathBuf::from("/usr/share/fonts/truetype/nanum");
         let ca = PathBuf::from("/etc/ssl/certs/ca-certificates.crt");
         let c = confinement(&params(Some(&font), Some(&ca)), &system());
-        assert_eq!(c.read_exec, ["/home/u/.local/share/lico/browser/moli-v1.1.25", "/usr", "/lib", "/lib64"].map(PathBuf::from).to_vec());
+        assert_eq!(c.read_exec, ["/work/u/.local/share/lico/browser/moli-v1.1.25", "/usr", "/lib", "/lib64"].map(PathBuf::from).to_vec());
         assert_eq!(c.read, ["/etc/ld.so.cache", "/dev/urandom", "/etc/ssl/certs/ca-certificates.crt", "/usr/share/fonts/truetype/nanum"].map(PathBuf::from).to_vec());
         assert_eq!(c.read_write, ["/state/browser/scratch-1", "/dev/null"].map(PathBuf::from).to_vec());
         assert_eq!((c.connect_ports.clone(), c.bind_ports.clone()), (vec![42000], vec![41000]), "TCP to the guard only; bind the CDP port only");
@@ -191,7 +191,7 @@ mod tests {
     #[test]
     fn the_plan_is_accepted_by_the_sandbox() {
         // the same data, over directories that exist, passes the sandbox's own checks (a plan, no process)
-        let dir = std::env::temp_dir().join(format!("lico_browser_profile_{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico_browser_profile_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(dir.join("engine")).unwrap();
         std::fs::create_dir_all(dir.join("scratch")).unwrap();
         let p = Params { engine_dir: &dir.join("engine"), font_dir: None, scratch: &dir.join("scratch"), ..params(None, None) };

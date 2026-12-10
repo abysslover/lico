@@ -159,7 +159,7 @@ fn format_call_lines(detail: &CallDetail) -> VecDeque<(i64, String)> {
             prov => {
                 let (clean_body, _) = lico_host::call_room::strip_call_done(&entry.text);
                 let sid7 = transfer::id7(&entry.sender_id);
-                let sz = transfer::size_text(clean_body.len());
+                let sz = lico_util::size::size_text(clean_body.len());
                 let speaker = format!("{} \u{00b7} {prov}", entry.sender_label.replace('\'', ""));
                 if entry.kind == "peer_reply" {
                     let r_sfx = if entry.round > 0 {

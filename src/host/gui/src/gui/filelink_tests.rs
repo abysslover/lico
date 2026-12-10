@@ -88,7 +88,7 @@ fn a_name_is_found_where_it_is_on_the_machine() {
 }
 
 fn temp(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("lico_filelink_{tag}_{}", lico_host::core::random_hex(6)));
+    let dir = std::env::temp_dir().join(format!("lico_filelink_{tag}_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&dir).expect("a temporary folder");
     dir
 }

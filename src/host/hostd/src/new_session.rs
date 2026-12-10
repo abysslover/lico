@@ -223,7 +223,7 @@ fn prepare_driver_kind(shared: &Shared, driver: &dyn crate::driver::Driver, mut 
 fn start_driver_session(shared: &Arc<Shared>, kind: &str, mode: &'static str, mut chosen: Settings, bound: Option<(String, u64)>) -> Result<Arc<Mutex<Session>>, &'static str> {
     let driver = crate::driver::get(kind).ok_or("bad_request")?;
     let without_program = std::mem::take(&mut chosen.without_program); // a request, not a choice that is kept
-    let id = format!("s{}", crate::core::random_hex(8));
+    let id = format!("s{}", lico_util::random::random_hex(8));
     let session = Arc::new(Mutex::new(Session::new(id, false, &shared.cfg.log_dir, shared.cfg.retain, shared.cfg.window)));
     {
         let mut s = session.lock().unwrap();

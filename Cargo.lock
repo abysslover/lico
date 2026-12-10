@@ -736,6 +736,7 @@ dependencies = [
  "lico-frame",
  "lico-host",
  "lico-memguard",
+ "lico-util",
  "lico-vt",
  "serde_json",
  "softbuffer",

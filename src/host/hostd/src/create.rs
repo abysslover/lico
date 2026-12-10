@@ -431,7 +431,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
             let kword = kind_word(caller_provider, target_kind);
             Ok(format!(
                 "created {kword} {id} '{composed}' {place}, mode: auto (bypass){resume_words}; the first prompt ({}) was delivered ({}). It is working on it; send to it with its id to talk to it.",
-                transfer::size_text(prompt.len()),
+                lico_util::size::size_text(prompt.len()),
                 done["delivery"].as_str().unwrap_or("inline")
             ))
         }

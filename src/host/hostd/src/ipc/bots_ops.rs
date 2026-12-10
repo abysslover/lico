@@ -43,7 +43,7 @@ pub(super) fn pin(shared: &Arc<Shared>, dir: &str, kind: &str, account: Option<&
     let created = crate::new_session::session_create(shared, kind, 0, 0, shared.cfg.payload, account, "default", settings)?;
     let session = created.get("session").and_then(Value::as_str).ok_or("busy")?.to_string();
     let generation = created.get("generation").and_then(Value::as_i64).unwrap_or(1);
-    let bot = Bot { id: core::random_hex(bots::ID_LEN / 2), dir: canonical.clone(), session: session.clone(), program: kind.to_string(), created_at: now_secs() * 1000, paused: false, origin: None, pinned_at: now_secs() * 1000, former: Vec::new() };
+    let bot = Bot { id: lico_util::random::random_hex(bots::ID_LEN / 2), dir: canonical.clone(), session: session.clone(), program: kind.to_string(), created_at: now_secs() * 1000, paused: false, origin: None, pinned_at: now_secs() * 1000, former: Vec::new() };
     if let Err(code) = bots::add(state, bot.clone()) {
         let _ = core::session_purge(shared, &session, generation); // the Bot was not recorded: no session is left behind for it
         return Err(code);
@@ -176,7 +176,7 @@ pub(super) fn pin_session(shared: &Arc<Shared>, session: &str, generation: Optio
     let moved = check_move(shared, &found.lock().unwrap(), Some(&canonical))?; // refused before anything is written
     let origin = moved.then(|| here.clone().unwrap_or_default());
     let now = now_secs() * 1000;
-    let bot = Bot { id: core::random_hex(bots::ID_LEN / 2), dir: canonical.clone(), session: session.to_string(), program: program.to_string(), created_at: now, paused: false, origin: origin.clone(), pinned_at: now, former: Vec::new() };
+    let bot = Bot { id: lico_util::random::random_hex(bots::ID_LEN / 2), dir: canonical.clone(), session: session.to_string(), program: program.to_string(), created_at: now, paused: false, origin: origin.clone(), pinned_at: now, former: Vec::new() };
     bots::add(state, bot.clone())?; // the Bot is recorded before the program comes back in the folder: the program is told it is a Bot at its start
     if let Err(code) = move_to(shared, &found, Some(canonical.clone())) {
         let _ = bots::remove(state, &bot.id); // it did not move: it is not a Bot

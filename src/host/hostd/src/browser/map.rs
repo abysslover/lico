@@ -85,7 +85,7 @@ fn key_kind(k: VKey) -> KeyKind {
     }
 }
 
-pub use crate::base64::{base64_decode, base64_encode};
+use lico_util::base64::base64_decode;
 
 /// What an event of the engine means for the tab of its session (the host picks the tab by `event.session_id`). A frame whose data is not base64 is an empty frame: it is still
 /// acknowledged (the engine waits for that) and counted as a decode error when it is about to be painted.
@@ -299,6 +299,7 @@ mod tests {
 #[cfg(test)]
 mod encode_tests {
     use super::*;
+    use lico_util::base64::base64_encode;
 
     #[test]
     fn base64_encode_meets_the_standard_vectors_and_round_trips() {

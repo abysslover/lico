@@ -174,7 +174,7 @@ impl App {
             self.preedit.clear();
         }
         if closed {
-            lico_host::memory::trim_heap();
+            lico_util::heap::trim_heap();
         }
         self.sync_quiet();
         self.dirty = true;

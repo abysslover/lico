@@ -18,7 +18,7 @@ fn req(v: Value) -> Map<String, Value> {
 }
 
 fn state(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("lico_browser_search_{name}_{}", crate::core::random_hex(6)));
+    let d = std::env::temp_dir().join(format!("lico_browser_search_{name}_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&d).unwrap();
     d
 }

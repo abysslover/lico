@@ -82,7 +82,7 @@ pub fn status_json(shared: &Shared) -> Value {
         }
         let name: String = transfer::session_label(&s)
             .chars()
-            .filter(|c| !c.is_control() && !crate::codex::dropped(*c as u32))
+            .filter(|c| !c.is_control() && !lico_util::shape::dropped(*c as u32))
             .take(crate::folders::MAX_NAME)
             .collect();
         out.push(json!({"session": sid, "name": name, "seconds_left": secs}));
@@ -156,7 +156,7 @@ mod tests {
     #[test]
     fn grant_counts_down_expires_cleanly_and_revokes_at_once() {
         let base = Instant::now();
-        let sid = format!("rs-test-{}", core::random_hex(4));
+        let sid = format!("rs-test-{}", lico_util::random::random_hex(4));
         assert_eq!(seconds_left_at(&sid, base), None);
         assert_eq!(grant_at(&sid, base, Duration::from_secs(900)), 900);
         assert_eq!(seconds_left_at(&sid, base + Duration::from_secs(120)), Some(780));

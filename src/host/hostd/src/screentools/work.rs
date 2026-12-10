@@ -76,7 +76,7 @@ impl Files {
         if std::fs::read_dir(&dir).map_or(MAX_FILES, |it| it.count()) >= MAX_FILES {
             return Err(busy());
         }
-        let stem = crate::core::random_hex(16);
+        let stem = lico_util::random::random_hex(16);
         let full = dir.join(format!("{stem}.png"));
         Ok(Files { dir, stem, full })
     }

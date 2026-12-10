@@ -36,7 +36,7 @@ const EVERY: Duration = Duration::from_secs(3);
 /// The same, as the host uses it: `LICO_MEMORY_EVERY_MS` (from 250 ms to the three seconds above, never longer) lets a test host look sooner; read once.
 fn every() -> Duration {
     static D: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
-    *D.get_or_init(|| crate::knob::shortened("LICO_MEMORY_EVERY_MS", Duration::from_millis(250), EVERY))
+    *D.get_or_init(|| lico_util::knob::shortened("LICO_MEMORY_EVERY_MS", Duration::from_millis(250), EVERY))
 }
 /// A page of a `children` file is 4096 bytes, at most 8 for each pid: a listing this long may be more than one page.
 const ONE_PAGE: usize = 3500;
@@ -106,7 +106,6 @@ pub fn init_allocator() {
     }
 }
 
-pub use lico_util::heap::trim_heap;
 
 pub fn json_of(f: &Figure) -> Value {
     json!({"private_kb": f.private_kb, "rss_kb": f.rss_kb, "max_rss_kb": f.max_rss_kb, "processes": f.processes})
@@ -329,7 +328,7 @@ mod tests {
         let peak = own().private_kb;
         assert!(peak >= baseline + 2400, "baseline={baseline} kB, peak={peak} kB");
         drop(buf);
-        trim_heap();
+        lico_util::heap::trim_heap();
         let after = own().private_kb;
         assert!(peak.saturating_sub(after) >= 2000, "expected >= 2000 kB reclaimed across worker thread: baseline={baseline} kB, peak={peak} kB, after={after} kB");
     }

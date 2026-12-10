@@ -283,7 +283,7 @@ impl App {
         if self.ui.enabled {
             self.refresh_list();
         }
-        lico_host::memory::trim_heap();
+        lico_util::heap::trim_heap();
     }
 
     fn show(&mut self, id: &str, after: Option<i64>) {

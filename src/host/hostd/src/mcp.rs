@@ -622,7 +622,7 @@ mod tests {
 
     #[test]
     fn the_switches_are_read_from_the_settings_file_each_time_and_the_panes_are_on_without_one() {
-        let root = std::env::temp_dir().join(format!("lico-switches-{}", crate::core::random_hex(6)));
+        let root = std::env::temp_dir().join(format!("lico-switches-{}", lico_util::random::random_hex(6)));
         let handoff = root.join("handoff");
         std::fs::create_dir_all(&handoff).unwrap();
         assert_eq!(Switches::read(&handoff), Switches { write: false, panes: true, bot: false, decision: false }, "no file: the panes on (the owner's answer), writing off");
@@ -635,7 +635,7 @@ mod tests {
 
     #[test]
     fn the_pane_tool_is_not_offered_while_the_person_has_paused_it_and_is_offered_again_when_resumed_or_ended() {
-        let root = std::env::temp_dir().join(format!("lico-switches-{}", crate::core::random_hex(6)));
+        let root = std::env::temp_dir().join(format!("lico-switches-{}", lico_util::random::random_hex(6)));
         let handoff = root.join("handoff");
         std::fs::create_dir_all(&handoff).unwrap();
         let patch = |agent_panes, agent_panes_pause| crate::clipboard::settings::Patch { agent_panes, agent_panes_pause, ..Default::default() };

@@ -29,7 +29,6 @@ pub mod cli;
 pub mod clipboard;
 mod continue_cli;
 mod settings_cli;
-pub mod base64;
 pub mod browser;
 mod browser_cli;
 mod clipwrite;
@@ -43,7 +42,6 @@ mod creds;
 mod dbus;
 mod echo;
 pub mod folders;
-mod knob; // cadences a test host may shorten (M25-P28c-5-T): a leaf, names no other module
 pub mod driver;
 #[cfg(test)]
 mod driver_hubs_tests;
@@ -86,7 +84,6 @@ mod pages;
 #[cfg(test)]
 mod pages_tests;
 mod pasted;
-mod payload;
 pub mod pending;
 mod screentools;
 pub mod stamps;

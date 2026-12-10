@@ -128,7 +128,7 @@ fn read(shared: &Shared, caller: &str, target: &str, wanted: usize) -> Result<St
     if body.len() <= transfer::INLINE_MAX {
         return Ok(body);
     }
-    let size = transfer::size_text(body.len());
+    let size = lico_util::size::size_text(body.len());
     let head = body.lines().next().unwrap_or_default().to_string();
     let to = described(shared, caller).map_or_else(String::new, |(label, _)| format!("to: session '{label}' ({})\n", transfer::id7(caller)));
     let (date, time, when) = transfer::stamp();
@@ -138,13 +138,13 @@ fn read(shared: &Shared, caller: &str, target: &str, wanted: usize) -> Result<St
     drop(content);
     let Ok(path) = stored else {
         drop(body);
-        crate::memory::trim_heap();
+        lico_util::heap::trim_heap();
         return Err(busy());
     };
     crate::handoff::sweep(&shared.cfg.handoff_dir, crate::session::now_secs());
     let out = transfer::notice(&head, &path, &body, &size, "claude", true);
     drop(body);
-    crate::memory::trim_heap();
+    lico_util::heap::trim_heap();
     Ok(out)
 }
 

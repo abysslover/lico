@@ -41,7 +41,7 @@ impl Rig {
     /// no setting file and no engine are put in the private home: the host installs the engine itself, into the pinned place.
     pub(super) fn start_full(name: &str, real: Option<&Path>, seam: Option<&Path>) -> Rig {
         let binary = std::env::var("LICO_BIN").unwrap_or_else(|_| panic!("LICO_BIN must name the release binary (cargo xtask system sets it); a system test never skips"));
-        let dir = std::env::temp_dir().join(format!("lico_browser_system_{name}_{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico_browser_system_{name}_{}", lico_util::random::random_hex(6)));
         let state = dir.join("state");
         let engine = dir.join("engine");
         for d in [&dir, &state, &engine] {
@@ -405,7 +405,7 @@ fn browser_watch_hands_the_window_the_newest_frame_and_nothing_polls() {
     let first = read_answer(send_watch(&rig.socket, &tab, 0, 0), 10).expect("an answer");
     let newest = row["frame_seq"].as_u64().unwrap();
     assert_eq!(first["frame_seq"].as_u64(), Some(newest), "{}", first.to_string().chars().take(200).collect::<String>());
-    let png = super::map::base64_decode(first["png"].as_str().unwrap()).expect("base64");
+    let png = lico_util::base64::base64_decode(first["png"].as_str().unwrap()).expect("base64");
     assert_eq!(lico_frame::format(&png), Some(lico_frame::Format::Jpeg));
     let image = lico_frame::decode(&png, &lico_frame::Limits::default()).expect("a JPEG");
     assert_eq!((image.width, image.height), (96, 64));
@@ -534,7 +534,7 @@ fn browser_engine_installs_itself_when_a_tab_is_opened_and_runs() {
     use std::sync::atomic::Ordering;
     // a release of the test in the shape of Moli's: the fake engine, a readme and a licence file inside the archive's own folder, made by tar, served by a local fake server that
     // answers when the test says so
-    let work = std::env::temp_dir().join(format!("lico_browser_install_{}", crate::core::random_hex(6)));
+    let work = std::env::temp_dir().join(format!("lico_browser_install_{}", lico_util::random::random_hex(6)));
     let src = work.join("src");
     let root = src.join(lico_engine::ARCHIVE_ROOT);
     std::fs::create_dir_all(root.join("licenses")).unwrap();

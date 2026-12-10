@@ -19,6 +19,7 @@ use crate::codex::{clip, sanitize};
 use crate::core::{self, Reply, Shared};
 use crate::leads::defuse;
 use crate::session::{obj, Origin, Session, State};
+use lico_util::size::size_text;
 
 pub const INLINE_MAX: usize = 4096; // bytes of text that go in the input itself
 pub const MAX_HOPS: u32 = 4;
@@ -95,7 +96,6 @@ pub fn civil(secs: i64, offset: i64) -> Civil {
 }
 
 // ---------------------------------------------------------------------------------- words
-pub use lico_util::size::size_text;
 
 /// How a session is called in a header: the name the person gave it, else the last part of its folder, else the start of its id; the characters that would end the header early
 /// or split it (`'`, `[`, `]`, `|`, `(`, `)`) become `_`.
@@ -302,7 +302,7 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
         ),
         (None, _, _) => (format!("{}\n{body}", header(who, &hhmm, kind, &plain)), false),
     };
-    let request_id = format!("x-{}", core::random_hex(8));
+    let request_id = format!("x-{}", lico_util::random::random_hex(8));
     let origin = if is_reply { Origin::PeerReplySession(hops) } else if sender.is_some() { Origin::Session(hops) } else { Origin::Person };
     let res = core::input(shared, to, None, &request_id, &delivered, origin, None);
     crate::calls::after_peer_deliver(shared, sender_id, to, text, by, res.is_ok() || is_reply, explicit_recorded, res.is_ok());
@@ -310,7 +310,7 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
     drop(delivered);
     drop(body);
     if text.len() > INLINE_MAX || whole {
-        crate::memory::trim_heap();
+        lico_util::heap::trim_heap();
     }
     if let Err(code) = res {
         if let Some(path) = &file_path {
@@ -400,7 +400,7 @@ pub(crate) fn hand_over_gated(shared: &Shared, from: &str, to: &str, gate: &Atom
     drop(reading);
     let reply = deliver(shared, Some(from), to, "conversation", &text, By::Person, true);
     drop(text);
-    crate::memory::trim_heap();
+    lico_util::heap::trim_heap();
     reply
 }
 

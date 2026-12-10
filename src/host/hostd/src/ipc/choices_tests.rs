@@ -13,7 +13,7 @@ fn model(id: &str, efforts: &[&str]) -> Model {
 
 /// A host with one session of `provider` that is running; `offered` is what its program said.
 fn world(name: &str, provider: &'static str, offered: Offered) -> (Arc<Shared>, String, i64) {
-    let dir = std::env::temp_dir().join(format!("lico_choices_{name}_{}", crate::core::random_hex(6)));
+    let dir = std::env::temp_dir().join(format!("lico_choices_{name}_{}", lico_util::random::random_hex(6)));
     let shared = crate::driver_hubs_tests::shared(&dir);
     let id = "s5a5a5a5a".to_string();
     let mut s = Session::new(id.clone(), false, &shared.cfg.log_dir, 500, 20);

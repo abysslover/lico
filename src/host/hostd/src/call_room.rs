@@ -296,7 +296,7 @@ fn save_inner(registry_dir: &Path, rooms: &[CallRoom]) {
         "calls": rooms.iter().map(CallRoom::to_disk_json).collect::<Vec<_>>(),
     });
     let Ok(bytes) = serde_json::to_vec(&payload) else { return };
-    let tmp = registry_dir.join(format!("calls.json.tmp.{}", core::random_hex(6)));
+    let tmp = registry_dir.join(format!("calls.json.tmp.{}", lico_util::random::random_hex(6)));
     let dst = registry_dir.join("calls.json");
     let wrote = OpenOptions::new()
         .write(true)
@@ -366,7 +366,7 @@ fn ensure_pair_room(shared: &Shared, inner: &mut StoreInner, a: &str, b: &str, r
         }
     }
     let room = CallRoom {
-        call_id: format!("c{}", core::random_hex(8)),
+        call_id: format!("c{}", lico_util::random::random_hex(8)),
         session_a: a.to_string(),
         label_a: la,
         provider_a: pa.to_string(),
@@ -700,7 +700,7 @@ pub fn dispatch_leading_mentions(
         if let Some(found_t) = core::find(shared, target) {
             found_t.lock().unwrap().peer_turn.begin_call(caller, Some(call_id.clone()), 1);
         }
-        let req_id = format!("cm-{}", core::random_hex(8));
+        let req_id = format!("cm-{}", lico_util::random::random_hex(8));
         if let Err(code) = core::input(shared, target, None, &req_id, &envelope, Origin::Session(1), None) {
             if let Some(found_t) = core::find(shared, target) {
                 found_t.lock().unwrap().peer_turn.rollback_failed_send(caller);

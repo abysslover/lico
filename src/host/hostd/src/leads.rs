@@ -97,11 +97,11 @@ pub struct Cleaned {
     pub removed: usize,
 }
 
-/// The characters of a text that are removed for what they hide, besides those `strip` drops: U+200C and U+200D stay (see `codex::dropped`) and so do the two
+/// The characters of a text that are removed for what they hide, besides those `strip` drops: U+200C and U+200D stay (see `lico_util::shape::dropped`) and so do the two
 /// selectors that make a character text or emoji, which stay only alone (`agent_text`).
 fn hidden(c: char) -> bool {
     let code = c as u32;
-    !matches!(code, 0x200c | 0x200d | 0xfe0e | 0xfe0f) && (invisible(c) || matches!(code, 0xfff9..=0xfffb | 0x13430..=0x1343f) || crate::codex::dropped(code))
+    !matches!(code, 0x200c | 0x200d | 0xfe0e | 0xfe0f) && (invisible(c) || matches!(code, 0xfff9..=0xfffb | 0x13430..=0x1343f) || lico_util::shape::dropped(code))
 }
 
 fn selector(c: char) -> bool {

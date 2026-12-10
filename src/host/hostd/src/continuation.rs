@@ -11,7 +11,8 @@
 //! at most `cap` bytes: when the record is longer, the **newest** part is kept and the header says how many older records were left out.
 
 use crate::leads;
-use crate::transfer::{civil, id7, lines_word, size_text};
+use crate::transfer::{civil, id7, lines_word};
+use lico_util::size::size_text;
 
 /// What the header may take of the bound: a label of 80 characters, a folder of 512, the numbers and the words.
 pub const HEAD_RESERVE: usize = 2048;

@@ -152,7 +152,7 @@ impl World {
     pub(crate) fn delivered(&self, id: &str) -> Option<String> {
         let line = self.inputs[id].try_recv().ok()?;
         let hex = line.split(' ').nth(2).unwrap();
-        Some(String::from_utf8(crate::payload::unhex(hex).unwrap()).unwrap())
+        Some(String::from_utf8(lico_util::hex::unhex(hex).unwrap()).unwrap())
     }
     pub(crate) fn files(&self, id: &str) -> Vec<PathBuf> {
         let mut out = Vec::new();

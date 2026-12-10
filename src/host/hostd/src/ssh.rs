@@ -271,7 +271,7 @@ impl ParserState {
                 }
                 "hostname" => {
                     let val = &tokens[1];
-                    if val.is_empty() || val.len() > 255 || val.contains('%') || val.chars().any(crate::folders::refused_char) {
+                    if val.is_empty() || val.len() > 255 || val.contains('%') || val.chars().any(lico_util::shape::refused_char) {
                         continue;
                     }
                     for &idx in &self.active {
@@ -282,7 +282,7 @@ impl ParserState {
                 }
                 "user" => {
                     let val = &tokens[1];
-                    if val.is_empty() || val.len() > 128 || val.chars().any(crate::folders::refused_char) {
+                    if val.is_empty() || val.len() > 128 || val.chars().any(lico_util::shape::refused_char) {
                         continue;
                     }
                     if self.in_wildcard_default {
@@ -377,7 +377,7 @@ fn clean_error_line(raw: &str) -> String {
         .unwrap_or("ssh connection failed");
     first
         .chars()
-        .filter(|c| !crate::folders::refused_char(*c))
+        .filter(|c| !lico_util::shape::refused_char(*c))
         .take(200)
         .collect()
 }
@@ -480,7 +480,7 @@ pub(crate) fn ssh_check_within(shared: &Shared, host: &str, timeout: Duration) -
     for line in stdout.lines() {
         let trimmed = line.trim_end_matches('\r');
         if let Some(h) = trimmed.strip_prefix("LICO_HOME=") {
-            if !h.is_empty() && h.starts_with('/') && crate::folders::valid_path_shape(h) {
+            if !h.is_empty() && h.starts_with('/') && lico_util::shape::valid_path_shape(h) {
                 home = Some(h.to_string());
             }
         } else if trimmed == "LICO_PROV=claude" && !providers.contains(&"claude") {
@@ -564,7 +564,7 @@ mod tests {
 
     #[test]
     fn ssh_config_parser_handles_includes_wildcards_match_blocks_and_deduplicates() {
-        let dir = std::env::temp_dir().join(format!("lico-ssh-cfg-{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico-ssh-cfg-{}", lico_util::random::random_hex(6)));
         let ssh_dir = dir.join("dot_ssh");
         let conf_d = ssh_dir.join("conf.d");
         std::fs::create_dir_all(&conf_d).unwrap();
@@ -624,7 +624,7 @@ mod tests {
 
     #[test]
     fn ssh_check_reports_providers_handles_failures_and_reaps_timeouts() {
-        let dir = std::env::temp_dir().join(format!("lico-ssh-chk-{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico-ssh-chk-{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
         let mock_ssh = dir.join("mock_ssh.sh");
         std::fs::write(

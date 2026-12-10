@@ -91,7 +91,7 @@ fn the_file_of_the_connection_is_taken_only_when_it_names_the_loopback_server_an
 
 #[test]
 fn a_file_that_is_not_there_is_refused_and_so_are_the_wrong_words() {
-    let gone = std::env::temp_dir().join(format!("lico-mcp-stdio-test-{}", crate::core::random_hex(6)));
+    let gone = std::env::temp_dir().join(format!("lico-mcp-stdio-test-{}", lico_util::random::random_hex(6)));
     assert!(Target::read(&gone).is_err());
     assert_eq!(run(&[gone.to_string_lossy().into_owned()]), 2, "no connection: the exit says so");
     assert_eq!(run(&[]), 1);

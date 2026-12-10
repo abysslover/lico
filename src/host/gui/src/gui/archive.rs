@@ -300,7 +300,7 @@ pub(crate) fn compress_within(parent: &Path, name: &str, limit: Duration) -> Res
         return Err("it is gone".into());
     }
     let made = free_name(parent, name, ".zip").ok_or("there are too many archives of that name")?;
-    let part = parent.join(format!(".lico-part-{}", lico_host::core::random_hex(6)));
+    let part = parent.join(format!(".lico-part-{}", lico_util::random::random_hex(6)));
     std::fs::create_dir(&part).map_err(|e| if e.kind() == std::io::ErrorKind::PermissionDenied { "no permission to make an archive here".to_string() } else { format!("a place to work in could not be made ({})", e.kind()) })?;
     let mut cmd = Command::new(zip);
     cmd.args(["-r", "-y", "-q"]).arg(part.join(&made)).arg(format!("./{name}"));

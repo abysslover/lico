@@ -450,8 +450,8 @@ mod tests {
     #[test]
     fn two_sessions_get_distinct_displays_survive_caller_thread_exit_and_leave_no_process_after_stop() {
         let _pass = crate::testgate::X_SERVERS.enter(); // its servers are started below by the program itself
-        let a = format!("vd-test-a-{}", core::random_hex(4));
-        let b = format!("vd-test-b-{}", core::random_hex(4));
+        let a = format!("vd-test-a-{}", lico_util::random::random_hex(4));
+        let b = format!("vd-test-b-{}", lico_util::random::random_hex(4));
         let a_clone = a.clone();
         let da = std::thread::spawn(move || ensure_for_session(&a_clone).expect("xvfb a")).join().unwrap();
         std::thread::sleep(Duration::from_millis(50));

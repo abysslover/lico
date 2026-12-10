@@ -74,7 +74,7 @@ pub(crate) fn shared(dir: &std::path::Path) -> Arc<Shared> {
 }
 
 fn world(name: &str) -> (Arc<Shared>, Log, &'static str) {
-    let dir = std::env::temp_dir().join(format!("lico_driver_hubs_{name}_{}", crate::core::random_hex(6)));
+    let dir = std::env::temp_dir().join(format!("lico_driver_hubs_{name}_{}", lico_util::random::random_hex(6)));
     let kind: &'static str = Box::leak(format!("dummy-{name}").into_boxed_str());
     let log: Log = Default::default();
     driver::register(Arc::new(Dummy { kind, log: log.clone() }));
@@ -267,7 +267,7 @@ fn the_socket_door_and_the_http_door_make_the_same_session_of_a_driver_kind() {
 
 #[test]
 fn the_last_local_choice_is_remembered_for_the_form_with_no_key_and_no_response_and_a_scan_never_is() {
-    let dir = std::env::temp_dir().join(format!("lico_driver_hubs_last_{}", crate::core::random_hex(6)));
+    let dir = std::env::temp_dir().join(format!("lico_driver_hubs_last_{}", lico_util::random::random_hex(6)));
     let shared = shared(&dir);
     let log: Log = Default::default();
     driver::register(Arc::new(Dummy { kind: "local", log: log.clone() }));

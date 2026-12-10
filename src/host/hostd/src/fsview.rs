@@ -121,7 +121,7 @@ pub fn folder_list(shared: &Shared, cwd: &str, show_hidden: bool) -> Reply {
             || name == ".."
             || (!show_hidden && name.starts_with('.'))
             || name.chars().count() > 255
-            || name.chars().any(crate::folders::refused_char)
+            || name.chars().any(lico_util::shape::refused_char)
         {
             continue;
         }
@@ -190,14 +190,14 @@ pub(crate) fn decode_utf8_preview(raw: &[u8], truncated: bool) -> Option<&str> {
 pub(crate) fn sanitize_preview_text(raw_str: &str) -> String {
     let lf = raw_str.replace("\r\n", "\n").replace('\r', "\n");
     lf.chars()
-        .filter(|&c| c == '\n' || c == '\t' || !crate::folders::refused_char(c))
+        .filter(|&c| c == '\n' || c == '\t' || !lico_util::shape::refused_char(c))
         .collect()
 }
 
 /// Reads at most `64 KiB` of a regular file (following symlinks whose resolved target is an allowed regular file,
 /// while refusing protected private state roots, directories, broken links, and special files).
 pub fn folder_read(shared: &Shared, path: &str) -> Reply {
-    if !crate::folders::valid_path_shape(path) {
+    if !lico_util::shape::valid_path_shape(path) {
         return Err("bad_request");
     }
     let p = Path::new(path);
@@ -213,7 +213,7 @@ pub fn folder_read(shared: &Shared, path: &str) -> Reply {
     let Some(name) = p
         .file_name()
         .and_then(|n| n.to_str())
-        .filter(|n| !n.is_empty() && *n != "." && *n != ".." && n.chars().count() <= 255 && !n.chars().any(crate::folders::refused_char))
+        .filter(|n| !n.is_empty() && *n != "." && *n != ".." && n.chars().count() <= 255 && !n.chars().any(lico_util::shape::refused_char))
     else {
         return Err("file_not_regular");
     };
@@ -223,7 +223,7 @@ pub fn folder_read(shared: &Shared, path: &str) -> Reply {
     let parent_arg = if raw_parent.is_empty() { "/" } else { raw_parent };
     let canon_parent = crate::folders::check_folder(shared, parent_arg)?;
     let target = Path::new(&canon_parent).join(name);
-    let Some(full_str) = target.to_str().filter(|s| crate::folders::valid_path_shape(s)).map(str::to_string) else {
+    let Some(full_str) = target.to_str().filter(|s| lico_util::shape::valid_path_shape(s)).map(str::to_string) else {
         return Err("bad_request");
     };
 
@@ -242,7 +242,7 @@ pub fn folder_read(shared: &Shared, path: &str) -> Reply {
                 "file_unreadable"
             }
         })?;
-        let Some(res_str) = resolved.to_str().filter(|s| crate::folders::valid_path_shape(s)) else {
+        let Some(res_str) = resolved.to_str().filter(|s| lico_util::shape::valid_path_shape(s)) else {
             return Err("file_unreadable");
         };
         let res_parent = resolved.parent().and_then(|d| d.to_str()).unwrap_or("/");

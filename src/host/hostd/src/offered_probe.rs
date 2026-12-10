@@ -115,7 +115,7 @@ fn program_args(args: &[String]) -> Vec<String> {
 }
 
 fn ask(provider: &str, program: &Path, args: &[String], wait: Duration) -> Vec<Model> {
-    let home = std::env::temp_dir().join(format!("lico-offered-{}", crate::core::random_hex(8)));
+    let home = std::env::temp_dir().join(format!("lico-offered-{}", lico_util::random::random_hex(8)));
     let found = in_home(&home, provider, program, args, wait);
     let _ = std::fs::remove_dir_all(&home);
     found

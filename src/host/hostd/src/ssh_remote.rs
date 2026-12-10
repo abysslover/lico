@@ -18,7 +18,8 @@ use serde_json::{json, Value};
 
 use crate::accounts::provider_variable;
 use crate::core::{Reply, Shared};
-use crate::folders::{refused_char, valid_effort, valid_model, valid_path_shape, Settings};
+use crate::folders::{valid_effort, valid_model, Settings};
+use lico_util::shape::{refused_char, valid_path_shape};
 use crate::fsview::{decode_utf8_preview, is_html_name, sanitize_preview_text, uses_system_opener, MAX_ENTRIES, MAX_PREVIEW_BYTES};
 use crate::session::{obj, Session};
 use crate::ssh::{ssh_base_command, valid_ssh_host};
@@ -366,7 +367,7 @@ pub fn folder_read(shared: &Shared, host: &str, path: &str) -> Reply {
                 .to_string();
             let size = parsed["size"].as_u64().unwrap_or(0);
             let hex_str = parsed["hex"].as_str().ok_or("file_unreadable")?;
-            let mut raw = crate::payload::unhex(hex_str).ok_or("file_unreadable")?;
+            let mut raw = lico_util::hex::unhex(hex_str).ok_or("file_unreadable")?;
             let truncated = raw.len() > MAX_PREVIEW_BYTES;
             if truncated {
                 raw.truncate(MAX_PREVIEW_BYTES);

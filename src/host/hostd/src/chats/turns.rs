@@ -127,7 +127,7 @@ not json at all
 
     #[test]
     fn a_compressed_record_is_counted_as_its_plain_form_and_one_that_is_cut_off_or_holds_more_than_the_bound_has_no_count() {
-        let dir = std::env::temp_dir().join(format!("lico_turns_{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico_turns_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
         let put = |name: &str, bytes: &[u8]| {
             let path = dir.join(name);

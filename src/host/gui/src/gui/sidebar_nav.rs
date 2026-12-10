@@ -157,7 +157,7 @@ fn make_bookmark_label(loc: &DirHistoryEntry) -> String {
     };
     let clean: String = full
         .chars()
-        .filter(|c| !lico_host::folders::refused_char(*c))
+        .filter(|c| !lico_util::shape::refused_char(*c))
         .take(64)
         .collect();
     if clean.trim().is_empty() || lico_host::folders::shows_nothing(&clean) {

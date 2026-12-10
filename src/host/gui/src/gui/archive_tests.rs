@@ -25,7 +25,7 @@ impl Drop for Scratch {
 }
 
 fn scratch(tag: &str) -> Scratch {
-    let dir = std::env::temp_dir().join(format!("lico_archive_{tag}_{}", lico_host::core::random_hex(6)));
+    let dir = std::env::temp_dir().join(format!("lico_archive_{tag}_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&dir).unwrap();
     Scratch(dir)
 }

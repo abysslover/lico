@@ -78,14 +78,14 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
                 "v" => v.as_i64() == Some(1),
                 "id" => matches!(v, Value::String(s) if !s.is_empty() && s.len() <= 64),
                 "tab" => valid_tab_id(v),
-                "cwd" => matches!(v, Value::String(s) if crate::folders::valid_path_shape(s)),
-                "shell" => matches!(v, Value::String(s) if s.starts_with('/') && crate::folders::valid_path_shape(s)),
+                "cwd" => matches!(v, Value::String(s) if lico_util::shape::valid_path_shape(s)),
+                "shell" => matches!(v, Value::String(s) if s.starts_with('/') && lico_util::shape::valid_path_shape(s)),
                 "cols" => in_range(v, 1, u64::from(lico_vt::MAX_COLS)),
                 "rows" => in_range(v, 1, u64::from(lico_vt::MAX_ROWS)),
                 "seq" => v.is_u64(),
                 "scroll" => in_range(v, 0, 1_000_000),
                 "text" => matches!(v, Value::String(s) if !s.is_empty() && s.len() <= MAX_INPUT),
-                "data" => matches!(v, Value::String(s) if crate::base64::base64_decode(s).is_some_and(|b| !b.is_empty() && b.len() <= MAX_INPUT)),
+                "data" => matches!(v, Value::String(s) if lico_util::base64::base64_decode(s).is_some_and(|b| !b.is_empty() && b.len() <= MAX_INPUT)),
                 "from" | "to" => position(v),
                 _ => false,
             }
@@ -173,7 +173,7 @@ impl Terminals {
                 let t = self.find(request)?;
                 let bytes = match request.get("text").and_then(Value::as_str) {
                     Some(s) => s.as_bytes().to_vec(),
-                    None => request.get("data").and_then(Value::as_str).and_then(crate::base64::base64_decode).ok_or("bad_request")?,
+                    None => request.get("data").and_then(Value::as_str).and_then(lico_util::base64::base64_decode).ok_or("bad_request")?,
                 };
                 Ok(obj(json!({"written": t.input(&bytes)?})))
             }

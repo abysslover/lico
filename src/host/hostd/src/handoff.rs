@@ -84,7 +84,7 @@ pub fn store(root: &Path, receiver: &str, date: &str, time: &str, sender: &str, 
     loop {
         let folder = inbox(root, receiver)?.join(date);
         own_dir(&folder)?;
-        let temporary = folder.join(format!(".tmp-{}", crate::core::random_hex(8)));
+        let temporary = folder.join(format!(".tmp-{}", lico_util::random::random_hex(8)));
         let opened = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temporary);
         let mut file = match opened {
             Ok(file) => file,

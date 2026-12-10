@@ -105,7 +105,7 @@ pub fn slot(shared: &Shared) -> Reply {
     }
     let dir = std::fs::canonicalize(&dir).map_err(|_| "slot_failed")?; // the window gets an absolute path
     for _ in 0..4 {
-        let name = format!("{}.png", crate::core::random_hex(16));
+        let name = format!("{}.png", lico_util::random::random_hex(16));
         let path = dir.join(&name);
         match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).custom_flags(O_NOFOLLOW).open(&path) {
             Ok(file) => {
@@ -126,7 +126,7 @@ pub fn with_cleanup(shared: &Shared, attachment: Option<&str>, run: impl FnOnce(
         remove_entry(&pasted_dir(&shared.cfg.handoff_dir).join(name));
     }
     if attachment.is_some() {
-        crate::memory::trim_heap();
+        lico_util::heap::trim_heap();
     }
     result
 }

@@ -82,7 +82,7 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
                 "v" => v.as_i64() == Some(1),
                 "id" => text_field(v, 64, false),
                 "project" => matches!(v, Value::String(s) if project::valid_id(s)),
-                "dir" => matches!(v, Value::String(s) if crate::folders::valid_path_shape(s)),
+                "dir" => matches!(v, Value::String(s) if lico_util::shape::valid_path_shape(s)),
                 "state" => matches!(v.as_str(), Some("open" | "answered" | "done" | "withdrawn")),
                 "after" => number(v, 0, i64::MAX as u64),
                 "limit" => number(v, 1, 500),

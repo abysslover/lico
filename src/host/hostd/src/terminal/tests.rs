@@ -187,7 +187,7 @@ fn the_seven_operations_accept_exactly_their_fields_and_refuse_unknown_ones() {
     assert_eq!(ops::MAX_INPUT, 65_536);
     assert!(ok(json!({"op": "terminal.input", "tab": "t1", "text": "x".repeat(65_536)})));
     assert!(!ok(json!({"op": "terminal.input", "tab": "t1", "text": "x".repeat(65_537)})));
-    let b64 = |n: usize| crate::base64::base64_encode(&vec![7u8; n]);
+    let b64 = |n: usize| lico_util::base64::base64_encode(&vec![7u8; n]);
     assert!(ok(json!({"op": "terminal.input", "tab": "t1", "data": b64(65_536)})));
     assert!(!ok(json!({"op": "terminal.input", "tab": "t1", "data": b64(65_537)})));
 }
@@ -272,7 +272,7 @@ impl Rig {
     fn with_watchdog(seconds: u64) -> Rig {
         let guard = serial();
         eventually("no pty is held from an earlier test", Duration::from_secs(5), || pty_fds() == 0);
-        let dir = std::env::temp_dir().join(format!("lico_term_{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico_term_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
         let dir = std::fs::canonicalize(dir).unwrap();
         let vars = vec![
@@ -675,7 +675,7 @@ fn a_terminal_that_nobody_watches_does_not_grow_and_the_unknown_tab_is_named() {
 fn the_socket_opens_a_terminal_and_the_http_door_never_does() {
     let rig = Rig::new();
     super::register();
-    let dir = std::env::temp_dir().join(format!("lico_term_hubs_{}", crate::core::random_hex(6)));
+    let dir = std::env::temp_dir().join(format!("lico_term_hubs_{}", lico_util::random::random_hex(6)));
     let shared = crate::driver_hubs_tests::shared(&dir);
     let shell = rig.script("echo from-the-host; exec sleep 30");
     let open = json!({"op": "terminal.open", "cwd": rig.dir.to_string_lossy(), "shell": shell});

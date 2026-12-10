@@ -16,8 +16,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::core::{Reply, Shared};
 use crate::session::{obj, Session};
+use lico_util::shape::{refused_char, valid_path_shape};
 
-pub use lico_util::shape::{refused_char, valid_path_shape, MAX_PATH};
 pub const MAX_NAME: usize = 60; // characters
 const RECENT: usize = 10;
 const HELP_LIMIT: Duration = Duration::from_secs(3);
@@ -302,7 +302,7 @@ fn target_of_request(request: &Map<String, Value>) -> Option<crate::driver::Targ
 /// folder or in a scratch workspace of its own. Nothing of one that never became ready remains: no process, no log, and
 /// no workspace the host made.
 pub fn start_provider_session(shared: &Arc<Shared>, kind: &str, bound: Option<(String, u64)>, mode: &'static str, mut chosen: Settings) -> Result<Arc<Mutex<Session>>, &'static str> {
-    let id = format!("s{}", crate::core::random_hex(8));
+    let id = format!("s{}", lico_util::random::random_hex(8));
     if let (Some(repo), Some(branch)) = (chosen.worktree_repo.clone(), chosen.worktree_branch.clone()) {
         let wt = crate::worktree::create(shared, &repo, &id, &branch)?;
         chosen.cwd = Some(wt.to_string_lossy().into_owned());
@@ -438,7 +438,7 @@ static RECENT_LOCK: Mutex<()> = Mutex::new(());
 fn write_recent(shared: &Shared, list: &[String], last: &Map<String, Value>) {
     let dir = &shared.cfg.registry_dir;
     let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir);
-    let temporary = dir.join(format!(".recent.{}.tmp", crate::core::random_hex(8)));
+    let temporary = dir.join(format!(".recent.{}.tmp", lico_util::random::random_hex(8)));
     let written = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

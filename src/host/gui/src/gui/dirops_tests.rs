@@ -2,7 +2,7 @@ use super::*;
 use std::os::unix::fs::{symlink, PermissionsExt};
 
 fn scratch(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("lico_dirops_{tag}_{}", lico_host::core::random_hex(6)));
+    let dir = std::env::temp_dir().join(format!("lico_dirops_{tag}_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }

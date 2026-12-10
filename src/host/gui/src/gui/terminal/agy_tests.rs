@@ -14,7 +14,7 @@ struct Dir(PathBuf);
 
 impl Dir {
     fn new() -> Dir {
-        let dir = std::env::temp_dir().join(format!("lico_agyfind_{}", lico_host::core::random_hex(8)));
+        let dir = std::env::temp_dir().join(format!("lico_agyfind_{}", lico_util::random::random_hex(8)));
         std::fs::create_dir_all(&dir).unwrap();
         Dir(dir)
     }

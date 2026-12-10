@@ -98,7 +98,7 @@ impl Table {
         let path = file_of(dir, session)?;
         self.keys.retain(|_, k| k.session != session);
         let _ = std::fs::remove_file(&path);
-        let (key, secret) = (core::random_hex(16), core::random_hex(32));
+        let (key, secret) = (lico_util::random::random_hex(16), lico_util::random::random_hex(32));
         write_config(&path, port, &key, &secret)?;
         self.keys.insert(key.clone(), Key { session: session.to_string(), generation, secret, begun: false, bot_only: false });
         Ok(Grant { key, path })
@@ -124,7 +124,7 @@ impl Table {
         if let Ok(path) = file_of(dir, session) {
             let _ = std::fs::remove_file(path);
         }
-        let (key, secret) = (core::random_hex(16), core::random_hex(32));
+        let (key, secret) = (lico_util::random::random_hex(16), lico_util::random::random_hex(32));
         let bearer = format!("{key}.{secret}");
         self.keys.insert(key.clone(), Key { session: session.to_string(), generation, secret, begun: false, bot_only: false });
         (key, bearer)
@@ -473,7 +473,7 @@ fn serve_one(mut stream: TcpStream, shared: &Arc<Shared>, port: u16, limits: &Li
         }
     };
     if big {
-        crate::memory::trim_heap();
+        lico_util::heap::trim_heap();
     }
 }
 
@@ -516,7 +516,7 @@ mod tests {
     impl Folder {
         fn new() -> Folder {
             crate::handoff::usual_umask();
-            let path = std::env::temp_dir().join(format!("lico-tools-test-{}", core::random_hex(6)));
+            let path = std::env::temp_dir().join(format!("lico-tools-test-{}", lico_util::random::random_hex(6)));
             std::fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
             Folder(path)
         }

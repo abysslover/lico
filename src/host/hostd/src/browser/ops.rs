@@ -563,7 +563,7 @@ pub(super) mod tests {
 
     /// A private home and state. With no `source` the self-install is switched off in the owner's setting file (so that no test downloads anything); with one, the browser installs from it.
     pub(in crate::browser) fn world_with(name: &str, source: Option<Source>) -> (std::path::PathBuf, Arc<Browser>, Opaque) {
-        let dir = std::env::temp_dir().join(format!("lico_browser_ops_{name}_{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico_browser_ops_{name}_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
         let shared = crate::driver_hubs_tests::shared(&dir.join("state_parent_unused"));
         let state = std::env::temp_dir().join(format!("{}_state", dir.file_name().unwrap().to_string_lossy()));
@@ -768,7 +768,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_picture_is_written_to_a_new_owner_only_file_and_never_over_another() {
-        let dir = std::env::temp_dir().join(format!("lico_browser_shot_{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico_browser_shot_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
         let image = lico_frame::Image { width: 3, height: 2, pixels: vec![0xFF_10_20_30, 0xFF_40_50_60, 0xFF_70_80_90, 0xFF_00_00_00, 0xFF_FF_FF_FF, 0xFF_12_34_56] };
         let path = dir.join("a.png");

@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 
 use crate::codex::{clip, sanitize};
 use crate::core::Shared;
-use crate::folders::{derive_auto_title, valid_path_shape};
+use crate::folders::derive_auto_title;
+use lico_util::shape::valid_path_shape;
 use crate::provider_record::valid_provider_session;
 use crate::session::Session;
 use crate::ssh::valid_ssh_host;
@@ -509,7 +510,7 @@ mod tests {
 
     /// A home whose sessions tree holds the frames `bytes` as the compressed record of `id`.
     fn packed_home(id: &str, bytes: &[u8]) -> PathBuf {
-        let home = std::env::temp_dir().join(format!("lico_seed_{}", crate::core::random_hex(6)));
+        let home = std::env::temp_dir().join(format!("lico_seed_{}", lico_util::random::random_hex(6)));
         let dir = home.join("sessions").join("2026").join("11").join("01");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(format!("rollout-2026-11-01T10-00-00-{id}.jsonl.zst")), bytes).unwrap();

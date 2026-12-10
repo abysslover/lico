@@ -10,7 +10,7 @@ use super::super::index;
 use super::*;
 
 fn scratch(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("lico_kin_{tag}_{}", crate::core::random_hex(6)));
+    let dir = std::env::temp_dir().join(format!("lico_kin_{tag}_{}", lico_util::random::random_hex(6)));
     fs::create_dir_all(&dir).unwrap();
     dir
 }

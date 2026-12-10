@@ -23,7 +23,7 @@ const KEEP: Duration = Duration::from_secs(3);
 /// The same, as the host uses it: `LICO_HELD_KEEP_MS` (from 100 ms to the three seconds above, never longer) lets a test host see a change of holder sooner; read once.
 fn keep() -> Duration {
     static D: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
-    *D.get_or_init(|| crate::knob::shortened("LICO_HELD_KEEP_MS", Duration::from_millis(100), KEEP))
+    *D.get_or_init(|| lico_util::knob::shortened("LICO_HELD_KEEP_MS", Duration::from_millis(100), KEEP))
 }
 /// The most parents looked at when a process is asked whether it is below the host.
 const ANCESTORS: usize = 32;

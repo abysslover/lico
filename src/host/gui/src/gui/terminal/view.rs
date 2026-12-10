@@ -417,7 +417,7 @@ impl App {
         let mut request = json!({"op": "terminal.input", "tab": tab});
         match String::from_utf8(bytes) {
             Ok(text) => request["text"] = json!(text),
-            Err(e) => request["data"] = json!(lico_host::base64::base64_encode(e.as_bytes())),
+            Err(e) => request["data"] = json!(lico_util::base64::base64_encode(e.as_bytes())),
         }
         self.terminal_call(request, 8, TermJob::Input);
     }

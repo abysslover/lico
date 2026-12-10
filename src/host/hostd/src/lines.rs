@@ -6,7 +6,7 @@
 //! before and the reader never holds more than the limit and one string in flight. A line that cannot be kept even so comes back as
 //! `Over` with its size, so a caller can say that it was there. `plain` is the older reader for a program that writes plain text.
 
-use crate::transfer::size_text;
+use lico_util::size::size_text;
 use serde_json::Value;
 use std::borrow::Cow;
 use std::io::{BufRead, BufReader, Read};

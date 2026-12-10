@@ -11,7 +11,7 @@ use std::hash::BuildHasher;
 use std::sync::{atomic::AtomicBool, mpsc::SyncSender, Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::payload::hex;
+use lico_util::hex::hex;
 
 pub const SNAPSHOT_LINES: usize = 40;
 const HEADER: usize = 12; // u32 length + u64 sequence

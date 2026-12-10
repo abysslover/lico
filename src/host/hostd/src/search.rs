@@ -16,7 +16,7 @@ const LABEL_CHARS: usize = 40;
 const LINE_SNIPPET_CHARS: usize = 240;
 
 pub fn valid_query(value: &Value) -> bool {
-    matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= MAX_QUERY_CHARS && !s.chars().any(|c| c.is_control() || crate::codex::dropped(c as u32)))
+    matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= MAX_QUERY_CHARS && !s.chars().any(|c| c.is_control() || lico_util::shape::dropped(c as u32)))
 }
 
 struct Target {
@@ -36,7 +36,7 @@ fn target_of(s: &Session) -> Option<Target> {
 fn clean_snippet(raw: &[u8]) -> String {
     String::from_utf8_lossy(raw)
         .chars()
-        .filter(|c| !c.is_control() && !crate::codex::dropped(*c as u32))
+        .filter(|c| !c.is_control() && !lico_util::shape::dropped(*c as u32))
         .take(LINE_SNIPPET_CHARS)
         .collect()
 }
@@ -51,7 +51,7 @@ pub fn matches_query(raw: &[u8], needle_lower: &str, ascii_needle: bool) -> bool
 
 /// Socket op `session.search`: searches `target_session` (when non-empty) or all non-purged provider sessions.
 pub fn search_op(shared: &Shared, query: &str, target_session: Option<&str>, limit: usize) -> Reply {
-    if query.is_empty() || query.chars().count() > MAX_QUERY_CHARS || query.chars().any(|c| c.is_control() || crate::codex::dropped(c as u32)) {
+    if query.is_empty() || query.chars().count() > MAX_QUERY_CHARS || query.chars().any(|c| c.is_control() || lico_util::shape::dropped(c as u32)) {
         return Err("bad_request");
     }
     let limit = limit.clamp(1, MAX_LIMIT);
@@ -104,7 +104,7 @@ pub fn search_op(shared: &Shared, query: &str, target_session: Option<&str>, lim
         "truncated": total > limit,
     })));
     drop(targets);
-    crate::memory::trim_heap();
+    lico_util::heap::trim_heap();
     reply
 }
 
@@ -137,7 +137,7 @@ mod tests {
 
     #[test]
     fn search_scans_multiple_segments_across_sessions_with_ascii_and_unicode_and_skips_purged_or_synthetic() {
-        let dir = std::env::temp_dir().join(format!("lico_search_{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico_search_{}", lico_util::random::random_hex(6)));
         let shared = test_shared(&dir);
         let make = |id: &str, name: &str, provider: &'static str, text_mode: bool| {
             let mut s = Session::new(id.to_string(), false, &shared.cfg.log_dir, 64, 8);

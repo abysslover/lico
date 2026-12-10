@@ -29,7 +29,7 @@ fn the_page_area_runs_from_the_header_to_the_prompt_and_is_never_negative() {
 }
 
 fn serve_one(reply: String) -> (String, std::thread::JoinHandle<String>) {
-    let dir = std::env::temp_dir().join(format!("lico_bv_{}", lico_host::core::random_hex(6)));
+    let dir = std::env::temp_dir().join(format!("lico_bv_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("s.sock");
     let listener = UnixListener::bind(&path).unwrap();
@@ -46,7 +46,7 @@ fn serve_one(reply: String) -> (String, std::thread::JoinHandle<String>) {
 #[test]
 fn a_watch_answer_gives_the_frame_as_bytes_and_the_reply_without_the_text_of_it() {
     let png = vec![137u8, 80, 78, 71, 1, 2, 3, 250];
-    let (socket, server) = serve_one(json!({"ok": 1, "seq": 7, "frame_seq": 4, "png": lico_host::base64::base64_encode(&png), "tab": {"url": "u"}}).to_string());
+    let (socket, server) = serve_one(json!({"ok": 1, "seq": 7, "frame_seq": 4, "png": lico_util::base64::base64_encode(&png), "tab": {"url": "u"}}).to_string());
     let (reply, frame) = call_watch(&socket, json!({"op": "browser.watch", "tab": "b1", "seq": 0}));
     assert!(server.join().unwrap().contains("browser.watch"));
     assert_eq!((reply["seq"].clone(), reply.get("png").is_none()), (json!(7), true), "the text of the frame is not kept in the reply: {reply}");

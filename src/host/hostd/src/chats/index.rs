@@ -18,7 +18,8 @@ use serde_json::Value;
 use super::{claude_msg_text, clean_title, codex_msg_text, codex_stem_id, is_codex_system_text, norm_path, open_regular_nofollow, real_dir, Scanned, MAX_CODEX_HEAD_BYTES, MAX_HEAD_BYTES, MAX_SCAN_FILES, MAX_SCAN_LINES};
 use super::scan_max;
 use crate::core::Shared;
-use crate::folders::{derive_auto_title, valid_path_shape};
+use crate::folders::derive_auto_title;
+use lico_util::shape::valid_path_shape;
 use crate::provider_record::valid_provider_session;
 
 /// How many `*.jsonl` files a listing of one home looks at at the most; a home with more says it left some out. It bounds the walk, not the memory (the index keeps `MAX_SCAN_FILES`).
@@ -379,7 +380,7 @@ mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
     fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("lico_index_{tag}_{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico_index_{tag}_{}", lico_util::random::random_hex(6)));
         fs::create_dir_all(&dir).unwrap();
         dir
     }

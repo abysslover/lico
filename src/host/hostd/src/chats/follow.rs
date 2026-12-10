@@ -29,7 +29,7 @@ const EVERY: Duration = Duration::from_secs(2);
 /// The same, as the host uses it: `LICO_FOLLOW_EVERY_MS` (from 100 ms to the two seconds above, never longer) lets a test host look sooner; read once.
 fn every() -> Duration {
     static D: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
-    *D.get_or_init(|| crate::knob::shortened("LICO_FOLLOW_EVERY_MS", Duration::from_millis(100), EVERY))
+    *D.get_or_init(|| lico_util::knob::shortened("LICO_FOLLOW_EVERY_MS", Duration::from_millis(100), EVERY))
 }
 /// How long a saying that the program is still writing is waited for before it is taken as it is.
 const WAIT: Duration = Duration::from_secs(120);

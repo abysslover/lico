@@ -83,7 +83,7 @@ fn respond(stream: &mut TcpStream, status: u16, body: Map<String, Value>, extra:
     write_response(stream, status, &text, extra);
     drop(text);
     if big {
-        crate::memory::trim_heap();
+        lico_util::heap::trim_heap();
     }
 }
 

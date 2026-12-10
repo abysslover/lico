@@ -423,7 +423,7 @@ pub(crate) fn flush_deferred(s: &mut crate::session::Session) {
         } else if s.claude.is_some() {
             crate::claude::send_input(s, &item.request_id, &item.send_text, None)
         } else if let Some(tx) = s.input_tx.as_ref() {
-            let line = format!("I {} {}", item.request_id, crate::payload::hex(item.send_text.as_bytes()));
+            let line = format!("I {} {}", item.request_id, lico_util::hex::hex(item.send_text.as_bytes()));
             match tx.try_send(line) {
                 Ok(()) => {
                     s.set_busy(true);
@@ -495,7 +495,7 @@ pub(crate) fn format_explicit_peer_reply(
         Some((_, cid, r, _)) => format!(" | call {} round {r}/{}", crate::call_room::call_id7(cid), crate::call_room::MAX_CALL_ROUNDS),
         None => String::new(),
     };
-    let head = format!("[peer reply from '{}' ({}) | {} | {}{}]", sender_label, transfer::id7(sender_id), hhmm, transfer::size_text(clean_text.len()), call_suffix);
+    let head = format!("[peer reply from '{}' ({}) | {} | {}{}]", sender_label, transfer::id7(sender_id), hhmm, lico_util::size::size_text(clean_text.len()), call_suffix);
     format!("{head}\n{}", transfer::defused(clean_text))
 }
 
@@ -583,9 +583,9 @@ pub(crate) fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
         Some((_, cid, r, _)) => format!(" | call {} round {r}/{}", crate::call_room::call_id7(cid), crate::call_room::MAX_CALL_ROUNDS),
         None => String::new(),
     };
-    let head = format!("[peer reply from '{}' ({}) | {} | {}{}]", from_label, transfer::id7(&from_id), transfer::hhmm_now(), transfer::size_text(display_clean.len()), call_suffix);
+    let head = format!("[peer reply from '{}' ({}) | {} | {}{}]", from_label, transfer::id7(&from_id), transfer::hhmm_now(), lico_util::size::size_text(display_clean.len()), call_suffix);
     let payload = format!("{head}\n{body}");
-    let req_id = format!("pr-{}", core::random_hex(8));
+    let req_id = format!("pr-{}", lico_util::random::random_hex(8));
     if core::input(shared, &caller_id, None, &req_id, &payload, crate::session::Origin::PeerReply, None).is_err() {
         if let Some(found_caller) = core::find(shared, &caller_id) { found_caller.lock().unwrap().peer_turn.next_reply_slot = None; }
     }
@@ -594,7 +594,7 @@ pub(crate) fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
 /// What a card says after its head: how much text there is (the cleaned text, which is what is sent), what the cleaning took out, and the opening quote of the start of it.
 pub(crate) fn card_tail(text: &str, removed: usize) -> String {
     let lines = transfer::line_count(text);
-    let size = if lines > 1 { format!("{}, {}", transfer::size_text(text.len()), transfer::lines_word(lines)) } else { transfer::size_text(text.len()) };
+    let size = if lines > 1 { format!("{}, {}", lico_util::size::size_text(text.len()), transfer::lines_word(lines)) } else { lico_util::size::size_text(text.len()) };
     let removed = match removed {
         0 => String::new(),
         1 => " | 1 hidden character removed".to_string(),
@@ -625,7 +625,7 @@ pub(crate) fn perform(shared: &Arc<Shared>, caller: &str, id: i64, tool: &str, t
         "send" => match transfer::send(shared, Some(caller), target, "text", text, By::Session) {
             Ok(done) => Ok(format!(
                 "{} delivered to {who} ({}); the receiver was {} (its `[peer reply from ...]` will arrive in a separate turn once it finishes; acknowledge delivery briefly without assuming the reply was missed)",
-                transfer::size_text(text.len()),
+                lico_util::size::size_text(text.len()),
                 done["delivery"].as_str().unwrap_or("inline"),
                 done["receiver"].as_str().unwrap_or("idle")
             )),

@@ -196,7 +196,7 @@ fn scratch_dir(state_dir: &Path) -> std::io::Result<PathBuf> {
             }
         }
     }
-    let dir = parent.join(format!("{mine}{}", crate::core::random_hex(6)));
+    let dir = parent.join(format!("{mine}{}", lico_util::random::random_hex(6)));
     let mut b = std::fs::DirBuilder::new();
     b.mode(0o700);
     b.create(&dir)?;
@@ -354,7 +354,7 @@ fn bring_up(setup: &Setup, gtx: Sender<Cmd>) -> Result<(Running, Reader), &'stat
     if ca_bundle.is_none() {
         log("no bundle of certificate authorities was found: secure sites cannot be checked");
     }
-    let guard_token = crate::core::random_hex(16);
+    let guard_token = lico_util::random::random_hex(16);
     let observe: Arc<dyn Fn(&lico_proxy::Event) + Send + Sync> = Arc::new(move |e| {
         let refused = if let EventKind::Refused(status) = e.kind { Some(Refused { status, host: e.host.clone(), port: e.port, why: why_of(e.why) }) } else { None };
         let _ = gtx.send(Cmd::Guard(refused));
@@ -598,7 +598,7 @@ fn run_effects(setup: &Setup, caller: &Caller, id: &str, fx: Vec<Effect>) {
         match caller.call(wire.method, wire.params, Some(&session), wire.timeout) {
             Ok(reply) => {
                 if matches!(effect, Effect::CaptureScreenshot) {
-                    if let Some(png) = reply.get("data").and_then(Value::as_str).and_then(map::base64_decode) {
+                    if let Some(png) = reply.get("data").and_then(Value::as_str).and_then(lico_util::base64::base64_decode) {
                         deliver(setup, caller, id, EngineEvent::Screenshot(png));
                     }
                 }

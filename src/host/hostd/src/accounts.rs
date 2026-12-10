@@ -118,7 +118,7 @@ impl Accounts {
         if self.list.len() >= MAX_ACCOUNTS {
             return Err("busy");
         }
-        let id = format!("a{}", crate::core::random_hex(6));
+        let id = format!("a{}", lico_util::random::random_hex(6));
         let homes = self.homes_of(&id, provider).ok_or("bad_request")?;
         for dir in [&self.dir.join(&id), &homes.home, &homes.provider_home] {
             std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(|_| "busy")?;

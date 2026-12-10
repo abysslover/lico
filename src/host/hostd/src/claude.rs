@@ -107,7 +107,7 @@ fn send(link: &Link, line: Value, request_id: Option<String>) -> Result<(), &'st
 }
 
 fn new_uuid() -> String {
-    let h = core::random_hex(16);
+    let h = lico_util::random::random_hex(16);
     // version 4 and the variant bits, so the provider sees an ordinary uuid
     format!("{}-{}-4{}-a{}-{}", &h[0..8], &h[8..12], &h[13..16], &h[17..20], &h[20..32])
 }
@@ -277,7 +277,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                 if let Some(reference) = credential {
                     // the key reaches the provider only through a helper that asks this session's broker: the command names a
                     // private socket, never the key, and the provider gets no part of the keyring's bus
-                    let name = format!("lico-broker-{}", core::random_hex(12));
+                    let name = format!("lico-broker-{}", lico_util::random::random_hex(12));
                     let stop = crate::broker::serve(shared.cfg.cred_bin.clone(), shared.cfg.cred_args.clone(), shared.cfg.cred_dir.clone(), name.clone(), reference).map_err(|_| "busy")?;
                     broker = Some(stop);
                     let helper = format!("{} {} --data-dir {} broker --name {}", shell_quote(&shared.cfg.cred_bin.to_string_lossy()), shared.cfg.cred_args.join(" "), shell_quote(&shared.cfg.cred_dir.to_string_lossy()), name);

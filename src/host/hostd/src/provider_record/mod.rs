@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::leads::agent_text;
 use crate::lines::{self, Next};
-use crate::transfer::size_text;
+use lico_util::size::size_text;
 
 /// The program versions whose record layout this reader knows: each one's record was compared with the reader's keys (`version.cli` of `capabilities.json`, the one the adapter was measured on, is among them).
 /// A message of any other version refuses the whole read.

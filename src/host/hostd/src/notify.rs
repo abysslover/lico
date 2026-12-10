@@ -38,7 +38,7 @@ pub fn format_body(session_id: &str, name: Option<&str>, cwd: Option<&str>, even
     let raw = crate::transfer::label(session_id, name, cwd);
     let label: String = raw
         .chars()
-        .filter(|c| !crate::codex::dropped(*c as u32))
+        .filter(|c| !lico_util::shape::dropped(*c as u32))
         .map(|c| if c.is_control() { ' ' } else { c })
         .take(LABEL_CHARS)
         .collect();
@@ -133,7 +133,7 @@ mod tests {
         assert_eq!(notify_bin_from(Some(OsString::from("/bin/true")), None), Some(OsString::from("/bin/true")));
 
         // Enabled vs disabled in settings.json with a tiny shell double.
-        let dir = std::env::temp_dir().join(format!("lico_notify_{}", crate::core::random_hex(6)));
+        let dir = std::env::temp_dir().join(format!("lico_notify_{}", lico_util::random::random_hex(6)));
         let handoff = dir.join("handoff");
         std::fs::create_dir_all(&handoff).unwrap();
         let out = dir.join("calls.txt");

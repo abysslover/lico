@@ -48,7 +48,7 @@ fn tried(app: &App) -> bool {
 
 /// A folder that is there, for the left side to list.
 fn real_folder(name: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("lico_touch_{name}_{}", lico_host::core::random_hex(6)));
+    let dir = std::env::temp_dir().join(format!("lico_touch_{name}_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&dir).unwrap();
     dir.to_string_lossy().into_owned()
 }

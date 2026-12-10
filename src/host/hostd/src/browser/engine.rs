@@ -216,7 +216,7 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     fn home(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("lico_browser_engine_{name}_{}", crate::core::random_hex(6)));
+        let d = std::env::temp_dir().join(format!("lico_browser_engine_{name}_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&d).unwrap();
         d
     }

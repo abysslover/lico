@@ -211,7 +211,7 @@ pub fn run(args: Vec<String>) {
         use std::os::unix::fs::OpenOptionsExt;
         let token_file = arg("--http-token-file", "");
         assert!(!token_file.is_empty(), "--http-token-file is required with --http-port");
-        let token = core::random_hex(16);
+        let token = lico_util::random::random_hex(16);
         let _ = std::fs::remove_file(&token_file); // never reuse an existing file or follow a link planted there
         let mut file = std::fs::OpenOptions::new().create_new(true).write(true).mode(0o600).open(&token_file).expect("token file");
         file.write_all(token.as_bytes()).expect("token file");

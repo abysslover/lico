@@ -4,7 +4,7 @@
 
 use super::ops::Browser;
 use super::supervisor::Cmd;
-use super::{map, watch};
+use super::watch;
 use lico_browser_view::{Effect, Phase, UrlError};
 use serde_json::{json, Map, Value};
 
@@ -241,7 +241,7 @@ impl Browser {
                 if let Some((n, bytes)) = frame {
                     r.insert("frame_seq".into(), json!(n));
                     // the key keeps its first name; the bytes are the frame as the engine sent it (JPEG now, PNG when a test double sends one)
-                    r.insert("png".into(), json!(map::base64_encode(&bytes)));
+                    r.insert("png".into(), json!(lico_util::base64::base64_encode(&bytes)));
                 }
                 r
             }

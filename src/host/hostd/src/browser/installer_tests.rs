@@ -46,7 +46,7 @@ pub(in crate::browser) fn serve(reply: Reply) -> Server {
 }
 
 pub(in crate::browser) fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("lico_installer_{name}_{}", crate::core::random_hex(6)));
+    let d = std::env::temp_dir().join(format!("lico_installer_{name}_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&d).unwrap();
     d
 }

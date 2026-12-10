@@ -105,7 +105,7 @@ impl Pictures {
             return Put::Full;
         }
         if self.chips.insert(session.to_string(), picture).is_some() {
-            lico_host::memory::trim_heap();
+            lico_util::heap::trim_heap();
             Put::Replaced
         } else {
             Put::Added
@@ -120,7 +120,7 @@ impl Pictures {
     pub(crate) fn remove(&mut self, session: &str) -> bool {
         let removed = self.chips.remove(session).is_some();
         if removed {
-            lico_host::memory::trim_heap();
+            lico_util::heap::trim_heap();
         }
         removed
     }
@@ -131,7 +131,7 @@ impl Pictures {
         let before = self.flying.len();
         self.flying.retain(|_, (owner, _)| owner != session);
         if had_chip || self.flying.len() != before {
-            lico_host::memory::trim_heap();
+            lico_util::heap::trim_heap();
         }
     }
 
@@ -162,7 +162,7 @@ impl Pictures {
     pub(crate) fn restore(&mut self, session: &str, picture: Picture) -> bool {
         if self.chips.contains_key(session) {
             drop(picture);
-            lico_host::memory::trim_heap();
+            lico_util::heap::trim_heap();
             return false;
         }
         self.chips.insert(session.to_string(), picture);
@@ -173,7 +173,7 @@ impl Pictures {
     pub(crate) fn let_go(&mut self) {
         if !self.flying.is_empty() {
             self.flying.clear();
-            lico_host::memory::trim_heap();
+            lico_util::heap::trim_heap();
         }
     }
 
@@ -364,7 +364,7 @@ impl App {
         let id = id.to_string();
         let Some((session, text)) = self.pending_inputs.remove(&id) else {
             if self.ed.pictures.take_flying(&id).is_some() {
-                lico_host::memory::trim_heap(); // the session was deleted, or the host replaced: nothing waits for this place
+                lico_util::heap::trim_heap(); // the session was deleted, or the host replaced: nothing waits for this place
             }
             return true;
         };
@@ -408,7 +408,7 @@ impl App {
     pub(crate) fn input_taken(&mut self, id: &str) {
         self.pending_inputs.remove(id);
         if self.ed.pictures.take_flying(id).is_some() {
-            lico_host::memory::trim_heap();
+            lico_util::heap::trim_heap();
         }
     }
 

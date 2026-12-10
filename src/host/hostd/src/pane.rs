@@ -301,7 +301,7 @@ pub(crate) fn did_word(action: &str) -> Option<&'static str> {
 
 /// What is shown of a session in a cue: the name the person gave, else its title, else its id; clean of control and reordering characters and cut at 24 characters.
 pub(crate) fn who_of(name: Option<&str>, title: Option<&str>, id: &str) -> String {
-    let clean = |text: &str| text.chars().filter(|c| !crate::folders::refused_char(*c)).collect::<String>().trim().to_string();
+    let clean = |text: &str| text.chars().filter(|c| !lico_util::shape::refused_char(*c)).collect::<String>().trim().to_string();
     let chosen = [name, title].into_iter().flatten().map(clean).find(|t| !t.is_empty()).unwrap_or_else(|| id.to_string());
     if chosen.chars().count() <= MAX_BY {
         return chosen;

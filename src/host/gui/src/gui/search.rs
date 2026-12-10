@@ -66,14 +66,14 @@ impl App {
             return;
         }
         self.ui.search = SearchBar::default();
-        lico_host::memory::trim_heap();
+        lico_util::heap::trim_heap();
         self.dirty = true;
     }
 
     pub(crate) fn search_put(&mut self, text: &str) {
         let mut added = false;
         for c in text.chars() {
-            if !c.is_control() && !lico_host::codex::dropped(c as u32) && self.ui.search.query.chars().count() < MAX_QUERY {
+            if !c.is_control() && !lico_util::shape::dropped(c as u32) && self.ui.search.query.chars().count() < MAX_QUERY {
                 self.ui.search.query.push(c);
                 added = true;
             }

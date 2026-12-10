@@ -117,7 +117,7 @@ pub(super) fn deliver_later(shared: &Arc<Shared>) {
             Ready::Later => {}
             Ready::Now => {
                 if slash::settle(&ask.bot) {
-                    if let Err(code) = core::input(shared, &ask.session, None, &format!("note-{}", core::random_hex(8)), &ask.text, Origin::Host, None) {
+                    if let Err(code) = core::input(shared, &ask.session, None, &format!("note-{}", lico_util::random::random_hex(8)), &ask.text, Origin::Host, None) {
                         slash::give_back(&ask.bot);
                         eprintln!("lico-host: note update dropped bot={} cause={code}", ask.bot);
                     }

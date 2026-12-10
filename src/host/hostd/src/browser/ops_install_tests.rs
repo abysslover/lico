@@ -73,7 +73,7 @@ fn a_tab_opened_with_no_engine_is_installing_and_a_wrong_hash_ends_it_as_a_secur
 fn two_tabs_opened_together_install_once_and_a_tab_opened_later_is_a_new_attempt() {
     let fake = good("flow_b");
     let (home, browser, shared) = {
-        let scratch = std::env::temp_dir().join(format!("lico_flow_b_{}", crate::core::random_hex(6)));
+        let scratch = std::env::temp_dir().join(format!("lico_flow_b_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&scratch).unwrap();
         let count = scratch.join("count");
         let gate = scratch.join("gate");

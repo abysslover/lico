@@ -369,7 +369,7 @@ fn starter<'a>(w: &'a World, id: &'static str, seen: &'a Mutex<Vec<Spec>>, inbox
 
 fn first_input(inbox: &Mutex<Option<Receiver<String>>>) -> String {
     let line = inbox.lock().unwrap().as_ref().unwrap().try_recv().unwrap();
-    String::from_utf8(crate::payload::unhex(line.split(' ').nth(2).unwrap()).unwrap()).unwrap()
+    String::from_utf8(lico_util::hex::unhex(line.split(' ').nth(2).unwrap()).unwrap()).unwrap()
 }
 
 #[test]

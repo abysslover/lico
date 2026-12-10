@@ -21,7 +21,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::core::{random_hex, Reply, Shared};
+use crate::core::{Reply, Shared};
+use lico_util::random::random_hex;
 use crate::session::{encode, obj, Sub};
 
 #[cfg(test)]

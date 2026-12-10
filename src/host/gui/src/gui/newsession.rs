@@ -336,7 +336,7 @@ impl App {
         if cache_key == already {
             return;
         }
-        let (is_git, repo) = if is_ssh || folder.is_empty() || !folder.starts_with('/') || !lico_host::folders::valid_path_shape(&folder) || self.socket.is_empty() {
+        let (is_git, repo) = if is_ssh || folder.is_empty() || !folder.starts_with('/') || !lico_util::shape::valid_path_shape(&folder) || self.socket.is_empty() {
             (false, String::new())
         } else {
             let reply = self.host_call_within(json!({"op": "folder.git", "cwd": folder}), 2);
@@ -392,7 +392,7 @@ impl App {
         let branch = self.live(p, f, Field::Branch);
         if p.chosen_account().is_none() {
             Some("add an account first (Enter on the Account row)".into())
-        } else if !trimmed_folder.is_empty() && !(folder_ok && lico_host::folders::valid_path_shape(trimmed_folder)) {
+        } else if !trimmed_folder.is_empty() && !(folder_ok && lico_util::shape::valid_path_shape(trimmed_folder)) {
             Some("the folder must be a full path that starts with /".into())
         } else if f.is_git && f.worktree && branch.trim().is_empty() {
             Some("enter a new branch name on the Branch row".into())

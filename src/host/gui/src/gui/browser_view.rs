@@ -129,7 +129,7 @@ pub(crate) fn call_watch(socket: &str, request: Value) -> (Value, Option<(u64, V
     drop(line);
     let text = reply.as_object_mut().and_then(|o| o.remove("png")).and_then(|v| if let Value::String(s) = v { Some(s) } else { None });
     let frame_seq = reply["frame_seq"].as_u64().unwrap_or(0);
-    let bytes = text.and_then(|t| lico_host::base64::base64_decode(&t)).map(|b| (frame_seq, b));
+    let bytes = text.and_then(|t| lico_util::base64::base64_decode(&t)).map(|b| (frame_seq, b));
     (reply, bytes)
 }
 
