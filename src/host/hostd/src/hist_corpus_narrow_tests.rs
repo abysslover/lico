@@ -397,7 +397,7 @@ fn a_unit_is_let_go_of_by_this_process_when_it_was_opened_and_after_each_search(
     let docs: Vec<(&str, Option<&str>)> = handles.iter().zip(&texts).map(|(h, t)| (h.as_str(), Some(t.as_str()))).collect();
     let unit = packed(&dir, 5, 0, true, &docs);
     let image = unit.bytes as usize;
-    let resident = |fm: &Fm<Mapped>| crate::fmindex::mapping_of(fm.image().as_ref().as_ptr() as usize).0;
+    let resident = |fm: &Fm<Mapped>| lico_fmindex::testing::mapping_of(fm.image().as_ref().as_ptr() as usize).0;
 
     let fm = opened(&dir, &unit).unwrap();
     assert!(image > 256 << 10, "a unit of {image} bytes is more than a few pages");

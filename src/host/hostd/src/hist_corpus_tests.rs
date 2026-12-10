@@ -342,7 +342,7 @@ fn a_unit_is_full_at_its_size_and_is_written_as_the_manifest_will_say() {
     let bytes = std::fs::read(dir.join(&unit.name)).unwrap();
     assert_eq!(unit.bytes, bytes.len() as u64);
     assert_eq!(unit.sum, u64::from_le_bytes(bytes[bytes.len() - 8..].try_into().unwrap()));
-    assert_eq!(unit.sum, fmindex::checksum(&bytes[..bytes.len() - 8]));
+    assert_eq!(unit.sum, lico_fmindex::checksum(&bytes[..bytes.len() - 8]));
     assert_eq!(mode(&dir.join(&unit.name)), 0o600);
     assert!(!dir.join("open.txt").exists(), "a sealed unit has no side file");
     let fm = open_unit(&dir, &unit).unwrap();
@@ -365,7 +365,7 @@ fn side_file(unit: &str, texts: &[&[u8]]) -> Vec<u8> {
         out.extend_from_slice(format!("{}\n", text.len()).as_bytes());
         out.extend_from_slice(text);
     }
-    let sum = fmindex::checksum(&out);
+    let sum = lico_fmindex::checksum(&out);
     out.extend_from_slice(format!("sum {sum:016x}\n").as_bytes());
     out
 }
@@ -398,7 +398,7 @@ fn the_side_file_of_the_open_unit_is_used_only_when_it_is_the_units_and_whole() 
         ("bytes after the last text under a sum that is right for them", {
             let mut body = good[..good.len() - TRAILER].to_vec();
             body.extend_from_slice(b"tail\n");
-            let sum = fmindex::checksum(&body);
+            let sum = lico_fmindex::checksum(&body);
             body.extend_from_slice(format!("sum {sum:016x}\n").as_bytes());
             body
         }),

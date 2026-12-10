@@ -1,0 +1,58 @@
+{
+  "component": "lico-fmindex",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 30
+    },
+    "compile_s": 1.0,
+    "peak_mib": 8.0,
+    "wall_s": 1.67
+  },
+  "date": "2026-12-10",
+  "hash": "429b5a34e7b481868c0fa044d1f3eedb3a3364eb26a61f4c46e6399c00ffbd43",
+  "inputs": {
+    "dependencies": [],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "524829c26de18c2d4cf3c4673e4c26ff5ec8a6ede5e584419d7278e8f0287631"
+      ],
+      [
+        "SPEC.md",
+        "789e31259e294d20520a4dc5534f7f9c6c02584757dc08a79a6a85075324008f"
+      ],
+      [
+        "src/lib.rs",
+        "b774dc7090670b34b9b8d3cf498254bb9620e75896a85fdcf59319769b37290a"
+      ],
+      [
+        "src/mapped.rs",
+        "f89fb51c32267debfc526b24358475fba20508f50cd224dc70097d0b7889abc1"
+      ],
+      [
+        "src/sais.rs",
+        "aea686cb2e84604c7e79501d3dbd7faca95042365f4f9003af1427ebb5a2cb07"
+      ],
+      [
+        "src/testing.rs",
+        "c8f7de697362e42240f261683f2c55ca4e7d5f8fb19a670778df64382a1731f4"
+      ],
+      [
+        "src/tests.rs",
+        "993d638700fd941d5e618375b3aaa86c0b7a74ad3dbe7c9e9f47186e5f7ed1b2"
+      ]
+    ],
+    "lock": "",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 23,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 23
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

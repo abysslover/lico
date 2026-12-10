@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::bot_find::{self, Candidate, Terms};
-use crate::fmindex::Fm;
+use lico_fmindex::Fm;
 
 /// The text of one segment, at most (a file may take it over by its own length, at most 1 MiB), and the text of the whole corpus of a Bot: a folder with more text than that is covered in part.
 pub const SEGMENT_BYTES: usize = 4 << 20;

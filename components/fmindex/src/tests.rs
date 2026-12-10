@@ -2,6 +2,7 @@
 //! file (round trip, every kind of damage), and the same file read through a map. The scan is the oracle: an index whose answers were never compared with a plain scan proves nothing (a lesson of the CBOT critiques).
 
 use super::sais::{build_sa, validate_sa_len};
+use super::testing::mapping_of;
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -409,26 +410,6 @@ fn a_mapped_index_is_asked_by_threads_at_once_and_shows_no_bytes_in_a_failed_tes
 }
 
 
-/// What `/proc/self/smaps` says of the mapping that holds the address `at`: the kilobytes of it that this process has now, and the flags of it (`rr` is the advice for reads in no order).
-pub(crate) fn mapping_of(at: usize) -> (usize, String) {
-    let smaps = std::fs::read_to_string("/proc/self/smaps").unwrap();
-    let (mut inside, mut resident, mut flags) = (false, None, String::new());
-    for line in smaps.lines() {
-        let range = line.split_whitespace().next().and_then(|word| word.split_once('-'));
-        if let Some((lo, hi)) = range.and_then(|(lo, hi)| Some((usize::from_str_radix(lo, 16).ok()?, usize::from_str_radix(hi, 16).ok()?))) {
-            inside = lo <= at && at < hi;
-        } else if inside {
-            if let Some(kib) = line.strip_prefix("Rss:") {
-                resident = kib.trim().trim_end_matches("kB").trim().parse().ok();
-            }
-            if let Some(list) = line.strip_prefix("VmFlags:") {
-                flags = list.trim().to_string();
-            }
-        }
-    }
-    (resident.expect("the address is in a mapping of this process"), flags)
-}
-
 #[test]
 fn a_mapped_file_is_advised_for_reads_in_no_order_and_gives_its_pages_back_when_let_go_of() {
     let bytes: Vec<u8> = (0..8usize << 20).map(|k| (k % 251) as u8 + 1).collect();
@@ -507,20 +488,21 @@ fn the_public_names_are_exactly_these() {
     let found = Found { docs: vec![1], rows: 2, complete: true };
     assert_eq!((found.docs, found.rows, found.complete), (vec![1], 2, true));
     // and no `pub` item that this list does not name
-    let mut heads = public_heads(include_str!("mod.rs"));
+    let mut heads = public_heads(include_str!("lib.rs"));
     heads.extend(public_heads(include_str!("mapped.rs")));
+    heads.extend(public_heads(include_str!("testing.rs")));
     heads.sort();
     let expected = [
         "pub complete", "pub const CHECKPOINT", "pub const SAMPLE", "pub const SEPARATOR", "pub const TERMINATOR", "pub docs", "pub fn as_bytes", "pub fn build", "pub fn build_with", "pub fn checksum",
-        "pub fn count", "pub fn doc_of", "pub fn docs", "pub fn documents", "pub fn from_bytes", "pub fn image", "pub fn len", "pub fn open", "pub fn open", "pub fn places", "pub fn position",
-        "pub fn range", "pub fn release", "pub fn resident_permille", "pub fn to_bytes", "pub rows", "pub struct Fm", "pub struct Found", "pub struct Mapped", "pub use mapped",
+        "pub fn count", "pub fn doc_of", "pub fn docs", "pub fn documents", "pub fn from_bytes", "pub fn image", "pub fn len", "pub fn mapping_of", "pub fn open", "pub fn open", "pub fn places", "pub fn position",
+        "pub fn range", "pub fn release", "pub fn resident_permille", "pub fn to_bytes", "pub fn with_the_kept_rows_moved", "pub mod testing", "pub rows", "pub struct Fm", "pub struct Found", "pub struct Mapped", "pub use mapped",
     ];
     assert_eq!(heads, expected, "the public surface of the index changed: this is a change of its contract");
 }
 
 #[test]
 fn the_error_words_are_these() {
-    let mut words = error_words(include_str!("mod.rs"));
+    let mut words = error_words(include_str!("lib.rs"));
     words.extend(error_words(include_str!("mapped.rs")));
     words.extend(error_words(include_str!("sais.rs")));
     words.sort();

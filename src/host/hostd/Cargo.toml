@@ -42,7 +42,9 @@ lico-engine = { path = "../../../components/engine" }
 lico-memguard = { path = "../../../components/memguard" }
 lico-frame = { path = "../../../components/frame" }
 lico-vt = { path = "../../../components/vt" }
+lico-fmindex = { path = "../../../components/fmindex" }
 
 [dev-dependencies]
 lico-png = { path = "../../../components/png", features = ["testing"] }
+lico-fmindex = { path = "../../../components/fmindex", features = ["testing"] }
 lico-llm-fake = { path = "../../../components/llm-fake" }

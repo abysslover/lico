@@ -4,7 +4,7 @@
 //! the counts of each symbol at every 1,024th row, the suffix array kept at every 32nd position, the backward search, the walk back to a kept position) on the owner's word of 2026-12-01 (OD-186). What is
 //! not brought: the memory-mapped files, the arrays of numpy, the digests of the files, the fuzzy finder, the streaming grep and the manager of segments (they are CBOT's own, and Lico has no dependency
 //! for them). Lico's own: the file format (a plain header, the arrays and one checksum, `to_bytes` and `from_bytes`), the check of every field of a file before it is used (a file that was cut or changed
-//! is refused by name and never answers), and the leaf rule: this module names no other module of the host.
+//! is refused by name and never answers), and the leaf rule: this crate has no dependency (std only).
 //!
 //! The corpus is a list of documents, byte strings that hold neither `0x00` nor `0xFF` (the folded text of a file is valid UTF-8, which has neither). The text of the index is the documents each followed
 //! by `0xFF`, then one `0x00`; a word is never found across two documents because a word has no `0xFF`. A word is found where it is, in any document, as a part of a longer word too: the same test as
@@ -14,10 +14,11 @@ mod mapped;
 mod sais;
 #[cfg(test)]
 mod tests;
+/// Test support for whoever tests with the index (what the system says of a map). Only with the feature `testing` (or in this crate's own tests); never in the production build.
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 
 pub use mapped::Mapped;
-#[cfg(test)]
-pub(crate) use tests::mapping_of; // what the system says of a map, for the tests of the modules that map units
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -241,15 +242,15 @@ impl Fm {
     }
 
     /// The index of a file made by `to_bytes`, copied (see `open`): the tests make their files by hand with it.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn from_bytes(bytes: &[u8]) -> Result<Fm> {
         Fm::open(bytes.to_vec())
     }
 
     /// For the tests: this index with each kept row moved to the next row where that is free. The structure is valid and the file is sealed as any other, but a walk that ends in a row that moved finds no
     /// position, so what the index says of a word is not whole (`complete` is false) while every check of the file passes: the state a bug of the build, or a file made by hand, could leave.
-    #[cfg(test)]
-    pub(crate) fn with_the_kept_rows_moved(mut self) -> Fm {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn with_the_kept_rows_moved(mut self) -> Fm {
         for k in 0..self.marked {
             let next = if k + 1 < self.marked { self.row(k + 1) } else { self.n as u32 };
             let now = self.row(k);
@@ -362,7 +363,7 @@ impl<B: AsRef<[u8]>> Fm<B> {
     }
 
     /// The length of the text of the index (the tests size an index by it; the host never asks).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn len(&self) -> usize {
         self.n
     }
@@ -513,7 +514,7 @@ impl<B: AsRef<[u8]>> Fm<B> {
     }
 
     /// Every place of `pattern` as (document, offset), in order: for the tests, which compare it with a plain scan.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn places(&self, pattern: &[u8]) -> Vec<(usize, usize)> {
         let (sp, ep) = self.range(pattern);
         let mut out: Vec<(usize, usize)> = (sp..ep).filter_map(|row| self.position(row).and_then(|at| self.doc_of(at))).collect();

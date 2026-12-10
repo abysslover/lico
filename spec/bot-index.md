@@ -76,7 +76,7 @@ query --> Terms (1..8 words, folded)
 | segment size | about 4 MiB of text per segment, at most 128 MiB per Bot | 32 MiB of said text per unit, sealed when full, no upper bound of units except 1,024 |
 | where | `bot_index/<id>/` in the state folder | `hist_index/` in the state folder |
 | code | `bot_corpus.rs`, `bot_index.rs` | `hist_corpus.rs`, `hist_pieces.rs`, `ipc/bots_chats.rs`, `ipc/bots_pieces.rs`, `ipc/bots_read.rs` |
-| shared piece | `fmindex/` (the FM-index, brought over from the owner's other project, with Lico's own file format) | the same |
+| shared piece | `components/fmindex/` (the FM-index, now the component `lico-fmindex`, brought over from the owner's other project, with Lico's own file format) | the same |
 
 ## 4. Inputs
 
@@ -453,7 +453,7 @@ sum <16 hexadecimal digits>             (the checksum of every byte before this 
 
 It is at most 64 MiB (two units of text). It is refused when the checksum fails, when it is not the open unit's (its name, or a number of texts that is not the number of documents), when a `Big`, a `Long` or a `P` document has a text, or when bytes are left over.
 
-### 7.3 The FM-index file (`fmindex/`)
+### 7.3 The FM-index file (`components/fmindex/`)
 
 One file per segment or unit, little-endian, in this order:
 
@@ -632,8 +632,8 @@ Each row names a constant of the code, gives its value as the code has it, and n
 | `TEXT_MAX` | 48 KiB | `ipc/bots_read.rs` | longest `text` of a reply |
 | `SAID_CHARS` | 200 | `ipc/bots_read.rs` | characters of a shown saying |
 | `TIME` | 8 s | `ipc/find_words.rs` | the whole call of `find.words` |
-| `CHECKPOINT` | 1,024 | `fmindex/mod.rs` | positions between two counts |
-| `SAMPLE` | 32 | `fmindex/mod.rs` | distance of the kept suffix positions |
+| `CHECKPOINT` | 1,024 | `components/fmindex/src/lib.rs` | positions between two counts |
+| `SAMPLE` | 32 | `components/fmindex/src/lib.rs` | distance of the kept suffix positions |
 | `build.young` | 2 s | both `Tuning` | a file or record written later than this before a build is left for the next |
 | `build.spacing` | 300 s | both `Tuning` | least time between two starts of a build |
 | `build.min_new` | 32 | both `Tuning` | new documents that start a build |
@@ -654,7 +654,7 @@ Not decided, not planned; each would be asked of the owner first.
 | query, fold, redact, file reading, listing | `src/host/hostd/src/bot_find.rs` | `bot_find_tests.rs` |
 | files index on disk | `bot_corpus.rs` | `bot_corpus_tests.rs` |
 | files index build and note | `bot_index.rs` | `bot_index_tests.rs` |
-| the FM-index | `fmindex/mod.rs`, `fmindex/mapped.rs`, `fmindex/sais.rs` | `fmindex/tests.rs` (every answer equals a naive scan) |
+| the FM-index | `components/fmindex/src/lib.rs`, `components/fmindex/src/mapped.rs`, `components/fmindex/src/sais.rs` | `components/fmindex/src/tests.rs` (every answer equals a naive scan) |
 | conversation index on disk, narrowing | `hist_corpus.rs` | `hist_corpus_tests.rs`, `hist_corpus_narrow_tests.rs` |
 | the pieces of a long record in the index | `hist_pieces.rs` | `hist_pieces_tests.rs` |
 | a piece of a record read from the record | `records/window.rs` | `records/window_tests.rs` |

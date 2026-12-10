@@ -34,7 +34,7 @@ use std::time::Instant;
 
 use crate::bot_corpus::{write_private, MAX_ROWS};
 use crate::bot_find::{self, Terms};
-use crate::fmindex::{self, Fm, Mapped};
+use lico_fmindex::{Fm, Mapped};
 use crate::hist_pieces::{self, Pieces};
 
 /// The text of a unit that is full, at most (a unit may pass it by one conversation), and the longest text of one conversation that is indexed.
@@ -383,7 +383,7 @@ fn write_open_text(dir: &Path, unit: &Unit, texts: &[Vec<u8>]) -> Result<(), &'s
         out.extend_from_slice(format!("{}\n", text.len()).as_bytes());
         out.extend_from_slice(text);
     }
-    let sum = fmindex::checksum(&out);
+    let sum = lico_fmindex::checksum(&out);
     out.extend_from_slice(format!("sum {sum:016x}\n").as_bytes());
     write_private(dir, OPEN_TEXT, &out)
 }
@@ -413,7 +413,7 @@ fn read_open_text_within(dir: &Path, unit: &Unit, bound: u64) -> Option<Vec<Vec<
     file.take(bound + 1).read_to_end(&mut bytes).ok()?;
     let (body, trailer) = bytes.split_at(bytes.len().checked_sub(TRAILER)?);
     let sum = u64::from_str_radix(std::str::from_utf8(trailer.strip_prefix(b"sum ")?.strip_suffix(b"\n")?).ok()?, 16).ok()?;
-    if sum != fmindex::checksum(body) {
+    if sum != lico_fmindex::checksum(body) {
         return None;
     }
     let mut at = 0usize;

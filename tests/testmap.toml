@@ -318,7 +318,6 @@ bot_memory = ["host"]   # the memory note of a pinned Bot (M25-P28c-2): one text
 bot_memory_tests = ["host"]
 slash = ["host"]   # the listener of slash commands (M25-P28c-3): what a command is, how soon a Bot may be asked again, the asks that wait for an idle Bot and their words; a leaf, names no other module
 slash_tests = ["host"]
-fmindex = ["host"]   # the FM-index of a Bot's corpus (M25-P28c-4): suffix array (SA-IS), BWT, occurrence checkpoints, sampled positions, the file format; a leaf, names no other module
 chats = ["host"]
 payload = ["host"]
 pending = ["host"]

@@ -21,7 +21,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::bot_corpus::{self, Doc, Manifest, Segment};
 use crate::bot_find::{self, Caps, Fetched, Files, Terms};
-use crate::fmindex::Fm;
+use lico_fmindex::Fm;
 
 /// How the index is made and kept fresh. The host runs `host()`; the tests make the sizes small.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

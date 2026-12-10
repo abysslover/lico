@@ -668,6 +668,7 @@ dependencies = [
  "lico-cdp",
  "lico-convo",
  "lico-engine",
+ "lico-fmindex",
  "lico-frame",
  "lico-llm-fake",
  "lico-llm-http",
@@ -730,6 +731,13 @@ dependencies = [
  "lico-cdp-fake",
  "lico-png",
  "serde_json",
+]
+
+[[package]]
+name = "lico-fmindex"
+version = "0.0.1"
+dependencies = [
+ "lico-fmindex",
 ]
 
 [[package]]

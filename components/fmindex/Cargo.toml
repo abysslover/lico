@@ -1,0 +1,26 @@
+[package]
+name = "lico-fmindex"
+version = "0.0.1"
+edition = "2021"
+description = "An FM-index over a list of documents: which documents of a corpus hold a word, found without reading them; the file format of the index and the read-only map of an index file."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# Test support (what the system says of a map, and the few names only a test needs) for whoever tests with the index; never in the production build.
+testing = []
+
+[dependencies]
+
+[dev-dependencies]
+# The component's own tests use the test support the way a consumer does.
+lico-fmindex = { path = ".", features = ["testing"] }
+
+[package.metadata.lico]
+purpose = "An FM-index over a list of documents (a suffix array by SA-IS, the Burrows-Wheeler transform, counts at checkpoints, sampled positions): which documents hold a word, found without reading them, its file format with one checksum, and the read-only map of an index file. It owns no corpus, no text folding and no search policy."
+spec = "SPEC.md"
+depends = []
+external = []
+budget = { mib = 256, seconds = 30 }
