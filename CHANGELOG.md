@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.45 — 2026-12-11 (`M28-P02`)
+
+- **The words search is a component of its own.** `lico-search 0.0.1` (`components/search/`, its own `SPEC.md`, the 101 unit tests that lived with the code and 5 contract tests, receipt recorded) holds `bot_find`, `bot_corpus`, `bot_index`, `hist_corpus` and `hist_pieces`: the reading rules and the redaction of secrets, the manifests and segments of the FM-index corpus of a Bot's folder, the units of the conversation index and the build of an index on a thread of its own. It depends on `lico-fmindex` only; the five modules named nothing else of the host, which the compiler confirmed.
+  A move only, no behaviour changed: the host operations `bots.*` and `find.words` and the two window files that clean a text name `lico_search::...`; about twenty names that were `pub(crate)` or private are `pub` (the compiler listed them), the three functions that only tests used (`hist_corpus::forget`, `opened_in`, `Manifest::docs`) are behind the feature `testing`, which the host asks for as a dev-dependency only. The host library lost 4,949 lines (with tests) and its testmap lost eleven module lines. `spec/bot-index.md` 2.1.1 names the new paths.
+  Local, not pushed.
+
 ## 0.9.44 — 2026-12-11 (`M28-P01`)
 
 - **The small shared leaves are a component of their own.** `lico-util 0.0.1` (`components/util/`, its own `SPEC.md`, 15 tests, receipt recorded) holds what several parts of Lico shared and what needs nothing of the host: base64, hex, the cadence knob of a test host, `random_hex`, the size text, the shape check of a name or folder path (with the list of code points removed from provider text), the allocator trim, and the synthetic makers of test data.

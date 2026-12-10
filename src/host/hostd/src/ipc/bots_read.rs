@@ -22,8 +22,8 @@ use std::time::{Duration, Instant};
 use super::bots_chats::{self, handle_of, listed, read_chat, Note as HistNote, Tuning as HistTuning, Way, BIG_FILE, SEARCH_CAP, SEARCH_FILE};
 use super::bots_pieces;
 use super::bots_ops::state_dir;
-use crate::bot_find::{self, Commit, Files, Terms};
-use crate::bot_index::{self, Note, Place};
+use lico_search::bot_find::{self, Commit, Files, Terms};
+use lico_search::bot_index::{self, Note, Place};
 use crate::bots::{self, Bot};
 use crate::chats::{norm_path, ChatItem};
 use crate::continuation::{self, Head, Times};
@@ -292,7 +292,7 @@ pub(super) fn search_in_folder(shared: &Arc<Shared>, items: &[ChatItem], ask: &A
     let from = from.min(items.len());
     let read = |item: &ChatItem, way: Way| match way {
         Way::Huge { pieces, .. } => bots_pieces::read(shared, item, pieces),
-        _ => read_chat(shared, item, if way == Way::Deep { crate::hist_corpus::READ_BYTES } else { SEARCH_CAP }, SEARCH_FILE),
+        _ => read_chat(shared, item, if way == Way::Deep { lico_search::hist_corpus::READ_BYTES } else { SEARCH_CAP }, SEARCH_FILE),
     };
     let Ok(state) = state_dir(shared) else {
         let kept = match dir {

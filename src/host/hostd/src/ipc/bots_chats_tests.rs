@@ -31,7 +31,7 @@ impl State {
 
 impl Drop for State {
     fn drop(&mut self) {
-        hist_corpus::forget(&self.0);
+        lico_search::hist_corpus::forget(&self.0);
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
@@ -107,12 +107,12 @@ fn stamp_of_conv(c: &Conv) -> Stamp {
 }
 
 fn text_of(c: &Conv) -> Vec<u8> {
-    hist_corpus::doc_text(c.said.iter().map(String::as_str)).unwrap()
+    lico_search::hist_corpus::doc_text(c.said.iter().map(String::as_str)).unwrap()
 }
 
 /// The text of each piece of a record that was cut: a piece for each thing said.
 fn pieces_of(c: &Conv) -> Vec<Option<Vec<u8>>> {
-    c.said.iter().map(|s| hist_corpus::doc_text([s.as_str()])).collect()
+    c.said.iter().map(|s| lico_search::hist_corpus::doc_text([s.as_str()])).collect()
 }
 
 /// The candidates of a build for the conversations, newest first as the Chats list has them.
@@ -164,7 +164,7 @@ fn handles(unit: &Unit) -> Vec<&str> {
 }
 
 fn names_in(state: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(hist_corpus::dir(state)).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    let mut names: Vec<String> = std::fs::read_dir(lico_search::hist_corpus::dir(state)).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     names.sort();
     names
 }
@@ -309,7 +309,7 @@ fn a_conversation_has_a_stamp_only_when_it_is_held_in_a_folder_has_a_record_here
 fn what_a_read_gives_the_index_is_the_text_none_or_a_retry() {
     assert_eq!(index_read(Ok(found(&["Alpha BETA", "gamma"]))), Read::Text(b"alpha beta\ngamma\n".to_vec()), "folded, one saying to a line");
     assert_eq!(index_read(Ok(found(&[]))), Read::Text(Vec::new()));
-    let long = "x".repeat(hist_corpus::DOC_BYTES + 1);
+    let long = "x".repeat(lico_search::hist_corpus::DOC_BYTES + 1);
     assert_eq!(index_read(Ok(found(&[long.as_str()]))), Read::Big, "a text over the bound of a document has none");
     assert_eq!(index_read(Err(Refusal::Empty)), Read::Text(Vec::new()), "nothing was said: no word can be in it");
     assert_eq!(index_read(Err(Refusal::Busy)), Read::Retry);
@@ -339,13 +339,13 @@ fn a_first_build_puts_the_conversations_in_units_oldest_first_and_the_last_unit_
     assert_eq!(handles(&manifest.units[2]), ["claude:c6"]);
     assert_eq!((manifest.left, manifest.built), (0, NOW_NS as u64 / 1_000_000_000));
     assert_eq!(manifest.units.iter().map(|u| u.name.clone()).collect::<Vec<_>>(), [format!("u{:x}k0.fm", NOW_NS), format!("u{:x}k1.fm", NOW_NS), format!("u{:x}k2.fm", NOW_NS)]);
-    assert_eq!(hist_corpus::load(state.path()), Some(manifest.clone()), "what is on disk is what the build gave");
+    assert_eq!(lico_search::hist_corpus::load(state.path()), Some(manifest.clone()), "what is on disk is what the build gave");
     let mut expected: Vec<String> = manifest.units.iter().map(|u| u.name.clone()).collect();
     expected.extend(["manifest".to_string(), "open.txt".to_string()]);
     expected.sort();
     assert_eq!(names_in(state.path()), expected);
     let stamps: Vec<Stamp> = convs.iter().map(stamp_of_conv).collect();
-    assert!(hist_corpus::cover(&manifest, &stamps).iter().all(Option::is_some), "every conversation is held");
+    assert!(lico_search::hist_corpus::cover(&manifest, &stamps).iter().all(Option::is_some), "every conversation is held");
 }
 
 #[test]
@@ -357,7 +357,7 @@ fn a_second_build_with_nothing_new_changes_no_unit_and_reads_nothing() {
     assert!(read.is_empty(), "nothing is read: {read:?}");
     assert_eq!(second.units, first.units, "the units are the ones there were");
     assert_eq!((second.left, second.built), (0, NOW_NS as u64 / 1_000_000_000 + 7_200));
-    assert_eq!(hist_corpus::load(state.path()), Some(second));
+    assert_eq!(lico_search::hist_corpus::load(state.path()), Some(second));
 }
 
 #[test]
@@ -373,11 +373,11 @@ fn a_new_conversation_is_read_once_and_the_open_unit_is_made_again_from_its_side
     assert_eq!(handles(&second.units[2]), ["claude:c6", "claude:c7"]);
     assert!(!second.units[2].sealed);
     assert_eq!(second.units[2].name, format!("u{:x}k0.fm", later));
-    assert!(hist_corpus::dir(state.path()).join(&first.units[2].name).exists(), "the open unit of the manifest before stays until the next build begins: a search may be using it");
+    assert!(lico_search::hist_corpus::dir(state.path()).join(&first.units[2].name).exists(), "the open unit of the manifest before stays until the next build begins: a search may be using it");
     let (third, read) = build(state.path(), later + 1_000_000_000, &convs);
     assert!(read.is_empty());
     assert_eq!(third.units, second.units);
-    assert!(!hist_corpus::dir(state.path()).join(&first.units[2].name).exists(), "the next build sweeps it");
+    assert!(!lico_search::hist_corpus::dir(state.path()).join(&first.units[2].name).exists(), "the next build sweeps it");
 }
 
 #[test]
@@ -394,7 +394,7 @@ fn a_conversation_that_was_written_again_is_entered_again_and_its_old_entry_is_n
     assert_eq!(second.units[..2], first.units[..2], "the sealed unit that holds its old entry is not touched");
     assert_eq!(handles(&second.units[2]), ["claude:c1", "claude:c6"], "the new entry is in the open unit with the one that was there");
     let now = stamp_of_conv(&convs[1]);
-    assert_eq!(hist_corpus::cover(&second, &[now.clone(), old.clone()]), [Some((2, 0)), Some((0, 1))], "each stamp finds its own entry");
+    assert_eq!(lico_search::hist_corpus::cover(&second, &[now.clone(), old.clone()]), [Some((2, 0)), Some((0, 1))], "each stamp finds its own entry");
 
     let mine: Vec<usize> = (0..7).collect();
     let all: Vec<Option<Stamp>> = convs.iter().map(|c| Some(stamp_of_conv(c))).collect();
@@ -513,7 +513,7 @@ fn a_record_cut_in_pieces_is_in_the_table_with_the_text_of_each_piece_is_carried
     let (again, read) = build(state.path(), NOW_NS + 1_000_000_000, &convs[..3]);
     assert!(read.is_empty(), "nothing is read again: the text of each piece is in the side file of the open unit, as the text of any other is");
     assert_eq!(again.units.iter().flat_map(|u| u.docs.iter().map(|d| d.kind)).collect::<Vec<_>>(), [Kind::Text, piece(0, 2), piece(1, 2), Kind::Text]);
-    let texts = hist_corpus::read_open_text(&hist_corpus::dir(state.path()), again.units.last().unwrap()).unwrap();
+    let texts = lico_search::hist_corpus::read_open_text(&lico_search::hist_corpus::dir(state.path()), again.units.last().unwrap()).unwrap();
     assert!(texts.iter().any(|t| t.as_slice() == b"beta gamma\n") && texts.iter().any(|t| t.as_slice() == b"zeta\n"), "{texts:?}");
     let all: Vec<Option<Stamp>> = convs[..3].iter().map(|c| Some(stamp_of_conv(c))).collect();
     let mine = [0, 1, 2];
@@ -529,14 +529,14 @@ fn a_sealed_unit_that_was_damaged_is_made_again_by_reading_its_conversations() {
     let state = State::new();
     let convs = seven();
     let (first, _) = build(state.path(), NOW_NS, &convs);
-    std::fs::write(hist_corpus::dir(state.path()).join(&first.units[0].name), b"garbage").unwrap();
+    std::fs::write(lico_search::hist_corpus::dir(state.path()).join(&first.units[0].name), b"garbage").unwrap();
     let (second, read) = build(state.path(), NOW_NS + 10_000_000_000, &convs);
     assert_eq!(read, [0, 1, 2], "the conversations of the damaged unit are read again, no others");
     assert_eq!(second.units[0], first.units[1], "the unit that was whole is kept");
     assert_eq!(second.units.iter().map(|u| u.sealed).collect::<Vec<_>>(), [true, true, false]);
     let stamps: Vec<Stamp> = convs.iter().map(stamp_of_conv).collect();
-    assert!(hist_corpus::cover(&second, &stamps).iter().all(Option::is_some));
-    assert!(second.units.iter().all(|u| hist_corpus::usable(state.path(), u)), "and every unit of it is whole");
+    assert!(lico_search::hist_corpus::cover(&second, &stamps).iter().all(Option::is_some));
+    assert!(second.units.iter().all(|u| lico_search::hist_corpus::usable(state.path(), u)), "and every unit of it is whole");
 }
 
 #[test]
@@ -544,12 +544,12 @@ fn an_open_unit_whose_side_file_is_lost_is_made_again_by_reading_its_conversatio
     let state = State::new();
     let convs = seven();
     let (first, _) = build(state.path(), NOW_NS, &convs);
-    std::fs::remove_file(hist_corpus::dir(state.path()).join("open.txt")).unwrap();
+    std::fs::remove_file(lico_search::hist_corpus::dir(state.path()).join("open.txt")).unwrap();
     let (second, read) = build(state.path(), NOW_NS + 10_000_000_000, &convs);
     assert_eq!(read, [6], "the conversation of the open unit is read again, no others");
     assert_eq!(second.units[..2], first.units[..2], "the sealed units are kept");
     assert_eq!(handles(&second.units[2]), ["claude:c6"]);
-    assert!(second.units.iter().all(|u| hist_corpus::usable(state.path(), u)));
+    assert!(second.units.iter().all(|u| lico_search::hist_corpus::usable(state.path(), u)));
 }
 
 #[test]
@@ -594,7 +594,7 @@ fn a_build_that_is_cancelled_changes_nothing_a_search_sees() {
         calls.get() == 4
     });
     assert_eq!(result, Err("cancelled"), "asked before the fourth conversation");
-    assert_eq!(hist_corpus::load(state.path()), None, "no manifest was written: what the units hold is not there for a search");
+    assert_eq!(lico_search::hist_corpus::load(state.path()), None, "no manifest was written: what the units hold is not there for a search");
 
     // How often a second build asks (before each unit of the manifest, each conversation and the manifest), counted on a folder of its own.
     let counted = State::new();
@@ -616,13 +616,13 @@ fn a_build_that_is_cancelled_changes_nothing_a_search_sees() {
         calls.get() == asks.get()
     });
     assert_eq!(result, Err("cancelled"));
-    assert_eq!(hist_corpus::load(state.path()), Some(before));
+    assert_eq!(lico_search::hist_corpus::load(state.path()), Some(before));
 }
 
 #[test]
 fn a_state_folder_that_cannot_hold_the_index_ends_the_build_with_a_code() {
     let state = State::new();
-    std::fs::write(hist_corpus::dir(state.path()), b"a file where the folder of the index should be").unwrap();
+    std::fs::write(lico_search::hist_corpus::dir(state.path()), b"a file where the folder of the index should be").unwrap();
     let (result, read) = build_with(state.path(), &tune(), NOW_NS, &seven(), &|| false);
     assert_eq!(result, Err("settings_failed"));
     assert!(read.is_empty());

@@ -33,9 +33,9 @@ pub const MAX_ROWS: usize = 16_384;
 const DIR: &str = "bot_index";
 const MANIFEST: &str = "manifest";
 /// What a manifest may be: its bytes, the files in it and the segments in it (a search looks at 20,000 files and the corpus holds at most `CORPUS_BYTES`).
-pub(crate) const MANIFEST_BYTES: u64 = 32 << 20;
-pub(crate) const MAX_DOCS: usize = 100_000;
-pub(crate) const MAX_SEGMENTS: usize = 64;
+pub const MANIFEST_BYTES: u64 = 32 << 20;
+pub const MAX_DOCS: usize = 100_000;
+pub const MAX_SEGMENTS: usize = 64;
 const MAGIC: &str = "lico-bot-index 1";
 
 /// A file of the corpus: its path from the folder, its size and when it changed, as they were when it was read.

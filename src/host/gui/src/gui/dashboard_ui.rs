@@ -104,7 +104,7 @@ pub struct Dashboard {
 
 /// `text` on one line, cut at `SHOWN` characters.
 fn shown(text: &str) -> String {
-    lico_host::bot_find::clean(text, SHOWN)
+    lico_search::bot_find::clean(text, SHOWN)
 }
 
 /// The sentence for a word the host refused with.

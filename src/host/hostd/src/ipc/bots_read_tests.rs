@@ -2,7 +2,7 @@
 //! tried in `chats`; the whole way through a host, with the programs' doubles and a record in a private home, is in `tests/test_bot_librarian.py`).
 
 use super::*;
-use crate::hist_corpus::Stamp;
+use lico_search::hist_corpus::Stamp;
 use crate::records::Said;
 use crate::transfer::tests::world;
 use std::sync::Mutex;
@@ -296,7 +296,7 @@ fn with_the_index_a_search_finds_what_the_plain_search_finds_and_the_older_ones_
     let stamp = |it: &ChatItem| Stamp { handle: handle_of(it), size: 100 + number(it) as u64, mtime_ns: (number(it) as i64 + 1) * 1_000_000_000 };
     let tune = HistTuning { unit_bytes: 300, young_ns: 2_000_000_000, spacing_ms: 0, min_new: 2, age_secs: 100, huge_bytes: 0 };
     let list: Vec<bots_chats::Candidate<usize>> = items.iter().enumerate().map(|(k, it)| bots_chats::Candidate { stamp: stamp(it), at: it.updated_at, item: k }).collect();
-    let read_text = |k: &usize| bots_chats::Read::Text(crate::hist_corpus::doc_text(composite_said(number(&items[*k])).iter().map(String::as_str)).unwrap());
+    let read_text = |k: &usize| bots_chats::Read::Text(lico_search::hist_corpus::doc_text(composite_said(number(&items[*k])).iter().map(String::as_str)).unwrap());
     let restamp = |k: &usize| Some(stamp(&items[*k]));
     let manifest = bots_chats::build_now(&state.0, &tune, 1_000_000_000_000, list, &read_text, &restamp, &|| false).unwrap();
     assert!(manifest.units.len() > 3 && manifest.docs() == 70, "{} units, {} conversations", manifest.units.len(), manifest.docs());
@@ -316,7 +316,7 @@ fn with_the_index_a_search_finds_what_the_plain_search_finds_and_the_older_ones_
     }
     assert!(with.ruled_out > 0 && with.read < without.read, "with the index {} read and {} ruled out, without it {} read", with.read, with.ruled_out, without.read);
     assert_eq!(with.read + with.ruled_out + with.titles_only, with.looked, "every conversation was read, ruled out, or looked at by title");
-    crate::hist_corpus::forget(&state.0);
+    lico_search::hist_corpus::forget(&state.0);
 }
 
 fn long_conversation() -> Found {
@@ -394,8 +394,8 @@ fn the_text_of_a_search_names_the_place_of_every_hit_and_says_no_evidence_when_t
     let b = bot("/work/proj");
     let files = Files {
         hits: vec![
-            bot_find::FileHit { path: "src/a.rs".into(), matches: 2, in_path: 0, lines: vec![bot_find::LineHit { n: 12, text: "let cache = build();".into() }] },
-            bot_find::FileHit { path: "notes/cache.md".into(), matches: 0, in_path: 1, lines: Vec::new() },
+            lico_search::bot_find::FileHit { path: "src/a.rs".into(), matches: 2, in_path: 0, lines: vec![lico_search::bot_find::LineHit { n: 12, text: "let cache = build();".into() }] },
+            lico_search::bot_find::FileHit { path: "notes/cache.md".into(), matches: 0, in_path: 1, lines: Vec::new() },
         ],
         matched: 5,
         searched: 40,
@@ -512,7 +512,7 @@ fn the_reply_says_how_the_index_of_the_conversations_stood_in_numbers_or_null() 
 
 #[test]
 fn a_text_longer_than_it_may_be_is_cut_at_a_whole_character_and_says_so() {
-    let hit = bot_find::FileHit { path: "a.txt".into(), matches: 1, in_path: 0, lines: vec![bot_find::LineHit { n: 1, text: "ab".repeat(100) }] };
+    let hit = lico_search::bot_find::FileHit { path: "a.txt".into(), matches: 1, in_path: 0, lines: vec![lico_search::bot_find::LineHit { n: 1, text: "ab".repeat(100) }] };
     let files = Files { hits: (0..400).map(|_| hit.clone()).collect(), matched: 400, searched: 400, skipped: 0, cut: None };
     let (text, _) = render(&bot("/w"), &terms("ab"), Some((&files, None)), None, None, 0);
     assert!(text.len() <= TEXT_MAX + 64 && text.ends_with("(cut: the answer is longer than it may be)\n"), "{}", text.len());
@@ -552,11 +552,11 @@ fn a_search_of_the_files_of_the_folder_answers_in_one_text_and_refuses_what_is_n
     assert_eq!(find(&w.shared, &b, "cache", Some("sessions"), None).err(), Some("bad_request"));
     assert_eq!(find(&w.shared, &bot("/no/such/folder/for/this/test"), "cache", Some("files"), None).err(), Some("folder_missing"));
     // the limit of hits is held between one and the most, whatever was asked for
-    for n in 0..bot_find::MAX_LIMIT + 5 {
+    for n in 0..lico_search::bot_find::MAX_LIMIT + 5 {
         std::fs::write(folder.0.join(format!("many-{n:02}.txt")), "a line with the cache in it\n").unwrap();
     }
     let most = find(&w.shared, &b, "cache", Some("files"), Some(500)).unwrap();
-    assert_eq!(most["files"].as_u64(), Some(bot_find::MAX_LIMIT as u64), "no more than the most, however many were asked for");
+    assert_eq!(most["files"].as_u64(), Some(lico_search::bot_find::MAX_LIMIT as u64), "no more than the most, however many were asked for");
     let least = find(&w.shared, &b, "cache", Some("files"), Some(0)).unwrap();
     assert_eq!(least["files"].as_u64(), Some(1), "at least one");
 }
@@ -584,10 +584,10 @@ fn a_search_goes_through_the_index_of_the_bot_and_the_reply_says_how_the_index_s
     let folder = thirty_files("bots_read_index");
     let b = Bot { id: "feedfeedfeed".into(), ..bot(folder.0.to_str().unwrap()) };
     // the index is made here, at once, with the files old enough (a host makes it in the background)
-    let tune = bot_index::Tuning { young_ns: 0, ..bot_index::Tuning::default() };
-    let manifest = bot_index::build_now(Place { state: &state, id: &b.id, root: &folder.0 }, &tune, real_now_ns() + 3_600_000_000_000, &|| false).unwrap();
+    let tune = lico_search::bot_index::Tuning { young_ns: 0, ..lico_search::bot_index::Tuning::default() };
+    let manifest = lico_search::bot_index::build_now(Place { state: &state, id: &b.id, root: &folder.0 }, &tune, real_now_ns() + 3_600_000_000_000, &|| false).unwrap();
     assert_eq!((manifest.docs(), manifest.left), (30, 0));
-    let plain = bot_find::files(&folder.0, &terms("cache"), 10, later());
+    let plain = lico_search::bot_find::files(&folder.0, &terms("cache"), 10, later());
     assert_eq!((plain.matched, plain.searched), (3, 30));
     let said = find(&w.shared, &b, "cache", Some("files"), None).unwrap();
     assert_eq!(said["index"], json!({"state": "fresh", "covered": 30, "uncovered": 0, "unread": 27, "unusable": 0, "failed": null}));
@@ -619,10 +619,10 @@ fn a_bot_with_no_index_is_searched_as_ever_and_a_build_is_started_for_it() {
     assert!(matches!(said["index"]["state"].as_str(), Some("none" | "building")), "{said:?}");
     assert_eq!((said["index"]["covered"].as_u64(), said["index"]["unread"].as_u64()), (Some(0), Some(0)), "nothing was spared");
     let end = Instant::now() + Duration::from_secs(30);
-    while bot_index::building(&b.id) && Instant::now() < end {
+    while lico_search::bot_index::building(&b.id) && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(5)); // the build is the host's own, on a thread; it ends within a moment on thirty files
     }
-    assert!(!bot_index::building(&b.id), "the build did not end");
+    assert!(!lico_search::bot_index::building(&b.id), "the build did not end");
 }
 
 #[test]

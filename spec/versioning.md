@@ -12,7 +12,7 @@ Read by: every agent before a version is raised or a component is made (`AGENTS.
 
 | Kind | Where the version stands | Example |
 |---|---|---|
-| The program | `src/host/hostd/Cargo.toml` (`lico-host`, the library), `src/host/gui/Cargo.toml` (`lico-gui`, the window) and `src/host/lico/Cargo.toml` (`lico`, the executable): the three carry one version, which a test pins; the version line of `README.md`, the head of `CHANGELOG.md` | `0.9.44` |
+| The program | `src/host/hostd/Cargo.toml` (`lico-host`, the library), `src/host/gui/Cargo.toml` (`lico-gui`, the window) and `src/host/lico/Cargo.toml` (`lico`, the executable): the three carry one version, which a test pins; the version line of `README.md`, the head of `CHANGELOG.md` | `0.9.45` |
 | A component (a crate of the workspace) | its `Cargo.toml` and its `SPEC.md` | `lico-fmindex 0.0.1` |
 | A document (milestone, plan, report, specification) | its `Version:` line | `1.0.0` |
 | A wire or file format | the `v` of the socket protocol, the header of an index file | `v: 1` |

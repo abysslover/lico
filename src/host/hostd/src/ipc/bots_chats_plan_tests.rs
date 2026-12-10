@@ -116,7 +116,7 @@ fn a_unit_that_cannot_be_used_leaves_its_conversations_to_be_read_as_before_and_
     let state = State::new();
     let convs = seven();
     let (manifest, _) = build(state.path(), NOW_NS, &convs);
-    std::fs::write(hist_corpus::dir(state.path()).join(&manifest.units[0].name), b"garbage").unwrap();
+    std::fs::write(lico_search::hist_corpus::dir(state.path()).join(&manifest.units[0].name), b"garbage").unwrap();
     let all: Vec<Option<Stamp>> = convs.iter().map(|c| Some(stamp_of_conv(c))).collect();
     let mine: Vec<usize> = (0..7).collect();
     let made = plan(state.path(), &all, &mine, &terms("word4"), far(), &tune(), NOW_NS as u64 / 1_000_000);
@@ -147,7 +147,7 @@ fn a_record_cut_in_pieces_is_not_opened_by_a_search_whose_words_the_index_cannot
     let state = State::new();
     let mut convs: Vec<Conv> = (0..3).map(|k| conv(k, &[&format!("common w{k}"), "tail"])).collect();
     convs[1].how = How::Cut;
-    convs[1].said = vec!["common ".repeat(crate::bot_corpus::MAX_ROWS + 4), "common second".into()];
+    convs[1].said = vec!["common ".repeat(lico_search::bot_corpus::MAX_ROWS + 4), "common second".into()];
     build(state.path(), NOW_NS, &convs);
     let all: Vec<Option<Stamp>> = convs.iter().map(|c| Some(stamp_of_conv(c))).collect();
     let mine = [0, 1, 2];
@@ -198,7 +198,7 @@ fn the_plan_leaves_out_exactly_the_conversations_whose_text_lacks_a_word_and_nev
             let in_index = *k < built && c.how == How::Fine;
             let doc = doc_of(c);
             let holds_all = asked.words().iter().all(|w| doc.contains(w.as_str()));
-            let says_all = c.said.iter().any(|s| asked.in_all(&bot_find::redact(s)));
+            let says_all = c.said.iter().any(|s| asked.in_all(&lico_search::bot_find::redact(s)));
             assert_eq!(*way == Way::Skip, in_index && !holds_all, "conversation {k}, query {query:?}: {way:?}");
             assert_eq!(*way == Way::Deep, in_index && holds_all, "conversation {k}, query {query:?}: {way:?}");
             assert!(!says_all || *way != Way::Skip, "a conversation that says every word is never left out: {k} {query:?}");
@@ -247,15 +247,15 @@ fn a_started_build_runs_on_a_thread_of_its_own_and_leaves_the_index_or_the_reaso
     };
     assert!(start_at(10_000, 60_000), "the first start");
     wait_until(|| !building(state.path()));
-    let made = hist_corpus::load(state.path()).expect("the build left the index");
+    let made = lico_search::hist_corpus::load(state.path()).expect("the build left the index");
     assert_eq!((made.docs(), reads.load(Ordering::Relaxed)), (7, 7));
     assert_eq!(nice.load(Ordering::Relaxed), 19, "the thread of a build asks for the least share of the processor");
-    assert_eq!(hist_corpus::opened_in(&hist_corpus::dir(state.path())), 3, "a build that ends well opens its units, so that the searches that follow find them ready");
+    assert_eq!(lico_search::hist_corpus::opened_in(&lico_search::hist_corpus::dir(state.path())), 3, "a build that ends well opens its units, so that the searches that follow find them ready");
     assert_eq!(locked(&LAST_FAILED).get(&key_of(state.path())), None);
     assert!(!start_at(10_000 + 59_999, 60_000), "within the spacing since the start of the last one");
 
-    hist_corpus::forget(state.path());
-    std::fs::write(hist_corpus::dir(state.path()), b"in the way").unwrap();
+    lico_search::hist_corpus::forget(state.path());
+    std::fs::write(lico_search::hist_corpus::dir(state.path()), b"in the way").unwrap();
     assert!(start_at(100_000, 60_000));
     wait_until(|| !building(state.path()));
     assert_eq!(locked(&LAST_FAILED).get(&key_of(state.path())).copied(), Some("settings_failed"));
@@ -264,11 +264,11 @@ fn a_started_build_runs_on_a_thread_of_its_own_and_leaves_the_index_or_the_reaso
     assert_eq!(told.note.failed, Some("settings_failed"));
     assert!(told.note.words().ends_with("the last build ended with settings_failed"));
 
-    std::fs::remove_file(hist_corpus::dir(state.path())).unwrap();
+    std::fs::remove_file(lico_search::hist_corpus::dir(state.path())).unwrap();
     assert!(start_at(200_000, 60_000));
     wait_until(|| !building(state.path()));
     assert_eq!(locked(&LAST_FAILED).get(&key_of(state.path())), None, "a build that ends well takes the reason away");
-    assert_eq!(hist_corpus::load(state.path()).map(|m| m.docs()), Some(7));
+    assert_eq!(lico_search::hist_corpus::load(state.path()).map(|m| m.docs()), Some(7));
 }
 
 #[test]
@@ -279,11 +279,11 @@ fn the_units_are_opened_on_a_thread_of_its_own_and_for_one_state_folder_at_a_tim
     assert!(!warm(state.path()), "one is being done for this folder");
     locked(&WARMING).remove(&key);
     build(state.path(), NOW_NS, &seven());
-    let dir = hist_corpus::dir(state.path());
-    assert_eq!(hist_corpus::opened_in(&dir), 0, "a build that is made here opens no unit: what opens them below is the warm-up");
+    let dir = lico_search::hist_corpus::dir(state.path());
+    assert_eq!(lico_search::hist_corpus::opened_in(&dir), 0, "a build that is made here opens no unit: what opens them below is the warm-up");
     assert!(warm(state.path()));
     wait_until(|| !locked(&WARMING).contains(&key));
-    assert_eq!(hist_corpus::opened_in(&dir), 3, "every unit of the manifest is open when the warm-up has ended");
+    assert_eq!(lico_search::hist_corpus::opened_in(&dir), 3, "every unit of the manifest is open when the warm-up has ended");
 }
 
 #[test]
@@ -302,7 +302,7 @@ fn a_search_has_a_build_and_a_warm_up_started_only_when_its_plan_wants_them() {
     let world = crate::transfer::tests::world(&[]);
     let state = State::new();
     build(state.path(), NOW_NS, &seven());
-    let (dir, key) = (hist_corpus::dir(state.path()), key_of(state.path()));
+    let (dir, key) = (lico_search::hist_corpus::dir(state.path()), key_of(state.path()));
     let plan_of = |build, warm| Plan { ways: Vec::new(), note: Note { state: "none", covered: 0, uncovered: 0, unread: 0, unusable: 0, late: 0, failed: None }, build, warm };
     let asked = Cell::new(0usize);
     let list = || {
@@ -311,15 +311,15 @@ fn a_search_has_a_build_and_a_warm_up_started_only_when_its_plan_wants_them() {
     };
 
     assert_eq!(follow(&world.shared, state.path(), &tune(), 0, &plan_of(false, false), list), (false, false), "nothing is wanted: nothing starts");
-    assert_eq!((asked.get(), hist_corpus::opened_in(&dir), building(state.path()), locked(&WARMING).contains(&key)), (0, 0, false, false), "and the list for a build is not made");
+    assert_eq!((asked.get(), lico_search::hist_corpus::opened_in(&dir), building(state.path()), locked(&WARMING).contains(&key)), (0, 0, false, false), "and the list for a build is not made");
 
     assert_eq!(follow(&world.shared, state.path(), &tune(), 0, &plan_of(false, true), list), (false, true), "the units are wanted open: that starts, and a build does not");
     wait_until(|| !locked(&WARMING).contains(&key));
-    assert_eq!((asked.get(), hist_corpus::opened_in(&dir)), (0, 3), "the units are open, and no list was made");
+    assert_eq!((asked.get(), lico_search::hist_corpus::opened_in(&dir)), (0, 3), "the units are open, and no list was made");
 
     let elsewhere = State::new();
     assert_eq!(follow(&world.shared, elsewhere.path(), &tune(), 0, &plan_of(true, false), list), (true, false), "a build is wanted: it starts, with the list that is made for it");
     wait_until(|| !building(elsewhere.path()));
     assert_eq!(asked.get(), 1);
-    assert_eq!(hist_corpus::load(elsewhere.path()).map(|m| m.docs()), Some(0), "the build ran and left an index, of no conversation: the list was empty");
+    assert_eq!(lico_search::hist_corpus::load(elsewhere.path()).map(|m| m.docs()), Some(0), "the build ran and left an index, of no conversation: the list was empty");
 }

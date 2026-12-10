@@ -2,7 +2,7 @@
 
 use super::tests::{bot, found, item, said, terms};
 use super::*;
-use crate::hist_corpus::Stamp;
+use lico_search::hist_corpus::Stamp;
 
 const T0: u64 = 1_795_000_000;
 
@@ -51,7 +51,7 @@ fn five_records(name: &str) -> Records {
     let stamp = |n: usize| Stamp { handle: handle_of(&items[n]), size: 100 + n as u64, mtime_ns: (n as i64 + 1) * 1_000_000_000 };
     let tune = HistTuning { unit_bytes: 4096, young_ns: 2_000_000_000, spacing_ms: 0, min_new: 2, age_secs: 100, huge_bytes: 64 << 20 };
     let list: Vec<bots_chats::Candidate<usize>> = (0..5).map(|n| bots_chats::Candidate { stamp: stamp(n), at: T0 - n as u64, item: n }).collect();
-    let read = |_: &usize| bots_chats::Read::Pieces(vec![crate::hist_corpus::doc_text(["a needle"]), crate::hist_corpus::doc_text(["tail"])]);
+    let read = |_: &usize| bots_chats::Read::Pieces(vec![lico_search::hist_corpus::doc_text(["a needle"]), lico_search::hist_corpus::doc_text(["tail"])]);
     let restamp = |n: &usize| Some(stamp(*n));
     bots_chats::build_now(&state.0, &tune, 1_000_000_000_000, list, &read, &restamp, &|| false).unwrap();
     let stamps = (0..5).map(|n| Some(stamp(n))).collect();
@@ -82,7 +82,7 @@ fn a_page_of_the_whole_machine_ends_before_the_first_long_record_the_budget_cann
     }
     assert_eq!(seen, ["claude:c0", "claude:c1", "claude:c2", "claude:c3", "claude:c4"], "every record is reached, once, newest first");
     assert_eq!(looked, [(2, 0, Some("budget")), (2, 0, Some("budget")), (1, 0, None)], "two records a page, the third is not counted as left: the page ends before it and the next one starts at it");
-    crate::hist_corpus::forget(&r.state.0);
+    lico_search::hist_corpus::forget(&r.state.0);
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn a_search_of_a_bot_has_no_page_to_go_on_from_and_leaves_the_records_the_budget
     let r = five_records("bots_read_nopages");
     let (out, next) = page(&r, 0, false);
     assert_eq!((out.looked, out.spent, out.cut, out.matched, next), (5, 3, None, 2, None), "it goes on to the end of the list, and says how many it left");
-    crate::hist_corpus::forget(&r.state.0);
+    lico_search::hist_corpus::forget(&r.state.0);
 }
 
 #[test]

@@ -219,7 +219,7 @@ pub(super) fn unpin(shared: &Arc<Shared>, address: &str) -> Reply {
             }
         }
     }
-    crate::bot_index::forget(state, &removed.id); // what was made to speed up its search goes with it (a build that runs stops)
+    lico_search::bot_index::forget(state, &removed.id); // what was made to speed up its search goes with it (a build that runs stops)
     Ok(obj(json!({"bot": removed.id, "session": removed.session, "moved": back.is_some(), "dir": back})))
 }
 
@@ -246,7 +246,7 @@ pub(super) fn move_bot(shared: &Arc<Shared>, address: &str, dir: &str) -> Reply 
     }
     check_move(shared, &found.lock().unwrap(), Some(&canonical))?; // refused before anything is written
     let (was, moved) = bots::move_record(state, &bot.id.clone(), &canonical, || move_to(shared, &found, Some(canonical.clone())))?;
-    crate::bot_index::forget(state, &bot.id); // made for the paths of the old folder: made again at the next search
+    lico_search::bot_index::forget(state, &bot.id); // made for the paths of the old folder: made again at the next search
     let generation = found.lock().unwrap().generation;
     Ok(obj(json!({"bot": was.id, "address": was.address(), "dir": canonical, "from": was.dir, "session": was.session, "generation": generation, "moved": moved})))
 }
@@ -456,7 +456,7 @@ pub(super) fn purged(shared: &Shared, session: &str) {
         }
         bots::forget_session(state, session);
         if let Some(bot) = bot {
-            crate::bot_index::forget(state, &bot.id); // its index goes with it
+            lico_search::bot_index::forget(state, &bot.id); // its index goes with it
         }
     }
 }

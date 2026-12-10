@@ -23,11 +23,11 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
 
-use crate::bot_find::{self, Terms};
+use lico_search::bot_find::{self, Terms};
 use crate::chats::{self, ChatItem};
 use crate::core::Shared;
-use crate::hist_corpus::{self, Kind, Manifest, Packer, Stamp, Unit};
-use crate::hist_pieces::Pieces;
+use lico_search::hist_corpus::{self, Kind, Manifest, Packer, Stamp, Unit};
+use lico_search::hist_pieces::Pieces;
 use crate::records::{self, Found, Refusal};
 use crate::session::obj;
 
@@ -181,7 +181,7 @@ pub(super) struct Candidate<T> {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Read {
     Text(Vec<u8>),
-    /// A record longer than a search opens, read as a stream and cut into pieces: it is in the table as a document for each piece, with its text or with none (`hist_pieces::bound`).
+    /// A record longer than a search opens, read as a stream and cut into pieces: it is in the table as a document for each piece, with its text or with none (`lico_search::hist_pieces::bound`).
     Pieces(Vec<Option<Vec<u8>>>),
     Big,
     Long,
@@ -532,7 +532,7 @@ fn start_with<T: Send + 'static>(
     let (state, tune) = (state.to_path_buf(), *tune);
     let spawned = std::thread::Builder::new().name("bot-hist-index".into()).spawn(move || {
         let _working = working;
-        crate::bot_index::lower_priority();
+        lico_search::bot_index::lower_priority();
         let now_ns = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
         match build_now(&state, &tune, now_ns, list, &read, &restamp, &|| false) {
             Ok(manifest) => {
@@ -568,7 +568,7 @@ fn warm_with(state: &Path, work: impl FnOnce() + Send + 'static) -> bool {
         .name("bot-hist-warm".into())
         .spawn(move || {
             let _working = working;
-            crate::bot_index::lower_priority();
+            lico_search::bot_index::lower_priority();
             work();
         })
         .is_ok()

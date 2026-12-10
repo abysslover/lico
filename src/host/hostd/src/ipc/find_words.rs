@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use super::bots_chats::{self, handle_of, listed, Tuning as HistTuning};
 use super::bots_read::{chats_text, history_json, search_in_folder, Ask, Chats, FINDERS, FINDING, READERS, READING};
-use crate::bot_find::{self, Terms};
+use lico_search::bot_find::{self, Terms};
 use crate::chats::ChatItem;
 use crate::core::{Reply, Shared};
 use crate::session::{now_secs, obj};

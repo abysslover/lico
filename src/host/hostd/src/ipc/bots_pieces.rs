@@ -10,8 +10,8 @@ use std::path::Path;
 use super::bots_chats::{BIG_FILE, CODEX_WEIGHT};
 use crate::chats::ChatItem;
 use crate::core::Shared;
-use crate::hist_corpus::{self, READ_BYTES};
-use crate::hist_pieces::{self, MAX_PIECES};
+use lico_search::hist_corpus::{self, READ_BYTES};
+use lico_search::hist_pieces::{self, MAX_PIECES};
 use crate::records::{self, Found, Refusal, PIECE_BYTES};
 
 const _: () = assert!(MAX_PIECES as u64 == records::MAX_RECORD / PIECE_BYTES, "a mask of the pieces of a record is a u64, one bit for each of them");

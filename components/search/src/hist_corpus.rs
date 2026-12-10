@@ -44,18 +44,18 @@ pub const DOC_BYTES: usize = 8 << 20;
 /// newline that ends each saying and for the characters that grow when they are folded.
 pub const READ_BYTES: usize = DOC_BYTES - DOC_BYTES / 8;
 /// How many of the rarest words of a query tell the conversations apart in a unit.
-pub(crate) const NARROW_WORDS: usize = 3;
+pub const NARROW_WORDS: usize = 3;
 const DIR: &str = "hist_index";
 const MANIFEST: &str = "manifest";
 const OPEN_TEXT: &str = "open.txt";
 /// Of every thousand pages of a unit, how many must be in the page cache for a search to touch it (`in_memory`).
 const WARM_PERMILLE: u32 = 900;
 /// What a manifest may be: its bytes, the units and the conversations in it.
-pub(crate) const MANIFEST_BYTES: u64 = 64 << 20;
-pub(crate) const MAX_UNITS: usize = 1024;
-pub(crate) const MAX_DOCS: usize = 2_000_000;
+pub const MANIFEST_BYTES: u64 = 64 << 20;
+pub const MAX_UNITS: usize = 1024;
+pub const MAX_DOCS: usize = 2_000_000;
 /// The side file of the open unit holds its texts, so at most this.
-pub(crate) const OPEN_TEXT_BYTES: u64 = 2 * UNIT_BYTES as u64;
+pub const OPEN_TEXT_BYTES: u64 = 2 * UNIT_BYTES as u64;
 const MAGIC: &str = "lico-hist-index 3";
 const TEXT_MAGIC: &str = "lico-hist-text 1";
 /// The end of the side file: `sum `, sixteen hexadecimal digits and a newline.
@@ -240,7 +240,7 @@ pub fn store(dir: &Path, manifest: &Manifest) -> Result<(), &'static str> {
 }
 
 /// Take the index out of the state folder: none is left, and an index that was not there is no error. The one index of the machine is never taken away by the host (no Bot owns it); the tests make a fresh one.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn forget(state: &Path) {
     let dir = dir(state);
     locked().retain(|(key, _)| key.0 != dir);
@@ -248,7 +248,7 @@ pub fn forget(state: &Path) {
 }
 
 /// How many units of the folder `dir` this process has open (the tests ask how far a build or a warm-up went).
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn opened_in(dir: &Path) -> usize {
     locked().iter().filter(|(key, _)| key.0 == dir).count()
 }
@@ -351,7 +351,7 @@ impl Packer {
     }
 
     /// The conversations in it, in the order they were put in.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn docs(&self) -> &[Doc] {
         &self.docs
     }

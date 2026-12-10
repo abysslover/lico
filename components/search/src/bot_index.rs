@@ -182,7 +182,7 @@ fn flush(dir: &Path, stamp: u64, n: usize, docs: Vec<Doc>, texts: &[Vec<u8>]) ->
 
 /// Make the index of the files of `root` for the Bot `id`, on this thread: the segments, then the manifest. `now_ns` is the time the files are judged young by; `cancelled` is asked before each file and
 /// before the manifest is written (`cancelled` as the error: nothing was written that a search could see).
-pub(crate) fn build_now(at: Place, tune: &Tuning, now_ns: i64, cancelled: &dyn Fn() -> bool) -> Result<Manifest, &'static str> {
+pub fn build_now(at: Place, tune: &Tuning, now_ns: i64, cancelled: &dyn Fn() -> bool) -> Result<Manifest, &'static str> {
     let Place { state, id, root } = at;
     let dir = bot_corpus::make_dir(state, id)?;
     let root_text = root.to_str().ok_or("root_not_plain")?.to_string();
@@ -236,7 +236,7 @@ extern "C" {
 }
 
 /// The calling thread asks for the least share of the processor (Linux keeps a nice value for each thread): the build is a favour to later searches, never a cost to this one.
-pub(crate) fn lower_priority() {
+pub fn lower_priority() {
     unsafe { setpriority(0, 0, 19) };
 }
 

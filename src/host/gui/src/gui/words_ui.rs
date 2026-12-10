@@ -93,12 +93,12 @@ fn program_word(program: &str) -> &str {
 
 /// `text` on one line and at most `SHOWN` characters, the cut marked; the host has cleaned it already, and this is the window's own bound.
 fn shown(text: &str) -> String {
-    lico_host::bot_find::clean(text, SHOWN)
+    lico_search::bot_find::clean(text, SHOWN)
 }
 
 /// The folder as the screen shows it: a long one keeps its end, which is the name of the project.
 fn folder_shown(folder: &str) -> String {
-    let one = lico_host::bot_find::clean(folder, usize::MAX); // whole first: the end of it is what is kept
+    let one = lico_search::bot_find::clean(folder, usize::MAX); // whole first: the end of it is what is kept
     let count = one.chars().count();
     if count <= 80 {
         return one;

@@ -1,0 +1,27 @@
+[package]
+name = "lico-search"
+version = "0.0.1"
+edition = "2021"
+description = "Words search of a Bot's folder and of the conversations of this machine: the reading rules, the FM-index corpora (manifests, segments, units), and the build of an index on a thread of its own."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# The few functions only a test needs (forget an index, count the open units, list the documents); for whoever tests with the component, never in the production build.
+testing = []
+
+[dependencies]
+lico-fmindex = { path = "../fmindex" }
+
+[dev-dependencies]
+lico-fmindex = { path = "../fmindex", features = ["testing"] }
+lico-search = { path = ".", features = ["testing"] }
+
+[package.metadata.lico]
+purpose = "Find words in the files of a folder and in the said text of the conversations of this machine: the reading rules and the redaction of secrets, the manifests and segments of an FM-index corpus, the units of the conversation index, and the build of an index on a thread of its own. It owns no session, no socket and no operation of the host."
+spec = "SPEC.md"
+depends = ["lico-fmindex"]
+external = []
+budget = { mib = 256, seconds = 60 }

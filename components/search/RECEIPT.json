@@ -1,0 +1,95 @@
+{
+  "component": "lico-search",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 60
+    },
+    "compile_s": 2.7,
+    "peak_mib": 49.6,
+    "wall_s": 9.93
+  },
+  "date": "2026-12-10",
+  "hash": "b432b53c40efdafc94c049c47806ff7b57ac3198ab0b6bbec3f042f33540bf23",
+  "inputs": {
+    "dependencies": [
+      {
+        "hash": "429b5a34e7b481868c0fa044d1f3eedb3a3364eb26a61f4c46e6399c00ffbd43",
+        "name": "lico-fmindex"
+      }
+    ],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "6b19979677ed1a59bdd45342a2a7611162542fbf85a24a9a26713f65f8bbf53a"
+      ],
+      [
+        "SPEC.md",
+        "f1a665f6ebed998121f317d68fde40baaca3a257e8a52a499f432a3541fb3162"
+      ],
+      [
+        "src/bot_corpus.rs",
+        "611fcc6f74ff5286129eab5f95529d6f8e2a768598da83bfaf8fcb806f825d5a"
+      ],
+      [
+        "src/bot_corpus_tests.rs",
+        "05fc7975e75a6909378cee6f7afdb94d166fd597bf5bea1eadcf9510ac7c6298"
+      ],
+      [
+        "src/bot_find.rs",
+        "f9068a60c08f3f8a76945858aa070956779669d757434149642fccfebae4c840"
+      ],
+      [
+        "src/bot_find_tests.rs",
+        "b38338b4fb1b458a50769f8899a5a9eba45efd39215646e52acfcf395155b6ee"
+      ],
+      [
+        "src/bot_index.rs",
+        "a6fc2fa82c21d0e0238ae74adf29314f00274e86d68578868e067e5aa98edbfd"
+      ],
+      [
+        "src/bot_index_tests.rs",
+        "ad624d52234d21c97ae54c052b61919cca70fbc1bb2569ddd217596dc38c65f6"
+      ],
+      [
+        "src/hist_corpus.rs",
+        "7784e595aed4c989243ac776b15b0fb6e9c94276d38e9f644b566c09b1e7851b"
+      ],
+      [
+        "src/hist_corpus_narrow_tests.rs",
+        "43cdfae1d3330006550914b44bd6132316ebbc8979626fe86e112a27ffdec9e1"
+      ],
+      [
+        "src/hist_corpus_tests.rs",
+        "a33c2e03c726d4275819d015c22de904ebd9100160f5b60bda097bb4e9474ec8"
+      ],
+      [
+        "src/hist_pieces.rs",
+        "185715ef672431a9043868777d5d7735c60667ac8d68c4cb7d99d29cb48aeaa3"
+      ],
+      [
+        "src/hist_pieces_tests.rs",
+        "a98ef94532b30743741b5ec005cac2430014bbbef3f4c8f6ceb18d97a8401f3f"
+      ],
+      [
+        "src/lib.rs",
+        "c9003685e1c497d163220c7404a6b3b75fea20a913087da138499fcba2a4fde7"
+      ],
+      [
+        "tests/contract.rs",
+        "4a07065828763e100a1d69bd185400703fd304b879e7b21afddb05300c9b6f1f"
+      ]
+    ],
+    "lock": "",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 106,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 106
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

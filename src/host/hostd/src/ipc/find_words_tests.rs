@@ -90,7 +90,7 @@ fn a_page_holds_one_to_thirty_hits_and_a_query_that_is_no_search_is_refused_befo
     let many: Vec<ChatItem> = (0..40).map(|n| chat(&format!("c{n}"), None, "needle", T0 - n as u64)).collect();
     assert_eq!(handles(&ask(&many, "needle", Some(0), None).unwrap()).len(), 1, "a limit under one is one");
     let big = ask(&many, "needle", Some(1000), None).unwrap();
-    assert_eq!((handles(&big).len(), big["matched"].clone()), (bot_find::MAX_LIMIT, json!(40)), "a limit over the most is the most");
+    assert_eq!((handles(&big).len(), big["matched"].clone()), (lico_search::bot_find::MAX_LIMIT, json!(40)), "a limit over the most is the most");
     let shared = world(&[]).shared;
     for bad in ["", "   ", "a b c d e f g h i", "bad\u{7}word"] {
         assert_eq!(find(&shared, bad, None, None).err(), Some("bad_request"), "{bad:?}");
