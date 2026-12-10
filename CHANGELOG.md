@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.47 — 2026-12-11 (`M28-P04`)
+
+- **The pinned Bots are a component of their own.** `lico-bots 0.0.1` (`components/bots/`, its own `SPEC.md`, the 49 unit tests that lived with the code and 6 contract tests, receipt recorded) holds the record of the pinned Bots (`bots`: one for each work directory, the address made once, the former folders of a moved Bot, the words of the start note), the memory note of a Bot (`bot_memory`) and the request builder of `lico bot ...` (`bot_cli`). It depends on `serde_json` only; the three modules named nothing else of the host, which the compiler confirmed.
+  A move only, no behaviour changed: `ipc/bots_*.rs`, `ipc.rs`, `cli.rs`, `core.rs`, `claude.rs`, `agy/`, `lifecycle.rs`, `tools.rs` and `ipc/decision_tick.rs` name `lico_bots::...`; no name had to be made `pub`. One assertion of one test (the head that `slash::ask_text` writes for a note update) moved to `slash_tests` of the host, because the component may not name `slash`; both halves keep every assertion.
+  Local, not pushed.
+
 ## 0.9.46 — 2026-12-11 (`M28-P03`)
 
 - **The decision board is a component of its own.** `lico-board 0.0.1` (`components/board/`, its own `SPEC.md`, the 112 unit tests that lived with the code and 5 contract tests, receipt recorded) holds the board of a project (`board`: its owner-only sqlite file, the cards agents ask, the answers a person gives, append-only, the revisions, the tabs, the words search of a board, the project map), the tool `decision` of the agents (`tools_decision`) and the rules of telling an answer to the asker (`decision_tell`). It depends on `rusqlite` and `serde_json` only; the three modules named nothing else of the host, which the compiler confirmed.

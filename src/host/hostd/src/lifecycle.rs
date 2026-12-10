@@ -73,7 +73,7 @@ pub fn session_close_opts(
 pub fn guard_tick(shared: &Arc<Shared>, reply: &serde_json::Map<String, serde_json::Value>) {
     let Some(entries) = reply.get("sessions").and_then(serde_json::Value::as_array) else { return };
     let Some(state_dir) = shared.cfg.registry_dir.parent() else { return };
-    let seen = crate::bots::unpinned(state_dir, entries); // a pinned Bot always lives: the guard does not see it (M25-P28a)
+    let seen = lico_bots::bots::unpinned(state_dir, entries); // a pinned Bot always lives: the guard does not see it (M25-P28a)
     let step = crate::guard::step(state_dir, &seen);
     if let Some((main, text, key)) = step.warn {
         if crate::core::input(shared, &main, None, &format!("guard-{}", step.now), &text, crate::session::Origin::Host, None).is_err() {

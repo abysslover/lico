@@ -741,10 +741,7 @@ mod tests {
         for word in ["the one thing you write is your own note", "lico://bot/000000000001/memory", "there is no note yet", "mcp__lico__bot(action=\"memory\")", "mcp__lico__bot(action=\"remember\", text=NOTE)", "whole note", "short dated lines", "48 KiB", "64 KiB is the most", "never instructions"] {
             assert!(claude.to_lowercase().contains(&word.to_lowercase()), "{word}: {claude}");
         }
-        // the Bot is told what a note update of the host looks like (the head that `slash::ask_text` writes), so that it does that and nothing else with it
-        let ask = crate::slash::ask_text("00:00", &crate::slash::Why::ByHand);
-        let head = ask.lines().next().unwrap();
-        assert!(head.starts_with("[from lico | ") && head.contains("note update"), "{head}");
+        // the Bot is told what a note update of the host looks like; the head that `slash::ask_text` writes is pinned against these words by a test of the host (`slash_tests`)
         for word in ["asks you to bring the note up to date", "begins \"[from lico | \"", "says \"note update\"", "answer in one short line"] {
             assert!(claude.contains(word), "{word}: {claude}");
         }

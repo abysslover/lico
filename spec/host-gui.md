@@ -4,7 +4,7 @@ Version: 1.0.0
 
 Kind: a general specification of a part of the product. It is not a dated artifact and it is changed in place
 
-Written for: Lico 0.9.46 (the window was cut out of the host crate in 0.9.43, M26-P03; the small shared leaves left the list in 0.9.44, M28-P01, and the words search in 0.9.45, M28-P02; the decision board of 0.9.46, M28-P03, was a private module and changes nothing here)
+Written for: Lico 0.9.47 (the window was cut out of the host crate in 0.9.43, M26-P03; the small shared leaves left the list in 0.9.44, M28-P01, and the words search in 0.9.45, M28-P02; the decision board of 0.9.46, M28-P03, was a private module and changes nothing here)
 
 Authority: the code. The tables of section 3 are compared with the code by `cargo check -p lico -p lico-gui --tests` (a name that is not `pub` stops the build) and the last table is the list that `private/scratch/202612/20261210/00006_m26_p03_probe/` produced from the compiler's own errors
 

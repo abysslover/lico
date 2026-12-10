@@ -250,7 +250,7 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
         crate::folders::annotate(&mut entry, s);
         crate::held::annotate(&mut entry, s.provider, s.codex_thread.as_deref()); // `held_by`: the name and number of another process that drives the conversation (M25-P30)
         crate::worktree::annotate(shared, &mut entry, s); crate::native::annotate(shared, &mut entry, s);
-        if let Some(state) = shared.cfg.registry_dir.parent() { crate::bots::annotate(state, &mut entry, &s.id); } // `bot`: the session is a pinned Bot (M25-P28a)
+        if let Some(state) = shared.cfg.registry_dir.parent() { lico_bots::bots::annotate(state, &mut entry, &s.id); } // `bot`: the session is a pinned Bot (M25-P28a)
     }
     if let Some(model) = &s.model {
         entry["model"] = json!(model);

@@ -1,0 +1,19 @@
+[package]
+name = "lico-bots"
+version = "0.0.1"
+edition = "2021"
+description = "The pinned Bots: the record of them (one for each work directory, an address made once, the former folders of a moved Bot), the memory note of a Bot, the words of its start note and the request builder of the command line."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Keep the record of the pinned Bots (one for each work directory, an address made once and never reused, the former folders of a moved Bot), the memory note of a Bot, the words of its start note, and build the request of the command line. It owns no session, no socket and no operation of the host."
+spec = "SPEC.md"
+depends = []
+external = []
+budget = { mib = 256, seconds = 60 }

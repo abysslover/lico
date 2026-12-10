@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use super::bots_ops::state_dir;
 use super::bots_read::within;
-use crate::bots;
+use lico_bots::bots;
 use crate::core::{self, Reply, Shared};
 use crate::session::{obj, Origin, State};
 use crate::slash::{self, Ask, Why};
@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn an_ask_is_for_the_bot_that_was_asked_and_for_no_other_and_not_for_one_that_was_closed_or_let_go() {
         use super::{still_asked, Ask};
-        use crate::bots;
+        use lico_bots::bots;
         use std::sync::atomic::{AtomicUsize, Ordering};
         static N: AtomicUsize = AtomicUsize::new(0);
         let state = std::env::temp_dir().join(format!("lico-refresh-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
@@ -173,7 +173,8 @@ mod tests {
     #[test]
     fn the_person_asks_a_bot_by_its_address_and_is_told_why_not_when_it_cannot_be_asked_or_how_long_to_wait() {
         use super::ask_by_hand;
-        use crate::{bots, slash};
+        use crate::slash;
+        use lico_bots::bots;
         use std::sync::atomic::{AtomicUsize, Ordering};
         static N: AtomicUsize = AtomicUsize::new(0);
         let state = std::env::temp_dir().join(format!("lico-by-hand-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));

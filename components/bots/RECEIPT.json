@@ -1,0 +1,66 @@
+{
+  "component": "lico-bots",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 60
+    },
+    "compile_s": 3.1,
+    "peak_mib": 3.6,
+    "wall_s": 12.19
+  },
+  "date": "2026-12-10",
+  "hash": "1024a3201435fef3fb278752999b7db4e7edc0dcfab7ddd4204d86767abb2396",
+  "inputs": {
+    "dependencies": [],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "183744069aac671fa20bea2bfa83882c52b06da483811228c5c48c32347a5b59"
+      ],
+      [
+        "SPEC.md",
+        "436e91970b78bb51512de0613b11cf20082147f1062c5d55825f54738a2aead7"
+      ],
+      [
+        "src/bot_cli.rs",
+        "d0a6f72949ad0a80fe3c1d3ec0b2fd9b9dcf94eedfa8503e6630cafcbc8882f3"
+      ],
+      [
+        "src/bot_memory.rs",
+        "4823f73494083d0a2ddfee2532d587883239bfaa1b9d6d1046c014a5a3eda550"
+      ],
+      [
+        "src/bot_memory_tests.rs",
+        "38c97fc91d7b3a095c1e9eb099e83e21f2043f23f6a1e75d02f54b9ec475a9af"
+      ],
+      [
+        "src/bots.rs",
+        "63ab1964bd24b0a1b8df0e6eb251a75c63c43c9a14882a5b52874d30a2958a10"
+      ],
+      [
+        "src/bots_former_tests.rs",
+        "43a2d61b37353f6846282c5064672790d281741c4c584fa8226f8a1e3baf4771"
+      ],
+      [
+        "src/lib.rs",
+        "519745e6cf116ef686d2d08f9104021d6b0d1f240fc9fe9b5fbe6bef94e0e916"
+      ],
+      [
+        "tests/contract.rs",
+        "5771173dea25547e6b5a9350083c703f7546c975415ec1d3c7f05fd1e66b92f5"
+      ]
+    ],
+    "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 55,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 55
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

@@ -5,13 +5,10 @@ mod accounts;
 mod admin;
 mod agy;
 mod agy_store;
-mod bot_cli;
 mod board_cli;
 mod find_cli; // `lico find WORDS`: the command line of the word search `find.words` (M25-P28e)
-mod bot_memory;
 pub mod board_ops; // the operations of the board on the socket (M27-P01, moved out of `board` by M27-P02 so that `board` names nothing of the host)
 mod decision_cli; // `lico decision list|get|answer`: the command line of the decision operations (M27-P02)
-mod bots;
 mod broker;
 pub mod call_room;
 mod calls;

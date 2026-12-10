@@ -144,3 +144,11 @@ fn a_lock_that_a_panic_poisoned_is_used_all_the_same() {
     assert!(waiting().iter().any(|x| x.bot == "after-a-panic") && settle("after-a-panic"));
     give_back("after-a-panic");
 }
+
+#[test]
+fn the_head_of_a_note_update_is_the_one_the_start_note_of_a_bot_describes() {
+    // the start note of a Bot (`lico_bots::bots::note_for`) says that an update begins "[from lico | " and says "note update"; moved here from the test of the note when the record became a component
+    let ask = ask_text("00:00", &Why::ByHand);
+    let head = ask.lines().next().unwrap();
+    assert!(head.starts_with("[from lico | ") && head.contains("note update"), "{head}");
+}

@@ -354,14 +354,14 @@ pub(crate) fn offers_the_bot_tool_to(shared: &Shared, session: &str, folder: Opt
 /// `folder` is `None` for a session that is not known, and `Some(its folder)` for one that is (the folder is none in the Bots place).
 fn offered(shared: &Shared, session: &str, folder: Option<Option<String>>) -> bool {
     let no_folder = folder.as_ref().is_some_and(Option::is_none);
-    let being_pinned = folder.flatten().is_some_and(|dir| crate::bots::pinning(&dir)); // the Bot is written just after its program started (M25-P40)
-    no_folder || being_pinned || shared.cfg.registry_dir.parent().is_some_and(|state| crate::bots::of_session(state, session).is_some())
+    let being_pinned = folder.flatten().is_some_and(|dir| lico_bots::bots::pinning(&dir)); // the Bot is written just after its program started (M25-P40)
+    no_folder || being_pinned || shared.cfg.registry_dir.parent().is_some_and(|state| lico_bots::bots::of_session(state, session).is_some())
 }
 
 /// The other sessions of the host that run a provider (not the caller, not a purged one), as `tools_sessions` words them.
 fn sessions(shared: &Shared, caller: &str) -> String {
     let list: Vec<_> = shared.sessions.read().unwrap().clone();
-    let bots = shared.cfg.registry_dir.parent().and_then(|state| crate::bots::load(state).ok()).unwrap_or_default();
+    let bots = shared.cfg.registry_dir.parent().and_then(|state| lico_bots::bots::load(state).ok()).unwrap_or_default();
     let rows = list.iter().filter_map(|s| {
         let s = s.lock().unwrap();
         // a name was checked where it came in (create, rename, the registry): at most 60 characters, no control or hidden character

@@ -15,8 +15,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::bot_memory;
-use crate::bots::{self, Bot};
+use lico_bots::bot_memory;
+use lico_bots::bots::{self, Bot};
 use crate::core::{self, Reply, Shared};
 use crate::session::{now_secs, obj, State};
 

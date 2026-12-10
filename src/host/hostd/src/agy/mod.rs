@@ -306,7 +306,7 @@ impl Actor {
             (s.id.clone(), s.settings.cwd.is_some())
         };
         let tool = self.tool.is_some().then(|| format!("mcp_{SERVER}_{}", crate::mcp::BOT_TOOL));
-        let note = self.shared.cfg.registry_dir.parent().and_then(|state| crate::bots::note_for_agy(state, &id, in_folder, tool.as_deref()));
+        let note = self.shared.cfg.registry_dir.parent().and_then(|state| lico_bots::bots::note_for_agy(state, &id, in_folder, tool.as_deref()));
         self.conn.set_note(note);
     }
 

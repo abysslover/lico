@@ -24,7 +24,7 @@ use super::bots_pieces;
 use super::bots_ops::state_dir;
 use lico_search::bot_find::{self, Commit, Files, Terms};
 use lico_search::bot_index::{self, Note, Place};
-use crate::bots::{self, Bot};
+use lico_bots::bots::{self, Bot};
 use crate::chats::{norm_path, ChatItem};
 use crate::continuation::{self, Head, Times};
 use crate::core::{Reply, Shared};
