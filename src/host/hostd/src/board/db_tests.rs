@@ -163,7 +163,7 @@ fn a_database_made_by_the_first_migration_is_upgraded_with_its_cards_kept_and_st
     }
     let mut board = Board::open(&path).unwrap();
     let version: i64 = board.conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, db::schema_version(), "the upgrade ran to the last migration");
     let old = board.card_get(1).unwrap();
     assert_eq!((old.title.as_str(), old.state.as_str(), old.recommendation.as_str(), old.req.as_str(), old.replaces), ("Old question", "answered", "", "", 0), "a card of P01 has empty new fields");
     assert_eq!(board.counts().unwrap().answers, 1);
@@ -193,7 +193,7 @@ fn a_database_of_the_second_migration_is_upgraded_a_stalled_delivery_is_told_and
     }
     let b = Board::open(&path).unwrap();
     let version: i64 = b.conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, db::schema_version(), "the upgrade ran to the last migration");
     let d = b.delivery_get(1).unwrap();
     assert_eq!((d.state.as_str(), d.told, d.told_option.as_str(), d.change_due), ("told", 2, "A", false), "stalled counts as delivered now, and the board remembers what the session was told");
     assert_eq!((b.delivery_get(2).unwrap().told_option.as_str(), b.delivery_get(2).unwrap().state.as_str()), ("", "pending"));

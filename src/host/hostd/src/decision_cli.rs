@@ -15,7 +15,7 @@ pub fn request(args: &[&str], cwd: &Path) -> Result<Value, &'static str> {
     let (verb, rest) = args.split_first().ok_or("usage")?;
     let mut request = match *verb {
         "list" => {
-            let (words, given) = flags(rest, &["project", "state", "limit"])?;
+            let (words, given) = flags(rest, &["project", "state", "limit", "tab", "cursor"])?;
             if !words.is_empty() {
                 return Err("usage");
             }
@@ -24,6 +24,8 @@ pub fn request(args: &[&str], cwd: &Path) -> Result<Value, &'static str> {
                 match name.as_str() {
                     "state" => request["state"] = json!(value),
                     "limit" => request["limit"] = json!(number(value)?),
+                    "tab" => request["tab"] = json!(value),
+                    "cursor" => request["cursor"] = json!(value),
                     _ => {}
                 }
             }
@@ -104,6 +106,7 @@ mod tests {
     fn a_list_or_a_get_is_about_the_project_of_the_folder_or_the_one_named() {
         assert_eq!(list(&["list"]).unwrap(), json!({"op": "decision.list", "dir": AT}));
         assert_eq!(list(&["list", "--state", "open", "--limit", "5", "--project", "ba9876543210"]).unwrap(), json!({"op": "decision.list", "state": "open", "limit": 5, "project": "ba9876543210"}));
+        assert_eq!(list(&["list", "--tab", "recorded", "--cursor", "1700.42", "--limit", "20"]).unwrap(), json!({"op": "decision.list", "tab": "recorded", "cursor": "1700.42", "limit": 20, "dir": AT}));
         assert_eq!(list(&["get", "7"]).unwrap(), json!({"op": "decision.get", "card": 7, "dir": AT}));
         for bad in [&["list", "x"][..], &["list", "--limit", "x"], &["list", "--state"], &["get"], &["get", "x"], &["get", "1", "2"], &["answer", "1", "A"], &["list", "--state", "open", "--state", "done"], &[]] {
             assert_eq!(list(bad), Err("usage"), "{bad:?}");

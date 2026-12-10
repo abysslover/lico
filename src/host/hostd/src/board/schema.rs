@@ -99,4 +99,13 @@ UPDATE deliveries SET state = 'told' WHERE state = 'stalled';
 UPDATE deliveries SET told_option = coalesce((SELECT a.option FROM answers a WHERE a.card = deliveries.card ORDER BY a.seq DESC LIMIT 1), '') WHERE told > 0;
 ";
 
-pub const MIGRATIONS: &[&str] = &[V1, V2, V3];
+/// Migration 4 (M27-P04c S0, measured with 100,000 cards): the indexes of the board's tabs and the answers of a card. Without them the four counts took 38 ms and a page of a tab up to 40 ms, and the answers of 200 cards
+/// 447 ms (a scan of every answer for each card); with them 3.6 ms, 3 ms at the most, and 2.7 ms. Indexes only: no row changes, nothing is copied (a counter table is not needed).
+const V4: &str = "
+CREATE INDEX cards_state_updated ON cards(state, updated_at, id);
+CREATE INDEX cards_updated ON cards(updated_at, id);
+CREATE INDEX deliveries_state ON deliveries(state, card);
+CREATE INDEX answers_card ON answers(card, seq);
+";
+
+pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4];

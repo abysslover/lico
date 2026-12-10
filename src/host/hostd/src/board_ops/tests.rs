@@ -10,18 +10,18 @@ fn request(v: Value) -> Map<String, Value> {
     v.as_object().cloned().unwrap()
 }
 
-fn ok(v: Value) -> bool {
+pub(super) fn ok(v: Value) -> bool {
     let r = request(v);
     valid(r["op"].as_str().unwrap(), &r)
 }
 
-fn call(boards: &Boards, v: Value) -> Result<Map<String, Value>, &'static str> {
+pub(super) fn call(boards: &Boards, v: Value) -> Result<Map<String, Value>, &'static str> {
     let r = request(v);
     run(boards, r["op"].as_str().unwrap().to_string().as_str(), &r)
 }
 
 /// A state folder, a project folder (with a `.git`), and the id of its project.
-fn world() -> (Boards, PathBuf, String) {
+pub(super) fn world() -> (Boards, PathBuf, String) {
     let dir = scratch();
     let work = dir.join("work").join("repo");
     std::fs::create_dir_all(work.join(".git")).unwrap();

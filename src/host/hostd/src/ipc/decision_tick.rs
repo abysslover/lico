@@ -14,7 +14,9 @@ use crate::core::{self, Shared};
 use crate::decision_tell::{self as tell, Compaction, Stand, Step};
 use crate::session::{Origin, State};
 
-/// The programs that take `/compact` as a command of the host and compact (measured, M27-P02 S0; see the CHANGELOG). A program not in the list is told without it.
+/// The programs that take `/compact` as a command of the host and compact (M27-P02 S0). Measured for the card OD-212 on 2026-12-10 (the answer there was to measure, not to turn it on): Claude takes `/compact` as
+/// its command and is idle again in about 10 s (a small conversation gains nothing: the next call was larger); Codex takes it as chat text and runs a long turn. The list stays empty until the person says that idle
+/// sessions may be compacted before they are told (a setting, and a size below which it is not worth it): a program not in the list is told without it.
 const COMPACTING_PROGRAMS: &[&str] = &[];
 /// A session is compacted at most once in this time (a session that was just compacted has nothing to gain).
 const COMPACT_SPACING_MS: i64 = 600_000;

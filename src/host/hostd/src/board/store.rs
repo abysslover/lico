@@ -109,6 +109,11 @@ impl Board {
         Ok(Board { conn: db::open(path)? })
     }
 
+    /// How many rows this connection has changed since it was opened (triggers included): it rises with every write, and with nothing else.
+    pub fn changes(&self) -> u64 {
+        self.conn.total_changes()
+    }
+
     pub fn check(&self) -> Result<Vec<String>, Error> {
         db::check(&self.conn)
     }

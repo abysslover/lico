@@ -2,6 +2,7 @@
 //! `decision`, which knows its caller; none of those is an operation here.
 
 use super::{card_json, obj};
+use crate::board::tabs::{Cursor, Row, Tab, TabCounts};
 use crate::board::view::{answers_view, delivery_json};
 use crate::board::{Board, Error};
 use serde_json::{json, Map, Value};
@@ -32,10 +33,32 @@ fn dressed(board: &Board, id: i64, mut card: Value) -> Result<Value, Error> {
     Ok(card)
 }
 
+/// A row of a tab as the window reads it: no body and no options, which come with `decision.get` when the card is opened.
+fn row_json(row: &Row) -> Value {
+    json!({"card": row.id, "title": row.title, "state": row.state, "tab": row.tab().name(), "asker": row.asker, "created_at": row.created_at, "updated_at": row.updated_at, "delivery": row.delivery})
+}
+
+fn counts_json(c: &TabCounts) -> Value {
+    json!({"unanswered": c.unanswered, "recorded": c.recorded, "decided": c.decided, "all": c.all})
+}
+
+/// `decision.list` with a `tab`: one page of the tab, the counts of all four tabs and the cursor of the next page (null when there is none). The host decides which tab holds a card.
+fn list_by_tab(board: &Board, project: &str, tab: Tab, request: &Map<String, Value>) -> Result<Map<String, Value>, Error> {
+    let after = request.get("cursor").and_then(Value::as_str).and_then(Cursor::parse);
+    let limit = request.get("limit").and_then(Value::as_i64).unwrap_or(50);
+    let (rows, next) = board.tab_page(tab, after, limit)?;
+    let rows: Vec<Value> = rows.iter().map(row_json).collect();
+    Ok(obj(json!({"project": project, "tab": tab.name(), "counts": counts_json(&board.tab_counts()?), "rows": rows, "next": next.map(Cursor::text)})))
+}
+
 pub fn run(board: &mut Board, project: &str, op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, Error> {
     let int = |key: &str| request.get(key).and_then(Value::as_i64);
     let text = |key: &str| request.get(key).and_then(Value::as_str).unwrap_or_default();
     match op {
+        "decision.list" if request.contains_key("tab") => {
+            let tab = request.get("tab").and_then(Value::as_str).and_then(Tab::parse).ok_or(Error::Refused("bad_request"))?;
+            list_by_tab(board, project, tab, request)
+        }
         "decision.list" => {
             let rows = board.cards_of(None, request.get("state").and_then(Value::as_str), int("limit").unwrap_or(50))?;
             let mut cards = Vec::with_capacity(rows.len());

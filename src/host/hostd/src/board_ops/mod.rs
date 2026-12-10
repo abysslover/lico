@@ -8,9 +8,12 @@
 
 mod decisions;
 #[cfg(test)]
+mod list_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::board::store::{Card, NewCard, MAX_BODY, MAX_NOTE, MAX_OPTIONS, MAX_TITLE};
+use crate::board::tabs::{Cursor, Tab};
 use crate::board::{project, Boards, Error};
 use crate::driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
@@ -21,6 +24,9 @@ pub const NAMES: [&str; 17] = [
     "project.show", "project.move", "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
     "decision.list", "decision.get", "decision.answer", "decision.change",
 ];
+
+/// The longest a `decision.list` may be held while it waits for a change of the board (the window asks again when it is over).
+pub const MAX_HOLD_MS: u64 = 25_000;
 
 type Reply = Result<Map<String, Value>, &'static str>;
 
@@ -51,7 +57,7 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
         "board.note.put" => &["key", "text", "ver"],
         "board.search" => &["query", "limit"],
         "board.purge" | "board.aside" => &["confirm"],
-        "decision.list" => &["state", "limit"],
+        "decision.list" => &["state", "limit", "tab", "cursor", "after_rev", "hold_ms"],
         "decision.get" => &["card"],
         "decision.answer" => &["card", "option", "note", "via"],
         "decision.change" => &["card", "option", "note", "tell", "via"],
@@ -80,6 +86,10 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
                 "state" => matches!(v.as_str(), Some("open" | "answered" | "done" | "withdrawn")),
                 "after" => number(v, 0, i64::MAX as u64),
                 "limit" => number(v, 1, 500),
+                "tab" => v.as_str().is_some_and(|t| Tab::parse(t).is_some()),
+                "cursor" => v.as_str().is_some_and(|c| Cursor::parse(c).is_some()),
+                "after_rev" => number(v, 0, u64::MAX),
+                "hold_ms" => number(v, 0, MAX_HOLD_MS),
                 "card" => number(v, 1, i64::MAX as u64),
                 "ver" => number(v, 1, i64::MAX as u64),
                 "title" => text_field(v, MAX_TITLE, false) && !v.as_str().is_some_and(|s| s.contains('\n')),
@@ -107,7 +117,9 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
     };
     // the card and its version go together: a change of a card names the version it read
     let change_ok = op != "board.card.put" || has("card") == has("ver");
-    fields && scoped && change_ok && required.iter().all(|k| has(k))
+    // a tab, a cursor, a revision and a hold belong to the list by tabs: the list of before takes none of them but a state and a limit
+    let tabbed = op != "decision.list" || (has("tab") || !(has("cursor") || has("after_rev") || has("hold_ms"))) && !(has("tab") && has("state")) && (has("after_rev") || !has("hold_ms"));
+    fields && scoped && change_ok && tabbed && required.iter().all(|k| has(k))
 }
 
 fn code(error: Error) -> &'static str {
@@ -159,6 +171,24 @@ pub fn run(boards: &Boards, op: &str, request: &Map<String, Value>) -> Reply {
                 }
                 None => project::for_folder(state, Path::new(text("dir"))).map_err(code)?.id,
             };
+            // the list by tabs is the one operation that waits: for the board to be other than the window last saw it, and without holding the board while it waits
+            if op == "decision.list" && request.contains_key("tab") {
+                let rev = match request.get("after_rev").and_then(Value::as_u64) {
+                    Some(seen) => {
+                        let hold = request.get("hold_ms").and_then(Value::as_u64).unwrap_or(0);
+                        let now = boards.wait_change(&id, seen, std::time::Duration::from_millis(hold));
+                        if now == seen {
+                            return Ok(obj(json!({"project": id, "unchanged": true, "rev": now})));
+                        }
+                        now
+                    }
+                    None => boards.rev(&id),
+                };
+                // the number is read before the board is: a change made while it is read shows as a newer number at the next ask
+                let mut reply = boards.with(&id, |board| board_op(board, &id, op, request)).map_err(code)?;
+                reply.insert("rev".into(), json!(rev));
+                return Ok(reply);
+            }
             boards.with(&id, |board| board_op(board, &id, op, request)).map_err(code)
         }
     }

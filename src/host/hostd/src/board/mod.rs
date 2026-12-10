@@ -16,6 +16,7 @@ pub mod revise;
 pub mod schema;
 pub mod search;
 pub mod store;
+pub mod tabs;
 pub mod view;
 
 #[cfg(test)]
@@ -32,10 +33,15 @@ mod revise_tests;
 mod search_tests;
 #[cfg(test)]
 mod store_tests;
+#[cfg(test)]
+mod rev_tests;
+#[cfg(test)]
+mod tabs_tests;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 pub use store::Board;
 
@@ -96,11 +102,15 @@ pub(crate) fn now_ms() -> i64 {
 pub struct Boards {
     state: PathBuf,
     open: Mutex<HashMap<String, Arc<Mutex<Board>>>>,
+    /// The revision of each board that was asked for: a number that rises whenever a use of the board changed it (M27-P04c). A window that shows a board sends the last one it saw and is answered at once if it is not the
+    /// current one, else when the board changes or its wait is over. The first number of a board is made from the time, so a host that was restarted never repeats a number a window may still hold.
+    revs: Mutex<HashMap<String, u64>>,
+    changed: Condvar,
 }
 
 impl Boards {
     pub fn new(state: &Path) -> Boards {
-        Boards { state: state.to_path_buf(), open: Mutex::new(HashMap::new()) }
+        Boards { state: state.to_path_buf(), open: Mutex::new(HashMap::new()), revs: Mutex::new(HashMap::new()), changed: Condvar::new() }
     }
 
     /// `<state>/boards/<id>/board.sqlite`.
@@ -124,7 +134,37 @@ impl Boards {
             }
         };
         let mut guard = board.lock().unwrap();
-        f(&mut guard)
+        let before = guard.changes();
+        let done = f(&mut guard);
+        if guard.changes() != before {
+            self.bump(id);
+        }
+        done
+    }
+
+    /// The revision of the board `id` now.
+    pub fn rev(&self, id: &str) -> u64 {
+        *self.revs.lock().unwrap_or_else(|e| e.into_inner()).entry(id.to_string()).or_insert_with(|| now_ms() as u64 * 1000)
+    }
+
+    fn bump(&self, id: &str) {
+        *self.revs.lock().unwrap_or_else(|e| e.into_inner()).entry(id.to_string()).or_insert_with(|| now_ms() as u64 * 1000) += 1;
+        self.changed.notify_all();
+    }
+
+    /// The revision of the board `id` once it is not `seen` any more, or `seen` itself when `hold` is over and nothing changed. A change that is already there answers at once; a board that does not change costs the
+    /// waiting thread and nothing else (no timer of the host, no read of the board).
+    pub fn wait_change(&self, id: &str, seen: u64, hold: Duration) -> u64 {
+        let until = Instant::now() + hold;
+        let mut revs = self.revs.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            let now = *revs.entry(id.to_string()).or_insert_with(|| now_ms() as u64 * 1000);
+            let left = until.saturating_duration_since(Instant::now());
+            if now != seen || left.is_zero() {
+                return now;
+            }
+            revs = self.changed.wait_timeout(revs, left).unwrap_or_else(|e| e.into_inner()).0;
+        }
     }
 
     /// Let go of the connection of a project (before its folder of data is purged or set aside).
@@ -144,6 +184,7 @@ impl Boards {
             std::fs::remove_dir_all(&folder)?;
         }
         project::remove(&self.state, id)?;
+        self.bump(id);
         Ok(())
     }
 
@@ -155,7 +196,10 @@ impl Boards {
         project::get(&self.state, id)?;
         self.forget(id);
         match db::set_aside(&self.path(id), now_ms()) {
-            Ok(_) => Ok(()),
+            Ok(_) => {
+                self.bump(id);
+                Ok(())
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(Error::NotFound),
             Err(e) => Err(e.into()),
         }
