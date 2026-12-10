@@ -667,6 +667,21 @@ Not decided, not planned; each would be asked of the owner first.
 | protocol of `bot.find` | `doc/design/202610/20261023/00003_m01_p02_protocol/protocol_v1.md`, `src/lico_protocol/v1.py` | `tests/test_protocol_conformance.py` |
 | the whole way through a host | | `tests/test_bot_librarian.py`, `tests/test_bot_index.py` |
 
+### 13.1 What the host uses of `lico-fmindex` (the `Uses` list)
+
+The host pins `lico-fmindex 0.0.1` (a path dependency in `src/host/hostd/Cargo.toml`; a new version is taken on purpose, [spec/versioning.md](versioning.md)). The component's own contract is `components/fmindex/SPEC.md`; this list is only what the host relies on, so a change of either side is a change of a named line.
+
+| Name | Used by | What the host relies on |
+|---|---|---|
+| `Fm::build`, `Fm::to_bytes`, `Fm::as_bytes` | `bot_index.rs`, `hist_corpus.rs` | a built index writes out as an image that `Fm::open` accepts |
+| `Fm::open` over `Vec<u8>` or over `Mapped` | `bot_corpus.rs`, `hist_corpus.rs` | a whole image opens; a cut or changed one is an `Err` (never a panic), and the host reads around it |
+| `Fm::count`, `Fm::documents` (and `Found`), `Fm::docs` (tests only) | `bot_corpus.rs`, `hist_corpus.rs` | the answers equal a naive scan of the text (I1 of the component) |
+| `Fm::image`, `Mapped::open`, `Mapped::release`, `Mapped::resident_permille` | `hist_corpus.rs` | the file is mapped, let go of after each use, and its resident share can be asked |
+| `checksum` | `hist_corpus.rs` | the same eight-byte sum the image ends with |
+| `CHECKPOINT`, `SAMPLE` | the test of section 11 only | the two constants the table of section 11 states |
+
+Test support, behind the feature `testing` and only in the `dev-dependencies` of the host: `Fm::from_bytes`, `Fm::with_the_kept_rows_moved` and `testing::mapping_of` (used), `Fm::len` and `Fm::places` (listed in the component's contract, not used by the host). The host keeps no test of what the index answers: that is proved in the component (`components/fmindex/src/tests.rs`), and a test of the host that builds an index does it to test what the host does with an answer.
+
 ## 14. Safety rules that hold everywhere
 
 - A Bot only reads. The only thing it writes is its own memory note.

@@ -66,12 +66,28 @@ Cutting a crate is worth doing only if the owner of the module and the owner of 
 - [ ] 1. This note; the prefix word; the branch; the milestone note of M26.
 - [ ] 2. Pin the present: the 20 tests green on the unchanged code (receipt noted); the three new contract tests written against the code where it is, each shown to fail under a hand mutation before it counts.
 - [ ] 3. The move to `components/fmindex/` (a move only): `Cargo.toml`, `SPEC.md`, the sources and `tests.rs`; `lico` depends on `lico-fmindex` (path and version); the imports `crate::fmindex::` of the six files become `lico_fmindex::`; `unified.rs` loses the `mod`; the five test-support names behind the feature `testing`; the label `"fmindex/mod.rs"` of the two constants in `ipc/bots_spec_tests.rs` follows the file.
-- [ ] 3b. The consumers' tests looked at once (rule 3 of the split): a list of the tests of `bot_index`, `bot_corpus`, `hist_corpus` that check the index and not the consumer, each with the component test that already covers it or the reason it stays; the host's `Uses` list written beside its spec (rule 1). Nothing is deleted without the named proof.
+- [x] 3b. The consumers' tests looked at once (rule 3 of the split): a list of the tests of `bot_index`, `bot_corpus`, `hist_corpus` that check the index and not the consumer, each with the component test that already covers it or the reason it stays; the host's `Uses` list written beside its spec (rule 1). Nothing is deleted without the named proof.
 - [ ] 4. The manifest check (taught the first-version rule: a new component at any version but `0.0.1` is refused, with a test of both cases), the graph (`cargo xtask graph` shows `fmindex` as a component with no edge into `lico`), `cargo xtask test fmindex --record`, `RECEIPT.json`.
 - [ ] 5. The test map: the line of `fmindex`; the check that a filter selecting 0 tests fails; the hook selects by component (items 2 and 3 above): a change of the host alone runs no test of the component, a change under `components/fmindex/` runs its tests (rule 2).
 - [ ] 6. The identity (item 1 above), shown by a build after a change under `components/` only.
 - [ ] 7. The measure: the largest build process of a rebuild of the test profile before and after (`/usr/bin/time -v`, with a real change of a source file, not a new file), the test binary size, the time of the hook's test run; the numbers are said as measured, the saving is expected to be small (about 1 percent of the lines), and the model of Phase 0 (linear in lines) is checked against it.
 - [ ] 8. The version of the program (the next free patch), the CHANGELOG, the release binary rebuilt and relinked; the report with the numbers, the mutations and the deviations.
+
+## Audit of the consumers' tests (step 3b, rule 3 of the split; done 2026-12-10)
+
+Every test of `bot_index_tests.rs` (20), `bot_corpus_tests.rs` (13), `hist_corpus_tests.rs` (15) and `hist_corpus_narrow_tests.rs` (12) was looked at for what it pins. Only the places where a test reaches the index itself are listed; the others do not touch it.
+
+| Test | How it touches the index | Verdict |
+|---|---|---|
+| `bot_corpus_tests`: `a_segment_is_used_only_when_it_is_the_file_the_manifest_says` (`Fm::build(...).to_bytes()` of another text) | a different valid image is the fixture for "the manifest says another file" | stays: it pins the host's check of length and checksum against its manifest, not the index |
+| `bot_corpus_tests`: `narrowing_keeps_exactly_the_files_...`, `a_file_that_is_not_covered_...`, `the_deadline_...` | `Fm::build` as a fixture; the model of the narrowing is written in the test from the rule of the host | stays: the relationship is the host's narrowing rule, the index is only the thing that is asked |
+| `bot_corpus_tests`: `an_index_that_is_not_whole_narrows_nothing`, `hist_corpus_narrow_tests`: `an_index_whose_walk_is_not_whole_tells_no_conversations_apart` | `with_the_kept_rows_moved()` (the fault-injection name of the contract) | stays: it pins what the host does when the answer cannot be trusted (it keeps every file); the component pins that such an image is refused or answers are never wrong (contract tests `a_cut_or_flipped_image_is_an_error_and_never_a_panic`, I1-I5) |
+| `bot_index_tests`: `what_the_search_hides_the_index_does_not_hold...` (`Fm::from_bytes`, three `count`s) | reads the segment the host wrote and counts a hidden word, a marker and a plain word | stays: it pins what the host puts into the index (redaction), not how the index counts; the count is the oracle of the component's naive-scan tests |
+| `hist_corpus_tests`: the packer test (`checksum`, `docs`, `count`) | reads the unit the packer wrote | stays: it pins the unit file the host writes (its manifest sum, its docs, the text that is too long being left out) |
+| `hist_corpus_narrow_tests`: the resident-share test (`mapping_of`) | the mapped file's share in memory | stays: it pins the host's let-go after use; the mapping itself is the component's I7 |
+| `ipc/bots_spec_tests`: the constants of section 11 | `CHECKPOINT`, `SAMPLE` | stays: it pins the spec against the component's constants |
+
+Result: **no test checks a relationship that the component already pins, so none moves and none goes; no test was deleted or weakened.** The count of unit tests of `lico` stayed at what the move left (2,411; the 23 moved at the move). The host's `Uses` list is section 13.1 of `spec/bot-index.md` (rule 1).
 
 ## Acceptance
 
