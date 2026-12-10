@@ -1,6 +1,6 @@
 //! Bakes the commit this program is built from into it (`LICO_BUILT_COMMIT`), for the title of the window, Help > About and `lico --version` (src/ident.rs).
 //! The commit is, in this order: the environment variable `LICO_COMMIT` (whoever builds from an exported tree sets it: seven to forty hex digits, optionally
-//! followed by `-dirty`), else the short commit of the checkout (`-dirty` after it when the package has changes that are not committed), else `unknown`.
+//! followed by `-dirty`), else the short commit of the checkout (`-dirty` after it when the package or a component has changes that are not committed), else `unknown`.
 //! Std only.
 
 use std::path::PathBuf;
@@ -13,6 +13,9 @@ fn main() {
     // Every path must exist: cargo takes a missing one as changed on every build and compiles and links the whole program again each time (tests/test_build_commit.py)
     for path in ["build.rs", "Cargo.toml", "../../../Cargo.toml", "../../../Cargo.lock", "NOTICES.txt", "build-release.sh", "src"] {
         println!("cargo:rerun-if-changed={path}");
+    }
+    if let Some(components) = components_dir(&dir) {
+        println!("cargo:rerun-if-changed={}", components.display()); // the components are in the program too: a change in one of them is a change of the program
     }
     watch_the_checkout(&dir);
     let given = std::env::var("LICO_COMMIT").unwrap_or_default();
@@ -35,6 +38,13 @@ fn git(dir: &PathBuf, args: &[&str]) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// The folder `components` at the top of the checkout, when it is there: the crates the program links (a change in them is a change of the program; their receipts are not).
+fn components_dir(dir: &PathBuf) -> Option<PathBuf> {
+    let top = git(dir, &["rev-parse", "--show-toplevel"]).filter(|t| !t.is_empty())?;
+    let components = PathBuf::from(top).join("components");
+    components.is_dir().then_some(components)
+}
+
 /// 7 to 40 hex digits, optionally followed by `-dirty`, as 7 lower-case digits and the mark.
 fn from_variable(text: &str) -> Option<String> {
     let text = text.trim().to_ascii_lowercase();
@@ -45,11 +55,16 @@ fn from_variable(text: &str) -> Option<String> {
     Some(format!("{}{}", &digits[..7], if dirty { "-dirty" } else { "" }))
 }
 
-/// The short commit of the checkout; `-dirty` when the package has a change that is not committed (a change elsewhere in the tree is not in the program),
-/// and also when git cannot say.
+/// The short commit of the checkout; `-dirty` when the package or a component has a change that is not committed (a change elsewhere in the tree is not in the program;
+/// the receipt of a component is a record of a test and not a part of the program), and also when git cannot say.
 fn from_checkout(dir: &PathBuf) -> Option<String> {
     let commit = git(dir, &["rev-parse", "--short=7", "HEAD"]).filter(|c| !c.is_empty() && c.bytes().all(|b| b.is_ascii_hexdigit()))?;
-    let clean = git(dir, &["status", "--porcelain", "--", "."]).is_some_and(|changes| changes.is_empty());
+    let components = components_dir(dir).map(|c| c.display().to_string());
+    let mut args = vec!["status", "--porcelain", "--", "."];
+    if let Some(c) = components.as_deref() {
+        args.extend([c, ":(top,exclude,glob)components/**/RECEIPT.json"]);
+    }
+    let clean = git(dir, &args).is_some_and(|changes| changes.is_empty());
     Some(if clean { commit } else { format!("{commit}-dirty") })
 }
 

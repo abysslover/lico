@@ -81,6 +81,27 @@ def test_a_changed_or_new_file_in_the_package_adds_dirty_and_a_change_outside_it
         assert run(script, pkg)["commit"] == f"{want}-dirty"
 
 
+def test_a_change_in_a_component_is_a_change_of_the_program_and_the_receipt_of_one_is_not(script):
+    with private_dir() as directory:
+        top = package(directory)
+        (top / "components" / "c" / "src").mkdir(parents=True)
+        (top / "components" / "c" / "src" / "lib.rs").write_text("pub fn f() {}\n")
+        (top / "components" / "c" / "RECEIPT.json").write_text("{}\n")
+        git(top, "add", "-A")
+        git(top, "commit", "-q", "-m", "a component")
+        pkg = top / "pkg"
+        want = git(top, "rev-parse", "--short=7", "HEAD")
+        assert run(script, pkg)["commit"] == want
+        assert any((pkg / p).resolve() == (top / "components").resolve() for p in run(script, pkg)["rerun"]), "cargo must look at the components again when one changes"
+        (top / "components" / "c" / "RECEIPT.json").write_text('{"recorded": 1}\n')
+        assert run(script, pkg)["commit"] == want                                  # the record of a test run is not the program
+        (top / "components" / "c" / "src" / "lib.rs").write_text("pub fn f() { }\n")
+        assert run(script, pkg)["commit"] == f"{want}-dirty"
+        git(top, "checkout", "--", "components/c/src/lib.rs")
+        (top / "components" / "c" / "src" / "new.rs").write_text("\n")            # a new file of a component is a change too
+        assert run(script, pkg)["commit"] == f"{want}-dirty"
+
+
 def test_a_checkout_that_cannot_say_what_changed_is_not_called_clean(script):
     with private_dir() as directory:
         top = package(directory)
