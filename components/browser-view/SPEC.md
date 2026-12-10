@@ -1,4 +1,4 @@
-# lico-browser-view 0.8.0 — specification
+# lico-browser-view 0.9.1 — specification
 
 Written with the P04 plan (M17-P04); approved by the lead under the owner's delegation (the owner away), mail 147. Marks: **MEASURED** (M17-P03: the engine sends PNG frames, a still page one frame, and needs an acknowledgement per frame; `Input.insertText` types committed Korean; there are no composition events), **PROPOSED** (the shapes of the intents and effects: the host adapter of a later phase carries them out and may ask for changes).
 
@@ -50,7 +50,7 @@ The display-free model of one browser tab. It is driven with the person's intent
 
 ## Versioning and budget
 
-`0.1.0` while the effects have not met the host adapter; `0.9.0` (M22-P05b) adds `classify`, `check_template`, `search_url`, `DEFAULT_SEARCH` and `MAX_TEMPLATE` (module `search`, `tests/search.rs`) and a help sentence for the search in place of the one that named an address to try; `0.8.0` (M22-P05a) takes the click ring out (`click_mark`, `MARK_RADIUS`, `MARK_THICKNESS`), adds `display_address` and moves the help's sentences from "the header" to "the bottom row"; `0.7.3` (M20-P02) says in the comments that a `Frame` holds a JPEG or a PNG (the host asks Moli for JPEG; the field keeps the name `png`) and gives the sizes behind the cap; `0.7.1` adds two help sentences (M17-P12); `0.7.0` adds the cues of a live page (M17-P11); `0.6.0` adds the install states (M17-P10); `0.5.0` adds the frame reads; `0.4.0` adds reasons and help; `0.3.0` adds the local tab; `0.2.0` adds the notices (M17-P06, approved by the lead under the owner's delegation, mail 150); semantic after. Budget: the default 256 MiB and 30 s.
+`0.1.0` while the effects have not met the host adapter; `0.9.1` (M26-P02) splits `src/lib.rs` (854 lines) into `lib.rs` (the constants and the re-exports), `address.rs` and `tab.rs`, a move only: no code and no public name changed; `0.9.0` (M22-P05b) adds `classify`, `check_template`, `search_url`, `DEFAULT_SEARCH` and `MAX_TEMPLATE` (module `search`, `tests/search.rs`) and a help sentence for the search in place of the one that named an address to try; `0.8.0` (M22-P05a) takes the click ring out (`click_mark`, `MARK_RADIUS`, `MARK_THICKNESS`), adds `display_address` and moves the help's sentences from "the header" to "the bottom row"; `0.7.3` (M20-P02) says in the comments that a `Frame` holds a JPEG or a PNG (the host asks Moli for JPEG; the field keeps the name `png`) and gives the sizes behind the cap; `0.7.1` adds two help sentences (M17-P12); `0.7.0` adds the cues of a live page (M17-P11); `0.6.0` adds the install states (M17-P10); `0.5.0` adds the frame reads; `0.4.0` adds reasons and help; `0.3.0` adds the local tab; `0.2.0` adds the notices (M17-P06, approved by the lead under the owner's delegation, mail 150); semantic after. Budget: the default 256 MiB and 30 s.
 
 ## Notices (0.2.0)
 

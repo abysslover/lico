@@ -689,7 +689,7 @@ dependencies = [
 
 [[package]]
 name = "lico-browser-view"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "lico-frame",
  "lico-png",
