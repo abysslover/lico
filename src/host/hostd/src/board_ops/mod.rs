@@ -12,9 +12,9 @@ mod list_tests;
 #[cfg(test)]
 mod tests;
 
-use crate::board::store::{Card, NewCard, MAX_BODY, MAX_NOTE, MAX_OPTIONS, MAX_TITLE};
-use crate::board::tabs::{Cursor, Tab};
-use crate::board::{project, Boards, Error};
+use lico_board::store::{Card, NewCard, MAX_BODY, MAX_NOTE, MAX_OPTIONS, MAX_TITLE};
+use lico_board::tabs::{Cursor, Tab};
+use lico_board::{project, Boards, Error};
 use crate::driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
 use std::path::Path;
@@ -130,7 +130,7 @@ fn code(error: Error) -> &'static str {
 }
 
 fn card_json(card: &Card) -> Value {
-    crate::board::view::card_json(card)
+    lico_board::view::card_json(card)
 }
 
 fn dir_missing(p: &project::Project) -> bool {
@@ -194,7 +194,7 @@ pub fn run(boards: &Boards, op: &str, request: &Map<String, Value>) -> Reply {
     }
 }
 
-fn board_op(board: &mut crate::board::Board, id: &str, op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, Error> {
+fn board_op(board: &mut lico_board::Board, id: &str, op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, Error> {
     let text = |key: &str| request.get(key).and_then(Value::as_str).unwrap_or_default();
     let int = |key: &str| request.get(key).and_then(Value::as_i64);
     match op {
@@ -254,10 +254,10 @@ impl Ops for BoardOps {
     fn call(&self, shared: &Opaque, op: &str, request: &Map<String, Value>) -> Reply {
         let shared = shared.clone().downcast::<crate::core::Shared>().map_err(|_| "board_failed")?;
         let state = shared.cfg.registry_dir.parent().ok_or("settings_failed")?;
-        run(&crate::board::boards_for(state), op, request)
+        run(&lico_board::boards_for(state), op, request)
     }
     fn stop(&self) {
-        crate::board::release_all(); // the connections close; what was written is on disk
+        lico_board::release_all(); // the connections close; what was written is on disk
     }
 }
 

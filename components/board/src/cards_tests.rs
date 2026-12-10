@@ -1,7 +1,7 @@
 //! Tests of the card as an agent asks it (M27-P02, `cards.rs`): the request key, the options, the asker's own rights, and the replace. Each test works in a temporary folder of its own.
 
 use super::cards::{option_ids, Ask, MAX_OPEN_PER_ASKER};
-use super::db_tests::scratch;
+use crate::testing::scratch;
 use super::*;
 
 const YES_NO: &str = r#"[{"id":"A","text":"yes, deploy now","pro":"fast","con":"unreviewed"},{"id":"B","text":"no"}]"#;

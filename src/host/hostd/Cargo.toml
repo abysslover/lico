@@ -1,6 +1,6 @@
 [package]
 name = "lico-host"
-version = "0.9.45"
+version = "0.9.46"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -26,7 +26,6 @@ install_seam = []
 [dependencies]
 x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
-rusqlite = { version = "=0.32.1", default-features = false, features = ["bundled"] }
 lico-png = { path = "../../../components/png" }
 lico-llm-wire = { path = "../../../components/llm-wire" }
 lico-llm-http = { path = "../../../components/llm-http" }
@@ -43,9 +42,11 @@ lico-vt = { path = "../../../components/vt" }
 lico-fmindex = { path = "../../../components/fmindex" }
 lico-util = { path = "../../../components/util" }
 lico-search = { path = "../../../components/search" }
+lico-board = { path = "../../../components/board" }
 
 [dev-dependencies]
 lico-png = { path = "../../../components/png", features = ["testing"] }
 lico-fmindex = { path = "../../../components/fmindex", features = ["testing"] }
 lico-search = { path = "../../../components/search", features = ["testing"] }
+lico-board = { path = "../../../components/board", features = ["testing"] }
 lico-llm-fake = { path = "../../../components/llm-fake" }

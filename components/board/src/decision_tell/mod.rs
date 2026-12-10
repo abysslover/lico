@@ -8,9 +8,9 @@
 //! **M27-P04 (D12, D13): a delivery counts as read.** An answer is told **once**: there is no second telling, no gap between tellings and no stall. What can be told afterwards is a *change* of the
 //! answer, as one short line (`change_text`), never the card again; it goes only into a turn that runs, never wakes an idle session and never reaches a session that is over the limit, blocked or gone.
 
-use crate::board::answer::{Answer, Delivery};
-use crate::board::cards::OTHER;
-use crate::board::store::Card;
+use crate::answer::{Answer, Delivery};
+use crate::cards::OTHER;
+use crate::store::Card;
 
 /// The longest note of the person that is put into a telling whole; a longer one is cut and the agent is told where to read the rest.
 pub const NOTE_CUT: usize = 3_000;

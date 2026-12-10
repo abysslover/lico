@@ -1,8 +1,8 @@
 //! Tests of the tool `decision` (M27-P02): what each action does to the board, who may do it, and what the agent reads back. The board is a real one in a temporary folder.
 
 use super::{run, LIST_LIMIT};
-use crate::board::db_tests::scratch;
-use crate::board::Board;
+use crate::testing::scratch;
+use crate::Board;
 use serde_json::{json, Map, Value};
 
 fn board() -> Board {

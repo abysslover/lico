@@ -1,6 +1,6 @@
 //! Tests of the verbs of the board (M27-P01): versions, states, answers and notes. Each test works in a temporary folder of its own.
 
-use super::db_tests::scratch;
+use crate::testing::scratch;
 use super::store::{NewCard, MAX_CARDS};
 use super::*;
 

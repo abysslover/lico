@@ -2,7 +2,7 @@
 //! wake the wait on another, and a wait ends at once, when the board changes or when its time is over. Each test works in a temporary folder of its own.
 
 use super::cards::Ask;
-use super::db_tests::scratch;
+use crate::testing::scratch;
 use super::*;
 
 const ID: &str = "ba9876543210";

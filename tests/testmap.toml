@@ -222,7 +222,6 @@
 accounts = ["host"]
 admin = ["host"]
 bin = ["synth"]           # src/bin/synth_agent.rs: the agent test double
-board = ["host"]   # the decision board of a project (M27-P01): its own sqlite file, the verbs, the cards that agents ask and the answers (M27-P02), and the project map; a leaf the host reads
 board_ops = ["host"]   # the 16 socket-only operations of the board (M27-P01, `decision.*` M27-P02), split out of `board` so that the tools can use the board without joining the cycle
 broker = ["host"]
 call_room = ["host"]
@@ -321,8 +320,6 @@ ssh_remote = ["host"]
 testgate = ["host"]
 tokens = ["host"]
 tools = ["host"]
-tools_decision = ["host"]   # the tool `decision` of the agents: ask, list, get, ack, withdraw, replace (M27-P02)
-decision_tell = ["host"]    # when and in which words the host tells an asker that the person answered (M27-P02)
 tools_sessions = ["host"]   # the row of the `sessions` agent tool (M27-P01), split out of tools.rs
 transfer = ["host"]
 worktree = ["gui", "host"]

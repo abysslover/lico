@@ -1,6 +1,6 @@
 //! Tests of the word search of a board (M27-P01): what it finds, the Korean endings, and that a caller's words are never the query language of the engine.
 
-use super::db_tests::scratch;
+use crate::testing::scratch;
 use super::search::query_of;
 use super::store::NewCard;
 use super::*;

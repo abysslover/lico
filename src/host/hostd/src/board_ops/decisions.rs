@@ -2,9 +2,9 @@
 //! `decision`, which knows its caller; none of those is an operation here.
 
 use super::{card_json, obj};
-use crate::board::tabs::{Cursor, Row, Tab, TabCounts};
-use crate::board::view::{answers_view, delivery_json};
-use crate::board::{Board, Error};
+use lico_board::tabs::{Cursor, Row, Tab, TabCounts};
+use lico_board::view::{answers_view, delivery_json};
+use lico_board::{Board, Error};
 use serde_json::{json, Map, Value};
 
 /// The delivery of a card as the board says it, or null: a card that was never answered has none.

@@ -2,14 +2,14 @@
 //! of asking again and again. The list of before (no `tab`) is pinned by `tests.rs` and stays as it was.
 
 use super::tests::{call, ok, world};
-use crate::board::Boards;
+use lico_board::Boards;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
 const OPTIONS: &str = r#"[{"id":"A","text":"yes"},{"id":"B","text":"no"}]"#;
 
 fn ask(boards: &Boards, id: &str, title: &str) -> i64 {
-    boards.with(id, |b| b.ask(&crate::board::cards::Ask { title, body: "a body that a row does not carry", options: OPTIONS, asker: "s1", ..Default::default() }).map(|c| c.0.id)).unwrap()
+    boards.with(id, |b| b.ask(&lico_board::cards::Ask { title, body: "a body that a row does not carry", options: OPTIONS, asker: "s1", ..Default::default() }).map(|c| c.0.id)).unwrap()
 }
 
 #[test]

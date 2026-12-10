@@ -4,9 +4,9 @@
 //! **There is no action that answers.** The person's answer is written by the host after the person gave it (the window, the terminal command, later a checked chat quote), and is **told** to the asker:
 //! an agent never polls. `ack` is the asker's own word that it saw the answer, started on it, or finished it; only the asker's own cards can be acknowledged, withdrawn, replaced or amended. **`ack` is only a note for the board** (M27-P04): an answer is told once and a delivery counts as read; `amend` takes an answered card back for a correction (the person answers again, and the change is told to the asker as one line).
 
-use crate::board::cards::Ask;
-use crate::board::store::Card;
-use crate::board::{Board, Error};
+use crate::cards::Ask;
+use crate::store::Card;
+use crate::{Board, Error};
 use serde_json::{json, Map, Value};
 
 /// The most cards `list` gives: the newest ones.

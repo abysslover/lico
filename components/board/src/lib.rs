@@ -18,13 +18,19 @@ pub mod search;
 pub mod store;
 pub mod tabs;
 pub mod view;
+pub mod decision_tell;
+pub mod tools_decision;
+
+/// What a test that works on a board needs (a folder of its own); for whoever tests with the component, never in the production build.
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 
 #[cfg(test)]
 mod answer_tests;
 #[cfg(test)]
 mod cards_tests;
 #[cfg(test)]
-pub(crate) mod db_tests;
+mod db_tests;
 #[cfg(test)]
 mod project_tests;
 #[cfg(test)]
@@ -94,7 +100,7 @@ impl From<std::io::Error> for Error {
     }
 }
 
-pub(crate) fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 

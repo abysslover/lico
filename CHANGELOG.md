@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.46 — 2026-12-11 (`M28-P03`)
+
+- **The decision board is a component of its own.** `lico-board 0.0.1` (`components/board/`, its own `SPEC.md`, the 112 unit tests that lived with the code and 5 contract tests, receipt recorded) holds the board of a project (`board`: its owner-only sqlite file, the cards agents ask, the answers a person gives, append-only, the revisions, the tabs, the words search of a board, the project map), the tool `decision` of the agents (`tools_decision`) and the rules of telling an answer to the asker (`decision_tell`). It depends on `rusqlite` and `serde_json` only; the three modules named nothing else of the host, which the compiler confirmed.
+  A move only, no behaviour changed: `board_ops`, `ipc/decisions.rs`, `ipc/decision_tick.rs` and the tests of the host name `lico_board::...`; the one name that was `pub(crate)` and used by the host (`now_ms`) is `pub`, the test helper `scratch` is `lico_board::testing::scratch` behind the feature `testing`, which the host asks for as a dev-dependency only. The host library no longer depends on `rusqlite`. The socket operations `board_ops` and the commands stay in the host because they name `driver` and `core::Shared`.
+  Local, not pushed.
+
 ## 0.9.45 — 2026-12-11 (`M28-P02`)
 
 - **The words search is a component of its own.** `lico-search 0.0.1` (`components/search/`, its own `SPEC.md`, the 101 unit tests that lived with the code and 5 contract tests, receipt recorded) holds `bot_find`, `bot_corpus`, `bot_index`, `hist_corpus` and `hist_pieces`: the reading rules and the redaction of secrets, the manifests and segments of the FM-index corpus of a Bot's folder, the units of the conversation index and the build of an index on a thread of its own. It depends on `lico-fmindex` only; the five modules named nothing else of the host, which the compiler confirmed.

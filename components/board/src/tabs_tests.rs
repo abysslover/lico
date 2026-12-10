@@ -2,7 +2,7 @@
 //! folder of its own.
 
 use super::cards::Ask;
-use super::db_tests::scratch;
+use crate::testing::scratch;
 use super::tabs::{tab_of, Cursor, Tab, MAX_PAGE};
 use super::*;
 
@@ -149,7 +149,7 @@ fn a_cursor_is_two_numbers_and_the_size_of_a_page_is_bounded() {
     for bad in ["", "1700", "1700.", ".42", "a.b", "-1.2", "1.2.3", "1,2", "1700.42 "] {
         assert_eq!(Cursor::parse(bad), None, "{bad:?}");
     }
-    let mut b = board();
+    let b = board();
     for i in 0..(MAX_PAGE + 5) {
         b.conn.execute("INSERT INTO cards(title, created_at, updated_at) VALUES (?1, ?2, ?2)", rusqlite::params![format!("card {i}"), i]).unwrap();
     }

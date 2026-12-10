@@ -1,7 +1,7 @@
 //! Tests of the operations of the board (M27-P01): what the host accepts, what each operation does to the stores, and that none of them answers a card or writes in a project's folder.
 
-use crate::board::db_tests::scratch;
-use crate::board::Boards;
+use lico_board::testing::scratch;
+use lico_board::Boards;
 use super::{run, valid, NAMES};
 use std::path::PathBuf;
 use serde_json::{json, Map, Value};
@@ -210,7 +210,7 @@ fn the_board_is_checked_shown_and_survives_a_restart_and_a_purge_takes_everythin
 }
 
 fn card_with_options(boards: &Boards, id: &str) -> i64 {
-    boards.with(id, |b| Ok(b.ask(&crate::board::cards::Ask { title: "Deploy?", options: r#"[{"id":"A","text":"yes"},{"id":"B","text":"no"}]"#, asker: "s1", ..Default::default() })?.0.id)).unwrap()
+    boards.with(id, |b| Ok(b.ask(&lico_board::cards::Ask { title: "Deploy?", options: r#"[{"id":"A","text":"yes"},{"id":"B","text":"no"}]"#, asker: "s1", ..Default::default() })?.0.id)).unwrap()
 }
 
 #[test]

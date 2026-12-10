@@ -1,7 +1,7 @@
 //! The tool `decision` of a session and the telling of the person's answers (M27-P02): the glue between the board (a leaf), the tool's own logic (`tools_decision`, a leaf) and the sessions of the host.
 //! A part of the `ipc` module, as `bots_ops` is, so that the cycle of the hubs does not grow.
 //!
-//! The project of a call is **the host's finding**, never an argument: the folder the calling session runs in gives it (`board::project`), so a session cannot name another project's board.
+//! The project of a call is **the host's finding**, never an argument: the folder the calling session runs in gives it (`lico_board::project`), so a session cannot name another project's board.
 //! A session that runs in no folder (the Bots place) or on another machine has no project here and is not offered the tool.
 
 use serde_json::{Map, Value};
@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::bots_ops::{remote, state_dir};
-use crate::board;
+
 use crate::core::{self, Shared};
 
 /// Who a card belongs to: the lineage of the session. Today a lineage is one session; the rotation of a session over the person's limit (P12) makes it the chain of a session and its successors, and
@@ -42,9 +42,9 @@ pub(crate) fn offered(shared: &Shared, session: &str) -> bool {
 pub(crate) fn tool(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>) -> Result<String, String> {
     let state = state_dir(shared).map_err(str::to_string)?;
     let folder = folder_of(shared, caller).ok_or("this session has no project: it runs in no folder of this machine")?;
-    let project = board::project::for_folder(state, Path::new(&folder)).map_err(|e| e.code().to_string())?;
+    let project = lico_board::project::for_folder(state, Path::new(&folder)).map_err(|e| e.code().to_string())?;
     let lineage = lineage_of(caller);
-    board::boards_for(state).with(&project.id, |b| Ok(crate::tools_decision::run(b, &lineage, arguments))).map_err(|e| e.code().to_string())?
+    lico_board::boards_for(state).with(&project.id, |b| Ok(lico_board::tools_decision::run(b, &lineage, arguments))).map_err(|e| e.code().to_string())?
 }
 
 /// The text of a person's input to `session` with the line of the answers that wait put before it, when there are any that this session (this generation) has not been shown: once for each session and
@@ -56,17 +56,17 @@ pub(crate) fn with_waiting_line(shared: &Shared, session: &str, origin: crate::s
     }
     let Some(folder) = folder_of(shared, session) else { return llm };
     let Ok(state) = state_dir(shared) else { return llm };
-    let Ok(project) = board::project::for_folder(state, Path::new(&folder)) else { return llm };
-    let boards = board::boards_for(state);
+    let Ok(project) = lico_board::project::for_folder(state, Path::new(&folder)) else { return llm };
+    let boards = lico_board::boards_for(state);
     if !boards.path(&project.id).exists() {
         return llm;
     }
     let generation = core::find(shared, session).map_or(0, |f| f.lock().unwrap().generation);
     let key = format!("{session}/{generation}");
-    let Ok(waiting) = boards.with(&project.id, |b| b.waiting_not_shown(&key, crate::decision_tell::MAX_WAITING)) else { return llm };
+    let Ok(waiting) = boards.with(&project.id, |b| b.waiting_not_shown(&key, lico_board::decision_tell::MAX_WAITING)) else { return llm };
     if waiting.is_empty() {
         return llm;
     }
-    let line = crate::decision_tell::waiting_text(&crate::transfer::hhmm_now(), &waiting);
+    let line = lico_board::decision_tell::waiting_text(&crate::transfer::hhmm_now(), &waiting);
     Some(format!("{line}\n{}", llm.as_deref().unwrap_or(text)))
 }

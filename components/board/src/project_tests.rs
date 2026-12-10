@@ -1,6 +1,6 @@
 //! Tests of the project of a board (M27-P01): which folder is the project, its id, a move, and that nothing is written in the folder.
 
-use super::db_tests::scratch;
+use crate::testing::scratch;
 use super::*;
 use std::os::unix::fs::MetadataExt;
 

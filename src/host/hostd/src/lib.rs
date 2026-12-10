@@ -9,10 +9,8 @@ mod bot_cli;
 mod board_cli;
 mod find_cli; // `lico find WORDS`: the command line of the word search `find.words` (M25-P28e)
 mod bot_memory;
-mod board; // the decision board of a project: its database, its verbs, the word search and the project record (M27-P01); a leaf, so the tools may use it
 pub mod board_ops; // the operations of the board on the socket (M27-P01, moved out of `board` by M27-P02 so that `board` names nothing of the host)
 mod decision_cli; // `lico decision list|get|answer`: the command line of the decision operations (M27-P02)
-mod decision_tell; // the rules of the telling of an answered card to the asker session (M27-P02): pure, names only the board
 mod bots;
 mod broker;
 pub mod call_room;
@@ -99,7 +97,6 @@ mod terminal_cli;
 pub mod testgate;
 mod tokens;
 mod tools;
-mod tools_decision; // the logic of the tool `decision`: a leaf that names only the board (M27-P02)
 mod tools_sessions;
 pub mod transfer;
 mod vdisplay;

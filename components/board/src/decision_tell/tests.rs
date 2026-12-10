@@ -1,9 +1,9 @@
 //! Tests of the rules of the telling (M27-P02): which step each state of a delivery and of the session takes, and the words of the notice. Pure: no session, no clock.
 
 use super::*;
-use crate::board::cards::Ask;
-use crate::board::db_tests::scratch;
-use crate::board::Board;
+use crate::cards::Ask;
+use crate::testing::scratch;
+use crate::Board;
 
 const IDLE: Stand = Stand::Idle { over_limit: false, can_compact: false };
 const IDLE_BIG: Stand = Stand::Idle { over_limit: false, can_compact: true };

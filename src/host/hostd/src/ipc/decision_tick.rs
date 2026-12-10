@@ -9,9 +9,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use super::bots_ops::state_dir;
-use crate::board::{self, answer::Delivery};
+use lico_board::answer::Delivery;
 use crate::core::{self, Shared};
-use crate::decision_tell::{self as tell, Compaction, Stand, Step};
+use lico_board::decision_tell::{self as tell, Compaction, Stand, Step};
 use crate::session::{Origin, State};
 
 /// The programs that take `/compact` as a command of the host and compact (M27-P02 S0). Measured for the card OD-212 on 2026-12-10 (the answer there was to measure, not to turn it on): Claude takes `/compact` as
@@ -63,9 +63,9 @@ fn send(shared: &Shared, session: &str, request: &str, text: &str) -> bool {
 /// One tick: every delivery of every project that has a board, in the order the cards were answered.
 pub(super) fn tick(shared: &Arc<Shared>) {
     let Ok(state) = state_dir(shared) else { return };
-    let Ok(projects) = board::project::load(state) else { return };
-    let boards = board::boards_for(state);
-    let now = board::now_ms();
+    let Ok(projects) = lico_board::project::load(state) else { return };
+    let boards = lico_board::boards_for(state);
+    let now = lico_board::now_ms();
     for project in projects {
         if !boards.path(&project.id).exists() {
             continue; // a project that never had a card has no board: none is made for the telling
@@ -78,8 +78,8 @@ pub(super) fn tick(shared: &Arc<Shared>) {
 }
 
 fn work(shared: &Arc<Shared>, state: &std::path::Path, project: &str, d: &Delivery, now: i64) {
-    let boards = board::boards_for(state);
-    let note = |f: &dyn Fn(&mut board::Board) -> Result<Delivery, board::Error>| {
+    let boards = lico_board::boards_for(state);
+    let note = |f: &dyn Fn(&mut lico_board::Board) -> Result<Delivery, lico_board::Error>| {
         if let Err(e) = boards.with(project, |b| f(b)) {
             eprintln!("lico-host: decision delivery not written card={} cause={}", d.card, e.code());
         }
@@ -123,7 +123,7 @@ fn work(shared: &Arc<Shared>, state: &std::path::Path, project: &str, d: &Delive
 
 /// Send the notice and write that it was sent. A notice that could not be sent is tried again at the next tick.
 fn told(shared: &Arc<Shared>, project: &str, d: &Delivery, session: &str, now: i64, compacted: bool, state: &std::path::Path) {
-    let boards = board::boards_for(state);
+    let boards = lico_board::boards_for(state);
     let Ok((card, answer)) = boards.with(project, |b| Ok((b.card_get(d.card)?, b.answer_get(d.card)?))) else { return };
     let text = tell::told_text(&crate::transfer::hhmm_now(), &card, &answer);
     let started_turn = !core::find(shared, session).is_some_and(|f| f.lock().unwrap().busy);
@@ -136,7 +136,7 @@ fn told(shared: &Arc<Shared>, project: &str, d: &Delivery, session: &str, now: i
 
 /// Tell the change of an answer as one line, into the turn that runs (the plan only asks for this while the session is at work). A line that could not be sent is tried again at the next tick.
 fn told_change(shared: &Arc<Shared>, project: &str, d: &Delivery, session: &str, now: i64, state: &std::path::Path) {
-    let boards = board::boards_for(state);
+    let boards = lico_board::boards_for(state);
     let Ok(answer) = boards.with(project, |b| b.answer_get(d.card)) else { return }; // an amended card has no answer until it is answered again
     let text = tell::change_text(&crate::transfer::hhmm_now(), d.card, &d.told_option, &answer);
     if send(shared, session, &format!("dec-{}-c{}", d.card, answer.rev), &text) {

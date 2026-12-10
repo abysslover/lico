@@ -2,7 +2,7 @@
 //! delivery alone, and the asker's amend reopens the card without telling the asker. Each test works in a temporary folder of its own.
 
 use super::cards::Ask;
-use super::db_tests::scratch;
+use crate::testing::scratch;
 use super::view::answers_view;
 use super::*;
 

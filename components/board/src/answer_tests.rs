@@ -3,7 +3,7 @@
 
 use super::answer::Delivery;
 use super::cards::Ask;
-use super::db_tests::scratch;
+use crate::testing::scratch;
 use super::*;
 
 const YES_NO: &str = r#"[{"id":"A","text":"yes"},{"id":"B","text":"no"}]"#;

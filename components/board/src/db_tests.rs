@@ -2,15 +2,7 @@
 
 use super::*;
 use std::os::unix::fs::MetadataExt;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-pub(crate) fn scratch() -> PathBuf {
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!("lico-board-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
+use crate::testing::scratch;
 
 #[test]
 fn a_new_database_is_made_owner_only_with_its_folder_and_has_the_version_of_the_program() {
@@ -119,7 +111,7 @@ fn a_killed_writer_leaves_a_database_that_opens_with_nothing_half_written() {
     let path = dir.join("board.sqlite");
     drop(Board::open(&path).unwrap());
     let me = std::env::current_exe().unwrap();
-    let mut child = std::process::Command::new(me).args(["--exact", "board::db_tests::the_writer_the_killed_test_starts", "--nocapture", "--ignored"]).env("LICO_BOARD_KILL_PATH", &path).stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let mut child = std::process::Command::new(me).args(["--exact", "db_tests::the_writer_the_killed_test_starts", "--nocapture", "--ignored"]).env("LICO_BOARD_KILL_PATH", &path).stdout(std::process::Stdio::piped()).spawn().unwrap();
     // killed once it has made progress (not after a fixed time: a loaded machine may start the child late)
     let watcher = Board::open(&path).unwrap();
     let began = std::time::Instant::now();
