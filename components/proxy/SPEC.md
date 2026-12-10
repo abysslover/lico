@@ -1,4 +1,4 @@
-# lico-proxy 0.4.1 — specification
+# lico-proxy 0.4.2 — specification
 
 Written with the P05 plan (M17-P05); approved by the lead under the owner's delegation (the owner away), mail 148. Marks: **KNOWN FROM DOCUMENTATION** (HTTP/1.1 message syntax and semantics, RFC 9110 and 9112; `CONNECT`, RFC 9110 section 9.3.6; the special-purpose address registries of IANA, RFC 6890 and its updates; Basic authentication, RFC 7617), **PROPOSED** (the limits; whether the engine takes proxy credentials and honours the proxy for every fetch is the second measurement of M17-P05).
 
@@ -6,7 +6,7 @@ Written with the P05 plan (M17-P05); approved by the lead under the owner's dele
 
 The fetch guard of a browser engine. A small HTTP and `CONNECT` proxy on a loopback port that resolves names itself, refuses every address that is not public (loopback only when the person opted a tab into `localhost`), connects to the address it checked, fixes ONE destination per connection and ends every connection after it. The engine is given it with `--proxy` and a fence that allows TCP to its port only, so the engine can reach nothing else and does no lookup of its own. Std only. **Threads exist only between `start` and `stop`**: one acceptor and at most one or two per connection (each of 256 KiB of stack).
 
-## API (`tests/contract.rs` pins the names)
+## API (`tests/contract/` pins the names)
 
 | Name | Meaning |
 |---|---|
@@ -61,7 +61,7 @@ If `Config.token` is set, every request needs `Proxy-Authorization: Basic` for t
 
 ## Versioning and budget
 
-`0.1.0` while it has met one client (the engine of M17-P05); `0.4.1` (M20-P03) tells the observer of a refusal before the answer is written (the host's tab was sometimes not told why a page was refused, under load); `0.4.0` (M17-P08) removes the accept poll; `0.3.0` (M17-P07, mail 152) adds `Event.why`; `0.2.0` (M17-P06, mail 151, approved by the lead under the owner's delegation) adds `only_loopback` and `deny_port`. Budget: the default 256 MiB and 30 s.
+`0.1.0` while it has met one client (the engine of M17-P05); `0.4.2` (M26-P02) moves the 34 contract tests from one file of 911 lines to one test program of three files (`tests/contract/`: `common.rs`, `table.rs`, `traffic.rs`; the names of the tests gain the module `table::` or `traffic::`), no change of the code or of any API; `0.4.1` (M20-P03) tells the observer of a refusal before the answer is written (the host's tab was sometimes not told why a page was refused, under load); `0.4.0` (M17-P08) removes the accept poll; `0.3.0` (M17-P07, mail 152) adds `Event.why`; `0.2.0` (M17-P06, mail 151, approved by the lead under the owner's delegation) adds `only_loopback` and `deny_port`. Budget: the default 256 MiB and 30 s.
 
 ## No timer (0.4.0, M17-P08, mail 152)
 
