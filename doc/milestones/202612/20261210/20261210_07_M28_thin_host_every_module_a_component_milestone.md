@@ -1,0 +1,40 @@
+# M28 - The Host Is Thin: Every Module A Component, Every Test With Its Owner (The End Of The Modularization)
+
+- Status: in_progress (2026-12-10; Approved: the owner's chat word of 2026-12-10 that the next milestone after M26 is the host with all tests simplified, the end of all modularization, and that work goes on; the guard prefix `phase/M28-` was added the same day)
+- Version: 1.0.0
+- Project: Lico
+- Updated: 2026-12-10
+- Follows: M26 (the pilot `fmindex`, the size check over `components/`, the `gui` crate); the Phase 0 report, build order rows 2 to 6, 8 and 9 (private handoff folder `componentsplit/phase0/PHASE0_REPORT.md`)
+- Next gate: P01's plan is written before its code; push, merge and publication stay the owner's
+
+## Goal
+
+When M26 has cut the window out, the host library still holds about 1,470 unit tests and 80,000 lines in one crate, and a change of any file rebuilds and retests all of it. The goal is the end state of the component rules (the skill `refactor`, owner decision D35): **every module is a versioned component with its own specification, its own tests and its own receipt; the host keeps only its own logic and a minimal set of tests; a commit builds and tests only what it changed and the components that use it.** The test suite of a commit is then small by structure, not by tuning.
+
+## Done when
+
+1. Every module group named in the Phase 0 order is a component or has been shown, by a measure, to be better left in the host (the report says which and why): the search cluster (`bot_find`, `bot_corpus`, `bot_index`, `hist_corpus`, `hist_pieces` with `lico-fmindex`), the small shared leaves, the board family, the bots tree, the records, the rest of the apex (browser, terminal, agy, local, `conv_archive`), and the hub with its ports.
+2. In the host crate, a test exists only if it checks what the host does with a component's answer; each other test lives in its component and its receipt is the proof (rule 3 of the split, plan M26-P01).
+3. The commit hook's test run for a change in one component selects that component and its direct users only; a cold run of everything stays inside 180 s, 1,536 MiB and the hook's 300 s, measured, with nothing raised.
+4. No tracked source file under `src/`, `tests/`, `components/` or `tools/` is over 800 lines, and the two older allowlist entries (`gui/ui.rs`, `core.rs`) are gone.
+
+## Out of scope
+
+Any change of behaviour (a move and a behaviour change never share a commit); raising the limits; push, merge, publication.
+
+## Phases (named; each gets its plan before its code, in the order of the Phase 0 report; an order may change when a measure says so)
+
+| Phase | What |
+|---|---|
+| P01 | the small shared leaves (`base64`, payload, procs, knob, `random_hex`, `trim_heap`, path and name checks) as one crate, so that the later cuts have nothing to share by copy |
+| P02 | the search cluster with `lico-fmindex` |
+| P03 | the board family |
+| P04 | the bots tree |
+| P05 | the records (the first cut that needs ports) |
+| P06 | the rest of the apex over the host library: browser, terminal, agy, local, `conv_archive` |
+| P07 | the hub (`core::Shared` and the back edges, by ports) and the two older size entries |
+| P08 | the tests of the host looked at once more: what is left, what each checks, the measure of the gate, the report that closes the modularization |
+
+## Gate record
+
+- 2026-12-10: the owner named this milestone as the end of the modularization; the guard prefix `phase/M28-` was added the same day (the milestone-level rule of the same day: one approval per milestone).

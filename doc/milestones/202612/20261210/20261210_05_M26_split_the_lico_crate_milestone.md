@@ -28,7 +28,7 @@ The gate of a commit is heavy because the whole `lico` crate is rebuilt and rete
 | Phase | What | Status |
 |---|---|---|
 | P01 | the pilot: `fmindex` as `lico-fmindex` (plan 1.0.3, report 1.0.0, program 0.9.41) | built locally; the owner's reading is open |
-| P02 | the 800-line check over `components/` and two splits | named, not planned |
+| P02 | the 800-line check over `components/` and two splits | built locally (0.9.42), report 1.0.0; not pushed |
 | P03 | the `gui` crate | named, not planned; needs its own plan and the card of its cut |
 
 ## Gate record
