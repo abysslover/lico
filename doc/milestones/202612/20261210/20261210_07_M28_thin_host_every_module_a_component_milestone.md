@@ -28,7 +28,7 @@ Any change of behaviour (a move and a behaviour change never share a commit); ra
 |---|---|
 | P01 | (built locally, 0.9.44) the small shared leaves (`base64`, hex and the synthetic payload makers, knob, `random_hex`, `size_text`, `trim_heap`, the shape check of a path) as the component `lico-util 0.0.1`, so that the later cuts have nothing to share by copy; `procs` is not a leaf (global spawner state) and stays for P06 |
 | P02 | (built locally, 0.9.45) the search cluster (`bot_find`, `bot_corpus`, `bot_index`, `hist_corpus`, `hist_pieces`) as the component `lico-search 0.0.1` with `lico-fmindex`; the cold test build of the host library 1,534 to 1,438 MiB |
-| P03 | the board family |
+| P03 | (built locally, 0.9.46) the decision board (`board`, the tool `decision`, the telling rules) as the component `lico-board 0.0.1`; `board_ops` and `board_cli` stay in the host because they name `driver` and `core::Shared` |
 | P04 | the bots tree |
 | P05 | the records (the first cut that needs ports) |
 | P06 | the rest of the apex over the host library: browser, terminal, agy, local, `conv_archive` |

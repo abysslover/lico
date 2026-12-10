@@ -1,7 +1,7 @@
 # M28-P03 Plan: The Decision Board Becomes One Component (`lico-board`)
 
-- Status: in_progress (2026-12-11; the milestone is approved by the owner's chat word of 2026-12-10 and the owner's word "계속 진행"; the guard holds the prefix `phase/M28-`; written before any code, as the milestone says)
-- Version: 1.0.0
+- Status: built locally, all five steps ticked; the owner reading and the push are open; was in_progress (2026-12-11; the milestone is approved by the owner's chat word of 2026-12-10 and the owner's word "계속 진행"; the guard holds the prefix `phase/M28-`; written before any code, as the milestone says)
+- Version: 1.0.1 (1.0.1: all steps done; 1.0.0: the first plan)
 - Branch: `phase/M28-P03-board-component`, stacked on `phase/M28-P02-search-cluster` (nothing is pushed)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md), item 1 of "Done when"
 - Follows: M28-P02 (`lico-search 0.0.1`)
@@ -42,11 +42,11 @@ The decision board of a project (`board/`, M27-P01/P02/P04c) was written as a le
 
 ## Steps
 
-- [ ] 1. The specification `components/board/SPEC.md` and the manifest (`[package.metadata.lico]`, budget 256 MiB / 60 s, feature `testing`), written from the compiler's list of the names used outside.
-- [ ] 2. The move: `board/`, `decision_tell/` and `tools_decision/` go to `components/board/src/` verbatim (the tests stay beside their module; `board/mod.rs` becomes `lib.rs`); the three `mod` lines of the host library are removed; the host files above name `lico_board::...` in the same commit (a prefix rewrite, no re-export); `scratch` moves into a small module behind the feature `testing`; `pub(crate)`/`pub(super)` becomes `pub` only where the compiler asks; the self-start test names its new path.
-- [ ] 3. The test map and the receipts: the three `["host"]` lines of `tests/testmap.toml` are replaced by the component's entry, the component set of `tests/test_selection.py` gains `lico-board` (the lesson of P02), the spec files that name the paths are updated, the receipt is recorded (`cargo xtask test lico-board --record`), `check`, `graph` and `verify` run.
-- [ ] 4. Re-measure with the method of M28-P01/P02 (largest build process of the cold host test build, the builds after an edit, test counts, release size, the hub cycle size) and say the numbers as they are; tighten the cycle ratchet in `tools/xtask/tests/tools.rs` if the cycle shrank.
-- [ ] 5. The program version 0.9.46 (the one raise of this phase), CHANGELOG, the release program rebuilt and relinked (`~/bin/lico`), the report.
+- [x] 1. (done in the move commit `9307414`; the compiler asked for one name to be made `pub`, `now_ms`) The specification `components/board/SPEC.md` and the manifest (`[package.metadata.lico]`, budget 256 MiB / 60 s, feature `testing`), written from the compiler's list of the names used outside.
+- [x] 2. (done, `9307414`; `scratch` is `lico_board::testing::scratch` behind the feature `testing`; the kill-and-reopen test names `db_tests::...` and its outer test passes, so the child made progress) The move: `board/`, `decision_tell/` and `tools_decision/` go to `components/board/src/` verbatim (the tests stay beside their module; `board/mod.rs` becomes `lib.rs`); the three `mod` lines of the host library are removed; the host files above name `lico_board::...` in the same commit (a prefix rewrite, no re-export); `scratch` moves into a small module behind the feature `testing`; `pub(crate)`/`pub(super)` becomes `pub` only where the compiler asks; the self-start test names its new path.
+- [x] 3. (done, `9307414`; the hook also showed that the installed agy had updated itself to 1.5.28, so the pin of `tests/test_agy_adapter.py` moved in the same commit, run against the live program) The test map and the receipts: the three `["host"]` lines of `tests/testmap.toml` are replaced by the component's entry, the component set of `tests/test_selection.py` gains `lico-board` (the lesson of P02), the spec files that name the paths are updated, the receipt is recorded (`cargo xtask test lico-board --record`), `check`, `graph` and `verify` run.
+- [x] 4. (done, `private/scratch/202612/20261211/00003_m28_p01_measure/out_p03`: cold host test build 1,331 MiB, host edit 911, window edit 684, tests 2,432) Re-measure with the method of M28-P01/P02 (largest build process of the cold host test build, the builds after an edit, test counts, release size, the hub cycle size) and say the numbers as they are; tighten the cycle ratchet in `tools/xtask/tests/tools.rs` if the cycle shrank.
+- [x] 5. (done: `lico 0.9.46 (commit 9307414, ...)` from the clean tree, `~/bin/lico` reads it, the report `doc/reports/202612/20261211/20261211_03_M28-P03_board_component_report.md`) The program version 0.9.46 (the one raise of this phase), CHANGELOG, the release program rebuilt and relinked (`~/bin/lico`), the report.
 
 ## Acceptance
 
