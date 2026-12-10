@@ -9,6 +9,16 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.41 — 2026-12-10 (`M26-P01`)
+
+- **`fmindex` is a component of its own.** The FM-index (the text index of the Bot search) moved out of the `lico` crate to `components/fmindex/` as `lico-fmindex 0.0.1`: its own `SPEC.md` (API, the seven invariants,
+  the eleven error words, versioning, the test support behind the feature `testing`), its own 23 tests (20 moved, 3 new contract tests) and its own receipt. The host keeps a `Uses` list (section 13.1 of the
+  Bot index spec) and only the tests of its own logic: 2,397 unit tests run in `lico` against 2,420 before, exactly the 23 that moved. No behaviour changed; a move and a change never shared a commit.
+- **The tools know a component.** The identity of the build (`lico --version`, `-dirty`) now sees changes under `components/` (their `RECEIPT.json` does not count); a module that left the tree no longer selects
+  the whole suite for its removed paths; a run of the unit tests with module filters in which no test ran is a failure; the version rules are a specification (`spec/versioning.md`) with a test.
+- Measured: the largest build process of the test profile -0.4 % to -0.6 % and the binary -0.25 % (1.1 % of the host lines moved), inside the 2 % noise of the method; the gate is still about 70 MiB over its bound
+  after an edit of a host source, so the bound stays and the `gui` crate is the next phase. Local, not pushed.
+
 ## 0.9.40 — 2026-12-10 (`M27-P04c`)
 
 - **The Dashboard and the word search are a board.** Over the same text lines (the text stays the model for the keys, the dump and the tests, and shows alone when the window is too small) the window paints
