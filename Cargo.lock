@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.9.60"
+version = "0.9.61"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -792,7 +792,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.9.60"
+version = "0.9.61"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.9.60"
+version = "0.9.61"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -834,6 +834,7 @@ dependencies = [
  "lico-local",
  "lico-memguard",
  "lico-offered",
+ "lico-pages",
  "lico-png",
  "lico-procs",
  "lico-proxy",
@@ -895,6 +896,15 @@ name = "lico-offered"
 version = "0.0.1"
 dependencies = [
  "lico-offered",
+ "serde_json",
+]
+
+[[package]]
+name = "lico-pages"
+version = "0.0.1"
+dependencies = [
+ "lico-browser-view",
+ "lico-util",
  "serde_json",
 ]
 

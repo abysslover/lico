@@ -1,4 +1,4 @@
-//! The remembered pages (M22-P05c): the address, title and time of the pages a browser tab has shown, newest first, at most `MAX_PAGES`, in the owner-only file `browser_pages.json`
+//! The remembered pages (M22-P05c; the component `lico-pages` since M28-P06h): the address, title and time of the pages a browser tab has shown, newest first, at most `MAX_PAGES`, in the owner-only file `browser_pages.json`
 //! of the host's state directory. The browser adapter writes it (a page that has loaded in a tab that is not local), reopens from it and clears it; the chats read it to list the
 //! pages beside the conversations. A missing, damaged, group-readable or link file reads as an empty list and says nothing; the next page rewrites it whole, through a temporary
 //! file and a rename, with mode 0600. A page is kept without the part of its address after `#`, and a page whose address carries a secret by name (`?token=`, `?code=`, `;jsessionid=`,
@@ -193,3 +193,6 @@ pub fn forget(dir: &Path) -> usize {
     let _ = std::fs::remove_file(dir.join(FILE));
     count
 }
+
+#[cfg(test)]
+mod tests;

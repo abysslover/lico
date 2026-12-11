@@ -1,0 +1,23 @@
+[package]
+name = "lico-pages"
+version = "0.0.1"
+edition = "2021"
+description = "The remembered pages of a browser tab: address, title and time, newest first, at most a hundred, in an owner-only file of a state directory; a page whose address carries a secret by name is never kept."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+lico-browser-view = { path = "../browser-view" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+lico-util = { path = "../util" }
+
+[package.metadata.lico]
+purpose = "Keep the addresses, titles and times of the pages a browser tab has shown, newest first, at most 100, in the owner-only file browser_pages.json of a state directory: read it (a missing, damaged, group-readable, other-owner, over-sized or link file reads as an empty list), remember a page (no fragment, one entry for an address, a cleaned and cut title, an address that carries a secret by name never kept), forget all. It owns no tab, engine, operation or list of chats."
+spec = "SPEC.md"
+depends = ["lico-browser-view"]
+external = []
+budget = { mib = 256, seconds = 30 }

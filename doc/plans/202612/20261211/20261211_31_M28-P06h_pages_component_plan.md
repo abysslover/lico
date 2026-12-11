@@ -1,7 +1,7 @@
 # M28-P06h Plan: The Remembered Pages Become A Component (`lico-pages`), Before The Browser Adapter That Writes Them
 
-- Status: in_progress (local; the owner's word of 2026-12-11 "진행", on "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0 (steps marked as they are done, deviations at the end)
+- Status: done (local; the owner's word of 2026-12-11 "진행", on "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1 (the steps checked; the corrections said under Steps)
 - Branch: `phase/M28-P06h-browser-component` on `main` (`ce59e38`: P05b to P06g are published, PR #29); the branch name was made before the survey below split the phase, and it is kept
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P06g (`lico-agy 0.0.1`); the survey of P06 is in [the plan of P06a](20261211_17_M28-P06a_procs_component_plan.md), its renumbering in [that of P06f](20261211_27_M28-P06f_offered_component_plan.md)
@@ -46,10 +46,12 @@ The next of the survey was `browser` (3,618 lines of code, 1,296 of tests, 78 te
 
 ## Steps
 
-1. [ ] S1 `components/pages/` (manifest, `SPEC.md`, `src/lib.rs` from `pages.rs` and `src/tests.rs` from `pages_tests.rs` with `git mv`, `tests/contract.rs`), `Cargo.lock`.
-2. [ ] S2 The host: `pages.rs` and `pages_tests.rs` gone, `lib.rs` loses `mod pages` and `mod pages_tests`, `chats/mod.rs` and `browser/pages_ops*.rs` name `lico_pages::` (by prefix, no re-export); `hostd/Cargo.toml`, root `Cargo.toml`, `tests/testmap.toml` (the two lines go), `tests/test_selection.py` (the set for a `Cargo.lock` change), the module name searched in `tools/`, `tests/`, `components/` before staging; a graph guard line in `tools/xtask/tests/tools.rs` if the module name is asserted there.
-3. [ ] S3 The receipt (`cargo xtask test lico-pages --record --offline`), `check`, `graph`, `verify`.
-4. [ ] S4 Mutants (the component's code against its tests), measure (cold host test build against the commit before in the same session, builds after a host and a window edit, tests, release program both ways built the same way, host graph), 0.9.61, CHANGELOG, the report, the milestone row (and the renumbered rows).
+1. [x] S1 `components/pages/` (manifest, `SPEC.md`, `src/lib.rs` from `pages.rs` and `src/tests.rs` from `pages_tests.rs` with `git mv`, `tests/contract.rs`), `Cargo.lock`.
+2. [x] S2 The host: `pages.rs` and `pages_tests.rs` gone, `lib.rs` loses `mod pages` and `mod pages_tests`, `chats/mod.rs` and `browser/pages_ops*.rs` name `lico_pages::` (by prefix, no re-export); `hostd/Cargo.toml`, root `Cargo.toml`, `tests/testmap.toml` (the two lines go), `tests/test_selection.py` (the set for a `Cargo.lock` change), the module name searched in `tools/`, `tests/`, `components/` before staging; a graph guard line in `tools/xtask/tests/tools.rs` if the module name is asserted there.
+3. [x] S3 The receipt (`cargo xtask test lico-pages --record --offline`), `check`, `graph`, `verify`.
+4. [x] S4 Mutants (the component's code against its tests), measure (cold host test build against the commit before in the same session, builds after a host and a window edit, tests, release program both ways built the same way, host graph), 0.9.61, CHANGELOG, the report, the milestone row (and the renumbered rows).
+
+   **Corrected after S4: 8 contract tests were built (about 6 planned); the release program grew by 48,096 bytes (+0.31%), not the few KiB the risk list expected, and the symbol comparison shows the cause is generic code compiled again in the new crate; the milestone rows are P06h pages (done) and P06i browser.**
 
 ## Acceptance
 

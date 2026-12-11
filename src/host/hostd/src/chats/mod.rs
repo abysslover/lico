@@ -101,8 +101,8 @@ fn matches_query(it: &ChatItem, query: &str) -> bool {
 }
 
 /// A remembered page as an item of the list: the provider `browser`, the address as its session, the title (the address when the page had none), the time it was last shown.
-fn page_item(page: crate::pages::Page) -> ChatItem {
-    let title = if page.title.is_empty() { page.address.chars().take(crate::pages::MAX_TITLE).collect() } else { page.title };
+fn page_item(page: lico_pages::Page) -> ChatItem {
+    let title = if page.title.is_empty() { page.address.chars().take(lico_pages::MAX_TITLE).collect() } else { page.title };
     ChatItem { provider: "browser".into(), provider_session: page.address, account: None, account_label: None, ssh_host: None, cwd: None, global: false, title, updated_at: page.time, open_session: None, open_state: None, file: None, turns: None, recorded: true, live: None, subagents: 0, deleted: false }
 }
 
@@ -501,7 +501,7 @@ pub(super) fn collect(shared: &Shared, request: &Map<String, Value>) -> Result<C
     // the remembered pages of the browser (M22-P05c) join the list of this machine when the window asks; the other callers do not say `pages` and see what they saw
     if request.get("pages").and_then(Value::as_bool).unwrap_or(false) && scope == Scope::All && account_filter.is_none() {
         let dir = shared.cfg.registry_dir.parent();
-        all_items.extend(dir.map(crate::pages::load).unwrap_or_default().into_iter().map(page_item).filter(|it| matches_query(it, &query_norm)));
+        all_items.extend(dir.map(lico_pages::load).unwrap_or_default().into_iter().map(page_item).filter(|it| matches_query(it, &query_norm)));
     }
     // the conversations of `agy` (M23-P04b) join it the same way: the window asks, for this machine's list and no account; the file is read at each ask
     if request.get("agy").and_then(Value::as_bool).unwrap_or(false) && scope == Scope::All && account_filter.is_none() {
@@ -601,7 +601,7 @@ mod tests {
 
     #[test]
     fn a_remembered_page_is_an_item_of_the_browser_with_its_title_or_else_its_cut_address_and_the_query_matches_it() {
-        use crate::pages::{Page, MAX_TITLE};
+        use lico_pages::{Page, MAX_TITLE};
         let long = format!("https://long.test/{}", "x".repeat(500));
         let bare = page_item(Page { address: long.clone(), title: String::new(), time: 7 });
         assert_eq!((bare.provider.as_str(), bare.provider_session.as_str(), bare.updated_at, bare.global), ("browser", long.as_str(), 7, false));

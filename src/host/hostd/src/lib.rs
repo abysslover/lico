@@ -63,9 +63,6 @@ mod new_session;
 mod notify;
 mod offered_probe;
 mod chats;
-mod pages;
-#[cfg(test)]
-mod pages_tests;
 #[cfg(test)]
 mod lead_table_tests;
 mod pasted;

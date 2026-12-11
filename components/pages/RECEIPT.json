@@ -1,0 +1,59 @@
+{
+  "component": "lico-pages",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 30
+    },
+    "compile_s": 2.3,
+    "peak_mib": 3.6,
+    "wall_s": 9.55
+  },
+  "date": "2026-12-11",
+  "hash": "36c3ecde5d87129f7d2f1675ff02118dad3797c5adfaeacfa03a2e608aa4804c",
+  "inputs": {
+    "dependencies": [
+      {
+        "hash": "34b68ffe1838e8a5582d4aa757371fd362cb482c41c7f99a3345323a99c647a2",
+        "name": "lico-browser-view"
+      },
+      {
+        "hash": "1ef621b8be04be8ac91508e7c143b8966f3e067b55e30c7d268945d63fa47df2",
+        "name": "lico-util (dev)"
+      }
+    ],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "2c7e79c37f7b051ed402f670521b259e6739c86caeaedaf6c61cfb0ecbaa21f4"
+      ],
+      [
+        "SPEC.md",
+        "d573cdc03fdf0633f2b2bd0c77ae84d0fdb5af62b638d3f8b9681132fbb9fccf"
+      ],
+      [
+        "src/lib.rs",
+        "598f3f39c076acf329cdcba770e3a35ae64f771d70a0338877514f481a3534bb"
+      ],
+      [
+        "src/tests.rs",
+        "af479e1334ac1108dbf35b837cfe728d8cb3fc31564a3c9796d629a3ca802c84"
+      ],
+      [
+        "tests/contract.rs",
+        "b440b989fb2b601aa09bd4a098238220e70eabfc6a9272d03c7cdd7ba1b4d465"
+      ]
+    ],
+    "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 22,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 22
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

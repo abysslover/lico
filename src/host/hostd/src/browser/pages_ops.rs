@@ -1,10 +1,10 @@
 //! The remembered pages in the browser adapter (M22-P05c): what is remembered when (`note`, called by the supervisor when a page has loaded), and the two operations
-//! `browser.reopen` (the newest remembered page that no tab shows) and `browser.forget` (the list emptied). The store is `crate::pages`; an address comes into a tab only from
+//! `browser.reopen` (the newest remembered page that no tab shows) and `browser.forget` (the list emptied). The store is the component `lico-pages`; an address comes into a tab only from
 //! that list, never from the caller.
 
 use super::ops::Browser;
 use lico_driver::Opaque;
-use crate::pages::{self, Page};
+use lico_pages::{self as pages, Page};
 use serde_json::{json, Map, Value};
 use std::path::Path;
 
