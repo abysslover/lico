@@ -1,7 +1,7 @@
 //! `session.choices` and `session.choose` (M25-P14): the model and the effort of a live session, the same two operations for Claude, Codex and agy.
 //!
 //! `choices` says what the session runs on now and what its program offers; `choose` changes the model and/or the effort of a session that is idle. The lists and their checks are
-//! `offered.rs` (a leaf); this file is what ties them to a session: the state it must be in, how each program is told, and what is kept.
+//! the component `lico-offered` (a leaf); this file is what ties them to a session: the state it must be in, how each program is told, and what is kept.
 //!
 //! - **Claude** is told by two control requests on the pipe it already has (`set_model`, `apply_flag_settings`) and the host waits for the answers; the choice is kept in the session's
 //!   settings, so a restart or a resume starts with it. A session that is disconnected takes the choice into its settings and the next start applies it.
@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
 use crate::core::{check_generation, find, Reply, Shared};
-use crate::offered::{self, Model};
+use lico_offered::{self as offered, Model};
 use crate::session::{obj, Session, State};
 
 /// What went wrong with a request to the program: the host could not send it (a code), or the program refused it (its words).

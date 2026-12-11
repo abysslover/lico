@@ -607,7 +607,7 @@ pub fn claude_help(shared: &Shared) -> Help {
 pub fn options(shared: &Shared) -> Reply {
     let mut help = claude_help(shared);
     for model in crate::offered_probe::models("claude", &shared.cfg.claude, &shared.cfg.claude_args) {
-        if model.id != crate::offered::DEFAULT && !help.models.contains(&model.id) {
+        if model.id != lico_offered::DEFAULT && !help.models.contains(&model.id) {
             help.models.push(model.id); // the help names three aliases; the program lists more (Haiku)
         }
     }
@@ -626,9 +626,9 @@ mod tests {
     /// The part of `claude --help` of Claude Code 2.1.310 that names the two options (wrapped as the program wraps it).
     const HELP: &str = "Usage: claude [options] [command] [prompt]\n\nOptions:\n  --effort <level>                      Effort level for the current session\n                                        (low, medium, high, xhigh, max)\n  --environment <environment_id>        Create a new cloud session that runs on\n                                        the given self-hosted environment\n  --fallback-model <model>              Enable automatic fallback to specified\n                                        model(s) when the default model is\n  --model <model>                       Model for the current session. Provide\n                                        an alias for the latest model (e.g.\n                                        'fable', 'opus', or 'sonnet') or a\n                                        model's full name.\n  -v, --version                         Output the version number\n";
 
-    /// The table of model names that the protocol rule (`lico_protocol/v1.py`) is tested against as well: one rule, two readers.
+    /// The table of model names that the protocol rule (`lico_protocol/v1.py`) is tested against as well, and the rule that a list of models of a program is cleaned by (`lico_offered::id_ok`): one rule, three readers.
     #[test]
-    fn valid_model_agrees_with_the_shared_table_of_model_names() {
+    fn valid_model_and_the_id_rule_of_lico_offered_agree_with_the_shared_table_of_model_names() {
         let table: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/model_names.json")).unwrap();
         let names = |kind: &str| -> Vec<(String, String)> {
             table[kind].as_array().unwrap().iter().map(|e| {
@@ -636,7 +636,7 @@ mod tests {
                 (text, e["why"].as_str().unwrap().to_string())
             }).collect()
         };
-        let wrong = |kind: &str, want: bool| names(kind).into_iter().filter(|(text, _)| valid_model(text) != want).map(|(_, why)| why).collect::<Vec<_>>();
+        let wrong = |kind: &str, want: bool| names(kind).into_iter().filter(|(text, _)| valid_model(text) != want || lico_offered::id_ok(text) != want).map(|(_, why)| why).collect::<Vec<_>>();
         assert_eq!(wrong("valid", true), Vec::<String>::new(), "refused, but valid in the table");
         assert_eq!(wrong("invalid", false), Vec::<String>::new(), "accepted, but invalid in the table");
     }

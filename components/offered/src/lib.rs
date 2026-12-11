@@ -1,6 +1,6 @@
-//! What a live session offers for its model and its effort, and the check of a choice (`M25-P14`).
+//! What a live session offers for its model and its effort, and the check of a choice (`M25-P14`; the component `lico-offered`, M28-P06f).
 //!
-//! The module is a leaf: no process, no session, no other module of the host. The three programs say what they offer in three shapes (Claude's help names aliases and levels,
+//! The component is a leaf: no process, no session, nothing of the host. The three programs say what they offer in three shapes (Claude's help names aliases and levels,
 //! Codex's `model/list` lists models with the efforts each takes, agy's `session/new` lists families of models and the levels of `thought_level`); each is cleaned and capped
 //! here into one shape, so the host call (`choices`) and the window see no difference between them. A text that comes from a program is never trusted: an id keeps the rule
 //! of a model name of `session.create` (letters, digits, dot, underscore and dash), a name keeps letters, digits and a few marks, and the lists have caps.
@@ -16,15 +16,15 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 pub const MAX_MODELS: usize = 64;
-pub const MAX_EFFORTS: usize = 8;
-pub const MAX_TEXT: usize = 60;
+const MAX_EFFORTS: usize = 8;
+const MAX_TEXT: usize = 60;
 /// How long a host call waits for the answer of a program to a switch.
-pub const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(10);
 
 /// The words of effort in their order, weakest first; a word a program names that is not here comes after these, in the order given.
-pub const LEVELS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const LEVELS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 /// The levels that Claude takes while a session runs (the setting that carries them has no `max`).
-pub const CLAUDE_LIVE: [&str; 4] = ["low", "medium", "high", "xhigh"];
+const CLAUDE_LIVE: [&str; 4] = ["low", "medium", "high", "xhigh"];
 /// The id of a request of a switch: the programs answer with it.
 pub const TOKEN: &str = "lico-opt-";
 /// The model of Claude that takes the choice away: the program's own.
@@ -45,18 +45,18 @@ pub struct Offered {
     pub effort: Option<String>,
 }
 
-/// An id of a model: the rule of a model name of `session.create` (`folders::valid_model` says the same; a test keeps the two together).
+/// An id of a model: the rule of a model name of `session.create` (the host's `valid_model` says the same; a test of the host keeps the two together).
 pub fn id_ok(text: &str) -> bool {
     text.len() <= MAX_TEXT && text.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric()) && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-')
 }
 
-/// A word of effort: lower-case letters only, as `folders::valid_effort` says.
-pub fn level_ok(text: &str) -> bool {
+/// A word of effort: lower-case letters only, as the host's `valid_effort` says.
+fn level_ok(text: &str) -> bool {
     !text.is_empty() && text.len() <= 16 && text.bytes().all(|b| b.is_ascii_lowercase())
 }
 
 /// A name to show: letters, digits, spaces and a few marks, at most `MAX_TEXT` characters; what a program puts in it beyond that is dropped, not shown.
-pub fn clean(text: &str) -> String {
+fn clean(text: &str) -> String {
     let kept: String = text.chars().filter(|c| c.is_alphanumeric() || " .,:;-_()+/'".contains(*c)).take(MAX_TEXT).collect();
     kept.trim().to_string()
 }
@@ -66,7 +66,7 @@ fn text<'a>(value: &'a Value, key: &str) -> &'a str {
 }
 
 /// The levels in the order of `LEVELS`, then the others as given, without a repeat, at most `MAX_EFFORTS`.
-pub fn sorted(words: impl IntoIterator<Item = String>) -> Vec<String> {
+fn sorted(words: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut seen: Vec<String> = Vec::new();
     for word in words.into_iter().filter(|w| level_ok(w)) {
         if !seen.contains(&word) {
@@ -166,7 +166,7 @@ pub fn from_agy(result: &Value) -> Offered {
 
 /// What agy runs on now, from its `configOptions` (the list of `session/new`, or the one that the answer to a switch carries): the family and the level. The level is None
 /// when the option is not there (a model with a fixed level has none to choose).
-pub fn agy_now(options: &[Value]) -> (Option<String>, Option<String>) {
+fn agy_now(options: &[Value]) -> (Option<String>, Option<String>) {
     let now = |id: &str| options.iter().find(|o| text(o, "id") == id).map(|o| text(o, "currentValue").to_string());
     (now("model").filter(|v| id_ok(v)), now("thought_level").filter(|v| level_ok(v)))
 }
@@ -259,12 +259,13 @@ pub fn forget(token: &str) {
     WAITERS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(|w| w.remove(token));
 }
 
-/// Whether a request with this token still has a place for its answer (for the tests: a waiter that is not forgotten is a leak that no answer shows, as its receiver is gone).
-#[cfg(test)]
+/// Whether a request with this token still has a place for its answer (for the tests of whoever uses the component: a waiter that is not forgotten is a leak that no answer shows, as its receiver is gone).
+#[cfg(any(test, feature = "testing"))]
 pub fn waiting(token: &str) -> bool {
     WAITERS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|w| w.contains_key(token))
 }
 
+/// `wait` with a limit of the caller's own: the answer, or `the program did not answer`; the token is forgotten either way.
 pub fn wait_for(token: &str, rx: &Receiver<Result<Value, String>>, limit: Duration) -> Result<Value, String> {
     let got = rx.recv_timeout(limit);
     WAITERS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(|w| w.remove(token));
@@ -272,5 +273,4 @@ pub fn wait_for(token: &str, rx: &Receiver<Result<Value, String>>, limit: Durati
 }
 
 #[cfg(test)]
-#[path = "offered/tests.rs"]
 mod tests;

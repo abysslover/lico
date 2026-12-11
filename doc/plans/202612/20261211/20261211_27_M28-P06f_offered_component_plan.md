@@ -1,7 +1,7 @@
 # M28-P06f Plan: What A Program Offers For Its Model And Effort Becomes A Component (`lico-offered`), Before The Adapter That Names It Five Times
 
-- Status: in_progress (local; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0
+- Status: done (local; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1 (the steps checked; two corrections said under Steps)
 - Branch: `phase/M28-P06f-offered-component`, on `phase/M28-P06e-local-component` (`6274e56`; P06e is local, P05b to P06d are published, PR #27)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P06e (`lico-local 0.0.1`); the survey of P06 is in [the plan of P06a](20261211_17_M28-P06a_procs_component_plan.md), its renumbering in [that of P06c](20261211_21_M28-P06c_driver_component_plan.md), and this phase renumbers it once more (below)
@@ -43,10 +43,10 @@ What I saw of `agy` while looking (for P06g, not decided here): its 38 tests of 
 
 ## Steps
 
-1. [ ] S1 `components/offered/` (manifest, `SPEC.md`, `lib.rs` from `offered.rs` with `git mv`, `src/tests.rs` from `offered/tests.rs` minus the one test, `tests/contract.rs`), the nine names narrowed to private, `Cargo.lock`.
-2. [ ] S2 The host: `offered.rs` and `offered/` gone, `lib.rs` loses `mod offered`, every user names `lico_offered::` (by prefix, no re-export; `use lico_offered::{self as offered, Model}` where the file uses `offered::` many times), the model-names test in `folders.rs`; `hostd/Cargo.toml`, root `Cargo.toml`, `tests/testmap.toml` (the line `offered = ["host"]` goes, the source line is narrowed), `tests/test_selection.py` (the set for a `Cargo.lock` change).
-3. [ ] S3 The receipt (`cargo xtask test lico-offered --record --offline`), `check`, `graph`, `verify`; the module name searched in `tools/`, `tests/` and `components/` before staging; the cycle of the host is measured (the module is in it through `session`, so the ratchet in `tools/xtask/tests/tools.rs` may go from 52 to 51: it is an equality, tighten it if so).
-4. [ ] S4 Mutants (about ten changes of the code against the component's tests: a cap of 65, the rule of an id with a space allowed, a level with a capital, `check` that accepts any effort, a token repeated, a waiter not forgotten, a refusal not cleaned, an agy switch that keeps the old family), measure (cold host test build against the commit before in the same session, builds after a host and a window edit, tests, release program both ways, host graph), 0.9.59, CHANGELOG, the report, the milestone row (and the two renumbered rows).
+1. [x] S1 `components/offered/` (manifest, `SPEC.md`, `lib.rs` from `offered.rs` with `git mv`, `src/tests.rs` from `offered/tests.rs` minus the one test, `tests/contract.rs`), the nine names narrowed to private, `Cargo.lock`.
+2. [x] S2 The host: `offered.rs` and `offered/` gone, `lib.rs` loses `mod offered`, every user names `lico_offered::` (by prefix, no re-export; `use lico_offered::{self as offered, Model}` where the file uses `offered::` many times), the model-names test in `folders.rs` (folded into the existing test of the table: a test of its own took the file over 800 lines); `hostd/Cargo.toml`, root `Cargo.toml`, `tests/testmap.toml` (the line `offered = ["host"]` goes, the source line is narrowed), `tests/test_selection.py` (the set for a `Cargo.lock` change).
+3. [x] S3 The receipt (`cargo xtask test lico-offered --record --offline`), `check`, `graph`, `verify`; the module name searched in `tools/`, `tests/` and `components/` before staging; the cycle of the host is measured (the module is in it through `session`, so the ratchet in `tools/xtask/tests/tools.rs` may go from 52 to 51: it is an equality, tighten it if so). **Corrected: the module is a leaf and cannot be in a cycle; the biggest cycle is 52 modules before and after and the ratchet stays.**
+4. [x] S4 Mutants (about ten were planned and 37 were tried; four survived and were pinned by three new contract tests and three assertions in the test of the check; the planned ones: a cap of 65, the rule of an id with a space allowed, a level with a capital, `check` that accepts any effort, a token repeated, a waiter not forgotten, a refusal not cleaned, an agy switch that keeps the old family), measure (cold host test build against the commit before in the same session, builds after a host and a window edit, tests, release program both ways, host graph), 0.9.59, CHANGELOG, the report, the milestone row (and the two renumbered rows).
 
 ## Acceptance
 

@@ -4,7 +4,7 @@
 use super::*;
 use crate::core::Shared;
 use lico_driver::Link;
-use crate::offered::Offered;
+use lico_offered::Offered;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 fn model(id: &str, efforts: &[&str]) -> Model {
@@ -58,7 +58,7 @@ impl Link for Programme {
         let (token, refused, words) = (token.to_string(), value == self.refuse, self.words);
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(30));
-            crate::offered::answer(&token, if refused { Err(words.to_string()) } else { Ok(json!({"configOptions": []})) });
+            lico_offered::answer(&token, if refused { Err(words.to_string()) } else { Ok(json!({"configOptions": []})) });
         });
         Ok(())
     }
@@ -262,10 +262,10 @@ fn the_words_of_a_program_that_refuses_are_cleaned_put_in_the_transcript_and_the
 
 #[test]
 fn an_answer_is_taken_once_and_a_session_with_no_link_or_no_program_refuses() {
-    let (token, rx) = crate::offered::waiter();
-    assert!(crate::offered::answer(&token, Err("no".into())));
-    assert_eq!(crate::offered::wait(&token, &rx), Err("no".to_string()));
-    assert!(!crate::offered::answer(&token, Ok(json!({}))), "a second answer to the same token finds nobody");
+    let (token, rx) = lico_offered::waiter();
+    assert!(lico_offered::answer(&token, Err("no".into())));
+    assert_eq!(lico_offered::wait(&token, &rx), Err("no".to_string()));
+    assert!(!lico_offered::answer(&token, Ok(json!({}))), "a second answer to the same token finds nobody");
     let (shared, id, generation) = world("agy_gone", "agy", Offered { ready: true, models: vec![model("neon", &["low"])], model: None, effort: None });
     assert_eq!(choose(&shared, &id, generation, Some("neon"), None).unwrap_err(), "session_disconnected", "no link at all");
     find(&shared, &id).unwrap().lock().unwrap().state = State::Disconnected;
@@ -310,7 +310,7 @@ fn a_request_the_link_cannot_take_is_refused_with_its_code_and_leaves_no_waiter(
     let log = attach_with(&shared, &id, "", "", Some("busy"));
     assert_eq!(choose(&shared, &id, generation, Some("neon"), None).unwrap_err(), "busy");
     let token = log.lock().unwrap().iter().find_map(|line| line.strip_prefix("token=").map(str::to_string)).expect("the link saw a token");
-    assert!(!crate::offered::waiting(&token), "nobody waits for a request that was never sent, and its place is not kept");
+    assert!(!lico_offered::waiting(&token), "nobody waits for a request that was never sent, and its place is not kept");
     assert!(lines(&shared, &id).is_empty(), "a switch that was not made says nothing");
 }
 

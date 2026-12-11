@@ -447,7 +447,7 @@ pub struct Session {
     pub finished_seq: i64, // last sequence number at which a provider turn finished (`-1` until a turn finishes; `>> ` echo never updates it)
     pub tab_closed: bool, // dismissed from the workbench tab bar (`×`, `/exit`, `/quit`); conversation stays resumable in `Chats`
     pub peer_turn: crate::calls::PeerTurn, // approved agent-to-agent (`mcp__lico__send`) reply routing state
-    pub offered: crate::offered::Offered, // what the program offers for the model and the effort (M25-P14): Codex and agy fill it; Claude's lists come from its help
+    pub offered: lico_offered::Offered, // what the program offers for the model and the effort (M25-P14): Codex and agy fill it; Claude's lists come from its help
 }
 
 /// How long the count of steps in a row (`incoming_hops`) is held against a shallower text from another session, so that a third session cannot reset a chain

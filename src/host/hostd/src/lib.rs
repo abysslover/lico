@@ -61,7 +61,6 @@ pub mod mention;
 pub mod native;
 mod new_session;
 mod notify;
-mod offered;
 mod offered_probe;
 mod chats;
 mod pages;

@@ -395,12 +395,12 @@ impl Actor {
                     Effect::Offer(offer) => s.offered = offer,
                     Effect::Chosen { token, what, value, result } => {
                         if let Ok(answer) = &result {
-                            crate::offered::agy_switched(&mut s.offered, &what, &value, answer);
-                            if let Some(id) = crate::offered::agy_model_id(&s.offered) {
+                            lico_offered::agy_switched(&mut s.offered, &what, &value, answer);
+                            if let Some(id) = lico_offered::agy_model_id(&s.offered) {
                                 s.model = Some(id); // the header says what the program runs on, as the program says it
                             }
                         }
-                        crate::offered::answer(&token, result);
+                        lico_offered::answer(&token, result);
                     }
                     Effect::Turn { ok, more } => {
                         let _ = self.pending.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));

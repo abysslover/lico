@@ -671,7 +671,7 @@ fn what_the_program_offers_comes_out_when_the_conversation_opens_and_not_when_it
     let now = Instant::now();
     let mut conn = Conn::new("/w".into(), None, true);
     let effects = ready_with_options(&mut conn, now);
-    let offers: Vec<&crate::offered::Offered> = effects.iter().filter_map(|e| if let Effect::Offer(o) = e { Some(o) } else { None }).collect();
+    let offers: Vec<&lico_offered::Offered> = effects.iter().filter_map(|e| if let Effect::Offer(o) = e { Some(o) } else { None }).collect();
     assert_eq!(offers.len(), 1);
     let ids: Vec<&str> = offers[0].models.iter().map(|m| m.id.as_str()).collect();
     assert_eq!((ids, offers[0].model.as_deref(), offers[0].effort.as_deref()), (vec!["gemini-4-neon", "gemini-4-carbon"], Some("gemini-4-neon"), Some("high")));

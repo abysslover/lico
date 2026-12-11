@@ -17,7 +17,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::offered::{self, Model};
+use lico_offered::{self as offered, Model};
 
 /// How long a kept answer is believed: a program is replaced now and then, and a new model is then offered.
 const FRESH: Duration = Duration::from_secs(6 * 3600);

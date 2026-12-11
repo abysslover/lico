@@ -68,7 +68,7 @@ fn request_usage(link: &mut Link) {
 /// host has checked the level before this (`offered::check`).
 pub fn control(s: &mut Session, token: &str, what: &str, value: &str) -> Result<(), &'static str> {
     let request = match what {
-        "model" if value == crate::offered::DEFAULT => json!({"subtype": "set_model"}),
+        "model" if value == lico_offered::DEFAULT => json!({"subtype": "set_model"}),
         "model" => json!({"subtype": "set_model", "model": value}),
         "effort" => json!({"subtype": "apply_flag_settings", "settings": {"effortLevel": value}}),
         _ => return Err("bad_request"),
@@ -453,11 +453,11 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
     }
     if message["type"] == "control_response" {
         let resp = &message["response"];
-        if let Some(token) = resp["request_id"].as_str().filter(|id| id.starts_with(crate::offered::TOKEN)) {
+        if let Some(token) = resp["request_id"].as_str().filter(|id| id.starts_with(lico_offered::TOKEN)) {
             let result = if resp["subtype"] == "success" { Ok(resp["response"].clone()) } else { Err(resp["error"].as_str().unwrap_or("refused").to_string()) };
-            crate::offered::answer(token, result); // the host call that asked waits on another thread, and holds no lock while it does
+            lico_offered::answer(token, result); // the host call that asked waits on another thread, and holds no lock while it does
         }
-        let models = crate::offered::from_claude_reply(resp, MODELS_ID);
+        let models = lico_offered::from_claude_reply(resp, MODELS_ID);
         if !models.is_empty() {
             crate::offered_probe::CACHE.remember("claude", &models); // the sessions that are not connected show what a live one said
             s.offered.models = models;

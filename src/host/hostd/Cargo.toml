@@ -1,6 +1,6 @@
 [package]
 name = "lico-host"
-version = "0.9.58"
+version = "0.9.59"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -52,6 +52,7 @@ lico-archive = { path = "../../../components/archive" }
 lico-driver = { path = "../../../components/driver" }
 lico-terminal = { path = "../../../components/terminal" }
 lico-local = { path = "../../../components/local" }
+lico-offered = { path = "../../../components/offered" }
 
 [dev-dependencies]
 lico-png = { path = "../../../components/png", features = ["testing"] }
@@ -62,5 +63,6 @@ lico-zstd = { path = "../../../components/zstd", features = ["testing"] }
 lico-agy-store = { path = "../../../components/agy-store", features = ["testing"] }
 lico-claude-record = { path = "../../../components/claude-record", features = ["testing"] }
 lico-records = { path = "../../../components/records", features = ["testing"] }
+lico-offered = { path = "../../../components/offered", features = ["testing"] }
 lico-llm-fake = { path = "../../../components/llm-fake" }
 lico-convo = { path = "../../../components/convo" }

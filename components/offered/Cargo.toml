@@ -1,0 +1,26 @@
+[package]
+name = "lico-offered"
+version = "0.0.1"
+edition = "2021"
+description = "What a live session of Claude, Codex or agy offers for its model and its effort, cleaned and capped into one shape; the check of a choice before anything is sent; and the places where the answer of a program to a request of a switch is waited for."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# `waiting`, for the tests of whoever uses the component (a waiter that is not forgotten is a leak that no answer shows); never in the production build.
+testing = []
+
+[dependencies]
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+lico-offered = { path = ".", features = ["testing"] }
+
+[package.metadata.lico]
+purpose = "Say what a live session of Claude, Codex or agy offers for its model and its effort, from the three shapes the programs answer in, as one shape with caps and a rule for every text (an id keeps the rule of a model name, a name keeps letters, digits and a few marks); check a choice before anything is sent; and keep the places where the answer of a program to a request of a switch is waited for, with the token that tells the reader thread of the program whose answer it is. It owns no process, session, socket or setting: the host runs the programs and keeps the choice."
+spec = "SPEC.md"
+depends = []
+external = []
+budget = { mib = 256, seconds = 30 }

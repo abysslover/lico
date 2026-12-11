@@ -283,7 +283,6 @@ native = ["host"]
 new_session = ["host"]
 llm = ["cli", "host"]
 notify = ["host"]
-offered = ["host"]
 offered_probe = ["host"]
 account_issue = ["host"]
 signin = ["host"]
@@ -396,8 +395,8 @@ reason = "the allowlist of the size ratchet"
 [[sources]]
 glob = "tests/fixtures/model_names.json"
 tests = ["tests/test_model_names.py"]
-cargo = ["folders::", "offered::"]
-reason = "the table of model names: the protocol rule reads it in the Python test, the host rule in a unit test of folders.rs and of offered.rs (include_str!)"
+cargo = ["folders::"]
+reason = "the table of model names: the protocol rule reads it in the Python test, the host rules (its own and the one of lico-offered) in unit tests of folders.rs (include_str!)"
 
 [[sources]]
 glob = "tests/fixtures/text_rules.json"

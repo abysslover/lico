@@ -35,7 +35,7 @@ pub enum Effect {
     /// A permission request that waits for the person (only when the conversation was made to ask).
     Approval(Approval),
     /// What the program offers for its model and its effort, and what it runs on (M25-P14): from the answer that opened the conversation.
-    Offer(crate::offered::Offered),
+    Offer(lico_offered::Offered),
     /// The answer of the program to a switch of the model or of the effort (`what` is `model` or `effort`, `value` what was asked): the host call waits for `token`.
     Chosen { token: String, what: String, value: String, result: Result<Value, String> },
     /// The connection cannot go on: the program is ended.
@@ -352,7 +352,7 @@ impl Conn {
                         }
                     }
                 }
-                let offered = crate::offered::from_agy(result); // a result without the options (an older program, a resumed conversation) offers nothing and the window says so
+                let offered = lico_offered::from_agy(result); // a result without the options (an older program, a resumed conversation) offers nothing and the window says so
                 if offered.ready {
                     out.push(Effect::Offer(offered));
                 }

@@ -462,7 +462,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
                 if let Some(link) = s.codex.as_mut() {
                     link.ready = true;
                     let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
-                    let _ = rpc(link, "model/list", json!({"limit": crate::offered::MAX_MODELS}), Pending::Models, None);
+                    let _ = rpc(link, "model/list", json!({"limit": lico_offered::MAX_MODELS}), Pending::Models, None);
                 }
             } else if let Some(reason) = failed {
                 // its own words (a provider that is no longer configured, a thread it cannot find) are said in the record, and the wait of the start ends here (`M25-P35`)
@@ -472,7 +472,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
         }
         Pending::Models => {
             if failed.is_none() {
-                s.offered.models = crate::offered::from_codex(message.get("result").unwrap_or(&Value::Null));
+                s.offered.models = lico_offered::from_codex(message.get("result").unwrap_or(&Value::Null));
                 s.offered.ready = true;
                 crate::offered_probe::CACHE.remember("codex", &s.offered.models); // for the sessions that are not connected
             }

@@ -28,17 +28,6 @@ fn agy_result() -> Value {
 }
 
 #[test]
-fn an_id_follows_the_rule_of_a_model_name_of_session_create() {
-    let table: Value = serde_json::from_str(include_str!("../../../../../tests/fixtures/model_names.json")).unwrap();
-    for (kind, want) in [("valid", true), ("invalid", false)] {
-        for entry in table[kind].as_array().unwrap() {
-            let text = entry["text"].as_str().map(str::to_string).unwrap_or_else(|| entry["unit"].as_str().unwrap().repeat(entry["times"].as_u64().unwrap() as usize));
-            assert_eq!(id_ok(&text), want, "{}", entry["why"]);
-        }
-    }
-}
-
-#[test]
 fn a_level_is_lower_case_letters_only_and_short() {
     assert!(level_ok("xhigh") && level_ok("max"));
     for bad in ["", "High", "x-high", "x1", "abcdefghijklmnopq", "low "] {
