@@ -1,0 +1,18 @@
+[package]
+name = "lico-procs"
+version = "0.0.1"
+edition = "2021"
+description = "The processes a host starts for the programs it hosts: one long-lived thread that spawns every provider, a provider with its own process group that dies with its host, the list of providers with their start times, and the signal that reaches a group only while the pid is still the process that was noted."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+
+[package.metadata.lico]
+purpose = "Start and stop the programs a host hosts: one long-lived thread spawns every provider process (so the parent-death signal does not follow a request thread), a provider has its own process group and dies with its host, the providers are listed with their start times outside every session lock, and a stop reaches a group only while the pid is still the process that was noted. It owns no session, account or socket."
+spec = "SPEC.md"
+depends = []
+external = ["sh", "sleep"]
+budget = { mib = 256, seconds = 30 }

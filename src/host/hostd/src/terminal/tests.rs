@@ -219,7 +219,7 @@ static SERIAL: Mutex<()> = Mutex::new(());
 static SPAWNER: Once = Once::new();
 
 fn serial() -> MutexGuard<'static, ()> {
-    SPAWNER.call_once(crate::procs::init_spawner);
+    SPAWNER.call_once(lico_procs::init_spawner);
     SERIAL.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -710,24 +710,6 @@ fn threads_named(prefix: &str) -> usize {
 
 fn marker_of(rig: &Rig) -> PathBuf {
     rig.dir.join("hup.marker")
-}
-
-#[test]
-fn a_signal_reaches_a_group_only_while_the_pid_is_the_process_that_was_noted_and_leads_its_group() {
-    use std::os::unix::process::CommandExt;
-    let mut leader = std::process::Command::new("sleep").arg("30").process_group(0).spawn().unwrap(); // leads a group of its own
-    let mut follower = std::process::Command::new("sleep").arg("30").spawn().unwrap(); // is in this test's group
-    let (lp, fp) = (leader.id(), follower.id());
-    let (ls, fs) = (crate::procs::start_time(lp).unwrap(), crate::procs::start_time(fp).unwrap());
-    assert!(!crate::procs::signal_group(lp, "1", 9), "another start time: the pid is not the process that was noted");
-    assert!(alive(i64::from(lp)));
-    assert!(!crate::procs::signal_group(fp, &fs, 9), "it does not lead its group: a signal to that group would reach this test as well");
-    assert!(alive(i64::from(fp)));
-    assert!(crate::procs::signal_group(lp, &ls, 9));
-    leader.wait().unwrap();
-    assert!(!crate::procs::signal_group(lp, &ls, 9), "a process that is gone is not signalled");
-    follower.kill().unwrap();
-    follower.wait().unwrap();
 }
 
 #[test]

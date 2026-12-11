@@ -1,5 +1,6 @@
 //! The processes a host starts for its sessions: the one thread that spawns every provider (so the parent-death signal follows a long-lived thread), the list of provider
-//! processes kept outside every session lock, and the stop that reaches each group. Std only; moved out of `core` unchanged (M16-P07: `core` is held at its size).
+//! processes kept outside every session lock, and the stop that reaches each group. Std only; moved out of `core` unchanged (M16-P07: `core` is held at its size) and out of the
+//! host into this component without a change of behaviour (M28-P06a): only the visibility of five names changed.
 
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
@@ -46,7 +47,7 @@ fn stat_start_group(pid: u32) -> Option<(String, u32)> {
     Some((fields.get(19)?.to_string(), fields.get(2)?.parse().ok()?))
 }
 
-pub(crate) fn note_provider(pid: u32) {
+pub fn note_provider(pid: u32) {
     let mut list = PROVIDERS.lock().unwrap_or_else(|e| e.into_inner());
     list.retain(|(p, start)| stat_start_group(*p).map_or(false, |(s, _)| s == *start)); // the ones that ended are forgotten
     if let Some((start, _)) = stat_start_group(pid) {
@@ -55,12 +56,12 @@ pub(crate) fn note_provider(pid: u32) {
 }
 
 /// The start time of `pid` as `/proc` says it: the same for the whole life of a process, so a later signal can check that the pid was not reused (M23-P02: a terminal's shell).
-pub(crate) fn start_time(pid: u32) -> Option<String> {
+pub fn start_time(pid: u32) -> Option<String> {
     stat_start_group(pid).map(|(start, _)| start)
 }
 
 /// Sends `signal` to the group of `pid` only while `pid` is still the process whose start time was `start` and still leads its group; false when it is not.
-pub(crate) fn signal_group(pid: u32, start: &str, signal: i32) -> bool {
+pub fn signal_group(pid: u32, start: &str, signal: i32) -> bool {
     if stat_start_group(pid).is_some_and(|(s, group)| s == start && group == pid) {
         unsafe { kill(-(pid as i32), signal) };
         true
@@ -70,7 +71,7 @@ pub(crate) fn signal_group(pid: u32, start: &str, signal: i32) -> bool {
 }
 
 /// Kill the group of every provider that is still the process that was noted (a pid that was reused is not signalled) and still leads its group.
-pub(crate) fn end_listed_groups() {
+pub fn end_listed_groups() {
     let list = PROVIDERS.lock().unwrap_or_else(|e| e.into_inner()).clone();
     for (pid, start) in list {
         if stat_start_group(pid).map_or(false, |(s, group)| s == start && group == pid) {
@@ -79,7 +80,7 @@ pub(crate) fn end_listed_groups() {
     }
 }
 
-pub(crate) fn spawn_agent(command: Command) -> std::io::Result<Child> {
+pub fn spawn_agent(command: Command) -> std::io::Result<Child> {
     let (reply, wait) = mpsc::channel();
     SPAWNER
         .get()
@@ -96,3 +97,6 @@ extern "C" {
     fn prctl(option: i32, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> i32;
     fn setsid() -> i32;
 }
+
+#[cfg(test)]
+mod tests;

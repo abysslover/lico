@@ -77,10 +77,10 @@ pub struct Shared {
 
 pub type Reply = Result<Map<String, Value>, &'static str>;
 
-pub use crate::procs::{init_spawner, spawn_provider_process};
+pub use lico_procs::{init_spawner, spawn_provider_process};
 #[cfg(test)]
-pub(crate) use crate::procs::note_provider;
-use crate::procs::{end_listed_groups, spawn_agent};
+pub(crate) use lico_procs::note_provider;
+use lico_procs::{end_listed_groups, spawn_agent};
 
 /// End every provider of this host. It returns whatever state the sessions are in: the groups are killed by the pids kept outside the locks first,
 /// then each session is taken with `try_lock` (a poisoned lock is used through its inner value; a lock that stays held is given up after `wait`).

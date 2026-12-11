@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.9.53"
+version = "0.9.54"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -764,7 +764,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.9.53"
+version = "0.9.54"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -785,7 +785,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.9.53"
+version = "0.9.54"
 dependencies = [
  "lico-agy-store",
  "lico-board",
@@ -802,6 +802,7 @@ dependencies = [
  "lico-llm-wire",
  "lico-memguard",
  "lico-png",
+ "lico-procs",
  "lico-proxy",
  "lico-records",
  "lico-sandbox",
@@ -849,6 +850,10 @@ version = "1.0.0"
 dependencies = [
  "lico-png",
 ]
+
+[[package]]
+name = "lico-procs"
+version = "0.0.1"
 
 [[package]]
 name = "lico-proxy"

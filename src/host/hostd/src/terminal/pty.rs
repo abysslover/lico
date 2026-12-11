@@ -1,4 +1,4 @@
-//! The pty and the shell on its other side (M23-P02): the one file of the terminal that calls the system, through `extern "C"` as `procs.rs` does (no `libc` crate). A
+//! The pty and the shell on its other side (M23-P02): the one file of the terminal that calls the system, through `extern "C"` as the component `lico-procs` does (no `libc` crate). A
 //! master that never blocks (a reader polls it, a write waits a bounded time), a size that can be set and read, and a spawn that makes the shell the leader of a new session
 //! with the pty as its controlling terminal. The numbers below are those of Linux on x86-64 and arm64 (the test `the_size_round_trips` fails on a platform where they are not).
 
@@ -208,7 +208,7 @@ pub fn spawn(mut command: Command, slave: File) -> io::Result<Child> {
             Ok(())
         });
     }
-    let child = crate::procs::spawn_agent(command)?;
-    crate::procs::note_provider(child.id());
+    let child = lico_procs::spawn_agent(command)?;
+    lico_procs::note_provider(child.id());
     Ok(child)
 }

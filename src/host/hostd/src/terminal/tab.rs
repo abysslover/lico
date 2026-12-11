@@ -5,7 +5,7 @@
 use super::agent;
 use super::encode;
 use super::pty::{self, Master, ReadResult, WriteError};
-use crate::procs;
+use lico_procs as procs;
 use lico_vt::Term;
 use serde_json::{json, Value};
 use std::os::unix::process::ExitStatusExt;

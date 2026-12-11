@@ -298,7 +298,6 @@ slash = ["host"]   # the listener of slash commands (M25-P28c-3): what a command
 slash_tests = ["host"]
 chats = ["host"]
 pending = ["host"]
-procs = ["host"]
 claude_home = ["host"]   # the home that the host gives the Claude program for a session (M28-P05d); the reader of its record is the component `lico-claude-record`
 records = ["host"]   # the name of a new session taken from a past conversation and `lico records check` (M25-P20); the readers of the programs' own records are the component `lico-records` (M28-P05f)
 quota = ["host"]

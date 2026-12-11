@@ -1,7 +1,7 @@
 # M28-P06a Plan: The Processes A Host Starts For Its Sessions Become A Component (`lico-procs`)
 
-- Status: in_progress (the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0
+- Status: done (local; see the report; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1 (the acceptance line on the cold build is marked missed after the measure, see the report)
 - Branch: `phase/M28-P06a-procs-component`, on `phase/M28-P05f-records-component` (`99b237b`)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P05f (`lico-records 0.0.1`)
@@ -45,15 +45,15 @@ The order is lowest first: P06a `procs` (a leaf; `terminal` and `agy` take it, s
 
 ## Steps
 
-1. S1 `components/procs/` (manifest, `SPEC.md`, `procs.rs` becomes `src/lib.rs` with `git mv`, the seven names `pub`, a `testing`-less component: the host's tests use only the public names), unit tests (the moved test) and `tests/{spawner,end_groups,uninitialised}.rs`.
-2. S2 The host: `procs` is gone as a module; `core.rs` takes `lico_procs::{...}` for what it re-exports and uses; `agy/mod.rs`, `terminal/{pty,tab,tests}.rs` and `core/tests.rs` by prefix.
-3. S3 Testmap (the `procs` line goes; the component graph selects it), `tests/test_selection.py` (the set for a `Cargo.lock` change).
-4. S4 Receipt (`lico-procs`), `check`, `graph`, `verify`; measure (cold host test build, host edit, window edit, tests, release).
-5. S5 Patch 0.9.54, CHANGELOG with the measure, the report, the milestone rows (P06 lettered).
+1. [x] S1 `components/procs/` (manifest, `SPEC.md`, `procs.rs` becomes `src/lib.rs` with `git mv`, the seven names `pub`, a `testing`-less component: the host's tests use only the public names), unit tests (the moved test) and `tests/{spawner,end_groups,uninitialised}.rs`.
+2. [x] S2 The host: `procs` is gone as a module; `core.rs` takes `lico_procs::{...}` for what it re-exports and uses; `agy/mod.rs`, `terminal/{pty,tab,tests}.rs` and `core/tests.rs` by prefix.
+3. [x] S3 Testmap (the `procs` line goes; the component graph selects it), `tests/test_selection.py` (the set for a `Cargo.lock` change).
+4. [x] S4 Receipt (`lico-procs`), `check`, `graph`, `verify`; measure (cold host test build, host edit, window edit, tests, release).
+5. [x] S5 Patch 0.9.54, CHANGELOG with the measure, the report, the milestone rows (P06 lettered).
 
 ## Acceptance
 
-The component builds and tests alone; the moved test is still there and passes in the component (counts before and after in the report); the host tests are green; the cold host test build is not larger than the 1,170 MiB of P05f (sampling resolution is 1 MiB); the release program links at 0.9.54 and the terminal tab opens and closes a shell (`tests/test_terminal_*.py`, run by the chunk routine); `drift check` is run before publication.
+The component builds and tests alone; the moved test is still there and passes in the component (counts before and after in the report); the host tests are green; the cold host test build is not larger than the 1,170 MiB of P05f (sampling resolution is 1 MiB) (MISSED: 1,211 and 1,216 MiB, the commit before measured again 1,165; the bound of 1,536 holds; said in the report); the release program links at 0.9.54 and the terminal tab opens and closes a shell (`tests/test_terminal_*.py`, run by the chunk routine); `drift check` is run before publication.
 
 ## Personal data and security
 

@@ -74,7 +74,6 @@ mod pasted;
 pub mod pending;
 mod screentools;
 pub mod stamps;
-mod procs;
 mod claude_home;
 pub mod records;
 mod quota;

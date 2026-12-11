@@ -217,7 +217,7 @@ impl Driver for Agy {
             Some((key, server)) => (Some(key), vec![server]),
             None => (None, Vec::new()),
         };
-        let mut child = crate::procs::spawn_provider_process(self.command(&workspace, home.as_deref())).map_err(|_| "busy")?; // a failure from here to the actor drops `tool`: the key ends
+        let mut child = lico_procs::spawn_provider_process(self.command(&workspace, home.as_deref())).map_err(|_| "busy")?; // a failure from here to the actor drops `tool`: the key ends
         let pid = child.id();
         let stop = |child: &mut Child| {
             unsafe { kill(-(pid as i32), 9) };
