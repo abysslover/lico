@@ -8,7 +8,7 @@ const LICENSE: &str = include_str!("../../../../LICENSE");
 const NOTICES: &str = include_str!("../../hostd/NOTICES.txt");
 
 use lico_gui as gui;
-use lico_host::{board_ops, browser, cli, conv_archive, credcmd, driver, host, ident, local, mcp_stdio, memory, records, terminal, xjob};
+use lico_host::{archive_cli, board_ops, browser, cli, credcmd, driver, host, ident, local, mcp_stdio, memory, records, terminal, xjob};
 
 fn main() {
     memory::init_allocator();
@@ -29,7 +29,7 @@ fn main() {
         (_, Some("local-key")) => std::process::exit(local::key_command(&args[2..])), // the key of a model server, in the keyring (M16-P06)
         (_, Some("gui")) => gui::run(shifted("lico-gui")),
         (_, Some("licenses")) => print!("{LICENSE}\n{NOTICES}"),
-        (_, Some("archive")) => std::process::exit(conv_archive::run(&args[2..])), // the copy of every agent's conversations (M25-P29)
+        (_, Some("archive")) => std::process::exit(archive_cli::run(&args[2..])), // the copy of every agent's conversations (M25-P29)
         (_, Some("records")) => std::process::exit(records::check::run(&args[2..])), // every past conversation read through the adapters, counts only (M25-P20)
         (_, Some("xjob")) => xjob::run(&args[2..]), // hidden: the job side of the helper process (no usage text names it)
         (_, Some("mcp-stdio")) => std::process::exit(mcp_stdio::run(&args[2..])), // hidden: the tool connection of a program that starts its MCP servers itself (M25-P40; no usage text names it)

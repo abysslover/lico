@@ -588,7 +588,7 @@ fn times_are_right(side: &Side) {
         let line = side.app.ui.hit_lines.iter().find(|l| l.0 == y0).expect("a time stands at a line of the screen");
         let seq = side.app.view.as_ref().unwrap().lines[line.2].0;
         let secs = 1_795_000_000 + ((seq - 1) / 3 * 3 + 1) as u64 * 7;
-        assert_eq!(row[2].as_str().unwrap(), super::blocks::stamp_text(secs, lico_host::transfer::utc_offset(secs as i64)), "the time of line {seq}");
+        assert_eq!(row[2].as_str().unwrap(), super::blocks::stamp_text(secs, lico_util::time::utc_offset(secs as i64)), "the time of line {seq}");
     }
 }
 

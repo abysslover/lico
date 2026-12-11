@@ -344,7 +344,7 @@ fn chats_apart(shared: &Arc<Shared>, bot: &Bot, terms: &Terms, limit: usize, dea
 
 /// The time as `2026-12-02 14:03`, in the host's own zone.
 pub(super) fn when(secs: i64, offset: i64) -> String {
-    let c = transfer::civil(secs, offset);
+    let c = lico_util::time::civil(secs, offset);
     format!("{:04}-{:02}-{:02} {:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute)
 }
 
@@ -463,7 +463,7 @@ pub(super) fn find(shared: &Arc<Shared>, bot: &Bot, query: &str, kind: Option<&s
     });
     let wait = deadline.saturating_duration_since(Instant::now()) + Duration::from_millis(100);
     let chats = apart.map(|receiver| receiver.recv_timeout(wait).unwrap_or(Chats { cut: Some("time"), ..Chats::default() }));
-    let (text, cut) = render(bot, &terms, files.as_ref().map(|(f, index)| (f, index.as_ref())), commits.as_ref(), chats.as_ref(), transfer::utc_offset(now_secs() as i64));
+    let (text, cut) = render(bot, &terms, files.as_ref().map(|(f, index)| (f, index.as_ref())), commits.as_ref(), chats.as_ref(), lico_util::time::utc_offset(now_secs() as i64));
     let count = |n: Option<usize>| n.map_or(Value::Null, |n| json!(n));
     let index = files.as_ref().and_then(|(_, index)| index.as_ref()).map_or(Value::Null, |n| {
         json!({"state": n.state, "covered": n.covered, "uncovered": n.uncovered, "unread": n.unread, "unusable": n.unusable, "failed": n.failed})
@@ -546,7 +546,7 @@ pub(super) fn session(shared: &Arc<Shared>, bot: &Bot, chat: &str, before: Optio
         eprintln!("lico-host: bot.session: the conversation of {provider} was not read: {}", refusal.words());
         refusal.code()
     })?;
-    page(bot, chat, item, &found, before, bytes, transfer::utc_offset(now_secs() as i64))
+    page(bot, chat, item, &found, before, bytes, lico_util::time::utc_offset(now_secs() as i64))
 }
 
 #[cfg(test)]

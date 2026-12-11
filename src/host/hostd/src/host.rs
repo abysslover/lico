@@ -172,7 +172,7 @@ pub fn run(args: Vec<String>) {
     chats::prewarm(&shared); // the chat indexes of the homes that exist are built in the background, so the first list is ready
     chats::follow::start(shared.clone()); // what another process says in a conversation that Lico shows is added to the tab (M25-P32)
     signin::refresh_all(&shared); // each account is asked once whether it is signed in (in the background; M25-P23)
-    crate::conv_archive::start_schedule(); // the copy of every conversation the programs keep: one pass a minute after start, then every half hour (only when a folder is set; M25-P29)
+    lico_archive::start_schedule(); // the copy of every conversation the programs keep: one pass a minute after start, then every half hour (only when a folder is set; M25-P29)
     {
         // durability policy: the logs are synced to disk about once a second while records arrive, and the registry is
         // rewritten within a second of a change; a power cut can lose the last second, never leave a torn record read as data

@@ -114,7 +114,7 @@ const LAST_SECS: u64 = 253_402_214_400;
 
 /// The time of a unix time shown with `offset` seconds east of UTC in the form `form`: `YYYY-MM-DD HH:MM:SS`, `MM-DD HH:MM:SS` or `HH:MM:SS`.
 pub(super) fn stamp_form(form: Form, secs: u64, offset: i64) -> String {
-    let c = lico_host::transfer::civil(secs.min(LAST_SECS) as i64, offset);
+    let c = lico_util::time::civil(secs.min(LAST_SECS) as i64, offset);
     match form {
         Form::Full => format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute, c.second),
         Form::Short => format!("{:02}-{:02} {:02}:{:02}:{:02}", c.month, c.day, c.hour, c.minute, c.second),

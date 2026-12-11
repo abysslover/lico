@@ -506,7 +506,7 @@ mod room {
     #[test]
     fn the_short_and_the_clock_forms_are_the_full_time_without_its_year_and_its_date() {
         let secs = 1_795_000_000;
-        let full = crate::gui::blocks::stamp_text(secs, lico_host::transfer::utc_offset(secs as i64));
+        let full = crate::gui::blocks::stamp_text(secs, lico_util::time::utc_offset(secs as i64));
         for (main_w, from) in [(2200, 0), (696, 5), (603, 11)] {
             let (_, json) = drawn_json(main_w);
             assert_eq!(json["drawn"][0][2].as_str(), Some(&full[from..]), "at {main_w} the time is the full one from character {from}");

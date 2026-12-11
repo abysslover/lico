@@ -1,5 +1,5 @@
 //! The tests of what the host keeps of the records (`M25-P20`): the name of a new session, the counts of the command `records check` and `records chats`, and the SHA-256 of what each compressed
-//! frame decodes to (the hash is the host's, `conv_archive::sha256`, until it is a component). The adapters are tested in the component `lico-records`; the records written here are the ones it
+//! frame decodes to (the hash is the component `lico-archive`'s, `sha256`). The adapters are tested in the component `lico-records`; the records written here are the ones it
 //! gives its tests (`lico_records::testing`), small and invented, never a file of the owner's.
 
 use std::io::Read;
@@ -12,7 +12,7 @@ use lico_zstd::Frames;
 use serde_json::json;
 
 use super::*;
-use crate::conv_archive::sha256::hex_of;
+use lico_archive::sha256::hex_of;
 use crate::handoff::Scratch;
 
 #[test]

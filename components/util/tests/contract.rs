@@ -9,7 +9,7 @@ use lico_util::random::random_hex;
 use lico_util::shape::{dropped, refused_char, valid_path_shape, valid_provider_session, MAX_PATH};
 use lico_util::size::size_text;
 use lico_util::synthetic::{payload, realistic_line, text_line};
-use lico_util::time::parse_iso8601_ts;
+use lico_util::time::{civil, parse_iso8601_ts, utc_offset};
 use std::os::unix::fs::OpenOptionsExt;
 use std::time::Duration;
 
@@ -183,5 +183,47 @@ fn a_text_that_is_no_time_or_not_after_1970_has_none() {
         "1970-01-01T00:00:00Z", "1969-12-31T23:59:59Z", "1970-01-01T09:00:00+09:00",
     ] {
         assert_eq!(parse_iso8601_ts(refused), None, "{refused:?}");
+    }
+}
+
+#[test]
+fn a_unix_time_is_a_calendar_time_with_the_offset_the_system_gave_and_before_1970_as_well() {
+    let at = |secs, offset| {
+        let c = civil(secs, offset);
+        format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute, c.second)
+    };
+    assert_eq!(at(0, 0), "1970-01-01 00:00:00");
+    assert_eq!(at(-1, 0), "1969-12-31 23:59:59");
+    assert_eq!(at(1_000_000_000, 0), "2001-09-09 01:46:40");
+    assert_eq!(at(951_782_400, 0), "2000-02-29 00:00:00", "a leap day in a century year that is one");
+    assert_eq!(at(951_868_800, 0), "2000-03-01 00:00:00");
+    assert_eq!(at(4_107_542_400, 0), "2100-03-01 00:00:00", "and 2100 has none");
+    assert_eq!(at(0, 9 * 3600), "1970-01-01 09:00:00");
+    assert_eq!(at(86_399, 1), "1970-01-02 00:00:00");
+    assert_eq!(at(0, -(5 * 3600 + 1800)), "1969-12-31 18:30:00");
+}
+
+#[test]
+fn the_calendar_of_a_time_read_back_as_text_is_the_same_time() {
+    // `civil` and `parse_iso8601_ts` are written apart: a time shown as text with its offset must be read as the very second it came from
+    let offsets = [(0, "+00:00"), (9 * 3600, "+09:00"), (-(5 * 3600 + 1800), "-05:30")];
+    let mut times: Vec<i64> = (0..400).map(|i| 1 + i * 10_268_857).collect();
+    times.extend([86_399, 86_400, 86_401, 951_782_399, 951_782_400, 951_868_799, 951_868_800, 4_107_542_399, 4_107_542_400]);
+    for secs in times {
+        for (offset, text) in offsets {
+            let c = civil(secs, offset);
+            let shown = format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{text}", c.year, c.month, c.day, c.hour, c.minute, c.second);
+            assert_eq!(parse_iso8601_ts(&shown), Some(secs as u64), "{secs} shown as {shown}");
+        }
+    }
+}
+
+#[test]
+fn the_offset_the_system_has_is_a_number_of_seconds_within_a_day_of_utc_and_the_same_on_a_second_ask() {
+    // the zone of the machine is not asserted: only that the answer is a usable offset
+    for secs in [0, 1_000_000_000, 1_794_441_600, 4_107_542_400] {
+        let offset = utc_offset(secs);
+        assert!(offset.abs() < 86_400, "{secs}: {offset}");
+        assert_eq!(utc_offset(secs), offset, "{secs}: a second ask gives the same offset");
     }
 }

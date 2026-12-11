@@ -232,7 +232,7 @@ impl Times {
         }
         self.rows = match self.form {
             None => Vec::new(),
-            Some(form) => stamp_rows(hit, seq_of, &|seq| self.marked(seq), &|secs| super::blocks::stamp_form(form, secs, lico_host::transfer::utc_offset(secs as i64))),
+            Some(form) => stamp_rows(hit, seq_of, &|seq| self.marked(seq), &|secs| super::blocks::stamp_form(form, secs, lico_util::time::utc_offset(secs as i64))),
         };
         gutter_draw(controls, fs, swash, buf, size.0, size.1, gutter, col_px, area.0, area.1, &self.rows);
     }

@@ -1,7 +1,7 @@
 # M28-P06b Plan: The Calendar Conversion Goes Down To `lico-util`, And The Copy Of The Programs' Conversations Becomes A Component (`lico-archive`)
 
-- Status: in_progress (the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0
+- Status: done (local; see the report; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1 (the module `archive_cli` that the executable reaches the command through, S4; the steps are marked)
 - Branch: `phase/M28-P06b-archive-component`, on `phase/M28-P06a-procs-component` (`c5e0120`)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P06a (`lico-procs 0.0.1`); survey and order of P06 are in [its plan](20261211_17_M28-P06a_procs_component_plan.md)
@@ -45,11 +45,11 @@ Those two functions are not about a transfer between sessions: they are about 55
 
 ## Steps
 
-1. [ ] S1 `lico-util 0.0.5`: `civil`, `utc_offset`, `Civil` into `time.rs` (`git mv` is not possible for a part of a file: the lines are moved by hand and the test with them), the contract tests, `SPEC.md` of `lico-util`, receipt.
-2. [ ] S2 The nine callers and the window's five files by prefix (`lico_util::time::...`); `transfer.rs` loses the lines, `continuation.rs` its import; no re-export is left in `transfer`.
-3. [ ] S3 `components/archive/` (manifest, `SPEC.md`, the seven files and the tests moved with `git mv`, `mod.rs` becomes `lib.rs`, the names the compiler asks for `pub`), `tests/contract.rs`.
-4. [ ] S4 The host: `lib.rs` drops `pub mod conv_archive`; `main.rs` takes `lico_archive::run`; `host.rs` `lico_archive::start_schedule`; `records/tests.rs` the hash from the component; manifests.
-5. [ ] S5 Testmap (the `conv_archive` line goes), `tests/test_selection.py`, receipts of `lico-util`, `lico-archive` and the five components that name `lico-util` as a dependency (`lico-text`, `lico-agy-store`, `lico-claude-record`, `lico-sayings`, `lico-records`: they re-record, because the receipt covers what a component depends on), `check`, `graph`, `verify`; measure; patch 0.9.55, CHANGELOG, the report, the milestone row.
+1. [x] S1 `lico-util 0.0.5`: `civil`, `utc_offset`, `Civil` into `time.rs` (`git mv` is not possible for a part of a file: the lines are moved by hand and the test with them), the contract tests, `SPEC.md` of `lico-util`, receipt.
+2. [x] S2 The nine callers and the window's five files by prefix (`lico_util::time::...`); `transfer.rs` loses the lines, `continuation.rs` its import; no re-export is left in `transfer`.
+3. [x] S3 `components/archive/` (manifest, `SPEC.md`, the seven files and the tests moved with `git mv`, `mod.rs` becomes `lib.rs`, the names the compiler asks for `pub`), `tests/contract.rs`.
+4. [x] S4 The host: `lib.rs` drops `pub mod conv_archive`; `main.rs` reaches the command through the one-line module `archive_cli` (`pub use lico_archive::run;`, found in S5: naming the component in the dispatch of the executable would select the whole binary's tests on every change of the component); `host.rs` `lico_archive::start_schedule`; `records/tests.rs` the hash from the component; manifests.
+5. [x] S5 Testmap (the `conv_archive` line goes, `archive_cli = ["cli", "host"]` comes), `tests/test_selection.py`, receipts of `lico-util`, `lico-archive` and the five components that name `lico-util` as a dependency (`lico-text`, `lico-agy-store`, `lico-claude-record`, `lico-sayings`, `lico-records`: they re-record, because the receipt covers what a component depends on), `check`, `graph`, `verify`; measure; patch 0.9.55, CHANGELOG, the report, the milestone row.
 
 ## Acceptance
 

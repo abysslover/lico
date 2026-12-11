@@ -53,7 +53,7 @@ fn a_window_that_holds_each_form_draws_the_same_pixels_with_the_scroll_step_as_w
                 for row in side.app.ui.times.json()["drawn"].as_array().unwrap() {
                     let line = side.app.ui.hit_lines.iter().find(|l| l.0 == row[0].as_f64().unwrap() as f32).expect("a time stands at a line of the screen");
                     let secs = 1_795_000_000 + ((side.app.view.as_ref().unwrap().lines[line.2].0 - 1) / 3 * 3 + 1) as u64 * 7;
-                    assert_eq!(row[2].as_str().unwrap(), stamp_form(form, secs, lico_host::transfer::utc_offset(secs as i64)), "the time of the {form:?} form");
+                    assert_eq!(row[2].as_str().unwrap(), stamp_form(form, secs, lico_util::time::utc_offset(secs as i64)), "the time of the {form:?} form");
                 }
             }
             times_stay_in_the_text_area(&p.on);

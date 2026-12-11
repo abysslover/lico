@@ -52,7 +52,7 @@ fn hits_json(out: &Chats) -> Vec<Value> {
 /// The answer of the call, from what a search found (`out`) and the name of the page that follows (`next`).
 fn answer(terms: &Terms, out: &Chats, next: Option<String>) -> Reply {
     let (mut text, mut cut) = (format!("find: {}\n", terms.words().join(" ")), Vec::new());
-    chats_text(out, transfer::utc_offset(now_secs() as i64), &mut text, &mut cut);
+    chats_text(out, lico_util::time::utc_offset(now_secs() as i64), &mut text, &mut cut);
     if out.matched == 0 {
         text.push_str(if out.cut.is_some() { "no evidence yet: the search ended before the end of the list\n" } else { "no evidence: no conversation of this machine holds every word\n" });
     }

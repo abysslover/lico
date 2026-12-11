@@ -1,4 +1,4 @@
-"""M25-P29: `lico archive` through the real executable (class L3, a private home, no host and no window). What the unit tests of `conv_archive` prove about the rules of a pass is not repeated; here the
+"""M25-P29: `lico archive` through the real executable (class L3, a private home, no host and no window). What the unit and contract tests of the component `lico-archive` prove about the rules of a pass is not repeated; here the
 command line is: where the folder is set and who may read it, the exit codes, what a pass prints (counts and sizes, never a name or a word of a conversation), that a source is never written to, and
 that what a program removed stays in the archive. The real conversations of the person are not used: the home is a private folder."""
 

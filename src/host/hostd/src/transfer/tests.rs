@@ -26,23 +26,6 @@ fn a_size_is_a_tenth_of_a_unit_rounded_half_up_and_never_1024_of_the_unit_before
 }
 
 #[test]
-fn a_unix_time_is_a_calendar_time_with_the_offset_the_system_gave_and_before_1970_as_well() {
-    let at = |secs, offset| {
-        let c = civil(secs, offset);
-        format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute, c.second)
-    };
-    assert_eq!(at(0, 0), "1970-01-01 00:00:00");
-    assert_eq!(at(-1, 0), "1969-12-31 23:59:59");
-    assert_eq!(at(1_000_000_000, 0), "2001-09-09 01:46:40");
-    assert_eq!(at(951_782_400, 0), "2000-02-29 00:00:00", "a leap day in a century year that is one");
-    assert_eq!(at(951_868_800, 0), "2000-03-01 00:00:00");
-    assert_eq!(at(4_107_542_400, 0), "2100-03-01 00:00:00", "and 2100 has none");
-    assert_eq!(at(0, 9 * 3600), "1970-01-01 09:00:00");
-    assert_eq!(at(86_399, 1), "1970-01-02 00:00:00");
-    assert_eq!(at(0, -(5 * 3600 + 1800)), "1969-12-31 18:30:00");
-}
-
-#[test]
 fn a_session_is_called_by_its_name_then_its_folder_then_the_start_of_its_id_without_the_characters_that_would_split_a_header() {
     assert_eq!(label(ONE, Some("writer"), Some("/x/proj-x")), "writer");
     assert_eq!(label(ONE, Some("  "), Some("/x/proj-x")), "proj-x");

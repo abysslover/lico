@@ -1,4 +1,4 @@
-//! `lico archive` (`M25-P29`): Lico keeps its own copy of every conversation of Claude, Codex and agy, made by one steady process, so that what a program removes by its own policy, without
+//! `lico-archive`, the component of the command `lico archive` (`M25-P29`; a component since `M28-P06b`): Lico keeps its own copy of every conversation of Claude, Codex and agy, made by one steady process, so that what a program removes by its own policy, without
 //! asking, is not lost. A byte-exact copy of the programs' own files into a folder the person names (owner-only, outside every repository), never deleting what it has kept, never writing to
 //! a source. The rules and the reasons are in `doc/plans/202611/20261128/..._M25-P29_...plan.md`; `pass.rs` is where they are kept.
 //!
@@ -8,7 +8,7 @@ mod copy;
 mod manifest;
 mod pass;
 mod schedule;
-pub(crate) mod sha256;
+pub mod sha256;
 mod sources;
 #[cfg(test)]
 mod tests;
@@ -16,18 +16,18 @@ mod tests;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-pub use pass::{pass, Config, Report};
+use pass::{pass, Config, Report};
 /// Starts the thread of the host that runs one pass a minute after the host starts and one every half hour (`schedule.rs`).
 pub use schedule::start as start_schedule;
 
 const DEFAULT_RATE_MIB: u64 = 48;
 const DEFAULT_MIN_FREE_GIB: u64 = 20;
 const DEFAULT_QUIET_SECS: i64 = 60;
-pub const DEFAULT_EVERY_SECS: u64 = 1800;
+const DEFAULT_EVERY_SECS: u64 = 1800;
 const GIB: u64 = 1 << 30;
 const MIB: u64 = 1 << 20;
 
-pub const USAGE: &str = "usage: lico archive [--once | --every SECONDS] [--dry-run] [--dir PATH] [--rate MIB] [--min-free GIB] [--quiet SECONDS]\n       lico archive --status\n       lico archive --set-dir PATH\n";
+const USAGE: &str = "usage: lico archive [--once | --every SECONDS] [--dry-run] [--dir PATH] [--rate MIB] [--min-free GIB] [--quiet SECONDS]\n       lico archive --status\n       lico archive --set-dir PATH\n";
 
 /// What the person set, kept in Lico's own config file (`<config home>/lico/archive.json`, owner-only): the folder of the archive and, optionally, the speed and the free space left.
 #[derive(Debug, Default, PartialEq)]
@@ -103,7 +103,7 @@ fn write_last_pass(dir: &Path, at: i64, lines: &[String]) {
 }
 
 /// `1.5 GiB`, `300.0 MiB`, `12 B` (a tenth of a unit).
-pub fn bytes_text(n: u64) -> String {
+fn bytes_text(n: u64) -> String {
     if n >= GIB {
         format!("{:.1} GiB", n as f64 / GIB as f64)
     } else if n >= MIB {
@@ -116,7 +116,7 @@ pub fn bytes_text(n: u64) -> String {
 }
 
 fn day_text(at: i64) -> String {
-    let c = crate::transfer::civil(at, crate::transfer::utc_offset(at));
+    let c = lico_util::time::civil(at, lico_util::time::utc_offset(at));
     format!("{:04}-{:02}-{:02} {:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute)
 }
 
@@ -125,7 +125,7 @@ fn now_secs() -> i64 {
 }
 
 /// The report of a pass as lines for the person: one for each program, then what was left out and why a pass stopped. Counts and sizes only, never a name from a conversation.
-pub fn report_lines(report: &Report, dry_run: bool) -> Vec<String> {
+fn report_lines(report: &Report, dry_run: bool) -> Vec<String> {
     let mut lines = Vec::new();
     let (did, to) = if dry_run { ("would copy", "dry run") } else { ("copied", "pass") };
     for (agent, t) in &report.per_agent {
@@ -160,7 +160,7 @@ pub fn report_lines(report: &Report, dry_run: bool) -> Vec<String> {
 }
 
 /// What the manifest says, per program: how many paths, how big, the oldest and newest time, how many are gone from the source, how many old copies are kept beside newer ones.
-pub fn status_lines(dir: &Path) -> Vec<String> {
+fn status_lines(dir: &Path) -> Vec<String> {
     let state = manifest::load(dir);
     if state.is_empty() {
         return vec!["the archive holds nothing yet".to_string()];

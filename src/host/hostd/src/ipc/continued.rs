@@ -196,7 +196,7 @@ pub(super) fn run(shared: &Arc<Shared>, source: &str, kind: &str, again: Option<
     let (records, first) = read_records(&from)?;
     let (runs, approx) = times_of(shared, &from.id, first, from.last)?;
     let (code, now) = (lico_util::random::random_hex(4), crate::session::now_secs() as i64);
-    let offset = transfer::utc_offset(now);
+    let offset = lico_util::time::utc_offset(now);
     let head = Head { id: &from.id, label: &from.label, provider: from.provider, folder: from.folder.as_deref(), oldest: first.max(from.oldest), code: &code, offset, outside: false };
     let built = continuation::build(&head, &records, &Times { runs: &runs, approx: &approx }, FILE_CAP);
     drop((records, runs, approx));
@@ -241,7 +241,7 @@ pub(super) fn outside(shared: &Arc<Shared>, conversation: &serde_json::Map<Strin
     };
     let (records, runs) = lico_records::to_records(&found);
     let (code, now) = (lico_util::random::random_hex(4), crate::session::now_secs() as i64);
-    let offset = transfer::utc_offset(now);
+    let offset = lico_util::time::utc_offset(now);
     let name = text("name").map_or_else(|| crate::records::name_of(&found), str::to_string);
     // The folder the person names is checked by the creation of the session (and refused by name); the one the record names is used only when it is still there.
     let folder = text("folder").map(str::to_string).or_else(|| found.folder.clone().filter(|f| std::path::Path::new(f).is_absolute() && std::fs::metadata(f).is_ok_and(|m| m.is_dir())));
@@ -272,7 +272,7 @@ fn deliver(shared: &Arc<Shared>, head: &Head, built: continuation::Built, kind: 
             }
         }
     };
-    let at = crate::transfer::civil(now, head.offset);
+    let at = lico_util::time::civil(now, head.offset);
     let (date, time) = (format!("{:04}{:02}{:02}", at.year, at.month, at.day), format!("{:02}{:02}{:02}", at.hour, at.minute, at.second));
     let path = match crate::handoff::store(&shared.cfg.handoff_dir, &new, &date, &time, transfer::id7(head.id), "continuation", built.text.as_bytes()) {
         Ok(path) => path,

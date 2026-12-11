@@ -222,6 +222,7 @@
 # The area in which each top-level module's own code runs. Users of a module (`crate::name`) are added when it changes.
 accounts = ["host"]
 admin = ["host"]
+archive_cli = ["cli", "host"]   # `lico archive` (cli), the name the executable reaches the component `lico-archive` by, so that a change of the component selects these tests and not the whole binary's (the dispatch of the executable is `unified`); the schedule that runs it is started by the host (M28-P06b)
 bin = ["synth"]           # src/bin/synth_agent.rs: the agent test double
 board_ops = ["host"]   # the 16 socket-only operations of the board (M27-P01, `decision.*` M27-P02), split out of `board` so that the tools can use the board without joining the cycle
 broker = ["host"]
@@ -251,7 +252,6 @@ fsview = ["host"]
 helper = ["host"]
 gui = ["gui"]
 continuation = ["host"]
-conv_archive = ["cli", "host"]   # `lico archive` (cli) and the host that runs it on a schedule (host)
 handoff = ["host"]
 held = ["host"]   # who else holds a conversation (M25-P30): the host refuses its input and marks the session; the window half is under gui
 history = ["host"]

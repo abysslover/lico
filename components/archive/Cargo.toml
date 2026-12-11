@@ -1,0 +1,20 @@
+[package]
+name = "lico-archive"
+version = "0.0.1"
+edition = "2021"
+description = "Lico's own byte-exact copy of the conversations Claude Code, Codex and agy keep, made by one steady, paced and bounded pass that never writes to a source and never deletes what it has kept, with the command `lico archive`, its schedule and the SHA-256 it fingerprints with."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Keep a byte-exact copy of every conversation the programs (Claude Code, Codex, agy) keep, in a folder the person names, made by one steady pass that is paced and bounded, never writes to a source and never deletes what it has kept; say, in counts and sizes only, what a pass did. It owns the command `lico archive` and its schedule; it reads no conversation, only copies the files."
+spec = "SPEC.md"
+depends = ["lico-util"]
+external = []
+budget = { mib = 256, seconds = 30 }
