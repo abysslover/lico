@@ -27,7 +27,7 @@ use wal::{Resume, Wal};
 /// The longest text of one step that is kept, in bytes; a longer one is cut at a character and says so with `cut`.
 pub const MAX_TEXT: usize = 64 * 1024;
 
-/// The address of the block of embedded context in which the host tells the program where it is (M25-P39, `agy/conn.rs`), and what `agy` writes in front of such a block inside the words of the person
+/// The address of the block of embedded context in which the host tells the program where it is (M25-P39, `conn.rs` of the component `lico-agy`), and what `agy` writes in front of such a block inside the words of the person
 /// (measured with the real program 1.5.21, 2026-12-01); the reader cuts the note out of what the person said (`proto.rs`).
 pub const NOTE_URI: &str = "lico://note/place";
 pub const NOTE_HEADER: &str = "Content of lico://note/place:\n";

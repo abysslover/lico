@@ -3,7 +3,7 @@
 [workspace]
 resolver = "2"
 members = ["components/convo", "components/ws", "components/proxy", "components/engine",
-    "components/memguard", "components/browser-view", "components/frame", "components/sandbox", "components/cdp", "components/cdp-fake", "components/llm-fake", "components/llm-http", "components/llm-wire", "components/toolloop", "components/png", "components/vt", "components/fmindex", "components/util", "components/search", "components/board", "components/bots", "components/zstd", "components/text", "components/agy-store", "components/claude-record", "components/sayings", "components/records", "components/procs", "components/archive", "components/driver", "components/terminal", "components/local", "components/offered", "src/host/hostd", "src/host/gui", "src/host/lico", "tools/xtask", "tools/fake-engine"]
+    "components/memguard", "components/browser-view", "components/frame", "components/sandbox", "components/cdp", "components/cdp-fake", "components/llm-fake", "components/llm-http", "components/llm-wire", "components/toolloop", "components/png", "components/vt", "components/fmindex", "components/util", "components/search", "components/board", "components/bots", "components/zstd", "components/text", "components/agy-store", "components/claude-record", "components/sayings", "components/records", "components/procs", "components/archive", "components/driver", "components/terminal", "components/local", "components/offered", "components/agy", "src/host/hostd", "src/host/gui", "src/host/lico", "tools/xtask", "tools/fake-engine"]
 
 [profile.release]
 opt-level = 2

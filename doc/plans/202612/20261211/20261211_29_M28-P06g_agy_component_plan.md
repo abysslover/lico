@@ -1,7 +1,7 @@
 # M28-P06g Plan: The `agy` Session Becomes A Component (`lico-agy`), With Its Port To The Host Owned By The Component
 
-- Status: in_progress (local; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0 (steps marked as they are done, deviations at the end)
+- Status: done (local; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1 (the steps checked; the corrections said under Steps)
 - Branch: `phase/M28-P06g-agy-component`, on `main` (`b3a4601`: P05b to P06f are published, PR #28)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P06f (`lico-offered 0.0.1`, which `agy` names five times); the survey of P06 is in [the plan of P06a](20261211_17_M28-P06a_procs_component_plan.md), its renumbering in [that of P06f](20261211_27_M28-P06f_offered_component_plan.md)
@@ -65,11 +65,13 @@ Built with a host by hand as `local/tests.rs` does (`world`, a private state fol
 
 ## Steps
 
-1. [ ] S1 `components/agy/` (manifest with `sh` as the external program for the tests, `SPEC.md`, `conn.rs` and `map.rs` moved with `git mv`, `lib.rs` with `Agy`, `Surface`, `Begin`, `Applied`, `Wire`, `Handle`, `Actor`), the 37 unit tests moved with `git mv` (`src/tests.rs`, `src/tests/note.rs`, `src/tests/servers.rs`) with the fixture test cut out, the version of the program passed through `Begin`.
-2. [ ] S2 `tests/contract.rs` (about 10, with a recording `Surface` and a shell script as the program), then the receipt (`cargo xtask test lico-agy --record --offline`), `check`, `graph`, `verify`.
-3. [ ] S3 The host: `agy/mod.rs` as the glue (`Port`, `HostSurface`, `ToolKey`, `bot_server`), `agy/tests.rs` as the hub tests above plus the fixture test, `host.rs` names `Port`; `hostd/Cargo.toml` (dependency and dev-dependency with `testing`), root `Cargo.toml`, `Cargo.lock`.
-4. [ ] S4 Testmap (a line for each new host file, if any), `tests/test_selection.py` (the set for a `Cargo.lock` change), the classifier of staged paths names no file that would select everything; `tools/`, `tests/`, `components/` and `src/host/adapters/README.md` searched for what names the module before staging; a graph guard in `tools/xtask/tests/tools.rs` for the adapter (only `host` names it, no hub names it, the cycle of the hubs is measured before and after and said as it is).
-5. [ ] S5 Mutants (the component's code against its tests; the host's glue against the hub tests), measure (cold host test build against the commit before run again in the same session, builds after an edit of a host and a window source, tests, release program, host graph), the Python tests of the agy session with the simulator against the release program, patch 0.9.60, CHANGELOG, the report, the milestone row.
+1. [x] S1 `components/agy/` (manifest with `sh` as the external program for the tests, `SPEC.md`, `conn.rs` and `map.rs` moved with `git mv`, `lib.rs` with `Agy`, `Surface`, `Begin`, `Applied`, `Wire`, `Handle`, `Actor`), the 37 unit tests moved with `git mv` (`src/tests.rs`, `src/tests/note.rs`, `src/tests/servers.rs`) with the fixture test cut out, the version of the program passed through `Begin`.
+2. [x] S2 `tests/contract.rs` (about 10, with a recording `Surface` and a shell script as the program), then the receipt (`cargo xtask test lico-agy --record --offline`), `check`, `graph`, `verify`. **Corrected: 18 contract tests were built, seven of them after the mutants showed behaviours nothing watched.**
+3. [x] S3 The host: `agy/mod.rs` as the glue (`Port`, `HostSurface`, `ToolKey`, `bot_server`), `agy/tests.rs` as the hub tests above plus the fixture test, `host.rs` names `Port`; `hostd/Cargo.toml` (dependency and dev-dependency with `testing`), root `Cargo.toml`, `Cargo.lock`.
+4. [x] S4 Testmap (a line for each new host file, if any), `tests/test_selection.py` (the set for a `Cargo.lock` change), the classifier of staged paths names no file that would select everything; `tools/`, `tests/`, `components/` and `src/host/adapters/README.md` searched for what names the module before staging; a graph guard in `tools/xtask/tests/tools.rs` for the adapter (only `host` names it, no hub names it, the cycle of the hubs is measured before and after and said as it is).
+5. [x] S5 Mutants (the component's code against its tests; the host's glue against the hub tests), measure (cold host test build against the commit before run again in the same session, builds after an edit of a host and a window source, tests, release program, host graph), the Python tests of the agy session with the simulator against the release program, patch 0.9.60, CHANGELOG, the report, the milestone row.
+
+   **Corrected after S5: the cap that denies a ninth approval waiting is the host's (`MAX_APPROVALS`, 64), tested in the host; the component's own cap is `MAX_PENDING` 8 in `map.rs`, held by the unit tests of the mapping. 12 tests of the glue were built (about nine planned). The biggest cycle of the host stays 52 modules (the module was never in it) and the ratchet stays an equality. The release program grew by 74,496 bytes (+0.48%), more than the few KiB the risk list expected; the symbol comparison is in the report.**
 
 ## Acceptance
 

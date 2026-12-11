@@ -1,6 +1,6 @@
 """M25-P39: a session of agy is told where it is. Measured with the real program on 2026-12-01 (`python -m lico_measure place-measure`, the plan's report): a block of embedded context in `session/prompt`
 is read and kept in the conversation, a later one is the latest while the earlier one is still known, and the program has no start note of its own that the host may set. So the host gives the note of
-the place (the Bots place, or a pinned Bot) in front of the words of the FIRST prompt after each start of the program (`agy/conn.rs`, `bots::note_for_agy`), and the reader of the program's own store
+the place (the Bots place, or a pinned Bot) in front of the words of the FIRST prompt after each start of the program (`components/agy/src/conn.rs`, `bots::note_for_agy`), and the reader of the program's own store
 cuts the one line of the note out of what the person said (`agy_store`), so that what is shown of a conversation is what was said. Tried with the doubles through the real host: which start gets a note,
 what the block is, that a move tells the program again, that a session in a folder that is no Bot's is told nothing, and that the history of a conversation that had a note shows no note."""
 

@@ -1,0 +1,29 @@
+[package]
+name = "lico-agy"
+version = "0.0.1"
+edition = "2021"
+description = "The session kind agy as a component: Antigravity's program run as agy acp, the order of the Agent Client Protocol with it, the mapping of what it says to plain lines and approvals with caps, the queue of 16, the minimal environment, and the port (Surface) through which the host applies what the conversation decides to one session."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# `map_stream`, `Mapped`, `Answered` and `answer`, for the host's one test that holds the mapping to the files the Python reference is held to; never in the production build.
+testing = []
+
+[dependencies]
+lico-agy-store = { path = "../agy-store" }
+lico-driver = { path = "../driver" }
+lico-offered = { path = "../offered" }
+lico-procs = { path = "../procs" }
+lico-text = { path = "../text" }
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Run agy acp as a session: start the program as the person with a minimal environment and never the flag that skips its permissions, speak the Agent Client Protocol to it in the order the protocol needs (nothing before initialize is answered, the conversation opened before the first prompt, one prompt in flight, a deadline for what must be answered), map what it says to plain transcript lines and approvals with a cap on every size, keep a queue of 16, answer an approval once and never wider than that one request, switch the model and the effort, and end the process group with the conversation. It owns no session, account, registry, notice or tool: whatever has to reach the host goes through the port Surface that the host implements for one session."
+spec = "SPEC.md"
+depends = ["lico-agy-store", "lico-driver", "lico-offered", "lico-procs", "lico-text", "lico-util"]
+external = ["sh", "cat"]
+budget = { mib = 256, seconds = 30 }

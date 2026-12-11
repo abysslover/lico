@@ -39,7 +39,7 @@ pub enum Rec {
     Note(String),
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl Rec {
     pub fn text(&self) -> &str {
         match self {
@@ -446,7 +446,7 @@ impl Mapper {
 }
 
 /// The whole sequence at once, as the reference does: `{"dir": "host" | "agent", "msg": {...}}` items.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn map_stream(stream: &[Value], ask: bool) -> Mapped {
     let mut mapper = Mapper::new(ask);
     let mut all = Mapped::default();
@@ -463,7 +463,7 @@ pub fn map_stream(stream: &[Value], ask: bool) -> Mapped {
     all
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 fn merge(all: &mut Mapped, part: Mapped) {
     all.records.extend(part.records);
     all.approvals.extend(part.approvals);

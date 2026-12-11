@@ -360,3 +360,19 @@ fn the_browser_adapter_stays_outside_the_cycle_of_the_hubs_and_only_the_root_nam
         assert!(g.prod.keys().all(|(from, to)| !(to == "browser" && from == hub)), "{hub} must not name the adapter");
     }
 }
+
+#[test]
+fn the_agy_glue_stays_outside_the_cycle_of_the_hubs_and_only_the_start_of_the_host_names_it() {
+    let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
+    let g = graph::analyse(&hostd.join("lib.rs")).expect("the program's source is read");
+    assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap(), 52, "the glue of agy (the surface the component `lico-agy` asks of one session) must not make the cycle of the hubs larger; it is 52 since M28-P05c and the protocol, the mapping and the process of agy left the library with M28-P06g, which took four modules out of the whole graph and none out of the cycle");
+    let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
+    assert!(!in_cycle("agy"), "the glue is not part of the cycle");
+    let importers = |m: &str| g.prod.keys().filter(|(_, to)| to == m).map(|(from, _)| from.as_str()).collect::<Vec<_>>();
+    assert_eq!(importers("agy"), ["host"], "only the start of the host names the glue");
+    let host = fs::read_to_string(hostd.join("host.rs")).unwrap();
+    assert!(host.contains("agy::Port::new("), "the start of the host plugs the glue into the driver port");
+    for moved in ["conn.rs", "map.rs"] {
+        assert!(!hostd.join("agy").join(moved).exists(), "{moved} is the component `lico-agy` since M28-P06g: the protocol and the mapping are not the host's");
+    }
+}

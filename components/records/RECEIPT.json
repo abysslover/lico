@@ -6,15 +6,15 @@
       "seconds": 60
     },
     "compile_s": 3.3,
-    "peak_mib": 57.8,
+    "peak_mib": 57.3,
     "wall_s": 0.43
   },
   "date": "2026-12-11",
-  "hash": "aab9cb115f30bd4fd99c18327795492e2cd3554677ab3ec3082889794124c62c",
+  "hash": "ee2a5eb491e337cbaf928cc1d2406f0321d84d57ce6443dd9c66666e1378f555",
   "inputs": {
     "dependencies": [
       {
-        "hash": "98bdd5ea9530e9f0362ee0f1525d9d3f6f0649c789e866ccbc28fce06682767b",
+        "hash": "05f4b70334f2241fc0216794b0e0d71927b2595ea3d72744e169ed8ab97d9c7a",
         "name": "lico-agy-store"
       },
       {

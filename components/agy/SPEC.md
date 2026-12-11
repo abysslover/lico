@@ -1,0 +1,50 @@
+# lico-agy 0.0.1: the specification
+
+**Purpose.** Run `agy acp` (Antigravity's program) as a session: start it as the person with a minimal environment and never the flag that skips its permissions, speak the Agent Client Protocol to it in the order the protocol needs (nothing before `initialize` is answered, the conversation opened before the first prompt, one prompt in flight and the next inputs queued, a deadline for what must be answered), map what it says to plain transcript lines and approvals with a cap on every size, keep a queue of 16, answer an approval once and never wider than that one request, switch the model and the effort, and end the process group with the conversation. It owns no session, account, registry, notice or tool: whatever has to reach the host goes through the port `Surface`, which the host implements for one session.
+
+The code is the host's `agy` module (`M25`), moved without a change of behaviour (M28-P06g). What changed is only where the host's things are reached: the session, the account, the tools, the note of the place, the registry and the notices are behind `Surface`, and the effects of a turn are given to the host in one call (`Surface::apply`) so that it applies them under one lock of its session, in order, as it did. One thing had to be made explicit: the version of the program that `initialize` carries (`clientInfo.version`) was `env!("CARGO_PKG_VERSION")` of the host; inside a component that would be the version of the component, so the host gives it (`Begin::client_version`) and a contract test pins it.
+
+## Public API
+
+| Name | Meaning |
+|---|---|
+| `Agy::new(program, args)` | The adapter: the program, and the arguments the host was given for it (`--agy-arg`); `acp --disable-telemetry` always follows them. |
+| `Agy::accepts(Option<&Target>)` | `Ok` for no target; `option_unavailable` for any (the model is the program's own). |
+| `Agy::start(Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str>` | Asks `begin`, starts the process, asks `attach`, starts the threads and returns the handle the driver port gives the host. |
+| `trait Surface: Send + Sync` | The host's side, for one session: `begin() -> Result<Begin, &str>`, `attach(pid) -> bool`, `note() -> Option<String>`, `apply(&Wire, pid, heard, Vec<Effect>) -> Applied`, `ended(pid)`. |
+| `struct Begin { workspace, stored, home, servers, client_version }` | What a start needs: the folder, the conversation to bring back, the home of the account (none: the person's own places), the MCP servers the program is given, the version of the program that speaks. |
+| `struct Applied { fatal, answers }` | What the host did with a batch: whether the connection cannot go on, and the answers (`true` allows, `false` refuses) to the requests of the program that it decided at once. |
+| `struct Wire` | `send(&Value)` (a line for the program), `turn_ended()` (one input less is taken and not answered), `ask(number, request_id)` (an approval put to the person under this number), `forget_asked()`. |
+| `enum Effect` | `Send(Value)`, `Rec(Rec)`, `Submitted(id)`, `Observed(id)`, `Failed(id)`, `Session(id)`, `Model(name)`, `Turn { ok, more }`, `Approval(Approval)`, `Offer(Offered)`, `Chosen { token, what, value, result }`, `Fatal`: what the conversation decided; the host applies them in order. |
+| `enum Rec { Agent { raw, text }, Note(text) }`, `struct Approval { request_id, prompt, options }`, `struct Opt { option_id, kind, name }` | The words of the transcript and the request for a permission. |
+| `SERVER = "lico"` | The name of the one MCP server the host gives the program; the program shows a tool as `mcp_<server>_<tool>`. |
+| `testing::{map_stream, Mapped, Answered, answer, loose, Loose}` | Only with the feature `testing`: the mapping of a whole recorded stream and the answer to an approval, for the host's test that holds the mapping to the files the Python reference is held to; and a `Wire` that is joined to no process (`loose(pending)`, with the lines it was given, the count of inputs taken and the numbers asked), for the host's tests of what it does with a batch of effects. |
+
+The public names are exactly the ones above.
+
+## Invariants
+
+- **I1** The program runs with `env_clear` and these names only: `PATH`, `LANG`, `HOME` and the four `XDG_*` of the person when the session has no account; `PATH`, `LANG` and the account's `HOME` when it has one. No variable of the host reaches it. The arguments end with `acp --disable-telemetry`; the flag that skips its permissions is never passed.
+- **I2** Nothing is sent before `initialize` is answered; the conversation is opened (`session/new`, or `session/resume` and `session/load` for a stored one) before the first prompt; one prompt is in flight and the next inputs wait; the request of `initialize` and of the opening have a deadline (20 s, 60 s) and a switch is taken only by an open, idle conversation.
+- **I3** An approval is answered once and only as wide as that one request: allow means the one-shot yes of that request, a request the reader cut is refused and never put to a person, at most 8 wait at once (the next is cancelled), and a request the turn left unanswered is over with the turn.
+- **I4** A message of the person goes to a queue of 16 inputs taken and not yet answered (`busy` for the next, `session_disconnected` after the end); an input that was written to the program and not answered is not failed and never sent a second time, and one that was never written is failed.
+- **I5** What the program says is untrusted display data: a line is capped (4,096 bytes a record, 200 a prompt, 8 options, 256 tool calls followed), plain (no control characters), and a line over 256 KiB is cut where it is a long string and said with its size where it is not (`[line N omitted]`).
+- **I6** A refusal of the start is the host's own (`begin`) or `busy` (the program cannot start, its pipes are not there, or the session was deleted while it started: `attach` is false); the process of a refused start is killed and reaped, and the surface is let go.
+- **I7** The process group is killed when the output ends, whoever ended it; `Surface::ended(pid)` is called once, after the last effects were applied and the process was reaped; the surface is let go with the actor, so what the host put in it (the key of a tool) ends with the process.
+- **I8** `clientInfo.version` of `initialize` is `Begin::client_version`.
+
+## Errors
+
+None cross the boundary as a type: `start` and the `Link` methods answer with the host's own words (`busy`, `session_disconnected`, `unknown_approval`, the error of `begin`).
+
+## Dependencies
+
+`lico-driver` (`Link`, `Target`), `lico-text` (the line reader, the record of a line, the clips), `lico-offered` (what the program offers for its model and effort), `lico-agy-store` (`NOTE_URI`), `lico-util` (the shape of a conversation id), `lico-procs` (the one thread that spawns every provider), `serde_json`. The contract tests start a shell script as the program: `external = ["sh", "cat"]`; no real `agy`, no sign-in. Nothing of the host.
+
+## Versioning
+
+A change of what is sent to the program (a request, its order, its `clientInfo`), of the words of a transcript line or an approval, of a cap, of the environment the program gets, or of what `Surface` is asked is a new version. The host pins `=0.0.1` (the path dependency and the receipt). The version of the protocol the host speaks (`PROTOCOL = 1`) is pinned by `src/host/adapters/agy/capabilities.json` and the drift check, not here.
+
+## Tests
+
+Unit tests (`src/tests.rs` and `src/tests/`, 39): the mapping (bounds, records, approvals, answers), the order of the conversation without a process, the deadlines (20 s and 60 s), the note and the servers of a conversation, the environment of the program and the queue of the handle, and an id the program uses again in a later turn. The contract (`tests/contract.rs`, 18): a shell script as the program and a recording surface as the host: the order of the start and the version, the arguments and the folder of the program, the note with the first prompt only, a turn in order, an approval put to the person and answered once, an approval decided at once, a request that the reader cut refused, a switch, the queue of 16 and a full queue that uses up nothing, a refused start, the end of the output (what was said and not ended, the inputs that never reached the program, a switch nobody answered), the stop of the handle, the environment, a line too long (held and cut, and one that is no whole message). What the host does with a batch of effects (the log, the state, the approvals, the key of the tool, the process that becomes the session's, the Port, one real round through the component with a shell script) and the mapping against the three files the Python reference is held to are tests of the host (13).

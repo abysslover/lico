@@ -456,7 +456,7 @@ reason = "the builder of a store like the one agy keeps (the real SQLite library
 glob = "tests/fixtures/agy_acp/*.json"
 tests = ["tests/test_agy_adapter.py", "tests/test_agy_session.py"]
 cargo = ["agy::"]
-reason = "the sequences of an ACP conversation and the records they become: the tests read them by path, and the unit tests of the Rust adapter include them"
+reason = "the sequences of an ACP conversation and the records they become: the tests read them by path, and the host's test of the agy glue includes them (the component `lico-agy` maps by its own tests)"
 
 [[sources]]
 glob = "src/host/adapters/claude/**"

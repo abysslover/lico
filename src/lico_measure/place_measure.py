@@ -34,7 +34,7 @@ from pathlib import Path
 
 from .rig import private_dir
 
-# what the host passes to the program (`agy/mod.rs`, KEPT_ENV): nothing else
+# what the host passes to the program (`components/agy/src/lib.rs`, KEPT_ENV): nothing else
 PASSED_ENV = ("PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")
 TURN_TIMEOUT_S = 150
 MAX_PROMPTS = 2

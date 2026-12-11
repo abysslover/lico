@@ -6,11 +6,11 @@
       "seconds": 60
     },
     "compile_s": 2.5,
-    "peak_mib": 8.8,
-    "wall_s": 0.13
+    "peak_mib": 9.6,
+    "wall_s": 0.12
   },
   "date": "2026-12-11",
-  "hash": "98bdd5ea9530e9f0362ee0f1525d9d3f6f0649c789e866ccbc28fce06682767b",
+  "hash": "05f4b70334f2241fc0216794b0e0d71927b2595ea3d72744e169ed8ab97d9c7a",
   "inputs": {
     "dependencies": [
       {
@@ -74,7 +74,7 @@
       ],
       [
         "src/lib.rs",
-        "70434c2990a0f4bce76b84dda7003da904dc472885151279b1e8e23ee9549574"
+        "f836060fe3c6188f7291f44b2c86974bd8b5ee1877906b2ff3657a43604f2ac6"
       ],
       [
         "src/proto.rs",

@@ -1,5 +1,5 @@
 //! The conversation with `agy acp` as a state machine with no input or output of its own: what comes in (the start, an input of the person, a message of the program, the end of its
-//! output, the clock) goes in as a call, and what is to happen comes out as effects that the shell (`mod.rs`) applies to the process and to the session. That keeps the order of the
+//! output, the clock) goes in as a call, and what is to happen comes out as effects that the shell (`lib.rs`) applies to the process and to the session. That keeps the order of the
 //! protocol testable without a process: nothing is sent before `initialize` is answered, a conversation is opened (`session/new`, or `session/resume` and `session/load` for a stored
 //! one) before the first prompt, one prompt is in flight at a time and the inputs wait behind it, and a request that must be answered has a deadline.
 
@@ -113,6 +113,8 @@ pub struct Conn {
     can_embed: bool,
     /// The MCP servers the program is given when it opens the conversation (M25-P40): the stdio entries it starts itself (`name`, `command`, `args`, `env`). None for a session that is offered no tool.
     servers: Vec<Value>,
+    /// The version of the program that speaks (`clientInfo.version` of `initialize`): the host's, given by the host (`Begin::client_version`); a component that read its own would tell the program the version of the component.
+    client_version: &'static str,
 }
 
 impl Conn {
@@ -135,7 +137,13 @@ impl Conn {
             note: None,
             can_embed: false,
             servers: Vec::new(),
+            client_version: "",
         }
+    }
+
+    /// The version of the program that speaks, for `clientInfo` of `initialize` (set before `start`).
+    pub fn set_client_version(&mut self, version: &'static str) {
+        self.client_version = version;
     }
 
     /// The servers for `session/new`, `session/load` and `session/resume` of this start (`agy::bot_server`).
@@ -170,7 +178,7 @@ impl Conn {
         let params = json!({
             "protocolVersion": PROTOCOL,
             "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
-            "clientInfo": {"name": "lico", "version": env!("CARGO_PKG_VERSION")},
+            "clientInfo": {"name": "lico", "version": self.client_version},
         });
         self.request(&mut out, "initialize", params);
         out
