@@ -1,0 +1,171 @@
+{
+  "component": "lico-browser",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 30
+    },
+    "compile_s": 0.8,
+    "peak_mib": 7.0,
+    "wall_s": 0.33
+  },
+  "date": "2026-12-11",
+  "hash": "85ccc0e382b66351c9ca0dc3f805936e12e689ac26de24460241de4b3c52057a",
+  "inputs": {
+    "dependencies": [
+      {
+        "hash": "34b68ffe1838e8a5582d4aa757371fd362cb482c41c7f99a3345323a99c647a2",
+        "name": "lico-browser-view"
+      },
+      {
+        "hash": "37e71de46cf7eeea1d6f00352056a4631be811a2298763d6655030df1aefc8b4",
+        "name": "lico-cdp"
+      },
+      {
+        "hash": "15dfecd2c95f3b4f68f1c8a39123a53874e88e49763ea27bfd89480dc8bede02",
+        "name": "lico-driver"
+      },
+      {
+        "hash": "359a94309a3c94857b95dd9756353e00522e192bc741fb28401089783dc145a7",
+        "name": "lico-engine"
+      },
+      {
+        "hash": "8b4685d7b8a69f239f65259071b8e00af404065547349f0b671e14c856cf417b",
+        "name": "lico-frame"
+      },
+      {
+        "hash": "36c3ecde5d87129f7d2f1675ff02118dad3797c5adfaeacfa03a2e608aa4804c",
+        "name": "lico-pages"
+      },
+      {
+        "hash": "97178ae5033001963ad80409e7871b9ec8294b8636ab832baaf44f48e6e982d2",
+        "name": "lico-png"
+      },
+      {
+        "hash": "747d425ee41559a33d1af4d8fa44195ac6b68eaba64668a6a148d9ca436f5a57",
+        "name": "lico-proxy"
+      },
+      {
+        "hash": "025643f93e5b897d4b68188dfdbb5541cac96d0493c24d15fd68e83e4f369c87",
+        "name": "lico-sandbox"
+      },
+      {
+        "hash": "1ef621b8be04be8ac91508e7c143b8966f3e067b55e30c7d268945d63fa47df2",
+        "name": "lico-util"
+      }
+    ],
+    "externals": [
+      "tar",
+      "curl",
+      "mkfifo"
+    ],
+    "files": [
+      [
+        "Cargo.toml",
+        "8367ed8aa8294e9981d96f2efe03cbc587a012384b7216c6e2fdb20d05bf3962"
+      ],
+      [
+        "SPEC.md",
+        "9f9263de5c5657496297243bf421c828b3086be156721c516f3b77a37459aade"
+      ],
+      [
+        "src/engine.rs",
+        "9640db27310ab72653f4dc62a4f6a153a9ec7b04d6fd5494e7ad0d5fc37a52ad"
+      ],
+      [
+        "src/fonts.rs",
+        "de17e1fea05bdf403ed786fd1a78617a7283b65bc51bcf6dbe5f5e811b094950"
+      ],
+      [
+        "src/installer.rs",
+        "d479ad2721dd94567416c12251851fc74b4c4a4a31c3d92d095bf323051c8f13"
+      ],
+      [
+        "src/installer_tests.rs",
+        "c6d2f3502cf7c93afc77d68607bbbae498bd543be8c0ec2d82ec42a9e8445815"
+      ],
+      [
+        "src/lib.rs",
+        "08326856a139fc0f5667034c56945ab8bf3ddbf49bc2abdad3bac73dc10bb55d"
+      ],
+      [
+        "src/map.rs",
+        "306baa5cd046778a9f7a2fedf88767497b207be36848a6b61200191a76acbb81"
+      ],
+      [
+        "src/ops.rs",
+        "cdd7bb223e2fd9d021daf986bea87854412e53b7abc0768d817f01cf6da525a0"
+      ],
+      [
+        "src/ops_install_tests.rs",
+        "1dbf33b4360b73799099b83d35f32889231615a2129dd5e3599d475cb78748e2"
+      ],
+      [
+        "src/ops_tests.rs",
+        "77db00398a12dfeddb686e618c40c66f8251f65d24dac3c36458b3e0e48b8c73"
+      ],
+      [
+        "src/pages_ops.rs",
+        "fe25757989f52982c0a65a7a7486783e4c955f57c69787539ddda2ef145fb80d"
+      ],
+      [
+        "src/pages_ops_tests.rs",
+        "033d542cb9af7e1aac6a52bbc17b2b8750d5c58ac217ea36059980d6e7f9b7f9"
+      ],
+      [
+        "src/profile.rs",
+        "16de947676d17f7fecf42f3d76d6bd088cf98546e6097d5bc0f12afae540c90d"
+      ],
+      [
+        "src/reserved.rs",
+        "af5dd190a6b59d96051df73b7090f4bd6730ceaee2aa0dca35eeecc25a3085bb"
+      ],
+      [
+        "src/search.rs",
+        "3fa9aeb103e67d19a7208814ad63cd36feb1003871997e2306becd5e014e639e"
+      ],
+      [
+        "src/search_tests.rs",
+        "2715af9ac4eb90bebac992ffd31ad851295abf172ee322641223bc848260bc5b"
+      ],
+      [
+        "src/sha256.rs",
+        "4f7f3bee776ea27758c6be791af53625a28b1c8dfe7f550af8afe6f8b13f447a"
+      ],
+      [
+        "src/supervisor.rs",
+        "89f532e7f416766ddab15247bdeab038ccd6859d3172aa615da03080f34ed5f4"
+      ],
+      [
+        "src/supervisor_tests.rs",
+        "9b51453cb5281332122fd9c463fa1aa79d1801766126bac0c27133e4ff78b838"
+      ],
+      [
+        "src/testing.rs",
+        "a8267e0529f3a8e3e64792ca320a9d1b44904c32c7f19bc5ffb8f507df53506e"
+      ],
+      [
+        "src/watch.rs",
+        "8694392c31979298bc1defd7a27a07eec386972132ef4e74292c4c739178557a"
+      ],
+      [
+        "src/window_ops.rs",
+        "3cfd2f23f913fe9a59282df91a8679d11444196e94453f95a62db49b3d016a95"
+      ],
+      [
+        "tests/contract.rs",
+        "ecf08b0d919d656d8ed5f7e02f24829513f3549a9d5495c9c04cd6f300d671f6"
+      ]
+    ],
+    "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 80,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 80
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

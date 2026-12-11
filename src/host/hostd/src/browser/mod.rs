@@ -1,32 +1,28 @@
-//! The adapter `browser/` (M17-P06): a browser tab with no window yet. The host starts the engine (Moli, pinned release, hash-checked) only when a tab asks, behind `lico-sandbox`
-//! and the fetch guard `lico-proxy`, drives it with `lico-cdp`, keeps one `lico-browser-view` model per tab, and ends the engine with the last tab. It plugs in through the driver
-//! port (`lico_driver::register_ops`) and is registered once, from the root; no hub names it.
+//! The glue of the browser tab (`M17-P06`): the adapter itself is the component `lico-browser` (M28-P06i). What stays here is what only the host knows: where its state directory is
+//! (`HostSurface`, the one thing the component asks, answered from the shared handle of the host) and the version of the program, which the component tells the engine as Lico's. It is
+//! registered once, from the root; no hub names it. The system tests that run the real executable against the fake engine stay here too.
 
-mod engine;
-mod fonts;
-mod installer;
-mod map;
-mod ops;
-mod pages_ops;
-mod profile;
-mod reserved;
-mod search;
-mod sha256;
-mod supervisor;
-mod watch;
-mod window_ops;
-#[cfg(test)]
-mod ops_install_tests;
-#[cfg(test)]
-mod pages_ops_tests;
+use lico_driver::Opaque;
+use std::path::PathBuf;
+
 #[cfg(test)]
 mod real_probe;
 #[cfg(test)]
-mod search_tests;
-#[cfg(test)]
 mod system_tests;
+#[cfg(test)]
+mod tests;
+
+/// The host's side of the component's port: the state directory is the parent of the registry directory of the host's configuration.
+struct HostSurface;
+
+impl lico_browser::Surface for HostSurface {
+    fn state_dir(&self, shared: &Opaque) -> Option<PathBuf> {
+        let shared = shared.clone().downcast::<crate::core::Shared>().ok()?;
+        shared.cfg.registry_dir.parent().map(PathBuf::from)
+    }
+}
 
 /// Registers the browser's operations with the host (called once, from the root).
 pub fn register() {
-    lico_driver::register_ops(ops::Browser::new());
+    lico_driver::register_ops(lico_browser::Browser::new(std::sync::Arc::new(HostSurface), env!("CARGO_PKG_VERSION")));
 }

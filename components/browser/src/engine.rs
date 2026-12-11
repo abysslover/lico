@@ -41,6 +41,7 @@ pub struct Pins<'a> {
     pub engine: &'a str,
 }
 
+#[cfg(test)]
 pub const PINNED: Pins<'static> = Pins { engine: ENGINE_SHA256 };
 
 /// What `locate` found: the open engine file (the one to run), its directory (the fence lets the program read it) and whether it is not the pinned release.

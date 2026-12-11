@@ -1,6 +1,6 @@
 [package]
 name = "lico-host"
-version = "0.9.61"
+version = "0.9.62"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -21,17 +21,13 @@ path = "src/lib.rs"
 # The test-only names the window's own tests use (handoff::Scratch, clipboard::tests_x): the window crate asks for them as a dev-dependency.
 testing = []
 # Test builds only (`cargo xtask system`): a host that takes the engine's release address and hashes from a file named by a variable. The release build has no such code.
-install_seam = []
+install_seam = ["lico-browser/install_seam"]
 
 [dependencies]
 x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 lico-png = { path = "../../../components/png" }
 lico-llm-wire = { path = "../../../components/llm-wire" }
-lico-cdp = { path = "../../../components/cdp" }
-lico-sandbox = { path = "../../../components/sandbox" }
-lico-proxy = { path = "../../../components/proxy" }
-lico-browser-view = { path = "../../../components/browser-view" }
 lico-engine = { path = "../../../components/engine" }
 lico-memguard = { path = "../../../components/memguard" }
 lico-frame = { path = "../../../components/frame" }
@@ -55,6 +51,7 @@ lico-terminal = { path = "../../../components/terminal" }
 lico-local = { path = "../../../components/local" }
 lico-offered = { path = "../../../components/offered" }
 lico-pages = { path = "../../../components/pages" }
+lico-browser = { path = "../../../components/browser" }
 
 [dev-dependencies]
 lico-png = { path = "../../../components/png", features = ["testing"] }
@@ -67,5 +64,6 @@ lico-agy-store = { path = "../../../components/agy-store", features = ["testing"
 lico-claude-record = { path = "../../../components/claude-record", features = ["testing"] }
 lico-records = { path = "../../../components/records", features = ["testing"] }
 lico-offered = { path = "../../../components/offered", features = ["testing"] }
+lico-browser = { path = "../../../components/browser", features = ["testing"] }
 lico-llm-fake = { path = "../../../components/llm-fake" }
 lico-convo = { path = "../../../components/convo" }

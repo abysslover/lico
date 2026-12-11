@@ -343,6 +343,16 @@ pub(super) fn discover_path(addr: SocketAddr) -> Option<String> {
     map::socket_path(&String::from_utf8_lossy(&body))
 }
 
+/// What the fetch guard of an engine lets through: an ordinary tab's engine reaches public addresses only; the engine of the tabs the person opened with `local` reaches this machine's
+/// own services and NOTHING else (such a tab must never load a public page).
+fn fence_policy(local: bool) -> Policy {
+    if local {
+        Policy { allow_loopback: true, only_loopback: true }
+    } else {
+        Policy::default()
+    }
+}
+
 fn bring_up(setup: &Setup, gtx: Sender<Cmd>) -> Result<(Running, Reader), &'static str> {
     let scratch = scratch_dir(&setup.state_dir).map_err(|_| "engine_failed")?;
     // the engine's font library reads a file of the host's making (it has no option for a font directory, and the system's own configuration is outside the fence)
@@ -359,7 +369,7 @@ fn bring_up(setup: &Setup, gtx: Sender<Cmd>) -> Result<(Running, Reader), &'stat
         let refused = if let EventKind::Refused(status) = e.kind { Some(Refused { status, host: e.host.clone(), port: e.port, why: why_of(e.why) }) } else { None };
         let _ = gtx.send(Cmd::Guard(refused));
     });
-    let cfg = ProxyConfig { token: Some(guard_token.clone()), policy: if setup.local { Policy { allow_loopback: true, only_loopback: true } } else { Policy::default() }, observe: Some(observe), deny_port: Some(Arc::new(super::reserved::denied)), ..ProxyConfig::default() };
+    let cfg = ProxyConfig { token: Some(guard_token.clone()), policy: fence_policy(setup.local), observe: Some(observe), deny_port: Some(Arc::new(super::reserved::denied)), ..ProxyConfig::default() };
     let guard = match Proxy::start(cfg, Arc::new(Named(StdResolver)), Arc::new(StdConnector)) {
         Ok(g) => g,
         Err(_) => {
@@ -612,3 +622,7 @@ fn run_effects(setup: &Setup, caller: &Caller, id: &str, fx: Vec<Effect>) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "supervisor_tests.rs"]
+mod tests;

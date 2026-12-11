@@ -359,6 +359,10 @@ fn the_browser_adapter_stays_outside_the_cycle_of_the_hubs_and_only_the_root_nam
     for hub in ["core", "ipc", "http", "cli", "session", "folders", "transfer", "handoff", "codex", "admin"] {
         assert!(g.prod.keys().all(|(from, to)| !(to == "browser" && from == hub)), "{hub} must not name the adapter");
     }
+    let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
+    for moved in ["ops.rs", "engine.rs", "installer.rs", "supervisor.rs", "profile.rs", "map.rs", "watch.rs", "window_ops.rs"] {
+        assert!(!hostd.join("browser").join(moved).exists(), "{moved} is the component `lico-browser` since M28-P06i: the adapter is not the host's, only its glue is");
+    }
 }
 
 #[test]

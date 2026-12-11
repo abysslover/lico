@@ -1,0 +1,35 @@
+[package]
+name = "lico-browser"
+version = "0.0.1"
+edition = "2021"
+description = "The browser tab's adapter as a component: the engine (Moli, a pinned release, hash-checked) started only when a tab asks, behind the sandbox and the fetch guard, driven over the debugging protocol, one model per tab, installed when absent, ended with the last tab; the host gives it the state directory and the version of the program through the port Surface."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# The loopback release server, the hash of a file and the CA bundle list, for the host's system tests that run the real executable; never in the production build.
+testing = []
+# The install source may be named by a file (LICO_INSTALL_SEAM_FILE), for the system tests' fake release server; never in the release or in the plain build (a test of the suite checks that its name is absent).
+install_seam = []
+
+[dependencies]
+lico-browser-view = { path = "../browser-view" }
+lico-cdp = { path = "../cdp" }
+lico-driver = { path = "../driver" }
+lico-engine = { path = "../engine" }
+lico-frame = { path = "../frame" }
+lico-pages = { path = "../pages" }
+lico-png = { path = "../png" }
+lico-proxy = { path = "../proxy" }
+lico-sandbox = { path = "../sandbox" }
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Run the browser tab: the operations browser.open, list, close, shot, the window operations and the reopen/forget of remembered pages, answering the driver port; start the engine only when a tab asks and end it with the last tab; install the pinned engine when it is absent (one file, hash-checked, never over a link); keep one model per tab, at most 8 tabs and two engines, the sandbox and the fetch guard always in front of the engine. It owns no session, account, hub or window: the host gives it the state directory and the version of the program through the port Surface."
+spec = "SPEC.md"
+depends = ["lico-browser-view", "lico-cdp", "lico-driver", "lico-engine", "lico-frame", "lico-pages", "lico-png", "lico-proxy", "lico-sandbox", "lico-util"]
+external = ["tar", "curl", "mkfifo"]
+budget = { mib = 256, seconds = 30 }

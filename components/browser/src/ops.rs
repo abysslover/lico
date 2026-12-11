@@ -5,6 +5,7 @@ use super::engine::{self, Problem, Where, ARCHIVE_SHA256, ARCHIVE_URL, ENGINE_SH
 use super::fonts;
 use super::installer::{self, Source};
 use super::supervisor::{self, Cmd, Engine, Entry, Hub, Setup};
+use super::Surface;
 use lico_driver::{Opaque, Ops};
 use lico_browser_view::{EngineEvent, Phase, Tab};
 use lico_engine::{self as pack, Failure};
@@ -98,8 +99,12 @@ pub struct Browser {
     next: Mutex<u32>,
     /// The moment the browser began: the model's clock (milliseconds since it).
     pub(super) epoch: std::time::Instant,
-    /// The state directory of the host (the scratch directories and the owner's setting live in it).
+    /// The state directory of the host (the scratch directories and the owner's setting live in it), asked of the host once.
     state_dir: Mutex<Option<PathBuf>>,
+    /// What the component asks of the host (one thing: where its state directory is).
+    surface: Arc<dyn Surface>,
+    /// The version of the program that the engine is told is Lico's (the user agent); the host gives its own, so that a move of the code never changes it.
+    version: String,
     /// Where to look for the engine instead of the process's own home (a test gives its own; the product never does).
     at: Option<Where>,
     /// This browser, for the install thread that restarts the tabs that waited for it.
@@ -111,17 +116,20 @@ pub struct Browser {
 }
 
 impl Browser {
-    pub fn new() -> Arc<Browser> {
-        Self::build(None, installer::source_of_process())
+    /// The adapter. `version` is the version of the program (what the user agent says is Lico's); `surface` is the host's side.
+    pub fn new(surface: Arc<dyn Surface>, version: &str) -> Arc<Browser> {
+        Self::build(None, installer::source_of_process(), surface, version)
     }
 
-    fn build(at: Option<Where>, source: Source) -> Arc<Browser> {
+    fn build(at: Option<Where>, source: Source, surface: Arc<dyn Surface>, version: &str) -> Arc<Browser> {
         Arc::new_cyclic(|me| Browser {
             hub: Arc::new(Hub::new()),
             engines: Mutex::new([None, None]),
             next: Mutex::new(0),
             epoch: std::time::Instant::now(),
             state_dir: Mutex::new(None),
+            surface,
+            version: version.to_string(),
             at,
             me: me.clone(),
             installing: Mutex::new(false),
@@ -130,20 +138,19 @@ impl Browser {
     }
 
     #[cfg(test)]
-    pub(super) fn looking_in(at: Where) -> Arc<Browser> {
-        Self::build(Some(at), Source::pinned())
+    pub(super) fn looking_in(at: Where, surface: Arc<dyn Surface>, version: &str) -> Arc<Browser> {
+        Self::build(Some(at), Source::pinned(), surface, version)
     }
 
     #[cfg(test)]
-    pub(super) fn installing_from(at: Where, source: Source) -> Arc<Browser> {
-        Self::build(Some(at), source)
+    pub(super) fn installing_from(at: Where, source: Source, surface: Arc<dyn Surface>, version: &str) -> Arc<Browser> {
+        Self::build(Some(at), source, surface, version)
     }
 
     pub(super) fn state_dir_of(&self, shared: &Opaque) -> Option<PathBuf> {
         let mut slot = self.state_dir.lock().unwrap();
         if slot.is_none() {
-            let s = shared.clone().downcast::<crate::core::Shared>().ok()?;
-            *slot = s.cfg.registry_dir.parent().map(PathBuf::from);
+            *slot = self.surface.state_dir(shared);
         }
         slot.clone()
     }
@@ -173,7 +180,7 @@ impl Browser {
                     let font = fonts::find_on_this_machine();
                     prepared.font_missing = font.is_none();
                     let release = if located.unpinned { "unpinned".to_string() } else { RELEASE.trim_start_matches('v').to_string() };
-                    let setup = Setup { epoch: self.epoch, index, local, located, font_dir: font, state_dir, hub: self.hub.clone(), lico_version: env!("CARGO_PKG_VERSION").to_string(), release };
+                    let setup = Setup { epoch: self.epoch, index, local, located, font_dir: font, state_dir, hub: self.hub.clone(), lico_version: self.version.clone(), release };
                     match supervisor::start(setup) {
                         Ok(e) => engines[index] = Some(e),
                         Err(e) => return Err(e.0),

@@ -1,7 +1,7 @@
 # M28-P06i Plan: The Browser Tab Adapter Becomes A Component (`lico-browser`), With The Two Things It Asks Of The Host Behind A Port The Component Owns
 
-- Status: in_progress (local; the owner's word of 2026-12-11 "진행", on "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0 (steps marked as they are done, deviations at the end)
+- Status: done (local; the owner's word of 2026-12-11 "진행", on "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1 (the steps checked; the corrections said under Steps)
 - Branch: `phase/M28-P06h-browser-component` (kept from P06h; the work of P06i is on the same branch, after `8bceb30`)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P06h (`lico-pages 0.0.1`, the remembered pages that the adapter writes)
@@ -46,11 +46,13 @@
 
 ## Steps
 
-1. [ ] S1 `ops_tests.rs` split from `ops.rs` (a move, its own commit), so that the port has room.
-2. [ ] S2 `components/browser/` (manifest, `SPEC.md`, the 14 source files and 6 test files with `git mv` from `hostd/src/browser/`, `Surface`, `Browser::new(surface, version)`, `testing` module), `Cargo.lock`.
-3. [ ] S3 `tests/contract.rs`, then the receipt (`cargo xtask test lico-browser --record --offline`), `check`, `graph`, `verify`.
-4. [ ] S4 The host: `browser/mod.rs` as the glue (`register()`, `HostSurface`), `browser/tests.rs` for the glue and `system_tests.rs`, `real_probe.rs` kept with their paths; `hostd/Cargo.toml`, root `Cargo.toml`; `tests/testmap.toml`, `tests/test_selection.py`, the module name searched in `tools/`, `tests/`, `components/`; a graph guard in `tools/xtask/tests/tools.rs` (nothing but `host` names the component).
-5. [ ] S5 Mutants (the component against its tests, the glue against the host tests), measure (cold host test build against the commit before in the same session, host and window edit builds, tests, release program both ways, host graph), the Python tests of the browser tab against the release program, 0.9.62, CHANGELOG, the report, the milestone row.
+1. [x] S1 `ops_tests.rs` split from `ops.rs` (a move, its own commit), so that the port has room.
+2. [x] S2 `components/browser/` (manifest, `SPEC.md`, the 14 source files and 6 test files with `git mv` from `hostd/src/browser/`, `Surface`, `Browser::new(surface, version)`, `testing` module), `Cargo.lock`.
+3. [x] S3 `tests/contract.rs`, then the receipt (`cargo xtask test lico-browser --record --offline`), `check`, `graph`, `verify`.
+4. [x] S4 The host: `browser/mod.rs` as the glue (`register()`, `HostSurface`), `browser/tests.rs` for the glue and `system_tests.rs`, `real_probe.rs` kept with their paths; `hostd/Cargo.toml`, root `Cargo.toml`; `tests/testmap.toml`, `tests/test_selection.py`, the module name searched in `tools/`, `tests/`, `components/`; a graph guard in `tools/xtask/tests/tools.rs` (nothing but `host` names the component).
+5. [x] S5 Mutants (the component against its tests, the glue against the host tests), measure (cold host test build against the commit before in the same session, host and window edit builds, tests, release program both ways, host graph), the Python tests of the browser tab against the release program, 0.9.62, CHANGELOG, the report, the milestone row.
+
+   **Corrected after S5: 73 unit tests (71 moved, two new: the fence of a local or an ordinary engine, and the mode of the staging folder, besides three moved tests made stricter) and 7 contract tests were built (about 8 planned); the user agent's version is pinned by the host's system test run by hand and not by a contract test (an engine process is needed to see it); the glue has 2 tests (about 3 planned); one new file `testing.rs` and the feature `install_seam` (the plan did not see that the install seam of the system tests lives in the moved installer) are in the component; `fence_policy` was taken out of `bring_up` so that the fence of a local tab can be tested without an engine (no change of behaviour); the host dropped four dependencies it no longer names.**
 
 ## Acceptance
 

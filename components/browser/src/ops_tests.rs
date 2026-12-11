@@ -1,6 +1,10 @@
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
+extern "C" {
+    fn umask(mask: u32) -> u32;
+}
+
 fn req(v: Value) -> Map<String, Value> {
     v.as_object().cloned().unwrap()
 }
@@ -57,30 +61,38 @@ fn a_tab_id_and_a_picture_path_have_one_shape() {
     }
 }
 
-pub(in crate::browser) fn world(name: &str) -> (std::path::PathBuf, Arc<Browser>, Opaque) {
+/// The version the tests give as the program's.
+pub(crate) const VERSION: &str = "7.8.9";
+
+/// The host's side for a test: the state directory is the folder of the test, whatever handle comes.
+struct Folder(std::path::PathBuf);
+
+impl Surface for Folder {
+    fn state_dir(&self, _shared: &Opaque) -> Option<std::path::PathBuf> {
+        Some(self.0.clone())
+    }
+}
+
+pub(crate) fn world(name: &str) -> (std::path::PathBuf, Arc<Browser>, Opaque) {
     world_with(name, None)
 }
 
 /// A private home and state. With no `source` the self-install is switched off in the owner's setting file (so that no test downloads anything); with one, the browser installs from it.
-pub(in crate::browser) fn world_with(name: &str, source: Option<Source>) -> (std::path::PathBuf, Arc<Browser>, Opaque) {
+pub(crate) fn world_with(name: &str, source: Option<Source>) -> (std::path::PathBuf, Arc<Browser>, Opaque) {
     let dir = std::env::temp_dir().join(format!("lico_browser_ops_{name}_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&dir).unwrap();
-    let shared = crate::driver_hubs_tests::shared(&dir.join("state_parent_unused"));
     let state = std::env::temp_dir().join(format!("{}_state", dir.file_name().unwrap().to_string_lossy()));
     std::fs::create_dir_all(&state).unwrap();
-    // the state directory is the parent of the registry directory: give the host a registry inside `state`
-    let mut shared = Arc::try_unwrap(shared).ok().expect("the only owner");
-    shared.cfg.registry_dir = state.join("registry");
     let at = Where { home: dir.clone(), xdg_data: None, state_dir: state.clone() };
     let browser = match source {
-        Some(src) => Browser::installing_from(at, src),
+        Some(src) => Browser::installing_from(at, src, Arc::new(Folder(state.clone())), VERSION),
         None => {
             std::fs::write(state.join("browser.json"), r#"{"auto_install": false}"#).unwrap();
             std::fs::set_permissions(state.join("browser.json"), std::fs::Permissions::from_mode(0o600)).unwrap();
-            Browser::looking_in(at)
+            Browser::looking_in(at, Arc::new(Folder(state.clone())), VERSION)
         }
     };
-    (dir, browser, Arc::new(shared) as Opaque)
+    (dir, browser, Arc::new(0u8) as Opaque)
 }
 
 #[test]
@@ -94,7 +106,9 @@ fn an_engine_that_is_not_installed_is_a_tab_in_the_absent_phase_with_the_message
     let tab = &listed["tabs"][0];
     assert_eq!((tab["phase"].clone(), tab["expected_sha256"].clone(), tab["download"].clone()), (json!("absent"), json!(ENGINE_SHA256), json!(ARCHIVE_URL)));
     assert!(listed["engines"].as_array().unwrap().iter().all(|e| e["running"] == json!(false)), "no engine was started");
+    let asked = Instant::now();
     assert_eq!(browser.call(&shared, "browser.shot", &req(json!({"op": "browser.shot", "tab": "b1", "path": "/tmp/never.png"}))), Err("no_frame"));
+    assert!(asked.elapsed() < SHOT_WAIT / 2, "a tab with no engine has no picture and says so at once, it does not wait for one");
     let closed = browser.call(&shared, "browser.close", &req(json!({"op": "browser.close", "tab": "b1"}))).unwrap();
     assert_eq!(closed["engine_stopped"], json!(false));
     assert_eq!(browser.call(&shared, "browser.close", &req(json!({"op": "browser.close", "tab": "b1"}))), Err("unknown_tab"));
@@ -272,7 +286,11 @@ fn a_picture_is_written_to_a_new_owner_only_file_and_never_over_another() {
     std::fs::create_dir_all(&dir).unwrap();
     let image = lico_frame::Image { width: 3, height: 2, pixels: vec![0xFF_10_20_30, 0xFF_40_50_60, 0xFF_70_80_90, 0xFF_00_00_00, 0xFF_FF_FF_FF, 0xFF_12_34_56] };
     let path = dir.join("a.png");
-    assert_eq!(write_png(path.to_str().unwrap(), &image), Ok((3, 2)));
+    // with a umask that would let others read a file made with a looser mode: the file's own mode is what makes it the owner's alone
+    let before = unsafe { umask(0o022) };
+    let written = write_png(path.to_str().unwrap(), &image);
+    unsafe { umask(before) };
+    assert_eq!(written, Ok((3, 2)));
     assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
     let back = lico_frame::decode(&std::fs::read(&path).unwrap(), &lico_frame::Limits::default()).unwrap();
     assert_eq!(back.pixels, image.pixels, "the pixels come back as they went in (the order of the colours is right)");

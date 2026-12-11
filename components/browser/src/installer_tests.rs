@@ -1,57 +1,18 @@
 //! The installer against a fake release server on loopback (plain http: the test says so in its `Source`) and small fake archives made by the system `tar`. No real service.
 
 use super::*;
-use std::io::Write;
 use std::net::TcpListener;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
-pub(in crate::browser) enum Reply {
-    Body(Vec<u8>),
-    /// Says it is `claimed` bytes long, sends the body and closes.
-    Short(Vec<u8>, usize),
-    /// Answers only after the test has sent on the channel (the install is seen "installing" until then).
-    Held(Vec<u8>, std::sync::mpsc::Receiver<()>),
-}
+pub(crate) use crate::testing::{serve, Reply};
 
-pub(in crate::browser) struct Server {
-    pub url: String,
-    pub hits: Arc<AtomicUsize>,
-}
-
-pub(in crate::browser) fn serve(reply: Reply) -> Server {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/moli-x86_64-unknown-linux-gnu.tar.gz", listener.local_addr().unwrap());
-    let hits = Arc::new(AtomicUsize::new(0));
-    let counter = hits.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut s) = stream else { break };
-            counter.fetch_add(1, Ordering::SeqCst);
-            let mut buf = [0u8; 2048];
-            let _ = std::io::Read::read(&mut s, &mut buf);
-            let (body, claimed) = match &reply {
-                Reply::Body(b) => (b.clone(), b.len()),
-                Reply::Short(b, c) => (b.clone(), *c),
-                Reply::Held(b, gate) => {
-                    let _ = gate.recv();
-                    (b.clone(), b.len())
-                }
-            };
-            let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {claimed}\r\nConnection: close\r\n\r\n");
-            let _ = s.write_all(&body);
-        }
-    });
-    Server { url, hits }
-}
-
-pub(in crate::browser) fn scratch(name: &str) -> PathBuf {
+pub(crate) fn scratch(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("lico_installer_{name}_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
 
-pub(in crate::browser) fn where_in(home: &Path) -> Where {
+pub(crate) fn where_in(home: &Path) -> Where {
     Where { home: home.to_path_buf(), xdg_data: None, state_dir: home.join("state") }
 }
 
@@ -59,20 +20,20 @@ fn digest(bytes: &[u8]) -> String {
     sha256::hex_of(bytes).unwrap()
 }
 
-pub(in crate::browser) struct Fake {
+pub(crate) struct Fake {
     pub bytes: Vec<u8>,
     pub archive_sha: String,
     pub engine_sha: String,
 }
 
 /// The names of files inside the archive's own folder, as a listing would show them.
-pub(in crate::browser) fn inroot(names: &[&str]) -> Vec<String> {
+pub(crate) fn inroot(names: &[&str]) -> Vec<String> {
     names.iter().map(|n| format!("{}/{n}", lico_engine::ARCHIVE_ROOT)).collect()
 }
 
 /// An archive like the release's, made by tar: the archive's own folder with a `moli` file, a readme and a licence in a folder; `extra` runs in the folder that is archived (the one that
 /// holds the archive's own folder) before it is, to add a link, a pipe...; `tar_args` are the tar options and `names` what is archived (paths below the folder that is archived).
-pub(in crate::browser) fn archive(name: &str, tar_args: &[&str], names: &[String], extra: &dyn Fn(&Path)) -> Fake {
+pub(crate) fn archive(name: &str, tar_args: &[&str], names: &[String], extra: &dyn Fn(&Path)) -> Fake {
     let dir = scratch(name);
     let src = dir.join("src");
     let root = src.join(lico_engine::ARCHIVE_ROOT);
@@ -90,11 +51,11 @@ pub(in crate::browser) fn archive(name: &str, tar_args: &[&str], names: &[String
     fake
 }
 
-pub(in crate::browser) fn good(name: &str) -> Fake {
+pub(crate) fn good(name: &str) -> Fake {
     archive(name, &[], &inroot(&["moli", "README.md", "licenses/NOTICE.txt"]), &|_| {})
 }
 
-pub(in crate::browser) fn source_for(fake: &Fake, url: &str) -> Source {
+pub(crate) fn source_for(fake: &Fake, url: &str) -> Source {
     Source {
         url: url.to_string(),
         proto: "=http",
@@ -179,6 +140,36 @@ fn a_short_download_a_too_big_one_and_a_missing_curl_are_each_said_plainly() {
     src.search = Some("/nonexistent-folder".into());
     assert_eq!(install(&at, &src).unwrap_err(), Failure::CurlMissing);
     nothing_left(&at);
+    // an empty answer is a truncated download, even when the pinned hash were that of nothing at all
+    let empty = serve(Reply::Body(Vec::new()));
+    let mut src = source_for(&fake, &empty.url);
+    src.archive_sha256 = digest(b"");
+    assert_eq!(install(&at, &src).unwrap_err(), Failure::Truncated);
+    nothing_left(&at);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+extern "C" {
+    fn umask(mask: u32) -> u32;
+}
+
+#[test]
+fn the_staging_folder_is_the_owners_alone_while_the_download_runs() {
+    let home = scratch("staging");
+    let at = where_in(&home);
+    let fake = good("staging_a");
+    // a fetcher that records the mode of the folder it was told to write in, then fails: the folder is judged while it exists
+    let record = home.join("mode.txt");
+    let script = home.join("curl");
+    std::fs::write(&script, format!("#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --output ] && out=\"$2\"; shift; done\nstat -c %a \"$(dirname \"$out\")\" > '{}'\nexit 22\n", record.display())).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let mut src = source_for(&fake, "http://127.0.0.1:9/x");
+    src.fetcher = Some(script);
+    let before = unsafe { umask(0o022) };
+    let result = install(&at, &src);
+    unsafe { umask(before) };
+    assert!(result.is_err());
+    assert_eq!(std::fs::read_to_string(&record).unwrap().trim(), "700");
     let _ = std::fs::remove_dir_all(&home);
 }
 

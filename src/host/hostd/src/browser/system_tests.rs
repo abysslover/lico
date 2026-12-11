@@ -530,7 +530,7 @@ fn browser_input_reaches_the_engine_at_once_and_nothing_wakes_while_a_still_page
 #[ignore = "a system test of tests/system_tests.toml: run by `cargo xtask system` with LICO_BIN and LICO_FAKE_ENGINE set"]
 fn browser_engine_installs_itself_when_a_tab_is_opened_and_runs() {
     let _ = IGNORED;
-    use super::installer::tests::{serve, Reply};
+    use lico_browser::testing::{serve, Reply};
     use std::sync::atomic::Ordering;
     // a release of the test in the shape of Moli's: the fake engine, a readme and a licence file inside the archive's own folder, made by tar, served by a local fake server that
     // answers when the test says so
@@ -544,7 +544,7 @@ fn browser_engine_installs_itself_when_a_tab_is_opened_and_runs() {
     let archive = work.join("a.tar.gz");
     assert!(Command::new("tar").arg("-czf").arg(&archive).arg("-C").arg(&src).arg(lico_engine::ARCHIVE_ROOT).status().unwrap().success());
     let bytes = std::fs::read(&archive).unwrap();
-    let hex = |p: &Path| super::sha256::hex_of(std::fs::File::open(p).unwrap()).unwrap();
+    let hex = |p: &Path| lico_browser::testing::sha256_hex(std::fs::File::open(p).unwrap()).unwrap();
     let (gate, held) = std::sync::mpsc::channel();
     let server = serve(Reply::Held(bytes.clone(), held));
     let seam = work.join("seam.json");
@@ -604,10 +604,10 @@ fn browser_engine_is_started_in_the_shape_of_moli_and_the_old_stealth_setting_is
     assert!(line.contains(" --layout --resource --screencast-interval-ms 100"), "{line}");
     assert!(line.ends_with(" --log-level warn"), "{line}");
     assert!(!line.contains("stealth") && !line.contains("--proxy") && !line.contains("--token"), "no argument of the old engine: {line}");
-    let has_ca = super::profile::CA_BUNDLES.iter().any(|p| Path::new(p).is_file());
+    let has_ca = lico_browser::testing::CA_BUNDLES.iter().any(|p| Path::new(p).is_file());
     assert_eq!(line.contains(" --ca-cert /"), has_ca, "the system's CA bundle is passed when the machine has one: {line}");
     let ua = rig.engine_files("ua.log");
-    assert!(ua.len() == 1 && ua[0].contains("Lico/") && ua[0].contains("Moli/"), "the honest user-agent is sent: {ua:?}");
+    assert!(ua.len() == 1 && ua[0].contains(&format!("Lico/{} ", env!("CARGO_PKG_VERSION"))) && ua[0].contains("Moli/"), "the honest user-agent is sent: {ua:?}");
     let list = rig.call(json!({"op": "browser.list"}));
     assert_eq!(list["engine"], json!(lico_engine::label()), "{list}");
     assert_eq!((list["engines"][0]["socket_password"].clone(), list["engines"][0].get("stealth").cloned()), (json!(false), None), "{list}");

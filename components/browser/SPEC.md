@@ -1,10 +1,29 @@
-# The browser adapter (`browser/`) — specification
+# lico-browser 0.0.1: the specification of the browser adapter
 
-Version 2.1.0 (M20-P02: the engine is asked for JPEG frames and shots, quality 90, and `lico-frame` 0.2.0 reads them; 2.0.0 was M20-P01: the engine is Moli, held by the component `lico-engine`; 1.0.0 was M17-P06 with Obscura). Plan and approvals: `doc/plans/202611/20261117/20261117_19_M17-P06_browser_host_adapter_plan.md` (approved by the lead under the owner's delegation, mails 149 and 150). **MEASURED** facts about the engine are in the two measurement notes of M17; marks below say what is proved by a test of this crate.
+Version 2.2.0 (M28-P06i: the adapter became the component `lico-browser`, no change of behaviour; 2.1.0 was M20-P02: the engine is asked for JPEG frames and shots, quality 90, and `lico-frame` 0.2.0 reads them; 2.0.0 was M20-P01: the engine is Moli, held by the component `lico-engine`; 1.0.0 was M17-P06 with Obscura). Plan and approvals: `doc/plans/202611/20261117/20261117_19_M17-P06_browser_host_adapter_plan.md` (approved by the lead under the owner's delegation, mails 149 and 150). **MEASURED** facts about the engine are in the two measurement notes of M17; marks below say what is proved by a test of this crate.
 
 ## What it is
 
-A browser tab with no window yet. The host starts the engine (Moli, a pinned release, held by `lico-engine` with its own version and contract number) only when a tab asks, behind `lico-sandbox` and the fetch guard `lico-proxy`, drives it with `lico-cdp`, keeps one `lico-browser-view` model per tab, and ends the engine with the last tab. It plugs in through the operations port of `driver.rs` (`register_ops`, `ops_valid`, `ops_call`, `stop_all`) and is registered once from `unified.rs`; no hub names it, so the strongly connected component of the module graph is unchanged.
+A browser tab with no window yet. The adapter starts the engine (Moli, a pinned release, held by `lico-engine` with its own version and contract number) only when a tab asks, behind `lico-sandbox` and the fetch guard `lico-proxy`, drives it with `lico-cdp`, keeps one `lico-browser-view` model per tab, and ends the engine with the last tab. It plugs in through the operations port of `lico-driver` (`register_ops`) and is registered once from the host's root; no hub names it.
+
+## The component (M28-P06i)
+
+The code is the host's `browser/` module, moved without a change of behaviour into `components/browser/`. The component owns no session, account, hub or window; it asks the host one thing and is given one thing.
+
+| Name | Meaning |
+|---|---|
+| `Browser::new(surface: Arc<dyn Surface>, version: &str) -> Arc<Browser>` | The adapter; it implements `lico_driver::Ops` (the host registers it once with `lico_driver::register_ops`). `version` is the version of the PROGRAM, which the engine is told is Lico's in the user agent (`Mozilla/5.0 (X11; Linux x86_64) Lico/<version> Moli/<release>`): the host gives its own, so that a move of the code never turns it into the component's `0.0.1`. |
+| `trait Surface: Send + Sync` | The host's side. `state_dir(&self, shared: &Opaque) -> Option<PathBuf>`: the state directory of the host that the call came from (the owner's setting file `browser.json`, the remembered pages and the engine's scratch folders live in it); `None` when the handle is not the host's, and then nothing is started (`engine_failed`). The handle is the one the driver port passes on every call, unchanged. |
+| feature `testing` | `testing::{serve, Reply, sha256_hex, CA_BUNDLES}`: a fake release server on loopback, the SHA-256 of a file and the list of certificate bundles, for the host's system tests that run the real executable; never in the production build. |
+| feature `install_seam` | The install source may be named by a file (`LICO_INSTALL_SEAM_FILE`), for the system tests' fake release server; never in the release or in the plain build (`tests/test_install_seam_absent.py` checks that its name is absent). The host forwards it. |
+
+The operation names, their fields and their errors are the ones below; the public names are exactly `Browser`, `Surface` and, with the features, `testing`.
+
+**Versioning.** A change of an operation (its fields or answer), of a cap, of the fence, of what the engine is told (the user agent, its arguments) or of `Surface` is a new version of the component; the host pins `=0.0.1`. The engine contract number stays in `lico-engine`.
+
+**Dependencies.** `lico-driver`, `lico-engine`, `lico-browser-view`, `lico-frame`, `lico-cdp`, `lico-sandbox`, `lico-proxy`, `lico-png`, `lico-pages`, `lico-util`, `serde_json`; external programs `tar` and `curl` (the installer; a fake one in the tests) and `mkfifo` (one test). Nothing of the host.
+
+**Tests.** 71 unit tests (the module's own: validation, the engine file and its fence, the installer against a loopback server, the profile, the watch, the search, the remembered pages in the adapter) and 7 contract tests through the public names with a fake host. The system tests that need the real executable and the fake engine (`browser::system_tests::*`, `browser::real_probe`) stay in the host under their paths (`tests/system_tests.toml`).
 
 ## Operations (socket and `POST /v1` answer the same: one validation and one dispatch)
 
