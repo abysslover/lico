@@ -1,0 +1,47 @@
+//! One builder of the state the host's tests share (M28-P08): the configuration of a test host in a private folder, and a `Shared` made from any configuration. Seven tests used to write the
+//! 25 fields of `Config` and the 11 of `Shared` by hand; a test that needs another value (a program path, a retained count, a text switch) changes it in its own configuration and calls
+//! `shared_with`, so a new field of either type is added in one place.
+
+use crate::core::{Config, Shared};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicUsize;
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Instant;
+
+pub(crate) fn config(dir: &std::path::Path) -> Config {
+    std::fs::create_dir_all(dir.join("log")).unwrap();
+    std::fs::create_dir_all(dir.join("accounts")).unwrap();
+    Config {
+        login_bin: None, login_args: Vec::new(), login_timeout: 60, log_dir: dir.join("log"), agent: PathBuf::new(),
+        retain: 500, window: 20, queue_bytes: 1 << 20, payload: 4096, max_sessions: 8, codex: PathBuf::new(), codex_args: Vec::new(),
+        claude: PathBuf::new(), claude_args: Vec::new(), cred_bin: PathBuf::new(), cred_args: Vec::new(), job_bin: PathBuf::new(),
+        cred_dir: dir.join("cred"), workspace_root: dir.join("work"), handoff_dir: dir.join("handoff"),
+        accounts_dir: dir.join("accounts"), registry_dir: dir.join("registry"), ssh_bin: PathBuf::new(), ssh_config: None, text: true, realistic_text: false,
+    }
+}
+
+/// A shared state of the host with the configuration a test gives it (the accounts are read from the configuration's accounts folder, as the host reads them at its start); the registries of
+/// programs and parts are filled, as the host's tests always need them.
+pub(crate) fn shared_with(cfg: Config) -> Shared {
+    crate::seed_for_tests();
+    let accounts = crate::accounts::Accounts::load(&cfg.accounts_dir).unwrap();
+    Shared {
+        cfg, sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(), pending_creates: AtomicUsize::new(0),
+        accounts: crate::slot::Slot::with(Mutex::new(accounts)), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
+    }
+}
+
+/// The usual test host: the configuration of `config` in the folder `dir`.
+pub(crate) fn shared(dir: &std::path::Path) -> Arc<Shared> {
+    Arc::new(shared_with(config(dir)))
+}
+
+/// A shared state whose slots are all empty: what asks for the accounts makes them from the accounts folder of the configuration.
+pub(crate) fn shared_with_empty_slots(dir: &std::path::Path) -> Arc<Shared> {
+    crate::seed_for_tests();
+    Arc::new(Shared {
+        cfg: config(dir), sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(),
+        pending_creates: AtomicUsize::new(0), accounts: Default::default(), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
+    })
+}

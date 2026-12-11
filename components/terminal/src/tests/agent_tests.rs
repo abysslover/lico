@@ -115,9 +115,22 @@ fn a_shell_that_ended_has_no_agent_even_while_an_agent_it_started_still_holds_th
     let tab = rig.open("trap '' HUP; cp \"$(command -v sleep)\" \"$HOME/agy\"; \"$HOME/agy\" 30 & printf 'started\\n'; exit 0");
     rig.until(&tab, "the shell's end after the program started", |w| w["running"] == json!(false) && screen(w).contains("started"));
     let agy = rig.dir.join("agy").to_string_lossy().into_owned();
-    let alive_program = || {
-        std::fs::read_dir("/proc").unwrap().filter_map(|e| std::fs::read(e.ok()?.path().join("cmdline")).ok()).any(|c| String::from_utf8_lossy(&c).starts_with(&agy))
+    // the processes whose command line starts with the copy's path (M28-P08: the test ends them itself, so that none is left behind for the 30 seconds of its sleep)
+    let program_pids = || -> Vec<String> {
+        std::fs::read_dir("/proc")
+            .unwrap()
+            .filter_map(|e| {
+                let path = e.ok()?.path();
+                let cmdline = std::fs::read(path.join("cmdline")).ok()?;
+                String::from_utf8_lossy(&cmdline).starts_with(&agy).then(|| path.file_name()?.to_str().map(str::to_string)).flatten()
+            })
+            .collect()
     };
-    eventually("the program is still running", Duration::from_secs(5), alive_program);
-    assert_eq!(agent_of(&rig, &tab), (Value::Null, Value::Null), "the pty has no foreground group once the shell has ended");
+    eventually("the program is still running", Duration::from_secs(5), || !program_pids().is_empty());
+    let held = agent_of(&rig, &tab);
+    for pid in program_pids() {
+        let _ = std::process::Command::new("kill").args(["-KILL", &pid]).status();
+    }
+    eventually("the program has ended", Duration::from_secs(5), || program_pids().is_empty());
+    assert_eq!(held, (Value::Null, Value::Null), "the pty has no foreground group once the shell has ended");
 }

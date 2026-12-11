@@ -49,7 +49,7 @@ fn each_fixture_maps_to_the_records_approvals_answers_and_ignored_counts_the_pyt
 // ---------------------------------------------------------------- a host built by hand
 
 fn world(name: &str) -> Arc<Shared> {
-    crate::driver_hubs_tests::shared(&std::env::temp_dir().join(format!("lico_agy_host_{name}_{}", lico_util::random::random_hex(6))))
+    crate::test_shared::shared(&std::env::temp_dir().join(format!("lico_agy_host_{name}_{}", lico_util::random::random_hex(6))))
 }
 
 /// A session of `agy` that is running, with `pid` as the process that is the session's.

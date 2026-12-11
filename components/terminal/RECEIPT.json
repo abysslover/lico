@@ -6,11 +6,11 @@
       "seconds": 30
     },
     "compile_s": 0.1,
-    "peak_mib": 9.1,
-    "wall_s": 7.63
+    "peak_mib": 9.0,
+    "wall_s": 7.8
   },
   "date": "2026-12-11",
-  "hash": "75445aa9268b64dfe975d0022d43fdb9f7da6b3f75e0045c0c0da714281534f7",
+  "hash": "6b985fedab89b20e8e2e7d31159a5c2ed676aa73b1099ec39f71e2a897e4d0fb",
   "inputs": {
     "dependencies": [
       {
@@ -69,7 +69,7 @@
       ],
       [
         "src/tests/agent_tests.rs",
-        "903ac47d0a3bf5ac8258d44f3139b906bae252a7b9175633f35d34a2fe33fefd"
+        "8e7d5dadcbdb000bdfe1dc3b7de83fda215356a2ea9b30c085b60e2e4fa102c8"
       ],
       [
         "tests/contract.rs",

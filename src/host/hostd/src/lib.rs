@@ -43,6 +43,8 @@ pub mod folders;
 #[cfg(test)]
 mod driver_hubs_tests;
 #[cfg(test)]
+mod test_shared;
+#[cfg(test)]
 mod ops_hubs_tests;
 mod fsview;
 pub mod handoff;

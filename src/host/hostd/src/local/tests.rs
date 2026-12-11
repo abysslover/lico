@@ -11,9 +11,6 @@ use lico_llm_fake::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::sync::atomic::AtomicUsize;
-use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
@@ -33,20 +30,7 @@ struct World {
 fn world(name: &str) -> World {
     crate::seed_for_tests();
     let dir = std::env::temp_dir().join(format!("lico_local_{name}_{}", lico_util::random::random_hex(6)));
-    std::fs::create_dir_all(dir.join("log")).unwrap();
-    std::fs::create_dir_all(dir.join("accounts")).unwrap();
-    let cfg = crate::core::Config {
-        login_bin: None, login_args: Vec::new(), login_timeout: 60, log_dir: dir.join("log"), agent: PathBuf::new(),
-        retain: 500, window: 20, queue_bytes: 1 << 20, payload: 4096, max_sessions: 8, codex: PathBuf::new(), codex_args: Vec::new(),
-        claude: PathBuf::new(), claude_args: Vec::new(), cred_bin: PathBuf::new(), cred_args: Vec::new(), job_bin: PathBuf::new(),
-        cred_dir: dir.join("cred"), workspace_root: dir.join("work"), handoff_dir: dir.join("handoff"),
-        accounts_dir: dir.join("accounts"), registry_dir: dir.join("registry"), ssh_bin: PathBuf::new(), ssh_config: None, text: true, realistic_text: false,
-    };
-    let accounts = crate::accounts::Accounts::load(&cfg.accounts_dir).unwrap();
-    let shared = Arc::new(Shared {
-        cfg, sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(),
-        pending_creates: AtomicUsize::new(0), accounts: crate::slot::Slot::with(Mutex::new(accounts)), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
-    });
+    let shared = crate::test_shared::shared(&dir);
     let kind: &'static str = Box::leak(format!("local-{name}").into_boxed_str());
     lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
     World { shared, kind }

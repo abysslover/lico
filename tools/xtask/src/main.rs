@@ -160,12 +160,12 @@ fn main() -> ExitCode {
                     target.join("release/lico")
                 }
             };
-            let compiled = std::process::Command::new("cargo").args(["test", "--offline", "--no-run", "--message-format=json", "--bin", "lico", "-p", "lico", "--target-dir"]).arg(&target).output();
+            let compiled = std::process::Command::new("cargo").args(["test", "--offline", "--no-run", "--message-format=json", "--lib", "-p", "lico-host", "--features", "install_seam", "--target-dir"]).arg(&target).output();
             let Some(compiled) = compiled.ok().filter(|o| o.status.success()) else {
                 eprintln!("the tests of the program did not compile");
                 return ExitCode::FAILURE;
             };
-            let exe = String::from_utf8_lossy(&compiled.stdout).lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).find(|v| v["reason"] == "compiler-artifact" && v["profile"]["test"] == true && v["target"]["name"] == "lico" && v["executable"].is_string()).and_then(|v| v["executable"].as_str().map(PathBuf::from));
+            let exe = String::from_utf8_lossy(&compiled.stdout).lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).find(|v| v["reason"] == "compiler-artifact" && v["profile"]["test"] == true && v["target"]["name"] == "lico_host" && v["executable"].is_string()).and_then(|v| v["executable"].as_str().map(PathBuf::from));
             let Some(exe) = exe else {
                 eprintln!("the test binary of the program was not found");
                 return ExitCode::FAILURE;

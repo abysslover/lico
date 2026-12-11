@@ -25,7 +25,7 @@ fn the_socket_opens_a_terminal_and_the_http_door_never_does() {
     crate::terminal::register();
     let tag = lico_util::random::random_hex(6);
     let dir = std::env::temp_dir().join(format!("lico_term_hubs_{tag}"));
-    let shared = crate::driver_hubs_tests::shared(&dir);
+    let shared = crate::test_shared::shared(&dir);
     let work = std::fs::canonicalize({
         let work = std::env::temp_dir().join(format!("lico_term_hubs_work_{tag}"));
         std::fs::create_dir_all(&work).unwrap();
@@ -86,7 +86,7 @@ fn the_port_serves_the_names_asks_the_validator_and_the_stop_of_the_host_ends_ev
     let shell = work.join("s1.sh");
     std::fs::write(&shell, "#!/bin/sh\nexec sleep 30\n").unwrap();
     std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let shared: lico_driver::Opaque = crate::driver_hubs_tests::shared(&dir);
+    let shared: lico_driver::Opaque = crate::test_shared::shared(&dir);
     let open = json!({"op": "terminal.open", "cwd": work.to_string_lossy(), "shell": shell.to_string_lossy()});
     let tab = port.call(&shared, "terminal.open", &req(open)).unwrap()["tab"].as_str().unwrap().to_string();
     assert_eq!(port.call(&shared, "terminal.list", &req(json!({"op": "terminal.list"}))).unwrap()["terminals"].as_array().unwrap().len(), 1);

@@ -288,6 +288,25 @@ fn list_text(body: &str) -> String {
     format!("[[test]]\nname = \"a\"\npath = \"m::a\"\nwhy = \"needs the real host\"\nmib = 512\nseconds = 60\n{body}")
 }
 
+/// `M28-P08`: the runner once compiled the tests of the program crate while every entry of the list lives in the host library, so `cargo xtask system` ran no entry. Each entry must name an
+/// ignored test function that is declared in the host library, and the runner must compile that library's tests.
+#[test]
+fn every_system_test_of_the_list_is_an_ignored_test_of_the_host_library_that_the_runner_compiles() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let entries = system::parse(&fs::read_to_string(root.join("tests/system_tests.toml")).unwrap()).unwrap();
+    assert!(entries.len() >= 10, "the list holds the ten system tests of M28");
+    for e in &entries {
+        let parts: Vec<&str> = e.path.split("::").collect();
+        assert!(parts.len() == 3 && parts[1] == "system_tests", "{}: a path of the form module::system_tests::function", e.path);
+        let source = fs::read_to_string(root.join(format!("src/host/hostd/src/{}/system_tests.rs", parts[0]))).unwrap_or_else(|_| panic!("{}: no file of system tests in the host library", e.path));
+        let at = source.find(&format!("fn {}(", parts[2])).unwrap_or_else(|| panic!("{}: not declared", e.path));
+        assert!(source[..at].rsplit("\n\n").next().unwrap_or("").contains("#[ignore"), "{}: not ignored (it needs the real program)", e.path);
+    }
+    let main = fs::read_to_string(root.join("tools/xtask/src/main.rs")).unwrap();
+    assert!(main.contains(r#""--lib", "-p", "lico-host""#), "the runner compiles the tests of the host library");
+    assert!(main.contains(r#"v["target"]["name"] == "lico_host""#), "the runner picks the host library's test binary");
+}
+
 #[test]
 fn the_list_of_system_tests_is_read_and_its_problems_are_named() {
     let entries = system::parse(&format!("{}\n[[test]]\nname = \"b\"\npath = \"m::b\"\nwhy = \"another\"\nmib = 256\nseconds = 30\nmeasured_mib = \"81.3\"\nmeasured_seconds = \"4.2\"\n", list_text(""))).unwrap();
@@ -378,6 +397,34 @@ fn the_browser_adapter_stays_outside_the_cycle_of_the_hubs_and_only_the_root_nam
     for moved in ["ops.rs", "engine.rs", "installer.rs", "supervisor.rs", "profile.rs", "map.rs", "watch.rs", "window_ops.rs"] {
         assert!(!hostd.join("browser").join(moved).exists(), "{moved} is the component `lico-browser` since M28-P06i: the adapter is not the host's, only its glue is");
     }
+}
+
+/// `M28-P08`: seven tests of the host wrote the 25 fields of `Config` and the 11 of `Shared` by hand. Only the start of the host and the builder of the tests (`test_shared.rs`) say what a `Shared`
+/// is made of; any other file of the host that does is a new copy to be turned into `test_shared::shared_with`.
+#[test]
+fn only_the_start_of_the_host_and_the_test_builder_write_a_shared_state_by_hand() {
+    fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            if path.is_dir() {
+                rust_files(&path, out);
+            } else if path.extension().is_some_and(|x| x == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
+    let mut files = Vec::new();
+    rust_files(&hostd, &mut files);
+    assert!(files.len() > 100, "the host's source is walked");
+    let writers: Vec<String> = files
+        .iter()
+        .filter(|f| fs::read_to_string(f).unwrap().contains("pending_creates:"))
+        .map(|f| f.strip_prefix(&hostd).unwrap().to_string_lossy().into_owned())
+        .collect();
+    let mut writers = writers;
+    writers.sort();
+    assert_eq!(writers, ["host.rs", "test_shared.rs"], "a `Shared` is written by hand only at the start of the host and in the test builder");
 }
 
 #[test]

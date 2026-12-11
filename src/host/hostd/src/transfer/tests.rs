@@ -7,8 +7,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
-use std::sync::{Arc, Mutex, RwLock};
-use std::time::Instant;
+use std::sync::{Arc, Mutex};
 
 /// `hand_over` with a gate of its own: the tests run in parallel and the real gate admits two reads at once (`READERS`), so a test that shares it is refused `busy` now and then.
 pub(crate) fn hand_over(shared: &Shared, from: &str, to: &str) -> Reply {
@@ -114,11 +113,8 @@ pub(crate) fn world(ids: &[&str]) -> World {
         claude_args: Vec::new(), cred_bin: PathBuf::new(), cred_args: Vec::new(), job_bin: PathBuf::new(), cred_dir: path.join("cred"), workspace_root: path.join("work"), handoff_dir: path.join("handoff"),
         accounts_dir: path.join("accounts"), registry_dir: path.join("registry"), ssh_bin: PathBuf::new(), ssh_config: None, text: false, realistic_text: false,
     };
-    let accounts = crate::accounts::Accounts::load(&cfg.accounts_dir).unwrap_or_else(|_| panic!("accounts"));
-    let shared = Arc::new(Shared {
-        cfg, sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(), pending_creates: AtomicUsize::new(0),
-        accounts: crate::slot::Slot::with(Mutex::new(accounts)), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
-    });
+    std::fs::create_dir_all(&cfg.accounts_dir).unwrap();
+    let shared = Arc::new(crate::test_shared::shared_with(cfg));
     std::fs::create_dir_all(path.join("log")).unwrap();
     let mut inputs = HashMap::new();
     for id in ids {

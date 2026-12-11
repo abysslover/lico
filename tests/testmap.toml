@@ -239,6 +239,7 @@ parts = ["host"]            # the parts the host registers there
 parts_tests = ["host"]
 program_calls_tests = ["host"]
 slot_tests = ["host"]
+test_shared = ["host"]       # the builder of the test state (M28-P08); runs in the host
 input = ["host"]             # the input of a session and the answers to its cards (moved out of `core` by M28-P07e)
 readback = ["host"]          # the older records and the times of a session (moved out of `core` by M28-P07e)
 screentools = ["host"]     # the agent tools capture, clipboard_read and clipboard_write (S07a); runs in the host

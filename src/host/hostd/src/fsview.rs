@@ -369,17 +369,7 @@ mod tests {
             text: true,
             realistic_text: false,
         };
-        std::sync::Arc::new(Shared {
-            cfg,
-            sessions: std::sync::RwLock::new(Vec::new()),
-            views: std::sync::Mutex::new(std::collections::HashMap::new()),
-            started: std::time::Instant::now(),
-            pending_creates: std::sync::atomic::AtomicUsize::new(0),
-            accounts: crate::slot::Slot::with(std::sync::Mutex::new(crate::accounts::Accounts::load(&accounts_dir).unwrap())),
-            logins: Default::default(),
-            clip: Default::default(),
-            calls: Default::default(), panes: Default::default(),
-        })
+        std::sync::Arc::new(crate::test_shared::shared_with(cfg))
     }
 
     #[test]

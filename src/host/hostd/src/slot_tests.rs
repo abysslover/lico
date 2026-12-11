@@ -25,7 +25,7 @@ fn a_slot_asked_for_another_type_is_a_fault_said_at_once() {
 #[test]
 fn a_shared_state_with_empty_slots_gives_each_module_its_own_value_made_from_the_configuration() {
     let dir = std::env::temp_dir().join(format!("lico_slots_{}", lico_util::random::random_hex(6)));
-    let shared = crate::driver_hubs_tests::shared_with_empty_slots(&dir);
+    let shared = crate::test_shared::shared_with_empty_slots(&dir);
     // the accounts are read from the accounts folder of the configuration, once; a change through one call is seen by the next
     let made = crate::accounts::of(&shared).lock().unwrap().create("claude", "Work").unwrap();
     assert!(dir.join("accounts").join("accounts.json").exists(), "the accounts folder of the configuration is the one that was read");

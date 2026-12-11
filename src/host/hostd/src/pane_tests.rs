@@ -263,27 +263,8 @@ fn the_refusal_while_the_panes_are_off_says_who_decided_and_hints_at_no_way_roun
 // ---------------------------------------------------------------- the switch read at each call (M24-P05b)
 
 fn world() -> (Arc<Shared>, std::path::PathBuf) {
-    crate::seed_for_tests();
-    use std::collections::HashMap;
-    use std::path::PathBuf;
-    use std::sync::atomic::AtomicUsize;
-    use std::sync::RwLock;
     let dir = std::env::temp_dir().join(format!("lico_pane_{}", lico_util::random::random_hex(6)));
-    std::fs::create_dir_all(dir.join("log")).unwrap();
-    std::fs::create_dir_all(dir.join("accounts")).unwrap();
-    let cfg = crate::core::Config {
-        login_bin: None, login_args: Vec::new(), login_timeout: 60, log_dir: dir.join("log"), agent: PathBuf::new(),
-        retain: 500, window: 20, queue_bytes: 1 << 20, payload: 4096, max_sessions: 8, codex: PathBuf::new(), codex_args: Vec::new(),
-        claude: PathBuf::new(), claude_args: Vec::new(), cred_bin: PathBuf::new(), cred_args: Vec::new(), job_bin: PathBuf::new(),
-        cred_dir: dir.join("cred"), workspace_root: dir.join("work"), handoff_dir: dir.join("handoff"),
-        accounts_dir: dir.join("accounts"), registry_dir: dir.join("registry"), ssh_bin: PathBuf::new(), ssh_config: None, text: true, realistic_text: false,
-    };
-    let accounts = crate::accounts::Accounts::load(&cfg.accounts_dir).unwrap();
-    let shared = Arc::new(Shared {
-        cfg, sessions: RwLock::new(Vec::new()), views: std::sync::Mutex::new(HashMap::new()), started: Instant::now(),
-        pending_creates: AtomicUsize::new(0), accounts: crate::slot::Slot::with(std::sync::Mutex::new(accounts)), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
-    });
-    (shared, dir)
+    (crate::test_shared::shared(&dir), dir)
 }
 
 fn switch(shared: &Shared, on: bool) {

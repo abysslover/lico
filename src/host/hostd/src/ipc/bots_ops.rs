@@ -517,7 +517,7 @@ mod tests {
         use std::sync::{Arc, Mutex};
         for provider in ["claude", "codex"] {
             let dir = std::env::temp_dir().join(format!("lico_bring_{provider}_{}", lico_util::random::random_hex(6)));
-            let shared = crate::driver_hubs_tests::shared(&dir);
+            let shared = crate::test_shared::shared(&dir);
             let mut s = Session::new("s5a5a5a5a".into(), false, &shared.cfg.log_dir, 500, 20);
             s.provider = provider;
             s.state = State::Disconnected;

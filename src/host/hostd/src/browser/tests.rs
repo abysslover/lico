@@ -8,7 +8,7 @@ use std::sync::Arc;
 #[test]
 fn the_state_directory_is_the_parent_of_the_registry_directory_of_the_hosts_own_handle() {
     let dir = std::env::temp_dir().join(format!("lico_browser_glue_{}", lico_util::random::random_hex(6)));
-    let shared = crate::driver_hubs_tests::shared(&dir);
+    let shared = crate::test_shared::shared(&dir);
     let mut shared = Arc::try_unwrap(shared).ok().expect("the only owner");
     shared.cfg.registry_dir = dir.join("state").join("registry");
     let handle: Opaque = Arc::new(shared);
