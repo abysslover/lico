@@ -14,6 +14,7 @@ mod calls;
 pub mod capture;
 mod choices_cli;
 mod claude;
+mod program;
 pub mod cli;
 pub mod clipboard;
 mod continue_cli;
@@ -92,3 +93,9 @@ pub mod transfer;
 mod vdisplay;
 pub mod worktree;
 pub mod xjob;
+
+/// Registers the two programs a provider session runs (`claude`, `codex`) in the port the host owns (`program`); the executable calls it first, as for `browser::register`.
+pub fn register_programs() {
+    claude::register();
+    codex::register();
+}

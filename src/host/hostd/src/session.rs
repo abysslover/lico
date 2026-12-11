@@ -410,8 +410,8 @@ pub struct Session {
     pub state_at: u64, // when the state last changed (unix seconds); kept after a disconnect
     pub last_active_at: u64, // when the session last received input, provider output, or state change
     pub auto_title: Option<String>, // derived from the first user prompt (`>> `) when unnamed
-    pub codex: Option<crate::codex::Link>,
-    pub claude: Option<crate::claude::Link>,
+    pub codex: Option<Box<dyn std::any::Any + Send>>, // the link of a Codex program (`codex::Link`), erased so that the session names no adapter (`program`)
+    pub claude: Option<Box<dyn std::any::Any + Send>>, // the link of a Claude program (`claude::Link`), the same
     pub driver: Option<Box<dyn lico_driver::Link>>, // the link of a session of a driver kind, such as `local` (M16-P06)
     pub mode: &'static str, // "auto" (permissions skipped, the default of a new session) or "default" (the provider asks for what needs approval)
     pub provider: &'static str, // "codex" or "claude" for a provider session, empty otherwise

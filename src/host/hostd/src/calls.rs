@@ -418,10 +418,9 @@ pub(crate) fn flush_deferred(s: &mut crate::session::Session) {
         s.peer_turn.next_reply_slot = item.reply_slot;
         let sent = if let Some(link) = s.driver.as_mut() {
             link.send_input(&item.request_id, &item.send_text).map(|()| s.set_busy(true))
-        } else if s.codex.is_some() {
-            crate::codex::send_input(s, &item.request_id, &item.send_text).map(|()| s.set_busy(true))
-        } else if s.claude.is_some() {
-            crate::claude::send_input(s, &item.request_id, &item.send_text, None)
+        } else if let Some(program) = crate::program::of_link(s) {
+            let busy = s.codex.is_some(); // a Codex turn is marked busy here; a Claude turn marks itself
+            program.send_input(s, &item.request_id, &item.send_text, None).map(|()| if busy { s.set_busy(true) })
         } else if let Some(tx) = s.input_tx.as_ref() {
             let line = format!("I {} {}", item.request_id, lico_util::hex::hex(item.send_text.as_bytes()));
             match tx.try_send(line) {

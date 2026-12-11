@@ -9,6 +9,7 @@
 //! acknowledged when the provider replays the user message with the uuid the host gave it.
 
 use serde_json::{json, Value};
+use std::any::Any;
 use std::collections::HashMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -42,6 +43,15 @@ pub struct Link {
     turn_issue: Option<&'static str>, // what the assistant message of the turn in progress named as an issue of the account (`account_issue`), until the result of the turn
 }
 
+/// The link of the session, kept in the session as an `Any` so that the session names no adapter (`program`).
+fn claude_ref(slot: &Option<Box<dyn Any + Send>>) -> Option<&Link> {
+    slot.as_deref().and_then(|l| l.downcast_ref())
+}
+
+fn claude_mut(slot: &mut Option<Box<dyn Any + Send>>) -> Option<&mut Link> {
+    slot.as_deref_mut().and_then(|l| l.downcast_mut())
+}
+
 /// The id of the request for the program's own list of models (`initialize`): the answer says what it offers (`offered::from_claude_init`).
 const MODELS_ID: &str = "lico-models";
 
@@ -73,7 +83,7 @@ pub fn control(s: &mut Session, token: &str, what: &str, value: &str) -> Result<
         "effort" => json!({"subtype": "apply_flag_settings", "settings": {"effortLevel": value}}),
         _ => return Err("bad_request"),
     };
-    let link = s.claude.as_ref().ok_or("session_disconnected")?;
+    let link = claude_ref(&s.claude).ok_or("session_disconnected")?;
     send(link, json!({"type": "control_request", "request_id": token, "request": request}), None)
 }
 
@@ -114,9 +124,9 @@ fn new_uuid() -> String {
 
 /// One host input is one user message; the provider queues it behind a turn that is running.
 /// `picture`: a pasted picture; the message then holds the image block FIRST and the text after it.
-pub fn send_input(s: &mut Session, request_id: &str, text: &str, picture: Option<crate::pasted::Picture>) -> Result<(), &'static str> {
+pub fn send_input(s: &mut Session, request_id: &str, text: &str, picture: Option<crate::program::Picture>) -> Result<(), &'static str> {
     let session_id = s.codex_thread.clone();
-    let link = s.claude.as_mut().ok_or("session_disconnected")?;
+    let link = claude_mut(&mut s.claude).ok_or("session_disconnected")?;
     if link.pending_inputs.len() >= MAX_TRACKED_INPUTS {
         return Err("busy");
     }
@@ -148,7 +158,7 @@ pub fn send_input(s: &mut Session, request_id: &str, text: &str, picture: Option
 
 /// A host approval answer becomes the provider's decision for exactly that request.
 pub fn answer(s: &mut Session, number: i64, allow: bool) -> Result<(), &'static str> {
-    let link = s.claude.as_mut().ok_or("session_disconnected")?;
+    let link = claude_mut(&mut s.claude).ok_or("session_disconnected")?;
     let (request_id, input) = link.approvals.get(&number).cloned().ok_or("unknown_approval")?;
     let decision = if allow {
         json!({"behavior": "allow", "updatedInput": input})
@@ -162,10 +172,6 @@ pub fn answer(s: &mut Session, number: i64, allow: bool) -> Result<(), &'static 
 
 fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
-}
-
-pub fn start(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
-    spawn(shared, session, None)
 }
 
 pub fn start_with_resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
@@ -356,7 +362,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, turn_issue: None };
         request_models(&mut link);
         request_usage(&mut link);
-        s.claude = Some(link);
+        s.claude = Some(Box::new(link));
         s.set_state(State::Running);
         if let Some(provider_session) = &resume {
             s.codex_thread = Some(provider_session.clone());
@@ -521,7 +527,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             if let Some(issue) = crate::account_issue::named(message) {
                 s.account_issue = Some(issue.to_string());
                 crate::signin::issue_seen(s.account.as_deref(), issue);
-                if let Some(link) = s.claude.as_mut() {
+                if let Some(link) = claude_mut(&mut s.claude) {
                     link.turn_issue = Some(issue);
                 }
                 record(&mut s, &format!("[account issue] {issue}"));
@@ -530,7 +536,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
         Some("user") => {
             // our own message, replayed by the provider, acknowledges that input
             if let Some(uuid) = message["uuid"].as_str() {
-                let acknowledged = s.claude.as_mut().and_then(|link| link.pending_inputs.remove(uuid));
+                let acknowledged = claude_mut(&mut s.claude).and_then(|link| link.pending_inputs.remove(uuid));
                 if let Some(request_id) = acknowledged {
                     s.advance_input(&request_id, InputState::Observed);
                     return;
@@ -558,7 +564,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             crate::tokens::observe_claude_result(&s.id, message);
             s.set_busy(false);
             // an authentication or limit failure is shown against the account; nothing is retried under another one
-            let named = s.claude.as_mut().and_then(|link| link.turn_issue.take());
+            let named = claude_mut(&mut s.claude).and_then(|link| link.turn_issue.take());
             let issue = crate::account_issue::of_result(message, named);
             if let Some(issue) = issue {
                 s.account_issue = Some(issue.to_string());
@@ -584,7 +590,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
                 peer_done = s.peer_turn.finish(&sid, label);
             }
             s.mark_finished();
-            if let Some(link) = s.claude.as_mut() {
+            if let Some(link) = claude_mut(&mut s.claude) {
                 request_usage(link);
             }
             crate::calls::flush_deferred(&mut s);
@@ -620,7 +626,7 @@ fn control_request(s: &mut Session, message: &Value) -> bool {
         let _ = send(link, json!({"type": "control_response", "response": {"subtype": "error", "request_id": request_id, "error": why}}), None);
     };
     let approvals_pending = s.approvals.len();
-    let Some(link) = s.claude.as_mut() else { return false };
+    let Some(link) = claude_mut(&mut s.claude) else { return false };
     if request["subtype"] != PERMISSION_SUBTYPE {
         refuse(link, "unsupported by this client");
         return false;
@@ -636,9 +642,49 @@ fn control_request(s: &mut Session, message: &Value) -> bool {
     s.approval_counter += 1;
     let number = s.approval_counter;
     let prompt = approval_prompt(request["tool_name"].as_str().unwrap_or(""), &input);
-    if let Some(link) = s.claude.as_mut() {
+    if let Some(link) = claude_mut(&mut s.claude) {
         link.approvals.insert(number, (request_id, input));
     }
     s.add_approval(number, prompt);
     true
+}
+
+/// The Claude program behind the port the host owns (`program`).
+pub struct Claude;
+
+impl crate::program::Program for Claude {
+    fn kind(&self) -> &'static str {
+        "claude"
+    }
+    fn note(&self, s: &mut Session, line: &str) {
+        note(s, line);
+    }
+    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, picture: Option<crate::program::Picture>) -> Result<(), &'static str> {
+        send_input(s, request_id, text, picture)
+    }
+    fn answer(&self, s: &mut Session, number: i64, allow: bool) -> Result<(), &'static str> {
+        answer(s, number, allow)
+    }
+    fn control(&self, s: &mut Session, token: &str, what: &str, value: &str) -> Result<(), &'static str> {
+        control(s, token, what, value)
+    }
+    fn start(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
+        start_with_resume(&host(shared)?, session, resume)
+    }
+    fn resume(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
+        resume(&host(shared)?, session)
+    }
+    fn restart_after_change(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
+        restart_after_change(&host(shared)?, session)
+    }
+}
+
+/// The host's shared state behind the opaque handle of the port; a handle that is not the host's is a fault of the caller.
+fn host(shared: &lico_driver::Opaque) -> Result<Arc<Shared>, &'static str> {
+    shared.clone().downcast::<Shared>().map_err(|_| "engine_failed")
+}
+
+/// Puts the Claude program in the registry of the port (`lib.rs`: `register_programs`).
+pub fn register() {
+    crate::program::register(Arc::new(Claude));
 }

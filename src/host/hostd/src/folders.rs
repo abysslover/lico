@@ -324,11 +324,7 @@ pub fn start_provider_session(shared: &Arc<Shared>, kind: &str, bound: Option<(S
             crate::chats::seed_resumed_transcript(shared, &mut s, rid);
         }
     }
-    let started = if kind == "claude" {
-        crate::claude::start_with_resume(shared, &session, resume_id)
-    } else {
-        crate::codex::start_with_resume(shared, &session, resume_id)
-    };
+    let started = crate::program::of_kind(kind).start(&crate::program::handle(shared), &session, resume_id);
     if let Err(code) = started {
         let mut s = session.lock().unwrap();
         s.purged = true;

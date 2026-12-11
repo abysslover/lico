@@ -100,7 +100,7 @@ pub fn stop_op(shared: &Shared, session: Option<&str>) -> Reply {
             if active {
                 let mut s = found.lock().unwrap();
                 if s.provider == "claude" {
-                    crate::claude::note(&mut s, "[lico: real-screen control stopped by the person]");
+                    crate::program::of_kind("claude").note(&mut s, "[lico: real-screen control stopped by the person]");
                 }
             }
             usize::from(active)
@@ -117,7 +117,7 @@ pub fn stop_op(shared: &Shared, session: Option<&str>) -> Reply {
                 if let Some(found) = core::find(shared, sid) {
                     let mut s = found.lock().unwrap();
                     if s.provider == "claude" {
-                        crate::claude::note(&mut s, "[lico: real-screen control stopped by the person]");
+                        crate::program::of_kind("claude").note(&mut s, "[lico: real-screen control stopped by the person]");
                     }
                 }
             }

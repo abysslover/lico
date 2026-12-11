@@ -5,6 +5,7 @@
 //! that goes away is reported as disconnected, never as idle.
 
 use serde_json::{json, Value};
+use std::any::Any;
 use std::collections::HashMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -44,6 +45,15 @@ pub struct Link {
     buffers: HashMap<String, String>,
     pub ready: bool,
     refused: bool, // the program answered the thread it was asked for with an error: it will not go on (`M25-P35`)
+}
+
+/// The link of the session, kept in the session as an `Any` so that the session names no adapter (`program`).
+fn codex_ref(slot: &Option<Box<dyn Any + Send>>) -> Option<&Link> {
+    slot.as_deref().and_then(|l| l.downcast_ref())
+}
+
+fn codex_mut(slot: &mut Option<Box<dyn Any + Send>>) -> Option<&mut Link> {
+    slot.as_deref_mut().and_then(|l| l.downcast_mut())
 }
 
 extern "C" {
@@ -135,7 +145,7 @@ fn start_turn(link: &mut Link, mode: &str, choice: (Option<String>, Option<Strin
 pub fn send_input(s: &mut Session, request_id: &str, text: &str) -> Result<(), &'static str> {
     let thread = s.codex_thread.clone().ok_or("busy")?;
     let (mode, choice) = (s.mode, chosen(s));
-    let link = s.codex.as_mut().ok_or("session_disconnected")?;
+    let link = codex_mut(&mut s.codex).ok_or("session_disconnected")?;
     if !link.ready {
         return Err("busy");
     }
@@ -148,7 +158,7 @@ pub fn send_input(s: &mut Session, request_id: &str, text: &str) -> Result<(), &
 
 /// A host approval answer becomes the provider's decision for exactly that request.
 pub fn answer(s: &mut Session, number: i64, allow: bool) -> Result<(), &'static str> {
-    let link = s.codex.as_mut().ok_or("session_disconnected")?;
+    let link = codex_mut(&mut s.codex).ok_or("session_disconnected")?;
     let request_id = link.approval_map.get(&number).cloned().ok_or("unknown_approval")?;
     let decision = if allow { "accept" } else { "decline" };
     send(link, json!({"id": request_id, "result": {"decision": decision}}), None)?;
@@ -273,7 +283,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         s.agent_pid = pid;
         s.process_group = true;
         s.provider = "codex";
-        s.codex = Some(link);
+        s.codex = Some(Box::new(link));
         s.set_state(State::Running);
         if let Some(thread) = &resume {
             s.codex_thread = Some(thread.clone());
@@ -325,7 +335,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
     });
     let deadline = Instant::now() + READY_WAIT;
     while Instant::now() < deadline {
-        let (ready, refused) = session.lock().unwrap().codex.as_ref().map_or((false, false), |l| (l.ready, l.refused));
+        let (ready, refused) = codex_ref(&session.lock().unwrap().codex).map_or((false, false), |l| (l.ready, l.refused));
         if ready {
             return Ok(());
         }
@@ -339,7 +349,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
     }
     // never ready: the process is stopped and the session is left as it was before (disconnected to resume, nothing to create)
     let mut s = session.lock().unwrap();
-    let refused = s.codex.as_ref().is_some_and(|l| l.refused);
+    let refused = codex_ref(&s.codex).is_some_and(|l| l.refused);
     s.stop_process();
     s.codex = None;
     s.drop_program_approvals();
@@ -350,10 +360,6 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
 /// `refused` is told apart from `busy` inside this file only: a start of a session that the program refused, and a reconnect it refused, are `busy` for the caller at once (not after the wait).
 fn outside(done: Result<(), &'static str>) -> Result<(), &'static str> {
     done.map_err(|code| if code == "refused" { "busy" } else { code })
-}
-
-pub fn start(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
-    outside(spawn_provider(shared, session, None))
 }
 
 pub fn start_with_resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
@@ -439,14 +445,14 @@ fn handle_message(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, mess
 
 fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
     let Some(rpc_id) = id.as_i64() else { return };
-    let Some(link) = s.codex.as_mut() else { return };
+    let Some(link) = codex_mut(&mut s.codex) else { return };
     let Some(pending) = link.pending.remove(&rpc_id) else { return };
     let failed = message.get("error").map(|e| e.get("message").and_then(Value::as_str).unwrap_or("error").to_string());
     match pending {
         Pending::Init => {
             let _ = send(link, json!({"method": "initialized"}), None);
             let (mode, resumed) = (s.mode, s.codex_thread.clone());
-            let link = s.codex.as_mut().unwrap();
+            let link = codex_mut(&mut s.codex).unwrap();
             let _ = match resumed {
                 Some(thread) => rpc(link, "thread/resume", thread_params(mode, cwd, Some(&thread)), Pending::ThreadResume, None),
                 None => rpc(link, "thread/start", thread_params(mode, cwd, None), Pending::ThreadStart, None),
@@ -459,7 +465,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
                 if let Some(model) = message.pointer("/result/model").and_then(Value::as_str).filter(|m| !m.is_empty() && m.len() <= 60) {
                     s.model = Some(sanitize(model)); // only when the provider says so
                 }
-                if let Some(link) = s.codex.as_mut() {
+                if let Some(link) = codex_mut(&mut s.codex) {
                     link.ready = true;
                     let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
                     let _ = rpc(link, "model/list", json!({"limit": lico_offered::MAX_MODELS}), Pending::Models, None);
@@ -467,7 +473,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
             } else if let Some(reason) = failed {
                 // its own words (a provider that is no longer configured, a thread it cannot find) are said in the record, and the wait of the start ends here (`M25-P35`)
                 record(s, &format!("[Codex would not {}: {reason}]", if s.codex_thread.is_some() { "continue this conversation" } else { "start" }));
-                if let Some(link) = s.codex.as_mut() { link.refused = true; }
+                if let Some(link) = codex_mut(&mut s.codex) { link.refused = true; }
             }
         }
         Pending::Models => {
@@ -489,7 +495,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
             // the turn ended before the steer arrived and the provider refused it, so nothing was
             // applied: the input starts a turn of its own (and is still never sent twice)
             let (thread, mode, choice) = (s.codex_thread.clone().unwrap_or_default(), s.mode, chosen(s));
-            if let Some(link) = s.codex.as_mut() {
+            if let Some(link) = codex_mut(&mut s.codex) {
                 link.active_turn = None;
                 let input = json!([{"type": "text", "text": text, "text_elements": []}]);
                 if start_turn(link, mode, choice, &thread, input, Pending::Turn(rid.clone()), None).is_err() {
@@ -499,7 +505,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
         }
         Pending::Turn(rid) => match failed {
             None => {
-                if let Some((turn, link)) = message.pointer("/result/turn/id").and_then(Value::as_str).zip(s.codex.as_mut()) { link.active_turn = Some(turn.to_string()); }
+                if let Some((turn, link)) = message.pointer("/result/turn/id").and_then(Value::as_str).zip(codex_mut(&mut s.codex)) { link.active_turn = Some(turn.to_string()); }
                 s.advance_input(&rid, InputState::Observed);
             }
             Some(reason) => {
@@ -512,7 +518,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
         Pending::Steer(rid, _) => match failed {
             None => {
                 s.peer_turn.merge_steered_turn();
-                if let Some((turn, link)) = message.pointer("/result/turn/id").and_then(Value::as_str).zip(s.codex.as_mut()) { link.active_turn = Some(turn.to_string()); }
+                if let Some((turn, link)) = message.pointer("/result/turn/id").and_then(Value::as_str).zip(codex_mut(&mut s.codex)) { link.active_turn = Some(turn.to_string()); }
                 s.advance_input(&rid, InputState::Observed);
             }
             Some(reason) => { s.advance_input(&rid, InputState::Failed); record(s, &format!("[input refused] {reason}")); }
@@ -521,7 +527,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
 }
 
 fn server_request(s: &mut Session, id: Value, method: &str, params: &Value) -> bool {
-    let Some(link) = s.codex.as_mut() else { return false };
+    let Some(link) = codex_mut(&mut s.codex) else { return false };
     let approval = matches!(method, "item/commandExecution/requestApproval" | "item/fileChange/requestApproval");
     if approval {
         if lines::has_cut(params) {
@@ -560,7 +566,7 @@ fn server_request(s: &mut Session, id: Value, method: &str, params: &Value) -> b
 fn flush(s: &mut Session, item: &str, is_agent_msg: bool) {
     let item = clip(item, 128);
     let item = item.as_str();
-    let rest = s.codex.as_mut().and_then(|l| l.buffers.remove(item)).unwrap_or_default();
+    let rest = codex_mut(&mut s.codex).and_then(|l| l.buffers.remove(item)).unwrap_or_default();
     if !rest.is_empty() {
         record_agent(s, rest.trim_end_matches('\r'), is_agent_msg);
     }
@@ -569,7 +575,7 @@ fn flush(s: &mut Session, item: &str, is_agent_msg: bool) {
 fn delta(s: &mut Session, item: &str, text: &str, is_agent_msg: bool) {
     let item = clip(item, 128);
     let item = item.as_str();
-    let Some(link) = s.codex.as_mut() else { return };
+    let Some(link) = codex_mut(&mut s.codex) else { return };
     let whole = format!("{}{}", link.buffers.get(item).map(String::as_str).unwrap_or(""), text);
     let mut parts: Vec<&str> = whole.split('\n').collect();
     let mut rest = parts.pop().unwrap_or("").to_string();
@@ -645,7 +651,7 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
             }
         }
         "turn/started" => {
-            if let Some(link) = s.codex.as_mut() {
+            if let Some(link) = codex_mut(&mut s.codex) {
                 link.active_turn = params.pointer("/turn/id").and_then(Value::as_str).map(str::to_string);
             }
             s.set_busy(true);
@@ -653,7 +659,7 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
         }
         "turn/completed" => {
             crate::tokens::observe_codex(&s.id, method, params);
-            if let Some(link) = s.codex.as_mut() {
+            if let Some(link) = codex_mut(&mut s.codex) {
                 link.active_turn = None;
                 let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
             }
@@ -669,7 +675,7 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
         }
         "error" => record_text(s, "[error] ", &text("/error/message")),
         "serverRequest/resolved" => {
-            if let (Some(link), Some(resolved)) = (s.codex.as_mut(), params.get("requestId")) {
+            if let (Some(link), Some(resolved)) = (codex_mut(&mut s.codex), params.get("requestId")) {
                 let numbers: Vec<i64> = link.approval_map.iter().filter(|(_, v)| *v == resolved).map(|(n, _)| *n).collect();
                 for number in numbers {
                     link.approval_map.remove(&number);
@@ -680,4 +686,49 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
         _ => {} // thread state and everything else is not shown
     }
     false
+}
+
+/// The Codex program behind the port the host owns (`program`).
+pub struct Codex;
+
+impl crate::program::Program for Codex {
+    fn kind(&self) -> &'static str {
+        "codex"
+    }
+    fn note(&self, s: &mut Session, line: &str) {
+        note(s, line);
+    }
+    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, _picture: Option<crate::program::Picture>) -> Result<(), &'static str> {
+        send_input(s, request_id, text)
+    }
+    fn answer(&self, s: &mut Session, number: i64, allow: bool) -> Result<(), &'static str> {
+        answer(s, number, allow)
+    }
+    fn start(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
+        start_with_resume(&host(shared)?, session, resume)
+    }
+    fn resume(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
+        resume(&host(shared)?, session)
+    }
+    /// Codex has no separate restart: a disconnected session starts again on its own thread, as `bots_ops` always did.
+    fn restart_after_change(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
+        let thread = {
+            let s = session.lock().unwrap();
+            if s.state != State::Disconnected {
+                return Err("busy");
+            }
+            s.codex_thread.clone()
+        };
+        start_with_resume(&host(shared)?, session, thread)
+    }
+}
+
+/// The host's shared state behind the opaque handle of the port; a handle that is not the host's is a fault of the caller.
+fn host(shared: &lico_driver::Opaque) -> Result<Arc<Shared>, &'static str> {
+    shared.clone().downcast::<Shared>().map_err(|_| "engine_failed")
+}
+
+/// Puts the Codex program in the registry of the port (`lib.rs`: `register_programs`).
+pub fn register() {
+    crate::program::register(Arc::new(Codex));
 }

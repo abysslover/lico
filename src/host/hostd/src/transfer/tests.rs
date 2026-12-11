@@ -10,6 +10,11 @@ use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
+/// `hand_over` with a gate of its own: the tests run in parallel and the real gate admits two reads at once (`READERS`), so a test that shares it is refused `busy` now and then.
+pub(crate) fn hand_over(shared: &Shared, from: &str, to: &str) -> Reply {
+    hand_over_gated(shared, from, to, &AtomicUsize::new(0))
+}
+
 pub(crate) const ONE: &str = "s0123456789abcdef";
 pub(crate) const TWO: &str = "s1111111111111111";
 pub(crate) const THREE: &str = "s2222222222222222";

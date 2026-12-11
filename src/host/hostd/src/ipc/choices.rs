@@ -121,7 +121,7 @@ fn ask(found: &Arc<Mutex<Session>>, what: &str, value: &str) -> Result<Value, Fa
     let sent = {
         let mut s = found.lock().unwrap();
         if s.provider == "claude" {
-            crate::claude::control(&mut s, &token, what, value)
+            crate::program::of_kind("claude").control(&mut s, &token, what, value)
         } else {
             match s.driver.as_mut() {
                 Some(link) => link.choose(&token, what, value),

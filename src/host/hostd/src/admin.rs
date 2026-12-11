@@ -167,16 +167,12 @@ pub fn session_mode(shared: &Arc<Shared>, session: &str, generation: i64, mode: 
         } else {
             s.mode = next_mode;
             let note = format!("[permission mode: {next_mode}]");
-            if s.provider == "claude" {
-                crate::claude::note(&mut s, &note);
-            } else {
-                crate::codex::note(&mut s, &note);
-            }
+            crate::program::of_kind(s.provider).note(&mut s, &note);
         }
         (s.id.clone(), s.provider, was_running, prev_mode, true)
     };
     if changed && provider == "claude" && was_running {
-        if let Err(code) = crate::claude::restart_after_change(shared, &found) {
+        if let Err(code) = crate::program::of_kind("claude").restart_after_change(&crate::program::handle(shared), &found) {
             let mut s = found.lock().unwrap();
             s.generation -= 1;
             s.mode = prev_mode;
@@ -184,7 +180,7 @@ pub fn session_mode(shared: &Arc<Shared>, session: &str, generation: i64, mode: 
             return Err(code);
         }
         let mut s = found.lock().unwrap();
-        crate::claude::note(&mut s, &format!("[permission mode: {next_mode}]"));
+        crate::program::of_kind("claude").note(&mut s, &format!("[permission mode: {next_mode}]"));
     }
     crate::registry::save(shared);
     let out_gen = found.lock().unwrap().generation;

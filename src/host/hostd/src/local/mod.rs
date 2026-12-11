@@ -127,7 +127,7 @@ impl Surface for HostSurface {
     fn note(&self, text: &str) {
         let mut s = self.session.lock().unwrap();
         if !s.purged {
-            crate::codex::note(&mut s, text);
+            crate::program::of_kind("codex").note(&mut s, text);
         }
     }
 
@@ -157,7 +157,7 @@ impl Surface for HostSurface {
                 return;
             }
             for line in lines {
-                crate::codex::note(&mut s, line);
+                crate::program::of_kind("codex").note(&mut s, line);
             }
             let peer_done = if ok {
                 let label = crate::transfer::session_label(&s);

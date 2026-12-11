@@ -2,8 +2,8 @@
 //! and goes to the receiver's folder as one file. What the reader does with a record is tested by the component; this is what the host does with its answer.
 
 use crate::claude_home::home_of;
-use crate::transfer::tests::{world, World, ONE, THREE, TWO};
-use crate::transfer::{hand_over, send, By};
+use crate::transfer::tests::{hand_over, world, World, ONE, THREE, TWO};
+use crate::transfer::{send, By};
 use lico_claude_record::testing::{assistant, put, user, ID, T1, T2};
 use serde_json::{json, Value};
 use std::path::PathBuf;

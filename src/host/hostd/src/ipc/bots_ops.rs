@@ -68,17 +68,16 @@ fn movable(provider: &str) -> bool {
 /// The program of a session that has been ended comes back in the folder the session has now, with the same conversation, and says nothing of it (the move says it). Claude and Codex resume their
 /// thread, agy loads its conversation; a program that did not come back running is an error, so that the move is undone.
 fn bring_back(shared: &Arc<Shared>, found: &Arc<Mutex<crate::session::Session>>) -> Result<(), &'static str> {
-    let (provider, thread) = {
+    let provider = {
         let s = found.lock().unwrap();
         if s.state != State::Disconnected {
             return Err("busy");
         }
-        (s.provider, s.codex_thread.clone())
+        s.provider
     };
     match lico_driver::get(provider) {
         Some(driver) => crate::core::start_driver(&driver, shared, found)?,
-        None if provider == "claude" => crate::claude::restart_after_change(shared, found)?,
-        None => crate::codex::start_with_resume(shared, found, thread)?,
+        None => crate::program::of_kind(provider).restart_after_change(&crate::program::handle(shared), found)?,
     }
     if found.lock().unwrap().state == State::Running { Ok(()) } else { Err("busy") }
 }
@@ -130,11 +129,7 @@ fn move_to(shared: &Arc<Shared>, found: &Arc<Mutex<crate::session::Session>>, to
     let mut s = found.lock().unwrap();
     let place = to.as_deref().map_or("the Bots place".to_string(), |d| d.to_string());
     let line = format!("[moved to {place}]");
-    if s.provider == "claude" {
-        crate::claude::note(&mut s, &line);
-    } else {
-        crate::codex::note(&mut s, &line);
-    }
+    crate::program::of_kind(s.provider).note(&mut s, &line);
     drop(s);
     crate::registry::save(shared);
     Ok(true)
@@ -390,7 +385,7 @@ fn settle_later(shared: &Arc<Shared>) {
         };
         if let Err(code) = done {
             let mut s = found.lock().unwrap();
-            crate::claude::note(&mut s, &format!("[{}: {code}]", if matches!(what, Later::Pin(_)) { "pin failed" } else { "unpin failed" }));
+            crate::program::of_kind("claude").note(&mut s, &format!("[{}: {code}]", if matches!(what, Later::Pin(_)) { "pin failed" } else { "unpin failed" }));
         }
     }
 }
@@ -514,6 +509,24 @@ mod tests {
 
     fn valid(request: Value) -> bool {
         super::super::valid_request("bot.pin", request.as_object().unwrap())
+    }
+
+    #[test]
+    fn a_bot_brought_back_after_a_move_is_started_again_by_the_program_of_its_provider_with_no_note_of_a_reconnection() {
+        use crate::session::{Session, State};
+        use std::sync::{Arc, Mutex};
+        for provider in ["claude", "codex"] {
+            let dir = std::env::temp_dir().join(format!("lico_bring_{provider}_{}", lico_util::random::random_hex(6)));
+            let shared = crate::driver_hubs_tests::shared(&dir);
+            let mut s = Session::new("s5a5a5a5a".into(), false, &shared.cfg.log_dir, 500, 20);
+            s.provider = provider;
+            s.state = State::Disconnected;
+            let found = Arc::new(Mutex::new(s));
+            shared.sessions.write().unwrap().push(found.clone());
+            let (result, said) = crate::program::calls_tests::asked(|_| super::bring_back(&shared, &found));
+            assert_eq!(result, Ok(()), "{provider}");
+            assert_eq!(said, [format!("{provider} restart")]);
+        }
     }
 
     #[test]

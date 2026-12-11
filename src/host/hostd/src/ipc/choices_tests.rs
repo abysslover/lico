@@ -332,3 +332,17 @@ fn a_choice_of_claude_is_written_to_the_registry_so_a_restart_starts_with_it() {
     let record = saved["sessions"].as_array().unwrap().iter().find(|r| r["session"] == json!(id)).expect("the session is in the registry");
     assert_eq!(record["chosen_model"], json!("sonnet"));
 }
+
+#[test]
+fn a_switch_of_a_claude_session_is_asked_of_the_claude_program_and_a_session_of_another_kind_is_not_asked_of_it() {
+    let (shared, id, _) = world("claude_control", "claude", Offered::default());
+    let found = crate::core::find(&shared, &id).unwrap();
+    let (failure, said) = crate::program::calls_tests::asked(|_| ask(&found, "model", "opus").err());
+    assert!(matches!(failure, Some(Failure::Code("busy"))), "the answer of the program is the answer of the host");
+    assert_eq!(said, ["claude control model opus"]);
+    let (shared, id, _) = world("codex_control", "codex", Offered::default());
+    let found = crate::core::find(&shared, &id).unwrap();
+    let (failure, said) = crate::program::calls_tests::asked(|_| ask(&found, "model", "opus").err());
+    assert!(matches!(failure, Some(Failure::Code("session_disconnected"))), "a Codex session with no link of a driver kind has no one to ask");
+    assert!(said.is_empty(), "no program of a provider is asked for it");
+}

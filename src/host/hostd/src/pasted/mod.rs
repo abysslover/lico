@@ -131,12 +131,7 @@ pub fn with_cleanup(shared: &Shared, attachment: Option<&str>, run: impl FnOnce(
     result
 }
 
-/// A picture that is ready to send: its size on disk and its base64 text.
-pub struct Picture {
-    pub size: u64,
-    pub base64: String,
-}
-
+pub use crate::program::Picture;
 /// The picture named by `attachment` (None when the input has none). The kind of the session is judged FIRST (`supported`: only a Claude session takes one;
 /// no guess at the shape of a Codex item), then the file is opened without following a link and judged on the descriptor (a regular file of the user, 8
 /// bytes to 3 MiB), read, and its PNG header checked (sides 1 to 8000). Errors: `attachment_unsupported`, `attachment_gone`, `attachment_too_large`, `bad_image`.

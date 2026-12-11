@@ -533,11 +533,7 @@ pub fn session_rebind(shared: &Arc<Shared>, session: &str, generation: i64, acco
         s.tab_closed = false;
         crate::registry::mark_dirty();
     }
-    if s.provider == "claude" {
-        crate::claude::note(&mut s, "[account changed]");
-    } else {
-        crate::codex::note(&mut s, "[account changed]");
-    }
+    crate::program::of_kind(s.provider).note(&mut s, "[account changed]");
     Ok(obj(json!({"session": s.id, "generation": s.generation})))
 }
 
@@ -563,11 +559,7 @@ pub(crate) fn start_driver(driver: &Arc<dyn lico_driver::Driver>, shared: &Arc<S
 
 fn start_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
     let provider = session.lock().unwrap().provider;
-    if provider == "claude" {
-        crate::claude::start(shared, session)
-    } else {
-        crate::codex::start(shared, session)
-    }
+    crate::program::of_kind(provider).start(&crate::program::handle(shared), session, None)
 }
 
 /// Delete a session: end its process, remove its log and its workspace, and forget it. Nothing of
@@ -649,10 +641,8 @@ pub fn session_resume(shared: &Arc<Shared>, session: &str, generation: i64) -> R
     let provider = found.lock().unwrap().provider;
     let resumed = if let Some(driver) = lico_driver::get(provider) {
         if found.lock().unwrap().state != State::Disconnected { Err("busy") } else { start_driver(&driver, shared, &found) }
-    } else if provider == "claude" {
-        crate::claude::resume(shared, &found)
     } else {
-        crate::codex::resume(shared, &found)
+        crate::program::of_kind(provider).resume(&crate::program::handle(shared), &found)
     };
     if let Err(code) = resumed {
         found.lock().unwrap().generation -= 1;
@@ -689,8 +679,8 @@ pub fn input(shared: &Shared, session: &str, generation: Option<i64>, request_id
     if s.state == State::Exited { return Err("session_exited"); }
     crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
     if s.driver.is_some() && attachment.is_some() { return Err("option_unavailable"); } // a local model gets text only
-    let picture = crate::pasted::take(shared, attachment, s.claude.is_some())?;
-    let shown_buf = s.claude.is_some().then(|| crate::pasted::echo(text, picture.as_ref()));
+    let picture = crate::pasted::take(shared, attachment, crate::program::takes_picture(&s))?;
+    let shown_buf = crate::program::takes_picture(&s).then(|| crate::pasted::echo(text, picture.as_ref()));
     let shown = shown_buf.as_deref().unwrap_or(text);
     if picture.is_none() && crate::calls::try_defer_peer_reply(&mut s, request_id, send_text, shown, origin) {
         let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
@@ -700,11 +690,8 @@ pub fn input(shared: &Shared, session: &str, generation: Option<i64>, request_id
         link.send_input(request_id, send_text)?;
         s.set_busy(true);
         s.record_input(request_id, text, origin, crate::session::now_secs());
-    } else if s.codex.is_some() {
-        crate::codex::send_input(&mut s, request_id, send_text)?;
-        s.record_input(request_id, text, origin, crate::session::now_secs());
-    } else if s.claude.is_some() {
-        crate::claude::send_input(&mut s, request_id, send_text, picture)?;
+    } else if let Some(program) = crate::program::of_link(&s) {
+        program.send_input(&mut s, request_id, send_text, picture)?; // `shown` is `text` unless a picture went with it (only Claude takes one)
         s.record_input(request_id, shown, origin, crate::session::now_secs());
     } else {
         if s.input_tx.is_none() { return Err("session_exited"); }
@@ -737,10 +724,8 @@ pub fn approval_answer(shared: &Arc<Shared>, session: &str, generation: i64, app
     check_generation(&s, Some(generation))?;
     let position = s.approvals.iter().position(|(n, _)| *n == approval_id).ok_or("unknown_approval")?;
     crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // an answer is a word to the program of a conversation that another process drives (M25-P30)
-    if s.codex.is_some() {
-        crate::codex::answer(&mut s, approval_id, answer == "allow")?;
-    } else if s.claude.is_some() {
-        crate::claude::answer(&mut s, approval_id, answer == "allow")?;
+    if let Some(program) = crate::program::of_link(&s) {
+        program.answer(&mut s, approval_id, answer == "allow")?;
     } else if let Some(link) = s.driver.as_mut() {
         link.answer(approval_id, answer == "allow")?; // a session of a driver kind that asks the person (`agy`)
     } else {

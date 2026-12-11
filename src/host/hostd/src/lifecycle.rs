@@ -54,11 +54,7 @@ pub fn session_close_opts(
         }
         if s.state == State::Running {
             end_program(&mut s);
-            if s.provider == "claude" {
-                crate::claude::note(&mut s, "[session closed]");
-            } else {
-                crate::codex::note(&mut s, "[session closed]");
-            }
+            crate::program::of_kind(s.provider).note(&mut s, "[session closed]");
         }
         (s.id.clone(), s.generation, s.settings.worktree_repo.clone(), remove_wt)
     };
@@ -95,11 +91,7 @@ pub fn guard_tick(shared: &Arc<Shared>, reply: &serde_json::Map<String, serde_js
                     if let Some(mb) = crate::guard::take_note(&id) {
                         let mut s = found.lock().unwrap();
                         let line = crate::guard::auto_note(mb);
-                        match s.provider {
-                            "claude" => crate::claude::note(&mut s, &line),
-                            "codex" => crate::codex::note(&mut s, &line),
-                            _ => {}
-                        }
+                        crate::program::note_provider(&mut s, &line);
                     }
                     crate::guard::clear(&id);
                 } else {
