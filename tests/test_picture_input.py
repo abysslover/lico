@@ -18,7 +18,7 @@ from lico_measure.p02 import HOSTD_DIR, ProtoConn as Conn, read_log, start  # no
 from lico_measure.rig import private_dir
 from tests.test_claude_adapter import (CAPABILITIES, FIXTURE, SIM, new_claude, records, sent_users, status_of, user_text, usual_umask)  # noqa: F401
 from tests.test_clipboard_read import forged_head, make_png
-from tests.test_codex_adapter import codex_host, new_session, wait_for
+from tests.test_codex_adapter import codex_host, new_session, sent, wait_for
 from tests.test_host_control import _http
 
 MIB3 = 3 * 1024 * 1024
@@ -379,6 +379,8 @@ def test_a_codex_session_refuses_a_picture_and_nothing_is_guessed_about_its_item
             reply = conn.call(op="input", session=sid, generation=generation, request_id="cx-1", text="hi", attachment=name)
             assert (reply["ok"], reply["error"]) == (0, "attachment_unsupported") and not path.exists(), reply
             time.sleep(0.3)
-            assert "hi" not in Path(received).read_text() if Path(received).exists() else True
+            # what the program received is read as messages: the text of a refused input would be a `turn/start`. (The file also holds its own path with a random run name, so a search of
+            # its text for "hi" failed about one run in a hundred, whatever the host did.)
+            assert [m for m in sent(received) if m.get("method") == "turn/start"] == [], "the text of a refused input reached the program"
         finally:
             host.stop()
