@@ -160,7 +160,7 @@ fn make_bookmark_label(loc: &DirHistoryEntry) -> String {
         .filter(|c| !lico_util::shape::refused_char(*c))
         .take(64)
         .collect();
-    if clean.trim().is_empty() || lico_host::folders::shows_nothing(&clean) {
+    if clean.trim().is_empty() || lico_host::wire::shows_nothing(&clean) {
         "Bookmark".to_string()
     } else {
         clean

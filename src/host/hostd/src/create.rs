@@ -184,7 +184,7 @@ fn ask(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &M
         Some(Value::String(raw)) if raw.is_empty() => (String::new(), 0),
         Some(Value::String(raw)) => {
             let cleaned = leads::agent_text(raw);
-            if cleaned.text.is_empty() || folders::shows_nothing(&cleaned.text) {
+            if cleaned.text.is_empty() || crate::wire::shows_nothing(&cleaned.text) {
                 return Err(needs());
             }
             (cleaned.text, cleaned.removed)

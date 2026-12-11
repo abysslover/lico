@@ -47,7 +47,7 @@ pub fn op_start(shared: &Shared, from: &str, to: &str, text_opt: Option<&str>) -
     let (from_label, _, _, _) = session_meta(shared, from).ok_or("unknown_session")?;
     let (to_label, _, to_state, _) = session_meta(shared, to).ok_or("unknown_session")?;
     if let Some(t) = text_opt {
-        if t.trim().is_empty() || crate::folders::shows_nothing(t) {
+        if t.trim().is_empty() || crate::wire::shows_nothing(t) {
             return Err("bad_request");
         }
         match to_state {
@@ -109,7 +109,7 @@ pub fn op_start(shared: &Shared, from: &str, to: &str, text_opt: Option<&str>) -
 }
 
 pub fn op_say(shared: &Shared, call_id: &str, text: &str, explicit_to: Option<&str>) -> Reply {
-    if text.trim().is_empty() || crate::folders::shows_nothing(text) {
+    if text.trim().is_empty() || crate::wire::shows_nothing(text) {
         return Err("bad_request");
     }
     let (resolved_cid, sa, la, sb, lb) = {
@@ -306,21 +306,21 @@ pub fn strip_call_done_display_line(line: &str) -> Option<String> {
 pub fn dispatch_op(shared: &Shared, op: &str, request: &Map<String, Value>) -> Reply {
     match op {
         "call.list" => op_list(shared, request.get("include_closed").and_then(Value::as_bool).unwrap_or(false)),
-        "call.get" => op_get(shared, crate::ipc::text(request, "call")),
+        "call.get" => op_get(shared, crate::wire::text(request, "call")),
         "call.start" => op_start(
             shared,
-            crate::ipc::text(request, "from"),
-            crate::ipc::text(request, "to"),
+            crate::wire::text(request, "from"),
+            crate::wire::text(request, "to"),
             request.get("text").and_then(Value::as_str),
         ),
         "call.say" => op_say(
             shared,
-            crate::ipc::text(request, "call"),
-            crate::ipc::text(request, "text"),
+            crate::wire::text(request, "call"),
+            crate::wire::text(request, "text"),
             request.get("to").and_then(Value::as_str),
         ),
-        "call.hangup" => op_hangup(shared, crate::ipc::text(request, "call")),
-        "call.close" => op_close(shared, crate::ipc::text(request, "call")),
+        "call.hangup" => op_hangup(shared, crate::wire::text(request, "call")),
+        "call.close" => op_close(shared, crate::wire::text(request, "call")),
         _ => Err("unknown_op"),
     }
 }

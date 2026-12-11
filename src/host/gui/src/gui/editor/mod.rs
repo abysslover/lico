@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 
 use selection::{place_layout, RowHit, Snap};
 
-pub(crate) const MAX_TEXT: usize = lico_host::ipc::MAX_INPUT_TEXT;
+pub(crate) const MAX_TEXT: usize = lico_host::wire::MAX_INPUT_TEXT;
 pub(crate) const MAX_ROWS: usize = 8;
 /// What the person's clipboard may hold before it is normalised (CRLF shrinks it; the check against `MAX_TEXT` comes after).
 pub(crate) const PASTE_FETCH: usize = 4 * MAX_TEXT;

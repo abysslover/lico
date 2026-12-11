@@ -125,7 +125,7 @@ impl App {
     /// Submit a new account label on `Enter` in `Step::AccountRename`.
     pub(super) fn account_rename_submit(&mut self, text: &str) {
         let account = self.ui.panel.as_ref().map(|p| p.account.clone()).unwrap_or_default();
-        if !lico_host::ipc::valid_label(&json!(text)) {
+        if !lico_host::wire::valid_label(&json!(text)) {
             self.ed.put(text);
             if let Some(p) = self.ui.panel.as_mut() {
                 p.notice = "Not renamed: a label has 1 to 40 visible characters and no line break.".into();

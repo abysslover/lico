@@ -4,7 +4,7 @@
 //! (`lib.rs`: `register_parts`), in the order in which they were called before, so that nothing the kernel says changes. A part does nothing by default.
 
 use crate::core::Shared;
-use crate::session::Session;
+use crate::session::{Origin, Session};
 use serde_json::{Map, Value};
 use std::sync::{Arc, OnceLock, RwLock};
 
@@ -33,6 +33,20 @@ pub trait Part: Send + Sync {
     /// Asked before an input or an answer reaches the program of a session: `Err` refuses it.
     fn refuse_input(&self, _s: &Session) -> Result<(), &'static str> {
         Ok(())
+    }
+    /// The words an input is sent as: `llm` is what the parts before this one (or the route of a mention) made of `text`, none when it goes as typed; a part that adds to it gives the new words.
+    fn input_text(&self, _shared: &Shared, _session: &str, _origin: Origin, _text: &str, llm: Option<String>) -> Option<String> {
+        llm
+    }
+    /// A person's text was sent to a session (no lock is held): whoever listens for it hears it and changes nothing of it.
+    fn input_sent(&self, _shared: &Shared, _session: &str, _text: &str) {}
+    /// A tool of the host that this part serves (`None`: not this part's tool).
+    fn tool(&self, _shared: &Arc<Shared>, _caller: &str, _name: &str, _arguments: &Map<String, Value>) -> Option<Result<String, String>> {
+        None
+    }
+    /// Whether the tool `name` is offered to `session` (`None`: not this part's tool).
+    fn offers_tool(&self, _shared: &Shared, _session: &str, _name: &str) -> Option<bool> {
+        None
     }
 }
 
@@ -144,6 +158,26 @@ pub fn stopping() {
 /// The first refusal of an input or an answer.
 pub fn refuse_input(s: &Session) -> Result<(), &'static str> {
     parts().iter().try_for_each(|p| p.refuse_input(s))
+}
+
+/// What the parts made of the words of an input, in order, each from what the one before gave.
+pub fn input_text(shared: &Shared, session: &str, origin: Origin, text: &str, llm: Option<String>) -> Option<String> {
+    parts().iter().fold(llm, |llm, p| p.input_text(shared, session, origin, text, llm))
+}
+
+/// A person's text was sent: every part hears it.
+pub fn input_sent(shared: &Shared, session: &str, text: &str) {
+    parts().iter().for_each(|p| p.input_sent(shared, session, text));
+}
+
+/// The answer of the first part that serves the tool `name`, none when no part does.
+pub fn tool(shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Option<Result<String, String>> {
+    parts().iter().find_map(|p| p.tool(shared, caller, name, arguments))
+}
+
+/// Whether the first part that serves the tool `name` offers it to `session`; false when no part serves it.
+pub fn offers_tool(shared: &Shared, session: &str, name: &str) -> bool {
+    parts().iter().find_map(|p| p.offers_tool(shared, session, name)).unwrap_or(false)
 }
 
 #[cfg(test)]

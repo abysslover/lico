@@ -16,6 +16,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::core::{Reply, Shared};
 use crate::session::{obj, Session};
+use crate::wire::shows_nothing;
 use lico_util::shape::{refused_char, valid_path_shape};
 
 pub const MAX_NAME: usize = 60; // characters
@@ -36,13 +37,6 @@ pub struct Settings {
     pub resume_latest: bool,             // a request, not a choice that is kept: continue the latest chat of the folder and account (`M10-P02`)
     pub without_program: bool,           // a request too (`start: false`, agy only): the session is made with its record and no program, which starts at the first input (`M25-P32`)
     pub target: Option<lico_driver::Target>, // where the model of a local session is (M16-P06): a loopback endpoint, the format, the model and the window
-}
-
-/// A text with something in it that shows nothing: every character is white space or draws nothing (`leads::ignorable`: the default-ignorable
-/// characters, the format characters, the marks and U+2800). A name or a label like that cannot be told from none (N1; the Python mirror is
-/// `codex_mapping.shows_nothing`). A name is judged after the host trims it (white space alone is no name, which takes the name away); a label is not trimmed.
-pub fn shows_nothing(text: &str) -> bool {
-    !text.is_empty() && text.chars().all(|c| c.is_whitespace() || lico_text::leads::ignorable(c))
 }
 
 /// What a name may be made of, and how long: the shape a stored name is loaded by (a name stored before N1 that shows nothing stays as stored).
@@ -650,8 +644,8 @@ mod tests {
         let rules: [(&str, fn(&str) -> bool); 4] = [
             ("name", valid_name),
             ("folder", valid_path_shape),
-            ("text", |text| crate::ipc::valid_text(&Value::String(text.to_string()))),
-            ("label", |text| crate::ipc::valid_label(&Value::String(text.to_string()))),
+            ("text", |text| crate::wire::valid_text(&Value::String(text.to_string()))),
+            ("label", |text| crate::wire::valid_label(&Value::String(text.to_string()))),
         ];
         for (rule, accepts) in rules {
             let wrong = |kind: &str, want: bool| entries(rule, kind).into_iter().filter(|(text, _)| accepts(text) != want).map(|(_, why)| why).collect::<Vec<_>>();

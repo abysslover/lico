@@ -18,6 +18,7 @@ mod hooks;
 mod parts;
 mod program;
 mod slot;
+pub mod wire; // what the wire and the person's words are made of (M28-P07d): a leaf under `ipc` and `folders`
 pub mod cli;
 pub mod clipboard;
 mod continue_cli;
@@ -48,6 +49,7 @@ mod history;
 mod helper;
 pub mod host;
 mod http;
+mod http_api; // the listener of the control API over loopback (M28-P07d): the top, which the tools server no longer sits under
 pub mod ident;
 mod inbox_read;
 pub mod ipc;

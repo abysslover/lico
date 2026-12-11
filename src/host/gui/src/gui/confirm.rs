@@ -319,7 +319,7 @@ impl App {
         }
         let outcome = if lico_host::folders::valid_name(text) {
             self.ask_do(&ask, text, None, false).map_err(|(_, t)| t)
-        } else if lico_host::folders::shows_nothing(text.trim()) {
+        } else if lico_host::wire::shows_nothing(text.trim()) {
             Err("the name shows nothing (only characters that are not drawn)".to_string())
         } else {
             Err(format!("a name has at most {} characters and no line break", lico_host::folders::MAX_NAME))

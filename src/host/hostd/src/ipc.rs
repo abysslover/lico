@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use crate::core::{self, Shared, MAX_REQUEST, OPS};
 use crate::session::{encode, obj, Sub};
+use crate::wire::{int, peer_is_owner, text, valid_label, valid_request_id, valid_text, MAX_INPUT_TEXT};
 
 mod decision_tick; // the host's telling of the person's answers, once a second (`ipc/decision_tick.rs`, M27-P02)
 mod decisions; // the tool `decision` and the telling of the person's answers (`ipc/decisions.rs`, M27-P02): a part of this module too, so the cycle of the hubs does not grow
@@ -25,27 +26,6 @@ pub(crate) use decisions::{offered as offers_the_decision_tool, tool as decision
 pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
-
-#[repr(C)]
-struct Ucred {
-    pid: i32,
-    uid: u32,
-    gid: u32,
-}
-
-extern "C" {
-    fn getsockopt(fd: i32, level: i32, name: i32, value: *mut Ucred, len: *mut u32) -> i32;
-    fn getuid() -> u32;
-}
-
-pub fn peer_is_owner(stream: &UnixStream) -> bool {
-    use std::os::fd::AsRawFd;
-    let mut cred = Ucred { pid: 0, uid: u32::MAX, gid: 0 };
-    let mut len = std::mem::size_of::<Ucred>() as u32;
-    // SOL_SOCKET = 1, SO_PEERCRED = 17 on Linux
-    let rc = unsafe { getsockopt(stream.as_raw_fd(), 1, 17, &mut cred, &mut len) };
-    rc == 0 && cred.uid == unsafe { getuid() }
-}
 
 fn reply_fields(rid: &Option<Value>, mut body: Map<String, Value>) -> Map<String, Value> {
     let mut all = Map::new();
@@ -69,39 +49,12 @@ fn fail(sub: &Arc<Sub>, code: &str, rid: Option<&Value>) {
     sub.push(encode(body));
 }
 
-pub fn int(map: &Map<String, Value>, key: &str) -> Option<i64> {
-    map.get(key).and_then(Value::as_i64)
-}
-
-pub fn text<'a>(map: &'a Map<String, Value>, key: &str) -> &'a str {
-    map.get(key).and_then(Value::as_str).unwrap_or_default()
-}
-
 fn valid_str(value: &Value, max: usize) -> bool {
     matches!(value, Value::String(s) if s.chars().count() <= max)
 }
 
 fn in_range(value: &Value, min: i64, max: i64) -> bool {
     value.as_i64().map_or(false, |i| i >= min && i <= max)
-}
-
-/// A request id is short and made of letters, digits, dash and underscore only,
-/// so it can be handed to an agent without any chance of injecting a line.
-pub fn valid_request_id(value: &Value) -> bool {
-    matches!(value, Value::String(s) if !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
-}
-
-/// The longest text one `input` may carry, in bytes: the one limit for the window, the CLI and HTTP.
-pub const MAX_INPUT_TEXT: usize = 64 * 1024;
-
-/// Text sent to an agent: non-empty, bounded, newline and tab allowed, no other control character.
-pub fn valid_text(value: &Value) -> bool {
-    matches!(value, Value::String(s) if !s.is_empty() && s.len() <= MAX_INPUT_TEXT && !s.chars().any(|c| c.is_control() && c != '\n' && c != '\t'))
-}
-
-/// An account label: 1 to 40 characters, none a control character or one that draws nothing or reorders text, and not only characters that show nothing (the same rule as a name).
-pub fn valid_label(value: &Value) -> bool {
-    matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= 40 && !s.chars().any(lico_util::shape::refused_char) && !crate::folders::shows_nothing(s))
 }
 
 /// Strict validation mirroring the v1 request schemas: unknown fields are refused.

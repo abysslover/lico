@@ -98,7 +98,7 @@ fn valid_dir_nav_item(value: &Value, with_label: bool) -> bool {
                 if !s.is_empty()
                     && s.chars().count() <= 80
                     && !s.chars().any(lico_util::shape::refused_char)
-                    && !crate::folders::shows_nothing(s)
+                    && !crate::wire::shows_nothing(s)
         ),
         _ => false,
     })

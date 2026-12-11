@@ -178,7 +178,7 @@ fn with_lf(text: &str) -> String {
 /// The text of an `input` read from standard input, with LF line ends. Up to twice the limit is read, because a file with Windows line ends is
 /// longer as it comes than once they are LF; the limit applies to the LF text, as the host counts it.
 fn text_from_stdin() -> String {
-    let limit = crate::ipc::MAX_INPUT_TEXT;
+    let limit = crate::wire::MAX_INPUT_TEXT;
     let mut bytes = Vec::new();
     std::io::stdin().take(2 * limit as u64 + 1).read_to_end(&mut bytes).unwrap_or_else(|e| die(1, &format!("cannot read standard input: {e}")));
     let text = with_lf(&String::from_utf8(bytes).unwrap_or_else(|_| die(1, "standard input is not UTF-8 text")));

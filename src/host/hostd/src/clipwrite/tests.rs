@@ -219,7 +219,7 @@ fn the_shape_of_the_two_ops_is_strict() {
     assert!(!valid(w, json!({"kind": "text", "text": "x", "timeout_ms": "5"})));
     assert!(!valid(w, json!({"kind": "text", "text": "x", "extra": 1})), "an unknown field");
     assert!(!valid(w, json!({"kind": "text", "text": 5})));
-    assert!(!valid(w, json!({"kind": "text", "text": "a".repeat(crate::ipc::MAX_INPUT_TEXT + 1)})));
+    assert!(!valid(w, json!({"kind": "text", "text": "a".repeat(crate::wire::MAX_INPUT_TEXT + 1)})));
     let d = "clipboard.done";
     assert!(valid(d, json!({"req": "cabc", "ok": true})));
     assert!(valid(d, json!({"req": "cabc", "ok": true, "kind": "image", "bytes": 9, "width": 3, "height": 2})));

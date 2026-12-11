@@ -3,7 +3,7 @@
 
 use crate::core::Shared;
 use crate::hooks::Part;
-use crate::session::Session;
+use crate::session::{Origin, Session};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
@@ -75,12 +75,37 @@ impl Part for Memory {
     }
 }
 
+/// What the top of the host (`ipc`) gives the kernel: the answers that wait for a session (told with the first words that go to it), the listeners of slash commands, and the tools `bot` and `decision`.
+struct Ipc;
+impl Part for Ipc {
+    fn input_text(&self, shared: &Shared, session: &str, origin: Origin, text: &str, llm: Option<String>) -> Option<String> {
+        crate::ipc::with_waiting_line(shared, session, origin, text, llm) // the answers that wait, once for each session (M27-P02)
+    }
+    fn input_sent(&self, shared: &Shared, session: &str, text: &str) {
+        crate::ipc::slash_heard(shared, session, text); // the listeners of slash commands hear what was sent and change nothing of it (M25-P28c-3)
+    }
+    fn tool(&self, shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Option<Result<String, String>> {
+        match name {
+            "bot" => Some(crate::ipc::bot_tool(shared, caller, arguments)),
+            "decision" => Some(crate::ipc::decision_tool(shared, caller, arguments)),
+            _ => None,
+        }
+    }
+    fn offers_tool(&self, shared: &Shared, session: &str, name: &str) -> Option<bool> {
+        (name == "decision").then(|| crate::ipc::offers_the_decision_tool(shared, session)) // a session in a folder of this machine has a project to ask in (M27-P02)
+    }
+}
+
 /// The parts in the order the kernel called them before.
 pub fn all() -> Vec<Arc<dyn Part>> {
-    vec![Arc::new(Folders), Arc::new(Held), Arc::new(Worktree), Arc::new(Native), Arc::new(Signin), Arc::new(Tools), Arc::new(Memory)]
+    vec![Arc::new(Folders), Arc::new(Held), Arc::new(Worktree), Arc::new(Native), Arc::new(Signin), Arc::new(Tools), Arc::new(Memory), Arc::new(Ipc)]
 }
 
 /// Puts the parts in the registry of `hooks`.
 pub fn register() {
     all().into_iter().for_each(crate::hooks::register);
 }
+
+#[cfg(test)]
+#[path = "parts_tests.rs"]
+mod tests;

@@ -76,13 +76,13 @@ fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, wind
     // the text is cleaned here, once: the card, the pages of it, the window, the command, the record and the receiver all get this string
     let cleaned = leads::agent_text(text);
     let (stripped_done, marked_done) = crate::call_room::strip_call_done(cleaned.text.as_str());
-    let text = if marked_done && !stripped_done.is_empty() && !crate::folders::shows_nothing(&stripped_done) {
+    let text = if marked_done && !stripped_done.is_empty() && !crate::wire::shows_nothing(&stripped_done) {
         stripped_done.as_str()
     } else {
         cleaned.text.as_str()
     };
     let removed = cleaned.removed;
-    if text.is_empty() || crate::folders::shows_nothing(text) {
+    if text.is_empty() || crate::wire::shows_nothing(text) {
         return Err(refusal(shared, caller, "bad_request"));
     }
     let to_owned = crate::mention::resolve_agent_target(shared, caller, raw_to).map_err(|code| refusal(shared, caller, code))?;
@@ -477,7 +477,7 @@ pub(crate) fn format_explicit_peer_reply(
     let (stripped, extra_done) = crate::call_room::strip_call_done(text);
     let marked_done = flag_done || extra_done;
     let trimmed = stripped.trim();
-    let clean_text = if trimmed.is_empty() || crate::folders::shows_nothing(trimmed) { text } else { trimmed };
+    let clean_text = if trimmed.is_empty() || crate::wire::shows_nothing(trimmed) { text } else { trimmed };
     let both_providers = [sender_id, to]
         .into_iter()
         .all(|id| core::find(shared, id).is_some_and(|f| takes_part(f.lock().unwrap().provider)));
@@ -561,14 +561,14 @@ pub(crate) fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
     }
     if explicit_sent || reply_text.trim().is_empty() { return; }
     let cleaned = leads::agent_text(&reply_text).text;
-    if cleaned.trim().is_empty() || crate::folders::shows_nothing(&cleaned) { return; }
+    if cleaned.trim().is_empty() || crate::wire::shows_nothing(&cleaned) { return; }
     let (stripped, marked_done) = crate::call_room::strip_call_done(&cleaned);
     let trimmed = stripped.trim();
-    if marked_done && (trimmed.is_empty() || crate::folders::shows_nothing(trimmed)) {
+    if marked_done && (trimmed.is_empty() || crate::wire::shows_nothing(trimmed)) {
         if let Some(cid) = call_id.as_deref() { crate::call_room::settle_call_idle(shared, cid); }
         return;
     }
-    let display_clean = if trimmed.is_empty() || crate::folders::shows_nothing(trimmed) { cleaned } else { trimmed.to_string() };
+    let display_clean = if trimmed.is_empty() || crate::wire::shows_nothing(trimmed) { cleaned } else { trimmed.to_string() };
     let call_meta = crate::call_room::record_peer_reply(shared, call_id.as_deref(), &caller_id, &from_id, &from_label, round, &display_clean, marked_done);
     if caller_id.is_empty() || caller_id == "owner" || call_meta.as_ref().is_some_and(|m| m.3) { return; }
     if let Some((_, ref cid, r, _)) = call_meta {

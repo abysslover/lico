@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use crate::session::{obj, rec_line, InputState, LogView, Origin, Session, State, Sub};
 use lico_util::random::random_hex;
 
-pub const MAX_REQUEST: usize = 4 * crate::ipc::MAX_INPUT_TEXT; // the text JSON-escaped (up to 3 times its size) and the rest of the line
+pub const MAX_REQUEST: usize = 4 * crate::wire::MAX_INPUT_TEXT; // the text JSON-escaped (up to 3 times its size) and the rest of the line
 pub const OPS: &[&str] = &[
     "hello", "status", "snapshot", "subscribe", "unsubscribe", "session.create", "session.list", "session.resume", "session.purge", "input",
     "input.status", "approval.answer", "approval.text", "view.attach", "view.detach", "resources", "account.create", "account.list", "account.default", "session.rebind", "account.credential", "account.affected", "account.remove", "history", "stamps",
@@ -666,7 +666,7 @@ pub fn input(shared: &Shared, session: &str, generation: Option<i64>, request_id
         Some(crate::mention::PersonRoute::Augmented { llm_text }) => Some(llm_text),
         _ => None,
     };
-    let llm_buf = crate::ipc::with_waiting_line(shared, session, origin, text, llm_buf); // the answers that wait, once for each session (M27-P02)
+    let llm_buf = crate::hooks::input_text(shared, session, origin, text, llm_buf); // the answers that wait, once for each session (M27-P02)
     let send_text = llm_buf.as_deref().unwrap_or(text);
     let found = find(shared, session).ok_or("unknown_session")?;
     let mut s = found.lock().unwrap();
@@ -705,7 +705,7 @@ pub fn input(shared: &Shared, session: &str, generation: Option<i64>, request_id
     let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
     let reply = obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false}));
     drop(s);
-    if origin == Origin::Person && attachment.is_none() { crate::ipc::slash_heard(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
+    if origin == Origin::Person && attachment.is_none() { crate::hooks::input_sent(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
     Ok(reply)
 }
 

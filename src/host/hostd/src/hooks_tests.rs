@@ -16,10 +16,12 @@ struct Rec {
     log: Log,
     removes: bool,
     refuses: Option<&'static str>,
+    serves: Option<&'static str>,
+    offers: bool,
 }
 
 fn rec(name: &'static str, log: &Log) -> Rec {
-    Rec { name, log: log.clone(), removes: false, refuses: None }
+    Rec { name, log: log.clone(), removes: false, refuses: None, serves: None, offers: false }
 }
 
 impl Rec {
@@ -64,6 +66,21 @@ impl Part for Rec {
     fn refuse_input(&self, _: &Session) -> Result<(), &'static str> {
         self.said("refuse_input".into());
         self.refuses.map_or(Ok(()), Err)
+    }
+    fn input_text(&self, _: &Shared, session: &str, origin: Origin, text: &str, llm: Option<String>) -> Option<String> {
+        self.said(format!("input_text {session} {origin:?} {text} {llm:?}"));
+        Some(format!("{}{}", llm.unwrap_or_default(), self.name))
+    }
+    fn input_sent(&self, _: &Shared, session: &str, text: &str) {
+        self.said(format!("input_sent {session} {text}"));
+    }
+    fn tool(&self, _: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Option<Result<String, String>> {
+        self.said(format!("tool {caller} {name} {}", arguments.len()));
+        (self.serves == Some(name)).then(|| Ok(format!("served by {}", self.name)))
+    }
+    fn offers_tool(&self, _: &Shared, session: &str, name: &str) -> Option<bool> {
+        self.said(format!("offers {session} {name}"));
+        (self.serves == Some(name)).then_some(self.offers)
     }
 }
 
@@ -214,7 +231,10 @@ fn an_input_and_an_answer_are_refused_by_the_first_part_that_refuses_and_reach_n
     });
     assert_eq!((input.unwrap_err(), answer.unwrap_err()), ("read_only", "read_only"));
     assert!(said_by_programs.is_empty(), "no program was asked: {said_by_programs:?}");
-    assert_eq!(said(&l).len(), 2);
+    let asked: Vec<String> = said(&l);
+    assert_eq!(asked.iter().filter(|x| x.ends_with("refuse_input")).count(), 2, "asked once for the input and once for the answer: {asked:?}");
+    assert_eq!(asked.iter().filter(|x| x.contains("input_text")).count(), 1, "the words were shaped before the refusal: {asked:?}");
+    assert!(!asked.iter().any(|x| x.contains("input_sent")), "a refused input was not sent, so nobody heard it: {asked:?}");
 }
 
 #[test]
@@ -269,4 +289,65 @@ fn a_line_of_the_status_says_who_closed_the_session_through_the_memory_part() {
     let reply = core::status(&w.shared).unwrap();
     crate::guard::clear(ONE);
     assert_eq!(reply["sessions"][0]["closed_by"], "guard");
+}
+
+#[test]
+fn the_words_of_an_input_pass_through_every_part_in_order_and_a_part_that_gives_nothing_leaves_them() {
+    struct Silent;
+    impl Part for Silent {}
+    let l = log();
+    let w = world(&[ONE]);
+    let got = with_parts(parts_of(vec![rec("a", &l), rec("b", &l)]).into_iter().chain([Arc::new(Silent) as Arc<dyn Part>]).collect(), || {
+        input_text(&w.shared, ONE, Origin::Person, "hello", Some("start-".into()))
+    });
+    assert_eq!(got.as_deref(), Some("start-ab"), "each part is given what the one before made of the words");
+    assert_eq!(said(&l), [format!("a input_text {ONE} Person hello Some(\"start-\")"), format!("b input_text {ONE} Person hello Some(\"start-a\")")]);
+    let none = with_parts(vec![Arc::new(Silent) as Arc<dyn Part>], || input_text(&w.shared, ONE, Origin::Person, "hello", None));
+    assert_eq!(none, None, "words that no part touched go as typed");
+    assert_eq!(with_parts(Vec::new(), || input_text(&w.shared, ONE, Origin::Person, "hello", Some("m".into()))).as_deref(), Some("m"), "no part, the words stay");
+}
+
+#[test]
+fn every_part_hears_a_text_that_was_sent_in_order() {
+    let l = log();
+    let w = world(&[ONE]);
+    with_parts(parts_of(vec![rec("a", &l), rec("b", &l)]), || input_sent(&w.shared, ONE, "/refresh"));
+    assert_eq!(said(&l), [format!("a input_sent {ONE} /refresh"), format!("b input_sent {ONE} /refresh")]);
+}
+
+#[test]
+fn a_tool_is_served_by_the_first_part_that_serves_it_and_offered_by_that_part_alone() {
+    let l = log();
+    let w = world(&[ONE]);
+    let (mut a, mut b) = (rec("a", &l), rec("b", &l));
+    (a.serves, a.offers) = (Some("bot"), false);
+    (b.serves, b.offers) = (Some("decision"), true);
+    let args = Map::new();
+    with_parts(parts_of(vec![a, b]), || {
+        assert_eq!(tool(&w.shared, ONE, "decision", &args), Some(Ok("served by b".into())), "the part after the one that does not serve it");
+        assert_eq!(tool(&w.shared, ONE, "bot", &args), Some(Ok("served by a".into())));
+        assert_eq!(tool(&w.shared, ONE, "other", &args), None, "a tool no part serves");
+        assert!(offers_tool(&w.shared, ONE, "decision"), "offered by the part that serves it");
+        assert!(!offers_tool(&w.shared, ONE, "bot"), "its part says no");
+        assert!(!offers_tool(&w.shared, ONE, "other"), "no part serves it, so no part offers it");
+    });
+    let (mut first, mut second) = (rec("first", &l), rec("second", &l));
+    (first.serves, first.offers) = (Some("decision"), false);
+    (second.serves, second.offers) = (Some("decision"), true);
+    with_parts(parts_of(vec![first, second]), || {
+        assert_eq!(tool(&w.shared, ONE, "decision", &args), Some(Ok("served by first".into())), "two parts that serve it: the first answers");
+        assert!(!offers_tool(&w.shared, ONE, "decision"), "and the first says whether it is offered");
+    });
+}
+
+#[test]
+fn a_text_a_person_sent_is_told_to_the_parts_once_it_was_accepted_and_a_text_of_a_session_is_not() {
+    let w = world(&[ONE]);
+    let l = log();
+    let (person, session) = with_parts(parts_of(vec![rec("p", &l)]), || {
+        (core::input(&w.shared, ONE, None, "r1", "hello", Origin::Person, None), core::input(&w.shared, ONE, None, "r2", "from a session", Origin::Session(1), None))
+    });
+    assert!(person.is_ok() && session.is_ok(), "{person:?} {session:?}");
+    let heard: Vec<String> = said(&l).into_iter().filter(|x| x.contains("input_sent")).collect();
+    assert_eq!(heard, [format!("p input_sent {ONE} hello")], "only the person's own text is told: {heard:?}");
 }

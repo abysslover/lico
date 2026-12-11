@@ -10,7 +10,7 @@ use crate::core::Shared;
 
 /// The tools the host offers now (the table of `mcp.rs`, with `clipboard_write` only while writing is switched on, `pane` unless the panes are switched off and `decision` for a session that runs in a folder), as definitions for a model.
 pub fn tool_defs(shared: &Shared, session: &str) -> Vec<ToolDef> {
-    let on = crate::mcp::Switches { decision: crate::ipc::offers_the_decision_tool(shared, session), ..crate::mcp::Switches::read(&shared.cfg.handoff_dir) };
+    let on = crate::mcp::Switches { decision: crate::hooks::offers_tool(shared, session, "decision"), ..crate::mcp::Switches::read(&shared.cfg.handoff_dir) };
     crate::mcp::list(on)["tools"]
         .as_array()
         .map(|tools| {

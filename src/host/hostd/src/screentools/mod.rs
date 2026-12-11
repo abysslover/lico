@@ -183,7 +183,7 @@ fn write_call(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>
     let text = arguments.get("text").and_then(Value::as_str).filter(|t| !t.is_empty()).ok_or_else(usage)?;
     let cleaned = leads::agent_text(text);
     let (text, removed) = (cleaned.text.as_str(), cleaned.removed);
-    if text.is_empty() || crate::folders::shows_nothing(text) {
+    if text.is_empty() || crate::wire::shows_nothing(text) {
         return Err(usage());
     }
     if text.len() > TEXT_MAX {

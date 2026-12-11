@@ -392,8 +392,8 @@ pub(crate) fn run(shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Ma
         "computer" => crate::computer::computer(shared, caller, arguments),
         "pane" => crate::pane::pane(shared, caller, arguments),
         "llm_endpoints" => crate::llm::tool::llm_endpoints(shared, caller, arguments).map(Answer::Text),
-        "bot" if offers_the_bot_tool(shared, caller) => crate::ipc::bot_tool(shared, caller, arguments).map(Answer::Text),
-        "decision" if crate::ipc::offers_the_decision_tool(shared, caller) => crate::ipc::decision_tool(shared, caller, arguments).map(Answer::Text),
+        "bot" if offers_the_bot_tool(shared, caller) => crate::hooks::tool(shared, caller, name, arguments).unwrap_or_else(|| Err("unknown tool".into())).map(Answer::Text),
+        "decision" if crate::hooks::offers_tool(shared, caller, name) => crate::hooks::tool(shared, caller, name, arguments).unwrap_or_else(|| Err("unknown tool".into())).map(Answer::Text),
         _ => Err("unknown tool".into()),
     }
 }
@@ -455,7 +455,7 @@ fn serve_one(mut stream: TcpStream, shared: &Arc<Shared>, port: u16, limits: &Li
     // the person's setting is read for each message, so that switching it needs no restart (SF-06)
     let mut switches = mcp::Switches::read(&shared.cfg.handoff_dir);
     switches.bot = offers_the_bot_tool(shared, &session); // only a session of the Bots (a pinned Bot, or one in no folder) sees the tool `bot` (M25-P37)
-    switches.decision = crate::ipc::offers_the_decision_tool(shared, &session); // a session in a folder of this machine has a project to ask in (M27-P02)
+    switches.decision = crate::hooks::offers_tool(shared, &session, "decision"); // a session in a folder of this machine has a project to ask in (M27-P02)
     let reach = if state().table.limited(&credential) { mcp::Reach::BotOnly } else { mcp::Reach::Whole }; // read for each request from the key: a relay that is changed or replaced cannot widen it (M25-P40)
     let big = match mcp::handle_scoped(&request.body, switches, reach, &mut |name, arguments| run(shared, &session, name, arguments), &mut || begin(&credential)) {
         Outcome::Accepted => {

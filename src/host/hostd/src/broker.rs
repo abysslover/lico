@@ -23,7 +23,7 @@ pub fn serve(cred_bin: PathBuf, cred_args: Vec<String>, cred_dir: PathBuf, name:
         while !flag.load(Ordering::Relaxed) {
             match listener.accept() {
                 Ok((mut stream, _)) => {
-                    if !crate::ipc::peer_is_owner(&stream) {
+                    if !crate::wire::peer_is_owner(&stream) {
                         continue; // another user's connection gets nothing
                     }
                     let _ = stream.set_nonblocking(false);

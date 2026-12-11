@@ -16,7 +16,7 @@ pub(crate) fn name_problem(name: &str) -> Option<&'static str> {
         Some("a name has no slash")
     } else if name.chars().any(char::is_control) {
         Some("a name has no line break or control character")
-    } else if lico_host::folders::shows_nothing(name) {
+    } else if lico_host::wire::shows_nothing(name) {
         Some("the name shows nothing")
     } else if name.len() > MAX_NAME_BYTES {
         Some("the name is too long (at most 255 bytes)")

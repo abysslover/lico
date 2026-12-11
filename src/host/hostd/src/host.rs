@@ -2,7 +2,7 @@
 //! the durable log independently of any GUI, and serves protocol v1 on an
 //! owner-only Unix socket, plus an optional loopback HTTP listener.
 
-use crate::{accounts, chats, core, http, ipc, registry, session, signin};
+use crate::{accounts, chats, core, http_api, ipc, registry, session, signin};
 use serde_json::json;
 use std::collections::HashMap;
 use std::io::Write;
@@ -158,7 +158,7 @@ pub fn run(args: Vec<String>) {
             Err(_) => refuse("--http-port is a port number or `auto`"),
         },
     };
-    let http_listener = wanted_port.map(|wanted| http::bind(wanted).unwrap_or_else(|why| refuse(&format!("cannot take the loopback port 127.0.0.1:{wanted}: {why}"))));
+    let http_listener = wanted_port.map(|wanted| http_api::bind(wanted).unwrap_or_else(|why| refuse(&format!("cannot take the loopback port 127.0.0.1:{wanted}: {why}"))));
     raise_descriptor_limit();
     core::init_spawner();
     let sessions: usize = arg("--sessions", "1").parse().expect("sessions");
@@ -218,7 +218,7 @@ pub fn run(args: Vec<String>) {
         ready["http_port"] = json!(listener.local_addr().expect("loopback address").port());
         lico_driver::note_listening(listener.local_addr().expect("loopback address").port()); // no page may reach this door through an adapter
         let shared = shared.clone();
-        thread::spawn(move || http::serve(listener, shared, token));
+        thread::spawn(move || http_api::serve(listener, shared, token));
     }
     println!("{ready}");
     let _ = std::io::stdout().flush();

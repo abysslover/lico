@@ -102,7 +102,7 @@ pub fn capabilities(shared: &Shared) -> Reply {
         "mcp_tools": mcp_tools,
         "limits": {
             "max_request": crate::core::MAX_REQUEST,
-            "max_input_text": crate::ipc::MAX_INPUT_TEXT,
+            "max_input_text": crate::wire::MAX_INPUT_TEXT,
             "max_sessions": shared.cfg.max_sessions,
             "retain": shared.cfg.retain,
             "font_px_min": crate::clipboard::settings::MIN_FONT_PX,
@@ -122,7 +122,7 @@ pub fn account_create_with(shared: &Shared, provider: &str, label: &str, ssh_hos
 }
 
 pub fn account_rename(shared: &Shared, account: &str, label: &str) -> Reply {
-    if !crate::ipc::valid_label(&json!(label)) {
+    if !crate::wire::valid_label(&json!(label)) {
         return Err("bad_request");
     }
     let updated = crate::accounts::of(shared).lock().unwrap().rename(account, label)?;

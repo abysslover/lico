@@ -3,7 +3,7 @@
 //! session and the host's tools (`HostSurface`), the keys in the person's keyring (`keys.rs`) and the command `lico local-key`. It is registered once, from the root; no module of the
 //! cycle names it.
 
-mod hosttools;
+pub(crate) mod hosttools;
 mod keys;
 
 pub use keys::Keyring;

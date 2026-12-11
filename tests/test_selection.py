@@ -284,9 +284,9 @@ pub(in crate::p) fn q() {}
 
 def test_in_the_real_tree_host_and_credcmd_use_the_modules_their_grouped_imports_name():
     uses = testmap.rust_uses(REAL_FILES)
-    assert {"accounts", "core", "http", "ipc", "registry", "session"} <= uses["host"]           # use crate::{accounts, core, http, ipc, registry, session};
+    assert {"accounts", "core", "http_api", "ipc", "registry", "session"} <= uses["host"]           # use crate::{accounts, chats, core, http_api, ipc, registry, session, signin};
     assert uses["credcmd"] == {"creds", "keyring"}                                                # use crate::{creds, keyring};
-    assert "host" in testmap.rust_dependents(uses, "http") and "credcmd" in testmap.rust_dependents(uses, "keyring")
+    assert "host" in testmap.rust_dependents(uses, "http_api") and "credcmd" in testmap.rust_dependents(uses, "keyring")
     print("host uses", sorted(uses["host"]), "| credcmd uses", sorted(uses["credcmd"]))
 
 
