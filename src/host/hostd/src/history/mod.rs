@@ -1,5 +1,5 @@
 //! The tool `history` (S07): an agent asks to read the last records of another session's history, which is the host's record of that session (the lines the window shows), not the
-//! conversation of its program (that is `provider_record`, and only a person asks for it). A record may hold what the session saw and what a person typed to it, so, like `send`
+//! conversation of its program (that is `lico-claude-record`, and only a person asks for it). A record may hold what the session saw and what a person typed to it, so, like `send`
 //! and `create`, the call does nothing: it leaves a card on the agent's row (`pending`), the records are read when the person says yes, and the agent is told by a notice from the
 //! host. The person can allow one session to read one session's history for as long as the first lives (`keep`); the later calls then answer at once with the same text.
 //!

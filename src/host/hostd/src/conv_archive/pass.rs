@@ -110,7 +110,7 @@ fn appendable(path: &str) -> bool {
 }
 
 fn open_source(f: &Found) -> std::io::Result<File> {
-    let file = OpenOptions::new().read(true).custom_flags(crate::provider_record::O_NOFOLLOW | 0o2_000_000).open(&f.abs)?;
+    let file = OpenOptions::new().read(true).custom_flags(lico_util::flags::O_NOFOLLOW | 0o2_000_000).open(&f.abs)?;
     let meta = file.metadata()?;
     if !meta.file_type().is_file() || (meta.dev(), meta.ino()) != (f.dev, f.ino) {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "the file is not the one that was found"));

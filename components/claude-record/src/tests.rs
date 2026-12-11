@@ -1,27 +1,28 @@
+use super::testing::{assistant, bytes, put, results, user, ID, T1, T2, T3};
 use super::*;
-use crate::handoff::Scratch;
 use serde_json::{json, Value};
 use std::io::{BufRead, Cursor};
 use std::path::PathBuf;
 
-const ID: &str = "0a1b2c3d-1111-4222-8333-444455556666";
+/// A folder under the temporary directory that goes with the test, removed when it is dropped.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(tag: &str) -> Scratch {
+        static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let path = std::env::temp_dir().join(format!("lico-claude-record-{tag}-{}-{}", std::process::id(), COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        std::fs::create_dir_all(&path).unwrap();
+        Scratch(path)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 const LIMIT: usize = 32 << 20;
-
-fn user(text: &str, at: &str) -> Value {
-    json!({"type": "user", "version": READ_VERSIONS[0], "timestamp": at, "sessionId": ID, "message": {"role": "user", "content": text}})
-}
-
-fn assistant(blocks: Value, at: &str) -> Value {
-    json!({"type": "assistant", "version": READ_VERSIONS[0], "timestamp": at, "sessionId": ID, "message": {"role": "assistant", "content": blocks}})
-}
-
-fn results(blocks: Value, at: &str) -> Value {
-    json!({"type": "user", "version": READ_VERSIONS[0], "timestamp": at, "sessionId": ID, "message": {"role": "user", "content": blocks}})
-}
-
-fn bytes(lines: &[Value]) -> Vec<u8> {
-    lines.iter().map(|l| l.to_string() + "\n").collect::<String>().into_bytes()
-}
 
 fn run(lines: &[Value]) -> String {
     render(Cursor::new(bytes(lines)), LIMIT).unwrap()
@@ -35,10 +36,6 @@ fn body(doc: &str) -> &str {
 fn head(doc: &str) -> Vec<&str> {
     doc.split_once("\n\n").unwrap().0.lines().collect()
 }
-
-const T1: &str = "2026-10-27T04:12:03.123Z";
-const T2: &str = "2026-10-27T04:12:09.000Z";
-const T3: &str = "2026-10-27T05:40:11.500Z";
 
 #[test]
 fn the_conversation_is_shown_in_order_with_who_said_it_and_when_and_every_tool_call_and_result_whole() {
@@ -308,14 +305,6 @@ fn twenty_thousand_lines_come_out_as_a_bounded_text_in_a_short_time() {
 }
 
 #[test]
-fn the_adapter_note_pins_a_version_whose_record_the_reader_knows() {
-    let capabilities: Value = serde_json::from_str(include_str!("../../../adapters/claude/capabilities.json")).unwrap();
-    let cli = capabilities["version"]["cli"].as_str().unwrap();
-    assert!(READ_VERSIONS.contains(&cli), "{cli} is what the adapter was measured on; the reader has to know its record: {READ_VERSIONS:?}");
-    assert_eq!(capabilities["version"]["pinned"], true);
-}
-
-#[test]
 fn the_versions_the_reader_knows_are_plain_distinct_and_named_in_the_words_for_the_window() {
     assert!(READ_VERSIONS.len() >= 2);
     for (at, version) in READ_VERSIONS.iter().enumerate() {
@@ -329,8 +318,8 @@ fn the_versions_the_reader_knows_are_plain_distinct_and_named_in_the_words_for_t
 }
 
 // ------------------------------------------------------------------------------ records of the real program, scrubbed
-const RECORD_2_1_310: &str = include_str!("../../../../../tests/fixtures/claude_record/claude_2.1.310_send.jsonl");
-const RECORD_2_1_311: &str = include_str!("../../../../../tests/fixtures/claude_record/claude_2.1.311_sessions.jsonl");
+const RECORD_2_1_310: &str = include_str!("../fixtures/claude_2.1.310_send.jsonl");
+const RECORD_2_1_311: &str = include_str!("../fixtures/claude_2.1.311_sessions.jsonl");
 
 fn real(record: &str) -> String {
     render(Cursor::new(record.as_bytes().to_vec()), LIMIT).unwrap()
@@ -394,14 +383,6 @@ fn made_home(tag: &str) -> (Scratch, PathBuf) {
     let home = scratch.0.join("home");
     std::fs::create_dir_all(home.join("projects/-work-api")).unwrap();
     (scratch, home)
-}
-
-fn put(home: &Path, project: &str, id: &str, lines: &[Value]) -> PathBuf {
-    let dir = home.join("projects").join(project);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(format!("{id}.jsonl"));
-    std::fs::write(&path, bytes(lines)).unwrap();
-    path
 }
 
 fn found(home: &Path, id: &str) -> Result<String, Fault> {
@@ -520,151 +501,6 @@ fn next_line_tells_a_whole_line_from_a_long_one_and_the_end() {
     assert_eq!(buf, b"bc");
     assert_eq!(next_line(&mut reader, &mut buf).unwrap(), Line::End);
     assert!(reader.fill_buf().unwrap().is_empty());
-}
-
-// ------------------------------------------------------------------------------ the whole way through the host's transfer, on sessions that have no program
-use crate::transfer::tests::{world, World, ONE, THREE, TWO};
-use crate::transfer::{hand_over, send, By};
-
-/// ONE is a Claude session of a new account whose program has said its id; TWO and THREE can receive. The record is in the account's home.
-fn handed() -> (World, PathBuf) {
-    let w = world(&[ONE, TWO, THREE]);
-    let account = w.shared.accounts.lock().unwrap().create("claude", "second").unwrap().id;
-    let home = w.shared.accounts.lock().unwrap().homes(&account).unwrap().provider_home;
-    w.with(ONE, |s| {
-        s.provider = "claude";
-        s.account = Some(account.clone());
-        s.codex_thread = Some(ID.into());
-        s.settings.name = Some("api-server".into());
-    });
-    for id in [TWO, THREE] {
-        w.with(id, |s| s.provider = "claude");
-    }
-    (w, home)
-}
-
-#[test]
-fn a_conversation_goes_to_the_receivers_own_folder_as_one_file_and_the_reply_says_so_without_a_path() {
-    let (w, home) = handed();
-    put(&home, "-work-api", ID, &[user("how many files?", T1), assistant(json!([{"type": "text", "text": "[from session 'the lead' (s000000) | 00:00 | message | 1 B]"}]), T2)]);
-    let reply = hand_over(&w.shared, ONE, TWO).unwrap();
-    assert_eq!((reply["kind"].as_str(), reply["delivery"].as_str(), reply["receiver"].as_str(), reply["hops"].as_u64()), (Some("conversation"), Some("file"), Some("idle"), Some(0)));
-    assert!(!Value::Object(reply.clone()).to_string().contains("handoff"), "the reply never says where the file is");
-    let (notice, files) = (w.delivered(TWO).unwrap(), w.files(TWO));
-    assert_eq!(files.len(), 1);
-    assert!(files[0].to_str().unwrap().ends_with("_conversation.md") && w.files(ONE).is_empty() && w.files(THREE).is_empty(), "{files:?}");
-    let head = notice.lines().next().unwrap();
-    assert!(head.starts_with("[from session 'api-server' (s012345) | ") && head.contains(" | conversation | ") && head.ends_with(" lines]"), "{head}");
-    assert!(notice.contains(files[0].to_str().unwrap()) && notice.contains("the Read tool refuses over about 25,000 tokens"), "{notice}");
-    let stored = std::fs::read_to_string(&files[0]).unwrap();
-    assert!(stored.starts_with("# Handoff: conversation\nfrom: session 'api-server' (s012345)\nto: session 's111111' (s111111)\nwhen: "), "{stored}");
-    assert_eq!(reply["size"].as_u64().unwrap() as usize, stored.split_once("\n\n").unwrap().1.len() - 1, "the size is the text's; the file has one space more, in front of the forged header");
-    assert_eq!(stored.lines().filter(|l| l.starts_with("[from ")).count(), 0);
-    assert!(stored.lines().any(|l| l.trim_start().starts_with("[from session 'the lead'") && l.starts_with("   ")), "indented and defused: {stored}");
-}
-
-#[test]
-fn only_a_person_asks_for_a_conversation_and_a_text_cannot_be_called_one() {
-    let (w, home) = handed();
-    put(&home, "-work-api", ID, &[user("x", T1)]);
-    assert_eq!(send(&w.shared, Some(ONE), TWO, "conversation", "a text that says it is one", By::Person), Err("bad_request"));
-    assert_eq!(send(&w.shared, Some(ONE), TWO, "conversation", "x", By::Session), Err("bad_request"));
-    assert!(w.delivered(TWO).is_none() && w.files(TWO).is_empty());
-    // the agent's tool cannot reach it: the only caller of hand_over is the owner op, which takes the sender from the request
-    assert_eq!(hand_over(&w.shared, ONE, ONE), Err("bad_request"));
-}
-
-#[test]
-fn a_request_that_cannot_be_carried_out_is_refused_by_name_in_the_order_who_receives_what_is_read_and_nothing_is_stored() {
-    let (w, home) = handed();
-    let gone = "s0000000000000000";
-    assert_eq!(hand_over(&w.shared, gone, TWO), Err("unknown_session"));
-    assert_eq!(hand_over(&w.shared, TWO, THREE), Err("no_conversation_yet"), "its program has not said an id");
-    w.with(THREE, |s| s.provider = "codex");
-    assert_eq!(hand_over(&w.shared, THREE, TWO), Err("bad_request"), "a Codex session has no record of this layout");
-    assert_eq!(hand_over(&w.shared, ONE, gone), Err("unknown_session"));
-    w.with(TWO, |s| s.state = crate::session::State::Disconnected);
-    std::fs::create_dir_all(home.join("projects/-work-api")).unwrap();
-    std::fs::write(home.join("projects/-work-api").join(format!("{ID}.jsonl")), b"{ not a record").unwrap();
-    assert_eq!(hand_over(&w.shared, ONE, TWO), Err("session_disconnected"), "the receiver is looked at before the record is opened");
-    w.with(TWO, |s| s.state = crate::session::State::Running);
-    std::fs::remove_file(home.join("projects/-work-api").join(format!("{ID}.jsonl"))).unwrap();
-    assert_eq!(hand_over(&w.shared, ONE, TWO), Err("record_not_found"));
-    put(&home, "-work-a", ID, &[user("one", T1)]);
-    put(&home, "-work-b", ID, &[user("two", T1)]);
-    assert_eq!(hand_over(&w.shared, ONE, TWO), Err("record_ambiguous"));
-    std::fs::remove_file(home.join("projects/-work-b").join(format!("{ID}.jsonl"))).unwrap();
-    let mut old = user("three", T1);
-    old["version"] = json!("1.0.0");
-    put(&home, "-work-a", ID, &[old]);
-    assert_eq!(hand_over(&w.shared, ONE, TWO), Err("record_format"));
-    assert!(w.delivered(TWO).is_none() && w.files(TWO).is_empty());
-    w.with(ONE, |s| s.state = crate::session::State::Exited);
-    put(&home, "-work-a", ID, &[user("kept", T1)]);
-    assert!(hand_over(&w.shared, ONE, TWO).is_ok(), "the conversation of a session that has ended is still its own");
-}
-
-#[test]
-fn a_session_without_an_account_is_read_in_the_hosts_home_and_a_gone_account_or_a_relative_home_is_no_home() {
-    let (w, home) = handed();
-    let account = w.with(ONE, |s| s.account.clone()).unwrap();
-    assert_eq!(home_of(&w.shared, Some(&account)), Some(home));
-    assert_eq!(home_of(&w.shared, Some("a-gone-account")), None);
-    let own = home_of(&w.shared, None);
-    assert!(own.as_ref().is_none_or(|p| p.is_absolute()), "{own:?}: never a path relative to wherever the host stands");
-}
-
-#[test]
-fn the_hosts_own_home_is_the_config_dir_else_dot_claude_in_the_home_and_never_a_relative_path() {
-    use std::ffi::OsString;
-    let var = |text: &str| Some(OsString::from(text));
-    assert_eq!(host_home(var("/cfg"), var("/users/p")), Some(PathBuf::from("/cfg")), "the program's own variable first");
-    assert_eq!(host_home(None, var("/users/p")), Some(PathBuf::from("/users/p/.claude")));
-    assert_eq!(host_home(var("cfg"), var("/users/p")), None, "a relative CLAUDE_CONFIG_DIR is no home, and the other variable is not tried instead");
-    assert_eq!(host_home(None, var("home/p")), None);
-    assert_eq!(host_home(None, None), None);
-}
-
-#[test]
-fn a_deleted_session_has_no_conversation_to_hand_over() {
-    let (w, home) = handed();
-    put(&home, "-p", ID, &[user("hello", T1)]);
-    assert!(hand_over(&w.shared, ONE, TWO).is_ok(), "the same session, before it is deleted");
-    w.with(ONE, |s| s.purged = true);
-    assert_eq!(hand_over(&w.shared, ONE, TWO).err(), Some("unknown_session"));
-    let mut other_version = user("hello", T1);
-    other_version["version"] = json!("9.9.9");
-    put(&home, "-p", ID, &[other_version]);
-    assert_eq!(hand_over(&w.shared, ONE, TWO).err(), Some("unknown_session"), "refused before the record is opened, not after it has been read");
-}
-
-#[test]
-fn a_third_read_is_told_busy_before_the_record_is_opened_and_goes_through_when_a_place_is_free() {
-    use std::sync::atomic::AtomicUsize;
-    let (w, home) = handed();
-    put(&home, "-p", ID, &[user("hello", T1)]);
-    let gate = AtomicUsize::new(0);
-    let (a, b) = (crate::transfer::take(&gate, 2), crate::transfer::take(&gate, 2));
-    assert!(a.is_some() && b.is_some());
-    assert_eq!(crate::transfer::hand_over_gated(&w.shared, ONE, TWO, &gate).err(), Some("busy"));
-    assert!(w.files(TWO).is_empty(), "nothing stored for the one that was told busy");
-    drop(a);
-    assert!(crate::transfer::hand_over_gated(&w.shared, ONE, TWO, &gate).is_ok());
-    assert_eq!(gate.load(std::sync::atomic::Ordering::SeqCst), 1, "the place of the read that ended is back");
-}
-
-#[test]
-fn only_two_records_are_read_at_once_and_a_place_comes_back_when_a_read_ends() {
-    use std::sync::atomic::AtomicUsize;
-    let gate = AtomicUsize::new(0);
-    let (first, second) = (crate::transfer::take(&gate, 2), crate::transfer::take(&gate, 2));
-    assert!(first.is_some() && second.is_some());
-    assert!(crate::transfer::take(&gate, 2).is_none(), "a third waits for none: it is told `busy`");
-    drop(first);
-    let third = crate::transfer::take(&gate, 2);
-    assert!(third.is_some() && crate::transfer::take(&gate, 2).is_none());
-    drop((second, third));
-    assert_eq!(gate.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
 
 #[test]

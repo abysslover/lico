@@ -300,7 +300,7 @@ slash_tests = ["host"]
 chats = ["host"]
 pending = ["host"]
 procs = ["host"]
-provider_record = ["host"]
+claude_home = ["host"]   # the home that the host gives the Claude program for a session (M28-P05d); the reader of its record is the component `lico-claude-record`
 records = ["host"]   # the readers of the programs' own past records and `lico records check` (M25-P20)
 quota = ["host"]
 registry = ["host"]
@@ -408,10 +408,9 @@ cargo = ["folders::"]
 reason = "what a name, a folder path and an input text may hold: the protocol rule reads it in the Python test, the host rules in a unit test of folders.rs (include_str!)"
 
 [[sources]]
-glob = "tests/fixtures/claude_record/*.jsonl"
+glob = "components/claude-record/fixtures/*"
 tests = ["tests/test_conversation.py"]
-cargo = ["provider_record::"]
-reason = "records of the real program, scrubbed: the Rust reader takes them in a unit test (include_str!), the hand-over through the protocol library in test_conversation"
+reason = "records of the real program, scrubbed: the unit tests and the contract test of the component `lico-claude-record` take them (include_str!), the hand-over through the protocol library in test_conversation"
 
 [[sources]]
 glob = "components/text/src/marks/table.rs"
@@ -529,5 +528,5 @@ glob = ".gitignore"
 reason = "read only by the clean-clone test (acceptance), which lists it as a trigger"
 
 [[inert]]
-glob = "tests/fixtures/agy_store/*"
-reason = "temporary (M28-P05c): the old place of the stores of agy, which moved to components/agy-store/fixtures in this commit; the files are gone, so no test reads them (the entry goes in the next commit)"
+glob = "tests/fixtures/claude_record/*"
+reason = "temporary (M28-P05d): the old place of the two scrubbed records of Claude Code, which moved to components/claude-record/fixtures in this commit; the files are gone, so no test reads them (the entry goes in the next commit)"

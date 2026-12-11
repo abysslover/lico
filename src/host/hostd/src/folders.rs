@@ -443,7 +443,7 @@ fn write_recent(shared: &Shared, list: &[String], last: &Map<String, Value>) {
         .write(true)
         .create_new(true)
         .mode(0o600)
-        .custom_flags(crate::provider_record::O_NOFOLLOW)
+        .custom_flags(lico_util::flags::O_NOFOLLOW)
         .open(&temporary)
         .and_then(|mut out| {
             out.write_all(json!({"folders": list, "last": last}).to_string().as_bytes())?;

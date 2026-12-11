@@ -48,7 +48,7 @@ pub fn provider_of(id: &str) -> Option<&'static str> {
 /// The default home the provider program uses when the host gives it no account: the one `claude.rs` and `codex.rs` start it in.
 pub fn home(shared: &Shared, provider: &str) -> Option<PathBuf> {
     match provider {
-        "claude" => crate::provider_record::home_of(shared, None),
+        "claude" => crate::claude_home::home_of(shared, None),
         "codex" => crate::chats::unbound_codex_home(),
         _ => None,
     }

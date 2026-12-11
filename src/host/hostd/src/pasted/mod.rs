@@ -19,7 +19,7 @@ use std::time::SystemTime;
 
 use crate::clipboard::open::{open_regular, read_checked, Fault, MAX_IMAGE_FILE};
 use crate::core::{Reply, Shared};
-use crate::provider_record::O_NOFOLLOW;
+use lico_util::flags::O_NOFOLLOW;
 use crate::session::obj;
 
 #[cfg(test)]

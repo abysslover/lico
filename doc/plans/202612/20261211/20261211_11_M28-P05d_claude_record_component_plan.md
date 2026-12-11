@@ -1,7 +1,7 @@
 # M28-P05d Plan: The Reader Of Claude's Record Becomes A Component (`lico-claude-record`)
 
-- Status: in_progress (the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0
+- Status: done (built locally 2026-12-11; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1
 - Branch: `phase/M28-P05d-claude-record-component`, on `phase/M28-P05c-agy-store-component` (`6f9a2e9`)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P05c (`lico-agy-store 0.0.1`, `lico-util 0.0.2`)
@@ -37,12 +37,20 @@ The three programs each have their own reader in the host, and each is a part th
 
 ## Steps
 
-1. [ ] S1 `lico-util 0.0.3`: `flags` (the two constants, the architecture check, the contract test that a link is not followed and a pipe with no writer is not waited for); the 12 modules that took the flags from `provider_record` take them from `lico_util::flags`.
-2. [ ] S2 `claude_home` (host): `home_of`, `host_home`, `absolute` and the unit test of `host_home`; the callers (`native`, `transfer`, `chats/seed`, `chats/follow`) name it.
-3. [ ] S3 `components/claude-record/` (manifest, `SPEC.md`, the module moved with `git mv`, the two fixtures and their README moved to `components/claude-record/fixtures/`, a `testing` feature that hands the builders of a record line and the fixtures to the host tests, `tests/contract.rs`); the 523 lines of the reader's own tests go with it, the 168 lines that run through the host's transfer become `transfer/conversation_tests.rs` of the host; `tests/test_conversation.py`, the testmap and `tests/test_selection.py` name the new place.
-4. [ ] S4 The host and the window: callers by prefix (`crate::provider_record::` to `lico_claude_record::`), `lib.rs` loses `pub mod provider_record`, the window names `lico_claude_record::versions_text`, `spec/host-gui.md` follows.
-5. [ ] S5 Receipts (`lico-util`, `lico-claude-record` and every dependent of `lico-util`), `check`, `graph`, `verify`; measure.
-6. [ ] S6 Patch 0.9.51, CHANGELOG with the measure, the report, the milestone row; the temporary `[[inert]]` entry of P05c (`tests/fixtures/agy_store/*`) is removed in this phase's commit, and the old `tests/fixtures/claude_record/*` is declared before it is removed.
+1. [x] S1 `lico-util 0.0.3`: `flags` (the two constants, the architecture check, the contract test that a link is not followed and a pipe with no writer is not waited for); the 12 modules that took the flags from `provider_record` take them from `lico_util::flags`.
+2. [x] S2 `claude_home` (host): `home_of`, `host_home`, `absolute` and the unit test of `host_home`; the callers (`native`, `transfer`, `chats/seed`, `chats/follow`) name it.
+3. [x] S3 `components/claude-record/` (manifest, `SPEC.md`, the module moved with `git mv`, the two fixtures and their README moved to `components/claude-record/fixtures/`, a `testing` feature that hands the builders of a record line and the fixtures to the host tests, `tests/contract.rs`); the 523 lines of the reader's own tests go with it, the 168 lines that run through the host's transfer become `transfer/conversation_tests.rs` of the host; `tests/test_conversation.py`, the testmap and `tests/test_selection.py` name the new place.
+4. [x] S4 The host and the window: callers by prefix (`crate::provider_record::` to `lico_claude_record::`), `lib.rs` loses `pub mod provider_record`, the window names `lico_claude_record::versions_text`, `spec/host-gui.md` follows.
+5. [x] S5 Receipts (`lico-util`, `lico-claude-record` and every dependent of `lico-util`), `check`, `graph`, `verify`; measure.
+6. [x] S6 Patch 0.9.51, CHANGELOG with the measure, the report, the milestone row; the temporary `[[inert]]` entry of P05c (`tests/fixtures/agy_store/*`) is removed in this phase's commit, and the old `tests/fixtures/claude_record/*` is declared before it is removed.
+
+## Changes made while doing it (1.0.1)
+
+- The two last tests of the old file (`a_line_over_the_bound_that_holds_a_capture_twice...`, `a_text_over_the_bound_is_shown_by_its_first_4096_bytes...`) sat after the host's section but test the reader alone: they stayed with the component.
+- One test reads a file outside the component (`the_adapter_note_pins_a_version_whose_record_the_reader_knows` reads the adapter's capabilities note and pins `READ_VERSIONS` to it): it is a host test now (`transfer/conversation_tests.rs`), so the 40 tests of the old file are 31 unit tests of the component, 8 tests of the host's transfer and 1 of `claude_home` (the plan said 523 lines of the reader's tests and 168 of the host's; the counts above are the ones that held).
+- The helpers that the host tests reuse (`ID`, `T1`..`T3`, `user`, `assistant`, `results`, `bytes`, `put`) are the component's `testing` feature, like the fixtures of `lico-agy-store`; the component's own tests take them from the same module, so there is one copy.
+- `lico-util`'s contract test needs the program `mkfifo` (a pipe with no writer), which its manifest now names under `external`.
+- The temporary inert entry of P05c (`tests/fixtures/agy_store/*`) is replaced by one for the old place of the Claude fixtures (`tests/fixtures/claude_record/*`), for the same reason: a removed file that nothing declares selects every test.
 
 ## Acceptance
 

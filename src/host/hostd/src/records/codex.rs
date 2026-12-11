@@ -13,7 +13,7 @@ use super::window::Stream;
 use lico_zstd::Frames;
 use super::{folder_of, open_regular, plain, versions, Found, Refusal, MAX_RECORD};
 use crate::chats::Sayings;
-use crate::provider_record::{next_line_at, Line};
+use lico_claude_record::{next_line_at, Line};
 
 /// Folders of the sessions tree looked into (`sessions/YYYY/MM/DD/` is three deep).
 const MAX_DEPTH: usize = 5;

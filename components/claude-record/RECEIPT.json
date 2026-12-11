@@ -1,0 +1,75 @@
+{
+  "component": "lico-claude-record",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 60
+    },
+    "compile_s": 2.7,
+    "peak_mib": 76.1,
+    "wall_s": 0.96
+  },
+  "date": "2026-12-11",
+  "hash": "20b0ef1f6c5cd58868291c587da67b9e36d62f140e9cedc618135585db3fcbc6",
+  "inputs": {
+    "dependencies": [
+      {
+        "hash": "7f6bb3e90c4dc833afc72eef2db6c048332d932b5f08b43be88f8355d1739449",
+        "name": "lico-text"
+      },
+      {
+        "hash": "ca70a67185b2bfa9b4f5c22a3f455eab514d8c9cabee34dc4ea2d22a5f417edd",
+        "name": "lico-util"
+      }
+    ],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "0c2433254730549f0b4aff9cb95bd6fa2da0ad2a502ff4365746e9d129b90ac6"
+      ],
+      [
+        "SPEC.md",
+        "13ec1e5ca77910f5973355864f2b914bb8dea44bdd53bd00bdc32cadfe7fc2c9"
+      ],
+      [
+        "fixtures/README.md",
+        "f15b9db027344b2cacaa967f1ecfc5495c6f2659745c494ba2030a8512fe15f3"
+      ],
+      [
+        "fixtures/claude_2.1.310_send.jsonl",
+        "222243f474ee3a175e91dafdd6dc627eaf8ad75784ebcdfb7c059a964e73d101"
+      ],
+      [
+        "fixtures/claude_2.1.311_sessions.jsonl",
+        "2869c59571e4bfe1160eeca80ee4ec1cb6273e9e629bdbc46a9283b529598a31"
+      ],
+      [
+        "src/lib.rs",
+        "6ad4686fc7c0e4c81730560d93b389b0a577951eca28fe0e659f6d2215150d97"
+      ],
+      [
+        "src/testing.rs",
+        "99d559f56e619cbd8d05cf84c1d483f8ff4a614f5fd12ae1898e2df453257de9"
+      ],
+      [
+        "src/tests.rs",
+        "f7be60020c16543cc3089470c26baeeffacc143a7753360274ba5a30c7a285d9"
+      ],
+      [
+        "tests/contract.rs",
+        "c1a088a69fcf3075983c85e4a1ca8cedd40ab1cc685f39b514e0b45cbf957565"
+      ]
+    ],
+    "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 39,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 39
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

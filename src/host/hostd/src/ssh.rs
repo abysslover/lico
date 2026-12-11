@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use crate::core::{Reply, Shared};
-use crate::provider_record::{O_NOFOLLOW, O_NONBLOCK};
+use lico_util::flags::{O_NOFOLLOW, O_NONBLOCK};
 use crate::session::obj;
 
 pub const MAX_SSH_CONFIG_BYTES: u64 = 256 * 1024;

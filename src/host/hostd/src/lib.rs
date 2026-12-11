@@ -76,7 +76,7 @@ pub mod pending;
 mod screentools;
 pub mod stamps;
 mod procs;
-pub mod provider_record;
+mod claude_home;
 pub mod records;
 mod quota;
 mod registry;

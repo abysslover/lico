@@ -498,7 +498,7 @@ def test_a_change_inside_a_component_selects_its_own_tests_and_those_of_its_cons
 
 def test_a_file_inside_a_component_that_a_test_reads_by_path_also_selects_that_test():
     result, tests = real("components/text/src/marks/table.rs")
-    assert result.components == {"lico-text"} and not result.everything
+    assert result.components == {"lico-text", "lico-claude-record"} and not result.everything, "the component and the one that depends on it (the reader of Claude's record takes its text rules)"
     assert "tests/test_mark_table.py" in tests, "the generated table is compared with its Python mirror by that test"
     assert real("components/zstd/fixtures/manifest.txt")[1].count("tests/test_continue_records.py") == 1
     assert "tests/test_mark_table.py" not in real("components/text/src/leads.rs")[1], "a file nobody reads by path selects the component's own tests only"
@@ -515,7 +515,7 @@ def test_a_changed_receipt_asks_for_the_receipts_to_be_verified_and_runs_no_test
 
 
 def test_a_build_input_of_the_binary_runs_every_component_too():
-    assert real("Cargo.lock")[0].components == {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store"}
+    assert real("Cargo.lock")[0].components == {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store", "lico-claude-record"}
 
 
 def test_a_component_has_a_job_of_its_own_with_its_target_under_the_build_root_and_a_verify_job_exists(tmp_path):

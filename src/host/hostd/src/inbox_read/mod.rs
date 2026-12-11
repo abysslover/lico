@@ -15,7 +15,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::core::Shared;
 use crate::handoff::{KEEP_BYTES, KEEP_DAYS};
-use crate::provider_record::{O_NOFOLLOW, O_NONBLOCK};
+use lico_util::flags::{O_NOFOLLOW, O_NONBLOCK};
 
 /// The most bytes one call returns.
 pub const PART: usize = 32 * 1024;

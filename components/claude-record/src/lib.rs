@@ -17,6 +17,7 @@ use serde_json::Value;
 
 use lico_text::leads::agent_text;
 use lico_text::lines::{self, Next};
+use lico_util::flags::{O_NOFOLLOW, O_NONBLOCK};
 use lico_util::shape::valid_provider_session;
 use lico_util::size::size_text;
 
@@ -46,15 +47,6 @@ pub const MAX_PROJECTS: usize = 20_000;
 const MAX_NAMES: usize = 64; // distinct names counted in "Not shown", `other` among them
 const INDENT: &str = "  ";
 
-// `open` flags of Linux; the value of O_NOFOLLOW differs between the two architectures this program is built for.
-#[cfg(target_arch = "x86_64")]
-pub(crate) const O_NOFOLLOW: i32 = 0o400000;
-#[cfg(target_arch = "aarch64")]
-pub(crate) const O_NOFOLLOW: i32 = 0o100000;
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-compile_error!("the value of O_NOFOLLOW is not known for this architecture");
-pub(crate) const O_NONBLOCK: i32 = 0o4000; // a pipe that was put in place of the file is not waited for
-
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Fault {
     NotFound,
@@ -75,24 +67,6 @@ impl Fault {
             Fault::Unreadable => "busy",
         }
     }
-}
-
-/// The home the host gives a Claude program for a session: the private one of the account the session is bound to, else the host's own (`CLAUDE_CONFIG_DIR`, else `$HOME/.claude`),
-/// as `claude.rs` starts the program. None when the account is gone or the host has no absolute home to name.
-pub fn home_of(shared: &crate::core::Shared, account: Option<&str>) -> Option<PathBuf> {
-    match account {
-        Some(account) => absolute(shared.accounts.lock().unwrap().homes(account)?.provider_home),
-        None => host_home(std::env::var_os("CLAUDE_CONFIG_DIR"), std::env::var_os("HOME")),
-    }
-}
-
-/// The host's own home for the program, given the two variables it is made from.
-fn host_home(config_dir: Option<std::ffi::OsString>, home: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    absolute(config_dir.map(PathBuf::from).or_else(|| home.map(|home| PathBuf::from(home).join(".claude")))?)
-}
-
-fn absolute(home: PathBuf) -> Option<PathBuf> {
-    home.is_absolute().then_some(home) // a relative home would be read from wherever the host happens to stand
 }
 
 fn real_dir(path: &Path) -> bool {
@@ -471,3 +445,5 @@ pub fn read(home: &Path, id: &str, limit: usize) -> Result<String, Fault> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;

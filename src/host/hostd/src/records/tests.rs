@@ -105,7 +105,7 @@ fn claude_a_file_of_two_versions_needs_both_known_and_names_both_when_they_are()
 fn claude_a_line_over_the_bound_a_broken_line_and_a_cut_last_line_are_read_past_and_counted() {
     let mut text = String::new();
     text += &(claude("user", "2.1.330", "2026-11-01T10:00:00Z", json!("before")) + "\n");
-    text += &format!("{{\"type\":\"attachment\",\"pad\":[{}0]}}\n", "1,".repeat(crate::provider_record::MAX_LINE / 2 + 10)); // many small values: nothing in it can be cut to fit
+    text += &format!("{{\"type\":\"attachment\",\"pad\":[{}0]}}\n", "1,".repeat(lico_claude_record::MAX_LINE / 2 + 10)); // many small values: nothing in it can be cut to fit
     text += "this is not json\n";
     text += &(claude("assistant", "2.1.330", "2026-11-01T10:00:02Z", json!("after")) + "\n");
     text += "{\"type\":\"user\",\"version\":\"2.1.330\",\"message\":{\"content\":\"cut off"; // the program is writing it

@@ -458,8 +458,8 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
     } else if let Some((acc_id, host)) = remote {
         read_ssh_turns(shared, &host, &acc_id, s.provider, resume_id)
     } else if s.provider == "claude" {
-        crate::provider_record::home_of(shared, s.account.as_deref())
-            .and_then(|h| crate::provider_record::locate(&h, resume_id).ok())
+        crate::claude_home::home_of(shared, s.account.as_deref())
+            .and_then(|h| lico_claude_record::locate(&h, resume_id).ok())
             .map(|f| {
                 followed_to = f.metadata().ok().and_then(|m| i64::try_from(m.len()).ok()); // what is said after what was read is followed from here
                 read_turns_from_jsonl("claude", tail_of(f))

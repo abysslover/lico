@@ -1,6 +1,7 @@
 //! The contract of `lico-util`: one test per public name and per invariant of `SPEC.md`. It uses the public names only.
 
 use lico_util::base64::{base64_decode, base64_encode};
+use lico_util::flags::{O_NOFOLLOW, O_NONBLOCK};
 use lico_util::heap::trim_heap;
 use lico_util::hex::{hex, unhex};
 use lico_util::knob::{millis_from, shortened};
@@ -8,6 +9,7 @@ use lico_util::random::random_hex;
 use lico_util::shape::{dropped, refused_char, valid_path_shape, valid_provider_session, MAX_PATH};
 use lico_util::size::size_text;
 use lico_util::synthetic::{payload, realistic_line, text_line};
+use std::os::unix::fs::OpenOptionsExt;
 use std::time::Duration;
 
 fn bytes_of(n: usize) -> Vec<u8> {
@@ -130,4 +132,29 @@ fn trimming_the_heap_changes_no_data() {
     let copy = kept.clone();
     trim_heap();
     assert_eq!(kept, copy);
+}
+
+fn scratch(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("lico-util-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_link_is_not_followed_at_the_last_name_and_a_pipe_with_no_writer_is_not_waited_for() {
+    assert_eq!(O_NONBLOCK, 0o4000);
+    assert_eq!(O_NOFOLLOW, if cfg!(target_arch = "x86_64") { 0o400000 } else { 0o100000 }, "the value of this architecture");
+    let dir = scratch("flags");
+    let (file, link, pipe) = (dir.join("file"), dir.join("link"), dir.join("pipe"));
+    std::fs::write(&file, b"x").unwrap();
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    assert!(std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(&file).is_ok(), "a file opens as before");
+    let refused = std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(&link).unwrap_err();
+    assert_eq!(refused.raw_os_error(), Some(40), "a link is refused with ELOOP: {refused}");
+    assert!(std::fs::OpenOptions::new().read(true).open(&link).is_ok(), "the same link opens without the flag");
+    assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+    // a read open of a pipe that has no writer would wait for one; with the flag it returns at once
+    assert!(std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(&pipe).is_ok());
+    std::fs::remove_dir_all(&dir).unwrap();
 }

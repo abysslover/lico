@@ -13,7 +13,7 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsE
 use std::path::{Path, PathBuf};
 
 use super::open::open_regular;
-use crate::provider_record::O_NOFOLLOW;
+use lico_util::flags::O_NOFOLLOW;
 
 /// The most bytes of the settings file; a larger file is ignored.
 pub const MAX_SETTINGS_BYTES: u64 = 32768;

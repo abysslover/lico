@@ -7,7 +7,7 @@
 //! four steps unless a person is in it (`MAX_HOPS`); a receiver keeps the deepest count it was given in the last ten minutes (`HOPS_MEMORY`), so a third session's short
 //! text does not start the count again. Each transfer is one line in the host's log: who, whom, how much, how; never the text.
 //!
-//! The whole conversation of a session (`hand_over`, S05) is a transfer too: the host reads the program's own record (`provider_record`), and the text is always a file in the receiver's folder.
+//! The whole conversation of a session (`hand_over`, S05) is a transfer too: the host reads the program's own record (`lico-claude-record`), and the text is always a file in the receiver's folder.
 //! Only a person asks for it, and the session whose conversation it is must be named: nobody can have it read for them by saying so in a tool call.
 //! An `agy` session hands over only the number of its conversation (`M25-P09`, the owner's words of 2026-11-26): the host reads no record and stores no file, and the note says so.
 
@@ -354,7 +354,7 @@ fn recorded(shared: &Shared, id: &str) -> Result<(PathBuf, String), &'static str
         }
         (s.account.clone(), s.codex_thread.clone().ok_or("no_conversation_yet")?)
     };
-    Ok((crate::provider_record::home_of(shared, account.as_deref()).ok_or("busy")?, thread))
+    Ok((crate::claude_home::home_of(shared, account.as_deref()).ok_or("busy")?, thread))
 }
 
 /// The number the program of an `agy` session gave its conversation, to be handed over instead of the text (`M25-P09`): none when `id` is not an `agy` session (it is a Claude one, or nothing),
@@ -396,7 +396,7 @@ pub(crate) fn hand_over_gated(shared: &Shared, from: &str, to: &str, gate: &Atom
     let (home, id) = recorded(shared, from)?;
     receiver_of(shared, to)?;
     let reading = take(gate, READERS).ok_or("busy")?;
-    let text = crate::provider_record::read(&home, &id, MAX_BODY).map_err(crate::provider_record::Fault::code)?;
+    let text = lico_claude_record::read(&home, &id, MAX_BODY).map_err(lico_claude_record::Fault::code)?;
     drop(reading);
     let reply = deliver(shared, Some(from), to, "conversation", &text, By::Person, true);
     drop(text);
@@ -407,3 +407,6 @@ pub(crate) fn hand_over_gated(shared: &Shared, from: &str, to: &str, gate: &Atom
 #[cfg(test)]
 #[path = "transfer/tests.rs"]
 pub(crate) mod tests;
+#[cfg(test)]
+#[path = "transfer/conversation_tests.rs"]
+mod conversation_tests;

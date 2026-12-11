@@ -33,7 +33,7 @@ The window is a leaf: nothing in `lico-host` names `lico_gui`, and only `main.rs
 
 ## 3. The list
 
-What the window takes from the host library (18 modules, 46 names; counted from the `lico_host::` paths in `src/host/gui/src/gui`, a mention in a comment is not counted):
+What the window takes from the host library (17 modules, 45 names; counted from the `lico_host::` paths in `src/host/gui/src/gui`, a mention in a comment is not counted):
 
 | Module | Names |
 |---|---|
@@ -50,7 +50,6 @@ What the window takes from the host library (18 modules, 46 names; counted from 
 | `mention` | `parse_slash_rename` |
 | `native` | `CLAUDE_ID`, `CODEX_ID` |
 | `pending` | `PAGE` |
-| `provider_record` | `versions_text` |
 | `stamps` | `Stamps` |
 | `testgate` | test support `FONT_SYSTEMS`, `Pass`, `X_SERVERS` |
 | `transfer` | the module; `INLINE_MAX`, `civil`, and made `pub`: `line_count`, `lines_word`, `utc_offset` |
@@ -58,7 +57,7 @@ What the window takes from the host library (18 modules, 46 names; counted from 
 
 Made `pub` by the cut, all of them (the rest was `pub` already inside a module the window can now reach): `transfer::line_count`, `transfer::lines_word`, `transfer::utc_offset`, and the test support of `clipboard::x_support` (`Xvfb` and its field `name`, `Serve`, `Owner`, `serve`, `fake_png`) and of `handoff` (`Scratch`, its `new`).
 
-The small shared leaves (`base64`, `hex`, `knob`, `random_hex`, `size_text`, `trim_heap`, the shape check of a path with `dropped`, the synthetic payload makers) are the component `lico-util` (M28-P01), and the words search (`bot_find`, `bot_corpus`, `bot_index`, `hist_corpus`, `hist_pieces`) is the component `lico-search` (M28-P02), and the text of what the programs say (`lines`, `marks`, `leads`, `sanitize`, `strip`, `clip`) is the component `lico-text` (M28-P05b), and the reader of the store that `agy` keeps (`agy_store`) is the component `lico-agy-store` (M28-P05c; the shape check of a session id went down to `lico-util 0.0.2`): the window names them as `lico_util::...`, `lico_search::...` and `lico_text::...`, dependencies of its own, and the host library names them there too; none is listed above.
+The small shared leaves (`base64`, `hex`, `knob`, `random_hex`, `size_text`, `trim_heap`, the shape check of a path with `dropped`, the synthetic payload makers) are the component `lico-util` (M28-P01), and the words search (`bot_find`, `bot_corpus`, `bot_index`, `hist_corpus`, `hist_pieces`) is the component `lico-search` (M28-P02), and the text of what the programs say (`lines`, `marks`, `leads`, `sanitize`, `strip`, `clip`) is the component `lico-text` (M28-P05b), and the reader of the store that `agy` keeps (`agy_store`) is the component `lico-agy-store` (M28-P05c; the shape check of a session id went down to `lico-util 0.0.2`), and the reader of Claude's record (`provider_record`) is the component `lico-claude-record` (M28-P05d; the two `open` flags it defined went down to `lico-util 0.0.3`, and `home_of` stayed in the host as `claude_home`): the window names them as `lico_util::...`, `lico_search::...`, `lico_text::...` and `lico_claude_record::versions_text`, dependencies of its own, and the host library names them there too; none is listed above.
 
 What `main.rs` takes (14 modules, each named in its `use lico_host::{...}` line): `board_ops`, `browser`, `cli`, `conv_archive`, `credcmd`, `driver`, `host`, `ident`, `local`, `mcp_stdio`, `memory`, `records`, `terminal`, `xjob`.
 

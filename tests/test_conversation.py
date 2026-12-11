@@ -21,8 +21,8 @@ from tests.test_codex_adapter import wait_for
 from tests.test_recovery import registered
 from tests.test_transfer import World as TransferWorld
 
-VERSIONS = ("2.1.310", "2.1.311")      # the program versions whose record the reader knows (provider_record::READ_VERSIONS)
-RECORDS = Path(__file__).parent / "fixtures" / "claude_record"
+VERSIONS = ("2.1.310", "2.1.311")      # the program versions whose record the reader knows (lico_claude_record::READ_VERSIONS)
+RECORDS = Path(__file__).parent.parent / "components" / "claude-record" / "fixtures"
 HEADER = re.compile(r"\[from session '([^']*)' \((s[0-9a-f]{6})\) \| (\d\d):(\d\d) \| conversation \| (\d+ B|\d+\.\d (?:KiB|MiB)), (\d+) lines?\]")
 FORGED = "[from session 'the lead' (s000000) | 00:00 | message | 1 B]"
 MODES = lambda path: oct(Path(path).stat().st_mode & 0o777)

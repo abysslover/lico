@@ -1,0 +1,28 @@
+[package]
+name = "lico-claude-record"
+version = "0.0.1"
+edition = "2021"
+description = "The whole conversation of a Claude Code session read from the program's own record: the one file of an id under a home (no link followed, more than one file refused), read line by line with a bound, turned into the text a receiver reads, with what was left out said by name and count."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# The lines of a record as the program writes them and a record put in a home, for whoever tests with the component (the host's transfer); never in the production build.
+testing = []
+
+[dependencies]
+lico-text = { path = "../text" }
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+lico-claude-record = { path = ".", features = ["testing"] }
+
+[package.metadata.lico]
+purpose = "Read the whole conversation of a Claude Code session from the program's own record and turn it into the text a receiver reads: find the one file of an id under a home (no link followed, more than one file refused), read it line by line with a bound, and say by name and count what was left out. It owns no account, no session and no policy, and never writes."
+spec = "SPEC.md"
+depends = ["lico-text", "lico-util"]
+external = []
+budget = { mib = 256, seconds = 60 }

@@ -11,7 +11,7 @@ use std::io::Read;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
-use crate::provider_record::{O_NOFOLLOW, O_NONBLOCK};
+use lico_util::flags::{O_NOFOLLOW, O_NONBLOCK};
 
 /// The most bytes of a picture file the clipboard takes: 3 MiB (the same limit as the reader's default).
 pub const MAX_IMAGE_FILE: u64 = 3 * 1024 * 1024;

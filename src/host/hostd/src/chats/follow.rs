@@ -88,7 +88,7 @@ fn source(shared: &Shared, want: &Want) -> Option<Source> {
     match want.provider {
         "agy" => Some(Source::Store(Reader::new(lico_agy_store::store_path(&home_of(shared, account, super::agy::home)?, &want.conversation)?))),
         "claude" => {
-            let file = crate::provider_record::locate(&crate::provider_record::home_of(shared, account)?, &want.conversation).ok()?;
+            let file = lico_claude_record::locate(&crate::claude_home::home_of(shared, account)?, &want.conversation).ok()?;
             Some(Source::Record { file, provider: "claude" })
         }
         "codex" => {
