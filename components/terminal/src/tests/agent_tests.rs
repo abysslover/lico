@@ -11,7 +11,7 @@ fn cmd(args: &[&str]) -> Vec<u8> {
 
 #[test]
 fn a_program_is_named_by_the_last_part_of_its_own_name_or_of_the_script_an_interpreter_runs() {
-    use crate::terminal::agent::of_cmdline as of;
+    use crate::agent::of_cmdline as of;
     // started by name or by path, with arguments (the three are native programs on the owner's machine)
     assert_eq!(of(&cmd(&["claude"])), Some("claude"));
     assert_eq!(of(&cmd(&["/opt/u/.local/bin/claude", "--model", "x"])), Some("claude"));
@@ -30,7 +30,7 @@ fn a_program_is_named_by_the_last_part_of_its_own_name_or_of_the_script_an_inter
 
 #[test]
 fn a_name_that_is_not_exact_or_a_program_that_only_mentions_an_agent_is_no_agent() {
-    use crate::terminal::agent::of_cmdline as of;
+    use crate::agent::of_cmdline as of;
     assert_eq!(of(&cmd(&["vim", "claude"])), None, "an editor that opens a file of that name");
     assert_eq!(of(&cmd(&["cat", "/x/agy"])), None);
     assert_eq!(of(&cmd(&["node", "claude.txt"])), None);
@@ -61,14 +61,14 @@ fn the_agent_of_a_process_is_read_from_its_own_command_line_and_a_process_that_i
     let mut child = std::process::Command::new(&agy).arg("20").spawn().unwrap();
     let pid = child.id() as i32;
     // the command line of a process that has only just been started may still read empty (the arguments are placed after the spawn returns)
-    eventually("the command line is there", Duration::from_secs(5), || crate::terminal::agent::of_group(pid) == Some("agy"));
+    eventually("the command line is there", Duration::from_secs(5), || crate::agent::of_group(pid) == Some("agy"));
     child.kill().unwrap();
     child.wait().unwrap();
-    assert_eq!(crate::terminal::agent::of_group(pid), None, "a process that has ended");
+    assert_eq!(crate::agent::of_group(pid), None, "a process that has ended");
     for odd in [0, -1, i32::MAX] {
-        assert_eq!(crate::terminal::agent::of_group(odd), None, "{odd}");
+        assert_eq!(crate::agent::of_group(odd), None, "{odd}");
     }
-    assert_eq!(crate::terminal::agent::of_group(std::process::id() as i32), None, "the test program itself");
+    assert_eq!(crate::agent::of_group(std::process::id() as i32), None, "the test program itself");
 }
 
 /// What the three words of the terminal's answers are while `tab` runs: the list's row and a watch that is answered at once.

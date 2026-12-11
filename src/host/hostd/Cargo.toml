@@ -1,6 +1,6 @@
 [package]
 name = "lico-host"
-version = "0.9.56"
+version = "0.9.57"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -53,6 +53,7 @@ lico-records = { path = "../../../components/records" }
 lico-procs = { path = "../../../components/procs" }
 lico-archive = { path = "../../../components/archive" }
 lico-driver = { path = "../../../components/driver" }
+lico-terminal = { path = "../../../components/terminal" }
 
 [dev-dependencies]
 lico-png = { path = "../../../components/png", features = ["testing"] }

@@ -85,6 +85,8 @@ mod ssh;
 mod ssh_remote;
 pub mod terminal;
 mod terminal_cli;
+#[cfg(test)]
+mod terminal_hubs_tests;
 #[cfg(any(test, feature = "testing"))]
 pub mod testgate;
 mod tokens;

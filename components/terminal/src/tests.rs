@@ -192,15 +192,6 @@ fn the_seven_operations_accept_exactly_their_fields_and_refuse_unknown_ones() {
     assert!(!ok(json!({"op": "terminal.input", "tab": "t1", "data": b64(65_537)})));
 }
 
-#[test]
-fn the_operations_are_listed_and_all_of_them_are_socket_only() {
-    for op in ops::NAMES {
-        assert!(crate::core::OPS.contains(&op), "{op} is in the host's list of operations");
-        assert!(crate::admin::SOCKET_ONLY_OPS.contains(&op), "{op} is refused over POST /v1");
-    }
-    assert_eq!(ops::NAMES.len(), 7);
-}
-
 // ---------------------------------------------------------------------------------------------------------------------------------- a real pty
 
 #[test]
@@ -589,7 +580,7 @@ fn a_close_and_a_stop_release_every_watch() {
     assert_eq!(b.join().unwrap(), Err("unknown_tab"));
     std::thread::sleep(Duration::from_millis(100));
     assert!(!c.is_finished(), "the other terminal's watch is not released");
-    lico_driver::Ops::stop(&*rig.terminals); // the host stops
+    rig.terminals.close_all(); // the host stops
     assert_eq!(c.join().unwrap(), Err("unknown_tab"));
     assert_eq!(rig.call(json!({"op": "terminal.list"})).unwrap()["terminals"].as_array().unwrap().len(), 0);
 }
@@ -669,33 +660,6 @@ fn a_terminal_that_nobody_watches_does_not_grow_and_the_unknown_tab_is_named() {
         assert_eq!(rig.call(op.clone()), Err("unknown_tab"), "{op}");
     }
     assert_eq!(rig.call(json!({"op": "terminal.list"})).unwrap()["terminals"], json!([]));
-}
-
-#[test]
-fn the_socket_opens_a_terminal_and_the_http_door_never_does() {
-    let rig = Rig::new();
-    super::register();
-    let dir = std::env::temp_dir().join(format!("lico_term_hubs_{}", lico_util::random::random_hex(6)));
-    let shared = crate::driver_hubs_tests::shared(&dir);
-    let shell = rig.script("echo from-the-host; exec sleep 30");
-    let open = json!({"op": "terminal.open", "cwd": rig.dir.to_string_lossy(), "shell": shell});
-    assert!(crate::ipc::valid_request("terminal.open", &req(open.clone())));
-    // POST /v1: refused as a bad request, before anything starts
-    for op in ["terminal.open", "terminal.list", "terminal.close", "terminal.input", "terminal.resize", "terminal.watch", "terminal.text"] {
-        assert_eq!(crate::ipc::dispatch_request(&shared, op, &req(json!({"op": op})), true), Some(Err("bad_request")), "{op}");
-    }
-    assert_eq!(crate::ipc::dispatch_request(&shared, "terminal.list", &req(json!({"op": "terminal.list"})), false).unwrap().unwrap()["terminals"], json!([]), "nothing was started by the refused doors");
-    // the socket: the same operations, with the host's own folder check
-    let opened = crate::ipc::dispatch_request(&shared, "terminal.open", &req(open), false).unwrap().unwrap();
-    let tab = opened["tab"].as_str().unwrap().to_string();
-    let watch = crate::ipc::dispatch_request(&shared, "terminal.watch", &req(json!({"op": "terminal.watch", "tab": tab, "seq": 0})), false).unwrap().unwrap();
-    assert_eq!(watch["tab"], json!(tab));
-    // the host's check refuses a folder of the host's own state
-    let own = shared.cfg.registry_dir.to_string_lossy().into_owned();
-    std::fs::create_dir_all(&own).unwrap();
-    assert_eq!(crate::ipc::dispatch_request(&shared, "terminal.open", &req(json!({"op": "terminal.open", "cwd": own, "shell": shell})), false), Some(Err("folder_protected")));
-    assert_eq!(crate::ipc::dispatch_request(&shared, "terminal.close", &req(json!({"op": "terminal.close", "tab": tab})), false).unwrap().unwrap()["closed"], json!(true));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------- what a close and an end leave

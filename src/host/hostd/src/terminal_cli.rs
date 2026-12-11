@@ -109,7 +109,7 @@ mod tests {
         ] {
             let got = request(&args, cwd).unwrap();
             assert_eq!(got, want, "{args:?}");
-            assert!(crate::terminal::ops_accept(got["op"].as_str().unwrap(), &map(&got)), "{args:?}: the host accepts what the command builds");
+            assert!(lico_terminal::valid(got["op"].as_str().unwrap(), &map(&got)), "{args:?}: the host accepts what the command builds");
         }
     }
 

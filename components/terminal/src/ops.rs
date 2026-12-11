@@ -1,8 +1,7 @@
-//! The operations of the terminal (`terminal.open`, `.list`, `.close`, `.input`, `.resize`, `.watch`, `.text`) and the table of terminals behind them. Registered through the driver
-//! port; the hubs never name this module. All seven are socket-only (`admin::SOCKET_ONLY_OPS`): a terminal is a shell that runs as the person, and `POST /v1` does not open one.
+//! The operations of the terminal (`terminal.open`, `.list`, `.close`, `.input`, `.resize`, `.watch`, `.text`) and the table of terminals behind them. The host plugs `Terminals::run` into the
+//! driver port; the hubs never name this module. All seven are socket-only (the host's `admin::SOCKET_ONLY_OPS`): a terminal is a shell that runs as the person, and `POST /v1` does not open one.
 
 use super::tab;
-use lico_driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -227,21 +226,5 @@ impl Terminals {
         for t in all {
             t.close();
         }
-    }
-}
-
-impl Ops for Terminals {
-    fn names(&self) -> &'static [&'static str] {
-        &NAMES
-    }
-    fn valid(&self, op: &str, request: &Map<String, Value>) -> bool {
-        valid(op, request)
-    }
-    fn call(&self, shared: &Opaque, op: &str, request: &Map<String, Value>) -> Reply {
-        let shared = shared.clone().downcast::<crate::core::Shared>().map_err(|_| "spawn_failed")?;
-        self.run(op, request, &Host::of_process(&|path| crate::folders::check_folder(&shared, path)))
-    }
-    fn stop(&self) {
-        self.close_all()
     }
 }

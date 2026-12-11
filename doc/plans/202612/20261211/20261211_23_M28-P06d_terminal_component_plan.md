@@ -1,8 +1,8 @@
 # M28-P06d Plan: The Terminal Becomes A Component (`lico-terminal`), With The Host's Two Edges Left In A Thin Adapter
 
-- Status: in_progress (the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0
-- Branch: `phase/M28-P06d-terminal-component`, on `main` (`e41f7d2`: P05b to P06c are published, PR #26)
+- Status: done (local; see the report; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1 (what the cut did differently from this text is in the report, deviations 1 to 3; the steps are marked)
+- Branch: `phase/M28-P06d-terminal-component`, on `main` (`e41f7d2`: P05b to P06c are published, PR #26); the plan is `eb3d5dc`
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P06c (`lico-driver 0.0.1`); the survey of P06 is in [the plan of P06a](20261211_17_M28-P06a_procs_component_plan.md) and its renumbering in [that of P06c](20261211_21_M28-P06c_driver_component_plan.md)
 - Version of the program: raised by one patch (0.9.57) in the last step; the component starts at `lico-terminal 0.0.1`
@@ -31,19 +31,19 @@
 | Contract tests | `tests/contract.rs`, public names only, a shell script on a real pty: open, list, input, watch, text and close round trip through `run`; the folder is the one `Host` gave (an error of the check is the reply and nothing starts); the ninth is refused and a close makes room; `valid` accepts exactly the fields of each operation; `child_env` gives the short list and nothing else; `choose_shell` never replaces the shell asked for; `close_all` ends every terminal. The 37 unit tests move whole. |
 | Pattern | A move of a module whose one edge is already an injected function: the component keeps `Host` as the port, and the host's glue (the `Ops` impl with the downcast and `check_folder`) stays in the host as a module `terminal.rs` of about 40 lines. The downcast stays in front of everything, as it was, so a handle of another type still fails with `spawn_failed` for every operation, not only for `open`. |
 
-The host's `terminal.rs` keeps `register()` (called from `main.rs` as before) and `ops_accept` (`cfg(test)`, for `terminal_cli.rs`); its two tests stay with the hubs in `terminal_hubs_tests.rs`.
+The host's `terminal.rs` keeps `register()` (called from `main.rs` as before); its two tests stay with the hubs in `terminal_hubs_tests.rs`. (Done differently: no `ops_accept`, `terminal_cli.rs` names `lico_terminal::valid` itself; and two more hub tests, the handle that is not the host's and the port's names, validator and stop. Report, deviations 2 and 3.)
 
 ## Steps
 
-1. [ ] S1 `components/terminal/` (manifest, `SPEC.md`, the six files moved with `git mv`, `mod.rs` becomes `lib.rs` and `ops.rs` keeps its name, the 37 unit tests in `src/tests.rs`), `tests/contract.rs`; changes of the code tried against the tests.
-2. [ ] S2 The host: `terminal.rs` (the `Ops` glue, `register`, `ops_accept`), `terminal_hubs_tests.rs` (the two tests that reach into the host), `lib.rs`, `hostd/Cargo.toml`.
-3. [ ] S3 Testmap (`terminal_hubs_tests = ["host"]`), `tests/test_selection.py` (the set for a `Cargo.lock` change), the classifier of staged paths, and a search of `tools/` and `tests/` for what names the module (the lesson of P06c).
-4. [ ] S4 Receipt (`lico-terminal`), `check`, `graph`, `verify`; measure (the cold host test build against the commit before in the same session, host edit, window edit, tests, release); the real run of `tests/test_terminal_cli.py` and `tests/test_terminal_tab.py` through the chunk routine.
-5. [ ] S5 Patch 0.9.57, CHANGELOG with the measure, the report, the milestone row, the plan done.
+1. [x] S1 `components/terminal/` (manifest, `SPEC.md`, the six files moved with `git mv`, `mod.rs` becomes `lib.rs` and `ops.rs` keeps its name, the 37 unit tests in `src/tests.rs`), `tests/contract.rs`; changes of the code tried against the tests.
+2. [x] S2 The host: `terminal.rs` (the `Ops` glue, `register`, `ops_accept`), `terminal_hubs_tests.rs` (the two tests that reach into the host), `lib.rs`, `hostd/Cargo.toml`.
+3. [x] S3 Testmap (`terminal_hubs_tests = ["host"]`), `tests/test_selection.py` (the set for a `Cargo.lock` change), the classifier of staged paths, and a search of `tools/` and `tests/` for what names the module (the lesson of P06c).
+4. [x] S4 Receipt (`lico-terminal`), `check`, `graph`, `verify`; measure (the cold host test build against the commit before in the same session, host edit, window edit, tests, release); the real run of `tests/test_terminal_cli.py` and `tests/test_terminal_tab.py` through the chunk routine.
+5. [x] S5 Patch 0.9.57, CHANGELOG with the measure, the report, the milestone row, the plan done.
 
 ## Acceptance
 
-`lico-terminal` builds and tests alone within its budget (256 MiB, 30 s); every moved test is still there (counts before and after in the report); the host and window tests are green; the cold host test build is compared with the commit before run again in the same session; the release program links at 0.9.57 and the terminal tab opens a shell, shows what it writes and closes it (`tests/test_terminal_*.py`); `drift check` is run before publication.
+`lico-terminal` builds and tests alone within its budget (256 MiB, 30 s) (met: 45 tests in 7.68 s, peak 9.1 MiB); every moved test is still there (counts before and after in the report) (met: 37 of 39 moved, the other 2 are the host's hub tests); the host and window tests are green; the cold host test build is compared with the commit before run again in the same session (met: 1,130 to 1,102 MiB); the release program links at 0.9.57 and the terminal tab opens a shell, shows what it writes and closes it (`tests/test_terminal_*.py`); `drift check` is run before publication.
 
 ## Personal data and security
 

@@ -1,0 +1,22 @@
+[package]
+name = "lico-terminal"
+version = "0.0.1"
+edition = "2021"
+description = "The terminals of a Lico host: a shell on a pty, the emulator that reads what it writes, and the seven operations (open, list, close, input, resize, watch, text) on a table of at most eight, with a short environment for the shell and a close that hangs the group up first."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+lico-procs = { path = "../procs" }
+lico-util = { path = "../util" }
+lico-vt = { path = "../vt" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Open a shell on a pty, keep the emulator that reads what it writes, and answer the seven operations on the terminals of one host: a table of at most eight terminals, each with a reader, a scrollback and a seq that tells a watcher what changed, a close that hangs the group up first and ends it after a second, and a short list of names of the host's environment for the shell and nothing else. It knows nothing of sessions, accounts, sockets or the host's lists of operations; the folder a terminal opens in is checked by whoever hosts it."
+spec = "SPEC.md"
+depends = ["lico-procs", "lico-util", "lico-vt"]
+external = ["sh", "sleep"]
+budget = { mib = 256, seconds = 30 }
