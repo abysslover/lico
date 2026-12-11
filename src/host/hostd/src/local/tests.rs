@@ -1,8 +1,11 @@
-//! The adapter of the session kind `local` against the fake server of `lico-llm-fake`, in one process with a host built by hand: a private state folder, no real model, no
-//! keyring (a store in memory), no billable turn. The loop itself is proved on its own in `lico-toolloop`; these tests prove the wiring.
+//! The host's side of the session kind `local` against the fake server of `lico-llm-fake`, in one process with a host built by hand: a private state folder, no real model, no
+//! keyring (a store in memory), no billable turn. The loop is proved on its own in `lico-toolloop` and the session (the record, the window, the key, the end lines, the queue) in
+//! `lico-local`; these tests prove what only the host does: the real log and state of a session, the host's own tools and cards, the close, the resume and the purge.
 
 use super::*;
 use crate::folders::Settings;
+use lico_convo::Convo;
+use lico_llm_wire::Message;
 use crate::session::Origin;
 use lico_llm_fake::*;
 use serde_json::{json, Value};
@@ -11,7 +14,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicUsize;
 use std::sync::RwLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Default)]
 struct MemKeys(Mutex<HashMap<SocketAddr, String>>);
@@ -25,7 +28,6 @@ impl Keys for MemKeys {
 struct World {
     shared: Arc<Shared>,
     kind: &'static str,
-    keys: Arc<MemKeys>,
 }
 
 fn world(name: &str) -> World {
@@ -45,9 +47,8 @@ fn world(name: &str) -> World {
         pending_creates: AtomicUsize::new(0), accounts: Mutex::new(accounts), logins: Mutex::new(HashMap::new()), clip: Default::default(), calls: Default::default(), panes: Default::default(),
     });
     let kind: &'static str = Box::leak(format!("local-{name}").into_boxed_str());
-    let keys = Arc::new(MemKeys::default());
-    lico_driver::register(Arc::new(Local::with_kind(keys.clone(), kind)));
-    World { shared, kind, keys }
+    lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
+    World { shared, kind }
 }
 
 fn settings(addr: SocketAddr, api: lico_driver::Api, context: u32) -> Settings {
@@ -111,7 +112,7 @@ fn the_status_names_the_model_of_a_local_session_from_the_start_so_the_window_he
 }
 
 #[test]
-fn a_message_streams_the_answer_into_the_log_and_both_sides_into_the_record() {
+fn a_message_streams_the_answer_into_the_real_log_and_the_model_is_offered_the_hosts_tools_in_its_order() {
     let w = world("stream");
     let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("Hello "), text("there\nsecond line"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
     let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
@@ -119,13 +120,9 @@ fn a_message_streams_the_answer_into_the_log_and_both_sides_into_the_record() {
     wait_idle(&w, &id);
     let lines = log(&w, &id);
     assert!(has(&lines, "Hello there") && has(&lines, "second line") && has(&lines, "[turn completed]"), "{lines:?}");
-    assert_eq!(record(&w, &id), vec![Message::User("hi lico".into()), Message::Assistant { text: "Hello there\nsecond line".into(), calls: vec![] }]);
     let body: Value = serde_json::from_slice(&fake.requests()[0].body).unwrap();
-    assert_eq!(body["messages"][0]["role"], "system");
-    assert_eq!(body["messages"][1], json!({"role": "user", "content": "hi lico"}));
     let names: Vec<&str> = body["tools"].as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"], "the host's tools, in its order, without clipboard writing while that is switched off");
-    assert_eq!(fake.requests()[0].header("authorization"), None, "no key unless the server asks for one");
 }
 
 #[test]
@@ -172,51 +169,17 @@ fn a_tool_that_needs_a_card_ends_the_turn_waiting_and_the_decision_message_start
 }
 
 #[test]
-fn a_key_is_looked_for_only_when_the_server_asks_and_is_never_logged_or_recorded() {
-    let w = world("key");
-    let fake = Fake::start(
-        Script::new()
-            .times(1, "POST", CHAT, Behaviour::Answer(Reply::json(401, &openai_error("Incorrect API key provided", "invalid_api_key"))))
-            .on("POST", CHAT, sse(&[text("welcome"), Piece::Finish("stop".into()), Piece::End])),
-    )
-    .unwrap();
-    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
-    w.keys.0.lock().unwrap().insert(fake.addr(), "SECRET-KEY-123".into());
-    say(&w, &id, generation, "r1", "hello");
-    wait_idle(&w, &id);
-    let seen = fake.requests();
-    assert_eq!((seen[0].authorization(), seen[1].authorization()), (None, Some("Bearer SECRET-KEY-123")));
-    let everything = format!("{:?} {:?}", log(&w, &id), record(&w, &id));
-    assert!(has(&log(&w, &id), "welcome") && !everything.contains("SECRET-KEY-123"), "the key is nowhere in the log or the record");
-    // no key stored: the person is told what to do, and no key is invented
-    let fake = Fake::start(Script::new().on("POST", CHAT, Behaviour::Answer(Reply::json(401, &openai_error("no key", "invalid_api_key"))))).unwrap();
-    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
-    say(&w, &id, generation, "r1", "hello");
-    wait_idle(&w, &id);
-    let lines = log(&w, &id);
-    assert!(has(&lines, "[turn failed]") && has(&lines, &format!("lico local-key set {}", fake.addr())), "{lines:?}");
-    assert_eq!(record(&w, &id), vec![Message::User("hello".into())]);
-}
-
-#[test]
-fn a_server_that_is_gone_is_said_so_and_the_next_message_tries_again() {
+fn a_failed_turn_is_said_in_the_log_and_the_session_stays_running_and_idle_and_takes_the_next_message() {
     let w = world("gone");
     let fake = Fake::start(Script::new().times(1, "POST", CHAT, Behaviour::Close).on("POST", CHAT, sse(&[text("back again"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
     let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "r1", "first");
     wait_idle(&w, &id);
     assert!(has(&log(&w, &id), "[turn failed]") && has(&log(&w, &id), "the answer was cut"), "{:?}", log(&w, &id));
+    assert!(crate::core::find(&w.shared, &id).unwrap().lock().unwrap().state == State::Running, "the session itself stays");
     say(&w, &id, generation, "r2", "second");
     wait_idle(&w, &id);
     assert!(has(&log(&w, &id), "back again"), "the session recovered on the next message");
-    // nobody listens at all
-    let addr = fake.addr();
-    fake.stop();
-    say(&w, &id, generation, "r3", "third");
-    wait_idle(&w, &id);
-    assert!(has(&log(&w, &id), &format!("no server at {addr}")), "{:?}", log(&w, &id));
-    let state = crate::core::find(&w.shared, &id).unwrap().lock().unwrap().state;
-    assert!(state == State::Running, "the session itself stays");
 }
 
 #[test]
@@ -289,75 +252,62 @@ fn a_damaged_record_is_not_opened_and_says_so_and_a_torn_last_line_is_cut() {
 }
 
 #[test]
-fn a_server_that_cannot_call_tools_is_asked_again_without_them_and_the_session_says_it_is_text_only() {
-    let w = world("chatonly");
-    let fake = Fake::start(
-        Script::new()
-            .times(1, "POST", CHAT, Behaviour::Answer(Reply::json(400, &openai_error("registry.ollama.ai/library/gemma does not support tools", ""))))
-            .on("POST", CHAT, sse(&[text("plain answer"), Piece::Finish("stop".into()), Piece::End])),
-    )
-    .unwrap();
-    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
-    say(&w, &id, generation, "r1", "hello");
-    wait_idle(&w, &id);
-    let seen = fake.requests();
-    assert_eq!(seen.len(), 2);
-    let (first, second): (Value, Value) = (serde_json::from_slice(&seen[0].body).unwrap(), serde_json::from_slice(&seen[1].body).unwrap());
-    assert!(first.get("tools").is_some() && second.get("tools").is_none());
-    assert!(has(&log(&w, &id), "text only") && has(&log(&w, &id), "plain answer"));
-    say(&w, &id, generation, "r2", "again");
-    wait_idle(&w, &id);
-    assert!(serde_json::from_slice::<Value>(&fake.requests()[2].body).unwrap().get("tools").is_none(), "the session stays text only");
+fn the_driver_takes_a_session_only_with_a_target_that_has_a_model_and_a_tool_answer_is_text_or_a_block() {
+    let w = world("accepts");
+    let create_with = |settings: Settings| crate::new_session::session_create(&w.shared, w.kind, 0, 0, 4096, None, "auto", settings);
+    assert_eq!(create_with(Settings::default()).unwrap_err(), "bad_request", "no target chosen");
+    let addr: SocketAddr = "127.0.0.1:9".parse().unwrap();
+    assert_eq!(create_with(Settings { model: Some(String::new()), target: Some(Target { addr, api: lico_driver::Api::OpenAi, model: String::new(), context_tokens: 0 }), ..Settings::default() }).unwrap_err(), "bad_request", "a target with no model, though the model chosen is the same empty one");
+    assert!(matches!(hosttools::answer(crate::mcp::Answer::Text("said".into())), Answer::Text(t) if t == "said"));
+    assert!(matches!(hosttools::answer(crate::mcp::Answer::Blocks(Vec::new())), Answer::Blocks));
 }
 
-#[test]
-fn an_old_part_of_the_conversation_that_no_longer_fits_the_window_is_left_out_and_said_and_a_message_too_big_for_it_is_refused() {
-    let w = world("window");
-    let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("ok"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
-    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 4096);
-    for n in 1..=4 {
-        say(&w, &id, generation, &format!("r{n}"), &format!("{n}{}", "x".repeat(3000)));
-        wait_idle(&w, &id);
+/// Waits until the log of a session says `needle`, at most 10 seconds.
+fn wait_says(w: &World, id: &str, needle: &str) {
+    let end = Instant::now() + Duration::from_secs(10);
+    while !has(&log(w, id), needle) {
+        assert!(Instant::now() < end, "the log never said {needle}: {:?}", log(w, id));
+        std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(log(&w, &id).iter().any(|l| l.contains("oldest turns are no longer sent to the model")), "{:?}", log(&w, &id));
-    let last: Value = serde_json::from_slice(&fake.requests().last().unwrap().body).unwrap();
-    let users = last["messages"].as_array().unwrap().iter().filter(|m| m["role"] == "user").count();
-    assert!(users < 4 && last["messages"][1]["content"].as_str().unwrap().starts_with(&format!("{}", 4 - users + 1)), "whole oldest turns were dropped: {users} users");
-    assert_eq!(record(&w, &id).len(), 8, "nothing was dropped from the record");
-    say(&w, &id, generation, "big", &"y".repeat(20_000));
-    wait_idle(&w, &id);
-    assert!(has(&log(&w, &id), "the window is 4096"), "{:?}", log(&w, &id));
-    // the window the person did not choose is 8,192 tokens
-    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
-    say(&w, &id, generation, "big", &"z".repeat(40_000));
-    wait_idle(&w, &id);
-    assert!(has(&log(&w, &id), "the window is 8192"), "{:?}", log(&w, &id));
 }
 
 #[test]
-fn for_an_ollama_server_the_window_and_tool_support_are_asked_of_the_server_when_the_person_gave_none() {
-    let w = world("ollama");
-    let show = json!({"capabilities": ["completion"], "model_info": {"llama.context_length": 2048}}).to_string();
-    let fake = Fake::start(
-        Script::new()
-            .on("POST", "/api/show", Behaviour::Answer(Reply::json(200, &show)))
-            .on("POST", "/api/chat", Behaviour::Answer(Reply::ndjson(ollama_ndjson(&[text("hi from ollama"), Piece::End])))),
-    )
-    .unwrap();
-    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::Ollama, 0);
-    say(&w, &id, generation, "r1", "hello");
+fn the_answer_of_a_turn_that_ended_well_goes_back_to_the_session_that_asked_and_the_words_of_a_failed_turn_do_not() {
+    let w = world("peer");
+    let well = Fake::start(Script::new().on("POST", CHAT, sse(&[text("the reply for the caller"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
+    let cut = Fake::start(Script::new().on("POST", CHAT, sse(&[text("half of it\nmore")]))).unwrap();
+    let (caller, _) = create(&w, well.addr(), lico_driver::Api::OpenAi, 0);
+    let (good, good_generation) = create(&w, well.addr(), lico_driver::Api::OpenAi, 0);
+    let (bad, bad_generation) = create(&w, cut.addr(), lico_driver::Api::OpenAi, 0);
+    for callee in [&good, &bad] {
+        crate::core::find(&w.shared, callee).unwrap().lock().unwrap().peer_turn.begin_call(&caller, None, 1);
+    }
+    // the bad one first: its turn fails after a line was said, and that line is not sent back
+    crate::core::input(&w.shared, &bad, Some(bad_generation), "p1", "a question", Origin::Host, None).unwrap();
+    wait_idle(&w, &bad);
+    assert!(has(&log(&w, &bad), "[turn failed]"), "{:?}", log(&w, &bad));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!has(&log(&w, &caller), "[peer reply"), "a failed turn gave no reply: {:?}", log(&w, &caller));
+    crate::core::input(&w.shared, &good, Some(good_generation), "p2", "a question", Origin::Host, None).unwrap();
+    wait_idle(&w, &good);
+    wait_says(&w, &caller, "[peer reply from");
+    assert!(has(&log(&w, &caller), "the reply for the caller"), "{:?}", log(&w, &caller));
+}
+
+#[test]
+fn a_reply_that_waited_for_the_turn_is_sent_to_the_model_when_the_turn_ends() {
+    let w = world("deferred");
+    let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("noted"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
+    crate::core::find(&w.shared, &id).unwrap().lock().unwrap().peer_turn.deferred_replies.push_back(crate::calls::DeferredReply {
+        request_id: "d1".into(), send_text: "a reply that came while the turn ran".into(), shown_text: "shown".into(), reply_slot: None,
+    });
+    say(&w, &id, generation, "r1", "the first message");
     wait_idle(&w, &id);
-    assert!(has(&log(&w, &id), "cannot call tools") && has(&log(&w, &id), "hi from ollama"), "{:?}", log(&w, &id));
-    let chat = fake.requests().into_iter().find(|r| r.path == "/api/chat").unwrap();
-    let body: Value = serde_json::from_slice(&chat.body).unwrap();
-    assert!(body.get("tools").is_none(), "the model said it has no tools");
-    assert_eq!(body["options"]["num_ctx"], 2048, "the window is the model's own");
-    // a window the person chose is not overruled by the server
-    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::Ollama, 4096);
-    say(&w, &id, generation, "r1", "hello again");
-    wait_idle(&w, &id);
-    let chat = fake.requests().into_iter().filter(|r| r.path == "/api/chat").last().unwrap();
-    assert_eq!(serde_json::from_slice::<Value>(&chat.body).unwrap()["options"]["num_ctx"], 4096);
+    let asked = fake.requests();
+    assert_eq!(asked.len(), 2, "the second turn is the deferred reply");
+    assert!(String::from_utf8_lossy(&asked[1].body).contains("a reply that came while the turn ran"));
+    assert!(crate::core::find(&w.shared, &id).unwrap().lock().unwrap().peer_turn.deferred_replies.is_empty());
 }
 
 #[test]

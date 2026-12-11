@@ -1,0 +1,282 @@
+//! The session kind `local` (M16-P06, a component since M28-P06e): a Local LLM server on this machine as a session of its own. This crate asks the model itself (`lico-llm-http`,
+//! `lico-llm-wire`), keeps the conversation in an owner-only record (`lico-convo`) and runs the tool loop (`lico-toolloop`). What has to reach the person, or the host's tools, goes
+//! through the port [`Surface`], which the host implements for one session; the crate knows nothing of the host's sessions, logs, tools, notices or keyring.
+
+mod model;
+
+#[cfg(test)]
+mod tests;
+
+use lico_convo::Convo;
+use lico_driver::{Link, Target};
+use lico_llm_http as http;
+use lico_llm_wire::{Message, StopReason, StreamError, ToolCall, ToolDef};
+use lico_toolloop::{run_turn, Config, Env, Failed, LimitKind, Limits, ModelError, Out, Outcome, Ports, RecordPort, ToolOutcome, ToolPort, TurnEnd};
+use serde_json::{json, Map, Value};
+use std::net::SocketAddr;
+use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::Arc;
+use std::time::Instant;
+
+const QUEUE: usize = 16;
+
+/// The key of a model server, asked for only when the server wants one (the host keeps it in the person's keyring; a test gives a store in memory).
+pub trait Keys: Send + Sync {
+    /// The key stored for this endpoint, if there is one and the keyring can be asked.
+    fn get(&self, addr: SocketAddr) -> Option<String>;
+}
+
+/// What the host gives a session that starts: the model server the person chose and the file of the conversation record.
+pub struct Begin {
+    pub target: Target,
+    pub record: std::path::PathBuf,
+}
+
+/// What a tool of the host answered.
+pub enum Answer {
+    Text(String),
+    /// A picture or another kind of block: a local session reads text only.
+    Blocks,
+}
+
+/// What a local session needs of the host that runs it, for one session. The host implements it; the crate calls it from the thread that runs the session's turns.
+pub trait Surface: Send + Sync + 'static {
+    /// Starts: the target the person chose (the host also names the model in the session's status) and where the record is kept; an `Err` is the answer of the start.
+    fn begin(&self) -> Result<Begin, &'static str>;
+    /// A line of the host for the window (`[...]`); nothing when the session is gone.
+    fn note(&self, text: &str);
+    /// A line the model said.
+    fn agent_line(&self, line: &str);
+    /// The tools the host offers now, as definitions for a model.
+    fn tools(&self) -> Vec<ToolDef>;
+    /// Runs a tool of the host for the model. `Err` is a refusal in words the model reads.
+    fn call(&self, name: &str, arguments: &Map<String, Value>) -> Result<Answer, String>;
+    /// The end of a turn: the plain lines for the window, and everything the host does when a turn ends. `ok` is true for a finished or waiting turn, false for every other end.
+    fn finish(&self, ok: bool, lines: &[String]);
+}
+
+/// The adapter of the kind `local`, with the place the keys are kept.
+pub struct Local {
+    keys: Arc<dyn Keys>,
+}
+
+impl Local {
+    pub fn new(keys: Arc<dyn Keys>) -> Local {
+        Local { keys }
+    }
+
+    /// Whether the person's choices are enough to make a session: a target with a model.
+    pub fn accepts(&self, target: Option<&Target>) -> Result<(), &'static str> {
+        match target {
+            Some(t) if !t.model.is_empty() => Ok(()),
+            _ => Err("bad_request"),
+        }
+    }
+
+    /// Starts the session's work (also after a restart or a resume): opens the record, starts the thread that runs the turns and returns the handle the host keeps.
+    pub fn start(&self, surface: Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str> {
+        let Begin { target, record: path } = surface.begin()?;
+        let (convo, opened) = match Convo::open(&path) {
+            Ok(done) => done,
+            Err(e) => {
+                surface.note(&format!("[the conversation record cannot be opened: {}]", describe(&e)));
+                return Err("bad_request");
+            }
+        };
+        if opened.repaired_bytes > 0 {
+            surface.note(&format!("[the last, unfinished message of the record ({} bytes) was cut off]", opened.repaired_bytes));
+        }
+        let cancel = http::Cancel::new();
+        let (tx, rx) = mpsc::sync_channel::<Job>(QUEUE);
+        let model = model::HostModel::new(target, self.keys.clone(), cancel.clone(), surface.clone());
+        let worker = Worker { surface, convo, model, cancel: cancel.clone() };
+        std::thread::Builder::new().name("local-session".into()).spawn(move || worker.run(rx)).map_err(|_| "busy")?;
+        Ok(Box::new(Handle { tx: Some(tx), cancel, path }))
+    }
+}
+
+struct Job {
+    text: String,
+}
+
+struct Handle {
+    tx: Option<SyncSender<Job>>,
+    cancel: http::Cancel,
+    path: std::path::PathBuf,
+}
+
+impl Link for Handle {
+    fn send_input(&mut self, _request_id: &str, text: &str) -> Result<(), &'static str> {
+        match self.tx.as_ref().ok_or("session_disconnected")?.try_send(Job { text: text.to_string() }) {
+            Ok(()) => Ok(()),
+            Err(mpsc::TrySendError::Full(_)) => Err("busy"),
+            Err(mpsc::TrySendError::Disconnected(_)) => Err("session_disconnected"),
+        }
+    }
+    fn stop(&mut self) {
+        self.cancel.cancel();
+        self.tx = None; // the worker ends after the turn it is in (which the cancel ends) and does not wait for more
+    }
+    fn purge(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+fn describe(e: &lico_convo::Error) -> String {
+    match e {
+        lico_convo::Error::Corrupt { line } => format!("line {line} is damaged"),
+        lico_convo::Error::NotOwnerOnly => "the file can be read by others".into(),
+        lico_convo::Error::NotARegularFile => "it is not a regular file".into(),
+        lico_convo::Error::Full => "it is full".into(),
+        other => format!("{other:?}"),
+    }
+}
+
+struct Worker {
+    surface: Arc<dyn Surface>,
+    convo: Convo,
+    model: model::HostModel,
+    cancel: http::Cancel,
+}
+
+struct Clock<'a> {
+    cancel: &'a http::Cancel,
+    started: Instant,
+}
+
+impl Env for Clock<'_> {
+    fn cancelled(&self) -> bool {
+        self.cancel.is_cancelled()
+    }
+    fn now_ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
+    }
+}
+
+struct Record<'a>(&'a mut Convo);
+
+impl RecordPort for Record<'_> {
+    fn append(&mut self, m: &Message) -> Result<(), String> {
+        self.0.append(m).map_err(|e| describe(&e))
+    }
+}
+
+/// The host's tools for the loop: the same operations and approvals the other sessions have. The tools that need no approval answer at once, every other tool leaves its card on the
+/// session's row and answers that it is pending, which ends the turn (the decision comes back as a message).
+struct Tools {
+    surface: Arc<dyn Surface>,
+}
+
+impl ToolPort for Tools {
+    fn call(&mut self, call: &ToolCall) -> ToolOutcome {
+        let Some(arguments) = call.arguments.as_object() else { return ToolOutcome::Refused("error: the arguments must be a JSON object".into()) };
+        match self.surface.call(&call.name, arguments) {
+            Ok(Answer::Text(text)) => {
+                let pending = serde_json::from_str::<Value>(&text).ok().is_some_and(|v| v["status"] == json!("pending"));
+                if pending { ToolOutcome::Waiting(text) } else { ToolOutcome::Done(text) }
+            }
+            Ok(Answer::Blocks) => ToolOutcome::Done("The result is a picture or another kind of block; a local session reads text only.".into()),
+            Err(error) => ToolOutcome::Refused(error),
+        }
+    }
+}
+
+impl Worker {
+    fn run(mut self, rx: Receiver<Job>) {
+        while let Ok(job) = rx.recv() {
+            if self.cancel.is_cancelled() {
+                break;
+            }
+            self.turn(job);
+        }
+    }
+
+    fn turn(&mut self, job: Job) {
+        let config = Config { tools: self.surface.tools(), limits: Limits::default() };
+        let mut history = self.convo.messages().to_vec();
+        let mut tools = Tools { surface: self.surface.clone() };
+        let clock = Clock { cancel: &self.cancel, started: Instant::now() };
+        let mut pending = String::new();
+        let surface = self.surface.clone();
+        let end = {
+            let mut record = Record(&mut self.convo);
+            let mut ports = Ports { model: &mut self.model, tools: &mut tools, record: &mut record, env: &clock };
+            run_turn(&mut ports, &mut history, Message::User(job.text), &config, &mut |out| match out {
+                Out::Text(piece) => {
+                    pending.push_str(&piece);
+                    while let Some(at) = pending.find('\n') {
+                        let line: String = pending.drain(..=at).collect();
+                        surface.agent_line(line.trim_end_matches(['\n', '\r']));
+                    }
+                }
+                Out::Thinking => {}
+                Out::Tool { name, outcome, .. } => {
+                    let how = match outcome {
+                        Outcome::Done => "done",
+                        Outcome::Waiting => "waiting for the person",
+                        Outcome::Refused => "refused",
+                    };
+                    surface.note(&format!("[tool {name}] {how}"));
+                }
+            })
+        };
+        if !pending.is_empty() {
+            self.surface.agent_line(pending.trim_end_matches(['\n', '\r']));
+        }
+        self.finish(&end);
+    }
+
+    /// What the window shows when a turn ends: the host is given the end lines and does the same steps as for the provider adapters (the peer reply, the idle state, the deferred replies, the notice).
+    fn finish(&self, end: &TurnEnd) {
+        let ok = matches!(end, TurnEnd::Finished(_) | TurnEnd::Waiting);
+        self.surface.finish(ok, &end_lines(end, &self.model.target));
+    }
+}
+
+/// The lines for the end of a turn: a plain word for what happened, and for a failure what the person can do about it.
+fn end_lines(end: &TurnEnd, target: &Target) -> Vec<String> {
+    let endpoint = target.addr.to_string();
+    let failure = |f: &lico_llm_wire::Failure| -> Vec<String> {
+        use lico_llm_wire::FailureKind as K;
+        let first = match f.kind {
+            K::KeyNeeded => format!("[error] the server wants a key; store one with: lico local-key set {endpoint}"),
+            K::ModelMissing => format!("[error] the server has no model {}; make a new session with another model", target.model),
+            K::ContextTooLong => "[error] the conversation is longer than the model's window; start a new session or choose a larger window".to_string(),
+            K::Busy => "[error] the server is busy; send the message again in a moment".to_string(),
+            _ => "[error] the server refused the request".to_string(),
+        };
+        let mut lines = vec!["[turn failed]".to_string(), first];
+        if !f.message.is_empty() {
+            lines.push(format!("[server] {}", f.message));
+        }
+        lines
+    };
+    match end {
+        TurnEnd::Finished(StopReason::Length) => vec!["[turn completed] the answer reached the length the server allows".into()],
+        TurnEnd::Finished(_) => vec!["[turn completed]".into()],
+        TurnEnd::Waiting => vec!["[waiting for the person]".into()],
+        TurnEnd::Cancelled => vec!["[turn stopped]".into()],
+        TurnEnd::Limit(kind) => vec![format!(
+            "[turn stopped] {}",
+            match kind {
+                LimitKind::Rounds => "the limit of 8 rounds for one message was reached",
+                LimitKind::CallsPerTurn => "the limit of 16 tool calls for one message was reached",
+                LimitKind::Time => "the limit of 10 minutes for one message was reached",
+                LimitKind::AnswerSize => "the answer was longer than 256 KiB",
+            }
+        )],
+        TurnEnd::Failed(Failed::Model(f)) | TurnEnd::Failed(Failed::Stream(StreamError::Server(f))) => failure(f),
+        TurnEnd::Failed(Failed::Stream(StreamError::Truncated)) => vec!["[turn failed]".into(), "[error] the answer was cut; nothing was run".into()],
+        TurnEnd::Failed(Failed::Stream(StreamError::Malformed(_))) => vec!["[turn failed]".into(), "[error] the server's answer was not understood; nothing was run".into()],
+        TurnEnd::Failed(Failed::Stream(StreamError::TooLarge)) => vec!["[turn failed]".into(), "[error] the server's answer was too large; nothing was run".into()],
+        TurnEnd::Failed(Failed::Port(ModelError::Gone)) => vec!["[turn failed]".into(), format!("[error] no server at {endpoint}; the next message tries again")],
+        TurnEnd::Failed(Failed::Port(ModelError::Timeout)) => vec!["[turn failed]".into(), "[error] the server did not answer in time".into()],
+        TurnEnd::Failed(Failed::Port(ModelError::TooBig { needed, window })) => {
+            vec!["[turn failed]".into(), format!("[error] this message needs about {needed} tokens and the window is {window}; send a shorter one")]
+        }
+        TurnEnd::Failed(Failed::Port(ModelError::Cancelled)) => vec!["[turn stopped]".into()],
+        TurnEnd::Failed(Failed::Port(ModelError::Failure(f))) => failure(f),
+        TurnEnd::Failed(Failed::Port(ModelError::Other(e))) => vec!["[turn failed]".into(), format!("[error] {e}")],
+        TurnEnd::Failed(Failed::Record(e)) => vec!["[turn failed]".into(), format!("[error] the conversation record could not be written: {e}")],
+    }
+}

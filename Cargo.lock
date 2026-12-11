@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.9.57"
+version = "0.9.58"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -779,7 +779,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.9.57"
+version = "0.9.58"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -801,7 +801,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.9.57"
+version = "0.9.58"
 dependencies = [
  "lico-agy-store",
  "lico-archive",
@@ -816,8 +816,8 @@ dependencies = [
  "lico-fmindex",
  "lico-frame",
  "lico-llm-fake",
- "lico-llm-http",
  "lico-llm-wire",
+ "lico-local",
  "lico-memguard",
  "lico-png",
  "lico-procs",
@@ -828,7 +828,6 @@ dependencies = [
  "lico-search",
  "lico-terminal",
  "lico-text",
- "lico-toolloop",
  "lico-util",
  "lico-vt",
  "lico-zstd",
@@ -856,6 +855,19 @@ dependencies = [
 name = "lico-llm-wire"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "lico-local"
+version = "0.0.1"
+dependencies = [
+ "lico-convo",
+ "lico-driver",
+ "lico-llm-fake",
+ "lico-llm-http",
+ "lico-llm-wire",
+ "lico-toolloop",
  "serde_json",
 ]
 

@@ -1,18 +1,12 @@
-//! The host's tools for a local session: the same operations and approvals the other sessions have. The loop hands a call here; the tools that need no approval answer
+//! The host's tools for a local session: the same operations and approvals the other sessions have. The component hands a call here; the tools that need no approval answer
 //! at once, every other tool leaves its card on the session's row and answers that it is pending, which ends the turn (the decision comes back as a message).
 
-use lico_llm_wire::{ToolCall, ToolDef};
-use lico_toolloop::{ToolOutcome, ToolPort};
-use serde_json::{json, Value};
+use lico_llm_wire::ToolDef;
+use lico_local::Answer;
+use serde_json::{Map, Value};
 use std::sync::Arc;
 
 use crate::core::Shared;
-use crate::mcp::Answer;
-
-pub struct HostTools {
-    pub shared: Arc<Shared>,
-    pub id: String,
-}
 
 /// The tools the host offers now (the table of `mcp.rs`, with `clipboard_write` only while writing is switched on, `pane` unless the panes are switched off and `decision` for a session that runs in a folder), as definitions for a model.
 pub fn tool_defs(shared: &Shared, session: &str) -> Vec<ToolDef> {
@@ -28,16 +22,15 @@ pub fn tool_defs(shared: &Shared, session: &str) -> Vec<ToolDef> {
         .unwrap_or_default()
 }
 
-impl ToolPort for HostTools {
-    fn call(&mut self, call: &ToolCall) -> ToolOutcome {
-        let Some(arguments) = call.arguments.as_object() else { return ToolOutcome::Refused("error: the arguments must be a JSON object".into()) };
-        match crate::tools::run(&self.shared, &self.id, &call.name, arguments) {
-            Ok(Answer::Text(text)) => {
-                let pending = serde_json::from_str::<Value>(&text).ok().is_some_and(|v| v["status"] == json!("pending"));
-                if pending { ToolOutcome::Waiting(text) } else { ToolOutcome::Done(text) }
-            }
-            Ok(Answer::Blocks(_)) => ToolOutcome::Done("The result is a picture or another kind of block; a local session reads text only.".into()),
-            Err(error) => ToolOutcome::Refused(error),
-        }
+/// Runs a tool of the host for the session `id`; a card the person has to answer comes back as the text `pending`, which the component takes for a turn that waits.
+pub fn call(shared: &Arc<Shared>, id: &str, name: &str, arguments: &Map<String, Value>) -> Result<Answer, String> {
+    crate::tools::run(shared, id, name, arguments).map(answer)
+}
+
+/// What a tool answered, as the component takes it: the text, or "a picture or another kind of block", which a local session reads no further.
+pub(super) fn answer(from: crate::mcp::Answer) -> Answer {
+    match from {
+        crate::mcp::Answer::Text(text) => Answer::Text(text),
+        crate::mcp::Answer::Blocks(_) => Answer::Blocks,
     }
 }

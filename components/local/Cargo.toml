@@ -1,0 +1,27 @@
+[package]
+name = "lico-local"
+version = "0.0.1"
+edition = "2021"
+description = "A model server on this machine as a session of its own: the conversation asked over loopback, kept in an owner-only record that survives a stop and a resume, the tool loop with its limits, the window fitted by whole turns, the key sent only when the server asks, and the port (Surface) through which the host takes what the session says."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+lico-convo = { path = "../convo" }
+lico-driver = { path = "../driver" }
+lico-llm-http = { path = "../llm-http" }
+lico-llm-wire = { path = "../llm-wire" }
+lico-toolloop = { path = "../toolloop" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+lico-llm-fake = { path = "../llm-fake" }
+
+[package.metadata.lico]
+purpose = "Run a model server on this machine as a session: ask it over loopback (OpenAI or Ollama), keep the conversation in an owner-only record that survives a stop and a resume, run the tool loop with a limit on rounds, calls, time and answer size, fit the conversation to the model's window by whole turns and say so, send a key only when the server asks for one and never write it anywhere, and say in plain words how a turn ended. It owns no session, account, socket, log or keyring: whatever has to reach the person (a line, a tool, the end of a turn) goes through the port Surface that the host implements for one session."
+spec = "SPEC.md"
+depends = ["lico-convo", "lico-driver", "lico-llm-http", "lico-llm-wire", "lico-toolloop"]
+external = []
+budget = { mib = 256, seconds = 30 }

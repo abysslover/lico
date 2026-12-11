@@ -1,7 +1,7 @@
 # M28-P06e Plan: The Local LLM Session Becomes A Component (`lico-local`), With Its Port To The Host Owned By The Component
 
-- Status: in_progress (local; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0
+- Status: done (local; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1 (steps marked, deviations at the end; the report says the rest)
 - Branch: `phase/M28-P06e-local-component`, on `main` (`b87f233`: P05b to P06d are published, PR #27)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P06d (`lico-terminal 0.0.1`); the survey of P06 is in [the plan of P06a](20261211_17_M28-P06a_procs_component_plan.md) and its renumbering in [that of P06c](20261211_21_M28-P06c_driver_component_plan.md)
@@ -59,11 +59,11 @@ The module is already built on ports: the loop takes `ModelPort`, `ToolPort`, `R
 
 ## Steps
 
-1. [ ] S1 `components/local/` (manifest, `SPEC.md`, `model.rs` and the pure parts of `mod.rs` moved, `lib.rs` with `Local`, `Handle`, `Worker`, `Surface`, `Begin`, `Answer`, `Keys`), the unit tests (`end_lines` table, `describe`, `accepts`).
-2. [ ] S2 `tests/contract.rs` (about 12, with a recording `Surface`), then the receipt (`cargo xtask test lico-local --record --offline`), `check`, `graph`, `verify`.
-3. [ ] S3 The host: `local/mod.rs` as the glue (`Port`, `HostSurface`, `register`, `key_command`), `keys.rs` loses the trait, `hosttools.rs` shrinks, `tests.rs` becomes the hub tests above (nine), `system_tests.rs` unchanged; `hostd/Cargo.toml`, root `Cargo.toml`, `Cargo.lock`.
-4. [ ] S4 Testmap (a line for each new host file, if any), `tests/test_selection.py` (the set for a `Cargo.lock` change), the classifier of staged paths names no file that would select everything; `tools/`, `tests/` and `components/` searched for what names the module before staging.
-5. [ ] S5 Mutants (the component's code against its tests; the host's glue against the hub tests), measure (cold host test build against the commit before run again in the same session, builds after an edit of a host and a window source, tests, release program, host graph), the four system tests of `local` against the release program, patch 0.9.58, CHANGELOG, the report, the milestone row.
+1. [x] S1 `components/local/` (manifest, `SPEC.md`, `model.rs` and the pure parts of `mod.rs` moved, `lib.rs` with `Local`, `Handle`, `Worker`, `Surface`, `Begin`, `Answer`, `Keys`), the unit tests (`end_lines` table, `describe`, `accepts`).
+2. [x] S2 `tests/contract.rs` (about 12, with a recording `Surface`), then the receipt (`cargo xtask test lico-local --record --offline`), `check`, `graph`, `verify`.
+3. [x] S3 The host: `local/mod.rs` as the glue (`Port`, `HostSurface`, `register`, `key_command`), `keys.rs` loses the trait, `hosttools.rs` shrinks, `tests.rs` becomes the hub tests above (nine), `system_tests.rs` unchanged; `hostd/Cargo.toml`, root `Cargo.toml`, `Cargo.lock`.
+4. [x] S4 Testmap (a line for each new host file, if any), `tests/test_selection.py` (the set for a `Cargo.lock` change), the classifier of staged paths names no file that would select everything; `tools/`, `tests/` and `components/` searched for what names the module before staging.
+5. [x] S5 Mutants (the component's code against its tests; the host's glue against the hub tests), measure (cold host test build against the commit before run again in the same session, builds after an edit of a host and a window source, tests, release program, host graph), the four system tests of `local` against the release program, patch 0.9.58, CHANGELOG, the report, the milestone row.
 
 ## Acceptance
 
@@ -83,3 +83,11 @@ No screen changes. The check is the real run: the four system tests (a message s
 - **The tests multiply**: 13 tests become about 12 in the component and 9 in the host, each with fewer assertions; the total moves up and the selection for a change inside the component gets narrower (its own tests, the host's `local::` prefix and the Python tests that create a `local` session). The report says by how much.
 - `Local::with_kind` (a test registers its own kind) stays in the host's `Port`; a second registration replaces the table, so the hub tests build their own `Port` and only the registration test goes through `register()`.
 - The `Keyring` and `lico local-key` stay in the host: the keyring is the host's own module (`keyring.rs`, also used by accounts); moving it is not this phase.
+
+## Deviations from this plan (1.0.1)
+
+1. **The host has 12 hub tests, not nine.** Nine are the nine of the former 13 that stay. Three are new, added after the first round of changes of the glue showed six survivors: the driver refuses a session with no target or an empty model (and the mapping of a tool's answer, a picture is not text, became a function of its own so that a test can say it); the answer of a turn that ended well goes back to the session that asked and the words of a failed turn do not; a reply that waited for the turn is sent when the turn ends. One change of the glue still survives, the notice at the end of a turn, which does nothing under test; it is said in the report and not pinned.
+2. **The selection of tests does not get narrower** (the plan expected it to): the module was already named by one prefix (`local::`) and 180 Python files, and so is the component, plus its own 18 tests.
+3. **The release program grew by 76,288 bytes** (+0.49%), the first move to change it by more than a few hundred bytes; the symbols of two unstripped builds are in the report. Not changed here.
+4. **`cargo xtask system` does not run any entry** (it picks the test program of the package `lico`, which has no tests): the four system tests were run directly with `LICO_BIN` set to the release program of the commit and passed. Left for the re-look of the host's tests in P08.
+

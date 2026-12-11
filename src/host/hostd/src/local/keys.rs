@@ -1,12 +1,8 @@
 //! The key of a model server (LLM-05): only in the OS keyring, under the attributes `service=lico`, `kind=local-llm`, `endpoint=ADDRESS:PORT`; read when the server
 //! asks for it, sent only as an `Authorization` header, wiped after use. A test gives the adapter a store in memory (no test touches a real keyring).
 
+use lico_local::Keys;
 use std::net::SocketAddr;
-
-pub trait Keys: Send + Sync {
-    /// The key stored for this endpoint, if there is one and the keyring can be asked.
-    fn get(&self, addr: SocketAddr) -> Option<String>;
-}
 
 fn attributes(endpoint: &str) -> [(&str, &str); 3] {
     [("service", "lico"), ("kind", "local-llm"), ("endpoint", endpoint)]
