@@ -179,7 +179,7 @@ fn agent_line(session: &Arc<Mutex<Session>>, line: &str) {
         return;
     }
     s.peer_turn.push_line(line);
-    s.append(crate::leads::agent_record(line, MAX_RECORD).into_bytes());
+    s.append(lico_text::leads::agent_record(line, MAX_RECORD).into_bytes());
 }
 
 struct Worker {

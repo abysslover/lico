@@ -29,8 +29,8 @@ mod zstd_tests;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-use crate::codex::{clip, sanitize};
-use crate::leads;
+use lico_text::{clip, sanitize};
+use lico_text::leads;
 use crate::provider_record::{valid_provider_session, O_NOFOLLOW, O_NONBLOCK};
 
 pub(crate) use until::until;

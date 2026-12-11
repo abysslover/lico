@@ -11,9 +11,9 @@
 
 use serde_json::json;
 
-use crate::codex::{clip, sanitize};
+use lico_text::{clip, sanitize};
 use crate::core::{self, check_generation, Reply, Shared};
-use crate::leads;
+use lico_text::leads;
 use crate::session::{now_secs, obj, InputState, Origin, State};
 use crate::transfer;
 

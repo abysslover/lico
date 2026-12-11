@@ -25,7 +25,7 @@ use std::time::Instant;
 use crate::calls::{card_line, counted, window, Window};
 use crate::capture::{self, Kind};
 use crate::core::Shared;
-use crate::leads;
+use lico_text::leads;
 use crate::mcp::Answer;
 use crate::pending::{self, Asked, Request};
 

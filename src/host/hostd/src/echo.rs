@@ -6,8 +6,8 @@
 //! other record (a bidi override or a line separator in a person's text must not reach the log raw);
 //! the counts in the marker are those of the original text.
 
-use crate::codex::{clip, sanitize};
-use crate::leads::agent_line;
+use lico_text::{clip, sanitize};
+use lico_text::leads::agent_line;
 use crate::session::Session;
 
 pub const ECHO_LINES: usize = 12;

@@ -300,7 +300,7 @@ fn a_text_the_host_has_cleaned_is_wrapped_by_the_window_without_losing_or_adding
     assert!(letters(&wrapped(raw).concat()).contains("[31m"), "the window alone shows the rest of a sequence as text");
     let long = format!("{}\u{1b}[1m{}\t{}", "x".repeat(200), "\u{d55c}".repeat(120), "y".repeat(97));
     for text in [raw, "\u{2764}\u{fe0f}\u{fe0f}\u{fe0f} a\u{fe0f} \u{1f468}\u{200d}\u{1f469}", "a\u{85}b\u{2028}c\u{2029}d\u{200e}e\u{200f}f\u{61c}g", "\u{1b}]0;title\u{7}tab\there", long.as_str(), ""] {
-        let clean = lico_host::leads::agent_text(text).text;
+        let clean = lico_text::leads::agent_text(text).text;
         assert!(clean.chars().all(|c| !hidden(c) && (!c.is_control() || c == '\n' || c == '\t')), "the window has nothing of its own to drop: {text:?}");
         assert_eq!(letters(&wrapped(&clean).concat()), letters(&clean), "{text:?}");
     }

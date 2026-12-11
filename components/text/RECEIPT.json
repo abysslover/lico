@@ -1,0 +1,71 @@
+{
+  "component": "lico-text",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 60
+    },
+    "compile_s": 2.2,
+    "peak_mib": 109.8,
+    "wall_s": 0.21
+  },
+  "date": "2026-12-10",
+  "hash": "57816b00ae4bd202ef2d2054c79749079937ed95a4e140075a2d28939f582868",
+  "inputs": {
+    "dependencies": [
+      {
+        "hash": "3dbff04c01ee8886d9d3ddace6c43ebed354c1447eae232f2b6a21e88d00ac26",
+        "name": "lico-util"
+      }
+    ],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "21a56dc6ee37448f2b98e2f0a8a2b68a1635094c37b6f855e7435ede2fd2f080"
+      ],
+      [
+        "SPEC.md",
+        "dc0e8a931fe743cfcd553c1e83e04cd32ae516b432e6cf5dda2858f0cb595b97"
+      ],
+      [
+        "src/leads.rs",
+        "f9b3fcd450dde5b4ad0c7148ef2f1a34169c4eb665fc1630cc0adbbf196f2878"
+      ],
+      [
+        "src/lib.rs",
+        "22e2e622aca5b5c8c9e23e9fa32364056b19748676231cd56f54196ebdf85ca0"
+      ],
+      [
+        "src/lines.rs",
+        "62dfb194ea7278c1313707fc910e9726d31456fef1b1e4cdeafa261f44f31ff5"
+      ],
+      [
+        "src/marks/mod.rs",
+        "bef4baa31af17b209590ca7b3b6f610cfc5ab7d2e1971b06a5447fc2ea08d145"
+      ],
+      [
+        "src/marks/openers.rs",
+        "5c079e78b312537591d07eaa266143f3cc9e755cb9f8965e1895e0065fda9479"
+      ],
+      [
+        "src/marks/table.rs",
+        "05691641dfe7b04779310fdbe9a02885fce75d64f745ce0540e5cb0176eba330"
+      ],
+      [
+        "tests/contract.rs",
+        "ff4c17497702d047e74ecf705d34cb6db2310f9df879335256787dfc29296c23"
+      ]
+    ],
+    "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 44,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 44
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

@@ -10,9 +10,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use crate::codex::sanitize;
+use lico_text::sanitize;
 use crate::core::{self, Shared};
-use crate::leads;
+use lico_text::leads;
 use crate::pending::{self, Asked, Request};
 use crate::transfer::{self, By, MAX_HOPS};
 
@@ -324,16 +324,16 @@ impl PeerTurn {
     }
 
     pub fn push_line(&mut self, raw_line: &str) {
-        let cleaned = crate::codex::sanitize(raw_line);
+        let cleaned = lico_text::sanitize(raw_line);
         if self.assistant_buf.len() < 16 * 1024 {
             if !self.assistant_buf.is_empty() { self.assistant_buf.push('\n'); }
             let rem = (16usize * 1024).saturating_sub(self.assistant_buf.len());
-            self.assistant_buf.push_str(&crate::codex::clip(&cleaned, rem));
+            self.assistant_buf.push_str(&lico_text::clip(&cleaned, rem));
         }
         if self.active.is_some() && self.reply_buf.len() < MAX_PEER_REPLY {
             if !self.reply_buf.is_empty() { self.reply_buf.push('\n'); }
             let rem = MAX_PEER_REPLY.saturating_sub(self.reply_buf.len());
-            self.reply_buf.push_str(&crate::codex::clip(&cleaned, rem));
+            self.reply_buf.push_str(&lico_text::clip(&cleaned, rem));
         }
     }
 
@@ -578,7 +578,7 @@ pub(crate) fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
             found_caller.lock().unwrap().peer_turn.next_reply_slot = Some((from_id.clone(), cid.clone(), eff_r));
         }
     }
-    let body = crate::codex::clip(&transfer::defused(&display_clean), 56 * 1024);
+    let body = lico_text::clip(&transfer::defused(&display_clean), 56 * 1024);
     let call_suffix = match &call_meta {
         Some((_, cid, r, _)) => format!(" | call {} round {r}/{}", crate::call_room::call_id7(cid), crate::call_room::MAX_CALL_ROUNDS),
         None => String::new(),

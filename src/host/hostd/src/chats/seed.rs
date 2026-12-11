@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::codex::{clip, sanitize};
+use lico_text::{clip, sanitize};
 use crate::core::Shared;
 use crate::folders::derive_auto_title;
 use lico_util::shape::valid_path_shape;
@@ -434,7 +434,7 @@ pub(crate) fn turn_lines(is_user: bool, text: &str) -> Vec<String> {
                 let prefix = if idx == 0 { ">> " } else { ">>   " };
                 clip(&sanitize(&format!("{prefix}{raw_line}")), 4096)
             } else {
-                crate::leads::agent_record(raw_line, 4096)
+                lico_text::leads::agent_record(raw_line, 4096)
             }
         })
         .collect()

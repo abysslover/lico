@@ -10,9 +10,9 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::sync::Mutex;
 
-use crate::codex::{clip, sanitize};
+use lico_text::{clip, sanitize};
 use crate::core::{self, Shared};
-use crate::leads;
+use lico_text::leads;
 use crate::session::{now_secs, Origin, State};
 use crate::transfer;
 

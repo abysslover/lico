@@ -172,7 +172,7 @@ pub fn start_session(shared: &Arc<Shared>, producing: bool, rate: u64, history: 
     });
     let owner = session.clone();
     thread::spawn(move || {
-        for line in crate::lines::plain(stdout, MAX_AGENT_LINE) {
+        for line in lico_text::lines::plain(stdout, MAX_AGENT_LINE) {
             let mut parts = line.splitn(3, ' ');
             match (parts.next(), parts.next(), parts.next()) {
                 (Some("R"), Some(data), None) => {

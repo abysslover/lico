@@ -32,6 +32,7 @@ Any change of behaviour (a move and a behaviour change never share a commit); ra
 | P04 | (built locally, 0.9.47) the pinned Bots (`bots`, `bot_memory`, `bot_cli`) as the component `lico-bots 0.0.1`; the operations in `ipc/bots_*.rs` stay in the host (they name `core`, `driver`, the socket) |
 | P04a | (built locally, no program version) the drift check: the one test that asks the installed `agy` is marked `live` and leaves the commit gate; `python -m lico_measure.drift check` warns, `accept agy` re-pins the seven files |
 | P05 | (built locally, 0.9.48) the zstd decoder of the records (`records/zstd/`) as the component `lico-zstd 0.0.1`; the readers of the three programs' records stay (they reach `provider_record`, `agy_store`, `chats`, `codex`, `leads`): P05b, surveyed in the report |
+| P05b | (built locally, 0.9.49) the text of what the programs say (`lines`, `marks`, `leads` and the cleaning of `sanitize`/`strip`/`clip` that lived in `codex.rs`) as the component `lico-text 0.0.1`; the biggest cycle of the hubs 54 to 53; the readers of the records (`provider_record`, `agy_store`, `records`) are P05c |
 | P06 | the rest of the apex over the host library: browser, terminal, agy, local, `conv_archive` |
 | P07 | the hub (`core::Shared` and the back edges, by ports) and the two older size entries |
 | P08 | the tests of the host looked at once more: what is left, what each checks, the measure of the gate, the report that closes the modularization |

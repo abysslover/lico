@@ -1,0 +1,20 @@
+[package]
+name = "lico-text"
+version = "0.0.1"
+edition = "2021"
+description = "The text of what the programs say, before it is shown or kept: cleaning of untrusted text (escape sequences, control and hidden characters), the cut at a byte bound, the bounded line reader of a program's output, and the rule that tells a line of an agent from the host's own."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Clean, cut and mark the text of what the programs say: remove escape sequences and hidden characters from untrusted text, cut it on a character boundary, read a program's output line by line with a bound that names what it cut, and tell a line of an agent from a record of the host. It owns no file, no session and no policy of any program."
+spec = "SPEC.md"
+depends = ["lico-util"]
+external = []
+budget = { mib = 256, seconds = 60 }

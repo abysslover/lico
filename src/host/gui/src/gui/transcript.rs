@@ -78,7 +78,7 @@ fn fold_marker(note: &str) -> bool {
 
 /// Classify a transcript record. Lines forged by an agent (`[agent] ...`) are always `LineKind::Agent`.
 pub fn classify(text: &str) -> LineKind {
-    if text.starts_with(lico_host::leads::TAG) {
+    if text.starts_with(lico_text::leads::TAG) {
         return LineKind::Agent;
     }
     if let Some((note, after)) = text.strip_prefix('[').and_then(|s| s.split_once(']')) {
@@ -201,7 +201,7 @@ pub fn compute_visible_transcript(
     let mut in_peer_card = false;
     let starts_peer_card = |t: &str| matches!(super::panel::sendto::header_look(t), Some(super::panel::sendto::Look::Session(_)));
     let is_echo_line = |t: &str| {
-        !t.starts_with(lico_host::leads::TAG)
+        !t.starts_with(lico_text::leads::TAG)
             && (t == ">>"
                 || t.starts_with(">> ")
                 || t.strip_prefix('[')
@@ -209,7 +209,7 @@ pub fn compute_visible_transcript(
                     .is_some_and(|(note, after)| (after.is_empty() || after.starts_with(' ')) && fold_marker(note)))
     };
     for (i, (seq, text)) in view_lines.iter().take(raw_end).enumerate() {
-        if !text.starts_with(lico_host::leads::TAG) {
+        if !text.starts_with(lico_text::leads::TAG) {
             if text == "[peer turn started]" {
                 in_peer_turn = true;
                 in_peer_echo = true;
@@ -251,7 +251,7 @@ pub fn compute_visible_transcript(
             if !in_peer_echo && is_user_prompt(text) {
                 in_peer_turn = false;
             } else {
-                let ends_turn = !text.starts_with(lico_host::leads::TAG)
+                let ends_turn = !text.starts_with(lico_text::leads::TAG)
                     && (text == "[turn completed]"
                         || text == "[turn interrupted]"
                         || text == "[session closed]"
@@ -311,7 +311,7 @@ pub fn compute_visible_transcript(
             in_peer_card = false;
         }
         let mut display_text = text.clone();
-        if !show_events && !in_cmd && kind == LineKind::Agent && !text.starts_with(lico_host::leads::TAG) {
+        if !show_events && !in_cmd && kind == LineKind::Agent && !text.starts_with(lico_text::leads::TAG) {
             let Some(cleaned) = lico_host::call_room::strip_call_done_display_line(text) else { continue };
             display_text = cleaned;
         }

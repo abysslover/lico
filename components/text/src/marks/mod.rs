@@ -9,7 +9,7 @@
 mod openers;
 mod table;
 
-pub(crate) use table::RANGES;
+pub use table::RANGES;
 
 /// Whether `c` is one of them.
 pub fn covers(c: char) -> bool {

@@ -1,7 +1,7 @@
 # M28-P05b Plan: The Text Of What The Programs Say Becomes A Component (`lico-text`)
 
 - Status: in_progress (2026-12-11; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0
+- Version: 1.0.1 (all steps done; 1.0.0 was the draft before the move)
 - Branch: `phase/M28-P05b-text-component`, on `main` (`3c6cc48`)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P05 (`lico-zstd 0.0.1`) and its survey of `records`
@@ -33,11 +33,11 @@ The survey of P05 found that the readers of the programs' records (`records`, `p
 
 ## Steps
 
-1. [ ] S1 `components/text/` (manifest, `SPEC.md`, `src/lib.rs` with the three functions and their test, `lines.rs`, `marks/`, `leads.rs` moved verbatim, `tests/contract.rs`).
-2. [ ] S2 The host: the callers are rewritten by prefix (`crate::lines::` to `lico_text::lines::`, `crate::leads::` to `lico_text::leads::`, `crate::codex::{clip,sanitize}` to `lico_text::{clip,sanitize}`); `lib.rs` loses `mod lines`, `mod leads`, `mod marks`; the testmap lines of the three modules are deleted; `tests/test_selection.py` names the component.
-3. [ ] S3 Receipt, `check`, `graph`, `verify`.
-4. [ ] S4 Measure as in P01 to P05 and survey the next cut (P05c).
-5. [ ] S5 Patch 0.9.49, CHANGELOG with the measure, the report, the milestone row.
+1. [x] S1 `components/text/` (manifest, `SPEC.md`, `src/lib.rs` with the three functions and their test, `lines.rs`, `marks/`, `leads.rs` moved verbatim, `tests/contract.rs`).
+2. [x] S2 The host: the callers are rewritten by prefix (`crate::lines::` to `lico_text::lines::`, `crate::leads::` to `lico_text::leads::`, `crate::codex::{clip,sanitize}` to `lico_text::{clip,sanitize}`); `lib.rs` loses `mod lines`, `mod leads`, `mod marks`; the testmap lines of the three modules are deleted; `tests/test_selection.py` names the component.
+3. [x] S3 Receipt, `check`, `graph`, `verify`.
+4. [x] S4 Measure as in P01 to P05 and survey the next cut (P05c).
+5. [x] S5 Patch 0.9.49, CHANGELOG with the measure, the report, the milestone row.
 
 ## Acceptance
 
@@ -55,3 +55,10 @@ No screen changes. The check is the real run of the Python tests that read agent
 
 - Thirteen files change an import: mechanical, compiler-checked.
 - A name made `pub(crate)` for another module of the host (`strip`, `invisible`, `ignorable`, `RANGES`) becomes `pub`; that is the cost of the cut and is listed in the report.
+
+## What changed against the plan (found while doing it)
+
+- A test in `leads.rs` read the shared fixture `tests/fixtures/provider_text.json` (also read by two Python tests) by `include_str!`. A test of a component reads nothing outside it, so that one test moved to the host as `lead_table_tests` (test-only module); the other 12 tests of `leads.rs` moved with the code.
+- The generators of the two tables (`lico_protocol/gen_unicode_marks.py`, `gen_unicode_openers.py`), their Python mirrors and `tests/test_mark_table.py` named the old place of the Rust tables; they name `components/text/src/marks/` now. A file inside a component also selects the test that reads it by path (`src/lico_measure/testmap.py`, tested in `tests/test_selection.py`): before this, the component branch of the selection ignored the `[[sources]]` of a component file.
+- The window names `lico_text::leads::{TAG, agent_text}` itself (a dependency of `lico-gui`), so `spec/host-gui.md` lists 18 modules and 46 names instead of 19 and 48.
+- The biggest cycle of the hubs went from 54 to 53 modules; the two guards in `tools/xtask/tests/tools.rs` were lowered with it (a downward ratchet).

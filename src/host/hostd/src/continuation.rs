@@ -10,7 +10,7 @@
 //! (`leads::agent_text`) and no line of the file begins like a host header (`leads::defuse`, applied after the time column that a header would otherwise hide behind). The text is
 //! at most `cap` bytes: when the record is longer, the **newest** part is kept and the header says how many older records were left out.
 
-use crate::leads;
+use lico_text::leads;
 use crate::transfer::{civil, id7, lines_word};
 use lico_util::size::size_text;
 

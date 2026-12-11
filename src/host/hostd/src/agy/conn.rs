@@ -8,7 +8,7 @@ use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use super::map::{Approval, Mapper, Rec};
-use crate::lines;
+use lico_text::lines;
 
 /// The version of the Agent Client Protocol this host speaks (the record `capabilities.json` pins it).
 pub const PROTOCOL: u64 = 1;
@@ -318,7 +318,7 @@ impl Conn {
                     return self.fatal(out, "[error] agy did not start its conversation protocol");
                 }
                 if result.get("protocolVersion").and_then(Value::as_u64) != Some(PROTOCOL) {
-                    let seen = result.get("protocolVersion").map_or("none".to_string(), |v| crate::codex::clip(&crate::codex::sanitize(&v.to_string()), 20));
+                    let seen = result.get("protocolVersion").map_or("none".to_string(), |v| lico_text::clip(&lico_text::sanitize(&v.to_string()), 20));
                     return self.fatal(out, &format!("[error] agy speaks protocol version {seen}; this Lico speaks {PROTOCOL}"));
                 }
                 let caps = result.get("agentCapabilities");
@@ -346,7 +346,7 @@ impl Conn {
                     self.stored = Some(session.to_string());
                     out.push(Effect::Session(session.to_string()));
                     if let Some(model) = result.get("models").and_then(|m| m.get("currentModelId")).and_then(Value::as_str) {
-                        let model = crate::codex::clip(&crate::codex::sanitize(model), 60);
+                        let model = lico_text::clip(&lico_text::sanitize(model), 60);
                         if !model.is_empty() {
                             out.push(Effect::Model(model));
                         }

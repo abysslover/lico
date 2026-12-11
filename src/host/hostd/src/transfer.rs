@@ -15,9 +15,9 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::codex::{clip, sanitize};
+use lico_text::{clip, sanitize};
 use crate::core::{self, Reply, Shared};
-use crate::leads::defuse;
+use lico_text::leads::defuse;
 use crate::session::{obj, Origin, Session, State};
 use lico_util::size::size_text;
 

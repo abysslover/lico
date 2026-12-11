@@ -262,7 +262,7 @@ inbox_read = ["host"]
 ipc = ["host"]
 keyring = ["cred"]
 injected = ["host"]
-leads = ["host"]
+lead_table_tests = ["host"]
 lifecycle = ["host"]
 driver = ["host"]
 driver_hubs_tests = ["host"]
@@ -276,9 +276,7 @@ terminal_cli = ["host"]
 local = ["host"]
 agy = ["host"]
 agy_store = ["host"]
-lines = ["host"]
 login = ["host"]
-marks = ["host"]
 mcp = ["host"]
 mcp_stdio = ["host"]   # the tool connection of agy (M25-P40): the relay `lico mcp-stdio`, which the program the host started starts in its turn
 memory = ["host"]
@@ -417,20 +415,20 @@ cargo = ["provider_record::"]
 reason = "records of the real program, scrubbed: the Rust reader takes them in a unit test (include_str!), the hand-over through the protocol library in test_conversation"
 
 [[sources]]
-glob = "src/host/hostd/src/marks/table.rs"
+glob = "components/text/src/marks/table.rs"
 tests = ["tests/test_mark_table.py"]
 reason = "the Rust table of the marks, generated: the test reads it by path and compares it with its Python mirror and with the generator"
 
 [[sources]]
-glob = "src/host/hostd/src/marks/openers.rs"
+glob = "components/text/src/marks/openers.rs"
 tests = ["tests/test_mark_table.py"]
 reason = "the Rust table of the opening brackets and quotes, generated: the test reads it by path and compares it with its Python mirror and with the generator"
 
 [[sources]]
 glob = "tests/fixtures/provider_text.json"
 tests = ["tests/test_reference_mapping.py", "tests/test_forged_leads.py"]
-cargo = ["leads::"]
-reason = "a line of agent text and the record it becomes: the reference mapping reads it in its Python test, the built program in test_forged_leads, the host rule in a unit test of leads.rs (include_str!)"
+cargo = ["lead_table_tests::"]
+reason = "a line of agent text and the record it becomes: the reference mapping reads it in its Python test, the built program in test_forged_leads, the host rule in a unit test of lead_table_tests.rs (include_str!)"
 
 [[sources]]
 glob = "src/host/adapters/codex/**"

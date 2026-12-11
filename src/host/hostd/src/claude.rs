@@ -16,9 +16,9 @@ use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use crate::codex::{clip, sanitize};
+use lico_text::{clip, sanitize};
 use crate::core::{self, Shared};
-use crate::lines::{self, Line};
+use lico_text::lines::{self, Line};
 use crate::session::{InputState, Session, State, MAX_APPROVALS};
 
 const MAX_LINE: usize = 256 * 1024;
@@ -91,7 +91,7 @@ fn record_text(s: &mut Session, prefix: &str, text: &str) {
 /// A line of what the agent said: tagged when it begins like a record of the host (see `leads`).
 fn record_agent(s: &mut Session, line: &str) {
     s.peer_turn.push_line(line);
-    s.append(crate::leads::agent_record(line, MAX_RECORD).into_bytes());
+    s.append(lico_text::leads::agent_record(line, MAX_RECORD).into_bytes());
 }
 
 pub fn note(s: &mut Session, line: &str) {

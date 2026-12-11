@@ -9,8 +9,8 @@
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::codex::{clip, sanitize};
-use crate::lines;
+use lico_text::{clip, sanitize};
+use lico_text::lines;
 
 pub const MAX_RECORD: usize = 4096;
 pub const MAX_PROMPT: usize = 200;
@@ -95,7 +95,7 @@ impl Mapped {
     }
 
     fn emit_agent(&mut self, line: &str) {
-        self.records.push(Rec::Agent { raw: line.to_string(), text: crate::leads::agent_record(line, MAX_RECORD) });
+        self.records.push(Rec::Agent { raw: line.to_string(), text: lico_text::leads::agent_record(line, MAX_RECORD) });
     }
 
     /// `prefix` and `text` as one line, and the note of a text the reader cut as a line of its own.

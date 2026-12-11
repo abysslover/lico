@@ -51,15 +51,12 @@ mod inbox_read;
 pub mod ipc;
 mod keyring;
 mod injected;
-pub mod leads;
 mod llm;
 mod guard;
 mod lifecycle;
 pub mod local;
-mod lines;
 mod login;
 mod login_cli;
-mod marks;
 mod mcp;
 pub mod mcp_stdio;
 pub mod memory;
@@ -73,6 +70,8 @@ mod chats;
 mod pages;
 #[cfg(test)]
 mod pages_tests;
+#[cfg(test)]
+mod lead_table_tests;
 mod pasted;
 pub mod pending;
 mod screentools;

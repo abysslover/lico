@@ -214,7 +214,7 @@ fn run_helper(
     }
     words.extend(["--out".to_string(), files.full_arg()]);
     let limits = JobLimits { max_output: 64 * 1024, deadline: Duration::from_secs(JOB_MAX_SECS) };
-    let line = run_job(bin, "computer", &words, &limits).map_err(|e| format!("{}: {}", e.reason, crate::leads::agent_text(&e.detail).text))?;
+    let line = run_job(bin, "computer", &words, &limits).map_err(|e| format!("{}: {}", e.reason, lico_text::leads::agent_text(&e.detail).text))?;
     let width = line["width"].as_u64().ok_or_else(|| "x_error: missing width".to_string())?;
     let height = line["height"].as_u64().ok_or_else(|| "x_error: missing height".to_string())?;
     let agent = &line["agent"];

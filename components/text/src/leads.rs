@@ -5,7 +5,7 @@
 //! The decision is made on a skeleton of the line (characters that draw nothing removed, leading white space removed), not on the line, so that it does
 //! not depend on a complete list of invisible characters; the characters `sanitize` drops are gone before it runs.
 
-use crate::codex::{clip, sanitize};
+use crate::{clip, sanitize};
 
 pub const TAG: &str = "[agent] ";
 
@@ -22,14 +22,14 @@ const NOTES: &[&str] = &[
 const NOTE_STEMS: &[&str] = &["turn ", "exit ", "log recovered:", "lico call ", "host verification:"];
 
 /// Characters that draw nothing (Unicode's default-ignorable set, with the ones `sanitize::dropped` lists, and the two line separators).
-pub(crate) fn invisible(c: char) -> bool {
+pub fn invisible(c: char) -> bool {
     matches!(c as u32,
         0x00ad | 0x034f | 0x061c | 0x115f..=0x1160 | 0x17b4..=0x17b5 | 0x180b..=0x180f | 0x200b..=0x200f | 0x2028..=0x202e | 0x2060..=0x206f
         | 0x3164 | 0xfe00..=0xfe0f | 0xfeff | 0xffa0 | 0xfff0..=0xfff8 | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a | 0xe0000..=0xe0fff)
 }
 
 /// Those, and the ones that draw nothing alone or only on the character before them: the format characters, the nonspacing and enclosing marks and U+2800 (`marks`).
-pub(crate) fn ignorable(c: char) -> bool {
+pub fn ignorable(c: char) -> bool {
     crate::marks::covers(c) || invisible(c)
 }
 
@@ -114,7 +114,7 @@ fn selector(c: char) -> bool {
 /// space changes nothing). Cleaning what is clean changes nothing. The count is of characters, escape sequences included, after the line ends are set.
 pub fn agent_text(text: &str) -> Cleaned {
     let lines = text.replace("\r\n", "\n").replace('\r', "\n");
-    let chars: Vec<char> = crate::codex::strip(&lines, true).chars().filter(|c| !hidden(*c)).collect();
+    let chars: Vec<char> = crate::strip(&lines, true).chars().filter(|c| !hidden(*c)).collect();
     let mut clean = String::with_capacity(chars.len());
     for (k, &c) in chars.iter().enumerate() {
         if selector(c) {
@@ -191,21 +191,6 @@ mod tests {
         ] {
             assert!(reserved(note), "{note:?}");
         }
-    }
-
-    /// The table of lines of provider text and the records they become, that the reference mapping (`lico_protocol/codex_mapping.py`) and the built program
-    /// (`tests/test_forged_leads.py`) are tested against as well.
-    #[test]
-    fn the_shared_table_of_provider_text_gives_the_records_it_lists() {
-        let table: serde_json::Value = serde_json::from_str(include_str!("../../../../tests/fixtures/provider_text.json")).unwrap();
-        let text = |v: &serde_json::Value| match v.as_str() {
-            Some(s) => s.to_string(),
-            None => v["prefix"].as_str().unwrap().to_string() + &v["unit"].as_str().unwrap().repeat(v["times"].as_u64().unwrap() as usize),
-        };
-        let rows: Vec<_> = table["rows"].as_array().unwrap().iter().chain(table["long"].as_array().unwrap()).collect();
-        assert!(rows.len() > 90);
-        let wrong: Vec<&str> = rows.into_iter().filter(|row| agent_record(&text(&row["line"]), 4096) != text(&row["record"])).map(|row| row["why"].as_str().unwrap()).collect();
-        assert_eq!(wrong, Vec::<&str>::new());
     }
 
     #[test]

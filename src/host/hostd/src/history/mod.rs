@@ -15,7 +15,7 @@ use std::time::Instant;
 use crate::calls::{self, Window};
 use crate::core::{self, Shared};
 use crate::inbox_read::number;
-use crate::leads;
+use lico_text::leads;
 use crate::pending::{self, Asked, Request};
 use crate::transfer;
 

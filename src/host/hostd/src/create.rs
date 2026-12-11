@@ -13,7 +13,7 @@ use std::time::Instant;
 use crate::calls::{self, Window};
 use crate::core::{self, Shared};
 use crate::folders::{self, Settings};
-use crate::leads;
+use lico_text::leads;
 use crate::pending::{self, Asked, Request};
 use crate::session::State;
 use crate::transfer::{self, By, MAX_HOPS};

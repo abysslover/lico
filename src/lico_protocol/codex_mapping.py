@@ -4,7 +4,7 @@ This is the specification the owned host's adapter is tested against: given the 
 message sequence it must produce the same records, approvals and refusals, in order.
 A host record is one UTF-8 line. Provider output is untrusted display data, so control
 characters and terminal escape sequences are removed before a record is formed, and a line of agent text that begins like a record of the host
-(`>> `, `$ `, `> `, a bracketed note) gets `[agent] ` in front, once. The rules are those of hostd/src/codex.rs and leads.rs; the lines and records of
+(`>> `, `$ `, `> `, a bracketed note) gets `[agent] ` in front, once. The rules are those of components/text (lib.rs and leads.rs); the lines and records of
 tests/fixtures/provider_text.json are what both are tested against.
 """
 

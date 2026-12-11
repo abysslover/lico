@@ -1,9 +1,9 @@
 """M02-P03, the V4 gate: the table of characters that draw nothing alone or only on the character before them (the format characters, the nonspacing and
 enclosing marks of Unicode 15.0.0, and U+2800), that a line of agent text is judged without: a lead cannot be hidden behind one. The generator
-(lico_protocol/gen_unicode_marks.py) writes the Python mirror (lico_protocol/unicode_marks.py) and the Rust table (hostd/src/marks/table.rs). What does not need
+(lico_protocol/gen_unicode_marks.py) writes the Python mirror (lico_protocol/unicode_marks.py) and the Rust table (components/text/src/marks/table.rs). What does not need
 a Python with Unicode 15.0.0 runs everywhere; what compares the files with `unicodedata` says so and is skipped with another version.
 The same for the table of the openers (F1 of the gate verifier): the opening brackets and initial quotation marks that are not ASCII (lico_protocol/
-gen_unicode_openers.py, unicode_openers.py, hostd/src/marks/openers.rs), with which a line that begins like the header of a message is judged by its first character."""
+gen_unicode_openers.py, unicode_openers.py, components/text/src/marks/openers.rs), with which a line that begins like the header of a message is judged by its first character."""
 import re
 import unicodedata
 
@@ -16,8 +16,8 @@ from lico_protocol.codex_mapping import reserved
 from lico_protocol.unicode_marks import RANGES, UNICODE
 from lico_protocol.unicode_openers import RANGES as OPENERS, UNICODE as OPENERS_UNICODE
 
-RUST_TABLE = REPO / "src" / "host" / "hostd" / "src" / "marks" / "table.rs"
-RUST_OPENERS = REPO / "src" / "host" / "hostd" / "src" / "marks" / "openers.rs"
+RUST_TABLE = REPO / "components" / "text" / "src" / "marks" / "table.rs"
+RUST_OPENERS = REPO / "components" / "text" / "src" / "marks" / "openers.rs"
 PINNED = pytest.mark.skipif(unicodedata.unidata_version != gen.UNICODE, reason=f"this Python has Unicode {unicodedata.unidata_version}; the table is pinned to {gen.UNICODE} (Python 3.12)")
 # Cf that are not default-ignorable (the second reviewer's V4 list, 32 code points), by range
 CF_GAP = [(0x600, 0x605), (0x6DD, 0x6DD), (0x70F, 0x70F), (0x890, 0x891), (0x8E2, 0x8E2), (0xFFF9, 0xFFFB), (0x110BD, 0x110BD), (0x110CD, 0x110CD), (0x13430, 0x1343F)]

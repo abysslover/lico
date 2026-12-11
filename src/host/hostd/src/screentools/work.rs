@@ -121,7 +121,7 @@ pub fn failed(reason: &str, detail: &str) -> String {
         "x_error" => "the screen server refused it",
         _ => "the host could not do it",
     };
-    let detail: String = crate::leads::agent_text(detail).text.chars().take(200).collect();
+    let detail: String = lico_text::leads::agent_text(detail).text.chars().take(200).collect();
     let detail = if detail.is_empty() { String::new() } else { format!(" ({detail})") };
     format!("{reason}: {what}{detail}. The person's yes is used up: call again and they will be asked again.")
 }

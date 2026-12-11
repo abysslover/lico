@@ -133,7 +133,7 @@ fn no_line_of_the_file_begins_like_a_host_header() {
     let built = build(&head(0), &records, &times(&[(0, T0)]), 1 << 20);
     for line in body_of(&built).lines() {
         let first = line.chars().next().unwrap();
-        assert!(first != '[' && !crate::marks::opens(first), "a line that begins with a bracket: {line:?}");
+        assert!(first != '[' && !lico_text::marks::opens(first), "a line that begins with a bracket: {line:?}");
     }
     let behind_a_space = " ".repeat(COLUMN + 1);
     assert!(body_of(&built).lines().any(|l| l.starts_with(&behind_a_space) && l[behind_a_space.len()..].starts_with("[from session 'Boss'")), "the text itself is kept, behind the column and one space more: {}", body_of(&built));

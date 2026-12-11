@@ -24,7 +24,7 @@ use std::time::Instant;
 
 use crate::core::Shared;
 use crate::driver::{Driver, Link, Opaque, Target};
-use crate::lines::{self, Line};
+use lico_text::lines::{self, Line};
 use crate::session::{InputState, Session, State, MAX_APPROVALS};
 use conn::{Conn, Effect};
 use map::Rec;

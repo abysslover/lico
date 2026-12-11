@@ -19,7 +19,7 @@ schema; the owned host's adapter is tested against the same fixtures.
 
 What the reference does with a line of text from the agent (what it says, what a command prints) is in `tests/fixtures/provider_text.json`: the line, and the
 record it becomes (cleaned of escapes, controls and characters that draw nothing; `[agent] ` in front when it begins like a record of the host). The same
-file is read by the reference's test, by a unit test of `hostd/src/leads.rs` and by `tests/test_forged_leads.py`, which runs both adapters of the built program.
+file is read by the reference's test, by a unit test of the host (`hostd/src/lead_table_tests.rs`) and by `tests/test_forged_leads.py`, which runs both adapters of the built program.
 
 ## Claude Code (second adapter)
 

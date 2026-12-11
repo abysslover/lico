@@ -329,6 +329,10 @@ def select(paths, tmap=None, files=None, root=REPO):
             result.cargo |= {f"{m}::" for m in sorted(affected)}
             result.files |= {f for f in test_files if runs(f, areas)} if affected else set()
             result.reasons.append((path, f"component {name}: its own tests; consumers {', '.join(sorted(consumers)) or 'none'}; their own tests only"))
+            if (source := next((entry for entry in tmap.get("sources", []) if glob_match(path, entry["glob"])), None)):
+                result.files |= importers(graph, set(source["tests"])) & set(test_files)   # a file of a component that a test of the product reads by path (a generated table)
+                result.cargo |= set(source.get("cargo", []))
+                result.reasons.append((path, f"read by path: {source['reason']}"))
         elif inert:
             result.reasons.append((path, f"inert: {inert['reason']}"))
         elif path.startswith("tools/xtask/"):
