@@ -115,11 +115,6 @@ pub fn entries(shared: &Shared) -> Vec<Value> {
         .collect()
 }
 
-/// The answer of `account.list`: the managed accounts and, beside them, the Native entries.
-pub fn account_list_reply(shared: &Shared, entries_of_accounts: Vec<Value>) -> crate::core::Reply {
-    Ok(crate::session::obj(json!({"accounts": entries_of_accounts, "native": entries(shared)})))
-}
-
 /// A session without an account runs in the default home: its status line carries the Native label, so the person sees where it runs (AUTH-06).
 pub fn annotate(shared: &Shared, entry: &mut Value, s: &crate::session::Session) {
     if s.account.is_none() && matches!(s.provider, "claude" | "codex") {

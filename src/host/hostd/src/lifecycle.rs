@@ -12,7 +12,7 @@ use crate::session::{obj, State};
 /// reader notices), its screen and its link end, the session is disconnected and its approvals and unanswered requests are stale. The session, its log, its folder and its conversation stay.
 pub(crate) fn end_program(s: &mut crate::session::Session) {
     s.stop_process();
-    crate::tools::forget(&s.id);
+    crate::hooks::program_ended(&s.id);
     crate::vdisplay::stop(&s.id);
     crate::computer::real::revoke(&s.id);
     s.set_state(State::Disconnected);
@@ -47,7 +47,7 @@ pub fn session_close_opts(
         if s.state == State::Exited {
             return Err("session_exited");
         }
-        let remove_wt = crate::worktree::check_before_remove(shared, &s, worktree, force_dirty)?;
+        let remove_wt = crate::hooks::check_removal(shared, &s, worktree, force_dirty)?;
         if hide_tab && !s.tab_closed {
             s.tab_closed = true;
             crate::registry::mark_dirty();
@@ -59,7 +59,7 @@ pub fn session_close_opts(
         (s.id.clone(), s.generation, s.settings.worktree_repo.clone(), remove_wt)
     };
     if remove_wt {
-        crate::worktree::remove_checked(shared, repo.as_deref(), &id);
+        crate::hooks::remove_checked(shared, repo.as_deref(), &id);
     }
     Ok(obj(json!({"session": id, "generation": out_gen})))
 }

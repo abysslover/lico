@@ -247,9 +247,7 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
         if s.tab_closed {
             entry["tab_closed"] = json!(true);
         }
-        crate::folders::annotate(&mut entry, s);
-        crate::held::annotate(&mut entry, s.provider, s.codex_thread.as_deref()); // `held_by`: the name and number of another process that drives the conversation (M25-P30)
-        crate::worktree::annotate(shared, &mut entry, s); crate::native::annotate(shared, &mut entry, s);
+        crate::hooks::entry(shared, &mut entry, s); // `scratch`, `cwd`, `held_by`, `worktree`, `native`, ... (the parts of `parts.rs`)
         if let Some(state) = shared.cfg.registry_dir.parent() { lico_bots::bots::annotate(state, &mut entry, &s.id); } // `bot`: the session is a pinned Bot (M25-P28a)
     }
     if let Some(model) = &s.model {
@@ -274,7 +272,7 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
         entry["account_issue"] = json!(issue);
     }
     crate::pending::annotate(&mut entry, s);
-    crate::memory::annotate(&mut entry, s);
+    crate::hooks::entry_late(shared, &mut entry, s);
     entry
 }
 
@@ -330,7 +328,7 @@ pub fn host_stop(shared: &Arc<Shared>, force: bool, build: Option<&str>) -> Repl
         };
         end_providers(&sessions, STOP_DEADLINE / 2);
         lico_driver::stop_all(); // what an adapter runs (the browser engine) ends with the host
-        crate::tools::clear();
+        crate::hooks::stopping();
         std::process::exit(0);
     });
     // Whatever the work above waits for (a session lock held for seconds, a lock that a panic poisoned), the process ends after at most this long
@@ -396,10 +394,11 @@ pub fn account_list(shared: &Arc<Shared>) -> Reply {
             entry["issue_sessions"] = json!(affected.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>());
         }
         entry["usage"] = crate::quota::usage_json(&id); // null until provider rate-limit telemetry is observed
-        entry["signed_in"] = json!(crate::signin::known(&id)); // true, false, or null when the program has not said (M25-P23); never waits for the program
-        crate::signin::refresh_if_stale(shared, &id);
+        crate::hooks::account_entry(shared, &id, entry);
     }
-    crate::native::account_list_reply(shared, entries)
+    let mut reply = obj(json!({"accounts": entries}));
+    crate::hooks::account_reply(shared, &mut reply);
+    Ok(reply)
 }
 
 fn sessions_of(shared: &Shared, account: &str) -> Vec<Arc<Mutex<Session>>> {
@@ -573,7 +572,7 @@ pub fn session_purge_with(shared: &Arc<Shared>, session: &str, generation: i64, 
     let (id, subs, scratch, repo, remove_wt) = {
         let mut s = found.lock().unwrap();
         check_generation(&s, Some(generation))?;
-        let remove_wt = crate::worktree::check_before_remove(shared, &s, worktree, force_dirty)?;
+        let remove_wt = crate::hooks::check_removal(shared, &s, worktree, force_dirty)?;
         s.purged = true;
         s.set_state(State::Exited);
         s.input_tx = None;
@@ -589,16 +588,16 @@ pub fn session_purge_with(shared: &Arc<Shared>, session: &str, generation: i64, 
         let subs: Vec<Arc<Sub>> = s.subs.drain(..).collect();
         (s.id.clone(), subs, s.settings.cwd.is_none(), s.settings.worktree_repo.clone(), remove_wt)
     };
-    crate::tools::forget(&id); // its tool connection ends with it
+    crate::hooks::program_ended(&id);
     for sub in subs {
         // viewers are told to resynchronise; their next request finds no such session
         sub.push(crate::session::encode(obj(json!({"ev": "overflow", "session": id}))));
     }
     shared.sessions.write().unwrap().retain(|s| s.lock().unwrap().id != id);
     shared.views.lock().unwrap().retain(|_, v| v.session != id);
-    crate::folders::remove_own(shared, &id, scratch); // a folder the person chose is never touched
+    crate::hooks::removed(shared, &id, scratch);
     if remove_wt {
-        crate::worktree::remove_checked(shared, repo.as_deref(), &id);
+        crate::hooks::remove_checked(shared, repo.as_deref(), &id);
     }
     crate::registry::save(shared);
     Ok(obj(json!({"session": id})))
@@ -677,7 +676,7 @@ pub fn input(shared: &Shared, session: &str, generation: Option<i64>, request_id
     }
     if s.state == State::Disconnected { return Err("session_disconnected"); }
     if s.state == State::Exited { return Err("session_exited"); }
-    crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
+    crate::hooks::refuse_input(&s)?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
     if s.driver.is_some() && attachment.is_some() { return Err("option_unavailable"); } // a local model gets text only
     let picture = crate::pasted::take(shared, attachment, crate::program::takes_picture(&s))?;
     let shown_buf = crate::program::takes_picture(&s).then(|| crate::pasted::echo(text, picture.as_ref()));
@@ -723,7 +722,7 @@ pub fn approval_answer(shared: &Arc<Shared>, session: &str, generation: i64, app
     let mut s = found.lock().unwrap();
     check_generation(&s, Some(generation))?;
     let position = s.approvals.iter().position(|(n, _)| *n == approval_id).ok_or("unknown_approval")?;
-    crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // an answer is a word to the program of a conversation that another process drives (M25-P30)
+    crate::hooks::refuse_input(&s)?; // an answer is a word to the program of a conversation that another process drives (M25-P30)
     if let Some(program) = crate::program::of_link(&s) {
         program.answer(&mut s, approval_id, answer == "allow")?;
     } else if let Some(link) = s.driver.as_mut() {

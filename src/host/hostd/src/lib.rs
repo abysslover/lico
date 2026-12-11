@@ -14,6 +14,8 @@ mod calls;
 pub mod capture;
 mod choices_cli;
 mod claude;
+mod hooks;
+mod parts;
 mod program;
 pub mod cli;
 pub mod clipboard;
@@ -98,4 +100,9 @@ pub mod xjob;
 pub fn register_programs() {
     claude::register();
     codex::register();
+}
+
+/// Registers the parts that take a share in the life of a session (`parts`) in the registry the host owns (`hooks`); the executable calls it after `register_programs`.
+pub fn register_parts() {
+    parts::register();
 }

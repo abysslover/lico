@@ -13,6 +13,7 @@ use lico_host::{archive_cli, board_ops, browser, cli, credcmd, host, ident, loca
 fn main() {
     memory::init_allocator();
     lico_host::register_programs(); // the two programs a provider session runs, in the port the host owns (M28-P07a)
+    lico_host::register_parts(); // what takes a share in the life of a session without the kernel naming it, in the registry the host owns (M28-P07b)
     browser::register(); // the browser tab's operations (M17-P06): nothing runs until a tab is opened
     terminal::register(); // the terminal's operations (M23-P02): nothing runs until a terminal is opened
     board_ops::register(); // the operations of the decision board (M27-P01): nothing is opened until a board is asked for

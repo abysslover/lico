@@ -156,7 +156,7 @@ pub fn session_mode(shared: &Arc<Shared>, session: &str, generation: i64, mode: 
         let was_running = s.state == State::Running;
         if s.provider == "claude" && was_running {
             s.stop_process();
-            crate::tools::forget(&s.id);
+            crate::hooks::program_ended(&s.id);
             s.set_state(State::Disconnected);
             s.set_busy(false);
             s.input_tx = None;
