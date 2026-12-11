@@ -37,7 +37,12 @@ Any change of behaviour (a move and a behaviour change never share a commit); ra
 | P05d | (built locally, 0.9.51) the reader of Claude's record (`provider_record`, 473 lines with 691 of tests) as the component `lico-claude-record 0.0.1`; `home_of`, its one edge to the hub, stays in the host (`claude_home`); the two `open` flags that ten unrelated modules took from it are `lico-util 0.0.3`; what a saying is (`Sayings`, the message-text rules, `injected`) and the front of `records` are P05e and P05f |
 | P05e | (built locally, 0.9.52) what a saying is in a record of Claude Code or Codex (`injected`, `claude_msg_text`, `codex_msg_text`, `is_codex_system_text`, `Turn`, `Sayings`, `read_turns`; about 600 lines with their tests) as the component `lico-sayings 0.0.1`; its one edge, the time parser of `quota`, went down to `lico-util 0.0.4`; the front of `records` is P05f |
 | P05f | (built locally, 0.9.53) the readers of the programs' own past records (the adapters of Claude, Codex and agy, the registry `read`, `to_records`, the pieces of a long record, the deadline of a read and the lists of measured versions; 1,051 lines with 811 of tests) as the component `lico-records 0.0.1`; `name_of` and the command `records check` stay in the host; the cold test build of the host library 1,204 to 1,170 MiB |
-| P06 | the rest of the apex over the host library: browser, terminal, agy, local, `conv_archive` |
+| P06a | (plan `20261211_17`) `procs`, the spawner thread, the list of provider processes and the stop of a group (98 lines, no edge) as the component `lico-procs 0.0.1`; the survey of the rest of P06 is in that plan |
+| P06b | the calendar conversion of `transfer` (`civil`, `utc_offset`; six callers in the window too) down to `lico-util`, and `conv_archive` (1,364 lines with 530 of tests, one edge: that conversion) as a component |
+| P06c | `terminal` (844 lines with 920 of tests; edges `core`, `driver`, `folders`, `procs`) |
+| P06d | `local` (628 lines with 557 of tests; eleven modules named, `keyring` nine times) |
+| P06e | `agy` (1,366 lines with 863 of tests; twelve modules named, `offered` five times) |
+| P06f | `browser` (3,618 lines with 1,296 of tests; edges `core`, `driver` seven times, `pages`) |
 | P07 | the hub (`core::Shared` and the back edges, by ports) and the two older size entries |
 | P08 | the tests of the host looked at once more: what is left, what each checks, the measure of the gate, the report that closes the modularization |
 
