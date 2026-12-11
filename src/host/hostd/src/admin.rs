@@ -7,12 +7,13 @@
 //! - `capabilities`: canonical machine-readable inventory of protocol version, build identity, operations,
 //!   socket-only operations, loopback HTTP routes, MCP agent tools, and host/window limits.
 
-use std::sync::Arc;
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 
-use serde_json::json;
+use serde_json::{json, Value};
 
-use crate::core::{check_generation, find, Reply, Shared};
-use crate::session::{obj, State};
+use crate::core::{check_generation, find, session_purge, start_provider, state_name, Reply, Shared};
+use crate::session::{obj, Session, State};
 
 /// Operations bound to a stateful Unix-socket subscriber or local file attachment slot; `POST /v1` over HTTP refuses them with `bad_request`.
 pub const SOCKET_ONLY_OPS: &[&str] = &[
@@ -185,6 +186,169 @@ pub fn session_mode(shared: &Arc<Shared>, session: &str, generation: i64, mode: 
     crate::registry::save(shared);
     let out_gen = found.lock().unwrap().generation;
     Ok(obj(json!({"session": id, "generation": out_gen, "mode": next_mode})))
+}
+
+// ---------------------------------------------------------------- accounts and rebinding (moved out of `core` by M28-P07e: the kernel names no account)
+
+pub fn account_list(shared: &Arc<Shared>) -> Reply {
+    let mut entries = crate::accounts::of(shared).lock().unwrap().entries();
+    let sessions: Vec<Arc<Mutex<Session>>> = shared.sessions.read().unwrap().clone();
+    for entry in entries.iter_mut() {
+        let id = entry["account"].as_str().unwrap_or("").to_string();
+        let mut affected: Vec<(String, String)> = Vec::new();
+        for session in &sessions {
+            let s = session.lock().unwrap();
+            if s.account.as_deref() == Some(id.as_str()) {
+                if let Some(issue) = &s.account_issue {
+                    affected.push((s.id.clone(), issue.clone()));
+                }
+            }
+        }
+        if let Some((_, issue)) = affected.first() {
+            entry["issue"] = json!(issue);
+            entry["issue_sessions"] = json!(affected.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>());
+        }
+        entry["usage"] = crate::quota::usage_json(&id); // null until provider rate-limit telemetry is observed
+        crate::hooks::account_entry(shared, &id, entry);
+    }
+    let mut reply = obj(json!({"accounts": entries}));
+    crate::hooks::account_reply(shared, &mut reply);
+    Ok(reply)
+}
+
+fn sessions_of(shared: &Shared, account: &str) -> Vec<Arc<Mutex<Session>>> {
+    let all: Vec<Arc<Mutex<Session>>> = shared.sessions.read().unwrap().clone();
+    all.into_iter().filter(|s| s.lock().unwrap().account.as_deref() == Some(account)).collect()
+}
+
+/// The sessions bound to an account, named before anything is removed.
+pub fn account_affected(shared: &Shared, account: &str) -> Reply {
+    crate::accounts::of(shared).lock().unwrap().get(account).ok_or("unknown_account")?;
+    let entries: Vec<Value> = sessions_of(shared, account).iter().map(|s| {
+        let s = s.lock().unwrap();
+        json!({"session": s.id, "state": state_name(&s)})
+    }).collect();
+    Ok(obj(json!({"account": account, "sessions": entries})))
+}
+
+/// Remove an account. `detach` leaves its sessions running (their histories and work stay, and the account's
+/// home is kept for them); `end` purges them first. Removing the local record and the key is one outcome;
+/// revoking the login at the provider is another and is not performed here.
+pub fn account_remove(shared: &Arc<Shared>, account: &str, sessions: &str) -> Reply {
+    let (reference, home_exists) = {
+        let accounts = crate::accounts::of(shared).lock().unwrap();
+        accounts.get(account).ok_or("unknown_account")?;
+        (accounts.credential_ref(account), accounts.homes(account).is_some())
+    };
+    // nothing is removed if the credential store cannot be reached: its state is checked before anything changes
+    if reference.is_some() && !credential_command(shared, &["status"]) {
+        return Err("credential_store_unavailable");
+    }
+    let _ = crate::login::cancel(shared, account); // a sign-in in progress ends with the account
+    let affected: Vec<(String, u64)> = sessions_of(shared, account).iter().map(|s| {
+        let s = s.lock().unwrap();
+        (s.id.clone(), s.generation)
+    }).collect();
+    if sessions == "end" {
+        for (id, generation) in &affected {
+            let _ = session_purge(shared, id, *generation as i64);
+        }
+        // a session that resumed, or was created, meanwhile is still bound: the account stays rather than lose its home under it
+        if !sessions_of(shared, account).is_empty() {
+            return Err("busy");
+        }
+    }
+    let mut credential = "none";
+    if let Some(reference) = &reference {
+        if !credential_command(shared, &["remove", "--ref", reference]) {
+            return Err("credential_store_unavailable");
+        }
+        credential = "removed";
+    }
+    let keep_home = sessions == "detach" && !sessions_of(shared, account).is_empty();
+    crate::accounts::of(shared).lock().unwrap().remove(account, keep_home)?;
+    Ok(obj(json!({
+        "account": account, "metadata_removed": true, "credential": credential, "remote_revocation": "not_performed",
+        "home": if !home_exists { "none" } else if keep_home { "kept" } else { "removed" },
+        "affected": affected.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>(),
+    })))
+}
+
+/// Run the credential command (the keyring's bus is passed on); true when it succeeded.
+fn credential_command(shared: &Shared, args: &[&str]) -> bool {
+    let mut command = Command::new(&shared.cfg.cred_bin);
+    command.args(&shared.cfg.cred_args).arg("--data-dir").arg(&shared.cfg.cred_dir).args(args).env_clear().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    for key in ["PATH", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"] {
+        if let Some(value) = std::env::var_os(key) {
+            command.env(key, value);
+        }
+    }
+    command.status().map_or(false, |status| status.success())
+}
+
+/// Attach a credential of the store to an account: it must exist, belong to this account and its provider.
+pub fn account_credential(shared: &Shared, account: &str, reference: &str) -> Reply {
+    let provider = crate::accounts::of(shared).lock().unwrap().get(account).ok_or("unknown_account")?.provider.clone();
+    let known = crate::creds::find(&shared.cfg.cred_dir, reference).ok().flatten();
+    match known {
+        Some(entry) if entry["account"] == account && entry["provider"] == provider => {}
+        _ => return Err("bad_request"),
+    }
+    let old = crate::accounts::of(shared).lock().unwrap().credential_ref(account);
+    crate::accounts::of(shared).lock().unwrap().set_credential(account, reference)?;
+    // a replaced key is not left behind in the keyring
+    if let Some(old) = old.filter(|old| old != reference) {
+        credential_command(shared, &["remove", "--ref", &old]);
+    }
+    Ok(obj(json!({"account": account})))
+}
+
+pub fn account_default(shared: &Shared, account: &str) -> Reply {
+    crate::accounts::of(shared).lock().unwrap().set_default(account)?;
+    Ok(obj(json!({"account": account})))
+}
+
+/// Move a session whose provider is gone to another account: a new thread, a new generation. A
+/// session that is running (in a turn or idle) is never rebound: its provider holds its account's login.
+pub fn session_rebind(shared: &Arc<Shared>, session: &str, generation: i64, account: &str) -> Reply {
+    let found = find(shared, session).ok_or("unknown_session")?;
+    let bound = {
+        let accounts = crate::accounts::of(shared).lock().unwrap();
+        let wanted = accounts.get(account).ok_or("unknown_account")?;
+        (wanted.id.clone(), wanted.credential_generation, wanted.provider.clone())
+    };
+    let previous = {
+        let mut s = found.lock().unwrap();
+        check_generation(&s, Some(generation))?;
+        if s.state != State::Disconnected || s.codex_thread.is_none() {
+            return Err("busy");
+        }
+        if bound.2 != s.provider || !matches!(s.provider, "claude" | "codex") {
+            return Err("unknown_account"); // an account of another provider, or a program (`agy`) whose session keeps the account it started with
+        }
+        let previous = (s.account.clone(), s.credential_generation, s.codex_thread.take());
+        s.account = Some(bound.0.clone());
+        s.credential_generation = bound.1;
+        s.account_issue = None; // a failure of the old account is not shown against the new one
+        s.generation += 1; // every target of the old execution is stale from now on
+        previous
+    };
+    if let Err(code) = start_provider(shared, &found) {
+        let mut s = found.lock().unwrap();
+        s.generation -= 1;
+        s.account = previous.0;
+        s.credential_generation = previous.1;
+        s.codex_thread = previous.2;
+        s.set_state(State::Disconnected);
+        return Err(code);
+    }
+    let mut s = found.lock().unwrap();
+    if s.tab_closed {
+        s.tab_closed = false;
+        crate::flags::mark_dirty();
+    }
+    crate::program::of_kind(s.provider).note(&mut s, "[account changed]");
+    Ok(obj(json!({"session": s.id, "generation": s.generation})))
 }
 
 #[cfg(test)]

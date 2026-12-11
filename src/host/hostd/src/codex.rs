@@ -461,7 +461,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
         Pending::ThreadStart | Pending::ThreadResume => {
             if let Some(thread) = message.pointer("/result/thread/id").and_then(Value::as_str) {
                 s.codex_thread = Some(thread.to_string());
-                crate::registry::mark_dirty();
+                crate::flags::mark_dirty();
                 if let Some(model) = message.pointer("/result/model").and_then(Value::as_str).filter(|m| !m.is_empty() && m.len() <= 60) {
                     s.model = Some(sanitize(model)); // only when the provider says so
                 }

@@ -89,7 +89,7 @@ pub fn op_start(shared: &Shared, from: &str, to: &str, text_opt: Option<&str>) -
             found_to.lock().unwrap().peer_turn.begin_call(from, Some(call_id.clone()), 1);
         }
         let req_id = format!("cs-{}", lico_util::random::random_hex(8));
-        if let Err(code) = core::input(shared, to, None, &req_id, &envelope, Origin::Session(1), None) {
+        if let Err(code) = crate::input::send(shared, to, None, &req_id, &envelope, Origin::Session(1), None) {
             if let Some(found_to) = core::find(shared, to) {
                 found_to.lock().unwrap().peer_turn.rollback_failed_send(from);
             }
@@ -185,7 +185,7 @@ pub fn op_say(shared: &Shared, call_id: &str, text: &str, explicit_to: Option<&s
             found_t.lock().unwrap().peer_turn.begin_call(reply_caller, Some(resolved_cid.clone()), 1);
         }
         let req_id = format!("cy-{}", lico_util::random::random_hex(8));
-        if let Err(code) = core::input(shared, target, None, &req_id, &envelope, Origin::Session(1), None) {
+        if let Err(code) = crate::input::send(shared, target, None, &req_id, &envelope, Origin::Session(1), None) {
             if let Some(found_t) = core::find(shared, target) {
                 found_t.lock().unwrap().peer_turn.rollback_failed_send(reply_caller);
             }

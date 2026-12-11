@@ -48,3 +48,38 @@ fn the_peer_of_a_socket_that_this_user_opened_is_the_owner() {
     let (a, b) = UnixStream::pair().unwrap();
     assert!(peer_is_owner(&a) && peer_is_owner(&b));
 }
+
+#[test]
+fn slash_commands_never_become_auto_titles_while_multiline_prompts_keep_first_real_line() {
+    for slash in ["/exit", "  /exit  ", "/quit", "/model sonnet", "/compact"] {
+        assert_eq!(derive_auto_title(slash), None, "{slash}");
+    }
+    assert_eq!(derive_auto_title("/model sonnet\n너는 세션이 유지되고 있니?"), Some("너는 세션이 유지되고 있니?".into()));
+}
+
+/// A reader of `left` bytes that are made as they are read: the test never holds them.
+struct Made(usize);
+impl std::io::Read for Made {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = buf.len().min(self.0).min(7919);
+        for (i, b) in buf[..n].iter_mut().enumerate() {
+            *b = ((self.0 - i) % 251) as u8;
+        }
+        self.0 -= n;
+        Ok(n)
+    }
+}
+
+#[test]
+fn the_build_id_hash_is_fnv_1a_and_reads_the_program_file_in_small_pieces_never_whole() {
+    for (text, want) in [("", 0xcbf2_9ce4_8422_2325_u64), ("a", 0xaf63_dc4c_8601_ec8c), ("foobar", 0x8594_4171_f739_67e8)] {
+        assert_eq!(fnv1a(text.as_bytes()).0, want, "{text:?}");
+    }
+    let mut whole = Vec::new();
+    std::io::Read::read_to_end(&mut Made(300_000), &mut whole).unwrap();
+    assert_eq!(whole.len(), 300_000);
+    let by_hand = whole.iter().fold(FNV_BASIS, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3));
+    assert_eq!(fnv1a(Made(300_000)).0, by_hand, "the same hash as over the whole text");
+    let (_, held) = fnv1a(Made(8 << 20));
+    assert!(held <= 64 << 10, "a program file of 8 MiB held {held} bytes at once: it must be read in pieces");
+}

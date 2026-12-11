@@ -485,7 +485,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             // the id is handed back as an argument on resume: letters, digits, dash and underscore only, never a leading dash
             if let Some(id) = message["session_id"].as_str().filter(|id| !id.is_empty() && id.len() <= 64 && !id.starts_with('-') && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')) {
                 s.codex_thread = Some(id.to_string());
-                crate::registry::mark_dirty();
+                crate::flags::mark_dirty();
             }
             let model = clip(message["model"].as_str().unwrap_or(""), 60);
             if !model.is_empty() {

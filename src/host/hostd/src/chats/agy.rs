@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{clean_title, norm_path, ChatItem};
-use crate::folders::derive_auto_title;
+use crate::wire::derive_auto_title;
 use lico_util::shape::valid_provider_session;
 
 /// The most bytes of the file that are read: the end of it (the newest prompts) when it is longer.
@@ -280,7 +280,7 @@ mod tests {
         let (home, _) = home_with(&[line(&format!("  fix the bug {}\nsecond line of the prompt", "z".repeat(400)), 1_700_000_001_000, "/w", Some(A))]);
         let title = load(home.path())[0].title.clone();
         assert!(title.starts_with("fix the bug z"), "{title:?}");
-        assert!(title.chars().count() <= crate::folders::MAX_NAME && !title.chars().any(char::is_control) && !title.contains("second line"), "the first line only, as the other titles are: {title:?}");
+        assert!(title.chars().count() <= crate::wire::MAX_NAME && !title.chars().any(char::is_control) && !title.contains("second line"), "the first line only, as the other titles are: {title:?}");
     }
 
     #[test]

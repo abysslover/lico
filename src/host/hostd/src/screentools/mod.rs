@@ -11,7 +11,6 @@
 //!   carry. Call 1 asks (arguments are checked first); the yes stores a single-use GRANT (`grants`) on the asking session; call 2 with the same canonical target
 //!   takes the grant BEFORE the work starts and does the work in the helper process (`work`). A different target needs its own yes.
 
-pub mod grants;
 pub(crate) mod work;
 #[cfg(test)]
 mod tests;
@@ -213,7 +212,7 @@ pub(crate) fn perform(shared: &Arc<Shared>, caller: &str, id: i64, tool: &str, t
             if !give_grant(shared, caller, tool, target, pending::now()) {
                 return Err("session_exited: this session has ended".into());
             }
-            let (nothing, minutes) = (if tool == "capture" { "captured" } else { "read" }, grants::VALID_SECS / 60);
+            let (nothing, minutes) = (if tool == "capture" { "captured" } else { "read" }, crate::grants::VALID_SECS / 60);
             Ok(format!("the {who} was allowed once. Nothing was {nothing} yet: call {tool} again with the same arguments within {minutes} minutes; Lico takes it at that call."))
         }
         "clipboard_write" => {

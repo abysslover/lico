@@ -247,7 +247,7 @@ fn a_word_and_a_heart_with_its_selector_are_prompts_and_get_a_card() {
         let got = waits(&w, ONE, json!({"prompt": prompt}));
         assert!(cards(&w, ONE)[0]["prompt"].as_str().unwrap().contains(shown), "{prompt:?}");
         let generation = w.with(ONE, |s| s.generation as i64);
-        core::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "deny", false).unwrap();
+        crate::input::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "deny", false).unwrap();
     }
 }
 
@@ -484,7 +484,7 @@ fn the_name_of_the_new_session_says_who_made_it_and_never_goes_over_the_longest_
     perform_with(&w.shared, ONE, &"n".repeat(NAME_CHARS), "p", &starter(&w, NEW, &seen, &inbox)).unwrap();
     let name = seen.lock().unwrap()[0].settings.name.clone().unwrap();
     assert_eq!(name, format!("{} - made by {}", "n".repeat(NAME_CHARS), "w".repeat(MADE_BY_CHARS)));
-    assert!(crate::folders::valid_name(&name) && name.chars().count() <= crate::folders::MAX_NAME, "{name}");
+    assert!(crate::wire::valid_name(&name) && name.chars().count() <= crate::wire::MAX_NAME, "{name}");
     w.with(ONE, |s| s.settings.name = None);
     perform_with(&w.shared, ONE, "x", "p", &starter(&w, OTHER_NEW, &seen, &inbox)).unwrap();
     assert_eq!(seen.lock().unwrap()[1].settings.name.as_deref(), Some("x - made by api"), "a caller without a name is called by its folder");
@@ -607,9 +607,9 @@ fn a_no_makes_nothing_and_the_agent_is_told_in_words_that_say_what_it_asked_and_
     let before = count(&w);
     waits(&w, ONE, json!({"prompt": "p", "name": "reviewer"}));
     let generation = w.with(ONE, |s| s.generation as i64);
-    assert_eq!(core::approval_answer(&w.shared, ONE, generation, 1, "allow", true), Err("bad_request"), "each session asks again");
+    assert_eq!(crate::input::approval_answer(&w.shared, ONE, generation, 1, "allow", true), Err("bad_request"), "each session asks again");
     assert_eq!(cards(&w, ONE).as_array().unwrap().len(), 1, "the card stays");
-    let done = core::approval_answer(&w.shared, ONE, generation, 1, "deny", false).unwrap();
+    let done = crate::input::approval_answer(&w.shared, ONE, generation, 1, "deny", false).unwrap();
     assert_eq!(done["outcome"], "declined");
     let note = w.delivered(ONE).unwrap();
     assert!(note.contains("declined: the person did not allow this creation of a new session 'reviewer' in '/work/api'. Do not ask again"), "{note}");

@@ -17,6 +17,13 @@ mod claude;
 mod hooks;
 mod parts;
 mod program;
+mod flags;
+pub mod input;
+pub mod readback;
+pub mod grants;
+pub mod pending_state;
+pub mod peer_turn;
+pub mod kept;
 mod slot;
 pub mod wire; // what the wire and the person's words are made of (M28-P07d): a leaf under `ipc` and `folders`
 pub mod cli;

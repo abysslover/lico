@@ -3,7 +3,7 @@
 
 use crate::core::{Config, Shared};
 use lico_driver::{Api, Driver, Link, Opaque, Target};
-use crate::folders::Settings;
+use crate::kept::Settings;
 use crate::session::{Origin, State};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -147,7 +147,7 @@ fn what_a_driver_session_cannot_have_is_refused_before_anything_starts() {
 fn an_input_reaches_the_link_marks_the_session_busy_and_is_not_sent_twice() {
     let (shared, log, kind) = world("input");
     let (id, generation) = create(&shared, kind);
-    let sent = |request: &str, text: &str| crate::core::input(&shared, &id, Some(generation), request, text, Origin::Person, None);
+    let sent = |request: &str, text: &str| crate::input::send(&shared, &id, Some(generation), request, text, Origin::Person, None);
     let reply = sent("r1", "hello there").unwrap();
     assert_eq!((reply["state"].as_str(), reply["duplicate"].as_bool()), (Some("accepted"), Some(false)));
     assert_eq!(entries(&log), ["start", "input r1 hello there"]);
@@ -155,8 +155,8 @@ fn an_input_reaches_the_link_marks_the_session_busy_and_is_not_sent_twice() {
     assert_eq!(sent("r1", "hello there").unwrap()["duplicate"], json!(true));
     assert_eq!(entries(&log).len(), 2, "a repeated request id is not sent again");
     assert_eq!(sent("r2", "REFUSE").unwrap_err(), "busy", "what the link refuses is refused to the caller");
-    assert_eq!(crate::core::input(&shared, &id, Some(generation), "r3", "with a picture", Origin::Person, Some("0".repeat(32).as_str())).unwrap_err(), "option_unavailable", "a local model gets text only");
-    assert_eq!(crate::core::input_status(&shared, &id, "r1").unwrap()["state"], json!("accepted"));
+    assert_eq!(crate::input::send(&shared, &id, Some(generation), "r3", "with a picture", Origin::Person, Some("0".repeat(32).as_str())).unwrap_err(), "option_unavailable", "a local model gets text only");
+    assert_eq!(crate::input::status(&shared, &id, "r1").unwrap()["state"], json!("accepted"));
 }
 
 #[test]

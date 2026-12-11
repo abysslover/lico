@@ -48,6 +48,20 @@ pub trait Part: Send + Sync {
     fn offers_tool(&self, _shared: &Shared, _session: &str, _name: &str) -> Option<bool> {
         None
     }
+    /// Asked before the status is built: whatever has run out of time ends now.
+    fn status_prepare(&self, _shared: &Shared) {}
+    /// Keys of the status beside `sessions`, for the host as a whole.
+    fn status_host(&self, _shared: &Shared, _reply: &mut Map<String, Value>) {}
+    /// True when the session's agent waits for the person (a turn that waits for an answer is not a hang).
+    fn waits(&self, _s: &Session) -> bool {
+        false
+    }
+    /// How many sign-ins are running (the host does not stop under them unless forced).
+    fn running_logins(&self, _shared: &Shared) -> usize {
+        0
+    }
+    /// The registry of sessions is written (the host stops; a session is deleted).
+    fn save_registry(&self, _shared: &Shared) {}
 }
 
 fn registry() -> &'static RwLock<Vec<Arc<dyn Part>>> {
@@ -178,6 +192,31 @@ pub fn tool(shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<Stri
 /// Whether the first part that serves the tool `name` offers it to `session`; false when no part serves it.
 pub fn offers_tool(shared: &Shared, session: &str, name: &str) -> bool {
     parts().iter().find_map(|p| p.offers_tool(shared, session, name)).unwrap_or(false)
+}
+
+/// Whatever has run out of time ends before the status is built.
+pub fn status_prepare(shared: &Shared) {
+    parts().iter().for_each(|p| p.status_prepare(shared));
+}
+
+/// The keys of the parts beside `sessions` in the status.
+pub fn status_host(shared: &Shared, reply: &mut Map<String, Value>) {
+    parts().iter().for_each(|p| p.status_host(shared, reply));
+}
+
+/// True when any part says the session's agent waits for the person.
+pub fn waits(s: &Session) -> bool {
+    parts().iter().any(|p| p.waits(s))
+}
+
+/// The sign-ins running, over all parts.
+pub fn running_logins(shared: &Shared) -> usize {
+    parts().iter().map(|p| p.running_logins(shared)).sum()
+}
+
+/// The registry of sessions is written by the parts that keep it.
+pub fn save_registry(shared: &Shared) {
+    parts().iter().for_each(|p| p.save_registry(shared));
 }
 
 #[cfg(test)]

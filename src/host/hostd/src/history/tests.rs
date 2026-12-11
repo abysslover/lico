@@ -59,7 +59,7 @@ fn cards(w: &World, id: &str) -> Vec<String> {
 
 fn decide(w: &World, from: &str, id: i64, answer: &str, keep: bool) {
     let generation = w.with(from, |s| s.generation as i64);
-    core::approval_answer(&w.shared, from, generation, id, answer, keep).unwrap();
+    crate::input::approval_answer(&w.shared, from, generation, id, answer, keep).unwrap();
 }
 
 /// A history asked for and allowed: what the caller is handed.
@@ -365,9 +365,9 @@ fn a_no_cannot_be_remembered_and_a_yes_can() {
     let w = room();
     let id = waits(&w, ONE, json!({"session": TWO})).get("approval_id").unwrap().as_i64().unwrap();
     let generation = w.with(ONE, |s| s.generation as i64);
-    assert_eq!(core::approval_answer(&w.shared, ONE, generation, id, "deny", true), Err("bad_request"), "a no is not remembered");
+    assert_eq!(crate::input::approval_answer(&w.shared, ONE, generation, id, "deny", true), Err("bad_request"), "a no is not remembered");
     assert!(!cards(&w, ONE).is_empty(), "and the card is still there");
-    assert!(core::approval_answer(&w.shared, ONE, generation, id, "allow", true).is_ok());
+    assert!(crate::input::approval_answer(&w.shared, ONE, generation, id, "allow", true).is_ok());
 }
 
 #[test]

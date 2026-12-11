@@ -93,7 +93,7 @@ fn call(w: &World, from: &str, args: &Map<String, Value>) -> Result<String, Stri
         return Ok(got);
     }
     let generation = w.with(from, |s| s.generation as i64);
-    let done = core::approval_answer(&w.shared, from, generation, reply["approval_id"].as_i64().unwrap(), "allow", false).unwrap();
+    let done = crate::input::approval_answer(&w.shared, from, generation, reply["approval_id"].as_i64().unwrap(), "allow", false).unwrap();
     Ok(Value::Object(done).to_string())
 }
 
@@ -106,7 +106,7 @@ fn a_send_goes_to_the_other_session_as_the_caller_when_the_person_says_yes_and_t
     assert_eq!((reply["status"].as_str(), keys), (Some("pending"), vec!["approval_id", "message", "status"]));
     assert!(reply["message"].as_str().unwrap().len() < 300 && w.delivered(TWO).is_none());
     let generation = w.with(ONE, |s| s.generation as i64);
-    core::approval_answer(&w.shared, ONE, generation, 1, "allow", true).unwrap();
+    crate::input::approval_answer(&w.shared, ONE, generation, 1, "allow", true).unwrap();
     let delivered = w.delivered(TWO).unwrap();
     let (head, body) = delivered.split_once('\n').unwrap();
     assert!(head.starts_with("[from session 'writer' (s012345) | ") && head.ends_with(" | message | 5 B]"), "{head}");
@@ -141,7 +141,7 @@ fn an_agents_text_is_cleaned_once_at_the_call_and_the_card_the_pages_and_the_rec
     let generation = w.with(ONE, |s| s.generation as i64);
     let page = pending::text_page(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), 0, pending::PAGE).unwrap();
     assert_eq!((page["text"].as_str(), page["total"].as_u64()), (Some(CLEAN), Some(19)), "the person reads what the receiver will get");
-    core::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "allow", false).unwrap();
+    crate::input::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "allow", false).unwrap();
     let delivered = w.delivered(TWO).unwrap();
     let (head, body) = delivered.split_once('\n').unwrap();
     assert!(head.ends_with(" | message | 19 B]"), "{head}");
@@ -153,7 +153,7 @@ fn what_is_allowed_for_the_session_is_cleaned_the_same_way_and_the_size_is_that_
     let w = pair();
     let id = call_counted(&w, ONE, &ask(TWO, "first"), &Arc::default()).unwrap();
     let generation = w.with(ONE, |s| s.generation as i64);
-    core::approval_answer(&w.shared, ONE, generation, serde_json::from_str::<Value>(&id).unwrap()["approval_id"].as_i64().unwrap(), "allow", true).unwrap();
+    crate::input::approval_answer(&w.shared, ONE, generation, serde_json::from_str::<Value>(&id).unwrap()["approval_id"].as_i64().unwrap(), "allow", true).unwrap();
     assert!(w.delivered(TWO).is_some());
     let reply: Value = serde_json::from_str(&call_counted(&w, ONE, &ask(TWO, DIRTY), &Arc::default()).unwrap()).unwrap();
     assert_eq!((reply["sent"].as_bool(), reply["size"].as_u64()), (Some(true), Some(19)), "{reply}");
@@ -175,7 +175,7 @@ fn the_card_says_how_many_characters_went_in_one_form_for_one_and_none_for_a_tex
             assert!(card.contains(note), "{card}");
         }
         let generation = w.with(ONE, |s| s.generation as i64);
-        core::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "deny", false).unwrap();
+        crate::input::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "deny", false).unwrap();
     }
 }
 
@@ -199,7 +199,7 @@ fn a_word_and_a_heart_with_its_selector_show_something_and_get_a_card() {
         let got: Value = serde_json::from_str(&call_counted(&w, ONE, &ask(TWO, text), &Arc::default()).unwrap()).unwrap();
         assert!(card_of(&w, ONE).contains(shown), "{text:?}");
         let generation = w.with(ONE, |s| s.generation as i64);
-        core::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "deny", false).unwrap();
+        crate::input::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "deny", false).unwrap();
     }
 }
 
@@ -288,7 +288,7 @@ fn a_send_to_an_agy_session_begins_its_peer_turn_is_recorded_in_the_room_and_its
     });
     let got: Value = serde_json::from_str(&call_counted(&w, ONE, &ask(TWO, "hi agy"), &Arc::default()).unwrap()).unwrap();
     let generation = w.with(ONE, |s| s.generation as i64);
-    core::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "allow", true).unwrap(); // the person keeps the room open both ways
+    crate::input::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "allow", true).unwrap(); // the person keeps the room open both ways
     let _approval_notice = w.delivered(ONE).unwrap();
     assert!(w.delivered(TWO).is_some());
     let active = w.with(TWO, |s| s.peer_turn.active.clone());
@@ -382,7 +382,7 @@ fn empty_created_session_arms_peer_turn_and_relays_reply_back_to_caller_while_cr
     });
 
     // 1. `with_create_prompt` (founding prompt of `create`) does NOT arm `peer_turn` or open a Call Room.
-    with_create_prompt(|| transfer::send(&w.shared, Some(ONE), TWO, "text", "initial prompt", By::Session)).unwrap();
+    crate::flags::with_create_prompt(|| transfer::send(&w.shared, Some(ONE), TWO, "text", "initial prompt", By::Session)).unwrap();
     assert!(w.delivered(TWO).is_some());
     assert!(w.with(TWO, |s| s.peer_turn.active.is_none()), "founding create prompt does not arm peer_turn");
     assert_eq!(crate::call_room::op_list(&w.shared, false).unwrap()["calls"].as_array().unwrap().len(), 0);
@@ -391,7 +391,7 @@ fn empty_created_session_arms_peer_turn_and_relays_reply_back_to_caller_while_cr
     //    DOES arm `peer_turn`, record `[peer turn started]`, and relay `받았음` back to `Claude-Left`!
     let got: Value = serde_json::from_str(&call_counted(&w, ONE, &ask(TWO, "hi. 수신 확인용 인사입니다."), &Arc::default()).unwrap()).unwrap();
     let generation = w.with(ONE, |s| s.generation as i64);
-    core::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "allow", true).unwrap();
+    crate::input::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "allow", true).unwrap();
     let _approval_notice = w.delivered(ONE).unwrap();
     assert!(w.delivered(TWO).is_some());
 
@@ -440,7 +440,7 @@ fn explicit_peer_send_while_caller_is_busy_defers_transcript_card_below_active_t
     // `Claude-Left` sends `hi` to `Claude-Right`; owner approves (`approval 1`), starting Turn L1 on `Claude-Left`.
     let got: Value = serde_json::from_str(&call_counted(&w, ONE, &ask(TWO, "hi"), &Arc::default()).unwrap()).unwrap();
     let generation = w.with(ONE, |s| s.generation as i64);
-    core::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "allow", true).unwrap();
+    crate::input::approval_answer(&w.shared, ONE, generation, got["approval_id"].as_i64().unwrap(), "allow", true).unwrap();
     let notice = w.delivered(ONE).unwrap();
     assert!(notice.contains("its `[peer reply from ...]` will arrive in a separate turn once it finishes"), "{notice}");
     assert!(w.delivered(TWO).is_some());

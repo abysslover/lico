@@ -50,7 +50,7 @@ pub fn session_close_opts(
         let remove_wt = crate::hooks::check_removal(shared, &s, worktree, force_dirty)?;
         if hide_tab && !s.tab_closed {
             s.tab_closed = true;
-            crate::registry::mark_dirty();
+            crate::flags::mark_dirty();
         }
         if s.state == State::Running {
             end_program(&mut s);
@@ -72,7 +72,7 @@ pub fn guard_tick(shared: &Arc<Shared>, reply: &serde_json::Map<String, serde_js
     let seen = lico_bots::bots::unpinned(state_dir, entries); // a pinned Bot always lives: the guard does not see it (M25-P28a)
     let step = crate::guard::step(state_dir, &seen);
     if let Some((main, text, key)) = step.warn {
-        if crate::core::input(shared, &main, None, &format!("guard-{}", step.now), &text, crate::session::Origin::Host, None).is_err() {
+        if crate::input::send(shared, &main, None, &format!("guard-{}", step.now), &text, crate::session::Origin::Host, None).is_err() {
             crate::guard::warn_failed(&key); // the episode stays open: tried again a little later
         }
     }

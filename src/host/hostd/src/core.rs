@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::session::{obj, rec_line, InputState, LogView, Origin, Session, State, Sub};
+use crate::session::{obj, rec_line, InputState, LogView, Session, State, Sub};
 use lico_util::random::random_hex;
 
 pub const MAX_REQUEST: usize = 4 * crate::wire::MAX_INPUT_TEXT; // the text JSON-escaped (up to 3 times its size) and the rest of the line
@@ -260,27 +260,27 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
             let quiet = crate::session::now_secs().saturating_sub(s.last_event_at);
             entry["busy_since"] = json!(s.busy_since);
             entry["last_event_at"] = json!(s.last_event_at);
-            entry["stalled"] = json!(!crate::pending::waits(s) && quiet >= stall_secs());
+            entry["stalled"] = json!(!crate::hooks::waits(s) && quiet >= stall_secs());
         }
     }
     if let Some(account) = &s.account {
         entry["account"] = json!(account);
         entry["credential_generation"] = json!(s.credential_generation);
-        if let Some(h) = crate::accounts::of(shared).lock().unwrap().ssh_host(account) { entry["ssh_host"] = json!(h); }
     }
     if let Some(issue) = &s.account_issue {
         entry["account_issue"] = json!(issue);
     }
-    crate::pending::annotate(&mut entry, s);
     crate::hooks::entry_late(shared, &mut entry, s);
     entry
 }
 
 pub fn status(shared: &Shared) -> Reply {
-    crate::pending::sweep_all(shared); // a request that has waited too long ends here, and its asker is told
+    crate::hooks::status_prepare(shared);
     let list: Vec<Arc<Mutex<Session>>> = shared.sessions.read().unwrap().clone();
     let entries: Vec<Value> = list.iter().map(|s| status_entry(shared, &s.lock().unwrap())).collect();
-    Ok(obj(json!({"pid": std::process::id(), "build": build_id(), "logins_running": crate::login::running_count(shared), "sessions": entries, "calls": crate::call_room::status_json(shared), "host_memory": crate::memory::host_json(), "settings": crate::clipboard::settings::status_json(&shared.cfg.handoff_dir), "real_screen": crate::computer::real::status_json(shared), "pane_cues": crate::pane::cues_json(shared)})))
+    let mut reply = obj(json!({"pid": std::process::id(), "build": build_id(), "sessions": entries}));
+    crate::hooks::status_host(shared, &mut reply); // `logins_running`, `calls`, `host_memory`, `settings`, `real_screen`, `pane_cues` (the parts of `parts.rs`)
+    Ok(reply)
 }
 
 /// Which executable this process runs: a hash of its own file as it was started (a replaced file on disk does not change it), so a window and a host
@@ -288,7 +288,7 @@ pub fn status(shared: &Shared) -> Reply {
 pub fn build_id() -> &'static str {
     static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ID.get_or_init(|| {
-        let h = std::fs::File::open("/proc/self/exe").map_or(crate::ident::FNV_BASIS, |f| crate::ident::fnv1a(f).0); // in pieces: the file is the whole program
+        let h = std::fs::File::open("/proc/self/exe").map_or(crate::wire::FNV_BASIS, |f| crate::wire::fnv1a(f).0); // in pieces: the file is the whole program
         format!("{h:016x}")
     })
 }
@@ -302,7 +302,7 @@ pub fn host_stop(shared: &Arc<Shared>, force: bool, build: Option<&str>) -> Repl
         return Err("build_changed");
     }
     let sessions = shared.sessions.read().unwrap_or_else(|e| e.into_inner()).len();
-    if !force && (sessions > 0 || crate::login::running_count(shared) > 0) {
+    if !force && (sessions > 0 || crate::hooks::running_logins(shared) > 0) {
         return Err("busy");
     }
     if STOPPING.swap(true, Ordering::SeqCst) {
@@ -312,7 +312,7 @@ pub fn host_stop(shared: &Arc<Shared>, force: bool, build: Option<&str>) -> Repl
     // syncs a file, which can take seconds (a lock held by the log's fsync) or panic (a poisoned lock). It gets a budget of its own; a save that is
     // still running when the process ends changes nothing, the registry is renamed into place only at its end.
     let for_save = shared.clone();
-    within(STOP_SAVE_BUDGET, move || crate::registry::save(&for_save));
+    within(STOP_SAVE_BUDGET, move || crate::hooks::save_registry(&for_save));
     let shared = shared.clone();
     std::thread::spawn(move || {
         std::thread::sleep(STOP_REPLY_DELAY); // the reply goes out first
@@ -375,167 +375,6 @@ pub fn session_list(shared: &Shared) -> Reply {
     Ok(obj(json!({"sessions": entries})))
 }
 
-pub fn account_list(shared: &Arc<Shared>) -> Reply {
-    let mut entries = crate::accounts::of(shared).lock().unwrap().entries();
-    let sessions: Vec<Arc<Mutex<Session>>> = shared.sessions.read().unwrap().clone();
-    for entry in entries.iter_mut() {
-        let id = entry["account"].as_str().unwrap_or("").to_string();
-        let mut affected: Vec<(String, String)> = Vec::new();
-        for session in &sessions {
-            let s = session.lock().unwrap();
-            if s.account.as_deref() == Some(id.as_str()) {
-                if let Some(issue) = &s.account_issue {
-                    affected.push((s.id.clone(), issue.clone()));
-                }
-            }
-        }
-        if let Some((_, issue)) = affected.first() {
-            entry["issue"] = json!(issue);
-            entry["issue_sessions"] = json!(affected.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>());
-        }
-        entry["usage"] = crate::quota::usage_json(&id); // null until provider rate-limit telemetry is observed
-        crate::hooks::account_entry(shared, &id, entry);
-    }
-    let mut reply = obj(json!({"accounts": entries}));
-    crate::hooks::account_reply(shared, &mut reply);
-    Ok(reply)
-}
-
-fn sessions_of(shared: &Shared, account: &str) -> Vec<Arc<Mutex<Session>>> {
-    let all: Vec<Arc<Mutex<Session>>> = shared.sessions.read().unwrap().clone();
-    all.into_iter().filter(|s| s.lock().unwrap().account.as_deref() == Some(account)).collect()
-}
-
-/// The sessions bound to an account, named before anything is removed.
-pub fn account_affected(shared: &Shared, account: &str) -> Reply {
-    crate::accounts::of(shared).lock().unwrap().get(account).ok_or("unknown_account")?;
-    let entries: Vec<Value> = sessions_of(shared, account).iter().map(|s| {
-        let s = s.lock().unwrap();
-        json!({"session": s.id, "state": state_name(&s)})
-    }).collect();
-    Ok(obj(json!({"account": account, "sessions": entries})))
-}
-
-/// Remove an account. `detach` leaves its sessions running (their histories and work stay, and the account's
-/// home is kept for them); `end` purges them first. Removing the local record and the key is one outcome;
-/// revoking the login at the provider is another and is not performed here.
-pub fn account_remove(shared: &Arc<Shared>, account: &str, sessions: &str) -> Reply {
-    let (reference, home_exists) = {
-        let accounts = crate::accounts::of(shared).lock().unwrap();
-        accounts.get(account).ok_or("unknown_account")?;
-        (accounts.credential_ref(account), accounts.homes(account).is_some())
-    };
-    // nothing is removed if the credential store cannot be reached: its state is checked before anything changes
-    if reference.is_some() && !credential_command(shared, &["status"]) {
-        return Err("credential_store_unavailable");
-    }
-    let _ = crate::login::cancel(shared, account); // a sign-in in progress ends with the account
-    let affected: Vec<(String, u64)> = sessions_of(shared, account).iter().map(|s| {
-        let s = s.lock().unwrap();
-        (s.id.clone(), s.generation)
-    }).collect();
-    if sessions == "end" {
-        for (id, generation) in &affected {
-            let _ = session_purge(shared, id, *generation as i64);
-        }
-        // a session that resumed, or was created, meanwhile is still bound: the account stays rather than lose its home under it
-        if !sessions_of(shared, account).is_empty() {
-            return Err("busy");
-        }
-    }
-    let mut credential = "none";
-    if let Some(reference) = &reference {
-        if !credential_command(shared, &["remove", "--ref", reference]) {
-            return Err("credential_store_unavailable");
-        }
-        credential = "removed";
-    }
-    let keep_home = sessions == "detach" && !sessions_of(shared, account).is_empty();
-    crate::accounts::of(shared).lock().unwrap().remove(account, keep_home)?;
-    Ok(obj(json!({
-        "account": account, "metadata_removed": true, "credential": credential, "remote_revocation": "not_performed",
-        "home": if !home_exists { "none" } else if keep_home { "kept" } else { "removed" },
-        "affected": affected.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>(),
-    })))
-}
-
-/// Run the credential command (the keyring's bus is passed on); true when it succeeded.
-fn credential_command(shared: &Shared, args: &[&str]) -> bool {
-    let mut command = Command::new(&shared.cfg.cred_bin);
-    command.args(&shared.cfg.cred_args).arg("--data-dir").arg(&shared.cfg.cred_dir).args(args).env_clear().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    for key in ["PATH", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"] {
-        if let Some(value) = std::env::var_os(key) {
-            command.env(key, value);
-        }
-    }
-    command.status().map_or(false, |status| status.success())
-}
-
-/// Attach a credential of the store to an account: it must exist, belong to this account and its provider.
-pub fn account_credential(shared: &Shared, account: &str, reference: &str) -> Reply {
-    let provider = crate::accounts::of(shared).lock().unwrap().get(account).ok_or("unknown_account")?.provider.clone();
-    let known = crate::creds::find(&shared.cfg.cred_dir, reference).ok().flatten();
-    match known {
-        Some(entry) if entry["account"] == account && entry["provider"] == provider => {}
-        _ => return Err("bad_request"),
-    }
-    let old = crate::accounts::of(shared).lock().unwrap().credential_ref(account);
-    crate::accounts::of(shared).lock().unwrap().set_credential(account, reference)?;
-    // a replaced key is not left behind in the keyring
-    if let Some(old) = old.filter(|old| old != reference) {
-        credential_command(shared, &["remove", "--ref", &old]);
-    }
-    Ok(obj(json!({"account": account})))
-}
-
-pub fn account_default(shared: &Shared, account: &str) -> Reply {
-    crate::accounts::of(shared).lock().unwrap().set_default(account)?;
-    Ok(obj(json!({"account": account})))
-}
-
-/// Move a session whose provider is gone to another account: a new thread, a new generation. A
-/// session that is running (in a turn or idle) is never rebound: its provider holds its account's login.
-pub fn session_rebind(shared: &Arc<Shared>, session: &str, generation: i64, account: &str) -> Reply {
-    let found = find(shared, session).ok_or("unknown_session")?;
-    let bound = {
-        let accounts = crate::accounts::of(shared).lock().unwrap();
-        let wanted = accounts.get(account).ok_or("unknown_account")?;
-        (wanted.id.clone(), wanted.credential_generation, wanted.provider.clone())
-    };
-    let previous = {
-        let mut s = found.lock().unwrap();
-        check_generation(&s, Some(generation))?;
-        if s.state != State::Disconnected || s.codex_thread.is_none() {
-            return Err("busy");
-        }
-        if bound.2 != s.provider || !matches!(s.provider, "claude" | "codex") {
-            return Err("unknown_account"); // an account of another provider, or a program (`agy`) whose session keeps the account it started with
-        }
-        let previous = (s.account.clone(), s.credential_generation, s.codex_thread.take());
-        s.account = Some(bound.0.clone());
-        s.credential_generation = bound.1;
-        s.account_issue = None; // a failure of the old account is not shown against the new one
-        s.generation += 1; // every target of the old execution is stale from now on
-        previous
-    };
-    if let Err(code) = start_provider(shared, &found) {
-        let mut s = found.lock().unwrap();
-        s.generation -= 1;
-        s.account = previous.0;
-        s.credential_generation = previous.1;
-        s.codex_thread = previous.2;
-        s.set_state(State::Disconnected);
-        return Err(code);
-    }
-    let mut s = found.lock().unwrap();
-    if s.tab_closed {
-        s.tab_closed = false;
-        crate::registry::mark_dirty();
-    }
-    crate::program::of_kind(s.provider).note(&mut s, "[account changed]");
-    Ok(obj(json!({"session": s.id, "generation": s.generation})))
-}
-
 /// Starts the work of a session of a driver kind and keeps the link the driver gives (also for a resume and a restart).
 pub(crate) fn start_driver(driver: &Arc<dyn lico_driver::Driver>, shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
     if session.lock().unwrap().purged {
@@ -556,7 +395,7 @@ pub(crate) fn start_driver(driver: &Arc<dyn lico_driver::Driver>, shared: &Arc<S
     Ok(())
 }
 
-fn start_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
+pub(crate) fn start_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
     let provider = session.lock().unwrap().provider;
     crate::program::of_kind(provider).start(&crate::program::handle(shared), session, None)
 }
@@ -599,36 +438,11 @@ pub fn session_purge_with(shared: &Arc<Shared>, session: &str, generation: i64, 
     if remove_wt {
         crate::hooks::remove_checked(shared, repo.as_deref(), &id);
     }
-    crate::registry::save(shared);
+    crate::hooks::save_registry(shared);
     Ok(obj(json!({"session": id})))
 }
 
 /// Bring a disconnected session back with a new provider process and a new generation.
-/// Older records of a session, read from its log on demand: up to `limit` records before sequence `before`, oldest first.
-pub fn history(shared: &Shared, session: &str, before: i64, limit: i64) -> Reply {
-    let found = find(shared, session).ok_or("unknown_session")?;
-    if before < 0 && !crate::chats::agy_history::takes_negative(&found) { return Err("bad_request"); } // a number below zero names a line of an agy conversation's store, nothing else has one
-    let (view, text_mode, oldest) = { let s = found.lock().unwrap(); (s.log_view(), s.text_mode, s.oldest()) };
-    if let Some(page) = crate::chats::agy_history::above(shared, &found, session, before) { return Ok(obj(page)); } // the page above the tail of an agy conversation is the program's own store's (`M25-P26`)
-    let limit = limit.clamp(1, 200);
-    let from = (before - limit).max(oldest.min(before));
-    let records = view.read(from, before, limit as usize).map_err(|_| "busy")?;
-    let lines: Vec<Value> = records.iter().map(|(seq, data)| {
-        if text_mode { json!([seq, String::from_utf8_lossy(data)]) } else { json!([seq, format!("{:08} {}", seq, lico_util::hex::hex(&data[..data.len().min(44)]))]) }
-    }).collect();
-    Ok(obj(json!({"session": session, "lines": lines, "oldest": crate::chats::agy_history::oldest(&found, session, oldest)})))
-}
-
-/// When the records of a session were written (`M24-P11a`): the run that covers `from` and every run that begins before `until`, as `[first sequence, unix seconds]`, oldest first and at most 2,048. Empty where the host knows nothing (a log made before the times were kept): `approx` then holds an estimate for the lines below `exact_from`, the first recorded line (`M25-P10`, `stamps/approx.rs`).
-pub fn stamps(shared: &Shared, session: &str, from: i64, until: i64) -> Reply {
-    let found = find(shared, session).ok_or("unknown_session")?;
-    if (from < 0 || until < 0) && !crate::chats::agy_history::takes_negative(&found) { return Err("bad_request"); }
-    let answer = found.lock().unwrap().stamps(from.max(0), until.max(0));
-    let mut runs = crate::chats::agy_history::runs(shared, &found, from, until); // below zero: the lines of an agy conversation's own store (`M25-P26`)
-    runs.extend(answer.runs);
-    Ok(obj(json!({"session": session, "stamps": runs, "approx": answer.approx, "exact_from": answer.exact_from, "from": from, "until": until})))
-}
-
 pub fn session_resume(shared: &Arc<Shared>, session: &str, generation: i64) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;
     {
@@ -648,7 +462,7 @@ pub fn session_resume(shared: &Arc<Shared>, session: &str, generation: i64) -> R
         return Err(code);
     }
     let mut s = found.lock().unwrap();
-    if s.tab_closed { s.tab_closed = false; crate::registry::mark_dirty(); }
+    if s.tab_closed { s.tab_closed = false; crate::flags::mark_dirty(); }
     Ok(obj(json!({"session": s.id, "generation": s.generation})))
 }
 
@@ -657,85 +471,6 @@ pub fn snapshot(shared: &Shared, session: &str, generation: Option<i64>) -> Repl
     let s = found.lock().unwrap();
     check_generation(&s, generation)?;
     Ok(s.snapshot())
-}
-
-/// Dispatch an input at most once per `request_id`; `attachment` names a pasted PNG for Claude (`pasted::with_cleanup` removes the file).
-pub fn input(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachment: Option<&str>) -> Reply {
-    let llm_buf = match (origin == Origin::Person && attachment.is_none()).then(|| crate::mention::route_person_input(shared, session, generation, request_id, text)) {
-        Some(crate::mention::PersonRoute::Handled(reply)) => return reply,
-        Some(crate::mention::PersonRoute::Augmented { llm_text }) => Some(llm_text),
-        _ => None,
-    };
-    let llm_buf = crate::hooks::input_text(shared, session, origin, text, llm_buf); // the answers that wait, once for each session (M27-P02)
-    let send_text = llm_buf.as_deref().unwrap_or(text);
-    let found = find(shared, session).ok_or("unknown_session")?;
-    let mut s = found.lock().unwrap();
-    check_generation(&s, generation)?;
-    if let Some(state) = s.input_state(request_id) {
-        return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": true})));
-    }
-    if s.state == State::Disconnected { return Err("session_disconnected"); }
-    if s.state == State::Exited { return Err("session_exited"); }
-    crate::hooks::refuse_input(&s)?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
-    if s.driver.is_some() && attachment.is_some() { return Err("option_unavailable"); } // a local model gets text only
-    let picture = crate::pasted::take(shared, attachment, crate::program::takes_picture(&s))?;
-    let shown_buf = crate::program::takes_picture(&s).then(|| crate::pasted::echo(text, picture.as_ref()));
-    let shown = shown_buf.as_deref().unwrap_or(text);
-    if picture.is_none() && crate::calls::try_defer_peer_reply(&mut s, request_id, send_text, shown, origin) {
-        let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
-        return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
-    }
-    if let Some(link) = s.driver.as_mut() {
-        link.send_input(request_id, send_text)?;
-        s.set_busy(true);
-        s.record_input(request_id, text, origin, crate::session::now_secs());
-    } else if let Some(program) = crate::program::of_link(&s) {
-        program.send_input(&mut s, request_id, send_text, picture)?; // `shown` is `text` unless a picture went with it (only Claude takes one)
-        s.record_input(request_id, shown, origin, crate::session::now_secs());
-    } else {
-        if s.input_tx.is_none() { return Err("session_exited"); }
-        let line = format!("I {request_id} {}", lico_util::hex::hex(text.as_bytes()));
-        match s.input_tx.as_ref().map(|tx| tx.try_send(line)) {
-            Some(Ok(())) => s.record_input(request_id, text, origin, crate::session::now_secs()),
-            Some(Err(mpsc::TrySendError::Full(_))) => return Err("busy"),
-            _ => return Err("session_exited"),
-        }
-    }
-    if origin == Origin::Person && s.tab_closed { s.tab_closed = false; crate::registry::mark_dirty(); }
-    let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
-    let reply = obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false}));
-    drop(s);
-    if origin == Origin::Person && attachment.is_none() { crate::hooks::input_sent(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
-    Ok(reply)
-}
-
-pub fn input_status(shared: &Shared, session: &str, request_id: &str) -> Reply {
-    let found = find(shared, session).ok_or("unknown_session")?;
-    let s = found.lock().unwrap();
-    let state = s.input_state(request_id).ok_or("unknown_request")?;
-    Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name()})))
-}
-
-pub fn approval_answer(shared: &Arc<Shared>, session: &str, generation: i64, approval_id: i64, answer: &str, keep: bool) -> Reply {
-    if let Some(done) = crate::pending::answer(shared, session, generation, approval_id, answer, keep) { return done; }
-    let found = find(shared, session).ok_or("unknown_session")?;
-    let mut s = found.lock().unwrap();
-    check_generation(&s, Some(generation))?;
-    let position = s.approvals.iter().position(|(n, _)| *n == approval_id).ok_or("unknown_approval")?;
-    crate::hooks::refuse_input(&s)?; // an answer is a word to the program of a conversation that another process drives (M25-P30)
-    if let Some(program) = crate::program::of_link(&s) {
-        program.answer(&mut s, approval_id, answer == "allow")?;
-    } else if let Some(link) = s.driver.as_mut() {
-        link.answer(approval_id, answer == "allow")?; // a session of a driver kind that asks the person (`agy`)
-    } else {
-        match s.input_tx.as_ref().map(|tx| tx.try_send(format!("P {approval_id} {answer}"))) {
-            Some(Ok(())) => {}
-            Some(Err(mpsc::TrySendError::Full(_))) => return Err("busy"),
-            _ => return Err("session_exited"),
-        }
-    }
-    s.approvals.remove(position);
-    Ok(obj(json!({"session": s.id, "approval_id": approval_id, "state": "answered"})))
 }
 
 /// Attach a view (under session lock for connected views so live records never overtake the attach reply).

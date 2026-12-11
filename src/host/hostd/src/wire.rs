@@ -2,6 +2,7 @@
 //! and of an account label, the test of a text that shows nothing, and the check that a socket's peer is the owner. These lived in `ipc` and `folders`, which the lower modules
 //! named for them; nothing here names another module of the host, so the lower modules no longer name the top.
 
+use lico_util::shape::refused_char;
 use serde_json::{Map, Value};
 use std::os::unix::net::UnixStream;
 
@@ -60,6 +61,66 @@ pub fn shows_nothing(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| c.is_whitespace() || lico_text::leads::ignorable(c))
 }
 
+pub const MAX_NAME: usize = 60; // characters
+
+/// What a name may be made of, and how long: the shape a stored name is loaded by (a name stored before N1 that shows nothing stays as stored).
+pub fn name_shape(text: &str) -> bool {
+    text.chars().count() <= MAX_NAME && !text.chars().any(refused_char)
+}
+
+pub fn valid_name(text: &str) -> bool {
+    name_shape(text) && !shows_nothing(text.trim())
+}
+
+/// Derive a short, sanitized title from the first meaningful line of a user prompt (`<= 44` characters).
+pub fn derive_auto_title(text: &str) -> Option<String> {
+    const LIMIT: usize = 44;
+    for raw in text.lines() {
+        let cleaned: String = raw.chars().filter(|c| !refused_char(*c)).collect();
+        let trimmed = cleaned.trim();
+        if trimmed.is_empty() || lico_sayings::injected::not_a_title_line(trimmed) {
+            continue;
+        }
+        let compact = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
+        if compact.is_empty() || shows_nothing(&compact) {
+            continue;
+        }
+        let count = compact.chars().count();
+        let out = if count <= LIMIT {
+            compact
+        } else {
+            let mut head: String = compact.chars().take(LIMIT - 1).collect();
+            head.push('…');
+            head
+        };
+        if valid_name(&out) {
+            return Some(out);
+        }
+    }
+    None
+}
+
+pub const FNV_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// FNV-1a (64 bit) of everything `source` yields, and the largest buffer held to get it (what the build id costs in memory: one piece, never the file).
+pub fn fnv1a(mut source: impl std::io::Read) -> (u64, usize) {
+    let mut h = FNV_BASIS;
+    let mut piece = [0u8; 64 << 10];
+    loop {
+        match source.read(&mut piece) {
+            Ok(0) => break,
+            Ok(n) => {
+                for b in &piece[..n] {
+                    h ^= u64::from(*b);
+                    h = h.wrapping_mul(0x0100_0000_01b3);
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return (FNV_BASIS, piece.len()),
+        }
+    }
+    (h, piece.len())
+}
 
 #[cfg(test)]
 #[path = "wire_tests.rs"]

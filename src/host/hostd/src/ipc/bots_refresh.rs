@@ -1,6 +1,6 @@
 //! The pinned Bot's listener of slash commands, and `bot.refresh` (M25-P28c-3): the Bot is asked to bring its own note up to date.
 //!
-//! `heard` is called by `core::input` after a person's text was sent to a program, and it only looks: a text that begins with `/name` (`slash::command`) in a session whose folder is a pinned Bot's folder or
+//! `heard` is called by `input::send` after a person's text was sent to a program, and it only looks: a text that begins with `/name` (`slash::command`) in a session whose folder is a pinned Bot's folder or
 //! is inside it makes an ask for that Bot, unless the session is the Bot's own, the Bot is closed, or it was asked within the last ten minutes. The ask is not sent from there (the person's input is never held
 //! back by it): it waits in `slash`, and the host's tick (`deliver_later`, once a second, with the keep-alive of the Bots) sends it as a notice of the host (`Origin::Host`, like the other notices) when the
 //! program of the Bot is running and idle, and drops it if that does not happen within two minutes (and then the Bot's turn is free again). `bot.refresh` is the same ask made by the person's own word, with the same
@@ -18,7 +18,7 @@ use crate::core::{self, Reply, Shared};
 use crate::session::{obj, Origin, State};
 use crate::slash::{self, Ask, Why};
 
-/// A person's text reached the program of `session` (`core::input` calls this once the text was sent, for a person's text only). It changes nothing of the text and returns nothing: a command that is heard
+/// A person's text reached the program of `session` (`input::send` calls this once the text was sent, for a person's text only). It changes nothing of the text and returns nothing: a command that is heard
 /// makes an ask for each Bot whose folder holds the folder of the session (a Bot is never asked about its own session, and not more than once in ten minutes).
 pub(crate) fn heard(shared: &Shared, session: &str, text: &str) {
     let Some(name) = slash::command(text) else { return };
@@ -117,7 +117,7 @@ pub(super) fn deliver_later(shared: &Arc<Shared>) {
             Ready::Later => {}
             Ready::Now => {
                 if slash::settle(&ask.bot) {
-                    if let Err(code) = core::input(shared, &ask.session, None, &format!("note-{}", lico_util::random::random_hex(8)), &ask.text, Origin::Host, None) {
+                    if let Err(code) = crate::input::send(shared, &ask.session, None, &format!("note-{}", lico_util::random::random_hex(8)), &ask.text, Origin::Host, None) {
                         slash::give_back(&ask.bot);
                         eprintln!("lico-host: note update dropped bot={} cause={code}", ask.bot);
                     }

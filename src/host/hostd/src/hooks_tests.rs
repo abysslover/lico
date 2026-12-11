@@ -18,10 +18,12 @@ struct Rec {
     refuses: Option<&'static str>,
     serves: Option<&'static str>,
     offers: bool,
+    waits: bool,
+    logins: usize,
 }
 
 fn rec(name: &'static str, log: &Log) -> Rec {
-    Rec { name, log: log.clone(), removes: false, refuses: None, serves: None, offers: false }
+    Rec { name, log: log.clone(), removes: false, refuses: None, serves: None, offers: false, waits: false, logins: 0 }
 }
 
 impl Rec {
@@ -31,6 +33,21 @@ impl Rec {
 }
 
 impl Part for Rec {
+    fn status_prepare(&self, _: &Shared) {
+        self.said("status_prepare".into());
+    }
+    fn status_host(&self, _: &Shared, reply: &mut Map<String, Value>) {
+        reply.insert(format!("host_{}", self.name), json!(true));
+    }
+    fn waits(&self, _: &Session) -> bool {
+        self.waits
+    }
+    fn running_logins(&self, _: &Shared) -> usize {
+        self.logins
+    }
+    fn save_registry(&self, _: &Shared) {
+        self.said("save_registry".into());
+    }
     fn entry(&self, _: &Shared, entry: &mut Value, s: &Session) {
         entry[format!("entry_{}", self.name)] = json!(s.id);
     }
@@ -155,7 +172,7 @@ fn the_account_list_carries_the_keys_of_the_parts_on_each_line_and_beside_the_ac
     let w = world(&[]);
     let id = crate::accounts::of(&w.shared).lock().unwrap().create("claude", "x").map_err(|e| e.to_string()).unwrap().id;
     let l = log();
-    let reply = with_parts(parts_of(vec![rec("p", &l)]), || core::account_list(&w.shared)).unwrap();
+    let reply = with_parts(parts_of(vec![rec("p", &l)]), || crate::admin::account_list(&w.shared)).unwrap();
     assert_eq!(reply["reply_p"], true);
     let accounts = reply["accounts"].as_array().unwrap();
     assert_eq!(accounts.len(), 1);
@@ -170,7 +187,7 @@ fn deleting_a_session_asks_the_parts_before_and_tells_them_after_in_the_order_th
     let mut p = rec("p", &l);
     p.removes = true;
     with_parts(parts_of(vec![p]), || core::session_purge_with(&w.shared, ONE, generation, Some("remove"), false)).unwrap();
-    assert_eq!(said(&l), [format!("p check {ONE} Some(\"remove\") false"), format!("p ended {ONE}"), format!("p removed {ONE} true"), format!("p remove_checked None {ONE}")]);
+    assert_eq!(said(&l), [format!("p check {ONE} Some(\"remove\") false"), format!("p ended {ONE}"), format!("p removed {ONE} true"), format!("p remove_checked None {ONE}"), "p save_registry".to_string()], "the registry is written last");
     assert!(core::find(&w.shared, ONE).is_none(), "the session is gone");
     // a part that does not want a removal is not told to remove, and a refusal leaves the session where it is
     let w = world(&[ONE]);
@@ -226,7 +243,7 @@ fn an_input_and_an_answer_are_refused_by_the_first_part_that_refuses_and_reach_n
     refuses.refuses = Some("read_only");
     let ((input, answer), said_by_programs) = crate::program::calls_tests::asked(|_| {
         with_parts(parts_of(vec![refuses]), || {
-            (core::input(&w.shared, ONE, None, "r1", "hello", Origin::Person, None), core::approval_answer(&w.shared, ONE, generation, 7, "allow", false))
+            (crate::input::send(&w.shared, ONE, None, "r1", "hello", Origin::Person, None), crate::input::approval_answer(&w.shared, ONE, generation, 7, "allow", false))
         })
     });
     assert_eq!((input.unwrap_err(), answer.unwrap_err()), ("read_only", "read_only"));
@@ -258,7 +275,7 @@ fn a_mode_switch_of_a_running_claude_session_ends_its_program_for_the_parts() {
 fn the_account_list_has_the_native_homes_beside_the_accounts_and_the_signed_in_word_on_each_account() {
     let w = world(&[]);
     crate::accounts::of(&w.shared).lock().unwrap().create("claude", "x").map_err(|e| e.to_string()).unwrap();
-    let reply = core::account_list(&w.shared).unwrap();
+    let reply = crate::admin::account_list(&w.shared).unwrap();
     let native = reply["native"].as_array().expect("the native entries");
     assert_eq!(native.iter().map(|e| e["provider"].as_str().unwrap()).collect::<Vec<_>>(), ["claude", "codex"]);
     assert!(reply["accounts"][0].as_object().unwrap().contains_key("signed_in"), "the word is there, null when the program has not said");
@@ -345,9 +362,30 @@ fn a_text_a_person_sent_is_told_to_the_parts_once_it_was_accepted_and_a_text_of_
     let w = world(&[ONE]);
     let l = log();
     let (person, session) = with_parts(parts_of(vec![rec("p", &l)]), || {
-        (core::input(&w.shared, ONE, None, "r1", "hello", Origin::Person, None), core::input(&w.shared, ONE, None, "r2", "from a session", Origin::Session(1), None))
+        (crate::input::send(&w.shared, ONE, None, "r1", "hello", Origin::Person, None), crate::input::send(&w.shared, ONE, None, "r2", "from a session", Origin::Session(1), None))
     });
     assert!(person.is_ok() && session.is_ok(), "{person:?} {session:?}");
     let heard: Vec<String> = said(&l).into_iter().filter(|x| x.contains("input_sent")).collect();
     assert_eq!(heard, [format!("p input_sent {ONE} hello")], "only the person's own text is told: {heard:?}");
+}
+
+#[test]
+fn the_status_hooks_are_asked_of_every_part_in_order_and_their_answers_are_added_or_summed() {
+    let w = world(&[ONE]);
+    let log: Log = Arc::default();
+    let (mut a, mut b) = (rec("a", &log), rec("b", &log));
+    (a.logins, b.logins, b.waits) = (2, 3, true);
+    let session = w.with(ONE, |s| s.id.clone());
+    with_parts(parts_of(vec![a, b]), || {
+        status_prepare(&w.shared);
+        let mut reply = Map::new();
+        status_host(&w.shared, &mut reply);
+        assert_eq!((reply.get("host_a"), reply.get("host_b")), (Some(&json!(true)), Some(&json!(true))), "{reply:?}");
+        assert_eq!(running_logins(&w.shared), 5, "the sign-ins of every part are summed");
+        assert!(w.with(ONE, |s| waits(s)), "one part that says the agent waits is enough for {session}");
+        save_registry(&w.shared);
+    });
+    assert_eq!(*log.lock().unwrap(), ["a status_prepare", "b status_prepare", "a save_registry", "b save_registry"]);
+    assert!(!w.with(ONE, |s| waits(s)), "with the registered parts a session that asked for nothing does not wait");
+    with_parts(Vec::new(), || assert_eq!(running_logins(&w.shared), 0, "no part, no sign-in"));
 }

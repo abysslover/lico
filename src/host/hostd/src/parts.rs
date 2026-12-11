@@ -96,9 +96,53 @@ impl Part for Ipc {
     }
 }
 
+/// The requests that an agent made and the person has not answered (`pending`): they end when they have waited too long, they are on the line of the session, and a turn that waits for one is not stalled.
+struct Requests;
+impl Part for Requests {
+    fn entry_late(&self, _: &Shared, entry: &mut Value, s: &Session) {
+        crate::pending::annotate(entry, s);
+    }
+    fn status_prepare(&self, shared: &Shared) {
+        crate::pending::sweep_all(shared); // a request that has waited too long ends here, and its asker is told
+    }
+    fn waits(&self, s: &Session) -> bool {
+        crate::pending::waits(s)
+    }
+}
+
+/// What the accounts say of a session (`ssh_host`: the machine its program runs on when the account is a remote one).
+struct AccountOfSession;
+impl Part for AccountOfSession {
+    fn entry_late(&self, shared: &Shared, entry: &mut Value, s: &Session) {
+        if let Some(h) = s.account.as_deref().and_then(|account| crate::accounts::of(shared).lock().unwrap().ssh_host(account)) {
+            entry["ssh_host"] = serde_json::json!(h);
+        }
+    }
+}
+
+/// What is said of the host as a whole: the sign-ins that run, the call rooms, the memory of the host, the clipboard settings, the real screen, the cues of the panes; and the registry
+/// of sessions that it writes.
+struct HostWhole;
+impl Part for HostWhole {
+    fn status_host(&self, shared: &Shared, reply: &mut Map<String, Value>) {
+        reply.insert("logins_running".into(), serde_json::json!(crate::login::running_count(shared)));
+        reply.insert("calls".into(), serde_json::json!(crate::call_room::status_json(shared)));
+        reply.insert("host_memory".into(), serde_json::json!(crate::memory::host_json()));
+        reply.insert("settings".into(), serde_json::json!(crate::clipboard::settings::status_json(&shared.cfg.handoff_dir)));
+        reply.insert("real_screen".into(), serde_json::json!(crate::computer::real::status_json(shared)));
+        reply.insert("pane_cues".into(), serde_json::json!(crate::pane::cues_json(shared)));
+    }
+    fn running_logins(&self, shared: &Shared) -> usize {
+        crate::login::running_count(shared)
+    }
+    fn save_registry(&self, shared: &Shared) {
+        crate::registry::save(shared);
+    }
+}
+
 /// The parts in the order the kernel called them before.
 pub fn all() -> Vec<Arc<dyn Part>> {
-    vec![Arc::new(Folders), Arc::new(Held), Arc::new(Worktree), Arc::new(Native), Arc::new(Signin), Arc::new(Tools), Arc::new(Memory), Arc::new(Ipc)]
+    vec![Arc::new(Folders), Arc::new(Held), Arc::new(Worktree), Arc::new(Native), Arc::new(Signin), Arc::new(Tools), Arc::new(Memory), Arc::new(Ipc), Arc::new(Requests), Arc::new(AccountOfSession), Arc::new(HostWhole)]
 }
 
 /// Puts the parts in the registry of `hooks`.

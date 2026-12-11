@@ -18,7 +18,8 @@ use serde_json::{json, Value};
 
 use crate::accounts::provider_variable;
 use crate::core::{Reply, Shared};
-use crate::folders::{valid_effort, valid_model, Settings};
+use crate::folders::{valid_effort, valid_model};
+use crate::kept::Settings;
 use lico_util::shape::{refused_char, valid_path_shape};
 use crate::fsview::{decode_utf8_preview, is_html_name, sanitize_preview_text, uses_system_opener, MAX_ENTRIES, MAX_PREVIEW_BYTES};
 use crate::session::{obj, Session};

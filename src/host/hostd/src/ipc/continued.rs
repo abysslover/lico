@@ -203,7 +203,7 @@ pub(super) fn run(shared: &Arc<Shared>, source: &str, kind: &str, again: Option<
     if built.shown == 0 {
         return Err("no_conversation_yet"); // nothing but the host's own notes: there is no conversation to carry on
     }
-    let settings = crate::folders::Settings { cwd: from.folder.clone(), name: from.name.clone(), ..crate::folders::Settings::default() };
+    let settings = crate::kept::Settings { cwd: from.folder.clone(), name: from.name.clone(), ..crate::kept::Settings::default() };
     deliver(shared, &head, built, kind, target, settings, from.mode, now, place)
 }
 
@@ -251,13 +251,13 @@ pub(super) fn outside(shared: &Arc<Shared>, conversation: &serde_json::Map<Strin
     if built.shown == 0 {
         return Err("no_conversation_yet");
     }
-    let settings = crate::folders::Settings { cwd: folder.clone(), name: Some(name.clone()), ..crate::folders::Settings::default() };
+    let settings = crate::kept::Settings { cwd: folder.clone(), name: Some(name.clone()), ..crate::kept::Settings::default() };
     deliver(shared, &head, built, kind, None, settings, "default", now, place)
 }
 
 /// The new session, the file in its own handoff folder, the first input as the person's, and the thread that waits for the first answer: the part both kinds of source share.
 #[allow(clippy::too_many_arguments)]
-fn deliver(shared: &Arc<Shared>, head: &Head, built: continuation::Built, kind: &'static str, target: Option<String>, settings: crate::folders::Settings, mode: &'static str, now: i64, place: Waiting) -> Reply {
+fn deliver(shared: &Arc<Shared>, head: &Head, built: continuation::Built, kind: &'static str, target: Option<String>, settings: crate::kept::Settings, mode: &'static str, now: i64, place: Waiting) -> Reply {
     let (new, made) = match target {
         Some(id) => (id, false),
         None => {
@@ -289,7 +289,7 @@ fn deliver(shared: &Arc<Shared>, head: &Head, built: continuation::Built, kind: 
         let s = found.lock().unwrap();
         (s.last_seq(), s.generation)
     };
-    let sent = core::input(shared, &new, None, &format!("c-{}", lico_util::random::random_hex(8)), &text, Origin::Person, None);
+    let sent = crate::input::send(shared, &new, None, &format!("c-{}", lico_util::random::random_hex(8)), &text, Origin::Person, None);
     if let Err(code) = sent {
         let _ = std::fs::remove_file(&path);
         undo(&new);

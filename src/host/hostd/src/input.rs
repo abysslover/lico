@@ -1,0 +1,89 @@
+//! The input of a session and the answers to its cards (M28-P07e, moved out of `core` so that the kernel names no module that routes a person's words, takes a pasted
+//! picture, defers a peer's reply or answers a request of an agent): `send` hands one input to a session at most once per request id, `status` says what became of
+//! it, `approval_answer` answers a card on an agent's row. The state they change (`Session`, the request ids, the queue to the program) stays in `session` and `core`.
+
+use serde_json::json;
+use std::sync::mpsc;
+use std::sync::Arc;
+
+use crate::core::{check_generation, find, Reply, Shared};
+use crate::session::{obj, InputState, Origin, State};
+
+/// Dispatch an input at most once per `request_id`; `attachment` names a pasted PNG for Claude (`pasted::with_cleanup` removes the file).
+pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachment: Option<&str>) -> Reply {
+    let llm_buf = match (origin == Origin::Person && attachment.is_none()).then(|| crate::mention::route_person_input(shared, session, generation, request_id, text)) {
+        Some(crate::mention::PersonRoute::Handled(reply)) => return reply,
+        Some(crate::mention::PersonRoute::Augmented { llm_text }) => Some(llm_text),
+        _ => None,
+    };
+    let llm_buf = crate::hooks::input_text(shared, session, origin, text, llm_buf); // the answers that wait, once for each session (M27-P02)
+    let send_text = llm_buf.as_deref().unwrap_or(text);
+    let found = find(shared, session).ok_or("unknown_session")?;
+    let mut s = found.lock().unwrap();
+    check_generation(&s, generation)?;
+    if let Some(state) = s.input_state(request_id) {
+        return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": true})));
+    }
+    if s.state == State::Disconnected { return Err("session_disconnected"); }
+    if s.state == State::Exited { return Err("session_exited"); }
+    crate::hooks::refuse_input(&s)?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
+    if s.driver.is_some() && attachment.is_some() { return Err("option_unavailable"); } // a local model gets text only
+    let picture = crate::pasted::take(shared, attachment, crate::program::takes_picture(&s))?;
+    let shown_buf = crate::program::takes_picture(&s).then(|| crate::pasted::echo(text, picture.as_ref()));
+    let shown = shown_buf.as_deref().unwrap_or(text);
+    if picture.is_none() && crate::calls::try_defer_peer_reply(&mut s, request_id, send_text, shown, origin) {
+        let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
+        return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
+    }
+    if let Some(link) = s.driver.as_mut() {
+        link.send_input(request_id, send_text)?;
+        s.set_busy(true);
+        s.record_input(request_id, text, origin, crate::session::now_secs());
+    } else if let Some(program) = crate::program::of_link(&s) {
+        program.send_input(&mut s, request_id, send_text, picture)?; // `shown` is `text` unless a picture went with it (only Claude takes one)
+        s.record_input(request_id, shown, origin, crate::session::now_secs());
+    } else {
+        if s.input_tx.is_none() { return Err("session_exited"); }
+        let line = format!("I {request_id} {}", lico_util::hex::hex(text.as_bytes()));
+        match s.input_tx.as_ref().map(|tx| tx.try_send(line)) {
+            Some(Ok(())) => s.record_input(request_id, text, origin, crate::session::now_secs()),
+            Some(Err(mpsc::TrySendError::Full(_))) => return Err("busy"),
+            _ => return Err("session_exited"),
+        }
+    }
+    if origin == Origin::Person && s.tab_closed { s.tab_closed = false; crate::flags::mark_dirty(); }
+    let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
+    let reply = obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false}));
+    drop(s);
+    if origin == Origin::Person && attachment.is_none() { crate::hooks::input_sent(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
+    Ok(reply)
+}
+
+pub fn status(shared: &Shared, session: &str, request_id: &str) -> Reply {
+    let found = find(shared, session).ok_or("unknown_session")?;
+    let s = found.lock().unwrap();
+    let state = s.input_state(request_id).ok_or("unknown_request")?;
+    Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name()})))
+}
+
+pub fn approval_answer(shared: &Arc<Shared>, session: &str, generation: i64, approval_id: i64, answer: &str, keep: bool) -> Reply {
+    if let Some(done) = crate::pending::answer(shared, session, generation, approval_id, answer, keep) { return done; }
+    let found = find(shared, session).ok_or("unknown_session")?;
+    let mut s = found.lock().unwrap();
+    check_generation(&s, Some(generation))?;
+    let position = s.approvals.iter().position(|(n, _)| *n == approval_id).ok_or("unknown_approval")?;
+    crate::hooks::refuse_input(&s)?; // an answer is a word to the program of a conversation that another process drives (M25-P30)
+    if let Some(program) = crate::program::of_link(&s) {
+        program.answer(&mut s, approval_id, answer == "allow")?;
+    } else if let Some(link) = s.driver.as_mut() {
+        link.answer(approval_id, answer == "allow")?; // a session of a driver kind that asks the person (`agy`)
+    } else {
+        match s.input_tx.as_ref().map(|tx| tx.try_send(format!("P {approval_id} {answer}"))) {
+            Some(Ok(())) => {}
+            Some(Err(mpsc::TrySendError::Full(_))) => return Err("busy"),
+            _ => return Err("session_exited"),
+        }
+    }
+    s.approvals.remove(position);
+    Ok(obj(json!({"session": s.id, "approval_id": approval_id, "state": "answered"})))
+}

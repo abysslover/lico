@@ -124,11 +124,11 @@ pub fn observe_claude_result(session: &str, message: &Value) {
         entry.completed_in = entry.completed_in.saturating_add(turn_in.max(open_in));
         entry.completed_out = entry.completed_out.saturating_add(turn_out.max(open_out));
         entry.seen = true;
-        crate::registry::mark_dirty();
+        crate::flags::mark_dirty();
     } else if open_in > 0 || open_out > 0 {
         entry.completed_in = entry.completed_in.saturating_add(open_in);
         entry.completed_out = entry.completed_out.saturating_add(open_out);
-        crate::registry::mark_dirty();
+        crate::flags::mark_dirty();
     }
 }
 
@@ -164,7 +164,7 @@ pub fn observe_codex(session: &str, method: &str, params: &Value) {
             entry.codex_thread_in = entry.codex_thread_in.max(inp);
             entry.codex_thread_out = entry.codex_thread_out.max(out);
             entry.seen = true;
-            crate::registry::mark_dirty();
+            crate::flags::mark_dirty();
         }
         return;
     }
@@ -179,7 +179,7 @@ pub fn observe_codex(session: &str, method: &str, params: &Value) {
                     entry.completed_out = entry.completed_out.saturating_add(out);
                 }
                 entry.seen = true;
-                crate::registry::mark_dirty();
+                crate::flags::mark_dirty();
             }
         }
     }

@@ -8,37 +8,9 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use crate::core::Shared;
-
-static DIRTY: AtomicBool = AtomicBool::new(false);
-
-pub fn mark_dirty() {
-    DIRTY.store(true, Ordering::Relaxed);
-}
-
-pub fn take_dirty() -> bool {
-    DIRTY.swap(false, Ordering::Relaxed)
-}
-
-pub struct Entry {
-    pub session: String,
-    pub provider: String,
-    pub generation: u64,
-    pub account: Option<String>,
-    pub credential_generation: u64,
-    pub provider_session: Option<String>,
-    pub state_at: u64,
-    pub last_active_at: u64,
-    pub auto_title: Option<String>,
-    pub mode: &'static str,
-    pub account_removed: bool, // the account it was bound to was removed with its sessions detached
-    pub settings: crate::folders::Settings,
-    pub tokens: Option<(u64, u64)>,
-    pub tab_closed: bool,
-}
 
 pub fn valid_session_id(id: &str) -> bool {
     id.len() == 17 && id.starts_with('s') && id[1..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -61,7 +33,7 @@ pub fn registered_ids(dir: &Path) -> Result<HashSet<String>, String> {
 }
 
 /// Parse and check every entry; anything that cannot be right is an error, never silently dropped.
-pub fn load(dir: &Path, accounts: &crate::accounts::Accounts) -> Result<Vec<Entry>, String> {
+pub fn load(dir: &Path, accounts: &crate::accounts::Accounts) -> Result<Vec<crate::kept::Entry>, String> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for value in read(dir)? {
@@ -90,10 +62,10 @@ pub fn load(dir: &Path, accounts: &crate::accounts::Accounts) -> Result<Vec<Entr
         if provider_session.as_ref().map_or(false, |p| p.is_empty() || p.len() > 64) {
             return Err(format!("sessions.json has an invalid provider session id for {session}"));
         }
-        let settings = crate::folders::Settings::from_record(&value, &session)?;
+        let settings = crate::folders::settings_from_record(&value, &session)?;
         let auto_title = value["auto_title"]
             .as_str()
-            .and_then(crate::folders::derive_auto_title);
+            .and_then(crate::wire::derive_auto_title);
         let tokens = match value.get("tokens") {
             None | Some(Value::Null) => None,
             Some(v) => Some((
@@ -106,7 +78,7 @@ pub fn load(dir: &Path, accounts: &crate::accounts::Accounts) -> Result<Vec<Entr
             Some(Value::Bool(b)) => *b,
             _ => return Err(format!("sessions.json has invalid tab_closed for {session}")),
         };
-        out.push(Entry {
+        out.push(crate::kept::Entry {
             session, provider, generation, account, credential_generation: value["credential_generation"].as_u64().unwrap_or(0),
             provider_session, state_at: value["state_at"].as_u64().unwrap_or(0),
             last_active_at: value["last_active_at"].as_u64().unwrap_or(0),
@@ -121,7 +93,7 @@ pub fn load(dir: &Path, accounts: &crate::accounts::Accounts) -> Result<Vec<Entr
 pub fn save(shared: &Shared) {
     static SAVING: std::sync::Mutex<()> = std::sync::Mutex::new(()); // one writer at a time: they share the temporary file
     let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
-    DIRTY.store(false, Ordering::Relaxed);
+    let _ = crate::flags::take_dirty();
     let sessions: Vec<_> = shared.sessions.read().unwrap().clone();
     let entries: Vec<Value> = sessions
         .iter()
@@ -144,7 +116,7 @@ pub fn save(shared: &Shared) {
             if s.tab_closed {
                 record.insert("tab_closed".into(), json!(true));
             }
-            record.extend(s.settings.record_fields());
+            record.extend(crate::folders::settings_record_fields(&s.settings));
             Some(Value::Object(record))
         })
         .collect();
@@ -156,7 +128,7 @@ pub fn save(shared: &Shared) {
         out.sync_all()
     });
     if written.and_then(|_| std::fs::rename(&temporary, dir.join("sessions.json"))).is_err() {
-        DIRTY.store(true, Ordering::Relaxed); // try again at the next tick rather than forget a session
+        crate::flags::mark_dirty(); // try again at the next tick rather than forget a session
     }
 }
 

@@ -8,7 +8,6 @@
 
 use lico_text::{clip, sanitize};
 use lico_text::leads::agent_line;
-use crate::session::Session;
 
 pub const ECHO_LINES: usize = 12;
 pub const ECHO_BYTES: usize = 2048; // of line text, newlines not counted
@@ -58,13 +57,6 @@ pub fn records_from(text: &str, session: bool) -> Vec<String> {
         out.push(format!("{PREFIX}[{cut}{lines}{} bytes not shown; the agent received all of it]", text.len() - shown_len));
     }
     out
-}
-
-/// Called once for each input the host accepts (and again for none of its retries).
-pub fn append(s: &mut Session, text: &str, session: bool) {
-    for record in records_from(text, session) {
-        s.append(record.into_bytes());
-    }
 }
 
 #[cfg(test)]

@@ -10,14 +10,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::core::{self, Reply, Shared};
+use crate::pending_state::{Held, Pending, Record, EXPIRY};
 use crate::session::{encode, now_secs, obj, Origin, Session, State, MAX_APPROVALS};
 
 /// Requests of one session that wait for the person at the same time.
 pub const PER_SESSION: usize = 8;
 /// Bytes of request text that wait for the person, over all sessions.
 pub const TOTAL_TEXT: usize = 1 << 20;
-/// How long a request waits (seconds). A request not answered by then is dropped, and the agent is told.
-pub const EXPIRY: u64 = 12 * 3600;
 pub(crate) const MAX_KEPT: usize = 8;
 
 /// The bytes of text held for decisions, over the whole host.
@@ -28,56 +27,6 @@ pub fn held_text() -> &'static Arc<AtomicUsize> {
 
 pub fn now() -> u64 {
     now_secs()
-}
-
-/// A share of the held bytes; the bytes are given back when the request is gone, whichever way it went.
-struct Held {
-    total: Arc<AtomicUsize>,
-    bytes: usize,
-}
-
-impl Drop for Held {
-    fn drop(&mut self) {
-        self.total.fetch_sub(self.bytes, Ordering::Relaxed);
-    }
-}
-
-struct Record {
-    id: i64,
-    tool: &'static str,
-    target: String, // what it is for: a session id for `send`
-    who: String,    // how the person was shown that target, in the words the asker is told with
-    text: String,
-    expires: u64,
-    _held: Held,
-}
-
-#[derive(Default)]
-pub struct Pending {
-    records: Vec<Record>,
-    pub(crate) keeps: Vec<(&'static str, String)>, // what the person allowed for as long as this session lives: (tool, target)
-    pub(crate) grants: crate::screentools::grants::Grants, // the single-use yes of a capture or a clipboard read, until the agent calls again (S07a)
-}
-
-impl Pending {
-    fn has(&self, id: i64) -> bool {
-        self.records.iter().any(|r| r.id == id)
-    }
-}
-
-impl Record {
-    /// What the request was, as the asker is told: `send to session 'reader' (s111111)`; a creation is named by what it would make.
-    fn named(&self) -> String {
-        if self.tool == "send" { format!("send to {}", self.who) } else { self.who.clone() }
-    }
-
-    fn declined_words(&self) -> String {
-        format!("declined: the person did not allow this {}. Do not ask again unless the person tells you to.", self.named())
-    }
-
-    fn expired_words(&self) -> String {
-        format!("expired: the person did not decide within {} hours, so the {} was dropped and nothing was done. Ask again only if it still matters.", EXPIRY / 3600, self.named())
-    }
 }
 
 /// What an agent asks for.
@@ -222,7 +171,7 @@ pub fn text_page(shared: &Shared, session: &str, generation: i64, id: i64, offse
 /// The host's word to the session that asked, once per decision. It is input like a person's but written by the host: it opens no card and is answered by no notice.
 pub(crate) fn notify(shared: &Shared, session: &str, id: i64, words: &str) {
     let text = format!("[from lico | {} | approval {id}]\n{words}", crate::transfer::hhmm_now());
-    if let Err(code) = core::input(shared, session, None, &format!("n-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None) {
+    if let Err(code) = crate::input::send(shared, session, None, &format!("n-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None) {
         eprintln!("lico-host: notice dropped session={session} approval={id} cause={code}");
     }
 }
@@ -352,7 +301,7 @@ mod tests {
         }
         fn decide(&self, from: &str, id: i64, what: &str, keep: bool) -> Reply {
             let generation = self.w.with(from, |s| s.generation as i64);
-            core::approval_answer(&self.w.shared, from, generation, id, what, keep)
+            crate::input::approval_answer(&self.w.shared, from, generation, id, what, keep)
         }
         fn inbox(&self, id: &str) -> Vec<String> {
             std::iter::from_fn(|| self.w.delivered(id)).collect()
@@ -599,8 +548,8 @@ mod tests {
         assert!(r.inbox(ONE).iter().all(|n| !n.contains("first card")));
         // an id of another session's request is not one of this session's
         let generation = r.w.with(THREE, |s| s.generation as i64);
-        assert_eq!(core::approval_answer(&r.w.shared, THREE, generation, other, "allow", false), Err("unknown_approval"));
-        assert_eq!(core::approval_answer(&r.w.shared, THREE, generation, a, "allow", false), Err("unknown_approval"));
+        assert_eq!(crate::input::approval_answer(&r.w.shared, THREE, generation, other, "allow", false), Err("unknown_approval"));
+        assert_eq!(crate::input::approval_answer(&r.w.shared, THREE, generation, a, "allow", false), Err("unknown_approval"));
         assert_eq!(r.waiting(TWO), 1, "and nothing of it was done");
         // a second answer to a decided one finds nothing, and nothing is sent twice
         assert_eq!(r.decide(ONE, b, "allow", false), Err("unknown_approval"));
@@ -608,7 +557,7 @@ mod tests {
         assert!(r.inbox(TWO).is_empty());
         // and an answer for a run that is not this one
         let generation = r.w.with(ONE, |s| s.generation as i64);
-        assert_eq!(core::approval_answer(&r.w.shared, ONE, generation + 1, a, "allow", false), Err("stale_generation"));
+        assert_eq!(crate::input::approval_answer(&r.w.shared, ONE, generation + 1, a, "allow", false), Err("stale_generation"));
         assert_eq!(r.waiting(ONE), 1);
     }
 
@@ -636,7 +585,7 @@ mod tests {
             let (shared, tx) = (r.w.shared.clone(), tx.clone());
             std::thread::spawn(move || {
                 let generation = core::find(&shared, from).unwrap().lock().unwrap().generation as i64;
-                tx.send((from, core::approval_answer(&shared, from, generation, id, "allow", false))).unwrap();
+                tx.send((from, crate::input::approval_answer(&shared, from, generation, id, "allow", false))).unwrap();
             });
         }
         for _ in 0..2 {

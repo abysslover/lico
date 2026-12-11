@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use lico_sayings::Turn;
 use lico_text::{clip, sanitize};
 use crate::core::Shared;
-use crate::folders::derive_auto_title;
+use crate::wire::derive_auto_title;
 use lico_util::shape::valid_path_shape;
 use lico_util::shape::valid_provider_session;
 use crate::session::Session;

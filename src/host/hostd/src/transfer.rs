@@ -244,7 +244,7 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
     };
     let request_id = format!("x-{}", lico_util::random::random_hex(8));
     let origin = if is_reply { Origin::PeerReplySession(hops) } else if sender.is_some() { Origin::Session(hops) } else { Origin::Person };
-    let res = core::input(shared, to, None, &request_id, &delivered, origin, None);
+    let res = crate::input::send(shared, to, None, &request_id, &delivered, origin, None);
     crate::calls::after_peer_deliver(shared, sender_id, to, text, by, res.is_ok() || is_reply, explicit_recorded, res.is_ok());
     let file_path = stored.map(|(_, path)| path);
     drop(delivered);

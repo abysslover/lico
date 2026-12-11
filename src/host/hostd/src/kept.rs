@@ -1,0 +1,36 @@
+//! What a session keeps (M28-P07e): the choices a person made for it (`Settings`) and the record of it in the registry (`Entry`). Plain data, no behaviour: the session holds the
+//! first and the registry holds the second, and the code that reads or writes them (`folders` for the choices, `registry` for the file) stays with those modules. A leaf: it names
+//! nothing of the host but the target of a local session, so that `session` can hold its type when it becomes a component.
+
+/// What a person chose for a session. Every field is optional; the default is "not chosen".
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Settings {
+    pub cwd: Option<String>,             // a folder the person picked (canonical path; for a worktree session, `<workspace_root>/worktrees/<id>`)
+    pub name: Option<String>,            // the name the person gave it; none = the default text
+    pub model: Option<String>,           // `--model`; none = the program's default
+    pub effort: Option<String>,          // `--effort`; none = the program's default
+    pub worktree_repo: Option<String>,   // canonical parent git repository when started in a worktree (M02-P06)
+    pub worktree_branch: Option<String>, // branch created for that worktree (M02-P06)
+    pub resume_id: Option<String>,       // provider session/thread id to resume (`M07-P03`)
+    pub resume_latest: bool,             // a request, not a choice that is kept: continue the latest chat of the folder and account (`M10-P02`)
+    pub without_program: bool,           // a request too (`start: false`, agy only): the session is made with its record and no program, which starts at the first input (`M25-P32`)
+    pub target: Option<lico_driver::Target>, // where the model of a local session is (M16-P06): a loopback endpoint, the format, the model and the window
+}
+
+/// What the registry file holds of one session (`registry::load` reads it, `registry::save` writes it, `Session::recovered` takes its place from it).
+pub struct Entry {
+    pub session: String,
+    pub provider: String,
+    pub generation: u64,
+    pub account: Option<String>,
+    pub credential_generation: u64,
+    pub provider_session: Option<String>,
+    pub state_at: u64,
+    pub last_active_at: u64,
+    pub auto_title: Option<String>,
+    pub mode: &'static str,
+    pub account_removed: bool, // the account it was bound to was removed with its sessions detached
+    pub settings: Settings,
+    pub tokens: Option<(u64, u64)>,
+    pub tab_closed: bool,
+}

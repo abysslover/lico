@@ -21,7 +21,7 @@ mod bots_chats; // the index of the conversations of this machine as the host us
 mod find_words; // `find.words`: the search of the conversations of this machine, for the window's word search and `lico find` (`ipc/find_words.rs`, M25-P28e)
 mod bots_read; // `bot.find` and `bot.session`: what a pinned Bot reads of its folder (`ipc/bots_read.rs`, M25-P28c): a part of this module too
 mod bots_pieces; // the long records read in pieces as the host uses them: what the build reads of a record, what a search reads of the pieces the index names, and what that costs (`ipc/bots_pieces.rs`, M25-P28e): a part of this module too
-pub(crate) use bots_refresh::heard as slash_heard; // what `core::input` tells the listeners of a person's text once it was sent (M25-P28c-3)
+pub(crate) use bots_refresh::heard as slash_heard; // what `input::send` tells the listeners of a person's text once it was sent (M25-P28c-3)
 pub(crate) use decisions::{offered as offers_the_decision_tool, tool as decision_tool, with_waiting_line}; // the tool `decision` of a session that runs in a folder (M27-P02)
 pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
@@ -162,7 +162,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.close" | "session.purge", "force_dirty") => value.is_boolean(),
             ("session.close", "hide_tab") => value.is_boolean(),
             ("session.close", "by") => matches!(value.as_str(), Some("person" | "guard")),
-            ("session.create" | "session.rename", "name") => matches!(value, Value::String(s) if crate::folders::valid_name(s)),
+            ("session.create" | "session.rename", "name") => matches!(value, Value::String(s) if crate::wire::valid_name(s)),
             ("session.create" | "session.choose", "model") => matches!(value, Value::String(s) if crate::folders::valid_model(s)),
             ("session.create" | "session.choose", "effort") => matches!(value, Value::String(s) if crate::folders::valid_effort(s)),
             ("session.create", "resume_id") => valid_request_id(value),
@@ -275,7 +275,7 @@ fn valid_conversation(value: &Value) -> bool {
         "id" => matches!(v, Value::String(s) if lico_util::shape::valid_provider_session(s)),
         "account" => valid_request_id(v),
         "folder" => matches!(v, Value::String(s) if lico_util::shape::valid_path_shape(s) && std::path::Path::new(s).is_absolute()),
-        "name" => matches!(v, Value::String(s) if !s.trim().is_empty() && crate::folders::valid_name(s)),
+        "name" => matches!(v, Value::String(s) if !s.trim().is_empty() && crate::wire::valid_name(s)),
         _ => false,
     }) && fields.contains_key("program")
         && fields.contains_key("id")
@@ -375,7 +375,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             int(request, "payload").unwrap_or(shared.cfg.payload as i64) as usize,
             request.get("account").and_then(Value::as_str),
             text(request, "mode"),
-            crate::folders::Settings::of_request(request),
+            crate::folders::settings_of_request(request),
         ),
         "session.rename" => crate::folders::rename(shared, session, text(request, "name")),
         "session.mode" => crate::admin::session_mode(shared, session, generation.unwrap_or(0), text(request, "mode")),
@@ -396,31 +396,31 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             None => continued::run(shared, session, text(request, "kind"), request.get("again").and_then(Value::as_str)),
         },
         "session.options" => crate::folders::options(shared),
-        "session.rebind" => core::session_rebind(shared, session, generation.unwrap_or(0), text(request, "account")),
+        "session.rebind" => crate::admin::session_rebind(shared, session, generation.unwrap_or(0), text(request, "account")),
         "account.create" => crate::admin::account_create_with(shared, text(request, "provider"), text(request, "label"), request.get("ssh_host").and_then(Value::as_str)),
         "account.rename" => crate::admin::account_rename(shared, text(request, "account"), text(request, "label")),
-        "account.list" => core::account_list(shared),
-        "account.default" => core::account_default(shared, text(request, "account")),
-        "history" => core::history(shared, session, int(request, "before").unwrap_or(0), int(request, "limit").unwrap_or(100)),
-        "stamps" => core::stamps(shared, session, int(request, "from").unwrap_or(0), int(request, "until").unwrap_or(0)),
-        "account.affected" => core::account_affected(shared, text(request, "account")),
+        "account.list" => crate::admin::account_list(shared),
+        "account.default" => crate::admin::account_default(shared, text(request, "account")),
+        "history" => crate::readback::history(shared, session, int(request, "before").unwrap_or(0), int(request, "limit").unwrap_or(100)),
+        "stamps" => crate::readback::stamps(shared, session, int(request, "from").unwrap_or(0), int(request, "until").unwrap_or(0)),
+        "account.affected" => crate::admin::account_affected(shared, text(request, "account")),
         "account.login.start" => crate::login::start(shared, text(request, "account"), if text(request, "method").is_empty() { "browser" } else { text(request, "method") }),
         "account.login.input" => crate::login::input(shared, text(request, "account"), text(request, "code")),
         "account.login.status" => crate::login::status(shared, text(request, "account"), request.get("check").and_then(Value::as_bool).unwrap_or(false)),
         "host.stop" => core::host_stop(shared, request.get("force").and_then(Value::as_bool).unwrap_or(false), request.get("build").and_then(Value::as_str)),
         "account.login.cancel" => crate::login::cancel(shared, text(request, "account")),
-        "account.remove" => core::account_remove(shared, text(request, "account"), text(request, "sessions")),
-        "account.credential" => core::account_credential(shared, text(request, "account"), text(request, "credential_ref")),
+        "account.remove" => crate::admin::account_remove(shared, text(request, "account"), text(request, "sessions")),
+        "account.credential" => crate::admin::account_credential(shared, text(request, "account"), text(request, "credential_ref")),
         "snapshot" => core::snapshot(shared, session, generation),
         "input" => {
             crate::guard::note_input(session);
-            crate::pasted::with_cleanup(shared, request.get("attachment").and_then(Value::as_str), |attachment| core::input(shared, session, Some(generation.unwrap_or(0)), text(request, "request_id"), text(request, "text"), crate::session::Origin::Person, attachment))
+            crate::pasted::with_cleanup(shared, request.get("attachment").and_then(Value::as_str), |attachment| crate::input::send(shared, session, Some(generation.unwrap_or(0)), text(request, "request_id"), text(request, "text"), crate::session::Origin::Person, attachment))
         }
         "transfer.send" if text(request, "kind") == "conversation" => crate::transfer::hand_over(shared, text(request, "from"), text(request, "to")),
         "transfer.send" => crate::transfer::send(shared, request.get("from").and_then(Value::as_str), text(request, "to"), text(request, "kind"), text(request, "text"), crate::transfer::By::Person),
-        "input.status" => core::input_status(shared, session, text(request, "request_id")),
+        "input.status" => crate::input::status(shared, session, text(request, "request_id")),
         "approval.text" => crate::pending::text_page(shared, session, generation.unwrap_or(0), int(request, "approval_id").unwrap_or(0), int(request, "offset").unwrap_or(0) as usize, int(request, "limit").unwrap_or(crate::pending::PAGE as i64) as usize),
-        "approval.answer" => core::approval_answer(shared, session, generation.unwrap_or(0), int(request, "approval_id").unwrap_or(0), text(request, "answer"), request.get("keep").and_then(Value::as_bool).unwrap_or(false)),
+        "approval.answer" => crate::input::approval_answer(shared, session, generation.unwrap_or(0), int(request, "approval_id").unwrap_or(0), text(request, "answer"), request.get("keep").and_then(Value::as_bool).unwrap_or(false)),
         "settings.set" => {
             let reply = crate::clipboard::settings::apply_settings(shared, crate::clipboard::settings::Patch::of_map(request));
             if reply.is_ok() && (request.contains_key("native_claude") || request.contains_key("native_codex")) {

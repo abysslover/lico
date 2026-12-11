@@ -4,7 +4,7 @@
 //! host does: the folder, the account home, the key of the tool, the process that becomes the session's, and every effect on the real log, state and approvals of a session.
 
 use super::*;
-use crate::folders::Settings;
+use crate::kept::Settings;
 use crate::session::Origin;
 use lico_agy::testing::{answer, loose, map_stream, Mapped};
 use lico_agy::{Approval, Opt};
@@ -337,7 +337,7 @@ fn a_session_runs_a_turn_through_the_component_and_the_driver_port_and_the_host_
         }
     };
     wait("the conversation to be open", &|| lines(&found).iter().any(|l| l.starts_with("[session started]")));
-    crate::core::input(&shared, &id, Some(generation), "r1", "hi", Origin::Person, None).unwrap();
+    crate::input::send(&shared, &id, Some(generation), "r1", "hi", Origin::Person, None).unwrap();
     wait("the end of the turn", &|| lines(&found).iter().any(|l| l == "[turn completed]"));
     assert!(lines(&found).iter().any(|l| l.contains("hello from agy")), "{:?}", lines(&found));
     {

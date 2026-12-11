@@ -332,7 +332,7 @@ fn the_adapter_of_the_local_kind_and_the_port_stay_outside_the_cycle_of_the_hubs
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/lib.rs");
     let g = graph::analyse(&root).expect("the program's source is read");
     let biggest = g.sccs.iter().map(Vec::len).max().unwrap();
-    assert_eq!(biggest, 45, "(45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks` joined it) the cycle of the hubs is the one measured in M15-P01 (48), the two modules that joined it in M24, pane (P05) and mcp (P05b), and the six that joined it in M25: signin (P13), offered_probe (P14e), agy_store (P26), held (P30), continuation (P19, the record of a session as the file another program reads) and records (P20, the readers of the programs' own past records, named by the host operation that continues a conversation); a new kind of session must not make it larger; it went from 56 to 54 in M28-P01, when the small shared leaves became the component lico-util and the edges through them left the library, from 54 to 53 in M28-P05b, when the text of what the programs say (leads, lines, marks and the cleaning that lived in codex) became the component lico-text, and from 53 to 52 in M28-P05c, when the reader of the store that agy keeps (agy_store, one of the six that had joined in M25) became the component lico-agy-store, and the number goes down when the module split takes modules out of it; and 50 since M28-P07a, when claude and codex left it behind the port program");
+    assert_eq!(biggest, 31, "(31 since M28-P07e: `core`, `session`, `hooks`, `program` and the plain-data leaves left it, and `input` and `readback` took what the core asked of the modules above it; 45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks` joined it) the cycle of the hubs is the one measured in M15-P01 (48), the two modules that joined it in M24, pane (P05) and mcp (P05b), and the six that joined it in M25: signin (P13), offered_probe (P14e), agy_store (P26), held (P30), continuation (P19, the record of a session as the file another program reads) and records (P20, the readers of the programs' own past records, named by the host operation that continues a conversation); a new kind of session must not make it larger; it went from 56 to 54 in M28-P01, when the small shared leaves became the component lico-util and the edges through them left the library, from 54 to 53 in M28-P05b, when the text of what the programs say (leads, lines, marks and the cleaning that lived in codex) became the component lico-text, and from 53 to 52 in M28-P05c, when the reader of the store that agy keeps (agy_store, one of the six that had joined in M25) became the component lico-agy-store, and the number goes down when the module split takes modules out of it; and 50 since M28-P07a, when claude and codex left it behind the port program");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     assert!(!in_cycle("local"), "the adapter is not part of the cycle");
     let importers = |m: &str| g.prod.keys().filter(|(_, to)| to == m).map(|(from, _)| from.as_str()).collect::<Vec<_>>();
@@ -349,7 +349,7 @@ fn the_adapter_of_the_local_kind_and_the_port_stay_outside_the_cycle_of_the_hubs
 fn the_browser_adapter_stays_outside_the_cycle_of_the_hubs_and_only_the_root_names_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/lib.rs");
     let g = graph::analyse(&root).expect("the program's source is read");
-    assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap(), 45, "(45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks`, the registry of the parts, is named by the core and names it; six modules left the core's names) M17-P06 must not make the cycle of the hubs larger (48 before and after; 50 since the pane tool of M24: pane and mcp; 56 since M25: signin, offered_probe, agy_store, held, continuation and records; 54 since M28-P01, when two modules left it with the shared leaves; 53 since M28-P05b, when one more left it with the text of what the programs say; 52 since M28-P05c, when agy_store left it as the component lico-agy-store); and 50 since M28-P07a, when claude and codex left it behind the port program");
+    assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap(), 31, "(31 since M28-P07e: `core`, `session`, `hooks`, `program` and the plain-data leaves left it, and `input` and `readback` took what the core asked of the modules above it; 45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks`, the registry of the parts, is named by the core and names it; six modules left the core's names) M17-P06 must not make the cycle of the hubs larger (48 before and after; 50 since the pane tool of M24: pane and mcp; 56 since M25: signin, offered_probe, agy_store, held, continuation and records; 54 since M28-P01, when two modules left it with the shared leaves; 53 since M28-P05b, when one more left it with the text of what the programs say; 52 since M28-P05c, when agy_store left it as the component lico-agy-store); and 50 since M28-P07a, when claude and codex left it behind the port program");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     assert!(!in_cycle("browser"), "the adapter is not part of the cycle");
     let importers = |m: &str| g.prod.keys().filter(|(_, to)| to == m).map(|(from, _)| from.as_str()).collect::<Vec<_>>();
@@ -369,7 +369,7 @@ fn the_browser_adapter_stays_outside_the_cycle_of_the_hubs_and_only_the_root_nam
 fn the_agy_glue_stays_outside_the_cycle_of_the_hubs_and_only_the_start_of_the_host_names_it() {
     let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
     let g = graph::analyse(&hostd.join("lib.rs")).expect("the program's source is read");
-    assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap(), 45, "(45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks`, the registry of the parts, is named by the core and names it; six modules left the core's names) the glue of agy (the surface the component `lico-agy` asks of one session) must not make the cycle of the hubs larger; it is 52 since M28-P05c and the protocol, the mapping and the process of agy left the library with M28-P06g, which took four modules out of the whole graph and none out of the cycle; and 50 since M28-P07a, when claude and codex left it behind the port program");
+    assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap(), 31, "(31 since M28-P07e: `core`, `session`, `hooks`, `program` and the plain-data leaves left it, and `input` and `readback` took what the core asked of the modules above it; 45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks`, the registry of the parts, is named by the core and names it; six modules left the core's names) the glue of agy (the surface the component `lico-agy` asks of one session) must not make the cycle of the hubs larger; it is 52 since M28-P05c and the protocol, the mapping and the process of agy left the library with M28-P06g, which took four modules out of the whole graph and none out of the cycle; and 50 since M28-P07a, when claude and codex left it behind the port program");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     assert!(!in_cycle("agy"), "the glue is not part of the cycle");
     let importers = |m: &str| g.prod.keys().filter(|(_, to)| to == m).map(|(from, _)| from.as_str()).collect::<Vec<_>>();
@@ -385,14 +385,14 @@ fn the_agy_glue_stays_outside_the_cycle_of_the_hubs_and_only_the_start_of_the_ho
 fn the_two_provider_programs_are_outside_the_cycle_of_the_hubs_and_no_module_names_them() {
     let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
     let g = graph::analyse(&hostd.join("lib.rs")).expect("the program's source is read");
-    assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap(), 45, "(45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks`, the registry of the parts, is named by the core and names it; six modules left the core's names) claude and codex asked the session and the core by name and were asked for by name by nine modules; behind the port `program` (M28-P07a) they are two modules fewer in the cycle");
+    assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap(), 31, "(31 since M28-P07e: `core`, `session`, `hooks`, `program` and the plain-data leaves left it, and `input` and `readback` took what the core asked of the modules above it; 45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks`, the registry of the parts, is named by the core and names it; six modules left the core's names) claude and codex asked the session and the core by name and were asked for by name by nine modules; behind the port `program` (M28-P07a) they are two modules fewer in the cycle");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     for adapter in ["claude", "codex"] {
         assert!(!in_cycle(adapter), "{adapter} is behind the port: nothing of the hubs is below it by name");
         let importers: Vec<&str> = g.prod.keys().filter(|(_, to)| to == adapter).map(|(from, _)| from.as_str()).collect();
         assert_eq!(importers, ["lib"], "{adapter} is named in production only by the start of the host (lib.rs, `register_programs`), by no module");
     }
-    assert!(in_cycle("program"), "the port itself names the session, which the core names: it is in the cycle, and it is the only way in");
+    assert!(!in_cycle("program"), "the port names only the session, and the session names nothing of the cycle since M28-P07e: the port is below the cycle too");
     let lib = fs::read_to_string(hostd.join("lib.rs")).unwrap();
     assert!(lib.contains("claude::register();") && lib.contains("codex::register();"), "the start of the host registers both programs");
 }
@@ -443,4 +443,24 @@ fn the_top_of_the_host_is_named_by_nothing_below_it() {
     assert_eq!(importers, ["host"], "only the start of the host names the listener of the control API; the tools server shares `http`, which names no module of the top");
     let wire_names: Vec<&str> = g.prod.keys().filter(|(from, _)| from == "wire").map(|(_, to)| to.as_str()).collect();
     assert!(wire_names.is_empty(), "`wire` is a leaf: {wire_names:?}");
+}
+
+#[test]
+fn the_kernel_of_the_host_names_nothing_of_the_cycle_above_it() {
+    let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
+    let g = graph::analyse(&hostd.join("lib.rs")).expect("the program's source is read");
+    let biggest = g.sccs.iter().max_by_key(|c| c.len()).expect("the host has a cycle");
+    let kernel = ["core", "session", "hooks", "program", "slot", "flags", "kept", "peer_turn", "pending_state", "grants", "wire", "echo"];
+    for k in kernel {
+        assert!(!biggest.iter().any(|m| m == k), "{k} is part of the cycle of the hubs: the kernel must stay below it (M28-P07e)");
+        for (from, to) in g.prod.keys() {
+            assert!(!(from == k && biggest.iter().any(|m| m == to)), "{k} names {to}, a module of the cycle above the kernel: reach it through `hooks` (the trait `Part`) or move the code above it");
+        }
+    }
+    for leaf in ["flags", "kept", "peer_turn", "grants", "wire", "echo", "slot"] {
+        let names: Vec<&str> = g.prod.keys().filter(|(from, _)| from == leaf).map(|(_, to)| to.as_str()).collect();
+        assert!(names.is_empty(), "{leaf} is a leaf of the kernel and names {names:?}");
+    }
+    let lines = |file: &str| fs::read_to_string(hostd.join(file)).unwrap().lines().count();
+    assert!(lines("core.rs") <= 800, "core.rs is under the limit of 800 lines since M28-P07e and has no entry in the size allowlist");
 }

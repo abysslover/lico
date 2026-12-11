@@ -1,6 +1,9 @@
-//! What the part of the top of the host (`Ipc`) gives the kernel through `hooks` (M28-P07d): the tools `bot` and `decision` of a session, offered by the place the session runs in.
+//! What the parts of the host give the kernel through `hooks`: the tools `bot` and `decision` of a session, offered by the place the session runs in (`Ipc`, M28-P07d), and the status of
+//! the host as a whole, the card of a request that waits and the machine of a remote account (`HostWhole`, `Requests`, `AccountOfSession`, M28-P07e). Each test goes through the registry
+//! the host starts with, so a part that is not registered, or says the wrong thing, shows here.
 
-use crate::transfer::tests::{world, ONE};
+use crate::session::State;
+use crate::transfer::tests::{world, World, ONE};
 use crate::mcp::Answer;
 use serde_json::{json, Map, Value};
 
@@ -41,4 +44,71 @@ fn a_local_session_is_offered_the_tool_decision_when_it_runs_in_a_folder_and_not
     std::fs::create_dir_all(&folder).unwrap();
     w.with(ONE, |s| s.settings.cwd = Some(folder.to_string_lossy().into_owned()));
     assert!(names(&w).contains(&"decision".to_string()), "in a folder: {:?}", names(&w));
+}
+
+fn line_of(w: &World, id: &str) -> Value {
+    let status = crate::core::status(&w.shared).unwrap();
+    status["sessions"].as_array().unwrap().iter().find(|e| e["session"] == id).cloned().unwrap_or_else(|| panic!("no line for {id} in {status:?}"))
+}
+
+#[test]
+fn the_status_of_the_host_as_a_whole_is_said_by_its_part_beside_the_sessions() {
+    let w = world(&[ONE]);
+    let status = crate::core::status(&w.shared).unwrap();
+    for key in ["pid", "build", "sessions", "logins_running", "calls", "host_memory", "settings", "real_screen", "pane_cues"] {
+        assert!(status.contains_key(key), "the status has no `{key}`: {status:?}");
+    }
+    assert_eq!(status["logins_running"], json!(0));
+    assert_eq!(status["sessions"].as_array().unwrap().len(), 1);
+    assert_eq!(status["build"], json!(crate::core::build_id()));
+    let none = crate::hooks::with_parts(Vec::new(), || crate::core::status(&w.shared).unwrap());
+    assert!(!none.contains_key("logins_running") && !none.contains_key("pane_cues"), "without the part the kernel says nothing of them: {none:?}");
+    assert!(none.contains_key("pid") && none.contains_key("sessions"));
+}
+
+#[test]
+fn a_turn_that_waits_for_the_person_is_not_stalled_and_its_card_is_on_the_line_of_the_session() {
+    let w = world(&[ONE]);
+    w.with(ONE, |s| {
+        s.provider = "claude";
+        s.state = State::Running;
+        s.busy = true;
+        s.busy_since = 1;
+        s.last_event_at = 1;
+    });
+    let line = line_of(&w, ONE);
+    assert_eq!(line["stalled"], json!(true), "a turn open for a long time that waits for no one is stalled: {line}");
+    assert!(line.get("approvals").is_none());
+    w.with(ONE, |s| s.approvals.push((7, "may I?".into())));
+    let line = line_of(&w, ONE);
+    assert_eq!(line["stalled"], json!(false), "a turn that waits for the person's answer is not a hang: {line}");
+    assert_eq!(line["approvals"][0]["approval_id"], json!(7), "{line}");
+    let without = crate::hooks::with_parts(Vec::new(), || line_of(&w, ONE));
+    assert_eq!(without["stalled"], json!(true), "without the part nothing says the turn waits");
+    assert!(without.get("approvals").is_none(), "and nothing puts the card on the line");
+}
+
+#[test]
+fn the_machine_of_a_remote_account_is_on_the_line_of_a_session_bound_to_it() {
+    let w = world(&[ONE]);
+    let id = crate::accounts::of(&w.shared).lock().unwrap().create_with("claude", "remote", Some("box.example")).unwrap().id;
+    w.with(ONE, |s| s.account = Some(id.clone()));
+    let line = line_of(&w, ONE);
+    assert_eq!(line["account"], json!(id));
+    assert_eq!(line["ssh_host"], json!("box.example"), "{line}");
+    w.with(ONE, |s| s.account = Some("a-local-account".into()));
+    assert!(line_of(&w, ONE).get("ssh_host").is_none(), "an account the host does not know has no machine");
+}
+
+#[test]
+fn the_host_does_not_stop_under_a_running_sign_in_and_its_registry_is_written_by_the_part() {
+    let w = world(&[ONE]);
+    assert_eq!(crate::hooks::running_logins(&w.shared), 0);
+    assert_eq!(crate::hooks::with_parts(Vec::new(), || crate::hooks::running_logins(&w.shared)), 0);
+    crate::hooks::save_registry(&w.shared);
+    let file = w.shared.cfg.registry_dir.join("sessions.json");
+    assert!(file.exists(), "the part wrote the registry: {file:?}");
+    std::fs::remove_file(&file).unwrap();
+    crate::hooks::with_parts(Vec::new(), || crate::hooks::save_registry(&w.shared));
+    assert!(!file.exists(), "no part, no registry written");
 }

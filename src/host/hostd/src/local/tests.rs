@@ -3,7 +3,7 @@
 //! `lico-local`; these tests prove what only the host does: the real log and state of a session, the host's own tools and cards, the close, the resume and the purge.
 
 use super::*;
-use crate::folders::Settings;
+use crate::kept::Settings;
 use lico_convo::Convo;
 use lico_llm_wire::Message;
 use crate::session::Origin;
@@ -61,7 +61,7 @@ fn create(w: &World, addr: SocketAddr, api: lico_driver::Api, context: u32) -> (
 }
 
 fn say(w: &World, id: &str, generation: i64, request: &str, text: &str) {
-    crate::core::input(&w.shared, id, Some(generation), request, text, Origin::Person, None).unwrap();
+    crate::input::send(&w.shared, id, Some(generation), request, text, Origin::Person, None).unwrap();
 }
 
 fn busy(w: &World, id: &str) -> bool {
@@ -79,7 +79,7 @@ fn wait_idle(w: &World, id: &str) {
 
 fn log(w: &World, id: &str) -> Vec<String> {
     let last = crate::core::find(&w.shared, id).unwrap().lock().unwrap().last_seq();
-    let reply = crate::core::history(&w.shared, id, last + 1, 200).unwrap();
+    let reply = crate::readback::history(&w.shared, id, last + 1, 200).unwrap();
     reply["lines"].as_array().unwrap().iter().map(|l| l[1].as_str().unwrap().to_string()).collect()
 }
 
@@ -163,7 +163,7 @@ fn a_tool_that_needs_a_card_ends_the_turn_waiting_and_the_decision_message_start
     assert_eq!(fake.requests().len(), 1, "the model is not asked again while the person decides");
     assert!(matches!(&record(&w, &id)[2], Message::Tool { content, .. } if content.contains("pending")), "the waiting answer is in the record");
     // the host's message about the decision is an input like any other
-    crate::core::input(&w.shared, &id, Some(generation), "n1", "[host] the person allowed llm_endpoints", Origin::Host, None).unwrap();
+    crate::input::send(&w.shared, &id, Some(generation), "n1", "[host] the person allowed llm_endpoints", Origin::Host, None).unwrap();
     wait_idle(&w, &id);
     assert!(has(&log(&w, &id), "ok, noted") && fake.requests().len() == 2);
 }
@@ -283,12 +283,12 @@ fn the_answer_of_a_turn_that_ended_well_goes_back_to_the_session_that_asked_and_
         crate::core::find(&w.shared, callee).unwrap().lock().unwrap().peer_turn.begin_call(&caller, None, 1);
     }
     // the bad one first: its turn fails after a line was said, and that line is not sent back
-    crate::core::input(&w.shared, &bad, Some(bad_generation), "p1", "a question", Origin::Host, None).unwrap();
+    crate::input::send(&w.shared, &bad, Some(bad_generation), "p1", "a question", Origin::Host, None).unwrap();
     wait_idle(&w, &bad);
     assert!(has(&log(&w, &bad), "[turn failed]"), "{:?}", log(&w, &bad));
     std::thread::sleep(Duration::from_millis(300));
     assert!(!has(&log(&w, &caller), "[peer reply"), "a failed turn gave no reply: {:?}", log(&w, &caller));
-    crate::core::input(&w.shared, &good, Some(good_generation), "p2", "a question", Origin::Host, None).unwrap();
+    crate::input::send(&w.shared, &good, Some(good_generation), "p2", "a question", Origin::Host, None).unwrap();
     wait_idle(&w, &good);
     wait_says(&w, &caller, "[peer reply from");
     assert!(has(&log(&w, &caller), "the reply for the caller"), "{:?}", log(&w, &caller));
@@ -299,7 +299,7 @@ fn a_reply_that_waited_for_the_turn_is_sent_to_the_model_when_the_turn_ends() {
     let w = world("deferred");
     let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("noted"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
     let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
-    crate::core::find(&w.shared, &id).unwrap().lock().unwrap().peer_turn.deferred_replies.push_back(crate::calls::DeferredReply {
+    crate::core::find(&w.shared, &id).unwrap().lock().unwrap().peer_turn.deferred_replies.push_back(crate::peer_turn::DeferredReply {
         request_id: "d1".into(), send_text: "a reply that came while the turn ran".into(), shown_text: "shown".into(), reply_slot: None,
     });
     say(&w, &id, generation, "r1", "the first message");

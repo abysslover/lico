@@ -83,7 +83,7 @@ pub fn status_json(shared: &Shared) -> Value {
         let name: String = transfer::session_label(&s)
             .chars()
             .filter(|c| !c.is_control() && !lico_util::shape::dropped(*c as u32))
-            .take(crate::folders::MAX_NAME)
+            .take(crate::wire::MAX_NAME)
             .collect();
         out.push(json!({"session": sid, "name": name, "seconds_left": secs}));
     }

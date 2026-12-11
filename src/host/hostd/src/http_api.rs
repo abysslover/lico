@@ -121,7 +121,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             core::resources(shared)
         }
         ["v1", "accounts"] => match method {
-            "GET" => core::account_list(shared),
+            "GET" => crate::admin::account_list(shared),
             "POST" => {
                 let mut map = body_map(request).map_err(bad)?;
                 map.insert("op".into(), json!("account.create"));
@@ -155,7 +155,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
                 crate::new_session::session_create(shared, &kind, int(&map, "rate").unwrap_or(0) as u64, int(&map, "history").unwrap_or(0) as u64,
                                      int(&map, "payload").unwrap_or(shared.cfg.payload as i64) as usize,
                                      map.get("account").and_then(|a| a.as_str()), crate::wire::text(&map, "mode"),
-                                     crate::folders::Settings::of_request(&map))
+                                     crate::folders::settings_of_request(&map))
             }
             _ => return Err((405, "bad_request")),
         },
@@ -253,7 +253,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             if !valid_request("history", &req) {
                 return Err(bad("bad_request"));
             }
-            core::history(shared, id, before, limit)
+            crate::readback::history(shared, id, before, limit)
         }
         ["v1", "search"] => {
             allowed(method == "GET")?;
@@ -401,7 +401,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             if !valid_request("input", &map) || map.contains_key("attachment") { // a picture goes by the socket only (S05a): this route never reads a file
                 return Err(bad("bad_request"));
             }
-            core::input(shared, id, Some(int(&map, "generation").unwrap_or(0)), crate::wire::text(&map, "request_id"), crate::wire::text(&map, "text"), crate::session::Origin::Person, None)
+            crate::input::send(shared, id, Some(int(&map, "generation").unwrap_or(0)), crate::wire::text(&map, "request_id"), crate::wire::text(&map, "text"), crate::session::Origin::Person, None)
         }
         ["v1", "sessions", id, "mode"] if id_ok(id) => {
             allowed(method == "POST")?;
@@ -421,7 +421,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             if !valid_request("session.rebind", &map) {
                 return Err(bad("bad_request"));
             }
-            core::session_rebind(shared, id, int(&map, "generation").unwrap_or(0), crate::wire::text(&map, "account"))
+            crate::admin::session_rebind(shared, id, int(&map, "generation").unwrap_or(0), crate::wire::text(&map, "account"))
         }
         ["v1", "accounts", id, "rename"] if id_ok(id) => {
             allowed(method == "POST")?;
@@ -442,7 +442,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             if !valid_request("approval.answer", &map) {
                 return Err(bad("bad_request"));
             }
-            core::approval_answer(shared, crate::wire::text(&map, "session"), int(&map, "generation").unwrap_or(0), approval, crate::wire::text(&map, "answer"), map.get("keep").and_then(Value::as_bool).unwrap_or(false))
+            crate::input::approval_answer(shared, crate::wire::text(&map, "session"), int(&map, "generation").unwrap_or(0), approval, crate::wire::text(&map, "answer"), map.get("keep").and_then(Value::as_bool).unwrap_or(false))
         }
         ["v1", "views"] => {
             allowed(method == "POST")?;

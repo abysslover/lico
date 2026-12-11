@@ -185,7 +185,7 @@ pub fn run(args: Vec<String>) {
             for session in sessions {
                 session.lock().unwrap().sync_log();
             }
-            if registry::take_dirty() {
+            if crate::flags::take_dirty() {
                 registry::save(&shared);
             }
         });

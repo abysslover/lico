@@ -400,7 +400,7 @@ pub fn parse_slash_rename(text: &str) -> Option<Result<Option<String>, &'static 
     if arg == "--clear" {
         arg = "";
     }
-    if !crate::folders::valid_name(arg) {
+    if !crate::wire::valid_name(arg) {
         return Some(Err("bad_request"));
     }
     Some(Ok(Some(arg.trim().to_string())))
@@ -688,7 +688,7 @@ pub fn route_person_input(
             s.advance_input(request_id, InputState::Observed);
             if s.tab_closed {
                 s.tab_closed = false;
-                crate::registry::mark_dirty();
+                crate::flags::mark_dirty();
             }
         }
         match crate::call_room::dispatch_leading_mentions(shared, session, &targets, &clean_body, &context_bundle) {

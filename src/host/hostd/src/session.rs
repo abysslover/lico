@@ -415,7 +415,7 @@ pub struct Session {
     pub driver: Option<Box<dyn lico_driver::Link>>, // the link of a session of a driver kind, such as `local` (M16-P06)
     pub mode: &'static str, // "auto" (permissions skipped, the default of a new session) or "default" (the provider asks for what needs approval)
     pub provider: &'static str, // "codex" or "claude" for a provider session, empty otherwise
-    pub settings: crate::folders::Settings, // what the person chose: folder, name, model, effort
+    pub settings: crate::kept::Settings, // what the person chose: folder, name, model, effort
     pub codex_thread: Option<String>,
     window: VecDeque<(i64, Vec<u8>)>,
     window_cap: usize,
@@ -442,11 +442,11 @@ pub struct Session {
     pub input_tx: Option<SyncSender<String>>, // lines for the agent's standard input; a writer thread owns the pipe
     pub incoming_hops: u32, // how many sessions in a row forwarded the deepest text this session received in the last `HOPS_MEMORY` seconds (0: a person's); see `count_hops`
     pub hops_set_at: u64, // when `incoming_hops` was last set or raised (unix seconds; 0: long ago, a count made by hand in a test)
-    pub pending: crate::pending::Pending, // what this session's agent asked for that waits for the person (S04)
+    pub pending: crate::pending_state::Pending, // what this session's agent asked for that waits for the person (S04)
     pub made_by: Option<String>, // the session whose agent asked for this one with `create` (S04c); in memory only, a restart of the host forgets it
     pub finished_seq: i64, // last sequence number at which a provider turn finished (`-1` until a turn finishes; `>> ` echo never updates it)
     pub tab_closed: bool, // dismissed from the workbench tab bar (`×`, `/exit`, `/quit`); conversation stays resumable in `Chats`
-    pub peer_turn: crate::calls::PeerTurn, // approved agent-to-agent (`mcp__lico__send`) reply routing state
+    pub peer_turn: crate::peer_turn::PeerTurn, // approved agent-to-agent (`mcp__lico__send`) reply routing state
     pub offered: lico_offered::Offered, // what the program offers for the model and the effort (M25-P14): Codex and agy fill it; Claude's lists come from its help
 }
 
@@ -490,7 +490,7 @@ impl Session {
             codex: None,
             claude: None, driver: None,
             provider: "",
-            settings: crate::folders::Settings::default(),
+            settings: crate::kept::Settings::default(),
             mode: "auto",
             codex_thread: None,
             producing,
@@ -568,12 +568,12 @@ impl Session {
             if state == State::Exited {
                 self.drop_requests(); // nobody is left to tell what became of them
             }
-            crate::registry::mark_dirty();
+            crate::flags::mark_dirty();
         }
     }
 
     /// A session found on disk after a restart: its history and bindings, no process, state `disconnected`.
-    pub fn recovered(entry: &crate::registry::Entry, dir: &Path, retain: usize, window_cap: usize) -> (Session, Recovery) {
+    pub fn recovered(entry: &crate::kept::Entry, dir: &Path, retain: usize, window_cap: usize) -> (Session, Recovery) {
         let (log, next, report) = Log::recover(dir, &entry.session, retain);
         let mut s = Session::new(entry.session.clone(), false, dir, retain, window_cap);
         s.log = log;
@@ -600,7 +600,7 @@ impl Session {
             let mut derived = None;
             let _ = s.log.view().scan_each(|_, bytes| {
                 if let Some(rest) = std::str::from_utf8(bytes).ok().and_then(|t| t.strip_prefix(">> ")).filter(|r| !r.starts_with('[')) {
-                    derived = crate::folders::derive_auto_title(rest);
+                    derived = crate::wire::derive_auto_title(rest);
                     if derived.is_some() { return false; }
                 }
                 true
@@ -608,7 +608,7 @@ impl Session {
             s.auto_title = derived;
         }
         if s.auto_title != entry.auto_title {
-            crate::registry::mark_dirty();
+            crate::flags::mark_dirty();
         }
         (s, report)
     }
@@ -707,28 +707,28 @@ impl Session {
         self.last_active_at = now.max(self.last_active_at);
         self.peer_turn.on_record_input(false);
         self.append(b"[peer reply]".to_vec());
-        crate::echo::append(self, text, true);
+        for record in crate::echo::records_from(text, true) { self.append(record.into_bytes()); } // once for each input the host accepts
     }
 
     pub fn record_input(&mut self, request_id: &str, text: &str, origin: Origin, now: u64) {
         self.count_hops(origin, now);
         self.last_active_at = now.max(self.last_active_at);
         if origin == Origin::Person && self.auto_title.is_none() {
-            if let Some(title) = crate::folders::derive_auto_title(text) {
+            if let Some(title) = crate::wire::derive_auto_title(text) {
                 self.auto_title = Some(title);
-                crate::registry::mark_dirty();
+                crate::flags::mark_dirty();
             }
         }
         let is_person = matches!(origin, Origin::Person | Origin::Session(0));
         self.peer_turn.on_record_input(is_person);
-        if matches!(origin, Origin::Session(hops) if hops >= 1) && !crate::calls::is_create_prompt() {
+        if matches!(origin, Origin::Session(hops) if hops >= 1) && !crate::flags::is_create_prompt() {
             self.append(b"[peer turn started]".to_vec());
         } else if matches!(origin, Origin::PeerReply | Origin::PeerReplySession(_)) {
             self.append(b"[peer reply]".to_vec());
         } else if origin == Origin::Host {
             self.append(b"[host notice]".to_vec());
         }
-        crate::echo::append(self, text, origin != Origin::Person);
+        for record in crate::echo::records_from(text, origin != Origin::Person) { self.append(record.into_bytes()); }
         self.track_input(request_id);
     }
 

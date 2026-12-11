@@ -317,12 +317,12 @@ impl App {
         if ask.act == Act::RenameEntry {
             return self.rename_entry_submit(&ask, text);
         }
-        let outcome = if lico_host::folders::valid_name(text) {
+        let outcome = if lico_host::wire::valid_name(text) {
             self.ask_do(&ask, text, None, false).map_err(|(_, t)| t)
         } else if lico_host::wire::shows_nothing(text.trim()) {
             Err("the name shows nothing (only characters that are not drawn)".to_string())
         } else {
-            Err(format!("a name has at most {} characters and no line break", lico_host::folders::MAX_NAME))
+            Err(format!("a name has at most {} characters and no line break", lico_host::wire::MAX_NAME))
         };
         match outcome {
             Ok(done) => {

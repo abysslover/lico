@@ -6,4 +6,3 @@ limit = 800
 
 [files]
 "src/host/gui/src/gui/ui.rs" = 1114   # the same file, moved with the window crate (M26-P03); the number is not raised
-"src/host/hostd/src/core.rs" = 914

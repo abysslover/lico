@@ -86,7 +86,7 @@ fn an_input_goes_to_the_program_that_holds_the_link_and_is_recorded_as_typed() {
         let w = world(&[ONE]);
         let (reply, said) = asked(|_| {
             running(&w, provider, linked);
-            core::input(&w.shared, ONE, None, "r1", "hello", Origin::Person, None)
+            crate::input::send(&w.shared, ONE, None, "r1", "hello", Origin::Person, None)
         });
         assert_eq!(reply.unwrap()["duplicate"], false, "{provider}");
         assert_eq!(said, [format!("{linked} send r1 hello picture=false")]);
@@ -102,7 +102,7 @@ fn an_approval_answer_goes_to_the_program_with_the_word_of_the_person() {
             let (reply, said) = asked(|_| {
                 let generation = running(&w, linked, linked);
                 w.with(ONE, |s| s.approvals.push((7, "may it?".into())));
-                core::approval_answer(&w.shared, ONE, generation, 7, word, false)
+                crate::input::approval_answer(&w.shared, ONE, generation, 7, word, false)
             });
             assert!(reply.is_ok(), "{linked} {word}: {reply:?}");
             assert_eq!(said, [format!("{linked} answer 7 {allow}")]);
@@ -117,7 +117,7 @@ fn a_deferred_reply_goes_to_the_program_and_only_a_codex_turn_is_marked_busy_her
         let (busy, said) = asked(|_| {
             running(&w, linked, linked);
             w.with(ONE, |s| {
-                s.peer_turn.deferred_replies.push_back(crate::calls::DeferredReply { request_id: "p1".into(), send_text: "later".into(), shown_text: "later".into(), reply_slot: None });
+                s.peer_turn.deferred_replies.push_back(crate::peer_turn::DeferredReply { request_id: "p1".into(), send_text: "later".into(), shown_text: "later".into(), reply_slot: None });
                 s.set_busy(false);
                 crate::calls::flush_deferred(s);
                 assert!(s.peer_turn.deferred_replies.is_empty());
@@ -133,7 +133,7 @@ fn a_deferred_reply_goes_to_the_program_and_only_a_codex_turn_is_marked_busy_her
 fn a_new_session_starts_the_program_of_its_kind_with_the_conversation_it_was_asked_to_resume() {
     for (kind, program) in [("claude", "claude"), ("codex", "codex"), ("anything else", "codex")] {
         let w = world(&[]);
-        let settings = crate::folders::Settings { resume_id: Some("thread-9".into()), ..Default::default() };
+        let settings = crate::kept::Settings { resume_id: Some("thread-9".into()), ..Default::default() };
         let (made, said) = asked(|_| crate::folders::start_provider_session(&w.shared, kind, None, "auto", settings));
         let session = made.unwrap_or_else(|code| panic!("{kind}: {code}"));
         assert_eq!(said, [format!("{program} start Some(\"thread-9\")")]);

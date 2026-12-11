@@ -16,65 +16,14 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::core::{Reply, Shared};
 use crate::session::{obj, Session};
-use crate::wire::shows_nothing;
+use crate::kept::Settings;
+use crate::wire::name_shape;
 use lico_util::shape::{refused_char, valid_path_shape};
 
-pub const MAX_NAME: usize = 60; // characters
 const RECENT: usize = 10;
 const HELP_LIMIT: Duration = Duration::from_secs(3);
 const HELP_GRACE: Duration = Duration::from_secs(1);
 
-/// What a person chose for a session. Every field is optional; the default is "not chosen".
-#[derive(Clone, Default, Debug, PartialEq)]
-pub struct Settings {
-    pub cwd: Option<String>,             // a folder the person picked (canonical path; for a worktree session, `<workspace_root>/worktrees/<id>`)
-    pub name: Option<String>,            // the name the person gave it; none = the default text
-    pub model: Option<String>,           // `--model`; none = the program's default
-    pub effort: Option<String>,          // `--effort`; none = the program's default
-    pub worktree_repo: Option<String>,   // canonical parent git repository when started in a worktree (M02-P06)
-    pub worktree_branch: Option<String>, // branch created for that worktree (M02-P06)
-    pub resume_id: Option<String>,       // provider session/thread id to resume (`M07-P03`)
-    pub resume_latest: bool,             // a request, not a choice that is kept: continue the latest chat of the folder and account (`M10-P02`)
-    pub without_program: bool,           // a request too (`start: false`, agy only): the session is made with its record and no program, which starts at the first input (`M25-P32`)
-    pub target: Option<lico_driver::Target>, // where the model of a local session is (M16-P06): a loopback endpoint, the format, the model and the window
-}
-
-/// What a name may be made of, and how long: the shape a stored name is loaded by (a name stored before N1 that shows nothing stays as stored).
-fn name_shape(text: &str) -> bool {
-    text.chars().count() <= MAX_NAME && !text.chars().any(refused_char)
-}
-
-pub fn valid_name(text: &str) -> bool {
-    name_shape(text) && !shows_nothing(text.trim())
-}
-
-/// Derive a short, sanitized title from the first meaningful line of a user prompt (`<= 44` characters).
-pub fn derive_auto_title(text: &str) -> Option<String> {
-    const LIMIT: usize = 44;
-    for raw in text.lines() {
-        let cleaned: String = raw.chars().filter(|c| !refused_char(*c)).collect();
-        let trimmed = cleaned.trim();
-        if trimmed.is_empty() || lico_sayings::injected::not_a_title_line(trimmed) {
-            continue;
-        }
-        let compact = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
-        if compact.is_empty() || shows_nothing(&compact) {
-            continue;
-        }
-        let count = compact.chars().count();
-        let out = if count <= LIMIT {
-            compact
-        } else {
-            let mut head: String = compact.chars().take(LIMIT - 1).collect();
-            head.push('…');
-            head
-        };
-        if valid_name(&out) {
-            return Some(out);
-        }
-    }
-    None
-}
 
 pub fn valid_model(text: &str) -> bool {
     // the first character is a letter or digit, so a value can never read as an option of the program (`-x`)
@@ -85,91 +34,89 @@ pub fn valid_effort(text: &str) -> bool {
     !text.is_empty() && text.len() <= 16 && text.bytes().all(|b| b.is_ascii_lowercase())
 }
 
-impl Settings {
-    /// The choices of a `session.create` request (its shape was checked by `ipc::valid_request`).
-    pub fn of_request(request: &Map<String, Value>) -> Settings {
-        let field = |key: &str| request.get(key).and_then(Value::as_str).filter(|v| !v.is_empty()).map(str::to_string);
-        Settings {
-            cwd: field("cwd"),
-            name: field("name"),
-            model: field("model"),
-            effort: field("effort"),
-            worktree_repo: None,
-            worktree_branch: field("worktree_branch"),
-            resume_id: field("resume_id"),
-            resume_latest: request.get("resume_latest").and_then(Value::as_bool).unwrap_or(false),
-            without_program: request.get("start").and_then(Value::as_bool) == Some(false),
-            target: target_of_request(request),
-        }
+/// The choices of a `session.create` request (its shape was checked by `ipc::valid_request`).
+pub fn settings_of_request(request: &Map<String, Value>) -> Settings {
+    let field = |key: &str| request.get(key).and_then(Value::as_str).filter(|v| !v.is_empty()).map(str::to_string);
+    Settings {
+        cwd: field("cwd"),
+        name: field("name"),
+        model: field("model"),
+        effort: field("effort"),
+        worktree_repo: None,
+        worktree_branch: field("worktree_branch"),
+        resume_id: field("resume_id"),
+        resume_latest: request.get("resume_latest").and_then(Value::as_bool).unwrap_or(false),
+        without_program: request.get("start").and_then(Value::as_bool) == Some(false),
+        target: target_of_request(request),
     }
+}
 
-    /// The fields of the registry record: `scratch` is always written, the rest only when chosen.
-    pub fn record_fields(&self) -> Map<String, Value> {
-        let mut fields = obj(json!({"scratch": self.cwd.is_none()}));
-        for (key, value) in [
-            ("cwd", &self.cwd),
-            ("name", &self.name),
-            ("chosen_model", &self.model),
-            ("chosen_effort", &self.effort),
-            ("worktree_repo", &self.worktree_repo),
-            ("worktree_branch", &self.worktree_branch),
-        ] {
-            if let Some(value) = value {
-                fields.insert(key.to_string(), json!(value));
-            }
+/// The fields of the registry record: `scratch` is always written, the rest only when chosen.
+pub fn settings_record_fields(settings: &Settings) -> Map<String, Value> {
+    let mut fields = obj(json!({"scratch": settings.cwd.is_none()}));
+    for (key, value) in [
+        ("cwd", &settings.cwd),
+        ("name", &settings.name),
+        ("chosen_model", &settings.model),
+        ("chosen_effort", &settings.effort),
+        ("worktree_repo", &settings.worktree_repo),
+        ("worktree_branch", &settings.worktree_branch),
+    ] {
+        if let Some(value) = value {
+            fields.insert(key.to_string(), json!(value));
         }
-        if let Some(t) = &self.target {
-            fields.extend([("local_endpoint", json!(t.addr.to_string())), ("local_api", json!(t.api.word())), ("local_context", json!(t.context_tokens))].map(|(k, v)| (k.to_string(), v)));
-        }
-        fields
     }
+    if let Some(t) = &settings.target {
+        fields.extend([("local_endpoint", json!(t.addr.to_string())), ("local_api", json!(t.api.word())), ("local_context", json!(t.context_tokens))].map(|(k, v)| (k.to_string(), v)));
+    }
+    fields
+}
 
-    /// Read the fields back. A record without `scratch` is an older one: a scratch workspace. A field that is
-    /// present with the wrong shape stops the load, like every other field of the registry.
-    pub fn from_record(value: &Value, session: &str) -> Result<Settings, String> {
-        let bad = |what: &str| format!("sessions.json has an invalid {what} for {session}");
-        let scratch = match value.get("scratch") {
-            None | Some(Value::Null) => true,
-            Some(Value::Bool(b)) => *b,
-            Some(_) => return Err(bad("scratch flag")),
-        };
-        let text = |key: &str, ok: fn(&str) -> bool| -> Result<Option<String>, String> {
-            match value.get(key) {
-                None | Some(Value::Null) => Ok(None),
-                Some(Value::String(s)) if ok(s) => Ok(Some(s.clone())),
-                Some(_) => Err(bad(key)),
-            }
-        };
-        let cwd = text("cwd", |s| valid_path_shape(s) && Path::new(s).is_absolute())?;
-        if scratch == cwd.is_some() {
-            return Err(bad("folder"));
+/// Read the fields back. A record without `scratch` is an older one: a scratch workspace. A field that is
+/// present with the wrong shape stops the load, like every other field of the registry.
+pub fn settings_from_record(value: &Value, session: &str) -> Result<Settings, String> {
+    let bad = |what: &str| format!("sessions.json has an invalid {what} for {session}");
+    let scratch = match value.get("scratch") {
+        None | Some(Value::Null) => true,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(bad("scratch flag")),
+    };
+    let text = |key: &str, ok: fn(&str) -> bool| -> Result<Option<String>, String> {
+        match value.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) if ok(s) => Ok(Some(s.clone())),
+            Some(_) => Err(bad(key)),
         }
-        let worktree_repo = text("worktree_repo", |s| valid_path_shape(s) && Path::new(s).is_absolute())?;
-        let worktree_branch = text("worktree_branch", crate::worktree::valid_branch_shape)?;
-        if worktree_repo.is_some() != worktree_branch.is_some() || (worktree_repo.is_some() && cwd.is_none()) {
-            return Err(bad("worktree"));
-        }
-        // A name stored before the hidden characters were refused loads without them; one holding a control character stops the load as before.
-        let name = match value.get("name") {
-            Some(Value::String(s)) if !s.chars().any(char::is_control) => {
-                let kept: String = s.chars().filter(|c| !refused_char(*c)).collect();
-                if name_shape(&kept) { Some(kept) } else { return Err(bad("name")) }
-            }
-            _ => text("name", name_shape)?,
-        };
-        let model = text("chosen_model", valid_model)?;
-        let target = match value.get("local_endpoint") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(endpoint)) => {
-                let addr = lico_driver::parse_endpoint(endpoint).ok_or_else(|| bad("local endpoint"))?;
-                let api = value.get("local_api").and_then(Value::as_str).and_then(lico_driver::parse_api).ok_or_else(|| bad("local api"))?;
-                let context_tokens = value.get("local_context").and_then(Value::as_u64).filter(|n| *n <= 1_048_576).ok_or_else(|| bad("local context"))? as u32;
-                Some(lico_driver::Target { addr, api, model: model.clone().ok_or_else(|| bad("model"))?, context_tokens })
-            }
-            Some(_) => return Err(bad("local endpoint")),
-        };
-        Ok(Settings { target, cwd, name, model, effort: text("chosen_effort", valid_effort)?, worktree_repo, worktree_branch, resume_id: None, resume_latest: false, without_program: false })
+    };
+    let cwd = text("cwd", |s| valid_path_shape(s) && Path::new(s).is_absolute())?;
+    if scratch == cwd.is_some() {
+        return Err(bad("folder"));
     }
+    let worktree_repo = text("worktree_repo", |s| valid_path_shape(s) && Path::new(s).is_absolute())?;
+    let worktree_branch = text("worktree_branch", crate::worktree::valid_branch_shape)?;
+    if worktree_repo.is_some() != worktree_branch.is_some() || (worktree_repo.is_some() && cwd.is_none()) {
+        return Err(bad("worktree"));
+    }
+    // A name stored before the hidden characters were refused loads without them; one holding a control character stops the load as before.
+    let name = match value.get("name") {
+        Some(Value::String(s)) if !s.chars().any(char::is_control) => {
+            let kept: String = s.chars().filter(|c| !refused_char(*c)).collect();
+            if name_shape(&kept) { Some(kept) } else { return Err(bad("name")) }
+        }
+        _ => text("name", name_shape)?,
+    };
+    let model = text("chosen_model", valid_model)?;
+    let target = match value.get("local_endpoint") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(endpoint)) => {
+            let addr = lico_driver::parse_endpoint(endpoint).ok_or_else(|| bad("local endpoint"))?;
+            let api = value.get("local_api").and_then(Value::as_str).and_then(lico_driver::parse_api).ok_or_else(|| bad("local api"))?;
+            let context_tokens = value.get("local_context").and_then(Value::as_u64).filter(|n| *n <= 1_048_576).ok_or_else(|| bad("local context"))? as u32;
+            Some(lico_driver::Target { addr, api, model: model.clone().ok_or_else(|| bad("model"))?, context_tokens })
+        }
+        Some(_) => return Err(bad("local endpoint")),
+    };
+    Ok(Settings { target, cwd, name, model, effort: text("chosen_effort", valid_effort)?, worktree_repo, worktree_branch, resume_id: None, resume_latest: false, without_program: false })
 }
 
 /// The folder a person picked, checked: absolute, present, a directory, listable, and neither equal to nor inside
@@ -612,6 +559,7 @@ pub fn options(shared: &Shared) -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire::{valid_name, MAX_NAME};
 
     /// The part of `claude --help` of Claude Code 2.1.310 that names the two options (wrapped as the program wraps it).
     const HELP: &str = "Usage: claude [options] [command] [prompt]\n\nOptions:\n  --effort <level>                      Effort level for the current session\n                                        (low, medium, high, xhigh, max)\n  --environment <environment_id>        Create a new cloud session that runs on\n                                        the given self-hosted environment\n  --fallback-model <model>              Enable automatic fallback to specified\n                                        model(s) when the default model is\n  --model <model>                       Model for the current session. Provide\n                                        an alias for the latest model (e.g.\n                                        'fable', 'opus', or 'sonnet') or a\n                                        model's full name.\n  -v, --version                         Output the version number\n";
@@ -674,19 +622,19 @@ mod tests {
     #[test]
     fn a_name_stored_with_a_hidden_character_loads_without_it_and_a_folder_with_one_does_not_load() {
         let record = |fields: Value| { let mut r = json!({"scratch": true}); r.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone()); r };
-        let name = |name: &str| Settings::from_record(&record(json!({"name": name})), "s1");
+        let name = |name: &str| settings_from_record(&record(json!({"name": name})), "s1");
         assert_eq!(name("a\u{200b}b\u{202e}c\u{e0041}").unwrap().name.as_deref(), Some("abc"));
         assert_eq!(name("a\u{200d}b").unwrap().name.as_deref(), Some("a\u{200d}b")); // the joiner stays
         assert!(name("a\u{85}b").is_err() && name("a\nb").is_err());                // a control character stopped the load before, and still does
         assert!(name(&"\u{200b}".repeat(5).chars().chain("x".repeat(MAX_NAME + 1).chars()).collect::<String>()).is_err());
-        let folder = Settings::from_record(&json!({"scratch": false, "cwd": "/work/\u{202e}p"}), "s1");
+        let folder = settings_from_record(&json!({"scratch": false, "cwd": "/work/\u{202e}p"}), "s1");
         assert_eq!(folder, Err("sessions.json has an invalid cwd for s1".to_string()));
     }
 
     /// N1 refuses what comes in; a name already stored that shows nothing loads as it was stored, as a label does.
     #[test]
     fn a_name_stored_before_that_shows_nothing_still_loads_as_stored() {
-        let name = |name: &str| Settings::from_record(&json!({"scratch": true, "name": name}), "s1");
+        let name = |name: &str| settings_from_record(&json!({"scratch": true, "name": name}), "s1");
         assert_eq!(name("\u{3164}").unwrap().name.as_deref(), Some("\u{3164}"));
         assert_eq!(name("\u{2800}\u{2800}").unwrap().name.as_deref(), Some("\u{2800}\u{2800}"));
     }
@@ -759,21 +707,13 @@ mod tests {
     #[test]
     fn the_registry_fields_round_trip_and_an_older_record_is_a_scratch_session() {
         let chosen = Settings { cwd: Some("/work/project".into()), name: Some("api".into()), model: Some("opus".into()), effort: Some("high".into()), ..Settings::default() };
-        let record = Value::Object(chosen.record_fields());
-        assert_eq!(Settings::from_record(&record, "s1").unwrap(), chosen);
+        let record = Value::Object(settings_record_fields(&chosen));
+        assert_eq!(settings_from_record(&record, "s1").unwrap(), chosen);
         assert_eq!(record["scratch"], json!(false));
-        assert_eq!(Settings::from_record(&json!({"session": "s1"}), "s1").unwrap(), Settings::default());
-        assert_eq!(Value::Object(Settings::default().record_fields()), json!({"scratch": true}));
+        assert_eq!(settings_from_record(&json!({"session": "s1"}), "s1").unwrap(), Settings::default());
+        assert_eq!(Value::Object(settings_record_fields(&Settings::default())), json!({"scratch": true}));
         for wrong in [json!({"scratch": "yes"}), json!({"scratch": true, "cwd": "/x"}), json!({"scratch": false}), json!({"scratch": false, "cwd": "relative"}), json!({"name": 5}), json!({"chosen_effort": "High"})] {
-            assert!(Settings::from_record(&wrong, "s1").is_err(), "{wrong}");
+            assert!(settings_from_record(&wrong, "s1").is_err(), "{wrong}");
         }
-    }
-
-    #[test]
-    fn slash_commands_never_become_auto_titles_while_multiline_prompts_keep_first_real_line() {
-        for slash in ["/exit", "  /exit  ", "/quit", "/model sonnet", "/compact"] {
-            assert_eq!(derive_auto_title(slash), None, "{slash}");
-        }
-        assert_eq!(derive_auto_title("/model sonnet\n너는 세션이 유지되고 있니?"), Some("너는 세션이 유지되고 있니?".into()));
     }
 }

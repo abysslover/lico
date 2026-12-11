@@ -51,7 +51,7 @@ fn stand_of(shared: &Shared, state: &std::path::Path, session: &str, now: i64) -
 }
 
 fn send(shared: &Shared, session: &str, request: &str, text: &str) -> bool {
-    match core::input(shared, session, None, request, text, Origin::Host, None) {
+    match crate::input::send(shared, session, None, request, text, Origin::Host, None) {
         Ok(_) => true,
         Err(code) => {
             eprintln!("lico-host: decision notice not sent session={session} cause={code}");

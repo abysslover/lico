@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 
 use crate::core::{find, session_resume, start_session, Reply, Shared};
-use crate::folders::Settings;
+use crate::kept::Settings;
 use crate::session::{obj, Session, State};
 
-pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64, size: usize, account: Option<&str>, mode: &str, chosen: crate::folders::Settings) -> Reply {
+pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64, size: usize, account: Option<&str>, mode: &str, chosen: crate::kept::Settings) -> Reply {
     let mode: &'static str = if mode == "default" { "default" } else { "auto" };
     let asked_latest = chosen.resume_latest;
     if asked_latest && (!matches!(kind, "claude" | "codex") || chosen.worktree_branch.is_some()) {
@@ -124,7 +124,7 @@ fn reopen(shared: &Arc<Shared>, session: &str, state: &str, start: bool) -> Resu
         let mut s = found.lock().unwrap();
         if s.tab_closed {
             s.tab_closed = false;
-            crate::registry::mark_dirty();
+            crate::flags::mark_dirty();
         }
         return Ok(Some(obj(json!({"session": s.id, "generation": s.generation}))));
     }

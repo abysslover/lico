@@ -159,7 +159,7 @@ impl Surface for HostSurface {
                     Effect::Failed(request_id) => s.advance_input(&request_id, InputState::Failed),
                     Effect::Session(id) => {
                         s.codex_thread = Some(id);
-                        crate::registry::mark_dirty();
+                        crate::flags::mark_dirty();
                     }
                     Effect::Model(model) => s.model = Some(model),
                     Effect::Offer(offer) => s.offered = offer,

@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use crate::calls::{self, Window};
 use crate::core::{self, Shared};
-use crate::folders::{self, Settings};
+use crate::kept::Settings;
 use lico_text::leads;
 use crate::pending::{self, Asked, Request};
 use crate::session::State;
@@ -21,7 +21,7 @@ use crate::transfer::{self, By, MAX_HOPS};
 /// Sessions of one caller that are running, and of all callers.
 pub const PER_CALLER: usize = 4;
 pub const IN_ALL: usize = 8;
-/// What the name an agent gives may hold, so that the name with `made by` and the caller's label (cut to `MADE_BY_CHARS`) stays within `folders::MAX_NAME`.
+/// What the name an agent gives may hold, so that the name with `made by` and the caller's label (cut to `MADE_BY_CHARS`) stays within `wire::MAX_NAME`.
 pub const NAME_CHARS: usize = 36;
 const MADE_BY_CHARS: usize = 12;
 const FOLDER_CHARS: usize = 40;
@@ -196,7 +196,7 @@ fn ask(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &M
         Some(Value::String(name)) => name.trim(),
         Some(_) => return Err(needs()),
     };
-    if name.chars().count() > NAME_CHARS || (!name.is_empty() && (!folders::valid_name(name) || leads::agent_text(name).removed > 0)) {
+    if name.chars().count() > NAME_CHARS || (!name.is_empty() && (!crate::wire::valid_name(name) || leads::agent_text(name).removed > 0)) {
         return Err(needs());
     }
     let name = plain(name);
@@ -426,7 +426,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
         s.made_by = Some(caller.to_string());
         s.generation as i64
     };
-    match calls::with_create_prompt(|| transfer::send(shared, Some(caller), &id, "text", prompt, By::Session)) {
+    match crate::flags::with_create_prompt(|| transfer::send(shared, Some(caller), &id, "text", prompt, By::Session)) {
         Ok(done) => {
             let kword = kind_word(caller_provider, target_kind);
             Ok(format!(

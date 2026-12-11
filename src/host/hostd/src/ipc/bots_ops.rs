@@ -39,7 +39,7 @@ pub(super) fn pin(shared: &Arc<Shared>, dir: &str, kind: &str, account: Option<&
         return Err("bot_exists");
     }
     let _pinning = bots::Pinning::begin(&canonical); // until the Bot is written below: a program that is given its tool at its start (agy) starts with it
-    let settings = crate::folders::Settings { cwd: Some(canonical.clone()), name: Some(NAME.to_string()), ..crate::folders::Settings::default() };
+    let settings = crate::kept::Settings { cwd: Some(canonical.clone()), name: Some(NAME.to_string()), ..crate::kept::Settings::default() };
     let created = crate::new_session::session_create(shared, kind, 0, 0, shared.cfg.payload, account, "default", settings)?;
     let session = created.get("session").and_then(Value::as_str).ok_or("busy")?.to_string();
     let generation = created.get("generation").and_then(Value::as_i64).unwrap_or(1);

@@ -197,7 +197,7 @@ fn name_problem(name: &str) -> Option<String> {
         Some("the name has a line break or another control character".into())
     } else if lico_host::wire::shows_nothing(name) {
         Some("the name shows nothing (only characters that are not drawn)".into())
-    } else if !lico_host::folders::valid_name(name) {
+    } else if !lico_host::wire::valid_name(name) {
         Some("the name has more than 60 characters".into())
     } else {
         None

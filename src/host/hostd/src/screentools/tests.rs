@@ -84,7 +84,7 @@ impl Room {
     }
     fn decide(&self, id: i64, what: &str, keep: bool) -> crate::core::Reply {
         let generation = self.w.with(ONE, |s| s.generation as i64);
-        crate::core::approval_answer(&self.w.shared, ONE, generation, id, what, keep)
+        crate::input::approval_answer(&self.w.shared, ONE, generation, id, what, keep)
     }
     fn notices(&self) -> Vec<String> {
         std::iter::from_fn(|| self.w.delivered(ONE)).collect()
