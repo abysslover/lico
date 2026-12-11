@@ -1,7 +1,7 @@
 # M28-P05f Plan: The Readers Of The Programs' Own Past Records Become A Component (`lico-records`)
 
-- Status: in_progress (the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0
+- Status: done (local; see the report; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1 (the counts of the tests that stay in the host corrected after the code was moved: five, not four; 35 move, not 31)
 - Branch: `phase/M28-P05f-records-component`, on `phase/M28-P05e-sayings-component` (`9f612dd`)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P05e (`lico-sayings 0.0.1`, `lico-util 0.0.4`)
@@ -41,11 +41,11 @@ Both stay in the host, in a thin module `records` that is only `name_of` and `ch
 
 ## Steps
 
-1. [ ] S1 `components/records/` (manifest, `SPEC.md`, the files moved with `git mv`: `mod.rs` becomes `lib.rs` without `name_of`, `compressed_stream`, `fixture` and `raw_frame`; `agy.rs`, `claude.rs`, `codex.rs`, `until.rs`, `versions.rs`, `window.rs`; a `testing` feature with the builders the host's tests need; a local `Scratch`), the 19 + 4 + 5 + 3 unit tests that test the adapters alone go with it (counts in the report), `tests/contract.rs`.
-2. [ ] S2 The host: `records` is `mod.rs` with `name_of` and `check` and the four tests that are the host's (`records/check_tests.rs`: the name, the three runs of the command, and the SHA-256 of the decoded fixtures, which needs the host's hash); callers by prefix (`crate::records::` to `lico_records::`) in `ipc/*`, `chats/*` and `main.rs`; `chats` takes `lico_zstd::Frames::new` and `lico_zstd::testing::{fixture, raw_frame}` directly; `spec/bot-index.md`, `ipc/bots_spec_tests.rs`, the comments that name `records/...`, `spec/host-gui.md` if it counts them.
-3. [ ] S3 Testmap (the `records` line says what is left of it; the two fixtures' `cargo = ["records::"]` lines are re-read: the component's tests now take the agy-store and zstd fixtures through their `testing` features, so the component graph selects them), `tests/test_selection.py` (the set for a `Cargo.lock` change).
-4. [ ] S4 Receipts (`lico-records`, nothing else changes below it), `check`, `graph`, `verify`; measure.
-5. [ ] S5 Patch 0.9.53, CHANGELOG with the measure, the report, the milestone row.
+1. [x] S1 `components/records/` (manifest, `SPEC.md`, the files moved with `git mv`: `mod.rs` becomes `lib.rs` without `name_of`, `compressed_stream`, `fixture` and `raw_frame`; `agy.rs`, `claude.rs`, `codex.rs`, `until.rs`, `versions.rs`, `window.rs`; a `testing` feature with the builders the host's tests need; a local `Scratch`), the 19 + 6 + 7 + 3 = 35 unit tests that test the adapters alone go with it (`tests.rs` 19, `window_tests.rs` 6, `zstd_tests.rs` 7, `until_tests.rs` 3), `tests/contract.rs`.
+2. [x] S2 The host: `records` is `mod.rs` with `name_of` and `check` and the five tests that are the host's (`records/tests.rs`: the name, the three runs of the command, and the SHA-256 of the decoded fixtures, which needs the host's hash); callers by prefix (`crate::records::` to `lico_records::`) in `ipc/*`, `chats/*` and `main.rs`; `chats` takes `lico_zstd::Frames::new` and `lico_zstd::testing::{fixture, raw_frame}` directly; `spec/bot-index.md`, `ipc/bots_spec_tests.rs`, the comments that name `records/...`, `spec/host-gui.md` if it counts them.
+3. [x] S3 Testmap (the `records` line says what is left of it; the two fixtures' `cargo = ["records::"]` lines are re-read: the component's tests now take the agy-store and zstd fixtures through their `testing` features, so the component graph selects them), `tests/test_selection.py` (the set for a `Cargo.lock` change).
+4. [x] S4 Receipts (`lico-records`, nothing else changes below it), `check`, `graph`, `verify`; measure.
+5. [x] S5 Patch 0.9.53, CHANGELOG with the measure, the report, the milestone row.
 
 ## Acceptance
 
@@ -62,5 +62,5 @@ No screen changes. The check is the real run of the Python tests that read a pas
 ## Risks, said to the owner
 
 - Twelve call sites change a prefix: mechanical, compiler-checked.
-- Four tests that need the host (the name, the command) stay behind and use the component's builders through its `testing` feature: if one is lost the count says so.
+- Five tests that need the host (the name, the command, the SHA-256 of the frames) stay behind and use the component's builders through its `testing` feature: if one is lost the count says so (40 before: 35 + 5).
 - A real record of the owner may carry a version that is not in the table: `lico records check` is run before and after, and the two outputs must be equal.

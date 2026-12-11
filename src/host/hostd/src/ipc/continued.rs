@@ -234,12 +234,12 @@ pub(super) fn outside(shared: &Arc<Shared>, conversation: &serde_json::Map<Strin
     let place = Waiting::take().ok_or("busy")?;
     let found = {
         let _reading = transfer::take(&READING, READERS).ok_or("busy")?;
-        crate::records::read(from, &home, id, RAW_CAP / 2).map_err(|refusal| {
+        lico_records::read(from, &home, id, RAW_CAP / 2).map_err(|refusal| {
             eprintln!("lico-host: continued: the conversation of {from} was not read: {}", refusal.words());
             refusal.code()
         })?
     };
-    let (records, runs) = crate::records::to_records(&found);
+    let (records, runs) = lico_records::to_records(&found);
     let (code, now) = (lico_util::random::random_hex(4), crate::session::now_secs() as i64);
     let offset = transfer::utc_offset(now);
     let name = text("name").map_or_else(|| crate::records::name_of(&found), str::to_string);

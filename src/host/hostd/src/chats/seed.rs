@@ -253,7 +253,7 @@ const MAX_SEED_DECODED: u64 = 256 << 20;
 /// What was said last in a Codex record that is compressed, read through the adapter of `records` (which decodes it as a stream in a bounded memory, and refuses by name a record of a version
 /// that was not measured, one that does not decode and one over the bound): nothing when it is refused.
 fn packed_turns(home: &Path, resume_id: &str, decoded_bound: u64) -> Vec<Turn> {
-    crate::records::read_codex_bounded(home, resume_id, MAX_SEED_BYTES as usize, decoded_bound)
+    lico_records::read_codex_bounded(home, resume_id, MAX_SEED_BYTES as usize, decoded_bound)
         .map(|found| found.said.into_iter().map(|s| (s.user, s.text, s.at)).collect())
         .unwrap_or_default()
 }
@@ -441,7 +441,7 @@ mod tests {
 
     #[test]
     fn the_past_of_a_resumed_compressed_conversation_is_read_from_its_stream_in_order_and_is_nothing_when_it_cannot_be_read() {
-        let whole = crate::records::fixture("codex_400");
+        let whole = lico_zstd::testing::fixture("codex_400");
         let home = packed_home(PACKED_ID, whole);
         let turns = packed_turns(&home, PACKED_ID, MAX_SEED_DECODED);
         assert_eq!(turns.len(), 800, "400 questions and 400 answers");
@@ -459,7 +459,7 @@ mod tests {
 
     #[test]
     fn what_a_follower_looks_for_is_a_plain_record_and_never_a_compressed_one() {
-        let home = packed_home(PACKED_ID, crate::records::fixture("codex_one"));
+        let home = packed_home(PACKED_ID, lico_zstd::testing::fixture("codex_one"));
         assert_eq!(locate_codex_file(&home, PACKED_ID), None, "a compressed file has no byte position to follow from");
         let day = home.join("sessions").join("2026").join("11").join("01");
         let plain = day.join(format!("rollout-2026-11-01T10-00-00-{PACKED_ID}.jsonl"));

@@ -1,6 +1,6 @@
 //! The long records read in pieces, as the host uses them (`M25-P28e`): what the build reads of a record longer than a search opens, what a search reads of it, and what that costs against the budget of the call.
 //!
-//! `records::pieces` cuts a record by its own bytes into pieces of 32 MiB; `hist_pieces` is how the index holds them. The build reads the whole record once, as a stream, and keeps the text of each piece
+//! `lico_records::pieces` cuts a record by its own bytes into pieces of 32 MiB; `hist_pieces` is how the index holds them. The build reads the whole record once, as a stream, and keeps the text of each piece
 //! (`texts_for_index`); a search the index names pieces for reads those pieces and no others (`read`), newest first, and judges the sayings of them together as it judges any conversation's. Each piece costs
 //! the bytes it is (a Codex rollout counts `CODEX_WEIGHT` times, as it is stored compressed and read decoded) and, for a Codex rollout, a share of the bytes decoded and thrown away to get to it
 //! (`SKIP_DIVISOR`): the budget of a call (`HUGE_BYTES`) pays for the pieces a call can read in its time, and the ones it cannot pay for are counted and left.
@@ -12,9 +12,9 @@ use crate::chats::ChatItem;
 use crate::core::Shared;
 use lico_search::hist_corpus::{self, READ_BYTES};
 use lico_search::hist_pieces::{self, MAX_PIECES};
-use crate::records::{self, Found, Refusal, PIECE_BYTES};
+use lico_records::{Found, Refusal, PIECE_BYTES};
 
-const _: () = assert!(MAX_PIECES as u64 == records::MAX_RECORD / PIECE_BYTES, "a mask of the pieces of a record is a u64, one bit for each of them");
+const _: () = assert!(MAX_PIECES as u64 == lico_records::MAX_RECORD / PIECE_BYTES, "a mask of the pieces of a record is a u64, one bit for each of them");
 
 /// A piece of a compressed Codex rollout is reached by decoding what is before it: of the bytes decoded and thrown away, one in this many counts against the budget (a decode is faster than a read of the lines).
 const SKIP_DIVISOR: u64 = 4;
@@ -67,7 +67,7 @@ fn merged(piece: impl Fn(u64) -> Result<Found, Refusal>, mask: u64) -> Result<Fo
 
 /// The home that holds the record of `item`, and the program: none for a conversation that is not one a record is cut for.
 fn source<'a>(shared: &Shared, item: &'a ChatItem) -> Option<(&'static str, std::path::PathBuf, &'a str)> {
-    let program = records::PROGRAMS.iter().copied().find(|p| *p == item.provider)?;
+    let program = lico_records::PROGRAMS.iter().copied().find(|p| *p == item.provider)?;
     let home = super::continued::home_for(shared, program, item.account.as_deref())?;
     Some((program, home, item.provider_session.as_str()))
 }
@@ -80,7 +80,7 @@ pub(super) fn read(shared: &Shared, item: &ChatItem, mask: u64) -> Result<Found,
 
 /// `read` with the size of a piece given (the tests cut small records into small pieces).
 pub(super) fn read_in(program: &str, home: &Path, id: &str, mask: u64, size: u64) -> Result<Found, Refusal> {
-    merged(|k| records::piece(program, home, id, k, READ_BYTES, BIG_FILE, size), mask)
+    merged(|k| lico_records::piece(program, home, id, k, READ_BYTES, BIG_FILE, size), mask)
 }
 
 /// The text of each piece of a long record for the index, in the order of the pieces: what was said in it as the index holds it, none for a piece that said more than a search reads of it (it is in the
@@ -94,7 +94,7 @@ pub(super) fn texts_for_index(shared: &Shared, item: &ChatItem) -> Result<Vec<Op
 /// `texts_for_index` with the size of a piece given.
 pub(super) fn texts_in(program: &str, home: &Path, id: &str, size: u64) -> Result<Vec<Option<Vec<u8>>>, Refusal> {
     let mut texts: Vec<Option<Vec<u8>>> = Vec::new();
-    records::pieces(program, home, id, READ_BYTES, BIG_FILE, size, &mut |_, piece| {
+    lico_records::pieces(program, home, id, READ_BYTES, BIG_FILE, size, &mut |_, piece| {
         texts.push(match piece {
             Ok(found) if found.left_out == 0 => hist_corpus::doc_text(found.said.iter().map(|s| s.text.as_str())),
             Ok(_) => None,

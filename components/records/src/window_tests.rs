@@ -3,10 +3,9 @@
 
 use serde_json::json;
 
-use super::tests::{put, ID};
 use super::window::{beyond, piece, pieces};
 use super::*;
-use crate::handoff::Scratch;
+use crate::testing::{message, put, Scratch, ID};
 
 const LIMIT: u64 = 1 << 30;
 const CAP: usize = 1 << 20;
@@ -32,7 +31,7 @@ fn meta(version: &str) -> Line {
 
 fn codex(n: usize, text: &str) -> Line {
     let (role, kind) = if n % 2 == 0 { ("user", "input_text") } else { ("assistant", "output_text") };
-    Line { json: super::tests::message(role, kind, text, "2026-11-01T10:00:01Z"), said: Some(text.into()) }
+    Line { json: message(role, kind, text, "2026-11-01T10:00:01Z"), said: Some(text.into()) }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -55,7 +54,7 @@ fn written(form: Form, lines: &[Line]) -> Scratch {
     match form {
         Form::Claude => put(&home.0, &format!("projects/-work-proj/{ID}.jsonl"), body.as_bytes()),
         Form::CodexPlain => put(&home.0, &format!("sessions/2026/11/01/rollout-2026-11-01T10-00-00-{ID}.jsonl"), body.as_bytes()),
-        Form::CodexPacked => put(&home.0, &format!("sessions/2026/11/01/rollout-2026-11-01T10-00-00-{ID}.jsonl.zst"), &super::raw_frame(body.as_bytes())),
+        Form::CodexPacked => put(&home.0, &format!("sessions/2026/11/01/rollout-2026-11-01T10-00-00-{ID}.jsonl.zst"), &lico_zstd::testing::raw_frame(body.as_bytes())),
     };
     home
 }

@@ -300,7 +300,7 @@ chats = ["host"]
 pending = ["host"]
 procs = ["host"]
 claude_home = ["host"]   # the home that the host gives the Claude program for a session (M28-P05d); the reader of its record is the component `lico-claude-record`
-records = ["host"]   # the readers of the programs' own past records and `lico records check` (M25-P20)
+records = ["host"]   # the name of a new session taken from a past conversation and `lico records check` (M25-P20); the readers of the programs' own records are the component `lico-records` (M28-P05f)
 quota = ["host"]
 registry = ["host"]
 search = ["host"]
@@ -441,13 +441,13 @@ reason = "the simulator of agy acp and its capabilities, started or read by path
 glob = "components/agy-store/fixtures/*"
 tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_agy_store_scroll_window.py", "tests/test_follow_held.py", "tests/test_continue_records.py"]
 cargo = ["records::"]
-reason = "the store of a conversation of agy made with the real SQLite library, and what was said in it: the unit tests of the component `lico-agy-store` include them (`include_bytes!`) and hand them to the tests of the adapter of the host (`records::`), and the generator is held to the same helper as the host test"
+reason = "the store of a conversation of agy made with the real SQLite library, and what was said in it: the unit tests of the component `lico-agy-store` include them (`include_bytes!`) and hand them to the tests of the adapter in the component `lico-records` and to the command `records check` of the host (`records::`), and the generator is held to the same helper as the host test"
 
 [[sources]]
 glob = "components/zstd/fixtures/*"
 tests = ["tests/test_continue_records.py"]
 cargo = ["records::", "chats::"]
-reason = "compressed records made by the real zstd program, and the manifest with the SHA-256 of what each one decodes to (made by Python, not by Rust): the unit tests of the decoder (the component `lico-zstd`) include them (`include_bytes!`), and the hand-over test copies one into a Codex home"
+reason = "compressed records made by the real zstd program, and the manifest with the SHA-256 of what each one decodes to (made by Python, not by Rust): the unit tests of the decoder (the component `lico-zstd`) include them (`include_bytes!`), the tests of the adapter (the component `lico-records`) and of the Chats list take them through its `testing` feature, and the hand-over test copies one into a Codex home"
 
 [[sources]]
 glob = "tests/agy_store_db.py"

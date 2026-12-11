@@ -111,7 +111,7 @@ fn the_specification_of_the_index_states_the_constants_the_code_has() {
         ("MAX_DOCS", "hist_corpus.rs", count(lico_search::hist_corpus::MAX_DOCS)),
         ("MANIFEST_BYTES", "hist_corpus.rs", spec_bytes(lico_search::hist_corpus::MANIFEST_BYTES)),
         ("OPEN_TEXT_BYTES", "hist_corpus.rs", spec_bytes(lico_search::hist_corpus::OPEN_TEXT_BYTES)),
-        ("PIECE_BYTES", "records/window.rs", spec_bytes(crate::records::PIECE_BYTES)),
+        ("PIECE_BYTES", "components/records/src/window.rs", spec_bytes(lico_records::PIECE_BYTES)),
         ("SEARCH_CAP", "ipc/bots_chats.rs", bytes(SEARCH_CAP)),
         ("SEARCH_FILE", "ipc/bots_chats.rs", spec_bytes(SEARCH_FILE)),
         ("BIG_FILE", "ipc/bots_chats.rs", spec_bytes(bots_chats::BIG_FILE)),

@@ -28,7 +28,8 @@ use lico_bots::bots::{self, Bot};
 use crate::chats::{norm_path, ChatItem};
 use crate::continuation::{self, Head, Times};
 use crate::core::{Reply, Shared};
-use crate::records::{self, Found, Refusal};
+use crate::records;
+use lico_records::{Found, Refusal};
 use crate::session::{now_secs, obj};
 use crate::transfer;
 
@@ -98,7 +99,7 @@ fn parse_handle(text: &str) -> Option<(&str, &str, Option<&str>)> {
         None => (rest, None),
     };
     let plain = |id: &str| lico_util::shape::valid_provider_session(id);
-    (records::PROGRAMS.contains(&provider) && plain(id) && account.is_none_or(plain)).then_some((provider, id, account))
+    (lico_records::PROGRAMS.contains(&provider) && plain(id) && account.is_none_or(plain)).then_some((provider, id, account))
 }
 
 /// Whether `item` is the conversation of a handle's account: none means the program's own home.
@@ -227,7 +228,7 @@ fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: In
             plain += usize::from(way == Way::Plain);
             // a record is read as a stream, and the call does not wait for the end of it: whatever the way, the read stops at the deadline of the call
             let result = {
-                let _until = records::until(deadline);
+                let _until = lico_records::until(deadline);
                 read(item, way)
             };
             match result {
@@ -491,7 +492,7 @@ fn clip_record(data: &[u8], limit: usize) -> Vec<u8> {
 
 /// One page of a conversation as the text a program reads: the newest part within `bytes`, or the part older than record `before` (the `before` of the answer before). `found` is the program's own record.
 fn page(bot: &Bot, handle: &str, item: &ChatItem, found: &Found, before: Option<i64>, bytes: usize, offset: i64) -> Reply {
-    let (mut records, runs) = records::to_records(found);
+    let (mut records, runs) = lico_records::to_records(found);
     if let Some(before) = before {
         records.retain(|record| record.0 < before);
     }

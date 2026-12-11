@@ -52,7 +52,7 @@ pub(super) fn count(provider: &str, path: &Path) -> Option<u32> {
 /// or holds more than the bound has no count: a failure is never taken for the end of the record.
 fn count_packed(provider: &str, file: impl Read) -> Option<u32> {
     let mut decoded = Vec::new();
-    crate::records::compressed_stream(file, MAX_BYTES).read_to_end(&mut decoded).ok()?;
+    lico_zstd::Frames::new(file, MAX_BYTES).read_to_end(&mut decoded).ok()?;
     count_lines(provider, decoded.as_slice())
 }
 
@@ -135,13 +135,13 @@ not json at all
             std::fs::write(&path, bytes).unwrap();
             path
         };
-        let whole = crate::records::fixture("codex_400");
+        let whole = lico_zstd::testing::fixture("codex_400");
         let mut plain = Vec::new();
-        crate::records::compressed_stream(whole, u64::MAX).read_to_end(&mut plain).unwrap();
+        lico_zstd::Frames::new(whole, u64::MAX).read_to_end(&mut plain).unwrap();
         assert_eq!(count_lines("codex", plain.as_slice()), Some(800), "400 questions and 400 answers");
         assert_eq!(count("codex", &put("a.jsonl.zst", whole)), Some(800), "the same count from the compressed record");
         assert_eq!(count("codex", &put("b.jsonl.zst", &whole[..whole.len() / 2])), None, "a record that is cut off has no count, not the count of its first half");
-        assert_eq!(count("codex", &put("c.jsonl.zst", crate::records::fixture("window_8m"))), None, "406 bytes that hold 12 MiB are over the bound of 8 MiB decoded");
+        assert_eq!(count("codex", &put("c.jsonl.zst", lico_zstd::testing::fixture("window_8m"))), None, "406 bytes that hold 12 MiB are over the bound of 8 MiB decoded");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

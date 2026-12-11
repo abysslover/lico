@@ -1,17 +1,13 @@
 //! The tests of the reading of compressed records that are about the records (`M25-P20`; the decoder alone is tested in the component `lico-zstd`, which holds the frames of the real `zstd` program).
-//! What stays here: the record read from a compressed file is the conversation of the plain one, the choice of the file in `codex.rs`, what a refusal of the decoder becomes for a record, and the
-//! SHA-256 of what each frame decodes to (the hash lives in `conv_archive` until it is a component). Never a file of the owner's.
+//! What is here: the record read from a compressed file is the conversation of the plain one, the choice of the file in `codex.rs`, and what a refusal of the decoder becomes for a record. The SHA-256
+//! of what each frame decodes to needs the hash of the host, so that test is the host's (`records::tests`). Never a file of the owner's.
 
-use std::io::Read;
 use std::path::PathBuf;
 
-use lico_zstd::testing::{fixture, made_of, needs_a_dictionary, raw_frame, skippable, FIXTURES, MANIFEST};
-use lico_zstd::Frames;
+use lico_zstd::testing::{fixture, made_of, needs_a_dictionary, raw_frame, skippable};
 
-use super::tests::{message, meta, put, said, ID};
 use super::*;
-use crate::conv_archive::sha256::hex_of;
-use crate::handoff::Scratch;
+use crate::testing::{message, meta, put, said, Scratch, ID};
 
 fn body(pairs: usize) -> Vec<u8> {
     let mut docs = vec![meta("0.167.0")];
@@ -27,30 +23,6 @@ fn packed_home(bytes: &[u8]) -> (Scratch, PathBuf) {
     put(&scratch.0, &format!("sessions/2026/09/01/rollout-2026-09-01T10-00-00-{ID}.jsonl.zst"), bytes);
     let home = scratch.0.clone();
     (scratch, home)
-}
-
-fn decoded(bytes: &[u8], limit: u64) -> (std::io::Result<Vec<u8>>, Option<lico_zstd::Fault>) {
-    let mut frames = Frames::new(bytes, limit);
-    let mut out = Vec::new();
-    let outcome = frames.read_to_end(&mut out).map(|_| out);
-    (outcome, frames.fault())
-}
-
-#[test]
-fn every_frame_that_the_real_program_made_decodes_to_the_sha256_it_was_made_from() {
-    let mut checked = 0;
-    for line in MANIFEST.lines() {
-        let name = line.split(' ').next().unwrap();
-        if matches!(name, "window_16m" | "window_128m" | "with_dictionary") {
-            continue;
-        }
-        let (len, sha) = made_of(name);
-        let out = decoded(fixture(name), 64 << 20).0.unwrap_or_else(|error| panic!("{name}: {error}"));
-        assert_eq!((out.len(), hex_of(&out)), (len, sha), "{name}");
-        checked += 1;
-    }
-    assert_eq!(checked, 22, "a fixture that is not decoded here is not tested");
-    assert_eq!(FIXTURES.len(), MANIFEST.lines().count(), "the files and the manifest agree");
 }
 
 #[test]

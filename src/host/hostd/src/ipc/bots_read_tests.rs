@@ -3,7 +3,7 @@
 
 use super::*;
 use lico_search::hist_corpus::Stamp;
-use crate::records::Said;
+use lico_records::Said;
 use crate::transfer::tests::world;
 use std::sync::Mutex;
 

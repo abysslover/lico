@@ -16,7 +16,7 @@ use lico_claude_record::next_line_at;
 use lico_util::shape::valid_provider_session;
 
 /// The bytes of a piece of a record; a record has at most `MAX_RECORD / PIECE_BYTES` (64) of them.
-pub(crate) const PIECE_BYTES: u64 = 32 << 20;
+pub const PIECE_BYTES: u64 = 32 << 20;
 
 /// Whether a record has no piece number `k` of `size` bytes: a record is at most `MAX_RECORD` long, so it has at most `MAX_RECORD / size` pieces, numbered from 0.
 pub(super) fn beyond(k: u64, size: u64) -> bool {
@@ -73,10 +73,10 @@ fn explained(reader: &BufReader<Late<Stream>>, refusal: Refusal) -> Refusal {
     }
 }
 
-/// Piece `k` of `size` bytes of the record of conversation `id` (`PIECE_BYTES` in the host; the tests cut small records into small pieces): the sayings of its lines, the newest `cap` bytes of them (the
+/// Piece `k` of `size` bytes of the record of conversation `id` (`PIECE_BYTES` for the host; the tests cut small records into small pieces): the sayings of its lines, the newest `cap` bytes of them (the
 /// ones before are counted in `left_out`). `Empty` when the piece holds nothing said (or the record has no such piece). A file is sought to the byte before the piece; a compressed record is decoded up to
 /// it and what is decoded is thrown away.
-pub(crate) fn piece(program: &str, home: &std::path::Path, id: &str, k: u64, cap: usize, limit: u64, size: u64) -> Result<Found, Refusal> {
+pub fn piece(program: &str, home: &std::path::Path, id: &str, k: u64, cap: usize, limit: u64, size: u64) -> Result<Found, Refusal> {
     if !valid_provider_session(id) || beyond(k, size) {
         return Err(Refusal::NotFound);
     }
@@ -103,7 +103,7 @@ pub(crate) fn piece(program: &str, home: &std::path::Path, id: &str, k: u64, cap
 
 /// Every piece of `size` bytes of the record in one pass, given to `each` as it is read (`Empty` for one that holds nothing said). The number of pieces, or the refusal that ended the pass: a record that cannot be read,
 /// or one that names a version of its program that was not measured, is refused whole, as a read of it whole is.
-pub(crate) fn pieces(program: &str, home: &std::path::Path, id: &str, cap: usize, limit: u64, size: u64, each: &mut dyn FnMut(u64, Result<Found, Refusal>)) -> Result<u64, Refusal> {
+pub fn pieces(program: &str, home: &std::path::Path, id: &str, cap: usize, limit: u64, size: u64, each: &mut dyn FnMut(u64, Result<Found, Refusal>)) -> Result<u64, Refusal> {
     if !valid_provider_session(id) {
         return Err(Refusal::NotFound);
     }

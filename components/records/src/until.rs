@@ -13,9 +13,9 @@ thread_local! {
 }
 
 /// While it lives, the records read on this thread stop at `deadline`; when it is dropped the deadline that stood before comes back.
-pub(crate) struct Until(Option<Instant>);
+pub struct Until(Option<Instant>);
 
-pub(crate) fn until(deadline: Instant) -> Until {
+pub fn until(deadline: Instant) -> Until {
     Until(UNTIL.with(|at| at.replace(Some(deadline))))
 }
 
@@ -26,7 +26,7 @@ impl Drop for Until {
 }
 
 /// The deadline now kept for this thread (the tests ask what a read would be bound by).
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub(crate) fn current() -> Option<Instant> {
     UNTIL.with(Cell::get)
 }

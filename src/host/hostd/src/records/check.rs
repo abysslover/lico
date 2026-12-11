@@ -1,12 +1,12 @@
 //! `lico records chats [claude|codex]` (`M25-P34`) counts the cards of the Chats list. `lico records check [claude|codex|agy] [--versions]` (`M25-P20`, step 7): every conversation of this machine read through the adapters, and **counts only** printed: how many were read,
 //! how many hold nothing that was said, how many were refused by name (a version or a layout that was not measured, a compressed record) and how many failed. No text of a conversation, no
-//! path and no id is printed. It is the proof that the lists of `versions.rs` are the measured ones and the way to extend them: a version that is not in the list is shown with the number of
+//! path and no id is printed. It is the proof that the lists of `lico_records::versions` are the measured ones and the way to extend them: a version that is not in the list is shown with the number of
 //! conversations that carry it, and the run is the full read of every line that the survey (`doc/provider_records_survey.md`, the first and last lines of a sample) was not.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::{read, Found, Refusal, PROGRAMS};
+use lico_records::{read, Found, Refusal, PROGRAMS};
 use lico_util::shape::valid_provider_session;
 
 /// What each kind of conversation is read for in a check: the newest of what was said is kept in a small memory, but every line is read (the gate is on every line); an agy store is read

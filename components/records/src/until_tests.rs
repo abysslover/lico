@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use super::tests::ID;
 use super::*;
+use crate::testing::ID;
 
 fn record() -> Cursor<Vec<u8>> {
     let line = json!({"type": "user", "version": "2.1.332", "timestamp": "2026-11-01T10:00:00Z", "cwd": "/work/proj", "message": {"role": "user", "content": "a question"}});

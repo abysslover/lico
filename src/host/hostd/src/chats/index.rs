@@ -171,7 +171,7 @@ impl Walk {
 }
 
 /// A compressed record whose plain one is listed too is one conversation, and the plain one is it: Codex writes a plain file again when a compressed conversation goes on and reads that one
-/// first (`records/codex.rs` says the same), so it is not listed twice.
+/// first (`lico-records`, `codex.rs`, says the same), so it is not listed twice.
 fn plain_wins(out: &mut Vec<Listed>) {
     let plain: HashSet<Vec<u8>> = out.iter().map(|(path, _)| path.as_os_str().as_encoded_bytes()).filter(|name| !name.ends_with(b".zst")).map(<[u8]>::to_vec).collect();
     out.retain(|(path, _)| path.as_os_str().as_encoded_bytes().strip_suffix(b".zst").is_none_or(|stem| !plain.contains(stem)));
@@ -240,7 +240,7 @@ fn head_codex(path: &Path) -> Option<Scanned> {
         None => (name.strip_suffix(".jsonl")?, false),
     };
     let (file, len, mtime) = open_regular_nofollow(path)?;
-    let reader: Box<dyn Read> = if packed { Box::new(crate::records::compressed_stream(file.take(len), u64::MAX).take(MAX_CODEX_HEAD_BYTES)) } else { Box::new(file.take(MAX_CODEX_HEAD_BYTES)) };
+    let reader: Box<dyn Read> = if packed { Box::new(lico_zstd::Frames::new(file.take(len), u64::MAX).take(MAX_CODEX_HEAD_BYTES)) } else { Box::new(file.take(MAX_CODEX_HEAD_BYTES)) };
     let reader = BufReader::new(reader);
     let mut meta_id: Option<String> = None;
     let mut kin = super::kin::Kin::default();
@@ -500,7 +500,7 @@ mod tests {
         for n in 0..50 {
             fs::write(dir.join(format!("note-{n}.txt")), "x").unwrap();
         }
-        fs::write(dir.join("cl-packed.jsonl.zst"), crate::records::fixture("codex_one")).unwrap(); // only Codex compresses its records
+        fs::write(dir.join("cl-packed.jsonl.zst"), lico_zstd::testing::fixture("codex_one")).unwrap(); // only Codex compresses its records
         fs::write(home.join("projects").join("stray.jsonl"), "{}\n").unwrap(); // a file straight in `projects`: no folder level, no record
         let nested = dir.join("cl-real").join("subagents");
         fs::create_dir_all(&nested).unwrap();
@@ -606,14 +606,14 @@ mod tests {
     /// What the frames of the fixture `name` decode to.
     fn decoded(name: &str) -> Vec<u8> {
         let mut bytes = Vec::new();
-        crate::records::compressed_stream(crate::records::fixture(name), u64::MAX).read_to_end(&mut bytes).unwrap();
+        lico_zstd::Frames::new(lico_zstd::testing::fixture(name), u64::MAX).read_to_end(&mut bytes).unwrap();
         bytes
     }
 
     #[test]
     fn a_compressed_codex_record_is_a_card_with_the_head_its_plain_form_gives_and_a_plain_one_of_the_same_name_is_listed_in_its_place() {
         let home = scratch("packed");
-        let packed = packed_record(&home, "01", PACKED_ID, crate::records::fixture("codex_one"));
+        let packed = packed_record(&home, "01", PACKED_ID, lico_zstd::testing::fixture("codex_one"));
         let alone = scratch("packed_plain");
         let plain = alone.join(format!("rollout-2026-11-01T10-00-00-{PACKED_ID}.jsonl"));
         fs::write(&plain, decoded("codex_one")).unwrap();
@@ -624,9 +624,9 @@ mod tests {
         assert_eq!((sid, cwd, title, kin), (plain_sid, plain_cwd, plain_title, plain_kin), "the record gives the same head compressed or not");
 
         let both = "2f3a9c52-1111-4222-8333-444455556666";
-        let twin = packed_record(&home, "02", both, crate::records::fixture("codex_one"));
+        let twin = packed_record(&home, "02", both, lico_zstd::testing::fixture("codex_one"));
         fs::write(twin.with_extension(""), decoded("codex_one")).unwrap(); // Codex writes a plain file again when the conversation goes on
-        packed_record(&home, "03", "3f3a9c52-1111-4222-8333-444455556666", crate::records::fixture("codex_one"));
+        packed_record(&home, "03", "3f3a9c52-1111-4222-8333-444455556666", lico_zstd::testing::fixture("codex_one"));
         let (listed, cut) = list(Kind::Codex, &home, LIST_MAX);
         let mut names: Vec<String> = listed.iter().map(|(p, _)| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
         names.sort();
@@ -651,7 +651,7 @@ mod tests {
             let meta = serde_json::json!({"type": "session_meta", "payload": {"id": id, "cwd": "/work/proj"}}).to_string();
             let question = serde_json::json!({"type": "event_msg", "payload": {"type": "user_message", "message": "the first question"}}).to_string();
             let lines: Vec<String> = std::iter::once(meta).chain(between.iter().cloned()).chain(std::iter::once(question)).collect();
-            crate::records::raw_frame((lines.join("\n") + "\n").as_bytes())
+            lico_zstd::testing::raw_frame((lines.join("\n") + "\n").as_bytes())
         };
         let put = |id: &str, bytes: Vec<u8>| {
             let path = home.join(format!("rollout-2026-11-01T10-00-00-{id}.jsonl.zst"));
@@ -671,11 +671,11 @@ mod tests {
     #[test]
     fn a_compressed_record_that_is_cut_off_or_no_zstd_or_holds_no_chat_is_no_card_and_is_not_opened_again_until_it_changes() {
         let home = scratch("packed_bad");
-        packed_record(&home, "01", PACKED_ID, crate::records::fixture("codex_400"));
-        let whole = crate::records::fixture("codex_400");
+        packed_record(&home, "01", PACKED_ID, lico_zstd::testing::fixture("codex_400"));
+        let whole = lico_zstd::testing::fixture("codex_400");
         packed_record(&home, "02", "2f3a9c52-1111-4222-8333-444455556666", &whole[..whole.len() / 2]);
         packed_record(&home, "03", "3f3a9c52-1111-4222-8333-444455556666", b"this is not a compressed record at all");
-        packed_record(&home, "04", "4f3a9c52-1111-4222-8333-444455556666", crate::records::fixture("noise_20k"));
+        packed_record(&home, "04", "4f3a9c52-1111-4222-8333-444455556666", lico_zstd::testing::fixture("noise_20k"));
         let mut index = Home::default();
         assert_eq!(counted_update(&mut index, &home, Kind::Codex), 4, "each is opened once");
         assert_eq!(ids(&index.read()), [PACKED_ID], "only the whole record is a chat");

@@ -5,7 +5,7 @@
 //! folder, made by the real `Fm`.
 
 use super::*;
-use crate::records::Said;
+use lico_records::Said;
 use std::cell::{Cell, RefCell};
 use std::os::unix::fs::symlink;
 use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
@@ -497,7 +497,7 @@ fn a_record_over_the_bound_is_read_by_the_index_as_pieces_once_and_by_nothing_el
     for why in [Refusal::TooLarge, Refusal::NotFound, Refusal::Unreadable, Refusal::Compressed] {
         assert_eq!(by(Err(Refusal::TooLarge), Err(why.clone())).0, Read::Long, "{why:?}: no search tries a record that the stream could not read");
     }
-    assert!(BIG_FILE > SEARCH_FILE && BIG_FILE == records::MAX_RECORD, "the stream is bound by the programs' own readers");
+    assert!(BIG_FILE > SEARCH_FILE && BIG_FILE == lico_records::MAX_RECORD, "the stream is bound by the programs' own readers");
 }
 
 #[test]

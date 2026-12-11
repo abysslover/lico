@@ -32,7 +32,7 @@ fn written(program: &str, packed: bool, count: usize, say: impl Fn(usize) -> Str
     }
     let file = home.0.join(path);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, if packed { records::raw_frame(body.as_bytes()) } else { body.into_bytes() }).unwrap();
+    std::fs::write(&file, if packed { lico_zstd::testing::raw_frame(body.as_bytes()) } else { body.into_bytes() }).unwrap();
     home
 }
 
@@ -71,7 +71,7 @@ fn the_budget_pays_for_the_newest_pieces_first_and_the_ones_it_cannot_pay_for_ar
 
 #[test]
 fn the_pieces_a_search_reads_are_put_together_oldest_first_and_a_piece_that_said_nothing_is_passed_over() {
-    let made = |k: u64| Found { program: "claude", id: "x".into(), versions: Vec::new(), folder: None, title: None, said: vec![records::Said { user: true, text: format!("piece {k}"), at: None }], left_out: k as usize, skipped: 1 };
+    let made = |k: u64| Found { program: "claude", id: "x".into(), versions: Vec::new(), folder: None, title: None, said: vec![lico_records::Said { user: true, text: format!("piece {k}"), at: None }], left_out: k as usize, skipped: 1 };
     let held = merged(|k| if k == 3 { Err(Refusal::Empty) } else { Ok(made(k)) }, 0b101010).unwrap();
     assert_eq!(said(&held), ["piece 1", "piece 5"], "the pieces 1 and 5, in the order they were said (piece 3 held nothing)");
     assert_eq!((held.left_out, held.skipped), (6, 2), "what each left out and skipped is added");
@@ -88,7 +88,7 @@ fn the_pieces_a_search_reads_are_put_together_oldest_first_and_a_piece_that_said
 fn the_pieces_of_a_record_read_together_say_what_a_read_of_the_whole_record_says() {
     for (program, packed) in FORMS {
         let home = written(program, packed, 40, |n| format!("saying {n} {}", "w".repeat(n * 13 % 70)));
-        let whole = records::read(program, &home.0, ID, 1 << 20).unwrap();
+        let whole = lico_records::read(program, &home.0, ID, 1 << 20).unwrap();
         for size in [300, 1000, 1 << 20] {
             let count = texts_in(program, &home.0, ID, size).unwrap().len();
             assert!((1..64).contains(&count), "{program} packed {packed} at {size}: {count} pieces");
@@ -102,7 +102,7 @@ fn the_pieces_of_a_record_read_together_say_what_a_read_of_the_whole_record_says
 #[test]
 fn a_saying_older_than_the_newest_bytes_a_read_keeps_is_in_the_text_of_its_piece_and_a_piece_that_says_too_much_has_none() {
     let home = written("claude", false, 4200, |n| if n == 0 { "the needle that was said first".into() } else { format!("{n} {}", "z".repeat(2000)) });
-    let whole = records::read("claude", &home.0, ID, READ_BYTES).unwrap();
+    let whole = lico_records::read("claude", &home.0, ID, READ_BYTES).unwrap();
     assert!(whole.left_out > 0 && !said(&whole).iter().any(|s| s.contains("needle")), "the read of the record as a whole keeps the newest {READ_BYTES} bytes and has lost the needle");
     let texts = texts_in("claude", &home.0, ID, 1 << 20).unwrap();
     assert!(texts.len() >= 8 && texts.iter().all(Option::is_some), "{} pieces, each with its text", texts.len());

@@ -28,7 +28,7 @@ use crate::chats::{self, ChatItem};
 use crate::core::Shared;
 use lico_search::hist_corpus::{self, Kind, Manifest, Packer, Stamp, Unit};
 use lico_search::hist_pieces::Pieces;
-use crate::records::{self, Found, Refusal};
+use lico_records::{Found, Refusal};
 use crate::session::obj;
 
 use super::bots_pieces;
@@ -38,7 +38,7 @@ pub(super) const SEARCH_CAP: usize = 256 << 10;
 pub(super) const SEARCH_FILE: u64 = 64 << 20;
 /// The longest record file that is read as a stream, for the index and for the search the index names it for: the newest of what was said is kept and nothing else, so the memory is the same as for a short one and
 /// the time is the pass over the whole record (`M25-P28c-5`). It is the bound of the programs' own readers.
-pub(super) const BIG_FILE: u64 = records::MAX_RECORD;
+pub(super) const BIG_FILE: u64 = lico_records::MAX_RECORD;
 /// What one search may read, in all, of the records that are longer than a search opens (`Way::Huge`), counted by `bots_pieces::piece_cost`: a call stays near its time whatever the archive holds, and says how many
 /// records and pieces it left (`Way::Spent`). A Codex rollout counts `CODEX_WEIGHT` times, since it is stored compressed and read decoded.
 pub(super) const HUGE_BYTES: u64 = 256 << 20;
@@ -65,15 +65,15 @@ pub(super) fn listed(shared: &Shared) -> Result<Vec<ChatItem>, &'static str> {
 
 /// The program's own record of a conversation, the newest `cap` bytes of what was said. A record over `file_max` bytes is not opened (a Codex one is counted decoded).
 pub(super) fn read_chat(shared: &Shared, item: &ChatItem, cap: usize, file_max: u64) -> Result<Found, Refusal> {
-    let program = records::PROGRAMS.iter().find(|p| **p == item.provider).ok_or(Refusal::NotFound)?;
+    let program = lico_records::PROGRAMS.iter().find(|p| **p == item.provider).ok_or(Refusal::NotFound)?;
     let home = super::continued::home_for(shared, program, item.account.as_deref()).ok_or(Refusal::NotFound)?;
     if *program == "codex" {
-        return records::read_codex_bounded(&home, &item.provider_session, cap, file_max);
+        return lico_records::read_codex_bounded(&home, &item.provider_session, cap, file_max);
     }
     if item.file.as_deref().and_then(|f| std::fs::metadata(f).ok()).is_some_and(|m| m.len() > file_max) {
         return Err(Refusal::TooLarge);
     }
-    records::read(program, &home, &item.provider_session, cap)
+    lico_records::read(program, &home, &item.provider_session, cap)
 }
 
 /// How a search reads one conversation: as it always did (`Plain`: the newest `CHATS_READ` of these are read, the newest `SEARCH_CAP` bytes of each), in depth (`Deep`: the index says that every word is
