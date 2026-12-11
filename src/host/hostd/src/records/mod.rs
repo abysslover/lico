@@ -2,7 +2,7 @@
 //!
 //! A conversation that Lico has no record of (the program was run in a terminal of its own, or before Lico existed) is still on the disk in the program's own files: Claude's
 //! `projects/*/<id>.jsonl`, Codex's `sessions/YYYY/MM/DD/rollout-*-<id>.jsonl[.zst]`, agy's `conversations/<id>.db`. One adapter for each program turns it into the same thing: what was said,
-//! by whom and when, and nothing else (no tool output, no thinking, no image, no text the program made for itself). The parsers are the ones of the Chats list (`chats::Sayings`), so the
+//! by whom and when, and nothing else (no tool output, no thinking, no image, no text the program made for itself). The parsers are the ones of the Chats list (`lico_sayings::Sayings`), so the
 //! list, the opening of a tab, the follower and the hand-over agree on what a saying is.
 //!
 //! Each adapter is **pinned to what was measured** (`versions.rs`): a record written by any other version of its program, a store of any other layout, a link in place of a file, two files

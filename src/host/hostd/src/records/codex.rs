@@ -1,7 +1,7 @@
 //! Codex's own record of a conversation: `<home>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl` (`M25-P20`), or the same compressed (`.jsonl.zst`, which Codex does for a record that has
 //! been cold for seven days; `lico-zstd` decodes it as a stream, every frame to the end). When both of one name exist the plain one is the record, as Codex itself chooses. Every
 //! `session_meta` line must name a measured version of the program (`payload.cli_version`; compressing adds none and changes none); a conversation that was resumed holds two of them.
-//! What was said is what the Chats list says (`chats::Sayings`): the messages of the record, and the events of it only when it holds no message of its own.
+//! What was said is what the Chats list says (`lico_sayings::Sayings`): the messages of the record, and the events of it only when it holds no message of its own.
 
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use super::until::Late;
 use super::window::Stream;
 use lico_zstd::Frames;
 use super::{folder_of, open_regular, plain, versions, Found, Refusal, MAX_RECORD};
-use crate::chats::Sayings;
+use lico_sayings::Sayings;
 use lico_claude_record::{next_line_at, Line};
 
 /// Folders of the sessions tree looked into (`sessions/YYYY/MM/DD/` is three deep).

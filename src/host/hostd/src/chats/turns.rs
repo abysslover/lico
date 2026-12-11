@@ -10,7 +10,8 @@ use std::sync::{Mutex, OnceLock};
 
 use serde_json::Value;
 
-use super::{claude_msg_text, codex_msg_text, open_regular_nofollow};
+use super::open_regular_nofollow;
+use lico_sayings::{claude_msg_text, codex_msg_text};
 
 pub(super) const MAX_BYTES: u64 = 8 * 1024 * 1024;
 pub(super) const MAX_LINES: usize = 100_000;

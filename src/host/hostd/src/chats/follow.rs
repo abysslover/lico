@@ -20,7 +20,8 @@ use lico_agy_store::{cursor, Limits, Reader};
 use crate::core::Shared;
 use crate::session::Session;
 
-use super::seed::{locate_codex_file, read_turns, turn_lines, Turn};
+use super::seed::{locate_codex_file, turn_lines};
+use lico_sayings::{read_turns, Turn};
 use super::{open_regular_nofollow, unbound_codex_home, MAX_SEED_BYTES};
 
 /// How often the sessions are looked at.

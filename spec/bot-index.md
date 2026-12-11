@@ -169,7 +169,7 @@ A program writes one record per conversation, in its own format. Lico does not c
 | Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`, or `.jsonl.zst` | one JSON object a line | Codex compresses a record that has been cold for seven days; `records/zstd.rs` decodes it as a stream |
 | agy | `<home>/.gemini/antigravity-cli/conversations/<id>.db` (the list of prompts that agy keeps, `history.jsonl`, is in the folder above) | an SQLite database, read by `lico-agy-store` without an SQLite library, read-only | the program writes no version into it; its layout is its version (`user_version` and the text that made the table of steps are checked against the measured ones) |
 
-What is a saying, for each program (the rules are in `records/` and in `chats::Sayings`; every record must name a version of its program that was measured, and a record of any other version is refused by name):
+What is a saying, for each program (the rules are in `records/` and in the component `lico-sayings`; every record must name a version of its program that was measured, and a record of any other version is refused by name):
 
 | Program | A saying is | Not a saying |
 |---|---|---|

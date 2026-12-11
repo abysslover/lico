@@ -1,8 +1,8 @@
 [package]
 name = "lico-util"
-version = "0.0.3"
+version = "0.0.4"
 edition = "2021"
-description = "Small pure functions that several parts of Lico share: base64, hex, a cadence knob read from the environment, random hex, the size text, the shape check of a name, a folder path or a program's session id, the open flags that refuse a link and do not wait for a pipe, the allocator trim."
+description = "Small pure functions that several parts of Lico share: base64, hex, a cadence knob read from the environment, random hex, the size text, the shape check of a name, a folder path or a program's session id, the open flags that refuse a link and do not wait for a pipe, the time of an ISO 8601 text, the allocator trim."
 publish = false
 
 [lib]
@@ -11,7 +11,7 @@ path = "src/lib.rs"
 [dependencies]
 
 [package.metadata.lico]
-purpose = "Small pure functions that several parts of Lico share and that need nothing of the host: base64, hex, a cadence knob, random hex from the system, the size text, the shape check of a name, a folder path or a program's session id, the open flags that refuse a link and do not wait for a pipe, the allocator trim. It owns no state, no file, no socket and no policy."
+purpose = "Small pure functions that several parts of Lico share and that need nothing of the host: base64, hex, a cadence knob, random hex from the system, the size text, the shape check of a name, a folder path or a program's session id, the open flags that refuse a link and do not wait for a pipe, the time of an ISO 8601 text, the allocator trim. It owns no state, no file, no socket and no policy."
 spec = "SPEC.md"
 depends = []
 external = ["mkfifo"]

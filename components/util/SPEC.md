@@ -1,4 +1,4 @@
-# lico-util 0.0.3 - specification
+# lico-util 0.0.4 - specification
 
 Written in M28-P01 (the small shared leaves; the plan is `doc/plans/202612/20261210/20261210_09_M28-P01_shared_leaves_plan.md`) from the code as it stood in the host: every function here is the host's own, moved without a change of behaviour. The `#[allow(dead_code)]` lines the host kept on four of them are gone (a public function of a library needs none).
 
@@ -18,6 +18,7 @@ Small pure functions that several parts of Lico share and that need nothing of t
 | `shape::MAX_PATH`, `shape::dropped(u32) -> bool`, `shape::refused_char(char) -> bool`, `shape::valid_path_shape(&str) -> bool` | the shape of a name or folder path and the list of code points removed from provider text |
 | `shape::valid_provider_session(&str) -> bool` | the shape of the id a program (Claude, Codex, agy) gave its session: letters, digits, `-` and `_`, 1 to 64 bytes, no leading `-` (added in 0.0.2, M28-P05c, moved down from the host's `provider_record`) |
 | `flags::{O_NOFOLLOW, O_NONBLOCK}` | the two `open` flags of Linux that the readers of files use to refuse a link at the last name and not to wait for a pipe; the value of `O_NOFOLLOW` is different on x86_64 and aarch64 and any other architecture is a compile error (added in 0.0.3, M28-P05d, moved down from the host's `provider_record`, where twelve modules that had nothing to do with Claude's record took them from) |
+| `time::parse_iso8601_ts(&str) -> Option<u64>` | the time of an ISO 8601 text (`Z`, `+hh:mm`, `+hhmm`, `+hh`, an optional fraction, `T`, `t` or a space between date and time) as seconds since the epoch; `None` for what is not one and for a time not after 1970 (added in 0.0.4, M28-P05e, moved down from the host's `quota`, which the reader of what was said also needs) |
 | `heap::trim_heap()` | asks the C allocator to give free pages back |
 | `synthetic::{payload, text_line, realistic_line}` | deterministic makers of test data from a sequence number; production code does not import them |
 
@@ -33,6 +34,7 @@ The public names are exactly these.
 - **I6** `valid_path_shape` is false for the empty text, for more than `MAX_PATH` characters (characters, not bytes), and for any control character or character `dropped` names; U+200C and U+200D stay.
 - **I6b** `valid_provider_session` is false for the empty text, for more than 64 bytes, for a leading `-`, and for any byte that is not an ASCII letter, digit, `-` or `_` (so `..`, a slash, a dot, a space, a line break and every non-ASCII character are refused: an id is never a path).
 - **I6c** `O_NOFOLLOW` makes the open of a link fail with `ELOOP` and leaves the open of a file alone; `O_NONBLOCK` makes the open of a pipe with no writer return at once.
+- **I6d** `parse_iso8601_ts` gives the same second for the same instant written with `Z`, with an offset of any of the three forms or with a fraction (the fraction is dropped, not rounded); it is `None` for a text of another shape, a month outside 1..12, a day outside 1..31, an hour over 23, a minute over 59, a second over 60, an offset of 24 hours or more or with a minute over 59, and for an instant at or before 1970-01-01T00:00:00Z. A second of 60 is read as it is. A day is not checked against its month.
 - **I7** `trim_heap` changes no data and does nothing off Linux with glibc.
 - **I8** the synthetic makers are a pure function of their arguments; the standard text workload is the one every earlier measurement used (its three test lines pin it).
 
@@ -46,7 +48,7 @@ The standard library only (`depends = []`, `external = []`).
 
 ## Versioning
 
-Adding a function or a constant is a patch (0.0.2 added `valid_provider_session`, 0.0.3 the `flags`). Changing what a function returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest.
+Adding a function or a constant is a patch (0.0.2 added `valid_provider_session`, 0.0.3 the `flags`, 0.0.4 the `time` parser). Changing what a function returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest.
 
 ## Contract tests
 

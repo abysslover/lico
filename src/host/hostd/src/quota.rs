@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use lico_util::time::parse_iso8601_ts;
 use serde_json::{json, Map, Value};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -79,66 +80,6 @@ pub fn usage_json(key: &str) -> Value {
 
 fn remaining_from_used_pct(used: i64) -> u8 {
     (100_i64.saturating_sub(used)).clamp(0, 100) as u8
-}
-
-fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
-    let y = y - i64::from(m <= 2);
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = (y - era * 400) as u64;
-    let m_adj = u64::from(if m > 2 { m - 3 } else { m + 9 });
-    let doy = (153 * m_adj + 2) / 5 + u64::from(d) - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + (doe as i64) - 719_468
-}
-
-pub(crate) fn parse_iso8601_ts(raw: &str) -> Option<u64> {
-    let s = raw.trim();
-    if s.len() < 19 {
-        return None;
-    }
-    let b = s.as_bytes();
-    if b[4] != b'-' || b[7] != b'-' || !matches!(b[10], b'T' | b't' | b' ') || b[13] != b':' || b[16] != b':' {
-        return None;
-    }
-    let year: i64 = s.get(0..4)?.parse().ok()?;
-    let month: u32 = s.get(5..7)?.parse().ok()?;
-    let day: u32 = s.get(8..10)?.parse().ok()?;
-    let hour: i64 = s.get(11..13)?.parse().ok()?;
-    let min: i64 = s.get(14..16)?.parse().ok()?;
-    let sec: i64 = s.get(17..19)?.parse().ok()?;
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || min > 59 || sec > 60 {
-        return None;
-    }
-    let mut rest = s.get(19..)?;
-    if let Some(after_dot) = rest.strip_prefix('.') {
-        let digits = after_dot.bytes().take_while(|c| c.is_ascii_digit()).count();
-        rest = after_dot.get(digits..)?;
-    }
-    let offset_secs: i64 = if matches!(rest, "Z" | "z" | "") {
-        0
-    } else {
-        let sign: i64 = match rest.as_bytes().first()? {
-            b'+' => 1,
-            b'-' => -1,
-            _ => return None,
-        };
-        let tz = rest.get(1..)?;
-        let (oh, om): (i64, i64) = if tz.len() == 5 && tz.as_bytes()[2] == b':' {
-            (tz.get(0..2)?.parse().ok()?, tz.get(3..5)?.parse().ok()?)
-        } else if tz.len() == 4 {
-            (tz.get(0..2)?.parse().ok()?, tz.get(2..4)?.parse().ok()?)
-        } else if tz.len() == 2 {
-            (tz.get(0..2)?.parse().ok()?, 0)
-        } else {
-            return None;
-        };
-        if oh > 23 || om > 59 {
-            return None;
-        }
-        sign * (oh * 3600 + om * 60)
-    };
-    let ts = days_from_civil(year, month, day) * 86_400 + hour * 3600 + min * 60 + sec - offset_secs;
-    (ts > 0).then_some(ts as u64)
 }
 
 fn reset_ts(obj: &Value) -> Option<u64> {
@@ -350,10 +291,6 @@ mod tests {
 
     #[test]
     fn claude_get_usage_parses_0_to_100_percent_and_iso8601_resets_at() {
-        assert_eq!(parse_iso8601_ts("1970-01-01T00:00:01Z"), Some(1));
-        assert_eq!(parse_iso8601_ts("2026-11-12T00:00:00.000000+00:00"), Some(1_794_441_600));
-        assert_eq!(parse_iso8601_ts("2026-11-12T09:00:00+09:00"), Some(1_794_441_600));
-
         observe_claude_usage("ut-cusage-null", &json!({"rate_limits_available": false, "rate_limits": null}));
         assert_eq!(usage_json("ut-cusage-null"), Value::Null);
 

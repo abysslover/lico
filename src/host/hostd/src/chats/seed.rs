@@ -1,12 +1,12 @@
 //! SSH chat scanning and `.jsonl` transcript seeding for resumed `claude` and `codex`
 //! sessions (`M07-P03`), and the tail of a conversation of `agy` from the program's own store (`M25-P26`).
 
-use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
+use lico_sayings::Turn;
 use lico_text::{clip, sanitize};
 use crate::core::Shared;
 use crate::folders::derive_auto_title;
@@ -17,9 +17,8 @@ use crate::ssh::valid_ssh_host;
 use crate::ssh_remote::{map_remote_err_pub, run_ssh_bounded, shell_quote, REMOTE_OP_TIMEOUT_SECS};
 
 use super::{
-    claude_msg_text, clean_title, codex_msg_text, is_codex_system_text, norm_path,
-    open_regular_nofollow, real_dir, unbound_codex_home, ChatItem, MAX_LINES_PER_TURN,
-    MAX_SCAN_FILES, MAX_SEED_BYTES, MAX_SEED_TURNS,
+    clean_title, norm_path, open_regular_nofollow, real_dir, unbound_codex_home, ChatItem,
+    MAX_LINES_PER_TURN, MAX_SCAN_FILES, MAX_SEED_BYTES, MAX_SEED_TURNS,
 };
 
 /// The most steps of a store that are looked at for the tail (most of them are tools, which say nothing here).
@@ -259,9 +258,6 @@ fn packed_turns(home: &Path, resume_id: &str, decoded_bound: u64) -> Vec<Turn> {
         .unwrap_or_default()
 }
 
-/// One thing said, as a record keeps it: whose, what, and when (seconds; `None` when the line carries no readable time).
-pub(crate) type Turn = (bool, String, Option<u64>);
-
 /// The last `MAX_SEED_BYTES` of a record: what a resumed conversation opens with is the end of it (`M25-P31`; before, the front of a long record was read). The line the cut falls in is
 /// not whole and is dropped by the reader, which skips what is not JSON.
 fn tail_of<R: Read + Seek>(mut file: R) -> std::io::Take<R> {
@@ -272,86 +268,7 @@ fn tail_of<R: Read + Seek>(mut file: R) -> std::io::Take<R> {
 }
 
 fn read_turns_from_jsonl(provider: &str, reader: impl Read) -> Vec<Turn> {
-    read_turns(provider, reader, true)
-}
-
-/// The things said in a record, taken one line of it at a time (`M25-P20`): the one place that decides what a saying is, for the opening of a tab, the follower and the adapters of `records`.
-/// Only the newest `limit` bytes of text are kept (the oldest sayings go first, and are counted in `dropped`), so that a record of a gigabyte is read in a bounded memory.
-pub(crate) struct Sayings {
-    claude: bool,
-    turns: VecDeque<Turn>,
-    events: VecDeque<Turn>,
-    bytes: usize,
-    limit: usize,
-    /// How many sayings were dropped from the front because of the bound.
-    pub(crate) dropped: usize,
-}
-
-impl Sayings {
-    pub(crate) fn new(provider: &str, limit: usize) -> Sayings {
-        Sayings { claude: provider == "claude", turns: VecDeque::new(), events: VecDeque::new(), bytes: 0, limit, dropped: 0 }
-    }
-
-    fn keep(&mut self, event: bool, turn: Turn) {
-        self.bytes += turn.1.len();
-        let queue = if event { &mut self.events } else { &mut self.turns };
-        queue.push_back(turn);
-        while self.bytes > self.limit {
-            let oldest = if event { self.events.pop_front() } else { self.turns.pop_front() };
-            let Some(old) = oldest else { break };
-            self.bytes -= old.1.len();
-            self.dropped += 1;
-        }
-    }
-
-    /// One line of the record, parsed.
-    pub(crate) fn feed(&mut self, v: &Value) {
-        let at = v.get("timestamp").and_then(Value::as_str).and_then(crate::quota::parse_iso8601_ts); // both programs stamp every line of the record
-        if self.claude {
-            let user = match v.get("type").and_then(Value::as_str) {
-                Some("user") => true,
-                Some("assistant") => false,
-                _ => return,
-            };
-            if let Some(t) = claude_msg_text(v, user) {
-                self.keep(false, (user, t, at));
-            }
-        } else if let Some((user, text)) = codex_msg_text(v) {
-            self.keep(false, (user, text, at));
-        } else if v.get("type").and_then(Value::as_str) == Some("event_msg") {
-            let ptype = v.pointer("/payload/type").and_then(Value::as_str).unwrap_or("");
-            let said = v.pointer("/payload/message").and_then(Value::as_str).filter(|m| !m.trim().is_empty());
-            match (ptype, said) {
-                ("user_message", Some(m)) if !is_codex_system_text(m) => self.keep(true, (true, m.to_string(), at)),
-                ("agent_message", Some(m)) => self.keep(true, (false, m.to_string(), at)),
-                _ => {}
-            }
-        }
-    }
-
-    /// What was said, oldest first. `fallback`: a record that has no message of its own is read from its events (what opening a conversation does); the follower does not, a message and its
-    /// event are two lines that may fall on two sides of a look, and a thing said would be shown twice.
-    pub(crate) fn finish(self, fallback: bool) -> Vec<Turn> {
-        if self.turns.is_empty() && fallback {
-            self.events.into()
-        } else {
-            self.turns.into()
-        }
-    }
-}
-
-/// The things said in the lines of a record, as `Sayings` takes them.
-pub(super) fn read_turns(provider: &str, reader: impl Read, fallback: bool) -> Vec<Turn> {
-    let mut said = Sayings::new(provider, usize::MAX);
-    for line in BufReader::new(reader).lines().flatten() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        if let Ok(v) = serde_json::from_str::<Value>(&line) {
-            said.feed(&v);
-        }
-    }
-    said.finish(fallback)
+    lico_sayings::read_turns(provider, reader, true)
 }
 
 fn read_ssh_turns(shared: &Shared, host: &str, account_id: &str, provider: &str, resume_id: &str) -> Vec<Turn> {
@@ -557,45 +474,13 @@ mod tests {
     }
 
     #[test]
-    fn the_transcript_of_a_resumed_claude_chat_has_what_was_said_and_not_the_markup_of_a_command_or_orcas_wake_up() {
+    fn a_command_with_words_is_no_title_of_a_resumed_claude_chat_and_the_first_words_of_the_person_are() {
         let text = r#"{"type":"user","message":{"role":"user","content":"<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args></command-args>"}}
-{"type":"user","message":{"role":"user","content":"<local-command-stdout>Kept model as `Sonnet`</local-command-stdout>"}}
-{"type":"user","message":{"role":"user","content":"You have 1 orchestration message. Run `orca orchestration check --terminal term_1`."}}
 {"type":"user","message":{"role":"user","content":"<command-name>/orchestration</command-name>\n<command-args>fix the bug</command-args>"}}
 {"type":"user","message":{"role":"user","content":"plan the release"}}
-{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}
 "#;
         let turns = said_in("claude", std::io::Cursor::new(text.as_bytes().to_vec()));
-        assert_eq!(turns, vec![(true, "/orchestration fix the bug".to_string()), (true, "plan the release".to_string()), (false, "done".to_string())]);
         assert_eq!(turns.iter().filter(|(user, _)| *user).find_map(|(_, first)| derive_auto_title(first)).as_deref(), Some("plan the release"), "a command with words is no title, as before");
-    }
-
-    #[test]
-    fn the_transcript_of_a_resumed_codex_chat_has_no_wake_up_sentence_either_as_a_record_or_as_an_event() {
-        let wake_up = "You have 1 orchestration message. Run `orca orchestration check`.";
-        let item = |text: &str| json!({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}}).to_string();
-        let event = |text: &str| json!({"type": "event_msg", "payload": {"type": "user_message", "message": text}}).to_string();
-        let both = [item(wake_up), item("fix the sidebar")].join("\n");
-        assert_eq!(said_in("codex", std::io::Cursor::new(both.into_bytes())), vec![(true, "fix the sidebar".to_string())]);
-        let events = [event(wake_up), event("fix the sidebar")].join("\n");
-        assert_eq!(said_in("codex", std::io::Cursor::new(events.into_bytes())), vec![(true, "fix the sidebar".to_string())]);
-    }
-
-    #[test]
-    fn each_saying_of_a_claude_or_codex_record_carries_the_time_of_its_line() {
-        let claude = r#"{"type":"user","timestamp":"2026-11-27T23:29:05.123Z","message":{"role":"user","content":"first question"}}
-{"type":"assistant","timestamp":"2026-11-27T23:29:40.000Z","message":{"role":"assistant","content":[{"type":"text","text":"first answer"}]}}
-{"type":"user","message":{"role":"user","content":"a line with no time"}}
-{"type":"user","timestamp":"not a time","message":{"role":"user","content":"a line with a bad time"}}
-{"type":"user","timestamp":"2026-11-28T01:07:00+09:00","message":{"role":"user","content":"a line with an offset"}}
-"#;
-        let turns = read_turns_from_jsonl("claude", std::io::Cursor::new(claude.as_bytes().to_vec()));
-        assert_eq!(turns.iter().map(|t| t.2).collect::<Vec<_>>(), vec![Some(1_795_822_145), Some(1_795_822_180), None, None, Some(1_795_795_620)]);
-        let codex = |at: &str, text: &str| json!({"timestamp": at, "type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": text}]}}).to_string();
-        let turns = read_turns_from_jsonl("codex", std::io::Cursor::new(codex("2026-11-28T00:00:00Z", "said").into_bytes()));
-        assert_eq!(turns, vec![(false, "said".to_string(), Some(1_795_824_000))]);
-        let event = json!({"timestamp": "2026-11-28T00:00:01Z", "type": "event_msg", "payload": {"type": "agent_message", "message": "by event"}}).to_string();
-        assert_eq!(read_turns_from_jsonl("codex", std::io::Cursor::new(event.into_bytes())), vec![(false, "by event".to_string(), Some(1_795_824_001))], "the fallback of events has the time too");
     }
 
     #[test]

@@ -49,7 +49,6 @@ pub mod ident;
 mod inbox_read;
 pub mod ipc;
 mod keyring;
-mod injected;
 mod llm;
 mod guard;
 mod lifecycle;

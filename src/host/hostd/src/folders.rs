@@ -60,7 +60,7 @@ pub fn derive_auto_title(text: &str) -> Option<String> {
     for raw in text.lines() {
         let cleaned: String = raw.chars().filter(|c| !refused_char(*c)).collect();
         let trimmed = cleaned.trim();
-        if trimmed.is_empty() || crate::injected::not_a_title_line(trimmed) {
+        if trimmed.is_empty() || lico_sayings::injected::not_a_title_line(trimmed) {
             continue;
         }
         let compact = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");

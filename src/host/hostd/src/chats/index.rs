@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::Value;
 
-use super::{claude_msg_text, clean_title, codex_msg_text, codex_stem_id, is_codex_system_text, norm_path, open_regular_nofollow, real_dir, Scanned, MAX_CODEX_HEAD_BYTES, MAX_HEAD_BYTES, MAX_SCAN_FILES, MAX_SCAN_LINES};
+use lico_sayings::{claude_msg_text, codex_msg_text, is_codex_system_text};
+use super::{clean_title, codex_stem_id, norm_path, open_regular_nofollow, real_dir, Scanned, MAX_CODEX_HEAD_BYTES, MAX_HEAD_BYTES, MAX_SCAN_FILES, MAX_SCAN_LINES};
 use super::scan_max;
 use crate::core::Shared;
 use crate::folders::derive_auto_title;

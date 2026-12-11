@@ -9,3 +9,4 @@ pub mod random;
 pub mod shape;
 pub mod size;
 pub mod synthetic;
+pub mod time;

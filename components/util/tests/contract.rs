@@ -9,6 +9,7 @@ use lico_util::random::random_hex;
 use lico_util::shape::{dropped, refused_char, valid_path_shape, valid_provider_session, MAX_PATH};
 use lico_util::size::size_text;
 use lico_util::synthetic::{payload, realistic_line, text_line};
+use lico_util::time::parse_iso8601_ts;
 use std::os::unix::fs::OpenOptionsExt;
 use std::time::Duration;
 
@@ -157,4 +158,30 @@ fn a_link_is_not_followed_at_the_last_name_and_a_pipe_with_no_writer_is_not_wait
     // a read open of a pipe that has no writer would wait for one; with the flag it returns at once
     assert!(std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(&pipe).is_ok());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn one_instant_has_one_second_whatever_way_the_text_writes_it() {
+    assert_eq!(parse_iso8601_ts("1970-01-01T00:00:01Z"), Some(1));
+    assert_eq!(parse_iso8601_ts("2026-11-12T00:00:00.000000+00:00"), Some(1_794_441_600));
+    assert_eq!(parse_iso8601_ts("2026-11-12T09:00:00+09:00"), Some(1_794_441_600), "an offset moves the time of day back to UTC");
+    for same in ["2026-11-12T00:00:00Z", "2026-11-12T00:00:00z", "2026-11-12t00:00:00Z", "2026-11-12 00:00:00Z", "2026-11-12T00:00:00", "  2026-11-12T00:00:00Z \n", "2026-11-12T00:00:00.999Z", "2026-11-12T09:00:00+0900", "2026-11-12T09:00:00+09", "2026-11-11T15:00:00-09:00", "2026-11-12T00:00:00.5+00:00"] {
+        assert_eq!(parse_iso8601_ts(same), Some(1_794_441_600), "{same:?}");
+    }
+    assert_eq!(parse_iso8601_ts("2026-11-12T00:00:60Z"), Some(1_794_441_660), "a leap second is read as it is");
+    assert_eq!(parse_iso8601_ts("2024-02-29T12:00:00Z"), Some(1_709_208_000), "a leap day");
+    assert_eq!(parse_iso8601_ts("2000-03-01T00:00:00Z"), Some(951_868_800), "the century that is a leap year");
+}
+
+#[test]
+fn a_text_that_is_no_time_or_not_after_1970_has_none() {
+    for refused in [
+        "", "2026-11-12", "2026-11-12T00:00", "not a time", "2026/11/12T00:00:00Z", "2026-11-12X00:00:00Z", "2026-11-12T00-00-00Z",
+        "2026-13-12T00:00:00Z", "2026-00-12T00:00:00Z", "2026-11-32T00:00:00Z", "2026-11-00T00:00:00Z",
+        "2026-11-12T24:00:00Z", "2026-11-12T00:60:00Z", "2026-11-12T00:00:61Z",
+        "2026-11-12T00:00:00+24:00", "2026-11-12T00:00:00+09:60", "2026-11-12T00:00:00+9", "2026-11-12T00:00:00+09000", "2026-11-12T00:00:00X", "2026-11-12T00:00:00 Z",
+        "1970-01-01T00:00:00Z", "1969-12-31T23:59:59Z", "1970-01-01T09:00:00+09:00",
+    ] {
+        assert_eq!(parse_iso8601_ts(refused), None, "{refused:?}");
+    }
 }

@@ -1,0 +1,63 @@
+{
+  "component": "lico-sayings",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 60
+    },
+    "compile_s": 2.3,
+    "peak_mib": 0.0,
+    "wall_s": 0.0
+  },
+  "date": "2026-12-11",
+  "hash": "37f9355650ad8608db9660796180656b556b322fa06fb6c4d8be887a981c373d",
+  "inputs": {
+    "dependencies": [
+      {
+        "hash": "326905992cd019a157b32202eb6d473a49e5f1733ff3c9f126a5cb6a0161fe34",
+        "name": "lico-util"
+      }
+    ],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "013daacfa641bbccdaacf5400174a371b08e103aabed22549f662fde17cbd73e"
+      ],
+      [
+        "SPEC.md",
+        "d5d400d9bb5df40ab7c863114af607d429e77007ff9488fcc4541b05e4df85b6"
+      ],
+      [
+        "src/injected.rs",
+        "90487c755b09bc96add42513078e0f614681923f625844ff2fcdffdd6375f233"
+      ],
+      [
+        "src/lib.rs",
+        "054156e47c1190a3c75a3fd29788345018ae3c9bd9e93d5f7c3c1a86aa0c5110"
+      ],
+      [
+        "src/messages.rs",
+        "bf74b6b629d935bc9c82a83b173b3c9f258c9b6ffb933143db692e8ae9ad1f73"
+      ],
+      [
+        "src/said.rs",
+        "21a20d2a14e269bf2e3e0b4cb8a8f0996b7ed402b68dbf7ac69844bcc00638af"
+      ],
+      [
+        "tests/contract.rs",
+        "f23e35e83e487c84c69050652b14cedeccc2188a69e7cc457580571263012b98"
+      ]
+    ],
+    "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 17,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 17
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

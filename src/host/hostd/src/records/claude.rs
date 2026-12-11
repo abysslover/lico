@@ -1,5 +1,5 @@
 //! Claude Code's own record of a conversation: `<home>/projects/<project folder>/<id>.jsonl`, one JSON object a line (`M25-P20`). Found, opened and bounded as the older whole-conversation
-//! reader does (`lico-claude-record`); what was said is what the Chats list says (`chats::Sayings`). Every `user` and `assistant` line must name a measured version of the program.
+//! reader does (`lico-claude-record`); what was said is what the Chats list says (`lico_sayings::Sayings`). Every `user` and `assistant` line must name a measured version of the program.
 
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::until::Late;
 use super::window::Stream;
 use super::{folder_of, plain, title_of, versions, Found, Refusal, MAX_RECORD};
-use crate::chats::Sayings;
+use lico_sayings::Sayings;
 use lico_claude_record::{locate, next_line_at, Fault, Line};
 
 fn refusal(fault: Fault) -> Refusal {

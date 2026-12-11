@@ -261,7 +261,6 @@ ident = ["cli", "gui"]
 inbox_read = ["host"]
 ipc = ["host"]
 keyring = ["cred"]
-injected = ["host"]
 lead_table_tests = ["host"]
 lifecycle = ["host"]
 driver = ["host"]
@@ -526,7 +525,3 @@ reason = "the measured probes run by hand with the real engine (the file name ha
 [[inert]]
 glob = ".gitignore"
 reason = "read only by the clean-clone test (acceptance), which lists it as a trigger"
-
-[[inert]]
-glob = "tests/fixtures/claude_record/*"
-reason = "temporary (M28-P05d): the old place of the two scrubbed records of Claude Code, which moved to components/claude-record/fixtures in this commit; the files are gone, so no test reads them (the entry goes in the next commit)"

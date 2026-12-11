@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.9.51"
+version = "0.9.52"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -764,7 +764,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.9.51"
+version = "0.9.52"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -785,7 +785,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.9.51"
+version = "0.9.52"
 dependencies = [
  "lico-agy-store",
  "lico-board",
@@ -804,6 +804,7 @@ dependencies = [
  "lico-png",
  "lico-proxy",
  "lico-sandbox",
+ "lico-sayings",
  "lico-search",
  "lico-text",
  "lico-toolloop",
@@ -863,6 +864,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lico-sayings"
+version = "0.0.1"
+dependencies = [
+ "lico-util",
+ "serde_json",
+]
+
+[[package]]
 name = "lico-search"
 version = "0.0.1"
 dependencies = [
@@ -891,7 +900,7 @@ dependencies = [
 
 [[package]]
 name = "lico-util"
-version = "0.0.3"
+version = "0.0.4"
 
 [[package]]
 name = "lico-vt"
