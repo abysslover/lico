@@ -711,6 +711,34 @@ fn a_block_that_is_folded_draws_the_same_pixels_with_the_scroll_step_as_with_a_f
     }
 }
 
+/// `M28-P07g`: the oracle above compares two windows with each other, so two windows that both drew nothing would agree; this one says that a full frame draws the text of its lines.
+#[test]
+fn a_full_frame_draws_the_text_of_its_lines() {
+    let size = (1000, 620);
+    let (mut with, mut without) = (Side::new(size, 1.0, false), Side::new(size, 1.0, false));
+    for (i, text) in lines(0, 30).iter().enumerate() {
+        with.app.push_line(i as i64 + 1, text.clone());
+    }
+    assert_eq!(with.frame(), Cause::First);
+    assert_eq!(without.frame(), Cause::First);
+    // the shades that only the text makes (the ink mixed into the background by each glyph's coverage): the frame without lines has none of them
+    let known: std::collections::HashSet<u32> = without.buf.iter().copied().collect();
+    let shades: std::collections::HashSet<u32> = with.buf.iter().copied().filter(|px| !known.contains(px) && *px != GARBAGE).collect();
+    assert!(shades.len() > 30, "thirty lines of text must make many shades that the empty frame does not have, {} did", shades.len());
+    assert!(!with.buf.contains(&GARBAGE), "a full frame writes every pixel");
+}
+
+/// `M28-P07g`: a page in the main area is painted over the frame, so the frame before it is never a base for a shift: the second frame with a page is a full repaint again.
+#[test]
+fn every_frame_with_a_page_in_the_main_area_is_a_full_repaint() {
+    let mut side = Side::new((1000, 620), 1.0, false);
+    side.app.session.clear();
+    side.app.ui.browser.prompt = Some(true);
+    assert!(side.app.page_active());
+    assert_eq!(side.frame(), Cause::First);
+    assert_eq!(side.frame(), Cause::First, "the second frame must not be planned from the first");
+}
+
 #[cfg(test)]
 #[path = "theme_oracle.rs"]
 mod light;
