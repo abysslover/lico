@@ -56,20 +56,32 @@ impl Driver for Dummy {
     }
 }
 
-pub(crate) fn shared(dir: &std::path::Path) -> Arc<Shared> {
+fn config(dir: &std::path::Path) -> Config {
     std::fs::create_dir_all(dir.join("log")).unwrap();
     std::fs::create_dir_all(dir.join("accounts")).unwrap();
-    let cfg = Config {
+    Config {
         login_bin: None, login_args: Vec::new(), login_timeout: 60, log_dir: dir.join("log"), agent: PathBuf::new(),
         retain: 500, window: 20, queue_bytes: 1 << 20, payload: 4096, max_sessions: 8, codex: PathBuf::new(), codex_args: Vec::new(),
         claude: PathBuf::new(), claude_args: Vec::new(), cred_bin: PathBuf::new(), cred_args: Vec::new(), job_bin: PathBuf::new(),
         cred_dir: dir.join("cred"), workspace_root: dir.join("work"), handoff_dir: dir.join("handoff"),
         accounts_dir: dir.join("accounts"), registry_dir: dir.join("registry"), ssh_bin: PathBuf::new(), ssh_config: None, text: true, realistic_text: false,
-    };
+    }
+}
+
+/// A shared state whose slots are all empty: what asks for the accounts makes them from the accounts folder of the configuration.
+pub(crate) fn shared_with_empty_slots(dir: &std::path::Path) -> Arc<Shared> {
+    Arc::new(Shared {
+        cfg: config(dir), sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(),
+        pending_creates: AtomicUsize::new(0), accounts: Default::default(), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
+    })
+}
+
+pub(crate) fn shared(dir: &std::path::Path) -> Arc<Shared> {
+    let cfg = config(dir);
     let accounts = crate::accounts::Accounts::load(&cfg.accounts_dir).unwrap();
     Arc::new(Shared {
         cfg, sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(),
-        pending_creates: AtomicUsize::new(0), accounts: Mutex::new(accounts), logins: Mutex::new(HashMap::new()), clip: Default::default(), calls: Default::default(), panes: Default::default(),
+        pending_creates: AtomicUsize::new(0), accounts: crate::slot::Slot::with(Mutex::new(accounts)), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
     })
 }
 

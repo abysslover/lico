@@ -71,8 +71,8 @@ pub struct Shared {
     pub views: Mutex<HashMap<String, ViewEntry>>,
     pub started: Instant,
     pub pending_creates: AtomicUsize,
-    pub accounts: Mutex<crate::accounts::Accounts>,
-    pub logins: crate::login::Logins, pub clip: crate::clipwrite::Relay, pub calls: crate::call_room::CallStore, pub panes: crate::pane::Touches, // the second: the clipboard writes that wait for a window
+    // what other modules keep in the shared state, by the module that owns the type (`slot`): its `of(shared)` takes it out. The second line: the clipboard writes that wait for a window, the call rooms and the pane touches.
+    pub accounts: crate::slot::Slot, pub logins: crate::slot::Slot, pub clip: crate::slot::Slot, pub calls: crate::slot::Slot, pub panes: crate::slot::Slot,
 }
 
 pub type Reply = Result<Map<String, Value>, &'static str>;
@@ -266,7 +266,7 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
     if let Some(account) = &s.account {
         entry["account"] = json!(account);
         entry["credential_generation"] = json!(s.credential_generation);
-        if let Some(h) = shared.accounts.lock().unwrap().ssh_host(account) { entry["ssh_host"] = json!(h); }
+        if let Some(h) = crate::accounts::of(shared).lock().unwrap().ssh_host(account) { entry["ssh_host"] = json!(h); }
     }
     if let Some(issue) = &s.account_issue {
         entry["account_issue"] = json!(issue);
@@ -376,7 +376,7 @@ pub fn session_list(shared: &Shared) -> Reply {
 }
 
 pub fn account_list(shared: &Arc<Shared>) -> Reply {
-    let mut entries = shared.accounts.lock().unwrap().entries();
+    let mut entries = crate::accounts::of(shared).lock().unwrap().entries();
     let sessions: Vec<Arc<Mutex<Session>>> = shared.sessions.read().unwrap().clone();
     for entry in entries.iter_mut() {
         let id = entry["account"].as_str().unwrap_or("").to_string();
@@ -408,7 +408,7 @@ fn sessions_of(shared: &Shared, account: &str) -> Vec<Arc<Mutex<Session>>> {
 
 /// The sessions bound to an account, named before anything is removed.
 pub fn account_affected(shared: &Shared, account: &str) -> Reply {
-    shared.accounts.lock().unwrap().get(account).ok_or("unknown_account")?;
+    crate::accounts::of(shared).lock().unwrap().get(account).ok_or("unknown_account")?;
     let entries: Vec<Value> = sessions_of(shared, account).iter().map(|s| {
         let s = s.lock().unwrap();
         json!({"session": s.id, "state": state_name(&s)})
@@ -421,7 +421,7 @@ pub fn account_affected(shared: &Shared, account: &str) -> Reply {
 /// revoking the login at the provider is another and is not performed here.
 pub fn account_remove(shared: &Arc<Shared>, account: &str, sessions: &str) -> Reply {
     let (reference, home_exists) = {
-        let accounts = shared.accounts.lock().unwrap();
+        let accounts = crate::accounts::of(shared).lock().unwrap();
         accounts.get(account).ok_or("unknown_account")?;
         (accounts.credential_ref(account), accounts.homes(account).is_some())
     };
@@ -451,7 +451,7 @@ pub fn account_remove(shared: &Arc<Shared>, account: &str, sessions: &str) -> Re
         credential = "removed";
     }
     let keep_home = sessions == "detach" && !sessions_of(shared, account).is_empty();
-    shared.accounts.lock().unwrap().remove(account, keep_home)?;
+    crate::accounts::of(shared).lock().unwrap().remove(account, keep_home)?;
     Ok(obj(json!({
         "account": account, "metadata_removed": true, "credential": credential, "remote_revocation": "not_performed",
         "home": if !home_exists { "none" } else if keep_home { "kept" } else { "removed" },
@@ -473,14 +473,14 @@ fn credential_command(shared: &Shared, args: &[&str]) -> bool {
 
 /// Attach a credential of the store to an account: it must exist, belong to this account and its provider.
 pub fn account_credential(shared: &Shared, account: &str, reference: &str) -> Reply {
-    let provider = shared.accounts.lock().unwrap().get(account).ok_or("unknown_account")?.provider.clone();
+    let provider = crate::accounts::of(shared).lock().unwrap().get(account).ok_or("unknown_account")?.provider.clone();
     let known = crate::creds::find(&shared.cfg.cred_dir, reference).ok().flatten();
     match known {
         Some(entry) if entry["account"] == account && entry["provider"] == provider => {}
         _ => return Err("bad_request"),
     }
-    let old = shared.accounts.lock().unwrap().credential_ref(account);
-    shared.accounts.lock().unwrap().set_credential(account, reference)?;
+    let old = crate::accounts::of(shared).lock().unwrap().credential_ref(account);
+    crate::accounts::of(shared).lock().unwrap().set_credential(account, reference)?;
     // a replaced key is not left behind in the keyring
     if let Some(old) = old.filter(|old| old != reference) {
         credential_command(shared, &["remove", "--ref", &old]);
@@ -489,7 +489,7 @@ pub fn account_credential(shared: &Shared, account: &str, reference: &str) -> Re
 }
 
 pub fn account_default(shared: &Shared, account: &str) -> Reply {
-    shared.accounts.lock().unwrap().set_default(account)?;
+    crate::accounts::of(shared).lock().unwrap().set_default(account)?;
     Ok(obj(json!({"account": account})))
 }
 
@@ -498,7 +498,7 @@ pub fn account_default(shared: &Shared, account: &str) -> Reply {
 pub fn session_rebind(shared: &Arc<Shared>, session: &str, generation: i64, account: &str) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;
     let bound = {
-        let accounts = shared.accounts.lock().unwrap();
+        let accounts = crate::accounts::of(shared).lock().unwrap();
         let wanted = accounts.get(account).ok_or("unknown_account")?;
         (wanted.id.clone(), wanted.credential_generation, wanted.provider.clone())
     };

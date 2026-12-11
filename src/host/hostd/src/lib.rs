@@ -17,6 +17,7 @@ mod claude;
 mod hooks;
 mod parts;
 mod program;
+mod slot;
 pub mod cli;
 pub mod clipboard;
 mod continue_cli;

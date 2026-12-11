@@ -163,7 +163,7 @@ pub fn save(shared: &Shared) {
 /// Bring the registered sessions back after a restart, as `disconnected`.
 pub fn recover(shared: &Arc<Shared>) -> Result<usize, String> {
     let entries = {
-        let accounts = shared.accounts.lock().unwrap();
+        let accounts = crate::accounts::of(shared).lock().unwrap();
         load(&shared.cfg.registry_dir, &accounts)?
     };
     let count = entries.len();

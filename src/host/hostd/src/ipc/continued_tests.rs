@@ -255,7 +255,7 @@ fn the_new_operation_is_listed_and_its_request_is_checked_as_every_other_is() {
 /// An account of `provider` that holds the file `rel` in its own home, as the program leaves it; its id.
 fn account_with(w: &World, provider: &str, rel: &str, bytes: &[u8]) -> String {
     let (id, home) = {
-        let mut accounts = w.shared.accounts.lock().unwrap();
+        let mut accounts = crate::accounts::of(&w.shared).lock().unwrap();
         let account = accounts.create(provider, "t").unwrap();
         let home = accounts.homes(&account.id).unwrap().provider_home;
         (account.id, home)
@@ -331,8 +331,8 @@ fn the_conversation_form_of_the_request_is_checked_and_exactly_one_of_session_an
 fn the_home_of_a_conversation_is_the_accounts_own_or_the_native_one_and_an_account_of_another_program_has_none() {
     let a = id(51);
     let w = make(&[&a]);
-    let codex = w.shared.accounts.lock().unwrap().create("codex", "t").unwrap().id;
-    let own = w.shared.accounts.lock().unwrap().homes(&codex).unwrap().provider_home;
+    let codex = crate::accounts::of(&w.shared).lock().unwrap().create("codex", "t").unwrap().id;
+    let own = crate::accounts::of(&w.shared).lock().unwrap().homes(&codex).unwrap().provider_home;
     assert_eq!(home_for(&w.shared, "codex", Some(&codex)), Some(own));
     assert_eq!(home_for(&w.shared, "claude", Some(&codex)), None, "an account of Codex holds no conversation of Claude");
     assert_eq!(home_for(&w.shared, "codex", Some("native-codex")), crate::chats::unbound_codex_home());

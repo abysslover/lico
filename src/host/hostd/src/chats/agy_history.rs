@@ -36,7 +36,7 @@ fn locate(found: &Arc<Mutex<Session>>) -> Option<Where> {
 /// Where the store of the conversation is: under the home of the account that owns it.
 fn store_of(shared: &Shared, w: &Where) -> Option<std::path::PathBuf> {
     let home = match w.account.as_deref() {
-        Some(acc) => shared.accounts.lock().unwrap().homes(acc).map(|h| h.provider_home),
+        Some(acc) => crate::accounts::of(shared).lock().unwrap().homes(acc).map(|h| h.provider_home),
         None => super::agy::home(),
     };
     lico_agy_store::store_path(&home?, &w.id)

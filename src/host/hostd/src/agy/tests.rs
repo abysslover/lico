@@ -114,8 +114,8 @@ fn a_deleted_session_gets_no_workspace_and_an_account_removed_under_a_session_is
 #[test]
 fn a_session_bound_to_an_account_is_started_in_the_home_of_that_account() {
     let shared = world("account");
-    let account = shared.accounts.lock().unwrap().create("agy", "work").unwrap();
-    let home = shared.accounts.lock().unwrap().homes(&account.id).unwrap().home;
+    let account = crate::accounts::of(&shared).lock().unwrap().create("agy", "work").unwrap();
+    let home = crate::accounts::of(&shared).lock().unwrap().homes(&account.id).unwrap().home;
     let session = session_of(&shared, "s4a4a4a4", 0);
     session.lock().unwrap().account = Some(account.id.clone());
     assert_eq!(surface(&shared, &session).begin().unwrap().home, Some(home));

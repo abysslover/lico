@@ -76,14 +76,14 @@ fn want(session: &Session) -> Option<Want> {
 /// The home a program keeps its record in: the private one of the account, else the one the host uses when no account is named.
 fn home_of(shared: &Shared, account: Option<&str>, unbound: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
     match account {
-        Some(acc) => shared.accounts.lock().unwrap().homes(acc).map(|h| h.provider_home),
+        Some(acc) => crate::accounts::of(shared).lock().unwrap().homes(acc).map(|h| h.provider_home),
         None => unbound(),
     }
 }
 
 fn source(shared: &Shared, want: &Want) -> Option<Source> {
     let account = want.account.as_deref();
-    if account.is_some_and(|a| shared.accounts.lock().unwrap().ssh_host(a).is_some()) {
+    if account.is_some_and(|a| crate::accounts::of(shared).lock().unwrap().ssh_host(a).is_some()) {
         return None; // a record on another machine is not read from here
     }
     match want.provider {

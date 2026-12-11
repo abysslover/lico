@@ -394,7 +394,7 @@ pub fn status_json(handoff_dir: &Path) -> Value {
 /// Validates workspace paths against the host's folder rules (`folders::remember_cwd`) before writing `settings.json`.
 pub fn apply_settings(shared: &crate::core::Shared, patch: Patch<'_>) -> crate::core::Reply {
     if patch.agent_panes == Some(false) || patch.agent_panes_pause == Some(true) {
-        shared.panes.clear(); // the stop is the person's: what agents did before it is forgotten, and no cue comes back when the control is switched on again
+        crate::pane::of(shared).clear(); // the stop is the person's: what agents did before it is forgotten, and no cue comes back when the control is switched on again
     }
     if let Some(raw) = patch.last_cwd {
         if !raw.is_empty() {

@@ -217,7 +217,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
     };
     let remote_acct = bound
         .as_deref()
-        .and_then(|acc| shared.accounts.lock().unwrap().ssh_host(acc).map(|h| (acc.to_string(), h)));
+        .and_then(|acc| crate::accounts::of(shared).lock().unwrap().ssh_host(acc).map(|h| (acc.to_string(), h)));
     let mut broker: Option<std::sync::Arc<std::sync::atomic::AtomicBool>> = None;
     let stop_broker = |broker: &Option<std::sync::Arc<std::sync::atomic::AtomicBool>>| {
         if let Some(stop) = broker {
@@ -276,7 +276,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
             // a session bound to an account sees only that account's private home
             Some(account) => {
                 let (homes, credential) = {
-                    let accounts = shared.accounts.lock().unwrap();
+                    let accounts = crate::accounts::of(shared).lock().unwrap();
                     (accounts.homes(&account).ok_or("busy")?, accounts.credential_ref(&account))
                 };
                 command.env("HOME", homes.home).env(homes.variable, homes.provider_home);

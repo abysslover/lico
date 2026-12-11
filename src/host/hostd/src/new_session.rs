@@ -37,7 +37,7 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
     let driver_kind = lico_driver::get(kind).is_some();
     if let (Some(sid), Some(folder), false, false) = (chosen.resume_id.as_deref(), chosen.cwd.as_deref(), asked_latest, driver_kind) {
         let chat_account = bound.as_ref().map(|(id, _)| id.clone()).or_else(|| crate::native::id_of(kind).map(str::to_string));
-        let ssh_host = chat_account.as_deref().and_then(|id| shared.accounts.lock().unwrap().ssh_host(id));
+        let ssh_host = chat_account.as_deref().and_then(|id| crate::accounts::of(shared).lock().unwrap().ssh_host(id));
         if crate::chats::live_reason_of(shared, chat_account.as_deref(), folder, ssh_host.as_deref(), sid).ok().flatten().is_some() {
             return Err("chat_running_elsewhere");
         }
@@ -55,7 +55,7 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
         // a session without an account runs in the provider's own default home: its chats are those of the Native entry
         let chat_account = bound.as_ref().map(|(id, _)| id.clone()).or_else(|| crate::native::id_of(kind).map(str::to_string));
         let account_id = chat_account.as_deref();
-        let ssh_host = account_id.and_then(|id| shared.accounts.lock().unwrap().ssh_host(id));
+        let ssh_host = account_id.and_then(|id| crate::accounts::of(shared).lock().unwrap().ssh_host(id));
         let folder = chosen.cwd.clone().unwrap_or_default();
         match crate::chats::latest_chat(shared, kind, account_id, &folder, ssh_host.as_deref())? {
             None => {
@@ -168,7 +168,7 @@ fn resolve_account(shared: &Shared, kind: &str, requested: Option<&str>, own_con
         };
     }
     let native_off = matches!(kind, "claude" | "codex") && crate::native::state(shared, kind) == crate::native::State::Off;
-    let accounts = shared.accounts.lock().unwrap();
+    let accounts = crate::accounts::of(shared).lock().unwrap();
     match (kind, requested) {
         ("codex" | "claude", Some(id)) => match accounts.get(id) {
             Some(a) if a.provider == kind => Ok(Some((a.id.clone(), a.credential_generation))),

@@ -97,7 +97,7 @@ impl Surface for HostSurface {
         let stored = self.session.lock().unwrap().codex_thread.clone();
         let account = self.session.lock().unwrap().account.clone();
         let home = match &account {
-            Some(id) => Some(self.shared.accounts.lock().unwrap().homes(id).ok_or("unknown_account")?.home), // an account that was removed under a session: it is not started in another home
+            Some(id) => Some(crate::accounts::of(&self.shared).lock().unwrap().homes(id).ok_or("unknown_account")?.home), // an account that was removed under a session: it is not started in another home
             None => None,
         };
         let servers = match bot_server(&self.shared, &self.session) {

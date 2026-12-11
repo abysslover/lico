@@ -29,6 +29,11 @@ pub struct Login {
     stdin: Option<ChildStdin>,
 }
 
+/// The sign-ins of the shared state of the host (its slot `logins`; M28-P07c).
+pub fn of(shared: &Shared) -> &Logins {
+    shared.logins.get_or_init(Logins::default)
+}
+
 pub type Logins = Mutex<HashMap<String, Arc<Mutex<Login>>>>;
 
 /// The program of the sign-in of `agy` (`M25-P11`): the one the host was told with `--agy`, which is also the program of its sessions. Set once when the host starts.
@@ -74,7 +79,7 @@ fn command_of(shared: &Shared, provider: &str, words: &[&str]) -> Command {
 
 /// The private environment of a login: the account's directories and nothing else of the host's (no display, so the browser is the person's to open).
 fn private_environment(command: &mut Command, shared: &Shared, account: &str) -> Result<(), &'static str> {
-    let homes = shared.accounts.lock().unwrap().homes(account).ok_or("unknown_account")?;
+    let homes = crate::accounts::of(shared).lock().unwrap().homes(account).ok_or("unknown_account")?;
     // BROWSER names a harmless command: the provider's own attempt to open the address then does nothing and the window is the only opener (one tab)
     command.env_clear().env("HOME", &homes.home).env(homes.variable, &homes.provider_home).env("NO_COLOR", "1").env("BROWSER", "/usr/bin/true");
     for key in ["PATH", "LANG"] {
@@ -197,7 +202,7 @@ fn read_output(login: Arc<Mutex<Login>>, mut stream: impl std::io::Read + Send +
 /// Start the sign-in of an account (`method` is `browser`, or `device` for Codex's device-code flow).
 pub fn start(shared: &Arc<Shared>, account: &str, method: &str) -> Reply {
     let (provider, ssh_host) = {
-        let accounts = shared.accounts.lock().unwrap();
+        let accounts = crate::accounts::of(shared).lock().unwrap();
         let a = accounts.get(account).ok_or("unknown_account")?;
         (a.provider.clone(), a.ssh_host.clone())
     };
@@ -208,7 +213,7 @@ pub fn start(shared: &Arc<Shared>, account: &str, method: &str) -> Reply {
         ("agy", method) => agy_words(method).ok_or("bad_request")?,
         _ => return Err("bad_request"),
     };
-    let mut table = shared.logins.lock().unwrap();
+    let mut table = crate::login::of(shared).lock().unwrap();
     if table.get(account).map_or(false, |l| running(l.lock().unwrap().state)) {
         return Err("busy"); // one login per account at a time
     }
@@ -270,7 +275,7 @@ pub fn start(shared: &Arc<Shared>, account: &str, method: &str) -> Reply {
 
 /// How many sign-ins are running now.
 pub fn running_count(shared: &Shared) -> usize {
-    shared.logins.lock().unwrap().values().filter(|l| running(l.lock().unwrap().state)).count()
+    crate::login::of(shared).lock().unwrap().values().filter(|l| running(l.lock().unwrap().state)).count()
 }
 
 /// A pasted code goes to the process's standard input and nowhere else.
@@ -278,7 +283,7 @@ pub fn input(shared: &Shared, account: &str, code: &str) -> Reply {
     if code.is_empty() || code.len() > MAX_CODE || code.chars().any(char::is_control) {
         return Err("bad_request");
     }
-    let table = shared.logins.lock().unwrap();
+    let table = crate::login::of(shared).lock().unwrap();
     let login = table.get(account).ok_or("no_login")?;
     let mut l = login.lock().unwrap();
     if !running(l.state) || !l.needs_code {
@@ -292,7 +297,7 @@ pub fn input(shared: &Shared, account: &str, code: &str) -> Reply {
 }
 
 pub fn cancel(shared: &Shared, account: &str) -> Reply {
-    let table = shared.logins.lock().unwrap();
+    let table = crate::login::of(shared).lock().unwrap();
     let login = table.get(account).ok_or("no_login")?;
     login.lock().unwrap().cancel = true;
     Ok(obj(json!({"account": account})))
@@ -301,8 +306,8 @@ pub fn cancel(shared: &Shared, account: &str) -> Reply {
 /// The state of the last login of an account. With `check`, the provider's own status command is asked now (Claude `auth status`, Codex `login status`: `signed_in` is `true`, `false` or `null` when there is no
 /// answer or no such command, never a guess); without it, `signed_in` is what Lico remembers when it knows (`M25-P23`).
 pub fn status(shared: &Arc<Shared>, account: &str, check: bool) -> Reply {
-    shared.accounts.lock().unwrap().get(account).ok_or("unknown_account")?;
-    let mut reply = match shared.logins.lock().unwrap().get(account) {
+    crate::accounts::of(shared).lock().unwrap().get(account).ok_or("unknown_account")?;
+    let mut reply = match crate::login::of(shared).lock().unwrap().get(account) {
         Some(login) => {
             let l = login.lock().unwrap();
             obj(json!({"state": l.state, "url": l.url, "needs_code": l.needs_code, "exit_code": l.exit_code, "seconds": l.started.elapsed().as_secs()}))
@@ -323,7 +328,7 @@ pub fn status(shared: &Arc<Shared>, account: &str, check: bool) -> Reply {
 /// answer read, `None` when it is not asked for, does not answer in time or says something that cannot be read (`signin::reading`).
 pub(crate) fn ask_signed_in(shared: &Shared, account: &str) -> Option<bool> {
     let (provider, ssh_host) = {
-        let accounts = shared.accounts.lock().unwrap();
+        let accounts = crate::accounts::of(shared).lock().unwrap();
         let a = accounts.get(account)?;
         (a.provider.clone(), a.ssh_host.clone())
     };

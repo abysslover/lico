@@ -412,3 +412,18 @@ fn the_core_names_none_of_the_parts_that_take_a_share_in_the_life_of_a_session()
     let lib = fs::read_to_string(hostd.join("lib.rs")).unwrap();
     assert!(lib.contains("parts::register();"), "the start of the host registers the parts");
 }
+
+#[test]
+fn the_shared_state_has_no_field_of_a_type_that_another_module_owns() {
+    let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
+    let core = fs::read_to_string(hostd.join("core.rs")).unwrap();
+    let start = core.find("pub struct Shared {").expect("the shared state is declared in the core");
+    let body = &core[start..start + core[start..].find("\n}").expect("the struct ends")];
+    for owner in ["accounts", "login", "clipwrite", "call_room", "pane", "calls", "chats", "pending", "transfer", "registry"] {
+        assert!(!body.contains(&format!("{owner}::")), "the shared state names a type of `{owner}`: it keeps a `slot::Slot` and the module takes it out with its own `of(shared)`");
+    }
+    for module in ["accounts", "login", "clipwrite", "call_room", "pane"] {
+        let text = fs::read_to_string(hostd.join(if module == "clipwrite" { "clipwrite/mod.rs".to_string() } else { format!("{module}.rs") })).unwrap();
+        assert!(text.contains("pub fn of("), "{module} takes its state out of the slot with `of(shared)`");
+    }
+}

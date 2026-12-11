@@ -238,7 +238,7 @@ pub(super) fn collect(shared: &Shared, request: &Map<String, Value>) -> Result<C
         return Err("native_off");
     }
     let (all_accounts, homes_map) = {
-        let accounts = shared.accounts.lock().unwrap();
+        let accounts = crate::accounts::of(shared).lock().unwrap();
         if let Some(aid) = account_filter {
             if native_filter.is_none() && accounts.get(aid).is_none() {
                 return Err("unknown_account");

@@ -214,7 +214,7 @@ pub(super) fn home_for(shared: &Shared, program: &str, account: Option<&str>) ->
         None => own(shared),
         Some(native) if crate::native::provider_of(native) == Some(program) => own(shared),
         Some(account) => {
-            let accounts = shared.accounts.lock().unwrap();
+            let accounts = crate::accounts::of(shared).lock().unwrap();
             (accounts.get(account)?.provider == program).then(|| accounts.homes(account).map(|h| h.provider_home).filter(|h| h.is_absolute()))?
         }
     }

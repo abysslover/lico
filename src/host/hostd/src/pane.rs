@@ -316,6 +316,11 @@ struct Touch {
     at: Instant,
 }
 
+/// The touches of the shared state of the host (its slot `panes`; M28-P07c).
+pub fn of(shared: &Shared) -> &Touches {
+    shared.panes.get_or_init(Touches::default)
+}
+
 /// What an agent did last in each tab, for the cue in the pane's header: kept in memory only, never what was typed, and gone eight seconds after.
 #[derive(Default)]
 pub struct Touches(Mutex<Vec<Touch>>);
@@ -356,7 +361,7 @@ pub(crate) fn cues_json(shared: &Shared) -> Value {
     if !crate::clipboard::settings::agent_panes_enabled(&crate::clipboard::settings::settings_path(&shared.cfg.handoff_dir)) {
         return Value::Array(Vec::new());
     }
-    Value::Array(shared.panes.cues(Instant::now()))
+    Value::Array(crate::pane::of(shared).cues(Instant::now()))
 }
 
 /// The name of the session `caller`, for a cue.
@@ -451,7 +456,7 @@ pub(crate) fn pane(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, V
                     return Err("not_shown: the tab took no input: the person's window is not showing it (or its address bar has the focus)".into());
                 }
                 if let (Some(did), Some(by), Some(tab)) = (did, &by, arguments.get("tab").or_else(|| last.get("tab")).and_then(Value::as_str)) {
-                    shared.panes.note(tab, by, did, Instant::now()); // the person's header says so for a few seconds
+                    crate::pane::of(shared).note(tab, by, did, Instant::now()); // the person's header says so for a few seconds
                 }
             }
             Ok(Answer::Text(json!({"ok": true, "reply": last}).to_string()))

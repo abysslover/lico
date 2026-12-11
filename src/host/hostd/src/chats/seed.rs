@@ -323,7 +323,7 @@ fn read_ssh_turns(shared: &Shared, host: &str, account_id: &str, provider: &str,
 /// file, another shape, a store that is changing under the read): the session then shows what it says from here on, as before. The last is the newest step of the store, where a follower goes on from.
 fn read_agy_turns(shared: &Shared, account: Option<&str>, resume_id: &str) -> (Vec<Turn>, Option<i64>, Option<i64>) {
     let home = match account {
-        Some(acc) => shared.accounts.lock().unwrap().homes(acc).map(|h| h.provider_home),
+        Some(acc) => crate::accounts::of(shared).lock().unwrap().homes(acc).map(|h| h.provider_home),
         None => super::agy::home(),
     };
     let Some(path) = home.and_then(|h| lico_agy_store::store_path(&h, resume_id)) else { return (Vec::new(), None, None) };
@@ -366,7 +366,7 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
     let remote = s
         .account
         .as_deref()
-        .and_then(|acc| shared.accounts.lock().unwrap().ssh_host(acc).map(|h| (acc.to_string(), h)));
+        .and_then(|acc| crate::accounts::of(shared).lock().unwrap().ssh_host(acc).map(|h| (acc.to_string(), h)));
     let (mut above, mut followed_to) = (None, None);
     let turns = if s.provider == "agy" {
         let (turns, next, top) = read_agy_turns(shared, s.account.as_deref(), resume_id);
@@ -384,7 +384,7 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
             .unwrap_or_default()
     } else {
         let home = match s.account.as_deref() {
-            Some(acc) => shared.accounts.lock().unwrap().homes(acc).map(|h| h.provider_home),
+            Some(acc) => crate::accounts::of(shared).lock().unwrap().homes(acc).map(|h| h.provider_home),
             None => unbound_codex_home(),
         };
         match home {

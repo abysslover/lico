@@ -44,7 +44,7 @@ fn world(name: &str) -> World {
     let accounts = crate::accounts::Accounts::load(&cfg.accounts_dir).unwrap();
     let shared = Arc::new(Shared {
         cfg, sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(),
-        pending_creates: AtomicUsize::new(0), accounts: Mutex::new(accounts), logins: Mutex::new(HashMap::new()), clip: Default::default(), calls: Default::default(), panes: Default::default(),
+        pending_creates: AtomicUsize::new(0), accounts: crate::slot::Slot::with(Mutex::new(accounts)), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
     });
     let kind: &'static str = Box::leak(format!("local-{name}").into_boxed_str());
     lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));

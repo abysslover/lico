@@ -153,14 +153,14 @@ fn resolve_target_choices(
 ) -> (Option<String>, Option<String>, Option<String>) {
     if target_kind == caller_provider {
         // a session without an account runs in the provider's own default home: its new session of the same kind stays there (never moved to a managed account)
-        let own = caller_account.map(str::to_string).or_else(|| crate::native::id_of(target_kind).filter(|_| shared.accounts.lock().unwrap().any_for(target_kind)).map(str::to_string));
+        let own = caller_account.map(str::to_string).or_else(|| crate::native::id_of(target_kind).filter(|_| crate::accounts::of(shared).lock().unwrap().any_for(target_kind)).map(str::to_string));
         return (
             own,
             caller_settings.model.clone(),
             caller_settings.effort.clone(),
         );
     }
-    let accs = shared.accounts.lock().unwrap();
+    let accs = crate::accounts::of(shared).lock().unwrap();
     let caller_ssh = caller_account.and_then(|id| accs.ssh_host(id));
     let snapshot = accs.list_snapshot();
     let picked = accs

@@ -477,7 +477,7 @@ pub fn folder_git(shared: &Shared, host: &str, cwd: &str) -> Reply {
 /// Validates `Settings` for `session.create`: delegates to `folders::prepare` for local targets and
 /// validates over SSH (`check_remote_folder`, refusing local `worktree_branch`) when the target account is SSH remote.
 pub fn prepare_session(shared: &Shared, kind: &str, account: Option<&str>, mut chosen: Settings) -> Result<Settings, &'static str> {
-    let ssh_host = shared.accounts.lock().unwrap().target_ssh_host(kind, account);
+    let ssh_host = crate::accounts::of(shared).lock().unwrap().target_ssh_host(kind, account);
     let Some(host) = ssh_host else {
         return crate::folders::prepare(shared, kind, chosen);
     };

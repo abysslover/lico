@@ -543,8 +543,8 @@ mod tests {
             views: std::sync::Mutex::new(std::collections::HashMap::new()),
             started: Instant::now(),
             pending_creates: std::sync::atomic::AtomicUsize::new(0),
-            accounts: std::sync::Mutex::new(accounts),
-            logins: std::sync::Mutex::new(std::collections::HashMap::new()),
+            accounts: crate::slot::Slot::with(std::sync::Mutex::new(accounts)),
+            logins: Default::default(),
             clip: Default::default(),
             calls: Default::default(), panes: Default::default(),
         }

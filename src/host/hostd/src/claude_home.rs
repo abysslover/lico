@@ -7,7 +7,7 @@ use std::path::PathBuf;
 /// as `claude.rs` starts the program. None when the account is gone or the host has no absolute home to name.
 pub fn home_of(shared: &crate::core::Shared, account: Option<&str>) -> Option<PathBuf> {
     match account {
-        Some(account) => absolute(shared.accounts.lock().unwrap().homes(account)?.provider_home),
+        Some(account) => absolute(crate::accounts::of(shared).lock().unwrap().homes(account)?.provider_home),
         None => host_home(std::env::var_os("CLAUDE_CONFIG_DIR"), std::env::var_os("HOME")),
     }
 }

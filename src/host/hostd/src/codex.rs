@@ -177,7 +177,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
     }
     let remote_acct = bound
         .as_deref()
-        .and_then(|acc| shared.accounts.lock().unwrap().ssh_host(acc).map(|h| (acc.to_string(), h)));
+        .and_then(|acc| crate::accounts::of(shared).lock().unwrap().ssh_host(acc).map(|h| (acc.to_string(), h)));
     let mut mcp_key: Option<String> = None;
     let (mut command, cwd): (Command, String) = if let Some((account, host)) = remote_acct {
         let remote_cwd = crate::ssh_remote::ensure_remote_workspace(shared, &host, session)?;
@@ -186,7 +186,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
     } else {
         let workspace = crate::folders::working_dir(shared, session)?;
         let acct_homes = match &bound {
-            Some(account) => Some(shared.accounts.lock().unwrap().homes(account).ok_or("busy")?),
+            Some(account) => Some(crate::accounts::of(shared).lock().unwrap().homes(account).ok_or("busy")?),
             None => None,
         };
         let attach_mcp = shared.cfg.codex_args.first().map(String::as_str) == Some("app-server")

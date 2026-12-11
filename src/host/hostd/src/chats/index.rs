@@ -322,7 +322,7 @@ pub(super) fn codex_home(home: &Path) -> Found {
 fn local_homes(shared: &Shared) -> Vec<(Kind, PathBuf)> {
     let mut homes = Vec::new();
     {
-        let accounts = shared.accounts.lock().unwrap_or_else(PoisonError::into_inner);
+        let accounts = crate::accounts::of(shared).lock().unwrap_or_else(PoisonError::into_inner);
         for account in accounts.list_snapshot() {
             if let (None, Some(kind), Some(h)) = (&account.ssh_host, Kind::of(&account.provider), accounts.homes(&account.id)) {
                 homes.push((kind, h.provider_home));

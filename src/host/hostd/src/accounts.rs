@@ -11,6 +11,12 @@ use std::path::{Path, PathBuf};
 
 pub const MAX_ACCOUNTS: usize = 64;
 
+/// The accounts of the shared state of the host (its slot `accounts`; M28-P07c): the host puts them in when it starts, a test that built its state without them gets the ones in the
+/// accounts folder of its configuration.
+pub fn of(shared: &crate::core::Shared) -> &std::sync::Mutex<Accounts> {
+    shared.accounts.get_or_init(|| std::sync::Mutex::new(Accounts::load(&shared.cfg.accounts_dir).unwrap_or_else(|why| panic!("the accounts folder of the configuration is read: {why}"))))
+}
+
 #[derive(Clone)]
 pub struct Account {
     pub id: String,

@@ -138,12 +138,12 @@ pub fn refresh_if_stale(shared: &Arc<Shared>, account: &str) {
 /// An account on another machine. It is never asked in the background: that would reach a host nobody asked for (the window opens a host's list with no ssh call at all until the person
 /// chooses that host). Its state is what a failed turn or a sign-in said, or what `account.login.status` with `check` asked for.
 fn is_remote(shared: &Arc<Shared>, account: &str) -> bool {
-    shared.accounts.lock().unwrap().get(account).map_or(false, |a| a.ssh_host.as_deref().map_or(false, |h| !h.is_empty()))
+    crate::accounts::of(shared).lock().unwrap().get(account).map_or(false, |a| a.ssh_host.as_deref().map_or(false, |h| !h.is_empty()))
 }
 
 /// Ask for every account once, in the background, when the host starts.
 pub fn refresh_all(shared: &Arc<Shared>) {
-    let entries = shared.accounts.lock().unwrap().entries();
+    let entries = crate::accounts::of(shared).lock().unwrap().entries();
     for id in at_start(&entries) {
         refresh(shared, &id);
     }

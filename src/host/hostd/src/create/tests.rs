@@ -400,7 +400,7 @@ fn a_yes_makes_a_session_in_the_folder_of_the_caller_in_auto_mode_and_delivers_t
 fn claude_can_ask_for_codex_and_codex_can_ask_for_claude_resolving_the_target_providers_account_and_default_model() {
     let w = room();
     let (acc_claude, acc_codex) = {
-        let mut accs = w.shared.accounts.lock().unwrap();
+        let mut accs = crate::accounts::of(&w.shared).lock().unwrap();
         (accs.create("claude", "Claude-Main").unwrap().id, accs.create("codex", "Codex-Main").unwrap().id)
     };
     w.with(ONE, |s| {

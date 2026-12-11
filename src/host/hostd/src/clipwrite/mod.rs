@@ -43,6 +43,11 @@ struct Waiting {
     tx: mpsc::Sender<Answer>,
 }
 
+/// The relay of the shared state of the host (its slot `clip`; M28-P07c).
+pub fn of(shared: &crate::core::Shared) -> &Relay {
+    shared.clip.get_or_init(Relay::default)
+}
+
 /// The requests that wait for a window's confirmation, and the order in which views of kind `gui` were attached.
 #[derive(Default)]
 pub struct Relay {
@@ -60,7 +65,7 @@ impl Relay {
 
 /// Records that the view `view` is of kind `gui`, and the newest. Called right after `view.attach` with that kind.
 pub fn mark_gui(shared: &Shared, view: &str) {
-    let seq = shared.clip.order.fetch_add(1, Ordering::Relaxed) + 1;
+    let seq = crate::clipwrite::of(shared).order.fetch_add(1, Ordering::Relaxed) + 1;
     if let Some(entry) = shared.views.lock().unwrap().get_mut(view) {
         entry.gui_seq = Some(seq);
     }
@@ -90,7 +95,7 @@ pub fn write(shared: &Shared, request: &Map<String, Value>) -> Reply {
     let timeout = Duration::from_millis(request.get("timeout_ms").and_then(Value::as_i64).unwrap_or(TIMEOUT_DEFAULT_MS).clamp(1, TIMEOUT_CEILING_MS) as u64);
     let id = format!("c{}", random_hex(8));
     let (tx, rx) = mpsc::channel();
-    shared.clip.waiting.lock().unwrap().insert(id.clone(), Waiting { conn: window.clone(), tx });
+    crate::clipwrite::of(shared).waiting.lock().unwrap().insert(id.clone(), Waiting { conn: window.clone(), tx });
     let mut line = obj(json!({"ev": "clip.write", "req": id, "kind": request.get("kind").cloned().unwrap_or(Value::Null)}));
     for key in ["text", "path"] {
         if let Some(value) = request.get(key) {
@@ -100,7 +105,7 @@ pub fn write(shared: &Shared, request: &Map<String, Value>) -> Reply {
     window.push(encode(line));
     let result = wait(&rx, &window, timeout);
     // the request is forgotten whatever happened: a late confirmation finds nothing
-    shared.clip.waiting.lock().unwrap().remove(&id);
+    crate::clipwrite::of(shared).waiting.lock().unwrap().remove(&id);
     result
 }
 
@@ -138,7 +143,7 @@ fn reason_of(text: &str) -> &'static str {
 /// The op `clipboard.done`: the window's confirmation (or failure) of the request `req`. Only the connection that was asked is heard.
 pub fn done(shared: &Shared, from: &Arc<Sub>, request: &Map<String, Value>) -> Reply {
     let id = request.get("req").and_then(Value::as_str).unwrap_or_default();
-    let mut waiting = shared.clip.waiting.lock().unwrap();
+    let mut waiting = crate::clipwrite::of(shared).waiting.lock().unwrap();
     match waiting.get(id) {
         Some(w) if Arc::ptr_eq(&w.conn, from) => {}
         _ => return Err("unknown_request"),

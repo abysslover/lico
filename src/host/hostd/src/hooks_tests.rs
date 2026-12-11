@@ -136,7 +136,7 @@ fn a_line_of_the_status_carries_the_keys_of_the_parts_early_for_a_provider_sessi
 #[test]
 fn the_account_list_carries_the_keys_of_the_parts_on_each_line_and_beside_the_accounts() {
     let w = world(&[]);
-    let id = w.shared.accounts.lock().unwrap().create("claude", "x").map_err(|e| e.to_string()).unwrap().id;
+    let id = crate::accounts::of(&w.shared).lock().unwrap().create("claude", "x").map_err(|e| e.to_string()).unwrap().id;
     let l = log();
     let reply = with_parts(parts_of(vec![rec("p", &l)]), || core::account_list(&w.shared)).unwrap();
     assert_eq!(reply["reply_p"], true);
@@ -237,7 +237,7 @@ fn a_mode_switch_of_a_running_claude_session_ends_its_program_for_the_parts() {
 #[test]
 fn the_account_list_has_the_native_homes_beside_the_accounts_and_the_signed_in_word_on_each_account() {
     let w = world(&[]);
-    w.shared.accounts.lock().unwrap().create("claude", "x").map_err(|e| e.to_string()).unwrap();
+    crate::accounts::of(&w.shared).lock().unwrap().create("claude", "x").map_err(|e| e.to_string()).unwrap();
     let reply = core::account_list(&w.shared).unwrap();
     let native = reply["native"].as_array().expect("the native entries");
     assert_eq!(native.iter().map(|e| e["provider"].as_str().unwrap()).collect::<Vec<_>>(), ["claude", "codex"]);

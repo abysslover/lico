@@ -14,7 +14,7 @@ use super::{
 };
 
 pub fn status_json(shared: &Shared) -> Value {
-    let mut guard = shared.calls.inner.lock().unwrap();
+    let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
     ensure_loaded_and_sync(shared, &mut guard);
     let mut list: Vec<&CallRoom> = guard.rooms.iter().filter(|r| !r.closed).collect();
     list.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
@@ -22,7 +22,7 @@ pub fn status_json(shared: &Shared) -> Value {
 }
 
 pub fn op_list(shared: &Shared, include_closed: bool) -> Reply {
-    let mut guard = shared.calls.inner.lock().unwrap();
+    let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
     ensure_loaded_and_sync(shared, &mut guard);
     let mut list: Vec<&CallRoom> = guard.rooms.iter().filter(|r| include_closed || !r.closed).collect();
     list.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
@@ -30,7 +30,7 @@ pub fn op_list(shared: &Shared, include_closed: bool) -> Reply {
 }
 
 pub fn op_get(shared: &Shared, call_id: &str) -> Reply {
-    let mut guard = shared.calls.inner.lock().unwrap();
+    let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
     ensure_loaded_and_sync(shared, &mut guard);
     let room = guard
         .rooms
@@ -63,7 +63,7 @@ pub fn op_start(shared: &Shared, from: &str, to: &str, text_opt: Option<&str>) -
         String::new()
     };
     let (call_id, title, snippet, detail_without_text) = {
-        let mut guard = shared.calls.inner.lock().unwrap();
+        let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
         let idx = ensure_pair_room(shared, &mut guard, from, to, true)?;
         let room = &mut guard.rooms[idx];
         room.owner_authorized = true;
@@ -113,7 +113,7 @@ pub fn op_say(shared: &Shared, call_id: &str, text: &str, explicit_to: Option<&s
         return Err("bad_request");
     }
     let (resolved_cid, sa, la, sb, lb) = {
-        let mut guard = shared.calls.inner.lock().unwrap();
+        let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
         ensure_loaded_and_sync(shared, &mut guard);
         let room = guard
             .rooms
@@ -146,7 +146,7 @@ pub fn op_say(shared: &Shared, call_id: &str, text: &str, explicit_to: Option<&s
     }
     grant_bidirectional_keep(shared, &sa, &sb);
     let (title, snippet) = {
-        let mut guard = shared.calls.inner.lock().unwrap();
+        let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
         let room = guard.rooms.iter_mut().find(|r| r.call_id == resolved_cid).ok_or("unknown_call")?;
         room.owner_authorized = true;
         room.closed = false;
@@ -199,7 +199,7 @@ pub fn op_say(shared: &Shared, call_id: &str, text: &str, explicit_to: Option<&s
 
 pub fn op_hangup(shared: &Shared, call_id: &str) -> Reply {
     let (resolved_cid, sa, sb, summary) = {
-        let mut guard = shared.calls.inner.lock().unwrap();
+        let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
         ensure_loaded_and_sync(shared, &mut guard);
         let room = guard
             .rooms
@@ -225,7 +225,7 @@ pub fn op_hangup(shared: &Shared, call_id: &str) -> Reply {
 
 pub fn op_close(shared: &Shared, call_id: &str) -> Reply {
     let (resolved_cid, sa, sb) = {
-        let mut guard = shared.calls.inner.lock().unwrap();
+        let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
         ensure_loaded_and_sync(shared, &mut guard);
         let room = guard
             .rooms

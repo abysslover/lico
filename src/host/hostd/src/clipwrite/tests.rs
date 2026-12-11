@@ -57,7 +57,7 @@ fn without_a_window_the_answer_is_no_window_at_once_and_nothing_waits() {
     let began = Instant::now();
     assert_eq!(write(&w.shared, &ask("text", json!({"text": "x"}), 5000)), Err("no_window"));
     assert!(began.elapsed() < Duration::from_millis(500));
-    assert_eq!(w.shared.clip.waiting(), 0);
+    assert_eq!(crate::clipwrite::of(&w.shared).waiting(), 0);
     // a view that is not of kind gui (a terminal view) is not a window
     let _terminal = view(&w.shared, "wterm", false);
     assert_eq!(write(&w.shared, &ask("text", json!({"text": "x"}), 5000)), Err("no_window"));
@@ -85,7 +85,7 @@ fn the_newest_window_is_asked_and_the_older_one_never_sees_the_request() {
     assert_eq!(answer.get("bytes"), Some(&json!(5)));
     assert_eq!(answer.get("kind"), Some(&json!("text")));
     assert!(lines(&old).is_empty());
-    assert_eq!(w.shared.clip.waiting(), 0);
+    assert_eq!(crate::clipwrite::of(&w.shared).waiting(), 0);
 }
 
 #[test]
@@ -113,10 +113,10 @@ fn a_confirmation_with_a_wrong_id_or_from_another_connection_changes_nothing() {
     let req = wait_for_line(&win)["req"].as_str().unwrap().to_string();
     assert_eq!(done(&w.shared, &win, &confirm("cdeadbeef", true)), Err("unknown_request"));
     assert_eq!(done(&w.shared, &other, &confirm(&req, true)), Err("unknown_request"));
-    assert_eq!(w.shared.clip.waiting(), 1, "the request must still wait");
+    assert_eq!(crate::clipwrite::of(&w.shared).waiting(), 1, "the request must still wait");
     // neither confirmation ended the wait: the request times out
     assert_eq!(job.join().unwrap(), Err("timeout"));
-    assert_eq!(w.shared.clip.waiting(), 0);
+    assert_eq!(crate::clipwrite::of(&w.shared).waiting(), 0);
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn a_late_confirmation_after_the_timeout_finds_nothing_and_the_request_is_forgot
     let req = wait_for_line(&win)["req"].as_str().unwrap().to_string();
     assert_eq!(job.join().unwrap(), Err("timeout"));
     assert!(began.elapsed() < Duration::from_millis(1500), "{:?}", began.elapsed());
-    assert_eq!(w.shared.clip.waiting(), 0);
+    assert_eq!(crate::clipwrite::of(&w.shared).waiting(), 0);
     assert_eq!(done(&w.shared, &win, &confirm(&req, true)), Err("unknown_request"));
     // a second confirmation of an answered request is refused too
     let job = start(&w.shared, ask("text", json!({"text": "t"}), 5000));
@@ -173,7 +173,7 @@ fn a_window_that_goes_away_while_the_host_waits_ends_the_wait_with_no_window() {
     win.closed.store(true, Ordering::Relaxed);
     assert_eq!(job.join().unwrap(), Err("no_window"));
     assert!(began.elapsed() < Duration::from_secs(3));
-    assert_eq!(w.shared.clip.waiting(), 0);
+    assert_eq!(crate::clipwrite::of(&w.shared).waiting(), 0);
 }
 
 #[test]

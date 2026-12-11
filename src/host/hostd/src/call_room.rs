@@ -57,6 +57,11 @@ pub struct CallRoom {
     pub entries: Vec<CallEntry>,
 }
 
+/// The call rooms of the shared state of the host (its slot `calls`; M28-P07c).
+pub fn of(shared: &Shared) -> &CallStore {
+    shared.calls.get_or_init(CallStore::default)
+}
+
 #[derive(Default)]
 pub struct CallStore {
     inner: Mutex<StoreInner>,
@@ -319,7 +324,7 @@ fn save_inner(registry_dir: &Path, rooms: &[CallRoom]) {
 
 pub fn sync_labels(shared: &Shared) {
     let snapshot = {
-        let mut guard = shared.calls.inner.lock().unwrap();
+        let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
         ensure_loaded_and_sync(shared, &mut guard);
         if guard.rooms.is_empty() {
             return;
@@ -478,13 +483,13 @@ pub fn append_call_summary_card(shared: &Shared, session_id: &str, title: &str, 
 }
 
 pub fn is_owner_authorized(shared: &Shared, call_id: &str) -> bool {
-    let mut guard = shared.calls.inner.lock().unwrap();
+    let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
     ensure_loaded_and_sync(shared, &mut guard);
     guard.rooms.iter().any(|r| r.call_id == call_id && r.owner_authorized && !r.paused && !r.closed)
 }
 
 pub fn peek_pair_call_id(shared: &Shared, a: &str, b: &str) -> Option<String> {
-    let mut guard = shared.calls.inner.lock().unwrap();
+    let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
     ensure_loaded_and_sync(shared, &mut guard);
     guard.rooms.iter().find(|r| !r.closed && r.matches_pair(a, b)).map(|r| r.call_id.clone())
 }
@@ -493,7 +498,7 @@ pub fn peek_pair_call_id(shared: &Shared, a: &str, b: &str) -> Option<String> {
 /// and return `(call_id, round)` so `PeerTurn` links the reply to the same Call Room.
 pub fn record_session_transfer(shared: &Shared, from: &str, to: &str, text: &str, round: u32, marked_done: bool) -> Option<(String, u32)> {
     let kept = crate::pending::kept(shared, from, "send", to);
-    let mut guard = shared.calls.inner.lock().unwrap();
+    let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
     let idx = ensure_pair_room(shared, &mut guard, from, to, kept).ok()?;
     let (sender_label, sender_prov, _, _) = session_meta(shared, from)?;
     let room = &mut guard.rooms[idx];
@@ -530,7 +535,7 @@ pub fn record_peer_reply(
     clean_text: &str,
     marked_done: bool,
 ) -> Option<(String, String, u32, bool)> {
-    let mut guard = shared.calls.inner.lock().unwrap();
+    let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
     ensure_loaded_and_sync(shared, &mut guard);
     let idx = if let Some(cid) = call_id_opt {
         guard.rooms.iter().position(|r| r.call_id == cid)
@@ -556,7 +561,7 @@ pub fn record_peer_reply(
 
 /// Mark a Call Room settled (`active = false`) when the caller finishes its turn without continuing the burst.
 pub fn settle_call_idle(shared: &Shared, call_id: &str) {
-    let mut guard = shared.calls.inner.lock().unwrap();
+    let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
     ensure_loaded_and_sync(shared, &mut guard);
     if let Some(room) = guard.rooms.iter_mut().find(|r| r.call_id == call_id) {
         if room.active {
@@ -581,7 +586,7 @@ pub fn check_or_advance_burst(shared: &Shared, caller: &str, to: &str) -> Result
     if peer_id != to {
         return Ok(None);
     }
-    let mut guard = shared.calls.inner.lock().unwrap();
+    let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
     ensure_loaded_and_sync(shared, &mut guard);
     if let Some(room) = guard.rooms.iter_mut().find(|r| r.call_id == call_id) {
         if room.paused || room.closed {
@@ -613,7 +618,7 @@ pub fn check_or_advance_burst(shared: &Shared, caller: &str, to: &str) -> Result
 /// Pre-authorize a Call Room when the human mentions `@target` inline inside `caller`.
 pub fn connect_inline_mention(shared: &Shared, caller: &str, target: &str, full_text: &str) -> Option<(String, String, String)> {
     grant_bidirectional_keep(shared, caller, target);
-    let mut guard = shared.calls.inner.lock().unwrap();
+    let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
     let idx = ensure_pair_room(shared, &mut guard, caller, target, true).ok()?;
     let room = &mut guard.rooms[idx];
     room.owner_authorized = true;
@@ -663,7 +668,7 @@ pub fn dispatch_leading_mentions(
     for target in targets {
         grant_bidirectional_keep(shared, caller, target);
         let (call_id, title, target_label, snippet) = {
-            let mut guard = shared.calls.inner.lock().unwrap();
+            let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
             let idx = ensure_pair_room(shared, &mut guard, caller, target, true)?;
             let room = &mut guard.rooms[idx];
             room.owner_authorized = true;

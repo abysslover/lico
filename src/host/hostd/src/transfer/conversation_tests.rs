@@ -11,8 +11,8 @@ use std::path::PathBuf;
 /// ONE is a Claude session of a new account whose program has said its id; TWO and THREE can receive. The record is in the account's home.
 fn handed() -> (World, PathBuf) {
     let w = world(&[ONE, TWO, THREE]);
-    let account = w.shared.accounts.lock().unwrap().create("claude", "second").unwrap().id;
-    let home = w.shared.accounts.lock().unwrap().homes(&account).unwrap().provider_home;
+    let account = crate::accounts::of(&w.shared).lock().unwrap().create("claude", "second").unwrap().id;
+    let home = crate::accounts::of(&w.shared).lock().unwrap().homes(&account).unwrap().provider_home;
     w.with(ONE, |s| {
         s.provider = "claude";
         s.account = Some(account.clone());
