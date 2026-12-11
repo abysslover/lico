@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use crate::core::Shared;
-use crate::driver::{Driver, Link, Opaque, Target};
+use lico_driver::{Driver, Link, Opaque, Target};
 use crate::session::{Session, State};
 
 /// `lico local-key set|clear ADDRESS:PORT`: the key of a model server, in the keyring only (LLM-05). The key comes on standard input and is never an argument. Returns the exit code.
@@ -28,7 +28,7 @@ pub fn key_command(args: &[String]) -> i32 {
         2
     };
     let (Some(action), Some(endpoint)) = (args.first().map(String::as_str), args.get(1)) else { return usage("a command and an endpoint are needed") };
-    let Some(addr) = crate::driver::parse_endpoint(endpoint) else { return usage("the endpoint must be a loopback address with a port") };
+    let Some(addr) = lico_driver::parse_endpoint(endpoint) else { return usage("the endpoint must be a loopback address with a port") };
     let failed = |e: crate::keyring::Error| {
         eprintln!("{}", e.action());
         e.exit_code()
@@ -68,6 +68,11 @@ pub fn key_command(args: &[String]) -> i32 {
 
 const MAX_RECORD: usize = 4096;
 const QUEUE: usize = 16;
+
+/// Registers the session kind `local` with the host, with the keys in the person's keyring (called once, from the root, like the terminal's and the browser's operations).
+pub fn register() {
+    lico_driver::register(Arc::new(Local::new(Arc::new(Keyring))));
+}
 
 pub struct Local {
     keys: Arc<dyn Keys>,

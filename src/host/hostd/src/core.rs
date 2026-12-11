@@ -329,7 +329,7 @@ pub fn host_stop(shared: &Arc<Shared>, force: bool, build: Option<&str>) -> Repl
             }
         };
         end_providers(&sessions, STOP_DEADLINE / 2);
-        crate::driver::stop_all(); // what an adapter runs (the browser engine) ends with the host
+        lico_driver::stop_all(); // what an adapter runs (the browser engine) ends with the host
         crate::tools::clear();
         std::process::exit(0);
     });
@@ -542,11 +542,11 @@ pub fn session_rebind(shared: &Arc<Shared>, session: &str, generation: i64, acco
 }
 
 /// Starts the work of a session of a driver kind and keeps the link the driver gives (also for a resume and a restart).
-pub(crate) fn start_driver(driver: &Arc<dyn crate::driver::Driver>, shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
+pub(crate) fn start_driver(driver: &Arc<dyn lico_driver::Driver>, shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
     if session.lock().unwrap().purged {
         return Err("busy");
     }
-    let (shared_handle, session_handle): (crate::driver::Opaque, crate::driver::Opaque) = (shared.clone(), session.clone());
+    let (shared_handle, session_handle): (lico_driver::Opaque, lico_driver::Opaque) = (shared.clone(), session.clone());
     let link = driver.start(&shared_handle, &session_handle)?;
     let mut s = session.lock().unwrap();
     if !link.alive() {
@@ -643,11 +643,11 @@ pub fn session_resume(shared: &Arc<Shared>, session: &str, generation: i64) -> R
     {
         let mut s = found.lock().unwrap();
         check_generation(&s, Some(generation))?;
-        if s.codex_thread.is_none() && crate::driver::get(s.provider).is_none() { return Err("bad_request"); }
+        if s.codex_thread.is_none() && lico_driver::get(s.provider).is_none() { return Err("bad_request"); }
         s.generation += 1; // every target of the old execution is stale from now on
     }
     let provider = found.lock().unwrap().provider;
-    let resumed = if let Some(driver) = crate::driver::get(provider) {
+    let resumed = if let Some(driver) = lico_driver::get(provider) {
         if found.lock().unwrap().state != State::Disconnected { Err("busy") } else { start_driver(&driver, shared, &found) }
     } else if provider == "claude" {
         crate::claude::resume(shared, &found)

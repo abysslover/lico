@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::core::Shared;
-use crate::driver::Link;
+use lico_driver::Link;
 use crate::offered::Offered;
 use std::sync::atomic::{AtomicBool, Ordering};
 

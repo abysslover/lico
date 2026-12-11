@@ -5,7 +5,7 @@
 use super::installer::tests::{good, serve, source_for, Reply};
 use super::ops::tests::world_with;
 use super::ops::Browser;
-use crate::driver::{Opaque, Ops};
+use lico_driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;

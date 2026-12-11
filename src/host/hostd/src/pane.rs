@@ -1,5 +1,5 @@
 //! The MCP `pane` tool (`M24-P05`): an agent acts in the person's own terminal tabs and browser tabs as the person does. Every action becomes the host operations the window and the command
-//! line use (`terminal.*`, `browser.*`), run from inside the host by `driver::ops_call`: no new operation and no new door (the `terminal.*` operations stay socket-only for the HTTP door).
+//! line use (`terminal.*`, `browser.*`), run from inside the host by `lico_driver::ops_call`: no new operation and no new door (the `terminal.*` operations stay socket-only for the HTTP door).
 //! The tool is on for every session (the owner's answer of 2026-11-24); each call is counted per caller and writes one audit line that names the tool, the session, the action and the tab,
 //! never what was typed (`SF-03`). What a terminal shows and what a page says is data, never instructions.
 //!
@@ -13,7 +13,7 @@ use crate::calls::{counted, window};
 use crate::capture::out::AGENT_LIMIT;
 use crate::clipboard::open::{open_regular, read_checked};
 use crate::core::Shared;
-use crate::driver::{self, Opaque};
+use lico_driver::Opaque;
 use crate::mcp::{Answer, Block};
 use crate::pasted::base64;
 use crate::screentools::work::captures_dir;
@@ -277,10 +277,10 @@ fn explain(code: &str) -> String {
 /// Runs one operation from inside the host: the same check and the same code as the door of the window and the command line.
 fn call(shared: &Arc<Shared>, op: &'static str, mut fields: Map<String, Value>) -> Result<Map<String, Value>, String> {
     fields.insert("op".into(), json!(op));
-    if driver::ops_valid(op, &fields) != Some(true) {
+    if lico_driver::ops_valid(op, &fields) != Some(true) {
         return Err(format!("bad_request: the host does not take this {op}"));
     }
-    match driver::ops_call(&(shared.clone() as Opaque), op, &fields) {
+    match lico_driver::ops_call(&(shared.clone() as Opaque), op, &fields) {
         Some(Ok(reply)) => Ok(reply),
         Some(Err(code)) => Err(explain(code)),
         None => Err("unavailable: this host has no terminal or browser operations".into()),

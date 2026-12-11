@@ -35,7 +35,7 @@ pub struct Settings {
     pub resume_id: Option<String>,       // provider session/thread id to resume (`M07-P03`)
     pub resume_latest: bool,             // a request, not a choice that is kept: continue the latest chat of the folder and account (`M10-P02`)
     pub without_program: bool,           // a request too (`start: false`, agy only): the session is made with its record and no program, which starts at the first input (`M25-P32`)
-    pub target: Option<crate::driver::Target>, // where the model of a local session is (M16-P06): a loopback endpoint, the format, the model and the window
+    pub target: Option<lico_driver::Target>, // where the model of a local session is (M16-P06): a loopback endpoint, the format, the model and the window
 }
 
 /// A text with something in it that shows nothing: every character is white space or draws nothing (`leads::ignorable`: the default-ignorable
@@ -167,10 +167,10 @@ impl Settings {
         let target = match value.get("local_endpoint") {
             None | Some(Value::Null) => None,
             Some(Value::String(endpoint)) => {
-                let addr = crate::driver::parse_endpoint(endpoint).ok_or_else(|| bad("local endpoint"))?;
-                let api = value.get("local_api").and_then(Value::as_str).and_then(crate::driver::parse_api).ok_or_else(|| bad("local api"))?;
+                let addr = lico_driver::parse_endpoint(endpoint).ok_or_else(|| bad("local endpoint"))?;
+                let api = value.get("local_api").and_then(Value::as_str).and_then(lico_driver::parse_api).ok_or_else(|| bad("local api"))?;
                 let context_tokens = value.get("local_context").and_then(Value::as_u64).filter(|n| *n <= 1_048_576).ok_or_else(|| bad("local context"))? as u32;
-                Some(crate::driver::Target { addr, api, model: model.clone().ok_or_else(|| bad("model"))?, context_tokens })
+                Some(lico_driver::Target { addr, api, model: model.clone().ok_or_else(|| bad("model"))?, context_tokens })
             }
             Some(_) => return Err(bad("local endpoint")),
         };
@@ -290,12 +290,12 @@ fn remove_scratch_in(root: &Path, id: &str, scratch: bool) {
 }
 
 /// The `endpoint`, `api` and `context_tokens` of a `session.create` request, with the model: a target, when the request has all that makes one.
-fn target_of_request(request: &Map<String, Value>) -> Option<crate::driver::Target> {
-    let addr = crate::driver::parse_endpoint(request.get("endpoint")?.as_str()?)?;
-    let api = crate::driver::parse_api(request.get("api")?.as_str()?)?;
+fn target_of_request(request: &Map<String, Value>) -> Option<lico_driver::Target> {
+    let addr = lico_driver::parse_endpoint(request.get("endpoint")?.as_str()?)?;
+    let api = lico_driver::parse_api(request.get("api")?.as_str()?)?;
     let model = request.get("model")?.as_str().filter(|m| !m.is_empty())?.to_string();
     let context_tokens = request.get("context_tokens").and_then(Value::as_u64).unwrap_or(0) as u32;
-    Some(crate::driver::Target { addr, api, model, context_tokens })
+    Some(lico_driver::Target { addr, api, model, context_tokens })
 }
 
 /// A session backed by a provider program (or its simulator): one process, one provider session, running in the chosen
@@ -418,8 +418,8 @@ fn parse_record(text: &str) -> (Vec<String>, Map<String, Value>) {
     let folders = list.iter().filter_map(Value::as_str).filter(|f| valid_path_shape(f) && Path::new(f).is_absolute()).take(RECENT).map(str::to_string).collect();
     let checks: [(&str, fn(&str) -> bool); 8] = [
         ("kind", |s| matches!(s, "claude" | "codex" | "local" | "agy")),
-        ("endpoint", |s| crate::driver::parse_endpoint(s).is_some()),
-        ("api", |s| crate::driver::parse_api(s).is_some()),
+        ("endpoint", |s| lico_driver::parse_endpoint(s).is_some()),
+        ("api", |s| lico_driver::parse_api(s).is_some()),
         ("account", |s| !s.is_empty() && s.chars().count() <= 64 && !s.chars().any(char::is_control)),
         ("mode", |s| matches!(s, "auto" | "default")),
         ("cwd", |s| valid_path_shape(s) && Path::new(s).is_absolute()),

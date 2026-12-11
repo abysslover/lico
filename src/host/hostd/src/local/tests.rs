@@ -46,15 +46,15 @@ fn world(name: &str) -> World {
     });
     let kind: &'static str = Box::leak(format!("local-{name}").into_boxed_str());
     let keys = Arc::new(MemKeys::default());
-    crate::driver::register(Arc::new(Local::with_kind(keys.clone(), kind)));
+    lico_driver::register(Arc::new(Local::with_kind(keys.clone(), kind)));
     World { shared, kind, keys }
 }
 
-fn settings(addr: SocketAddr, api: crate::driver::Api, context: u32) -> Settings {
+fn settings(addr: SocketAddr, api: lico_driver::Api, context: u32) -> Settings {
     Settings { model: Some("fake".into()), target: Some(Target { addr, api, model: "fake".into(), context_tokens: context }), ..Settings::default() }
 }
 
-fn create(w: &World, addr: SocketAddr, api: crate::driver::Api, context: u32) -> (String, i64) {
+fn create(w: &World, addr: SocketAddr, api: lico_driver::Api, context: u32) -> (String, i64) {
     let reply = crate::new_session::session_create(&w.shared, w.kind, 0, 0, 4096, None, "auto", settings(addr, api, context)).unwrap();
     (reply["session"].as_str().unwrap().to_string(), reply["generation"].as_i64().unwrap())
 }
@@ -104,7 +104,7 @@ fn has(lines: &[String], needle: &str) -> bool {
 fn the_status_names_the_model_of_a_local_session_from_the_start_so_the_window_header_can_show_it() {
     let w = world("model_named");
     let fake = Fake::start(Script::new()).unwrap();
-    let (id, _) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, _) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     let status = crate::core::status(&w.shared).unwrap();
     let entry = status["sessions"].as_array().unwrap().iter().find(|e| e["session"] == json!(id)).unwrap();
     assert_eq!((entry["provider"].clone(), entry["model"].clone()), (json!(w.kind), json!("fake")), "{entry}");
@@ -114,7 +114,7 @@ fn the_status_names_the_model_of_a_local_session_from_the_start_so_the_window_he
 fn a_message_streams_the_answer_into_the_log_and_both_sides_into_the_record() {
     let w = world("stream");
     let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("Hello "), text("there\nsecond line"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "r1", "hi lico");
     wait_idle(&w, &id);
     let lines = log(&w, &id);
@@ -137,7 +137,7 @@ fn a_tool_round_runs_the_hosts_tool_and_the_model_gets_its_result() {
             .on("POST", CHAT, sse(&[text("two sessions"), Piece::Finish("stop".into()), Piece::End])),
     )
     .unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "r1", "what sessions are there");
     wait_idle(&w, &id);
     let lines = log(&w, &id);
@@ -158,7 +158,7 @@ fn a_tool_that_needs_a_card_ends_the_turn_waiting_and_the_decision_message_start
             .on("POST", CHAT, sse(&[text("ok, noted"), Piece::Finish("stop".into()), Piece::End])),
     )
     .unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "r1", "look for model servers");
     wait_idle(&w, &id);
     let lines = log(&w, &id);
@@ -180,7 +180,7 @@ fn a_key_is_looked_for_only_when_the_server_asks_and_is_never_logged_or_recorded
             .on("POST", CHAT, sse(&[text("welcome"), Piece::Finish("stop".into()), Piece::End])),
     )
     .unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     w.keys.0.lock().unwrap().insert(fake.addr(), "SECRET-KEY-123".into());
     say(&w, &id, generation, "r1", "hello");
     wait_idle(&w, &id);
@@ -190,7 +190,7 @@ fn a_key_is_looked_for_only_when_the_server_asks_and_is_never_logged_or_recorded
     assert!(has(&log(&w, &id), "welcome") && !everything.contains("SECRET-KEY-123"), "the key is nowhere in the log or the record");
     // no key stored: the person is told what to do, and no key is invented
     let fake = Fake::start(Script::new().on("POST", CHAT, Behaviour::Answer(Reply::json(401, &openai_error("no key", "invalid_api_key"))))).unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "r1", "hello");
     wait_idle(&w, &id);
     let lines = log(&w, &id);
@@ -202,7 +202,7 @@ fn a_key_is_looked_for_only_when_the_server_asks_and_is_never_logged_or_recorded
 fn a_server_that_is_gone_is_said_so_and_the_next_message_tries_again() {
     let w = world("gone");
     let fake = Fake::start(Script::new().times(1, "POST", CHAT, Behaviour::Close).on("POST", CHAT, sse(&[text("back again"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "r1", "first");
     wait_idle(&w, &id);
     assert!(has(&log(&w, &id), "[turn failed]") && has(&log(&w, &id), "the answer was cut"), "{:?}", log(&w, &id));
@@ -223,7 +223,7 @@ fn a_server_that_is_gone_is_said_so_and_the_next_message_tries_again() {
 fn closing_the_session_cancels_a_running_stream_within_about_a_second_and_keeps_the_record() {
     let w = world("stop");
     let fake = Fake::start(Script::new().on("POST", CHAT, Behaviour::Answer(Reply::sse(openai_sse(&[text("first line\n"), text("b"), Piece::End])).ending(Ending::Silent(2))))).unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "r1", "go on");
     let end = Instant::now() + Duration::from_secs(5);
     while fake.requests().is_empty() || !has(&log(&w, &id), "first line") {
@@ -245,7 +245,7 @@ fn closing_the_session_cancels_a_running_stream_within_about_a_second_and_keeps_
 fn a_resume_after_a_close_reads_the_record_again_and_the_model_sees_the_earlier_turns() {
     let w = world("resume");
     let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("noted"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "r1", "remember the number 42");
     wait_idle(&w, &id);
     crate::lifecycle::session_close_opts(&w.shared, &id, generation, None, false, false).unwrap();
@@ -268,7 +268,7 @@ fn a_resume_after_a_close_reads_the_record_again_and_the_model_sees_the_earlier_
 fn a_damaged_record_is_not_opened_and_says_so_and_a_torn_last_line_is_cut() {
     let w = world("damage");
     let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("ok"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "r1", "one");
     wait_idle(&w, &id);
     crate::lifecycle::session_close_opts(&w.shared, &id, generation, None, false, false).unwrap();
@@ -297,7 +297,7 @@ fn a_server_that_cannot_call_tools_is_asked_again_without_them_and_the_session_s
             .on("POST", CHAT, sse(&[text("plain answer"), Piece::Finish("stop".into()), Piece::End])),
     )
     .unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "r1", "hello");
     wait_idle(&w, &id);
     let seen = fake.requests();
@@ -314,7 +314,7 @@ fn a_server_that_cannot_call_tools_is_asked_again_without_them_and_the_session_s
 fn an_old_part_of_the_conversation_that_no_longer_fits_the_window_is_left_out_and_said_and_a_message_too_big_for_it_is_refused() {
     let w = world("window");
     let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("ok"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 4096);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 4096);
     for n in 1..=4 {
         say(&w, &id, generation, &format!("r{n}"), &format!("{n}{}", "x".repeat(3000)));
         wait_idle(&w, &id);
@@ -328,7 +328,7 @@ fn an_old_part_of_the_conversation_that_no_longer_fits_the_window_is_left_out_an
     wait_idle(&w, &id);
     assert!(has(&log(&w, &id), "the window is 4096"), "{:?}", log(&w, &id));
     // the window the person did not choose is 8,192 tokens
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::OpenAi, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "big", &"z".repeat(40_000));
     wait_idle(&w, &id);
     assert!(has(&log(&w, &id), "the window is 8192"), "{:?}", log(&w, &id));
@@ -344,7 +344,7 @@ fn for_an_ollama_server_the_window_and_tool_support_are_asked_of_the_server_when
             .on("POST", "/api/chat", Behaviour::Answer(Reply::ndjson(ollama_ndjson(&[text("hi from ollama"), Piece::End])))),
     )
     .unwrap();
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::Ollama, 0);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::Ollama, 0);
     say(&w, &id, generation, "r1", "hello");
     wait_idle(&w, &id);
     assert!(has(&log(&w, &id), "cannot call tools") && has(&log(&w, &id), "hi from ollama"), "{:?}", log(&w, &id));
@@ -353,7 +353,7 @@ fn for_an_ollama_server_the_window_and_tool_support_are_asked_of_the_server_when
     assert!(body.get("tools").is_none(), "the model said it has no tools");
     assert_eq!(body["options"]["num_ctx"], 2048, "the window is the model's own");
     // a window the person chose is not overruled by the server
-    let (id, generation) = create(&w, fake.addr(), crate::driver::Api::Ollama, 4096);
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::Ollama, 4096);
     say(&w, &id, generation, "r1", "hello again");
     wait_idle(&w, &id);
     let chat = fake.requests().into_iter().filter(|r| r.path == "/api/chat").last().unwrap();

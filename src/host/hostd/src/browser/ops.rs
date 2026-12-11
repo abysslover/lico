@@ -5,7 +5,7 @@ use super::engine::{self, Problem, Where, ARCHIVE_SHA256, ARCHIVE_URL, ENGINE_SH
 use super::fonts;
 use super::installer::{self, Source};
 use super::supervisor::{self, Cmd, Engine, Entry, Hub, Setup};
-use crate::driver::{Opaque, Ops};
+use lico_driver::{Opaque, Ops};
 use lico_browser_view::{EngineEvent, Phase, Tab};
 use lico_engine::{self as pack, Failure};
 use serde_json::{json, Map, Value};

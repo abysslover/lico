@@ -2,7 +2,7 @@
 //! with a dummy driver that records what it is asked (no network, no model, no adapter).
 
 use crate::core::{Config, Shared};
-use crate::driver::{self, Api, Driver, Link, Opaque, Target};
+use lico_driver::{Api, Driver, Link, Opaque, Target};
 use crate::folders::Settings;
 use crate::session::{Origin, State};
 use serde_json::{json, Map, Value};
@@ -77,7 +77,7 @@ fn world(name: &str) -> (Arc<Shared>, Log, &'static str) {
     let dir = std::env::temp_dir().join(format!("lico_driver_hubs_{name}_{}", lico_util::random::random_hex(6)));
     let kind: &'static str = Box::leak(format!("dummy-{name}").into_boxed_str());
     let log: Log = Default::default();
-    driver::register(Arc::new(Dummy { kind, log: log.clone() }));
+    lico_driver::register(Arc::new(Dummy { kind, log: log.clone() }));
     (shared(&dir), log, kind)
 }
 
@@ -228,7 +228,7 @@ fn the_request_checks_accept_the_new_arguments_of_a_registered_kind_and_nothing_
 #[test]
 fn a_deleted_session_is_not_started_by_a_driver_and_a_deferred_reply_goes_to_the_link() {
     let (shared, log, kind) = world("odd");
-    let driver = driver::get(kind).unwrap();
+    let driver = lico_driver::get(kind).unwrap();
     let ghost = Arc::new(Mutex::new(crate::session::Session::new("sdeadbeef".into(), false, &shared.cfg.log_dir, 500, 20)));
     ghost.lock().unwrap().purged = true;
     assert_eq!(crate::core::start_driver(&driver, &shared, &ghost).unwrap_err(), "busy");
@@ -270,7 +270,7 @@ fn the_last_local_choice_is_remembered_for_the_form_with_no_key_and_no_response_
     let dir = std::env::temp_dir().join(format!("lico_driver_hubs_last_{}", lico_util::random::random_hex(6)));
     let shared = shared(&dir);
     let log: Log = Default::default();
-    driver::register(Arc::new(Dummy { kind: "local", log: log.clone() }));
+    lico_driver::register(Arc::new(Dummy { kind: "local", log: log.clone() }));
     let target = Target { addr: "127.0.0.1:11434".parse().unwrap(), api: Api::Ollama, model: "llama3".into(), context_tokens: 4096 };
     let chosen = Settings { model: Some("llama3".into()), name: Some("my local".into()), target: Some(target), ..Settings::default() };
     crate::new_session::session_create(&shared, "local", 0, 0, 4096, None, "auto", chosen).unwrap();

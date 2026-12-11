@@ -4,7 +4,7 @@
 use super::ops::tests::world;
 use super::ops::valid;
 use super::pages_ops::{note, to_reopen};
-use crate::driver::Ops;
+use lico_driver::Ops;
 use crate::pages::{load, remember, Page, FILE};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;

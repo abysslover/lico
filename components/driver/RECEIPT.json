@@ -1,0 +1,62 @@
+{
+  "component": "lico-driver",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 30
+    },
+    "compile_s": 2.5,
+    "peak_mib": 0.0,
+    "wall_s": 0.01
+  },
+  "date": "2026-12-11",
+  "hash": "15dfecd2c95f3b4f68f1c8a39123a53874e88e49763ea27bfd89480dc8bede02",
+  "inputs": {
+    "dependencies": [],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "c0bf2919e5d07c835a2e00855e81fad60bef7d1c0c765ce951d63472e9af484c"
+      ],
+      [
+        "SPEC.md",
+        "04feca44d31d157c99589a5cccc8d081244307704123cd885a058db4077a8ce4"
+      ],
+      [
+        "src/lib.rs",
+        "666034c31c568e03f9099a7e628b13720dc053debbb4b6736c25e072622188cb"
+      ],
+      [
+        "src/tests.rs",
+        "958e1219a019b5430d98121147784d41ef73808334c89b376c73e329b97f466c"
+      ],
+      [
+        "tests/drivers.rs",
+        "69806efeefbb8a85132b02c1bd4365061d585ad05ea6aeb2fb68e57c9d59b6b0"
+      ],
+      [
+        "tests/listening.rs",
+        "eb68e6051370a86a2e54c95d5bc530a9605926119fdfeba26cbe58565d6e1163"
+      ],
+      [
+        "tests/ops.rs",
+        "5934e3794e7eb8180e03320d467b60ef637ceb1a8274e531e37a38df0392c88c"
+      ],
+      [
+        "tests/parse.rs",
+        "ee945e2921b8602502ef773d75d55d27f63d2aa9154e4b1a1c3191ffaa6b6581"
+      ]
+    ],
+    "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 16,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 16
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

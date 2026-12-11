@@ -106,7 +106,7 @@ pub fn valid_label(value: &Value) -> bool {
 
 /// Strict validation mirroring the v1 request schemas: unknown fields are refused.
 pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
-    if let Some(served) = crate::driver::ops_valid(op, request) {
+    if let Some(served) = lico_driver::ops_valid(op, request) {
         return served; // an operation of an adapter (the browser): its own check, for both doors
     }
     let required: &[&str] = match op {
@@ -165,7 +165,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("snapshot" | "subscribe" | "input" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.choose", "generation") => in_range(value, 1, i64::MAX),
             ("subscribe", "snapshot") => value.is_boolean(),
             ("session.create" | "session.mode", "mode") => matches!(value.as_str(), Some("auto" | "default")),
-            ("session.create", "kind") => matches!(value.as_str(), Some("synthetic" | "codex" | "claude")) || value.as_str().is_some_and(|k| crate::driver::get(k).is_some()),
+            ("session.create", "kind") => matches!(value.as_str(), Some("synthetic" | "codex" | "claude")) || value.as_str().is_some_and(|k| lico_driver::get(k).is_some()),
             ("session.continue", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
             ("session.continue", "again") => valid_str(value, 64),
             ("bot.pin", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
@@ -186,8 +186,8 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("bot.memory" | "bot.refresh", "bot") => matches!(value, Value::String(s) if lico_bots::bots::parse_memory_address(s).is_some()),
             ("bot.memory", "previous") => value.is_boolean(),
             ("session.continue", "conversation") => valid_conversation(value),
-            ("session.create", "endpoint") => matches!(value, Value::String(s) if crate::driver::parse_endpoint(s).is_some()),
-            ("session.create", "api") => matches!(value, Value::String(s) if crate::driver::parse_api(s).is_some()),
+            ("session.create", "endpoint") => matches!(value, Value::String(s) if lico_driver::parse_endpoint(s).is_some()),
+            ("session.create", "api") => matches!(value, Value::String(s) if lico_driver::parse_api(s).is_some()),
             ("session.create", "context_tokens") => in_range(value, 512, 1_048_576),
             ("session.create", "account") | ("session.rebind", "account") | ("account.rename", "account") | ("account.default", "account") | ("account.credential", "account") | ("account.credential", "credential_ref") | ("account.affected", "account") | ("account.remove", "account") => valid_str(value, 64),
             ("account.login.start", "account") | ("account.login.cancel", "account") | ("account.login.status", "account") | ("account.login.input", "account") => valid_str(value, 64),
@@ -360,7 +360,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
     if via_http && (crate::admin::SOCKET_ONLY_OPS.contains(&op) || (op == "input" && request.contains_key("attachment"))) {
         return Some(Err("bad_request"));
     }
-    if let Some(reply) = crate::driver::ops_call(&(shared.clone() as crate::driver::Opaque), op, request) {
+    if let Some(reply) = lico_driver::ops_call(&(shared.clone() as lico_driver::Opaque), op, request) {
         return Some(reply);
     }
     let session = text(request, "session");

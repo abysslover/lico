@@ -2,7 +2,7 @@
 //! port; the hubs never name this module. All seven are socket-only (`admin::SOCKET_ONLY_OPS`): a terminal is a shell that runs as the person, and `POST /v1` does not open one.
 
 use super::tab;
-use crate::driver::{Opaque, Ops};
+use lico_driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};

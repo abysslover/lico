@@ -1,5 +1,5 @@
 //! The operations of the board (M27-P01), in a module of their own so that the board itself stays a leaf the tools can use without joining the cycle of the hubs (M27-P02): `project.show`, `project.move`, `board.show`, `.cards`, `.card.get`, `.card.put`, `.card.withdraw`, `.note.get`, `.note.put`, `.search`, `.check`, `.aside` and
-//! `.purge`. They plug in through the driver port (`driver::register_ops`), like the terminal's, and are socket-only (`admin::SOCKET_ONLY_OPS`): what a board holds is private, and `POST /v1` does not read it.
+//! `.purge`. They plug in through the driver port (`lico_driver::register_ops`), like the terminal's, and are socket-only (`admin::SOCKET_ONLY_OPS`): what a board holds is private, and `POST /v1` does not read it.
 //!
 //! `decision.list`, `decision.get`, `decision.answer` and `decision.change` are the person's side of the cards of P02 (the change of an answer is M27-P04). **Only `decision.answer` and `decision.change` write a person's answer**, and the command that calls them
 //! (`lico decision answer|change`) asks the person to type the card number at a terminal; the tool of an agent has no such action, because a Lico session's shell carries nothing that tells the host
@@ -15,7 +15,7 @@ mod tests;
 use lico_board::store::{Card, NewCard, MAX_BODY, MAX_NOTE, MAX_OPTIONS, MAX_TITLE};
 use lico_board::tabs::{Cursor, Tab};
 use lico_board::{project, Boards, Error};
-use crate::driver::{Opaque, Ops};
+use lico_driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
 use std::path::Path;
 use std::sync::Arc;
@@ -263,5 +263,5 @@ impl Ops for BoardOps {
 
 /// Registers the operations of the board with the host (called once, from the root); nothing is opened until a board is asked for.
 pub fn register() {
-    crate::driver::register_ops(BoardOps::new());
+    lico_driver::register_ops(BoardOps::new());
 }

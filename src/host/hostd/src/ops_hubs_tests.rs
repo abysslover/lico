@@ -1,7 +1,7 @@
 //! The hubs through the operations port (M17-P06): an operation that an adapter serves is validated and dispatched by the same two functions for the socket and for
 //! `POST /v1`, and the host's stop reaches the adapter, proved with a dummy adapter (no engine, no browser).
 
-use crate::driver::{self, Ops, Opaque};
+use lico_driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -37,7 +37,7 @@ fn request(v: Value) -> Map<String, Value> {
 
 #[test]
 fn an_operation_of_an_adapter_is_validated_and_dispatched_by_the_hubs_for_both_doors() {
-    driver::register_ops(Arc::new(Echo));
+    lico_driver::register_ops(Arc::new(Echo));
     let dir = std::env::temp_dir().join(format!("lico_ops_hubs_{}", lico_util::random::random_hex(6)));
     let shared = crate::driver_hubs_tests::shared(&dir);
     assert!(crate::ipc::valid_request("dummy.echo", &request(json!({"op": "dummy.echo", "n": 3}))));
@@ -64,8 +64,8 @@ fn the_operations_of_the_browser_are_listed_so_that_capabilities_names_them() {
 
 #[test]
 fn stopping_the_host_stops_every_adapter_once() {
-    driver::register_ops(Arc::new(Echo));
+    lico_driver::register_ops(Arc::new(Echo));
     let before = STOPS.load(Ordering::SeqCst);
-    driver::stop_all();
+    lico_driver::stop_all();
     assert!(STOPS.load(Ordering::SeqCst) > before, "stop reached the adapter");
 }

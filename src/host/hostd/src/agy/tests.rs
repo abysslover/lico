@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use super::conn::{Conn, Effect, INIT_WAIT, OPEN_WAIT, PROTOCOL};
 use super::{Asked, Handle, Msg};
-use crate::driver::Link;
+use lico_driver::Link;
 use super::map::{answer, approval_prompt, map_stream, request_id_ok, valid_options, Approval, Mapped, Mapper, Rec, MAX_PENDING, MAX_PROMPT, MAX_RECORD, MAX_TOOLS, SIGN_IN_WORDS};
 
 mod note;

@@ -29,7 +29,7 @@ pub(super) fn servers(reply: &Value) -> Vec<Server> {
         }
         let host = e["address"].as_str().unwrap_or("");
         let text = if host.contains(':') { format!("[{host}]:{}", e["port"]) } else { format!("{host}:{}", e["port"]) };
-        let Some(addr) = lico_host::driver::parse_endpoint(&text) else { continue };
+        let Some(addr) = lico_driver::parse_endpoint(&text) else { continue };
         let models: Vec<String> = e["models"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
         let wants_key = e["auth"].as_str() == Some("key_needed");
         let server = Server { addr: addr.to_string(), api: api.to_string(), models, wants_key, remembered: false };
@@ -48,8 +48,8 @@ pub(super) fn remembered(last: &Value) -> Option<Server> {
     if last["kind"].as_str() != Some("local") {
         return None;
     }
-    let addr = lico_host::driver::parse_endpoint(last["endpoint"].as_str()?)?;
-    let api = lico_host::driver::parse_api(last["api"].as_str()?)?;
+    let addr = lico_driver::parse_endpoint(last["endpoint"].as_str()?)?;
+    let api = lico_driver::parse_api(last["api"].as_str()?)?;
     let model = last["model"].as_str().filter(|m| !m.is_empty())?;
     Some(Server { addr: addr.to_string(), api: api.word().to_string(), models: vec![model.to_string()], wants_key: false, remembered: true })
 }

@@ -31,7 +31,6 @@ mod creds;
 mod dbus;
 mod echo;
 pub mod folders;
-pub mod driver;
 #[cfg(test)]
 mod driver_hubs_tests;
 #[cfg(test)]

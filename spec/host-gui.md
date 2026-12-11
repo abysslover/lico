@@ -1,10 +1,10 @@
 # The program in three packages: what the window and the executable take from the host library
 
-Version: 1.0.1
+Version: 1.0.2
 
 Kind: a general specification of a part of the product. It is not a dated artifact and it is changed in place
 
-Written for: Lico 0.9.50 (the window was cut out of the host crate in 0.9.43, M26-P03; the small shared leaves left the list in 0.9.44, M28-P01, and the words search in 0.9.45, M28-P02; the decision board of 0.9.46, M28-P03, was a private module and changes nothing here, nor does the zstd decoder of 0.9.48, M28-P05; the text of what the programs say left in 0.9.49, M28-P05b, and the window names `lico_text::leads::TAG` and `agent_text` from the component; the reader of the store of `agy` left in 0.9.50, M28-P05c, and changes nothing here)
+Written for: Lico 0.9.50 (the window was cut out of the host crate in 0.9.43, M26-P03; the small shared leaves left the list in 0.9.44, M28-P01, and the words search in 0.9.45, M28-P02; the decision board of 0.9.46, M28-P03, was a private module and changes nothing here, nor does the zstd decoder of 0.9.48, M28-P05; the text of what the programs say left in 0.9.49, M28-P05b, and the window names `lico_text::leads::TAG` and `agent_text` from the component; the reader of the store of `agy` left in 0.9.50, M28-P05c, and changes nothing here; the driver port left in 0.9.56, M28-P06c: the window names `lico_driver::{parse_api, parse_endpoint}` from the component and the host no longer has the module `driver`)
 
 Authority: the code. The tables of section 3 are compared with the code by `cargo check -p lico -p lico-gui --tests` (a name that is not `pub` stops the build) and the last table is the list that `private/scratch/202612/20261210/00006_m26_p03_probe/` produced from the compiler's own errors
 
@@ -33,7 +33,7 @@ The window is a leaf: nothing in `lico-host` names `lico_gui`, and only `main.rs
 
 ## 3. The list
 
-What the window takes from the host library (17 modules, 45 names; counted from the `lico_host::` paths in `src/host/gui/src/gui`, a mention in a comment is not counted):
+What the window takes from the host library (16 modules, 43 names; counted from the `lico_host::` paths in `src/host/gui/src/gui`, a mention in a comment is not counted):
 
 | Module | Names |
 |---|---|
@@ -41,7 +41,6 @@ What the window takes from the host library (17 modules, 45 names; counted from 
 | `capture` | `screen_png` |
 | `clipboard` | the module itself; `Clip`, `ClipError`, `Read`, `ReadLimits`, `Selection`, `Want`, `open`, `png_size`, `read_selection`, `settings`; test support `x_support` |
 | `core` | `build_id` |
-| `driver` | `parse_api`, `parse_endpoint` |
 | `folders` | `MAX_NAME`, `shows_nothing`, `valid_name` |
 | `handoff` | test support `Scratch` |
 | `ident` | `builds`, `title`, `window_line` |
@@ -59,7 +58,7 @@ Made `pub` by the cut, all of them (the rest was `pub` already inside a module t
 
 The small shared leaves (`base64`, `hex`, `knob`, `random_hex`, `size_text`, `trim_heap`, the shape check of a path with `dropped`, the synthetic payload makers) are the component `lico-util` (M28-P01), and the words search (`bot_find`, `bot_corpus`, `bot_index`, `hist_corpus`, `hist_pieces`) is the component `lico-search` (M28-P02), and the text of what the programs say (`lines`, `marks`, `leads`, `sanitize`, `strip`, `clip`) is the component `lico-text` (M28-P05b), and the reader of the store that `agy` keeps (`agy_store`) is the component `lico-agy-store` (M28-P05c; the shape check of a session id went down to `lico-util 0.0.2`), and the reader of Claude's record (`provider_record`) is the component `lico-claude-record` (M28-P05d; the two `open` flags it defined went down to `lico-util 0.0.3`, and `home_of` stayed in the host as `claude_home`): the window names them as `lico_util::...`, `lico_search::...`, `lico_text::...` and `lico_claude_record::versions_text`, dependencies of its own, and the host library names them there too; none is listed above. The copy of the programs' conversations (`conv_archive`) is the component `lico-archive` (M28-P06b); the executable reaches its command through `archive_cli`, a one-line module (`pub use lico_archive::run;`), and not by naming the component in its own dispatch, because the dispatch is the one file every test of the binary runs through and naming a component there would make every change of the component select all of them.
 
-What `main.rs` takes (14 modules, each named in its `use lico_host::{...}` line): `archive_cli`, `board_ops`, `browser`, `cli`, `credcmd`, `driver`, `host`, `ident`, `local`, `mcp_stdio`, `memory`, `records`, `terminal`, `xjob`.
+What `main.rs` takes (13 modules, each named in its `use lico_host::{...}` line): `archive_cli`, `board_ops`, `browser`, `cli`, `credcmd`, `host`, `ident`, `local`, `mcp_stdio`, `memory`, `records`, `terminal`, `xjob`. (`main.rs` registered the session kind `local` through the driver port; it calls `local::register()` now, as it calls `terminal::register()`, so that the executable does not take the port component for one line.)
 
 ## 4. Changing this
 

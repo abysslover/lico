@@ -19,7 +19,7 @@ pub fn remove(port: u16) {
 
 /// Whether a loopback destination on `port` is refused: an engine's port, or a port the host listens on.
 pub fn denied(port: u16) -> bool {
-    PORTS.lock().unwrap().as_ref().is_some_and(|s| s.contains(&port)) || crate::driver::listening().contains(&port)
+    PORTS.lock().unwrap().as_ref().is_some_and(|s| s.contains(&port)) || lico_driver::listening().contains(&port)
 }
 
 #[cfg(test)]
@@ -34,7 +34,7 @@ mod tests {
         remove(61001);
         assert!(!denied(61001), "an engine that ended frees its numbers");
         remove(61001); // removing twice is harmless
-        crate::driver::note_listening(61003);
+        lico_driver::note_listening(61003);
         assert!(denied(61003), "a port the host listens on is denied without any engine");
     }
 }

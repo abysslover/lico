@@ -3,7 +3,7 @@
 //! that list, never from the caller.
 
 use super::ops::Browser;
-use crate::driver::Opaque;
+use lico_driver::Opaque;
 use crate::pages::{self, Page};
 use serde_json::{json, Map, Value};
 use std::path::Path;

@@ -75,7 +75,7 @@ fn bring_back(shared: &Arc<Shared>, found: &Arc<Mutex<crate::session::Session>>)
         }
         (s.provider, s.codex_thread.clone())
     };
-    match crate::driver::get(provider) {
+    match lico_driver::get(provider) {
         Some(driver) => crate::core::start_driver(&driver, shared, found)?,
         None if provider == "claude" => crate::claude::restart_after_change(shared, found)?,
         None => crate::codex::start_with_resume(shared, found, thread)?,

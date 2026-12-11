@@ -148,7 +148,7 @@ impl Browser {
         })
     }
 
-    pub(super) fn go(&self, shared: &crate::driver::Opaque, request: &Map<String, Value>) -> Reply {
+    pub(super) fn go(&self, shared: &lico_driver::Opaque, request: &Map<String, Value>) -> Reply {
         let id = request.get("tab").and_then(Value::as_str).unwrap_or("");
         let typed = request.get("address").and_then(Value::as_str).unwrap_or("");
         let search = request.get("search").and_then(Value::as_bool).unwrap_or(false);

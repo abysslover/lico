@@ -1,0 +1,19 @@
+[package]
+name = "lico-driver"
+version = "0.0.1"
+edition = "2021"
+description = "The driver port of the Lico host: how a kind of session that is not a provider program, and an adapter's own operations, plug into the hubs of the host without the hubs naming them."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Let a kind of session that is not a provider program (a model server on this machine) and the operations an adapter serves besides its sessions (the terminal's, the browser's, the board's) plug into the hubs of the host through registries the hubs ask, without the hubs naming them and without the port naming anything of the program: the host's own types cross it as type-erased handles."
+spec = "SPEC.md"
+depends = []
+external = []
+budget = { mib = 256, seconds = 30 }

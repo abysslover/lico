@@ -23,7 +23,7 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
         return Err("option_unavailable"); // `start: false` is for a conversation of agy that is opened from its card (`M25-P32`)
     }
     // the folder, the model and the effort are checked before anything starts: a driver kind by its own rules, a provider by `prepare_session`
-    let mut chosen = match crate::driver::get(kind) {
+    let mut chosen = match lico_driver::get(kind) {
         Some(driver) => prepare_driver_kind(shared, driver.as_ref(), chosen)?,
         None => crate::ssh_remote::prepare_session(shared, kind, account, chosen)?,
     };
@@ -34,7 +34,7 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
     let mut note: Option<String> = None;
     let mut others: Option<Value> = None;
     // an explicit chat id is checked the same way: a chat that another program is writing is not resumed from here (SES-07)
-    let driver_kind = crate::driver::get(kind).is_some();
+    let driver_kind = lico_driver::get(kind).is_some();
     if let (Some(sid), Some(folder), false, false) = (chosen.resume_id.as_deref(), chosen.cwd.as_deref(), asked_latest, driver_kind) {
         let chat_account = bound.as_ref().map(|(id, _)| id.clone()).or_else(|| crate::native::id_of(kind).map(str::to_string));
         let ssh_host = chat_account.as_deref().and_then(|id| shared.accounts.lock().unwrap().ssh_host(id));
@@ -87,7 +87,7 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
         Err("busy")
     } else if kind == "codex" || kind == "claude" {
         crate::folders::start_provider_session(shared, kind, bound, mode, chosen)
-    } else if crate::driver::get(kind).is_some() {
+    } else if lico_driver::get(kind).is_some() {
         start_driver_session(shared, kind, mode, chosen, bound)
     } else {
         start_session(shared, rate > 0, rate, history, size, false)
@@ -199,7 +199,7 @@ fn resolve_account(shared: &Shared, kind: &str, requested: Option<&str>, own_con
 /// What `session.create` may ask for of a driver kind, checked before anything starts. None takes a worktree or an effort.
 /// A program in a folder (`agy`) takes the folder, checked as for a provider, the id of a conversation of its own to bring back (as one of a provider is) and has its own model;
 /// any other kind has no folder, no conversation and takes a model and a target.
-fn prepare_driver_kind(shared: &Shared, driver: &dyn crate::driver::Driver, mut chosen: Settings) -> Result<Settings, &'static str> {
+fn prepare_driver_kind(shared: &Shared, driver: &dyn lico_driver::Driver, mut chosen: Settings) -> Result<Settings, &'static str> {
     let in_folder = driver.takes_folder();
     if chosen.worktree_branch.is_some() || chosen.effort.is_some() || if in_folder { chosen.model.is_some() || chosen.target.is_some() } else { chosen.cwd.is_some() || chosen.resume_id.is_some() } {
         return Err("option_unavailable");
@@ -221,7 +221,7 @@ fn prepare_driver_kind(shared: &Shared, driver: &dyn crate::driver::Driver, mut 
 /// A session of a driver kind (`local`, `agy`): the driver does the work, in a folder when it takes one (`agy`); `bound` is the account of `agy` (`M25-P11`), never one of `local`.
 /// Nothing of one that never became ready remains: no process, no log and no scratch workspace.
 fn start_driver_session(shared: &Arc<Shared>, kind: &str, mode: &'static str, mut chosen: Settings, bound: Option<(String, u64)>) -> Result<Arc<Mutex<Session>>, &'static str> {
-    let driver = crate::driver::get(kind).ok_or("bad_request")?;
+    let driver = lico_driver::get(kind).ok_or("bad_request")?;
     let without_program = std::mem::take(&mut chosen.without_program); // a request, not a choice that is kept
     let id = format!("s{}", lico_util::random::random_hex(8));
     let session = Arc::new(Mutex::new(Session::new(id, false, &shared.cfg.log_dir, shared.cfg.retain, shared.cfg.window)));

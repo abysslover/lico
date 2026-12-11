@@ -5,7 +5,7 @@
 use super::engine;
 use super::ops::Browser;
 use super::window_ops::address_code;
-use crate::driver::Opaque;
+use lico_driver::Opaque;
 use lico_browser_view::{check_template, classify, parse_address, search_url, SearchError, Typed, DEFAULT_SEARCH};
 use serde_json::Value;
 use std::path::{Path, PathBuf};

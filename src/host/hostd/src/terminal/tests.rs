@@ -589,7 +589,7 @@ fn a_close_and_a_stop_release_every_watch() {
     assert_eq!(b.join().unwrap(), Err("unknown_tab"));
     std::thread::sleep(Duration::from_millis(100));
     assert!(!c.is_finished(), "the other terminal's watch is not released");
-    crate::driver::Ops::stop(&*rig.terminals); // the host stops
+    lico_driver::Ops::stop(&*rig.terminals); // the host stops
     assert_eq!(c.join().unwrap(), Err("unknown_tab"));
     assert_eq!(rig.call(json!({"op": "terminal.list"})).unwrap()["terminals"].as_array().unwrap().len(), 0);
 }

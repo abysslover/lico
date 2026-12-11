@@ -5,7 +5,7 @@
 use super::ops::tests::world;
 use super::ops::valid;
 use super::search::{address, template};
-use crate::driver::Ops;
+use lico_driver::Ops;
 use serde_json::{json, Map, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

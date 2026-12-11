@@ -1,7 +1,7 @@
 # M28-P06c Plan: The Driver Port Becomes A Component (`lico-driver`), Before The Adapters That Plug Into It
 
-- Status: in_progress (the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0
+- Status: done (local; see the report; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1 (the risk about the selection of tests is corrected after S3: it gets narrower, not the same; the steps are marked)
 - Branch: `phase/M28-P06c-driver-component`, on `phase/M28-P06b-archive-component` (`cfe6bd7`)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P06b (`lico-archive 0.0.1`); the survey of P06 is in [the plan of P06a](20261211_17_M28-P06a_procs_component_plan.md)
@@ -44,11 +44,11 @@ Nothing is added to the milestone: it is the same list with its first preconditi
 
 ## Steps
 
-1. [ ] S1 `components/driver/` (manifest, `SPEC.md`, `driver.rs` becomes `src/lib.rs` with `git mv`, the unit tests into `src/tests.rs`, the manifest test), the four contract files; mutations of the registration rules, `stop_all`, `listening`, the endpoint and the defaults, to see the tests fail.
-2. [ ] S2 The host and the window by prefix (`crate::driver::` and `lico_host::driver::` become `lico_driver::`; the 34 files, the window's `local_rows`; no re-export is left, so a miss is a compile error); manifests of `lico-host` and `lico-gui`; `lib.rs` drops `pub mod driver`. The one registration the executable made (`main.rs`: `driver::register(Local::new(Keyring))`) becomes `local::register()`, as `terminal::register()` and `board_ops::register()` already are, so that the executable does not take a new dependency for one line and does not name the port (a one-line move of where the call is written; the same call, at the same point of `main`).
-3. [ ] S3 Testmap (the `driver` line goes), `tests/test_selection.py` (the set for a `Cargo.lock` change), the classifier of staged paths.
-4. [ ] S4 Receipt (`lico-driver`), `check`, `graph`, `verify`; measure (cold host test build against the commit before in the same session, host edit, window edit, tests, release).
-5. [ ] S5 Patch 0.9.56, CHANGELOG with the measure, the report, the milestone rows (P06 renumbered), the plan done.
+1. [x] S1 `components/driver/` (manifest, `SPEC.md`, `driver.rs` becomes `src/lib.rs` with `git mv`, the unit tests into `src/tests.rs`, the manifest test), the four contract files; mutations of the registration rules, `stop_all`, `listening`, the endpoint and the defaults, to see the tests fail.
+2. [x] S2 The host and the window by prefix (`crate::driver::` and `lico_host::driver::` become `lico_driver::`; the 34 files, the window's `local_rows`; no re-export is left, so a miss is a compile error); manifests of `lico-host` and `lico-gui`; `lib.rs` drops `pub mod driver`. The one registration the executable made (`main.rs`: `driver::register(Local::new(Keyring))`) becomes `local::register()`, as `terminal::register()` and `board_ops::register()` already are, so that the executable does not take a new dependency for one line and does not name the port (a one-line move of where the call is written; the same call, at the same point of `main`).
+3. [x] S3 Testmap (the `driver` line goes), `tests/test_selection.py` (the set for a `Cargo.lock` change), the classifier of staged paths.
+4. [x] S4 Receipt (`lico-driver`), `check`, `graph`, `verify`; measure (cold host test build against the commit before in the same session, host edit, window edit, tests, release).
+5. [x] S5 Patch 0.9.56, CHANGELOG with the measure, the report, the milestone rows (P06 renumbered), the plan done.
 
 ## Acceptance
 
@@ -65,6 +65,6 @@ No screen changes (the window's `local_rows` names the port through its new crat
 ## Risks, said to the owner
 
 - 94 uses in 34 files change a prefix: mechanical and compiler-checked; no re-export is left.
-- Every consumer of the port is a module of the host, so a change of `lico-driver` selects what the module did before (nearly every host module and the window): no selection gets wider, none narrower; the host tests stay the check of the hubs.
+- **The selection of tests gets narrower, and this is the design, not a loss.** A change of `driver.rs` selected the module and every module that used it, directly or not (67 test prefixes of the host and the window, nearly the whole host: they all reach the port through `core` or `session`; and 185 of the Python test files). A change of `lico-driver` selects its own 16 tests, the host modules that name the component and the window (17 test prefixes: `core`, `session`, `folders`, `ipc`, `new_session`, `pane`, `registry`, `lifecycle`, `host`, `board_ops`, `terminal`, `local`, `agy`, `browser`, the two hub tests and `gui`; 181 of the Python test files), because the rule of `tests/testmap.toml` is that a component is tested by its own tests and its consumers run theirs. The hubs through the port stay checked (`driver_hubs_tests`, `ops_hubs_tests` and the modules above), and the whole suite still runs on a change of `Cargo.lock` or of the host's own manifest. I first wrote here that no selection gets narrower; that was wrong and is corrected.
 - A new crate is a new cost in the cold build of the host's test binary: measured against the commit before, in the same session, and said whatever it is.
 - The renumbering of P06 is mine, from the survey; it adds no work to the milestone.
