@@ -3,8 +3,8 @@
 //! two seconds, **only while a window is subscribed to it**, and appends what was said since its last look as lines of the session's log, with the time each thing was said (`append_at`,
 //! `M25-P31`), so the tab grows by itself and the gutter shows the real time.
 //!
-//! What it reads is what the program itself keeps and nothing else: for `agy` its store with the write-ahead log (`agy_store`), for Claude and Codex the record file from the offset where it
-//! stopped. It never writes any of them. Where it stopped is kept in a small file of its own beside the session's log (`agy_store::cursor`), so that a host that was restarted goes on from
+//! What it reads is what the program itself keeps and nothing else: for `agy` its store with the write-ahead log (`lico-agy-store`), for Claude and Codex the record file from the offset where it
+//! stopped. It never writes any of them. Where it stopped is kept in a small file of its own beside the session's log (`lico_agy_store::cursor`), so that a host that was restarted goes on from
 //! there; a session that has no such file starts from the end of the record as it is (nothing before it is invented). The work is bounded: one look per session per two seconds, at most
 //! 256 KiB of a record or 40 sayings of a store each time (a longer stretch is taken over the next looks, oldest first), no look at a record that did not change, and none at a session no
 //! window shows.
@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::agy_store::{cursor, Limits, Reader};
+use lico_agy_store::{cursor, Limits, Reader};
 use crate::core::Shared;
 use crate::session::Session;
 
@@ -86,7 +86,7 @@ fn source(shared: &Shared, want: &Want) -> Option<Source> {
         return None; // a record on another machine is not read from here
     }
     match want.provider {
-        "agy" => Some(Source::Store(Reader::new(crate::agy_store::store_path(&home_of(shared, account, super::agy::home)?, &want.conversation)?))),
+        "agy" => Some(Source::Store(Reader::new(lico_agy_store::store_path(&home_of(shared, account, super::agy::home)?, &want.conversation)?))),
         "claude" => {
             let file = crate::provider_record::locate(&crate::provider_record::home_of(shared, account)?, &want.conversation).ok()?;
             Some(Source::Record { file, provider: "claude" })

@@ -97,7 +97,7 @@ fn parse_handle(text: &str) -> Option<(&str, &str, Option<&str>)> {
         Some((id, account)) => (id, Some(account)),
         None => (rest, None),
     };
-    let plain = |id: &str| crate::provider_record::valid_provider_session(id);
+    let plain = |id: &str| lico_util::shape::valid_provider_session(id);
     (records::PROGRAMS.contains(&provider) && plain(id) && account.is_none_or(plain)).then_some((provider, id, account))
 }
 

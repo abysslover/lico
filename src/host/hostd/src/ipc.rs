@@ -319,7 +319,7 @@ fn valid_conversation(value: &Value) -> bool {
     let Value::Object(fields) = value else { return false };
     fields.iter().all(|(key, v)| match key.as_str() {
         "program" => matches!(v.as_str(), Some("claude" | "codex" | "agy")),
-        "id" => matches!(v, Value::String(s) if crate::provider_record::valid_provider_session(s)),
+        "id" => matches!(v, Value::String(s) if lico_util::shape::valid_provider_session(s)),
         "account" => valid_request_id(v),
         "folder" => matches!(v, Value::String(s) if lico_util::shape::valid_path_shape(s) && std::path::Path::new(s).is_absolute()),
         "name" => matches!(v, Value::String(s) if !s.trim().is_empty() && crate::folders::valid_name(s)),

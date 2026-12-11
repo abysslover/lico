@@ -204,7 +204,7 @@ fn prepare_driver_kind(shared: &Shared, driver: &dyn crate::driver::Driver, mut 
     if chosen.worktree_branch.is_some() || chosen.effort.is_some() || if in_folder { chosen.model.is_some() || chosen.target.is_some() } else { chosen.cwd.is_some() || chosen.resume_id.is_some() } {
         return Err("option_unavailable");
     }
-    if chosen.resume_id.as_deref().is_some_and(|id| !crate::provider_record::valid_provider_session(id)) {
+    if chosen.resume_id.as_deref().is_some_and(|id| !lico_util::shape::valid_provider_session(id)) {
         return Err("bad_request");
     }
     if let Some(folder) = &chosen.cwd {

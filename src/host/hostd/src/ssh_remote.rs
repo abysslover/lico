@@ -488,7 +488,7 @@ pub fn prepare_session(shared: &Shared, kind: &str, account: Option<&str>, mut c
         if !matches!(kind, "claude" | "codex") {
             return Err("option_unavailable");
         }
-        if !crate::provider_record::valid_provider_session(rid) {
+        if !lico_util::shape::valid_provider_session(rid) {
             return Err("bad_request");
         }
     }

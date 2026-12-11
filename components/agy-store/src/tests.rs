@@ -1,4 +1,4 @@
-//! The tests of the reader of `agy`'s store (`M25-P26`). The fixtures are made with the real SQLite library by `tests/fixtures/agy_store/make.py` (a file of small pages, so that the table is a
+//! The tests of the reader of `agy`'s store (`M25-P26`). The fixtures are made with the real SQLite library by `fixtures/make.py` (a file of small pages, so that the table is a
 //! tree of several levels and some steps overflow, and what was said in it, written down when it was made): the reader, which has no SQLite library of its own, is held to what the real
 //! one wrote. The damaged files are that file with a byte changed.
 
@@ -7,12 +7,26 @@ use std::path::{Path, PathBuf};
 
 use super::proto;
 use super::sqlite::{record, varint, Db, MAX_PAYLOAD};
+use super::testing::{OTHER, PAGED, PAGED_SAID};
 use super::*;
-use crate::handoff::Scratch;
 
-pub(super) const PAGED: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/paged.db");
-pub(super) const PAGED_SAID: &str = include_str!("../../../../../tests/fixtures/agy_store/paged.json");
-const OTHER: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/other.db");
+/// A folder under the temporary directory that goes with the test, removed when it is dropped.
+pub(super) struct Scratch(pub PathBuf);
+
+impl Scratch {
+    pub(super) fn new(tag: &str) -> Scratch {
+        static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let path = std::env::temp_dir().join(format!("lico-agy-store-{tag}-{}-{}", std::process::id(), COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        std::fs::create_dir_all(&path).unwrap();
+        Scratch(path)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 pub(super) const BIG: Limits = Limits { said: 10_000, bytes: usize::MAX, rows: 100_000 };
 
@@ -346,7 +360,6 @@ fn a_line_of_the_store_has_a_number_below_zero_near_the_log_that_keeps_the_order
     assert_eq!((seq_of(cursor, 0, cursor), seq_of(-1, 0, cursor), seq_of(0, 0, 0)), (None, None, None)); // only a step below the cursor has a line
     assert_eq!((idx_of(0, cursor), idx_of(1, cursor), idx_of(1234, cursor)), (None, None, None)); // a line of a log is not a line of the store
     assert_eq!((seq_of(1, 0, i64::MAX), idx_of(i64::MIN, i64::MAX)), (None, Some(i64::MAX - (i64::MAX / 16 + 1)))); // nothing overflows
-    assert_eq!(LINES, crate::chats::MAX_LINES_PER_TURN, "the numbers of a step hold the lines the seeding keeps of a saying");
 }
 
 #[test]

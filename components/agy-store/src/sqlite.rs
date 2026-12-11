@@ -360,6 +360,7 @@ fn size_of(serial: u64) -> Option<usize> {
 }
 
 impl<'a> Record<'a> {
+    #[cfg(test)]
     pub fn columns(&self) -> usize {
         self.serials.len()
     }
@@ -401,6 +402,7 @@ impl<'a> Record<'a> {
         }
     }
 
+    #[cfg(test)]
     pub fn is_null(&self, col: usize) -> bool {
         self.serials.get(col) == Some(&0)
     }

@@ -167,7 +167,7 @@ A program writes one record per conversation, in its own format. Lico does not c
 |---|---|---|---|
 | Claude | `~/.claude/projects/<folder>/<id>.jsonl`, and sub-agent logs beside them | one JSON object a line | the sub-agent logs (`<id>/subagents/*.jsonl`) are not conversations of their own and are not read |
 | Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`, or `.jsonl.zst` | one JSON object a line | Codex compresses a record that has been cold for seven days; `records/zstd.rs` decodes it as a stream |
-| agy | `<home>/.gemini/antigravity-cli/conversations/<id>.db` (the list of prompts that agy keeps, `history.jsonl`, is in the folder above) | an SQLite database, read by `agy_store` without an SQLite library, read-only | the program writes no version into it; its layout is its version (`user_version` and the text that made the table of steps are checked against the measured ones) |
+| agy | `<home>/.gemini/antigravity-cli/conversations/<id>.db` (the list of prompts that agy keeps, `history.jsonl`, is in the folder above) | an SQLite database, read by `lico-agy-store` without an SQLite library, read-only | the program writes no version into it; its layout is its version (`user_version` and the text that made the table of steps are checked against the measured ones) |
 
 What is a saying, for each program (the rules are in `records/` and in `chats::Sayings`; every record must name a version of its program that was measured, and a record of any other version is refused by name):
 
@@ -241,7 +241,7 @@ The said text counts 212.2 MiB by the bytes of the JSON and 197.5 MiB by the rul
 
 ### 5.5 agy: a database, not a log
 
-agy keeps one SQLite database for each conversation, `conversations/<id>.db`, with a page size of 32 KiB and, while the program writes, a write-ahead log beside it. It is 42.22 GiB over 2,089 conversations in the archive, 0.06 % of it what was said. The host reads it itself (`agy_store`), read-only, without an SQLite library and without the program, and takes from it only the words (below). A database holds seven tables; the program documents none of them, so what follows is what the code reads and what the measure shows.
+agy keeps one SQLite database for each conversation, `conversations/<id>.db`, with a page size of 32 KiB and, while the program writes, a write-ahead log beside it. It is 42.22 GiB over 2,089 conversations in the archive, 0.06 % of it what was said. The host reads it itself (`lico-agy-store`), read-only, without an SQLite library and without the program, and takes from it only the words (below). A database holds seven tables; the program documents none of them, so what follows is what the code reads and what the measure shows.
 
 | Table | What it holds | Rows in the archive |
 |---|---|---:|

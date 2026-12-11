@@ -5,7 +5,7 @@ use lico_util::heap::trim_heap;
 use lico_util::hex::{hex, unhex};
 use lico_util::knob::{millis_from, shortened};
 use lico_util::random::random_hex;
-use lico_util::shape::{dropped, refused_char, valid_path_shape, MAX_PATH};
+use lico_util::shape::{dropped, refused_char, valid_path_shape, valid_provider_session, MAX_PATH};
 use lico_util::size::size_text;
 use lico_util::synthetic::{payload, realistic_line, text_line};
 use std::time::Duration;
@@ -91,6 +91,16 @@ fn a_path_shape_is_refused_when_empty_too_long_or_hiding_something() {
         assert!(!valid_path_shape(hidden), "{hidden:?}");
     }
     assert!(valid_path_shape("a\u{200d}b") && valid_path_shape("a\u{200c}b"), "the joiner and the non-joiner stay");
+}
+
+#[test]
+fn a_session_id_is_a_plain_name_and_never_a_path() {
+    for id in ["", "..", "../secret", "-work-api/../../secret", "a/b", "a\\b", "-leading", ".", "a.b", "a b", "a\nb", "\u{e9}", &"a".repeat(65)] {
+        assert!(!valid_provider_session(id), "{id:?}");
+    }
+    for id in ["a", "A-b_9", "0f8f6a1e-5c2b-4d3a-9e7f-123456789abc", &"a".repeat(64)] {
+        assert!(valid_provider_session(id), "{id:?}");
+    }
 }
 
 #[test]

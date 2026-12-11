@@ -17,6 +17,7 @@ use serde_json::Value;
 
 use lico_text::leads::agent_text;
 use lico_text::lines::{self, Next};
+use lico_util::shape::valid_provider_session;
 use lico_util::size::size_text;
 
 /// The program versions whose record layout this reader knows: each one's record was compared with the reader's keys (`version.cli` of `capabilities.json`, the one the adapter was measured on, is among them).
@@ -92,11 +93,6 @@ fn host_home(config_dir: Option<std::ffi::OsString>, home: Option<std::ffi::OsSt
 
 fn absolute(home: PathBuf) -> Option<PathBuf> {
     home.is_absolute().then_some(home) // a relative home would be read from wherever the host happens to stand
-}
-
-/// The id the program gave its session: letters, digits, dash and underscore, 64 at most, no leading dash (the same rule as the host applies when it keeps it).
-pub fn valid_provider_session(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 64 && !id.starts_with('-') && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 fn real_dir(path: &Path) -> bool {

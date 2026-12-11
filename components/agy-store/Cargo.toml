@@ -1,0 +1,27 @@
+[package]
+name = "lico-agy-store"
+version = "0.0.1"
+edition = "2021"
+description = "The conversation store that agy keeps (a SQLite file and its write-ahead log) read without the program and without a SQLite library: where the store of a session is, a page of its steps, the times of steps, a follower that reads only what is new, and the cursor files of the scroll."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# The stores that fixtures/make.py writes with the real SQLite library, for whoever tests with the component (the tests of a module that reads through it); never in the production build.
+testing = []
+
+[dependencies]
+lico-util = { path = "../util" }
+
+[dev-dependencies]
+lico-agy-store = { path = ".", features = ["testing"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Read the conversation store that agy keeps (a SQLite file and its write-ahead log) without the program and without a SQLite library: where the store of a session is, a page of its steps with the numbers Lico gives them, the times of steps, a follower that reads only what is new, and the small cursor files of the scroll. It owns no session, no socket and no policy, and never writes the store."
+spec = "SPEC.md"
+depends = ["lico-util"]
+external = []
+budget = { mib = 256, seconds = 60 }

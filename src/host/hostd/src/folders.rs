@@ -237,7 +237,7 @@ pub fn prepare(shared: &Shared, kind: &str, mut chosen: Settings) -> Result<Sett
         if !matches!(kind, "claude" | "codex") {
             return Err("option_unavailable");
         }
-        if !crate::provider_record::valid_provider_session(rid) {
+        if !lico_util::shape::valid_provider_session(rid) {
             return Err("bad_request");
         }
     }

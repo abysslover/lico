@@ -275,7 +275,6 @@ terminal = ["host"]
 terminal_cli = ["host"]
 local = ["host"]
 agy = ["host"]
-agy_store = ["host"]
 login = ["host"]
 mcp = ["host"]
 mcp_stdio = ["host"]   # the tool connection of agy (M25-P40): the relay `lico mcp-stdio`, which the program the host started starts in its turn
@@ -441,10 +440,10 @@ tests = ["tests/test_agy_adapter.py", "tests/test_agy_session.py", "tests/test_a
 reason = "the simulator of agy acp and its capabilities, started or read by path"
 
 [[sources]]
-glob = "tests/fixtures/agy_store/*"
+glob = "components/agy-store/fixtures/*"
 tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_agy_store_scroll_window.py", "tests/test_follow_held.py", "tests/test_continue_records.py"]
-cargo = ["agy_store::", "records::"]
-reason = "the store of a conversation of agy made with the real SQLite library, and what was said in it: the unit tests of the Rust reader include them (`include_bytes!`), and the generator is held to the same helper as the host test"
+cargo = ["records::"]
+reason = "the store of a conversation of agy made with the real SQLite library, and what was said in it: the unit tests of the component `lico-agy-store` include them (`include_bytes!`) and hand them to the tests of the adapter of the host (`records::`), and the generator is held to the same helper as the host test"
 
 [[sources]]
 glob = "components/zstd/fixtures/*"
@@ -528,3 +527,7 @@ reason = "the measured probes run by hand with the real engine (the file name ha
 [[inert]]
 glob = ".gitignore"
 reason = "read only by the clean-clone test (acceptance), which lists it as a trigger"
+
+[[inert]]
+glob = "tests/fixtures/agy_store/*"
+reason = "temporary (M28-P05c): the old place of the stores of agy, which moved to components/agy-store/fixtures in this commit; the files are gone, so no test reads them (the entry goes in the next commit)"

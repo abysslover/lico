@@ -1,5 +1,5 @@
 """Builds a store like the one `agy` keeps of a conversation (`~/.gemini/antigravity-cli/conversations/<id>.db`) with the real SQLite library, so that the reader of the host
-(`src/host/hostd/src/agy_store/`, written by hand, with no SQLite library of its own) is held to the real format, not to what its author believed of it.
+(`components/agy-store/`, written by hand, with no SQLite library of its own) is held to the real format, not to what its author believed of it.
 The table is the one `agy` makes (its schema text is copied from a real store: columns, `idx` as the rowid, the key as a table constraint) and the payload of a step is protobuf in the
 fields the reader looks at: the type (1), the status (4), the time (5.1.1), the words of the person (19.3.1), the answer of the program (20.8 as it renders it, else 20.1) and, in a tool's
 step, a text in 20.1 that must never be returned. Nothing here reads a real conversation."""

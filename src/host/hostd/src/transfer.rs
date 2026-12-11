@@ -367,7 +367,7 @@ fn agy_number(shared: &Shared, id: &str) -> Option<Result<String, &'static str>>
     }
     Some(match s.codex_thread.as_deref() {
         None => Err("no_conversation_yet"),
-        Some(number) if crate::provider_record::valid_provider_session(number) => Ok(number.to_string()),
+        Some(number) if lico_util::shape::valid_provider_session(number) => Ok(number.to_string()),
         Some(_) => Err("bad_request"),
     })
 }

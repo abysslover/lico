@@ -196,7 +196,7 @@ impl Conn {
         let mut blocks = vec![json!({"type": "text", "text": text})];
         let note = self.note.take().filter(|_| self.can_embed);
         if let Some(note) = &note {
-            blocks.insert(0, json!({"type": "resource", "resource": {"uri": crate::agy_store::NOTE_URI, "mimeType": "text/plain", "text": note}}));
+            blocks.insert(0, json!({"type": "resource", "resource": {"uri": lico_agy_store::NOTE_URI, "mimeType": "text/plain", "text": note}}));
         }
         let params = json!({"sessionId": self.session_id(), "prompt": blocks});
         self.request(out, "session/prompt", params);
@@ -340,7 +340,7 @@ impl Conn {
                     return self.fatal(out, line);
                 }
                 if self.way == Way::New {
-                    let Some(session) = result.get("sessionId").and_then(Value::as_str).filter(|id| crate::provider_record::valid_provider_session(id)) else {
+                    let Some(session) = result.get("sessionId").and_then(Value::as_str).filter(|id| lico_util::shape::valid_provider_session(id)) else {
                         return self.fatal(out, "[error] agy gave no usable conversation id");
                     };
                     self.stored = Some(session.to_string());

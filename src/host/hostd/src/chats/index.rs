@@ -20,7 +20,7 @@ use super::scan_max;
 use crate::core::Shared;
 use crate::folders::derive_auto_title;
 use lico_util::shape::valid_path_shape;
-use crate::provider_record::valid_provider_session;
+use lico_util::shape::valid_provider_session;
 
 /// How many `*.jsonl` files a listing of one home looks at at the most; a home with more says it left some out. It bounds the walk, not the memory (the index keeps `MAX_SCAN_FILES`).
 const LIST_MAX: usize = MAX_SCAN_FILES;

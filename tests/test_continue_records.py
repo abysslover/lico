@@ -21,7 +21,7 @@ from tests.test_control_parity import _http
 CLAUDE_ID = "4e1b7d2a-0000-4000-8000-00000000c1a0"
 CODEX_ID = "5f2c8e3b-0000-4000-8000-00000000c0de"
 AGY_ID = "6a3d9f4c-0000-4000-8000-0000000000a9"
-MEASURED = REPO / "tests" / "fixtures" / "agy_store" / "measured.db"
+MEASURED = REPO / "components" / "agy-store" / "fixtures" / "measured.db"
 
 
 def jsonl(*docs):

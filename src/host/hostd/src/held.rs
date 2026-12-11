@@ -86,7 +86,7 @@ fn conversations_in(args: &[&str]) -> Vec<String> {
             "--resume" | "-r" | "--session-id" | "resume" => args.get(i + 1).copied(),
             other => other.strip_prefix("--resume=").or_else(|| other.strip_prefix("--session-id=")),
         };
-        if let Some(id) = value.filter(|v| crate::provider_record::valid_provider_session(v)) {
+        if let Some(id) = value.filter(|v| lico_util::shape::valid_provider_session(v)) {
             found.push(id.to_string());
         }
     }
@@ -182,7 +182,7 @@ fn current() -> Arc<Held> {
 
 /// The holder of the conversation `id` of `program` among `held`; `None` for an id that no program makes.
 pub fn holder_in(held: &Held, program: &str, id: &str) -> Option<Holder> {
-    if !crate::provider_record::valid_provider_session(id) {
+    if !lico_util::shape::valid_provider_session(id) {
         return None;
     }
     held.get(&(program.to_string(), id.to_string())).cloned()

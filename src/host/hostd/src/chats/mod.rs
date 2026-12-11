@@ -33,7 +33,8 @@ use serde_json::{json, Map, Value};
 use crate::core::{Reply, Shared};
 use crate::folders::{check_folder, derive_auto_title, MAX_NAME};
 use lico_util::shape::refused_char;
-use crate::provider_record::{valid_provider_session, O_NOFOLLOW, O_NONBLOCK};
+use crate::provider_record::{O_NOFOLLOW, O_NONBLOCK};
+use lico_util::shape::valid_provider_session;
 use crate::session::{obj, State};
 
 pub const DEFAULT_LIMIT: usize = 20;

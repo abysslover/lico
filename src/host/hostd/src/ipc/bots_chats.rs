@@ -206,7 +206,7 @@ fn store_pair(path: &Path) -> Option<(u64, i64)> {
 fn record_stamp(shared: &Shared, item: &ChatItem) -> Option<(u64, i64)> {
     if item.provider == "agy" {
         let home = super::continued::home_for(shared, "agy", item.account.as_deref())?;
-        return store_pair(&crate::agy_store::store_path(&home, &item.provider_session)?);
+        return store_pair(&lico_agy_store::store_path(&home, &item.provider_session)?);
     }
     file_pair(item.file.as_deref()?)
 }

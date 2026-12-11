@@ -1,0 +1,119 @@
+{
+  "component": "lico-agy-store",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 60
+    },
+    "compile_s": 2.8,
+    "peak_mib": 8.9,
+    "wall_s": 0.13
+  },
+  "date": "2026-12-11",
+  "hash": "125058701b6ef56877643f141579a5b35c67611abc28be3dd8c4824e1f412d84",
+  "inputs": {
+    "dependencies": [
+      {
+        "hash": "5e649b6ae1b6b16b48702f52d0182fe74c62975f107b2aedf17b11f26cb67913",
+        "name": "lico-util"
+      }
+    ],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "31a7fbab667551c85000e456d8492206c2b94129abf53bfad3003f437895e403"
+      ],
+      [
+        "SPEC.md",
+        "0f6875df98c94fda30f56bc1938a633ec983987f033c29fce69cf1290f0b2309"
+      ],
+      [
+        "fixtures/format.db",
+        "c93ddccc3cfc0756cb3111a86fe1bc050cb76a70ad04eea97b0f8d0bdcfffeb8"
+      ],
+      [
+        "fixtures/layout.db",
+        "0cd0ec37f5e04a66ff9767a00bf305bd9ec0d8560d9af7e1aaca6fd47f7e8791"
+      ],
+      [
+        "fixtures/make.py",
+        "249722dd0d94a4688925dedc3b47a875998fb877671f178c4e27fe113aadd1c1"
+      ],
+      [
+        "fixtures/measured.db",
+        "a99c3b7d246dfdd9be7a0c58559efb08b2a4ed3a1c8de247ceff7407e0705db7"
+      ],
+      [
+        "fixtures/other.db",
+        "41d26668275f640dd2f1bef1100933b1488f8b9610172a6283432da3fa5bf1ef"
+      ],
+      [
+        "fixtures/paged.db",
+        "c62e136890f2db22f537b2915a47804944034d66eab71f3d3198bd33cb46f060"
+      ],
+      [
+        "fixtures/paged.json",
+        "0ca1b2fe19ad07550ccb2235dca81a9219c4ff663da3aec4bda799ebcebcce2a"
+      ],
+      [
+        "fixtures/running.db",
+        "73ca352a3e9ca601245cf08c19184529516030cfc827f47c6cb84ecd2d5f4e5d"
+      ],
+      [
+        "fixtures/walled.db",
+        "42f2f9ac005302fd8604686ab49ff23ccf150e4103286b271d9a9555202b88dd"
+      ],
+      [
+        "fixtures/walled.db-wal",
+        "6fcd8a38ff772192877f5447e4f2cd5210863cad025d10913fda03cbeed7854f"
+      ],
+      [
+        "src/cursor.rs",
+        "af87976f148c24c84af5ab59c8a4aa71219cbeea6c5f7b6037b1a92d787c13f8"
+      ],
+      [
+        "src/lib.rs",
+        "70434c2990a0f4bce76b84dda7003da904dc472885151279b1e8e23ee9549574"
+      ],
+      [
+        "src/proto.rs",
+        "1f31679473ec144b3df5bbb2e459018d70b5b710b00e7164d6dcba284a5ed8ef"
+      ],
+      [
+        "src/sqlite.rs",
+        "48854f7e2512e41429425665ef76a7f0ddfc3a4bc3a04005f1063dc78580e225"
+      ],
+      [
+        "src/testing.rs",
+        "0cec5764ea045d4395acff714da1bf40892648f59c2a3d327f36642a4b6ffa7d"
+      ],
+      [
+        "src/tests.rs",
+        "53ca7e4cf68170b711b68f7c82c75e40821106877b024c951768011cec04efc2"
+      ],
+      [
+        "src/wal.rs",
+        "31521acfeab01b98ebbd197ab55ba7b44b308908d555432542e5f61c03e461d5"
+      ],
+      [
+        "src/wal_tests.rs",
+        "740dba3112815b15e9503b83cb3a9a715a2f95ca63366859ee7f696fe64afb25"
+      ],
+      [
+        "tests/contract.rs",
+        "b23d9e1823e5669a117dac2caebc13663553260052284512dc79f41e2b9c5dd5"
+      ]
+    ],
+    "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 44,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 44
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

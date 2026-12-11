@@ -4,7 +4,6 @@ mod account_issue;
 mod accounts;
 mod admin;
 mod agy;
-mod agy_store;
 mod board_cli;
 mod find_cli; // `lico find WORDS`: the command line of the word search `find.words` (M25-P28e)
 pub mod board_ops; // the operations of the board on the socket (M27-P01, moved out of `board` by M27-P02 so that `board` names nothing of the host)

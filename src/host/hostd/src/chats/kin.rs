@@ -15,7 +15,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::Scanned;
-use crate::provider_record::valid_provider_session;
+use lico_util::shape::valid_provider_session;
 
 /// How far up a chain of sub-agents is followed: a record that names itself, or a ring of them, ends here and is counted nowhere.
 const MAX_DEPTH: usize = 32;

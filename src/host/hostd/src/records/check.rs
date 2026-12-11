@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::{read, Found, Refusal, PROGRAMS};
-use crate::provider_record::valid_provider_session;
+use lico_util::shape::valid_provider_session;
 
 /// What each kind of conversation is read for in a check: the newest of what was said is kept in a small memory, but every line is read (the gate is on every line); an agy store is read
 /// to its last page, so that every step of a saying is looked at.

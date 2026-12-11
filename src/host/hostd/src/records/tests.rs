@@ -1,5 +1,5 @@
 //! The tests of the adapters of the programs' own records (`M25-P20`): small invented records of the measured layouts (the oldest, a middle and the newest version of each program) and the
-//! stores `tests/fixtures/agy_store/make.py` writes with the real SQLite library; never a file of the owner's.
+//! stores `components/agy-store/fixtures/make.py` writes with the real SQLite library; never a file of the owner's.
 
 use std::io::Cursor;
 use std::os::unix::fs::PermissionsExt;
@@ -9,13 +9,9 @@ use serde_json::{json, Value};
 
 use super::*;
 use crate::handoff::Scratch;
+use lico_agy_store::testing::{FORMAT, LAYOUT, MEASURED, OTHER, PAGED};
 
 pub(super) const ID: &str = "0f3a9c52-1111-4222-8333-444455556666";
-const MEASURED: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/measured.db");
-const LAYOUT: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/layout.db");
-const FORMAT: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/format.db");
-const PAGED: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/paged.db");
-const OTHER: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/other.db");
 
 fn claude(kind: &str, version: &str, at: &str, content: Value) -> String {
     json!({"type": kind, "version": version, "timestamp": at, "cwd": "/work/proj", "message": {"role": kind, "content": content}}).to_string()
@@ -252,10 +248,10 @@ fn agy_a_store_of_another_layout_is_refused_by_name_before_anything_is_read() {
 fn agy_the_pages_are_joined_in_order_and_the_bound_stops_the_reading_and_says_what_is_above() {
     let scratch = Scratch::new("records-agy-pages");
     let path = store_path_of(&store(&scratch, MEASURED));
-    let page = |said| crate::agy_store::Limits { said, bytes: usize::MAX, rows: 1000 };
+    let page = |said| lico_agy_store::Limits { said, bytes: usize::MAX, rows: 1000 };
     let (mut got, mut before) = (Vec::new(), None);
     loop {
-        let page = crate::agy_store::read_page(&path, before, page(2)).unwrap();
+        let page = lico_agy_store::read_page(&path, before, page(2)).unwrap();
         got.splice(0..0, page.said.iter().map(|s| s.text.clone()));
         match page.next_before {
             Some(next) => before = Some(next),
@@ -274,7 +270,7 @@ fn agy_the_pages_are_joined_in_order_and_the_bound_stops_the_reading_and_says_wh
 }
 
 fn store_path_of(home: &Path) -> PathBuf {
-    crate::agy_store::store_path(home, ID).unwrap()
+    lico_agy_store::store_path(home, ID).unwrap()
 }
 
 // ------------------------------------------------------------------------------ the common part

@@ -1,7 +1,7 @@
 # M28-P05c Plan: The Store Of agy Becomes A Component (`lico-agy-store`)
 
-- Status: in_progress (2026-12-11; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
-- Version: 1.0.0
+- Status: done (built locally 2026-12-11; the owner's words of 2026-12-11 "continue until P08"; the guard holds the prefix `phase/M28-`)
+- Version: 1.0.1
 - Branch: `phase/M28-P05c-agy-store-component`, on `phase/M28-P05b-text-component` (`ae8e704`)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: M28-P05b (`lico-text 0.0.1`) and its survey of the readers of the records
@@ -33,11 +33,19 @@ The owner's picture is that the tools of the three programs (Claude, Codex, agy)
 
 ## Steps
 
-1. [ ] S1 `lico-util 0.0.2`: `shape::valid_provider_session` and its test move down from `provider_record`; the SPEC and the contract test name it; the 30 callers name `lico_util::shape::valid_provider_session`.
-2. [ ] S2 `components/agy-store/` (manifest, `SPEC.md`, the module moved with `git mv`, the 10 fixtures and `make.py` moved to `components/agy-store/fixtures/`, `tests/contract.rs`); the Python tests, the generator, `tests/agy_store_db.py` and the testmap name the new place of the fixtures.
-3. [ ] S3 The host: callers by prefix (`crate::agy_store::` to `lico_agy_store::`), `lib.rs` loses `mod agy_store`, the testmap line goes, `tests/test_selection.py` names the component.
-4. [ ] S4 Receipts (`lico-util` and `lico-agy-store`), `check`, `graph`, `verify`; measure.
-5. [ ] S5 Patch 0.9.50, CHANGELOG with the measure, the report, the milestone row.
+1. [x] S1 `lico-util 0.0.2`: `shape::valid_provider_session` and its test move down from `provider_record`; the SPEC and the contract test name it; the 30 callers name `lico_util::shape::valid_provider_session`.
+2. [x] S2 `components/agy-store/` (manifest, `SPEC.md`, the module moved with `git mv`, the 10 fixtures and `make.py` moved to `components/agy-store/fixtures/`, `tests/contract.rs`); the Python tests, the generator, `tests/agy_store_db.py` and the testmap name the new place of the fixtures.
+3. [x] S3 The host: callers by prefix (`crate::agy_store::` to `lico_agy_store::`), `lib.rs` loses `mod agy_store`, the testmap line goes, `tests/test_selection.py` names the component.
+4. [x] S4 Receipts (`lico-util` and `lico-agy-store`), `check`, `graph`, `verify`; measure.
+5. [x] S5 Patch 0.9.50, CHANGELOG with the measure, the report, the milestone row.
+
+## Changes made while doing it (1.0.1)
+
+- The fixtures are handed to the host tests by the component's `testing` feature (`lico_agy_store::testing::{PAGED, ...}`, the way `lico-zstd` hands its frames) instead of by a path out of the component: the five stores the adapter of agy's record (`records/tests.rs`) reads are not copied.
+- The unit tests need a scratch folder: the component has its own (`tests.rs`), the host's `handoff::Scratch` stays in the host.
+- One assertion of the old test (`LINES == chats::MAX_LINES_PER_TURN`) names the host: it is a host test now (`chats/seed.rs`).
+- The two asserts of `an_id_that_is_not_a_plain_name_opens_nothing` that called `valid_provider_session` moved with the function to a contract test of `lico-util`; the test keeps asserting that such an id opens nothing.
+- Two methods of the SQLite record reader (`columns`, `is_null`) are only called by tests: `#[cfg(test)]` (a library that exports them would warn).
 
 ## Acceptance
 

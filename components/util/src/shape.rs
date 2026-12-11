@@ -1,4 +1,5 @@
-//! The shape of a name or a folder path: no control character, none that draws nothing or reorders what is drawn, and not too long.
+//! The shape of a name or a folder path: no control character, none that draws nothing or reorders what is drawn, and not too long; and the shape of
+//! the id a program gives its session.
 
 /// The longest folder path, in characters.
 pub const MAX_PATH: usize = 1024;
@@ -21,4 +22,9 @@ pub fn refused_char(c: char) -> bool {
 
 pub fn valid_path_shape(text: &str) -> bool {
     !text.is_empty() && text.chars().count() <= MAX_PATH && !text.chars().any(refused_char)
+}
+
+/// The id the program gave its session: letters, digits, dash and underscore, 64 at most, no leading dash (the same rule as the host applies when it keeps it).
+pub fn valid_provider_session(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && !id.starts_with('-') && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }

@@ -9,6 +9,8 @@
 pub mod cursor;
 mod proto;
 mod sqlite;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;
 mod wal;
@@ -82,7 +84,7 @@ pub struct Limits {
 
 /// Where `agy` keeps the conversation `id` under a home: the id is a plain session id (letters, digits, `-`, `_`), never a path.
 pub fn store_path(home: &Path, id: &str) -> Option<PathBuf> {
-    if !crate::provider_record::valid_provider_session(id) {
+    if !lico_util::shape::valid_provider_session(id) {
         return None;
     }
     Some(home.join(".gemini").join("antigravity-cli").join("conversations").join(format!("{id}.db")))

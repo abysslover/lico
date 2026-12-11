@@ -12,7 +12,8 @@ use std::io::{self, BufRead, BufReader, Read, Take};
 use super::until::Late;
 use lico_zstd::Frames;
 use super::{claude, codex, Found, Refusal, MAX_RECORD};
-use crate::provider_record::{next_line_at, valid_provider_session};
+use crate::provider_record::next_line_at;
+use lico_util::shape::valid_provider_session;
 
 /// The bytes of a piece of a record; a record has at most `MAX_RECORD / PIECE_BYTES` (64) of them.
 pub(crate) const PIECE_BYTES: u64 = 32 << 20;

@@ -31,7 +31,8 @@ use std::path::Path;
 
 use lico_text::{clip, sanitize};
 use lico_text::leads;
-use crate::provider_record::{valid_provider_session, O_NOFOLLOW, O_NONBLOCK};
+use crate::provider_record::{O_NOFOLLOW, O_NONBLOCK};
+use lico_util::shape::valid_provider_session;
 
 pub(crate) use until::until;
 pub(crate) use window::{piece, pieces, PIECE_BYTES};

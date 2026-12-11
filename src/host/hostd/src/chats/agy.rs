@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use super::{clean_title, norm_path, ChatItem};
 use crate::folders::derive_auto_title;
-use crate::provider_record::valid_provider_session;
+use lico_util::shape::valid_provider_session;
 
 /// The most bytes of the file that are read: the end of it (the newest prompts) when it is longer.
 pub(super) const MAX_FILE: u64 = 8 * 1024 * 1024;

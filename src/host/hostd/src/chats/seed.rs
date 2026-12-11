@@ -11,7 +11,7 @@ use lico_text::{clip, sanitize};
 use crate::core::Shared;
 use crate::folders::derive_auto_title;
 use lico_util::shape::valid_path_shape;
-use crate::provider_record::valid_provider_session;
+use lico_util::shape::valid_provider_session;
 use crate::session::Session;
 use crate::ssh::valid_ssh_host;
 use crate::ssh_remote::{map_remote_err_pub, run_ssh_bounded, shell_quote, REMOTE_OP_TIMEOUT_SECS};
@@ -409,9 +409,9 @@ fn read_agy_turns(shared: &Shared, account: Option<&str>, resume_id: &str) -> (V
         Some(acc) => shared.accounts.lock().unwrap().homes(acc).map(|h| h.provider_home),
         None => super::agy::home(),
     };
-    let Some(path) = home.and_then(|h| crate::agy_store::store_path(&h, resume_id)) else { return (Vec::new(), None, None) };
-    let limits = crate::agy_store::Limits { said: MAX_SEED_TURNS, bytes: MAX_SEED_BYTES as usize, rows: AGY_SEED_ROWS };
-    match crate::agy_store::read_page(&path, None, limits) {
+    let Some(path) = home.and_then(|h| lico_agy_store::store_path(&h, resume_id)) else { return (Vec::new(), None, None) };
+    let limits = lico_agy_store::Limits { said: MAX_SEED_TURNS, bytes: MAX_SEED_BYTES as usize, rows: AGY_SEED_ROWS };
+    match lico_agy_store::read_page(&path, None, limits) {
         Ok(page) => (page.said.into_iter().map(|s| (s.user, s.text, u64::try_from(s.at).ok().filter(|at| *at > 0))).collect(), page.next_before, page.top),
         Err(_) => (Vec::new(), None, None),
     }
@@ -494,10 +494,10 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
         }
     }
     if s.provider == "agy" {
-        crate::agy_store::cursor::write(&s.log_view().dir, &s.id, above); // where the page above the tail starts, for the scroll up
+        lico_agy_store::cursor::write(&s.log_view().dir, &s.id, above); // where the page above the tail starts, for the scroll up
     }
     if let Some(pos) = followed_to {
-        crate::agy_store::cursor::write_pos(&s.log_view().dir, &s.id, pos); // where a follower of a conversation that another process holds goes on from (`M25-P32`)
+        lico_agy_store::cursor::write_pos(&s.log_view().dir, &s.id, pos); // where a follower of a conversation that another process holds goes on from (`M25-P32`)
     }
     s.last_active_at = crate::session::now_secs();
 }
@@ -507,6 +507,11 @@ mod tests {
     use super::*;
 
     const PACKED_ID: &str = "0f3a9c52-1111-4222-8333-444455556666";
+
+    #[test]
+    fn the_numbers_of_a_step_of_agy_hold_the_lines_the_seeding_keeps_of_a_saying() {
+        assert_eq!(lico_agy_store::LINES, MAX_LINES_PER_TURN);
+    }
 
     /// A home whose sessions tree holds the frames `bytes` as the compressed record of `id`.
     fn packed_home(id: &str, bytes: &[u8]) -> PathBuf {

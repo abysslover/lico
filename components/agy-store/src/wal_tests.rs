@@ -1,5 +1,5 @@
 //! The tests of the reader of a store with its write-ahead log, and of what follows a store over time (`M25-P32`). `walled.db` and `walled.db-wal` are made by the real SQLite library
-//! (`tests/fixtures/agy_store/make.py`): the conversation of `paged.db` as a program that is writing it leaves it, the last 14 steps only in the log, each a transaction of its own. The
+//! (`fixtures/make.py`): the conversation of `paged.db` as a program that is writing it leaves it, the last 14 steps only in the log, each a transaction of its own. The
 //! reader, which has no SQLite library, is held to what the real one wrote: the same sayings as `paged.db`, and the same up to every finished transaction. The damaged logs are that log with
 //! a byte changed or the end cut off.
 
@@ -7,13 +7,9 @@ use std::cell::Cell;
 use std::path::PathBuf;
 
 use super::sqlite::Db;
-use super::tests::{expected, put, BIG, PAGED, PAGED_SAID};
+use super::testing::{LOG, PAGED, PAGED_SAID, RUNNING, WALLED};
+use super::tests::{expected, put, Scratch, BIG};
 use super::*;
-use crate::handoff::Scratch;
-
-const RUNNING: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/running.db");
-const WALLED: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/walled.db");
-const LOG: &[u8] = include_bytes!("../../../../../tests/fixtures/agy_store/walled.db-wal");
 const LATE: usize = 14;
 const HEADER: usize = 32;
 const FRAME: usize = 24 + 512;

@@ -438,10 +438,6 @@ fn an_id_that_is_not_a_plain_name_opens_nothing() {
     std::fs::write(home.join("projects/.jsonl"), bytes(&[user("hidden", T1)])).unwrap();
     for id in ["", "..", "../secret", "-work-api/../../secret", "a/b", "a\\b", "-leading", ".", "a.b", "a b", "a\nb", "é", &"a".repeat(65)] {
         assert_eq!(found(&home, id), Err(Fault::NotFound), "{id:?}");
-        assert!(!valid_provider_session(id), "{id:?}");
-    }
-    for id in ["a", "A-b_9", ID, &"a".repeat(64)] {
-        assert!(valid_provider_session(id), "{id:?}");
     }
 }
 

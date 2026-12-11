@@ -1,4 +1,4 @@
-//! agy's own record of a conversation: the SQLite file `<home>/.gemini/antigravity-cli/conversations/<id>.db`, read by the reader of `M25-P26` (`agy_store`, no SQLite library, read-only).
+//! agy's own record of a conversation: the SQLite file `<home>/.gemini/antigravity-cli/conversations/<id>.db`, read by the reader of `M25-P26` (`lico-agy-store`, no SQLite library, read-only).
 //! The program writes no version into it, so its layout is the version: `user_version` of the header and the text that made the table of steps must be the measured ones (`versions.rs`),
 //! and a step of another format is refused by the reader itself. The words of the person (step type 14) and of the program (15) are read, newest page first, until the bound; a tool's
 //! step is never read. The logs under `brain/` are not a source (no version, lines the program cuts).
@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use super::{versions, Found, Refusal, Said};
-use crate::agy_store::{layout, read_page, store_path, Limits, Refused};
+use lico_agy_store::{layout, read_page, store_path, Limits, Refused};
 
 /// What one page of the store holds: sayings, bytes of their text, steps looked at.
 const PAGE: Limits = Limits { said: 5000, bytes: 1 << 20, rows: 200_000 };

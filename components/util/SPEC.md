@@ -1,4 +1,4 @@
-# lico-util 0.0.1 - specification
+# lico-util 0.0.2 - specification
 
 Written in M28-P01 (the small shared leaves; the plan is `doc/plans/202612/20261210/20261210_09_M28-P01_shared_leaves_plan.md`) from the code as it stood in the host: every function here is the host's own, moved without a change of behaviour. The `#[allow(dead_code)]` lines the host kept on four of them are gone (a public function of a library needs none).
 
@@ -16,6 +16,7 @@ Small pure functions that several parts of Lico share and that need nothing of t
 | `random::random_hex(bytes) -> String` | `2 * bytes` lower-case hex characters read from `/dev/urandom` |
 | `size::size_text(bytes) -> String` | `4 B`, `4.0 KiB`, `1.5 MiB` |
 | `shape::MAX_PATH`, `shape::dropped(u32) -> bool`, `shape::refused_char(char) -> bool`, `shape::valid_path_shape(&str) -> bool` | the shape of a name or folder path and the list of code points removed from provider text |
+| `shape::valid_provider_session(&str) -> bool` | the shape of the id a program (Claude, Codex, agy) gave its session: letters, digits, `-` and `_`, 1 to 64 bytes, no leading `-` (added in 0.0.2, M28-P05c, moved down from the host's `provider_record`) |
 | `heap::trim_heap()` | asks the C allocator to give free pages back |
 | `synthetic::{payload, text_line, realistic_line}` | deterministic makers of test data from a sequence number; production code does not import them |
 
@@ -29,6 +30,7 @@ The public names are exactly these.
 - **I4** `random_hex(n)` is `2n` hex characters from the system source, and panics only if the source cannot be read.
 - **I5** `size_text` rounds half up to one decimal and writes MiB from 1,024 KiB (a value that rounds to 1,024.0 KiB is written as MiB).
 - **I6** `valid_path_shape` is false for the empty text, for more than `MAX_PATH` characters (characters, not bytes), and for any control character or character `dropped` names; U+200C and U+200D stay.
+- **I6b** `valid_provider_session` is false for the empty text, for more than 64 bytes, for a leading `-`, and for any byte that is not an ASCII letter, digit, `-` or `_` (so `..`, a slash, a dot, a space, a line break and every non-ASCII character are refused: an id is never a path).
 - **I7** `trim_heap` changes no data and does nothing off Linux with glibc.
 - **I8** the synthetic makers are a pure function of their arguments; the standard text workload is the one every earlier measurement used (its three test lines pin it).
 
@@ -42,7 +44,7 @@ The standard library only (`depends = []`, `external = []`).
 
 ## Versioning
 
-Adding a function is a patch. Changing what a function returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest.
+Adding a function is a patch (0.0.2 added `valid_provider_session`). Changing what a function returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest.
 
 ## Contract tests
 

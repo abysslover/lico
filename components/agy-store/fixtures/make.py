@@ -1,12 +1,12 @@
-"""Makes the fixtures of `src/host/hostd/src/agy_store/tests.rs`: `paged.db` (small pages, so that the table is a tree of several levels and some steps overflow) and `paged.json` (what was
+"""Makes the fixtures of `components/agy-store/src/tests.rs`: `paged.db` (small pages, so that the table is a tree of several levels and some steps overflow) and `paged.json` (what was
 said in it, oldest first, which the test holds the reader to), `walled.db` with `walled.db-wal` (the same conversation as a program that is writing it leaves it: the last 14 steps are only in the
-write-ahead log, which makes the bytes differ at every run), `running.db` (a conversation whose last answer the program is still writing: status 1), and `other.db` (a store of another shape, which is refused). Run it from the repository root: `python tests/fixtures/agy_store/make.py`.
+write-ahead log, which makes the bytes differ at every run), `running.db` (a conversation whose last answer the program is still writing: status 1), and `other.db` (a store of another shape, which is refused). Run it from the repository root: `python components/agy-store/fixtures/make.py`.
 It is deterministic: the same files every time (no clock, no random)."""
 import json
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "tests"))
 import agy_store_db as s  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
