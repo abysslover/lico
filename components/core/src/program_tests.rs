@@ -65,25 +65,33 @@ fn a_program_of_the_same_kind_takes_the_place_of_the_one_before_and_no_other_cha
     assert_eq!(all.len(), 2, "never two of a kind");
 }
 
+fn both() -> Vec<Arc<dyn Program>> {
+    vec![Arc::new(Named("claude")), Arc::new(Named("codex"))]
+}
+
 #[test]
-fn the_host_starts_with_both_adapters_registered_under_test() {
-    assert_eq!(of_kind("claude").kind(), "claude");
-    assert_eq!(of_kind("codex").kind(), "codex");
-    assert_eq!(of_kind("agy").kind(), "codex");
+fn the_program_of_a_kind_is_the_one_registered_for_it_and_any_other_kind_is_codexs() {
+    with_programs(both(), || {
+        assert_eq!(of_kind("claude").kind(), "claude");
+        assert_eq!(of_kind("codex").kind(), "codex");
+        assert_eq!(of_kind("agy").kind(), "codex");
+    });
 }
 
 #[test]
 fn the_program_of_a_session_is_the_one_that_holds_its_link_and_codex_is_looked_at_first() {
-    let mut s = session();
-    assert!(of_link(&s).is_none(), "a session with no link has no program");
-    assert!(!takes_picture(&s));
-    s.claude = Some(Box::new(0u8));
-    assert_eq!(of_link(&s).unwrap().kind(), "claude");
-    assert!(takes_picture(&s), "only a Claude session takes a picture");
-    s.codex = Some(Box::new(0u8));
-    assert_eq!(of_link(&s).unwrap().kind(), "codex", "the order the host always had");
-    s.claude = None;
-    assert!(!takes_picture(&s));
+    with_programs(both(), || {
+        let mut s = session();
+        assert!(of_link(&s).is_none(), "a session with no link has no program");
+        assert!(!takes_picture(&s));
+        s.claude = Some(Box::new(0u8));
+        assert_eq!(of_link(&s).unwrap().kind(), "claude");
+        assert!(takes_picture(&s), "only a Claude session takes a picture");
+        s.codex = Some(Box::new(0u8));
+        assert_eq!(of_link(&s).unwrap().kind(), "codex", "the order the host always had");
+        s.claude = None;
+        assert!(!takes_picture(&s));
+    });
 }
 
 #[test]

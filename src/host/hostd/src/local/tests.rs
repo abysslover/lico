@@ -31,6 +31,7 @@ struct World {
 }
 
 fn world(name: &str) -> World {
+    crate::seed_for_tests();
     let dir = std::env::temp_dir().join(format!("lico_local_{name}_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(dir.join("log")).unwrap();
     std::fs::create_dir_all(dir.join("accounts")).unwrap();

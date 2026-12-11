@@ -2,7 +2,11 @@
 //! after, what is said when a program ends, and who may refuse an input. The parts here only record what they were asked (`with_parts` gives them to this thread alone), so no folder,
 //! worktree or process is touched; what each real part does is tested by its own module's tests and by the Python tests that run the executable.
 
-use super::*;
+use crate::core::Shared;
+use crate::hooks::*;
+use crate::session::Session;
+use serde_json::{Map, Value};
+use std::sync::Arc;
 use crate::core;
 use crate::session::{Origin, State};
 use crate::transfer::tests::{world, ONE};
@@ -218,7 +222,7 @@ fn closing_a_running_session_ends_its_program_for_the_parts_and_removes_what_the
     let l = log();
     let mut p = rec("p", &l);
     p.removes = true;
-    let (reply, _) = crate::program::calls_tests::asked(|_| {
+    let (reply, _) = crate::program_calls_tests::asked(|_| {
         with_parts(parts_of(vec![p]), || crate::lifecycle::session_close_opts(&w.shared, ONE, generation, Some("remove"), false, false))
     });
     reply.unwrap();
@@ -241,7 +245,7 @@ fn an_input_and_an_answer_are_refused_by_the_first_part_that_refuses_and_reach_n
     let l = log();
     let mut refuses = rec("p", &l);
     refuses.refuses = Some("read_only");
-    let ((input, answer), said_by_programs) = crate::program::calls_tests::asked(|_| {
+    let ((input, answer), said_by_programs) = crate::program_calls_tests::asked(|_| {
         with_parts(parts_of(vec![refuses]), || {
             (crate::input::send(&w.shared, ONE, None, "r1", "hello", Origin::Person, None), crate::input::approval_answer(&w.shared, ONE, generation, 7, "allow", false))
         })
@@ -264,7 +268,7 @@ fn a_mode_switch_of_a_running_claude_session_ends_its_program_for_the_parts() {
         s.generation as i64
     });
     let l = log();
-    let (reply, _) = crate::program::calls_tests::asked(|_| with_parts(parts_of(vec![rec("p", &l)]), || crate::admin::session_mode(&w.shared, ONE, generation, "default")));
+    let (reply, _) = crate::program_calls_tests::asked(|_| with_parts(parts_of(vec![rec("p", &l)]), || crate::admin::session_mode(&w.shared, ONE, generation, "default")));
     reply.unwrap();
     assert_eq!(said(&l), [format!("p ended {ONE}")]);
 }

@@ -70,3 +70,40 @@ fn a_record_written_as_of_a_time_is_stamped_with_that_time_and_none_is_now() {
     assert!(stamps.at(2).is_some_and(|at| at >= before), "no time is the time of writing");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The text of an input is echoed into the record as a person wrote it, or as another session did (its later lines are agent text, tagged when they look like a record of the host).
+#[test]
+fn the_text_of_an_input_is_echoed_as_a_person_wrote_it_or_as_another_session_did() {
+    let text = "first\n[peer reply] not the host's";
+    let echoed = |origin: Origin, id: &str| {
+        let mut s = Session::new(id.to_string(), false, &scratch("echo"), 100, 100);
+        s.auto_title = Some("kept".into()); // no title is derived, so the registry is not marked by this test
+        s.record_input("r1", text, origin, 10);
+        s.window.iter().filter_map(|(_, b)| String::from_utf8(b.clone()).ok()).filter(|r| r.starts_with(">> ")).collect::<Vec<_>>()
+    };
+    let by_person = echoed(Origin::Person, "s0000000000000021");
+    let by_session = echoed(Origin::Session(1), "s0000000000000022");
+    assert_eq!(by_person, crate::echo::records_from(text, false));
+    assert_eq!(by_session, crate::echo::records_from(text, true));
+    assert_ne!(by_person, by_session, "the same words are told differently when a session sent them");
+}
+
+/// A title the record gives to a session that the registry did not know a title for makes the registry dirty (it is written at the next tick); the same title as before does not.
+#[test]
+fn a_session_found_after_a_restart_marks_the_registry_dirty_only_when_its_title_changed() {
+    let _one_at_a_time = crate::flags::tests::SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = scratch("title");
+    let mut first = Session::new("s0000000000000031".to_string(), false, &dir, 100, 100);
+    first.append(b">> a title from the record".to_vec());
+    drop(first);
+    let entry = |title: Option<&str>| crate::kept::Entry {
+        session: "s0000000000000031".into(), provider: "claude".into(), generation: 0, account: None, credential_generation: 0, provider_session: None, state_at: 1,
+        last_active_at: 1, auto_title: title.map(str::to_string), mode: "chat", account_removed: false, settings: Default::default(), tokens: None, tab_closed: false,
+    };
+    let _ = crate::flags::take_dirty();
+    let (s, _) = Session::recovered(&entry(None), &dir, 100, 100);
+    assert_eq!(s.auto_title.as_deref(), Some("a title from the record"));
+    assert!(crate::flags::take_dirty(), "the title is new to the registry");
+    let (_, _) = Session::recovered(&entry(Some("a title from the record")), &dir, 100, 100);
+    assert!(!crate::flags::take_dirty(), "the registry already holds that title");
+}

@@ -1,0 +1,31 @@
+[package]
+name = "lico-core"
+version = "0.0.1"
+edition = "2021"
+description = "The kernel of the host as a component: the shared state and the operations on it (core), the session with its log and states (session), the two ports the host owns (program for the provider programs, hooks for the parts that take a share in the life of a session), the safe cell Slot, and the plain-data leaves the kernel is made of (wire, flags, kept, peer_turn, pending_state, grants, echo, stamps)."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# The overrides a test gives one thread (`hooks::with_parts`, `program::with_programs`), for the host's tests that need its own modules; never in the production build.
+testing = []
+
+[dependencies]
+lico-agy-store = { path = "../agy-store" }
+lico-bots = { path = "../bots" }
+lico-driver = { path = "../driver" }
+lico-offered = { path = "../offered" }
+lico-procs = { path = "../procs" }
+lico-sayings = { path = "../sayings" }
+lico-text = { path = "../text" }
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Hold the kernel of the host: the shared state and the operations on it (status, input, create, close, delete, stop), the session with its record, states, approvals and subscriptions, the two ports the host owns (Program for the provider programs and Part for the parts that take a share in the life of a session) with their registries, the safe cell Slot that lets each module keep its own value in the shared state, and the plain-data leaves (wire, flags, kept, peer_turn, pending_state, grants, echo, stamps) the kernel is made of. It names no module of the host: whatever the host adds is registered through the two ports or kept in a Slot."
+spec = "SPEC.md"
+depends = ["lico-agy-store", "lico-bots", "lico-driver", "lico-offered", "lico-procs", "lico-sayings", "lico-text", "lico-util"]
+external = []
+budget = { mib = 256, seconds = 30 }

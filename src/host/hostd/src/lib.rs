@@ -14,18 +14,17 @@ mod calls;
 pub mod capture;
 mod choices_cli;
 mod claude;
-mod hooks;
+// The kernel is the component `lico-core` (M28-P07f); the modules keep their paths in the host (`crate::core::...`) through these names.
+pub use lico_core::{approvals, core, echo, flags, grants, hooks, kept, peer_turn, pending_state, program, session, slot, stamps, wire};
 mod parts;
-mod program;
-mod flags;
+#[cfg(test)]
+mod hooks_tests;
+#[cfg(test)]
+pub(crate) mod program_calls_tests;
+#[cfg(test)]
+mod slot_tests;
 pub mod input;
 pub mod readback;
-pub mod grants;
-pub mod pending_state;
-pub mod peer_turn;
-pub mod kept;
-mod slot;
-pub mod wire; // what the wire and the person's words are made of (M28-P07d): a leaf under `ipc` and `folders`
 pub mod cli;
 pub mod clipboard;
 mod continue_cli;
@@ -36,12 +35,10 @@ mod clipwrite;
 pub mod codex;
 mod computer;
 mod pane;
-pub mod core;
 mod create;
 pub mod credcmd;
 mod creds;
 mod dbus;
-mod echo;
 pub mod folders;
 #[cfg(test)]
 mod driver_hubs_tests;
@@ -81,13 +78,11 @@ mod lead_table_tests;
 mod pasted;
 pub mod pending;
 mod screentools;
-pub mod stamps;
 mod claude_home;
 pub mod records;
 mod quota;
 mod registry;
 mod search;
-mod session;
 mod signin;
 mod slash; // the listener of slash commands (M25-P28c-3): a leaf, names no other module
 mod ssh;
@@ -115,4 +110,14 @@ pub fn register_programs() {
 /// Registers the parts that take a share in the life of a session (`parts`) in the registry the host owns (`hooks`); the executable calls it after `register_programs`.
 pub fn register_parts() {
     parts::register();
+}
+
+/// A test builds no executable, so the registries that the executable fills (`register_programs`, `register_parts`) are filled by the first test that builds a host state, once.
+#[cfg(test)]
+pub(crate) fn seed_for_tests() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        register_programs();
+        register_parts();
+    });
 }

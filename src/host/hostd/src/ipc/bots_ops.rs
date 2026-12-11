@@ -523,7 +523,7 @@ mod tests {
             s.state = State::Disconnected;
             let found = Arc::new(Mutex::new(s));
             shared.sessions.write().unwrap().push(found.clone());
-            let (result, said) = crate::program::calls_tests::asked(|_| super::bring_back(&shared, &found));
+            let (result, said) = crate::program_calls_tests::asked(|_| super::bring_back(&shared, &found));
             assert_eq!(result, Ok(()), "{provider}");
             assert_eq!(said, [format!("{provider} restart")]);
         }

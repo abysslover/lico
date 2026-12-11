@@ -13,7 +13,7 @@ pub struct Picture {
     pub base64: String,
 }
 
-type Reply = Result<(), &'static str>;
+pub type Reply = Result<(), &'static str>;
 
 /// What the host asks of the program of a session. The first four are the program's own words to a running session, the last four are its beginning and its return.
 pub trait Program: Send + Sync {
@@ -42,15 +42,9 @@ fn registry() -> &'static RwLock<Vec<Arc<dyn Program>>> {
     REGISTRY.get_or_init(|| RwLock::new(initial()))
 }
 
-/// The registry at the start: empty, because the executable fills it (`register_programs`); the host's own tests start with the two adapters, since a test builds no executable.
-#[cfg(not(test))]
+/// The registry at the start: empty, because the executable fills it (`register_programs`); the host's tests fill it once through `seed_for_tests`.
 fn initial() -> Vec<Arc<dyn Program>> {
     Vec::new()
-}
-
-#[cfg(test)]
-fn initial() -> Vec<Arc<dyn Program>> {
-    vec![Arc::new(crate::claude::Claude), Arc::new(crate::codex::Codex)]
 }
 
 /// `program` in the list, in place of one of the same kind.
@@ -77,24 +71,24 @@ pub fn of_kind(kind: &str) -> Arc<dyn Program> {
 }
 
 /// The programs a test gave to this thread (`with_programs`), none in the executable.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "testing")))]
 fn overridden(_: &str) -> Option<Arc<dyn Program>> {
     None
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 thread_local! {
     static OVERRIDE: std::cell::RefCell<Option<Vec<Arc<dyn Program>>>> = const { std::cell::RefCell::new(None) };
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 fn overridden(kind: &str) -> Option<Arc<dyn Program>> {
     OVERRIDE.with(|o| o.borrow().as_ref().and_then(|list| pick(list, kind)))
 }
 
 /// `body` with `programs` in the place of the registered ones, for the calling thread alone (the tests run in parallel); what is given back is the answer of `body`.
-#[cfg(test)]
-pub(crate) fn with_programs<R>(programs: Vec<Arc<dyn Program>>, body: impl FnOnce() -> R) -> R {
+#[cfg(any(test, feature = "testing"))]
+pub fn with_programs<R>(programs: Vec<Arc<dyn Program>>, body: impl FnOnce() -> R) -> R {
     struct Reset;
     impl Drop for Reset {
         fn drop(&mut self) {
@@ -137,6 +131,3 @@ pub fn handle<T: std::any::Any + Send + Sync>(shared: &Arc<T>) -> Opaque {
 #[cfg(test)]
 #[path = "program_tests.rs"]
 mod tests;
-#[cfg(test)]
-#[path = "program_calls_tests.rs"]
-pub(crate) mod calls_tests;

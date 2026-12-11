@@ -119,6 +119,7 @@ mod tests {
     use std::time::Instant;
 
     fn test_shared(dir: &std::path::Path) -> Shared {
+        crate::seed_for_tests();
         std::fs::create_dir_all(dir.join("log")).unwrap();
         std::fs::create_dir_all(dir.join("accounts")).unwrap();
         let cfg = Config {

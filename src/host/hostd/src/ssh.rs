@@ -505,6 +505,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     fn dummy_shared_with_ssh(root: &Path, ssh_bin: PathBuf, ssh_config: Option<PathBuf>) -> Shared {
+        crate::seed_for_tests();
         for sub in ["log", "accounts", "cred", "work", "handoff", "registry"] {
             std::fs::create_dir_all(root.join(sub)).unwrap();
         }

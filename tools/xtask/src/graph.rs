@@ -6,6 +6,7 @@
 //! It reads text, so it can only miss edges (calls by method syntax or through trait objects leave no path), never invent them; glob imports other than `use super::*` and
 //! `macro_rules!` are counted in `uncertain`.
 
+use crate::graph_use::parse_use;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -329,62 +330,6 @@ fn test_regions(text: &[char]) -> Vec<(usize, usize)> {
     out
 }
 
-/// A `use` tree as leaves: (segments, alias, glob).
-fn parse_use(body: &str) -> Vec<(Vec<String>, Option<String>, bool)> {
-    fn split_top(s: &str) -> Vec<String> {
-        let (mut parts, mut depth, mut cur) = (Vec::new(), 0i32, String::new());
-        for ch in s.chars() {
-            if ch == '{' {
-                depth += 1;
-            } else if ch == '}' {
-                depth -= 1;
-            }
-            if ch == ',' && depth == 0 {
-                parts.push(std::mem::take(&mut cur));
-            } else {
-                cur.push(ch);
-            }
-        }
-        parts.push(cur);
-        parts
-    }
-    fn rec(prefix: &[String], body: &str, out: &mut Vec<(Vec<String>, Option<String>, bool)>) {
-        for part in split_top(body.trim()) {
-            let part = part.trim();
-            if part.is_empty() {
-                continue;
-            }
-            if let Some(brace) = part.find('{') {
-                if part.ends_with('}') {
-                    let head: Vec<String> = part[..brace].split("::").map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
-                    let mut pre = prefix.to_vec();
-                    pre.extend(head);
-                    rec(&pre, &part[brace + 1..part.len() - 1], out);
-                    continue;
-                }
-            }
-            let (path_text, alias) = match part.rsplit_once(" as ") {
-                Some((p, a)) => (p.trim(), Some(a.trim().to_string())),
-                None => (part, None),
-            };
-            let mut segs: Vec<String> = path_text.split("::").map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
-            let glob = segs.last().is_some_and(|l| l == "*");
-            if glob {
-                segs.pop();
-            }
-            if segs.last().is_some_and(|l| l == "self") {
-                segs.pop();
-            }
-            let mut full = prefix.to_vec();
-            full.extend(segs);
-            out.push((full, alias, glob));
-        }
-    }
-    let mut out = Vec::new();
-    rec(&[], body, &mut out);
-    out
-}
-
 #[derive(Default)]
 struct Edge {
     prod: u32,
@@ -397,6 +342,28 @@ pub fn analyse(root_file: &Path) -> Result<Graph, String> {
     let root_name = root_file.file_stem().and_then(|n| n.to_str()).unwrap_or("root").to_string();
     let top_names: BTreeSet<String> = modules.keys().filter(|k| !k.is_empty() && !k.contains("::")).cloned().collect();
     let top = |m: &str| -> String { if m.is_empty() { root_name.clone() } else { m.split("::").next().unwrap().to_string() } };
+    // the modules the root takes from another crate (`pub use lico_core::{core, session}`): `crate::core::x` is that crate's, not an item of the root
+    let mut reexports: BTreeMap<String, String> = BTreeMap::new();
+    {
+        let (_, text) = &texts[&modules[""].file];
+        let n = text.len();
+        let mut i = 0;
+        while i + 3 < n {
+            if starts_with(text, i, "use") && (i == 0 || !(is_ident(text[i - 1]) || text[i - 1] == ':')) && text[i + 3].is_whitespace() {
+                if let Some(end) = (i..n).find(|&k| text[k] == ';') {
+                    for (segs, alias, glob) in parse_use(&s(&text[i + 3..end])) {
+                        let from = segs.first().map(String::as_str).unwrap_or("");
+                        if !glob && segs.len() >= 2 && !["crate", "self", "super", "std", "core", "alloc"].contains(&from) && !modules.contains_key(from) {
+                            reexports.insert(alias.unwrap_or_else(|| segs[segs.len() - 1].clone()), from.to_string());
+                        }
+                    }
+                    i = end + 1;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+    }
     let mut edges: BTreeMap<(String, String), Edge> = BTreeMap::new();
     let mut g = Graph { modules: modules.len(), ..Graph::default() };
     for (path, module) in &modules {
@@ -443,6 +410,7 @@ pub fn analyse(root_file: &Path) -> Result<Graph, String> {
             let (base, is_test) = base_of(pos);
             let first = segs.first()?.as_str();
             let absolute: Vec<String> = match first {
+                "crate" if segs.get(1).is_some_and(|x| reexports.contains_key(x)) => return Some(Hit::Ext(reexports[&segs[1]].clone())),
                 "crate" => segs[1..].to_vec(),
                 "self" => base.iter().cloned().chain(segs[1..].iter().cloned()).collect(),
                 "super" => {

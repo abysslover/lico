@@ -83,3 +83,13 @@ fn the_build_id_hash_is_fnv_1a_and_reads_the_program_file_in_small_pieces_never_
     let (_, held) = fnv1a(Made(8 << 20));
     assert!(held <= 64 << 10, "a program file of 8 MiB held {held} bytes at once: it must be read in pieces");
 }
+
+/// A title is at most 44 characters: 44 stay as they are, a longer one is cut to 43 and an ellipsis.
+#[test]
+fn an_auto_title_is_cut_after_forty_four_characters_with_an_ellipsis() {
+    let exact = "a".repeat(44);
+    assert_eq!(derive_auto_title(&exact), Some(exact.clone()));
+    let cut = derive_auto_title(&"a".repeat(45)).unwrap();
+    assert_eq!(cut.chars().count(), 44);
+    assert_eq!(cut, format!("{}…", "a".repeat(43)));
+}

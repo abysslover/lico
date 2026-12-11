@@ -5,7 +5,7 @@
 use std::collections::VecDeque;
 
 const MAX_PEER_QUEUE: usize = 8;
-pub(crate) const MAX_DEFERRED_REPLIES: usize = 16;
+pub const MAX_DEFERRED_REPLIES: usize = 16;
 const MAX_PEER_REPLY: usize = 32 * 1024;
 
 pub struct DeferredReply {

@@ -249,16 +249,16 @@ def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_a
     result, tests = real(GUI + "ui.rs")
     assert "tests/test_menu_bar.py" in tests and "tests/test_credential_store.py" not in tests and "tests/test_recovery.py" not in tests
     assert result.cargo == {"gui::"} and not result.everything
-    result, tests = real(HOSTD + "core.rs")
-    assert {"tests/test_menu_bar.py", "tests/test_recovery.py"} <= set(tests) and "tests/test_credential_store.py" not in tests
-    assert {"core::", "gui::"} <= result.cargo and "session::" not in result.cargo, "the session is below the core since M28-P07e: a change of the core does not run its tests again"
-    assert {"core::", "session::", "gui::"} <= real(HOSTD + "session.rs")[0].cargo, "a change of the session runs the tests of the core that names it"
+    result, tests = real("components/core/src/core.rs")
+    assert result.components == {"lico-core"} and "unified::" in result.cargo, "the kernel is named by the host's root alone (it re-exports it by name): a change of it runs the whole host suite"
+    assert {"tests/test_menu_bar.py", "tests/test_recovery.py"} <= set(tests)
+    assert real("components/core/src/session.rs")[0].components == {"lico-core"}
     result, tests = real("tests/test_menu_bar.py")
     assert tests == ["tests/test_menu_bar.py", "tests/test_no_hidden_characters.py", "tests/test_size_ratchet.py", "tests/test_version_rules.py"] and not result.cargo       # itself, and the guards that read the whole tree
     result, tests = real("src/lico_measure/captures.py")
     assert "tests/test_menu_bar.py" in tests and "tests/test_recovery.py" not in tests
     assert real("a/file/nobody/declared.bin")[1] == REAL_TESTS
-    print(f"real map: gui/ui.rs -> {len(real(GUI + 'ui.rs')[1])} of {len(REAL_TESTS)} test files; core.rs -> {len(real(HOSTD + 'core.rs')[1])}; a test file -> 4 (itself and the three guards)")
+    print(f"real map: gui/ui.rs -> {len(real(GUI + 'ui.rs')[1])} of {len(REAL_TESTS)} test files; core.rs -> {len(real('components/core/src/core.rs')[1])}; a test file -> 4 (itself and the three guards)")
 
 
 def test_the_rust_scan_reads_grouped_imports_nested_groups_aliases_and_ignores_comments(tmp_path):
@@ -285,7 +285,7 @@ pub(in crate::p) fn q() {}
 
 def test_in_the_real_tree_host_and_credcmd_use_the_modules_their_grouped_imports_name():
     uses = testmap.rust_uses(REAL_FILES)
-    assert {"accounts", "core", "http_api", "ipc", "registry", "session"} <= uses["host"]           # use crate::{accounts, chats, core, http_api, ipc, registry, session, signin};
+    assert {"accounts", "chats", "http_api", "ipc", "registry", "signin"} <= uses["host"]           # use crate::{accounts, chats, core, http_api, ipc, registry, session, signin}; (core and session are the component lico-core since M28-P07f)
     assert uses["credcmd"] == {"creds", "keyring"}                                                # use crate::{creds, keyring};
     assert "host" in testmap.rust_dependents(uses, "http_api") and "credcmd" in testmap.rust_dependents(uses, "keyring")
     print("host uses", sorted(uses["host"]), "| credcmd uses", sorted(uses["credcmd"]))
@@ -501,7 +501,7 @@ def test_a_change_inside_a_component_selects_its_own_tests_and_those_of_its_cons
 
 def test_a_file_inside_a_component_that_a_test_reads_by_path_also_selects_that_test():
     result, tests = real("components/text/src/marks/table.rs")
-    assert result.components == {"lico-text", "lico-claude-record", "lico-records", "lico-agy"} and not result.everything, "the component and the ones that depend on it (the reader of Claude's record, the readers of the records and the session of agy take its text rules)"
+    assert result.components == {"lico-text", "lico-claude-record", "lico-records", "lico-agy", "lico-core"} and not result.everything, "the component and the ones that depend on it (the reader of Claude's record, the readers of the records and the session of agy take its text rules)"
     assert "tests/test_mark_table.py" in tests, "the generated table is compared with its Python mirror by that test"
     assert real("components/zstd/fixtures/manifest.txt")[1].count("tests/test_continue_records.py") == 1
     assert "tests/test_mark_table.py" not in real("components/text/src/leads.rs")[1], "a file nobody reads by path selects the component's own tests only"
@@ -518,7 +518,7 @@ def test_a_changed_receipt_asks_for_the_receipts_to_be_verified_and_runs_no_test
 
 
 def test_a_build_input_of_the_binary_runs_every_component_too():
-    assert real("Cargo.lock")[0].components == {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store", "lico-claude-record", "lico-sayings", "lico-records", "lico-procs", "lico-archive", "lico-driver", "lico-terminal", "lico-local", "lico-offered", "lico-agy", "lico-pages", "lico-browser"}
+    assert real("Cargo.lock")[0].components == {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store", "lico-claude-record", "lico-sayings", "lico-records", "lico-procs", "lico-archive", "lico-driver", "lico-terminal", "lico-local", "lico-offered", "lico-agy", "lico-pages", "lico-browser", "lico-core"}
 
 
 def test_a_component_has_a_job_of_its_own_with_its_target_under_the_build_root_and_a_verify_job_exists(tmp_path):

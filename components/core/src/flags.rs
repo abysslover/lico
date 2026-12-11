@@ -40,4 +40,4 @@ pub fn with_create_prompt<R>(f: impl FnOnce() -> R) -> R {
 
 #[cfg(test)]
 #[path = "flags_tests.rs"]
-mod tests;
+pub(crate) mod tests;

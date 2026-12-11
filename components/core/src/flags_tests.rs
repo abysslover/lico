@@ -1,8 +1,12 @@
 use super::*;
 
+/// The flag is process-wide: the tests that take it (here and the one of the registry title in `session_log_tests`) go one after the other.
+pub(crate) static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// The registry flag is taken once per mark, and a second take finds it clear. (The flag is process-wide: this is the only test that takes it, the host's tick is not running.)
 #[test]
 fn the_dirty_flag_is_taken_once_per_mark() {
+    let _one_at_a_time = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _ = take_dirty();
     assert!(!take_dirty());
     mark_dirty();

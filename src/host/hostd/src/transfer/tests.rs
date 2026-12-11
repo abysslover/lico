@@ -105,6 +105,7 @@ pub(crate) struct World {
 }
 
 pub(crate) fn world(ids: &[&str]) -> World {
+    crate::seed_for_tests();
     let dir = Scratch::new("transfer");
     let path: PathBuf = dir.0.clone();
     let cfg = Config {

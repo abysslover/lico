@@ -22,7 +22,3 @@ impl Slot {
         held.downcast_ref::<T>().expect("a slot of the shared state holds one type, the one of the module that owns it")
     }
 }
-
-#[cfg(test)]
-#[path = "slot_tests.rs"]
-mod tests;

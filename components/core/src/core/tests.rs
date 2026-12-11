@@ -68,6 +68,16 @@ fn within_returns_by_the_budget_whatever_the_work_does() {
 }
 
 const CHILD: &str = "LICO_STOP_REPLY_CHILD";
+const FOLDER: &str = "LICO_STOP_REPLY_DIR";
+
+/// A part that writes a marker file when it is asked to keep the registry: the stop ends the process, so the file is what the parent of the child process can see.
+struct Marker(PathBuf);
+
+impl crate::hooks::Part for Marker {
+    fn save_registry(&self, _: &Shared) {
+        std::fs::write(&self.0, b"saved").unwrap();
+    }
+}
 
 /// The stop ends the process it runs in, so this test runs itself again in a child process (the first half) and the child (the second half) asks
 /// host_stop for a stop while one session lock is held for 8 s, then prints how long the reply took.
@@ -75,9 +85,12 @@ const CHILD: &str = "LICO_STOP_REPLY_CHILD";
 fn the_stop_reply_does_not_wait_for_a_session_lock_that_is_held() {
     if std::env::var(CHILD).is_err() {
         let from = Instant::now();
+        let dir = std::env::temp_dir().join(format!("lico_core_reply_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
         let done = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "core::tests::the_stop_reply_does_not_wait_for_a_session_lock_that_is_held", "--nocapture", "--test-threads=1"])
             .env(CHILD, "1")
+            .env(FOLDER, &dir)
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&done.stdout).to_string();
@@ -86,20 +99,21 @@ fn the_stop_reply_does_not_wait_for_a_session_lock_that_is_held() {
         let reply: u64 = reply.split_whitespace().next().unwrap().parse().unwrap();
         assert!(reply < 2000, "the reply took {reply} ms");
         assert!(from.elapsed() < Duration::from_secs(7), "the process did not end by itself: {:?}", from.elapsed());
+        assert!(dir.join("saved").exists(), "the stop asked the parts to keep the registry before it ended the process");
+        let _ = std::fs::remove_dir_all(&dir);
         return;
     }
-    let dir = std::env::temp_dir().join(format!("lico_core_reply_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = PathBuf::from(std::env::var(FOLDER).unwrap());
+    crate::hooks::register(Arc::new(Marker(dir.join("saved"))));
     let cfg = Config {
         login_bin: None, login_args: Vec::new(), login_timeout: 60, log_dir: dir.join("log"), agent: PathBuf::new(), retain: 100, window: 100,
         queue_bytes: 1 << 20, payload: 4096, max_sessions: 8, codex: PathBuf::new(), codex_args: Vec::new(), claude: PathBuf::new(),
         claude_args: Vec::new(), cred_bin: PathBuf::new(), cred_args: Vec::new(), job_bin: PathBuf::new(), cred_dir: dir.join("cred"), workspace_root: dir.join("work"), handoff_dir: dir.join("handoff"),
         accounts_dir: dir.join("accounts"), registry_dir: dir.join("registry"), ssh_bin: PathBuf::new(), ssh_config: None, text: false, realistic_text: false,
     };
-    let accounts = crate::accounts::Accounts::load(&cfg.accounts_dir).unwrap_or_else(|_| panic!("accounts"));
     let shared = Arc::new(Shared {
         cfg, sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(), pending_creates: AtomicUsize::new(0),
-        accounts: crate::slot::Slot::with(Mutex::new(accounts)), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
+        accounts: Default::default(), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
     });
     let held = Arc::new(Mutex::new(Session::new("held".to_string(), false, &dir, 100, 100)));
     shared.sessions.write().unwrap().push(held.clone());

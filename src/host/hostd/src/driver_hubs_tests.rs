@@ -70,6 +70,7 @@ fn config(dir: &std::path::Path) -> Config {
 
 /// A shared state whose slots are all empty: what asks for the accounts makes them from the accounts folder of the configuration.
 pub(crate) fn shared_with_empty_slots(dir: &std::path::Path) -> Arc<Shared> {
+    crate::seed_for_tests();
     Arc::new(Shared {
         cfg: config(dir), sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(),
         pending_creates: AtomicUsize::new(0), accounts: Default::default(), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
@@ -77,6 +78,7 @@ pub(crate) fn shared_with_empty_slots(dir: &std::path::Path) -> Arc<Shared> {
 }
 
 pub(crate) fn shared(dir: &std::path::Path) -> Arc<Shared> {
+    crate::seed_for_tests();
     let cfg = config(dir);
     let accounts = crate::accounts::Accounts::load(&cfg.accounts_dir).unwrap();
     Arc::new(Shared {

@@ -79,7 +79,7 @@ pub type Reply = Result<Map<String, Value>, &'static str>;
 
 pub use lico_procs::{init_spawner, spawn_provider_process};
 #[cfg(test)]
-pub(crate) use lico_procs::note_provider;
+pub use lico_procs::note_provider;
 use lico_procs::{end_listed_groups, spawn_agent};
 
 /// End every provider of this host. It returns whatever state the sessions are in: the groups are killed by the pids kept outside the locks first,
@@ -215,7 +215,7 @@ pub fn find(shared: &Shared, wanted: &str) -> Option<Arc<Mutex<Session>>> {
 }
 
 /// A target of another execution generation is stale: nothing is dispatched to it.
-pub(crate) fn check_generation(s: &Session, generation: Option<i64>) -> Result<(), &'static str> {
+pub fn check_generation(s: &Session, generation: Option<i64>) -> Result<(), &'static str> {
     match generation {
         Some(g) if g != s.generation as i64 => Err("stale_generation"),
         _ => Ok(()),
@@ -376,7 +376,7 @@ pub fn session_list(shared: &Shared) -> Reply {
 }
 
 /// Starts the work of a session of a driver kind and keeps the link the driver gives (also for a resume and a restart).
-pub(crate) fn start_driver(driver: &Arc<dyn lico_driver::Driver>, shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
+pub fn start_driver(driver: &Arc<dyn lico_driver::Driver>, shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
     if session.lock().unwrap().purged {
         return Err("busy");
     }
@@ -395,7 +395,7 @@ pub(crate) fn start_driver(driver: &Arc<dyn lico_driver::Driver>, shared: &Arc<S
     Ok(())
 }
 
-pub(crate) fn start_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
+pub fn start_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
     let provider = session.lock().unwrap().provider;
     crate::program::of_kind(provider).start(&crate::program::handle(shared), session, None)
 }

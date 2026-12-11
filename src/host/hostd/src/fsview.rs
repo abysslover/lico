@@ -336,6 +336,7 @@ mod tests {
     }
 
     fn dummy_shared(state_root: &Path) -> std::sync::Arc<Shared> {
+        crate::seed_for_tests();
         for sub in ["reg", "logs", "accounts", "cred", "ws", "handoff"] {
             std::fs::create_dir_all(state_root.join(sub)).unwrap();
         }

@@ -69,15 +69,9 @@ fn registry() -> &'static RwLock<Vec<Arc<dyn Part>>> {
     REGISTRY.get_or_init(|| RwLock::new(initial()))
 }
 
-/// The registry at the start: empty, because the executable fills it (`register_parts`); the host's own tests start with the parts, since a test builds no executable.
-#[cfg(not(test))]
+/// The registry at the start: empty, because the executable fills it (`register_parts`); the host's tests fill it once through `seed_for_tests`.
 fn initial() -> Vec<Arc<dyn Part>> {
     Vec::new()
-}
-
-#[cfg(test)]
-fn initial() -> Vec<Arc<dyn Part>> {
-    crate::parts::all()
 }
 
 /// Adds a part after the ones registered before it.
@@ -91,24 +85,24 @@ fn parts() -> Vec<Arc<dyn Part>> {
     overridden().unwrap_or_else(|| registry().read().unwrap().clone())
 }
 
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "testing")))]
 fn overridden() -> Option<Vec<Arc<dyn Part>>> {
     None
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 thread_local! {
     static OVERRIDE: std::cell::RefCell<Option<Vec<Arc<dyn Part>>>> = const { std::cell::RefCell::new(None) };
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 fn overridden() -> Option<Vec<Arc<dyn Part>>> {
     OVERRIDE.with(|o| o.borrow().clone())
 }
 
 /// `body` with `given` in the place of the registered parts, for the calling thread alone (the tests run in parallel).
-#[cfg(test)]
-pub(crate) fn with_parts<R>(given: Vec<Arc<dyn Part>>, body: impl FnOnce() -> R) -> R {
+#[cfg(any(test, feature = "testing"))]
+pub fn with_parts<R>(given: Vec<Arc<dyn Part>>, body: impl FnOnce() -> R) -> R {
     struct Reset;
     impl Drop for Reset {
         fn drop(&mut self) {
@@ -219,6 +213,3 @@ pub fn save_registry(shared: &Shared) {
     parts().iter().for_each(|p| p.save_registry(shared));
 }
 
-#[cfg(test)]
-#[path = "hooks_tests.rs"]
-mod tests;

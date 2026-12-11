@@ -195,6 +195,21 @@ fn the_graph_tool_reads_modules_edges_test_only_uses_cycles_and_layers_from_the_
     assert_eq!((g.layers["c"], g.layers["d"], g.layers["a"], g.layers["b"], g.layers["unified"]), (0, 0, 1, 1, 2), "c and d depend on nothing; the cycle of a and b uses c; the root uses all");
 }
 
+#[test]
+fn a_module_the_root_takes_from_another_crate_is_that_crates_and_makes_no_edge_to_the_root() {
+    let root = scratch("graph-reexport");
+    let src = root.join("src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("unified.rs"), "pub use lico_kernel::{core, hooks};\nmod a;\nmod b;\nfn main() { a::f(); }\n").unwrap();
+    fs::write(src.join("a.rs"), "use crate::core::Shared;\npub fn f() { crate::hooks::ask(); crate::b::g(); }\n").unwrap();
+    fs::write(src.join("b.rs"), "pub fn g() { crate::core::run(); }\n").unwrap();
+    let g = graph::analyse(&src.join("unified.rs")).unwrap();
+    let edge = |a: &str, b: &str| g.prod.contains_key(&(a.to_string(), b.to_string()));
+    assert!(edge("a", "b") && !edge("a", "unified") && !edge("b", "unified"), "the re-exported names are not the root's items: {:?}", g.prod);
+    assert!(g.sccs.is_empty(), "no cycle through the root: {:?}", g.sccs);
+    assert_eq!(g.ext["a"]["lico_kernel"], 1, "the `use` line of the other crate is counted as its own, not as an item of the root: {:?}", g.ext);
+}
+
 fn git(dir: &Path, args: &[&str]) {
     let ok = std::process::Command::new("git").args(args).current_dir(dir).env("GIT_AUTHOR_NAME", "t").env("GIT_AUTHOR_EMAIL", "t@t").env("GIT_COMMITTER_NAME", "t").env("GIT_COMMITTER_EMAIL", "t@t").status().unwrap().success();
     assert!(ok, "git {args:?}");
@@ -392,7 +407,7 @@ fn the_two_provider_programs_are_outside_the_cycle_of_the_hubs_and_no_module_nam
         let importers: Vec<&str> = g.prod.keys().filter(|(_, to)| to == adapter).map(|(from, _)| from.as_str()).collect();
         assert_eq!(importers, ["lib"], "{adapter} is named in production only by the start of the host (lib.rs, `register_programs`), by no module");
     }
-    assert!(!in_cycle("program"), "the port names only the session, and the session names nothing of the cycle since M28-P07e: the port is below the cycle too");
+    assert!(!g.prod.keys().any(|(from, to)| from == "program" || to == "program"), "the port is a module of the component `lico-core` since M28-P07f, not of the host: the host names it through the re-export only");
     let lib = fs::read_to_string(hostd.join("lib.rs")).unwrap();
     assert!(lib.contains("claude::register();") && lib.contains("codex::register();"), "the start of the host registers both programs");
 }
@@ -402,12 +417,12 @@ fn the_core_names_none_of_the_parts_that_take_a_share_in_the_life_of_a_session()
     let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
     let g = graph::analyse(&hostd.join("lib.rs")).expect("the program's source is read");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
-    assert!(in_cycle("hooks"), "the registry names the session and the core, which name it: it is in the cycle, and it is the only way in for the parts");
+    assert!(!g.prod.keys().any(|(from, to)| from == "hooks" || to == "hooks"), "the registry is a module of the component `lico-core` since M28-P07f: no module of the host is called hooks");
     assert!(!in_cycle("parts"), "the parts name the modules and nobody names them but the start of the host");
     let importers: Vec<&str> = g.prod.keys().filter(|(_, to)| to == "parts").map(|(from, _)| from.as_str()).collect();
     assert_eq!(importers, ["lib"], "only the start of the host (`register_parts`) names the parts");
-    for part in ["held", "native", "signin", "tools", "worktree", "folders"] {
-        assert!(!g.prod.contains_key(&("core".to_string(), part.to_string())), "the core asks `hooks`, it does not name {part}");
+    for part in ["held", "native", "signin", "tools", "worktree", "folders", "parts", "claude", "codex"] {
+        assert!(!kernel_text().contains(&format!("crate::{part}::")), "the kernel asks `hooks` and `program`, it does not name {part}");
     }
     let lib = fs::read_to_string(hostd.join("lib.rs")).unwrap();
     assert!(lib.contains("parts::register();"), "the start of the host registers the parts");
@@ -416,7 +431,7 @@ fn the_core_names_none_of_the_parts_that_take_a_share_in_the_life_of_a_session()
 #[test]
 fn the_shared_state_has_no_field_of_a_type_that_another_module_owns() {
     let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
-    let core = fs::read_to_string(hostd.join("core.rs")).unwrap();
+    let core = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../components/core/src/core.rs")).unwrap();
     let start = core.find("pub struct Shared {").expect("the shared state is declared in the core");
     let body = &core[start..start + core[start..].find("\n}").expect("the struct ends")];
     for owner in ["accounts", "login", "clipwrite", "call_room", "pane", "calls", "chats", "pending", "transfer", "registry"] {
@@ -445,22 +460,57 @@ fn the_top_of_the_host_is_named_by_nothing_below_it() {
     assert!(wire_names.is_empty(), "`wire` is a leaf: {wire_names:?}");
 }
 
-#[test]
-fn the_kernel_of_the_host_names_nothing_of_the_cycle_above_it() {
-    let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
-    let g = graph::analyse(&hostd.join("lib.rs")).expect("the program's source is read");
-    let biggest = g.sccs.iter().max_by_key(|c| c.len()).expect("the host has a cycle");
-    let kernel = ["core", "session", "hooks", "program", "slot", "flags", "kept", "peer_turn", "pending_state", "grants", "wire", "echo"];
-    for k in kernel {
-        assert!(!biggest.iter().any(|m| m == k), "{k} is part of the cycle of the hubs: the kernel must stay below it (M28-P07e)");
-        for (from, to) in g.prod.keys() {
-            assert!(!(from == k && biggest.iter().any(|m| m == to)), "{k} names {to}, a module of the cycle above the kernel: reach it through `hooks` (the trait `Part`) or move the code above it");
+/// The text of every source file of the component `lico-core`, with the line and file names of nothing: what the kernel names is looked for in it.
+fn kernel_text() -> String {
+    fn walk(dir: &Path, out: &mut String) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push_str(&fs::read_to_string(&path).unwrap());
+                out.push('\n');
+            }
         }
     }
-    for leaf in ["flags", "kept", "peer_turn", "grants", "wire", "echo", "slot"] {
-        let names: Vec<&str> = g.prod.keys().filter(|(from, _)| from == leaf).map(|(_, to)| to.as_str()).collect();
-        assert!(names.is_empty(), "{leaf} is a leaf of the kernel and names {names:?}");
+    let mut out = String::new();
+    walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../components/core/src"), &mut out);
+    out
+}
+
+#[test]
+fn the_kernel_of_the_host_is_the_component_lico_core_names_no_module_of_the_host_and_only_the_host_names_it() {
+    let component = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../components/core");
+    let lib = fs::read_to_string(component.join("src/lib.rs")).unwrap();
+    let modules: Vec<&str> = lib.lines().filter_map(|l| l.strip_prefix("pub mod ")).map(|l| l.trim_end_matches(';')).collect();
+    for expected in ["core", "session", "hooks", "program", "slot", "wire", "flags", "kept", "peer_turn", "pending_state", "grants", "echo", "stamps", "approvals"] {
+        assert!(modules.contains(&expected), "{expected} is a module of the kernel");
     }
-    let lines = |file: &str| fs::read_to_string(hostd.join(file)).unwrap().lines().count();
-    assert!(lines("core.rs") <= 800, "core.rs is under the limit of 800 lines since M28-P07e and has no entry in the size allowlist");
+    let text = kernel_text();
+    let mut rest = text.as_str();
+    while let Some(at) = rest.find("crate::") {
+        let name: String = rest[at + 7..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+        assert!(modules.contains(&name.as_str()), "the kernel names `crate::{name}`, which is not one of its own modules: reach a module of the host through `hooks` (the trait `Part`) or `program`, or move the code above the kernel");
+        rest = &rest[at + 7..];
+    }
+    let manifest = fs::read_to_string(component.join("Cargo.toml")).unwrap();
+    assert!(!manifest.contains("lico-host") && !manifest.contains("lico-gui"), "the kernel depends on no part of the program");
+    for dir in ["../../components", "../../src/host"] {
+        for entry in fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)).unwrap() {
+            let path = entry.unwrap().path().join("Cargo.toml");
+            let Ok(toml) = fs::read_to_string(&path) else { continue };
+            let names_it = toml.contains("lico-core = {") && !toml.starts_with("[package]\nname = \"lico-core\"");
+            let owner = path.parent().unwrap().file_name().unwrap().to_str().unwrap().to_string();
+            assert_eq!(names_it, owner == "hostd", "only the host depends on `lico-core` (found in {owner})");
+        }
+    }
+    let leaves = ["flags", "kept", "peer_turn", "grants", "wire", "echo", "slot"];
+    for leaf in leaves {
+        let file = component.join("src").join(format!("{leaf}.rs"));
+        assert!(!fs::read_to_string(&file).unwrap().contains("crate::"), "{leaf} is a leaf of the kernel and names no module");
+    }
+    let lines = |file: &str| fs::read_to_string(component.join("src").join(file)).unwrap().lines().count();
+    assert!(lines("core.rs") <= 800 && lines("session.rs") <= 800, "the files of the kernel are under the limit of 800 lines, with no entry in the size allowlist");
+    let host_lib = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/lib.rs")).unwrap();
+    assert!(host_lib.contains("pub use lico_core::{approvals, core,"), "the host takes the modules of the kernel by name");
 }

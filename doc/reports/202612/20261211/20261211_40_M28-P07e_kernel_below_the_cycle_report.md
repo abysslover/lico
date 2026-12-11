@@ -25,7 +25,7 @@ Two moved to `wire_tests.rs` with their code (the auto title, the FNV build hash
 
 ## Mutants (the tests were tried against the code)
 
-29 changes tried, 29 killed (the script is in the scratch folder of the day, `00028_m28_p07e_mutants`).
+29 changes tried, 29 killed (the script is in the scratch folder of the day, `00028_m28_p07e_mutants`). **Corrected in the P07f report (2026-12-12):** three of the 29 (the echo of an input, a changed title, the registry written at the stop) were counted killed by a test that failed for another reason; they survived, and are killed by tests added in P07f.
 
 ## Measured (one run each, said as it is)
 
@@ -46,4 +46,5 @@ The workspace tests pass (host 906 passed and 13 ignored, window 926, xtask 25 o
 
 - **24 two-way pairs remain** among the 31 modules above the kernel (`calls`, `pending`, `transfer`, `input`, `mention` and others). P07e freed the kernel, not these; they are not needed for P07f.
 - The first measure of the window and the release program after the change was void: the window crate did not compile (it named `folders::valid_name`); found by the measure, fixed, measured again. Checks of the whole workspace (`--workspace --tests`) are now the rule, not `-p lico-host` alone.
+- Two tests of `tests/test_selection.py` were touched by the hook: the real-tree test expected `session::` to run again after a change of `core.rs` (the session is below the core now, so it does not; a change of `session.rs` runs `core::`, `session::` and `gui::`, and the test says both), and the test of the receipt of a refused run took 15.1 s alone on the commit before (the limit is 15 s, unchanged) because it started the suite four times; it starts it three times now (10.9 s), asks directly that the run after a refused one is not skipped, and was tried against the change `if not broken:` to `if True:` in `suite.py`, which it kills. The hook also failed three times for the load of other programs on the disk (pressure avg10 up to 88, a test at 52.5 s); it passed when the disk was quiet, with no limit raised.
 - The Python tests that run the executable run in the commit hook; the system tests were not run (`cargo xtask system` runs no entry, a P08 item).

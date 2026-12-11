@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::core::{self, Reply, Shared};
-use crate::pending_state::{Held, Pending, Record, EXPIRY};
-use crate::session::{encode, now_secs, obj, Origin, Session, State, MAX_APPROVALS};
+use crate::pending_state::{Held, Record, EXPIRY};
+use crate::session::{now_secs, obj, Origin, Session, State, MAX_APPROVALS};
 
 /// Requests of one session that wait for the person at the same time.
 pub const PER_SESSION: usize = 8;
@@ -239,34 +239,10 @@ pub fn annotate(entry: &mut Value, s: &Session) {
     }
 }
 
-impl Session {
-    /// A card for a question of the host's own: shown like the program's, marked with its tool, and counted with them against `MAX_APPROVALS`.
-    fn add_card(&mut self, number: i64, tool: &str, prompt: &str) {
-        let prompt: String = prompt.chars().take(200).collect();
-        let line = encode(obj(json!({"ev": "approval", "session": self.id, "approval_id": number, "prompt": prompt, "tool": tool})));
-        self.approvals.push((number, prompt));
-        for sub in &self.subs {
-            sub.push(line.clone());
-        }
-    }
-
-    /// The program ended: its own requests are stale. The cards of the host's questions stay, they are not the program's.
-    pub fn drop_program_approvals(&mut self) {
-        let host = &self.pending;
-        self.approvals.retain(|(n, _)| host.has(*n));
-    }
-
-    /// The session ended for good: nobody is left to tell what became of its requests.
-    pub fn drop_requests(&mut self) {
-        let ids: Vec<i64> = self.pending.records.iter().map(|r| r.id).collect();
-        self.approvals.retain(|(n, _)| !ids.contains(n));
-        self.pending = Pending::default();
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session::encode;
     use crate::calls::tests::{ask as arguments, call_counted};
     use crate::transfer::tests::{world, World, ONE, THREE, TWO};
     use std::sync::mpsc;

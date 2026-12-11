@@ -98,7 +98,7 @@ impl Sub {
     }
 
     /// The lines waiting in the queue, taken out (the tests read what was pushed to a connection).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn drain(&self) -> Vec<String> {
         let mut queue = self.queue.lock().unwrap();
         queue.bytes = 0;
@@ -132,7 +132,7 @@ impl Sub {
 // ------------------------------------------------------------- durable log
 #[derive(Clone)]
 pub struct LogView {
-    pub(crate) dir: PathBuf,
+    pub dir: PathBuf,
     id: String,
     segments: Vec<(i64, usize)>,
 }
@@ -697,13 +697,13 @@ impl Session {
         }
     }
 
-    pub(crate) fn accept_deferred_peer(&mut self, request_id: &str, origin: Origin, now: u64) {
+    pub fn accept_deferred_peer(&mut self, request_id: &str, origin: Origin, now: u64) {
         self.count_hops(origin, now);
         self.last_active_at = now.max(self.last_active_at);
         self.track_input(request_id);
     }
 
-    pub(crate) fn record_flushed_peer(&mut self, text: &str, now: u64) {
+    pub fn record_flushed_peer(&mut self, text: &str, now: u64) {
         self.last_active_at = now.max(self.last_active_at);
         self.peer_turn.on_record_input(false);
         self.append(b"[peer reply]".to_vec());

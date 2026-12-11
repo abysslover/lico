@@ -2,7 +2,11 @@
 //! holds the link, with the words the host means, and to no other. The programs here only record what they were asked (`with_programs` gives them to this thread alone), so no process
 //! is started; what each real adapter does with a session is tested by the host's tests that run the simulators and by the Python tests that run the executable.
 
-use super::*;
+use crate::program::*;
+use crate::session::Session;
+use crate::program::Reply;
+use lico_driver::Opaque;
+use std::sync::{Arc, Mutex};
 use crate::core;
 use crate::session::{Origin, State};
 use crate::transfer::tests::{world, World, ONE};
@@ -201,4 +205,12 @@ fn the_adapters_take_the_handle_of_the_host_only_and_never_restart_a_session_tha
         assert_eq!(program.resume(&foreign, &found), Err("engine_failed"), "{kind}");
         assert_eq!(program.start(&foreign, &found, None), Err("engine_failed"), "{kind}");
     }
+}
+
+#[test]
+fn the_host_registers_the_claude_and_the_codex_programs_and_any_other_provider_kind_is_codexs() {
+    crate::seed_for_tests();
+    assert_eq!(crate::program::of_kind("claude").kind(), "claude");
+    assert_eq!(crate::program::of_kind("codex").kind(), "codex");
+    assert_eq!(crate::program::of_kind("agy").kind(), "codex");
 }

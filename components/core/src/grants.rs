@@ -49,7 +49,7 @@ impl Grants {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn len(&self) -> usize {
         self.list.len()
     }

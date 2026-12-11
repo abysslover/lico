@@ -263,6 +263,7 @@ fn the_refusal_while_the_panes_are_off_says_who_decided_and_hints_at_no_way_roun
 // ---------------------------------------------------------------- the switch read at each call (M24-P05b)
 
 fn world() -> (Arc<Shared>, std::path::PathBuf) {
+    crate::seed_for_tests();
     use std::collections::HashMap;
     use std::path::PathBuf;
     use std::sync::atomic::AtomicUsize;

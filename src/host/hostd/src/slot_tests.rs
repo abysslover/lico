@@ -1,4 +1,4 @@
-use super::*;
+use crate::slot::*;
 
 #[test]
 fn a_slot_makes_its_value_once_and_gives_the_same_one_after() {
