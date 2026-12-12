@@ -28,10 +28,6 @@ def _centre(rect: list[float]) -> tuple[float, float]:
     return (rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0
 
 
-def _tab_click_xy(tab: dict) -> tuple[float, float]:
-    return (tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0
-
-
 def _records(log_dir: Path, sid: str) -> list[str]:
     return [p.decode("utf-8", errors="replace") for _, p in read_log(log_dir, sid)]
 
@@ -389,7 +385,7 @@ def test_gui_chats_tab_multi_page_navigation_and_one_click_resume():
 
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 2 and u["sidebar"]["shown"] is True and u)
             open_tab = next(t for t in u0["tabs"]["items"] if t["session"] == s_open)
-            w.click(*_tab_click_xy(open_tab))
+            w.click(*w.tab_body(open_tab["session"]))
             ua = wait_for(lambda: (u := w.ui()) and u["selected"] == s_open and u["sidebar"]["cwd"] == str(proj_a) and u)
 
             # 1. Switch to `[ Chats ]` tab -> loads Page 1 of 39 sessions (M22-P03: the 37 of this folder and the 2 Home chats; >= 2 pages)

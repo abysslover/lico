@@ -50,7 +50,7 @@ def test_the_bots_tab_lists_the_bot_of_the_folder_and_ends_with_the_line_of_a_gl
             made = conn.call(op="session.create", kind="claude", cwd=str(work))
             assert made["ok"] == 1, made
             tab = wait_for(lambda: (u := w.ui()) and u["tabs"]["items"] and u["tabs"]["items"][0])
-            w.click((tab["rect"][0] + tab["close_rect"][0]) / 2, (tab["rect"][1] + tab["rect"][3]) / 2)
+            w.click(*w.tab_body(tab["session"]))
             robot = lambda: next(b for b in w.ui()["toolbar"]["buttons"] if b["id"] == "new_bot")["label"]
             assert wait_for(lambda: robot() == "Make a Bot for this folder" and robot())
             pinned = conn.call(op="bot.pin", dir=str(work), kind="claude")

@@ -22,10 +22,6 @@ def _centre(rect: list[float]) -> tuple[float, float]:
     return (rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0
 
 
-def _tab_click_xy(tab: dict) -> tuple[float, float]:
-    return (tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0
-
-
 def _fast_key(w: ProductWindow, *keys: str) -> None:
     subprocess.run(["xdotool", "key", *keys], env=w.env, check=True)
 
@@ -98,7 +94,7 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
 
             # 2. Selecting AlphaChat highlights proj_a; switching to BetaChat auto-syncs & highlights proj_b
             tab_a = next(t for t in u0["tabs"]["items"] if t["session"] == s_a)
-            w.click(*_tab_click_xy(tab_a))
+            w.click(*w.tab_body(tab_a["session"]))
             ua = wait_for(
                 lambda: (u := w.ui())
                 and u["selected"] == s_a
@@ -111,7 +107,7 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             assert [e["name"] for e in ua["sidebar"]["entries"]] == ["alpha_readme.md"]
 
             tab_b = next(t for t in ua["tabs"]["items"] if t["session"] == s_b)
-            w.click(*_tab_click_xy(tab_b))
+            w.click(*w.tab_body(tab_b["session"]))
             ub = wait_for(
                 lambda: (u := w.ui())
                 and u["selected"] == s_b
@@ -124,14 +120,14 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
 
             # 3. Switching to a Bots session (one with no folder) turns the global scope on (M27-P04: there is no Bots pill any more) while keeping proj_b browsable
             tab_g = next(t for t in ub["tabs"]["items"] if t["session"] == s_g)
-            w.click(*_tab_click_xy(tab_g))
+            w.click(*w.tab_body(tab_g["session"]))
             ug = wait_for(lambda: (u := w.ui()) and u["selected"] == s_g and u["sidebar"]["global_highlighted"] is True and u)
             assert ug["sidebar"]["global_scope"] is True
             assert ug["sidebar"]["cwd"] == str(proj_b.resolve())
 
             # Switch back to BetaChat
             tab_b2 = next(t for t in ug["tabs"]["items"] if t["session"] == s_b)
-            w.click(*_tab_click_xy(tab_b2))
+            w.click(*w.tab_body(tab_b2["session"]))
             ub2 = wait_for(lambda: (u := w.ui()) and u["selected"] == s_b and u["sidebar"]["active_cwd_highlighted"] is True and u)
 
             # 4. Pagination (`>` and `<`) across proj_b entries
@@ -155,10 +151,10 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             assert u_nested["sidebar"]["can_jump_active"] is True
             assert u_nested["sidebar"]["jump_active_rect"] is None and u_nested["sidebar"]["active_dir_rect"] is None and u_nested["sidebar"]["global_rect"] is None
             tab_a2 = next(t for t in u_nested["tabs"]["items"] if t["session"] == s_a)
-            w.click(*_tab_click_xy(tab_a2))
+            w.click(*w.tab_body(tab_a2["session"]))
             wait_for(lambda: (u := w.ui()) and u["selected"] == s_a and u["sidebar"]["cwd"] == str(proj_a.resolve()) and u)
             tab_b3 = next(t for t in w.ui()["tabs"]["items"] if t["session"] == s_b)
-            w.click(*_tab_click_xy(tab_b3))
+            w.click(*w.tab_body(tab_b3["session"]))
             ub_back = wait_for(
                 lambda: (u := w.ui())
                 and u["selected"] == s_b

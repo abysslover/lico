@@ -43,7 +43,7 @@ def test_the_card_has_the_number_of_its_sub_agents_the_sub_agents_are_no_cards_a
             w.proc.stdin.flush()
             u = wait_for(lambda: (x := w.ui()) and len(x["tabs"]["items"]) == 1 and x["sidebar"]["shown"] is True and x)
             tab = u["tabs"]["items"][0]
-            w.click((tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab["session"]))
             wait_for(lambda: (x := w.ui()) and x["sidebar"]["cwd"] == str(proj) and x["sidebar"]["parent"] and x)
             w.click(*_centre(w.ui()["sidebar"]["chats_tab_rect"]))
             listed = wait_for(lambda: (s := w.ui()["sidebar"]) and s["tab"] == "chats" and s["chats_loading"] is False and s["chats_total"] >= 3 and s)

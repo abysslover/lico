@@ -52,7 +52,7 @@ def test_the_chats_tab_and_the_command_agree_and_one_click_resume_opens_the_late
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u["sidebar"]["shown"] is True and u)
             tab = u0["tabs"]["items"][0]
-            w.click((tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab["session"]))
             wait_for(lambda: (u := w.ui()) and u["sidebar"]["cwd"] == str(proj) and u)
 
             # 1. the three tabs and what the Chats tab lists (M22-P03: every session of this machine, whatever the folder)

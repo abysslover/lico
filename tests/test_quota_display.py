@@ -111,7 +111,7 @@ def test_claude_and_codex_weekly_quota_telemetry_and_gui_context_display():
 
             # Click Claude session tab and verify header shows title + dir + 7d 68% left.
             claude_tab = next(t for t in ui0["tabs"]["items"] if t["session"] == made["s_claude"])
-            w.click((claude_tab["rect"][0] + claude_tab["close_rect"][0]) / 2.0, (claude_tab["rect"][1] + claude_tab["rect"][3]) / 2.0)
+            w.click(*w.tab_body(claude_tab["session"]))
             ui_claude = wait_for(lambda: (u := w.ui()) and u["selected"] == made["s_claude"] and "7d 68% left" in u["header"] and u)
             assert f"dir: {proj}" in ui_claude["header"]
             assert "ClaudeTask" in ui_claude["header"]
@@ -119,7 +119,7 @@ def test_claude_and_codex_weekly_quota_telemetry_and_gui_context_display():
 
             # Click Codex session tab and verify LOW (<20%) indicator in header and `!` in list_text.
             codex_tab = next(t for t in ui_claude["tabs"]["items"] if t["session"] == made["s_codex"])
-            w.click((codex_tab["rect"][0] + codex_tab["close_rect"][0]) / 2.0, (codex_tab["rect"][1] + codex_tab["rect"][3]) / 2.0)
+            w.click(*w.tab_body(codex_tab["session"]))
             ui_codex = wait_for(lambda: (u := w.ui()) and u["selected"] == made["s_codex"] and "7d LOW 14% left" in u["header"] and u)
             assert f"dir: {proj}" in ui_codex["header"]
             assert "codex / WorkCodex  7d 14%!" in ui_codex["list_text"], ui_codex["list_text"]

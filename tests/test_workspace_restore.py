@@ -10,6 +10,7 @@ import threading
 import time
 from pathlib import Path
 
+from lico_measure.captures import body_of, settled_tab
 from lico_measure.p02 import LICO, ProtoConn as Conn, cli, start
 from lico_measure.rig import Xvfb, private_dir, short_base
 from lico_protocol import v1
@@ -300,7 +301,7 @@ def test_gui_restores_selected_session_and_start_screen_working_directory_across
             try:
                 u0 = wait_for(lambda: (u := g1.ui()) and any(t["session"] == sid for t in u["tabs"]["items"]) and u)
                 tab0 = next(t for t in u0["tabs"]["items"] if t["session"] == sid)
-                g1.click((tab0["rect"][0] + tab0["close_rect"][0]) / 2.0, (tab0["rect"][1] + tab0["rect"][3]) / 2.0)
+                g1.click(*body_of(settled_tab(g1.ui, sock, tab0["session"])))
                 u_sel = wait_for(lambda: (u := g1.ui())["selected"] == sid and u)
                 assert u_sel["workspace_state"] == {
                     "last_cwd": str(proj.resolve()),

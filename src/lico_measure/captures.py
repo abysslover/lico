@@ -16,11 +16,54 @@ import threading
 import time
 from pathlib import Path
 
-from .p02 import LICO
+from .p02 import LICO, ProtoConn
 from .rig import REPO, Xvfb, machine_memory_file, open_answers, private_dir, short_base
 
 TEXT_X = 334          # the main area starts right of the session list (LIST_W 330 in gui/ui.rs)
 GRAY_THRESHOLD = 140  # text is light on a near-black background
+
+
+def settled_account(ui, socket: str, upto: float = 10.0) -> dict:
+    """The account of a window (`ui()` asks it) once what it has drawn is what the host at `socket` says now: every session it lists has the state,
+    the activity and the time of the last activity that the host says at that moment, and no frame is owed for a list it took (a list that changes
+    nothing leaves none). The place of a tab or of a row is read from this account and from no earlier one: the order of the tabs follows the
+    activity of the sessions, and the window learns of it by a list that comes when it comes, so a place read before that list is the place of
+    another tab after it (seen 8 times in 60 runs of one test, 2026-12-12). It holds while the host is quiet; a session that is still working can
+    move the tabs again."""
+    conn = ProtoConn(socket, timeout=10)
+    try:
+        end = time.monotonic() + upto
+        while True:
+            said = {s["session"]: (s.get("state", ""), s.get("activity", ""), max(s.get("last_active_at", 0), s.get("state_at", 0)))
+                    for s in conn.call(op="status")["sessions"] if isinstance(s.get("provider"), str)}
+            account = ui()
+            rows = {r["session"]: (r["state"], r["activity"], r["last_active_at"]) for r in account["rows"]}
+            frame = account["frame"]
+            if frame["listings"] > 0 and frame["listing_drawn"] >= frame["listing_wanted"] and rows == said:
+                return account
+            if time.monotonic() >= end:
+                raise TimeoutError(f"the window did not draw what the host says: lists {frame['listings']}, a frame wanted for {frame['listing_wanted']}, drawn after {frame['listing_drawn']}, "
+                                   f"differing {sorted(k for k in set(rows) | set(said) if rows.get(k) != said.get(k))}")
+            time.sleep(0.03)
+    finally:
+        conn.close()
+
+
+def settled_tab(ui, socket: str, session: str, upto: float = 10.0) -> dict:
+    """The tab of a session in the settled account of a window, waited for when it is not there yet."""
+    end = time.monotonic() + upto
+    while True:
+        found = [t for t in settled_account(ui, socket, upto)["tabs"]["items"] if t["session"] == session]
+        if found:
+            return found[0]
+        if time.monotonic() >= end:
+            raise TimeoutError(f"the settled window has no tab of {session}")
+        time.sleep(0.03)
+
+
+def body_of(tab: dict) -> tuple[float, float]:
+    """A point of a tab that selects it: between its left edge and its close button."""
+    return (tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0
 
 
 class ProductWindow:
@@ -238,6 +281,18 @@ class ProductWindow:
             if event.get("ev") == "ui":
                 return event
         raise TimeoutError("no ui dump")
+
+    def settled(self, upto: float = 10.0) -> dict:
+        """The window's own account once what it has drawn is what the host says now (see `settled_account`)."""
+        return settled_account(self.ui, self.socket, upto)
+
+    def tab(self, session: str, upto: float = 10.0) -> dict:
+        """The tab of a session as the settled window drew it, waited for when it is not there yet: its `rect`, `close_rect` and the rest."""
+        return settled_tab(self.ui, self.socket, session, upto)
+
+    def tab_body(self, session: str, upto: float = 10.0) -> tuple[float, float]:
+        """A point of a session's tab that selects it (between its left edge and its close button), in the settled window."""
+        return body_of(self.tab(session, upto))
 
     def gray(self) -> tuple[bytes, int, int]:
         out = subprocess.run(["import", "-window", "root", "-depth", "8", "gray:-"], env=self.env, capture_output=True, check=True).stdout

@@ -44,7 +44,7 @@ def test_the_gutter_of_a_resumed_conversation_shows_the_times_it_was_said_and_no
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
             tab0 = u0["tabs"]["items"][0]
-            w.click((tab0["rect"][0] + tab0["close_rect"][0]) / 2.0, (tab0["rect"][1] + tab0["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab0["session"]))
             wait_for(lambda: (u := w.ui())["selected"] == sid and len(u["shown_lines"]) >= 6 and u)
 
             def drawn_times():

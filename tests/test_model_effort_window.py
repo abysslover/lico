@@ -41,9 +41,7 @@ def screen(w: ProductWindow) -> dict:
 
 
 def row_centre(w: ProductWindow, sid: str) -> tuple[float, float]:
-    u = wait_for(lambda: (u := w.ui()) and any(t["session"] == sid for t in u["tabs"]["items"]) and u)
-    t = next(t for t in u["tabs"]["items"] if t["session"] == sid)
-    return (t["rect"][0] + t["close_rect"][0]) / 2, (t["rect"][1] + t["rect"][3]) / 2
+    return w.tab_body(sid)
 
 
 def command(w: ProductWindow, text: str) -> None:

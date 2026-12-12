@@ -42,7 +42,7 @@ def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
             tab0 = u0["tabs"]["items"][0]
-            w.click((tab0["rect"][0] + tab0["close_rect"][0]) / 2.0, (tab0["rect"][1] + tab0["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab0["session"]))
             u = wait_for(lambda: (x := w.ui())["selected"] == sid and len(x["links"]["names"]) >= 8 and x)
             assert u["links"]["armed"] and u["links"]["hover"] is None, "a name is found in the text, and nothing is hovered while the pointer is elsewhere"
 

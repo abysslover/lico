@@ -53,7 +53,7 @@ def test_earlier_chats_are_found_again_through_native_and_a_chat_another_termina
                 w.proc.stdin.flush()
                 u = wait_for(lambda: (x := w.ui()) and len(x["tabs"]["items"]) == 1 and x["sidebar"]["shown"] is True and x)
                 tab = u["tabs"]["items"][0]
-                w.click((tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0)
+                w.click(*w.tab_body(tab["session"]))
                 wait_for(lambda: (x := w.ui()) and x["sidebar"]["cwd"] == str(proj) and x["sidebar"]["parent"] and x)
                 conn = Conn(w.socket)
 

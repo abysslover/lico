@@ -42,7 +42,7 @@ def test_the_window_learns_when_the_lines_it_holds_were_written_and_follows_new_
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
             tab0 = u0["tabs"]["items"][0]
-            w.click((tab0["rect"][0] + tab0["close_rect"][0]) / 2.0, (tab0["rect"][1] + tab0["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab0["session"]))
             wait_for(lambda: (u := w.ui())["selected"] == sid and len(u["shown_lines"]) >= 2 and u)
 
             # the lines the view holds are covered, with times from the time of the test
@@ -110,7 +110,7 @@ def test_a_narrower_window_shows_the_time_in_a_shorter_form_and_none_when_it_can
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
             tab0 = u0["tabs"]["items"][0]
-            w.click((tab0["rect"][0] + tab0["close_rect"][0]) / 2.0, (tab0["rect"][1] + tab0["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab0["session"]))
             wait_for(lambda: (u := w.ui())["selected"] == made["sid"] and len(u["shown_lines"]) >= 2 and u)
 
             def form_now(width: int, form: str, chars: int):
@@ -171,7 +171,7 @@ def test_the_lines_of_a_session_whose_times_were_never_recorded_show_an_estimate
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
             tab0 = u0["tabs"]["items"][0]
-            w.click((tab0["rect"][0] + tab0["close_rect"][0]) / 2.0, (tab0["rect"][1] + tab0["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab0["session"]))
             wait_for(lambda: (u := w.ui())["selected"] == sid and len(u["shown_lines"]) >= 2 and u)
 
             def drawn_rows():

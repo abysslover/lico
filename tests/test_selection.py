@@ -255,7 +255,7 @@ def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_a
     assert {"tests/test_menu_bar.py", "tests/test_recovery.py"} <= set(tests)
     assert real("components/core/src/session.rs")[0].components == {"lico-core"}
     result, tests = real("tests/test_menu_bar.py")
-    assert tests == ["tests/test_menu_bar.py", "tests/test_no_hidden_characters.py", "tests/test_size_ratchet.py", "tests/test_version_rules.py"] and not result.cargo       # itself, and the guards that read the whole tree
+    assert tests == ["tests/test_menu_bar.py", "tests/test_no_hidden_characters.py", "tests/test_size_ratchet.py", "tests/test_tab_press_rule.py", "tests/test_version_rules.py"] and not result.cargo       # itself, and the guards that read the whole tree
     result, tests = real("src/lico_measure/captures.py")
     assert "tests/test_menu_bar.py" in tests and "tests/test_recovery.py" not in tests
     assert real("a/file/nobody/declared.bin")[1] == REAL_TESTS

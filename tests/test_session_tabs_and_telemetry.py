@@ -198,8 +198,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             w.click(*_centre(about_item["rect"]))
             wait_for(lambda: (u := w.ui()) and u["panel"] and u["panel"]["title"] == "About Lico")
 
-            claude_tab = next(t for t in w.ui()["tabs"]["items"] if t["session"] == s_claude)
-            w.click(*_centre(claude_tab["rect"]))
+            w.click(*_centre(w.tab(s_claude)["rect"]))     # the place of a tab is read from the settled window: the two sessions that just spoke move the tabs when the window learns of it
             uc = wait_for(
                 lambda: (u := w.ui())
                 and u["panel"] is None
@@ -218,8 +217,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
                 assert f"({made['effort'].capitalize()})" in uc["telemetry"]["model_text"]
 
             # Switch to Codex tab and check critical quota level + M-scale token formatting
-            codex_tab = next(t for t in uc["tabs"]["items"] if t["session"] == s_codex)
-            w.click(*_centre(codex_tab["rect"]))
+            w.click(*_centre(w.tab(s_codex)["rect"]))
             ux = wait_for(
                 lambda: (u := w.ui())
                 and u["selected"] == s_codex
@@ -243,11 +241,9 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             assert any(e["name"] == "README.md" for e in ufiles["panel"]["files"]["entries"])
 
             # Clicking `×` on blank 0-turn Global tab purges it cleanly; clicking `×` on conversation-bearing Codex tab disconnects & hides it
-            gtab = next(t for t in ufiles["tabs"]["items"] if t["session"] == s_global)
-            w.click(*_centre(gtab["close_rect"]))
+            w.click(*_centre(w.tab(s_global)["close_rect"]))
             wait_for(lambda: all(s["session"] != s_global for s in conn.call(op="status")["sessions"]) or None)
 
             ui_after_g = wait_for(lambda: (u := w.ui()) and all(t["session"] != s_global for t in u["tabs"]["items"]) and u)
-            xtab = next(t for t in ui_after_g["tabs"]["items"] if t["session"] == s_codex)
-            w.click(*_centre(xtab["close_rect"]))
+            w.click(*_centre(w.tab(s_codex)["close_rect"]))
             wait_for(lambda: (st := status_of(conn, s_codex))["state"] == "disconnected" and st.get("tab_closed") is True or None)

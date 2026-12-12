@@ -38,7 +38,7 @@ def test_a_click_selects_a_whole_block_a_second_one_folds_it_and_a_third_opens_i
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
             tab0 = u0["tabs"]["items"][0]
-            w.click((tab0["rect"][0] + tab0["close_rect"][0]) / 2.0, (tab0["rect"][1] + tab0["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab0["session"]))
             u = wait_for(lambda: (u := w.ui())["selected"] == made["sid"] and len(u["shown_lines"]) >= 6 and u)
             lines = u["shown_lines"]
             assert lines[:3] == QUESTION.split("\n") and lines[3:6] == REPLY.split("\n"), lines
@@ -91,7 +91,7 @@ def test_the_conversation_begins_with_the_answer_folded_and_the_setting_turns_th
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
             tab0 = u0["tabs"]["items"][0]
-            w.click((tab0["rect"][0] + tab0["close_rect"][0]) / 2.0, (tab0["rect"][1] + tab0["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab0["session"]))
             u = wait_for(lambda: (u := w.ui())["selected"] == made["sid"] and len(u["shown_lines"]) >= 4 and u)
             assert u["shown_lines"] == [*QUESTION.split("\n"), PILL], u["shown_lines"]      # what the person wrote is open, the answer is one line
             assert u["blocks"]["start_open"] is False and u["settings"].get("fold_answers", True) is True

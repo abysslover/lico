@@ -37,7 +37,7 @@ def _start(w: ProductWindow, proj: Path) -> None:
     w.proc.stdin.flush()
     u = wait_for(lambda: (x := w.ui()) and len(x["tabs"]["items"]) == 1 and x["sidebar"]["shown"] is True and x)
     tab = u["tabs"]["items"][0]
-    w.click((tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0)  # no session tab: the sidebar stays on the folder
+    w.click(*w.tab_body(tab["session"]))  # no session tab: the sidebar stays on the folder
     wait_for(lambda: (x := w.ui()) and x["sidebar"]["cwd"] == str(proj) and x["sidebar"]["parent"] and x)
 
 

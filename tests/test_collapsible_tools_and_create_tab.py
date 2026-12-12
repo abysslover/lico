@@ -30,10 +30,6 @@ def _distinct_bands(u: dict) -> list[list[float]]:
     return out
 
 
-def _tab_click_xy(tab: dict) -> tuple[float, float]:
-    return (tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0
-
-
 def _dual_args(root: Path, state_dir: Path) -> list[str]:
     claude_rec = root / "claude_received.jsonl"
     codex_rec = root / "codex_received.jsonl"
@@ -96,7 +92,7 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
                 w.proc.stdin.write("load\n")
                 w.proc.stdin.flush()
                 u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 2 and u)
-                w.click(*_tab_click_xy(next(t for t in u0["tabs"]["items"] if t["session"] == s_claude)))
+                w.click(*w.tab_body(s_claude))
                 wait_for(lambda: w.ui()["selected"] == s_claude)
 
                 # 1. Clean `[call done]` and 201-char `LINE_CHARS`-clipped `[call done` stripping:
@@ -130,7 +126,7 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
 
                 # Switch to `Codex-L` tab and verify `[tool] mcp__lico__send` is folded (`▸ [tool] mcp__lico__send`)
                 # and the `[peer reply]` card has zero `[call done` text:
-                w.click(*_tab_click_xy(next(t for t in w.ui()["tabs"]["items"] if t["session"] == s_codex)))
+                w.click(*w.tab_body(s_codex))
                 u_codex = wait_for(
                     lambda: (u := w.ui())
                     and u["selected"] == s_codex
@@ -142,7 +138,7 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
 
                 #    (b) Switch back to `Claude-L` and emit the 201-char line directly (`say:[weather_201]`), which
                 #        `LINE_CHARS` (200) clips to `... [call done` in `.seg`, and verify GUI hides `[call done` cleanly!
-                w.click(*_tab_click_xy(next(t for t in u_codex["tabs"]["items"] if t["session"] == s_claude)))
+                w.click(*w.tab_body(s_claude))
                 wait_for(lambda: w.ui()["selected"] == s_claude)
                 assert conn.call(
                     op="input",
@@ -317,7 +313,7 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
                     and u
                 )
                 claude_new_tab = next(t for t in u_tabs4["tabs"]["items"] if "Claude-New" in t["label"])
-                w.click(*_tab_click_xy(claude_new_tab))
+                w.click(*w.tab_body(claude_new_tab["session"]))
                 u_claude_new = wait_for(
                     lambda: (u := w.ui())
                     and u["selected"] == claude_new_tab["session"]

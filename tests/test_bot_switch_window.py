@@ -57,7 +57,7 @@ def ready(w: ProductWindow, count: int) -> dict:
 
 
 def tab(w: ProductWindow, sid: str) -> dict:
-    return next(t for t in w.ui()["tabs"]["items"] if t["session"] == sid)
+    return w.tab(sid)       # as the settled window drew it: a pin and an unpin move the tabs when the window learns of them
 
 
 def order(w: ProductWindow) -> list[str]:

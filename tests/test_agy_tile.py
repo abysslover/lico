@@ -168,7 +168,7 @@ def test_the_agy_picture_of_new_bot_session_starts_in_the_bots_place_and_its_tab
             tab = wait_for(lambda: next((t for t in w.ui()["tabs"]["items"] if t["session"] == made["session"] and t["rect"]), None))
             assert tab["switch_rect"] is not None and tab["pinned"] is False, ("the tab of the Bots place carries the switch, off", tab)
             shot(w, "13_agy_bot_session_has_the_switch.png")
-            w.click(*centre(tab["switch_rect"]))
+            w.click(*centre(w.tab(made["session"])["switch_rect"]))
             pinned = wait_for(lambda: next((s for s in Conn(w.socket).call(op="status")["sessions"] if s["session"] == made["session"] and s.get("bot")), None), timeout=30)
             assert os.path.realpath(pinned["cwd"]) == str(project), "pinned in the folder the left side shows"
             moved = wait_for(lambda: len(agy_starts(directory)) == 2 and agy_starts(directory)[1], timeout=20)

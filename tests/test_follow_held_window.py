@@ -59,7 +59,7 @@ def test_the_tab_of_a_held_conversation_grows_with_the_real_times_and_the_box_op
                 w.proc.stdin.flush()
                 u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
                 tab0 = u0["tabs"]["items"][0]
-                w.click((tab0["rect"][0] + tab0["close_rect"][0]) / 2.0, (tab0["rect"][1] + tab0["rect"][3]) / 2.0)
+                w.click(*w.tab_body(tab0["session"]))
                 wait_for(lambda: (u := w.ui())["selected"] == sid and any("first saying 3" in str(line) for line in u["shown_lines"]) and u)
 
                 holder = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)", "--resume", CONVERSATION], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

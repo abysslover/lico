@@ -54,7 +54,7 @@ def bring_to_front(w: ProductWindow, sid: str) -> None:
     """The person clicks the tab of the session (the window does not put a session in front by itself)."""
     u = wait_for(lambda: (u := w.ui()) and any(t["session"] == sid for t in u["tabs"]["items"]) and u)
     t = next(t for t in u["tabs"]["items"] if t["session"] == sid)
-    w.click((t["rect"][0] + t["close_rect"][0]) / 2, (t["rect"][1] + t["rect"][3]) / 2)
+    w.click(*w.tab_body(t["session"]))
     wait_for(lambda: w.ui()["selected"] == sid and w.ui()["panel"] is None)
 
 
@@ -84,7 +84,7 @@ def test_a_lost_login_is_a_key_on_the_cards_of_the_chats_and_a_click_on_it_opens
             w.proc.stdin.flush()
             u = wait_for(lambda: (x := w.ui()) and len(x["tabs"]["items"]) == 1 and x["sidebar"]["shown"] is True and x)
             tab = u["tabs"]["items"][0]
-            w.click((tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab["session"]))
             wait_for(lambda: (x := w.ui()) and x["sidebar"]["cwd"] == str(proj) and x["sidebar"]["parent"] and x)
             wait_for(lambda: signin(w)["signed_out"] == [made["work"]])         # the host says which account is signed out; the other is signed in
             w.click(*centre(w.ui()["sidebar"]["chats_tab_rect"]))

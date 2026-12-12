@@ -193,7 +193,7 @@ def test_gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here():
             # Select session sid in top tab bar
             u0 = wait_for(lambda: (u := w.ui()) and any(t["session"] == sid for t in u["tabs"]["items"]) and u)
             tab0 = next(t for t in u0["tabs"]["items"] if t["session"] == sid)
-            w.click((tab0["rect"][0] + tab0["close_rect"][0]) / 2.0, (tab0["rect"][1] + tab0["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab0["session"]))
             u_sel = wait_for(lambda: (u := w.ui())["selected"] == sid and u)
 
             # 1. View menu 'Working directory files' (M22-P04: the toolbar's Files button is gone) -> opens Files viewer in proj, exposes '+ New here' & 'Refresh'

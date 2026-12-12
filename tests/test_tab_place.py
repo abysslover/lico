@@ -1,0 +1,104 @@
+"""The place of a tab is read from the settled window (M28-P09-S6f).
+
+The tabs are in the order of the sessions' last activity, and the window learns of an activity by the next list of the sessions it takes from the
+host. Between the activity and that list the window still shows the old order; a test that read a place then pressed another tab after the list
+came. `ProductWindow.settled` gives the window's account once every session it lists is as the host says at that moment and its last frame was drawn
+after the last list that left one to draw (the window counts them: `frame.listings`, `frame.listing_wanted`, `frame.listing_drawn`); `tab` and `tab_body` read a place from that account."""
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from lico_measure import captures
+from lico_measure.captures import ProductWindow
+from lico_measure.p02 import LICO, ProtoConn as Conn
+from lico_measure.rig import private_dir
+from tests.test_activity import begin
+from tests.test_claude_adapter import new_claude, status_of
+from tests.test_codex_adapter import usual_umask, wait_for
+from tests.test_new_session_screen import claude_args
+
+
+def order(account: dict) -> list[str]:
+    return [t["session"] for t in account["tabs"]["items"]]
+
+
+def test_a_session_that_speaks_moves_the_tabs_and_a_press_at_the_settled_place_reaches_the_tab_it_names():
+    with usual_umask(), private_dir() as directory:
+        args, _ = claude_args(directory)
+        made: dict = {}
+
+        def first(w):
+            conn = Conn(w.socket)
+            made["one"] = new_claude(conn, name="one")
+            made["two"] = new_claude(conn, name="two")
+
+        with ProductWindow(host_binary=LICO, host_args=args, before_window=first) as w:
+            conn = Conn(w.socket, timeout=30)
+            before = w.settled()
+            assert before["frame"]["listings"] >= 1 and before["frame"]["listing_drawn"] >= before["frame"]["listing_wanted"] >= 1
+            assert sorted(order(before)) == sorted([made["one"][0], made["two"][0]])
+            last = order(before)[-1]                                  # the tab at the end speaks: it becomes the first
+            other = order(before)[0]
+            generation = dict([made["one"], made["two"]])[last]
+            newest = max(status_of(conn, s)["last_active_at"] for s in order(before))
+            wait_for(lambda: int(time.time()) > newest)               # the time of an activity is in whole seconds: the next one must be a later second
+            begin(conn, last, generation, "lines:2", rid="speak")
+            wait_for(lambda: (s := status_of(conn, last)).get("activity") == "idle" and s["last_active_at"] > newest)
+            after = w.settled()
+            assert order(after) == [last, other], "the session that spoke is the first tab in the account of the settled window"
+            assert {r["session"]: r["last_active_at"] for r in after["rows"]} == {s: status_of(conn, s)["last_active_at"] for s in order(after)}
+            for session in (other, last, other):
+                w.click(*w.tab_body(session))
+                wait_for(lambda: w.ui()["selected"] == session)
+
+
+class ScriptedWindow(ProductWindow):
+    """A window that is not started: its accounts are the ones a test gives it, one for each time it is asked."""
+
+    def __init__(self, accounts: list[dict]):
+        self.socket, self.accounts, self.asked = "unused", accounts, 0
+
+    def ui(self) -> dict:
+        self.asked += 1
+        return self.accounts[min(self.asked, len(self.accounts)) - 1]
+
+
+def account(listings: int, wanted: int, drawn: int, last_active_at: int, tabs: tuple[str, ...] = ("s1",)) -> dict:
+    return {"frame": {"listings": listings, "listing_wanted": wanted, "listing_drawn": drawn}, "rows": [{"session": "s1", "state": "running", "activity": "idle", "last_active_at": last_active_at}],
+            "tabs": {"items": [{"session": s, "rect": [10.0, 0.0, 110.0, 20.0], "close_rect": [90.0, 0.0, 110.0, 20.0]} for s in tabs]}}
+
+
+def test_the_settled_account_is_the_first_one_whose_rows_are_what_the_host_says_and_whose_frame_is_of_its_last_list(monkeypatch):
+    class Host:
+        """The host says one session, idle, last active at 7 (its `state_at` is older and a session without a provider is not a row of the window)."""
+        closed, last_active_at, state_at = 0, 7, 3
+
+        def __init__(self, path, timeout=10.0):
+            assert path == "unused"
+
+        def call(self, **request):
+            assert request == {"op": "status"}
+            return {"sessions": [{"session": "s1", "provider": "claude", "state": "running", "activity": "idle", "last_active_at": Host.last_active_at, "state_at": Host.state_at}, {"session": "synthetic", "state": "running"}]}
+
+        def close(self):
+            Host.closed += 1
+
+    monkeypatch.setattr(captures, "ProtoConn", Host)
+    monkeypatch.setattr(captures.time, "sleep", lambda seconds: None)
+    stale, no_list, owed, good = account(4, 4, 4, 5), account(0, 0, 0, 7), account(4, 4, 3, 7), account(9, 4, 4, 7)   # `good`: five lists since changed nothing
+    w = ScriptedWindow([stale, no_list, owed, good])
+    assert w.settled() is good and w.asked == 4, "an older time of activity, no list taken yet and a frame owed for a newer list are each not settled"
+    assert Host.closed == 1, "the connection the question was asked on is closed"
+    assert ScriptedWindow([good]).tab("s1")["rect"] == [10.0, 0.0, 110.0, 20.0] and ScriptedWindow([good]).tab_body("s1") == (50.0, 10.0)
+    later = account(9, 4, 4, 7, tabs=("s1", "s2"))
+    assert ScriptedWindow([good, good, later]).tab("s2")["session"] == "s2", "a tab that is not drawn yet is waited for"
+    with pytest.raises(TimeoutError, match=r"lists 4, a frame wanted for 4, drawn after 3, differing \[\]"):
+        ScriptedWindow([owed]).settled(upto=0.0)
+    with pytest.raises(TimeoutError, match=r"differing \['s1'\]"):
+        ScriptedWindow([stale]).settled(upto=0.0)
+    with pytest.raises(TimeoutError, match="no tab of s9"):
+        ScriptedWindow([good]).tab("s9", upto=0.0)
+    Host.last_active_at, Host.state_at = 2, 7       # a state that changed after the last activity: the window orders by the later of the two, and so does the comparison
+    assert ScriptedWindow([stale, good]).settled() is good

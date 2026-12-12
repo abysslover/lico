@@ -36,7 +36,7 @@ def test_the_conversation_has_no_line_of_status_at_its_top_and_the_strip_at_the_
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
             tab0 = u0["tabs"]["items"][0]
-            w.click((tab0["rect"][0] + tab0["close_rect"][0]) / 2.0, (tab0["rect"][1] + tab0["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab0["session"]))
             u = wait_for(lambda: (x := w.ui())["selected"] == sid and len(x["shown_lines"]) >= 2 and x["telemetry"]["status_text"] and x["layout"]["lines"] and x)
 
             # the first line of the conversation is the first row under the border: nothing of status stands between them

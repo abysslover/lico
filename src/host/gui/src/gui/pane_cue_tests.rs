@@ -194,3 +194,21 @@ fn the_entry_in_the_menu_more_says_paused_while_the_pause_lasts() {
     a.ui_status(&status(json!({"agent_panes": true}), json!([])));
     assert_eq!(label(&a).as_deref(), Some("Agent pane control: on"), "back to on when the host stops saying it is paused");
 }
+
+#[test]
+fn a_list_of_the_sessions_is_counted_when_it_is_taken_and_only_one_that_changes_what_is_drawn_leaves_a_frame_owed() {
+    let one = |name: &str| json!({"ev": "status", "sessions": [{"session": "s1", "provider": "claude", "state": "running", "name": name}], "settings": {}}).to_string();
+    let mut a = app(1.0, false);
+    assert_eq!((a.ui.stats.listings, a.ui.stats.listing_wanted, a.ui.stats.listing_drawn), (0, 0, 0));
+    a.ui_status(&one("first"));
+    assert!(a.dirty, "a session that was not there is something to draw");
+    assert_eq!((a.ui.stats.listings, a.ui.stats.listing_wanted, a.ui.stats.listing_drawn), (1, 1, 0), "a frame is owed for the first list, and no frame was drawn here");
+    a.dirty = false; // as the loop leaves it when it has asked for the frame
+    a.ui_status(&one("first"));
+    assert!(!a.dirty);
+    assert_eq!((a.ui.stats.listings, a.ui.stats.listing_wanted), (2, 1), "the same list again is counted and leaves no frame to draw");
+    a.ui_status(&one("renamed"));
+    assert_eq!((a.ui.stats.listings, a.ui.stats.listing_wanted, a.ui.stats.listing_drawn), (3, 3, 0), "a list that changes a row leaves one");
+    a.ui_status("not a status");
+    assert_eq!(a.ui.stats.listings, 3, "a line that is no status is no list");
+}

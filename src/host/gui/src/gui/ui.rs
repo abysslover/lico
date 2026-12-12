@@ -67,6 +67,9 @@ pub struct FrameStats {
     pub last_us: u64,
     pub causes: [u64; Cause::ALL.len()], // how each frame was drawn: a shift, or the cause of a full repaint (see scroll.rs)
     pub kept_rows: u64, // pixel rows that a shift kept instead of drawing
+    pub listings: u64, // the lists of the sessions taken from the host so far
+    pub listing_wanted: u64, // the last of them that left a frame to draw (a list that changes nothing leaves none)
+    pub listing_drawn: u64, // the last of them a frame was drawn after: behind `listing_wanted` while that frame is owed
 }
 
 #[derive(Default)]
@@ -171,6 +174,7 @@ impl App {
         }
         // a stable order: sessions keep the host's order, groups appear in the order of their first session
         self.ui.rows = rows;
+        self.ui.stats.listings += 1;
         self.ui.mem.read(&value);
         self.sync_settings(&value["settings"]);
         self.sync_calls_from_status(&value); self.sync_pane_cues(&value);
@@ -186,6 +190,9 @@ impl App {
         self.signin_watch(); // a failed login opens the sign-in of the session in front, once (`M25-P23b`)
         self.maybe_restore_workspace();
         self.maybe_init_sidebar();
+        if self.dirty {
+            self.ui.stats.listing_wanted = self.ui.stats.listings;
+        }
     }
 
     pub(crate) fn ui_accounts(&mut self, line: &str) {
@@ -564,7 +571,7 @@ impl App {
         let frame = json!({
             "frames": self.ui.stats.frames, "total_us": self.ui.stats.total_us, "layout_us": self.ui.stats.layout_us, "paint_us": self.ui.stats.paint_us,
             "present_us": self.ui.stats.present_us, "last_us": self.ui.stats.last_us, "lines_shaped": self.ui.faces.lines, "lines_exact": self.ui.faces.exact,
-            "words_exact": self.ui.faces.w_old, "probes": self.ui.faces.probes, "label_shapes": self.ui.controls.shapes, "kept_rows": self.ui.stats.kept_rows,
+            "words_exact": self.ui.faces.w_old, "probes": self.ui.faces.probes, "label_shapes": self.ui.controls.shapes, "kept_rows": self.ui.stats.kept_rows, "listings": self.ui.stats.listings, "listing_wanted": self.ui.stats.listing_wanted, "listing_drawn": self.ui.stats.listing_drawn,
             "scroll_step": !self.ui.no_scroll_step, "causes": causes,
         });
         let layout = json!({
@@ -630,6 +637,7 @@ impl App {
         let us = |a: Instant, b: Instant| b.duration_since(a).as_micros() as u64;
         let stats = &mut self.ui.stats;
         stats.frames += 1;
+        stats.listing_drawn = stats.listings;
         stats.layout_us += us(started, laid_out);
         stats.paint_us += us(laid_out, painted);
         stats.present_us += us(painted, done);

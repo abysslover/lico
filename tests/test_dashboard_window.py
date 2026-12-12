@@ -58,7 +58,7 @@ def a_project(w: ProductWindow) -> tuple[Path, str]:
     wait_for(lambda: len(w.ui()["rows"]) == 1)
     u = wait_for(lambda: (u := w.ui()) and u["tabs"]["items"] and u)
     t = u["tabs"]["items"][0]
-    w.click((t["rect"][0] + t["close_rect"][0]) / 2, (t["rect"][1] + t["rect"][3]) / 2)
+    w.click(*w.tab_body(t["session"]))
     return work, sid
 
 
@@ -141,7 +141,7 @@ def test_the_dashboard_of_a_folder_without_cards_says_so_and_a_global_view_offer
             assert made["ok"] == 1, made
             u = wait_for(lambda: (u := w.ui()) and u["tabs"]["items"] and u)
             t = u["tabs"]["items"][0]
-            w.click((t["rect"][0] + t["close_rect"][0]) / 2, (t["rect"][1] + t["rect"][3]) / 2)
+            w.click(*w.tab_body(t["session"]))
             opened = open_dashboard(w)
             assert any("No cards yet." in line for line in opened["body"]), opened["body"]
             shot(w, "dashboard_5_empty.png")

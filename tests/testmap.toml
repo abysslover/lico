@@ -144,6 +144,8 @@
 "tests/test_install_seam_absent.py" = ["host"]
 "tests/test_memory_guard_window.py" = ["gui", "host"]
 "tests/test_machine_memory_source.py" = ["gui", "host"]
+"tests/test_tab_place.py" = ["gui", "host"]
+"tests/test_tab_press_rule.py" = []
 "tests/test_block_select.py" = ["gui", "host"]
 "tests/test_theme.py" = ["gui", "host"]
 "tests/test_size_ratchet.py" = []
@@ -360,7 +362,7 @@ triggers = [
 [always]
 # Guards that read the whole tree: cheap (a file read each), so they run for every change that is not inert, and their receipt
 # names every source and test file.
-tests = ["tests/test_size_ratchet.py", "tests/test_version_rules.py"]
+tests = ["tests/test_size_ratchet.py", "tests/test_version_rules.py", "tests/test_tab_press_rule.py"]
 
 [everywhere]
 # No tracked text file holds a character that draws as nothing or as something else (tests/test_no_hidden_characters.py).

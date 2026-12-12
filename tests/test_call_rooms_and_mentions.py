@@ -27,10 +27,6 @@ def _centre(rect: list[float]) -> tuple[float, float]:
     return (rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0
 
 
-def _tab_click_xy(tab: dict) -> tuple[float, float]:
-    return (tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0
-
-
 def _dual_args(root: Path, state_dir: Path, token_file: Path | None = None) -> list[str]:
     claude_rec = root / "claude_received.jsonl"
     codex_rec = root / "codex_received.jsonl"
@@ -113,7 +109,7 @@ def test_mention_popup_shared_context_call_room_tab_sidebar_say_copy_and_hangup(
                 w.proc.stdin.flush()
                 u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 2 and u)
                 tab_lico = next(t for t in u0["tabs"]["items"] if t["session"] == s_lico)
-                w.click(*_tab_click_xy(tab_lico))
+                w.click(*w.tab_body(tab_lico["session"]))
                 u_lico = wait_for(
                     lambda: (u := w.ui())
                     and u["selected"] == s_lico
@@ -256,7 +252,7 @@ def test_mention_popup_shared_context_call_room_tab_sidebar_say_copy_and_hangup(
                 room_tab = next(t for t in u_after_say["tabs"]["call_items"] if t["call_id"] == call_id)
                 w.click(*_centre(room_tab["close_rect"]))
                 u_closed = wait_for(lambda: (u := w.ui()) and not u["tabs"]["call_items"] and u["calls"]["active_call"] is None and u)
-                w.click(*_centre(next(t for t in u_closed["tabs"]["items"] if t["session"] == s_lico)["mark_rect"]))
+                w.click(*_centre(w.tab(s_lico)["mark_rect"]))
                 u_back = wait_for(
                     lambda: (u := w.ui())
                     and u["calls"]["active_call"] == call_id
@@ -411,7 +407,7 @@ def test_unified_slash_rename_mcp_rename_and_agent_at_mentions():
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) >= 2 and u)
             x_tab = next(t for t in u0["tabs"]["items"] if t["session"] == x_id)
-            w.click(*_tab_click_xy(x_tab))
+            w.click(*w.tab_body(x_tab["session"]))
             u_x = wait_for(
                 lambda: (u := w.ui())
                 and u["selected"] == x_id
@@ -429,7 +425,7 @@ def test_unified_slash_rename_mcp_rename_and_agent_at_mentions():
 
             # 2. Focus Claude tab: bare `/rename` opens the inline Rename bar (`F2` parity), and `/rename --clear` clears.
             c_tab = next(t for t in w.ui()["tabs"]["items"] if t["session"] == c_id)
-            w.click(*_tab_click_xy(c_tab))
+            w.click(*w.tab_body(c_tab["session"]))
             u_c = wait_for(
                 lambda: (u := w.ui())
                 and u["selected"] == c_id

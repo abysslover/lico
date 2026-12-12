@@ -340,7 +340,7 @@ def test_claude_get_usage_quota_and_symlink_dir_and_file_navigation():
                 else None
             )
             tab_item = next(t for t in ui_tabs["tabs"]["items"] if t["session"] == sid)
-            w.click((tab_item["rect"][0] + tab_item["close_rect"][0]) / 2.0, (tab_item["rect"][1] + tab_item["rect"][3]) / 2.0)
+            w.click(*w.tab_body(tab_item["session"]))
             ui0 = wait_for(
                 lambda: u
                 if (u := w.ui())

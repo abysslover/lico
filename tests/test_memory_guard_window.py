@@ -50,7 +50,7 @@ def centre(r):
 
 
 def tab_rect(w, sid):
-    return next(t["rect"] for t in w.ui()["tabs"]["items"] if t["session"] == sid)
+    return w.tab(sid)["rect"]
 
 
 def window_sees(w, mb):

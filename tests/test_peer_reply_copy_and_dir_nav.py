@@ -24,10 +24,6 @@ def _centre(rect: list[float]) -> tuple[float, float]:
     return (rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0
 
 
-def _tab_click_xy(tab: dict) -> tuple[float, float]:
-    return (tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0
-
-
 def _dual_args(root: Path, state_dir: Path) -> list[str]:
     claude_rec = root / "claude_received.jsonl"
     codex_rec = root / "codex_received.jsonl"
@@ -86,7 +82,7 @@ def test_approved_peer_send_hides_unsolicited_turn_in_receiver_and_auto_routes_r
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 2 and u)
             tab_c = next(t for t in u0["tabs"]["items"] if t["session"] == s_claude)
-            w.click(*_tab_click_xy(tab_c))
+            w.click(*w.tab_body(tab_c["session"]))
             wait_for(lambda: w.ui()["selected"] == s_claude)
 
             greeting = "안녕하세요 Codex! 저는 ClaudeMain 세션입니다. 사용자의 요청으로 상태 확인 인사를 보냅니다."
@@ -181,7 +177,7 @@ def test_approved_peer_send_hides_unsolicited_turn_in_receiver_and_auto_routes_r
             #    while the earlier human question & answer remain visible; also verify a background-tab
             #    approval modal still surfaces when viewing CodexWorker!
             tab_x = next(t for t in w.ui()["tabs"]["items"] if t["session"] == s_codex)
-            w.click(*_tab_click_xy(tab_x))
+            w.click(*w.tab_body(tab_x["session"]))
             u_codex = wait_for(
                 lambda: (u := w.ui())
                 and u["selected"] == s_codex
@@ -206,7 +202,7 @@ def test_approved_peer_send_hides_unsolicited_turn_in_receiver_and_auto_routes_r
             assert x2_made["ok"] == 1
             s_extra = x2_made["session"]
             u_tabs3 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 3 and u)
-            w.click(*_tab_click_xy(next(t for t in u_tabs3["tabs"]["items"] if t["session"] == s_codex)))
+            w.click(*w.tab_body(s_codex))
             wait_for(lambda: w.ui()["selected"] == s_codex)
             assert conn.call(
                 op="input",
@@ -253,7 +249,7 @@ def test_mouse_drag_auto_copies_and_all_right_pane_panels_are_copyable_while_kee
                     and u
                 )
                 tab1 = next(t for t in u0["tabs"]["items"] if t["session"] == s1)
-                w.click(*_tab_click_xy(tab1))
+                w.click(*w.tab_body(tab1["session"]))
                 u1 = wait_for(
                     lambda: (u := w.ui())
                     and u["selected"] == s1
@@ -419,7 +415,8 @@ def test_directory_sidebar_history_back_forward_and_bookmarks_persist_across_gui
             w.proc.stdin.write("load\n")
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
-            w.click(*_tab_click_xy(u0["tabs"]["items"][0]))
+            only = u0["tabs"]["items"][0]["session"]
+            w.click(*w.tab_body(only))
             u_ws = wait_for(
                 lambda: (u := w.ui())
                 and u["selected"] == s_ws

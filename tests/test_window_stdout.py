@@ -42,7 +42,7 @@ def what_the_window_says(env_extra=None):
             recording = w.events = Recording(w.events)
             u0 = wait_for(lambda: (u := w.ui()) and any(t["session"] == made["id"] for t in u["tabs"]["items"]) and u)
             tab = next(t for t in u0["tabs"]["items"] if t["session"] == made["id"])
-            w.click((tab["rect"][0] + tab["close_rect"][0]) / 2, (tab["rect"][1] + tab["rect"][3]) / 2)
+            w.click(*w.tab_body(tab["session"]))
             w.type_text(CANARY)
             assert CANARY in w.ui()["input"], "the text reached the window: the checks below are not vacuous"
             w.key("Return")                                                          # the draft is sent to the session
