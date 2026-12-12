@@ -22,6 +22,18 @@ pub struct Origin {
     pub requests: Arc<Mutex<Vec<Vec<u8>>>>,
 }
 
+impl Origin {
+    /// The connections the origin has taken, read once it has taken `want` of them (or after five seconds). A tunnel is answered when the proxy's own connect returns, and that is before the
+    /// origin's thread has taken the connection from the kernel: read at once, the count could be one short of a connection that was made (M28-P09: 1 for 2, once, in a commit hook).
+    pub fn reached(&self, want: usize) -> usize {
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while self.conns.load(Ordering::SeqCst) < want && std::time::Instant::now() < until {
+            thread::sleep(Duration::from_millis(1));
+        }
+        self.conns.load(Ordering::SeqCst)
+    }
+}
+
 /// `reply`: what the origin answers after it has read a request (head and, by Content-Length, body); `None`: an echo server for tunnels.
 pub fn origin(reply: Option<Vec<u8>>) -> Origin {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

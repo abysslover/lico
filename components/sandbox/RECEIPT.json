@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.4,
-    "peak_mib": 66.2,
+    "compile_s": 0.1,
+    "peak_mib": 53.4,
     "wall_s": 0.3
   },
-  "date": "2026-12-10",
-  "hash": "025643f93e5b897d4b68188dfdbb5541cac96d0493c24d15fd68e83e4f369c87",
+  "date": "2026-12-12",
+  "hash": "e7904a8692973f3e6f2a76777753c8f47c51ffb9b64edaf0ebb8e3e6485a6660",
   "inputs": {
     "dependencies": [
       {
@@ -22,7 +22,7 @@
         "name": "lico-png (dev)"
       },
       {
-        "hash": "747d425ee41559a33d1af4d8fa44195ac6b68eaba64668a6a148d9ca436f5a57",
+        "hash": "2ecca24fae402e2d4cb9d76992e1998d605a2403e1c62cf9b37de2aa7510f8ab",
         "name": "lico-proxy (dev)"
       }
     ],

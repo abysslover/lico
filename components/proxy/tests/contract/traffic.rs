@@ -481,7 +481,7 @@ fn the_loopback_only_mode_opens_loopback_on_any_port_and_nothing_else_and_connec
     // plain http: a developer page's redirect to a public host is a request for a public host, and it is refused
     let resp = talk(r.proxy.addr(), &get("public.test", ""));
     assert_eq!(status(&resp), 403);
-    assert_eq!(r.origin.conns.load(Ordering::SeqCst), 4, "the origin was reached by the four allowed tunnels above and by nothing else: the refused request added none");
+    assert_eq!(r.origin.reached(4), 4, "the origin was reached by the four allowed tunnels above and by nothing else: the refused request added none");
     let resp = talk(r.proxy.addr(), &get("local.test:3000", ""));
     assert_eq!(status(&resp), 200, "a loopback page loads");
     assert_eq!(r.proxy.stats().refused, 11, "every refusal is counted: ten tunnels and the plain request");
@@ -506,7 +506,8 @@ fn a_denied_port_is_refused_for_loopback_in_every_mode_and_a_public_destination_
         }
         let plain = talk(r.proxy.addr(), &get("local.test:3000", ""));
         assert_eq!(status(&plain), 403, "{name}: plain http obeys it too");
-        assert_eq!(r.origin.conns.load(Ordering::SeqCst), if name == "loopback allowed" { 2 } else if name == "loopback only" { 1 } else { 1 }, "{name}: the origin was reached only by the allowed ones");
+        let allowed = if name == "loopback allowed" { 2 } else { 1 };
+        assert_eq!(r.origin.reached(allowed), allowed, "{name}: the origin was reached only by the allowed ones");
     }
     assert!(events.lock().unwrap().iter().any(|(k, h, p)| *k == EventKind::Refused(403) && h == "local.test" && *p == 3000), "a denied port is a refusal the observer is told about");
     assert!(Config::default().deny_port.is_none(), "no deny set by default");

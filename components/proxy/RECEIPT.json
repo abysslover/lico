@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.1,
-    "peak_mib": 8.5,
-    "wall_s": 5.19
+    "compile_s": 0.6,
+    "peak_mib": 9.0,
+    "wall_s": 5.18
   },
-  "date": "2026-12-10",
-  "hash": "747d425ee41559a33d1af4d8fa44195ac6b68eaba64668a6a148d9ca436f5a57",
+  "date": "2026-12-12",
+  "hash": "2ecca24fae402e2d4cb9d76992e1998d605a2403e1c62cf9b37de2aa7510f8ab",
   "inputs": {
     "dependencies": [],
     "externals": [],
@@ -37,7 +37,7 @@
       ],
       [
         "tests/contract/common.rs",
-        "e8547d836c9767c47cfabaa8bbdfabfce9f3b840ea0cc287311136922bdac3ab"
+        "f73f9d1ec6c439a4d7c6ef98efb9728ae5bffa8ace3608842e94820fa0336a9d"
       ],
       [
         "tests/contract/main.rs",
@@ -49,7 +49,7 @@
       ],
       [
         "tests/contract/traffic.rs",
-        "276a09bff002a2f88d53f1eddf5bfe96ba69764c87187b17f10918766962a93a"
+        "5e8e16988eb1db22e7cddf03f7ad235b567a52b2bb9a3da743f5052217f5a3bd"
       ],
       [
         "tests/wakeups.rs",
