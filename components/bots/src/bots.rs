@@ -10,7 +10,7 @@
 
 use serde_json::{json, Value};
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -127,12 +127,21 @@ fn program_ok(program: &str) -> bool {
 
 /// Read-modify-write of the file goes one at a time.
 static LOCK: Mutex<()> = Mutex::new(());
-type Stamp = Option<(SystemTime, u64)>;
-/// The last read, with the time and size the file had then: a status call asks for the Bots of every session, and the file is read again only when it changed.
+/// What says a file is the one that was read: its inode, its size and the time of its last change (seconds and nanoseconds), which no program can put back.
+type Stamp = Option<(u64, u64, i64, i64)>;
+/// The last read, with the stamp the file had then: a status call asks for the Bots of every session, and the file is read again only when it changed.
 static CACHE: Mutex<Option<(PathBuf, Stamp, Vec<Bot>)>> = Mutex::new(None);
+/// A file system counts time in steps (a tick of the kernel, a second, two on FAT): a file changed twice within one step has one stamp for two contents, so a read is kept only when the
+/// file had been still for longer than any step when it was read.
+const STILL_S: i64 = 2;
 
 fn stamp(path: &Path) -> Stamp {
-    std::fs::metadata(path).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
+    std::fs::metadata(path).ok().map(|m| (m.ino(), m.len(), m.ctime(), m.ctime_nsec()))
+}
+
+/// Whether a read of a file with this stamp, made at `now` (seconds of the clock), may be kept: no file is no race, a file changed within the last `STILL_S` seconds (or after `now`) is not kept.
+fn still(read: &Stamp, now: i64) -> bool {
+    read.is_none_or(|(_, _, changed, _)| changed + STILL_S < now)
 }
 
 /// The former folders of a record: none when the field is not there, `None` when it is there and is not a list of strings.
@@ -194,7 +203,7 @@ pub fn load(state: &Path) -> Result<Vec<Bot>, String> {
         Ok(text) => parse(&text),
     };
     match &read {
-        Ok(bots) => *CACHE.lock().unwrap() = Some((path, now, bots.clone())),
+        Ok(bots) => *CACHE.lock().unwrap() = still(&now, SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))).then(|| (path, now, bots.clone())),
         Err(why) => {
             static SAID: Mutex<Option<(PathBuf, Stamp)>> = Mutex::new(None);
             let mut said = SAID.lock().unwrap();

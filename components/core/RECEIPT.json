@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.8,
-    "peak_mib": 40.7,
+    "compile_s": 5.2,
+    "peak_mib": 40.0,
     "wall_s": 1.57
   },
-  "date": "2026-12-11",
-  "hash": "b9a43e1532550be0d0c4bdb9037e1c6dbb5b9070a2ab5b70ad75b8dd3af2347e",
+  "date": "2026-12-12",
+  "hash": "3c8f1190a1181065b882d5a9a1af4a27ecd7a3abdd3423c642c8c36d1c7cca34",
   "inputs": {
     "dependencies": [
       {
@@ -18,7 +18,7 @@
         "name": "lico-agy-store"
       },
       {
-        "hash": "1024a3201435fef3fb278752999b7db4e7edc0dcfab7ddd4204d86767abb2396",
+        "hash": "8d2e2c5b0aa461649cbcf296a26ccced0241f513964486c48d9acf7a9357ed88",
         "name": "lico-bots"
       },
       {

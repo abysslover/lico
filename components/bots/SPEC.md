@@ -1,4 +1,4 @@
-# lico-bots 0.0.1 - specification
+# lico-bots 0.0.2 - specification
 
 Written for: `lico-bots 0.0.1` (M28-P04). The code is the three modules that lived in the host library as `bots`, `bot_memory` and `bot_cli`, moved verbatim with their 49 unit tests (`bots` 27, `bot_memory` 14, `bot_cli` 8). One assertion of one test, the one that reads `slash::ask_text`, went to the host as a test of its own (`slash_tests`).
 
@@ -26,6 +26,7 @@ All of them are what the 49 unit tests pin today and none changes with the move.
 4. **A note is written whole** with the version before it kept, within `MAX_BYTES`; a write of the very text changes nothing; a temporary file left by a crash never leaks into the next note; an id that is not twelve hex digits names no file.
 5. **A pin and the places it came from**: an unpin takes the session back where it was, and a folder that is gone is the Bots place.
 6. **The request of a command takes the flags it knows, each once**, and a usage error is returned, not printed.
+7. **The record read is the record on the disk** (0.0.2, M28-P09): `load` keeps its last read so that a status call does not read the file for every session, and answers from it only while the file is the one that was read (its inode, its size and the time of its last change, which no program can put back) and had been still for more than two seconds when it was read. A file system counts time in steps, so a record written twice within one step has one time for two contents; 0.0.1 kept its read by the modification time and the size and answered such a record, or one whose time a program had put back, with the record of before (SEEN: a test failed 12 times in 200 runs for this reason). Two unit tests pin it.
 
 ## Errors
 
@@ -37,7 +38,7 @@ All of them are what the 49 unit tests pin today and none changes with the move.
 
 ## Versioning
 
-Adding a name is a patch. Changing the format of `bots.json` or of a note, a limit, or what a function returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest and takes a new one on purpose.
+Adding a name is a patch, and so is a repair that makes a function do what an invariant above says (0.0.2: invariant 7). Changing the format of `bots.json` or of a note, a limit, or what a function returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest and takes a new one on purpose.
 
 ## Contract tests
 

@@ -1,6 +1,6 @@
 [package]
 name = "lico-bots"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 description = "The pinned Bots: the record of them (one for each work directory, an address made once, the former folders of a moved Bot), the memory note of a Bot, the words of its start note and the request builder of the command line."
 publish = false

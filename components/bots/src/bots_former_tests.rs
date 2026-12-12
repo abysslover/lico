@@ -1,5 +1,5 @@
 //! Tests of the move of a pinned Bot to another directory (M25-P28d) in the record (`bots.rs`): `set_dir`, `restore`, the former folders and how they are read back. The state folders are made under the
-//! temporary directory; nothing here names a folder of the owner.
+//! temporary directory; nothing here names a folder of the owner. The last two tests are of the read itself (M28-P09): a record that changed is never answered from the read before it.
 
 use super::*;
 use std::os::unix::fs::MetadataExt;
@@ -167,4 +167,38 @@ fn the_record_is_written_before_the_program_is_brought_back_and_put_back_as_it_w
         Ok(())
     });
     assert_eq!((taken, ran.get()), (Err("bot_exists"), false), "a folder the record refuses is a move that the program side is never asked to make");
+}
+
+#[test]
+fn a_record_written_again_at_the_same_size_with_the_time_of_the_file_put_back_is_read_again() {
+    // the read before was kept by the time and the size of the file: a second write within one step of the file system's clock (or one that puts the time back, as here, so that the
+    // test does not depend on the clock) was answered with the record of before
+    let state = state();
+    let entry = |former: &str| json!({"bots": [{"bot": bot(1, "").id, "dir": "/work/a", "session": bot(1, "").session, "program": "claude", "former": [former]}]}).to_string();
+    std::fs::write(state.join(FILE), entry("/work/x")).unwrap();
+    let written = std::fs::metadata(state.join(FILE)).unwrap().modified().unwrap();
+    assert_eq!(load(&state).unwrap()[0].former, vec!["/work/x".to_string()]);
+    std::fs::write(state.join(FILE), entry("/work/y")).unwrap();
+    std::fs::File::options().write(true).open(state.join(FILE)).unwrap().set_modified(written).unwrap();
+    let now = std::fs::metadata(state.join(FILE)).unwrap();
+    assert_eq!((now.modified().unwrap(), now.len()), (written, entry("/work/x").len() as u64), "the time and the size are those of the first write");
+    assert_eq!(load(&state).unwrap()[0].former, vec!["/work/y".to_string()], "and the record is the second one");
+    std::fs::write(state.join(FILE), entry("/work/a")).unwrap();
+    assert!(load(&state).is_err(), "a record that cannot be right, of the same size, is not hidden by the good one read before it");
+}
+
+#[test]
+fn a_read_is_kept_only_of_a_file_that_had_been_still_for_longer_than_a_step_of_the_clock() {
+    let changed_at = |seconds: i64| Some((7, 120, seconds, 0));
+    assert!(still(&None, 0), "no file: nothing to race with, and a file that appears has a stamp");
+    assert!(!still(&changed_at(100), 100) && !still(&changed_at(100), 100 + STILL_S), "changed in this step, or as long ago as the longest step: read again");
+    assert!(still(&changed_at(100), 101 + STILL_S), "still for longer than that: kept");
+    assert!(!still(&changed_at(100), 50), "a file changed after now (the clock went back) is never kept");
+    let file = state().join(FILE);
+    std::fs::write(&file, "{}").unwrap();
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000)).unwrap();
+    let on_disk = std::fs::metadata(&file).unwrap();
+    assert_eq!(on_disk.mtime(), 1_000, "a program put the time of the file where it wanted");
+    assert_eq!(stamp(&file), Some((on_disk.ino(), 2, on_disk.ctime(), on_disk.ctime_nsec())), "the stamp is the time of the last change, which stays the kernel's");
+    assert!(on_disk.ctime() > 1_000 && stamp(&state().join("absent")).is_none(), "and what is not there has no stamp");
 }
