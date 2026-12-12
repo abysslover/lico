@@ -15,7 +15,8 @@ pub type Rect = [f32; 4]; // x0, y0, x1, y1 in window pixels
 pub enum Action {
     Menu(usize),
     Item(usize, usize),
-    Toolbar(usize),
+    /// A button of the toolbar, by its name (`ToolBtn::id`): the row of buttons is not the same in every frame, so a place in it says nothing (`M28-P09`).
+    Toolbar(&'static str),
     HostItem(usize),
     Session(String),
     Tab(String),

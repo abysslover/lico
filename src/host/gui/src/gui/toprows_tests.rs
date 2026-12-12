@@ -126,3 +126,75 @@ fn the_first_chat_card_starts_two_units_under_the_second_block() {
         near(card[1], rows.first + rows.second + 2.0 * scale, &format!("the first card's top (scale {scale})"));
     }
 }
+
+// --- a button is its name, not its place in the row (`M28-P09`) ---------------------------------------------------
+// The row is not the same in every frame: Copy is a button only while something is marked, and it stands before the theme. Before `M28-P09` a box, a press and the pointer were tied to a button
+// by its place, read against the row as it is now: with words just marked and no frame drawn since, the view said the theme's box was Copy's and a press on the theme copied; and a press on the
+// drawn Copy button with words marked in the input box unmarked them first, so that the place was the theme's, and changed the look of the window.
+
+/// A press of the left button at the middle of `r`, as the window gets it.
+fn press(app: &mut App, r: [f32; 4]) {
+    use winit::event::{DeviceId, ElementState, MouseButton, WindowEvent};
+    app.ui.mouse = (f64::from((r[0] + r[2]) / 2.0), f64::from((r[1] + r[3]) / 2.0));
+    app.toolbar_hover_moved();
+    assert!(app.ui_window_event(&WindowEvent::MouseInput { device_id: DeviceId::dummy(), state: ElementState::Pressed, button: MouseButton::Left }));
+}
+
+/// A window with the words `some words` in the input box, nothing drawn yet, and the texts it gave to the clipboard (no clipboard of the machine is touched).
+fn with_words() -> (App, std::sync::mpsc::Receiver<crate::gui::ui::clip::Job>) {
+    let mut app = app(1.0, false);
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.ui.clip_tx = Some(tx);
+    app.ed.set("some words".into());
+    (app, rx)
+}
+
+fn box_in_view(app: &App, id: &str) -> serde_json::Value {
+    let view = app.toolbar_json();
+    let button = view["buttons"].as_array().expect("buttons").iter().find(|b| b["id"] == id).unwrap_or_else(|| panic!("the button {id}")).clone();
+    button["rect"].clone()
+}
+
+#[test]
+fn a_button_the_last_frame_did_not_draw_has_no_box_and_a_press_on_the_theme_stays_the_themes() {
+    let (mut app, copied) = with_words();
+    let mut buf = vec![0u32; W * H];
+    assert!(app.compose(&mut buf, W, H, 0).is_some());
+    let theme = app.ui.toolbar_geom.rect_of("theme").expect("the theme was drawn");
+    assert_eq!(app.ui.toolbar_geom.rect_of("copy"), None, "nothing is marked: no Copy button");
+    app.ed.select_all(); // Copy is a button now, and the frame on the screen is still the one without it
+    assert!(app.toolbar_entries().iter().any(|b| b.id == "copy"));
+    assert!(box_in_view(&app, "copy").is_null(), "the view gives no box to a button that is not on the screen: {}", box_in_view(&app, "copy"));
+    assert_eq!(box_in_view(&app, "theme"), serde_json::json!(theme), "and the theme keeps its own");
+    press(&mut app, theme);
+    assert_eq!(app.toolbar_json()["hover"], "Theme: light", "the word beside the buttons is of the button under the pointer (the theme, which now says light), not of Copy");
+    assert_eq!(app.ui.theme.choice, crate::gui::theme::Choice::Light, "the press on the theme's box changed the look");
+    assert_eq!((app.ui.copied, copied.try_recv().is_ok()), (0, false), "and copied nothing");
+    assert!(!app.ed.has_selection(), "a press on a button that is not Copy unmarks the words, as it always did");
+    app.ed.select_all();
+    assert!(app.compose(&mut buf, W, H, 0).is_some());
+    let copy = app.ui.toolbar_geom.rect_of("copy").expect("the next frame draws Copy");
+    assert_eq!(app.ui.toolbar_geom.rect_of("theme"), Some(theme), "the theme stays at the right edge");
+    assert!(copy[2] <= theme[0], "Copy stands to the left of it: {copy:?} against {theme:?}");
+    assert_eq!(app.ui.toolbar_geom.ids.len(), app.ui.toolbar_geom.rects.len(), "one name for each box");
+}
+
+#[test]
+fn a_press_on_the_copy_button_copies_the_words_marked_in_the_input_box_and_leaves_them_marked() {
+    let (mut app, copied) = with_words();
+    app.ed.select_all();
+    let mut buf = vec![0u32; W * H];
+    assert!(app.compose(&mut buf, W, H, 0).is_some());
+    let copy = app.ui.toolbar_geom.rect_of("copy").expect("Copy was drawn");
+    press(&mut app, copy);
+    assert_eq!(app.ui.copied, 1, "one copy");
+    assert!(matches!(copied.try_recv().expect("a text for the clipboard").source, crate::gui::ui::clip::Source::Text(t) if t == "some words"));
+    assert_eq!(app.ui.theme.choice, crate::gui::theme::Choice::Dark, "the look of the window is not touched");
+    assert!(app.ed.has_selection(), "the words stay marked, as after Copy of the Edit menu");
+    // another button unmarks them, as it always did; the Copy button of the frame on the screen is then no button any more and a press on its box does nothing
+    let theme = app.ui.toolbar_geom.rect_of("theme").expect("the theme");
+    press(&mut app, theme);
+    assert!(!app.ed.has_selection() && app.ui.theme.choice == crate::gui::theme::Choice::Light);
+    press(&mut app, copy);
+    assert_eq!((app.ui.copied, app.ui.theme.choice), (1, crate::gui::theme::Choice::Light), "no copy and no other button's press");
+}

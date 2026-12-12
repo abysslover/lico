@@ -376,7 +376,7 @@ impl App {
                     self.ui.flash = None;
                     let hit = self.ui.controls.hit_at(x, y);
                     if !matches!(&hit, Some(Action::Session(_) | Action::Tab(_))) { self.ui.clicked = None; }
-                    if !matches!(hit, Some(Action::Item(..) | Action::Menu(_))) && (self.ui.menu_open.is_some() || hit.is_some() || !self.ed.contains(x, y)) { self.ed.clear_selection(); } // the menus act on the selection (Copy, Cut): a click in them keeps it (M22-P04a)
+                    if !matches!(hit, Some(Action::Item(..) | Action::Menu(_) | Action::Toolbar("copy"))) && (self.ui.menu_open.is_some() || hit.is_some() || !self.ed.contains(x, y)) { self.ed.clear_selection(); } // the menus and the Copy button act on the selection (Copy, Cut): a click on them keeps it (M22-P04a, M28-P09)
                     if self.chatmenu_click(hit.clone()) {
                     } else if let Some(open) = self.ui.menu_open {
                         match hit {
@@ -391,7 +391,7 @@ impl App {
                         match hit {
                             Some(ref a) if self.bot_switch_click(a) || self.llm_click(a) || self.path_click(a) || self.window_btn_click(a) || self.sidebar_click(a) || self.wizard_click(a) || self.account_click(a) || self.signin_click(a) || self.choices_click(a) || self.board_click(a) => {}
                             Some(Action::Menu(m)) => self.menu_open_at(m),
-                            Some(Action::Toolbar(i)) => self.toolbar_click(i),
+                            Some(Action::Toolbar(id)) => self.toolbar_click(id),
                             Some(Action::Session(id) | Action::Tab(id)) => self.row_click(id),
                             Some(Action::CloseTab(id)) => self.close_tab_by_id(id),
                             Some(Action::CallTab(cid)) => self.open_call_tab(&cid),

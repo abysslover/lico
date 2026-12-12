@@ -44,9 +44,12 @@ pub struct ToolBtn {
 #[derive(Default)]
 pub struct ToolbarGeom {
     pub rects: Vec<[f32; 4]>,
+    /// The names of the buttons of `rects`, in step with it: the buttons of the frame the window drew last. The row of buttons changes between two frames (Copy is there only while something is marked),
+    /// so a box, a press and the pointer are tied to a button by its name and never by its place in the row (`M28-P09`).
+    pub ids: Vec<&'static str>,
     pub host_items: Vec<(usize, [f32; 4])>,
     /// The button the pointer is over (its word is shown beside the buttons).
-    pub hover: Option<usize>,
+    pub hover: Option<&'static str>,
     /// The icons of the wizard's first step as the window drew them last, and the one the pointer is over (`M22-P04b`, see `picker.rs`).
     pub tiles: Vec<[f32; 4]>,
     pub tile_hover: Option<usize>,
@@ -60,6 +63,14 @@ pub struct ToolbarGeom {
     pub choices: Vec<(&'static str, usize, [f32; 4])>,
     /// The boxes of the board as the window drew them last: the part (`tab`), its index and its box (`M27-P04c`, see `board_cards.rs`).
     pub board: Vec<(&'static str, usize, [f32; 4])>,
+}
+
+impl ToolbarGeom {
+    /// The box of the button `id` in the frame the window drew last; none when that frame had no such button or no room for it.
+    pub(crate) fn rect_of(&self, id: &str) -> Option<[f32; 4]> {
+        let at = self.ids.iter().position(|drawn| *drawn == id)?;
+        self.rects.get(at).copied().filter(|r| r[2] > r[0])
+    }
 }
 
 /// The height of a text button of the toolbar (the Files panel's words): one line and a pixel, as the icons were before `M24-P09`.
@@ -191,9 +202,10 @@ impl App {
         out
     }
 
-    pub(crate) fn toolbar_click(&mut self, index: usize) {
+    /// A press on the button `id` of the frame the window drew last. A button that is no longer one (the row changed since that frame) does nothing: it never becomes the press of another button.
+    pub(crate) fn toolbar_click(&mut self, id: &str) {
         let entries = self.toolbar_entries();
-        let Some(btn) = entries.get(index) else { return };
+        let Some(btn) = entries.iter().find(|b| b.id == id) else { return };
         let (cmd, label, reason) = (btn.cmd, btn.label.clone(), btn.reason);
         self.menu_close();
         self.close_files_host_popup();
@@ -231,7 +243,7 @@ impl App {
     /// Moves the hover to the button under the pointer; true when it changed (the window then redraws).
     pub(crate) fn toolbar_hover_moved(&mut self) -> bool {
         let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
-        let over = self.ui.toolbar_geom.rects.iter().position(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
+        let over = self.ui.toolbar_geom.rects.iter().position(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]).and_then(|at| self.ui.toolbar_geom.ids.get(at).copied());
         let tile = self.ui.toolbar_geom.tiles.iter().position(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
         let changed = over != self.ui.toolbar_geom.hover || tile != self.ui.toolbar_geom.tile_hover;
         (self.ui.toolbar_geom.hover, self.ui.toolbar_geom.tile_hover) = (over, tile);
@@ -254,8 +266,7 @@ impl App {
         let buttons: Vec<Value> = self
             .toolbar_entries()
             .into_iter()
-            .enumerate()
-            .map(|(i, b)| {
+            .map(|b| {
                 json!({
                     "id": b.id,
                     "label": b.label,
@@ -263,11 +274,11 @@ impl App {
                     "enabled": b.reason.is_none(),
                     "active": b.active,
                     "reason": b.reason,
-                    "rect": self.ui.toolbar_geom.rects.get(i).filter(|r| r[2] > r[0]),
+                    "rect": self.ui.toolbar_geom.rect_of(b.id),
                 })
             })
             .collect();
-        let hover = self.ui.toolbar_geom.hover.and_then(|i| self.toolbar_entries().into_iter().nth(i)).map(|b| b.label);
+        let hover = self.ui.toolbar_geom.hover.and_then(|id| self.toolbar_entries().into_iter().find(|b| b.id == id)).map(|b| b.label);
         json!({"shown": self.ui.menu, "buttons": buttons, "hover": hover, "host_popup": self.files_host_popup_json()})
     }
 
@@ -288,6 +299,7 @@ impl App {
         self.ui.menu_geom.titles.clear();
         self.ui.menu_geom.items.clear();
         self.ui.toolbar_geom.rects.clear();
+        self.ui.toolbar_geom.ids.clear();
         self.ui.toolbar_geom.host_items.clear();
         if !self.ui.menu {
             return;
@@ -353,6 +365,7 @@ impl App {
         let right_w = if theme_out { 0.0 } else { right_w };
         let stop = edge - right_w - if theme_out { 0.0 } else { group_gap.min(8.0 * s) };
         let mut right_x = edge;
+        self.ui.toolbar_geom.ids.extend(tool_entries.iter().map(|b| b.id));
         for (i, btn) in tool_entries.iter().enumerate() {
             let bw = if btn.icon.is_some() { icon_w } else { widths[i] + pad * s };
             if btn.at_right && theme_out {
@@ -369,13 +382,13 @@ impl App {
                 tx
             };
             if !btn.at_right && x + bw > stop {
-                self.ui.toolbar_geom.rects.push([0.0; 4]); // it does not fit: no box, so no click and no hover (the indexes of the buttons stay)
+                self.ui.toolbar_geom.rects.push([0.0; 4]); // it does not fit: no box, so no click and no hover (the boxes stay in step with the names)
                 continue;
             }
             let r = button_rect(btn.icon.is_some(), x, bw, by0, side, text_h);
             let (fill, col) = if btn.reason.is_some() {
                 (0xFF1B_222D, dim)
-            } else if btn.active || (btn.icon.is_some() && hover == Some(i)) {
+            } else if btn.active || (btn.icon.is_some() && hover == Some(btn.id)) {
                 (0xFF2C_4A78, ink)
             } else {
                 (0xFF23_2E3E, ink)
@@ -384,12 +397,12 @@ impl App {
                 Some(icon) => {
                     controls::fill(buf, width, height, r, fill);
                     icons::draw(buf, width, height, icon, r, if btn.reason.is_some() { 0xFF70_7880 } else { 0xFFE0_E0E0 }, fill);
-                    controls.target(r, Action::Toolbar(i));
-                    if hover == Some(i) {
+                    controls.target(r, Action::Toolbar(btn.id));
+                    if hover == Some(btn.id) {
                         tip = Some(btn.label.clone());
                     }
                 }
-                None => controls.button(fs, swash, buf, width, height, r, &btn.label, fill, col, Action::Toolbar(i)),
+                None => controls.button(fs, swash, buf, width, height, r, &btn.label, fill, col, Action::Toolbar(btn.id)),
             }
             self.ui.toolbar_geom.rects.push(r);
             if btn.at_right {

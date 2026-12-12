@@ -346,11 +346,11 @@ mod window {
         let mut a = app(1.0, false);
         let index = a.toolbar_entries().iter().position(|b| b.id == "theme").unwrap();
         a.panel_open(Step::Label);
-        a.toolbar_click(index);
+        a.toolbar_click("theme");
         assert!(a.ui.panel.is_some(), "the panel stays: the look is not a place to go");
         assert_eq!(a.ui.theme.choice, Choice::Light);
         a.panel_close();
-        a.toolbar_click(index);
+        a.toolbar_click("theme");
         assert_eq!(a.ui.theme.choice, Choice::System);
         let entries = a.toolbar_entries();
         assert!(entries[index].at_right && index + 1 == entries.len(), "the theme is the last icon and stays at the right edge");
