@@ -176,6 +176,23 @@ def rust_module(path):
     return path.removeprefix(HOSTD).split("/")[0].removesuffix(".rs")
 
 
+def test_homes(files, root=REPO):
+    """{module of the map: the module its tests run under}. A file of the host's root that another file of the root declares by its path
+    (`#[path = "pane_tests.rs"] mod tests;` in `pane.rs`) is a module of the map by its file name, `pane_tests`, but its tests are `pane::tests::...`:
+    a filter of its own name matches none of them (`M28-P10`: a commit of such a file alone was refused because no test ran, and beside other filters
+    its tests were left out). The root itself declares modules, not tests, and is not read."""
+    homes = {}
+    for f in files:
+        if f.startswith(HOSTD) and f.endswith(".rs") and "/" not in f.removeprefix(HOSTD) and f != HOST_ROOT:
+            try:
+                text = (Path(root) / f).read_text(errors="replace")
+            except OSError:
+                continue
+            for name in re.findall(r'#\[path = "([A-Za-z0-9_]+)\.rs"\]', text):
+                homes[name] = f.removeprefix(HOSTD).removesuffix(".rs")
+    return homes
+
+
 def _group_heads(rest):
     """`rest` starts at the `{` of a `use` group: the first path segment of each item at the group's own level (what is nested deeper
     belongs to that item), or None where the group or an item is not a plain path (a glob, `self`, unbalanced braces)."""
@@ -338,6 +355,7 @@ def select(paths, tmap=None, files=None, root=REPO):
     areas_of_file = tmap.get("areas", {})
     packages = component_packages(files, root)
     module_areas = tmap.get("rust", {}).get("modules", {})
+    homes = test_homes(files, root)
     result = Selection()
     result.warnings = [f"rust module {m} names `{snippet}` in a shape the scan cannot read: assumed to use every module" for m, snippet in unreadable]
 
@@ -370,7 +388,7 @@ def select(paths, tmap=None, files=None, root=REPO):
             consumers = component_users(files, name, names, reexports, root)
             affected = consumers                                                        # the modules that name it, their own tests only (the rule), not what uses them
             areas = set().union(*(set(module_areas.get(m, ["*"])) for m in affected)) if affected else set()
-            result.cargo |= {f"{m}::" for m in sorted(affected)}
+            result.cargo |= {f"{homes.get(m, m)}::" for m in sorted(affected)}
             result.files |= {f for f in test_files if runs(f, areas)} if affected else set()
             result.reasons.append((path, f"component {name}: its own tests; consumers {', '.join(sorted(consumers)) or 'none'}; their own tests only"))
             if (source := next((entry for entry in tmap.get("sources", []) if glob_match(path, entry["glob"])), None)):
@@ -397,7 +415,7 @@ def select(paths, tmap=None, files=None, root=REPO):
         elif module is not None and module in module_areas:
             dependents = rust_dependents(uses, module)
             areas = set().union(*(set(module_areas.get(m, ["*"])) for m in dependents))
-            result.cargo |= {f"{m}::" for m in sorted(dependents)}
+            result.cargo |= {f"{homes.get(m, m)}::" for m in sorted(dependents)}
             result.files |= {f for f in test_files if runs(f, areas)}
             result.reasons.append((path, f"rust module {module}; used by {', '.join(sorted(dependents - {module})) or 'nothing'}; areas {', '.join(sorted(areas))}"))
         elif module is not None and module not in module_areas and not (Path(root) / path).exists():

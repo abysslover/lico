@@ -355,6 +355,39 @@ def test_a_component_the_root_re_exports_by_name_is_used_by_the_modules_that_nam
     assert testmap.root_reexports(sorted(files), tmp_path) == {"lico_k": {"a"}}, "one name without a group; a re-export of the crate's own module is no component"
 
 
+def test_the_unit_tests_of_a_file_declared_by_its_path_are_asked_for_under_the_module_that_declares_it(tree):
+    # found by M28-P10-S3: `pane_tests.rs` is the module `pane_tests` of the map, but `pane.rs` declares it (`#[path = "pane_tests.rs"] mod tests;`), so its tests are
+    # `pane::tests::...` and the filter `pane_tests::` matched none of them: a commit of that file alone was refused (no test ran), and beside other filters its tests were left out
+    files = dict(TREE)
+    files[HOSTD + "leaf.rs"] = "pub fn f() {}\n\n#[cfg(test)]\n#[path = \"leaf_tests.rs\"]\nmod tests;\n"
+    files[HOSTD + "leaf_tests.rs"] = "use super::*;\nuse crate::keyring;\n#[test]\nfn t() {}\n"
+    files[HOSTD + "unified.rs"] = TREE[HOSTD + "unified.rs"] + "mod leaf;\n"
+    for name in (HOSTD + "leaf.rs", HOSTD + "leaf_tests.rs", HOSTD + "unified.rs"):
+        tree.joinpath(name).write_text(files[name])
+    tmap = {**TMAP, "rust": {**TMAP["rust"], "modules": {**TMAP["rust"]["modules"], "leaf": ["host"], "leaf_tests": ["host"]}}}
+    assert testmap.test_homes(sorted(files), tree) == {"leaf_tests": "leaf"}
+    tree.joinpath(HOSTD + "lib.rs").write_text('#[path = "elsewhere.rs"]\nmod other;\n')
+    assert testmap.test_homes(sorted(files) + [HOSTD + "lib.rs", HOSTD + "gone.rs"], tree) == {"leaf_tests": "leaf"}, "the root declares modules, not tests; a file that is gone is not read"
+    tree.joinpath(HOSTD + "lib.rs").unlink()
+    assert testmap.select([HOSTD + "leaf_tests.rs"], tmap=tmap, files=sorted(files), root=tree).cargo == {"leaf::"}
+    assert testmap.select([HOSTD + "leaf.rs"], tmap=tmap, files=sorted(files), root=tree).cargo == {"leaf::"}
+    assert testmap.select([HOSTD + "keyring.rs"], tmap=tmap, files=sorted(files), root=tree).cargo == {"keyring::", "leaf::"}, "the test file names the changed module: its tests, under the name they have"
+    assert testmap.select([HOSTD + "core.rs"], tmap=tmap, files=sorted(files), root=tree).cargo == chosen(tree, HOSTD + "core.rs")[0].cargo, "a module no such file names: as before"
+
+
+def test_in_the_real_tree_no_filter_of_the_unit_tests_is_the_name_of_a_file_whose_tests_run_under_another_module():
+    homes = testmap.test_homes(REAL_FILES)
+    assert {"pane_tests": "pane", "slash_tests": "slash", "parts_tests": "parts"}.items() <= homes.items(), homes
+    assert all(home in REAL["rust"]["modules"] and name in REAL["rust"]["modules"] for name, home in homes.items()), homes
+    for name, home in sorted(homes.items()):
+        cargo = testmap.select([HOSTD + name + ".rs"], files=REAL_FILES).cargo
+        assert f"{home}::" in cargo and not {c for c in cargo if c.removesuffix("::") in homes}, (name, sorted(cargo))
+    for path in ("components/core/src/session.rs", "components/png/src/lib.rs", HOSTD + "core.rs"):
+        cargo = testmap.select([path], files=REAL_FILES).cargo
+        assert not {c for c in cargo if c.removesuffix("::") in homes}, (path, sorted(c for c in cargo if c.removesuffix("::") in homes))
+    print(f"{len(homes)} test files of the host's root run under the module that declares them: {sorted(homes)}")
+
+
 def test_in_the_real_tree_a_change_of_any_component_that_the_program_uses_selects_unit_tests_that_exist():
     # a filter that matches no test makes the gate refuse the commit (`selected_nothing`): a component whose only filter is the root's would never pass
     files = testmap.tracked()
