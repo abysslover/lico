@@ -71,7 +71,7 @@ pub fn label(shared: &Shared, provider: &str) -> String {
 
 /// What the person chose, if they did: `on` or `off` (the settings file keeps nothing else).
 pub fn chosen(shared: &Shared, provider: &str) -> Option<&'static str> {
-    crate::clipboard::settings::native_value(&shared.cfg.handoff_dir, provider)
+    crate::host_settings::native_value(&shared.cfg.handoff_dir, provider)
 }
 
 /// The state that counts: the person's `off`, else on (the default since `M22-P02`; `chosen` is `on` or `off` and nothing else).

@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::clipboard::settings::{notifications_enabled, settings_path};
+use crate::host_settings::{notifications_enabled, settings_path};
 use crate::core::Shared;
 
 const LABEL_CHARS: usize = 40;
@@ -145,7 +145,7 @@ mod tests {
         run_once(&OsString::from(&bin), "'docs' needs approval");
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "--app-name=Lico|Lico|'docs' needs approval\n");
 
-        crate::clipboard::settings::set_settings(&handoff, None, Some(false)).unwrap();
+        crate::host_settings::set_settings(&handoff, None, Some(false)).unwrap();
         assert!(!notifications_enabled(&settings_path(&handoff)));
         fire_with(&handoff, OsString::from(&bin), "s1111111", Some("docs"), None, "finished");
         std::thread::sleep(Duration::from_millis(40));

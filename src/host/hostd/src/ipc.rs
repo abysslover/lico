@@ -196,13 +196,13 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("settings.set", "native_claude" | "native_codex") => matches!(value.as_str(), Some("on" | "off" | "ask")),
             ("settings.set", "group_by") => matches!(value.as_str(), Some("account" | "workspace")),
             ("settings.set", "theme") => matches!(value.as_str(), Some("dark" | "light" | "system")),
-            ("settings.set", "font_px") => in_range(value, crate::clipboard::settings::MIN_FONT_PX, crate::clipboard::settings::MAX_FONT_PX),
+            ("settings.set", "font_px") => in_range(value, crate::host_settings::MIN_FONT_PX, crate::host_settings::MAX_FONT_PX),
             ("settings.set", "last_cwd") => matches!(value, Value::String(s) if s.is_empty() || lico_util::shape::valid_path_shape(s)),
             ("settings.set", "last_view") => matches!(value.as_str(), Some("start" | "files" | "session")),
-            ("settings.set", "last_session") => matches!(value, Value::String(s) if s.is_empty() || crate::clipboard::settings::valid_session_ref(s)),
-            ("settings.set", "dir_history") => crate::clipboard::settings::valid_dir_history_array(value),
-            ("settings.set", "dir_history_idx") => in_range(value, 0, crate::clipboard::settings::MAX_DIR_NAV as i64 - 1),
-            ("settings.set", "dir_bookmarks") => crate::clipboard::settings::valid_dir_bookmarks_array(value),
+            ("settings.set", "last_session") => matches!(value, Value::String(s) if s.is_empty() || crate::host_settings::valid_session_ref(s)),
+            ("settings.set", "dir_history") => crate::host_settings::valid_dir_history_array(value),
+            ("settings.set", "dir_history_idx") => in_range(value, 0, crate::host_settings::MAX_DIR_NAV as i64 - 1),
+            ("settings.set", "dir_bookmarks") => crate::host_settings::valid_dir_bookmarks_array(value),
             ("folder.git", "cwd") => valid_str(value, 1024),
             ("folder.list", "cwd") | ("folder.read", "path") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
             ("folder.list", "show_hidden") => value.is_boolean(),
@@ -422,7 +422,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "approval.text" => crate::pending::text_page(shared, session, generation.unwrap_or(0), int(request, "approval_id").unwrap_or(0), int(request, "offset").unwrap_or(0) as usize, int(request, "limit").unwrap_or(crate::pending::PAGE as i64) as usize),
         "approval.answer" => crate::input::approval_answer(shared, session, generation.unwrap_or(0), int(request, "approval_id").unwrap_or(0), text(request, "answer"), request.get("keep").and_then(Value::as_bool).unwrap_or(false)),
         "settings.set" => {
-            let reply = crate::clipboard::settings::apply_settings(shared, crate::clipboard::settings::Patch::of_map(request));
+            let reply = crate::admin::apply_settings(shared, crate::host_settings::Patch::of_map(request));
             if reply.is_ok() && (request.contains_key("native_claude") || request.contains_key("native_codex")) {
                 crate::chats::prewarm(shared); // a provider's own home was turned on: its index is built now, not by the first list that asks
             }

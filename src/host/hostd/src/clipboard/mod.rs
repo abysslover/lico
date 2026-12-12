@@ -13,14 +13,7 @@
 //! use), `bad_image` (the bytes are not a PNG), `no_display`, `x_error`.
 
 pub mod job;
-pub mod settings;
 pub mod write;
-#[cfg(test)]
-mod agent_panes_tests;
-#[cfg(test)]
-mod open_tests;
-#[cfg(test)]
-mod theme_tests;
 #[cfg(test)]
 mod write_tests;
 #[cfg(test)]

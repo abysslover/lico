@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 
 use crate::core::{check_generation, find, session_purge, start_provider, state_name, Reply, Shared};
+use crate::host_settings::{update_settings, Patch};
 use crate::session::{obj, Session, State};
 
 /// Operations bound to a stateful Unix-socket subscriber or local file attachment slot; `POST /v1` over HTTP refuses them with `bad_request`.
@@ -90,6 +91,20 @@ pub const HTTP_ROUTES: &[&str] = &[
     "DELETE /v1/views/<view>",
 ];
 
+/// Validates workspace paths against the host's folder rules (`folders::remember_cwd`) before writing `settings.json`.
+pub fn apply_settings(shared: &Shared, patch: Patch<'_>) -> Reply {
+    if patch.agent_panes == Some(false) || patch.agent_panes_pause == Some(true) {
+        crate::pane::of(shared).clear(); // the stop is the person's: what agents did before it is forgotten, and no cue comes back when the control is switched on again
+    }
+    if let Some(raw) = patch.last_cwd {
+        if !raw.is_empty() {
+            let canon = crate::folders::remember_cwd(shared, raw)?;
+            return update_settings(&shared.cfg.handoff_dir, Patch { last_cwd: Some(&canon), ..patch });
+        }
+    }
+    update_settings(&shared.cfg.handoff_dir, patch)
+}
+
 pub fn capabilities(shared: &Shared) -> Reply {
     let mcp_tools: Vec<&'static str> = crate::mcp::TOOLS.iter().map(|t| t.name).collect();
     Ok(obj(json!({
@@ -106,8 +121,8 @@ pub fn capabilities(shared: &Shared) -> Reply {
             "max_input_text": crate::wire::MAX_INPUT_TEXT,
             "max_sessions": shared.cfg.max_sessions,
             "retain": shared.cfg.retain,
-            "font_px_min": crate::clipboard::settings::MIN_FONT_PX,
-            "font_px_max": crate::clipboard::settings::MAX_FONT_PX,
+            "font_px_min": crate::host_settings::MIN_FONT_PX,
+            "font_px_max": crate::host_settings::MAX_FONT_PX,
         },
     })))
 }
@@ -372,6 +387,39 @@ mod tests {
         assert_eq!(reloaded.get(&created.id).unwrap().label, "Team Admin");
         assert_eq!(reloaded.default_for("claude").unwrap().id, created.id);
         assert_eq!(accounts.rename("a000000", "Ghost").err(), Some("unknown_account"));
+    }
+
+    /// The folder a person was last in goes through the host's folder rules before it is written (M28-P10-S4: the function came here from the settings file, which is a leaf now).
+    #[test]
+    fn the_last_folder_of_a_setting_is_written_as_the_rules_of_the_folders_give_it_and_a_refused_one_writes_nothing() {
+        let scratch = Scratch::new("admin_last_cwd");
+        let shared = crate::test_shared::shared(&scratch.0);
+        let settings = crate::host_settings::settings_path(&shared.cfg.handoff_dir);
+        let last = || crate::host_settings::status_json(&shared.cfg.handoff_dir).get("last_cwd").cloned();
+        let real = scratch.0.join("proj");
+        std::fs::create_dir_all(real.join("sub")).unwrap();
+        std::os::unix::fs::symlink(&real, scratch.0.join("link")).unwrap();
+        let canon = std::fs::canonicalize(&real).unwrap().to_string_lossy().into_owned();
+        let by_link = format!("{}/link/sub/..", scratch.0.display());
+        let patch = |cwd| crate::host_settings::Patch { last_cwd: Some(cwd), last_view: Some("files"), ..Default::default() };
+
+        let rep = super::apply_settings(&shared, patch(&by_link)).unwrap();
+        assert_eq!(rep["settings"]["last_cwd"], serde_json::json!(canon), "a link and dots are resolved before the folder is written");
+        assert_eq!(rep["settings"]["last_view"], serde_json::json!("files"), "the rest of the patch is written with it");
+        let in_file: serde_json::Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+        assert_eq!(in_file["last_cwd"], serde_json::json!(canon), "the file holds the resolved path, not the word that was given (the status would resolve either)");
+        assert_eq!(crate::folders::stored(&shared).0.first(), Some(&canon), "and the folder is the first of the recent ones");
+
+        let before = std::fs::read(&settings).unwrap();
+        let missing = format!("{}/missing", scratch.0.display());
+        let inside = shared.cfg.log_dir.to_string_lossy().into_owned();
+        for (cwd, said) in [(missing.as_str(), "folder_missing"), ("relative/dir", "folder_not_absolute"), (inside.as_str(), "folder_protected")] {
+            assert_eq!(super::apply_settings(&shared, patch(cwd)).err(), Some(said), "{cwd}");
+            assert_eq!(std::fs::read(&settings).unwrap(), before, "a refused folder writes nothing: {cwd}");
+        }
+
+        super::apply_settings(&shared, patch("")).unwrap();
+        assert_eq!(last(), None, "an empty folder forgets the last one and asks the rules nothing");
     }
 
     #[test]

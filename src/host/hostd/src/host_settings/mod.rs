@@ -1,3 +1,7 @@
+//! The host's settings file, a leaf of the host since M28-P10-S4 (it was `clipboard::settings`): it names the kernel, the safe open and the shape of an SSH host,
+//! so the tools, the panes, the notices and the native programs read a setting without naming the clipboard. The one function that needed the session state
+//! (`apply_settings`: the folder rules and the panes) is `admin::apply_settings`.
+//!
 //! Host settings in `settings.json` beside `handoff` in the state folder:
 //! - `clipboard_write` (M02-P04, S04b; SF-06): whether an AGENT may be offered `clipboard_write`; fails CLOSED (default `false`).
 //! - `notifications` (M02-P06, S02; NT-02): whether `lico-host` runs `notify-send` when a background session finishes or asks for approval; default `true`,
@@ -391,20 +395,6 @@ pub fn status_json(handoff_dir: &Path) -> Value {
     out
 }
 
-/// Validates workspace paths against the host's folder rules (`folders::remember_cwd`) before writing `settings.json`.
-pub fn apply_settings(shared: &crate::core::Shared, patch: Patch<'_>) -> crate::core::Reply {
-    if patch.agent_panes == Some(false) || patch.agent_panes_pause == Some(true) {
-        crate::pane::of(shared).clear(); // the stop is the person's: what agents did before it is forgotten, and no cue comes back when the control is switched on again
-    }
-    if let Some(raw) = patch.last_cwd {
-        if !raw.is_empty() {
-            let canon = crate::folders::remember_cwd(shared, raw)?;
-            return update_settings(&shared.cfg.handoff_dir, Patch { last_cwd: Some(&canon), ..patch });
-        }
-    }
-    update_settings(&shared.cfg.handoff_dir, patch)
-}
-
 /// Updates any subset of host settings in `settings.json` atomically (mode 0600, preserving other valid keys; refuses a link or folder).
 pub fn update_settings(handoff_dir: &Path, patch: Patch<'_>) -> crate::core::Reply {
     update_settings_at(handoff_dir, patch, clock())
@@ -617,6 +607,15 @@ pub fn set_settings(handoff_dir: &Path, clipboard_write: Option<bool>, notificat
 pub fn set_clipboard_write(handoff_dir: &Path, enabled: bool) -> crate::core::Reply {
     set_settings(handoff_dir, Some(enabled), None)
 }
+
+#[cfg(test)]
+mod agent_panes_tests;
+#[cfg(test)]
+mod clipboard_write_tests;
+#[cfg(test)]
+mod edge_tests;
+#[cfg(test)]
+mod theme_tests;
 
 #[cfg(test)]
 mod tests {

@@ -133,14 +133,14 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             _ => return Err((405, "bad_request")),
         },
         ["v1", "settings"] => match method {
-            "GET" => Ok(obj(json!({"settings": crate::clipboard::settings::status_json(&shared.cfg.handoff_dir)}))),
+            "GET" => Ok(obj(json!({"settings": crate::host_settings::status_json(&shared.cfg.handoff_dir)}))),
             "POST" => {
                 let mut map = body_map(request).map_err(bad)?;
                 map.insert("op".into(), json!("settings.set"));
                 if !valid_request("settings.set", &map) {
                     return Err(bad("bad_request"));
                 }
-                crate::clipboard::settings::apply_settings(shared, crate::clipboard::settings::Patch::of_map(&map))
+                crate::admin::apply_settings(shared, crate::host_settings::Patch::of_map(&map))
             }
             _ => return Err((405, "bad_request")),
         },

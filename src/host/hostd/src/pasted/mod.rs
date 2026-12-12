@@ -37,7 +37,7 @@ const MIN_FILE: u64 = 8;
 /// One slot call at a time, so that two calls cannot both see 7 files and make the eighth and ninth.
 static SLOT_LOCK: Mutex<()> = Mutex::new(());
 
-/// The folder of pasted pictures: beside the handoff folder (the manner of `clipboard::settings::settings_path`), so that no field of `Config` is needed.
+/// The folder of pasted pictures: beside the handoff folder (the manner of `host_settings::settings_path`), so that no field of `Config` is needed.
 pub fn pasted_dir(handoff_dir: &Path) -> PathBuf {
     handoff_dir.parent().unwrap_or(Path::new(".")).join("pasted")
 }

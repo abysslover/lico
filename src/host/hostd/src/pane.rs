@@ -358,7 +358,7 @@ impl Touches {
 
 /// The cues for the person's window, as `status` carries them: none while the person has the control switched off (what an agent did before the stop is not news).
 pub(crate) fn cues_json(shared: &Shared) -> Value {
-    if !crate::clipboard::settings::agent_panes_enabled(&crate::clipboard::settings::settings_path(&shared.cfg.handoff_dir)) {
+    if !crate::host_settings::agent_panes_enabled(&crate::host_settings::settings_path(&shared.cfg.handoff_dir)) {
         return Value::Array(Vec::new());
     }
     Value::Array(crate::pane::of(shared).cues(Instant::now()))
@@ -430,13 +430,13 @@ fn read(shared: &Arc<Shared>, tab: &str) -> Result<Answer, String> {
 /// MCP `pane` tool handler.
 pub(crate) fn pane(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>) -> Result<Answer, String> {
     counted(window(), caller, Instant::now())?;
-    match crate::clipboard::settings::agent_panes_state(&crate::clipboard::settings::settings_path(&shared.cfg.handoff_dir)) {
-        crate::clipboard::settings::PanesState::On => {}
-        crate::clipboard::settings::PanesState::Paused { .. } => {
+    match crate::host_settings::agent_panes_state(&crate::host_settings::settings_path(&shared.cfg.handoff_dir)) {
+        crate::host_settings::PanesState::On => {}
+        crate::host_settings::PanesState::Paused { .. } => {
             audit(caller, "refused_paused", "-"); // read at each call like the switch: the stop key is at once, and the tool is not listed either (`mcp::offered`)
             return Err(PAUSED.into());
         }
-        crate::clipboard::settings::PanesState::Off => {
+        crate::host_settings::PanesState::Off => {
             audit(caller, "refused_off", "-"); // the switch is read at each call: a person's stop is at once, and the tool is not listed either (`mcp::offered`)
             return Err(SWITCHED_OFF.into());
         }

@@ -217,7 +217,7 @@ pub(crate) fn perform(shared: &Arc<Shared>, caller: &str, id: i64, tool: &str, t
         }
         "clipboard_write" => {
             // the third check of three: the person may have switched writing off after the call
-            if !crate::clipboard::settings::clipboard_write_enabled(&crate::clipboard::settings::settings_path(&shared.cfg.handoff_dir)) {
+            if !crate::host_settings::clipboard_write_enabled(&crate::host_settings::settings_path(&shared.cfg.handoff_dir)) {
                 return Err("not_allowed: clipboard writing was switched off; nothing was written".into());
             }
             if !crate::clipwrite::has_window(shared) {

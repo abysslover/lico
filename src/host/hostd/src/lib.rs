@@ -40,6 +40,7 @@ pub mod credcmd;
 mod creds;
 mod dbus;
 mod folder_check; // the check of a folder a person picked, a leaf (M28-P10-S2)
+pub mod host_settings; // the host's settings file, a leaf (M28-P10-S4)
 pub mod png_head; // the size of a PNG from its header, a leaf (M28-P10-S3)
 pub mod safe_open; // the open of a file that follows no link and takes only a regular file of the user, a leaf (M28-P10-S3)
 pub mod folders;

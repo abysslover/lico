@@ -1,6 +1,6 @@
 //! The setting `theme` (`M24-P11d`): the window's look, `dark` (the look it has always had, and the default), `light`, or `system` (the desktop's). The host only keeps the word; the window draws.
 
-use super::settings::{settings_path, status_json, theme_value, update_settings, Patch};
+use super::{settings_path, status_json, theme_value, update_settings, Patch};
 use serde_json::{json, Map, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;

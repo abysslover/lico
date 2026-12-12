@@ -286,7 +286,7 @@ fn nothing_but_a_yes_is_kept_for_the_three_tools() {
 }
 
 fn switch(r: &Room, on: bool) {
-    let path = crate::clipboard::settings::settings_path(&r.w.shared.cfg.handoff_dir);
+    let path = crate::host_settings::settings_path(&r.w.shared.cfg.handoff_dir);
     std::fs::write(&path, format!("{{\"clipboard_write\": {on}}}")).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
 }

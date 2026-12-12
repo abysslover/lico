@@ -1,6 +1,6 @@
 //! The setting `agent_panes` (`M24-P05b`): the person's switch for the `pane` tool. On by default (the owner's answer of 2026-11-24); a file that cannot be trusted turns it **off**, never on.
 
-use super::settings::{agent_panes_enabled, settings_path, status_json, update_settings, Patch};
+use super::{agent_panes_enabled, settings_path, status_json, update_settings, Patch};
 use serde_json::json;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -84,7 +84,7 @@ fn a_patch_of_the_map_takes_the_switch_and_only_a_boolean() {
 
 // ---------------------------------------------------------------- the pause (M24-P07)
 
-use super::settings::{agent_panes_state_at, update_settings_at, PanesState, PAUSE_SECS};
+use super::{agent_panes_state_at, update_settings_at, PanesState, PAUSE_SECS};
 
 const NOW: u64 = 1_800_000_000;
 

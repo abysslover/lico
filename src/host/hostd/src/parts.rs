@@ -128,7 +128,7 @@ impl Part for HostWhole {
         reply.insert("logins_running".into(), serde_json::json!(crate::login::running_count(shared)));
         reply.insert("calls".into(), serde_json::json!(crate::call_room::status_json(shared)));
         reply.insert("host_memory".into(), serde_json::json!(crate::memory::host_json()));
-        reply.insert("settings".into(), serde_json::json!(crate::clipboard::settings::status_json(&shared.cfg.handoff_dir)));
+        reply.insert("settings".into(), serde_json::json!(crate::host_settings::status_json(&shared.cfg.handoff_dir)));
         reply.insert("real_screen".into(), serde_json::json!(crate::computer::real::status_json(shared)));
         reply.insert("pane_cues".into(), serde_json::json!(crate::pane::cues_json(shared)));
     }

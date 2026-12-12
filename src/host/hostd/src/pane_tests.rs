@@ -268,7 +268,7 @@ fn world() -> (Arc<Shared>, std::path::PathBuf) {
 }
 
 fn switch(shared: &Shared, on: bool) {
-    crate::clipboard::settings::apply_settings(shared, crate::clipboard::settings::Patch { agent_panes: Some(on), ..Default::default() }).unwrap();
+    crate::admin::apply_settings(shared, crate::host_settings::Patch { agent_panes: Some(on), ..Default::default() }).unwrap();
 }
 
 #[test]
@@ -301,7 +301,7 @@ fn a_step_that_fails_leaves_no_cue_and_no_cue_is_told_while_the_panes_are_off_no
     crate::pane::of(&shared).note("t1", "Claude 1", "typed", Instant::now());
     assert_eq!(cues_json(&shared).as_array().unwrap().len(), 1, "a new touch is told");
     // the file changed by hand, not through the host's own stop: the touch is still kept, and still not told
-    crate::clipboard::settings::update_settings(&shared.cfg.handoff_dir, crate::clipboard::settings::Patch { agent_panes: Some(false), ..Default::default() }).unwrap();
+    crate::host_settings::update_settings(&shared.cfg.handoff_dir, crate::host_settings::Patch { agent_panes: Some(false), ..Default::default() }).unwrap();
     assert_eq!(crate::pane::of(&shared).len(), 1);
     assert_eq!(cues_json(&shared), json!([]), "off in the file: nothing is told, whoever changed the file");
     let _ = std::fs::remove_dir_all(&dir);
@@ -312,7 +312,7 @@ fn a_stop_forgets_the_touches_and_switching_on_or_changing_another_setting_does_
     let (shared, dir) = world();
     crate::pane::of(&shared).note("t1", "Claude 1", "typed", Instant::now());
     switch(&shared, true);
-    crate::clipboard::settings::apply_settings(&shared, crate::clipboard::settings::Patch { notifications: Some(false), ..Default::default() }).unwrap();
+    crate::admin::apply_settings(&shared, crate::host_settings::Patch { notifications: Some(false), ..Default::default() }).unwrap();
     assert_eq!(crate::pane::of(&shared).len(), 1, "only the stop forgets");
     switch(&shared, false);
     assert_eq!(crate::pane::of(&shared).len(), 0);
@@ -322,7 +322,7 @@ fn a_stop_forgets_the_touches_and_switching_on_or_changing_another_setting_does_
 // ---------------------------------------------------------------- the pause (M24-P07)
 
 fn pause_now(shared: &Shared) {
-    crate::clipboard::settings::apply_settings(shared, crate::clipboard::settings::Patch { agent_panes_pause: Some(true), ..Default::default() }).unwrap();
+    crate::admin::apply_settings(shared, crate::host_settings::Patch { agent_panes_pause: Some(true), ..Default::default() }).unwrap();
 }
 
 #[test]
@@ -342,10 +342,10 @@ fn a_call_while_the_panes_are_paused_is_refused_before_anything_is_planned_and_g
     assert_eq!(pane(&shared, "s-pause-1", &list).unwrap_err(), PAUSED);
     assert_eq!(pane(&shared, "s-pause-1", &args(json!({"action": "reboot"}))).unwrap_err(), PAUSED, "not even a bad call is judged: the answer is the person's stop");
     // the person resumes at once (the menu): the next call goes through, no restart
-    crate::clipboard::settings::apply_settings(&shared, crate::clipboard::settings::Patch { agent_panes: Some(true), ..Default::default() }).unwrap();
+    crate::admin::apply_settings(&shared, crate::host_settings::Patch { agent_panes: Some(true), ..Default::default() }).unwrap();
     assert!(matches!(pane(&shared, "s-pause-1", &list), Ok(Answer::Text(_))), "resumed");
     // a pause that ended by itself: its end is in the past
-    crate::clipboard::settings::update_settings_at(&shared.cfg.handoff_dir, crate::clipboard::settings::Patch { agent_panes_pause: Some(true), ..Default::default() }, 1).unwrap();
+    crate::host_settings::update_settings_at(&shared.cfg.handoff_dir, crate::host_settings::Patch { agent_panes_pause: Some(true), ..Default::default() }, 1).unwrap();
     assert!(matches!(pane(&shared, "s-pause-1", &list), Ok(Answer::Text(_))), "ended by itself");
     // off for good is still told as off
     switch(&shared, false);
@@ -361,7 +361,7 @@ fn a_pause_forgets_the_touches_and_no_cue_is_told_while_paused_nor_after_it() {
     pause_now(&shared);
     assert_eq!(crate::pane::of(&shared).len(), 0, "the stop is the person's: what agents did before it is forgotten");
     assert_eq!(cues_json(&shared), json!([]), "nothing is told while paused");
-    crate::clipboard::settings::apply_settings(&shared, crate::clipboard::settings::Patch { agent_panes: Some(true), ..Default::default() }).unwrap();
+    crate::admin::apply_settings(&shared, crate::host_settings::Patch { agent_panes: Some(true), ..Default::default() }).unwrap();
     assert_eq!(cues_json(&shared), json!([]), "and what was done before the pause does not come back with the resume");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -370,7 +370,7 @@ fn a_pause_forgets_the_touches_and_no_cue_is_told_while_paused_nor_after_it() {
 fn a_resume_does_not_forget_what_was_touched() {
     let (shared, dir) = world();
     crate::pane::of(&shared).note("t1", "Claude 1", "typed", Instant::now());
-    crate::clipboard::settings::apply_settings(&shared, crate::clipboard::settings::Patch { agent_panes_pause: Some(false), ..Default::default() }).unwrap();
+    crate::admin::apply_settings(&shared, crate::host_settings::Patch { agent_panes_pause: Some(false), ..Default::default() }).unwrap();
     assert_eq!(crate::pane::of(&shared).len(), 1, "only a pause forgets, a resume does not");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -189,8 +189,8 @@ pub struct Switches {
 impl Switches {
     /// The switches as the settings file of this host holds them now.
     pub fn read(handoff_dir: &std::path::Path) -> Self {
-        let path = crate::clipboard::settings::settings_path(handoff_dir);
-        Self { write: crate::clipboard::settings::clipboard_write_enabled(&path), panes: crate::clipboard::settings::agent_panes_enabled(&path), bot: false, decision: false }
+        let path = crate::host_settings::settings_path(handoff_dir);
+        Self { write: crate::host_settings::clipboard_write_enabled(&path), panes: crate::host_settings::agent_panes_enabled(&path), bot: false, decision: false }
     }
 }
 
@@ -626,9 +626,9 @@ mod tests {
         let handoff = root.join("handoff");
         std::fs::create_dir_all(&handoff).unwrap();
         assert_eq!(Switches::read(&handoff), Switches { write: false, panes: true, bot: false, decision: false }, "no file: the panes on (the owner's answer), writing off");
-        crate::clipboard::settings::update_settings(&handoff, crate::clipboard::settings::Patch { agent_panes: Some(false), clipboard_write: Some(true), ..Default::default() }).unwrap();
+        crate::host_settings::update_settings(&handoff, crate::host_settings::Patch { agent_panes: Some(false), clipboard_write: Some(true), ..Default::default() }).unwrap();
         assert_eq!(Switches::read(&handoff), Switches { write: true, panes: false, bot: false, decision: false });
-        crate::clipboard::settings::update_settings(&handoff, crate::clipboard::settings::Patch { agent_panes: Some(true), ..Default::default() }).unwrap();
+        crate::host_settings::update_settings(&handoff, crate::host_settings::Patch { agent_panes: Some(true), ..Default::default() }).unwrap();
         assert_eq!(Switches::read(&handoff), Switches { write: true, panes: true, bot: false, decision: false }, "read again at each message: no restart");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -638,13 +638,13 @@ mod tests {
         let root = std::env::temp_dir().join(format!("lico-switches-{}", lico_util::random::random_hex(6)));
         let handoff = root.join("handoff");
         std::fs::create_dir_all(&handoff).unwrap();
-        let patch = |agent_panes, agent_panes_pause| crate::clipboard::settings::Patch { agent_panes, agent_panes_pause, ..Default::default() };
-        crate::clipboard::settings::update_settings(&handoff, patch(None, Some(true))).unwrap();
+        let patch = |agent_panes, agent_panes_pause| crate::host_settings::Patch { agent_panes, agent_panes_pause, ..Default::default() };
+        crate::host_settings::update_settings(&handoff, patch(None, Some(true))).unwrap();
         assert_eq!(Switches::read(&handoff), Switches { write: false, panes: false, bot: false, decision: false }, "paused: not offered, as when off");
         assert_eq!(names_of(&listed_with(Switches::read(&handoff))).iter().filter(|n| *n == "pane").count(), 0, "and not in the list");
-        crate::clipboard::settings::update_settings(&handoff, patch(None, Some(false))).unwrap();
+        crate::host_settings::update_settings(&handoff, patch(None, Some(false))).unwrap();
         assert_eq!(Switches::read(&handoff), Switches { write: false, panes: true, bot: false, decision: false }, "resumed: offered at the next message, no restart");
-        crate::clipboard::settings::update_settings_at(&handoff, patch(None, Some(true)), 1).unwrap();
+        crate::host_settings::update_settings_at(&handoff, patch(None, Some(true)), 1).unwrap();
         assert_eq!(Switches::read(&handoff), Switches { write: false, panes: true, bot: false, decision: false }, "a pause whose end is past is not one");
         let _ = std::fs::remove_dir_all(&root);
     }

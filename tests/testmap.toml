@@ -257,6 +257,7 @@ create = ["host"]
 credcmd = ["cred"]
 creds = ["cred"]
 dbus = ["cred"]
+host_settings = ["gui", "host"]         # the host's settings file, a leaf (M28-P10-S4): the host reads and writes it, the window names its bounds
 png_head = ["cli", "gui", "host"]      # the size of a PNG from its header, a leaf (M28-P10-S3): the window, the pasted pictures, the screen tools, the clipboard command
 png_head_tests = ["host"]
 safe_open = ["cli", "gui", "host"]     # the open that follows no link, a leaf (M28-P10-S3): the same users, and the panes
