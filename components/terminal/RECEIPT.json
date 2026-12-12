@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.1,
-    "peak_mib": 9.0,
-    "wall_s": 7.8
+    "compile_s": 6.3,
+    "peak_mib": 9.3,
+    "wall_s": 7.76
   },
-  "date": "2026-12-11",
-  "hash": "6b985fedab89b20e8e2e7d31159a5c2ed676aa73b1099ec39f71e2a897e4d0fb",
+  "date": "2026-12-12",
+  "hash": "0e8ece1989915415c984bb5be973f87014ee73f5215f57bd15e5e8949da2297d",
   "inputs": {
     "dependencies": [
       {
@@ -65,7 +65,7 @@
       ],
       [
         "src/tests.rs",
-        "8c5c42b4b16e79213b6460da78bc6cbd57adedba1e14d9eb56839f9e5c537208"
+        "f14ea79416c03bd452980d596bcd7f760927e398036e1e9a1114b60b3945618a"
       ],
       [
         "src/tests/agent_tests.rs",

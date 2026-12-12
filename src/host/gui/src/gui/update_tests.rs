@@ -15,9 +15,11 @@ use super::*;
 const NO_PROCESS: u64 = 2_000_000_000;
 const ANOTHER_NO_PROCESS: u64 = 2_000_000_001;
 
-fn socket_path(tag: &str) -> PathBuf {
+/// A socket path of this process alone, with a short name: a unix socket path ends at 108 bytes and the temporary folder's length is not the test's choice
+/// (M28-P09: `lico-update-unit-PID-replaced_unknown-N.sock` under a long temporary folder was "longer than SUN_LEN").
+fn socket_path() -> PathBuf {
     static COUNT: AtomicU32 = AtomicU32::new(0);
-    std::env::temp_dir().join(format!("lico-update-unit-{}-{tag}-{}.sock", std::process::id(), COUNT.fetch_add(1, Ordering::SeqCst)))
+    std::env::temp_dir().join(format!("lu{}-{}.sock", std::process::id(), COUNT.fetch_add(1, Ordering::SeqCst)))
 }
 
 /// An old host: `host.stop` is answered with `stop_answer` (read and dropped without an answer when there is none), the status is answered with `status`
@@ -63,7 +65,7 @@ fn said(stopped: &Stopped) -> String {
 
 #[test]
 fn a_host_that_closes_the_stop_and_listens_for_a_moment_longer_is_waited_for_and_counts_as_ended() {
-    let path = socket_path("linger");
+    let path = socket_path();
     let end = Instant::now() + Duration::from_millis(600);
     let host = old_host(&path, None, None, move || Instant::now() < end);
     let began = Instant::now();
@@ -75,7 +77,7 @@ fn a_host_that_closes_the_stop_and_listens_for_a_moment_longer_is_waited_for_and
 
 #[test]
 fn a_host_that_does_not_answer_the_stop_but_still_answers_its_status_is_ended_by_its_pid() {
-    let path = socket_path("silent");
+    let path = socket_path();
     let mut child = std::process::Command::new("sleep").arg("10").spawn().unwrap();
     let pid = u64::from(child.id());
     let status = json!({"v": 1, "ok": 1, "pid": pid, "build": "aa"});
@@ -89,7 +91,7 @@ fn a_host_that_does_not_answer_the_stop_but_still_answers_its_status_is_ended_by
 
 #[test]
 fn a_host_that_answers_the_stop_with_an_error_is_alive_and_is_ended_by_its_pid_without_waiting() {
-    let path = socket_path("unknown");
+    let path = socket_path();
     let mut child = std::process::Command::new("sleep").arg("10").spawn().unwrap();
     let pid = u64::from(child.id());
     let status = json!({"v": 1, "ok": 1, "pid": pid, "build": "aa"});
@@ -103,7 +105,7 @@ fn a_host_that_answers_the_stop_with_an_error_is_alive_and_is_ended_by_its_pid_w
 
 #[test]
 fn a_host_of_another_pid_where_the_old_one_was_is_not_the_one_to_end_and_nobody_is_signalled() {
-    let path = socket_path("replaced");
+    let path = socket_path();
     let mut live = std::process::Command::new("sleep").arg("10").spawn().unwrap(); // the old pid is a live process: a reused number must not be signalled
     let over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)); // the other host stays until the test has looked, longer than any wait of stop()
     let stays = over.clone();
@@ -123,7 +125,7 @@ fn a_host_of_another_pid_where_the_old_one_was_is_not_the_one_to_end_and_nobody_
 
 #[test]
 fn a_host_that_answers_the_stop_with_an_error_and_has_been_replaced_by_another_signals_nobody() {
-    let path = socket_path("replaced_unknown");
+    let path = socket_path();
     let mut live = std::process::Command::new("sleep").arg("10").spawn().unwrap(); // the old pid is a live process: a reused number must not be signalled
     let over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stays = over.clone();

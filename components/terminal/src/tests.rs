@@ -359,6 +359,22 @@ fn screen(w: &Map<String, Value>) -> String {
     lines.iter().map(|l| l.as_array().unwrap().iter().map(|r| r[0].as_str().unwrap()).collect::<String>()).collect::<Vec<_>>().join("\n")
 }
 
+/// The screen as the program wrote it: a line that the right edge wrapped goes on in the next one (`wrapped`), so a folder path longer than the 80
+/// columns reads as one line. The folder of a test is in the temporary folder, whose length the test does not choose (M28-P09: a root of 58 characters
+/// made the two tests that look for the folder fail).
+fn written(w: &Map<String, Value>) -> String {
+    let lines = w["lines"].as_array().cloned().unwrap_or_default();
+    let wrapped = w["wrapped"].as_array().cloned().unwrap_or_default();
+    let mut out = String::new();
+    for (i, l) in lines.iter().enumerate() {
+        out.extend(l.as_array().unwrap().iter().map(|r| r[0].as_str().unwrap()));
+        if wrapped.get(i) != Some(&json!(true)) {
+            out.push('\n');
+        }
+    }
+    out
+}
+
 #[test]
 fn a_terminal_shows_what_the_program_writes_and_the_line_it_reads_comes_back_echoed() {
     let rig = Rig::new();
@@ -392,7 +408,7 @@ fn the_row_of_the_list_says_what_runs_where_and_what_ended() {
     assert_eq!(row["cwd"], json!(rig.dir.to_string_lossy()));
     assert!(row["pid"].as_u64().unwrap() > 1 && row["started"].as_u64().unwrap() > 1_700_000_000);
     assert!(row["shell"].as_str().unwrap().ends_with("s1.sh"));
-    assert!(screen(&w).starts_with(&format!("{}\n", rig.dir.to_string_lossy())), "the shell started in the folder asked for:\n{}", screen(&w));
+    assert!(written(&w).starts_with(&format!("{}\n", rig.dir.to_string_lossy())), "the shell started in the folder asked for:\n{}", screen(&w));
 }
 
 #[test]
@@ -532,9 +548,9 @@ fn with_no_shell_asked_for_the_persons_shell_is_used_and_with_no_folder_the_home
     let tab = r["tab"].as_str().unwrap();
     let home = rig.dir.to_string_lossy().to_string();
     // the end of the shell and the last of its output are two things the watch may tell one after the other: under load the first comes without the second
-    let w = rig.until(tab, "the end and its output", |w| w["running"] == json!(false) && screen(w).starts_with(&home));
+    let w = rig.until(tab, "the end and its output", |w| w["running"] == json!(false) && written(w).starts_with(&home));
     assert_eq!(w["exit"], json!(4));
-    assert!(screen(&w).starts_with(&home), "{}", screen(&w));
+    assert!(written(&w).starts_with(&home), "{}", screen(&w));
 }
 
 #[test]
