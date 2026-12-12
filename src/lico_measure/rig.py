@@ -121,6 +121,20 @@ def output_kind() -> str:
     return "agent-shaped UTF-8 text lines, realistic (English, Korean, ideographs, symbols, emoji, code; no right-to-left or combining characters)"
 
 
+# What a host started by a rig is told of the machine's memory (`LICO_MEMINFO`): half of 16 GiB is available. A host under test must not take the memory of the machine the tests run on for
+# the memory of the machine it serves: under 20 percent available a window says so in its strip and in its list, and a test that reads them then fails for what other work on the machine
+# does (M28-P09-S6c: two commits were refused for it). A test of the low-memory words names a file of its own.
+MACHINE_TOTAL_KB = 16 * 1024 * 1024
+MACHINE_AVAILABLE_KB = 8 * 1024 * 1024
+
+
+def machine_memory_file(directory: str | Path) -> str:
+    """Writes the file of the two figures above into `directory` and returns its path."""
+    path = Path(directory) / "meminfo"
+    path.write_text(f"MemTotal:       {MACHINE_TOTAL_KB} kB\nMemAvailable:   {MACHINE_AVAILABLE_KB} kB\n")
+    return str(path)
+
+
 class Host:
     def __init__(self, directory: str, sessions: int, producing: int, rate: float = 100.0,
                  history: int = 5000, retain: int = 2048, impl: str | None = None,
@@ -132,6 +146,7 @@ class Host:
         # a test host never sees the real default homes of the provider programs (`~/.claude`, `~/.codex`): its own HOME is a private folder, and a test that wants
         # other homes says so in `env_overrides`
         env["HOME"] = str(Path(directory) / "home")
+        env["LICO_MEMINFO"] = machine_memory_file(directory)        # nor the memory of the real machine (a test that wants another says so in `env_overrides`)
         for variable in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
             env.pop(variable, None)
         extra_args = list(extra_args or [])

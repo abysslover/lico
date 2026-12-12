@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from .p02 import LICO
-from .rig import REPO, Xvfb, open_answers, private_dir, short_base
+from .rig import REPO, Xvfb, machine_memory_file, open_answers, private_dir, short_base
 
 TEXT_X = 334          # the main area starts right of the session list (LIST_W 330 in gui/ui.rs)
 GRAY_THRESHOLD = 140  # text is light on a near-black background
@@ -55,7 +55,9 @@ class ProductWindow:
         for name in ("home", "state"):
             (Path(self.directory) / name).mkdir(mode=0o700)
         self.env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(Path(self.directory) / "home"), "XDG_RUNTIME_DIR": str(self.runtime),
-                    "XDG_STATE_HOME": str(Path(self.directory) / "state"), "DISPLAY": self.xvfb.display, **self.env_extra}
+                    "XDG_STATE_HOME": str(Path(self.directory) / "state"), "DISPLAY": self.xvfb.display,
+                    "LICO_MEMINFO": machine_memory_file(self.directory),        # the host of this window is not told the memory of the real machine (`rig.machine_memory_file`)
+                    **self.env_extra}
         if self.path_prefix:
             self.env["PATH"] = f"{self.path_prefix}:{self.env['PATH']}"
         self.socket = str(self.runtime / "lico" / "host.sock")

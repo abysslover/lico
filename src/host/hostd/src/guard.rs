@@ -2,8 +2,8 @@
 //! session the guard closed is). Requested by the owner in the chat, 2026-11-17; the spec wording approved by the lead, to be confirmed by the owner.
 
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use lico_memguard::{ClosedBy, Episodes, Idle, Level, Limits, LoopGuard, ResumeQueue};
 use serde_json::Value;
@@ -213,11 +213,28 @@ fn plan_warning(entries: &[Value], cfg: &Config, st: &mut State, now: u64, machi
     None
 }
 
-/// `MemAvailable` and `MemTotal` of this machine in kB.
-fn meminfo() -> Option<(u64, u64)> {
-    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+/// The file that says the memory of this machine: `/proc/meminfo`, or the file `raw` names when it is an absolute path.
+fn memory_source_from(raw: Option<&str>) -> PathBuf {
+    raw.map(Path::new).filter(|p| p.is_absolute()).map_or_else(|| PathBuf::from("/proc/meminfo"), Path::to_path_buf)
+}
+
+/// The same, as the host uses it: `LICO_MEMINFO` names the file for a host started by a test, which must not take the memory of the machine the tests run on for the memory of the
+/// machine it serves (a window under test warned of a machine that other work had filled, and two commits were refused for it: M28-P09-S6c); read once. Nobody sets it for a person's host.
+fn memory_source() -> &'static Path {
+    static FILE: OnceLock<PathBuf> = OnceLock::new();
+    FILE.get_or_init(|| memory_source_from(std::env::var("LICO_MEMINFO").ok().as_deref()))
+}
+
+/// `MemAvailable` and `MemTotal` in kB as `file` says them (the form of `/proc/meminfo`); none when it cannot be read or does not say both.
+fn meminfo_of(file: &Path) -> Option<(u64, u64)> {
+    let text = std::fs::read_to_string(file).ok()?;
     let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)?.split_whitespace().next()?.parse::<u64>().ok());
     Some((get("MemAvailable:")?, get("MemTotal:")?))
+}
+
+/// `MemAvailable` and `MemTotal` of this machine in kB.
+fn meminfo() -> Option<(u64, u64)> {
+    meminfo_of(memory_source())
 }
 
 /// The running sessions to close and resume now: red by the largest process, auto-close on for them, idle (no turn, no approval, the person not typing), not stopped by the loop guard, and not
@@ -581,5 +598,25 @@ mod tests {
         assert!(red_in(&seen, 100_000, "heavy") && !red_in(&seen, 100_000, "light") && !red_in(&seen, 100_000, "unknown"));
         assert!(red_in(&seen, 100_000 + RED_FRESH_MS - 1, "heavy"));
         assert!(!red_in(&seen, 100_000 + RED_FRESH_MS, "heavy"), "figures 30 seconds old say nothing: the answer is told rather than held back");
+    }
+
+    #[test]
+    fn the_memory_of_the_machine_is_read_from_proc_unless_an_absolute_path_names_another_file_and_a_file_that_does_not_say_both_figures_says_nothing() {
+        let proc_file = PathBuf::from("/proc/meminfo");
+        for raw in [None, Some(""), Some("meminfo"), Some("./meminfo"), Some("~/meminfo")] {
+            assert_eq!(memory_source_from(raw), proc_file, "{raw:?}: only an absolute path names another file");
+        }
+        assert_eq!(memory_source_from(Some("/run/test/meminfo")), PathBuf::from("/run/test/meminfo"));
+        let dir = std::env::temp_dir().join(format!("lico-guard-meminfo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("meminfo");
+        std::fs::write(&file, "MemTotal:       1000000 kB\nMemFree:          90000 kB\nMemAvailable:    140000 kB\n").unwrap();
+        assert_eq!(meminfo_of(&file), Some((140_000, 1_000_000)), "(available, total), by their names and not by their order");
+        std::fs::write(&file, "MemTotal:       1000000 kB\n").unwrap();
+        assert_eq!(meminfo_of(&file), None, "one figure is not the memory of a machine");
+        assert_eq!(meminfo_of(&dir.join("absent")), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let (available, total) = meminfo_of(&proc_file).expect("the kernel says both");
+        assert!(available > 0 && available <= total);
     }
 }

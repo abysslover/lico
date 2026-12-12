@@ -143,6 +143,7 @@
 "tests/test_single_executable.py" = ["cli", "gui", "host"]
 "tests/test_install_seam_absent.py" = ["host"]
 "tests/test_memory_guard_window.py" = ["gui", "host"]
+"tests/test_machine_memory_source.py" = ["gui", "host"]
 "tests/test_block_select.py" = ["gui", "host"]
 "tests/test_theme.py" = ["gui", "host"]
 "tests/test_size_ratchet.py" = []
