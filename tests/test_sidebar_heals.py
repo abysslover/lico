@@ -35,4 +35,6 @@ def test_the_left_column_whose_first_listing_found_no_host_asks_again_and_fills_
                 os.chmod(socket, 0o600)
             filled = wait_for(lambda: (sb := w.ui()["sidebar"]) and sb.get("cwd") and sb, timeout=10)
             assert filled["cwd"] and not filled.get("error"), ("the column asked again and shows its folder", filled.get("cwd"), filled.get("error"))
-            assert len(filled["entries"]) > 0
+            assert filled["total_entries"] > 0, "the listing came with the folder: both are set when the answer is handled"
+            drawn = wait_for(lambda: (sb := w.ui()["sidebar"]) and sb["entries"] and sb, timeout=10)   # the lines are reported once they are drawn, a frame later
+            assert len(drawn["entries"]) > 0 and drawn["cwd"] == filled["cwd"]
