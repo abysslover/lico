@@ -24,4 +24,4 @@ purpose = "Read the conversation store that agy keeps (a SQLite file and its wri
 spec = "SPEC.md"
 depends = ["lico-util"]
 external = []
-budget = { mib = 256, seconds = 60 }
+budget = { mib = 256, seconds = 30 }

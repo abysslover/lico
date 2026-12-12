@@ -17,4 +17,4 @@ purpose = "Decide, for a record of Claude Code or Codex, what a saying is (whose
 spec = "SPEC.md"
 depends = ["lico-util"]
 external = []
-budget = { mib = 256, seconds = 60 }
+budget = { mib = 256, seconds = 30 }

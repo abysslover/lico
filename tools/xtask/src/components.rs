@@ -82,8 +82,8 @@ pub fn discover(root: &Path) -> Result<Vec<Component>, String> {
             spec: lico["spec"].as_str().unwrap_or("SPEC.md").to_string(),
             depends: strings(&lico["depends"]),
             external: strings(&lico["external"]),
-            budget_mib: lico["budget"]["mib"].as_u64().unwrap_or(256),
-            budget_s: lico["budget"]["seconds"].as_u64().unwrap_or(30),
+            budget_mib: lico["budget"]["mib"].as_u64().unwrap_or(BUDGET_MIB),
+            budget_s: lico["budget"]["seconds"].as_u64().unwrap_or(BUDGET_S),
             path_deps,
             dev_deps,
             crates,
@@ -91,6 +91,10 @@ pub fn discover(root: &Path) -> Result<Vec<Component>, String> {
     }
     Ok(out)
 }
+
+/// The budget of a component's tests when its manifest says none, and the most a manifest may say (M28-P09: nine components carried 60 s with no measure behind it).
+pub const BUDGET_MIB: u64 = 256;
+pub const BUDGET_S: u64 = 30;
 
 /// The problems of the manifests and of the dependency graph of the components; empty when there is none.
 pub fn check(root: &Path) -> Vec<String> {
@@ -115,6 +119,9 @@ pub fn check(root: &Path) -> Vec<String> {
         }
         if c.budget_mib == 0 || c.budget_s == 0 {
             problems.push(format!("{}: the budget must be positive", c.name));
+        }
+        if c.budget_mib > BUDGET_MIB || c.budget_s > BUDGET_S {
+            problems.push(format!("{}: the budget is {} MiB and {} s, over the limit of a component ({BUDGET_MIB} MiB, {BUDGET_S} s): the limit is not raised for one component", c.name, c.budget_mib, c.budget_s));
         }
         for d in &c.path_deps {
             if !c.depends.contains(d) {

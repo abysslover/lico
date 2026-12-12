@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.7,
-    "peak_mib": 21.0,
-    "wall_s": 0.34
+    "compile_s": 0.1,
+    "peak_mib": 20.7,
+    "wall_s": 0.35
   },
-  "date": "2026-12-11",
-  "hash": "e4daf98d1ea5172c0e95504e9367513470b58bc72e3f2d1dd10b207698710c2d",
+  "date": "2026-12-12",
+  "hash": "a823f2e4380ee0fb58ea91615e5d2132cc04e6dafa82decfd7f3991704c0fd94",
   "inputs": {
     "dependencies": [
       {
-        "hash": "05f4b70334f2241fc0216794b0e0d71927b2595ea3d72744e169ed8ab97d9c7a",
+        "hash": "c5f2811327112977d25f39defbb3c3596bd238cc30d347513bbd378db3ae1c44",
         "name": "lico-agy-store"
       },
       {
@@ -30,7 +30,7 @@
         "name": "lico-procs"
       },
       {
-        "hash": "74af31351c049fcb1c389f90845dc937ec825b6b79d7271a62e3aae39c96fd9b",
+        "hash": "bac279f987fe46ff69f2ab1de5bcb85639187c0b358d9581880c71627710f1f6",
         "name": "lico-text"
       },
       {

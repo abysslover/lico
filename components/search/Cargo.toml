@@ -24,4 +24,4 @@ purpose = "Find words in the files of a folder and in the said text of the conve
 spec = "SPEC.md"
 depends = ["lico-fmindex"]
 external = []
-budget = { mib = 256, seconds = 60 }
+budget = { mib = 256, seconds = 30 }

@@ -31,4 +31,4 @@ purpose = "Read a conversation that began outside Lico from the program's own re
 spec = "SPEC.md"
 depends = ["lico-agy-store", "lico-claude-record", "lico-sayings", "lico-text", "lico-util", "lico-zstd"]
 external = []
-budget = { mib = 256, seconds = 60 }
+budget = { mib = 256, seconds = 30 }

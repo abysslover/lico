@@ -3,18 +3,18 @@
   "cost": {
     "budget": {
       "mib": 256,
-      "seconds": 60
+      "seconds": 30
     },
-    "compile_s": 2.7,
-    "peak_mib": 75.7,
-    "wall_s": 0.9
+    "compile_s": 0.1,
+    "peak_mib": 79.7,
+    "wall_s": 0.97
   },
-  "date": "2026-12-11",
-  "hash": "0a1c469e37b376eac6014809ff4485ddec3dc0513d5d95052293855baf88cf9e",
+  "date": "2026-12-12",
+  "hash": "822f7a8b9af3b8ce10e9a515048f703cae48ab53ec62c6cef760c6df87058146",
   "inputs": {
     "dependencies": [
       {
-        "hash": "74af31351c049fcb1c389f90845dc937ec825b6b79d7271a62e3aae39c96fd9b",
+        "hash": "bac279f987fe46ff69f2ab1de5bcb85639187c0b358d9581880c71627710f1f6",
         "name": "lico-text"
       },
       {
@@ -26,7 +26,7 @@
     "files": [
       [
         "Cargo.toml",
-        "0c2433254730549f0b4aff9cb95bd6fa2da0ad2a502ff4365746e9d129b90ac6"
+        "89c826a97706ea7260746640503579bbd51745f37076cde7e3b5665f53679f47"
       ],
       [
         "SPEC.md",

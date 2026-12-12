@@ -3,30 +3,30 @@
   "cost": {
     "budget": {
       "mib": 256,
-      "seconds": 60
+      "seconds": 30
     },
-    "compile_s": 3.3,
-    "peak_mib": 57.3,
-    "wall_s": 0.43
+    "compile_s": 0.1,
+    "peak_mib": 60.9,
+    "wall_s": 0.46
   },
-  "date": "2026-12-11",
-  "hash": "ee2a5eb491e337cbaf928cc1d2406f0321d84d57ce6443dd9c66666e1378f555",
+  "date": "2026-12-12",
+  "hash": "6acd12b302e77bd02437ebdb0863bcf70c9befcd2cd59f6fe7b6ac61e7e55483",
   "inputs": {
     "dependencies": [
       {
-        "hash": "05f4b70334f2241fc0216794b0e0d71927b2595ea3d72744e169ed8ab97d9c7a",
+        "hash": "c5f2811327112977d25f39defbb3c3596bd238cc30d347513bbd378db3ae1c44",
         "name": "lico-agy-store"
       },
       {
-        "hash": "0a1c469e37b376eac6014809ff4485ddec3dc0513d5d95052293855baf88cf9e",
+        "hash": "822f7a8b9af3b8ce10e9a515048f703cae48ab53ec62c6cef760c6df87058146",
         "name": "lico-claude-record"
       },
       {
-        "hash": "2faa1ec76eb228416e40dfbcfb1419207669bc6ab0b9d645e2856422cb1456af",
+        "hash": "0d204001ed331aacb0b102a81cc762d7ba04775d5a36efc3919cabd38022bb11",
         "name": "lico-sayings"
       },
       {
-        "hash": "74af31351c049fcb1c389f90845dc937ec825b6b79d7271a62e3aae39c96fd9b",
+        "hash": "bac279f987fe46ff69f2ab1de5bcb85639187c0b358d9581880c71627710f1f6",
         "name": "lico-text"
       },
       {
@@ -34,7 +34,7 @@
         "name": "lico-util"
       },
       {
-        "hash": "9bc901414cae4bf074eec4c0be6f54e6dfbcd9503b50d72174990a6e17eb7f97",
+        "hash": "6ea836002a6237aedbbe20e82a8e714bf39f2b992719b11d91affcdc4d91b74e",
         "name": "lico-zstd"
       }
     ],
@@ -42,7 +42,7 @@
     "files": [
       [
         "Cargo.toml",
-        "e25ce3e249c19cfa1a8a0839c982b3460b46d1ab18c81f2f503b6821c0c28c83"
+        "9973f5fac465fd150dc6452a9bda8cee4cf2ddba7cd348de38e048ff3e0f08f9"
       ],
       [
         "SPEC.md",

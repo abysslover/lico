@@ -24,4 +24,4 @@ purpose = "Keep the shared decision board of a project: its owner-only sqlite fi
 spec = "SPEC.md"
 depends = []
 external = []
-budget = { mib = 256, seconds = 60 }
+budget = { mib = 256, seconds = 30 }

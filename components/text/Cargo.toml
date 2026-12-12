@@ -17,4 +17,4 @@ purpose = "Clean, cut and mark the text of what the programs say: remove escape 
 spec = "SPEC.md"
 depends = ["lico-util"]
 external = []
-budget = { mib = 256, seconds = 60 }
+budget = { mib = 256, seconds = 30 }

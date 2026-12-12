@@ -3,14 +3,14 @@
   "cost": {
     "budget": {
       "mib": 256,
-      "seconds": 60
+      "seconds": 30
     },
-    "compile_s": 2.5,
-    "peak_mib": 9.6,
-    "wall_s": 0.12
+    "compile_s": 0.1,
+    "peak_mib": 8.8,
+    "wall_s": 0.13
   },
-  "date": "2026-12-11",
-  "hash": "05f4b70334f2241fc0216794b0e0d71927b2595ea3d72744e169ed8ab97d9c7a",
+  "date": "2026-12-12",
+  "hash": "c5f2811327112977d25f39defbb3c3596bd238cc30d347513bbd378db3ae1c44",
   "inputs": {
     "dependencies": [
       {
@@ -22,7 +22,7 @@
     "files": [
       [
         "Cargo.toml",
-        "31a7fbab667551c85000e456d8492206c2b94129abf53bfad3003f437895e403"
+        "6cd12a41667b6cf96c1c012dd717f3e454e08a5f7ff46f964ebf3d0d699c6956"
       ],
       [
         "SPEC.md",

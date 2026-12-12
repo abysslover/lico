@@ -16,4 +16,4 @@ purpose = "Keep the record of the pinned Bots (one for each work directory, an a
 spec = "SPEC.md"
 depends = []
 external = []
-budget = { mib = 256, seconds = 60 }
+budget = { mib = 256, seconds = 30 }

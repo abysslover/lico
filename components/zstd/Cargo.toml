@@ -22,4 +22,4 @@ purpose = "Decode the zstd frames of a stream one after the other, bounded in de
 spec = "SPEC.md"
 depends = []
 external = []
-budget = { mib = 256, seconds = 60 }
+budget = { mib = 256, seconds = 30 }

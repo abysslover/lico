@@ -99,6 +99,14 @@ fn a_manifest_without_its_fields_or_its_spec_is_refused() {
     component(&root, "a", &[], &[], "");
     fs::remove_file(root.join("components/a/SPEC.md")).unwrap();
     assert!(problems_text(&root).contains("a: SPEC.md is missing"), "{}", problems_text(&root));
+    for (said, refused) in [("seconds = 60", true), ("seconds = 31", true), ("mib = 257, seconds = 30", true), ("mib = 256, seconds = 30", false), ("mib = 64, seconds = 5", false)] {
+        let root = workspace("ceiling");
+        component(&root, "a", &[], &[], "");
+        let manifest = root.join("components/a/Cargo.toml");
+        let said = if said.starts_with("mib") { said.to_string() } else { format!("mib = 256, {said}") };
+        fs::write(&manifest, fs::read_to_string(&manifest).unwrap().replace("mib = 256, seconds = 30", &said)).unwrap();
+        assert_eq!(problems_text(&root).contains("over the limit of a component (256 MiB, 30 s)"), refused, "{said}: {}", problems_text(&root));
+    }
 }
 
 #[test]

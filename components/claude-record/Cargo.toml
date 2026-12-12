@@ -25,4 +25,4 @@ purpose = "Read the whole conversation of a Claude Code session from the program
 spec = "SPEC.md"
 depends = ["lico-text", "lico-util"]
 external = []
-budget = { mib = 256, seconds = 60 }
+budget = { mib = 256, seconds = 30 }

@@ -5,20 +5,20 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 5.2,
-    "peak_mib": 40.0,
+    "compile_s": 0.1,
+    "peak_mib": 40.2,
     "wall_s": 1.57
   },
   "date": "2026-12-12",
-  "hash": "3c8f1190a1181065b882d5a9a1af4a27ecd7a3abdd3423c642c8c36d1c7cca34",
+  "hash": "68e57c99f3015692022ad986963a6dcb5039324df0f1d5e4ec1b6d535eab850a",
   "inputs": {
     "dependencies": [
       {
-        "hash": "05f4b70334f2241fc0216794b0e0d71927b2595ea3d72744e169ed8ab97d9c7a",
+        "hash": "c5f2811327112977d25f39defbb3c3596bd238cc30d347513bbd378db3ae1c44",
         "name": "lico-agy-store"
       },
       {
-        "hash": "8d2e2c5b0aa461649cbcf296a26ccced0241f513964486c48d9acf7a9357ed88",
+        "hash": "f6e4438769166861805fed21b599ca77c7deb84298547867145436e184f84dc3",
         "name": "lico-bots"
       },
       {
@@ -34,11 +34,11 @@
         "name": "lico-procs"
       },
       {
-        "hash": "2faa1ec76eb228416e40dfbcfb1419207669bc6ab0b9d645e2856422cb1456af",
+        "hash": "0d204001ed331aacb0b102a81cc762d7ba04775d5a36efc3919cabd38022bb11",
         "name": "lico-sayings"
       },
       {
-        "hash": "74af31351c049fcb1c389f90845dc937ec825b6b79d7271a62e3aae39c96fd9b",
+        "hash": "bac279f987fe46ff69f2ab1de5bcb85639187c0b358d9581880c71627710f1f6",
         "name": "lico-text"
       },
       {
