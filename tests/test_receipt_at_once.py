@@ -20,6 +20,7 @@ def bench(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
     monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
     monkeypatch.setenv("LICO_JOB_TMP", str(tmp_path / "jobs"))
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: [])      # a run with receipts asks what the working tree changed: here nothing, whatever the real tree holds
 
     class Bench:
         table = suite.budget()
@@ -48,6 +49,19 @@ def test_the_receipt_of_a_file_that_passed_is_there_while_the_next_file_still_ru
     second = bench.file("test_second.py", looks_for(receipts.path_of(first), True))      # what a run killed at this moment would leave behind
     assert bench.run(first, second) == (0, [])
     assert bench.run(first, second) == (0, [first, second]), "and the receipts of a green run are the ones it gave on the way"
+
+
+def test_a_changed_file_nobody_declared_makes_a_run_of_named_files_skip_nothing_and_say_why(bench, monkeypatch, capsys):
+    # M28-P10: the chunks of a commit chain name their files; a new file the map did not list was skipped over by receipt there and refused by the commit hook
+    first = bench.file("test_first.py", PASSES)
+    assert bench.run(first) == (0, [])
+    assert bench.run(first) == (0, [first])
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: ["a_file_nobody_declared.xyz"])
+    code = suite.run(argparse.Namespace(changed=None, paths=[first], receipts=True, cold=False, workers=1, ledger=None))
+    said = capsys.readouterr().out
+    assert code == 0 and not [line for line in said.splitlines() if line.startswith("skipped (receipt) ")] and "1 passed; 0 skipped (receipt)" in said and "default-deny" in said, said
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: [])
+    assert bench.run(first) == (0, [first]), "the working tree is as the map says again: the receipt counts"
 
 
 def test_a_file_with_a_test_over_its_budget_gets_no_receipt_even_for_a_moment(bench):

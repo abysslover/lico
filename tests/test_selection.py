@@ -397,6 +397,51 @@ def test_a_receipt_names_what_the_result_depends_on_and_nothing_else(tree):
     assert receipt_key(tree, "tests/test_host.py", {}) != host                                       # one it reads by path
 
 
+def test_a_test_that_reads_which_files_exist_names_the_list_of_the_files_in_its_receipt_and_runs_when_a_file_leaves_the_tree(tree):
+    # found by M28-P10-S2: a new Rust module that the map did not list failed tests/test_selection.py in the commit hook, after a run of
+    # the same tree had skipped that file by its receipt - the test reads WHICH files exist, and no receipt said so
+    assert REAL["tree"]["tests"] == ["tests/test_selection.py"] and all(t in REAL_TESTS for t in REAL["tree"]["tests"])
+    tmap = {**TMAP, "tree": {"tests": ["tests/test_cred.py"]}}
+    files = sorted(TREE)
+    graph = testmap.python_graph(files, tree)
+
+    def key(name, of, with_map=tmap):
+        return receipts.key(name, graph, with_map, of, {}, {}, root=tree)
+
+    old = key("tests/test_cred.py", files)
+    assert key("tests/test_cred.py", files) == old
+    assert key("tests/test_cred.py", sorted(files + [HOSTD + "new_leaf.rs"])) != old                 # a file more, whatever is in it
+    assert key("tests/test_cred.py", [f for f in files if f != "notes.txt"]) != old                  # a file fewer
+    assert key("tests/test_cred.py", sorted([f for f in files if f != "notes.txt"] + ["other.txt"])) != old      # as many files, one under another name
+    assert key("tests/test_cred.py", sorted(files + ["x.rs"]), TMAP) == key("tests/test_cred.py", files, TMAP)      # a test the map does not call a reader of the list
+    assert key("tests/test_logic.py", sorted(files + ["x.rs"])) == key("tests/test_logic.py", files)               # another test of the same map
+    stays = testmap.select(["README.md"], tmap=tmap, files=files, root=tree)
+    assert stays.tests(EVERY) == [] and not stays.everything                                         # an inert file that is there: nothing
+    tree.joinpath("README.md").unlink()
+    gone = testmap.select(["README.md"], tmap=tmap, files=[f for f in files if f != "README.md"], root=tree)
+    assert gone.tests(EVERY) == ["tests/test_cred.py"] and not gone.everything and not gone.cargo     # one that left: the reader of the list, and only it
+    assert any("left the tree" in why for _, why in gone.reasons), gone.reasons
+    assert testmap.select(["README.md"], tmap=TMAP, files=[f for f in files if f != "README.md"], root=tree).tests(EVERY) == []
+
+
+def test_a_run_of_named_files_judges_its_receipts_by_what_the_working_tree_changed(monkeypatch):
+    # the chunks of a commit chain name their files and ask for receipts: a changed file nobody declared was honoured by `--changed`
+    # alone, so the chunks skipped by receipt what the commit hook then ran whole
+    asked = argparse.Namespace(receipts=True, cold=False, changed=None, paths=["tests/test_selection.py"])
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=testmap.REPO: ["a_file_nobody_declared.xyz"])
+    judged = suite.judged_selection(asked, None, REAL_FILES)
+    assert judged.everything and suite.use_receipts(asked, judged)[0] is False
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=testmap.REPO: ["README.md"])
+    assert suite.use_receipts(asked, suite.judged_selection(asked, None, REAL_FILES)) == (True, None)       # a declared change: receipts as before
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=testmap.REPO: [])
+    assert suite.use_receipts(asked, suite.judged_selection(asked, None, REAL_FILES)) == (True, None)       # a clean tree
+    given = testmap.Selection(files={"tests/a.py"})
+    assert suite.judged_selection(argparse.Namespace(receipts=True, cold=False, changed="", paths=[]), given, REAL_FILES) is given     # `--changed` has its own
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=testmap.REPO: pytest.fail("the working tree is not asked when no receipt is"))
+    assert suite.judged_selection(argparse.Namespace(receipts=False, cold=False, changed=None, paths=[]), None, REAL_FILES) is None
+    assert suite.judged_selection(argparse.Namespace(receipts=True, cold=True, changed=None, paths=[]), None, REAL_FILES) is None
+
+
 def test_a_receipt_skips_a_green_unchanged_file_and_never_one_that_failed(tmp_path, monkeypatch):
     monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
     assert not receipts.valid("tests/a.py", "k1")                                                   # nothing recorded
@@ -482,6 +527,7 @@ def test_a_run_a_guard_refuses_leaves_no_receipt_so_the_next_run_runs_the_file_a
     small = tmp_path / "test_small.py"
     small.write_text("def test_small():\n    assert True\n")
     asked = argparse.Namespace(changed=None, paths=[str(small)], receipts=True, cold=False, workers=1, ledger=None)
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: [])      # a run with receipts asks what the working tree changed: here nothing, whatever the real tree holds
     table = suite.budget()
     monkeypatch.setattr(suite, "budget", lambda root=None: dict(table, peak_rss_mib=1))                   # every run is over a 1 MiB bound
     skipping = lambda: [l for l in capsys.readouterr().out.splitlines() if l.startswith("skipped (receipt) ")]

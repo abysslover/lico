@@ -426,6 +426,11 @@ def select(paths, tmap=None, files=None, root=REPO):
         result.files |= set(tmap.get("always", {}).get("tests", [])) & set(test_files)       # the cheap guards that read the whole tree
     if paths:
         result.files |= set(tmap.get("everywhere", {}).get("tests", [])) & set(test_files)     # guards that read every tracked file: any change, an inert one too
+    gone = sorted(p for p in paths if not (Path(root) / p).exists())
+    readers = set(tmap.get("tree", {}).get("tests", [])) & set(test_files)
+    if gone and readers:
+        result.files |= readers                                                          # the tests that read which files exist
+        result.reasons.append((gone[0], f"left the tree ({len(gone)} file(s)): the tests that read which files exist"))
     if result.everything:
         result.files |= set(test_files)
     return result

@@ -282,6 +282,15 @@ def use_receipts(args, selection):
     return True, None
 
 
+def judged_selection(args, selection, files):
+    """The selection the receipts of a run are judged by. `--changed` has its own. A run of named files, or of all of them, that asks for
+    receipts is judged by what the working tree changed since HEAD: the chunks of a commit chain name their files, and a changed file
+    nobody declared was skipped by receipt there and run whole by the commit hook afterwards (`M28-P10`)."""
+    if selection is not None or not args.receipts or args.cold:
+        return selection
+    return testmap.select(testmap.changed(None), files=files)
+
+
 def run(args):
     files = testmap.tracked()
     every = sorted(f for f in files if re.fullmatch(r"tests/test_[^/]+\.py", f))
@@ -295,7 +304,7 @@ def run(args):
         wanted = [f for f in (args.paths or every) if f in every or Path(f).exists()]
         cargo_filters = None if not args.paths else []
     full = args.changed is None and not args.paths
-    use_receipt, why_not = use_receipts(args, selection)
+    use_receipt, why_not = use_receipts(args, judged_selection(args, selection, files))
     if why_not:
         print(why_not, flush=True)
     jobs = []

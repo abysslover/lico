@@ -69,6 +69,8 @@ def key(test_file, graph, tmap, files, hashes, binary_hashes, root=testmap.REPO)
         read |= set(files)                                                                  # it reads every tracked file, a document too
     read.add("pyproject.toml")
     parts = [f"python {sys.version_info[:3]}"]
+    if test_file in tmap.get("tree", {}).get("tests", []):
+        parts.append("tree " + hashlib.sha256("\n".join(sorted(files)).encode()).hexdigest())      # it reads which files exist: one more or fewer is another key
     for f in sorted(read):
         if f not in hashes:
             hashes[f] = digest(Path(root) / f)

@@ -9,6 +9,7 @@
 #                added by reading `crate::` in the sources, so the area of a dependent counts too
 #   [always]     guards that read the source and test files of the whole tree: they run for every change that is not inert
 #   [everywhere] guards that read the text of every tracked file: they run for every change, an inert one too, and their receipt names every file
+#   [tree]       tests that read WHICH files exist, not their text: their receipt names the list of the tracked files, and they run when a file leaves the tree
 #   [[sources]]  files that tests read or start by path, not by import (`cargo = ["module::"]`: also read by that module's unit tests)
 #   [[inert]]    files no test reads (each says why)
 # A changed file that none of these explains selects EVERYTHING. A test file that is not listed under [areas] is assumed to
@@ -367,6 +368,11 @@ tests = ["tests/test_size_ratchet.py", "tests/test_version_rules.py", "tests/tes
 [everywhere]
 # No tracked text file holds a character that draws as nothing or as something else (tests/test_no_hidden_characters.py).
 tests = ["tests/test_no_hidden_characters.py"]
+
+[tree]
+# The map is checked against the list of the tracked files (every test file and every Rust module is listed): a file more or fewer
+# is another result, whatever is in the file. A new file comes with its line of this map, which selects the test; a removed one is seen here.
+tests = ["tests/test_selection.py"]
 
 [[sources]]
 glob = "src/host/hostd/build.rs"
