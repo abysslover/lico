@@ -174,6 +174,45 @@ def remove_tree(path):
     shutil.rmtree(path, onexc=force)
 
 
+JOB_TMP_SETTINGS = REPO / "private" / "gate.toml"      # this machine's own settings of the gate (not tracked): job_tmp = "a folder on a fast disk"
+JOB_TMP_LONG = 40                                      # a job folder adds 18 characters and a test its own names: unix socket paths end at 108 bytes
+
+
+def job_tmp_root(environ, settings=None):
+    """(the folder the temporary folders of the jobs are made in, where that was said): the environment (`LICO_JOB_TMP`), then this machine's
+    file, then `TMPDIR` as it always was. Tests wait for the disk their temporary files are on (M28-P08a: 1.2 s against 25 s for eight tests of
+    the board), and the `TMPDIR` of an agent session and of a person's shell are not the same disk: the file makes every run of this machine the same."""
+    if environ.get("LICO_JOB_TMP"):
+        return environ["LICO_JOB_TMP"], "LICO_JOB_TMP"
+    try:
+        said = tomllib.loads((settings or JOB_TMP_SETTINGS).read_text()).get("job_tmp")
+    except OSError:
+        said = None
+    if said:
+        return str(said), "private/gate.toml"
+    return environ.get("TMPDIR") or "/tmp", "TMPDIR"
+
+
+def disk_turns(folder, sys_block=Path("/sys/dev/block")):
+    """Is the disk under `folder` a rotational one? True, False, or None where the kernel does not say (a network or stacked file system)."""
+    try:
+        device = os.stat(folder).st_dev
+        node = (sys_block / f"{os.major(device)}:{os.minor(device)}").resolve()
+    except OSError:
+        return None
+    for place in (node, node.parent):                        # a partition has no queue of its own: its disk, one folder up, has
+        flag = place / "queue" / "rotational"
+        if flag.is_file():
+            return flag.read_text().strip() == "1"
+    return None
+
+
+def job_tmp_line(root, source, turns):
+    kind = {True: "a rotational disk: every test that writes a file waits for it; name a faster folder as job_tmp in private/gate.toml", False: "not a rotational disk", None: "the kind of disk is not known"}[turns]
+    long = f"; {len(root)} characters, over {JOB_TMP_LONG}: a test that binds a unix socket under it can fail (108 bytes)" if len(root) > JOB_TMP_LONG else ""
+    return f"job temporary folders: {root} ({source}; {kind}{long})"
+
+
 def execute(job, slot, env):
     """Runs a job. It gets a temporary folder of its own (`TMPDIR`, which `std::env::temp_dir()` and `tempfile` in the tests find) that is removed when the job ends, however it ends:
     the scratch folders of the tests are not all removed by the tests (`gui/archive_tests.rs` left a sparse file of 9 GiB in each of 614 folders of /tmp, 2026-12-03)."""
@@ -301,7 +340,15 @@ def run(args):
         print(f"nothing to run: {len(skipped)} file(s) skipped by receipt")
         return 0
 
-    env = dict(os.environ, PYTHONPATH=f"{REPO / 'src'}:{REPO}", LICO_BUILD_ROOT=str(receipts.build_root()))
+    job_tmp, said_by = job_tmp_root(os.environ)
+    try:
+        Path(job_tmp).mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        stop.set()
+        print(f"the folder of the job temporary folders cannot be made: {job_tmp} ({said_by}): {error}")
+        return 2
+    print(job_tmp_line(job_tmp, said_by, disk_turns(job_tmp)), flush=True)
+    env = dict(os.environ, PYTHONPATH=f"{REPO / 'src'}:{REPO}", LICO_BUILD_ROOT=str(receipts.build_root()), TMPDIR=job_tmp)
     pending, finished = queue.Queue(), []
     for job in jobs:
         pending.put(job)
