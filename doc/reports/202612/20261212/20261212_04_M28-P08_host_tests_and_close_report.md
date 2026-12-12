@@ -1,7 +1,7 @@
 # M28-P08 Report: The Host's Tests Looked At Once More, The Build-Size Account, And What M28 Changed
 
 - Status: done (local; the owner's final check comes after M28)
-- Version: 1.0.0
+- Version: 1.0.1 (three statements corrected by the analysis report of the same day, see the end)
 - Plan: [20261212_03_M28-P08_host_tests_and_close_plan.md](../../../plans/202612/20261212/20261212_03_M28-P08_host_tests_and_close_plan.md) (1.0.0)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Branch: `phase/M28-P07-hub-ports` (P07g is `6ee2211`)
@@ -111,3 +111,13 @@ The system guard was tried against the old runner arguments (it fails); the `Sha
 - **The three dead-code warnings** above.
 - **The cold run of everything** as one measured number (above).
 - The subpixel arm of `line_extent` stays untested (P07g).
+
+## Corrections (1.0.1, 2026-12-12)
+
+The [analysis report](20261212_05_M28-P08a_remaining_work_analysis_report.md) checked this report and found three statements wrong or too weak:
+
+- "A change of `lico-core` selects the whole host suite" is false for the Rust tests: the selection gives a filter that matches no host test, and the gate refuses a run in which no test ran, so a commit that changes only the kernel is refused. It fails closed; the fix is proposed there.
+- "about 1,000 use sites" is 433 in the host and 14 in the window, and no rewrite is needed to narrow the selection.
+- "The cold run of everything was not measured again" understates it: by the recorded times of the test files the whole suite does not fit 180 s (about 1,025 s of test time, about 250 s on four workers), which is why it has been run in chunks.
+
+It also shows that the milestone's first line is open for 73 of the 92 host modules (31 in the cycle, 15 above it, 27 leaves), not only for the pairs listed above.
