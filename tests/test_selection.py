@@ -250,7 +250,8 @@ def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_a
     assert "tests/test_menu_bar.py" in tests and "tests/test_credential_store.py" not in tests and "tests/test_recovery.py" not in tests
     assert result.cargo == {"gui::"} and not result.everything
     result, tests = real("components/core/src/core.rs")
-    assert result.components == {"lico-core"} and "unified::" in result.cargo, "the kernel is named by the host's root alone (it re-exports it by name): a change of it runs the whole host suite"
+    assert result.components == {"lico-core"} and {"ipc::", "calls::", "gui::"} <= result.cargo, "the kernel is re-exported by the host's root: the modules that name a re-exported name are its users"
+    assert "quota::" not in result.cargo and "guard::" not in result.cargo, "a module that names nothing of the kernel is not its user"
     assert {"tests/test_menu_bar.py", "tests/test_recovery.py"} <= set(tests)
     assert real("components/core/src/session.rs")[0].components == {"lico-core"}
     result, tests = real("tests/test_menu_bar.py")
@@ -332,6 +333,39 @@ def test_a_host_module_that_the_window_names_through_its_crate_selects_the_windo
     uses = testmap.rust_uses(sorted(files), tmp_path)
     assert uses["gui"] == {"core", "keyring"}, "`lico_host::x` in the window is what `crate::x` was before the cut"
     assert testmap.rust_dependents(uses, "core") == {"core", "gui"} and testmap.rust_dependents(uses, "gui") == {"gui"}
+
+
+def test_a_component_the_root_re_exports_by_name_is_used_by_the_modules_that_name_those_names(tmp_path):
+    # the defect of M28-P07f: `lico_core` was a word of the root alone, so a change of the kernel selected the filter `unified::`, which matches no test
+    files = {HOSTD + "lib.rs": "pub use lico_k::{a, b};\npub mod x;\nmod y;\nmod z;\n", HOSTD + "x.rs": "use crate::a::T;\n", HOSTD + "y.rs": "fn y() {}\n",
+             HOSTD + "z.rs": "use crate::{y, b::U};\n", GUI + "mod.rs": "use lico_host::a;\n",
+             "components/k/Cargo.toml": '[package]\nname = "lico-k"\n', "components/k/src/lib.rs": "pub mod a;\npub mod b;\n"}
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    tmap = {"areas": {}, "rust": {"modules": {m: ["host"] for m in ("x", "y", "z", "gui", "unified")}}}
+    assert testmap.root_reexports(sorted(files), tmp_path) == {"lico_k": {"a", "b"}}
+    result = testmap.select(["components/k/src/lib.rs"], tmap=tmap, files=sorted(files), root=tmp_path)
+    assert result.cargo == {"x::", "z::", "gui::", "unified::"} and result.components == {"lico-k"}, "x and z and the window name a re-exported name, y names none"
+    for shape in ("pub use lico_k::*;\n", "pub use lico_k::{a as c, b};\n"):          # a shape the scan cannot read: every module is assumed to use the component
+        (tmp_path / HOSTD / "lib.rs").write_text(shape + "pub mod x;\nmod y;\nmod z;\n")
+        assert testmap.root_reexports(sorted(files), tmp_path) == {"lico_k": None}
+        assert "y::" in testmap.select(["components/k/src/lib.rs"], tmap=tmap, files=sorted(files), root=tmp_path).cargo, shape
+    (tmp_path / HOSTD / "lib.rs").write_text("pub use crate::x::T;\npub use lico_k::a;\npub mod x;\n")
+    assert testmap.root_reexports(sorted(files), tmp_path) == {"lico_k": {"a"}}, "one name without a group; a re-export of the crate's own module is no component"
+
+
+def test_in_the_real_tree_a_change_of_any_component_that_the_program_uses_selects_unit_tests_that_exist():
+    # a filter that matches no test makes the gate refuse the commit (`selected_nothing`): a component whose only filter is the root's would never pass
+    files = testmap.tracked()
+    with_tests = {testmap.rust_module(f) for f in files if testmap.rust_module(f) and "#[test]" in (testmap.REPO / f).read_text(errors="replace")}
+    names, reexports = testmap.rust_names(files), testmap.root_reexports(files)
+    users = {package: testmap.component_users(files, package, names, reexports) for package, _ in testmap.component_packages(files).values()}
+    empty = sorted((package, sorted(found)) for package, found in users.items() if found and not found & with_tests)
+    assert not empty, f"a change of these components asks for unit tests that do not exist: {empty}"
+    kernel = testmap.select(["components/core/src/session.rs"], files=files).cargo
+    assert len({c.removesuffix("::") for c in kernel} & with_tests) >= 30, sorted(kernel)
+    print(f"{len(testmap.component_packages(files))} components: every one that the program names selects unit tests that exist; the kernel selects {len(kernel)} modules")
 
 
 # --- receipts --------------------------------------------------------------------------------------------------

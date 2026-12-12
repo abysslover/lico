@@ -226,9 +226,9 @@ def crate_names(text):
     return names, unreadable
 
 
-def rust_uses(files, root=REPO, unreadable=None):
-    """top-level module -> the top-level modules whose code it names with `crate::`. A module with a `crate::` path the scan cannot
-    read is assumed to use every other module (default-deny: more is selected, never less) and is appended to `unreadable`."""
+def rust_names(files, root=REPO):
+    """top-level module -> (every name its code puts after `crate::`, the first path the scan cannot read or None). The names are not only
+    modules: a name the host's root re-exports from a component (`crate::core`) is among them."""
     texts = {}
     for path in files:
         module = rust_module(path)
@@ -237,19 +237,51 @@ def rust_uses(files, root=REPO, unreadable=None):
             if path.startswith(GUI_SRC):
                 text = text.replace("lico_host::", "crate::")        # the window names the host through its crate: the same as `crate::name` was before the cut
             texts.setdefault(module, []).append(text)
-    uses = {}
+    found = {}
     for module, parts in texts.items():
         used, bad = set(), []
         for text in parts:
             names, unread = crate_names(text)
             used |= names
             bad += unread
-        uses[module] = (used & set(texts)) - {module}
+        found[module] = (used, bad[0] if bad else None)
+    return found
+
+
+def rust_uses(files, root=REPO, unreadable=None):
+    """top-level module -> the top-level modules whose code it names with `crate::`. A module with a `crate::` path the scan cannot
+    read is assumed to use every other module (default-deny: more is selected, never less) and is appended to `unreadable`."""
+    names = rust_names(files, root)
+    uses = {}
+    for module, (used, bad) in names.items():
+        uses[module] = (used & set(names)) - {module}
         if bad:
-            uses[module] = set(texts) - {module}
+            uses[module] = set(names) - {module}
             if unreadable is not None:
-                unreadable.append((module, bad[0]))
+                unreadable.append((module, bad))
     return uses
+
+
+def root_reexports(files, root=REPO):
+    """library crate (`lico_core`) -> the names the host's root re-exports from it (`pub use lico_core::{core, session};`), or None where the
+    re-export is in a shape this scan cannot read (a glob, an alias). The other modules say `crate::core` for such a name, so the word
+    `lico_core` is in the root alone: without this a change of that component would select the tests of no module that uses it."""
+    if HOST_ROOT not in files:
+        return {}
+    text = re.sub(r"//[^\n]*|/\*.*?\*/", " ", (Path(root) / HOST_ROOT).read_text(errors="replace"), flags=re.S)
+    found = {}
+    for match in re.finditer(r"\bpub\s+use\s+(\w+)::", text):
+        crate, rest = match.group(1), text[match.end():]
+        if crate in ("crate", "self", "super"):
+            continue
+        statement = rest.split(";")[0]
+        name = re.fullmatch(r"\s*(\w+)\s*", statement)
+        heads = [name.group(1)] if name else _group_heads(rest) if rest.startswith("{") and " as " not in statement else None
+        if heads is None or found.get(crate, set()) is None:
+            found[crate] = None
+        else:
+            found.setdefault(crate, set()).update(heads)
+    return found
 
 
 def component_packages(files, root=REPO):
@@ -268,6 +300,17 @@ def component_consumers(files, package, root=REPO):
     """The top-level modules of the program whose code names the library of this component (`lico_png`)."""
     word = re.compile(r"\b" + re.escape(package.replace("-", "_")) + r"\b")
     return {rust_module(f) for f in files if rust_module(f) and not f.startswith(HOSTD + "bin/") and word.search((Path(root) / f).read_text(errors="replace"))}
+
+
+def component_users(files, package, names, reexports, root=REPO):
+    """The modules that name the component: by its crate (`component_consumers`), or by a name the host's root re-exports from it
+    (`names` is `rust_names`, `reexports` is `root_reexports`)."""
+    users = component_consumers(files, package, root)
+    crate = package.replace("-", "_")
+    if crate in reexports:
+        exported = reexports[crate]
+        users |= {m for m, (used, bad) in names.items() if exported is None or bad or used & exported}
+    return users
 
 
 def rust_dependents(uses, module):
@@ -291,6 +334,7 @@ def select(paths, tmap=None, files=None, root=REPO):
     graph = python_graph(files, root)
     unreadable = []
     uses = rust_uses(files, root, unreadable)
+    names, reexports = rust_names(files, root), root_reexports(files, root)
     areas_of_file = tmap.get("areas", {})
     packages = component_packages(files, root)
     module_areas = tmap.get("rust", {}).get("modules", {})
@@ -323,7 +367,7 @@ def select(paths, tmap=None, files=None, root=REPO):
             name = packages[path.split("/")[1]][0]
             dependents = {d for d, (_, deps) in packages.items() if path.split("/")[1] in deps}   # components that depend on it: their own tests too
             result.components |= {name} | {packages[d][0] for d in dependents}
-            consumers = component_consumers(files, name, root)
+            consumers = component_users(files, name, names, reexports, root)
             affected = consumers                                                        # the modules that name it, their own tests only (the rule), not what uses them
             areas = set().union(*(set(module_areas.get(m, ["*"])) for m in affected)) if affected else set()
             result.cargo |= {f"{m}::" for m in sorted(affected)}
