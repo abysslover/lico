@@ -58,7 +58,7 @@ pub fn load(dir: &Path, accounts: &crate::accounts::Accounts) -> Result<Vec<crat
         if provider_session.as_ref().map_or(false, |p| p.is_empty() || p.len() > 64) {
             return Err(format!("sessions.json has an invalid provider session id for {session}"));
         }
-        let settings = crate::folders::settings_from_record(&value, &session)?;
+        let settings = crate::settings_record::settings_from_record(&value, &session)?;
         let auto_title = value["auto_title"]
             .as_str()
             .and_then(crate::wire::derive_auto_title);
@@ -112,7 +112,7 @@ pub fn save(shared: &Shared) {
             if s.tab_closed {
                 record.insert("tab_closed".into(), json!(true));
             }
-            record.extend(crate::folders::settings_record_fields(&s.settings));
+            record.extend(crate::settings_record::settings_record_fields(&s.settings));
             Some(Value::Object(record))
         })
         .collect();

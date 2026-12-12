@@ -1,5 +1,5 @@
-"""The model name rule of the protocol (lico_protocol/v1.py) and of the host (folders.rs, `valid_model`) are one rule: both read
-tests/fixtures/model_names.json, so changing one side alone fails here or in `cargo test folders::`."""
+"""The model name rule of the protocol (lico_protocol/v1.py) and of the host (settings_record.rs, `valid_model`) are one rule: both read
+tests/fixtures/model_names.json, so changing one side alone fails here or in `cargo test settings_record::`."""
 import json
 from pathlib import Path
 

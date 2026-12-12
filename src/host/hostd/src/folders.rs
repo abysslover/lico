@@ -18,22 +18,13 @@ use crate::core::{Reply, Shared};
 use crate::folder_check::check_folder;
 use crate::session::{obj, Session};
 use crate::kept::Settings;
-use crate::wire::name_shape;
-use lico_util::shape::{refused_char, valid_path_shape};
+use crate::settings_record::{valid_effort, valid_model};
+use lico_util::shape::valid_path_shape;
 
 const RECENT: usize = 10;
 const HELP_LIMIT: Duration = Duration::from_secs(3);
 const HELP_GRACE: Duration = Duration::from_secs(1);
 
-
-pub fn valid_model(text: &str) -> bool {
-    // the first character is a letter or digit, so a value can never read as an option of the program (`-x`)
-    text.len() <= 60 && text.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric()) && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-')
-}
-
-pub fn valid_effort(text: &str) -> bool {
-    !text.is_empty() && text.len() <= 16 && text.bytes().all(|b| b.is_ascii_lowercase())
-}
 
 /// The choices of a `session.create` request (its shape was checked by `ipc::valid_request`).
 pub fn settings_of_request(request: &Map<String, Value>) -> Settings {
@@ -50,74 +41,6 @@ pub fn settings_of_request(request: &Map<String, Value>) -> Settings {
         without_program: request.get("start").and_then(Value::as_bool) == Some(false),
         target: target_of_request(request),
     }
-}
-
-/// The fields of the registry record: `scratch` is always written, the rest only when chosen.
-pub fn settings_record_fields(settings: &Settings) -> Map<String, Value> {
-    let mut fields = obj(json!({"scratch": settings.cwd.is_none()}));
-    for (key, value) in [
-        ("cwd", &settings.cwd),
-        ("name", &settings.name),
-        ("chosen_model", &settings.model),
-        ("chosen_effort", &settings.effort),
-        ("worktree_repo", &settings.worktree_repo),
-        ("worktree_branch", &settings.worktree_branch),
-    ] {
-        if let Some(value) = value {
-            fields.insert(key.to_string(), json!(value));
-        }
-    }
-    if let Some(t) = &settings.target {
-        fields.extend([("local_endpoint", json!(t.addr.to_string())), ("local_api", json!(t.api.word())), ("local_context", json!(t.context_tokens))].map(|(k, v)| (k.to_string(), v)));
-    }
-    fields
-}
-
-/// Read the fields back. A record without `scratch` is an older one: a scratch workspace. A field that is
-/// present with the wrong shape stops the load, like every other field of the registry.
-pub fn settings_from_record(value: &Value, session: &str) -> Result<Settings, String> {
-    let bad = |what: &str| format!("sessions.json has an invalid {what} for {session}");
-    let scratch = match value.get("scratch") {
-        None | Some(Value::Null) => true,
-        Some(Value::Bool(b)) => *b,
-        Some(_) => return Err(bad("scratch flag")),
-    };
-    let text = |key: &str, ok: fn(&str) -> bool| -> Result<Option<String>, String> {
-        match value.get(key) {
-            None | Some(Value::Null) => Ok(None),
-            Some(Value::String(s)) if ok(s) => Ok(Some(s.clone())),
-            Some(_) => Err(bad(key)),
-        }
-    };
-    let cwd = text("cwd", |s| valid_path_shape(s) && Path::new(s).is_absolute())?;
-    if scratch == cwd.is_some() {
-        return Err(bad("folder"));
-    }
-    let worktree_repo = text("worktree_repo", |s| valid_path_shape(s) && Path::new(s).is_absolute())?;
-    let worktree_branch = text("worktree_branch", crate::worktree::valid_branch_shape)?;
-    if worktree_repo.is_some() != worktree_branch.is_some() || (worktree_repo.is_some() && cwd.is_none()) {
-        return Err(bad("worktree"));
-    }
-    // A name stored before the hidden characters were refused loads without them; one holding a control character stops the load as before.
-    let name = match value.get("name") {
-        Some(Value::String(s)) if !s.chars().any(char::is_control) => {
-            let kept: String = s.chars().filter(|c| !refused_char(*c)).collect();
-            if name_shape(&kept) { Some(kept) } else { return Err(bad("name")) }
-        }
-        _ => text("name", name_shape)?,
-    };
-    let model = text("chosen_model", valid_model)?;
-    let target = match value.get("local_endpoint") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(endpoint)) => {
-            let addr = lico_driver::parse_endpoint(endpoint).ok_or_else(|| bad("local endpoint"))?;
-            let api = value.get("local_api").and_then(Value::as_str).and_then(lico_driver::parse_api).ok_or_else(|| bad("local api"))?;
-            let context_tokens = value.get("local_context").and_then(Value::as_u64).filter(|n| *n <= 1_048_576).ok_or_else(|| bad("local context"))? as u32;
-            Some(lico_driver::Target { addr, api, model: model.clone().ok_or_else(|| bad("model"))?, context_tokens })
-        }
-        Some(_) => return Err(bad("local endpoint")),
-    };
-    Ok(Settings { target, cwd, name, model, effort: text("chosen_effort", valid_effort)?, worktree_repo, worktree_branch, resume_id: None, resume_latest: false, without_program: false })
 }
 
 /// What a `session.create` may ask for, checked before anything starts: the folder (and made canonical), and the
@@ -532,25 +455,10 @@ pub fn options(shared: &Shared) -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wire::{valid_name, MAX_NAME};
+    use crate::wire::valid_name;
 
     /// The part of `claude --help` of Claude Code 2.1.310 that names the two options (wrapped as the program wraps it).
     const HELP: &str = "Usage: claude [options] [command] [prompt]\n\nOptions:\n  --effort <level>                      Effort level for the current session\n                                        (low, medium, high, xhigh, max)\n  --environment <environment_id>        Create a new cloud session that runs on\n                                        the given self-hosted environment\n  --fallback-model <model>              Enable automatic fallback to specified\n                                        model(s) when the default model is\n  --model <model>                       Model for the current session. Provide\n                                        an alias for the latest model (e.g.\n                                        'fable', 'opus', or 'sonnet') or a\n                                        model's full name.\n  -v, --version                         Output the version number\n";
-
-    /// The table of model names that the protocol rule (`lico_protocol/v1.py`) is tested against as well, and the rule that a list of models of a program is cleaned by (`lico_offered::id_ok`): one rule, three readers.
-    #[test]
-    fn valid_model_and_the_id_rule_of_lico_offered_agree_with_the_shared_table_of_model_names() {
-        let table: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/model_names.json")).unwrap();
-        let names = |kind: &str| -> Vec<(String, String)> {
-            table[kind].as_array().unwrap().iter().map(|e| {
-                let text = e["text"].as_str().map(str::to_string).unwrap_or_else(|| e["unit"].as_str().unwrap().repeat(e["times"].as_u64().unwrap() as usize));
-                (text, e["why"].as_str().unwrap().to_string())
-            }).collect()
-        };
-        let wrong = |kind: &str, want: bool| names(kind).into_iter().filter(|(text, _)| valid_model(text) != want || lico_offered::id_ok(text) != want).map(|(_, why)| why).collect::<Vec<_>>();
-        assert_eq!(wrong("valid", true), Vec::<String>::new(), "refused, but valid in the table");
-        assert_eq!(wrong("invalid", false), Vec::<String>::new(), "accepted, but invalid in the table");
-    }
 
     /// The table of what a name, a folder path, an input text and an account label may hold, that the protocol rule (`lico_protocol/v1.py`) is tested against as well.
     #[test]
@@ -590,26 +498,6 @@ mod tests {
         }
         assert_eq!(parse_record(&json!({"last": {"kind": "Agy"}}).to_string()).1, Map::new());
         assert_eq!(parse_record(&json!({"folders": (0..30).map(|n| format!("/f{n}")).collect::<Vec<_>>()}).to_string()).0.len(), RECENT);
-    }
-
-    #[test]
-    fn a_name_stored_with_a_hidden_character_loads_without_it_and_a_folder_with_one_does_not_load() {
-        let record = |fields: Value| { let mut r = json!({"scratch": true}); r.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone()); r };
-        let name = |name: &str| settings_from_record(&record(json!({"name": name})), "s1");
-        assert_eq!(name("a\u{200b}b\u{202e}c\u{e0041}").unwrap().name.as_deref(), Some("abc"));
-        assert_eq!(name("a\u{200d}b").unwrap().name.as_deref(), Some("a\u{200d}b")); // the joiner stays
-        assert!(name("a\u{85}b").is_err() && name("a\nb").is_err());                // a control character stopped the load before, and still does
-        assert!(name(&"\u{200b}".repeat(5).chars().chain("x".repeat(MAX_NAME + 1).chars()).collect::<String>()).is_err());
-        let folder = settings_from_record(&json!({"scratch": false, "cwd": "/work/\u{202e}p"}), "s1");
-        assert_eq!(folder, Err("sessions.json has an invalid cwd for s1".to_string()));
-    }
-
-    /// N1 refuses what comes in; a name already stored that shows nothing loads as it was stored, as a label does.
-    #[test]
-    fn a_name_stored_before_that_shows_nothing_still_loads_as_stored() {
-        let name = |name: &str| settings_from_record(&json!({"scratch": true, "name": name}), "s1");
-        assert_eq!(name("\u{3164}").unwrap().name.as_deref(), Some("\u{3164}"));
-        assert_eq!(name("\u{2800}\u{2800}").unwrap().name.as_deref(), Some("\u{2800}\u{2800}"));
     }
 
     #[test]
@@ -675,18 +563,5 @@ mod tests {
         remove_scratch_in(&root, id, true);
         assert!(outside.join("keep.txt").exists());
         let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn the_registry_fields_round_trip_and_an_older_record_is_a_scratch_session() {
-        let chosen = Settings { cwd: Some("/work/project".into()), name: Some("api".into()), model: Some("opus".into()), effort: Some("high".into()), ..Settings::default() };
-        let record = Value::Object(settings_record_fields(&chosen));
-        assert_eq!(settings_from_record(&record, "s1").unwrap(), chosen);
-        assert_eq!(record["scratch"], json!(false));
-        assert_eq!(settings_from_record(&json!({"session": "s1"}), "s1").unwrap(), Settings::default());
-        assert_eq!(Value::Object(settings_record_fields(&Settings::default())), json!({"scratch": true}));
-        for wrong in [json!({"scratch": "yes"}), json!({"scratch": true, "cwd": "/x"}), json!({"scratch": false}), json!({"scratch": false, "cwd": "relative"}), json!({"name": 5}), json!({"chosen_effort": "High"})] {
-            assert!(settings_from_record(&wrong, "s1").is_err(), "{wrong}");
-        }
     }
 }
