@@ -9,6 +9,29 @@ fn a_field_of_a_request_is_read_as_the_kind_it_is_and_never_as_another() {
 }
 
 #[test]
+fn a_session_id_is_the_letter_s_and_sixteen_lower_case_hexadecimal_digits_and_nothing_else() {
+    assert!(valid_session_id("s0123456789abcdef"));
+    assert!(valid_session_id("sffffffffffffffff"));
+    let cases = [
+        ("", "empty"),
+        ("s0123456789abcde", "one digit short"),
+        ("s0123456789abcdef0", "one digit long"),
+        ("t0123456789abcdef", "another first letter"),
+        ("S0123456789abcdef", "a capital first letter"),
+        ("s0123456789ABCDEF", "capital digits"),
+        ("s0123456789abcdeg", "a letter after f"),
+        ("s012345/789abcdef", "a separator of a path"),
+        ("s..............ab", "dots"),
+        ("s0123456789abcde\n", "a line break"),
+        ("s0123456789abcd\u{e9}", "a letter of two bytes that makes the length right"),
+        ("\u{e9}0123456789abcde", "a first letter of two bytes that makes the length right"),
+    ];
+    for (id, why) in cases {
+        assert!(!valid_session_id(id), "{why}");
+    }
+}
+
+#[test]
 fn a_request_id_is_short_and_has_no_character_that_could_make_a_line() {
     assert!(valid_request_id(&json!("r-1_A")));
     assert!(valid_request_id(&json!("x".repeat(64))));

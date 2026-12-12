@@ -2,7 +2,7 @@
 //! `<handoff_dir>/<receiver id>/<YYYYMMDD>/<HHMMSS>_<sender>_<kind>.md`.
 //!
 //! Every folder is 0700 and every file 0600: the text may hold whatever a session saw. A file is written under a temporary name and linked into place, so a reader never sees
-//! half of one, and a name that is taken gets `-2`, `-3` instead of being overwritten. The path is built from a session id that passed `registry::valid_session_id`, never from a
+//! half of one, and a name that is taken gets `-2`, `-3` instead of being overwritten. The path is built from a session id that passed `wire::valid_session_id`, never from a
 //! name, and a link is never followed. Files go after 30 days, and the oldest first when what is left is over 256 MiB (`doomed`, a pure plan; `sweep` carries it out).
 
 use std::io::Write;
@@ -53,7 +53,7 @@ fn own_dir(path: &Path) -> std::io::Result<()> {
 
 /// The folder a session receives files in; made when it is first needed.
 pub fn inbox(root: &Path, session: &str) -> std::io::Result<PathBuf> {
-    if !crate::registry::valid_session_id(session) {
+    if !crate::wire::valid_session_id(session) {
         return Err(invalid("not a session id"));
     }
     own_dir(root)?;
@@ -64,7 +64,7 @@ pub fn inbox(root: &Path, session: &str) -> std::io::Result<PathBuf> {
 
 /// A session is deleted: its folder goes with it, and nobody else's.
 pub fn remove_inbox(root: &Path, session: &str) {
-    if !crate::registry::valid_session_id(session) {
+    if !crate::wire::valid_session_id(session) {
         return;
     }
     let path = root.join(session);

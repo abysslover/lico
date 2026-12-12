@@ -73,7 +73,7 @@ fn read_in(root: &Path, caller: &str, arguments: &Map<String, Value>) -> Result<
     let path = arguments.get("path").and_then(Value::as_str).filter(|p| !p.is_empty() && p.len() <= PATH_MAX && !p.contains('\0')).ok_or(Fault::Needs)?;
     let offset = number(arguments, "offset").map_err(|()| Fault::Needs)?.unwrap_or(0);
     let limit = number(arguments, "limit").map_err(|()| Fault::Needs)?;
-    if limit == Some(0) || !crate::registry::valid_session_id(caller) {
+    if limit == Some(0) || !crate::wire::valid_session_id(caller) {
         return Err(Fault::Needs);
     }
     let names = below(&root.join(caller), path)?;

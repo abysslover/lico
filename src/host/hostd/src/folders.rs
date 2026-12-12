@@ -221,7 +221,7 @@ pub fn remove_own(shared: &Shared, id: &str, scratch: bool) {
 }
 
 fn remove_scratch_in(root: &Path, id: &str, scratch: bool) {
-    if !scratch || !crate::registry::valid_session_id(id) {
+    if !scratch || !crate::wire::valid_session_id(id) {
         return;
     }
     let path = root.join(id);

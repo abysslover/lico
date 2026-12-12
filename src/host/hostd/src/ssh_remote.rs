@@ -523,7 +523,7 @@ pub fn ensure_remote_workspace(shared: &Shared, host: &str, session: &Arc<Mutex<
     if let Some(folder) = cwd {
         return check_remote_folder(shared, host, &folder);
     }
-    if !crate::registry::valid_session_id(&id) {
+    if !crate::wire::valid_session_id(&id) {
         return Err("bad_request");
     }
     let inner = format!(

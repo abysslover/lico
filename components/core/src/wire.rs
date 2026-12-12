@@ -35,6 +35,11 @@ pub fn text<'a>(map: &'a Map<String, Value>, key: &str) -> &'a str {
     map.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
+/// The id of a session as the registry gives it: `s` and sixteen lower-case hexadecimal digits. A path or a file name may be built from an id that passed this, and from no other.
+pub fn valid_session_id(id: &str) -> bool {
+    id.len() == 17 && id.starts_with('s') && id[1..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 /// A request id is short and made of letters, digits, dash and underscore only,
 /// so it can be handed to an agent without any chance of injecting a line.
 pub fn valid_request_id(value: &Value) -> bool {

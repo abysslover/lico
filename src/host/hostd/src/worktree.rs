@@ -111,7 +111,7 @@ pub fn worktree_dir(shared: &Shared, id: &str) -> PathBuf {
 }
 
 pub fn exists_in(workspace_root: &Path, id: &str) -> bool {
-    crate::registry::valid_session_id(id)
+    crate::wire::valid_session_id(id)
         && std::fs::symlink_metadata(workspace_root.join("worktrees").join(id)).is_ok_and(|m| m.file_type().is_dir())
 }
 
@@ -121,7 +121,7 @@ pub fn exists(shared: &Shared, id: &str) -> bool {
 
 /// Verifies at start/resume time that a worktree session's directory is still its own real directory under `<workspace_root>/worktrees/<id>`.
 pub fn check_worktree_dir(shared: &Shared, id: &str, folder: &str) -> Result<PathBuf, &'static str> {
-    if !crate::registry::valid_session_id(id) {
+    if !crate::wire::valid_session_id(id) {
         return Err("bad_request");
     }
     let expected = worktree_dir(shared, id);
@@ -143,7 +143,7 @@ pub fn create(shared: &Shared, repo: &str, id: &str, branch: &str) -> Result<Pat
 }
 
 fn create_in(workspace_root: &Path, repo: &str, id: &str, branch: &str) -> Result<PathBuf, &'static str> {
-    if !crate::registry::valid_session_id(id) {
+    if !crate::wire::valid_session_id(id) {
         return Err("bad_request");
     }
     let branch = check_branch(branch)?;

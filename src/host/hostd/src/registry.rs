@@ -12,10 +12,6 @@ use std::sync::Arc;
 
 use crate::core::Shared;
 
-pub fn valid_session_id(id: &str) -> bool {
-    id.len() == 17 && id.starts_with('s') && id[1..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
 fn read(dir: &Path) -> Result<Vec<Value>, String> {
     match std::fs::read_to_string(dir.join("sessions.json")) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -38,7 +34,7 @@ pub fn load(dir: &Path, accounts: &crate::accounts::Accounts) -> Result<Vec<crat
     let mut out = Vec::new();
     for value in read(dir)? {
         let session = value["session"].as_str().unwrap_or("").to_string();
-        if !valid_session_id(&session) || !seen.insert(session.clone()) {
+        if !crate::wire::valid_session_id(&session) || !seen.insert(session.clone()) {
             return Err(format!("sessions.json names a session id that cannot be right: {session:?}"));
         }
         let provider = value["provider"].as_str().unwrap_or("").to_string();
