@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 
 use crate::calls::{counted, window};
 use crate::capture::out::{fits, AGENT_LIMIT};
-use crate::clipboard::open::{open_regular, read_checked};
-use crate::clipboard::png_size;
+use crate::png_head::png_size;
+use crate::safe_open::{open_regular, read_checked};
 use crate::core::Shared;
 use crate::helper::{run_job, JobLimits};
 use crate::mcp::{Answer, Block};

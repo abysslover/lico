@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use crate::calls::{counted, window};
 use crate::capture::out::AGENT_LIMIT;
-use crate::clipboard::open::{open_regular, read_checked};
+use crate::safe_open::{open_regular, read_checked};
 use crate::core::Shared;
 use lico_driver::Opaque;
 use crate::mcp::{Answer, Block};

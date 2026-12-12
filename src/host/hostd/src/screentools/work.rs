@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use crate::capture::{agent_path_of, fits, AGENT_LIMIT};
 use crate::clipboard::job::IMAGE_DEFAULT;
-use crate::clipboard::open::{open_regular, read_checked};
-use crate::clipboard::png_size;
+use crate::png_head::png_size;
+use crate::safe_open::{open_regular, read_checked};
 use crate::helper::{run_job, JobError, JobLimits};
 use crate::mcp::{Answer, Block};
 use crate::pasted::{base64, clear, ensure_dir};

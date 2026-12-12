@@ -182,17 +182,17 @@ struct Taken {
 }
 
 fn resolve(source: Source) -> Result<Taken, (&'static str, String)> {
-    use lico_host::clipboard::open::{open_regular, read_checked, MAX_IMAGE_FILE};
+    use lico_host::safe_open::{open_regular, read_checked, MAX_IMAGE_FILE};
     match source {
         Source::Text(text) => {
             let bytes = text.into_bytes();
             Ok(Taken { bytes: bytes.len(), held: Held::Text(Arc::new(bytes)), kind: "text", size: None })
         }
         Source::File(path) => {
-            let fault = |f: lico_host::clipboard::open::Fault| (f.reason(), f.detail());
+            let fault = |f: lico_host::safe_open::Fault| (f.reason(), f.detail());
             let opened = open_regular(&path, 1, MAX_IMAGE_FILE).map_err(fault)?;
             let bytes = read_checked(opened, MAX_IMAGE_FILE).map_err(fault)?;
-            let size = lico_host::clipboard::png_size(&bytes).map_err(|e| (e.reason, e.detail))?;
+            let size = lico_host::png_head::png_size(&bytes).map_err(|e| (e.reason, e.detail))?;
             Ok(Taken { bytes: bytes.len(), held: Held::Png(Arc::new(bytes)), kind: "image", size: Some(size) })
         }
     }

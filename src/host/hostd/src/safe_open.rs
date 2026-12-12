@@ -1,4 +1,6 @@
-//! The safe open of a file whose bytes are handed to the clipboard (plan M02-P04, S04b; D5 asks the same of the pasted file of S05).
+//! The safe open of a file whose bytes are handed to the clipboard (plan M02-P04, S04b; D5 asks the same of the pasted file of S05). A leaf of the host
+//! since M28-P10-S3 (it was `clipboard::open`): it names the standard library and two flags, so the modules that open a file a person or an agent
+//! named (the pasted pictures, the panes, the screen tools) need not name the clipboard for it.
 //!
 //! `open_regular` never follows a symbolic link at the last name (`O_NOFOLLOW`), never waits for a pipe (`O_NONBLOCK`), and judges the file on the
 //! OPENED descriptor with `fstat`, not on the name: a regular file, owned by the user who runs the program, of a size from `min` to `max` bytes.
@@ -132,3 +134,7 @@ impl Fault {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "safe_open_tests.rs"]
+mod tests;

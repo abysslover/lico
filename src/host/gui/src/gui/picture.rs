@@ -22,7 +22,8 @@ use super::editor::Prompt;
 use super::ui::clip::fetch_selection;
 use super::ui::reconnect::input_note;
 use super::{emit_ime, jstr, App};
-use lico_host::clipboard::{open, read_selection, Clip, ClipError, Read, ReadLimits, Selection, Want};
+use lico_host::clipboard::{read_selection, Clip, ClipError, Read, ReadLimits, Selection, Want};
+use lico_host::safe_open;
 
 /// The largest picture the window takes from the clipboard (the host takes the same).
 pub(crate) const IMAGE_MAX: usize = 3 * 1024 * 1024;
@@ -394,7 +395,7 @@ impl App {
         }
         let generation = self.row_of(session).map(|r| r.generation).ok_or(GONE_SESSION)?;
         let bytes = self.ed.pictures.bytes_of(id).ok_or(NO_PLACE)?;
-        open::write_slot(Path::new(path), bytes).map_err(|_| NOT_WRITTEN)?;
+        safe_open::write_slot(Path::new(path), bytes).map_err(|_| NOT_WRITTEN)?;
         Ok((name.to_string(), generation))
     }
 

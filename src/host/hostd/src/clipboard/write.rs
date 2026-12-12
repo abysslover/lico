@@ -3,7 +3,7 @@
 //! `lico clipboard write (--text STRING | --text-file FILE | --image FILE) [--timeout-ms N]`. The command is a client of the host: it sends the op
 //! `clipboard.write` on the host socket. The HOST holds no X connection and cannot own a selection, so it hands the request to ONE window (the newest
 //! connection that attached a view of kind `gui`) and answers when the window has taken the selection and said so with `clipboard.done` (`clipwrite.rs`).
-//! A text travels in the request; a picture travels as an absolute PATH that the WINDOW opens with `open::open_regular`. Only CLIPBOARD is written.
+//! A text travels in the request; a picture travels as an absolute PATH that the WINDOW opens with `safe_open::open_regular`. Only CLIPBOARD is written.
 //!
 //! One JSON line, exit 0 on success, 1 for a usage error and 2 for any other failure (as `lico capture` and `lico clipboard read` do). The words for a
 //! host that does not run are those of every command that needs the host: a line on standard error and exit 3 (cannot reach the host, the host closed
@@ -15,7 +15,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::open::{open_regular, read_checked, Fault};
+use crate::safe_open::{open_regular, read_checked, Fault};
 use super::job::finish;
 use super::ClipError;
 

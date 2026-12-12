@@ -3,7 +3,7 @@
 //! The window cannot know the host's state folder, so the host hands out a place: the op `picture.slot` makes an EMPTY file `<32 hex>.png` (mode 0600, created
 //! with `O_CREAT | O_EXCL | O_NOFOLLOW`) in the folder `pasted` (mode 0700, beside `handoff` in the state folder, never in the repository or a workspace) and
 //! answers its name and its absolute path. The window writes the picture there, then sends `input` with the member `attachment` (the NAME). The host builds the
-//! path itself (`pasted_dir(handoff_dir)/<name>`), never takes one from a request, opens the file without following a link (`clipboard::open`), checks the
+//! path itself (`pasted_dir(handoff_dir)/<name>`), never takes one from a request, opens the file without following a link (`safe_open`), checks the
 //! picture by its header, and gives Claude an image block. The file is removed after every `input` that names one, whatever the outcome (`with_cleanup`).
 //!
 //! A file that nobody used does not stay: every file in the folder goes at host start, and a slot call removes the files older than 10 minutes; at most 8
@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-use crate::clipboard::open::{open_regular, read_checked, Fault, MAX_IMAGE_FILE};
+use crate::safe_open::{open_regular, read_checked, Fault, MAX_IMAGE_FILE};
 use crate::core::{Reply, Shared};
 use lico_util::flags::O_NOFOLLOW;
 use crate::session::obj;
@@ -143,7 +143,7 @@ pub fn take(shared: &Shared, attachment: Option<&str>, supported: bool) -> Resul
     let path = pasted_dir(&shared.cfg.handoff_dir).join(name);
     let opened = open_regular(&path, MIN_FILE, MAX_IMAGE_FILE).map_err(fault_word)?;
     let bytes = read_checked(opened, MAX_IMAGE_FILE).map_err(fault_word)?;
-    crate::clipboard::png_size(&bytes).map_err(|_| "bad_image")?;
+    crate::png_head::png_size(&bytes).map_err(|_| "bad_image")?;
     Ok(Some(Picture { size: bytes.len() as u64, base64: base64::encode(&bytes) }))
 }
 

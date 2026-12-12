@@ -9,11 +9,10 @@
 //! `clipboard_read` of the helper process.
 //!
 //! Failures have a machine-readable reason: `empty` (no owner, no data, or the owner refuses), `timeout`, `too_large` (over the limit, or a
-//! picture over `MAX_SIDE` pixels on a side: refused, never cut), `unsupported_format` (the owner lists targets but none the wanted kind can
+//! picture over `png_head::MAX_SIDE` pixels on a side: refused, never cut), `unsupported_format` (the owner lists targets but none the wanted kind can
 //! use), `bad_image` (the bytes are not a PNG), `no_display`, `x_error`.
 
 pub mod job;
-pub mod open;
 pub mod settings;
 pub mod write;
 #[cfg(test)]
@@ -31,6 +30,7 @@ mod tests_x;
 #[cfg(any(test, feature = "testing"))]
 pub mod x_support;
 
+use crate::png_head::png_size;
 use std::os::unix::io::AsRawFd;
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
@@ -38,10 +38,6 @@ use x11rb::protocol::xproto::{Atom, AtomEnum, ConnectionExt, CreateWindowAux, Ev
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
 
-/// The largest width or height of a picture that is accepted (read from the PNG header; nothing is decoded).
-pub const MAX_SIDE: u32 = 8000;
-/// The smallest PNG this reader can look at: the signature (8 bytes) and the IHDR chunk (4 + 4 + 13 + 4 bytes).
-const HEAD_BYTES: usize = 33;
 /// The most bytes of a `TARGETS` answer that are read (a list of atoms; far more than any owner offers).
 const TARGETS_MAX: usize = 64 * 1024;
 
@@ -110,6 +106,13 @@ impl ClipError {
     }
 }
 
+/// A picture the header refuses is refused by the clipboard in the same words.
+impl From<crate::png_head::PngFault> for ClipError {
+    fn from(fault: crate::png_head::PngFault) -> ClipError {
+        ClipError { reason: fault.reason, detail: fault.detail }
+    }
+}
+
 /// The atoms the choice of a target needs.
 #[derive(Clone, Copy, Debug)]
 pub struct Atoms {
@@ -143,24 +146,6 @@ pub fn pick(want: Want, offered: &[Atom], atoms: &Atoms) -> Result<Pick, ClipErr
         };
         ClipError::new("unsupported_format", format!("the owner offers {} targets, none of them {wanted}", offered.len()))
     })
-}
-
-/// The size of a PNG from its header (signature, then an IHDR chunk of 13 bytes); nothing is decoded. A side of 0 or bytes that are not a PNG header
-/// are `bad_image`; a side over `MAX_SIDE` is `too_large`.
-pub fn png_size(data: &[u8]) -> Result<(u32, u32), ClipError> {
-    const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
-    if data.len() < HEAD_BYTES || data[..8] != SIGNATURE || data[8..12] != [0, 0, 0, 13] || &data[12..16] != b"IHDR" {
-        return Err(ClipError::new("bad_image", "the bytes are not a PNG (no signature and IHDR chunk)"));
-    }
-    let side = |at: usize| u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]);
-    let (w, h) = (side(16), side(20));
-    if w == 0 || h == 0 {
-        return Err(ClipError::new("bad_image", format!("the PNG header says {w} x {h}")));
-    }
-    if w > MAX_SIDE || h > MAX_SIDE {
-        return Err(ClipError::new("too_large", format!("the picture is {w} x {h}, over {MAX_SIDE} pixels on a side")));
-    }
-    Ok((w, h))
 }
 
 /// The bytes of an incremental transfer, counted against a limit as they arrive.

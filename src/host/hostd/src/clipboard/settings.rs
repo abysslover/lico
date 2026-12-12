@@ -12,7 +12,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use super::open::open_regular;
+use crate::safe_open::open_regular;
 use lico_util::flags::O_NOFOLLOW;
 
 /// The most bytes of the settings file; a larger file is ignored.

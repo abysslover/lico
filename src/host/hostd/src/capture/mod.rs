@@ -366,7 +366,7 @@ pub fn screen_png(display: Option<&str>) -> Result<(Vec<u8>, u32, u32), CapError
         y += rows;
     }
     let bytes = enc.finish().map_err(write_failed)?;
-    let max = crate::clipboard::open::MAX_IMAGE_FILE;
+    let max = crate::safe_open::MAX_IMAGE_FILE;
     if !fits(bytes.len() as u64, max) {
         return Err(CapError::new("too_large", format!("{} bytes exceeds {max}", bytes.len())));
     }
