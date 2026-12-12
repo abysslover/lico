@@ -1,6 +1,7 @@
 import contextlib
 import copy
 import json
+import shutil
 import signal
 import tempfile
 from pathlib import Path
@@ -9,7 +10,7 @@ import pytest
 
 from lico_measure import providers
 from lico_measure.providers import (
-    CAPABILITIES, generate_schema, installed_version, message_errors, problems, schema_inventory,
+    CAPABILITIES, RECORDED_SCHEMA, follow_installed, generate_schema, installed_version, message_errors, problems, schema_inventory,
 )
 from lico_measure.rig import REPO
 from lico_protocol.codex_mapping import Mapper
@@ -17,19 +18,18 @@ from lico_protocol.codex_mapping import Mapper
 FIXTURES = REPO / "tests" / "fixtures" / "codex_app_server"
 
 
-PINNED = "0.177.3"      # the version the capability record describes; a new installed version must fail this test until re-recorded
+PINNED = "0.177.3"      # the version the capability record and the recorded schema describe; `python -m lico_measure.drift accept codex` moves it with them
 
 
 def test_adapter_capabilities_pin_the_version_and_mark_unverified():
-    with tempfile.TemporaryDirectory(dir=REPO / "private" / "scratch") as scratch:
-        home = Path(scratch)
-        installed = installed_version(home)
-        generate_schema(home, home / "schema")
-        inventory = schema_inventory(home / "schema")
+    """The part that cannot drift: the record, the pin and the recorded schema describe one version and agree with each other. The installed Codex is not asked (it updates itself)."""
+    installed, inventory = PINNED, schema_inventory(RECORDED_SCHEMA)
     cap = json.loads(CAPABILITIES.read_text())
-    # the recorded data describes exactly the installed provider
+    # the recorded data describes exactly the recorded schema of the pinned version
     assert problems(cap, installed, inventory) == []
-    assert cap["version"]["pinned"] and cap["version"]["cli"] == installed == PINNED
+    assert cap["version"]["pinned"] and cap["version"]["cli"] == PINNED
+    assert cap["protocol_schema"]["server_requests"] == inventory["server_requests"]
+    assert (cap["protocol_schema"]["client_requests"], cap["protocol_schema"]["server_notifications"]) == (len(inventory["client_requests"]), len(inventory["server_notifications"]))
     assert set(cap["server_requests"]) == set(inventory["server_requests"])
     assert cap["unverified"] and all(item.get("reason") for item in cap["unsupported"])
     # the recorded unauthenticated handshake agrees with what the capability data says was observed
@@ -55,19 +55,69 @@ def test_adapter_capabilities_pin_the_version_and_mark_unverified():
     drifted = copy.deepcopy(cap)
     drifted["protocol_schema"]["sha256"]["ClientRequest.json"] = "0" * 64
     assert any("schema differs" in p for p in problems(drifted, installed, inventory))
+    assert any("9.9.9 is not the pinned" in p for p in problems(cap, "9.9.9", inventory)), "a program of another version is told from the record"
+
+
+def server_message_errors(schema_dir: Path, steps: list) -> list:
+    """What the schema in `schema_dir` says against the messages of the server in a recorded sequence (none: every one is valid)."""
+    found = []
+    for step in steps:
+        if step["dir"] == "server":
+            message = step["msg"]
+            file = "ServerRequest.json" if "id" in message else "ServerNotification.json"
+            found += [(message["method"], e) for e in message_errors(schema_dir, file, message["method"], message.get("params", {}))]
+    return found
+
+
+@pytest.mark.live   # asks the installed Codex, which updates itself: `python -m lico_measure.drift check`, never the commit gate
+def test_the_record_and_the_recorded_schema_describe_the_installed_codex():
+    """The part that drifts: the installed program is the pinned version, generates the recorded schema byte for byte, and still accepts the recorded sequences."""
+    if shutil.which("codex") is None:
+        pytest.skip("codex is not installed on this machine")
+    with tempfile.TemporaryDirectory(dir=REPO / "private" / "scratch") as scratch:
+        home = Path(scratch)
+        installed = installed_version(home)
+        generate_schema(home, home / "schema")
+        inventory = schema_inventory(home / "schema")
+        steps = json.loads((FIXTURES / "turn_with_approval.json").read_text())
+        assert server_message_errors(home / "schema", steps) == []
+    assert installed == PINNED, f"installed version {installed} is not the pinned {PINNED}"
+    assert problems(json.loads(CAPABILITIES.read_text()), installed, inventory) == []
+    assert inventory == schema_inventory(RECORDED_SCHEMA), "the schema the installed program generates is not the recorded one"
+
+
+def test_following_the_installed_program_moves_the_version_the_day_the_hashes_and_the_copy_of_the_schema_and_no_decision(tmp_path, monkeypatch):
+    """`drift accept codex` (providers.follow_installed), against a stand-in that says another version and generates a schema with one request of the server more."""
+    other = tmp_path / "generated"
+    shutil.copytree(RECORDED_SCHEMA, other)
+    requests = json.loads((other / "ServerRequest.json").read_text())
+    extra = copy.deepcopy(requests["oneOf"][0])
+    extra["properties"]["method"] = {"enum": ["invented/request"], "type": "string"}
+    requests["oneOf"].append(extra)
+    (other / "ServerRequest.json").write_text(json.dumps(requests))
+    fake_codex(tmp_path, monkeypatch, "newer", f'if [ "$1" = "--version" ]; then echo "codex-cli 9.9.9"; else mkdir -p "$4" && cp "{other}"/*.json "$4"/; fi')
+    record, recorded = tmp_path / "capabilities.json", tmp_path / "schema"
+    shutil.copy(CAPABILITIES, record)
+    shutil.copytree(RECORDED_SCHEMA, recorded)
+    before = json.loads(record.read_text())
+    assert follow_installed(record, recorded, day="2027-01-02") == "9.9.9"
+    after = json.loads(record.read_text())
+    assert (after["version"]["cli"], after["version"]["checked"], after["version"]["pinned"]) == ("9.9.9", "2027-01-02", True)
+    assert "9.9.9" in after["version"]["fixtures_recorded_with"] and PINNED not in after["version"]["fixtures_recorded_with"]
+    assert after["protocol_schema"]["sha256"] == schema_inventory(other)["sha256"] == schema_inventory(recorded)["sha256"], "the hashes and the copy are those of what the program generated"
+    assert after["protocol_schema"]["sha256"]["ServerRequest.json"] != before["protocol_schema"]["sha256"]["ServerRequest.json"]
+    assert "invented/request" in after["protocol_schema"]["server_requests"]
+    moved = {"version", "protocol_schema"}
+    assert {k: v for k, v in after.items() if k not in moved} == {k: v for k, v in before.items() if k not in moved}, "no decision, no mapping and no note is rewritten"
+    assert record.read_text() == json.dumps(after, indent=1) + "\n", "the form of the file is kept"
+    # and what the decisions no longer cover is said, not hidden: the new request of the server has no decision
+    assert problems(after, "9.9.9", schema_inventory(recorded)) == ["server request invented/request has no handling decision"]
 
 
 def test_fixture_events_map_to_host_records_in_order():
     steps = json.loads((FIXTURES / "turn_with_approval.json").read_text())
-    # the recorded messages are valid for the installed provider's own schema
-    with tempfile.TemporaryDirectory(dir=REPO / "private" / "scratch") as scratch:
-        home = Path(scratch)
-        generate_schema(home, home / "schema")
-        for step in steps:
-            if step["dir"] == "server":
-                message = step["msg"]
-                file = "ServerRequest.json" if "id" in message else "ServerNotification.json"
-                assert message_errors(home / "schema", file, message["method"], message.get("params", {})) == [], message["method"]
+    # the recorded messages are valid for the schema of the pinned version (the installed program is asked by the live test above)
+    assert server_message_errors(RECORDED_SCHEMA, steps) == []
     result = Mapper().feed(steps)
     # what the user sees, in the order it happened: text, wide and combining characters kept,
     # escape sequences and control characters gone, commands and exit codes as lines

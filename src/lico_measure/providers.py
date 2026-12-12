@@ -21,6 +21,9 @@ from .rig import REPO
 CAPABILITIES = REPO / "src" / "host" / "adapters" / "codex" / "capabilities.json"
 SCHEMA_FILES = ("ClientRequest.json", "ServerRequest.json", "ServerNotification.json", "ClientNotification.json")
 SERVER_DECISIONS = ("mapped_to_host_approval", "answered_with_error")
+# The schema of the pinned version, as that version generated it: what the commit gate reads. The installed Codex updates itself, so the gate never asks it; `python -m lico_measure.drift check`
+# compares it with this copy and with the record, and `drift accept codex` moves both (M28-P09-S6e).
+RECORDED_SCHEMA = REPO / "tests" / "fixtures" / "codex_app_server" / "schema"
 
 
 def codex_binary() -> str:
@@ -108,6 +111,31 @@ def problems(cap: dict, installed: str, inventory: dict) -> list[str]:
         if not item.get("reason"):
             found.append(f"unsupported entry {item.get('what')} has no reason")
     return found
+
+
+def follow_installed(cap_path: Path = CAPABILITIES, recorded: Path = RECORDED_SCHEMA, day: str | None = None) -> str:
+    """Move the record to the installed Codex: its version, the day, the hashes and the counts of its schema, and the copy of the schema the commit gate reads. No decision of the record is
+    touched: `problems` says afterwards what the decisions no longer cover (a request of the server without one, a mapped method that is gone). Returns the version."""
+    import tempfile
+    from datetime import date
+
+    with tempfile.TemporaryDirectory(dir=REPO / "private" / "scratch") as scratch:
+        home = Path(scratch)
+        version = installed_version(home)
+        generate_schema(home, home / "schema")
+        inventory = schema_inventory(home / "schema")
+        recorded.mkdir(parents=True, exist_ok=True)
+        for name in SCHEMA_FILES:
+            shutil.copyfile(home / "schema" / name, recorded / name)
+    cap = json.loads(cap_path.read_text())
+    before = cap["version"]["cli"]
+    cap["version"].update(cli=version, checked=day or date.today().isoformat())
+    if "fixtures_recorded_with" in cap["version"]:
+        cap["version"]["fixtures_recorded_with"] = cap["version"]["fixtures_recorded_with"].replace(before, version)
+    cap["protocol_schema"].update(sha256=inventory["sha256"], client_requests=len(inventory["client_requests"]), server_requests=inventory["server_requests"],
+                                  server_notifications=len(inventory["server_notifications"]))
+    cap_path.write_text(json.dumps(cap, indent=1) + "\n")
+    return version
 
 
 def record_codex(out: Path = CAPABILITIES) -> dict:

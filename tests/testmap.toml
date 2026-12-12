@@ -373,7 +373,7 @@ reason = "the build script that bakes the commit in: the test compiles it alone 
 
 [[sources]]
 glob = "pyproject.toml"
-tests = ["tests/test_selection.py", "tests/test_agy_adapter.py", "tests/test_drift.py"]
+tests = ["tests/test_selection.py", "tests/test_agy_adapter.py", "tests/test_adapter_contract.py", "tests/test_drift.py"]
 reason = "the pytest options and the markers (acceptance, live): the files that read it or carry a marked test; a change of anything else in it must widen this line"
 
 [[sources]]
@@ -455,6 +455,11 @@ reason = "compressed records made by the real zstd program, and the manifest wit
 glob = "tests/agy_store_db.py"
 tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_follow_held.py"]
 reason = "the builder of a store like the one agy keeps (the real SQLite library, the table agy makes), imported by the host test and by the generator of the fixtures"
+
+[[sources]]
+glob = "tests/fixtures/codex_app_server/schema/*"
+tests = ["tests/test_adapter_contract.py", "tests/test_codex_adapter.py"]
+reason = "the schema of the pinned Codex, as that version generated it (M28-P09-S6e): the contract test compares it with the record, and both tests validate against it; `drift accept codex` replaces it"
 
 [[sources]]
 glob = "tests/fixtures/agy_acp/*.json"

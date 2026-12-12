@@ -2,6 +2,7 @@
 
     python -m lico_measure.drift check            # one line for each program; writes private/drift/last.json; exits 0 whatever it finds
     python -m lico_measure.drift accept agy       # rewrites the pin of agy in the files that carry it from the installed program, then checks
+    python -m lico_measure.drift accept codex     # the same for Codex, and takes the hashes and the copy of its schema from the installed program
 
 The tests that ask a live program carry the mark `live` and are left out of the daily run and of the commit gate (pyproject.toml): a
 program that updated itself between two commits must not stop a commit. What Lico does with the protocol of a program is still pinned by
@@ -37,6 +38,15 @@ PROGRAMS = {
             "tests/test_agy_adapter.py",
         ],
         "live_tests": ["tests/test_agy_adapter.py"],
+    },
+    # Codex: besides its version, the record carries the hashes of the schema the program generates, and the commit gate reads a copy of that schema (`schema`): `accept` takes both from the
+    # installed program. The decisions of the record are a person's and are never rewritten.
+    "codex": {
+        "binary": "codex",
+        "record": "src/host/adapters/codex/capabilities.json",
+        "pin_files": ["src/host/adapters/codex/capabilities.json", "tests/test_adapter_contract.py"],
+        "live_tests": ["tests/test_adapter_contract.py"],
+        "schema": "tests/fixtures/codex_app_server/schema",
     },
 }
 
@@ -115,6 +125,12 @@ def accept(root: Path, name: str, live: str) -> list[str]:
         if old in text:
             path.write_text(text.replace(old, live), encoding="utf-8")
             changed.append(rel)
+    schema = PROGRAMS[name].get("schema")
+    if schema:
+        from . import providers
+
+        providers.follow_installed(root / PROGRAMS[name]["record"], root / schema)
+        changed.append(schema)
     return changed
 
 

@@ -10,7 +10,7 @@ import pytest
 
 from lico_measure.p02 import ProtoConn as Conn, read_log, start
 from lico_measure.p03 import _provider_messages
-from lico_measure.providers import generate_schema, message_errors
+from lico_measure.providers import RECORDED_SCHEMA, message_errors
 from lico_measure.rig import REPO, files_under, finished_lines, private_dir
 
 SIM = REPO / "src" / "host" / "adapters" / "codex" / "simulator.py"
@@ -247,37 +247,35 @@ TURN_RULES = {
 
 
 def test_a_codex_thread_never_starts_or_resumes_with_a_writable_sandbox_and_every_turn_carries_the_policy_of_its_mode():
-    with private_dir() as scratch:
-        schema = Path(scratch) / "schema"
-        generate_schema(Path(scratch) / "home", schema)
-        for mode, (policy, sandbox) in TURN_RULES.items():
-            with private_dir() as directory:
-                host, log, received = codex_host(directory)
-                try:
-                    conn = Conn(host.socket)
-                    made = conn.call(op="session.create", kind="codex", mode=mode)
-                    sid, generation = made["session"], made["generation"]
-                    for k in range(12):                                   # some of these steer a running turn, some start one, and a refused steer starts one
-                        assert conn.call(op="input", session=sid, generation=generation, request_id=f"{mode}-{k}", text=f"t{k}")["ok"] == 1
-                    wait_for(lambda: all(f"echo: t{k}" in texts(log, sid) or f"steer: t{k}" in texts(log, sid) for k in range(12)))
-                    assert conn.call(op="session.close", session=sid, generation=generation)["ok"] == 1
-                    resumed = conn.call(op="session.resume", session=sid, generation=generation)
-                    assert resumed["ok"] == 1, resumed
-                    assert conn.call(op="input", session=sid, generation=resumed["generation"], request_id=f"{mode}-after", text="after")["ok"] == 1
-                    wait_for(lambda: "echo: after" in texts(log, sid))
-                    messages = sent(received)
-                    threads = [m for m in messages if m.get("method") in ("thread/start", "thread/resume")]
-                    turns = [m for m in messages if m.get("method") == "turn/start"]
-                    assert [m["method"] for m in threads] == ["thread/start", "thread/resume"], mode
-                    assert len(turns) >= 2, mode
-                    for m in threads:
-                        assert (m["params"]["approvalPolicy"], m["params"]["sandbox"]) == (policy, "read-only"), (mode, m["method"], m["params"])
-                    for m in turns:
-                        assert (m["params"]["approvalPolicy"], m["params"]["sandboxPolicy"]) == (policy, sandbox), (mode, m["params"])
-                    for m in threads + turns:                              # and the provider's own schema accepts what is sent
-                        assert message_errors(schema, "ClientRequest.json", m["method"], m["params"]) == [], (m["method"], m["params"])
-                finally:
-                    host.stop()
+    schema = RECORDED_SCHEMA           # the schema of the pinned version: the installed Codex updates itself and is asked by the drift check, never by the commit gate
+    for mode, (policy, sandbox) in TURN_RULES.items():
+        with private_dir() as directory:
+            host, log, received = codex_host(directory)
+            try:
+                conn = Conn(host.socket)
+                made = conn.call(op="session.create", kind="codex", mode=mode)
+                sid, generation = made["session"], made["generation"]
+                for k in range(12):                                   # some of these steer a running turn, some start one, and a refused steer starts one
+                    assert conn.call(op="input", session=sid, generation=generation, request_id=f"{mode}-{k}", text=f"t{k}")["ok"] == 1
+                wait_for(lambda: all(f"echo: t{k}" in texts(log, sid) or f"steer: t{k}" in texts(log, sid) for k in range(12)))
+                assert conn.call(op="session.close", session=sid, generation=generation)["ok"] == 1
+                resumed = conn.call(op="session.resume", session=sid, generation=generation)
+                assert resumed["ok"] == 1, resumed
+                assert conn.call(op="input", session=sid, generation=resumed["generation"], request_id=f"{mode}-after", text="after")["ok"] == 1
+                wait_for(lambda: "echo: after" in texts(log, sid))
+                messages = sent(received)
+                threads = [m for m in messages if m.get("method") in ("thread/start", "thread/resume")]
+                turns = [m for m in messages if m.get("method") == "turn/start"]
+                assert [m["method"] for m in threads] == ["thread/start", "thread/resume"], mode
+                assert len(turns) >= 2, mode
+                for m in threads:
+                    assert (m["params"]["approvalPolicy"], m["params"]["sandbox"]) == (policy, "read-only"), (mode, m["method"], m["params"])
+                for m in turns:
+                    assert (m["params"]["approvalPolicy"], m["params"]["sandboxPolicy"]) == (policy, sandbox), (mode, m["params"])
+                for m in threads + turns:                              # and the provider's own schema accepts what is sent
+                    assert message_errors(schema, "ClientRequest.json", m["method"], m["params"]) == [], (m["method"], m["params"])
+            finally:
+                host.stop()
 
 
 def _hwm_kb(pid):

@@ -13,5 +13,5 @@ testpaths = ["tests"]
 addopts = "-m 'not acceptance and not live'"
 markers = [
     "acceptance: proves a property of the build recipe or of a publication, not of every source edit; run when the recipe files change, at the end of a phase and before a publication",
-    "live: asks a program that updates itself (agy) what it says today; left out of the daily run and the commit gate, run by `python -m lico_measure.drift check`, which warns and never blocks",
+    "live: asks a program that updates itself (agy, codex) what it says today; left out of the daily run and the commit gate, run by `python -m lico_measure.drift check`, which warns and never blocks",
 ]
