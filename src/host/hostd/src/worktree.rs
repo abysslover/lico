@@ -96,7 +96,7 @@ pub fn folder_git_op(shared: &Shared, cwd: &str) -> Reply {
     if trimmed.is_empty() {
         return Ok(obj(json!({"is_git": false, "repo": Value::Null})));
     }
-    let canonical = match crate::folders::check_folder(shared, trimmed) {
+    let canonical = match crate::folder_check::check_folder(shared, trimmed) {
         Ok(c) => c,
         Err(code) => return Ok(obj(json!({"is_git": false, "repo": Value::Null, "reason": code}))),
     };

@@ -1,7 +1,7 @@
 //! On-demand working-directory listing and bounded regular-file preview (`M04-P04`).
 //!
 //! Reads a chosen directory or regular UTF-8 file strictly once per explicit call (`folder.list`, `folder.read`),
-//! never installing `inotify` watchers or background polling timers. Reuses `folders::check_folder` so host state,
+//! never installing `inotify` watchers or background polling timers. Reuses `folder_check::check_folder` so host state,
 //! credentials, logs, and scratch roots are refused, and opens regular files with `O_NOFOLLOW | O_NONBLOCK` plus `fstat`.
 
 use std::io::Read;
@@ -104,13 +104,13 @@ pub fn uses_system_opener(name: &str) -> bool {
 /// Lists one directory on demand: directories first, then files/symlinks in case-insensitive name order.
 /// Dot-prefixed entries (`.git`, `.env`, etc.) are hidden by default (`show_hidden = false`), and `.` / `..` are never listed.
 pub fn folder_list(shared: &Shared, cwd: &str, show_hidden: bool) -> Reply {
-    let canon = crate::folders::check_folder(shared, cwd)?;
+    let canon = crate::folder_check::check_folder(shared, cwd)?;
     let canon_path = Path::new(&canon);
     let parent = canon_path
         .parent()
         .and_then(|p| p.to_str())
         .filter(|s| !s.is_empty() && *s != canon)
-        .and_then(|s| crate::folders::check_folder(shared, s).ok());
+        .and_then(|s| crate::folder_check::check_folder(shared, s).ok());
 
     let iter = std::fs::read_dir(canon_path).map_err(|_| "folder_unreadable")?;
     let mut items: Vec<EntryItem> = Vec::new();
@@ -205,7 +205,7 @@ pub fn folder_read(shared: &Shared, path: &str) -> Reply {
         return Err("folder_not_absolute");
     }
     if path == "/" || path.ends_with('/') {
-        if let Err(code @ "folder_protected") = crate::folders::check_folder(shared, path) {
+        if let Err(code @ "folder_protected") = crate::folder_check::check_folder(shared, path) {
             return Err(code);
         }
         return Err("file_not_regular");
@@ -221,7 +221,7 @@ pub fn folder_read(shared: &Shared, path: &str) -> Reply {
         return Err("file_not_regular");
     };
     let parent_arg = if raw_parent.is_empty() { "/" } else { raw_parent };
-    let canon_parent = crate::folders::check_folder(shared, parent_arg)?;
+    let canon_parent = crate::folder_check::check_folder(shared, parent_arg)?;
     let target = Path::new(&canon_parent).join(name);
     let Some(full_str) = target.to_str().filter(|s| lico_util::shape::valid_path_shape(s)).map(str::to_string) else {
         return Err("bad_request");
@@ -247,11 +247,11 @@ pub fn folder_read(shared: &Shared, path: &str) -> Reply {
         };
         let res_parent = resolved.parent().and_then(|d| d.to_str()).unwrap_or("/");
         let res_parent_arg = if res_parent.is_empty() { "/" } else { res_parent };
-        crate::folders::check_folder(shared, res_parent_arg)?;
+        crate::folder_check::check_folder(shared, res_parent_arg)?;
         let rmeta = std::fs::symlink_metadata(&resolved).map_err(|_| "file_unreadable")?;
         if !rmeta.file_type().is_file() {
             if rmeta.file_type().is_dir() {
-                if let Err(code @ "folder_protected") = crate::folders::check_folder(shared, res_str) {
+                if let Err(code @ "folder_protected") = crate::folder_check::check_folder(shared, res_str) {
                     return Err(code);
                 }
             }
@@ -260,7 +260,7 @@ pub fn folder_read(shared: &Shared, path: &str) -> Reply {
         resolved
     } else if !lmeta.file_type().is_file() {
         if lmeta.file_type().is_dir() {
-            if let Err(code @ "folder_protected") = crate::folders::check_folder(shared, &full_str) {
+            if let Err(code @ "folder_protected") = crate::folder_check::check_folder(shared, &full_str) {
                 return Err(code);
             }
         }

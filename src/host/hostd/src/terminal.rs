@@ -1,5 +1,5 @@
 //! The terminal's place in the host (M23-P02; the terminals themselves are the component `lico-terminal` since M28-P06d). The host plugs the component into the driver port with the one
-//! thing the component does not know: the host's `Shared`, whose check of a folder (`folders::check_folder`, what `session.create` uses) a terminal opens in. The handle comes first, as it
+//! thing the component does not know: the host's `Shared`, whose check of a folder (`folder_check::check_folder`, what `session.create` uses) a terminal opens in. The handle comes first, as it
 //! always did: a handle of another type fails every operation with `spawn_failed`, not only an open.
 
 use lico_driver::{Opaque, Ops};
@@ -24,7 +24,7 @@ impl Ops for Port {
     }
     fn call(&self, shared: &Opaque, op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, &'static str> {
         let shared = shared.clone().downcast::<crate::core::Shared>().map_err(|_| "spawn_failed")?;
-        self.0.run(op, request, &Host::of_process(&|path| crate::folders::check_folder(&shared, path)))
+        self.0.run(op, request, &Host::of_process(&|path| crate::folder_check::check_folder(&shared, path)))
     }
     fn stop(&self) {
         self.0.close_all()

@@ -1,0 +1,39 @@
+//! The check of a folder a person picked, as a leaf of the host (M28-P10-S2). It lived in `folders`, and `worktree`, `chats` and `fsview` named `folders` for it,
+//! while `folders` names them for other things: three edges of the cycle of the host's modules that were this one function. It names the kernel's `Shared` (the folders of the
+//! host's own state are in its configuration) and nothing else of the host.
+
+use crate::core::Shared;
+use lico_util::shape::valid_path_shape;
+use std::path::Path;
+
+/// The folder a person picked, checked: absolute, present, a directory, listable, and neither equal to nor inside
+/// (symbolic links resolved) any directory of the host's own state or the scratch workspaces. A folder that
+/// contains them (a home folder) is allowed. Returns the canonical path.
+pub fn check_folder(shared: &Shared, text: &str) -> Result<String, &'static str> {
+    if !valid_path_shape(text) {
+        return Err("bad_request");
+    }
+    let path = Path::new(text);
+    if !path.is_absolute() {
+        return Err("folder_not_absolute");
+    }
+    let canonical = std::fs::canonicalize(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "folder_missing" } else { "folder_unreadable" })?;
+    if !canonical.is_dir() {
+        return Err("folder_not_directory");
+    }
+    if std::fs::read_dir(&canonical).is_err() {
+        return Err("folder_unreadable");
+    }
+    let c = &shared.cfg;
+    for own in [&c.registry_dir, &c.log_dir, &c.accounts_dir, &c.cred_dir, &c.workspace_root, &c.handoff_dir] {
+        let own = std::fs::canonicalize(own).unwrap_or_else(|_| own.to_path_buf());
+        if canonical.starts_with(&own) {
+            return Err("folder_protected");
+        }
+    }
+    canonical.to_str().filter(|s| valid_path_shape(s)).map(str::to_string).ok_or("folder_unreadable")
+}
+
+#[cfg(test)]
+#[path = "folder_check_tests.rs"]
+mod tests;

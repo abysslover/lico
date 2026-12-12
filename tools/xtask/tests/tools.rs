@@ -370,9 +370,10 @@ fn recording_writes_what_was_measured_next_to_each_test_and_nothing_else_changes
 }
 
 /// The biggest cycle of the host's modules and the two-way pairs in its cycles, as `cargo xtask graph` says them: pinned, and they only go down.
-/// 29 and 23 since M28-P10-S1 (`valid_session_id` left the registry for the kernel's `wire`, so `handoff` and `inbox_read` name the registry no more); 31 and 23 before (M28-P07e).
-const BIGGEST_CYCLE: usize = 29;
-const TWO_WAY_PAIRS: usize = 23;
+/// 27 and 21 since M28-P10-S2 (the check of a folder is the leaf `folder_check`, so `worktree`, `chats` and `fsview` name `folders` no more for it); 29 and 23 since S1 (`valid_session_id` left the
+/// registry for the kernel's `wire`, so `handoff` and `inbox_read` name the registry no more); 31 and 23 before (M28-P07e).
+const BIGGEST_CYCLE: usize = 27;
+const TWO_WAY_PAIRS: usize = 21;
 
 #[test]
 fn the_adapter_of_the_local_kind_and_the_port_stay_outside_the_cycle_of_the_hubs() {

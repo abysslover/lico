@@ -39,6 +39,7 @@ mod create;
 pub mod credcmd;
 mod creds;
 mod dbus;
+mod folder_check; // the check of a folder a person picked, a leaf (M28-P10-S2)
 pub mod folders;
 #[cfg(test)]
 mod driver_hubs_tests;

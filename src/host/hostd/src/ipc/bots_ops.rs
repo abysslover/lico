@@ -33,7 +33,7 @@ pub(super) fn pin(shared: &Arc<Shared>, dir: &str, kind: &str, account: Option<&
     if !matches!(kind, "claude" | "codex" | "agy") {
         return Err("bad_request");
     }
-    let canonical = crate::folders::check_folder(shared, dir)?;
+    let canonical = crate::folder_check::check_folder(shared, dir)?;
     bots::load(state).map_err(|_| "settings_failed")?; // a record that cannot be read is not written over, and no session is made for it
     if bots::of_dir(state, &canonical).is_some() {
         return Err("bot_exists");
@@ -164,7 +164,7 @@ pub(super) fn pin_session(shared: &Arc<Shared>, session: &str, generation: Optio
         Some(d) => d.to_string(),
         None => here.clone().or_else(|| newest_recent_folder(shared)).ok_or("folder_missing")?,
     };
-    let canonical = crate::folders::check_folder(shared, &wanted)?;
+    let canonical = crate::folder_check::check_folder(shared, &wanted)?;
     if bots::of_dir(state, &canonical).is_some() {
         return Err("bot_exists");
     }
@@ -193,7 +193,7 @@ pub(super) fn unpin(shared: &Arc<Shared>, address: &str) -> Reply {
     let mut back = None;
     let moving = match (bot.origin.as_deref(), core::find(shared, &bot.session)) {
         (Some(origin), Some(found)) => {
-            let to = (!origin.is_empty()).then(|| crate::folders::check_folder(shared, origin).ok()).flatten();
+            let to = (!origin.is_empty()).then(|| crate::folder_check::check_folder(shared, origin).ok()).flatten();
             let checked = check_move(shared, &found.lock().unwrap(), to.as_deref());
             match checked {
                 Ok(true) => Some((found, to)),
@@ -231,7 +231,7 @@ pub(super) fn move_bot(shared: &Arc<Shared>, address: &str, dir: &str) -> Reply 
     let all = bots::load(state).map_err(|_| "settings_failed")?;
     let bot = bots::find(&all, address).ok_or("unknown_bot")?;
     let found = core::find(shared, &bot.session).ok_or("unknown_session")?;
-    let canonical = crate::folders::check_folder(shared, dir)?;
+    let canonical = crate::folder_check::check_folder(shared, dir)?;
     if canonical == bot.dir {
         let generation = found.lock().unwrap().generation;
         return Ok(obj(json!({"bot": bot.id, "address": bot.address(), "dir": canonical, "from": canonical, "session": bot.session, "generation": generation, "moved": false, "already": true})));

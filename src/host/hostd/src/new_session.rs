@@ -208,7 +208,7 @@ fn prepare_driver_kind(shared: &Shared, driver: &dyn lico_driver::Driver, mut ch
         return Err("bad_request");
     }
     if let Some(folder) = &chosen.cwd {
-        chosen.cwd = Some(crate::folders::check_folder(shared, folder)?);
+        chosen.cwd = Some(crate::folder_check::check_folder(shared, folder)?);
     }
     driver.accepts(chosen.target.as_ref())?;
     if !in_folder && chosen.target.as_ref().map(|t| Some(&t.model)) != Some(chosen.model.as_ref()) {
