@@ -3,18 +3,18 @@
  "provider": "codex",
  "path": "codex app-server over standard input and output (JSON lines)",
  "version": {
-  "cli": "0.175.0",
+  "cli": "0.177.3",
   "pinned": true,
-  "checked": "2026-12-10",
+  "checked": "2026-12-12",
   "how": "the installed binary run with a private empty home and a minimal environment: no sign-in, no model turn",
-  "fixtures_recorded_with": "0.163.0 (still valid against the 0.175.0 schema, checked by the contract test)"
+  "fixtures_recorded_with": "0.163.0 (still valid against the 0.177.3 schema, checked by the contract test)"
  },
  "protocol_schema": {
   "generated_with": "codex app-server generate-json-schema",
   "sha256": {
-   "ClientRequest.json": "1b627cf9cdba1cadd85ff60079afcc6997ff859ce7374e108fa617c377463e00",
-   "ServerRequest.json": "6e980b6375042a4c33a9f3288270fa2d04677114ebbdf6774389a8f0f5cc1daa",
-   "ServerNotification.json": "160581a5ca0805c490648b0c56e9d9fae0743fe96a7531f4c20ab9dfc2d8dfa1",
+   "ClientRequest.json": "7cd844aed36deb8cf1692e6a7b826ecfa831837297ce1f83f408976c4e849141",
+   "ServerRequest.json": "5f38ca38c7ee30274d9078d5b0e2b1ffd13c89dfb61bec6b45e428893c8c4548",
+   "ServerNotification.json": "8c62df3fbe7b913df98049db2e1a58ce88918b1b1ed5030fc1a5cee34a5a7bde",
    "ClientNotification.json": "706cf248d75027c84a3c63348d0ed507182e8eba40069dd17541793de029145a"
   },
   "client_requests": 110,
