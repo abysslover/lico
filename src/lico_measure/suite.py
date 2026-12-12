@@ -10,7 +10,8 @@ Each worker has its own client home; every test already has its own socket, run 
 over their budget (tests/budget.toml); a run that goes over a budget, over the cold-run limit or over the memory bound exits 3, a
 run with a failing test exits 1.
 Exit: 0 all passed, 1 a test failed, 2 the run could not start, 3 a guard (budget, cold-run limit, memory) was broken.
-A receipt is recorded for a passing file only when the guards were not broken: after an exit 3 the next run runs the file again."""
+A file that passed has its receipt when it finishes (a run that is killed keeps what it had shown), but a receipt outlives a run only when the guards were not broken: a run that ends
+with exit 3 takes back the receipts it gave and puts back what was there, so the next run runs the files again."""
 import argparse
 import hashlib
 import json
@@ -44,6 +45,10 @@ def allowed_seconds(nodeid, table):
     """The longest entry of the budget table that is a prefix of the node id (parameters ignored), else the default."""
     best = max((e for e in table.get("allow", []) if nodeid.startswith(e["test"])), key=lambda e: len(e["test"]), default=None)
     return best["seconds"] if best else table["default_s"]
+
+
+def mib(size):
+    return round(size / 2 ** 20, 1)
 
 
 def over_budget(rows, table):
@@ -315,7 +320,7 @@ def run(args):
     jobs.extend(pytest_job(f, out) for f in sorted(todo, key=lambda f: -estimate.get(f, 10.0)))
     cargo_key = hashlib.sha256((source_hash(files) + repr(cargo_filters)).encode()).hexdigest()
     run_cargo = cargo_filters is None or bool(cargo_filters)
-    cargo_skipped = False
+    cargo_skipped, unit_tests = False, None
     if run_cargo:
         if use_receipt and receipts.valid("cargo", cargo_key):
             cargo_skipped = True
@@ -325,7 +330,8 @@ def run(args):
             build_s += test_build_s
             if test_build_s >= 0.5:
                 build_line = f"{build_line} (+ {test_build_s:.1f} s test build)"
-            jobs.insert(0, cargo_job([] if cargo_filters is None else cargo_filters, out))
+            unit_tests = cargo_job([] if cargo_filters is None else cargo_filters, out)
+            jobs.insert(0, unit_tests)
     if (args.changed is None and not args.paths) or (selection is not None and selection.xtask):
         jobs.insert(1 if jobs and jobs[0].name.startswith("cargo") else 0, xtask_job(out))        # the tools' own tests (M15-P02)
     full = args.changed is None and not args.paths
@@ -359,6 +365,24 @@ def run(args):
     began = time.monotonic()                                 # the cold-run limit counts from here: the tests, not the build
     build_peak = tree.run_peak                               # the build (rustc and the linker, 1.2 GiB) is alone: the peak of the tests is judged from here
     tree.run_peak, tree.run_peak_at, tree.run_peak_split = 0, "", {}
+    table = budget()
+    given, giving = {}, threading.Lock()                     # the receipts this run gave as its jobs passed, each with what it replaced
+
+    def receipt_of(job):
+        """(the name of the receipt of a job, its key): a test file has one, the unit tests of the program have one, the tools' and the components' own tests have none here."""
+        if job.ledger:
+            return job.name, keys[job.name]
+        return ("cargo", cargo_key) if job is unit_tests else (None, None)
+
+    def give(job):
+        """A job that passed gets its receipt when it ends, so that a run that is killed (the 300 s of the commit hook) keeps what it had shown. Not when a test of the job is over its
+        budget or the memory is already over the bound: a guard refuses such a run at its end, and no receipt may be there for it even for a moment. A run that a guard refuses for
+        something that comes later takes these back at its end."""
+        name, key = receipt_of(job)
+        if name is None or not passed(job, acceptance_only) or over_budget(job.rows, table) or max(mib(tree.run_peak), mib(build_peak)) > table["peak_rss_mib"]:
+            return
+        with giving:
+            given[name] = receipts.lend(name, key, len(job.rows), job.seconds)
 
     def worker():
         while True:
@@ -371,6 +395,7 @@ def run(args):
                 execute(job, slot, env)
             finally:
                 slots.put(slot)
+            give(job)
             finished.append(job)
             count = len(job.rows) or "-"
             print(f"[{time.monotonic() - began:6.1f} s] {'ok  ' if passed(job, acceptance_only) else 'FAIL'} {job.name}  {count} tests  {job.seconds:.1f} s  (worker {job.slot})"
@@ -398,14 +423,12 @@ def run(args):
     failing = [job for job in finished if not passed(job, acceptance_only)]
     for job in failing:
         tail = job.log.read_text(errors="replace").splitlines()[-40:]
-        print(f"\n--- {job.name} (rc {job.rc}), the end of {job.log.relative_to(REPO)}\n" + "\n".join(tail))
-    table = budget()
+        print(f"\n--- {job.name} (rc {job.rc}), the end of {os.path.relpath(job.log, REPO)}\n" + "\n".join(tail))
     slow = over_budget(rows, table)
-    peak = round(tree.run_peak / 2 ** 20, 1)
-    build_peak_mib = round(build_peak / 2 ** 20, 1)
+    peak, build_peak_mib = mib(tree.run_peak), mib(build_peak)
     named = {job.pid: job.name for job in finished if getattr(job, "pid", None)}
     peak_split = sorted(((named.get(pid, "the suite's own build"), round(held / 2 ** 20)) for pid, held in tree.run_peak_split.items()), key=lambda kv: -kv[1])
-    broken = []                                              # judged before any receipt: a run the guards refuse (exit 3) leaves nothing the next run can skip
+    broken = []                                              # a run the guards refuse (exit 3) leaves nothing the next run can skip: what it gave as its jobs passed is taken back below
     if slow:
         broken.append(f"{len(slow)} test(s) over their budget")
     if full and not skipped and wall > table["cold_run_s"]:
@@ -415,19 +438,12 @@ def run(args):
     if build_peak_mib > table["peak_rss_mib"]:
         broken.append(f"the build's peak memory {build_peak_mib} MiB is over the bound of {table['peak_rss_mib']} MiB")
     seen = {job.name: job.seconds for job in finished if job.ledger}
-    for job in finished:
-        if job.ledger and passed(job, acceptance_only):
-            if not broken:
-                receipts.record(job.name, keys[job.name], len(job.rows), job.seconds)
-        elif job.ledger:
-            receipts.forget(job.name)
-    if run_cargo and not cargo_skipped:
-        cargo = next(j for j in finished if j.ledger is None)
-        if passed(cargo, acceptance_only):
-            if not broken:
-                receipts.record("cargo", cargo_key, 0, cargo.seconds)
-        else:
-            receipts.forget("cargo")
+    for job in finished:                                     # a job that passed and is not in `given` had a test over its budget or ran over the memory bound: the run is broken
+        name, _ = receipt_of(job)
+        if name is not None and not passed(job, acceptance_only):
+            receipts.forget(name)
+        elif name in given and broken:
+            receipts.take_back(name, given[name])
     receipts.save_durations(seen)
 
     document = {"total_s": round(wall, 1), "peak_rss_mib": peak, "build_peak_rss_mib": build_peak_mib, "peak_at": tree.run_peak_at, "peak_split_mib": dict(peak_split), "workers": workers,

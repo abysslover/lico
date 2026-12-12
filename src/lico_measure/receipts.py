@@ -105,6 +105,28 @@ def record(test_file, current_key, tests, seconds):
     mark_failed(test_file, False)
 
 
+def lend(test_file, current_key, tests, seconds):
+    """Records a receipt before the run that earned it has been judged by the guards, and returns what it replaced (the text that was there or None, and whether the file was marked as
+    failing), for `take_back`."""
+    try:
+        before = path_of(test_file).read_text()
+    except OSError:
+        before = None
+    was_failing = test_file in failed()
+    record(test_file, current_key, tests, seconds)
+    return before, was_failing
+
+
+def take_back(test_file, replaced):
+    """Undoes `lend`: a guard refused the run, so what the run gave is gone and what was there before it is there again."""
+    before, was_failing = replaced
+    if before is None:
+        path_of(test_file).unlink(missing_ok=True)
+    else:
+        path_of(test_file).write_text(before)
+    mark_failed(test_file, was_failing)
+
+
 def forget(test_file):
     path_of(test_file).unlink(missing_ok=True)
     mark_failed(test_file, True)
