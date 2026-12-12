@@ -1,7 +1,7 @@
 # M28-P08a Analysis Report: What Remains Of The Module Refactor, Measured And Read From The Code
 
 - Status: done (analysis only; no code changed)
-- Version: 1.0.0
+- Version: 1.0.1 (the two cold runs added as section 7; 1.0.0 named them as still running)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: [the closing report of P08](20261212_04_M28-P08_host_tests_and_close_report.md) (which this report corrects in three places)
 - Tree: `0dbb8e8` (lico 0.9.70), clean
@@ -99,9 +99,28 @@ Where the analysts differ from the graph tool's "best cut" of 25 edges: in sever
 | P15 | The top (`ipc`, 6,675 lines and 140 tests): what of it is the host's own logic | last, it names everything |
 | Close | One cold run of everything against 180 s, the build profile with a run-time measure, the milestone's four lines checked again | |
 
-## Measures still running
+## 7. Two cold runs of everything (measured, added in 1.0.1)
 
-Two cold runs of the whole suite (receipts ignored, four workers, the ledger kept), one with the temporary folder of the jobs on NVMe and one on the HDD, started by a script that first waits for a quiet machine. Their figures will be added here as version 1.0.1.
+Both runs are `suite run --cold` (receipts ignored) on four workers: 950 Python tests in 202 files, the Rust tests of the host and the window, the tools' tests and the 37 component jobs. A script waited for a quiet machine before each (I/O pressure below 8, CPU pressure below 15); the machine did not stay quiet.
+
+| | Run 1: job temporary folder on NVMe | Run 2: on the HDD |
+|---|---|---|
+| Machine at the start / load average at the end | I/O 2, CPU 0 / 53.1 | I/O 0, CPU 14 / 18.7 |
+| Wall time of the run | **442.7 s** (and 77.5 s of test build before it) | **435.8 s** (the test build was fresh, 0.3 s) |
+| Peak memory, all workers together | 994.5 MiB (the test build before it 1,396.8 MiB) | 908.7 MiB |
+| Sum of the wall time of the 950 Python tests | 1,296.8 s | 1,325.7 s (1,119.4 s without the one test of 206.3 s) |
+| Python tests failed | 8 | 2 |
+| Rust tests failed | 1 (`lico-terminal`) | 3 (1 of the window, 2 of `lico-terminal`) |
+| Tests over their 15 s | none | 1 (206.3 s) |
+| Guard | "the cold run took 443 s, the limit is 180 s" | the same with 436 s, and the test over budget |
+
+What these two runs say, and what they do not:
+
+- **The cold run of everything does not fit 180 s, and not because of the disk.** The Python tests alone are about 1,300 s of wall time; on four workers that is at least 325 s with perfect packing. The 180 s line of the milestone's goal is met today only through receipts and chunks, never by one cold run. The estimate of version 1.0.0 (about 1,025 s from recorded times) was low.
+- **The two runs do not measure the disk.** The foreign load differed (the first run ended at a load average of 53), and for the 949 tests both runs share the run on NVMe was the slower one in sum (1,295.8 s against 1,119.4 s). The statement about the disk rests on the measures of one binary in section 4 and on the one below, not on these runs.
+- **No test failed in both runs.** Run 1: `test_directories_menu` (a second archive waits), `test_terminal_tab` (copy, paste, scroll), `test_peer_reply_copy_and_dir_nav`, `test_collapsible_tools_and_create_tab`, `test_two_tabs_home_chats` (all five "condition not reached", the shared wait of 10 s), `test_llm_discover_speed` (median 400 ms against a bound of 300 ms), `test_agy_scroll_rows_window` (the page above was not read at once), `test_unicode_clients[a2]`, and in `lico-terminal` "the reader is still there just after the end". Run 2: `test_call_rooms_and_mentions`, `test_session_comms_and_ux_fixes`, and the three Rust tests below. All of them pass in the commit gate's ordinary runs. Of the fourteen failures three are the path length (next item); the other eleven moved between two runs of one tree, which points to timing under load and is not a proof for each of them (they were not examined one by one). One is not a timeout at all: **`test_unicode_clients[a2]` lost two characters of a Hebrew word** (four letters typed, two arrived); a race of the input path under load is not excluded and was not examined.
+- **Three failures of run 2 come from the length of the temporary path, not from the disk (reproduced).** The folder this measure used made the job folder 60 characters long. (1) Two tests of `lico-terminal` (`components/terminal/src/tests.rs:336` and `:395`) compare the first line of the screen with the folder's path; the terminal is 80 columns wide, and the two tests **fail every time when the temporary root is 59 or 60 characters (a folder path of 79 or 80) and pass every time when it is 40** (run twice each, one binary, a quiet machine). (2) A test of the window builds a socket path in the temporary folder (`src/host/gui/src/gui/update_tests.rs:20`) and failed with "path must be shorter than SUN_LEN". With the temporary root an agent session has by default (27 characters, a job folder of 45) all three pass. So three tests depend on how long the temporary root is: a limit on where OD-225 A may put the job folders (a short root), and three tests to make independent of it.
+- **One test shows the disk effect outside the stores.** `test_selection.py::test_a_run_measures_with_one_tree_and_one_sampler_started_before_the_build` runs the suite runner on one small test file (no build, no store, no `fsync` in the Python code). It took 1.0 s in run 1, **206.3 s in run 2**, and 132.6 s in a chunk run of P08. Alone on a quiet machine: 7.6 and 9.0 s with the temporary folder on the HDD, 2.9 s for the whole `pytest` call with it on NVMe; the profile shows the difference as the wait for the nested `pytest` process. So a job that only creates a few files in its temporary folder is several times slower on the HDD when the machine is quiet and two orders of magnitude slower under I/O pressure. A seam that turns the disk sync of the stores off (OD-225 B) would not reach this test; the job folder on NVMe (OD-225 A) does.
 
 ## Not verified
 
@@ -110,3 +129,5 @@ Two cold runs of the whole suite (receipts ignored, four workers, the ledger kep
 - The analyst's timings were taken at a load average of 57 to 76; the lead's own timing at an I/O pressure of about 40%. The direction is certain (CPU time equal, wall time different by the disk); the ratios are not quiet-machine figures.
 - The counts of load-sensitive tests come from pattern scans.
 - Which Python tests reach the modules that would be split.
+- Why `test_unicode_clients[a2]` lost two characters in the first cold run (seen once, not reproduced, not examined).
+- The two cold runs were taken under foreign load that differed between them; neither is a quiet-machine figure.
