@@ -76,6 +76,7 @@ pub mod mcp_stdio;
 pub mod memory;
 pub mod mention;
 pub mod native;
+mod native_entries; // the Native entries of account.list with the count of their chats, above `native` and the chats (M28-P10-S6)
 mod new_session;
 mod notify;
 mod offered_probe;

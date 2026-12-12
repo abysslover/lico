@@ -23,12 +23,12 @@ from tests.test_reconnect_window import codex_args
 CODEX_NEW = "019a3333-4444-7000-8000-0000000000c3"
 
 
-def _host(directory: str, root: Path):
+def _host(directory: str, root: Path, codex_home=lambda home: str(home / ".codex")):
     home = root / "synthetic-home"
     home.mkdir(mode=0o700)
     c_args, c_rec = claude_args(root)
     x_args, x_rec = codex_args(root)
-    env = {"HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"), "CODEX_HOME": str(home / ".codex")}
+    env = {"HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"), "CODEX_HOME": codex_home(home)}
     host, log = start(directory, extra=["--text", "--state-dir", str(root / "state"), *c_args, *x_args], sessions=0, producing=0, env_overrides=env)
     return host, log, home, c_rec, x_rec
 
@@ -86,6 +86,36 @@ def test_native_is_listed_open_by_default_and_off_closes_it_and_one_rule_serves_
             # "ask" takes the choice back, which is the default: on
             assert conn.call(op="settings.set", native_claude="ask")["settings"].get("native_claude") is None
             assert [i["provider_session"] for i in conn.call(op="session.chats", cwd=str(proj))["items"]] == [CODEX_NEW, "cl-nat-new", "cl-nat-old"]
+        finally:
+            host.stop()
+
+
+def test_the_default_home_of_codex_is_where_CODEX_HOME_says_and_a_relative_one_is_no_home():
+    """M28-P10-S6: every host of these tests had CODEX_HOME at `~/.codex`, where the host looks without it, so a host that read no CODEX_HOME passed them all."""
+    other_id = "019a3333-4444-7000-8000-0000000000c4"
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        proj = (root / "proj").resolve()
+        proj.mkdir(mode=0o700)
+        host, _log, home, _c, _x = _host(directory, root, codex_home=lambda home: str(home / "other" / "codex-home"))
+        try:
+            conn = Conn(host.socket)
+            _seed_codex_jsonl(home / "other" / "codex-home", CODEX_NEW, str(proj), "the task where CODEX_HOME says", "an answer", 1_760_000_600)
+            for n, sid in enumerate((other_id, other_id[:-1] + "5")):       # two chats where Codex would look without the variable: they are not this host's
+                _seed_codex_jsonl(home / ".codex", sid, str(proj), "a task in the default place", "an answer", 1_760_000_700 + n)
+            codex = {n["provider"]: n for n in conn.call(op="account.list")["native"]}["codex"]
+            assert (codex["label"], codex["chats"]) == ("Native (~/other/codex-home)", 1), codex
+            listed = conn.call(op="session.chats", cwd=str(proj), account="native-codex")
+            assert [i["provider_session"] for i in listed["items"]] == [CODEX_NEW], listed
+        finally:
+            host.stop()
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        host, _log, home, _c, _x = _host(directory, root, codex_home=lambda home: "relative/codex-home")
+        try:
+            _seed_codex_jsonl(home / ".codex", other_id, str(root), "a task in the default place", "an answer", 1_760_000_700)
+            codex = {n["provider"]: n for n in Conn(host.socket).call(op="account.list")["native"]}["codex"]
+            assert (codex["label"], codex["state"], codex["chats"]) == ("Native (~/.codex)", "on", None), ("a relative CODEX_HOME is no home: nothing is counted, and not the default place either", codex)
         finally:
             host.stop()
 

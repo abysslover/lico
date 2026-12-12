@@ -182,13 +182,6 @@ fn codex_stem_id(stem: &str) -> Option<String> {
     valid_provider_session(stem).then(|| stem.to_string())
 }
 
-pub(super) fn unbound_codex_home() -> Option<PathBuf> {
-    let p = std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex")))?;
-    p.is_absolute().then_some(p)
-}
-
 /// Which chats a request asks for: those of one folder, those of the host's workspace root (Home), or every one of them (`all`, `M22-P01`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Scope {

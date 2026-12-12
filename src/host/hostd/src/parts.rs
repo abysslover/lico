@@ -46,7 +46,7 @@ impl Part for Native {
         crate::native::annotate(shared, entry, s);
     }
     fn account_reply(&self, shared: &Shared, reply: &mut Map<String, Value>) {
-        reply.insert("native".into(), Value::Array(crate::native::entries(shared)));
+        reply.insert("native".into(), Value::Array(crate::native_entries::entries(shared)));
     }
 }
 

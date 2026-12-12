@@ -335,8 +335,8 @@ fn the_home_of_a_conversation_is_the_accounts_own_or_the_native_one_and_an_accou
     let own = crate::accounts::of(&w.shared).lock().unwrap().homes(&codex).unwrap().provider_home;
     assert_eq!(home_for(&w.shared, "codex", Some(&codex)), Some(own));
     assert_eq!(home_for(&w.shared, "claude", Some(&codex)), None, "an account of Codex holds no conversation of Claude");
-    assert_eq!(home_for(&w.shared, "codex", Some("native-codex")), crate::chats::unbound_codex_home());
-    assert_eq!(home_for(&w.shared, "codex", None), crate::chats::unbound_codex_home());
+    assert_eq!(home_for(&w.shared, "codex", Some("native-codex")), crate::native::unbound_codex_home());
+    assert_eq!(home_for(&w.shared, "codex", None), crate::native::unbound_codex_home());
     assert_eq!(home_for(&w.shared, "claude", Some("native-codex")), None, "the native entry of another program");
     assert_eq!(home_for(&w.shared, "codex", Some("native-claude")), None);
     assert_eq!(home_for(&w.shared, "agy", Some("native-claude")), None);

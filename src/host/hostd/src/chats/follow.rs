@@ -22,7 +22,8 @@ use crate::session::Session;
 
 use super::seed::{locate_codex_file, turn_lines};
 use lico_sayings::{read_turns, Turn};
-use super::{open_regular_nofollow, unbound_codex_home, MAX_SEED_BYTES};
+use super::{open_regular_nofollow, MAX_SEED_BYTES};
+use crate::native::unbound_codex_home;
 
 /// How often the sessions are looked at.
 const EVERY: Duration = Duration::from_secs(2);

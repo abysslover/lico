@@ -49,9 +49,17 @@ pub fn provider_of(id: &str) -> Option<&'static str> {
 pub fn home(shared: &Shared, provider: &str) -> Option<PathBuf> {
     match provider {
         "claude" => crate::claude_home::home_of(shared, None),
-        "codex" => crate::chats::unbound_codex_home(),
+        "codex" => unbound_codex_home(),
         _ => None,
     }
+}
+
+/// The home Codex uses when the host gives it no account: `CODEX_HOME`, else `~/.codex` (it was in the chats until M28-P10-S6).
+pub(crate) fn unbound_codex_home() -> Option<PathBuf> {
+    let p = std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex")))?;
+    p.is_absolute().then_some(p)
 }
 
 /// A path as people write it: under the home folder it starts with `~/`.
@@ -84,35 +92,6 @@ pub fn state(shared: &Shared, provider: &str) -> State {
 
 pub fn enabled(shared: &Shared, provider: &str) -> bool {
     state(shared, provider) == State::On
-}
-
-/// The counts of the last look, so that the window asking every few seconds does not list the folders every time.
-fn counted(shared: &Shared, provider: &str) -> Option<usize> {
-    static LAST: std::sync::Mutex<Vec<(String, std::time::Instant, Option<usize>)>> = std::sync::Mutex::new(Vec::new());
-    let mut last = LAST.lock().unwrap();
-    if let Some((_, at, n)) = last.iter().find(|(p, at, _)| p == provider && at.elapsed().as_secs() < 30) {
-        let _ = at;
-        return *n;
-    }
-    let n = crate::chats::count_of(shared, provider);
-    last.retain(|(p, _, _)| p != provider);
-    last.push((provider.to_string(), std::time::Instant::now(), n));
-    n
-}
-
-/// The Native entries for `account.list`: the managed accounts stay in their own array. The chats of a home that is on are counted from the chat index, and no more
-/// often than every 30 seconds.
-pub fn entries(shared: &Shared) -> Vec<Value> {
-    ["claude", "codex"]
-        .into_iter()
-        .map(|provider| {
-            let state = state(shared, provider);
-            json!({
-                "account": id_of(provider), "provider": provider, "label": label(shared, provider), "state": state.word(),
-                "chosen": chosen(shared, provider), "chats": if state == State::On { counted(shared, provider) } else { None },
-            })
-        })
-        .collect()
 }
 
 /// A session without an account runs in the default home: its status line carries the Native label, so the person sees where it runs (AUTH-06).

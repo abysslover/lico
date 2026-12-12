@@ -17,7 +17,7 @@ use crate::ssh::valid_ssh_host;
 use crate::ssh_remote::{map_remote_err_pub, run_ssh_bounded, shell_quote, REMOTE_OP_TIMEOUT_SECS};
 
 use super::{
-    clean_title, norm_path, open_regular_nofollow, real_dir, unbound_codex_home, ChatItem,
+    clean_title, norm_path, open_regular_nofollow, real_dir, ChatItem,
     MAX_LINES_PER_TURN, MAX_SCAN_FILES, MAX_SEED_BYTES, MAX_SEED_TURNS,
 };
 
@@ -385,7 +385,7 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
     } else {
         let home = match s.account.as_deref() {
             Some(acc) => crate::accounts::of(shared).lock().unwrap().homes(acc).map(|h| h.provider_home),
-            None => unbound_codex_home(),
+            None => crate::native::unbound_codex_home(),
         };
         match home {
             None => Vec::new(),
