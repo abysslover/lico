@@ -4,6 +4,11 @@ use crate::transfer::tests::{world, World, ONE, THREE, TWO};
 use std::sync::mpsc::{sync_channel, Receiver};
 use std::time::Duration;
 
+/// The target of an approval that asks for no resume and no native conversation.
+fn encode_target(kind: &str, scope: &str, name: &str) -> String {
+    encode_target_with(kind, scope, false, false, name)
+}
+
 const NEW: &str = "s4000000000000000";
 const OTHER_NEW: &str = "s4000000000000001";
 const EXTRA: [&str; 8] = [

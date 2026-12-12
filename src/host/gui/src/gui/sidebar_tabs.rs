@@ -25,24 +25,24 @@ pub(super) fn palette(tab: usize, active: bool) -> TabPalette {
     }
 }
 
-/// Relative luminance of an 0xAARRGGBB color (WCAG).
-pub(super) fn luminance(color: u32) -> f64 {
-    let lin = |v: u32| {
-        let c = f64::from(v & 0xFF) / 255.0;
-        if c <= 0.039_28 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
-    };
-    0.2126 * lin(color >> 16) + 0.7152 * lin(color >> 8) + 0.0722 * lin(color)
-}
-
-/// Contrast ratio of two colors (WCAG), 1.0 to 21.0.
-pub(super) fn contrast(a: u32, b: u32) -> f64 {
-    let (la, lb) = (luminance(a), luminance(b));
-    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Relative luminance of an 0xAARRGGBB color (WCAG).
+    fn luminance(color: u32) -> f64 {
+        let lin = |v: u32| {
+            let c = f64::from(v & 0xFF) / 255.0;
+            if c <= 0.039_28 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * lin(color >> 16) + 0.7152 * lin(color >> 8) + 0.0722 * lin(color)
+    }
+
+    /// Contrast ratio of two colors (WCAG), 1.0 to 21.0.
+    fn contrast(a: u32, b: u32) -> f64 {
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
 
     fn rgb(c: u32) -> (u8, u8, u8) {
         ((c >> 16) as u8, (c >> 8) as u8, c as u8)

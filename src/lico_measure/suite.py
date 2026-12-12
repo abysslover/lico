@@ -65,6 +65,14 @@ def source_hash(files):
     return hasher.hexdigest()
 
 
+def refuse_warnings(done, what):
+    """A build that printed a warning about the code of this repository is refused (`M28-P09`): three helpers of tests stood in production code as dead code for months because a warning
+    stopped nothing. Cargo prints the warnings of the workspace again from its cache, so they are seen whether or not anything was compiled; the line that counts them is not one."""
+    found = [line for line in done.stderr.splitlines() if line.startswith("warning:") and not re.match(r"warning: `[^`]+` \(.*\) generated \d+ warning", line)]
+    if found:
+        raise SystemExit(f"{what} printed {len(found)} warning(s) and none is allowed:\n" + "\n".join(found[:20]))
+
+
 def ensure_build(files):
     """Build the binaries the tests start unless the stamp says they were built from exactly these sources. Returns (what happened, seconds)."""
     out = receipts.build_root() / "host_hostd"
@@ -81,11 +89,13 @@ def ensure_build(files):
     done = subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "-p", "lico", "-p", "lico-host", "--bins"],
                           cwd=REPO, env=env, capture_output=True, text=True)
     if not done.returncode:
+        refuse_warnings(done, "the build of the program")
         # the test double of the browser engine (M17-P07): the window tests of the browser tab run it in place of the real engine
         done = subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "--manifest-path", "tools/fake-engine/Cargo.toml"], cwd=REPO, env=env, capture_output=True, text=True)
     seconds = time.monotonic() - began
     if done.returncode:
         raise SystemExit(f"the build failed:\n{done.stderr[-3000:]}")
+    refuse_warnings(done, "the build of the test double of the browser engine")
     stamp.write_text(json.dumps({"tree": current, "lico": receipts.digest(binary)}) + "\n")
     return f"build: {seconds:.1f} s", seconds
 
@@ -100,6 +110,7 @@ def ensure_cargo_test_build():
     seconds = time.monotonic() - began
     if done.returncode:
         raise SystemExit(f"the cargo test build failed:\n{done.stderr[-3000:]}")
+    refuse_warnings(done, "the build of the unit tests")
     return seconds
 
 

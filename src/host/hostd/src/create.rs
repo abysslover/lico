@@ -104,10 +104,6 @@ fn parse_optional_native(value: Option<&Value>) -> Result<bool, String> {
     }
 }
 
-fn encode_target(kind: &str, scope: &str, name: &str) -> String {
-    encode_target_with(kind, scope, false, false, name)
-}
-
 /// The target the approval carries: the resume request rides in the scope field, so what a yes allows is exactly what the card showed.
 fn encode_target_with(kind: &str, scope: &str, resume: bool, native: bool, name: &str) -> String {
     format!("{kind}\t{scope}{}{}\t{name}", if resume { "+resume" } else { "" }, if native { "+native" } else { "" })

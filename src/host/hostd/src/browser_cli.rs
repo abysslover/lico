@@ -4,9 +4,6 @@
 use serde_json::{json, Value};
 use std::path::Path;
 
-/// The flags of `lico browser open` (the parser below accepts these and no other; the help names them).
-pub const OPEN_FLAGS: [&str; 1] = ["--local"];
-
 /// What `lico browser open` says when the host is installing the engine for the tab (before it waits).
 pub fn installing_line(reply: &Value) -> Option<String> {
     (reply["phase"] == json!("installing")).then(|| format!("installing the browser engine: about {} MB from {}, SHA-256 starts {} (no question; this waits until it is done)", reply["size_mb"].as_u64().unwrap_or(0), reply["source"].as_str().unwrap_or("the release page"), reply["sha256_start"].as_str().unwrap_or("")))
@@ -68,6 +65,9 @@ fn whole(text: &str) -> Result<i64, &'static str> {
 mod tests {
     use super::*;
     use serde_json::Map;
+
+    /// The flags of `lico browser open`: the parser accepts these and no other, and the help names them (both are checked below).
+    const OPEN_FLAGS: [&str; 1] = ["--local"];
 
     fn map(v: &Value) -> Map<String, Value> {
         v.as_object().cloned().unwrap()

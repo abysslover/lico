@@ -106,3 +106,32 @@ def test_a_run_makes_the_folders_of_its_jobs_where_it_was_told_says_so_and_stops
     monkeypatch.setenv("LICO_JOB_TMP", str(tmp_path / "file" / "jobs"))
     assert suite.run(asked) == 2, "a folder that cannot be made stops the run: it does not go on somewhere else"
     assert "cannot be made" in capsys.readouterr().out
+
+
+# --- a build that warns is refused (M28-P09-S5) -----------------------------------------------------------------
+
+WARNS = ("   Compiling lico-host v0.9.70\nwarning: function `encode_target` is never used\n   --> src/host/hostd/src/create.rs:107:4\n    |\n"
+         "warning: `lico-host` (lib) generated 1 warning\n    Finished `release` profile [optimized] target(s) in 0.25s\n")
+CLEAN = "   Compiling lico-host v0.9.70\n    Finished `release` profile [optimized] target(s) in 0.25s\n"
+
+
+def test_a_build_that_prints_a_warning_about_the_code_is_refused_and_the_line_that_counts_them_is_not_one(tmp_path, monkeypatch):
+    said = argparse.Namespace(returncode=0, stderr=WARNS)
+    try:
+        suite.refuse_warnings(said, "the build")
+        raise AssertionError("a warning was let through")
+    except SystemExit as stop:
+        assert "the build printed 1 warning(s) and none is allowed" in str(stop) and "encode_target" in str(stop) and "generated" not in str(stop)
+    suite.refuse_warnings(argparse.Namespace(returncode=0, stderr=CLEAN), "the build")
+    # the two builds of a run go through it: the program (no stamp is written for a build that warned, so the next run builds and says it again) and the unit tests
+    builds = []
+    monkeypatch.setattr(suite.subprocess, "run", lambda argv, **kw: builds.append(argv) or said)
+    monkeypatch.setattr(receipts, "build_root", lambda: tmp_path)
+    (tmp_path / "host_hostd" / "release").mkdir(parents=True)
+    for build in (lambda: suite.ensure_build(["README.md"]), suite.ensure_cargo_test_build):
+        try:
+            build()
+            raise AssertionError("a build that warned was accepted")
+        except SystemExit as stop:
+            assert "none is allowed" in str(stop)
+    assert [argv[:2] for argv in builds] == [["cargo", "build"], ["cargo", "test"]] and not (tmp_path / "host_hostd" / "release" / ".tree").exists()

@@ -57,8 +57,8 @@ pub fn long(kb: u64) -> String {
     }
 }
 
-/// The worst level among the rows at the last `total` call (0 ok, 1 orange, 2 red): the colour of the line under the list. Per thread: the window draws on one thread, and the unit tests
-/// that call `total` run on their own threads, so one cannot colour the line another test draws (the scroll oracle compared two frames across such a call once).
+// The worst level among the rows at the last `total` call (0 ok, 1 orange, 2 red): the colour of the line under the list. Per thread: the window draws on one thread, and the unit tests
+// that call `total` run on their own threads, so one cannot colour the line another test draws (the scroll oracle compared two frames across such a call once).
 thread_local! {
     static WORST: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
 }
