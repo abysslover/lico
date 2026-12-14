@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.1,
-    "peak_mib": 82.1,
-    "wall_s": 0.96
+    "compile_s": 4.7,
+    "peak_mib": 76.5,
+    "wall_s": 1.03
   },
   "date": "2026-12-14",
-  "hash": "00bd87ce744795ba73a51b77265719ef0edc2b5abc0ce9d83b2053072b11a347",
+  "hash": "91af6c1f2c76a9b90a1b9941c94d9074b0ff28f49156bc220d191ec0f1699f3e",
   "inputs": {
     "dependencies": [
       {
@@ -18,19 +18,19 @@
         "name": "lico-agy-store"
       },
       {
-        "hash": "822f7a8b9af3b8ce10e9a515048f703cae48ab53ec62c6cef760c6df87058146",
+        "hash": "6bc27062b80f00537bbb2017991c150569f8dd7ed4cbab999ad0fbf6e905a356",
         "name": "lico-claude-record"
       },
       {
-        "hash": "572d5f7d2150572b6d9baaff05cbfdffb01025b6fc0c298420ca2b3c380250d0",
+        "hash": "d8b13f3898dc3a14e8fcb99384dc0d5044af162a408954b27aabda02f4b29a7e",
         "name": "lico-core"
       },
       {
-        "hash": "d6e3a37ad9b3256a736424bec59749c7c36f44f4ddc3ff1c4638c5823d80f0df",
+        "hash": "68f9e84e63d58d41ef052094b67e1c448ce929c0971d5bcf1923dce5b4e2582a",
         "name": "lico-host-fs"
       },
       {
-        "hash": "4a4c2073c35d476be6cc9017e56eed43668e99f6fe10686f08be5a0661aea474",
+        "hash": "799f31d4018845f976a68d8db61bf09493f7f4ff9097b6dceff0b9a08835df47",
         "name": "lico-host-guard"
       },
       {
@@ -38,7 +38,7 @@
         "name": "lico-pages"
       },
       {
-        "hash": "6acd12b302e77bd02437ebdb0863bcf70c9befcd2cd59f6fe7b6ac61e7e55483",
+        "hash": "6f55c8a811e55eaa0712a110b9f8762fa8adb0b253c5c3f503d55126bde89730",
         "name": "lico-records"
       },
       {
@@ -46,11 +46,11 @@
         "name": "lico-sayings"
       },
       {
-        "hash": "cd19bc0f3df764e0a4c440fb577bdd1e12a87dc64921933ad2a758e875ec02b1",
+        "hash": "78224c88ed1f7861afeef9cec75d637f775586032e328a584484079903ad2e72",
         "name": "lico-ssh"
       },
       {
-        "hash": "bac279f987fe46ff69f2ab1de5bcb85639187c0b358d9581880c71627710f1f6",
+        "hash": "ca19df0628aad39118f05bea094408b6a435a7f3cef247d37f50665cee84b251",
         "name": "lico-text"
       },
       {

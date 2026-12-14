@@ -89,7 +89,7 @@ fn kind_of(text: &str) -> Kind {
             if matches!(note, "session started" | "session closed" | "provider reconnected" | "provider disconnected" | "turn started" | "turn completed" | "exit 0" | "account changed" | "peer turn started" | "peer reply" | "host notice" | "call summary" | "continued yes" | "continued no") {
                 return Kind::Control;
             }
-            if matches!(note, "tool" | "patch") || folded {
+            if matches!(note, "tool" | "patch") || (note.starts_with("tool ") && note != "tool error" && !note[5..].trim().is_empty()) || folded {
                 return Kind::Tool;
             }
         }

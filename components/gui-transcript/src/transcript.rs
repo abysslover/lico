@@ -111,7 +111,7 @@ pub fn classify(text: &str) -> LineKind {
             {
                 return LineKind::ErrorNote;
             }
-            if matches!(note, "tool" | "patch") || fold_marker(note) {
+            if matches!(note, "tool" | "patch") || is_named_tool_note(note) || fold_marker(note) {
                 return LineKind::Tool;
             }
         }
@@ -141,6 +141,31 @@ fn is_exit_note(text: &str) -> bool {
     }
 }
 
+fn is_named_tool_note(note: &str) -> bool {
+    note.starts_with("tool ") && note != "tool error" && !note[5..].trim().is_empty()
+}
+
+fn named_tool_bracket_end(text: &str) -> Option<usize> {
+    let rest = text.strip_prefix("[tool ")?;
+    let close = rest.find(']')?;
+    let name = &rest[..close];
+    let after = &rest[close + 1..];
+    if name == "error" || name.trim().is_empty() || !(after.is_empty() || after.starts_with(' ')) {
+        return None;
+    }
+    Some(6 + close + 1)
+}
+
+fn is_named_tool_refused(text: &str) -> bool {
+    named_tool_bracket_end(text).is_some_and(|end| &text[end..] == " refused")
+}
+
+fn pill_named_tool_badge_end(text: &str) -> Option<usize> {
+    let rest = text.strip_prefix("\u{25b8} ").or_else(|| text.strip_prefix("\u{25be} "))?;
+    let prefix_len = text.len() - rest.len();
+    Some(prefix_len + named_tool_bracket_end(rest)?)
+}
+
 fn is_tool_error_note(text: &str) -> bool {
     text == "[tool error]" || text.starts_with("[tool error] ")
 }
@@ -150,6 +175,7 @@ fn starts_new_card(text: &str) -> bool {
         || text.starts_with("$ ")
         || text == "[tool]"
         || text.starts_with("[tool] ")
+        || named_tool_bracket_end(text).is_some()
         || text == "[patch]"
         || text.starts_with("[patch] ")
 }
@@ -161,7 +187,7 @@ pub fn default_role(text: &str) -> u16 {
         } else {
             STYLE_TOOL | ROLE_BOX
         }
-    } else if is_tool_error_note(text) {
+    } else if is_tool_error_note(text) || is_named_tool_refused(text) {
         STYLE_EXIT_ERR | ROLE_BOX | ROLE_ERR_ROW
     } else if text == "$" || text.starts_with("$ ") {
         STYLE_CMD | ROLE_BOX
@@ -330,6 +356,9 @@ pub fn compute_visible_transcript_with(
             in_cmd = true;
             cmd_results = None;
             STYLE_CMD | ROLE_BOX
+        } else if is_named_tool_refused(text) {
+            in_cmd = false;
+            STYLE_EXIT_ERR | ROLE_BOX | ROLE_ERR_ROW
         } else if kind == LineKind::Tool {
             if starts_new_card(text) {
                 in_cmd = false;
@@ -385,6 +414,42 @@ pub fn tint(list: AttrsList, text: &str) -> AttrsList {
     tint_role(list, text, default_role(text))
 }
 
+fn badge_span(style: u16, is_peer: bool, text: &str) -> Option<(usize, Color)> {
+    match style {
+        STYLE_USER if is_peer && (text.starts_with(">> ") || text == ">>") => Some((2, PEER_LEAD_INK)),
+        STYLE_CMD if text.starts_with("$ ") || text == "$" => Some((1, CMD_BADGE_INK)),
+        STYLE_TOOL if text.starts_with("[tool]") => Some((6, TOOL_BADGE_INK)),
+        STYLE_TOOL if text.starts_with("[patch]") => Some((7, TOOL_BADGE_INK)),
+        STYLE_TOOL if text.starts_with("> ") || text == ">" => Some((1, TOOL_BADGE_INK)),
+        STYLE_TOOL => named_tool_bracket_end(text).map(|end| (end, TOOL_BADGE_INK)),
+        STYLE_TOOL_FOLD | STYLE_TOOL_HEAD | STYLE_EXIT_ERR
+            if text.starts_with("\u{25b8} [tool]") || text.starts_with("\u{25be} [tool]") =>
+        {
+            Some((10, TOOL_BADGE_INK))
+        }
+        STYLE_TOOL_FOLD | STYLE_TOOL_HEAD | STYLE_EXIT_ERR
+            if text.starts_with("\u{25b8} [patch]") || text.starts_with("\u{25be} [patch]") =>
+        {
+            Some((11, TOOL_BADGE_INK))
+        }
+        STYLE_TOOL_FOLD | STYLE_TOOL_HEAD | STYLE_EXIT_ERR
+            if text.starts_with("\u{25b8} $") || text.starts_with("\u{25be} $") =>
+        {
+            Some((5, CMD_BADGE_INK))
+        }
+        STYLE_TOOL_FOLD | STYLE_TOOL_HEAD | STYLE_EXIT_ERR => {
+            if let Some(end) = pill_named_tool_badge_end(text) {
+                Some((end, TOOL_BADGE_INK))
+            } else if text.starts_with("\u{25b8} ") || text.starts_with("\u{25be} ") {
+                Some((3, TOOL_BADGE_INK))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
 pub fn tint_role(list: AttrsList, text: &str, role: u16) -> AttrsList {
     if header_look(text).is_some() {
         return list; // transfer headers keep their dimmed + lit-sender look from `sendto::tint`
@@ -404,34 +469,7 @@ pub fn tint_role(list: AttrsList, text: &str, role: u16) -> AttrsList {
         STYLE_TOOL_HEAD => TOOL_HEAD_INK,
         _ => AGENT_INK,
     };
-    let badge = match style {
-        STYLE_USER if is_peer && (text.starts_with(">> ") || text == ">>") => Some((2, PEER_LEAD_INK)),
-        STYLE_CMD if text.starts_with("$ ") || text == "$" => Some((1, CMD_BADGE_INK)),
-        STYLE_TOOL if text.starts_with("[tool]") => Some((6, TOOL_BADGE_INK)),
-        STYLE_TOOL if text.starts_with("[patch]") => Some((7, TOOL_BADGE_INK)),
-        STYLE_TOOL if text.starts_with("> ") || text == ">" => Some((1, TOOL_BADGE_INK)),
-        STYLE_TOOL_FOLD | STYLE_TOOL_HEAD | STYLE_EXIT_ERR
-            if text.starts_with("\u{25b8} [tool]") || text.starts_with("\u{25be} [tool]") =>
-        {
-            Some((10, TOOL_BADGE_INK))
-        }
-        STYLE_TOOL_FOLD | STYLE_TOOL_HEAD | STYLE_EXIT_ERR
-            if text.starts_with("\u{25b8} [patch]") || text.starts_with("\u{25be} [patch]") =>
-        {
-            Some((11, TOOL_BADGE_INK))
-        }
-        STYLE_TOOL_FOLD | STYLE_TOOL_HEAD | STYLE_EXIT_ERR
-            if text.starts_with("\u{25b8} $") || text.starts_with("\u{25be} $") =>
-        {
-            Some((5, CMD_BADGE_INK))
-        }
-        STYLE_TOOL_FOLD | STYLE_TOOL_HEAD | STYLE_EXIT_ERR
-            if text.starts_with("\u{25b8} ") || text.starts_with("\u{25be} ") =>
-        {
-            Some((3, TOOL_BADGE_INK))
-        }
-        _ => None,
-    };
+    let badge = badge_span(style, is_peer, text);
     let mut out = AttrsList::new(&list.defaults().color(col));
     for (range, attrs) in list.spans_iter() {
         out.add_span(range.clone(), &attrs.as_attrs().color(col));

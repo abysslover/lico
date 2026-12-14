@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.7,
-    "peak_mib": 18.4,
+    "compile_s": 1.5,
+    "peak_mib": 19.0,
     "wall_s": 0.3
   },
   "date": "2026-12-14",
-  "hash": "a104381182c3482b83409df5576d4744c2dcf3185a1fc47c1861b890b9b9cc23",
+  "hash": "cf714db8903f6b475bc1b38fff0d8d86c4b8ac1f1c44ff5b307639f7575ecb7d",
   "inputs": {
     "dependencies": [
       {
-        "hash": "572d5f7d2150572b6d9baaff05cbfdffb01025b6fc0c298420ca2b3c380250d0",
+        "hash": "d8b13f3898dc3a14e8fcb99384dc0d5044af162a408954b27aabda02f4b29a7e",
         "name": "lico-core"
       },
       {
@@ -22,7 +22,7 @@
         "name": "lico-gui-primitives"
       },
       {
-        "hash": "bac279f987fe46ff69f2ab1de5bcb85639187c0b358d9581880c71627710f1f6",
+        "hash": "ca19df0628aad39118f05bea094408b6a435a7f3cef247d37f50665cee84b251",
         "name": "lico-text"
       },
       {
@@ -34,11 +34,11 @@
     "files": [
       [
         "Cargo.toml",
-        "01b340e47dfaf9b16360599c31f7bcce758a691a6d70dd95e5e1255502783224"
+        "4803ee0ce0ce79b9fc8a5a86ac8899d12088acaa427f0c2de1c653d4753c3092"
       ],
       [
         "SPEC.md",
-        "65bdc73303bd443bffcff2a269e7eefbcbf985c176df341d9a5efb7519af21ed"
+        "1dfe84e08c436d6aa528a39a4f7150167840477cfddcdffae4932e8b8eaefa09"
       ],
       [
         "src/block_fold.rs",
@@ -78,7 +78,7 @@
       ],
       [
         "src/transcript.rs",
-        "3444908fce82b8360f251a1b04d4ba0855efcc73dafa330770bb992a44e3fd52"
+        "ea0e5a81f473832edbe4883663dd530a2bc576a1c3982d4af912c852debe1332"
       ],
       [
         "src/transcript_look_tests.rs",
@@ -86,7 +86,7 @@
       ],
       [
         "src/transcript_tests.rs",
-        "b39544d625f53094504549151d715271b08a6a4cdb0ae71c3439ec3b7f53ce50"
+        "fd328401e21ff07c39e6bd6f4c47a8902231b495f30ec8352907118f80d2f2a9"
       ],
       [
         "tests/contract.rs",
@@ -97,11 +97,11 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 87,
+    "count": 88,
     "failed": 0,
     "ignored": 0,
-    "passed": 87
+    "passed": 88
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.1"
+  "version": "0.0.2"
 }

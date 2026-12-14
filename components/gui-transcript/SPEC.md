@@ -1,4 +1,4 @@
-# lico-gui-transcript 0.0.1: the specification
+# lico-gui-transcript 0.0.2: the specification
 
 **Purpose.** Provide the pure transcript model (`transcript`, `header`), conversation block boundaries and timestamp formatting (`blocks`), collapsible tool/command card folding (`tool_fold`), conversation block folding state (`block_fold`), and timestamp query cache and gutter painting (`times`), with zero dependency on `lico-gui`, `lico-host`, or window/event-loop state.
 
@@ -63,7 +63,7 @@ All pure computations are total or return `Option`/`bool`; malformed `stamps` re
 
 ## Versioning
 
-`0.0.1` (`Cargo.toml` and `RECEIPT.json`).
+`0.0.2` (`Cargo.toml` and `RECEIPT.json`).
 
 ## Tests
 

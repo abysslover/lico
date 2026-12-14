@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.83 — 2026-12-15 (`M29-P07`)
+
+- **Local LLM tool transcript card folding, pre-tool buffer flush, and lead-stem reservation.**
+  - `components/local` (`0.0.4`): flushed buffered streamed text before emitting `[tool <name>] <outcome>` on `Out::Tool` so round-1 text stays separate from round-2 output; added ordered contract test.
+  - `components/text` (`0.0.2`), `src/lico_protocol/codex_mapping.py`, `tests/fixtures/provider_text.json`: added `"tool "` to `NOTE_STEMS` to reserve `[tool <name>]` lines against agent forgery.
+  - `components/gui-transcript` (`0.0.2`) and `components/calls` (`0.0.2`): classified non-error `[tool <name>] ...` lines as standalone collapsible tool cards (`ROLE_BOX` + `tool_fold` + `TOOL_BADGE_INK` span + error-card highlight on `refused`) separated from adjacent assistant response blocks, and aligned continuation handoff classification.
+
 ## 0.9.82 — 2026-12-15 (`M28-P14`)
 
 - **Hostd component split (`src/host/hostd` `36,979 -> 22,486` LOC, `149 -> 89` files, `394` `--lib` tests, `xtask graph` `147/80/205 -> 87/47/100`).**

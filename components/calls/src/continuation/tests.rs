@@ -196,6 +196,8 @@ fn the_conventions_of_the_window_for_what_a_line_is_are_the_ones_used_here() {
         ("[error] boom", Kind::Other),
         ("[turn failed] x", Kind::Other),
         ("[tool] read", Kind::Tool),
+        ("[tool pane] done", Kind::Tool),
+        ("[tool error]", Kind::Other),
         ("[patch] a.rs", Kind::Tool),
         ("[3 more lines]", Kind::Tool),
         ("[a long line is cut]", Kind::Tool),

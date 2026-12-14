@@ -29,6 +29,7 @@ impl Keys for MemKeys {
 struct Said {
     notes: Vec<String>,
     agent: Vec<String>,
+    events: Vec<String>,
     finished: Vec<(bool, Vec<String>)>,
     asked: Vec<(String, Value)>,
 }
@@ -49,10 +50,14 @@ impl Surface for Rig {
         Ok(Begin { target: self.target.clone(), connect_addr: self.connect_addr, record: self.record.clone() })
     }
     fn note(&self, text: &str) {
-        self.said.lock().unwrap().notes.push(text.to_string());
+        let mut said = self.said.lock().unwrap();
+        said.notes.push(text.to_string());
+        said.events.push(format!("note:{text}"));
     }
     fn agent_line(&self, line: &str) {
-        self.said.lock().unwrap().agent.push(line.to_string());
+        let mut said = self.said.lock().unwrap();
+        said.agent.push(line.to_string());
+        said.events.push(format!("agent:{line}"));
     }
     fn tools(&self) -> Vec<ToolDef> {
         ["alpha", "beta"].iter().map(|n| ToolDef { name: n.to_string(), description: format!("the tool {n}"), parameters: json!({"type": "object", "properties": {}}) }).collect()
@@ -115,6 +120,10 @@ impl Rig {
 
     fn agent(&self) -> Vec<String> {
         self.said.lock().unwrap().agent.clone()
+    }
+
+    fn events(&self) -> Vec<String> {
+        self.said.lock().unwrap().events.clone()
     }
 
     fn record(&self) -> Vec<Message> {
@@ -195,6 +204,35 @@ fn a_tool_call_goes_to_the_host_and_its_answer_is_in_the_record_and_in_the_next_
     assert_eq!(m.len(), 4);
     assert!(matches!(&m[2], Message::Tool { call_id, name, content } if call_id == "c1" && name == "alpha" && content == "alpha says hi"), "{:?}", m[2]);
     assert_eq!(roles(&body(&fake, 1)), ["system", "user", "assistant", "tool"]);
+    link.stop();
+}
+
+#[test]
+fn buffered_agent_text_without_newline_flushes_before_tool_note_and_next_round_text() {
+    let script = Script::new()
+        .times(
+            1,
+            "POST",
+            CHAT,
+            sse(&[
+                text("checking now"),
+                Piece::Call { id: Some("c1".into()), name: "alpha".into(), args: "{}".into(), split: 2 },
+                Piece::Finish("tool_calls".into()),
+                Piece::End,
+            ]),
+        )
+        .on("POST", CHAT, sse(&[text("next round answer"), Piece::Finish("stop".into()), Piece::End]));
+    let fake = Fake::start(script).unwrap();
+    let rig = rig("pre_tool_flush", fake.addr(), Api::OpenAi, 0);
+    rig.answer_with(Ok(Answer::Text("alpha ok".into())));
+    let mut link = start(&rig, &Arc::new(MemKeys::default()));
+    link.send_input("r1", "check").unwrap();
+    rig.wait_turns(1);
+    assert_eq!(
+        rig.events(),
+        ["agent:checking now", "note:[tool alpha] done", "agent:next round answer"],
+        "Round 1 text without newline must flush before the tool note instead of gluing onto Round 2 text"
+    );
     link.stop();
 }
 

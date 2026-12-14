@@ -1,6 +1,6 @@
 # M29 - Remote Local LLM Over SSH Tunnel And MIT Sandbox Runner
 
-- Status: implemented locally through M29-P06 (2026-12-15; P01..P04 published on `main` at `2748997`; holding P05..P06 push and merge for owner approval)
+- Status: implemented locally through M29-P07 (2026-12-15; P01..P04 published on `main` at `2748997`; holding P05..P07 push and merge for owner approval)
 - Version: 1.0.1
 - Project: Lico
 - Updated: 2026-12-15
@@ -35,7 +35,8 @@ Let a person use a Local LLM server running on an SSH host directly from Lico (G
 | M29-P03 | Component `lico-sandbox-runner 0.0.1`, socket-only `sandbox_ops`, CLI `sandbox_cli`, `tests/test_sandbox_cli.py`, `lico-core 0.0.4` (`OPS`) | `0.9.75` | done (`5c442f1`) |
 | M29-P04 | GUI Sandbox Runner modal (`sandbox_ui`, `sandbox_rows`), `TermJob::OpenAndRun` TUI launch, `tests/test_sandbox_window.py`, manual, PLAN, M29 reports, release build & live checks | `0.9.76` | done (`f2b6fc8`, on `main` at `2748997`) |
 | M29-P05 | Overflow host chip window (`chip_window`), `[ All (N) v ]` dropdown with `PageUp`/`PageDown` page-flips, sidebar `ssh_host` inheritance, keyboard `Field::Host` auto-scan, Step 2 server card click-to-advance (`candidate_click`), `Find Local LLM servers...` host dropdown, and `OD-226 B` Terminal toolbar icon (`new_terminal`) | `0.9.78` | done (`167c09e`) |
-| M29-P06 | Interactive SSH remote terminals (`lico-ssh 0.0.2`, `lico-terminal 0.0.2`, `lico terminal open --ssh-host`, `Open terminal` toolbar & dirmenu in remote SSH directories) and Local LLM chat-only grounding (`lico-local 0.0.3` `SYSTEM_PROMPT`, `local://... (chat only, no folder)` `path_bar`, aligned wizard/form footer copy) | `0.9.79` | done (local) |
+| M29-P06 | Interactive SSH remote terminals (`lico-ssh 0.0.2`, `lico-terminal 0.0.2`, `lico terminal open --ssh-host`, `Open terminal` toolbar & dirmenu in remote SSH directories) and Local LLM chat-only grounding (`lico-local 0.0.3` `SYSTEM_PROMPT`, `local://... (chat only, no folder)` `path_bar`, aligned wizard/form footer copy) | `0.9.79` | done (`53e33c5`, local) |
+| M29-P07 | Local LLM `[tool <name>] ...` transcript folding & badge styling (`lico-gui-transcript 0.0.2`), `"tool "` stem reservation (`lico-text 0.0.2`), continuation alignment (`lico-calls 0.0.2`), and pre-tool buffer flush (`lico-local 0.0.4`) | `0.9.83` | done (local) |
 
 ## Gate record
 

@@ -20,6 +20,7 @@
   {"why": "a note: provider", "line": "[provider reconnected]", "record": "[agent] [provider reconnected]"},
   {"why": "a note: provider", "line": "[provider disconnected]", "record": "[agent] [provider disconnected]"},
   {"why": "a note: tool", "line": "[tool] Bash", "record": "[agent] [tool] Bash"},
+  {"why": "a note: named tool", "line": "[tool pane] done", "record": "[agent] [tool pane] done"},
   {"why": "a note: tool", "line": "[tool error]", "record": "[agent] [tool error]"},
   {"why": "a note: error", "line": "[error] boom", "record": "[agent] [error] boom"},
   {"why": "a note: patch", "line": "[patch] 2 change(s)", "record": "[agent] [patch] 2 change(s)"},

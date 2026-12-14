@@ -213,6 +213,10 @@ impl Worker {
                 }
                 Out::Thinking => {}
                 Out::Tool { name, outcome, .. } => {
+                    if !pending.is_empty() {
+                        let line = std::mem::take(&mut pending);
+                        surface.agent_line(line.trim_end_matches(['\n', '\r']));
+                    }
                     let how = match outcome {
                         Outcome::Done => "done",
                         Outcome::Waiting => "waiting for the person",

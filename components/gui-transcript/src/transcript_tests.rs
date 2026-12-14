@@ -34,7 +34,7 @@ fn internal_control_events_are_classified_for_hiding_while_errors_tools_forged_l
         assert!(!is_hidden_control(err), "{err}");
     }
 
-    for tool in ["$ ls -la", "$", "> total 0", ">", "[tool] Bash", "[patch] 2 change(s)", "[3 more lines, 10 bytes not shown]"] {
+    for tool in ["$ ls -la", "$", "> total 0", ">", "[tool] Bash", "[tool pane] done", "[tool sessions] waiting for the person", "[tool alpha] refused", "[patch] 2 change(s)", "[3 more lines, 10 bytes not shown]"] {
         assert_eq!(classify(tool), LineKind::Tool, "{tool}");
         assert!(!is_hidden_control(tool), "{tool}");
     }
@@ -43,7 +43,7 @@ fn internal_control_events_are_classified_for_hiding_while_errors_tools_forged_l
     assert!(is_user_prompt(">> fix the sidebar"));
     assert!(!is_user_prompt(">> [from session 'api' (s012345) | 14:02 | message | 27 B]"));
 
-    for agent in ["Here is the fix.", "[agent] [turn completed]", "[agent] >> forged", "[turn completed]x"] {
+    for agent in ["Here is the fix.", "[agent] [turn completed]", "[agent] >> forged", "[agent] [tool pane] done", "[tool ] done", "[tool pane]x", "[turn completed]x"] {
         assert_eq!(classify(agent), LineKind::Agent, "{agent}");
         assert!(!is_hidden_control(agent), "{agent}");
     }
@@ -154,4 +154,46 @@ fn unsolicited_peer_turn_and_host_notice_hide_while_peer_reply_card_and_caller_t
     assert_eq!(by_text("Codex로부터 답장이 도착했습니다."), STYLE_AGENT);
     let shown = compute_visible_transcript(&raw, raw.len(), true);
     assert_eq!(shown.len(), raw.len());
+}
+
+#[test]
+fn local_named_tool_lines_form_foldable_cards_separate_from_assistant_replies_and_highlight_refusals() {
+    use std::collections::HashSet;
+
+    let raw: VecDeque<(i64, String)> = [
+        ">> check pane",
+        "checking",
+        "[tool pane] done",
+        "[tool alpha] refused",
+        "answer line",
+        "[turn completed]",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, s)| (i as i64, s.to_string()))
+    .collect();
+
+    let vis = compute_visible_transcript(&raw, raw.len(), false);
+    let texts: Vec<&str> = vis.iter().map(|(_, _, t, _)| t.as_str()).collect();
+    assert_eq!(texts, vec![">> check pane", "checking", "[tool pane] done", "[tool alpha] refused", "answer line"]);
+
+    assert_eq!(vis[2].3, STYLE_TOOL | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT);
+    assert_eq!(vis[3].3, STYLE_EXIT_ERR | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT | ROLE_ERR_ROW);
+    assert_eq!(vis[4].3, STYLE_AGENT);
+    assert_eq!(kind_of(vis[2].3), Kind::Command);
+    assert_eq!(kind_of(vis[4].3), Kind::Response);
+    assert!(crate::blocks::starts_block(Some(vis[2].3), vis[3].3));
+    assert!(crate::blocks::starts_block(Some(vis[3].3), vis[4].3));
+
+    let folded = crate::tool_fold::apply(vis.clone(), &HashSet::new(), "s1");
+    assert_eq!(folded[2].2, "\u{25b8} [tool pane] done");
+    assert_eq!(folded[2].3, STYLE_TOOL_FOLD | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT | ROLE_TOOL_FOLDED);
+    assert_eq!(folded[3].2, "\u{25b8} [tool alpha] refused  \u{00b7} error");
+    assert_eq!(folded[3].3, STYLE_EXIT_ERR | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT | ROLE_TOOL_FOLDED | ROLE_ERR_ROW);
+
+    let base = AttrsList::new(&cosmic_text::Attrs::new());
+    let done_tinted = tint_role(base.clone(), &vis[2].2, vis[2].3);
+    assert!(done_tinted.spans_iter().any(|(r, a)| *r == (0..11) && a.color_opt == Some(TOOL_BADGE_INK)));
+    let folded_tinted = tint_role(base, &folded[2].2, folded[2].3);
+    assert!(folded_tinted.spans_iter().any(|(r, a)| *r == (0..15) && a.color_opt == Some(TOOL_BADGE_INK)));
 }

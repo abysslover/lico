@@ -1,4 +1,4 @@
-# lico-calls 0.0.1: the specification
+# lico-calls 0.0.2: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -40,7 +40,7 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 
 ## Versioning
 
-`0.0.1` (`Cargo.toml` and `RECEIPT.json`).
+`0.0.2` (`Cargo.toml` and `RECEIPT.json`).
 
 ## Tests
 

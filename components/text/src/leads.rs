@@ -19,7 +19,7 @@ const NOTES: &[&str] = &[
 ];
 /// Bracket texts that begin like this: `[turn started]`, `[turn completed]`, `[turn failed] …`, `[exit 0]`, `[exit unknown]`,
 /// `[log recovered: 12 byte(s) of a damaged tail and 1 segment(s) set aside]` (written by `registry` when a log is recovered).
-const NOTE_STEMS: &[&str] = &["turn ", "exit ", "log recovered:", "lico call ", "host verification:"];
+const NOTE_STEMS: &[&str] = &["turn ", "exit ", "tool ", "log recovered:", "lico call ", "host verification:"];
 
 /// Characters that draw nothing (Unicode's default-ignorable set, with the ones `sanitize::dropped` lists, and the two line separators).
 pub fn invisible(c: char) -> bool {
@@ -136,7 +136,7 @@ mod tests {
     fn a_line_that_begins_like_a_record_of_the_host_is_reserved_wherever_the_invisible_characters_stand() {
         for line in [
             ">> x", "$ x", "> x", ">>", "$", ">", "> > x", "[turn completed]", "[turn started]", "[turn failed] why", "[exit 0]", "[exit unknown]",
-            "[session started] model=m", "[session closed]", "[provider reconnected]", "[provider disconnected]", "[tool] Bash", "[tool error]", "[error] e", "[patch] 2 change(s)",
+            "[session started] model=m", "[session closed]", "[provider reconnected]", "[provider disconnected]", "[tool] Bash", "[tool pane] done", "[tool alpha] refused", "[tool sessions] waiting for the person", "[tool error]", "[error] e", "[patch] 2 change(s)",
             "[input refused] r", "[account changed]", "[account issue] i", "[3 more lines, 10 bytes not shown; the agent received all of it]", "[1 more line, 5 bytes not shown]",
             "[a long line is cut after 2048 bytes; 3 bytes not shown]", "[log recovered: 12 byte(s) of a damaged tail and 1 segment(s) set aside]",
             "\u{00ad}>> x", ">\u{00ad}> x", "\u{3164}>> x", "\u{00a0}$ x", "\u{2003}[turn completed]", "\u{fe0f}> x", "\u{200c}$ x", "\u{200d}> x", "\u{1160}$ x", "\u{ffa0}$ x",
@@ -145,7 +145,7 @@ mod tests {
             assert!(reserved(line), "{line:?} must be reserved");
         }
         for line in [
-            "", "plain", "a>> x", ">>x", "$HOME", "$x", ">x", ">>> x", "[1] list", "[x] done", "[turn]", "[turnx completed]", "[turn completed]x", "[exit]", "[error", "[log recovered]", "[log recovery]",
+            "", "plain", "a>> x", ">>x", "$HOME", "$x", ">x", ">>> x", "[1] list", "[x] done", "[toolx] done", "[tool pane]x", "[turn]", "[turnx completed]", "[turn completed]x", "[exit]", "[error", "[log recovered]", "[log recovery]",
             "[agent] >> x", "[agent] $ x", "\u{00ad}[agent] > x", ">\u{00a0}x",
         ] {
             assert!(!reserved(line), "{line:?} must not be reserved");
