@@ -1,11 +1,12 @@
 # Lico status
 
-Updated: 2026-12-02
+Updated: 2026-12-14
 
 | Item | Status | Evidence boundary |
 |---|---|---|
 | Product direction | Selected | Lico; MIT; Linux first, Windows later |
 | [Roadmap](doc/product/202610/20261025/00001_roadmap/roadmap.md) | Updated 2026-11-13 | Shows where each milestone stands; grants no approval |
+| [M29 milestone](doc/milestones/202612/20261214/20261214_01_M29_remote_local_llm_and_sandbox_runner_milestone.md) | Implemented locally (2026-12-14), `lico 0.9.76` ([report](doc/reports/202612/20261214/20261214_01_M29-P04_remote_local_llm_and_sandbox_runner_report.md)) | Owner approved A1/A2/A3 on 2026-12-14; P01 (`398281d`, `0.9.73`) remote Local LLM SSH tunnel and `openai` priority; P02 (`708961e`, `0.9.74`) GUI Local LLM host picker and async SSH launch; P03 (`5c442f1`, `0.9.75`) `lico-sandbox-runner 0.0.1`, socket-only `sandbox.*` ops, and CLI; P04 (`0.9.76`) GUI Sandbox Runner modal and Terminal TUI launch; holding push, PR, and merge for owner G3/G4 |
 | [M01 milestone](doc/milestones/202610/20261023/20261023_01_M01_measured_linux_foundation_milestone.md) | Done (2026-11-12) | G1 approved 2026-10-23; all phases M01-P01 to M01-P08 (including P07a) are accepted by the owner at G3 and merged and published on `main` at G4 (`milestone/M01-measured-linux-foundation`) |
 | [M02 milestone](doc/milestones/202610/20261026/20261026_01_M02_agentic_coding_basics_milestone.md) | Done (2026-11-11) | G1 and G2 approved 2026-10-26; all seven phases M02-P01 to M02-P07 are accepted by the owner at G3 and merged and published on `main` at G4 (`milestone/M02-agentic-coding-basics`) |
 | [M02 planning set](doc/product/202610/20261026/00001_agentic_basics_plan/planning.md) | Completed 2026-11-11 | All 63 M02 requirements measured across M02-P01 to M02-P07 |

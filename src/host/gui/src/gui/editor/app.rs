@@ -33,6 +33,10 @@ impl App {
 
     /// A text the input method committed: to the search when it is open, to the box otherwise; to neither while another process drives this conversation (`M25-P30`).
     pub(crate) fn ime_commit_text(&mut self, text: &str) {
+        if self.ui.enabled && self.sandbox_put_text(text) {
+            self.preedit.clear();
+            return;
+        }
         if self.ui.enabled && self.ui.search.open && self.ui.panel.is_none() {
             self.preedit.clear();
             self.search_put(text);
@@ -160,7 +164,7 @@ impl App {
 
     /// Where a paste may go: the input line of a session or the text entry of a panel, never during a composition.
     pub(crate) fn paste_allowed(&self) -> bool {
-        self.preedit.is_empty() && self.read_only_by().is_none() && if self.ui.panel.is_some() { self.text_mode() } else { self.has_prompt_target() || self.terminal_active() }
+        self.preedit.is_empty() && (self.sandbox_text_mode() || (self.read_only_by().is_none() && if self.ui.panel.is_some() { self.text_mode() } else { self.has_prompt_target() || self.terminal_active() }))
     }
 
     /// Ctrl+V and Ctrl+Shift+V paste the clipboard, Shift+Insert the primary selection; only on the person's own key.
@@ -184,7 +188,7 @@ impl App {
         }
         let Some(proxy) = self.ui.proxy.clone() else { return };
         self.ui.paste_pending = true;
-        let (limit, image) = if self.ui.panel.is_some() { (8192, false) } else { (PASTE_FETCH, selection == b"CLIPBOARD") };
+        let (limit, image) = if self.ui.panel.is_some() || self.sandbox_text_mode() { (8192, false) } else { (PASTE_FETCH, selection == b"CLIPBOARD") };
         thread::spawn(move || {
             let _ = proxy.send_event(Ev::Paste(fetch_pasted(None, selection, limit, image)));
         });
@@ -196,7 +200,7 @@ impl App {
         if !self.paste_allowed() {
             return;
         }
-        if self.browser_paste(&result) || self.terminal_paste(&result) {
+        if self.sandbox_paste(&result) || self.browser_paste(&result) || self.terminal_paste(&result) {
             return;
         }
         if self.ui.panel.is_none() {

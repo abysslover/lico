@@ -36,7 +36,7 @@ impl App {
         let header = panel_view.as_ref().map_or_else(|| self.header_text(), |v| self.panel_header(v.0.clone()));
         let menu_open = self.ui.menu_open;
         let sb_mode = self.sidebar_shown();
-        let overlay_menu = menu_open.is_some() || self.files_host_popup_open() || self.sidebar_host_popup_open() || self.sidebar_bookmarks_popup_open() || self.active_call_open() || self.mention_popup_shown();
+        let overlay_menu = menu_open.is_some() || self.files_host_popup_open() || self.sidebar_host_popup_open() || self.sidebar_bookmarks_popup_open() || self.active_call_open() || self.mention_popup_shown() || self.ui.sandbox.is_some();
         let menu_sel = self.ui.menu_sel;
         let menu_entries = menu_open.map(|m| self.menu_rows(m)).unwrap_or_default();
         let tool_entries = if self.ui.menu { self.toolbar_entries() } else { Vec::new() };
@@ -335,6 +335,7 @@ impl App {
         self.draw_sidebar_bookmarks_popup(&mut buf, width, height); self.draw_dirmenu(&mut buf, width, height); self.draw_chatmenu(&mut buf, width, height);
         self.draw_approval_modal(&mut buf, width, height, list_w, top, chat_top, hint_y);
         self.draw_llm_find(&mut buf, width, height, top, chat_top, hint_y);
+        self.draw_sandbox_modal(&mut buf, (width, height), [top, chat_top, hint_y]);
         self.draw_top_bars(&mut buf, width, height, list_w as f32, menu_h, bar_h, menu_open, menu_sel, &menu_entries, &tool_entries);
         let painted = Instant::now();
         self.ui.composed = Some(frame);

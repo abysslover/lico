@@ -44,6 +44,8 @@ pub enum Action {
     LlmClose,
     LlmAllUsers,
     LlmMore,
+    SandboxAct(u8),
+    SandboxPick(usize),
     PathCopy,
     WindowMax,
     LlmPick(usize),

@@ -21,6 +21,7 @@ pub(crate) enum AsyncJob {
     CallAction,
     LlmFind { req_id: u64 },
     LocalScan { req_id: u64 },
+    Sandbox { req_id: u64, op: &'static str },
     Browser(super::browser_view::BrowserJob),
     Terminal(super::terminal::TermJob),
     Archive { extract: bool },

@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.76 — 2026-12-14 (`M29-P04`)
+
+- **GUI Sandbox Runner modal (`More -> Tools -> Sandbox Runner...`), interactive Terminal TUI launch, and M29 documentation.**
+  - `sandbox_rows.rs` and `sandbox_ui.rs` add the admin Sandbox Runner modal with profile selection, network-mode cycling (`off`, `allowlist`, `web`), job listing, `New`, `Push`, `Run`, `Inspect`, `Open TUI`, `Pull`, `Clean`, `Refresh`, and `Close`, enforcing explicit `SBX-05` confirmation before `sandbox.put`, `sandbox.pull`, or `sandbox.clean` calls, and verified end-to-end by `tests/test_sandbox_window.py`.
+  - `terminal/view.rs` adds `TermJob::OpenAndRun` so `Open TUI` opens the returned `sandbox.tui_cmd` directly in a new Terminal tab; `doc/manual_end_to_end.md`, `PLAN.md`, and M29 milestone/report docs record the full M29 deliverables.
+
 ## 0.9.75 — 2026-12-14 (`M29-P03`)
 
 - **Public MIT sandbox runner component (`lico-sandbox-runner 0.0.1`), socket-only `sandbox.*` ops, and `lico sandbox ...` CLI.**

@@ -24,6 +24,7 @@ use super::super::App;
 /// What the host answered, for one request the window made about a terminal.
 pub(crate) enum TermJob {
     Open,
+    OpenAndRun { command: String },
     List,
     Watch { tab: String, gen: u64 },
     Resize { tab: String, size: (u16, u16) },
@@ -151,6 +152,11 @@ impl App {
         self.terminal_call(request, 15, job);
     }
 
+    /// Opens a terminal in `cwd` and sends `command` followed by CR once the host creates the tab (`M29-P04`).
+    pub(crate) fn terminal_open_and_run(&mut self, cwd: Option<String>, command: String) {
+        self.terminal_open_as(cwd, TermJob::OpenAndRun { command });
+    }
+
     /// The menu's `New terminal tab`: in the folder Directories shows, else the selected session's, else at home.
     pub(crate) fn terminal_open_here(&mut self) {
         let cwd = self.terminal_start_dir();
@@ -253,6 +259,11 @@ impl App {
         match job {
             TermJob::Open => {
                 self.terminal_opened(&reply);
+            }
+            TermJob::OpenAndRun { command } => {
+                if self.terminal_opened(&reply).is_some() && !command.is_empty() {
+                    self.terminal_send(format!("{command}\r").into_bytes());
+                }
             }
             TermJob::List => {
                 self.ui.terminal.listed = true;
@@ -374,6 +385,7 @@ impl App {
             || self.files_host_popup_open()
             || self.sidebar_host_popup_open()
             || self.sidebar_bookmarks_popup_open()
+            || self.ui.sandbox.is_some()
             || self.modal_approval_row().is_some()
     }
 
@@ -502,7 +514,7 @@ impl App {
 
     /// Text that the input method committed (Korean and the like): the shell's when a terminal is shown.
     pub(crate) fn terminal_commit(&mut self, text: &str) -> bool {
-        if !self.terminal_active() {
+        if !self.terminal_active() || self.ui.sandbox.is_some() {
             return false;
         }
         let clean: String = text.chars().filter(|c| !c.is_control()).collect();

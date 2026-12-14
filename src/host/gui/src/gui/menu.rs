@@ -78,6 +78,7 @@ pub enum Cmd {
     /// The conversation begins with the answers folded, or with every block open (`M25-P09`).
     ToggleFoldAnswers,
     FindLlm,
+    SandboxRunner,
     ToggleNativeClaude,
     ToggleNativeCodex,
     ToggleVirtualDisplay,
@@ -121,7 +122,7 @@ pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
     Some(match cmd {
         Cmd::ReopenTab | Cmd::ForgetPages => "Browser pages",
         Cmd::Resume | Cmd::Rebind | Cmd::Rename | Cmd::Delete => "This session",
-        Cmd::FindLlm | Cmd::ToggleVirtualDisplay => "Tools",
+        Cmd::FindLlm | Cmd::SandboxRunner | Cmd::ToggleVirtualDisplay => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
         Cmd::ToggleGroupBy | Cmd::ToggleEvents => "Show",
         Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
@@ -219,6 +220,7 @@ impl App {
                 v.push(Self::entry("Continue in...", "", Cmd::ContinueIn, panel_reason.or(self.continue_reason())));
                 v.push(Self::entry("Send again", "", Cmd::SendAgain, panel_reason.or(self.again_reason())));
                 v.push(Self::entry("Find Local LLM servers...", "", Cmd::FindLlm, panel_reason));
+                v.push(Self::entry("Sandbox Runner...", "", Cmd::SandboxRunner, panel_reason));
                 v.push(Self::entry("Allow approval", "Y", Cmd::Allow, pending));
                 v.push(Self::entry("Deny approval", "N", Cmd::Deny, pending));
                 let copy_label = if self.ui.sel.is_none() && self.ui.panel.is_none() && self.ed.has_selection() { "Copy selected text" } else { "Copy selected lines" };
@@ -457,6 +459,7 @@ impl App {
             Cmd::ToggleNotifications => self.toggle_notifications(),
             Cmd::ToggleFoldAnswers => self.toggle_fold_answers(),
             Cmd::FindLlm => self.llm_find_open(),
+            Cmd::SandboxRunner => self.sandbox_open(),
             Cmd::ToggleNativeClaude => self.toggle_native("claude"),
             Cmd::ToggleNativeCodex => self.toggle_native("codex"),
             Cmd::ToggleVirtualDisplay => self.toggle_virtual_display(),

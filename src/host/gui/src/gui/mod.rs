@@ -28,7 +28,7 @@ mod sidebar;
 mod sidebar_calls;
 mod sidebar_heal; // a listing the host did not answer is asked again (M25-P33)
 mod sidebar_nav; mod dirops; mod dirmenu; mod archive; // the file operations of the Directories menu
-mod chatmenu; mod continue_ui; mod words_ui; mod dashboard_ui; mod dashboard_host; mod board_ui; // the right-click menu of the chat: Model and Effort (`M25-P14c`); the window's side of continuing a conversation in another program (`M25-P19b`)
+mod chatmenu; mod continue_ui; mod words_ui; mod dashboard_ui; mod dashboard_host; mod board_ui; mod sandbox_ui; mod sandbox_rows; // the right-click menu of the chat: Model and Effort (`M25-P14c`); the window's side of continuing a conversation in another program (`M25-P19b`)
 mod jobs;
 mod llm_find;
 mod llm_rows;
@@ -649,7 +649,7 @@ impl ApplicationHandler<Ev> for App {
                         self.stale_pending = false; // the old composition finishing (whatever its text), not new typing
                         emit_ime("ignored", &text);
                     }
-                    Ime::Commit(text) if self.browser_commit(&text) || self.terminal_commit(&text) => {
+                    Ime::Commit(text) if self.ui.sandbox.is_none() && (self.browser_commit(&text) || self.terminal_commit(&text)) => {
                         emit_ime("commit", &text); // for the page: the address row keeps its own text
                         self.preedit.clear();
                     }
