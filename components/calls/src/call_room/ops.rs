@@ -3,8 +3,8 @@
 
 use serde_json::{json, Map, Value};
 
-use crate::core::{self, Reply, Shared};
-use crate::session::{obj, Origin, State};
+use lico_core::core::{self, Reply, Shared};
+use lico_core::session::{obj, Origin, State};
 use crate::transfer;
 
 use super::{
@@ -47,7 +47,7 @@ pub fn op_start(shared: &Shared, from: &str, to: &str, text_opt: Option<&str>) -
     let (from_label, _, _, _) = session_meta(shared, from).ok_or("unknown_session")?;
     let (to_label, _, to_state, _) = session_meta(shared, to).ok_or("unknown_session")?;
     if let Some(t) = text_opt {
-        if t.trim().is_empty() || crate::wire::shows_nothing(t) {
+        if t.trim().is_empty() || lico_core::wire::shows_nothing(t) {
             return Err("bad_request");
         }
         match to_state {
@@ -109,7 +109,7 @@ pub fn op_start(shared: &Shared, from: &str, to: &str, text_opt: Option<&str>) -
 }
 
 pub fn op_say(shared: &Shared, call_id: &str, text: &str, explicit_to: Option<&str>) -> Reply {
-    if text.trim().is_empty() || crate::wire::shows_nothing(text) {
+    if text.trim().is_empty() || lico_core::wire::shows_nothing(text) {
         return Err("bad_request");
     }
     let (resolved_cid, sa, la, sb, lb) = {
@@ -306,21 +306,21 @@ pub fn strip_call_done_display_line(line: &str) -> Option<String> {
 pub fn dispatch_op(shared: &Shared, op: &str, request: &Map<String, Value>) -> Reply {
     match op {
         "call.list" => op_list(shared, request.get("include_closed").and_then(Value::as_bool).unwrap_or(false)),
-        "call.get" => op_get(shared, crate::wire::text(request, "call")),
+        "call.get" => op_get(shared, lico_core::wire::text(request, "call")),
         "call.start" => op_start(
             shared,
-            crate::wire::text(request, "from"),
-            crate::wire::text(request, "to"),
+            lico_core::wire::text(request, "from"),
+            lico_core::wire::text(request, "to"),
             request.get("text").and_then(Value::as_str),
         ),
         "call.say" => op_say(
             shared,
-            crate::wire::text(request, "call"),
-            crate::wire::text(request, "text"),
+            lico_core::wire::text(request, "call"),
+            lico_core::wire::text(request, "text"),
             request.get("to").and_then(Value::as_str),
         ),
-        "call.hangup" => op_hangup(shared, crate::wire::text(request, "call")),
-        "call.close" => op_close(shared, crate::wire::text(request, "call")),
+        "call.hangup" => op_hangup(shared, lico_core::wire::text(request, "call")),
+        "call.close" => op_close(shared, lico_core::wire::text(request, "call")),
         _ => Err("unknown_op"),
     }
 }
@@ -328,8 +328,8 @@ pub fn dispatch_op(shared: &Shared, op: &str, request: &Map<String, Value>) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::handoff::mode_of;
-    use crate::transfer::tests::{world, ONE, TWO};
+    use lico_host_guard::handoff::mode_of;
+    use crate::test_support::{world, ONE, TWO};
 
     #[test]
     fn call_room_reuses_pair_persists_0600_and_supports_say_hangup_close_and_reopen() {
@@ -375,10 +375,10 @@ mod tests {
 
     #[test]
     fn strip_call_done_removes_full_and_clipped_markers_and_settles_transfer_room() {
-        let clipped_weather = ">> 오늘 서울 날씨(2026년 11월 13일, 한국시간): 조회 시점 현재 흐림, 약 12°C입니다. 오늘 낮 예보는 약 14~17°C, 밤에는 약 10~11°C이며 대체로 흐리겠습니다. 출처: 날씨 조회 도구(web weather)의 서울 실시간·시간별 예보. 조회 결과에 원문 URL이 제공되지 않아 출처 링크는 첨부할 수 없습니다. [call done";
+        let clipped_weather = ">> 오늘 서울 날씨(2026년 11월 13일, 한국시간): 조회 시점 현재 흐림, 약 12°C입니다. 오늘 낮 예보는 약 14~17°C, 밤에는 약 10~11°C이며 대체로 흐리겠습니다. 출처: 날씨 조회 도구(web weather)의 서울 실시간/시간별 예보. 조회 결과에 원문 URL이 제공되지 않아 출처 링크는 첨부할 수 없습니다. [call done";
         assert_eq!(
             strip_call_done_display_line(clipped_weather).as_deref(),
-            Some(">> 오늘 서울 날씨(2026년 11월 13일, 한국시간): 조회 시점 현재 흐림, 약 12°C입니다. 오늘 낮 예보는 약 14~17°C, 밤에는 약 10~11°C이며 대체로 흐리겠습니다. 출처: 날씨 조회 도구(web weather)의 서울 실시간·시간별 예보. 조회 결과에 원문 URL이 제공되지 않아 출처 링크는 첨부할 수 없습니다.")
+            Some(">> 오늘 서울 날씨(2026년 11월 13일, 한국시간): 조회 시점 현재 흐림, 약 12°C입니다. 오늘 낮 예보는 약 14~17°C, 밤에는 약 10~11°C이며 대체로 흐리겠습니다. 출처: 날씨 조회 도구(web weather)의 서울 실시간/시간별 예보. 조회 결과에 원문 URL이 제공되지 않아 출처 링크는 첨부할 수 없습니다.")
         );
         assert_eq!(strip_call_done_display_line(">> [call done]"), None);
         assert_eq!(strip_call_done("plain text without marker"), ("plain text without marker".to_string(), false));

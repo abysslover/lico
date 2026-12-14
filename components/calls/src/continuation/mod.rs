@@ -344,5 +344,4 @@ pub fn verdict(records: &[(i64, Vec<u8>)], code: &str) -> Verdict {
 }
 
 #[cfg(test)]
-#[path = "continuation/tests.rs"]
 mod tests;

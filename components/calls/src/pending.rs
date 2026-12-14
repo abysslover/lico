@@ -9,15 +9,15 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::core::{self, Reply, Shared};
-use crate::pending_state::{Held, Record, EXPIRY};
-use crate::session::{now_secs, obj, Session, State, MAX_APPROVALS};
+use lico_core::core::{self, Reply, Shared};
+use lico_core::pending_state::{Held, Record, EXPIRY};
+use lico_core::session::{now_secs, obj, Session, State, MAX_APPROVALS};
 
 /// Requests of one session that wait for the person at the same time.
 pub const PER_SESSION: usize = 8;
 /// Bytes of request text that wait for the person, over all sessions.
 pub const TOTAL_TEXT: usize = 1 << 20;
-pub(crate) const MAX_KEPT: usize = 8;
+pub const MAX_KEPT: usize = 8;
 
 /// The bytes of text held for decisions, over the whole host.
 pub fn held_text() -> &'static Arc<AtomicUsize> {
@@ -79,7 +79,7 @@ pub fn ask(shared: &Shared, caller: &str, request: &Request, now: u64, held: &Ar
     let notify_meta = (s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone()));
     drop(s);
     eprintln!("{}", log_line(caller, request.tool, id, "asked", bytes));
-    crate::notify::on_approval_needed(shared, &notify_meta.0, notify_meta.1.as_deref(), notify_meta.2.as_deref());
+    crate::port::host().on_approval_needed(shared, &notify_meta.0, notify_meta.1.as_deref(), notify_meta.2.as_deref());
     Ok(Asked::New(id))
 }
 
@@ -129,10 +129,10 @@ fn answer_at(shared: &Arc<Shared>, session: &str, generation: i64, id: i64, answ
     let (outcome, reason, words) = if answer != "allow" {
         ("declined", None, record.declined_words())
     } else {
-        match crate::hooks::perform(shared, &crate::hooks::PerformRequest { caller: session, id, tool: record.tool, target: &record.target, who: &record.who, text: &record.text })
-            .unwrap_or_else(|| Err(crate::call_limits::refusal(shared, session, "refused")))
+        match lico_core::hooks::perform(shared, &lico_core::hooks::PerformRequest { caller: session, id, tool: record.tool, target: &record.target, who: &record.who, text: &record.text })
+            .unwrap_or_else(|| Err(lico_host_guard::call_limits::refusal(shared, session, "refused")))
         {
-            Ok(done) if crate::pending_state::starts_later(record.tool) => ("done", None, format!("approved: {done}")), // a yes that allows or starts, not a thing already done
+            Ok(done) if lico_core::pending_state::starts_later(record.tool) => ("done", None, format!("approved: {done}")), // a yes that allows or starts, not a thing already done
             Ok(done) => ("done", None, format!("approved and done: {done}")),
             Err(refused) => ("not_done", refused.split(": ").next().map(str::to_string), format!("not done: {refused}")),
         }
@@ -171,8 +171,8 @@ pub fn text_page(shared: &Shared, session: &str, generation: i64, id: i64, offse
 }
 
 /// The host's word to the session that asked, once per decision. It is input like a person's but written by the host: it opens no card and is answered by no notice.
-pub(crate) fn notify(shared: &Shared, session: &str, id: i64, words: &str) {
-    crate::hooks::pending_notice(shared, session, id, words);
+pub fn notify(shared: &Shared, session: &str, id: i64, words: &str) {
+    lico_core::hooks::pending_notice(shared, session, id, words);
 }
 
 /// The one line the host logs for a request: who, what, which, and how it stands; never the text.
@@ -236,9 +236,9 @@ pub fn annotate(entry: &mut Value, s: &Session) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::encode;
+    use lico_core::session::encode;
     use crate::calls::tests::{ask as arguments, call_counted};
-    use crate::transfer::tests::{world, World, ONE, THREE, TWO};
+    use crate::test_support::{world, World, ONE, THREE, TWO};
     use std::sync::mpsc;
     use std::time::Duration;
 

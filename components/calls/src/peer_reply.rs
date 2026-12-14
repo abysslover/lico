@@ -2,11 +2,11 @@
 
 use std::sync::mpsc::TrySendError;
 
-use crate::peer_turn::{DeferredReply, MAX_DEFERRED_REPLIES};
-use crate::session::{now_secs, InputState, Origin, Session};
+use lico_core::peer_turn::{DeferredReply, MAX_DEFERRED_REPLIES};
+use lico_core::session::{now_secs, InputState, Origin, Session};
 
 /// Queue a peer reply while `s` is busy so it flushes when the active turn completes.
-pub(crate) fn try_defer_peer_reply(
+pub fn try_defer_peer_reply(
     s: &mut Session,
     request_id: &str,
     send_text: &str,
@@ -33,13 +33,13 @@ pub(crate) fn try_defer_peer_reply(
 }
 
 /// Flush any queued deferred peer replies once `s` is no longer busy.
-pub(crate) fn flush_deferred(s: &mut Session) {
+pub fn flush_deferred(s: &mut Session) {
     while !s.busy {
         let Some(item) = s.peer_turn.deferred_replies.pop_front() else { break };
         s.peer_turn.next_reply_slot = item.reply_slot;
         let sent = if let Some(link) = s.driver.as_mut() {
             link.send_input(&item.request_id, &item.send_text).map(|()| s.set_busy(true))
-        } else if let Some(program) = crate::program::of_link(s) {
+        } else if let Some(program) = lico_core::program::of_link(s) {
             let busy = s.codex.is_some(); // a Codex turn is marked busy here; a Claude turn marks itself
             program.send_input(s, &item.request_id, &item.send_text, None).map(|()| if busy { s.set_busy(true) })
         } else if let Some(tx) = s.input_tx.as_ref() {

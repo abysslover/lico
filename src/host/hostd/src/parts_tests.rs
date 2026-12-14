@@ -3,7 +3,7 @@
 //! the host starts with, so a part that is not registered, or says the wrong thing, shows here.
 
 use crate::session::State;
-use crate::transfer::tests::{world, World, ONE};
+use crate::test_shared::{world, World, ONE};
 use crate::mcp::Answer;
 use serde_json::{json, Map, Value};
 
@@ -38,7 +38,7 @@ fn the_tool_decision_is_offered_and_served_to_a_session_in_a_folder_and_to_no_ot
 #[test]
 fn a_local_session_is_offered_the_tool_decision_when_it_runs_in_a_folder_and_not_otherwise() {
     let w = world(&[ONE]);
-    let names = |w: &crate::transfer::tests::World| crate::local::hosttools::tool_defs(&w.shared, ONE).into_iter().map(|t| t.name).collect::<Vec<_>>();
+    let names = |w: &crate::test_shared::World| crate::local::hosttools::tool_defs(&w.shared, ONE).into_iter().map(|t| t.name).collect::<Vec<_>>();
     assert!(!names(&w).contains(&"decision".to_string()), "in no folder: {:?}", names(&w));
     let folder = w.dir.0.join("work");
     std::fs::create_dir_all(&folder).unwrap();

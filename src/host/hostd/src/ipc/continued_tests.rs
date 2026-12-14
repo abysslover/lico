@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::session::Session;
-use crate::transfer::tests::{world, World};
+use crate::test_shared::{world, World};
 use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 

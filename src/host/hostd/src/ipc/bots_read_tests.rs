@@ -4,7 +4,7 @@
 use super::*;
 use lico_search::hist_corpus::Stamp;
 use lico_records::Said;
-use crate::transfer::tests::world;
+use crate::test_shared::world;
 use std::sync::Mutex;
 
 const T0: u64 = 1_795_000_000;

@@ -299,7 +299,7 @@ fn the_thread_that_opens_the_units_asks_for_the_least_share_of_the_processor() {
 
 #[test]
 fn a_search_has_a_build_and_a_warm_up_started_only_when_its_plan_wants_them() {
-    let world = crate::transfer::tests::world(&[]);
+    let world = crate::test_shared::world(&[]);
     let state = State::new();
     build(state.path(), NOW_NS, &seven());
     let (dir, key) = (lico_search::hist_corpus::dir(state.path()), key_of(state.path()));

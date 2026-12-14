@@ -12,9 +12,9 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use crate::call_limits::{self, Window};
-use crate::core::{self, Shared};
-use crate::inbox_read::number;
+use lico_host_guard::call_limits::{self, Window};
+use lico_core::core::{self, Shared};
+use lico_host_guard::inbox_read::number;
 use lico_text::leads;
 use crate::pending::{self, Asked, Request};
 use crate::transfer;
@@ -104,7 +104,7 @@ fn count_of(text: &str) -> usize {
 }
 
 /// What the person's yes does: read the records.
-pub(crate) fn perform(shared: &Shared, caller: &str, target: &str, text: &str) -> Result<String, String> {
+pub fn perform(shared: &Shared, caller: &str, target: &str, text: &str) -> Result<String, String> {
     let done = read(shared, caller, target, count_of(text));
     eprintln!("{}", audit_line(caller, &done.as_ref().map_or_else(|e| e.split(':').next().unwrap_or_default(), |_| "read")));
     done
@@ -134,14 +134,14 @@ fn read(shared: &Shared, caller: &str, target: &str, wanted: usize) -> Result<St
     let (date, time, when) = transfer::stamp();
     let sized = format!("{size}, {}", transfer::lines_word(transfer::line_count(&body)));
     let content = format!("# Handoff: history\nfrom: session '{label}' ({})\n{to}when: {when}\nkind: history\nsize: {sized}\n\n{body}", transfer::id7(target));
-    let stored = crate::handoff::store(&shared.cfg.handoff_dir, caller, &date, &time, transfer::id7(target), "history", content.as_bytes());
+    let stored = lico_host_guard::handoff::store(&shared.cfg.handoff_dir, caller, &date, &time, transfer::id7(target), "history", content.as_bytes());
     drop(content);
     let Ok(path) = stored else {
         drop(body);
         lico_util::heap::trim_heap();
         return Err(busy());
     };
-    crate::handoff::sweep(&shared.cfg.handoff_dir, crate::session::now_secs());
+    lico_host_guard::handoff::sweep(&shared.cfg.handoff_dir, lico_core::session::now_secs());
     let out = transfer::notice(&head, &path, &body, &size, "claude", true);
     drop(body);
     lico_util::heap::trim_heap();

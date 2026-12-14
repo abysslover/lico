@@ -1,22 +1,14 @@
 use super::*;
-use crate::core::Config;
-use crate::handoff::Scratch;
-use crate::session::HOPS_MEMORY;
+use crate::test_support::{world, World, ONE, THREE, TWO};
+use lico_core::session::HOPS_MEMORY;
 use serde_json::Value;
-use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::atomic::AtomicUsize;
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc::sync_channel;
 
 /// `hand_over` with a gate of its own: the tests run in parallel and the real gate admits two reads at once (`READERS`), so a test that shares it is refused `busy` now and then.
 pub(crate) fn hand_over(shared: &Shared, from: &str, to: &str) -> Reply {
     hand_over_gated(shared, from, to, &AtomicUsize::new(0))
 }
-
-pub(crate) const ONE: &str = "s0123456789abcdef";
-pub(crate) const TWO: &str = "s1111111111111111";
-pub(crate) const THREE: &str = "s2222222222222222";
 
 #[test]
 fn a_size_is_a_tenth_of_a_unit_rounded_half_up_and_never_1024_of_the_unit_before() {
@@ -96,65 +88,6 @@ fn the_log_line_names_who_whom_and_how_much_and_never_the_text() {
     assert_eq!(log_line(None, TWO, "lines", 3, "inline", 0), format!("lico-host: transfer from=person to={TWO} kind=lines size=3 delivery=inline hops=0"));
 }
 
-// ------------------------------------------------------------------------------ the operation, on sessions that have no program
-pub(crate) struct World {
-    pub(crate) shared: Arc<Shared>,
-    pub(crate) dir: Scratch,
-    inputs: HashMap<String, Receiver<String>>,
-}
-
-pub(crate) fn world(ids: &[&str]) -> World {
-    crate::seed_for_tests();
-    let dir = Scratch::new("transfer");
-    let path: PathBuf = dir.0.clone();
-    let cfg = Config {
-        login_bin: None, login_args: Vec::new(), login_timeout: 60, log_dir: path.join("log"), agent: PathBuf::new(), retain: 100, window: 100,
-        queue_bytes: 1 << 20, payload: 4096, max_sessions: 8, codex: PathBuf::new(), codex_args: Vec::new(), claude: PathBuf::new(),
-        claude_args: Vec::new(), cred_bin: PathBuf::new(), cred_args: Vec::new(), job_bin: PathBuf::new(), cred_dir: path.join("cred"), workspace_root: path.join("work"), handoff_dir: path.join("handoff"),
-        accounts_dir: path.join("accounts"), registry_dir: path.join("registry"), ssh_bin: PathBuf::new(), ssh_config: None, text: false, realistic_text: false,
-    };
-    std::fs::create_dir_all(&cfg.accounts_dir).unwrap();
-    let shared = Arc::new(crate::test_shared::shared_with(cfg));
-    std::fs::create_dir_all(path.join("log")).unwrap();
-    let mut inputs = HashMap::new();
-    for id in ids {
-        let (tx, rx): (SyncSender<String>, Receiver<String>) = sync_channel(8);
-        let mut s = Session::new(id.to_string(), false, &path.join("log"), 100, 100);
-        s.input_tx = Some(tx);
-        shared.sessions.write().unwrap().push(Arc::new(Mutex::new(s)));
-        inputs.insert(id.to_string(), rx);
-    }
-    World { shared, dir, inputs }
-}
-
-impl World {
-    pub(crate) fn with<T>(&self, id: &str, f: impl FnOnce(&mut Session) -> T) -> T {
-        let found = core::find(&self.shared, id).unwrap();
-        let mut s = found.lock().unwrap();
-        f(&mut s)
-    }
-    /// The text the session was handed, as the program would get it.
-    pub(crate) fn delivered(&self, id: &str) -> Option<String> {
-        let line = self.inputs[id].try_recv().ok()?;
-        let hex = line.split(' ').nth(2).unwrap();
-        Some(String::from_utf8(lico_util::hex::unhex(hex).unwrap()).unwrap())
-    }
-    pub(crate) fn files(&self, id: &str) -> Vec<PathBuf> {
-        let mut out = Vec::new();
-        let mut stack = vec![self.dir.0.join("handoff").join(id)];
-        while let Some(path) = stack.pop() {
-            for entry in std::fs::read_dir(&path).into_iter().flatten().flatten() {
-                match entry.file_type() {
-                    Ok(t) if t.is_dir() => stack.push(entry.path()),
-                    Ok(_) => out.push(entry.path()),
-                    Err(_) => {}
-                }
-            }
-        }
-        out
-    }
-}
-
 fn long(bytes: usize) -> String {
     "0123456789abcdef\n".repeat(bytes / 17 + 1)
 }
@@ -197,7 +130,7 @@ fn what_the_receiver_is_doing_is_read_before_the_text_reaches_it() {
 #[test]
 fn a_chain_of_sessions_is_cut_after_four_steps_and_a_person_in_it_starts_the_count_again() {
     let w = world(&[ONE, TWO]);
-    w.with(ONE, |s| (s.incoming_hops, s.hops_set_at) = (3, crate::session::now_secs()));
+    w.with(ONE, |s| (s.incoming_hops, s.hops_set_at) = (3, lico_core::session::now_secs()));
     let reply = send(&w.shared, Some(ONE), TWO, "text", "fourth", By::Session).unwrap();
     assert_eq!(reply["hops"], 4);
     assert_eq!(w.with(TWO, |s| s.incoming_hops), 4, "the receiver remembers how far the text came");
@@ -228,7 +161,7 @@ fn arrives(w: &World, origin: Origin, now: u64) -> (u32, u64) {
 #[test]
 fn a_third_sessions_nudge_does_not_lower_the_count_of_a_chain_that_is_still_going() {
     let w = world(&[ONE, TWO, THREE]);
-    holds(&w, 3, crate::session::now_secs());
+    holds(&w, 3, lico_core::session::now_secs());
     assert_eq!(send(&w.shared, Some(THREE), TWO, "text", "a nudge of its own", By::Session).unwrap()["hops"], 1);
     assert_eq!(w.with(TWO, |s| s.incoming_hops), 3, "the nudge carries 1 and the chain is 3 deep");
     assert_eq!(send(&w.shared, Some(TWO), ONE, "text", "fourth", By::Session).unwrap()["hops"], 4);
@@ -238,7 +171,7 @@ fn a_third_sessions_nudge_does_not_lower_the_count_of_a_chain_that_is_still_goin
 #[test]
 fn a_persons_send_that_names_a_session_starts_a_young_count_again_and_a_sessions_own_text_does_not() {
     let w = world(&[ONE, TWO, THREE]);
-    holds(&w, 3, crate::session::now_secs());
+    holds(&w, 3, lico_core::session::now_secs());
     assert_eq!(send(&w.shared, Some(THREE), TWO, "text", "by a session", By::Session).unwrap()["hops"], 1);
     assert_eq!(w.with(TWO, |s| s.incoming_hops), 3, "a session's own text is a step and does not lower a young count");
     let reply = send(&w.shared, Some(THREE), TWO, "text", "by the person", By::Person).unwrap();
@@ -251,7 +184,7 @@ fn a_persons_send_that_names_a_session_starts_a_young_count_again_and_a_sessions
 fn a_conversation_handed_over_by_a_person_who_names_a_session_starts_a_young_count_again() {
     // `hand_over` needs the record file of a program; the call it ends with is this one
     let w = world(&[ONE, TWO, THREE]);
-    holds(&w, 3, crate::session::now_secs());
+    holds(&w, 3, lico_core::session::now_secs());
     let reply = deliver(&w.shared, Some(THREE), TWO, "conversation", "the whole conversation", By::Person, true).unwrap();
     assert_eq!((reply["delivery"].as_str(), reply["hops"].as_u64()), (Some("file"), Some(0)));
     assert_eq!(w.with(TWO, |s| s.incoming_hops), 0);

@@ -1,6 +1,6 @@
 [package]
 name = "lico-host"
-version = "0.9.81"
+version = "0.9.82"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -62,6 +62,7 @@ lico-screen-tools = { path = "../../../components/screen-tools" }
 lico-host-guard = { path = "../../../components/host-guard" }
 lico-ssh = { path = "../../../components/ssh" }
 lico-chats = { path = "../../../components/chats" }
+lico-calls = { path = "../../../components/calls" }
 
 [dev-dependencies]
 lico-png = { path = "../../../components/png", features = ["testing"] }
@@ -76,6 +77,7 @@ lico-records = { path = "../../../components/records", features = ["testing"] }
 lico-offered = { path = "../../../components/offered", features = ["testing"] }
 lico-browser = { path = "../../../components/browser", features = ["testing"] }
 lico-core = { path = "../../../components/core", features = ["testing"] }
+lico-calls = { path = "../../../components/calls", features = ["testing"] }
 lico-host-guard = { path = "../../../components/host-guard", features = ["testing"] }
 lico-screen = { path = "../../../components/screen", features = ["testing"] }
 lico-screen-tools = { path = "../../../components/screen-tools", features = ["testing"] }

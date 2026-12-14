@@ -356,8 +356,8 @@ mod tests {
         let pid2 = 0x7fff_ff02;
         let _g1 = PidGuard(pid1);
         let _g2 = PidGuard(pid2);
-        let w = crate::transfer::tests::world(&[crate::transfer::tests::ONE]);
-        let found = crate::core::find(&w.shared, crate::transfer::tests::ONE).unwrap();
+        let w = crate::test_shared::world(&[crate::test_shared::ONE]);
+        let found = crate::core::find(&w.shared, crate::test_shared::ONE).unwrap();
 
         {
             let mut c = cache();

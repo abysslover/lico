@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.82 — 2026-12-15 (`M28-P14`)
+
+- **Hostd component split (`src/host/hostd` `36,979 -> 22,486` LOC, `149 -> 89` files, `394` `--lib` tests, `xtask graph` `147/80/205 -> 87/47/100`).**
+  - Wave 3A (`b3eb696`): destructively extracted `lico-chats 0.0.1` (`68` tests, `AccountsPort`), `lico-screen-tools 0.0.1` (`49` tests, `ScreenToolsHost`), and `lico-cli 0.0.1` (`36` tests, `BrowserCliPort` / `DisplayCliPort`) out of `src/host/hostd/src/` into `components/`.
+  - Wave 3B: destructively extracted `lico-calls 0.0.1` (`132` tests, `CallsHost` port, `calls`, `call_room`, `transfer`, `transfer_words`, `mention`, `mention_route`, `peer_reply`, `pending`, `input`, `history`, `continuation`) out of `src/host/hostd/src/` into `components/calls/`.
+  - Updated `tests/testmap.toml`, tightened downward ratchets in `tests/test_selection.py` (`ssh.rs` `75 -> 60`, `core/session.rs` `180 -> 170`), and bumped workspace host crates (`lico-host`, `lico-gui`, `lico`) to `0.9.82` (`backup/final-speedup-0-9-82`).
+
 ## 0.9.81 — 2026-12-15 (`M28-P13`)
 
 - **GUI component split (`src/host/gui` `52,111 -> 42,406` LOC, `951 -> 707` `--lib` tests).**

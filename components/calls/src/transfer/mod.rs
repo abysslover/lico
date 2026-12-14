@@ -17,17 +17,17 @@ use std::path::PathBuf;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::core::{self, Reply, Shared};
-use crate::session::{obj, Origin, Session, State};
+use lico_core::core::{self, Reply, Shared};
+use lico_core::session::{obj, Origin, Session, State};
 use lico_util::size::size_text;
 use lico_util::time::{civil, utc_offset};
 
 pub use crate::transfer_words::{
     failure_line, header, id7, label, line_count, lines_word, log_line, notice, session_label, By, INLINE_MAX, MAX_BODY, MAX_HOPS,
 };
-#[cfg(test)]
-pub(crate) use crate::transfer_words::{first_lines, FIRST_BYTES};
-pub(crate) use crate::transfer_words::{defused, hhmm_now, stamp};
+#[cfg(any(test, feature = "testing"))]
+pub use crate::transfer_words::{first_lines, FIRST_BYTES};
+pub use crate::transfer_words::{defused, hhmm_now, kind_word, stamp};
 
 fn receiver_state(s: &Session) -> &'static str {
     if s.waits_for_person() {
@@ -93,7 +93,7 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
         return Err("chain_depth");
     }
     let (receiver, receiver_label, provider) = receiver_of(shared, to)?;
-    let now = crate::session::now_secs() as i64;
+    let now = lico_core::session::now_secs() as i64;
     let at = civil(now, utc_offset(now));
     let hhmm = format!("{:02}:{:02}", at.hour, at.minute);
     let who = sender.as_ref().map(|s| (s.label.as_str(), s.id.as_str()));
@@ -106,24 +106,24 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
         let when = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", at.year, at.month, at.day, at.hour, at.minute, at.second);
         let content = format!("# Handoff: {0}\nfrom: {from_text}\nto: session '{receiver_label}' ({1})\nwhen: {when}\nkind: {0}\nsize: {size}\n\n{body}", crate::transfer_words::kind_word(kind), id7(to));
         let (date, time) = (format!("{:04}{:02}{:02}", at.year, at.month, at.day), format!("{:02}{:02}{:02}", at.hour, at.minute, at.second));
-        let path = crate::handoff::store(&shared.cfg.handoff_dir, to, &date, &time, who.map_or("person", |(_, id)| id7(id)), crate::transfer_words::kind_word(kind), content.as_bytes()).map_err(|e| {
+        let path = lico_host_guard::handoff::store(&shared.cfg.handoff_dir, to, &date, &time, who.map_or("person", |(_, id)| id7(id)), crate::transfer_words::kind_word(kind), content.as_bytes()).map_err(|e| {
             eprintln!("{}", failure_line(to, e.kind()));
             "busy"
         })?;
-        crate::handoff::sweep(&shared.cfg.handoff_dir, now as u64);
-        Some((notice(&head, &path, text, &plain, provider, crate::hooks::tool_works(to)), path))
+        lico_host_guard::handoff::sweep(&shared.cfg.handoff_dir, now as u64);
+        Some((notice(&head, &path, text, &plain, provider, lico_core::hooks::tool_works(to)), path))
     };
     let sender_id = sender.as_ref().map(|s| s.id.as_str());
-    let reply_meta = crate::hooks::before_peer_deliver(
+    let reply_meta = lico_core::hooks::before_peer_deliver(
         shared,
-        &crate::hooks::PeerDeliver { from: sender_id, to, by_session: by == By::Session },
+        &lico_core::hooks::PeerDeliver { from: sender_id, to, by_session: by == By::Session },
     );
     let is_reply = reply_meta.is_some();
     let (delivered, explicit_recorded) = match (&stored, &reply_meta, who) {
         (Some((notice, _)), _, _) => (notice.clone(), false),
-        (None, Some((call_id_opt, call_round)), Some((sender_label, sid))) => match crate::hooks::format_explicit_peer_reply(
+        (None, Some((call_id_opt, call_round)), Some((sender_label, sid))) => match lico_core::hooks::format_explicit_peer_reply(
             shared,
-            &crate::hooks::ExplicitPeerReply {
+            &lico_core::hooks::ExplicitPeerReply {
                 sender_id: sid,
                 sender_label,
                 to,
@@ -141,9 +141,9 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
     let request_id = format!("x-{}", lico_util::random::random_hex(8));
     let origin = if is_reply { Origin::PeerReplySession(hops) } else if sender.is_some() { Origin::Session(hops) } else { Origin::Person };
     let res = crate::input::send(shared, to, None, &request_id, &delivered, origin, None);
-    crate::hooks::after_peer_deliver(
+    lico_core::hooks::after_peer_deliver(
         shared,
-        &crate::hooks::AfterPeerDeliver {
+        &lico_core::hooks::AfterPeerDeliver {
             from: sender_id,
             to,
             text,
@@ -175,9 +175,9 @@ const READERS: usize = 2; // records read at once: each read is one stream of up
 static READING: AtomicUsize = AtomicUsize::new(0);
 
 /// A place among the `most` reads that may run at once, given back when it is dropped.
-pub(crate) struct Reading<'a>(&'a AtomicUsize);
+pub struct Reading<'a>(&'a AtomicUsize);
 
-pub(crate) fn take(gate: &AtomicUsize, most: usize) -> Option<Reading<'_>> {
+pub fn take(gate: &AtomicUsize, most: usize) -> Option<Reading<'_>> {
     gate.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < most).then_some(n + 1)).ok().map(|_| Reading(gate))
 }
 
@@ -201,7 +201,7 @@ fn recorded(shared: &Shared, id: &str) -> Result<(PathBuf, String), &'static str
         }
         (s.account.clone(), s.codex_thread.clone().ok_or("no_conversation_yet")?)
     };
-    Ok((crate::claude_home::home_of(shared, account.as_deref(), &crate::chats_port::HostAccountsPort).ok_or("busy")?, thread))
+    Ok((crate::port::host().claude_home(shared, account.as_deref()).ok_or("busy")?, thread))
 }
 
 /// The number the program of an `agy` session gave its conversation, to be handed over instead of the text (`M25-P09`): none when `id` is not an `agy` session (it is a Claude one, or nothing),
@@ -252,8 +252,6 @@ pub(crate) fn hand_over_gated(shared: &Shared, from: &str, to: &str, gate: &Atom
 }
 
 #[cfg(test)]
-#[path = "transfer/tests.rs"]
-pub(crate) mod tests;
+mod tests;
 #[cfg(test)]
-#[path = "transfer/conversation_tests.rs"]
 mod conversation_tests;

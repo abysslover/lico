@@ -1,4 +1,4 @@
-//! Persistent inter-session Call Rooms (`M08-P01`): canonical per-pair rooms (`⇄ A · B`),
+//! Persistent inter-session Call Rooms (`M08-P01`): canonical per-pair rooms (`⇄ A / B`),
 //! chronological speaker transcripts (`registry/calls.json`, `0600`), host-verified
 //! `OWNER-AUTHORIZED` call envelopes, bounded multi-turn round-trips (`MAX_CALL_ROUNDS = 4`),
 //! live human intervention (`call.say`), and immediate `call.hangup` / `call.close`.
@@ -11,9 +11,9 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use lico_text::{clip, sanitize};
-use crate::core::{self, Shared};
+use lico_core::core::{self, Shared};
 use lico_text::leads;
-use crate::session::{now_secs, Origin, State};
+use lico_core::session::{now_secs, Origin, State};
 use crate::transfer;
 
 pub const MAX_CALL_ROUNDS: u32 = 4;

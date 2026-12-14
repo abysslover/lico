@@ -6,21 +6,21 @@ use serde_json::json;
 use std::sync::mpsc;
 use std::sync::Arc;
 
-use crate::core::{check_generation, find, Reply, Shared};
-use crate::session::{obj, InputState, Origin, State};
+use lico_core::core::{check_generation, find, Reply, Shared};
+use lico_core::session::{obj, InputState, Origin, State};
 
 /// Dispatch an input at most once per `request_id`; `attachment` names a pasted PNG for Claude (`pasted::with_cleanup` removes the file).
 pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachment: Option<&str>) -> Reply {
     let llm_buf = if origin == Origin::Person && attachment.is_none() {
-        match crate::hooks::route_person_input(shared, &crate::hooks::PersonInput { session, generation, request_id, text }) {
-            crate::hooks::PersonRoute::Handled(reply) => return reply,
-            crate::hooks::PersonRoute::Augmented(llm_text) => Some(llm_text),
-            crate::hooks::PersonRoute::Plain => None,
+        match lico_core::hooks::route_person_input(shared, &lico_core::hooks::PersonInput { session, generation, request_id, text }) {
+            lico_core::hooks::PersonRoute::Handled(reply) => return reply,
+            lico_core::hooks::PersonRoute::Augmented(llm_text) => Some(llm_text),
+            lico_core::hooks::PersonRoute::Plain => None,
         }
     } else {
         None
     };
-    let llm_buf = crate::hooks::input_text(shared, session, origin, text, llm_buf); // the answers that wait, once for each session (M27-P02)
+    let llm_buf = lico_core::hooks::input_text(shared, session, origin, text, llm_buf); // the answers that wait, once for each session (M27-P02)
     let send_text = llm_buf.as_deref().unwrap_or(text);
     let found = find(shared, session).ok_or("unknown_session")?;
     let mut s = found.lock().unwrap();
@@ -30,10 +30,10 @@ pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id:
     }
     if s.state == State::Disconnected { return Err("session_disconnected"); }
     if s.state == State::Exited { return Err("session_exited"); }
-    crate::hooks::refuse_input(&s)?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
+    lico_core::hooks::refuse_input(&s)?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
     if s.driver.is_some() && attachment.is_some() { return Err("option_unavailable"); } // a local model gets text only
-    let picture = crate::pasted::take(shared, attachment, crate::program::takes_picture(&s))?;
-    let shown_buf = crate::program::takes_picture(&s).then(|| crate::pasted::echo(text, picture.as_ref()));
+    let picture = crate::port::host().pasted_take(shared, attachment, lico_core::program::takes_picture(&s))?;
+    let shown_buf = lico_core::program::takes_picture(&s).then(|| crate::port::host().pasted_echo(text, picture.as_ref()));
     let shown = shown_buf.as_deref().unwrap_or(text);
     if picture.is_none() && crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, shown, origin) {
         let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
@@ -42,24 +42,24 @@ pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id:
     if let Some(link) = s.driver.as_mut() {
         link.send_input(request_id, send_text)?;
         s.set_busy(true);
-        s.record_input(request_id, text, origin, crate::session::now_secs());
-    } else if let Some(program) = crate::program::of_link(&s) {
+        s.record_input(request_id, text, origin, lico_core::session::now_secs());
+    } else if let Some(program) = lico_core::program::of_link(&s) {
         program.send_input(&mut s, request_id, send_text, picture)?; // `shown` is `text` unless a picture went with it (only Claude takes one)
-        s.record_input(request_id, shown, origin, crate::session::now_secs());
+        s.record_input(request_id, shown, origin, lico_core::session::now_secs());
     } else {
         if s.input_tx.is_none() { return Err("session_exited"); }
         let line = format!("I {request_id} {}", lico_util::hex::hex(text.as_bytes()));
         match s.input_tx.as_ref().map(|tx| tx.try_send(line)) {
-            Some(Ok(())) => s.record_input(request_id, text, origin, crate::session::now_secs()),
+            Some(Ok(())) => s.record_input(request_id, text, origin, lico_core::session::now_secs()),
             Some(Err(mpsc::TrySendError::Full(_))) => return Err("busy"),
             _ => return Err("session_exited"),
         }
     }
-    if origin == Origin::Person && s.tab_closed { s.tab_closed = false; crate::flags::mark_dirty(); }
+    if origin == Origin::Person && s.tab_closed { s.tab_closed = false; lico_core::flags::mark_dirty(); }
     let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
     let reply = obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false}));
     drop(s);
-    if origin == Origin::Person && attachment.is_none() { crate::hooks::input_sent(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
+    if origin == Origin::Person && attachment.is_none() { lico_core::hooks::input_sent(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
     Ok(reply)
 }
 
@@ -76,8 +76,8 @@ pub fn approval_answer(shared: &Arc<Shared>, session: &str, generation: i64, app
     let mut s = found.lock().unwrap();
     check_generation(&s, Some(generation))?;
     let position = s.approvals.iter().position(|(n, _)| *n == approval_id).ok_or("unknown_approval")?;
-    crate::hooks::refuse_input(&s)?; // an answer is a word to the program of a conversation that another process drives (M25-P30)
-    if let Some(program) = crate::program::of_link(&s) {
+    lico_core::hooks::refuse_input(&s)?; // an answer is a word to the program of a conversation that another process drives (M25-P30)
+    if let Some(program) = lico_core::program::of_link(&s) {
         program.answer(&mut s, approval_id, answer == "allow")?;
     } else if let Some(link) = s.driver.as_mut() {
         link.answer(approval_id, answer == "allow")?; // a session of a driver kind that asks the person (`agy`)
@@ -93,7 +93,7 @@ pub fn approval_answer(shared: &Arc<Shared>, session: &str, generation: i64, app
 }
 
 /// Sends the host's notice for a decided or expired pending request to `session`.
-pub(crate) fn send_pending_notice(shared: &Shared, session: &str, id: i64, words: &str) {
+pub fn send_pending_notice(shared: &Shared, session: &str, id: i64, words: &str) {
     let text = format!("[from lico | {} | approval {id}]\n{words}", crate::transfer_words::hhmm_now());
     if let Err(code) = send(shared, session, None, &format!("n-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None) {
         eprintln!("lico-host: notice dropped session={session} approval={id} cause={code}");

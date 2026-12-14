@@ -10,9 +10,9 @@
 //!   the target session ID and active owner authorization.
 
 use lico_text::{clip, sanitize};
-use crate::core::{self, Shared};
+use lico_core::core::{self, Shared};
 use lico_text::leads;
-use crate::session::State;
+use lico_core::session::State;
 use crate::transfer;
 
 #[derive(Clone, Debug)]
@@ -110,7 +110,7 @@ fn is_token_char(c: char) -> bool {
 }
 
 /// Consume one `@<token>` or `@"<quoted>"` at the start of `s`, returning `(token, rest_after_token)`.
-pub(crate) fn consume_at_token(s: &str) -> Option<(&str, &str)> {
+pub fn consume_at_token(s: &str) -> Option<(&str, &str)> {
     let after_at = s.strip_prefix('@')?;
     if let Some(q) = after_at.chars().next().filter(|&c| c == '"' || c == '\'') {
         let inner = &after_at[q.len_utf8()..];
@@ -228,7 +228,7 @@ pub fn resolve_call_room_targets(
     if !matched.is_empty() {
         return matched;
     }
-    // Default in Call Room `⇄ A · B`: route to `B` if running, else `A`.
+    // Default in Call Room `⇄ A / B`: route to `B` if running, else `A`.
     let b_running = core::find(shared, sb).is_some_and(|f| f.lock().unwrap().state == State::Running);
     if b_running {
         vec![sb.to_string()]
@@ -392,7 +392,7 @@ pub fn parse_slash_rename(text: &str) -> Option<Result<Option<String>, &'static 
     if arg == "--clear" {
         arg = "";
     }
-    if !crate::wire::valid_name(arg) {
+    if !lico_core::wire::valid_name(arg) {
         return Some(Err("bad_request"));
     }
     Some(Ok(Some(arg.trim().to_string())))
@@ -455,13 +455,13 @@ pub fn resolve_agent_target(shared: &Shared, caller: &str, raw_to: &str) -> Resu
     Err("unknown_session")
 }
 
-pub(crate) fn resolve_explicit_named_peer(shared: &Shared, caller: &str, raw_tok: &str) -> Option<(String, String)> {
+pub fn resolve_explicit_named_peer(shared: &Shared, caller: &str, raw_tok: &str) -> Option<(String, String)> {
     let candidates = {
         let list = shared.sessions.read().unwrap().clone();
         let mut out = Vec::new();
         for arc in list {
             let s = arc.lock().unwrap();
-            if s.purged || s.id == caller || s.state != State::Running || !crate::call_limits::takes_part(s.provider) {
+            if s.purged || s.id == caller || s.state != State::Running || !lico_host_guard::call_limits::takes_part(s.provider) {
                 continue;
             }
             if let Some(name) = s.settings.name.clone().filter(|n| !n.trim().is_empty()) {
@@ -508,7 +508,7 @@ pub(crate) fn resolve_explicit_named_peer(shared: &Shared, caller: &str, raw_tok
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transfer::tests::{world, ONE, TWO};
+    use crate::test_support::{world, ONE, TWO};
 
     #[test]
     fn resolves_agent_mentions_case_insensitively_with_korean_particles_and_quotes() {

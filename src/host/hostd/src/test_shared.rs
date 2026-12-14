@@ -45,3 +45,30 @@ pub(crate) fn shared_with_empty_slots(dir: &std::path::Path) -> Arc<Shared> {
         pending_creates: AtomicUsize::new(0), accounts: Default::default(), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default(),
     })
 }
+
+pub(crate) use lico_calls::test_support::{Scratch, World, ONE, THREE, TWO};
+
+pub(crate) fn world(ids: &[&str]) -> World {
+    let dir = Scratch::new("transfer");
+    let mut cfg = config(&dir.0);
+    cfg.retain = 100;
+    cfg.window = 100;
+    cfg.text = false;
+    let shared = Arc::new(shared_with(cfg));
+    World::attach(shared, dir, ids)
+}
+
+pub(crate) fn ask(to: &str, text: &str) -> serde_json::Map<String, serde_json::Value> {
+    serde_json::json!({"to": to, "text": text}).as_object().unwrap().clone()
+}
+
+pub(crate) fn call_in(
+    w: &World,
+    from: &str,
+    args: &serde_json::Map<String, serde_json::Value>,
+    window: &Mutex<crate::call_limits::Window>,
+    now: Instant,
+    held: &Arc<AtomicUsize>,
+) -> Result<String, String> {
+    crate::calls::send_with(&w.shared, from, args, window, now, held)
+}

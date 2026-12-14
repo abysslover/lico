@@ -2,10 +2,10 @@
 
 use serde_json::json;
 
-use crate::core::{self, check_generation, Shared};
-use crate::hooks::{PersonInput, PersonRoute};
+use lico_core::core::{self, check_generation, Shared};
+use lico_core::hooks::{PersonInput, PersonRoute};
 use crate::mention::{build_recent_context, find_inline_mentions, parse_leading_mentions, parse_slash_rename};
-use crate::session::{now_secs, obj, InputState, Origin, State};
+use lico_core::session::{now_secs, obj, InputState, Origin, State};
 
 /// Inspect a human `Origin::Person` input to `session`:
 /// - `/rename <name>` (`--clear`): renames `session` directly without sending `/rename` to the provider.
@@ -42,7 +42,7 @@ pub fn route_person_input(shared: &Shared, input: &PersonInput<'_>) -> PersonRou
             let _ = s.peer_turn.turn_fifo.pop_back();
             s.advance_input(request_id, InputState::Observed);
         }
-        return match crate::folders::rename(shared, session, &new_name) {
+        return match crate::port::host().rename_session(shared, session, &new_name) {
             Ok(_) => PersonRoute::Handled(Ok(obj(json!({
                 "session": session,
                 "request_id": request_id,
@@ -99,7 +99,7 @@ pub fn route_person_input(shared: &Shared, input: &PersonInput<'_>) -> PersonRou
             s.advance_input(request_id, InputState::Observed);
             if s.tab_closed {
                 s.tab_closed = false;
-                crate::flags::mark_dirty();
+                lico_core::flags::mark_dirty();
             }
         }
         match crate::call_room::dispatch_leading_mentions(shared, session, &targets, &clean_body, &context_bundle) {
@@ -122,7 +122,7 @@ pub fn route_person_input(shared: &Shared, input: &PersonInput<'_>) -> PersonRou
     let mut notes = Vec::new();
     for tid in &inline {
         if let Some((cid, title, tlabel)) = crate::call_room::connect_inline_mention(shared, session, tid, text) {
-            notes.push(crate::call_limits::mention_hint(core::find(shared, session).map_or("", |f| f.lock().unwrap().provider), &tlabel, tid, &title, &crate::call_room::call_id7(&cid)));
+            notes.push(lico_host_guard::call_limits::mention_hint(core::find(shared, session).map_or("", |f| f.lock().unwrap().provider), &tlabel, tid, &title, &crate::call_room::call_id7(&cid)));
         }
     }
     if notes.is_empty() {

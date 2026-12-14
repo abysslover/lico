@@ -67,8 +67,8 @@ fn the_hidden_name_is_in_no_usage_text() {
 
 #[test]
 fn screen_tools_host_adapter_wires_approvals_and_grants() {
-    let w = crate::transfer::tests::world(&[crate::transfer::tests::ONE]);
-    let one = crate::transfer::tests::ONE;
+    let w = crate::test_shared::world(&[crate::test_shared::ONE]);
+    let one = crate::test_shared::ONE;
     w.with(one, |s| s.provider = "claude");
     let ans = crate::tools::run(&w.shared, one, "capture", &serde_json::Map::new()).unwrap();
     let crate::mcp::Answer::Text(json_str) = ans else { panic!("pending text expected") };

@@ -1,7 +1,7 @@
 use super::*;
-use crate::call_limits::{mention_hint, PER_MINUTE};
-use crate::session::State;
-use crate::transfer::tests::{world, World, ONE, TWO};
+use lico_host_guard::call_limits::{mention_hint, PER_MINUTE};
+use lico_core::session::State;
+use crate::test_support::{world, World, ONE, TWO};
 use serde_json::json;
 
 fn held(w: &Window, session: &str) -> usize {
@@ -328,7 +328,7 @@ fn empty_created_session_arms_peer_turn_and_relays_reply_back_to_caller_while_cr
     });
 
     // 1. `with_create_prompt` (founding prompt of `create`) does NOT arm `peer_turn` or open a Call Room.
-    crate::flags::with_create_prompt(|| transfer::send(&w.shared, Some(ONE), TWO, "text", "initial prompt", By::Session)).unwrap();
+    lico_core::flags::with_create_prompt(|| transfer::send(&w.shared, Some(ONE), TWO, "text", "initial prompt", By::Session)).unwrap();
     assert!(w.delivered(TWO).is_some());
     assert!(w.with(TWO, |s| s.peer_turn.active.is_none()), "founding create prompt does not arm peer_turn");
     assert_eq!(crate::call_room::op_list(&w.shared, false).unwrap()["calls"].as_array().unwrap().len(), 0);

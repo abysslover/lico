@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use std::sync::Arc;
 use crate::core;
 use crate::session::{Origin, State};
-use crate::transfer::tests::{world, ONE};
+use crate::test_shared::{world, ONE};
 use serde_json::json;
 use std::sync::Mutex;
 

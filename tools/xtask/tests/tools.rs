@@ -513,6 +513,8 @@ fn the_shared_state_has_no_field_of_a_type_that_another_module_owns() {
     for module in ["accounts", "login", "clipwrite", "call_room", "pane"] {
         let path = if module == "clipwrite" {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../components/screen-tools/src/clipwrite/mod.rs")
+        } else if module == "call_room" {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../components/calls/src/call_room/mod.rs")
         } else {
             hostd.join(format!("{module}.rs"))
         };
@@ -593,6 +595,7 @@ fn the_kernel_of_the_host_is_the_component_lico_core_names_no_module_of_the_host
                         | "chats"
                         | "screen-tools"
                         | "cli"
+                        | "calls"
                 ),
                 "only the host and its extracted host-domain components depend on `lico-core` (found in {owner})"
             );

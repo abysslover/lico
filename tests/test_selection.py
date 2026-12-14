@@ -254,10 +254,10 @@ def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_a
     assert "tests/test_menu_bar.py" in tests and "tests/test_credential_store.py" not in tests and "tests/test_recovery.py" not in tests
     assert result.cargo == {"gui::"} and not result.everything
     result, tests = real("components/core/src/core.rs")
-    assert result.components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli"} and {"ipc::", "calls::", "gui::"} <= result.cargo, "the kernel is re-exported by the host's root: the modules that name a re-exported name are its users"
+    assert result.components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli", "lico-calls"} and {"ipc::", "calls_host::", "gui::"} <= result.cargo, "the kernel is re-exported by the host's root: the modules that name a re-exported name are its users"
     assert "quota::" not in result.cargo and "guard::" not in result.cargo, "a module that names nothing of the kernel is not its user"
     assert {"tests/test_menu_bar.py", "tests/test_recovery.py"} <= set(tests)
-    assert real("components/core/src/session.rs")[0].components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli"}
+    assert real("components/core/src/session.rs")[0].components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli", "lico-calls"}
     result, tests = real("tests/test_menu_bar.py")
     assert tests == ["tests/test_menu_bar.py", "tests/test_no_hidden_characters.py", "tests/test_size_ratchet.py", "tests/test_tab_press_rule.py", "tests/test_version_rules.py"] and not result.cargo       # itself, and the guards that read the whole tree
     result, tests = real("src/lico_measure/captures.py")
@@ -621,7 +621,7 @@ def test_a_change_inside_a_component_selects_its_own_tests_and_those_of_its_cons
 
 def test_a_file_inside_a_component_that_a_test_reads_by_path_also_selects_that_test():
     result, tests = real("components/text/src/marks/table.rs")
-    assert result.components == {"lico-text", "lico-claude-record", "lico-records", "lico-agy", "lico-core", "lico-host-guard", "lico-gui-transcript", "lico-chats", "lico-screen-tools"} and not result.everything, "the component and the ones that depend on it"
+    assert result.components == {"lico-text", "lico-claude-record", "lico-records", "lico-agy", "lico-core", "lico-host-guard", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-calls"} and not result.everything, "the component and the ones that depend on it"
     assert "tests/test_mark_table.py" in tests, "the generated table is compared with its Python mirror by that test"
     assert real("components/zstd/fixtures/manifest.txt")[1].count("tests/test_continue_records.py") == 1
     assert "tests/test_mark_table.py" not in real("components/text/src/leads.rs")[1], "a file nobody reads by path selects the component's own tests only"
@@ -638,7 +638,7 @@ def test_a_changed_receipt_asks_for_the_receipts_to_be_verified_and_runs_no_test
 
 
 def test_a_build_input_of_the_binary_runs_every_component_too():
-    expected = {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-sandbox-runner", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store", "lico-claude-record", "lico-sayings", "lico-records", "lico-procs", "lico-archive", "lico-driver", "lico-terminal", "lico-local", "lico-offered", "lico-agy", "lico-pages", "lico-browser", "lico-core", "lico-creds", "lico-host-fs", "lico-screen", "lico-host-guard", "lico-ssh", "lico-gui-primitives", "lico-gui-editor", "lico-gui-files", "lico-gui-terminal", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli"}
+    expected = {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-sandbox-runner", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store", "lico-claude-record", "lico-sayings", "lico-records", "lico-procs", "lico-archive", "lico-driver", "lico-terminal", "lico-local", "lico-offered", "lico-agy", "lico-pages", "lico-browser", "lico-core", "lico-creds", "lico-host-fs", "lico-screen", "lico-host-guard", "lico-ssh", "lico-gui-primitives", "lico-gui-editor", "lico-gui-files", "lico-gui-terminal", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli", "lico-calls"}
     if testmap._classify_manifest_diff("Cargo.lock", None, testmap.REPO, REAL_FILES, {}, {}) is not None:
         res = real("Cargo.lock")[0]
         assert res.verify and res.components == set(), "version-only Cargo.lock diff stays narrow"
@@ -683,13 +683,13 @@ def test_domain_narrowing_keeps_component_and_gui_submodule_fanout_small():
     assert testmap.select([HOSTD + "ipc/bots_spec_tests.rs"], tmap=REAL, files=REAL_FILES).cargo == {"ipc::bots_read::spec_tests::"}
     assert testmap.select([HOSTD + "ipc/bots_chats_plan_tests.rs"], tmap=REAL, files=REAL_FILES).cargo == {"ipc::bots_chats::tests::plan::"}
     ratchets = [
-        ("components/ssh/src/ssh.rs", 75),
+        ("components/ssh/src/ssh.rs", 60),
         (HOSTD + "folders.rs", 123),
         (GUI + "pathbar.rs", 15),
         (GUI + "toolbar.rs", 56),
         ("components/local/src/model.rs", 15),
         ("components/terminal/src/ops.rs", 10),
-        ("components/core/src/session.rs", 180),
+        ("components/core/src/session.rs", 170),
     ]
     failures = [(p, len(real(p)[1]), cap) for p, cap in ratchets if len(real(p)[1]) > cap]
     assert not failures, f"fan-out exceeds downward ratchet: {failures}"

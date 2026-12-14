@@ -3,7 +3,7 @@
 
 use super::tests::{found, item, said, terms};
 use super::*;
-use crate::transfer::tests::world;
+use crate::test_shared::world;
 
 const T0: u64 = 1_795_000_000;
 

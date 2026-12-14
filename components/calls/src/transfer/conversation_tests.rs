@@ -1,21 +1,45 @@
 //! The whole way through the host's transfer, on sessions that have no program: a conversation is read from the record of the account's home (`lico_claude_record`)
 //! and goes to the receiver's folder as one file. What the reader does with a record is tested by the component; this is what the host does with its answer.
 
-use crate::claude_home::home_of;
-use crate::transfer::tests::{hand_over, world, World, ONE, THREE, TWO};
+use crate::test_support::{register_claude_home, world, World, ONE, THREE, TWO};
+use crate::transfer::tests::hand_over;
 use crate::transfer::{send, By};
+use lico_chats::claude_home::home_of;
+use lico_chats::{AccountInfo, AccountsPort};
 use lico_claude_record::testing::{assistant, put, user, ID, T1, T2};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
+struct StubAccounts {
+    id: String,
+    home: PathBuf,
+}
+
+impl AccountsPort for StubAccounts {
+    fn account_exists(&self, _shared: &lico_core::core::Shared, id: &str) -> bool {
+        self.id == id
+    }
+    fn provider_home(&self, _shared: &lico_core::core::Shared, id: &str) -> Option<PathBuf> {
+        (self.id == id).then(|| self.home.clone())
+    }
+    fn ssh_host(&self, _shared: &lico_core::core::Shared, _id: &str) -> Option<String> {
+        None
+    }
+    fn snapshot(&self, _shared: &lico_core::core::Shared) -> Vec<AccountInfo> {
+        Vec::new()
+    }
+}
+
 /// ONE is a Claude session of a new account whose program has said its id; TWO and THREE can receive. The record is in the account's home.
 fn handed() -> (World, PathBuf) {
     let w = world(&[ONE, TWO, THREE]);
-    let account = crate::accounts::of(&w.shared).lock().unwrap().create("claude", "second").unwrap().id;
-    let home = crate::accounts::of(&w.shared).lock().unwrap().homes(&account).unwrap().provider_home;
+    let account = format!("acc_{}", lico_util::random::random_hex(6));
+    let home = w.dir.0.join("accounts").join(&account).join("claude");
+    std::fs::create_dir_all(&home).unwrap();
+    register_claude_home(&account, home.clone());
     w.with(ONE, |s| {
         s.provider = "claude";
-        s.account = Some(account.clone());
+        s.account = Some(account);
         s.codex_thread = Some(ID.into());
         s.settings.name = Some("api-server".into());
     });
@@ -65,11 +89,11 @@ fn a_request_that_cannot_be_carried_out_is_refused_by_name_in_the_order_who_rece
     w.with(THREE, |s| s.provider = "codex");
     assert_eq!(hand_over(&w.shared, THREE, TWO), Err("bad_request"), "a Codex session has no record of this layout");
     assert_eq!(hand_over(&w.shared, ONE, gone), Err("unknown_session"));
-    w.with(TWO, |s| s.state = crate::session::State::Disconnected);
+    w.with(TWO, |s| s.state = lico_core::session::State::Disconnected);
     std::fs::create_dir_all(home.join("projects/-work-api")).unwrap();
     std::fs::write(home.join("projects/-work-api").join(format!("{ID}.jsonl")), b"{ not a record").unwrap();
     assert_eq!(hand_over(&w.shared, ONE, TWO), Err("session_disconnected"), "the receiver is looked at before the record is opened");
-    w.with(TWO, |s| s.state = crate::session::State::Running);
+    w.with(TWO, |s| s.state = lico_core::session::State::Running);
     std::fs::remove_file(home.join("projects/-work-api").join(format!("{ID}.jsonl"))).unwrap();
     assert_eq!(hand_over(&w.shared, ONE, TWO), Err("record_not_found"));
     put(&home, "-work-a", ID, &[user("one", T1)]);
@@ -81,7 +105,7 @@ fn a_request_that_cannot_be_carried_out_is_refused_by_name_in_the_order_who_rece
     put(&home, "-work-a", ID, &[old]);
     assert_eq!(hand_over(&w.shared, ONE, TWO), Err("record_format"));
     assert!(w.delivered(TWO).is_none() && w.files(TWO).is_empty());
-    w.with(ONE, |s| s.state = crate::session::State::Exited);
+    w.with(ONE, |s| s.state = lico_core::session::State::Exited);
     put(&home, "-work-a", ID, &[user("kept", T1)]);
     assert!(hand_over(&w.shared, ONE, TWO).is_ok(), "the conversation of a session that has ended is still its own");
 }
@@ -90,9 +114,10 @@ fn a_request_that_cannot_be_carried_out_is_refused_by_name_in_the_order_who_rece
 fn a_session_without_an_account_is_read_in_the_hosts_home_and_a_gone_account_or_a_relative_home_is_no_home() {
     let (w, home) = handed();
     let account = w.with(ONE, |s| s.account.clone()).unwrap();
-    assert_eq!(home_of(&w.shared, Some(&account), &crate::chats_port::HostAccountsPort), Some(home));
-    assert_eq!(home_of(&w.shared, Some("a-gone-account"), &crate::chats_port::HostAccountsPort), None);
-    let own = home_of(&w.shared, None, &crate::chats_port::HostAccountsPort);
+    let port = StubAccounts { id: account.clone(), home: home.clone() };
+    assert_eq!(home_of(&w.shared, Some(&account), &port), Some(home));
+    assert_eq!(home_of(&w.shared, Some("a-gone-account"), &port), None);
+    let own = home_of(&w.shared, None, &port);
     assert!(own.as_ref().is_none_or(|p| p.is_absolute()), "{own:?}: never a path relative to wherever the host stands");
 }
 
@@ -140,7 +165,7 @@ fn only_two_records_are_read_at_once_and_a_place_comes_back_when_a_read_ends() {
 
 #[test]
 fn the_adapter_note_pins_a_version_whose_record_the_reader_knows() {
-    let capabilities: Value = serde_json::from_str(include_str!("../../../adapters/claude/capabilities.json")).unwrap();
+    let capabilities: Value = serde_json::from_str(include_str!("../../../../src/host/adapters/claude/capabilities.json")).unwrap();
     let cli = capabilities["version"]["cli"].as_str().unwrap();
     assert!(lico_claude_record::READ_VERSIONS.contains(&cli), "{cli} is what the adapter was measured on; the reader has to know its record: {:?}", lico_claude_record::READ_VERSIONS);
     assert_eq!(capabilities["version"]["pinned"], true);

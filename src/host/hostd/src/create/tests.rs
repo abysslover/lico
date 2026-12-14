@@ -1,6 +1,6 @@
 use super::*;
 use crate::session::Session;
-use crate::transfer::tests::{world, World, ONE, THREE, TWO};
+use crate::test_shared::{world, World, ONE, THREE, TWO};
 use std::sync::mpsc::{sync_channel, Receiver};
 use std::time::Duration;
 
@@ -261,12 +261,12 @@ fn a_create_counts_in_the_same_minute_as_a_send_and_a_refused_one_counts() {
     let w = room();
     let (window, held, now) = (Mutex::default(), Arc::default(), Instant::now());
     for _ in 0..10 {
-        let _ = crate::calls::tests::call_in(&w, ONE, &crate::calls::tests::ask(TWO, ""), &window, now, &held); // refused (empty): it counts
+        let _ = crate::test_shared::call_in(&w, ONE, &crate::test_shared::ask(TWO, ""), &window, now, &held); // refused (empty): it counts
         let _ = call(&w.shared, ONE, &arguments(json!({"kind": "bash"})), &window, now, &held); // refused (bad kind): it counts
     }
     let got = call(&w.shared, ONE, &arguments(json!({"prompt": "p"})), &window, now, &held);
     assert!(got.as_ref().is_err_and(|e| e.starts_with("send_limit: at most 20 calls a minute from one session; wait ")), "{got:?}");
-    let sent = crate::calls::tests::call_in(&w, ONE, &crate::calls::tests::ask(TWO, "hello"), &window, now, &held);
+    let sent = crate::test_shared::call_in(&w, ONE, &crate::test_shared::ask(TWO, "hello"), &window, now, &held);
     assert!(sent.as_ref().is_err_and(|e| e.starts_with("send_limit: ")), "ten sends and ten creates are twenty calls: {sent:?}");
     assert!(call(&w.shared, TWO, &arguments(json!({"prompt": "p"})), &window, now, &held).is_ok(), "another session has a window of its own");
 }

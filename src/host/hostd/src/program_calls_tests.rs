@@ -9,7 +9,7 @@ use lico_driver::Opaque;
 use std::sync::{Arc, Mutex};
 use crate::core;
 use crate::session::{Origin, State};
-use crate::transfer::tests::{world, World, ONE};
+use crate::test_shared::{world, World, ONE};
 use std::sync::Mutex as StdMutex;
 
 pub(crate) type Calls = Arc<StdMutex<Vec<String>>>;

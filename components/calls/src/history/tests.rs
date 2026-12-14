@@ -1,7 +1,7 @@
 use super::*;
 use crate::calls::tests::{ask, call_in};
-use crate::session::Session;
-use crate::transfer::tests::{world, World, ONE, THREE, TWO};
+use lico_core::session::Session;
+use crate::test_support::{world, World, ONE, THREE, TWO};
 use std::time::Duration;
 
 /// `writer` (ONE) asks, `reader` (TWO) is read; THREE is a third Claude session. Every one is a provider session whose records are text.
@@ -335,7 +335,7 @@ fn a_label_is_cut_so_that_the_line_in_front_stays_short_and_the_name_cannot_brea
     let shown = cards(&w, ONE).remove(0);
     let named = shown.strip_prefix("read the history of '").unwrap().split_once(&format!("' ({})", transfer::id7(TWO))).unwrap().0;
     assert_eq!(named.chars().count(), LABEL_CHARS, "{shown}");
-    assert!(shown.chars().count() <= crate::call_limits::CARD_CHARS, "{shown}");
+    assert!(shown.chars().count() <= lico_host_guard::call_limits::CARD_CHARS, "{shown}");
 }
 
 #[test]

@@ -766,7 +766,7 @@ mod tests {
 
     #[test]
     fn a_key_of_a_session_that_is_gone_or_has_moved_on_is_refused_with_the_word_for_it() {
-        use crate::transfer::tests::{world, ONE, TWO};
+        use crate::test_shared::{world, ONE, TWO};
         let w = world(&[ONE, TWO]);
         assert_eq!(live(&w.shared, (ONE.to_string(), 1)), Ok(ONE.to_string()));
         assert_eq!(live(&w.shared, ("no-such-session".to_string(), 1)), Err(Refusal::SessionGone("no-such-session".to_string())));

@@ -291,7 +291,7 @@ fn the_stamp_of_a_record_is_the_size_and_time_of_its_file_and_of_an_agy_store_it
 
 #[test]
 fn a_conversation_has_a_stamp_only_when_it_is_held_in_a_folder_has_a_record_here_and_a_handle_a_manifest_can_hold() {
-    let world = crate::transfer::tests::world(&[]);
+    let world = crate::test_shared::world(&[]);
     let state = State::new();
     let file = state.path().join("r.jsonl");
     std::fs::write(&file, b"{}").unwrap();

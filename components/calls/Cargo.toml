@@ -1,0 +1,35 @@
+[package]
+name = "lico-calls"
+version = "0.0.1"
+edition = "2021"
+description = "Session transfers, handoff formatting, agent send/history tools, pending human approvals, session input and mention routing, persistent call rooms, and continuation records, without host state ownership."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# Test-only world and fixture helpers for `lico-host` tests; never in the production build.
+testing = []
+
+[dependencies]
+lico-claude-record = { path = "../claude-record" }
+lico-core = { path = "../core" }
+lico-host-guard = { path = "../host-guard" }
+lico-text = { path = "../text" }
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+lico-calls = { path = ".", features = ["testing"] }
+lico-chats = { path = "../chats" }
+lico-claude-record = { path = "../claude-record", features = ["testing"] }
+lico-core = { path = "../core", features = ["testing"] }
+lico-host-guard = { path = "../host-guard", features = ["testing"] }
+
+[package.metadata.lico]
+purpose = "Implement session transfers, handoff formatting, agent send and history tools, pending human approvals, session input and mention routing, persistent call rooms, and continuation file builders behind the CallsHost port."
+spec = "SPEC.md"
+depends = ["lico-claude-record", "lico-core", "lico-host-guard", "lico-text", "lico-util"]
+external = []
+budget = { mib = 256, seconds = 30 }

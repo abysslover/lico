@@ -9,18 +9,18 @@ use std::time::Instant;
 
 use serde_json::json;
 
-use crate::call_limits::{card_line, counted, refusal, takes_part, window, Window, MAX_HOPS};
-use crate::core::{self, Shared};
-use crate::hooks::{AfterPeerDeliver, ExplicitPeerReply, PeerDeliver};
+use lico_host_guard::call_limits::{card_line, counted, refusal, takes_part, window, Window, MAX_HOPS};
+use lico_core::core::{self, Shared};
+use lico_core::hooks::{AfterPeerDeliver, ExplicitPeerReply, PeerDeliver};
 use lico_text::leads;
-use crate::peer_turn::PeerDone;
+use lico_core::peer_turn::PeerDone;
 use crate::pending::{self, Asked, Request};
-use crate::session::obj;
+use lico_core::session::obj;
 use crate::transfer::{self, By};
 
-pub(crate) use crate::peer_reply::flush_deferred;
-#[cfg(test)]
-pub(crate) use crate::peer_reply::try_defer_peer_reply;
+pub use crate::peer_reply::flush_deferred;
+#[cfg(any(test, feature = "testing"))]
+pub use crate::peer_reply::try_defer_peer_reply;
 
 const LABEL_CHARS: usize = 60;
 
@@ -31,7 +31,7 @@ pub fn send(shared: &Shared, caller: &str, arguments: &Map<String, Value>) -> Re
     send_with(shared, caller, arguments, window(), Instant::now(), pending::held_text())
 }
 
-fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &Mutex<Window>, now: Instant, held: &Arc<AtomicUsize>) -> Result<String, String> {
+pub fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &Mutex<Window>, now: Instant, held: &Arc<AtomicUsize>) -> Result<String, String> {
     counted(window, caller, now)?;
     let raw_to = arguments.get("to").and_then(Value::as_str).filter(|to| !to.is_empty() && to.chars().count() <= 64);
     let text = arguments.get("text").and_then(Value::as_str).filter(|text| !text.is_empty());
@@ -39,13 +39,13 @@ fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, wind
     // the text is cleaned here, once: the card, the pages of it, the window, the command, the record and the receiver all get this string
     let cleaned = leads::agent_text(text);
     let (stripped_done, marked_done) = crate::call_room::strip_call_done(cleaned.text.as_str());
-    let text = if marked_done && !stripped_done.is_empty() && !crate::wire::shows_nothing(&stripped_done) {
+    let text = if marked_done && !stripped_done.is_empty() && !lico_core::wire::shows_nothing(&stripped_done) {
         stripped_done.as_str()
     } else {
         cleaned.text.as_str()
     };
     let removed = cleaned.removed;
-    if text.is_empty() || crate::wire::shows_nothing(text) {
+    if text.is_empty() || lico_core::wire::shows_nothing(text) {
         return Err(refusal(shared, caller, "bad_request"));
     }
     let to_owned = crate::mention::resolve_agent_target(shared, caller, raw_to).map_err(|code| refusal(shared, caller, code))?;
@@ -102,9 +102,9 @@ fn receiver_label(shared: &Shared, caller: &str, to: &str) -> Result<String, &'s
     let s = found.lock().unwrap();
     match s.state {
         _ if s.purged => return Err("unknown_session"),
-        crate::session::State::Disconnected => return Err("session_disconnected"),
-        crate::session::State::Exited => return Err("session_exited"),
-        crate::session::State::Running => {}
+        lico_core::session::State::Disconnected => return Err("session_disconnected"),
+        lico_core::session::State::Exited => return Err("session_exited"),
+        lico_core::session::State::Running => {}
     }
     Ok(transfer::session_label(&s).chars().take(LABEL_CHARS).collect())
 }
@@ -129,13 +129,13 @@ fn peer_reply_authorized(shared: &Shared, caller: &str, to: &str) -> bool {
     answering && (call_ok || pending::kept(shared, to, "send", caller))
 }
 
-pub(crate) fn before_peer_deliver(shared: &Shared, deliver: &PeerDeliver<'_>) -> Option<(Option<String>, u32)> {
+pub fn before_peer_deliver(shared: &Shared, deliver: &PeerDeliver<'_>) -> Option<(Option<String>, u32)> {
     if !deliver.by_session { return None; }
     let caller_id = deliver.from?;
     let to = deliver.to;
     let authorized = AUTHORIZED_SEND.with(|c| c.get());
     let reply_meta = core::find(shared, caller_id).and_then(|found| found.lock().unwrap().peer_turn.note_outbound_to(to));
-    if reply_meta.is_none() && !crate::flags::is_create_prompt() {
+    if reply_meta.is_none() && !lico_core::flags::is_create_prompt() {
         let round = BURST_ROUND.with(|c| c.get());
         let cid_opt = crate::call_room::peek_pair_call_id(shared, caller_id, to);
         if let Some(found) = core::find(shared, to) {
@@ -148,13 +148,13 @@ pub(crate) fn before_peer_deliver(shared: &Shared, deliver: &PeerDeliver<'_>) ->
     authorized.then_some(reply_meta).flatten()
 }
 
-pub(crate) fn format_explicit_peer_reply(shared: &Shared, reply: &ExplicitPeerReply<'_>) -> String {
+pub fn format_explicit_peer_reply(shared: &Shared, reply: &ExplicitPeerReply<'_>) -> String {
     let (sender_id, sender_label, to, call_id_opt, call_round, hhmm, text) = (reply.sender_id, reply.sender_label, reply.to, reply.call_id, reply.call_round, reply.hhmm, reply.text);
     let (_, flag_done) = (BURST_ROUND.with(|c| c.replace(0)), CALL_DONE_FLAG.with(|c| c.replace(false)));
     let (stripped, extra_done) = crate::call_room::strip_call_done(text);
     let marked_done = flag_done || extra_done;
     let trimmed = stripped.trim();
-    let clean_text = if trimmed.is_empty() || crate::wire::shows_nothing(trimmed) { text } else { trimmed };
+    let clean_text = if trimmed.is_empty() || lico_core::wire::shows_nothing(trimmed) { text } else { trimmed };
     let both_providers = [sender_id, to]
         .into_iter()
         .all(|id| core::find(shared, id).is_some_and(|f| takes_part(f.lock().unwrap().provider)));
@@ -175,7 +175,7 @@ pub(crate) fn format_explicit_peer_reply(shared: &Shared, reply: &ExplicitPeerRe
     format!("{head}\n{}", transfer::defused(clean_text))
 }
 
-pub(crate) fn after_peer_deliver(shared: &Shared, outcome: &AfterPeerDeliver<'_>) {
+pub fn after_peer_deliver(shared: &Shared, outcome: &AfterPeerDeliver<'_>) {
     let (from, to, text, by_session, ok, explicit_recorded, input_ok) = (outcome.from, outcome.to, outcome.text, outcome.by_session, outcome.ok, outcome.explicit_recorded, outcome.input_ok);
     if explicit_recorded {
         if !input_ok {
@@ -186,7 +186,7 @@ pub(crate) fn after_peer_deliver(shared: &Shared, outcome: &AfterPeerDeliver<'_>
         return;
     }
     let (round, marked_done) = (BURST_ROUND.with(|c| c.replace(0)), CALL_DONE_FLAG.with(|c| c.replace(false)));
-    if crate::flags::is_create_prompt() {
+    if lico_core::flags::is_create_prompt() {
         return;
     }
     if !ok && by_session {
@@ -289,7 +289,7 @@ pub fn dispatch_assistant_mentions(shared: &Shared, from_id: &str, exclude_peer:
     }
 }
 
-pub(crate) fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
+pub fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
     let Some(done) = done else { return };
     let (caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent, settled_burst_call, assistant_text) = match done {
         PeerDone::AssistantTurn { from_id, assistant_text, settled_burst_call } => {
@@ -307,14 +307,14 @@ pub(crate) fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
     }
     if explicit_sent || reply_text.trim().is_empty() { return; }
     let cleaned = leads::agent_text(&reply_text).text;
-    if cleaned.trim().is_empty() || crate::wire::shows_nothing(&cleaned) { return; }
+    if cleaned.trim().is_empty() || lico_core::wire::shows_nothing(&cleaned) { return; }
     let (stripped, marked_done) = crate::call_room::strip_call_done(&cleaned);
     let trimmed = stripped.trim();
-    if marked_done && (trimmed.is_empty() || crate::wire::shows_nothing(trimmed)) {
+    if marked_done && (trimmed.is_empty() || lico_core::wire::shows_nothing(trimmed)) {
         if let Some(cid) = call_id.as_deref() { crate::call_room::settle_call_idle(shared, cid); }
         return;
     }
-    let display_clean = if trimmed.is_empty() || crate::wire::shows_nothing(trimmed) { cleaned } else { trimmed.to_string() };
+    let display_clean = if trimmed.is_empty() || lico_core::wire::shows_nothing(trimmed) { cleaned } else { trimmed.to_string() };
     let call_meta = crate::call_room::record_peer_reply(shared, call_id.as_deref(), &caller_id, &from_id, &from_label, round, &display_clean, marked_done);
     if caller_id.is_empty() || caller_id == "owner" || call_meta.as_ref().is_some_and(|m| m.3) { return; }
     if let Some((_, ref cid, r, _)) = call_meta {
@@ -331,13 +331,13 @@ pub(crate) fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
     let head = format!("[peer reply from '{}' ({}) | {} | {}{}]", from_label, transfer::id7(&from_id), transfer::hhmm_now(), lico_util::size::size_text(display_clean.len()), call_suffix);
     let payload = format!("{head}\n{body}");
     let req_id = format!("pr-{}", lico_util::random::random_hex(8));
-    if crate::input::send(shared, &caller_id, None, &req_id, &payload, crate::session::Origin::PeerReply, None).is_err() {
+    if crate::input::send(shared, &caller_id, None, &req_id, &payload, lico_core::session::Origin::PeerReply, None).is_err() {
         if let Some(found_caller) = core::find(shared, &caller_id) { found_caller.lock().unwrap().peer_turn.next_reply_slot = None; }
     }
 }
 
 /// What the person's yes does for a `send` request of `caller`. Err: the refusal the host gives now, in the words the model reads.
-pub(crate) fn perform_send(shared: &Shared, caller: &str, target: &str, who: &str, text: &str) -> Result<String, String> {
+pub fn perform_send(shared: &Shared, caller: &str, target: &str, who: &str, text: &str) -> Result<String, String> {
     match transfer::send(shared, Some(caller), target, "text", text, By::Session) {
         Ok(done) => Ok(format!(
             "{} delivered to {who} ({}); the receiver was {} (its `[peer reply from ...]` will arrive in a separate turn once it finishes; acknowledge delivery briefly without assuming the reply was missed)",
@@ -350,5 +350,4 @@ pub(crate) fn perform_send(shared: &Shared, caller: &str, target: &str, who: &st
 }
 
 #[cfg(test)]
-#[path = "calls/tests.rs"]
-pub(crate) mod tests;
+pub mod tests;

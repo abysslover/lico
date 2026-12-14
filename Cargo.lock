@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.9.81"
+version = "0.9.82"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -736,6 +736,20 @@ version = "0.9.1"
 dependencies = [
  "lico-frame",
  "lico-png",
+]
+
+[[package]]
+name = "lico-calls"
+version = "0.0.1"
+dependencies = [
+ "lico-calls",
+ "lico-chats",
+ "lico-claude-record",
+ "lico-core",
+ "lico-host-guard",
+ "lico-text",
+ "lico-util",
+ "serde_json",
 ]
 
 [[package]]
@@ -865,7 +879,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.9.81"
+version = "0.9.82"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -940,7 +954,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.9.81"
+version = "0.9.82"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -948,6 +962,7 @@ dependencies = [
  "lico-board",
  "lico-bots",
  "lico-browser",
+ "lico-calls",
  "lico-chats",
  "lico-claude-record",
  "lico-cli",

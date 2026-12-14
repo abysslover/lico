@@ -6,13 +6,13 @@ use lico_text::leads::defuse;
 use lico_text::{clip, sanitize};
 use lico_util::time::{civil, utc_offset};
 
-pub use crate::call_limits::{line_count, lines_word, MAX_HOPS};
-use crate::session::Session;
+pub use lico_host_guard::call_limits::{line_count, lines_word, MAX_HOPS};
+use lico_core::session::Session;
 
 pub const INLINE_MAX: usize = 4096; // bytes of text that go in the input itself
 pub const MAX_BODY: usize = 32 << 20; // what the host may be asked to store; a person's text is cut at 64 KiB before it gets here (S03b makes longer ones)
 const FIRST_LINES: usize = 3;
-pub(crate) const FIRST_BYTES: usize = 400;
+pub const FIRST_BYTES: usize = 400;
 
 /// Who started the transfer: a person (acting for a session or not), or the sending session's own tool call.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -41,7 +41,7 @@ fn clip_chars(text: &str, count: usize) -> &str {
     text.char_indices().nth(count).map_or(text, |(end, _)| &text[..end])
 }
 
-pub(crate) fn kind_word(kind: &str) -> &'static str {
+pub fn kind_word(kind: &str) -> &'static str {
     match kind {
         "lines" => "selection",
         "conversation" => "conversation",
@@ -57,12 +57,12 @@ pub fn header(who: Option<(&str, &str)>, hhmm: &str, kind: &str, size: &str) -> 
     }
 }
 
-pub(crate) fn defused(text: &str) -> String {
+pub fn defused(text: &str) -> String {
     text.split_inclusive('\n').map(|piece| piece.strip_suffix('\n').map_or_else(|| defuse(piece), |line| defuse(line) + "\n")).collect()
 }
 
 /// The first lines of the text, cleaned, indented, within 400 bytes in all (a line that begins like a header is defused after the indent, which it does not hide behind).
-pub(crate) fn first_lines(text: &str) -> Vec<String> {
+pub fn first_lines(text: &str) -> Vec<String> {
     let mut left = FIRST_BYTES;
     let mut out = Vec::new();
     for line in text.lines().take(FIRST_LINES) {
@@ -92,19 +92,19 @@ pub fn notice(header: &str, path: &Path, text: &str, size: &str, provider: &str,
     } else {
         "read it in parts, 400 lines at a time"
     };
-    out + &format!("{size}, {}; {how}.\nThe file can be removed after {} days, or sooner: the handoff folders of all sessions together keep {} MiB, and the oldest files go first.", lines_word(line_count(text)), crate::handoff::KEEP_DAYS, crate::handoff::KEEP_BYTES >> 20)
+    out + &format!("{size}, {}; {how}.\nThe file can be removed after {} days, or sooner: the handoff folders of all sessions together keep {} MiB, and the oldest files go first.", lines_word(line_count(text)), lico_host_guard::handoff::KEEP_DAYS, lico_host_guard::handoff::KEEP_BYTES >> 20)
 }
 
 /// The local time of day as `HH:MM`, the form the headers carry.
-pub(crate) fn hhmm_now() -> String {
-    let now = crate::session::now_secs() as i64;
+pub fn hhmm_now() -> String {
+    let now = lico_core::session::now_secs() as i64;
     let at = civil(now, utc_offset(now));
     format!("{:02}:{:02}", at.hour, at.minute)
 }
 
 /// Now as the local `YYYYMMDD` and `HHMMSS` that the name of a stored file carries, and as `YYYY-MM-DD HH:MM:SS` for the line `when:` in it.
-pub(crate) fn stamp() -> (String, String, String) {
-    let now = crate::session::now_secs() as i64;
+pub fn stamp() -> (String, String, String) {
+    let now = lico_core::session::now_secs() as i64;
     let at = civil(now, utc_offset(now));
     (
         format!("{:04}{:02}{:02}", at.year, at.month, at.day),

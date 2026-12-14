@@ -15,13 +15,16 @@ pub use lico_screen_tools::{clipwrite, computer, pasted, vdisplay, xjob};
 pub use lico_screen_tools::testgate;
 pub use lico_ssh::{ssh, ssh_remote};
 mod ssh_port;
+pub use lico_calls::{
+    call_room, calls, continuation, history, input, mention, mention_route, peer_reply, pending, transfer,
+    transfer_words,
+};
+mod calls_host;
 
 mod accounts;
 mod admin;
 mod agy;
 pub mod board_ops; // the operations of the board on the socket (M27-P01, moved out of `board` by M27-P02 so that `board` names nothing of the host)
-mod calls;
-pub mod call_room;
 mod claude;
 // The kernel is the component `lico-core` (M28-P07f); the modules keep their paths in the host (`crate::core::...`) through these names.
 pub use lico_core::{approvals, core, echo, flags, grants, hooks, kept, peer_turn, pending_state, program, session, slot, stamps, wire};
@@ -32,7 +35,6 @@ mod hooks_tests;
 pub(crate) mod program_calls_tests;
 #[cfg(test)]
 mod slot_tests;
-pub mod input;
 pub mod cli;
 pub use lico_cli::{archive_cli, mcp_stdio};
 pub mod browser;
@@ -47,8 +49,6 @@ mod driver_hubs_tests;
 mod test_shared;
 #[cfg(test)]
 mod ops_hubs_tests;
-mod continuation;
-mod history;
 pub mod host;
 mod http;
 mod http_api; // the listener of the control API over loopback (M28-P07d): the top, which the tools server no longer sits under
@@ -60,14 +60,10 @@ pub mod local;
 mod login;
 mod mcp;
 pub mod memory;
-pub mod mention;
-mod mention_route;
 mod new_session;
 mod notify;
 #[cfg(test)]
 mod lead_table_tests;
-mod peer_reply;
-pub mod pending;
 mod registry;
 pub mod sandbox_ops;
 mod screen_tools_host;
@@ -80,8 +76,6 @@ pub mod terminal;
 mod terminal_hubs_tests;
 mod tools;
 mod tools_sessions;
-pub mod transfer;
-mod transfer_words;
 
 /// Registers the two programs a provider session runs (`claude`, `codex`) in the port the host owns (`program`); the executable calls it first, as for `browser::register`.
 pub fn register_programs() {
@@ -91,6 +85,7 @@ pub fn register_programs() {
 
 /// Registers the parts that take a share in the life of a session (`parts`) in the registry the host owns (`hooks`); the executable calls it after `register_programs`.
 pub fn register_parts() {
+    lico_calls::register_host(std::sync::Arc::new(calls_host::HostCalls));
     parts::register();
 }
 
