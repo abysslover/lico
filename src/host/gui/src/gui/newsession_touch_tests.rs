@@ -162,8 +162,8 @@ fn enter_space_and_a_click_on_a_picture_are_the_same_touch() {
 #[test]
 fn the_terminal_and_agy_pictures_are_not_touched_by_this() {
     let mut app = both();
-    app.wizard_touch(4); // the terminal opens a shell at once, as before: the wizard is closed
-    assert!(app.ui.panel.is_none(), "the terminal picture closes the panel and opens a terminal tab");
+    app.toolbar_click("new_terminal"); // the terminal toolbar button closes the wizard and opens a shell at once
+    assert!(app.ui.panel.is_none(), "the terminal toolbar button closes the panel and opens a terminal tab");
 }
 
 #[test]

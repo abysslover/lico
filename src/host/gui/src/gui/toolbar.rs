@@ -53,8 +53,13 @@ pub struct ToolbarGeom {
     /// The icons of the wizard's first step as the window drew them last, and the one the pointer is over (`M22-P04b`, see `picker.rs`).
     pub tiles: Vec<[f32; 4]>,
     pub tile_hover: Option<usize>,
-    /// The boxes of the wizard's second and third step as the window drew them last: for each row's line, the rectangle of each of its boxes (`M22-P07`, see `wizard_cards.rs`).
-    pub cards: Vec<(usize, Vec<[f32; 4]>)>,
+    /// The boxes of the wizard's second and third step as the window drew them last: for each row's line, `(item_index, rect)` (`M22-P07`, see `wizard_cards.rs`).
+    pub cards: Vec<(usize, Vec<(usize, [f32; 4])>)>,
+    /// Wizard Local LLM Host row controls (`<`, `All (N) v`, `>`) and open dropdown items (`M29-P05`).
+    pub wizard_host_prev: Option<[f32; 4]>,
+    pub wizard_host_btn: Option<[f32; 4]>,
+    pub wizard_host_next: Option<[f32; 4]>,
+    pub wizard_host_items: Vec<(usize, [f32; 4])>,
     /// The cards of the account list as the window drew them last (`M24-P03`); the pictures of an account's page are in `tiles`.
     pub acct: Vec<[f32; 4]>,
     /// The boxes and buttons of the sign-in screen as the window drew them last, by name (`M25-P13`, see `login_cards.rs`); empty when it painted none.
@@ -153,8 +158,8 @@ pub(super) fn icon_fit(full: f32, least: f32, icons: usize, text_widths: f32, te
 }
 
 impl App {
-    /// The toolbar (`M22-P04`, `M22-P04b`, `M24-P11d`, `M25-P28e`): six icon buttons, Accounts (a person), New Bot session (a robot's head, `M25-P10`: the session of the Lico space, with no folder), New session (a plus), Open browser (a browser window) the Theme (a moon, a sun or a half disc) and the word search of the whole machine (a magnifier, `M25-P28e`). Everything else is in the
-    /// menus. The account icon is lit while the host says there is no account at all (it is the first step); the robot and the plus are never greyed, because Local LLM needs no account
+    /// The toolbar (`M22-P04`, `M22-P04b`, `M24-P11d`, `M25-P28e`, `OD-226 B`): Accounts, Bot and New session, Search words / Open browser / Open terminal, Dashboard, and Theme at the right edge. Everything else is in the menus.
+    /// The account icon is lit while the host says there is no account at all (it is the first step); the robot and the plus are never greyed, because Local LLM needs no account
     /// (the wizard greys the Claude and Codex icons itself). With the Files panel open the panel's own buttons follow the icons: they act on what the panel shows.
     pub(crate) fn toolbar_entries(&self) -> Vec<ToolBtn> {
         let icon_btn = |label: &str, id: &'static str, cmd: Cmd, icon: Icon| ToolBtn { label: label.into(), id, cmd, active: false, reason: None, icon: Some(icon), gap_before: false, at_right: false };
@@ -168,13 +173,14 @@ impl App {
         };
         let mut dashboard = icon_btn("Dashboard", "dashboard", Cmd::Dashboard, Icon::Dashboard);
         dashboard.reason = dashboard_reason;
-        // the order of the owner's words of 2026-12-09: Account, (Bot, New session), (Search words, Open browser), Dashboard, and the theme alone at the right edge
+        // Account, (Bot, New session), (Search words, Open browser, Open terminal), Dashboard, and Theme alone at the right edge
         let mut out = vec![
             accounts,
             after_gap(icon_btn(&bot_word, "new_bot", Cmd::BotHere, Icon::Bot)),
             icon_btn("New session", "new_session", Cmd::NewSession, Icon::Plus),
             after_gap(icon_btn("Search words", "words", Cmd::Words, Icon::Search)),
             icon_btn("Open browser", "new_browser", Cmd::NewBrowser, Icon::Browser),
+            icon_btn("Open terminal", "new_terminal", Cmd::NewTerminal, Icon::Terminal),
             after_gap(dashboard),
         ];
         let in_files = self.ui.panel.as_ref().is_some_and(|p| p.step == super::super::panel::Step::Files);
@@ -348,22 +354,38 @@ impl App {
         let texts = tool_entries.iter().filter(|b| b.icon.is_none()).count();
         let edge = width as f32 - 4.0 * s;
         let groups = tool_entries.iter().filter(|b| b.gap_before).count() as f32;
+        let has_right = tool_entries.iter().any(|b| b.at_right);
+        let right_sep = if has_right { 8.0 * s } else { 0.0 };
         let room = edge - tx - groups * 0.5 * side;
         let text_widths: f32 = tool_entries.iter().filter(|b| b.icon.is_none()).map(|b| controls.width(fs, &b.label)).sum();
         let icon_w = icon_fit(side, text_button_h(s, line_h), tool_entries.len() - texts, text_widths, texts, room, s);
         let widths: Vec<f32> = tool_entries.iter().map(|b| if b.icon.is_some() { icon_w } else { controls.width(fs, &b.label) }).collect();
-        let (pad, gap) = toolbar_spacing(&widths, texts, room, s);
-        // a comma of the owner's words: half an icon; when the row is so narrow that the icons are already at their least and the buttons still do not fit with it, the comma closes up
-        let used = |gap_of_group: f32| widths.iter().sum::<f32>() + texts as f32 * pad * s + widths.len().saturating_sub(1) as f32 * gap * s + groups * gap_of_group;
-        let group_gap = if used(0.5 * icon_w) > edge - tx { 0.0 } else { 0.5 * icon_w };
+        let (mut pad, mut gap) = toolbar_spacing(&widths, texts, room, s);
+        // a comma of the owner's words: half an icon; when the row is tight, shrink the comma cleanly before dropping the theme or any panel button
+        let used = |pad: f32, gap: f32, gap_of_group: f32| {
+            widths.iter().sum::<f32>() + texts as f32 * pad * s + widths.len().saturating_sub(1) as f32 * gap * s + groups * gap_of_group
+        };
+        let group_gap = if groups <= 0.0 {
+            0.0
+        } else if used(pad, gap, 0.5 * icon_w) + (0.5 * icon_w).min(right_sep) <= edge - tx {
+            0.5 * icon_w
+        } else {
+            let avail = edge - tx - used(pad, gap, 0.0) - right_sep;
+            if avail > 0.0 { ((avail - 0.5).max(0.0) / groups).floor().min(0.5 * icon_w) } else { 0.0 }
+        };
         // what stands at the right edge takes its place first; the others close up from the left and stop where it begins
-        let right_w: f32 = tool_entries.iter().zip(&widths).filter(|(b, _)| b.at_right).map(|(_, w)| *w + gap * s).sum();
+        let right_sum = |gap: f32| -> f32 { tool_entries.iter().zip(&widths).filter(|(b, _)| b.at_right).map(|(_, w)| *w + gap * s).sum() };
+        let right_w = right_sum(gap);
         // the panel's own buttons come before the theme: when the row is so narrow that the icons are at their least and the words of a panel (the Files screen) still do not fit beside the theme, the
         // theme is left out of the row (it is a line of the View menu too) so that no word of the panel is pushed out (`M27-P04`: the Dashboard made the row one icon longer)
-        let left_w = used(group_gap) - tool_entries.iter().zip(&widths).filter(|(b, _)| b.at_right).map(|(_, w)| *w + gap * s).sum::<f32>();
-        let theme_out = texts > 0 && left_w + right_w + group_gap.min(8.0 * s) > edge - tx;
-        let right_w = if theme_out { 0.0 } else { right_w };
-        let stop = edge - right_w - if theme_out { 0.0 } else { group_gap.min(8.0 * s) };
+        let left_w = used(pad, gap, group_gap) - right_w;
+        let theme_out = texts > 0 && left_w + right_w + group_gap.min(right_sep) > edge - tx;
+        if theme_out && left_w > edge - tx {
+            // OD-226 B: after the theme gives way, tighten text-button padding and inter-button gap once more before pushing Files page buttons off the right edge at large font sizes.
+            (pad, gap) = (2.0, 1.0);
+        }
+        let right_w = if theme_out { 0.0 } else { right_sum(gap) };
+        let stop = edge - right_w - if theme_out { 0.0 } else { group_gap.min(right_sep) };
         let mut right_x = edge;
         self.ui.toolbar_geom.ids.extend(tool_entries.iter().map(|b| b.id));
         for (i, btn) in tool_entries.iter().enumerate() {

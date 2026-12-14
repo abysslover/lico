@@ -699,6 +699,19 @@ impl App {
                     self.ui.sidebar.sync_popup_scroll(HOST_POPUP_MAX_VIS);
                     self.dirty = true;
                 }
+                Key::Named(NamedKey::PageUp) => {
+                    self.ui.sidebar.host_popup_top = self.ui.sidebar.host_popup_top.saturating_sub(HOST_POPUP_MAX_VIS);
+                    self.ui.sidebar.host_popup_sel = self.ui.sidebar.host_popup_sel.saturating_sub(HOST_POPUP_MAX_VIS);
+                    self.ui.sidebar.sync_popup_scroll(HOST_POPUP_MAX_VIS);
+                    self.dirty = true;
+                }
+                Key::Named(NamedKey::PageDown) => {
+                    let total = self.ui.sidebar.host_choices().len();
+                    self.ui.sidebar.host_popup_top = (self.ui.sidebar.host_popup_top + HOST_POPUP_MAX_VIS).min(total.saturating_sub(HOST_POPUP_MAX_VIS));
+                    self.ui.sidebar.host_popup_sel = (self.ui.sidebar.host_popup_sel + HOST_POPUP_MAX_VIS).min(total.saturating_sub(1));
+                    self.ui.sidebar.sync_popup_scroll(HOST_POPUP_MAX_VIS);
+                    self.dirty = true;
+                }
                 _ => {}
             }
             return true;

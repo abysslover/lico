@@ -7,7 +7,7 @@ use crate::gui::sidebar_chats::calc_chats_ps;
 const TAB_LINE: u32 = 0xFF2B_3646;
 const BLOCK_LINE: u32 = 0xFF2B_3440;
 const BAND: u32 = 0xFF16_1D27;
-const W: usize = 1400;
+const W: usize = 1600;
 const H: usize = 900;
 
 #[test]
@@ -197,4 +197,31 @@ fn a_press_on_the_copy_button_copies_the_words_marked_in_the_input_box_and_leave
     assert!(!app.ed.has_selection() && app.ui.theme.choice == crate::gui::theme::Choice::Light);
     press(&mut app, copy);
     assert_eq!((app.ui.copied, app.ui.theme.choice), (1, crate::gui::theme::Choice::Light), "no copy and no other button's press");
+}
+
+#[test]
+fn files_toolbar_keeps_theme_at_14px_and_fits_all_panel_buttons_at_20px() {
+    use crate::gui::panel::{files_ui::{Explorer, FileItem}, Step};
+    let mut app = app(1.0, false);
+    let mut ex = Explorer::new(None, Vec::new(), "/tmp".into());
+    ex.entries = (1..=60).map(|i| FileItem { name: format!("f{i}.txt"), kind: "file".into(), size: 1, is_html: false, external: false }).collect();
+    app.panel_open(Step::Files);
+    app.ui.panel.as_mut().unwrap().files = Some(ex);
+    let mut buf = vec![0u32; 1200 * 800];
+    assert!(app.compose(&mut buf, 1200, 800, 0).is_some());
+    for btn in app.toolbar_entries() {
+        assert!(app.ui.toolbar_geom.rect_of(btn.id).is_some(), "14px missing {}", btn.id);
+    }
+    let acc_14 = app.ui.toolbar_geom.rect_of("accounts").unwrap();
+    assert!(acc_14[3] - acc_14[1] >= 34.0, "{acc_14:?}");
+
+    app.apply_font_px(20);
+    assert!(app.compose(&mut buf, 1200, 800, 0).is_some());
+    assert_eq!(app.ui.toolbar_geom.rect_of("theme"), None, "20px drops theme first");
+    for btn in app.toolbar_entries().into_iter().filter(|b| b.id != "theme") {
+        let r = app.ui.toolbar_geom.rect_of(btn.id).unwrap_or_else(|| panic!("20px missing {}", btn.id));
+        assert!(r[2] <= 1200.0, "{} exceeded 1200: {r:?}", btn.id);
+    }
+    let acc_20 = app.ui.toolbar_geom.rect_of("accounts").unwrap();
+    assert_eq!((acc_20[2] - acc_20[0], acc_20[3] - acc_20[1]), (25.0, 25.0));
 }

@@ -81,6 +81,9 @@ pub struct Form {
     pub(super) local: bool,
     pub(super) local_hosts: Vec<Option<String>>,
     pub(super) local_host_idx: usize,
+    pub(super) host_popup_open: bool,
+    pub(super) host_popup_sel: usize,
+    pub(super) host_popup_top: usize,
     pub(super) scan_host: Option<String>,
     pub(super) servers: Vec<Server>,
     pub(super) server: usize,
@@ -228,6 +231,7 @@ impl App {
         } else {
             last["cwd"].as_str().unwrap_or("").to_string()
         };
+        let sidebar_host = self.ui.sidebar.ssh_host.clone();
         let Some(p) = self.ui.panel.as_mut() else { return };
         let kind = match last["kind"].as_str() {
             Some(k) if PROVIDERS.contains(&k) => k,
@@ -255,14 +259,18 @@ impl App {
             (true, Some(_)) => "The claude program's help was not recognised: only the default model and effort are offered.".into(),
             _ => String::new(),
         };
-        let (local_hosts, local_host_idx) = local::host_choices(&p.ssh_hosts, kept.as_ref());
+        let (local_hosts, local_host_idx) = local::host_choices(&p.ssh_hosts, kept.as_ref(), sidebar_host.as_deref());
+        let initial_host = local_hosts.get(local_host_idx).and_then(|h| h.as_deref());
+        let kept_matches = kept.as_ref().is_some_and(|k| k.ssh_host.as_deref() == initial_host);
         p.form = Some(Form {
             focus: if kind == "local" { Field::Server } else { Field::Folder },
             folder: default_folder, is_git: false, git_repo: String::new(), checked_folder: "\x00".to_string(),
             worktree: false, branch: String::new(), name: String::new(), model, effort, models, efforts,
-            recent: list("recent"), pending_start_req: 0, local: kind == "local", local_hosts, local_host_idx, scan_host: None,
-            local_model: kept.as_ref().map_or_else(String::new, |s| s.models[0].clone()),
-            servers: kept.iter().cloned().collect(), server: 0, kept, scanned: false, scan_req: 0, wiz: None, bot_dir: None,
+            recent: list("recent"), pending_start_req: 0, local: kind == "local", local_hosts, local_host_idx,
+            host_popup_open: false, host_popup_sel: local_host_idx, host_popup_top: 0, scan_host: None,
+            local_model: if kept_matches { kept.as_ref().map_or_else(String::new, |s| s.models[0].clone()) } else { String::new() },
+            servers: if kept_matches { kept.iter().cloned().collect() } else { Vec::new() },
+            server: 0, kept, scanned: false, scan_req: 0, wiz: None, bot_dir: None,
         });
         self.form_check_git();
         self.form_resume();
@@ -286,6 +294,7 @@ impl App {
     pub(crate) fn form_open_at_host(&mut self, folder: String, ssh_host: Option<String>) {
         self.form_open();
         self.form_leave_local();
+        let local_target = ssh_host.clone();
         if let Some(host) = ssh_host {
             let ssh_map = self.ui.ssh_hosts.clone();
             self.with_form(|p, _| {
@@ -306,6 +315,9 @@ impl App {
             });
         }
         self.with_form(|_, f| {
+            if let Some(host) = local_target.as_deref() {
+                local::select_local_host_name(f, Some(host));
+            }
             f.folder = folder;
             f.checked_folder = "\x00".to_string();
         });
@@ -447,7 +459,7 @@ impl App {
             "folder": self.live(p, f, Field::Folder), "is_git": f.is_git, "git_repo": f.git_repo, "worktree": f.worktree, "branch": self.live(p, f, Field::Branch),
             "name": self.live(p, f, Field::Name), "model": f.model, "effort": f.effort, "mode": p.mode,
             "models": f.models, "efforts": f.efforts, "recent": f.recent, "problem": self.form_problem(p, f),
-            "local": f.local, "local_host": f.local_host(), "local_hosts": f.local_hosts, "servers": f.servers.iter().map(local_rows::line).collect::<Vec<_>>(), "server": f.server, "local_model": f.local_model, "scanned": f.scanned,
+            "local": f.local, "local_host": f.local_host(), "local_hosts": f.local_hosts, "host_popup": self.wizard_host_popup_json(f), "servers": f.servers.iter().map(local_rows::line).collect::<Vec<_>>(), "server": f.server, "local_model": f.local_model, "scanned": f.scanned,
             "wizard": self.wizard_json(p, f), "tiles": self.tiles_json(), "cards": self.cards_json(),
         })
     }
@@ -506,7 +518,7 @@ impl App {
         let mut look = false;
         self.with_form(|p, f| match f.focus {
             Field::Provider => look = wizard::set_provider(p, f, &next(&PROVIDERS.map(String::from), &p.provider, by)),
-            Field::Host if f.local => { let _ = local::cycle_local_host(f, by); }
+            Field::Host if f.local => look = local::cycle_local_host(f, by),
             Field::Pick(i) => f.focus = Field::Pick((i as isize + by).rem_euclid(wizard::PICKS.len() as isize) as usize),
             Field::Server if f.local => {
                 f.server = local_rows::step(f.servers.len(), f.server, by);
@@ -742,6 +754,9 @@ impl App {
             Step::Label if matches!(key, Key::Named(NamedKey::ArrowDown)) => self.cycle_label_host(1),
             Step::Label if matches!(key, Key::Named(NamedKey::Tab)) => self.cycle_label_host(if shift { -1 } else { 1 }),
             Step::NewSession => {
+                if self.wizard_host_popup_key(key, event.repeat) {
+                    return true;
+                }
                 match key {
                     Key::Named(NamedKey::Escape) if self.wizard_escape() => {} // a step back
                     Key::Named(NamedKey::Escape) => return false, // the panel's own: close

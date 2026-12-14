@@ -44,12 +44,19 @@ pub enum Action {
     LlmClose,
     LlmAllUsers,
     LlmMore,
+    LlmHostPrev,
+    LlmHostNext,
+    LlmHostPopup,
+    LlmHostItem(usize),
     SandboxAct(u8),
     SandboxPick(usize),
     PathCopy,
     WindowMax,
     LlmPick(usize),
     WizardPick(usize),
+    WizardChipStep(usize, i8),
+    WizardHostPopup,
+    WizardHostItem(usize),
     /// A click on one of the five pictures of an account's page, which is the key `.0` (`M24-P03`).
     AccountAct(char),
     /// A click on picture `.0` of the providers (Claude, agy, Codex) on the screen of a new account (`M25-P11`).
@@ -164,7 +171,8 @@ impl Controls {
     #[allow(clippy::too_many_arguments)]
     pub fn button(&mut self, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, r: Rect, label: &str, fill: u32, ink: Color, action: Action) {
         rect(buf, width, height, r[0] as i32, r[1] as i32, (r[2] - r[0]) as i32, (r[3] - r[1]) as i32, fill);
-        let pad = 6.0 * self.scale;
+        let tw = self.width(fs, label);
+        let pad = ((r[2] - r[0] - tw).max(0.0) * 0.5).min(6.0 * self.scale);
         self.text(fs, swash, buf, width, height, r[0] + pad, r[1], r[2] as i32, label, ink);
         self.hits.push(Hit { rect: r, action });
     }

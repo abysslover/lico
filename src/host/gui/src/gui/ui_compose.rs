@@ -332,6 +332,7 @@ impl App {
         self.draw_call_room_controls(&mut buf, width, height, list_w, chat_top);
         self.draw_mention_popup(&mut buf, width, height, list_w);
         self.draw_sidebar_host_popup(&mut buf, width, height);
+        self.draw_wizard_host_popup(&mut buf, width, height);
         self.draw_sidebar_bookmarks_popup(&mut buf, width, height); self.draw_dirmenu(&mut buf, width, height); self.draw_chatmenu(&mut buf, width, height);
         self.draw_approval_modal(&mut buf, width, height, list_w, top, chat_top, hint_y);
         self.draw_llm_find(&mut buf, width, height, top, chat_top, hint_y);

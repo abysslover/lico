@@ -1,4 +1,4 @@
-//! The new-session wizard without a host (`M22-P04b`, `M23-P03`): five icons first (the second is `agy`, the fifth the terminal), then the account and folder (or the server), then the options and the start; the rows are the
+//! The new-session wizard without a host (`M22-P04b`, `M23-P03`, `OD-226 B`): four icons first (the second is `agy`; Terminal is on the toolbar), then the account and folder (or the server), then the options and the start; the rows are the
 //! one-page form's own, so each of its functions is on one page of the wizard, and what the wizard starts is what the form would start for the same answers.
 
 use serde_json::json;
@@ -54,14 +54,14 @@ fn notice(app: &App) -> String {
 }
 
 #[test]
-fn the_wizard_opens_on_step_one_with_five_icons_and_no_text_row() {
+fn the_wizard_opens_on_step_one_with_four_icons_and_no_text_row() {
     let app = both();
     assert_eq!(page(&app), 0);
-    assert_eq!(rows(&app), ["Pick(0)", "Pick(1)", "Pick(2)", "Pick(3)", "Pick(4)"]);
+    assert_eq!(rows(&app), ["Pick(0)", "Pick(1)", "Pick(2)", "Pick(3)"]);
     assert_eq!(title(&app), "New session");
     assert_eq!(form(&app)["wizard"]["title"], "New session - step 1 of 3 - Choose");
     let tiles = app.wizard_tiles().unwrap();
-    assert_eq!(tiles.iter().map(|t| (t.provider, t.enabled)).collect::<Vec<_>>(), [("claude", true), ("agy", false), ("codex", true), ("local", true), ("terminal", true)]);
+    assert_eq!(tiles.iter().map(|t| (t.provider, t.enabled)).collect::<Vec<_>>(), [("claude", true), ("agy", false), ("codex", true), ("local", true)]);
     assert!(!app.text_mode(), "no row takes text on the first step");
     let (_, body) = app.panel_view().unwrap();
     let said = body.join("\n");
@@ -75,7 +75,7 @@ fn the_wizard_opens_on_step_one_with_five_icons_and_no_text_row() {
 fn a_tile_of_a_provider_with_no_account_is_grey_and_says_why_and_local_never_is() {
     let mut app = opened(false, &[]);
     let enabled = |app: &App| app.wizard_tiles().unwrap().iter().map(|t| t.enabled).collect::<Vec<_>>();
-    assert_eq!(enabled(&app), [false, false, false, true, true], "Local LLM and the terminal work with no account; agy is found or not on the machine, not by an account");
+    assert_eq!(enabled(&app), [false, false, false, true], "Local LLM works with no account; agy is found or not on the machine, not by an account");
     app.wizard_pick(0);
     assert_eq!(page(&app), 0, "a grey tile is not taken");
     assert!(notice(&app).contains("Claude") && notice(&app).contains("account"), "{}", notice(&app));
@@ -83,7 +83,7 @@ fn a_tile_of_a_provider_with_no_account_is_grey_and_says_why_and_local_never_is(
     let (_, body) = app.panel_view().unwrap();
     assert!(body.iter().any(|l| l.contains("Claude") && l.contains("account")), "the word line says why: {body:?}");
     app.ui.panel.as_mut().unwrap().accounts = vec![account("a3", "codex", "Lab", true)];
-    assert_eq!(enabled(&app), [false, false, true, true, true], "an account of one provider lights that provider only");
+    assert_eq!(enabled(&app), [false, false, true, true], "an account of one provider lights that provider only");
     app.wizard_pick(3);
     assert_eq!(page(&app), 1, "Local LLM is chosen with no Claude account");
 }
@@ -369,12 +369,12 @@ fn left_and_right_move_over_the_icons_and_a_click_on_a_back_or_next_row_acts() {
     assert_eq!(form(&app)["focus"], "Pick(0)");
     app.form_cycle(1);
     assert_eq!(form(&app)["focus"], "Pick(1)");
-    for _ in 0..4 {
+    for _ in 0..3 {
         app.form_cycle(1);
     }
     assert_eq!(form(&app)["focus"], "Pick(0)", "round");
     app.form_cycle(-1);
-    assert_eq!(form(&app)["focus"], "Pick(4)");
+    assert_eq!(form(&app)["focus"], "Pick(3)");
     app.wizard_pick(0);
     let next = rows(&app).iter().position(|r| r == "Next").unwrap();
     assert!(app.form_click(next));
@@ -433,8 +433,8 @@ fn the_state_says_the_step_the_tiles_and_nothing_when_the_one_page_form_is_open(
     let f = form(&app);
     assert_eq!((f["wizard"]["page"].clone(), f["wizard"]["pages"].clone(), f["wizard"]["home"].clone()), (json!(0), json!(3), json!(false)));
     let tiles = f["tiles"].as_array().unwrap();
-    assert_eq!(tiles.iter().map(|t| t["provider"].as_str().unwrap()).collect::<Vec<_>>(), ["claude", "agy", "codex", "local", "terminal"]);
-    assert_eq!(tiles.iter().map(|t| t["word"].as_str().unwrap()).collect::<Vec<_>>(), ["Claude", "agy", "Codex", "Local LLM", "Terminal"]);
+    assert_eq!(tiles.iter().map(|t| t["provider"].as_str().unwrap()).collect::<Vec<_>>(), ["claude", "agy", "codex", "local"]);
+    assert_eq!(tiles.iter().map(|t| t["word"].as_str().unwrap()).collect::<Vec<_>>(), ["Claude", "agy", "Codex", "Local LLM"]);
     assert_eq!(tiles.iter().filter(|t| t["focus"] == json!(true)).count(), 1);
     let one_page = app_with_form();
     assert_eq!((form(&one_page)["wizard"].clone(), form(&one_page)["tiles"].clone()), (json!(null), json!(null)));
@@ -463,26 +463,24 @@ fn the_wizard_steps_and_their_text_fit_a_window_of_600_pixels() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- the terminal icon (`M23-P03`, `M23-P03a`)
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- the terminal toolbar icon (`OD-226 B`)
 
 #[test]
-fn the_terminal_icon_needs_no_account_and_has_the_fifth_place() {
+fn the_terminal_picture_left_the_wizard_and_lives_on_the_toolbar_instead() {
     let app = opened(false, &[]);
-    assert_eq!(rows(&app), ["Pick(0)", "Pick(1)", "Pick(2)", "Pick(3)", "Pick(4)"]);
+    assert_eq!(rows(&app), ["Pick(0)", "Pick(1)", "Pick(2)", "Pick(3)"]);
     let tiles = app.wizard_tiles().unwrap();
-    assert_eq!(tiles.iter().map(|t| (t.provider, t.word, t.enabled)).collect::<Vec<_>>(), [("claude", "Claude", false), ("agy", "agy", false), ("codex", "Codex", false), ("local", "Local LLM", true), ("terminal", "Terminal", true)]);
-    let said = app.panel_view().unwrap().1.join("\n");
-    assert!(!said.contains("Terminal needs") && !said.contains("and Terminal"), "a terminal is never said to need an account: {said}");
+    assert_eq!(tiles.iter().map(|t| (t.provider, t.word, t.enabled)).collect::<Vec<_>>(), [("claude", "Claude", false), ("agy", "agy", false), ("codex", "Codex", false), ("local", "Local LLM", true)]);
 }
 
 #[test]
-fn choosing_the_terminal_opens_a_shell_at_once_with_no_step_and_no_account() {
+fn choosing_the_terminal_toolbar_icon_opens_a_shell_at_once_with_no_step_and_no_account() {
     let mut app = opened(false, &[]);
-    app.wizard_pick(4);
+    app.toolbar_click("new_terminal");
     assert!(app.ui.panel.is_none(), "the panel is gone: the Terminal icon has no step after it");
     assert!(app.ui.flash.as_deref().is_some_and(|f| f.contains("terminal refused")), "(no host answers here, and the window says so): {:?}", app.ui.flash);
     let mut with_accounts = both();
-    with_accounts.wizard_pick(4);
+    with_accounts.toolbar_click("new_terminal");
     assert!(with_accounts.ui.panel.is_none(), "the same with accounts: nothing is asked");
 }
 
@@ -531,13 +529,13 @@ fn another_icon_is_still_a_step_and_the_focus_returns_to_it_on_back() {
 }
 
 #[test]
-fn left_and_right_go_round_the_five_icons() {
+fn left_and_right_go_round_the_four_icons() {
     let mut app = both();
-    app.form_focus(Field::Pick(4));
+    app.form_focus(Field::Pick(3));
     app.form_cycle(1);
-    assert_eq!(form(&app)["focus"], "Pick(0)", "after the fifth, the first");
+    assert_eq!(form(&app)["focus"], "Pick(0)", "after the fourth, the first");
     app.form_cycle(-1);
-    assert_eq!(form(&app)["focus"], "Pick(4)", "and before the first, the fifth");
+    assert_eq!(form(&app)["focus"], "Pick(3)", "and before the first, the fourth");
 }
 
 // ---- M22-P07: the choices of steps two and three as chips and cards painted over the rows ----

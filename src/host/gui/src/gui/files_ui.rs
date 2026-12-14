@@ -66,7 +66,7 @@ pub struct Explorer {
 }
 
 impl Explorer {
-    pub(super) fn new(ssh_host: Option<String>, ssh_hosts: Vec<String>, cwd: String) -> Self {
+    pub(crate) fn new(ssh_host: Option<String>, ssh_hosts: Vec<String>, cwd: String) -> Self {
         Self {
             ssh_host,
             ssh_hosts,

@@ -93,7 +93,9 @@ fn local_exit_and_quit_slash_commands_dismiss_tab_without_sending_input_and_tool
     // the toolbar is the account icon and the four others, the sixth being the word search (and Copy while lines are selected); Send to session is the Session menu's entry (M22-P04)
     let send = |app: &super::super::App| app.menu_entries(1).into_iter().find(|e| e.cmd == super::super::menu::Cmd::SendTo).map(|e| e.reason);
     let btns = app.toolbar_entries();
-    assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "words", "new_browser", "dashboard", "theme"]);
+    assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "theme"]);
+    let term_btn = btns.iter().find(|b| b.id == "new_terminal").unwrap();
+    assert_eq!((term_btn.icon.map(super::icons::Icon::name), term_btn.reason, term_btn.gap_before, term_btn.at_right), (Some("terminal"), None, false, false));
     assert_eq!(btns.iter().map(|b| b.label.as_str()).skip(1).take(2).collect::<Vec<_>>(), ["New global Bot", "New session"], "M25-P10/M27-P04: the Bot comes before the session; a row with no folder is the global space, so the robot says it makes a global Bot");
     assert_eq!(send(&app), Some(Some("nothing to send: type in the input box or select lines")));
 
@@ -145,6 +147,11 @@ fn the_account_icon_comes_first_is_lit_only_when_the_host_says_there_is_no_accou
     assert_eq!(word(&app), "Accounts");
     app.sync_accounts_value(&json!({"ok": 1, "accounts": []}));
     assert!(word(&app).contains("add one"), "the word beside the icon says what to do: {}", word(&app));
+    app.form_open_wizard(false);
+    assert!(app.ui.panel.is_some());
+    app.toolbar_click("new_terminal");
+    assert!(app.ui.panel.is_none(), "clicking the terminal toolbar icon closes an open panel");
+    assert!(app.ui.flash.as_deref().is_some_and(|f| f.contains("terminal refused")), "{:?}", app.ui.flash);
 }
 
 #[test]

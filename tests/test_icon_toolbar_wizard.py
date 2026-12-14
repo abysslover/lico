@@ -86,9 +86,9 @@ def test_the_account_icon_leads_the_toolbar_it_is_lit_while_there_is_no_account_
         with ProductWindow(**kwargs) as w:
             _ready(w)
             buttons = wait_for(lambda: (b := w.ui()["toolbar"]["buttons"]) and b[0]["active"] and b)  # the host has answered: there is no account
-            assert [b["id"] for b in buttons] == ["accounts", "new_bot", "new_session", "words", "new_browser", "dashboard", "theme"], [b["id"] for b in buttons]  # M27-P04: the owner's order, the theme last
-            assert [b["icon"] for b in buttons] == ["account", "bot", "plus", "search", "browser", "dashboard", "moon"]
-            assert buttons[0]["label"].startswith("Accounts: none yet") and [b["active"] for b in buttons] == [True, False, False, False, False, False, False]
+            assert [b["id"] for b in buttons] == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "theme"], [b["id"] for b in buttons]  # M27-P04 + OD-226 B: the owner's order, the theme last
+            assert [b["icon"] for b in buttons] == ["account", "bot", "plus", "search", "browser", "terminal", "dashboard", "moon"]
+            assert buttons[0]["label"].startswith("Accounts: none yet") and [b["active"] for b in buttons] == [True, False, False, False, False, False, False, False]
             # the Dashboard is the one that may be greyed (it needs a folder: M27-P04); the plus and the robot never are: Local LLM needs no account, and the robot makes a global Bot with no folder
             has_folder = bool(w.ui()["sidebar"]["cwd"]) and not w.ui()["sidebar"]["global_scope"]
             assert all(b["enabled"] and b["reason"] is None for b in buttons if b["id"] != "dashboard") and all(b["rect"] for b in buttons), "the plus and the robot are not greyed: Local LLM needs no account"
@@ -122,18 +122,18 @@ def test_the_plus_shows_three_icons_one_is_grey_without_an_account_and_each_step
             _ready(w)
             w.click(*centre(_button(w, "new_session")["rect"]))
 
-            # step one: five icons and nothing else; Codex has no account here and agy is not on the window's PATH, so they are grey, and Local LLM and Terminal never are
+            # step one: four icons and nothing else; Codex has no account here and agy is not on the window's PATH, so they are grey, and Local LLM never is
             first = _step(w, 0)
             form = first["form"]
             assert step_title(first) == "New session - step 1 of 3 - Choose" and first["text_entry"] is False
-            assert [t["provider"] for t in form["tiles"]] == ["claude", "agy", "codex", "local", "terminal"] and [t["enabled"] for t in form["tiles"]] == [True, False, False, True, True]
-            assert [t["icon"] for t in form["tiles"]] == ["claude", "agy", "codex", "local", "terminal"] and [t["word"] for t in form["tiles"]] == ["Claude", "agy", "Codex", "Local LLM", "Terminal"]
+            assert [t["provider"] for t in form["tiles"]] == ["claude", "agy", "codex", "local"] and [t["enabled"] for t in form["tiles"]] == [True, False, False, True]
+            assert [t["icon"] for t in form["tiles"]] == ["claude", "agy", "codex", "local"] and [t["word"] for t in form["tiles"]] == ["Claude", "agy", "Codex", "Local LLM"]
             said = "\n".join(first["body"])
             assert not any(word in said for word in ("Provider", "Account", "Folder", "Name", "Model", "Effort", "Start session")), first["body"]
             assert "Codex needs an account first" in said and "agy is not installed on this machine" in said and "agy needs an account" not in said, first["body"]
             rects = [t["rect"] for t in form["tiles"]]
             assert len({(round(r[2] - r[0]), round(r[3] - r[1])) for r in rects}) == 1 and rects[0][2] - rects[0][0] >= 40 and all(a[2] < b[0] for a, b in zip(rects, rects[1:])), rects
-            claude, agy, codex, local, _terminal = rects
+            claude, agy, codex, local = rects
             assert _ink(w, claude, 180) > 150 and _ink(w, local, 180) > 150, "the icons are drawn"
             assert _ink(w, codex, 180) == 0 and _ink(w, codex, 90) > 100 and _ink(w, agy, 180) == 0 and _ink(w, agy, 90) > 100, "the icons with no account and with no agy are drawn dim"
             assert form["tiles"][0]["focus"] is True and _gray(w, claude) > _gray(w, local) > _gray(w, codex), "the focus is lit, an icon that can be chosen is not, a grey one is darker still"
@@ -141,7 +141,7 @@ def test_the_plus_shows_three_icons_one_is_grey_without_an_account_and_each_step
             # the pointer lights an icon, and the word under the icons is the one the pointer is on
             w.move(*centre(local))
             hovered = _step(w, 0)["form"]["tiles"]
-            assert [t["hover"] for t in hovered] == [False, False, False, True, False] and _gray(w, local) == _gray(w, claude), hovered
+            assert [t["hover"] for t in hovered] == [False, False, False, True] and _gray(w, local) == _gray(w, claude), hovered
             assert "Local LLM" in _step(w, 0)["body"], "the word of the icon the pointer is on"
 
             # a click on a grey icon takes nothing: it says why
@@ -215,7 +215,7 @@ def test_local_llm_needs_no_account_and_looks_at_this_machine_as_soon_as_its_ico
                 _ready(w)
                 w.click(*centre(_button(w, "new_session")["rect"]))
                 first = _step(w, 0)
-                assert [t["enabled"] for t in first["form"]["tiles"]] == [False, False, False, True, True], "no account and no agy: Claude, agy and Codex are grey, Local LLM and Terminal are not"
+                assert [t["enabled"] for t in first["form"]["tiles"]] == [False, False, False, True], "no account and no agy: Claude, agy and Codex are grey, Local LLM is not"
                 assert first["form"]["focus"] == "Pick(3)", "and it has the focus"
                 assert any("Claude and Codex need an account first" in line for line in first["body"]), first["body"]
                 time.sleep(0.8)

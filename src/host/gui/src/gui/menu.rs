@@ -23,6 +23,7 @@ pub enum Cmd {
     /// The Dashboard of the work directory (`M27-P04`).
     Dashboard,
     NewBrowser,
+    NewTerminal,
     NewLocalBrowser,
     ReopenTab,
     ForgetPages,
@@ -157,6 +158,7 @@ pub(crate) fn place_of(cmd: Cmd) -> Place {
         | Cmd::SearchAll
         | Cmd::CycleTheme
         | Cmd::Words
+        | Cmd::NewTerminal
         | Cmd::BotHere
         | Cmd::Dashboard
         | Cmd::Older
@@ -396,6 +398,7 @@ impl App {
             Cmd::NewSession => self.form_open_wizard(false),
             Cmd::NewGlobalSession => self.form_open_wizard(true),
             Cmd::NewBrowser => self.browser_prompt(false),
+            Cmd::NewTerminal => self.terminal_open_here(),
             Cmd::NewLocalBrowser => self.browser_prompt(true),
             Cmd::CycleTheme => self.cycle_theme(),
             Cmd::Words => self.words_toggle(),

@@ -13,6 +13,7 @@ use super::approval_modal::{darken_region, draw_centered_btn, ALLOW_LIVE, DIVIDE
 use super::controls::{self, Action, Rect};
 use super::jobs::AsyncJob;
 use super::llm_rows::{self as rows, Entry, Item};
+use super::panel::files_ui::HOST_POPUP_MAX_VIS;
 use super::sidebar_chats::chats_error_text;
 use super::ui::rect;
 use super::{clean, App};
@@ -46,6 +47,10 @@ pub(crate) struct Geom {
     pub close: Option<Rect>,
     pub all_users: Option<Rect>,
     pub more: Option<Rect>,
+    pub host_prev: Option<Rect>,
+    pub host_btn: Option<Rect>,
+    pub host_next: Option<Rect>,
+    pub host_items: Vec<(usize, Rect)>,
     pub rows: Vec<(usize, Rect)>,
     pub cols: usize,
 }
@@ -62,6 +67,9 @@ pub(crate) struct LlmFind {
     pub sel: usize,       // the selected server (its place among the shown servers)
     pub fold_open: bool,
     pub req: u64,
+    pub host_popup_open: bool,
+    pub host_popup_sel: usize,
+    pub host_popup_top: usize,
     pub geom: Geom,
 }
 
@@ -146,6 +154,46 @@ impl LlmFind {
         };
         (self.scroll, self.sel, self.fold_open) = (0, 0, false);
     }
+
+    fn sync_host_popup_scroll(&mut self, max_vis: usize) {
+        let total = self.hosts.len();
+        if total == 0 {
+            self.host_popup_sel = 0;
+            self.host_popup_top = 0;
+            return;
+        }
+        let vis = max_vis.max(1).min(total);
+        self.host_popup_sel = self.host_popup_sel.min(total - 1);
+        let max_top = total.saturating_sub(vis);
+        if self.host_popup_sel < self.host_popup_top {
+            self.host_popup_top = self.host_popup_sel;
+        } else if self.host_popup_sel >= self.host_popup_top + vis {
+            self.host_popup_top = self.host_popup_sel + 1 - vis;
+        }
+        self.host_popup_top = self.host_popup_top.min(max_top);
+    }
+
+    fn toggle_host_popup(&mut self) {
+        if self.host_popup_open {
+            self.host_popup_open = false;
+            return;
+        }
+        if self.hosts.is_empty() {
+            return;
+        }
+        self.host_popup_sel = self.host_idx.min(self.hosts.len() - 1);
+        self.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+        self.host_popup_open = true;
+    }
+
+    fn select_host(&mut self, idx: usize, kept: &[Kept]) {
+        self.host_popup_open = false;
+        if idx < self.hosts.len() {
+            self.host_idx = idx;
+            self.host_popup_sel = idx;
+            self.restore(kept);
+        }
+    }
 }
 
 impl App {
@@ -153,7 +201,34 @@ impl App {
         let listed = self.host_call_within(json!({"op": "ssh.hosts"}), 3);
         let mut hosts: Vec<Option<String>> = vec![None];
         hosts.extend(listed["hosts"].as_array().into_iter().flatten().filter_map(|h| h["host"].as_str()).map(|h| Some(super::clean(h))));
-        let mut f = LlmFind { hosts, host_idx: 0, all_users: false, scan: Scan::Idle, at: None, cached: false, asked: None, scroll: 0, sel: 0, fold_open: false, req: 0, geom: Geom::default() };
+        let preferred = self.ui.sidebar.ssh_host.as_deref().filter(|h| !h.is_empty()).map(super::clean);
+        let host_idx = if let Some(ref h) = preferred {
+            if let Some(pos) = hosts.iter().position(|x| x.as_deref() == Some(h.as_str())) {
+                pos
+            } else {
+                hosts.push(Some(h.clone()));
+                hosts.len() - 1
+            }
+        } else {
+            0
+        };
+        let mut f = LlmFind {
+            hosts,
+            host_idx,
+            all_users: false,
+            scan: Scan::Idle,
+            at: None,
+            cached: false,
+            asked: None,
+            scroll: 0,
+            sel: 0,
+            fold_open: false,
+            req: 0,
+            host_popup_open: false,
+            host_popup_sel: host_idx,
+            host_popup_top: 0,
+            geom: Geom::default(),
+        };
         f.restore(&self.ui.sidebar.llm_cache);
         self.ui.sidebar.llm = Some(f);
         self.dirty = true;
@@ -161,7 +236,21 @@ impl App {
 
     fn llm_find_close(&mut self) {
         self.ui.sidebar.llm = None;
-        let ours = |a: &Action| matches!(a, Action::ModalBackdrop | Action::LlmScan | Action::LlmClose | Action::LlmAllUsers | Action::LlmMore | Action::LlmPick(_));
+        let ours = |a: &Action| {
+            matches!(
+                a,
+                Action::ModalBackdrop
+                    | Action::LlmScan
+                    | Action::LlmClose
+                    | Action::LlmAllUsers
+                    | Action::LlmMore
+                    | Action::LlmPick(_)
+                    | Action::LlmHostPrev
+                    | Action::LlmHostNext
+                    | Action::LlmHostPopup
+                    | Action::LlmHostItem(_)
+            )
+        };
         self.ui.controls.hits.retain(|h| !ours(&h.action));
         self.dirty = true;
     }
@@ -238,6 +327,41 @@ impl App {
         if self.ui.sidebar.llm.is_none() || self.ui.mods.control_key() || self.ui.mods.alt_key() {
             return false;
         }
+        if self.ui.sidebar.llm.as_ref().is_some_and(|f| f.host_popup_open) {
+            let kept = std::mem::take(&mut self.ui.sidebar.llm_cache);
+            if let Some(f) = self.ui.sidebar.llm.as_mut() {
+                match &event.logical_key {
+                    Key::Named(NamedKey::Escape) if !event.repeat => f.host_popup_open = false,
+                    Key::Named(NamedKey::Enter | NamedKey::Space) if !event.repeat => {
+                        let sel = f.host_popup_sel;
+                        f.select_host(sel, &kept);
+                    }
+                    Key::Named(NamedKey::ArrowUp) => {
+                        f.host_popup_sel = f.host_popup_sel.saturating_sub(1);
+                        f.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+                    }
+                    Key::Named(NamedKey::ArrowDown) => {
+                        f.host_popup_sel = (f.host_popup_sel + 1).min(f.hosts.len().saturating_sub(1));
+                        f.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+                    }
+                    Key::Named(NamedKey::PageUp) => {
+                        f.host_popup_top = f.host_popup_top.saturating_sub(HOST_POPUP_MAX_VIS);
+                        f.host_popup_sel = f.host_popup_sel.saturating_sub(HOST_POPUP_MAX_VIS);
+                        f.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+                    }
+                    Key::Named(NamedKey::PageDown) => {
+                        let total = f.hosts.len();
+                        f.host_popup_top = (f.host_popup_top + HOST_POPUP_MAX_VIS).min(total.saturating_sub(HOST_POPUP_MAX_VIS));
+                        f.host_popup_sel = (f.host_popup_sel + HOST_POPUP_MAX_VIS).min(total.saturating_sub(1));
+                        f.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+                    }
+                    _ => {}
+                }
+            }
+            self.ui.sidebar.llm_cache = kept;
+            self.dirty = true;
+            return true;
+        }
         let press = match &event.logical_key {
             Key::Named(NamedKey::Enter) => Some(Press::Scan),
             Key::Named(NamedKey::Escape) => Some(Press::Close),
@@ -264,6 +388,8 @@ impl App {
             (false, Press::Prev | Press::Next | Press::AllUsers) => {
                 let kept = std::mem::take(&mut self.ui.sidebar.llm_cache);
                 if let Some(f) = self.ui.sidebar.llm.as_mut() {
+                    f.host_popup_open = false;
+                    f.host_popup_sel = f.host_idx;
                     f.restore(&kept); // the answer was about another choice: this one's own, or none
                 }
                 self.ui.sidebar.llm_cache = kept;
@@ -279,14 +405,51 @@ impl App {
             Action::LlmClose => self.llm_apply(Press::Close),
             Action::LlmAllUsers => self.llm_apply(Press::AllUsers),
             Action::LlmMore => self.llm_apply(Press::Fold),
+            Action::LlmHostPrev => self.llm_apply(Press::Prev),
+            Action::LlmHostNext => self.llm_apply(Press::Next),
+            Action::LlmHostPopup => {
+                if let Some(f) = self.ui.sidebar.llm.as_mut() {
+                    f.toggle_host_popup();
+                }
+                self.dirty = true;
+            }
+            Action::LlmHostItem(idx) => {
+                let kept = std::mem::take(&mut self.ui.sidebar.llm_cache);
+                if let Some(f) = self.ui.sidebar.llm.as_mut() {
+                    f.select_host(*idx, &kept);
+                }
+                self.ui.sidebar.llm_cache = kept;
+                self.dirty = true;
+            }
             Action::LlmPick(i) => {
                 if let Some(f) = self.ui.sidebar.llm.as_mut() {
                     f.sel = *i;
                 }
                 self.dirty = true;
             }
+            Action::ModalBackdrop if self.ui.sidebar.llm.as_ref().is_some_and(|f| f.host_popup_open) => {
+                if let Some(f) = self.ui.sidebar.llm.as_mut() {
+                    f.host_popup_open = false;
+                }
+                self.dirty = true;
+            }
             _ => return false,
         }
+        true
+    }
+
+    pub(crate) fn llm_wheel(&mut self, lines: isize) -> bool {
+        let Some(f) = self.ui.sidebar.llm.as_mut().filter(|f| f.host_popup_open) else {
+            return false;
+        };
+        if lines == 0 {
+            return true;
+        }
+        let step = -lines;
+        let max_idx = f.hosts.len().saturating_sub(1) as isize;
+        f.host_popup_sel = (f.host_popup_sel as isize).saturating_add(step.clamp(-4, 4)).clamp(0, max_idx) as usize;
+        f.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+        self.dirty = true;
         true
     }
 
@@ -319,12 +482,28 @@ impl App {
         let note = if all.iter().any(|i| i.ids.is_empty()) { rows::NO_MODEL_NOTE } else { "" };
         let place = f.host().map_or("this machine".to_string(), |h| format!("ssh host {h}"));
         let scan_label = if f.scan == Scan::Running { "Looking..." } else if matches!(f.scan, Scan::Done(_)) { "Refresh" } else { "Scan" };
-        json!({"open": true, "host": f.host(), "hosts": f.hosts, "all_users": f.all_users, "state": state, "message": message,
+        let host_items: Vec<Value> = f
+            .geom
+            .host_items
+            .iter()
+            .filter_map(|(idx, rect)| {
+                let host = f.hosts.get(*idx)?;
+                Some(json!({
+                    "index": idx,
+                    "host": host,
+                    "text": host.as_deref().map_or("This machine".to_string(), |h| format!("ssh:{h}")),
+                    "selected": *idx == f.host_popup_sel,
+                    "active": *idx == f.host_idx,
+                    "rect": rect,
+                }))
+            })
+            .collect();
+        json!({"open": true, "host": f.host(), "hosts": f.hosts, "host_idx": f.host_idx, "host_popup_open": f.host_popup_open, "all_users": f.all_users, "state": state, "message": message,
                "rows": shown.iter().map(|&i| rows::row_text(&all[i])).collect::<Vec<_>>(), "items": items, "selected": shown.contains(&f.sel).then_some(f.sel), "endpoints": endpoints,
                "folded": {"count": folded, "open": f.fold_open, "label": if folded > 0 { rows::fold_label(folded, f.fold_open) } else { String::new() }},
                "detail": detail, "note": note, "place_lines": controls::wrap_cols(&clean(&place), cols), "cols": cols, "cached": f.cached, "age_s": age,
                "found": age.map_or(String::new(), |a| format!("found {}", rows::age_words(a))), "scan_label": scan_label,
-               "rects": {"scan": r(&f.geom.scan), "close": r(&f.geom.close), "all_users": r(&f.geom.all_users), "more": r(&f.geom.more), "items": shown.iter().map(|&i| row_rect(i)).collect::<Vec<_>>()}})
+               "rects": {"scan": r(&f.geom.scan), "close": r(&f.geom.close), "all_users": r(&f.geom.all_users), "more": r(&f.geom.more), "host_prev": r(&f.geom.host_prev), "host_btn": r(&f.geom.host_btn), "host_next": r(&f.geom.host_next), "host_items": host_items, "items": shown.iter().map(|&i| row_rect(i)).collect::<Vec<_>>()}})
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -332,6 +511,12 @@ impl App {
         let now = self.clock_now();
         let Some(f) = self.ui.sidebar.llm.as_ref() else { return };
         let (all_users, scroll, sel, at, fold_open, cached) = (f.all_users, f.scroll, f.sel, f.at, f.fold_open, f.cached);
+        let (host_count, host_idx, host_popup_open, host_popup_sel, host_popup_top) = (f.hosts.len().max(1), f.host_idx, f.host_popup_open, f.host_popup_sel, f.host_popup_top);
+        let hosts_snapshot = f.hosts.clone();
+        let host_label_text = match f.host() {
+            Some(h) => format!("ssh:{h} ({}/{host_count}) v", host_idx + 1),
+            None => format!("This machine (1/{host_count}) v"),
+        };
         let place = f.host().map_or("this machine".to_string(), |h| format!("ssh host {h}"));
         let ssh = f.host().is_some();
         let waits = if ssh { "up to 20 seconds" } else { "up to 8 seconds" };
@@ -362,9 +547,9 @@ impl App {
         let detail: Vec<String> = if done && sel < kept_n + if fold_open { folded } else { 0 } { all.get(sel).map(|i| rows::detail(i, cols)).unwrap_or_default() } else { Vec::new() };
         let has_detail = !detail.is_empty();
         let note: Vec<String> = if done && all.iter().any(|i| i.ids.is_empty()) { controls::wrap_cols(rows::NO_MODEL_NOTE, cols).into_iter().take(3).collect() } else { Vec::new() };
-        let (header_h, btn_h, gap) = ((lh + 14.0 * s).floor(), (lh + 10.0 * s).floor(), (12.0 * s).floor());
+        let (header_h, host_row_h, btn_h, gap) = ((lh + 14.0 * s).floor(), (lh + 6.0 * s).floor(), (lh + 10.0 * s).floor(), (12.0 * s).floor());
         let blocks = [place_lines.len(), status_lines.len()].iter().sum::<usize>() + list_lines.max(1) + detail.len() + usize::from(has_detail) + note.len() + 1;
-        let modal_h = header_h + blocks as f32 * lh + gap * 5.0 + btn_h + (16.0 * s).floor();
+        let modal_h = header_h + host_row_h + (8.0 * s).floor() + blocks as f32 * lh + gap * 5.0 + btn_h + (16.0 * s).floor();
         let x0 = (((width as f32) - modal_w) * 0.5).floor().max(8.0);
         let x1 = (x0 + modal_w).min(width as f32 - 4.0).floor();
         let (ay0, ay1) = (top.floor(), hint_y.floor());
@@ -389,6 +574,23 @@ impl App {
         let title = format!("Local LLM servers  \u{00b7}  {}  \u{00b7}  {}", if ssh { "ssh host" } else { "this machine" }, if all_users { "all users' ports" } else { "your own processes' ports" });
         controls.text(fs, swash, buf, width, height, x0 + pad, (y0 + ((header_h - lh) * 0.5).floor()).max(y0), clip, &title, accent);
         let mut y = (y0 + header_h + gap).floor();
+        let on = Color::rgb(0xF4, 0xF7, 0xFB);
+        let mut geom = Geom { cols, ..Geom::default() };
+        controls.text(fs, swash, buf, width, height, x0 + pad, y + (3.0 * s).floor(), clip, "Host:", muted);
+        let step_w = (34.0 * s).floor();
+        let h_gap = (6.0 * s).floor();
+        let hx0 = (x0 + pad + controls.width(fs, "Host:") + 10.0 * s).floor();
+        let h_prev_r = [hx0, y, hx0 + step_w, y + host_row_h];
+        let h_next_r = [(x1 - pad - step_w).floor(), y, x1 - pad, y + host_row_h];
+        let h_btn_r = [h_prev_r[2] + h_gap, y, (h_next_r[0] - h_gap).max(h_prev_r[2] + h_gap + 80.0 * s), y + host_row_h];
+        let host_btn_fill = if host_popup_open { 0xFF28_4A6E } else { READ_LIVE };
+        draw_centered_btn(controls, fs, swash, buf, width, height, h_prev_r, "<", READ_LIVE, on, lh, s, Action::LlmHostPrev);
+        draw_centered_btn(controls, fs, swash, buf, width, height, h_btn_r, &host_label_text, host_btn_fill, on, lh, s, Action::LlmHostPopup);
+        draw_centered_btn(controls, fs, swash, buf, width, height, h_next_r, ">", READ_LIVE, on, lh, s, Action::LlmHostNext);
+        geom.host_prev = Some(h_prev_r);
+        geom.host_btn = Some(h_btn_r);
+        geom.host_next = Some(h_next_r);
+        y += host_row_h + (8.0 * s).floor();
         for line in &place_lines {
             controls.text(fs, swash, buf, width, height, x0 + pad, y, clip, line, muted); // the whole host name, wrapped: the title above is short
             y += lh;
@@ -398,7 +600,6 @@ impl App {
             y += lh;
         }
         y += gap;
-        let mut geom = Geom { cols, ..Geom::default() };
         if shown.is_empty() {
             controls.text(fs, swash, buf, width, height, x0 + pad, y, clip, if done && all.is_empty() { "(nothing listed)" } else { "" }, muted);
             y += lh;
@@ -448,7 +649,6 @@ impl App {
         let close_r = [(x1 - pad - bwd).floor(), by, (x1 - pad).floor(), by + btn_h];
         let scan_r = [close_r[0] - g - bwd, by, close_r[0] - g, by + btn_h];
         let users_r = [x0 + pad, by, (x0 + pad + 190.0 * s).min(scan_r[0] - g).floor(), by + btn_h];
-        let on = Color::rgb(0xF4, 0xF7, 0xFB);
         let label = if busy { "Looking..." } else if done { "Refresh" } else { "Scan" };
         draw_centered_btn(controls, fs, swash, buf, width, height, scan_r, label, if busy { 0xFF24_3629 } else { ALLOW_LIVE }, on, lh, s, Action::LlmScan);
         draw_centered_btn(controls, fs, swash, buf, width, height, close_r, "Close", READ_LIVE, on, lh, s, Action::LlmClose);
@@ -456,6 +656,39 @@ impl App {
         geom.scan = Some(scan_r);
         geom.close = Some(close_r);
         geom.all_users = Some(users_r);
+        if host_popup_open && !hosts_snapshot.is_empty() {
+            let vis = hosts_snapshot.len().min(HOST_POPUP_MAX_VIS);
+            let top_i = host_popup_top.min(hosts_snapshot.len().saturating_sub(vis));
+            let has_more = hosts_snapshot.len() > vis;
+            let head_h = if has_more { lh } else { 0.0 };
+            let pop_w = (h_btn_r[2] - h_btn_r[0]).max(280.0 * s).min(x1 - x0 - 2.0 * pad);
+            let px0 = h_btn_r[0].min(x1 - pad - pop_w);
+            let py0 = h_btn_r[3] + (2.0 * s).floor();
+            let pop_h = head_h + vis as f32 * lh + (6.0 * s).floor();
+            controls::fill(buf, width, height, [px0 - 1.0, py0 - 1.0, px0 + pop_w + 1.0, py0 + pop_h + 1.0], BORDER);
+            controls::fill(buf, width, height, [px0, py0, px0 + pop_w, py0 + pop_h], 0xFF16_202D);
+            controls.target([px0, py0, px0 + pop_w, py0 + pop_h], Action::LlmHostPopup);
+            if has_more {
+                let hdr = format!("Hosts {}-{} of {} (scroll / PgUp / PgDn)", top_i + 1, top_i + vis, hosts_snapshot.len());
+                controls.text(fs, swash, buf, width, height, px0 + 8.0 * s, py0 + 2.0 * s, (px0 + pop_w - 4.0 * s) as i32, &hdr, muted);
+            }
+            for row_i in 0..vis {
+                let idx = top_i + row_i;
+                let ry0 = py0 + 3.0 * s + head_h + row_i as f32 * lh;
+                let r = [px0 + 2.0 * s, ry0, px0 + pop_w - 2.0 * s, ry0 + lh];
+                if idx == host_popup_sel {
+                    controls::fill(buf, width, height, r, 0xFF28_4260);
+                }
+                let active = idx == host_idx;
+                let txt = match hosts_snapshot[idx].as_deref() {
+                    Some(h) => format!("{}ssh:{h}", if active { "* " } else { "  " }),
+                    None => format!("{}This machine", if active { "* " } else { "  " }),
+                };
+                controls.text(fs, swash, buf, width, height, r[0] + 6.0 * s, r[1], r[2] as i32, &txt, if active || idx == host_popup_sel { ink } else { muted });
+                controls.target(r, Action::LlmHostItem(idx));
+                geom.host_items.push((idx, r));
+            }
+        }
         if let Some(f) = self.ui.sidebar.llm.as_mut() {
             f.geom = geom;
         }
@@ -474,7 +707,7 @@ mod tests {
     }
 
     fn find(hosts: Vec<Option<String>>) -> LlmFind {
-        LlmFind { hosts, host_idx: 0, all_users: false, scan: Scan::Idle, at: None, cached: false, asked: None, scroll: 0, sel: 0, fold_open: false, req: 0, geom: Geom::default() }
+        LlmFind { hosts, host_idx: 0, all_users: false, scan: Scan::Idle, at: None, cached: false, asked: None, scroll: 0, sel: 0, fold_open: false, req: 0, host_popup_open: false, host_popup_sel: 0, host_popup_top: 0, geom: Geom::default() }
     }
 
     #[test]
@@ -521,5 +754,25 @@ mod tests {
         f.host_idx = 1;
         f.restore(&kept);
         assert!(matches!(f.scan, Scan::Done(_)) && f.at == Some(1200));
+    }
+
+    #[test]
+    fn llm_find_inherits_sidebar_ssh_host_and_selects_via_popup_without_scanning() {
+        let mut app = super::super::scroll_oracle::app(1.0, false);
+        app.ui.sidebar.ssh_host = Some("host-13".into());
+        app.llm_find_open();
+        let d = app.llm_json();
+        assert_eq!(d["host"], json!("host-13"));
+        assert_eq!(d["host_idx"], json!(1));
+        assert!(app.llm_click(&Action::LlmHostPopup));
+        assert!(app.llm_json()["host_popup_open"] == json!(true));
+        app.ui.sidebar.llm.as_mut().unwrap().hosts = std::iter::once(None).chain((1..=19).map(|i| Some(format!("host-{i:02}")))).collect();
+        assert!(app.llm_click(&Action::LlmHostItem(13)));
+        let after = app.llm_json();
+        assert_eq!((after["host"].clone(), after["host_popup_open"].clone(), after["state"].clone()), (json!("host-13"), json!(false), json!("idle")));
+        assert!(app.llm_click(&Action::LlmHostNext));
+        assert_eq!(app.llm_json()["host"], json!("host-14"));
+        assert!(app.llm_click(&Action::LlmHostPrev));
+        assert_eq!(app.llm_json()["host"], json!("host-13"));
     }
 }

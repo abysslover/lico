@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.78 — 2026-12-15 (`M29-P05`)
+
+- **Local LLM SSH host picker UX, Step 2 server card click-to-advance, and `OD-226 B` Terminal toolbar icon.**
+  - `wizard_cards.rs`, `newsession_local.rs`, and `newsession_wizard.rs`: added `chip_window` so overflowing chip rows (such as `Field::Host` with 20+ SSH aliases) always keep the chosen chip visible between `<` and `>` controls, plus an `All (N) v` scrollable dropdown popup (`WizardHostPopup` / `WizardHostItem`) with `PageUp`/`PageDown` page-flips (matching page-flip support in `sidebar.rs` and `llm_find.rs`) and mouse-wheel navigation.
+  - `newsession.rs` and `newsession_local.rs`: inherited left sidebar `ssh_host` into `New session -> Local LLM` and `form_open_at_host` (clearing mismatched local remembered server entries), triggered `form_scan()` on keyboard `Field::Host` cycling (`form_cycle`), and made clicking a Step 2 discovered server card (`candidate_click`) advance directly to Step 3 (`wizard_next()`) when ready.
+  - `llm_find.rs`: inherited left sidebar `ssh_host` when opening `Find Local LLM servers...` and added clickable `<`, `host (k/N) v`, and `>` host selector controls with a scrollable dropdown popup.
+  - `menu.rs`, `toolbar.rs`, `controls.rs`, `newsession_wizard.rs`, `picker.rs` (`OD-226 B`): added the `Open terminal` (`new_terminal`, `Cmd::NewTerminal`) toolbar icon directly after `Open browser` (opening a terminal in the current work directory and closing open panels), removed the `Terminal` tile from `New session` (4 tiles: `Claude`, `agy`, `Codex`, `Local LLM`), and tightened narrow/large-font toolbar spacing (`controls.rs::Controls::button` centering + `toolbar.rs` group-gap compression) so `theme` stays visible at `14px` and all Files controls stay visible at `20px`.
+
 ## 0.9.77 — 2026-12-14 (`M28-P11`)
 
 - **Destructive modular split, zero remaining `hostd` module cycles, and receipt-backed gate overhaul.** No behaviour changed.

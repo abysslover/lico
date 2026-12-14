@@ -1,5 +1,5 @@
-//! The new-session wizard (`M22-P04b`, `M23-P03`): the one-page form's rows shared out over three steps. Step one is five icons (Claude, agy, Codex, Local LLM and Terminal: the window draws them, see
-//! `toolbar/picker.rs`) and nothing else; the Terminal icon has no step after it: it opens a shell at once, a terminal tab and not a session, in the current folder (`M23-P03a`); step two is the account and the folder (Local LLM: the server); step three is the options and the start. Every step ends with Back and
+//! The new-session wizard (`M22-P04b`, `M23-P03`, `OD-226 B`): the one-page form's rows shared out over three steps. Step one is four icons (Claude, agy, Codex, Local LLM: the window draws them, see
+//! `toolbar/picker.rs`) and nothing else (Terminal is opened from the toolbar icon); step two is the account and the folder (Local LLM: the server); step three is the options and the start. Every step ends with Back and
 //! Next (Start on the last). The rows, the checks, the sign-in, the recent folders, the look for servers and the request are the form's own: nothing is done twice and no function of
 //! the one-page form is lost (it stays as File > New session options...).
 
@@ -9,9 +9,9 @@ use super::*;
 /// The blank lines the first step keeps for the icons (the window paints them over these).
 const TILE_LINES: usize = 6;
 const STEPS: usize = 3;
-/// The icons of the first step: the three providers (the form's own `PROVIDERS`), `agy` between Claude and Codex (a program of the person's started in a terminal, `M23-P04c`: no provider of a
-/// session) and the terminal, which needs no account and has no provider.
-pub(super) const PICKS: [&str; 5] = ["claude", "agy", "codex", "local", "terminal"];
+/// The icons of the first step: the three providers (the form's own `PROVIDERS`) and `agy` between Claude and Codex (a program of the person's started in a terminal, `M23-P04c`: no provider of a
+/// session); Terminal is on the top toolbar (`OD-226 B`).
+pub(super) const PICKS: [&str; 4] = ["claude", "agy", "codex", "local"];
 
 /// Where the wizard is: the step (`0` the icons, `1` the account and folder or the server, `2` the options and the start) and whether it is for a Bot session (no folder).
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -64,7 +64,6 @@ fn server_hint(s: &Server) -> String {
 fn word(kind: &str) -> &'static str {
     match kind {
         "local" => "Local LLM",
-        "terminal" => "Terminal",
         "agy" => "agy",
         "codex" => "Codex",
         _ => "Claude",
@@ -104,9 +103,9 @@ fn page_of(field: Field) -> usize {
 }
 
 impl Panel {
-    /// An icon is for a provider with an account, or for Local LLM and the terminal, which need none, or for `agy` when the program was found (it has no account of Lico's).
+    /// An icon is for a provider with an account, or for Local LLM (which needs none), or for `agy` when the program was found (it has no account of Lico's).
     fn tile_enabled(&self, kind: &str) -> bool {
-        kind == "local" || kind == "terminal" || (kind == "agy" && self.agy) || self.accounts.iter().any(|a| a.1 == kind)
+        kind == "local" || (kind == "agy" && self.agy) || self.accounts.iter().any(|a| a.1 == kind)
     }
 }
 
@@ -259,7 +258,7 @@ impl App {
     }
 
     /// An icon was chosen (a click, Enter or Space): its provider is the form's, and the wizard goes on to the account and folder (Local LLM: the server, which is looked for at once). The
-    /// icon of a provider with no account is not taken: it has the focus and says why. The Terminal icon goes on to nothing: the panel closes and a shell opens in the current folder.
+    /// icon of a provider with no account is not taken: it has the focus and says why.
     fn pick(&mut self, i: usize, touch: bool) {
         let Some(kind) = PICKS.get(i).copied().filter(|_| self.wizard_page() == Some(0)) else { return };
         let usable = self.ui.panel.as_ref().is_some_and(|p| p.tile_enabled(kind));
@@ -272,17 +271,12 @@ impl App {
             self.dirty = true;
             return;
         }
-        if self.bot_dir().is_some() && matches!(kind, "terminal" | "local") {
+        if self.bot_dir().is_some() && kind == "local" {
             self.with_form(|p, f| {
                 f.focus = Field::Pick(i);
                 p.notice = "A Bot is a Claude, Codex or agy session.".into();
             });
             self.dirty = true;
-            return;
-        }
-        if kind == "terminal" {
-            self.panel_close();
-            self.terminal_open_here();
             return;
         }
         if kind == "agy" && self.bot_dir().is_some() {
@@ -328,6 +322,7 @@ impl App {
         self.form_store();
         self.with_form(|p, f| {
             p.notice.clear();
+            f.host_popup_open = false;
             if let Some(w) = f.wiz.as_mut() {
                 w.page = page;
             }
@@ -398,11 +393,19 @@ impl App {
         true
     }
 
-    /// A click on one of the painted icons (`Action::WizardPick`).
+    /// A click on one of the painted icons (`Action::WizardPick`) or wizard host controls.
     pub(crate) fn wizard_click(&mut self, action: &Action) -> bool {
         match action {
             Action::WizardPick(i) => self.wizard_touch(*i),
             Action::WizardChoose(line, i) => drop(self.wizard_choose(*line, *i)), // (a click beside the boxes of a row is no choice, and is not a click on the row's hidden text either)
+            Action::WizardChipStep(line, dir) => {
+                if let Some(field) = self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).and_then(|f| f.row_at(*line)) {
+                    self.form_focus(field);
+                    self.form_cycle(*dir as isize);
+                }
+            }
+            Action::WizardHostPopup => self.wizard_host_popup_toggle(),
+            Action::WizardHostItem(idx) => self.wizard_host_popup_select(*idx),
             _ => return false,
         }
         true
@@ -594,7 +597,7 @@ impl App {
                 .iter()
                 .map(|r| {
                     let drawn = rects.iter().find(|c| c.0 == r.line).map(|c| &c.1);
-                    let items = r.items.iter().enumerate().map(|(i, x)| json!({"text": x.text, "hint": x.hint, "icon": x.icon, "chosen": x.chosen, "enabled": x.enabled, "rect": drawn.and_then(|d| d.get(i))}));
+                    let items = r.items.iter().enumerate().map(|(i, x)| json!({"text": x.text, "hint": x.hint, "icon": x.icon, "chosen": x.chosen, "enabled": x.enabled, "rect": drawn.and_then(|d| d.iter().find(|(idx, _)| *idx == i).map(|(_, r)| r))}));
                     json!({"line": r.line, "label": r.label, "chips": r.chips, "focus": r.focused, "items": items.collect::<Vec<_>>()})
                 })
                 .collect(),

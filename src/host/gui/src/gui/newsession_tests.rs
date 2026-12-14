@@ -486,3 +486,98 @@ fn a_start_the_host_could_not_make_is_a_sentence_and_a_word_the_window_does_not_
     assert_eq!(refusal("busy"), "The host could not start it just now.", "a program that did not start (agy) is the host's `busy`");
     assert_eq!(refusal("some_new_code"), "some_new_code");
 }
+
+#[test]
+fn sidebar_ssh_host_and_form_open_at_host_preselect_remote_local_host_over_twenty_aliases() {
+    let mut app = app(1.0, false);
+    app.ui.sidebar.ssh_host = Some("host-13".into());
+    app.panel_open(Step::NewSession);
+    app.ui.panel.as_mut().unwrap().ssh_hosts = (1..=19).map(|i| format!("host-{i:02}")).collect();
+    app.form_open_from(json!({"ok": 1, "last": {"kind": "local", "mode": "auto", "model": "local-m", "endpoint": "127.0.0.1:8000", "api": "openai"}}));
+    let f = form(&app);
+    assert_eq!(f["local_host"], json!("host-13"));
+    assert!(f["servers"].as_array().unwrap().is_empty(), "stale localhost kept server is not shown under remote sidebar host");
+
+    app.form_open_at_host("~/proj".into(), Some("host-17".into()));
+    assert_eq!(form(&app)["local_host"], json!("host-17"));
+}
+
+#[test]
+fn cycling_local_host_by_key_or_popup_triggers_scan_and_selects_index_thirteen() {
+    let looked = |app: &App| app.ui.panel.as_ref().unwrap().notice.contains("Could not look for servers");
+    let mut app = app(1.0, false);
+    app.panel_open(Step::NewSession);
+    app.ui.panel.as_mut().unwrap().ssh_hosts = (1..=19).map(|i| format!("host-{i:02}")).collect();
+    app.form_open_from(json!({"ok": 1, "last": {"kind": "local", "mode": "auto"}}));
+    app.form_focus(Field::Host);
+    app.form_cycle(1);
+    assert_eq!(form(&app)["local_host"], json!("host-01"));
+    assert!(looked(&app), "keyboard host cycle triggers form_scan automatically");
+
+    app.ui.panel.as_mut().unwrap().notice.clear();
+    app.wizard_host_popup_toggle();
+    assert!(app.wizard_host_popup_open());
+    assert!(app.wizard_host_popup_key(&Key::Named(NamedKey::PageDown), false));
+    app.wizard_host_popup_select(13);
+    assert!(!app.wizard_host_popup_open());
+    assert_eq!(form(&app)["local_host"], json!("host-13"));
+    assert!(looked(&app), "popup host pick triggers form_scan automatically");
+}
+
+#[test]
+fn wizard_host_popup_pagedown_flips_page_so_host_13_is_visible() {
+    let mut app = app(1.0, false);
+    app.panel_open(Step::NewSession);
+    app.ui.panel.as_mut().unwrap().ssh_hosts = (1..=19).map(|i| format!("host-{i:02}")).collect();
+    app.form_open_from(json!({"ok": 1, "last": {"kind": "local", "mode": "auto"}}));
+    app.wizard_host_popup_toggle();
+    assert!(app.wizard_host_popup_key(&Key::Named(NamedKey::PageDown), false));
+    let f = app.ui.panel.as_ref().unwrap().form.as_ref().unwrap();
+    assert_eq!(f.host_popup_top, 8, "20 hosts, page size 12 -> second page starts at 8 (8..20 includes host-13 at 13)");
+    assert!(app.wizard_host_popup_key(&Key::Named(NamedKey::PageUp), false));
+    assert_eq!(app.ui.panel.as_ref().unwrap().form.as_ref().unwrap().host_popup_top, 0);
+}
+
+#[test]
+fn clicking_a_wizard_server_card_selects_it_and_advances_to_step_three_when_ready() {
+    let mut app = app(1.0, false);
+    app.panel_open(Step::NewSession);
+    app.form_open_from(json!({"ok": 1, "last": {"kind": "claude", "mode": "auto"}}));
+    app.wizard_begin(false);
+    app.wizard_pick(3); // Local LLM -> step 2
+    assert_eq!(form(&app)["wizard"]["page"], 1);
+    app.on_local_scan(0, json!({"ok": 1, "endpoints": [
+        {"address": "127.0.0.1", "port": 8000, "kind": "openai", "auth": "none_needed", "models": ["m-8000"]},
+        {"address": "127.0.0.1", "port": 8001, "kind": "openai", "auth": "none_needed", "models": ["m-8001"]},
+        {"address": "127.0.0.1", "port": 8080, "kind": "openai", "auth": "key_needed", "models": []},
+    ]}));
+
+    let row0 = app.fields_row_for_server_test(0);
+    // Click already-selected first server card (index 0): advances to step 3!
+    assert!(app.wizard_choose(row0, 0));
+    assert_eq!(form(&app)["wizard"]["page"], 2);
+    assert_eq!(form(&app)["server"], 0);
+    assert_eq!(form(&app)["local_model"], "m-8000");
+
+    // Go back to step 2 and click second server card (index 1): updates server + model and advances.
+    assert!(app.wizard_escape());
+    assert_eq!(form(&app)["wizard"]["page"], 1);
+    let row1 = app.fields_row_for_server_test(1);
+    assert!(app.wizard_choose(row1, 0));
+    assert_eq!(form(&app)["wizard"]["page"], 2);
+    assert_eq!(form(&app)["server"], 1);
+    assert_eq!(form(&app)["local_model"], "m-8001");
+
+    // Go back and click keyed server (index 2, no models): stays on step 2 with refusal notice.
+    assert!(app.wizard_escape());
+    let row2 = app.fields_row_for_server_test(2);
+    assert!(app.wizard_choose(row2, 0));
+    assert_eq!(form(&app)["wizard"]["page"], 1);
+    assert!(app.ui.panel.as_ref().unwrap().notice.starts_with("Not yet:"));
+}
+
+impl App {
+    fn fields_row_for_server_test(&self, idx: usize) -> usize {
+        self.ui.panel.as_ref().unwrap().form.as_ref().unwrap().fields().len() + 4 + idx
+    }
+}

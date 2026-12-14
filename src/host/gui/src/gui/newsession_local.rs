@@ -1,8 +1,10 @@
 //! The Local provider of the new-session form (M16-P07, M29-P02): host choice (this machine or SSH), server discovery (only on demand), and helpers kept out of `newsession.rs`.
 
+use super::super::super::controls::Action;
+use super::super::files_ui::HOST_POPUP_MAX_VIS;
 use super::*;
 
-pub(super) fn host_choices(ssh_hosts: &[String], kept: Option<&Server>) -> (Vec<Option<String>>, usize) {
+pub(super) fn host_choices(ssh_hosts: &[String], kept: Option<&Server>, preferred: Option<&str>) -> (Vec<Option<String>>, usize) {
     let mut hosts: Vec<Option<String>> = vec![None];
     for h in ssh_hosts {
         if !hosts.iter().any(|x| x.as_deref() == Some(h.as_str())) {
@@ -14,10 +16,26 @@ pub(super) fn host_choices(ssh_hosts: &[String], kept: Option<&Server>) -> (Vec<
             hosts.push(Some(h.to_string()));
         }
     }
-    let idx = kept
-        .and_then(|k| hosts.iter().position(|h| h.as_deref() == k.ssh_host.as_deref()))
+    if let Some(h) = preferred {
+        if !h.is_empty() && !hosts.iter().any(|x| x.as_deref() == Some(h)) {
+            hosts.push(Some(h.to_string()));
+        }
+    }
+    let idx = preferred
+        .and_then(|p| hosts.iter().position(|h| h.as_deref() == Some(p)))
+        .or_else(|| kept.and_then(|k| hosts.iter().position(|h| h.as_deref() == k.ssh_host.as_deref())))
         .unwrap_or(0);
     (hosts, idx)
+}
+
+pub(super) fn select_local_host_name(f: &mut Form, host: Option<&str>) -> bool {
+    if let Some(h) = host {
+        if !h.is_empty() && !f.local_hosts.iter().any(|x| x.as_deref() == Some(h)) {
+            f.local_hosts.push(Some(h.to_string()));
+        }
+    }
+    let idx = host.and_then(|h| f.local_hosts.iter().position(|x| x.as_deref() == Some(h))).unwrap_or(0);
+    set_local_host(f, idx)
 }
 
 pub(super) fn host_label(host: Option<&str>) -> String {
@@ -34,6 +52,7 @@ pub(super) fn set_local_host(f: &mut Form, idx: usize) -> bool {
     let next_idx = idx % f.local_hosts.len();
     let changed = next_idx != f.local_host_idx;
     f.local_host_idx = next_idx;
+    f.host_popup_sel = next_idx;
     if changed {
         f.scan_req = 0;
         f.scan_host = None;
@@ -64,6 +83,184 @@ pub(super) fn cycle_local_host(f: &mut Form, by: isize) -> bool {
 impl Form {
     pub(crate) fn local_host(&self) -> Option<&str> {
         self.local_hosts.get(self.local_host_idx).and_then(|h| h.as_deref())
+    }
+
+    pub(super) fn sync_host_popup_scroll(&mut self, max_vis: usize) {
+        let total = self.local_hosts.len();
+        if total == 0 {
+            self.host_popup_sel = 0;
+            self.host_popup_top = 0;
+            return;
+        }
+        let vis = max_vis.max(1).min(total);
+        self.host_popup_sel = self.host_popup_sel.min(total - 1);
+        let max_top = total.saturating_sub(vis);
+        if self.host_popup_sel < self.host_popup_top {
+            self.host_popup_top = self.host_popup_sel;
+        } else if self.host_popup_sel >= self.host_popup_top + vis {
+            self.host_popup_top = self.host_popup_sel + 1 - vis;
+        }
+        self.host_popup_top = self.host_popup_top.min(max_top);
+    }
+}
+
+pub(crate) struct WizardHostPopupView {
+    pub(crate) choices: Vec<Option<String>>,
+    pub(crate) active_idx: usize,
+    pub(crate) sel_idx: usize,
+    pub(crate) top_idx: usize,
+    pub(crate) host_line: Option<usize>,
+}
+
+impl App {
+    pub(crate) fn wizard_host_popup_open(&self) -> bool {
+        self.ui.panel.as_ref().filter(|p| p.step == Step::NewSession).and_then(|p| p.form.as_ref()).is_some_and(|f| f.local && f.host_popup_open)
+    }
+
+    pub(crate) fn wizard_host_popup_view(&self) -> Option<WizardHostPopupView> {
+        let f = self.ui.panel.as_ref().filter(|p| p.step == Step::NewSession)?.form.as_ref().filter(|f| f.local && f.host_popup_open)?;
+        let host_line = f.fields().iter().position(|r| *r == Field::Host);
+        Some(WizardHostPopupView {
+            choices: f.local_hosts.clone(),
+            active_idx: f.local_host_idx,
+            sel_idx: f.host_popup_sel,
+            top_idx: f.host_popup_top,
+            host_line,
+        })
+    }
+
+    pub(crate) fn wizard_host_popup_close(&mut self) {
+        self.with_form(|_, f| f.host_popup_open = false);
+        self.dirty = true;
+    }
+
+    pub(crate) fn wizard_host_popup_toggle(&mut self) {
+        if self.wizard_host_popup_open() {
+            self.wizard_host_popup_close();
+            return;
+        }
+        self.form_focus(Field::Host);
+        self.with_form(|_, f| {
+            if !f.local || f.local_hosts.is_empty() {
+                return;
+            }
+            f.host_popup_sel = f.local_host_idx.min(f.local_hosts.len() - 1);
+            f.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+            f.host_popup_open = true;
+        });
+        self.dirty = true;
+    }
+
+    pub(crate) fn wizard_host_popup_select(&mut self, idx: usize) {
+        self.form_focus(Field::Host);
+        let should_scan = self.with_form(|_, f| {
+            f.host_popup_open = false;
+            if !f.local || idx >= f.local_hosts.len() {
+                return false;
+            }
+            let changed = set_local_host(f, idx);
+            changed || !f.scanned
+        }).unwrap_or(false);
+        if should_scan {
+            self.form_scan();
+        }
+        self.dirty = true;
+    }
+
+    pub(crate) fn wizard_host_popup_click(&mut self, hit: Option<Action>) -> bool {
+        if !self.wizard_host_popup_open() {
+            return false;
+        }
+        match hit {
+            Some(Action::WizardHostItem(idx)) => self.wizard_host_popup_select(idx),
+            _ => self.wizard_host_popup_close(),
+        }
+        true
+    }
+
+    pub(crate) fn wizard_host_popup_wheel(&mut self, lines: isize) -> bool {
+        if !self.wizard_host_popup_open() || lines == 0 {
+            return false;
+        }
+        let step = -lines;
+        self.with_form(|_, f| {
+            let max_idx = f.local_hosts.len().saturating_sub(1) as isize;
+            f.host_popup_sel = (f.host_popup_sel as isize).saturating_add(step.clamp(-4, 4)).clamp(0, max_idx) as usize;
+            f.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+        });
+        self.dirty = true;
+        true
+    }
+
+    pub(super) fn wizard_host_popup_key(&mut self, key: &Key, repeat: bool) -> bool {
+        if !self.wizard_host_popup_open() {
+            return false;
+        }
+        match key {
+            Key::Named(NamedKey::Escape) if !repeat => self.wizard_host_popup_close(),
+            Key::Named(NamedKey::Enter | NamedKey::Space) if !repeat => {
+                let sel = self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).map_or(0, |f| f.host_popup_sel);
+                self.wizard_host_popup_select(sel);
+            }
+            Key::Named(NamedKey::ArrowUp) => {
+                self.with_form(|_, f| {
+                    f.host_popup_sel = f.host_popup_sel.saturating_sub(1);
+                    f.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+                });
+            }
+            Key::Named(NamedKey::ArrowDown) => {
+                self.with_form(|_, f| {
+                    let max_i = f.local_hosts.len().saturating_sub(1);
+                    f.host_popup_sel = (f.host_popup_sel + 1).min(max_i);
+                    f.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+                });
+            }
+            Key::Named(NamedKey::PageUp) => {
+                self.with_form(|_, f| {
+                    f.host_popup_top = f.host_popup_top.saturating_sub(HOST_POPUP_MAX_VIS);
+                    f.host_popup_sel = f.host_popup_sel.saturating_sub(HOST_POPUP_MAX_VIS);
+                    f.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+                });
+            }
+            Key::Named(NamedKey::PageDown) => {
+                self.with_form(|_, f| {
+                    let total = f.local_hosts.len();
+                    f.host_popup_top = (f.host_popup_top + HOST_POPUP_MAX_VIS).min(total.saturating_sub(HOST_POPUP_MAX_VIS));
+                    f.host_popup_sel = (f.host_popup_sel + HOST_POPUP_MAX_VIS).min(total.saturating_sub(1));
+                    f.sync_host_popup_scroll(HOST_POPUP_MAX_VIS);
+                });
+            }
+            _ => {}
+        }
+        self.dirty = true;
+        true
+    }
+
+    pub(super) fn wizard_host_popup_json(&self, f: &Form) -> Value {
+        let geom = &self.ui.toolbar_geom;
+        let items: Vec<Value> = geom
+            .wizard_host_items
+            .iter()
+            .filter_map(|(idx, rect)| {
+                let host = f.local_hosts.get(*idx)?;
+                Some(json!({
+                    "index": idx,
+                    "host": host,
+                    "text": host_label(host.as_deref()),
+                    "selected": *idx == f.host_popup_sel,
+                    "active": *idx == f.local_host_idx,
+                    "rect": rect,
+                }))
+            })
+            .collect();
+        json!({
+            "open": f.host_popup_open,
+            "selected": f.host_popup_sel,
+            "prev_rect": geom.wizard_host_prev,
+            "button_rect": geom.wizard_host_btn,
+            "next_rect": geom.wizard_host_next,
+            "items": items,
+        })
     }
 }
 
@@ -173,6 +370,8 @@ pub(super) fn candidate_lines(f: &Form) -> Vec<String> {
         format!("Model servers on {place}: looking...")
     } else if f.servers.is_empty() {
         format!("Model servers on {place}: none shown")
+    } else if f.wiz.is_some() {
+        format!("Model servers on {place} (click one to continue):")
     } else {
         format!("Model servers on {place} (a click chooses one):")
     };
@@ -193,14 +392,22 @@ pub(super) fn footer_lines(f: &Form) -> Vec<String> {
 }
 
 impl App {
-    /// A click on a line of the candidates (under the rows and the line of keys, after a blank line and the heading) chooses that server; false when the line is none of them.
+    /// A click on a line of the candidates (under the rows and the line of keys, after a blank line and the heading) chooses that server (and advances to step 3 in the wizard); false when the line is none of them.
     pub(super) fn candidate_click(&mut self, line: usize) -> bool {
-        let at = self.ui.panel.as_ref().filter(|p| p.step == Step::NewSession).and_then(|p| p.form.as_ref()).filter(|f| f.local && f.wiz.map_or(true, |w| w.page == 1)).and_then(|f| line.checked_sub(f.fields().len() + 4).filter(|i| *i < f.servers.len()));
-        let Some(i) = at else { return false };
-        self.with_form(|_, f| {
+        let pick = self.with_form(|_, f| {
+            let in_wizard = f.wiz.is_some_and(|w| w.page == 1);
+            if !f.local || (f.wiz.is_some() && !in_wizard) {
+                return None;
+            }
+            let i = line.checked_sub(f.fields().len() + 4).filter(|i| *i < f.servers.len())?;
             f.server = i;
             keep_model(f);
-        });
+            Some(in_wizard)
+        }).flatten();
+        let Some(in_wizard) = pick else { return false };
+        if in_wizard {
+            self.wizard_next();
+        }
         self.dirty = true;
         true
     }

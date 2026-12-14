@@ -1,9 +1,9 @@
 # M29 - Remote Local LLM Over SSH Tunnel And MIT Sandbox Runner
 
-- Status: implemented locally (2026-12-14; Approved: owner chat answers A1/A2/A3 on 2026-12-14; holding push, PR, and merge for owner G3/G4)
-- Version: 1.0.0
+- Status: implemented locally through M29-P05 (2026-12-15; P01..P04 published on `main` at `2748997`; holding P05 push and merge for owner approval)
+- Version: 1.0.1
 - Project: Lico
-- Updated: 2026-12-14
+- Updated: 2026-12-15
 - Follows: M28-P10 (`3b4ade1`, `lico 0.9.72`)
 - Next gate: G3 (owner inspection and acceptance) and G4 (push, PR, merge) after local build and live smoke verification
 
@@ -33,7 +33,8 @@ Let a person use a Local LLM server running on an SSH host directly from Lico (G
 | M29-P01 | Components (`lico-driver 0.0.2`, `lico-llm-wire 0.1.1`, `lico-local 0.0.2`), dual-API `openai` priority, host SSH loopback tunnel (`local/tunnel.rs`), CLI/registry/IPC/spec updates | `0.9.73` | done (`398281d`) |
 | M29-P02 | GUI Local LLM host picker (`local_rows`, `newsession_local`, `newsession_wizard`), async SSH Local session start, `tests/test_local_ssh_window.py`, live remote probe | `0.9.74` | done (`708961e`) |
 | M29-P03 | Component `lico-sandbox-runner 0.0.1`, socket-only `sandbox_ops`, CLI `sandbox_cli`, `tests/test_sandbox_cli.py`, `lico-core 0.0.4` (`OPS`) | `0.9.75` | done (`5c442f1`) |
-| M29-P04 | GUI Sandbox Runner modal (`sandbox_ui`, `sandbox_rows`), `TermJob::OpenAndRun` TUI launch, `tests/test_sandbox_window.py`, manual, PLAN, M29 reports, release build & live checks | `0.9.76` | done |
+| M29-P04 | GUI Sandbox Runner modal (`sandbox_ui`, `sandbox_rows`), `TermJob::OpenAndRun` TUI launch, `tests/test_sandbox_window.py`, manual, PLAN, M29 reports, release build & live checks | `0.9.76` | done (`f2b6fc8`, on `main` at `2748997`) |
+| M29-P05 | Overflow host chip window (`chip_window`), `[ All (N) v ]` dropdown with `PageUp`/`PageDown` page-flips, sidebar `ssh_host` inheritance, keyboard `Field::Host` auto-scan, Step 2 server card click-to-advance (`candidate_click`), `Find Local LLM servers...` host dropdown, and `OD-226 B` Terminal toolbar icon (`new_terminal`) | `0.9.78` | done (local) |
 
 ## Gate record
 

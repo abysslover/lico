@@ -337,11 +337,18 @@ def test_the_fourth_icon_opens_a_terminal_at_once_in_the_current_folder_with_no_
             assert Conn(w.socket).call(op="settings.set", last_cwd=str(project), last_view="files")["ok"] == 1
 
         with ProductWindow(**rig(root, before_window=before)) as w:
+            # OD-226 B: Terminal moved out of New session wizard (4 tiles) to the top toolbar right after Open browser.
             new_session_button(w)
             first = wait_for(lambda: (p := w.ui()["panel"]) and p["form"] and p["form"]["tiles"] and all(t["rect"] for t in p["form"]["tiles"]) and p)
             tiles = first["form"]["tiles"]
-            assert [t["provider"] for t in tiles] == ["claude", "agy", "codex", "local", "terminal"] and tiles[4]["enabled"], tiles
-            w.click(*centre(tiles[4]["rect"]))
+            assert [t["provider"] for t in tiles] == ["claude", "agy", "codex", "local"], tiles
+            w.key("Escape")
+            wait_for(lambda: w.ui()["panel"] is None)
+
+            btns = w.ui()["toolbar"]["buttons"]
+            term_idx = next(i for i, b in enumerate(btns) if b["id"] == "new_terminal")
+            assert btns[term_idx - 1]["id"] == "new_browser", [b["id"] for b in btns]
+            w.click(*centre(btns[term_idx]["rect"]))
             started = wait_for(lambda: (u := w.ui()) and u["panel"] is None and u["terminal"]["shown"] and u["terminal"]["header"] and "lico$" in "\n".join(u["terminal"]["lines"] or []) and u["terminal"])
             assert str(project) in started["header"] and started["tabs"][0]["cwd"] == str(project), "the folder Directories is on: " + started["header"]
             assert str(project) in run(w, "pwd", str(project) + "\n")
@@ -359,19 +366,17 @@ def test_the_fourth_icon_opens_a_terminal_at_once_in_the_current_folder_with_no_
 
         with ProductWindow(**rig(root, before_window=before)) as w:
             wait_for(lambda: (s := w.ui()["sidebar"]) and s["cwd"] and s["loading"] is None and s["load_count"] > 0)
-            new_session_button(w)
-            wait_for(lambda: (p := w.ui()["panel"]) and p["form"] and p["form"]["tiles"] and all(t["rect"] for t in p["form"]["tiles"]))
-            w.click(*centre(w.ui()["panel"]["form"]["tiles"][4]["rect"]))
-            started = wait_for(lambda: (u := w.ui()) and u["panel"] is None and u["terminal"]["shown"] and u["terminal"]["tabs"] and u["terminal"])
+            started = terminal_from_the_icon(w)
             shown = w.ui()["sidebar"]["cwd"]
             assert shown and Path(shown).is_dir() and started["tabs"][0]["cwd"] == shown, (shown, started["tabs"])
 
 
 def terminal_from_the_icon(w: ProductWindow) -> dict:
-    """The toolbar's New session icon and then the Terminal picture: the shell is opened at once; returns the terminal's state when it is shown."""
-    new_session_button(w)
-    wait_for(lambda: (p := w.ui()["panel"]) and p["form"] and p["form"]["tiles"] and all(t["rect"] for t in p["form"]["tiles"]))
-    w.click(*centre(w.ui()["panel"]["form"]["tiles"][4]["rect"]))
+    """The toolbar's Open terminal icon (OD-226 B): one click opens a shell directly; returns the terminal's state when it is shown."""
+    w.proc.stdin.write("load\n")
+    w.proc.stdin.flush()
+    wait_for(lambda: (x := w.ui()) and x["toolbar"]["shown"] and any(b["id"] == "new_terminal" and b["rect"] for b in x["toolbar"]["buttons"]))
+    w.click(*centre(next(b for b in w.ui()["toolbar"]["buttons"] if b["id"] == "new_terminal")["rect"]))
     return wait_for(lambda: (u := w.ui()) and u["panel"] is None and u["terminal"]["shown"] and u["terminal"]["tabs"] and u["terminal"])
 
 

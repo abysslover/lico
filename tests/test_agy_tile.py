@@ -50,15 +50,15 @@ def test_the_agy_picture_is_second_and_starts_a_session_that_asks_in_the_folder_
         received = root / "agy_received.txt"
         with ProductWindow(**rig(root, path_prefix=str(root / "bin"), before_window=before, host_args=simulator_args(received))) as w:
             all_tiles = tiles(w)
-            assert [t["provider"] for t in all_tiles] == ["claude", "agy", "codex", "local", "terminal"], "the owner's order: Claude, agy, Codex, Local LLM, Terminal"
+            assert [t["provider"] for t in all_tiles] == ["claude", "agy", "codex", "local"], "the owner's order without Terminal (OD-226 B): Claude, agy, Codex, Local LLM"
             assert [t["word"] for t in all_tiles][1] == "agy" and all_tiles[1]["icon"] == "agy" and all_tiles[1]["enabled"] is True, all_tiles[1]
             sides = {(round(t["rect"][2] - t["rect"][0]), round(t["rect"][3] - t["rect"][1])) for t in all_tiles}
-            assert len(sides) == 1 and next(iter(sides))[0] >= 40, "five squares of one size"
+            assert len(sides) == 1 and next(iter(sides))[0] >= 40, "four squares of one size"
             assert w.ui()["panel"]["form"]["focus"] == "Pick(3)", "no account: Local LLM has the focus at first, never agy (it is no provider of a session)"
             assert "agy is not installed" not in "\n".join(w.ui()["panel"]["body"]), "found: nothing grey is said of it"
-            # the pictures are their own: with the ring on the terminal, a lit agy and a lit Local LLM are drawn with other pixels
+            # the pictures are their own: Right wraps from Local LLM (Pick(3)) to Claude (Pick(0)), while agy and Local LLM stay lit and distinct
             w.key("Right")
-            wait_for(lambda: w.ui()["panel"]["form"]["focus"] == "Pick(4)")
+            wait_for(lambda: w.ui()["panel"]["form"]["focus"] == "Pick(0)")
             data, width, _ = w.gray()
 
             def inside(tile: dict) -> list:
