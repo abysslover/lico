@@ -6,13 +6,9 @@ use crate::mcp::Block;
 use crate::transfer::tests::{world, World, ONE};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::Mutex as StdMutex;
-
-/// The tests that do a work share the host-wide lock of the work; they take this one first, so that none of them meets another's `busy`.
-static SERIAL: StdMutex<()> = StdMutex::new(());
 
 fn serial() -> std::sync::MutexGuard<'static, ()> {
-    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+    crate::capture_files::test_lock()
 }
 
 /// The first 33 bytes of a PNG of 640 x 480: all the host looks at.
@@ -54,7 +50,7 @@ esac
     std::fs::write(&bin, script).unwrap();
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::create_dir_all(w.dir.0.join("handoff")).unwrap();
-    prepare(&w.shared.cfg.handoff_dir).unwrap();
+    crate::capture_files::prepare(&w.shared.cfg.handoff_dir).unwrap();
     let r = Room { w, bin, held: Arc::default() };
     r.mode("ok");
     r
@@ -68,7 +64,7 @@ impl Room {
         std::fs::read_to_string(self.w.dir.0.join("runs")).map_or(0, |t| t.lines().count())
     }
     fn captures(&self) -> usize {
-        std::fs::read_dir(work::captures_dir(&self.w.shared.cfg.handoff_dir)).unwrap().count()
+        std::fs::read_dir(crate::capture_files::captures_dir(&self.w.shared.cfg.handoff_dir)).unwrap().count()
     }
     fn args(pairs: &[(&str, &str)]) -> Map<String, Value> {
         pairs.iter().map(|(k, v)| (k.to_string(), json!(v))).collect()
@@ -222,7 +218,7 @@ fn only_one_work_at_a_time_and_a_busy_call_keeps_the_grant() {
     let r = room();
     let id = pending_id(r.capture(&[]));
     r.decide(id, "allow", false).unwrap();
-    let held = work::try_lock().unwrap();
+    let held = crate::capture_files::try_lock().unwrap();
     let e = r.capture(&[]).unwrap_err();
     assert!(e.starts_with("busy: "), "{e}");
     assert_eq!(r.grants(), 1, "busy used nothing up");
@@ -343,8 +339,8 @@ fn clipboard_write_refuses_text_that_draws_nothing_and_leaves_no_card() {
 fn captures_folder_at_four_fresh_files_refuses_with_busy_and_sweeps_stale_leftovers() {
     let _one = serial();
     let r = room();
-    let dir = work::captures_dir(&r.w.shared.cfg.handoff_dir);
-    for i in 0..work::MAX_FILES {
+    let dir = crate::capture_files::captures_dir(&r.w.shared.cfg.handoff_dir);
+    for i in 0..crate::capture_files::MAX_FILES {
         std::fs::write(dir.join(format!("fresh_{i}.png")), b"x").unwrap();
     }
     let id = pending_id(r.capture(&[]));

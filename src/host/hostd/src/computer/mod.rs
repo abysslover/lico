@@ -26,7 +26,7 @@ use crate::helper::{run_job, JobLimits};
 use crate::mcp::{Answer, Block};
 use crate::pasted::base64;
 use crate::pending::{self, Asked, Request};
-use crate::screentools::work::{self, captures_dir};
+use crate::capture_files::{self, captures_dir};
 
 const USAGE: &str = "bad_request: computer needs `action` (`look`, `click`, `move`, `drag`, `type`, `key`, `scroll` or `wait`), optional `target` (`virtual` default, or `real`), and the action's arguments (`x`/`y`, `from_x`/`from_y`, `button`, `text`, `key`, `direction`, `amount`, `ms`)";
 const REAL_CARD: &str = "control your REAL screen (15 min): sees screen, clicks and types anywhere; Ctrl+Alt+Esc stops";
@@ -193,13 +193,13 @@ pub fn computer(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Valu
             }
             return Ok(Answer::Text(reply.to_string()));
         };
-        let Some(_guard) = work::try_lock() else { return Err(work::busy()) };
+        let Some(_guard) = capture_files::try_lock() else { return Err(capture_files::busy()) };
         audit("real", caller, parsed.action_name);
         return run_helper(&shared.cfg.job_bin, captures_dir(&shared.cfg.handoff_dir), None, "real", parsed.action_name, &parsed.job_words, Some(secs_left));
     }
     let disp = crate::vdisplay::ensure_for_session(caller)
         .map_err(|code| format!("{code}: could not start the session's private virtual display (check that Xvfb is installed)"))?;
-    let Some(_guard) = work::try_lock() else { return Err(work::busy()) };
+    let Some(_guard) = capture_files::try_lock() else { return Err(capture_files::busy()) };
     audit("virtual", caller, parsed.action_name);
     run_helper(&shared.cfg.job_bin, captures_dir(&shared.cfg.handoff_dir), Some(&disp), "virtual", parsed.action_name, &parsed.job_words, None)
 }
@@ -207,7 +207,7 @@ pub fn computer(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Valu
 fn run_helper(
     bin: &Path, dir: std::path::PathBuf, display: Option<&str>, target: &str, action: &str, job_words: &[String], secs_left: Option<u64>,
 ) -> Result<Answer, String> {
-    let files = work::Files::new(dir)?;
+    let files = capture_files::Files::new(dir)?;
     let mut words = job_words.to_vec();
     if let Some(d) = display {
         words.extend(["--display".to_string(), d.to_string()]);
@@ -221,7 +221,7 @@ fn run_helper(
     if agent["error"].as_str() == Some("too_large") {
         return Err(format!("too_large: the screen image is {} bytes, over {}", agent["bytes"], agent["limit"]));
     }
-    let copy = if agent["path"].as_str() == line["path"].as_str() { files.full.clone() } else { files.agent() };
+    let copy = if agent["path"].as_str() == line["path"].as_str() { files.full.clone() } else { crate::capture::agent_path_of(&files.full) };
     let picture = open_regular(&copy, 1, AGENT_LIMIT)
         .and_then(|opened| read_checked(opened, AGENT_LIMIT))
         .map_err(|f| format!("{}: {}", f.reason(), f.detail()))?;

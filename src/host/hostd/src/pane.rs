@@ -16,7 +16,7 @@ use crate::core::Shared;
 use lico_driver::Opaque;
 use crate::mcp::{Answer, Block};
 use crate::pasted::base64;
-use crate::screentools::work::captures_dir;
+use crate::capture_files::captures_dir;
 
 const USAGE: &str = "bad_request: pane needs `action` (list, read, type, key, click, go or open) and, for a tab, `tab` (t1.. a terminal, b1.. a browser tab: the ids `pane list` gives)";
 /// The longest text one `type` call sends, in characters (as `computer` types).

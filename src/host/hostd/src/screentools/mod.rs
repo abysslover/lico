@@ -28,8 +28,6 @@ use lico_text::leads;
 use crate::mcp::Answer;
 use crate::pending::{self, Asked, Request};
 
-pub use work::prepare;
-
 /// The most bytes of text one `clipboard_write` carries.
 pub const TEXT_MAX: usize = 64 * 1024;
 
@@ -126,9 +124,9 @@ fn two_calls(
     let now = pending::now();
     if has_grant(shared, caller, spec.tool, &spec.target, now) {
         // one such work at a time: a second at once is busy and keeps the grant for the next call
-        let Some(_one) = work::try_lock() else { return Err(work::busy()) };
+        let Some(_one) = crate::capture_files::try_lock() else { return Err(crate::capture_files::busy()) };
         if take_grant(shared, caller, spec.tool, &spec.target, now) {
-            let dir = work::captures_dir(&shared.cfg.handoff_dir);
+            let dir = crate::capture_files::captures_dir(&shared.cfg.handoff_dir);
             return match &spec.job {
                 Job::Capture { kind, args } => work::capture(bin, dir, kind, args),
                 Job::Read { kind } => work::read(bin, dir, kind),
