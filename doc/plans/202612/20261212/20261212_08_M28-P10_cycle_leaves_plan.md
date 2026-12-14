@@ -1,7 +1,7 @@
 # M28-P10 Plan: The Cycle Of 31 Modules, Group A (Thirteen Leaves And Moves, No Port)
 
-- Status: in_progress (Approved: OD-224 A, 2026-12-12: P09 to P15 in the order of the analysis report)
-- Version: 1.0.0
+- Status: done (all 13 leaves and moves landed in `phase/M28-P10-cycle-leaves`; Approved: OD-224 A, 2026-12-12: P09 to P15 in the order of the analysis report)
+- Version: 1.0.1
 - Branch: `phase/M28-P10-cycle-leaves` (follows P09, `39d924b`, `lico 0.9.71`)
 - Milestone: [M28](../../../milestones/202612/20261210/20261210_07_M28_thin_host_every_module_a_component_milestone.md)
 - Follows: [the analysis report](../../../reports/202612/20261212/20261212_05_M28-P08a_remaining_work_analysis_report.md) (section 2, group A)
@@ -22,23 +22,23 @@
 
 ## Steps (each ends green, one commit)
 
-| # | Step | Edges of the cycle that go | Simulated cycle, pairs |
+| # | Step | Edges of the cycle that go | Simulated / measured cycle, pairs |
 |---|---|---|---|
 | | today (`cargo xtask graph` at `39d924b`) | | 31, 23 |
-| S1 | `valid_session_id` to the kernel's `wire` | `handoff`, `inbox_read`, `ssh_remote`, `worktree` -> `registry` | 29 |
-| S2 | `check_folder` to a leaf `folder_check` | `worktree`, `chats`, `fsview` -> `folders` | |
-| S3 | the safe open of a file and the PNG header to leaves (`safe_open`, `png_head`) | `capture`, `pasted`, `computer` -> `clipboard` | |
-| S4 | the host's settings file to a leaf (`host_settings`); `apply_settings` to `admin`, its only owner | `mcp`, `notify`, `native`, `pane`, `screentools` -> `clipboard`; `clipboard` -> `folders`, `pane` | |
-| S5 | the codec of a registry record to a leaf (`settings_record`) | `registry` -> `folders` | |
-| S6 | `unbound_codex_home` into `native`; `entries` and `counted` into `chats` | `native` -> `chats` | |
-| S7 | `start_provider_session` into `new_session`, its only caller | `folders` -> `chats` | |
-| S8 | the helpers `ssh_remote` takes from `folders` and `fsview` | `ssh_remote` -> `folders`, `fsview` | |
-| S9 | `waits_for_person` and `is_tool` to the kernel | `transfer` -> `pending`; `pending` -> `screentools` | |
-| S10 | the folders of the captures to a leaf | `computer`, `pane` -> `screentools` | |
-| S11 | the socket client of the command line to a leaf; the command front of the real screen out of `computer` | `computer`, `vdisplay` -> `cli`; `cli` -> `computer` | |
-| S12 | `memory::annotate` into its part | `memory` -> `vdisplay` | |
-| S13 | the rate limits and the card lines of `calls` to a leaf (`call_limits`) | `create`, `history`, `llm`, `computer`, `screentools`, `pane` -> `calls` | 15, 6 |
-| S14 | Version, the report, the release program rebuilt | | |
+| S1 | `valid_session_id` to the kernel's `wire` | `handoff`, `inbox_read`, `ssh_remote`, `worktree` -> `registry` | 29 / 29, 23 |
+| S2 | `check_folder` to a leaf `folder_check` | `worktree`, `chats`, `fsview` -> `folders` | 27, 21 |
+| S3 | the safe open of a file and the PNG header to leaves (`safe_open`, `png_head`) | `capture`, `pasted`, `computer` -> `clipboard` | 25, 20 |
+| S4 | the host's settings file to a leaf (`host_settings`); `apply_settings` to `admin`, its only owner | `mcp`, `notify`, `native`, `pane`, `screentools` -> `clipboard`; `clipboard` -> `folders`, `pane` | 23, 19 |
+| S5 | the codec of a registry record to a leaf (`settings_record`) | `registry` -> `folders` | 22, 18 |
+| S6 | `unbound_codex_home` into `native`; `entries` and `counted` into `native_entries` | `native` -> `chats` | 21, 17 |
+| S7 | `start_provider_session` into `new_session`, its only caller | `folders` -> `chats` | 21, 17 |
+| S8 | SSH vs local preparation dispatch in `new_session` (`ssh_remote` -> `folders` gone; `fsview` out since S2) | `ssh_remote` -> `folders` | 19, 17 |
+| S9 | `waits_for_person` and `starts_later` to the kernel (`lico-core 0.0.3`) | `transfer` -> `pending`; `pending` -> `screentools` | 19, 15 |
+| S10 | the folders of the captures to a leaf (`capture_files`) | `computer`, `pane` -> `screentools` | 19, 15 |
+| S11 | the socket client of the command line to a leaf (`client`); `real_screen_cli` out of `computer::real` | `computer`, `vdisplay` -> `cli`; `cli` -> `computer` | 16, 13 |
+| S12 | `memory::annotate`'s `vdisplay::info` lookup into its part (`parts::Memory`) | `memory` -> `vdisplay` | 16, 12 |
+| S13 | the rate limits and the card lines of `calls` to a leaf (`call_limits`) | `create`, `history`, `llm`, `computer`, `screentools`, `pane` -> `calls` | sim 15, 6 / real 15, 7 (6 inside + `login`/`signin`) |
+| S14 | Version 0.9.72, the report, the release program rebuilt | | 15, 7 |
 
 ## Not in P10
 

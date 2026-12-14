@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.72 — 2026-12-14 (`M28-P10`)
+
+- **Cycle of 31 modules cut to 15, and two-way pairs from 23 to 7 (group A, leaves and moves with no port).** No behaviour changed. Thirteen moves and pure-leaf extractions cut non-essential dependency edges from the host's central cycle (31 modules, 23 two-way pairs at `39d924b`) down to 15 modules and 7 two-way pairs (6 inside the 15-module SCC plus the separate `login`/`signin` pair; `pane`, `cli`, `chats`, `ssh_remote`, `native`, `registry`, `clipboard`, `mcp`, `worktree`, `fsview`, `handoff`, `inbox_read` and several host helpers left the cycle, and `memory`/`vdisplay` split off in S11 and dissolved in S12).
+  `lico-core` bumped to `0.0.3` (`wire::valid_session_id`, `Session::waits_for_person`, `pending_state::starts_later`, receipts recorded cleanly at 82 tests, 1.57 s, 32.1 MiB); host leaves added for `folder_check`, `safe_open`, `png_head`, `host_settings`, `settings_record`, `capture_files`, `client`, `real_screen_cli` and `call_limits`, plus `native_entries` above `native` and `chats`, `admin::apply_settings`, `new_session` owning `start_provider_session` and local vs SSH preparation dispatch, and `parts::Memory` holding the `vdisplay::info` lookup. `BIGGEST_CYCLE` and `TWO_WAY_PAIRS` in `tools/xtask/tests/tools.rs` are lowered to `15` and `7`.
+- **Gate selection and test-noise fixes along the chain (S1b, S1c, S4a).** Selection now keys `[tree]` tests (`tests/test_selection.py`) by tracked file list and runs judged working-tree selection when `--receipts` runs without `--changed`; `#[path = "..."]` root submodules resolve to their declaring module filter; `tests/test_sidebar_heals.py` asserts `total_entries` before waiting on rendered `entries`.
+
 ## 0.9.71 — 2026-12-12 (`M28-P09`)
 
 - **The gate tells the truth.** Every later phase of the refactor commits through the test gate, and the gate was wrong in one place, slow for a reason that is not the code, wasteful when killed and fragile in three tests. No limit was raised and no test was weakened.
