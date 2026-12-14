@@ -71,7 +71,11 @@ impl Part for Tools {
 struct Memory;
 impl Part for Memory {
     fn entry_late(&self, _: &Shared, entry: &mut Value, s: &Session) {
-        crate::memory::annotate(entry, s);
+        let vd = crate::vdisplay::info(&s.id);
+        if let Some((ref disp, _)) = vd {
+            entry["virtual_display"] = serde_json::json!(disp);
+        }
+        crate::memory::annotate(entry, s, vd.map(|(_, f)| f));
     }
 }
 

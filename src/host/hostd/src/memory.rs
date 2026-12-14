@@ -209,12 +209,8 @@ pub fn host_json() -> Value {
     json_of(&own())
 }
 
-/// Put the figure of a running session into its status entry (when there is one yet) and name its agent for the next look.
-pub fn annotate(entry: &mut Value, s: &Session) {
-    let vd = crate::vdisplay::info(&s.id);
-    if let Some((ref disp, _)) = vd {
-        entry["virtual_display"] = json!(disp);
-    }
+/// Put the figure of a running session into its status entry (when there is one yet) and name its agent for the next look; add `vd_figure` (the session's virtual display, if running) into the figure.
+pub fn annotate(entry: &mut Value, s: &Session, vd_figure: Option<Figure>) {
     if let Some(by) = crate::guard::closed_by(&s.id) {
         entry["closed_by"] = json!(by);
     }
@@ -227,7 +223,7 @@ pub fn annotate(entry: &mut Value, s: &Session) {
         c.figures.get(&s.agent_pid).copied()
     };
     if let Some(mut f) = figure {
-        if let Some((_, vf)) = vd {
+        if let Some(vf) = vd_figure {
             f.private_kb += vf.private_kb;
             f.rss_kb += vf.rss_kb;
             f.max_rss_kb = f.max_rss_kb.max(vf.max_rss_kb);
@@ -344,5 +340,62 @@ mod tests {
         assert!(f.processes >= 2, "this process and its child: {f:?}");
         assert!(f.max_rss_kb > 0 && f.max_rss_kb < f.rss_kb, "the largest is one of the processes, the sum is more: {f:?}");
         assert!(f.max_rss_kb >= own().rss_kb / 2, "this test process is the larger one: {f:?}");
+    }
+
+    #[test]
+    fn annotate_merges_virtual_display_figure_and_respects_state_and_cache() {
+        struct PidGuard(u32);
+        impl Drop for PidGuard {
+            fn drop(&mut self) {
+                let mut c = cache();
+                c.asked.remove(&self.0);
+                c.figures.remove(&self.0);
+            }
+        }
+        let pid1 = 0x7fff_ff01;
+        let pid2 = 0x7fff_ff02;
+        let _g1 = PidGuard(pid1);
+        let _g2 = PidGuard(pid2);
+        let w = crate::transfer::tests::world(&[crate::transfer::tests::ONE]);
+        let found = crate::core::find(&w.shared, crate::transfer::tests::ONE).unwrap();
+
+        {
+            let mut c = cache();
+            c.figures.insert(pid1, Figure { private_kb: 100, rss_kb: 200, max_rss_kb: 150, processes: 2 });
+        }
+
+        let mut s = found.lock().unwrap();
+        s.state = State::Running;
+        s.agent_pid = pid1;
+
+        let mut entry = json!({});
+        annotate(&mut entry, &s, None);
+        assert_eq!(entry["memory"], json!({"private_kb": 100, "rss_kb": 200, "max_rss_kb": 150, "processes": 2}));
+        assert!(cache().asked.contains(&pid1));
+
+        let mut entry_hi = json!({});
+        annotate(&mut entry_hi, &s, Some(Figure { private_kb: 40, rss_kb: 80, max_rss_kb: 300, processes: 1 }));
+        assert_eq!(entry_hi["memory"], json!({"private_kb": 140, "rss_kb": 280, "max_rss_kb": 300, "processes": 3}));
+
+        let mut entry_lo = json!({});
+        annotate(&mut entry_lo, &s, Some(Figure { private_kb: 10, rss_kb: 20, max_rss_kb: 50, processes: 1 }));
+        assert_eq!(entry_lo["memory"], json!({"private_kb": 110, "rss_kb": 220, "max_rss_kb": 150, "processes": 3}));
+
+        s.agent_pid = pid2;
+        let mut entry_uncached = json!({});
+        annotate(&mut entry_uncached, &s, Some(Figure { private_kb: 10, rss_kb: 20, max_rss_kb: 50, processes: 1 }));
+        assert!(entry_uncached.get("memory").is_none());
+        assert!(cache().asked.contains(&pid2));
+
+        s.agent_pid = 0;
+        let mut entry_nopid = json!({});
+        annotate(&mut entry_nopid, &s, None);
+        assert!(entry_nopid.get("memory").is_none());
+
+        s.agent_pid = pid1;
+        s.state = State::Exited;
+        let mut entry_exited = json!({});
+        annotate(&mut entry_exited, &s, None);
+        assert!(entry_exited.get("memory").is_none());
     }
 }
