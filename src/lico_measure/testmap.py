@@ -186,18 +186,19 @@ def rust_module(path):
         return "unified"
     if not path.startswith(HOSTD):
         return None
+    if path.startswith(HOSTD + "ipc/"):
+        return "ipc_" + path.removeprefix(HOSTD + "ipc/").split("/")[0].removesuffix(".rs")
     return path.removeprefix(HOSTD).split("/")[0].removesuffix(".rs")
 
 
-def gui_homes(files, root=REPO):
-    """{gui_<submod>: Rust test path prefix} by walking `mod` and `#[path = "..."]` declarations from `gui/mod.rs`."""
+def _submod_homes(entry_file, entry_rpath, dir_prefix, files, root=REPO):
+    """{submod: Rust test path prefix} by walking `mod` and `#[path = "..."]` declarations from `entry_file`."""
     known = set(files)
-    mod_rs = GUI_DIR + "mod.rs"
     paths = {}
-    if mod_rs not in known:
+    if entry_file not in known:
         return paths
-    queue = [(mod_rs, "gui")]
-    seen = {mod_rs}
+    queue = [(entry_file, entry_rpath)]
+    seen = {entry_file}
     path_pat = re.compile(r'#\[path\s*=\s*"([^"]+\.rs)"\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;')
     plain_pat = re.compile(r'(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;')
     while queue:
@@ -214,20 +215,20 @@ def gui_homes(files, root=REPO):
             child = (parent / rel_file).as_posix()
             child_rpath = f"{rpath}::{ident}"
             mod_name = rust_module(child)
-            if mod_name and mod_name != "gui":
+            if mod_name and mod_name != entry_rpath:
                 paths[mod_name] = child_rpath
             if child in known and child not in seen:
                 seen.add(child)
                 queue.append((child, child_rpath))
-        if fpath == mod_rs:
+        if fpath == entry_file:
             for ident in plain_pat.findall(cleaned):
                 if ident in declared_by_path:
                     continue
-                for candidate in (f"{GUI_DIR}{ident}.rs", f"{GUI_DIR}{ident}/mod.rs"):
+                for candidate in (f"{dir_prefix}{ident}.rs", f"{dir_prefix}{ident}/mod.rs"):
                     if candidate in known:
-                        child_rpath = f"gui::{ident}"
+                        child_rpath = f"{entry_rpath}::{ident}"
                         mod_name = rust_module(candidate)
-                        if mod_name and mod_name != "gui":
+                        if mod_name and mod_name != entry_rpath:
                             paths[mod_name] = child_rpath
                         if candidate not in seen:
                             seen.add(candidate)
@@ -236,14 +237,28 @@ def gui_homes(files, root=REPO):
     return paths
 
 
-def rust_filter(module, homes, g_homes):
+def gui_homes(files, root=REPO):
+    """{gui_<submod>: Rust test path prefix} by walking `mod` and `#[path = "..."]` declarations from `gui/mod.rs`."""
+    return _submod_homes(GUI_DIR + "mod.rs", "gui", GUI_DIR, files, root)
+
+
+def ipc_homes(files, root=REPO):
+    """{ipc_<submod>: Rust test path prefix} by walking `mod` and `#[path = "..."]` declarations from `ipc.rs`."""
+    return _submod_homes(HOSTD + "ipc.rs", "ipc", HOSTD + "ipc/", files, root)
+
+
+def rust_filter(module, homes, g_homes, i_homes=()):
     """Cargo `--` test filter for a module name."""
     if module in homes:
         return f"{homes[module]}::"
     if module in g_homes:
         return f"{g_homes[module]}::"
+    if module in i_homes:
+        return f"{i_homes[module]}::"
     if module.startswith("gui_"):
         return f"gui::{module.removeprefix('gui_')}::"
+    if module.startswith("ipc_"):
+        return f"ipc::{module.removeprefix('ipc_')}::"
     return f"{module}::"
 
 
@@ -359,12 +374,45 @@ def _gui_refs(text, rpath, gui_mods):
     return refs
 
 
+def _ipc_refs(text, rpath, rpath_to_mod):
+    """Extract sibling `ipc_<submod>` dependencies from `super::...` inside `src/host/hostd/src/ipc/*.rs`."""
+    cleaned = re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
+    refs = set()
+    parts = rpath.split("::")
+    for match in re.finditer(r"\b((?:super::)+)([A-Za-z0-9_:{},\s*]+)", cleaned):
+        depth = match.group(1).count("super::")
+        if depth >= len(parts):
+            continue
+        base = parts[:-depth]
+        base_rpath = "::".join(base)
+        rest = match.group(2).strip()
+        if rest.startswith("*"):
+            if base_rpath in rpath_to_mod:
+                refs.add(rpath_to_mod[base_rpath])
+        elif rest.startswith("{"):
+            for head in _group_heads(rest) or ():
+                if (mod := rpath_to_mod.get(f"{base_rpath}::{head}")) is not None:
+                    refs.add(mod)
+        else:
+            segs = re.findall(r"[A-Za-z_]\w*", rest.split(";")[0])
+            for idx in range(len(segs), 0, -1):
+                if (mod := rpath_to_mod.get(f"{base_rpath}::" + "::".join(segs[:idx]))) is not None:
+                    refs.add(mod)
+                    break
+            else:
+                if base_rpath in rpath_to_mod:
+                    refs.add(rpath_to_mod[base_rpath])
+    return refs
+
+
 def rust_names(files, root=REPO):
     """top-level module -> (every name its code puts after `crate::`, the first path the scan cannot read or None). The names are not only
     modules: a name the host's root re-exports from a component (`crate::core`) is among them."""
     texts = {}
     gui_mods = {rust_module(f) for f in files if rust_module(f) and rust_module(f).startswith("gui_")}
     g_homes = gui_homes(files, root)
+    i_homes = ipc_homes(files, root)
+    i_rpath_to_mod = {v: k for k, v in i_homes.items()}
     for path in files:
         module = rust_module(path)
         if module and not path.startswith(HOSTD + "bin/"):
@@ -381,6 +429,9 @@ def rust_names(files, root=REPO):
             if module.startswith("gui_") and module not in GUI_HUBS and path.startswith(GUI_DIR):
                 rpath = g_homes.get(module, f"gui::{module.removeprefix('gui_')}")
                 used |= _gui_refs(raw, rpath, gui_mods)
+            elif module.startswith("ipc_") and path.startswith(HOSTD + "ipc/"):
+                rpath = i_homes.get(module, f"ipc::{module.removeprefix('ipc_')}")
+                used |= _ipc_refs(raw, rpath, i_rpath_to_mod)
         if module.startswith("gui_"):
             used.discard("gui")
         if module == "gui_browser_view":
@@ -453,6 +504,14 @@ def component_users(files, package, names, reexports, root=REPO):
     if crate in reexports:
         exported = reexports[crate]
         users |= {m for m, (used, bad) in names.items() if exported is None or bad or used & exported}
+        if "unified" in users:
+            def _direct_root_hit(path):
+                text = re.sub(r"//[^\n]*|/\*.*?\*/", " ", (Path(root) / path).read_text(errors="replace"), flags=re.S)
+                if path == HOST_ROOT:
+                    text = re.sub(rf"\bpub\s+use\s+{re.escape(crate)}::[^;]*;", " ", text)
+                return bool(re.search(rf"\b{re.escape(crate)}\b", text))
+            if not any(_direct_root_hit(f) for f in files if f in (MAIN_SRC, HOST_ROOT)):
+                users.discard("unified")
     return users
 
 
@@ -581,6 +640,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None):
     module_areas = tmap.get("rust", {}).get("modules", {})
     homes = test_homes(files, root)
     g_homes = gui_homes(files, root)
+    i_homes = ipc_homes(files, root)
     result = Selection()
     result.warnings = [f"rust module {m} names `{snippet}` in a shape the scan cannot read: assumed to use every module" for m, snippet in unreadable]
 
@@ -613,7 +673,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None):
             consumers = component_users(files, name, names, reexports, root)
             affected = consumers                                                        # the modules that name it, their own tests only (the rule), not what uses them
             areas = set().union(*(set(module_areas.get(m, ["*"])) for m in affected)) if affected else set()
-            result.cargo |= {rust_filter(m, homes, g_homes) for m in sorted(affected)}
+            result.cargo |= {rust_filter(m, homes, g_homes, i_homes) for m in sorted(affected)}
             result.files |= {f for f in test_files if runs(f, areas)} if affected else set()
             result.reasons.append((path, f"component {name}: its own tests; consumers {', '.join(sorted(consumers)) or 'none'}; their own tests only"))
             if (source := next((entry for entry in tmap.get("sources", []) if glob_match(path, entry["glob"])), None)):
@@ -628,7 +688,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None):
         elif path in CARGO_MANIFESTS and (smart := _classify_manifest_diff(path, base, root, files, names, reexports)) is not None:
             _, callers = smart
             result.verify = True
-            result.cargo |= {rust_filter(m, homes, g_homes) for m in sorted(callers)}
+            result.cargo |= {rust_filter(m, homes, g_homes, i_homes) for m in sorted(callers)}
             result.files |= VERSION_ONLY_TESTS & set(test_files)
             result.reasons.append((path, "manifest version/member/internal-path change only: version, parity, identity, and receipt verification"))
         elif any(glob_match(path, pattern) for pattern in tmap.get("rust", {}).get("everything", [])):
@@ -646,7 +706,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None):
         elif module is not None and module in module_areas:
             dependents = rust_dependents(uses, module)
             areas = set().union(*(set(module_areas.get(m, ["*"])) for m in dependents))
-            result.cargo |= {rust_filter(m, homes, g_homes) for m in sorted(dependents)}
+            result.cargo |= {rust_filter(m, homes, g_homes, i_homes) for m in sorted(dependents)}
             result.files |= {f for f in test_files if runs(f, areas)}
             result.reasons.append((path, f"rust module {module}; used by {', '.join(sorted(dependents - {module})) or 'nothing'}; areas {', '.join(sorted(areas))}"))
         elif (gone_mod := module or (path.removeprefix(HOSTD).split("/")[0].removesuffix(".rs") if path.startswith(HOSTD) else None)) is not None and gone_mod not in module_areas and not (Path(root) / path).exists():

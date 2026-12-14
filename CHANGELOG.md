@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.80 — 2026-12-15 (`M28-P12`)
+
+- **Fast gate selection narrowing and `[profile.gate]` + bundled `rust-lld` fast dev/gate builds.**
+  - `src/lico_measure/{testmap.py,receipts.py}`, `tests/{testmap.toml,test_selection.py}`: split `hostd/src/ipc/` into `ipc_<submod>` modules (`_submod_homes`, `ipc_homes`, `rust_filter`), narrowed domain/GUI submodule area mappings (`ssh.rs` `192 -> 75`, `folders.rs` `139 -> 123`, `pathbar.rs` `67 -> 11`, `toolbar.rs` `112 -> 56`, `core/session.rs` `192 -> 180`), scoped `GUI_SPINE_FILES` to `gui_*` / `captures.py`, and added downward fan-out ratchets and `LICO_BUILD_PROFILE` binary-key support.
+  - `Cargo.toml`, `src/lico_measure/{suite.py,p02.py,rig.py}`, `tests/test_build_commit.py`: added `[profile.gate]` (`opt-level = 0`, `debug = "line-tables-only"`, `incremental = true`, `codegen-units = 16`, `[profile.gate.package."*"] opt-level = 2`), switched ordinary changed/targeted `suite` runs to `gate` with `CARGO_BUILD_JOBS=4` and bundled `rust-lld` (`1.96 s` 1-comment incremental vs `24.37 s` `--release`), while preserving `--release` for `--full`, `acceptance`, and `RELEASE_SENSITIVE_TESTS`.
+
 ## 0.9.79 — 2026-12-15 (`M29-P06`)
 
 - **Interactive SSH remote terminals and Local LLM chat-only grounding.**

@@ -21,8 +21,12 @@ from . import testmap
 DIRECTORY = testmap.REPO / "private" / "receipts"
 # the executables the daily tests start (see rig.HOST_BUILD and rig.candidate_command): relative to the build root.
 BINARIES = ("host_hostd/release/lico", "host_hostd/release/lico-synth-agent")
-BROAD_AREAS = {"core_host", "core_gui", "host", "gui", "cred", "*", "cli", "synth"}
+BROAD_AREAS = {"smoke", "host_control", "gui_window", "host", "gui", "cred", "*", "cli", "synth"}
 CORE_SPINE_FILES = ("src/host/hostd/src/lib.rs", "src/host/hostd/src/host.rs", "src/host/hostd/src/ipc.rs")
+GUI_SPINE_FILES = (
+    "src/host/gui/src/lib.rs",
+    *(f"src/host/gui/src/gui/{name}.rs" for name in sorted(testmap.GUI_SPINE)),
+)
 
 
 def build_root():
@@ -43,7 +47,9 @@ def digest(path):
 def binaries():
     """name -> sha256 of every executable the tests may start that exists."""
     root = build_root()
-    return {name: digest(root / name) for name in BINARIES if (root / name).is_file()}
+    profile = os.environ.get("LICO_BUILD_PROFILE", "release")
+    names = tuple(f"host_hostd/{profile}/{exe}" for exe in ("lico", "lico-synth-agent"))
+    return {name: digest(root / name) for name in names if (root / name).is_file()}
 
 
 def reach(graph, start):
@@ -88,8 +94,8 @@ def _domain_context(files, root, hashes):
     return ctx
 
 
-def _domain_rust_files(mine, tmap, files, root, hashes):
-    """Return Rust module files, component files (with transitive component deps), and core spine files for `mine`."""
+def _domain_rust_files(mine, tmap, files, root, hashes, closure=()):
+    """Return Rust module files, component files (with transitive component deps), and core/GUI spine files for `mine`."""
     module_areas = tmap.get("rust", {}).get("modules", {})
     mine_set = set(mine)
     domain_mods = {m for m, ma in module_areas.items() if (set(ma) & mine_set) and m != "unified"}
@@ -104,9 +110,11 @@ def _domain_rust_files(mine, tmap, files, root, hashes):
                 comp_dirs.add(dep)
                 todo.append(dep)
     comp_prefixes = tuple(f"components/{d}/" for d in comp_dirs)
+    wants_gui_spine = any(a.startswith("gui_") for a in mine) or any(f.endswith("/captures.py") for f in closure)
+    gui_spine_set = set(GUI_SPINE_FILES) if wants_gui_spine else set()
     rust_files = set()
     for f in files:
-        if f.startswith("src/host/lico/") or f.startswith("components/core/src/") or f in CORE_SPINE_FILES:
+        if f.startswith("src/host/lico/") or f.startswith("components/core/src/") or f in CORE_SPINE_FILES or f in gui_spine_set:
             rust_files.add(f)
         elif f.startswith(comp_prefixes) and not f.endswith("/RECEIPT.json") and "/target/" not in f:
             rust_files.add(f)
@@ -146,7 +154,7 @@ def key(test_file, graph, tmap, files, hashes, binary_hashes, root=testmap.REPO)
     mine = tmap.get("areas", {}).get(test_file, ["*"])
     use_binary = _uses_binary_key(test_file, mine, tmap)
     if mine and not use_binary:
-        domain_files, ext_lock = _domain_rust_files(mine, tmap, files, root, hashes)
+        domain_files, ext_lock = _domain_rust_files(mine, tmap, files, root, hashes, closure)
         read |= domain_files
         parts.append(f"ext_lock {ext_lock}")
     for f in sorted(read):

@@ -34,3 +34,13 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.zeno]
 opt-level = 2
+
+[profile.gate]
+inherits = "dev"
+opt-level = 0
+debug = "line-tables-only"
+incremental = true
+codegen-units = 16
+
+[profile.gate.package."*"]
+opt-level = 2

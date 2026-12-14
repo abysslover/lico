@@ -230,7 +230,11 @@ def test_every_test_file_is_listed_with_what_it_starts_and_every_rust_module_wit
     assert [f for f in REAL["areas"] if f not in REAL_TESTS] == [], "a listed test file that is gone"
     modules = {testmap.rust_module(f) for f in REAL_FILES if testmap.rust_module(f)}
     assert sorted(modules - set(REAL["rust"]["modules"])) == [] and sorted(set(REAL["rust"]["modules"]) - modules) == []
-    kinds = {"core_host", "core_gui", "sandbox", "browser", "terminal", "board", "bots", "llm", "ssh", "agy", "chats", "calls", "screen", "creds", "archive", "records", "search", "account", "cli", "synth", "*"}
+    kinds = {
+        "smoke", "gui_chrome", "gui_window", "gui_transcript", "gui_times", "gui_editor", "gui_sidebar", "gui_wizard", "gui_cards", "gui_held",
+        "host_providers", "host_session", "host_held", "host_tools", "host_control",
+        "sandbox", "browser", "terminal", "board", "bots", "llm", "ssh", "agy", "chats", "calls", "screen", "creds", "archive", "records", "search", "account", "cli", "synth", "*",
+    }
     assert all(set(a) <= kinds for a in REAL["areas"].values()) and all(set(a) <= kinds for a in REAL["rust"]["modules"].values())
     for entry in REAL["sources"]:
         assert all(t in REAL_TESTS for t in entry["tests"]) and entry["reason"]
@@ -346,7 +350,7 @@ def test_a_component_the_root_re_exports_by_name_is_used_by_the_modules_that_nam
     tmap = {"areas": {}, "rust": {"modules": {m: ["host"] for m in ("x", "y", "z", "gui", "unified")}}}
     assert testmap.root_reexports(sorted(files), tmp_path) == {"lico_k": {"a", "b"}}
     result = testmap.select(["components/k/src/lib.rs"], tmap=tmap, files=sorted(files), root=tmp_path)
-    assert result.cargo == {"x::", "z::", "gui::", "unified::"} and result.components == {"lico-k"}, "x and z and the window name a re-exported name, y names none"
+    assert result.cargo == {"x::", "z::", "gui::"} and result.components == {"lico-k"}, "x and z and the window name a re-exported name, y and unified name none"
     for shape in ("pub use lico_k::*;\n", "pub use lico_k::{a as c, b};\n"):          # a shape the scan cannot read: every module is assumed to use the component
         (tmp_path / HOSTD / "lib.rs").write_text(shape + "pub mod x;\nmod y;\nmod z;\n")
         assert testmap.root_reexports(sorted(files), tmp_path) == {"lico_k": None}
@@ -674,8 +678,21 @@ def test_domain_narrowing_keeps_component_and_gui_submodule_fanout_small():
     assert len(tests) <= 15 and {"tests/test_sandbox_cli.py", "tests/test_sandbox_window.py"} <= set(tests), tests
     result, tests = real(GUI + "sandbox_ui.rs")
     assert result.cargo == {"gui::sandbox_ui::"} and not result.components
-    assert len(tests) <= 15 and "tests/test_sandbox_window.py" in tests, tests
+    assert len(tests) <= 10 and "tests/test_sandbox_window.py" in tests, tests
     assert testmap.select([GUI + "login_cards_tests.rs"], tmap=REAL, files=REAL_FILES).cargo == {"gui::ui::toolbar::login_cards::tests::"}
+    assert testmap.select([HOSTD + "ipc/bots_spec_tests.rs"], tmap=REAL, files=REAL_FILES).cargo == {"ipc::bots_read::spec_tests::"}
+    assert testmap.select([HOSTD + "ipc/bots_chats_plan_tests.rs"], tmap=REAL, files=REAL_FILES).cargo == {"ipc::bots_chats::tests::plan::"}
+    ratchets = [
+        ("components/ssh/src/ssh.rs", 75),
+        (HOSTD + "folders.rs", 123),
+        (GUI + "pathbar.rs", 15),
+        (GUI + "toolbar.rs", 56),
+        ("components/local/src/model.rs", 15),
+        ("components/terminal/src/ops.rs", 10),
+        ("components/core/src/session.rs", 180),
+    ]
+    failures = [(p, len(real(p)[1]), cap) for p, cap in ratchets if len(real(p)[1]) > cap]
+    assert not failures, f"fan-out exceeds downward ratchet: {failures}"
 
 
 def test_version_only_manifest_changes_avoid_full_selection_while_external_or_profile_edits_widen(tmp_path):
@@ -760,3 +777,16 @@ def test_build_peak_uses_its_own_bound_and_domain_receipt_ignores_unrelated_comp
     assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes_png, {}) == k0
     hashes_sbx = {**hashes, "components/sandbox-runner/src/lib.rs": "changed_sbx"}
     assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes_sbx, {}) != k0
+    hashes_spine = {**hashes, "src/host/gui/src/gui/events.rs": "changed_spine"}
+    assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes_spine, {}) != k0
+    assert receipts.key("tests/test_menu_bar.py", graph, REAL, files, dict(hashes_spine), {}) != receipts.key("tests/test_menu_bar.py", graph, REAL, files, dict(hashes), {})
+    assert receipts.key("tests/test_recovery.py", graph, REAL, files, dict(hashes_spine), {}) == receipts.key("tests/test_recovery.py", graph, REAL, files, dict(hashes), {})
+    build = tmp_path / "build"
+    for prof in ("release", "gate"):
+        (build / "host_hostd" / prof).mkdir(parents=True)
+        (build / "host_hostd" / prof / "lico").write_text(prof)
+    monkeypatch.setenv("LICO_BUILD_ROOT", str(build))
+    monkeypatch.delenv("LICO_BUILD_PROFILE", raising=False)
+    assert list(receipts.binaries()) == ["host_hostd/release/lico"]
+    monkeypatch.setenv("LICO_BUILD_PROFILE", "gate")
+    assert list(receipts.binaries()) == ["host_hostd/gate/lico"]

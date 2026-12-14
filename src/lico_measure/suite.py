@@ -13,6 +13,7 @@ Exit: 0 all passed, 1 a test failed, 2 the run could not start, 3 a guard (budge
 A file that passed has its receipt when it finishes (a run that is killed keeps what it had shown), but a receipt outlives a run only when the guards were not broken: a run that ends
 with exit 3 takes back the receipts it gave and puts back what was there, so the next run runs the files again."""
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -34,7 +35,72 @@ from .ledger import INTERVAL, Tree
 REPO = testmap.REPO
 LOGS = REPO / "private" / "suite"
 COMPILE_JOBS = "2"        # rustc at opt-level 2 on the text libraries takes over a GiB each: a rebuild of the dependencies on all cores broke the memory bound
+GATE_COMPILE_JOBS = "4"   # gate builds workspace crates at opt-level 0 (measured cold peak 1973.7 MiB <= 3072 MiB)
 TEST_THREADS = "4"        # the unit tests of the program run at most this many at a time (the default is one a core, 24 here): measured 2026-11-19, the run held 875 MiB with 24 and 569 MiB with 4, 17 s and 39 s
+RELEASE_SENSITIVE_TESTS = frozenset({
+    "tests/test_single_executable.py",
+    "tests/test_frame_cost.py",
+    "tests/test_first_view.py",
+    "tests/test_host_core.py",
+    "tests/test_host_resources.py",
+    "tests/test_m02_milestone_review.py",
+    "tests/test_client_integration.py",
+    "tests/test_install_seam_absent.py",
+})
+
+
+def build_profile():
+    value = os.environ.get("LICO_BUILD_PROFILE") or "release"
+    if value not in ("gate", "release"):
+        raise ValueError(f"unknown LICO_BUILD_PROFILE: {value!r}")
+    return value
+
+
+def select_build_profile(wanted, *, full=False, acceptance=False):
+    """Pick 'release' for acceptance, full runs, or release-sensitive tests; otherwise 'gate'."""
+    if acceptance or full:
+        return "release"
+    for path in wanted or ():
+        norm = path if str(path).startswith("tests/") else f"tests/{Path(path).name}"
+        if norm in RELEASE_SENSITIVE_TESTS:
+            return "release"
+    return "gate"
+
+
+@functools.lru_cache(maxsize=1)
+def _gcc_ld_dir():
+    """Bundled rust-lld gcc-ld wrapper directory in the active rustc sysroot, or None."""
+    try:
+        p1 = subprocess.Popen(["rustc", "--print", "sysroot"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        sysroot, _ = p1.communicate()
+        p2 = subprocess.Popen(["rustc", "-vV"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        vv, _ = p2.communicate()
+    except OSError:
+        return None
+    if p1.returncode or p2.returncode:
+        return None
+    host = next((line.split(":", 1)[1].strip() for line in vv.splitlines() if line.startswith("host:")), "")
+    candidate = Path(sysroot.strip()) / "lib" / "rustlib" / host / "bin" / "gcc-ld"
+    return str(candidate) if (candidate / "ld.lld").is_file() else None
+
+
+def _lld_rustflags(existing=""):
+    gcc_ld = _gcc_ld_dir()
+    if not gcc_ld or "-fuse-ld=lld" in existing:
+        return existing
+    extra = f"-C link-arg=-B{gcc_ld} -C link-arg=-fuse-ld=lld"
+    return f"{existing} {extra}".strip() if existing else extra
+
+
+def _ensure_role_links(profile_dir):
+    if not (profile_dir / "lico").is_file():
+        return
+    for role in ("lico-host", "lico-cred", "lico-candidate-a2"):
+        link = profile_dir / role
+        if link.is_symlink() and os.readlink(link) == "lico":
+            continue
+        link.unlink(missing_ok=True)
+        link.symlink_to("lico")
 
 
 def budget(root=REPO):
@@ -75,35 +141,44 @@ def refuse_warnings(done, what):
 
 def ensure_build(files):
     """Build the binaries the tests start unless the stamp says they were built from exactly these sources. Returns (what happened, seconds)."""
+    profile = build_profile()
     out = receipts.build_root() / "host_hostd"
-    binary, stamp = out / "release" / "lico", out / "release" / ".tree"
+    profile_dir = out / profile
+    binary, stamp = profile_dir / "lico", profile_dir / ".tree"
     current = source_hash(files)
     try:
         recorded = json.loads(stamp.read_text())
     except (OSError, ValueError):
         recorded = {}
-    if recorded.get("tree") == current and recorded.get("lico") == receipts.digest(binary) and (out / "release" / "lico-synth-agent").is_file() and (out / "release" / "lico-fake-engine").is_file():
-        return "build: skipped (the sources hash to the one the binary was built from)", 0.0
-    env = dict(os.environ, CARGO_HOME=str(REPO / "private" / "cargo-home"), CARGO_TARGET_DIR=str(out), CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS=COMPILE_JOBS)
+    if recorded.get("tree") == current and recorded.get("lico") == receipts.digest(binary) and (profile_dir / "lico-synth-agent").is_file() and (profile_dir / "lico-fake-engine").is_file():
+        _ensure_role_links(profile_dir)
+        return f"build ({profile}): skipped (the sources hash to the one the binary was built from)", 0.0
+    jobs = GATE_COMPILE_JOBS if profile == "gate" else COMPILE_JOBS
+    env = dict(os.environ, CARGO_HOME=str(REPO / "private" / "cargo-home"), CARGO_TARGET_DIR=str(out), CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS=jobs)
+    if profile == "gate":
+        env["RUSTFLAGS"] = _lld_rustflags(env.get("RUSTFLAGS", ""))
+    profile_args = ["--release"] if profile == "release" else ["--profile", "gate"]
     began = time.monotonic()
-    done = subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "-p", "lico", "-p", "lico-host", "--bins"],
+    done = subprocess.run(["cargo", "build", *profile_args, "--locked", "--offline", "-p", "lico", "-p", "lico-host", "--bins"],
                           cwd=REPO, env=env, capture_output=True, text=True)
     if not done.returncode:
         refuse_warnings(done, "the build of the program")
         # the test double of the browser engine (M17-P07): the window tests of the browser tab run it in place of the real engine
-        done = subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "--manifest-path", "tools/fake-engine/Cargo.toml"], cwd=REPO, env=env, capture_output=True, text=True)
+        done = subprocess.run(["cargo", "build", *profile_args, "--locked", "--offline", "--manifest-path", "tools/fake-engine/Cargo.toml"], cwd=REPO, env=env, capture_output=True, text=True)
     seconds = time.monotonic() - began
     if done.returncode:
         raise SystemExit(f"the build failed:\n{done.stderr[-3000:]}")
     refuse_warnings(done, "the build of the test double of the browser engine")
+    _ensure_role_links(profile_dir)
     stamp.write_text(json.dumps({"tree": current, "lico": receipts.digest(binary)}) + "\n")
-    return f"build: {seconds:.1f} s", seconds
+    return f"build ({profile}): {seconds:.1f} s", seconds
 
 
 def ensure_cargo_test_build():
     """Compile `cargo test -p lico-host -p lico-gui --lib --no-run` before worker threads start so rustc memory never overlaps GUI workers."""
     env = dict(os.environ, CARGO_HOME=str(REPO / "private" / "cargo-home"), CARGO_TARGET_DIR=str(receipts.build_root() / "host_hostd_test"),
-               CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS=COMPILE_JOBS)
+               CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS=GATE_COMPILE_JOBS)
+    env["RUSTFLAGS"] = _lld_rustflags(env.get("RUSTFLAGS", ""))
     began = time.monotonic()
     done = subprocess.run(["cargo", "test", "-p", "lico-host", "-p", "lico-gui", "--lib", "--no-run", "--locked", "--offline"],
                           cwd=REPO, env=env, capture_output=True, text=True)
@@ -137,11 +212,13 @@ def pytest_job(test_file, out):
 
 def cargo_job(filters, out):
     """The Rust unit tests: one run of the test binary, its own target directory (the tests build in the dev profile)."""
+    profile = build_profile()
     job = Job("cargo test -p lico-host -p lico-gui" + "".join(f" {f}" for f in filters), None, REPO, {})
     job.log = out / "cargo.log"
     job.extra_env = {"CARGO_NET_OFFLINE": "true", "CARGO_HOME": str(REPO / "private" / "cargo-home"),
-                     "CARGO_TARGET_DIR": str(receipts.build_root() / "host_hostd_test"), "CARGO_BUILD_JOBS": COMPILE_JOBS,
-                     "LICO_BIN": str(receipts.build_root() / "host_hostd" / "release" / "lico"), "RUST_TEST_THREADS": TEST_THREADS}      # the real program, for the unit tests that start it (helper::tests)
+                     "CARGO_TARGET_DIR": str(receipts.build_root() / "host_hostd_test"), "CARGO_BUILD_JOBS": GATE_COMPILE_JOBS,
+                     "RUSTFLAGS": _lld_rustflags(os.environ.get("RUSTFLAGS", "")), "LICO_BUILD_PROFILE": profile,
+                     "LICO_BIN": str(receipts.build_root() / "host_hostd" / profile / "lico"), "RUST_TEST_THREADS": TEST_THREADS}      # the real program, for the unit tests that start it (helper::tests)
     job.argv = ["cargo", "test", "-p", "lico-host", "-p", "lico-gui", "--lib", *(["--", *filters] if filters else [])]      # cargo takes one filter; libtest takes any number after --
     return job
 
@@ -328,225 +405,243 @@ def run(args):
         wanted = [f for f in (args.paths or every) if f in every or Path(f).exists()]
         cargo_filters = None if not args.paths else []
     full = args.changed is None and not args.paths
-    use_receipt, why_not = use_receipts(args, judged_selection(args, selection, files))
-    if why_not:
-        print(why_not, flush=True)
-    jobs = []
-    tree = Tree(os.getpid())            # the one tree and the one sampler: the whole run is measured from here, the build included
-    tree.where = "the build"
-    stop = threading.Event()
-    clock0 = time.monotonic()
-
-    def sampler():
-        while not stop.wait(INTERVAL):
-            tree.where = f"{time.monotonic() - clock0:.0f} s into the run: " + (", ".join(j.name for j in jobs if j.slot and j.rc is None) or "the build")
-            tree.sample()                                    # a new peak keeps the text above: what was running when it was reached
-
-    threading.Thread(target=sampler, name="suite-sampler", daemon=True).start()
-    build_line, build_s = ensure_build(files)
-    print(build_line, flush=True)
-
-    graph = testmap.python_graph(files)
-    tmap, hashes, binary_hashes = testmap.load_map(), {}, receipts.binaries()
-    acceptance_only = set(tmap.get("acceptance", {}).get("only", []))
-    keys = {f: receipts.key(f, graph, tmap, files, hashes, binary_hashes) for f in wanted}
-    skipped = []
-    if use_receipt:
-        skipped = [f for f in wanted if receipts.valid(f, keys[f])]
-        for f in skipped:
-            print(f"skipped (receipt) {f}", flush=True)
-    todo = [f for f in wanted if f not in skipped]
-
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    out = LOGS / stamp
-    out.mkdir(parents=True, exist_ok=True)
-    estimate = receipts.durations()
-    jobs.extend(pytest_job(f, out) for f in sorted(todo, key=lambda f: -estimate.get(f, 10.0)))
-    cargo_key = hashlib.sha256((source_hash(files) + repr(cargo_filters)).encode()).hexdigest()
-    run_cargo = cargo_filters is None or bool(cargo_filters)
-    cargo_skipped, unit_tests = False, None
-    if run_cargo:
-        if use_receipt and receipts.valid("cargo", cargo_key):
-            cargo_skipped = True
-            print("skipped (receipt) cargo test -p lico-host -p lico-gui", flush=True)
-        else:
-            test_build_s = ensure_cargo_test_build()
-            build_s += test_build_s
-            if test_build_s >= 0.5:
-                build_line = f"{build_line} (+ {test_build_s:.1f} s test build)"
-            unit_tests = cargo_job([] if cargo_filters is None else cargo_filters, out)
-            jobs.insert(0, unit_tests)
-    run_xtask = (args.changed is None and not args.paths) or (selection is not None and selection.xtask)
-    xtask_key = _xtask_inputs_hash(files, include_component_sources=False) if run_xtask else None
-    xtask_unit, xtask_skipped = None, False
-    if run_xtask:
-        if use_receipt and receipts.valid("xtask", xtask_key):
-            xtask_skipped = True
-            print("skipped (receipt) cargo test -p lico-xtask", flush=True)
-        else:
-            xtask_unit = xtask_job(out)
-            jobs.insert(1 if jobs and jobs[0].name.startswith("cargo") else 0, xtask_unit)
-    full = args.changed is None and not args.paths
-    names = sorted(selection.components) if selection is not None else []
-    if full:
-        names = sorted(name for name, _ in testmap.component_packages(testmap.tracked()).values())
-    stale = stale_components() if (use_receipt and names) else None
-    component_skipped = []
-    for name in names:
-        if stale is not None and name not in stale:
-            component_skipped.append(name)
-            print(f"skipped (component receipt) {name}", flush=True)
-        else:
-            jobs.append(component_job(name, out))                                                # the components' own tests (M15-P03)
-    run_verify = full or (selection is not None and (selection.verify or selection.components))
-    verify_key = _xtask_inputs_hash(files, include_component_sources=True) if run_verify else None
-    verify_unit, verify_skipped = None, False
-    if run_verify:
-        if use_receipt and receipts.valid("verify", verify_key):
-            verify_skipped = True
-            print("skipped (receipt) cargo xtask verify", flush=True)
-        else:
-            verify_unit = verify_job(out)
-            jobs.append(verify_unit)
-    total_skipped = len(skipped) + int(cargo_skipped) + int(xtask_skipped) + int(verify_skipped) + len(component_skipped)
-    if not jobs:
-        stop.set()
-        print(f"nothing to run: {len(skipped)} file(s) skipped by receipt" + (f" (+ {total_skipped - len(skipped)} rust/verify skipped)" if total_skipped > len(skipped) else ""))
-        return 0
-
-    job_tmp, said_by = job_tmp_root(os.environ)
+    explicit = os.environ.get("LICO_BUILD_PROFILE")
+    if explicit:
+        if explicit not in ("gate", "release"):
+            raise ValueError(f"unknown LICO_BUILD_PROFILE: {explicit!r}")
+        profile = explicit
+    else:
+        profile = select_build_profile(wanted, full=full, acceptance=False)
+    prev_profile = os.environ.get("LICO_BUILD_PROFILE")
+    os.environ["LICO_BUILD_PROFILE"] = profile
     try:
-        Path(job_tmp).mkdir(parents=True, exist_ok=True)
-    except OSError as error:
-        stop.set()
-        print(f"the folder of the job temporary folders cannot be made: {job_tmp} ({said_by}): {error}")
-        return 2
-    print(job_tmp_line(job_tmp, said_by, disk_turns(job_tmp)), flush=True)
-    env = dict(os.environ, PYTHONPATH=f"{REPO / 'src'}:{REPO}", LICO_BUILD_ROOT=str(receipts.build_root()), TMPDIR=job_tmp)
-    pending, finished = queue.Queue(), []
-    for job in jobs:
-        pending.put(job)
-    slots = queue.Queue()
-    workers = max(1, min(args.workers, len(jobs)))
-    for n in range(workers):
-        slots.put(n + 1)
-    began = time.monotonic()                                 # the cold-run limit counts from here: the tests, not the build
-    build_peak = tree.run_peak                               # the build (rustc and the linker, 1.2 GiB) is alone: the peak of the tests is judged from here
-    tree.run_peak, tree.run_peak_at, tree.run_peak_split = 0, "", {}
-    table = budget()
-    given, giving = {}, threading.Lock()                     # the receipts this run gave as its jobs passed, each with what it replaced
+        use_receipt, why_not = use_receipts(args, judged_selection(args, selection, files))
+        if why_not:
+            print(why_not, flush=True)
+        jobs = []
+        tree = Tree(os.getpid())            # the one tree and the one sampler: the whole run is measured from here, the build included
+        tree.where = "the build"
+        stop = threading.Event()
+        clock0 = time.monotonic()
 
-    def receipt_of(job):
-        """(the name of the receipt of a job, its key): a test file has one, the unit tests, xtask, and verify have one, component runs use RECEIPT.json."""
-        if job.ledger:
-            return job.name, keys[job.name]
-        if job is unit_tests:
-            return "cargo", cargo_key
-        if job is xtask_unit:
-            return "xtask", xtask_key
-        if job is verify_unit:
-            return "verify", verify_key
-        return None, None
+        def sampler():
+            while not stop.wait(INTERVAL):
+                tree.where = f"{time.monotonic() - clock0:.0f} s into the run: " + (", ".join(j.name for j in jobs if j.slot and j.rc is None) or "the build")
+                tree.sample()                                    # a new peak keeps the text above: what was running when it was reached
 
-    def give(job):
-        """A job that passed gets its receipt when it ends, so that a run that is killed (the 300 s of the commit hook) keeps what it had shown. Not when a test of the job is over its
-        budget or the memory is already over the bound: a guard refuses such a run at its end, and no receipt may be there for it even for a moment. A run that a guard refuses for
-        something that comes later takes these back at its end."""
-        name, key = receipt_of(job)
-        if name is None or not passed(job, acceptance_only) or over_budget(job.rows, table) or mib(tree.run_peak) > table["peak_rss_mib"] or mib(build_peak) > table.get("build_peak_rss_mib", 3072):
-            return
-        with giving:
-            given[name] = receipts.lend(name, key, len(job.rows), job.seconds)
+        threading.Thread(target=sampler, name="suite-sampler", daemon=True).start()
+        build_line, build_s = ensure_build(files)
+        print(build_line, flush=True)
 
-    def worker():
-        while True:
-            try:
-                job = pending.get_nowait()
-            except queue.Empty:
-                return
-            slot = slots.get()
-            try:
-                execute(job, slot, env)
-            finally:
-                slots.put(slot)
-            give(job)
-            finished.append(job)
-            count = len(job.rows) or "-"
-            print(f"[{time.monotonic() - began:6.1f} s] {'ok  ' if passed(job, acceptance_only) else 'FAIL'} {job.name}  {count} tests  {job.seconds:.1f} s  (worker {job.slot})"
-                  + ("  no test ran: a filter that selects nothing proves nothing" if job.rc == 0 and selected_nothing(job) else ""), flush=True)
+        graph = testmap.python_graph(files)
+        tmap, hashes, binary_hashes = testmap.load_map(), {}, receipts.binaries()
+        acceptance_only = set(tmap.get("acceptance", {}).get("only", []))
+        keys = {f: receipts.key(f, graph, tmap, files, hashes, binary_hashes) for f in wanted}
+        skipped = []
+        if use_receipt:
+            skipped = [f for f in wanted if receipts.valid(f, keys[f])]
+            for f in skipped:
+                print(f"skipped (receipt) {f}", flush=True)
+        todo = [f for f in wanted if f not in skipped]
 
-    threads = [threading.Thread(target=worker) for _ in range(workers)]
-    try:
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-    except KeyboardInterrupt:
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        out = LOGS / stamp
+        out.mkdir(parents=True, exist_ok=True)
+        estimate = receipts.durations()
+        jobs.extend(pytest_job(f, out) for f in sorted(todo, key=lambda f: -estimate.get(f, 10.0)))
+        cargo_key = hashlib.sha256((source_hash(files) + repr(cargo_filters)).encode()).hexdigest()
+        run_cargo = cargo_filters is None or bool(cargo_filters)
+        cargo_skipped, unit_tests = False, None
+        if run_cargo:
+            if use_receipt and receipts.valid("cargo", cargo_key):
+                cargo_skipped = True
+                print("skipped (receipt) cargo test -p lico-host -p lico-gui", flush=True)
+            else:
+                test_build_s = ensure_cargo_test_build()
+                build_s += test_build_s
+                if test_build_s >= 0.5:
+                    build_line = f"{build_line} (+ {test_build_s:.1f} s test build)"
+                unit_tests = cargo_job([] if cargo_filters is None else cargo_filters, out)
+                jobs.insert(0, unit_tests)
+        run_xtask = (args.changed is None and not args.paths) or (selection is not None and selection.xtask)
+        xtask_key = _xtask_inputs_hash(files, include_component_sources=False) if run_xtask else None
+        xtask_unit, xtask_skipped = None, False
+        if run_xtask:
+            if use_receipt and receipts.valid("xtask", xtask_key):
+                xtask_skipped = True
+                print("skipped (receipt) cargo test -p lico-xtask", flush=True)
+            else:
+                xtask_unit = xtask_job(out)
+                jobs.insert(1 if jobs and jobs[0].name.startswith("cargo") else 0, xtask_unit)
+        names = sorted(selection.components) if selection is not None else []
+        if full:
+            names = sorted(name for name, _ in testmap.component_packages(testmap.tracked()).values())
+        stale = stale_components() if (use_receipt and names) else None
+        component_skipped = []
+        for name in names:
+            if stale is not None and name not in stale:
+                component_skipped.append(name)
+                print(f"skipped (component receipt) {name}", flush=True)
+            else:
+                jobs.append(component_job(name, out))                                                # the components' own tests (M15-P03)
+        run_verify = full or (selection is not None and (selection.verify or selection.components))
+        verify_key = _xtask_inputs_hash(files, include_component_sources=True) if run_verify else None
+        verify_unit, verify_skipped = None, False
+        if run_verify:
+            if use_receipt and receipts.valid("verify", verify_key):
+                verify_skipped = True
+                print("skipped (receipt) cargo xtask verify", flush=True)
+            else:
+                verify_unit = verify_job(out)
+                jobs.append(verify_unit)
+        total_skipped = len(skipped) + int(cargo_skipped) + int(xtask_skipped) + int(verify_skipped) + len(component_skipped)
+        if not jobs:
+            stop.set()
+            print(f"nothing to run: {len(skipped)} file(s) skipped by receipt" + (f" (+ {total_skipped - len(skipped)} rust/verify skipped)" if total_skipped > len(skipped) else ""))
+            return 0
+
+        job_tmp, said_by = job_tmp_root(os.environ)
+        try:
+            Path(job_tmp).mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            stop.set()
+            print(f"the folder of the job temporary folders cannot be made: {job_tmp} ({said_by}): {error}")
+            return 2
+        print(job_tmp_line(job_tmp, said_by, disk_turns(job_tmp)), flush=True)
+        env = dict(os.environ, PYTHONPATH=f"{REPO / 'src'}:{REPO}", LICO_BUILD_ROOT=str(receipts.build_root()), LICO_BUILD_PROFILE=profile, TMPDIR=job_tmp)
+        pending, finished = queue.Queue(), []
         for job in jobs:
-            if getattr(job, "pid", None) and job.rc is None:
+            pending.put(job)
+        slots = queue.Queue()
+        workers = max(1, min(args.workers, len(jobs)))
+        for n in range(workers):
+            slots.put(n + 1)
+        began = time.monotonic()                                 # the cold-run limit counts from here: the tests, not the build
+        build_peak = tree.run_peak                               # the build (rustc and the linker, 1.2 GiB) is alone: the peak of the tests is judged from here
+        tree.run_peak, tree.run_peak_at, tree.run_peak_split = 0, "", {}
+        table = budget()
+        given, giving = {}, threading.Lock()                     # the receipts this run gave as its jobs passed, each with what it replaced
+
+        def receipt_of(job):
+            """(the name of the receipt of a job, its key): a test file has one, the unit tests, xtask, and verify have one, component runs use RECEIPT.json."""
+            if job.ledger:
+                return job.name, keys[job.name]
+            if job is unit_tests:
+                return "cargo", cargo_key
+            if job is xtask_unit:
+                return "xtask", xtask_key
+            if job is verify_unit:
+                return "verify", verify_key
+            return None, None
+
+        def give(job):
+            """A job that passed gets its receipt when it ends, so that a run that is killed (the 300 s of the commit hook) keeps what it had shown. Not when a test of the job is over its
+            budget or the memory is already over the bound: a guard refuses such a run at its end, and no receipt may be there for it even for a moment. A run that a guard refuses for
+            something that comes later takes these back at its end."""
+            name, key = receipt_of(job)
+            if name is None or not passed(job, acceptance_only) or over_budget(job.rows, table) or mib(tree.run_peak) > table["peak_rss_mib"] or mib(build_peak) > table.get("build_peak_rss_mib", 3072):
+                return
+            with giving:
+                given[name] = receipts.lend(name, key, len(job.rows), job.seconds)
+
+        def worker():
+            while True:
                 try:
-                    os.killpg(job.pid, signal.SIGTERM)
-                except OSError:
-                    pass
-        raise
-    stop.set()
-    tree.sample()
-    wall = time.monotonic() - began
+                    job = pending.get_nowait()
+                except queue.Empty:
+                    return
+                slot = slots.get()
+                try:
+                    execute(job, slot, env)
+                finally:
+                    slots.put(slot)
+                give(job)
+                finished.append(job)
+                count = len(job.rows) or "-"
+                print(f"[{time.monotonic() - began:6.1f} s] {'ok  ' if passed(job, acceptance_only) else 'FAIL'} {job.name}  {count} tests  {job.seconds:.1f} s  (worker {job.slot})"
+                      + ("  no test ran: a filter that selects nothing proves nothing" if job.rc == 0 and selected_nothing(job) else ""), flush=True)
 
-    rows = [dict(row, worker=job.slot) for job in finished for row in job.rows]
-    failing = [job for job in finished if not passed(job, acceptance_only)]
-    for job in failing:
-        tail = job.log.read_text(errors="replace").splitlines()[-40:]
-        print(f"\n--- {job.name} (rc {job.rc}), the end of {os.path.relpath(job.log, REPO)}\n" + "\n".join(tail))
-    slow = over_budget(rows, table)
-    peak, build_peak_mib = mib(tree.run_peak), mib(build_peak)
-    named = {job.pid: job.name for job in finished if getattr(job, "pid", None)}
-    peak_split = sorted(((named.get(pid, "the suite's own build"), round(held / 2 ** 20)) for pid, held in tree.run_peak_split.items()), key=lambda kv: -kv[1])
-    broken = []                                              # a run the guards refuse (exit 3) leaves nothing the next run can skip: what it gave as its jobs passed is taken back below
-    if slow:
-        broken.append(f"{len(slow)} test(s) over their budget")
-    if full and not skipped and wall > table["cold_run_s"]:
-        broken.append(f"the cold run took {wall:.0f} s, the limit is {table['cold_run_s']} s")
-    build_limit = table.get("build_peak_rss_mib", 3072)
-    if peak > table["peak_rss_mib"]:
-        broken.append(f"the peak memory {peak} MiB is over the bound of {table['peak_rss_mib']} MiB")
-    if build_peak_mib > build_limit:
-        broken.append(f"the build's peak memory {build_peak_mib} MiB is over the bound of {build_limit} MiB")
-    seen = {job.name: job.seconds for job in finished if job.ledger}
-    for job in finished:                                     # a job that passed and is not in `given` had a test over its budget or ran over the memory bound: the run is broken
-        name, _ = receipt_of(job)
-        if name is not None and not passed(job, acceptance_only):
-            receipts.forget(name)
-        elif name in given and broken:
-            receipts.take_back(name, given[name])
-    receipts.save_durations(seen)
+        threads = [threading.Thread(target=worker) for _ in range(workers)]
+        try:
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        except KeyboardInterrupt:
+            for job in jobs:
+                if getattr(job, "pid", None) and job.rc is None:
+                    try:
+                        os.killpg(job.pid, signal.SIGTERM)
+                    except OSError:
+                        pass
+            raise
+        stop.set()
+        tree.sample()
+        wall = time.monotonic() - began
 
-    document = {"total_s": round(wall, 1), "peak_rss_mib": peak, "build_peak_rss_mib": build_peak_mib, "peak_at": tree.run_peak_at, "peak_split_mib": dict(peak_split), "workers": workers,
-                "files": len(todo), "skipped_by_receipt": total_skipped, "build_s": round(build_s, 1),
-                "tests": sorted(rows, key=lambda r: -r.get("wall_s", 0))}
-    if args.ledger:
-        Path(args.ledger).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.ledger).write_text(json.dumps(document, indent=1) + "\n")
+        rows = [dict(row, worker=job.slot) for job in finished for row in job.rows]
+        failing = [job for job in finished if not passed(job, acceptance_only)]
+        for job in failing:
+            tail = job.log.read_text(errors="replace").splitlines()[-40:]
+            print(f"\n--- {job.name} (rc {job.rc}), the end of {os.path.relpath(job.log, REPO)}\n" + "\n".join(tail))
+        slow = over_budget(rows, table)
+        peak, build_peak_mib = mib(tree.run_peak), mib(build_peak)
+        named = {job.pid: job.name for job in finished if getattr(job, "pid", None)}
+        peak_split = sorted(((named.get(pid, "the suite's own build"), round(held / 2 ** 20)) for pid, held in tree.run_peak_split.items()), key=lambda kv: -kv[1])
+        broken = []                                              # a run the guards refuse (exit 3) leaves nothing the next run can skip: what it gave as its jobs passed is taken back below
+        if slow:
+            broken.append(f"{len(slow)} test(s) over their budget")
+        if full and not skipped and wall > table["cold_run_s"]:
+            broken.append(f"the cold run took {wall:.0f} s, the limit is {table['cold_run_s']} s")
+        build_limit = table.get("build_peak_rss_mib", 3072)
+        if peak > table["peak_rss_mib"]:
+            broken.append(f"the peak memory {peak} MiB is over the bound of {table['peak_rss_mib']} MiB")
+        if build_peak_mib > build_limit:
+            broken.append(f"the build's peak memory {build_peak_mib} MiB is over the bound of {build_limit} MiB")
+        seen = {job.name: job.seconds for job in finished if job.ledger}
+        for job in finished:                                     # a job that passed and is not in `given` had a test over its budget or ran over the memory bound: the run is broken
+            name, _ = receipt_of(job)
+            if name is not None and not passed(job, acceptance_only):
+                receipts.forget(name)
+            elif name in given and broken:
+                receipts.take_back(name, given[name])
+        receipts.save_durations(seen)
 
-    outcomes = {}
-    for row in rows:
-        outcomes[row.get("outcome", "unknown")] = outcomes.get(row.get("outcome", "unknown"), 0) + 1
-    print(f"\n{len(rows)} tests in {len(todo)} files on {workers} worker(s): {', '.join(f'{n} {k}' for k, n in sorted(outcomes.items()))}; "
-          f"{total_skipped} skipped (receipt); {wall:.1f} s; peak {peak} MiB (all workers together) {tree.run_peak_at}; {build_line}, its peak {build_peak_mib} MiB")
-    if peak_split:
-        print("the peak was held by: " + ", ".join(f"{name} {held} MiB" for name, held in peak_split))
-    for seconds, nodeid, limit in slow:
-        print(f"over budget: {seconds:.1f} s > {limit} s  {nodeid}")
-    for line in broken:
-        print("GUARD:", line)
-    if failing:
-        return 1
-    return 3 if broken else 0
+        document = {"total_s": round(wall, 1), "peak_rss_mib": peak, "build_peak_rss_mib": build_peak_mib, "build_profile": profile,
+                    "peak_at": tree.run_peak_at, "peak_split_mib": dict(peak_split), "workers": workers,
+                    "files": len(todo), "skipped_by_receipt": total_skipped, "build_s": round(build_s, 1),
+                    "tests": sorted(rows, key=lambda r: -r.get("wall_s", 0))}
+        if args.ledger:
+            Path(args.ledger).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.ledger).write_text(json.dumps(document, indent=1) + "\n")
+
+        outcomes = {}
+        for row in rows:
+            outcomes[row.get("outcome", "unknown")] = outcomes.get(row.get("outcome", "unknown"), 0) + 1
+        print(f"\n{len(rows)} tests in {len(todo)} files on {workers} worker(s): {', '.join(f'{n} {k}' for k, n in sorted(outcomes.items()))}; "
+              f"{total_skipped} skipped (receipt); {wall:.1f} s; peak {peak} MiB (all workers together) {tree.run_peak_at}; {build_line}, its peak {build_peak_mib} MiB")
+        if peak_split:
+            print("the peak was held by: " + ", ".join(f"{name} {held} MiB" for name, held in peak_split))
+        for seconds, nodeid, limit in slow:
+            print(f"over budget: {seconds:.1f} s > {limit} s  {nodeid}")
+        for line in broken:
+            print("GUARD:", line)
+        if failing:
+            return 1
+        return 3 if broken else 0
+    finally:
+        if prev_profile is None:
+            os.environ.pop("LICO_BUILD_PROFILE", None)
+        else:
+            os.environ["LICO_BUILD_PROFILE"] = prev_profile
 
 
 def marked(marker):
+    env = dict(os.environ, PYTHONPATH=f"{REPO / 'src'}:{REPO}", LICO_BUILD_ROOT=str(receipts.build_root()))
+    if marker == "acceptance":
+        env["LICO_BUILD_PROFILE"] = "release"
     done = subprocess.run([sys.executable, "-m", "pytest", "-o", "addopts=", "-m", marker, "-q", "-p", "no:cacheprovider", "tests"],
-                          cwd=REPO, env=dict(os.environ, PYTHONPATH=f"{REPO / 'src'}:{REPO}", LICO_BUILD_ROOT=str(receipts.build_root())))
+                          cwd=REPO, env=env)
     return done.returncode
 
 

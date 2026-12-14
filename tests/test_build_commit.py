@@ -5,10 +5,12 @@ import os
 import re
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
 
+from lico_measure import suite
 from lico_measure.rig import REPO, private_dir
 
 BUILD_RS = REPO / "src" / "host" / "hostd" / "build.rs"
@@ -166,3 +168,36 @@ def test_every_path_cargo_is_told_to_watch_exists_in_the_real_package(script):
     missing = [p for p in found["rerun"] if ".git" not in Path(p).parts and not (package / p).exists()]
     assert not missing, f"cargo is told to watch what does not exist: {missing}"
     assert len(found["rerun"]) >= 7, found["rerun"]
+
+
+RELEASE_SENSITIVE_TESTS = (
+    "tests/test_single_executable.py",
+    "tests/test_frame_cost.py",
+    "tests/test_first_view.py",
+    "tests/test_host_core.py",
+    "tests/test_host_resources.py",
+    "tests/test_m02_milestone_review.py",
+    "tests/test_client_integration.py",
+    "tests/test_install_seam_absent.py",
+)
+
+
+def test_suite_select_build_profile_uses_gate_for_ordinary_changed_runs_and_release_only_when_needed():
+    assert suite.select_build_profile(["tests/test_menu_bar.py", "tests/test_recovery.py"]) == "gate"
+    assert suite.select_build_profile([]) == "gate"
+    assert suite.select_build_profile(["tests/test_menu_bar.py"], full=True) == "release"
+    assert suite.select_build_profile(["tests/test_menu_bar.py"], acceptance=True) == "release"
+    for path in RELEASE_SENSITIVE_TESTS:
+        assert suite.select_build_profile(["tests/test_menu_bar.py", path]) == "release", path
+
+
+def test_cargo_toml_defines_gate_profile_for_fast_workspace_builds():
+    manifest = tomllib.loads((REPO / "Cargo.toml").read_text())
+    gate = manifest.get("profile", {}).get("gate")
+    assert isinstance(gate, dict), "Cargo.toml must define [profile.gate]"
+    assert gate.get("inherits") == "dev"
+    assert gate.get("opt-level") == 0
+    assert gate.get("debug") == "line-tables-only"
+    assert gate.get("incremental") is True
+    assert gate.get("codegen-units") == 16
+    assert gate.get("package", {}).get("*", {}).get("opt-level") == 2

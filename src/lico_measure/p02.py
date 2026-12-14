@@ -22,8 +22,15 @@ from .report import build_measurement
 from . import rig as rig_module
 from .rig import REPO, Client, Host, Xvfb, effective_history, output_kind, private_dir
 
+def build_profile() -> str:
+    value = os.environ.get("LICO_BUILD_PROFILE") or "release"
+    if value not in ("gate", "release"):
+        raise ValueError(f"unknown LICO_BUILD_PROFILE: {value!r}")
+    return value
+
+
 BUILD = Path(os.environ.get("LICO_BUILD_ROOT", REPO / "private" / "build"))
-HOSTD_DIR = BUILD / "host_hostd" / "release"
+HOSTD_DIR = BUILD / "host_hostd" / build_profile()
 HOSTD = HOSTD_DIR / "lico-host"
 LICO = HOSTD_DIR / "lico"
 AGENT = HOSTD_DIR / "lico-synth-agent"

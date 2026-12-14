@@ -19,10 +19,17 @@ FONT_PRIMARY = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 FONT_FALLBACK = "/usr/share/fonts/truetype/nanum/NanumSquare_acR.ttf"
 
 
+def build_profile() -> str:
+    value = os.environ.get("LICO_BUILD_PROFILE") or "release"
+    if value not in ("gate", "release"):
+        raise ValueError(f"unknown LICO_BUILD_PROFILE: {value!r}")
+    return value
+
+
 def candidate_command(name: str, sock: str) -> list[str]:
     build = Path(os.environ.get("LICO_BUILD_ROOT", REPO / "private" / "build"))
     if name == "a2":                                    # the product under its old name (`lico-candidate-a2` is a link to `lico`)
-        return [str(build / "host_hostd" / "release" / "lico-candidate-a2"), "--socket", sock]
+        return [str(build / "host_hostd" / build_profile() / "lico-candidate-a2"), "--socket", sock]
     raise ValueError(name)
 
 
@@ -74,20 +81,24 @@ class Xvfb:
         self.proc.wait()
 
 
-HOST_BUILD = {"hostd": "host_hostd/release/lico-host"}
+HOST_BUILD = {"hostd": f"host_hostd/{build_profile()}/lico-host"}
+
+
+def _host_rel(impl: str) -> str:
+    return f"host_hostd/{build_profile()}/lico-host" if impl == "hostd" else HOST_BUILD[impl]
 
 
 def _host_command(impl: str) -> list[str]:
     if impl == "oracle":
         return [sys.executable, "-B", "-m", "lico_host"]
     build = Path(os.environ.get("LICO_BUILD_ROOT", REPO / "private" / "build"))
-    return [str(build / HOST_BUILD[impl])]
+    return [str(build / _host_rel(impl))]
 
 
 def host_impls() -> list[str]:
     """The reference oracle plus every conformance candidate that has been built."""
     build = Path(os.environ.get("LICO_BUILD_ROOT", REPO / "private" / "build"))
-    return ["oracle"] + [name for name, rel in HOST_BUILD.items() if (build / rel).exists()]
+    return ["oracle"] + [name for name in HOST_BUILD if (build / _host_rel(name)).exists()]
 
 
 # When set, synthetic sessions produce UTF-8 text lines shaped like agent output (mixed scripts,
