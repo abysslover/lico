@@ -127,28 +127,6 @@ pub fn stop_op(shared: &Shared, session: Option<&str>) -> Reply {
     Ok(obj(json!({"stopped": stopped})))
 }
 
-/// `lico real-screen stop [--session ID]`
-pub fn cli(args: &[String], socket: &str) -> ! {
-    let die = |code: i32, msg: &str| -> ! {
-        eprintln!("{msg}");
-        std::process::exit(code);
-    };
-    if socket.is_empty() {
-        die(1, "lico real-screen needs a host socket (--socket PATH or $LICO_SOCKET)");
-    }
-    match args {
-        [sub] if sub == "stop" => {
-            crate::cli::expect_ok_pub(crate::cli::call_once(socket, json!({"op": "real_screen.stop"})));
-            std::process::exit(0);
-        }
-        [sub, flag, sid] if sub == "stop" && flag == "--session" => {
-            crate::cli::expect_ok_pub(crate::cli::call_once(socket, json!({"op": "real_screen.stop", "session": sid})));
-            std::process::exit(0);
-        }
-        _ => die(1, "usage: lico real-screen stop [--session ID]"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

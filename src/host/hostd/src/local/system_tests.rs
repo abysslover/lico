@@ -51,7 +51,7 @@ impl Rig {
     }
 
     fn call(&self, request: Value) -> Value {
-        crate::cli::call_once(&self.socket, request)
+        crate::client::call_once(&self.socket, request)
     }
 
     fn create(&self) -> (String, i64) {

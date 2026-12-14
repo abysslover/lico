@@ -370,6 +370,7 @@ fn recording_writes_what_was_measured_next_to_each_test_and_nothing_else_changes
 }
 
 /// The biggest cycle of the host's modules and the two-way pairs in its cycles, as `cargo xtask graph` says them: pinned, and they only go down.
+/// 16 and 13 since M28-P10-S11 (`client` leaf holds `cli`'s socket helpers and `real_screen_cli` takes `computer::real::cli`, so `cli` leaves the cycle and `memory`/`vdisplay` split off into their own 2-module SCC; S10 moved `capture_files` out of `screentools` without changing `19 / 15`);
 /// 19 and 15 since M28-P10-S9 (`Session::waits_for_person` and `pending_state::starts_later` moved into `lico-core 0.0.3`, removing `pending::waits` and `screentools::is_tool`, so `transfer -> pending` and `pending -> screentools` are cut);
 /// 19 and 17 since M28-P10-S8 (`new_session` dispatches local vs SSH before `folders::prepare` / `ssh_remote::prepare_remote`, so `ssh_remote` names `folders` no more, and `ssh_remote` and `chats` leave the cycle; `fsview` already left in S2; `folders -> chats` cut cleanly in S7);
 /// 21 and 17 since M28-P10-S6 (the default home of Codex is `native`'s and the Native entries with the count of their chats are the module `native_entries` above both, so
@@ -380,8 +381,8 @@ fn recording_writes_what_was_measured_next_to_each_test_and_nothing_else_changes
 /// 25 and 20 since M28-P10-S3 (the safe open of a file and the PNG header are the leaves `safe_open` and `png_head`, so `capture`, `pasted` and `computer` name the clipboard no more);
 /// 27 and 21 since S2 (the check of a folder is the leaf `folder_check`, so `worktree`, `chats` and `fsview` name `folders` no more for it); 29 and 23 since S1 (`valid_session_id` left the
 /// registry for the kernel's `wire`, so `handoff` and `inbox_read` name the registry no more); 31 and 23 before (M28-P07e).
-const BIGGEST_CYCLE: usize = 19;
-const TWO_WAY_PAIRS: usize = 15;
+const BIGGEST_CYCLE: usize = 16;
+const TWO_WAY_PAIRS: usize = 13;
 
 #[test]
 fn the_adapter_of_the_local_kind_and_the_port_stay_outside_the_cycle_of_the_hubs() {

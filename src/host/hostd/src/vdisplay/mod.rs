@@ -379,7 +379,7 @@ pub fn cli(args: &[String], socket: &str) -> ! {
             if !rest.is_empty() {
                 die(1, "usage: lico display status [--session ID]");
             }
-            crate::cli::expect_ok_pub(crate::cli::call_once(socket, json!({"op": "display.status", "session": sid})));
+            crate::client::expect_ok_pub(crate::client::call_once(socket, json!({"op": "display.status", "session": sid})));
             std::process::exit(0);
         }
         Some("stop") => {
@@ -387,7 +387,7 @@ pub fn cli(args: &[String], socket: &str) -> ! {
             if !rest.is_empty() {
                 die(1, "usage: lico display stop [--session ID]");
             }
-            crate::cli::expect_ok_pub(crate::cli::call_once(socket, json!({"op": "display.stop", "session": sid})));
+            crate::client::expect_ok_pub(crate::client::call_once(socket, json!({"op": "display.stop", "session": sid})));
             std::process::exit(0);
         }
         Some("run") => {
@@ -412,7 +412,7 @@ pub fn cli(args: &[String], socket: &str) -> ! {
             if i >= args.len() {
                 die(1, "usage: lico display run [--session ID] [--] CMD [ARGS...]");
             }
-            let reply = crate::cli::call_once(socket, json!({"op": "display.ensure", "session": sid}));
+            let reply = crate::client::call_once(socket, json!({"op": "display.ensure", "session": sid}));
             if reply["ok"] != json!(1) {
                 println!("{reply}");
                 std::process::exit(2);
@@ -427,7 +427,7 @@ pub fn cli(args: &[String], socket: &str) -> ! {
             if rest.iter().any(|w| w != "--json") {
                 die(1, "usage: lico display [--session ID] [--json]");
             }
-            let reply = crate::cli::call_once(socket, json!({"op": "display.ensure", "session": sid}));
+            let reply = crate::client::call_once(socket, json!({"op": "display.ensure", "session": sid}));
             if reply["ok"] != json!(1) {
                 println!("{reply}");
                 std::process::exit(2);

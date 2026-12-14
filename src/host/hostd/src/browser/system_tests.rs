@@ -96,7 +96,7 @@ impl Rig {
     }
 
     pub(super) fn call(&self, request: Value) -> Value {
-        crate::cli::call_once(&self.socket, request)
+        crate::client::call_once(&self.socket, request)
     }
 
     /// `POST /v1` with the same body: the other door.
