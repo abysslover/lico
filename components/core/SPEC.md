@@ -1,4 +1,4 @@
-# lico-core 0.0.2: the specification
+# lico-core 0.0.3: the specification
 
 **Purpose.** Hold the kernel of the host: the shared state and the operations on it (status, snapshot, input, create, close, delete, resume, stop, views), the session with its record, states, approvals and subscriptions, the two ports the host owns with their registries (`Program` for the provider programs, `Part` for the parts that take a share in the life of a session), the safe cell `Slot` in which each module of the host keeps its own value in the shared state, and the plain-data leaves the kernel is made of. It owns no provider, account, tool, window, sign-in, clipboard or call room: the host adds those through the two ports and the slots.
 
@@ -11,11 +11,11 @@ The code is the host's `core`, `session`, `program`, `hooks`, `slot`, `wire`, `f
 | `core::{Shared, Config, ViewEntry, Reply}` | The shared state of one host (the configuration, the sessions, the views, the slots) and its answer type. |
 | `core::{status, snapshot, hello, session_one, session_list, session_resume, session_purge, session_purge_with, start_session, start_driver, start_provider, host_stop, resources, view_attach, view_detach, drop_connection, events, replay, find, check_generation, end_providers, within, build_id, state_name}` | The operations on the shared state; each validates its target and answers a body or a v1 error word. |
 | `session::{Session, State, InputState, Origin, Log, LogView, Sub, Recovery, obj, encode, now_secs, rec_line}` and the caps | One session: its record on disk, its states, the queue of its connections, its approvals. |
-| `approvals` (methods of `Session`) | `add_card`, `drop_program_approvals`, `drop_requests`. |
+| `approvals` (methods of `Session`) | `add_card`, `drop_program_approvals`, `drop_requests`, `waits_for_person`. |
 | `trait Program` and `program::{register, of_kind, of_link, note_provider, takes_picture, handle, Picture, Reply}` | The port of a provider program: start, resume, send an input, answer, control, restart after a change, note a line. A kind that is not `claude` is Codex's. |
 | `trait Part` and `hooks::{register, entry, entry_late, account_entry, account_reply, check_removal, remove_checked, program_ended, removed, stopping, refuse_input, input_text, input_sent, tool, offers_tool, status_prepare, status_host, waits, running_logins, save_registry}` | The port of the parts that share in the life of a session; every method is empty by default and the registry asks the parts in the order of their registration. |
 | `slot::Slot` | A cell filled once with a value of any type (`with`, `get_or_init`); a wrong type is a fault said at once. |
-| `wire`, `flags`, `kept`, `peer_turn`, `pending_state`, `grants`, `echo`, `stamps` | The pure helpers and the plain data (readers of a request field, checks of a name and a text, the dirty and create-prompt marks, the kept entry and settings, the deferred peer replies, the held and pending requests, the single-use grants, the echo of the record, the times of the records). |
+| `wire`, `flags`, `kept`, `peer_turn`, `pending_state`, `grants`, `echo`, `stamps` | The pure helpers and the plain data (readers of a request field, checks of a name and a text, the dirty and create-prompt marks, the kept entry and settings, the deferred peer replies, the held and pending requests plus `starts_later`, the single-use grants, the echo of the record, the times of the records). |
 | `hooks::with_parts`, `program::with_programs`, `Sub::drain`, `Grants::len` | Only with the feature `testing`: the overrides one thread of a test gives, for the host's tests that need its own modules. |
 
 ## Invariants
@@ -37,7 +37,7 @@ The operations answer with the v1 words of the host (`unknown_session`, `session
 
 ## Versioning
 
-A change of the signature or the answer of an operation, of a trait method of `Program` or `Part`, of a word of an error or a state, of a cap or of the order the parts are asked is a new version. Adding a name is a patch (0.0.2, M28-P10: `wire::valid_session_id`, the shape of a session id, which lived in the host's registry and was named by four modules for it). The host pins `0.0.2`. The registries are the only global state; the seam for tests is the feature `testing`.
+A change of the signature or the answer of an operation, of a trait method of `Program` or `Part`, of a word of an error or a state, of a cap or of the order the parts are asked is a new version. Adding a name is a patch (0.0.2, M28-P10-S1: `wire::valid_session_id`, the shape of a session id, which lived in the host's registry and was named by four modules for it; 0.0.3, M28-P10-S9: `Session::waits_for_person` on `approvals` and `pending_state::starts_later`, moved from `pending::waits` and `screentools::is_tool` to cut `transfer -> pending` and `pending -> screentools`). The host pins `0.0.3`. The registries are the only global state; the seam for tests is the feature `testing`.
 
 ## Pattern
 
@@ -45,4 +45,4 @@ Dependency inversion with two ports the component owns (`Program`, `Part`) and a
 
 ## Tests
 
-Unit tests (70: the operations of `core` with sessions that hold their lock (the stop also asks the parts to keep the registry, seen from a child process), the log of a session and the echo of an input, the cards of the approvals, the two registries with fake programs and parts, the slot, the wire helpers, the flags, the stamps) and `tests/contract.rs` (8: the public names and each invariant through the public API only). The tests that need a module of the host (`hooks_tests`, `program_calls_tests`, `slot_tests`) stay in the host.
+Unit tests (73: the operations of `core` with sessions that hold their lock (the stop also asks the parts to keep the registry, seen from a child process), the log of a session and the echo of an input, the cards of the approvals and `waits_for_person`, `starts_later`, the two registries with fake programs and parts, the slot, the wire helpers, the flags, the stamps) and `tests/contract.rs` (9: the public names and each invariant through the public API only). The tests that need a module of the host (`hooks_tests`, `program_calls_tests`, `slot_tests`) stay in the host.

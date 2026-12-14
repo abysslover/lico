@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.9,
-    "peak_mib": 38.3,
+    "compile_s": 0.1,
+    "peak_mib": 32.1,
     "wall_s": 1.57
   },
-  "date": "2026-12-12",
-  "hash": "2ada1297052615f95ce88bf318b92ac93085b92110c9feaddea7fccd0e5e4b15",
+  "date": "2026-12-14",
+  "hash": "83dc1358df1f866055dd2faf35a46a165c39776222631b9033512c8061c0a746",
   "inputs": {
     "dependencies": [
       {
@@ -50,15 +50,15 @@
     "files": [
       [
         "Cargo.toml",
-        "25a294bfde792eb98ae982ce1406d761ed28f9ccaf60b4fe4df8a6f5696ce215"
+        "6224942e8921eeceff897fd1338051df0b7a931e95411d5bcd9e67a3d291e9b2"
       ],
       [
         "SPEC.md",
-        "c4ca212c3be75253a0757d9bab866feccded7b5fa48c42ac671cf04888f87439"
+        "04e9225908de3bfd58c3480d406a80579be6df96dfcf571bb42bdbf11bf4c403"
       ],
       [
         "src/approvals.rs",
-        "a65580a806838530da808a59a2b743d13e655ff67e7cab31e0a7d0cc39076304"
+        "2ed46f58acf3fdd3af7183530fb1d49a4de84a3c88f644e4e42730606178bd03"
       ],
       [
         "src/core.rs",
@@ -102,7 +102,7 @@
       ],
       [
         "src/pending_state.rs",
-        "ab7a916c3f724045a267bf7a2c4165efa84a062664ae6b40724a568ca8582f9d"
+        "5f3e84620459f96f50770890b5d7b9fcae0cf87914eab0d2f5d215ebd629b1c5"
       ],
       [
         "src/program.rs",
@@ -150,18 +150,18 @@
       ],
       [
         "tests/contract.rs",
-        "b8349292ab8f32ee5a91596e0a6bbbdea5751aafe545c124602a612c0a77f725"
+        "409f8a8950bb64773fb9109b7de002796098ded5551f4aa668ca2f9f15457d2c"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 79,
+    "count": 82,
     "failed": 0,
     "ignored": 0,
-    "passed": 79
+    "passed": 82
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.2"
+  "version": "0.0.3"
 }

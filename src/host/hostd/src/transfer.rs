@@ -138,7 +138,7 @@ pub(crate) fn stamp() -> (String, String, String) {
 }
 
 fn receiver_state(s: &Session) -> &'static str {
-    if crate::pending::waits(s) {
+    if s.waits_for_person() {
         "waiting_for_approval"
     } else if s.busy {
         "busy"

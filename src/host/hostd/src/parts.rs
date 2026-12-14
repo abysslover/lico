@@ -106,7 +106,7 @@ impl Part for Requests {
         crate::pending::sweep_all(shared); // a request that has waited too long ends here, and its asker is told
     }
     fn waits(&self, s: &Session) -> bool {
-        crate::pending::waits(s)
+        s.waits_for_person()
     }
 }
 

@@ -130,7 +130,7 @@ fn answer_at(shared: &Arc<Shared>, session: &str, generation: i64, id: i64, answ
         ("declined", None, record.declined_words())
     } else {
         match crate::calls::perform(shared, session, id, record.tool, &record.target, &record.who, &record.text) {
-            Ok(done) if crate::screentools::is_tool(record.tool) => ("done", None, format!("approved: {done}")), // a yes that allows or starts, not a thing already done
+            Ok(done) if crate::pending_state::starts_later(record.tool) => ("done", None, format!("approved: {done}")), // a yes that allows or starts, not a thing already done
             Ok(done) => ("done", None, format!("approved and done: {done}")),
             Err(refused) => ("not_done", refused.split(": ").next().map(str::to_string), format!("not done: {refused}")),
         }
@@ -215,11 +215,6 @@ fn sweep_in(shared: &Shared, found: &Arc<Mutex<Session>>, now: u64) {
         eprintln!("{}", log_line(&session, record.tool, record.id, "expired", record.text.len()));
         notify(shared, &session, record.id, &record.expired_words());
     }
-}
-
-/// Whether the session's program waits for the person: a card of the host's own question does not make it wait.
-pub fn waits(s: &Session) -> bool {
-    s.approvals.iter().any(|(n, _)| !s.pending.has(*n))
 }
 
 /// The approvals of a status entry: the program's, and the host's own marked with the tool they are for; and what is allowed for the session.
@@ -600,11 +595,11 @@ mod tests {
             s.busy_since = 1;
             s.last_event_at = 1;
         });
-        assert!(!r.w.with(ONE, |s| waits(s)));
+        assert!(!r.w.with(ONE, |s| s.waits_for_person()));
         assert_eq!(crate::transfer::send(&r.w.shared, Some(TWO), ONE, "text", "a", crate::transfer::By::Person).unwrap()["receiver"], "busy");
         assert_eq!(r.status_of(ONE)["stalled"], true, "a turn that has been silent for long is a suspect hang, card or no card");
         r.w.with(ONE, |s| s.approvals.push((50, "ls".into())));
-        assert!(r.w.with(ONE, |s| waits(s)));
+        assert!(r.w.with(ONE, |s| s.waits_for_person()));
         assert_eq!(crate::transfer::send(&r.w.shared, Some(TWO), ONE, "text", "b", crate::transfer::By::Person).unwrap()["receiver"], "waiting_for_approval");
         let entry = r.status_of(ONE);
         assert_eq!(entry["stalled"], false, "a turn that waits for a person's answer is not a hang");

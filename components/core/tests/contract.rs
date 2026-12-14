@@ -248,3 +248,25 @@ fn the_status_the_stall_check_the_stop_and_the_registry_ask_every_part_and_add_w
     assert!(status.contains_key("probe_one") && status.contains_key("probe_two"), "and carries their keys");
     assert_eq!(core::host_stop(&shared, false, None), Err("busy"), "a running sign-in keeps the host from stopping unless forced");
 }
+
+#[test]
+fn waits_for_person_and_starts_later_follow_the_public_contract() {
+    use lico_core::pending_state::{starts_later, Held, Record};
+    let dir = scratch("waits_contract");
+    let mut s = Session::new("s0000000000000009".to_string(), false, &dir.join("log"), 100, 100);
+    assert!(!s.waits_for_person());
+    s.pending.records.push(Record {
+        id: 1,
+        tool: "send",
+        target: "s2".into(),
+        who: "other".into(),
+        text: "hi".into(),
+        expires: 999,
+        _held: Held { total: std::sync::Arc::default(), bytes: 0 },
+    });
+    s.add_card(1, "send", "card");
+    assert!(!s.waits_for_person());
+    s.add_card(2, "bash", "run");
+    assert!(s.waits_for_person());
+    assert!(starts_later("capture") && starts_later("computer") && !starts_later("send"));
+}

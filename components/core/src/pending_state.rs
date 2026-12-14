@@ -60,3 +60,23 @@ impl Record {
         format!("expired: the person did not decide within {} hours, so the {} was dropped and nothing was done. Ask again only if it still matters.", EXPIRY / 3600, self.named())
     }
 }
+
+/// Whether `tool` is one whose yes allows a later call instead of doing the thing (the words of the notice differ).
+pub fn starts_later(tool: &str) -> bool {
+    matches!(tool, "capture" | "clipboard_read" | "clipboard_write" | "computer")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn starts_later_names_exactly_the_screen_and_clipboard_tools() {
+        for tool in ["capture", "clipboard_read", "clipboard_write", "computer"] {
+            assert!(starts_later(tool), "{tool}");
+        }
+        for tool in ["send", "create", "history", "llm_endpoints", "bot", ""] {
+            assert!(!starts_later(tool), "{tool}");
+        }
+    }
+}
