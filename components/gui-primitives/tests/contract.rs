@@ -97,5 +97,6 @@ fn theme_scroll_and_icons_contract_surface() {
     let mut ibuf = vec![0u32; 48 * 48];
     draw_icon(&mut ibuf, 48, 48, Icon::Plus, [8.0, 8.0, 40.0, 40.0], 0xFFFF_FFFF, 0xFF11_2233);
     assert!(ibuf.iter().any(|&p| p == 0xFFFF_FFFF));
-    assert_eq!(Icon::ALL.len(), 27);
+    assert_eq!(Icon::ALL.len(), 29);
+    assert!(Icon::ALL.contains(&Icon::ChatOnly) && Icon::ALL.contains(&Icon::ChatDetail));
 }

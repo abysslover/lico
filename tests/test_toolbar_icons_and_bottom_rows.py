@@ -50,11 +50,11 @@ def test_the_toolbar_is_four_icon_buttons_the_tab_row_has_none_and_no_word_says_
             # square, with their words in the state; the text buttons are not drawn. The robot's word and the Dashboard's use follow the folder: with a folder current the robot says it makes the folder's Bot
             has_folder = bool(u["sidebar"]["cwd"]) and not u["sidebar"]["global_scope"]
             buttons = u["toolbar"]["buttons"]
-            assert [b["id"] for b in buttons] == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "theme"], [b["id"] for b in buttons]
-            assert [b["icon"] for b in buttons] == ["account", "bot", "plus", "search", "browser", "terminal", "dashboard", "moon"]
+            assert [b["id"] for b in buttons] == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "chat_verbosity", "theme"], [b["id"] for b in buttons]
+            assert [b["icon"] for b in buttons] == ["account", "bot", "plus", "search", "browser", "terminal", "dashboard", "chat_only", "moon"]
             bot_word = "Make a Bot for this folder" if has_folder else "New global Bot"
-            assert [b["label"] for b in buttons] == ["Accounts", bot_word, "New session", "Search words", "Open browser", "Open terminal", "Dashboard", "Theme: dark"]
-            assert [b["enabled"] for b in buttons] == [True, True, True, True, True, True, has_folder, True] and all(b["rect"] for b in buttons)
+            assert [b["label"] for b in buttons] == ["Accounts", bot_word, "New session", "Search words", "Open browser", "Open terminal", "Dashboard", "Chat view: chat only (tools hidden)", "Theme: dark"]
+            assert [b["enabled"] for b in buttons] == [True, True, True, True, True, True, has_folder, True, True] and all(b["rect"] for b in buttons)
             # M24-P09: each icon is a square of TWICE the old side (one text line and a pixel), at any text size or scale: the menu bar's height is (line + 6) x scale (M24-P11g: it was
             # line + 4, the height of the left column's tabs now), so the scale is the menu bar's height over (font + 10)
             font = u["settings"]["font_px"]
@@ -66,13 +66,13 @@ def test_the_toolbar_is_four_icon_buttons_the_tab_row_has_none_and_no_word_says_
                 assert abs(wd - ht) <= 2 and abs(ht - want) <= 2, (b["id"], b["rect"], want)
                 assert b["rect"][1] >= u["menu"]["titles"][0]["rect"][3], ("below the menu bar", b["id"], b["rect"])
             assert all(a["rect"][2] <= b["rect"][0] for a, b in zip(buttons, buttons[1:])), "left to right, not overlapping"
-            # the groups: a gap of about half an icon before the Bot, the magnifier and the Dashboard, the ordinary gap inside a group; the theme is alone at the right edge of the window
-            gap = [b["rect"][0] - a["rect"][2] for a, b in zip(buttons, buttons[1:])]  # accounts|bot, bot-plus, plus|words, words-browser, browser-terminal, terminal|dashboard, dashboard|theme
+            # the groups: a gap of about half an icon before the Bot, the magnifier and the Dashboard, the ordinary gap inside a group; chat_verbosity and theme sit at the right edge
+            gap = [b["rect"][0] - a["rect"][2] for a, b in zip(buttons, buttons[1:])]  # accounts|bot, bot-plus, plus|words, words-browser, browser-terminal, terminal|dashboard, dashboard|chat_verbosity, chat_verbosity-theme
             half = want / 2
             assert all(gap[i] >= 0.45 * want for i in (0, 2, 5)), (gap, want)
-            assert all(gap[i] < half for i in (1, 3, 4)) and min(gap[0], gap[2], gap[5]) > max(gap[1], gap[3], gap[4]), ("no group gap inside a group", gap, want)
+            assert all(gap[i] < half for i in (1, 3, 4, 7)) and min(gap[0], gap[2], gap[5]) > max(gap[1], gap[3], gap[4], gap[7]), ("no group gap inside a group", gap, want)
             window_w = u["layout"]["window_size"][0]
-            assert gap[6] >= 0.45 * want and window_w - 12 * scale <= buttons[-1]["rect"][2] <= window_w, ("the theme is at the right edge", buttons[-1]["rect"], window_w)
+            assert gap[6] >= 0.45 * want and window_w - 12 * scale <= buttons[-1]["rect"][2] <= window_w, ("right-edge icons flush right", buttons[-2]["rect"], buttons[-1]["rect"], window_w)
 
             # the tab row holds tabs only
             assert not any(k in u["tabs"] for k in LEFT_OVER_TAB_BUTTONS), sorted(u["tabs"])

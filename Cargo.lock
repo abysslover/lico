@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.9.83"
+version = "0.9.84"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -879,7 +879,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.9.83"
+version = "0.9.84"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -925,7 +925,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "cosmic-text",
 ]
@@ -942,7 +942,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-transcript"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "cosmic-text",
  "lico-core",
@@ -954,7 +954,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.9.83"
+version = "0.9.84"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -1001,7 +1001,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-fs"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "lico-core",
  "lico-driver",
@@ -1049,7 +1049,7 @@ dependencies = [
 
 [[package]]
 name = "lico-local"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "lico-convo",
  "lico-driver",
@@ -1200,7 +1200,7 @@ dependencies = [
 
 [[package]]
 name = "lico-toolloop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lico-convo",
  "lico-llm-fake",

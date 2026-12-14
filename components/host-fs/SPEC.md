@@ -1,4 +1,4 @@
-# lico-host-fs 0.0.1: the specification
+# lico-host-fs 0.0.2: the specification
 
 **Purpose.** Encapsulate host-side filesystem primitives and persistence modules: safe descriptor-checked file I/O (`safe_open`), zero-decode PNG header parsing (`png_head`), protected host-state folder validation (`folder_check`), atomic owner-only `settings.json` management (`host_settings`), `sessions.json` settings serialization (`settings_record`), bounded capture temp directory/file lifecycle (`capture_files`), isolated git worktree session management (`worktree`), and on-demand bounded directory/file preview (`fsview`).
 
@@ -9,7 +9,7 @@
 | `safe_open` | `MAX_IMAGE_FILE`, `Fault`, `Opened`, `open_regular`, `write_slot`, `read_checked` |
 | `png_head` | `MAX_SIDE`, `PngFault`, `png_size` |
 | `folder_check` | `check_folder` |
-| `host_settings` | `Patch`, `PanesState`, `status_json`, `update_settings`, `update_settings_at`, `set_settings`, `set_clipboard_write`, `settings_path`, `read_object`, and typed accessors/validators |
+| `host_settings` | `Patch`, `PanesState`, `status_json`, `update_settings`, `update_settings_at`, `set_settings`, `set_clipboard_write`, `settings_path`, `read_object`, `chat_verbosity_value`, and typed accessors/validators |
 | `settings_record` | `valid_model`, `valid_effort`, `valid_ssh_host`, `settings_record_fields`, `settings_from_record` |
 | `capture_files` | `MAX_FILES`, `Files`, `try_lock`, `captures_dir`, `prepare`, `busy`, `ensure_dir`, `clear`, `remove_entry` |
 | `worktree` | `MAX_BRANCH`, `valid_branch_shape`, `check_branch`, `git_toplevel`, `folder_git_op`, `worktree_dir`, `exists_in`, `exists`, `check_worktree_dir`, `create`, `is_dirty`, `check_before_remove`, `remove_checked`, `annotate` |

@@ -197,6 +197,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("settings.set", "native_claude" | "native_codex") => matches!(value.as_str(), Some("on" | "off" | "ask")),
             ("settings.set", "group_by") => matches!(value.as_str(), Some("account" | "workspace")),
             ("settings.set", "theme") => matches!(value.as_str(), Some("dark" | "light" | "system")),
+            ("settings.set", "chat_verbosity") => matches!(value.as_str(), Some("chat" | "detail")),
             ("settings.set", "font_px") => in_range(value, crate::host_settings::MIN_FONT_PX, crate::host_settings::MAX_FONT_PX),
             ("settings.set", "last_cwd") => matches!(value, Value::String(s) if s.is_empty() || lico_util::shape::valid_path_shape(s)),
             ("settings.set", "last_view") => matches!(value.as_str(), Some("start" | "files" | "session")),
@@ -247,6 +248,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
                 "fold_answers",
                 "group_by",
                 "theme",
+                "chat_verbosity",
                 "font_px",
                 "last_cwd",
                 "last_view",
@@ -640,6 +642,10 @@ mod tests {
             assert!(!ok(json!({"op": "settings.set", "theme": bad})), "{bad}");
         }
         assert!(!ok(json!({"op": "settings.set"})), "a request that sets nothing is still refused");
+        for word in ["chat", "detail"] {
+            assert!(ok(json!({"op": "settings.set", "chat_verbosity": word})), "{word}");
+        }
+        assert!(!ok(json!({"op": "settings.set", "chat_verbosity": "verbose"})));
     }
 
     #[test]

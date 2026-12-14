@@ -37,7 +37,7 @@ fn what_was_not_dropped_or_given_a_key_only_is_on_more_and_a_dropdown_opens_with
     let heads: Vec<&str> = rows.iter().filter_map(|r| if let RowKind::Group(g, false) = r.kind { Some(g) } else { None }).collect();
     assert_eq!(heads, ["Browser pages", "This session", "Tools", "Show", "Text size", "Settings"], "{:?}", labels(&rows));
     assert!(rows.iter().all(|r| r.depth == 0), "nothing is indented while every group is closed");
-    assert_eq!(app.menu_entries(MORE).len(), 24, "the owner's twenty-one hidden commands, the switch of the agents' control of the panes (M24-P05b), the start of the answers (M25-P09), and Sandbox Runner (M29-P04)");
+    assert_eq!(app.menu_entries(MORE).len(), 25, "the owner's twenty-one hidden commands, the switch of the agents' control of the panes (M24-P05b), the start of the answers (M25-P09), Sandbox Runner (M29-P04), and Chat view (M29-P08)");
     let at = |l: &str| labels(&rows).iter().position(|x| x == l);
     assert!(at("New local browser tab") < at("Browser pages") && at("Browser pages") < at("Start screen") && at("Start screen") < at("This session"), "a group stands where its first entry was: {:?}", labels(&rows));
     assert!(rows.len() <= app.menu_entries(MORE).len() / 2 + 1, "the long list is short: {} of {}", rows.len(), app.menu_entries(MORE).len());
@@ -51,7 +51,7 @@ fn the_keys_only_and_the_dropped_commands_have_no_line_in_any_menu() {
         assert!(!all.iter().any(|l| l == gone), "{gone} has no line");
     }
     assert!(!all.iter().any(|l| l.starts_with("Session ") || l.starts_with("Hidden files") || l.starts_with("Left sidebar")), "{all:?}");
-    assert_eq!(all.len(), 2 + 8 + 1 + 1 + 24, "twelve on show (the model and the effort of M25-P14b is the sixth of the Session menu, `Continue in...` and `Send again` of M25-P19b the last two) and twenty-four on More");
+    assert_eq!(all.len(), 2 + 8 + 1 + 1 + 25, "twelve on show (the model and the effort of M25-P14b is the sixth of the Session menu, `Continue in...` and `Send again` of M25-P19b the last two) and twenty-five on More");
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn each_group_of_more_holds_exactly_its_entries() {
     assert_eq!(held("Browser pages"), ["Reopen closed tab", "Clear remembered pages"]);
     assert_eq!(held("This session"), ["Resume session", "Rebind account...", "Rename session", "Delete session"]);
     assert_eq!(held("Tools"), ["Find Local LLM servers...", "Sandbox Runner...", "Virtual display: start"]);
-    assert_eq!(held("Show"), ["Group sessions: account", "Internal events: hidden"]);
+    assert_eq!(held("Show"), ["Group sessions: account", "Chat view: chat only", "Internal events: hidden"]);
     assert_eq!(held("Text size"), ["Text size: larger", "Text size: smaller", "Text size: 14 px (reset)"]);
     assert_eq!(held("Settings").len(), 6, "the clipboard write, the pane control, the notifications, the start of the answers and the two native logins: {:?}", held("Settings"));
     let on_the_dropdown: Vec<&str> = entries.iter().filter(|e| group_of(e.cmd).is_none()).map(|e| e.label.as_str()).collect();

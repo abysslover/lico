@@ -202,6 +202,15 @@ impl App {
         if self.can_copy() {
             out.push(ToolBtn { label: "Copy".into(), id: "copy", cmd: Cmd::Copy, active: false, reason: None, icon: None, gap_before: false, at_right: false });
         }
+        let mut verbosity = icon_btn(
+            if self.ui.chat_detail { "Chat view: detail (tools shown)" } else { "Chat view: chat only (tools hidden)" },
+            "chat_verbosity",
+            Cmd::ToggleChatVerbosity,
+            if self.ui.chat_detail { Icon::ChatDetail } else { Icon::ChatOnly },
+        );
+        verbosity.active = self.ui.chat_detail;
+        verbosity.at_right = true;
+        out.push(verbosity);
         let mut theme = icon_btn(&self.ui.theme.label(), "theme", Cmd::CycleTheme, self.ui.theme.icon());
         theme.at_right = true;
         out.push(theme);
@@ -228,6 +237,7 @@ impl App {
                     | Cmd::BotHere
                     | Cmd::Dashboard
                     | Cmd::Accounts
+                    | Cmd::ToggleChatVerbosity
                     | Cmd::CycleTheme
                     | Cmd::Words
                     | Cmd::Files
@@ -358,7 +368,7 @@ impl App {
         let right_sep = if has_right { 8.0 * s } else { 0.0 };
         let room = edge - tx - groups * 0.5 * side;
         let text_widths: f32 = tool_entries.iter().filter(|b| b.icon.is_none()).map(|b| controls.width(fs, &b.label)).sum();
-        let icon_w = icon_fit(side, text_button_h(s, line_h), tool_entries.len() - texts, text_widths, texts, room, s);
+        let icon_w = icon_fit(side, text_button_h(s, line_h), tool_entries.len() - texts, text_widths, texts, edge - tx, s);
         let widths: Vec<f32> = tool_entries.iter().map(|b| if b.icon.is_some() { icon_w } else { controls.width(fs, &b.label) }).collect();
         let (mut pad, mut gap) = toolbar_spacing(&widths, texts, room, s);
         // a comma of the owner's words: half an icon; when the row is tight, shrink the comma cleanly before dropping the theme or any panel button
@@ -375,18 +385,18 @@ impl App {
         };
         // what stands at the right edge takes its place first; the others close up from the left and stop where it begins
         let right_sum = |gap: f32| -> f32 { tool_entries.iter().zip(&widths).filter(|(b, _)| b.at_right).map(|(_, w)| *w + gap * s).sum() };
+        let right_count = tool_entries.iter().filter(|b| b.at_right).count();
         let right_w = right_sum(gap);
-        // the panel's own buttons come before the theme: when the row is so narrow that the icons are at their least and the words of a panel (the Files screen) still do not fit beside the theme, the
-        // theme is left out of the row (it is a line of the View menu too) so that no word of the panel is pushed out (`M27-P04`: the Dashboard made the row one icon longer)
+        // the panel's own buttons come before the right-edge controls (`chat_verbosity` and `theme`): when the row is narrow, right-edge controls yield cleanly (`chat_verbosity` stays reachable from `More > Show`) so no Files button is pushed out (`M27-P04`)
         let left_w = used(pad, gap, group_gap) - right_w;
         let theme_out = texts > 0 && left_w + right_w + group_gap.min(right_sep) > edge - tx;
         if theme_out && left_w > edge - tx {
-            // OD-226 B: after the theme gives way, tighten text-button padding and inter-button gap once more before pushing Files page buttons off the right edge at large font sizes.
+            // OD-226 B: after the right-edge controls give way, tighten text-button padding and inter-button gap once more before pushing Files page buttons off the right edge at large font sizes.
             (pad, gap) = (2.0, 1.0);
         }
-        let right_w = if theme_out { 0.0 } else { right_sum(gap) };
-        let stop = edge - right_w - if theme_out { 0.0 } else { group_gap.min(right_sep) };
-        let mut right_x = edge;
+        let right_w = if theme_out || right_count == 0 { 0.0 } else { right_sum(gap) - gap * s };
+        let stop = edge - if theme_out || right_count == 0 { 0.0 } else { right_sum(gap) + group_gap.min(right_sep) };
+        let mut right_x = edge - right_w;
         self.ui.toolbar_geom.ids.extend(tool_entries.iter().map(|b| b.id));
         for (i, btn) in tool_entries.iter().enumerate() {
             let bw = if btn.icon.is_some() { icon_w } else { widths[i] + pad * s };
@@ -395,7 +405,6 @@ impl App {
                 continue;
             }
             let x = if btn.at_right {
-                right_x -= bw;
                 right_x
             } else {
                 if btn.gap_before && i > 0 {
@@ -428,7 +437,7 @@ impl App {
             }
             self.ui.toolbar_geom.rects.push(r);
             if btn.at_right {
-                right_x -= gap * s;
+                right_x += bw + gap * s;
             } else {
                 tx += bw + gap * s;
             }

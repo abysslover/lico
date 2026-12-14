@@ -1,4 +1,4 @@
-# lico-gui-transcript 0.0.2: the specification
+# lico-gui-transcript 0.0.3: the specification
 
 **Purpose.** Provide the pure transcript model (`transcript`, `header`), conversation block boundaries and timestamp formatting (`blocks`), collapsible tool/command card folding (`tool_fold`), conversation block folding state (`block_fold`), and timestamp query cache and gutter painting (`times`), with zero dependency on `lico-gui`, `lico-host`, or window/event-loop state.
 
@@ -18,7 +18,7 @@ The code was extracted from `src/host/gui/src/gui/` (`blocks.rs`, `blocks_tests.
 | `LineKind`, `classify(text)` | Classifies raw records (`ControlEvent`, `ErrorNote`, `User`, `Tool`, `Agent`); lines prefixed with `lico_text::leads::TAG` are always `Agent`. |
 | `HeaderLook`, `header_look(text)` | Parses inter-session / peer-reply / call-card / person transfer headers without host state. |
 | `is_user_prompt(text)`, `default_role(text)` | Identifies user prompts (excluding transfer headers) and computes default style/role bitmasks (`STYLE_*`, `ROLE_*`). |
-| `compute_visible_transcript`, `compute_visible_transcript_with` | Scans raw `(seq, text)` entries to hide internal control/unsolicited-peer turns and assign `ROLE_BOX_*` borders. |
+| `compute_visible_transcript`, `compute_visible_transcript_with`, `filter_chat_only` | Scans raw `(seq, text)` entries to hide internal control/unsolicited-peer turns, assigns `ROLE_BOX_*` borders, and filters out `ROLE_BOX` cards in chat-only mode. |
 | `tint`, `tint_role`, `Look`, `Canvas`, `paint_transcript_decorations` | Applies per-role ink/badge spans to `AttrsList` and paints prompt/reply/peer/command backgrounds and borders. |
 
 ### `blocks`
@@ -63,7 +63,7 @@ All pure computations are total or return `Option`/`bool`; malformed `stamps` re
 
 ## Versioning
 
-`0.0.2` (`Cargo.toml` and `RECEIPT.json`).
+`0.0.3` (`Cargo.toml` and `RECEIPT.json`).
 
 ## Tests
 

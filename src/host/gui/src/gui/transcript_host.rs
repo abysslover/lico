@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::block_fold::{apply as apply_block_fold, foldable, Entry, MAX_FOLDED};
 use super::blocks::{block_span, gutter_px, kind_of, Kind};
 use super::tool_fold::{apply as apply_tool_fold, card_head_seq_for_raw, MAX_EXPANDED};
-use super::transcript::compute_visible_transcript_with;
+use super::transcript::{compute_visible_transcript_with, filter_chat_only};
 use super::App;
 
 /// Host bridge for `lico_gui_transcript`: strips `[call done]` markers via `lico_host` and wakes `Ev::Fast`.
@@ -61,14 +61,34 @@ impl App {
         self.dirty = true;
     }
 
+    pub(crate) fn toggle_chat_verbosity(&mut self) {
+        let next = !self.ui.chat_detail;
+        let word = if next { "detail" } else { "chat" };
+        let reply = self.host_call(serde_json::json!({"op": "settings.set", "chat_verbosity": word}));
+        let ok = reply["ok"] == serde_json::json!(1);
+        if ok {
+            self.sync_settings(&reply["settings"]);
+        } else {
+            self.ui.chat_detail = next;
+        }
+        self.ui.sel = None;
+        self.ui.composed = None;
+        let desc = if self.ui.chat_detail { "Chat view: detail (tools shown)" } else { "Chat view: chat only (tools hidden)" };
+        self.ui.flash = Some(if ok { format!("{desc}.") } else { format!("{desc} (not kept: the host did not answer).") });
+        self.dirty = true;
+    }
+
     pub(crate) fn visible_transcript_lines(&self, raw_end: usize) -> Vec<(usize, i64, String, u16)> {
         let Some(view) = self.view.as_ref() else { return Vec::new() };
         let base = compute_visible_transcript_with(&view.lines, raw_end, self.ui.show_events, &GuiTranscriptHost);
         if self.ui.show_events || self.active_call_open() {
             base
-        } else {
+        } else if self.ui.chat_detail {
             let cards = apply_tool_fold(base, &self.ui.expanded_tools, &self.session);
             apply_block_fold(cards, &self.ui.block_fold.folded, &self.session, self.ui.block_fold.start_open)
+        } else {
+            let chat = filter_chat_only(base);
+            apply_block_fold(chat, &self.ui.block_fold.folded, &self.session, self.ui.block_fold.start_open)
         }
     }
 
@@ -81,7 +101,7 @@ impl App {
     }
 
     pub(crate) fn try_toggle_tool_card(&mut self, raw_idx: usize) -> bool {
-        if self.ui.show_events || self.active_call_open() || self.ui.panel.is_some() || self.session.is_empty() {
+        if self.ui.show_events || !self.ui.chat_detail || self.active_call_open() || self.ui.panel.is_some() || self.session.is_empty() {
             return false;
         }
         let head_seq = {
@@ -134,7 +154,16 @@ impl App {
     /// to begin with, a copy of "the lines the person selected" must not be the one line `▸ first words  / 12 lines`).
     pub(super) fn open_block_lines(&self, raw: usize, total: usize) -> Vec<String> {
         let Some(view) = self.view.as_ref() else { return Vec::new() };
-        let base = apply_tool_fold(compute_visible_transcript_with(&view.lines, total, self.ui.show_events, &GuiTranscriptHost), &self.ui.expanded_tools, &self.session);
+        let visible = compute_visible_transcript_with(&view.lines, total, self.ui.show_events, &GuiTranscriptHost);
+        let base = if !self.ui.show_events && !self.active_call_open() {
+            if self.ui.chat_detail {
+                apply_tool_fold(visible, &self.ui.expanded_tools, &self.session)
+            } else {
+                filter_chat_only(visible)
+            }
+        } else {
+            visible
+        };
         let Some(pos) = base.iter().position(|line| line.0 == raw) else { return Vec::new() };
         let roles: Vec<u16> = base.iter().map(|line| line.3).collect();
         let (first, last) = block_span(&roles, pos).unwrap_or((pos, pos));

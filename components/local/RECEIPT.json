@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.1,
-    "peak_mib": 8.4,
-    "wall_s": 0.57
+    "compile_s": 1.0,
+    "peak_mib": 8.6,
+    "wall_s": 0.54
   },
   "date": "2026-12-14",
-  "hash": "d24e502e1c070d453e22715537093658b5de3e3cc399ce1c6827aeb5635c19b4",
+  "hash": "22cb94dd274922aac90d7380b5331f443b4d88bee8014e981765cbaff8ac4ce9",
   "inputs": {
     "dependencies": [
       {
@@ -30,7 +30,7 @@
         "name": "lico-llm-wire"
       },
       {
-        "hash": "cabe7ee20a3dd1e168863e94da924c16cd5b9cf2bde91e51a6c0cc07c62a4b2f",
+        "hash": "35e252b5e352eef4d4bb4e0a93fa2b36820452d63a80b084db2cd4fbf954b5d7",
         "name": "lico-toolloop"
       },
       {
@@ -42,15 +42,15 @@
     "files": [
       [
         "Cargo.toml",
-        "21981e461fea8ecc64f171a6c43f16364a6c83a67240e6bd99371747a14c3add"
+        "cb5931045bc5b67e00a5e39f1d678eb5aa445d3d3de1fecd2448a10a0ecb2a84"
       ],
       [
         "SPEC.md",
-        "787381ccd9116c3490a3d489effe66320de94d0fd71c7cc9c4703850ccc440c5"
+        "cb629d1010f3f9177a47ce00f8124af4f7f12dba107fbf7ee72b05c2eabb83f7"
       ],
       [
         "src/lib.rs",
-        "ab4b10ece6879f46e47015d0f4ba1f24a1790ab4ac18d7be6166b4556e4bb2f4"
+        "44d58deae3f205016d41db2d6dbd43df47b19564e1f18f767870bae857bf98e6"
       ],
       [
         "src/model.rs",
@@ -62,18 +62,18 @@
       ],
       [
         "tests/contract.rs",
-        "4d73fc8c6ca8b7d92ebeae64af54ac1c6a9c17d9aa2b1e1b391acb61c6479e0e"
+        "ae43b48a086481fbeec2f7266836323b78f07c691652d803b86ea767dd14bf04"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 21,
+    "count": 22,
     "failed": 0,
     "ignored": 0,
-    "passed": 21
+    "passed": 22
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.4"
+  "version": "0.0.5"
 }

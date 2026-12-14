@@ -86,9 +86,9 @@ def test_the_account_icon_leads_the_toolbar_it_is_lit_while_there_is_no_account_
         with ProductWindow(**kwargs) as w:
             _ready(w)
             buttons = wait_for(lambda: (b := w.ui()["toolbar"]["buttons"]) and b[0]["active"] and b)  # the host has answered: there is no account
-            assert [b["id"] for b in buttons] == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "theme"], [b["id"] for b in buttons]  # M27-P04 + OD-226 B: the owner's order, the theme last
-            assert [b["icon"] for b in buttons] == ["account", "bot", "plus", "search", "browser", "terminal", "dashboard", "moon"]
-            assert buttons[0]["label"].startswith("Accounts: none yet") and [b["active"] for b in buttons] == [True, False, False, False, False, False, False, False]
+            assert [b["id"] for b in buttons] == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "chat_verbosity", "theme"], [b["id"] for b in buttons]
+            assert [b["icon"] for b in buttons] == ["account", "bot", "plus", "search", "browser", "terminal", "dashboard", "chat_only", "moon"]
+            assert buttons[0]["label"].startswith("Accounts: none yet") and [b["active"] for b in buttons] == [True, False, False, False, False, False, False, False, False]
             # the Dashboard is the one that may be greyed (it needs a folder: M27-P04); the plus and the robot never are: Local LLM needs no account, and the robot makes a global Bot with no folder
             has_folder = bool(w.ui()["sidebar"]["cwd"]) and not w.ui()["sidebar"]["global_scope"]
             assert all(b["enabled"] and b["reason"] is None for b in buttons if b["id"] != "dashboard") and all(b["rect"] for b in buttons), "the plus and the robot are not greyed: Local LLM needs no account"

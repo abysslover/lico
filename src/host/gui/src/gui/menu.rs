@@ -65,6 +65,7 @@ pub enum Cmd {
     CycleFilesHost,
     CaptureToInput,
     ToggleGroupBy,
+    ToggleChatVerbosity,
     ToggleEvents,
     FontLarger,
     FontSmaller,
@@ -125,7 +126,7 @@ pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
         Cmd::Resume | Cmd::Rebind | Cmd::Rename | Cmd::Delete => "This session",
         Cmd::FindLlm | Cmd::SandboxRunner | Cmd::ToggleVirtualDisplay => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
-        Cmd::ToggleGroupBy | Cmd::ToggleEvents => "Show",
+        Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleEvents => "Show",
         Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
         _ => return None,
     })
@@ -265,6 +266,12 @@ impl App {
                         label: format!("Group sessions: {}", if self.ui.group_by_workspace { "workspace" } else { "account" }),
                         key: "Ctrl+Shift+G",
                         cmd: Cmd::ToggleGroupBy,
+                        reason: panel_reason,
+                    },
+                    Entry {
+                        label: format!("Chat view: {}", if self.ui.chat_detail { "detail (tools shown)" } else { "chat only" }),
+                        key: "",
+                        cmd: Cmd::ToggleChatVerbosity,
                         reason: panel_reason,
                     },
                     Entry {
@@ -453,6 +460,7 @@ impl App {
             Cmd::CycleFilesHost => self.toggle_files_host_popup(),
             Cmd::CaptureToInput => self.capture_to_input(),
             Cmd::ToggleGroupBy => self.toggle_group_by(),
+            Cmd::ToggleChatVerbosity => self.toggle_chat_verbosity(),
             Cmd::ToggleEvents => self.toggle_show_events(),
             Cmd::FontLarger => self.step_font_px(1),
             Cmd::FontSmaller => self.step_font_px(-1),

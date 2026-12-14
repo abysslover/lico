@@ -80,7 +80,7 @@ pub struct Ports<'a> {
 pub enum Out {
     Text(String),
     Thinking,
-    Tool { name: String, call_id: String, outcome: Outcome },
+    Tool { name: String, call_id: String, arguments: serde_json::Value, result: String, outcome: Outcome },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -261,12 +261,19 @@ pub fn run_turn(ports: &mut Ports, history: &mut Vec<Message>, input: Message, c
                     ToolOutcome::Refused(t) => (t, Outcome::Refused),
                 }
             };
-            let result = Message::Tool { call_id: call.id.clone(), name: call.name.clone(), content: cut(&content, limits.max_result_bytes) };
+            let clipped = cut(&content, limits.max_result_bytes);
+            let result = Message::Tool { call_id: call.id.clone(), name: call.name.clone(), content: clipped.clone() };
             if let Err(e) = ports.record.append(&result) {
                 return TurnEnd::Failed(Failed::Record(e));
             }
             history.push(result);
-            out(Out::Tool { name: call.name.clone(), call_id: call.id.clone(), outcome });
+            out(Out::Tool {
+                name: call.name.clone(),
+                call_id: call.id.clone(),
+                arguments: call.arguments.clone(),
+                result: clipped,
+                outcome,
+            });
         }
         if let Some(end) = stop {
             return end;

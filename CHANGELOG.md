@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.84 — 2026-12-15 (`M29-P08`)
+
+- **Expandable Local LLM tool arguments/results and Chat Verbosity toggle icon (`"chat"` default / `"detail"`).**
+  - `components/toolloop` (`0.1.1`): extended `Out::Tool` with `arguments` and clipped `result`.
+  - `components/local` (`0.0.5`): added optional sanitized `(<action>)` suffix on `[tool <name>] <outcome>` plus bounded `> args:` (`2048` B) and `> result:` (up to `20` lines) lines emitted through `Surface::note`.
+  - `components/gui-transcript` (`0.0.3`): extended refused-card error highlighting to `[tool <name>] refused (<action>)` and added `filter_chat_only` to hide `ROLE_BOX` tool/command/patch/pane execution cards in `"chat"` mode.
+  - `components/gui-primitives` (`0.0.2`), `components/host-fs` (`0.0.2`), `hostd`, `lico-gui`: added `Icon::ChatOnly`/`Icon::ChatDetail`, persisted `chat_verbosity` (`"chat"` default / `"detail"`), and placed the `chat_verbosity` toggle icon directly to the left of `Theme` (plus View menu entry) so `"chat"` shows conversation only while `"detail"` reveals expandable tool/command/pane cards.
+
 ## 0.9.83 — 2026-12-15 (`M29-P07`)
 
 - **Local LLM tool transcript card folding, pre-tool buffer flush, and lead-stem reservation.**

@@ -491,6 +491,7 @@ fn user_prompt_backgrounds_role_colors_and_hidden_control_events_match_full_repa
 fn command_execution_boxes_exit_errors_mcp_cards_and_peer_banners_match_full_repaint_across_scales() {
     for scale in [1.0, 1.25, 2.0] {
         let mut p = Pair::new((1040, 660), scale);
+        p.both(|app| app.ui.chat_detail = true);
         p.full("first", Cause::First);
         for turn in 0..14 {
             p.push(&[
@@ -520,6 +521,10 @@ fn command_execution_boxes_exit_errors_mcp_cards_and_peer_banners_match_full_rep
         p.step("events shown with exit 0 inside command cards");
         p.both(|app| app.toggle_show_events());
         p.step("events hidden again");
+        p.both(|app| app.ui.chat_detail = false);
+        p.step("chat only hides tool and command cards");
+        p.both(|app| app.ui.chat_detail = true);
+        p.step("detail restores tool and command cards");
     }
 }
 

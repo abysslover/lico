@@ -230,9 +230,64 @@ fn buffered_agent_text_without_newline_flushes_before_tool_note_and_next_round_t
     rig.wait_turns(1);
     assert_eq!(
         rig.events(),
-        ["agent:checking now", "note:[tool alpha] done", "agent:next round answer"],
+        ["agent:checking now", "note:[tool alpha] done", "note:> args: {}", "note:> result: alpha ok", "agent:next round answer"],
         "Round 1 text without newline must flush before the tool note instead of gluing onto Round 2 text"
     );
+    link.stop();
+}
+
+#[test]
+fn tool_details_emit_action_tag_args_and_bounded_multiline_results_and_refused_action() {
+    let script = Script::new()
+        .times(
+            1,
+            "POST",
+            CHAT,
+            sse(&[
+                Piece::Call { id: Some("c1".into()), name: "alpha".into(), args: "{\"action\":\"type\",\"tab\":\"t1\",\"text\":\"pwd\"}".into(), split: 2 },
+                Piece::Finish("tool_calls".into()),
+                Piece::End,
+            ]),
+        )
+        .on("POST", CHAT, sse(&[text("typed"), Piece::Finish("stop".into()), Piece::End]));
+    let fake = Fake::start(script).unwrap();
+    let rig = rig("tool_details", fake.addr(), Api::OpenAi, 0);
+    let multiline = (1..=22).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+    rig.answer_with(Ok(Answer::Text(multiline)));
+    let mut link = start(&rig, &Arc::new(MemKeys::default()));
+    link.send_input("r1", "type pwd").unwrap();
+    rig.wait_turns(1);
+    let notes = rig.notes();
+    assert!(notes.contains(&"[tool alpha] done (type)".to_string()), "{notes:?}");
+    assert!(notes.contains(&"> args: {\"action\":\"type\",\"tab\":\"t1\",\"text\":\"pwd\"}".to_string()), "{notes:?}");
+    assert!(notes.contains(&"> result: line 1".to_string()), "{notes:?}");
+    assert!(notes.contains(&"> line 20".to_string()), "{notes:?}");
+    assert!(notes.contains(&"> [2 more line(s) not shown]".to_string()), "{notes:?}");
+    assert!(!notes.iter().any(|n| n == "> line 21"), "{notes:?}");
+    link.stop();
+
+    let script = Script::new()
+        .times(
+            1,
+            "POST",
+            CHAT,
+            sse(&[
+                Piece::Call { id: Some("c2".into()), name: "alpha".into(), args: "{\"action\":\"open\"}".into(), split: 0 },
+                Piece::Finish("tool_calls".into()),
+                Piece::End,
+            ]),
+        )
+        .on("POST", CHAT, sse(&[text("ok"), Piece::Finish("stop".into()), Piece::End]));
+    let fake = Fake::start(script).unwrap();
+    let rig = self::rig("tool_details_refused", fake.addr(), Api::OpenAi, 0);
+    rig.answer_with(Err("error: open refused".into()));
+    let mut link = start(&rig, &Arc::new(MemKeys::default()));
+    link.send_input("r1", "open").unwrap();
+    rig.wait_turns(1);
+    let notes = rig.notes();
+    assert!(notes.contains(&"[tool alpha] refused (open)".to_string()), "{notes:?}");
+    assert!(notes.contains(&"> args: {\"action\":\"open\"}".to_string()), "{notes:?}");
+    assert!(notes.contains(&"> result: error: open refused".to_string()), "{notes:?}");
     link.stop();
 }
 

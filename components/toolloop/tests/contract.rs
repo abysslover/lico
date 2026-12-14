@@ -181,7 +181,7 @@ fn a_tool_round_runs_the_call_records_its_result_and_asks_the_model_again_with_e
     let expected = vec![user("hello"), first, result, Message::Assistant { text: "done".into(), calls: vec![] }];
     assert_eq!((&r.record, &r.history), (&expected, &expected));
     assert_eq!(r.model.asked[1].0, expected[..3].to_vec(), "the second request has the call and its result");
-    assert_eq!(r.out, vec![Out::Text("one moment".into()), Out::Tool { name: "sessions".into(), call_id: "c1".into(), outcome: Outcome::Done }, Out::Text("done".into())]);
+    assert_eq!(r.out, vec![Out::Text("one moment".into()), Out::Tool { name: "sessions".into(), call_id: "c1".into(), arguments: json!({"q": 1}), result: "[]".into(), outcome: Outcome::Done }, Out::Text("done".into())]);
 }
 
 #[test]
@@ -218,8 +218,8 @@ fn a_waiting_tool_ends_the_turn_after_every_call_of_the_answer_has_its_result_an
     assert_eq!(r.end, TurnEnd::Waiting);
     assert_eq!(r.model.asked.len(), 1);
     assert_eq!(results(&r), vec![("a".into(), "asked: waiting for the person".into()), ("b".into(), "[]".into())], "the other call of the answer still ran");
-    assert_eq!(r.out[0], Out::Tool { name: "send".into(), call_id: "a".into(), outcome: Outcome::Waiting });
-    assert_eq!(r.out[1], Out::Tool { name: "sessions".into(), call_id: "b".into(), outcome: Outcome::Done });
+    assert_eq!(r.out[0], Out::Tool { name: "send".into(), call_id: "a".into(), arguments: json!({"to": "x"}), result: "asked: waiting for the person".into(), outcome: Outcome::Waiting });
+    assert_eq!(r.out[1], Out::Tool { name: "sessions".into(), call_id: "b".into(), arguments: json!({}), result: "[]".into(), outcome: Outcome::Done });
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn a_refused_tool_gives_its_word_back_to_the_model_and_the_turn_goes_on() {
     );
     assert_eq!(r.end, TurnEnd::Finished(StopReason::Stop));
     assert_eq!(results(&r), vec![("a".into(), "the host says no".into())]);
-    assert_eq!(r.out[0], Out::Tool { name: "send".into(), call_id: "a".into(), outcome: Outcome::Refused });
+    assert_eq!(r.out[0], Out::Tool { name: "send".into(), call_id: "a".into(), arguments: json!({}), result: "the host says no".into(), outcome: Outcome::Refused });
 }
 
 // ---- what never reaches the host ---------------------------------------------------------------------------------------------------------

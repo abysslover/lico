@@ -1,4 +1,4 @@
-# lico-local 0.0.4: the specification
+# lico-local 0.0.5: the specification
 
 **Purpose.** Run a model server on this machine as a session of its own: ask it over loopback (OpenAI or Ollama), keep the conversation in an owner-only record that survives a stop and a resume, run the tool loop with a limit on rounds, calls, time and answer size, fit the conversation to the model's window by whole turns and say so, send a key only when the server asks for one and never write it anywhere, and say in plain words how a turn ended. It owns no session, account, socket, log or keyring: whatever has to reach the person (a line, a tool, the end of a turn) goes through the port `Surface` that the host implements for one session.
 
@@ -31,6 +31,7 @@ The code is the host's `local` module (`M16-P06`), moved without a change of beh
 - **I9** The component speaks to the model only over loopback (`lico-llm-http`'s rule) and knows no address of the host.
 - **I10** The system prompt explicitly states that this Local LLM session is chat-only with no attached working directory, filesystem access, or shell tools, and forbids guessing or inventing paths, hostnames, or file existence.
 - **I11** Streamed assistant text buffered without a trailing line break is flushed through `agent_line` before emitting `[tool <name>] <outcome>` so round-1 prose cannot stick to subsequent rounds.
+- **I12** Each tool call emits `[tool <name>] <outcome>[ (<action>)]` followed by bounded `> args: ...` and `> result: ...` detail lines (`MAX_TOOL_DETAIL_BYTES = 2048`, `MAX_TOOL_RESULT_LINES = 20`) through `Surface::note` so folded transcript cards reveal arguments and results when expanded.
 
 ## Errors
 
@@ -42,7 +43,7 @@ None cross the boundary as a type: `start` answers with the host's own words (`b
 
 ## Versioning
 
-A change of what is sent to a server, of the record format, of the words of an end line, of the limits or of what `Surface` is asked is a new version. The host pins `=0.0.4` (the path dependency and the receipt).
+A change of what is sent to a server, of the record format, of the words of an end line, of the limits or of what `Surface` is asked is a new version. The host pins `=0.0.5` (the path dependency and the receipt).
 
 ## Tests
 

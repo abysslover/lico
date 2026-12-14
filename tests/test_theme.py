@@ -74,7 +74,7 @@ def test_the_button_goes_round_dark_light_system_paints_the_window_and_the_host_
         with ProductWindow(host_binary=LICO, host_args=["--log-dir", str(root / "logs")], env_extra=env, path_prefix=str(bin_dir)) as w:
             u = _ready(w)
             ids = [b["id"] for b in u["toolbar"]["buttons"]]
-            assert ids == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "theme"], ids  # M27-P04 + OD-226 B: the theme is the last icon, alone at the right edge
+            assert ids == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "chat_verbosity", "theme"], ids
             button = _button(w)
             assert (button["icon"], button["label"], button["enabled"], button["active"]) == ("moon", "Theme: dark", True, False)
             assert _theme(u) == {"choice": "dark", "mode": "dark", "system": "unknown"} and u["theme"]["asked"] == 0

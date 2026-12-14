@@ -250,14 +250,19 @@ def test_toolbar_send_to_session_copy_button_and_selection_invariants():
                     if (u := w.ui())
                     and u["selected"] == s1
                     and len(u["rows"]) == 2
-                    and len(u["layout"]["lines"]) >= 5
+                    and len(u["layout"]["lines"]) >= 2
                     else None
                 )
                 # M22-P04: the toolbar is three icons; `Send to session` is an entry of the Session menu
                 send0 = menu_entry(w, 1, "Send to session")
                 assert send0["enabled"] is False and send0["reason"] == "nothing to send: type in the input box or select lines"
-                assert [b["id"] for b in ui0["toolbar"]["buttons"]] == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "theme"]
+                assert [b["id"] for b in ui0["toolbar"]["buttons"]] == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "chat_verbosity", "theme"]
                 assert reader.selection_owner("CLIPBOARD") == 0 and reader.selection_owner("PRIMARY") == 0
+
+                # Toggle `chat_verbosity` to `detail` if needed so `payload_lines` shows the command pill too (giving >= 5 lines for multi-line drag selection).
+                vbtn = next(b for b in ui0["toolbar"]["buttons"] if b["id"] == "chat_verbosity")
+                w.click(*_centre(vbtn["rect"]))
+                ui0 = wait_for(lambda: u if (u := w.ui()) and u["settings"].get("chat_verbosity") == "detail" and len(u["layout"]["lines"]) >= 5 else None)
 
                 # Drag mouse across transcript lines: mouse release auto-copies to CLIPBOARD, and lights up the menu entries `Copy selected lines` + `Send to session...`!
                 lines = ui0["layout"]["lines"]

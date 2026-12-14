@@ -25,7 +25,7 @@ SESSION_SHOWN = ["New Bot session", "New browser tab", "Permission mode:", "Mode
 # every entry that is hidden (M24-P04, the owner's classification of 2026-11-24: twenty-one; M24-P05b: twenty-two with the switch of the agents' control of the panes; M25-P09: twenty-three with the start of the answers), by the start of its label
 MORE_ENTRIES = [
     "New local browser tab", "Reopen closed tab", "Clear remembered pages", "Start screen", "Resume session", "Rebind account...", "Rename session", "Delete session", "Find Local LLM servers...", "Sandbox Runner...",
-    "Virtual display:", "Group sessions:", "Internal events:", "Text size: larger", "Text size: smaller", "Text size: 14 px", "Capture screen to input", "Agent clipboard write:", "Agent pane control:", "Desktop notifications:", "Start answers folded:",
+    "Virtual display:", "Group sessions:", "Chat view:", "Internal events:", "Text size: larger", "Text size: smaller", "Text size: 14 px", "Capture screen to input", "Agent clipboard write:", "Agent pane control:", "Desktop notifications:", "Start answers folded:",
     "Use existing Claude Code login", "Use existing Codex login", "About Lico",
 ]
 
@@ -108,7 +108,7 @@ def test_the_four_menus_show_a_few_entries_and_more_opens_with_closed_groups_and
             _open(w, MORE)
             shown = _open_every_group(w, MORE)
             assert [p for p in MORE_ENTRIES if not any(label.startswith(p) for label in shown)] == [], shown
-            assert len(shown) == 24, shown
+            assert len(shown) == 25, shown
             _close(w)
             # the dropdown opens closed again
             again = _open(w, MORE)

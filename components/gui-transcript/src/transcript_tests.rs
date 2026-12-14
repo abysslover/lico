@@ -197,3 +197,99 @@ fn local_named_tool_lines_form_foldable_cards_separate_from_assistant_replies_an
     let folded_tinted = tint_role(base, &folded[2].2, folded[2].3);
     assert!(folded_tinted.spans_iter().any(|(r, a)| *r == (0..15) && a.color_opt == Some(TOOL_BADGE_INK)));
 }
+
+#[test]
+fn local_named_tool_cards_group_args_and_results_fold_into_one_pill_and_expand_with_action_tag() {
+    use std::collections::HashSet;
+
+    let raw: VecDeque<(i64, String)> = [
+        ">> check pwd",
+        "[tool pane] done (type)",
+        "> args: {\"action\":\"type\",\"tab\":\"t1\",\"text\":\"pwd\"}",
+        "> result: {\"ok\":true,\"reply\":{\"written\":3}}",
+        "[tool pane] refused (open)",
+        "> args: {\"action\":\"open\"}",
+        "> result: error: denied",
+        "done checking.",
+        "[turn completed]",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, s)| (i as i64, s.to_string()))
+    .collect();
+
+    let vis = compute_visible_transcript(&raw, raw.len(), false);
+    assert_eq!(vis.len(), 8);
+    assert_eq!(vis[1].3, STYLE_TOOL | ROLE_BOX | ROLE_BOX_TOP);
+    assert_eq!(vis[2].3, STYLE_TOOL | ROLE_BOX);
+    assert_eq!(vis[3].3, STYLE_TOOL | ROLE_BOX | ROLE_BOX_BOT);
+    assert_eq!(vis[4].3, STYLE_EXIT_ERR | ROLE_BOX | ROLE_BOX_TOP | ROLE_ERR_ROW);
+    assert_eq!(vis[5].3, STYLE_TOOL | ROLE_BOX);
+    assert_eq!(vis[6].3, STYLE_TOOL | ROLE_BOX | ROLE_BOX_BOT);
+    assert_eq!(vis[7].3, STYLE_AGENT);
+    assert!(crate::blocks::starts_block(Some(vis[6].3), vis[7].3));
+
+    let folded = crate::tool_fold::apply(vis.clone(), &HashSet::new(), "s1");
+    assert_eq!(folded.len(), 4);
+    assert_eq!(folded[1].2, "\u{25b8} [tool pane] done (type)  \u{00b7} 3 lines");
+    assert_eq!(folded[1].3, STYLE_TOOL_FOLD | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT | ROLE_TOOL_FOLDED);
+    assert_eq!(folded[2].2, "\u{25b8} [tool pane] refused (open)  \u{00b7} error (3 lines)");
+    assert_eq!(folded[2].3, STYLE_EXIT_ERR | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT | ROLE_TOOL_FOLDED | ROLE_ERR_ROW);
+
+    let expanded_set: HashSet<(String, i64)> = [("s1".to_string(), vis[1].1), ("s1".to_string(), vis[4].1)].into_iter().collect();
+    let expanded = crate::tool_fold::apply(vis, &expanded_set, "s1");
+    assert_eq!(expanded.len(), 8);
+    assert_eq!(expanded[1].2, "\u{25be} [tool pane] done (type)");
+    assert_eq!(expanded[2].2, "> args: {\"action\":\"type\",\"tab\":\"t1\",\"text\":\"pwd\"}");
+    assert_eq!(expanded[3].2, "> result: {\"ok\":true,\"reply\":{\"written\":3}}");
+    assert_eq!(expanded[4].2, "\u{25be} [tool pane] refused (open)");
+    assert_eq!(expanded[4].3, STYLE_EXIT_ERR | ROLE_BOX | ROLE_BOX_TOP | ROLE_TOOL_HEAD | ROLE_ERR_ROW);
+    assert_eq!(expanded[5].2, "> args: {\"action\":\"open\"}");
+    assert_eq!(expanded[6].2, "> result: error: denied");
+}
+
+#[test]
+fn filter_chat_only_drops_all_tool_command_patch_and_pane_cards_while_keeping_conversation() {
+    let raw: VecDeque<(i64, String)> = [
+        ">> user ask",
+        ">> [from session 'peer' (s123456) | 14:02 | message | 10 B]",
+        ">> peer ask",
+        "checking files",
+        "$ ls -la",
+        "total 8",
+        "[exit 0]",
+        "[tool] mcp__lico__sessions",
+        "> {\"sessions\":[]}",
+        "[tool error]",
+        "> denied",
+        "[patch] 2 change(s)",
+        "[tool pane] done (type)",
+        "> args: {\"action\":\"type\"}",
+        "> result: {\"ok\":true}",
+        "[tool pane] refused (open)",
+        "> args: {\"action\":\"open\"}",
+        "> result: error: denied",
+        "[error] transient notice",
+        "final answer",
+        "[turn completed]",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, s)| (i as i64, s.to_string()))
+    .collect();
+
+    let vis = compute_visible_transcript(&raw, raw.len(), false);
+    let chat = filter_chat_only(vis);
+    let texts: Vec<&str> = chat.iter().map(|(_, _, t, _)| t.as_str()).collect();
+    assert_eq!(
+        texts,
+        vec![
+            ">> user ask",
+            ">> [from session 'peer' (s123456) | 14:02 | message | 10 B]",
+            ">> peer ask",
+            "checking files",
+            "[error] transient notice",
+            "final answer",
+        ]
+    );
+}

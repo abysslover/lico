@@ -126,6 +126,13 @@ impl App {
             self.dirty = true;
         }
         self.sync_theme(settings);
+        let chat_detail = settings["chat_verbosity"] == json!("detail");
+        if chat_detail != self.ui.chat_detail {
+            self.ui.chat_detail = chat_detail;
+            self.ui.sel = None;
+            self.ui.composed = None;
+            self.dirty = true;
+        }
         let ws = settings["group_by"] == json!("workspace");
         if ws != self.ui.group_by_workspace {
             self.ui.group_by_workspace = ws;

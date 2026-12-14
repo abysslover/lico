@@ -132,6 +132,9 @@ mod block_fold_click {
     #[test]
     fn a_card_of_a_command_keeps_its_one_click() {
         let mut w = Window::new(&["Answer", "$ ls", "a.txt", "[exit 0]", "Done"]);
+        w.app.ui.chat_detail = true;
+        w.app.ui.composed = None;
+        w.frame();
         assert_eq!(w.shown().iter().filter(|l| l.starts_with('▸')).count(), 1, "the card is folded to begin with");
         w.click(1);
         assert!(w.shown().iter().any(|l| l.starts_with('▾')), "one click opens it: {:?}", w.shown());
@@ -278,6 +281,48 @@ mod block_fold_click {
         a.sync_settings(&json!({"fold_answers": false}));
         a.sync_settings(&json!({}));
         assert!(!a.ui.block_fold.start_open, "a host that does not say is on: the default (and an older host has no such setting)");
+    }
+
+    #[test]
+    fn chat_verbosity_defaults_to_chat_hiding_tools_and_toggles_to_detail_left_of_theme() {
+        let mut a = app(1.0, false);
+        assert!(!a.ui.chat_detail, "chat only is the default");
+        let btns = a.toolbar_entries();
+        assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "chat_verbosity", "theme"]);
+        let verb = &btns[btns.len() - 2];
+        let thm = &btns[btns.len() - 1];
+        assert!(verb.at_right && thm.at_right && verb.icon == Some(crate::gui::ui::icons::Icon::ChatOnly));
+
+        let mut buf = vec![0u32; 1280 * 720];
+        assert!(a.compose(&mut buf, 1280, 720, 0).is_some());
+        let verb_r = a.ui.toolbar_geom.rect_of("chat_verbosity").unwrap();
+        let theme_r = a.ui.toolbar_geom.rect_of("theme").unwrap();
+        assert!(verb_r[2] < theme_r[0], "chat_verbosity must sit to the left of theme: {verb_r:?} vs {theme_r:?}");
+
+        a.ui.block_fold.set_start_open(true);
+        for (seq, line) in [
+            (1, ">> pwd?"),
+            (2, "[tool pane] done (type)"),
+            (3, "> args: {\"action\":\"type\"}"),
+            (4, "> result: {\"ok\":true}"),
+            (5, "Checked."),
+        ] {
+            a.push_line(seq, line.to_string());
+        }
+        assert_eq!(a.shown_lines_dump(), [">> pwd?", "Checked."]);
+        assert!(a.open_block_lines(0, 5).iter().all(|l| !l.contains("[tool pane]")));
+
+        let dir = lico_host::handoff::Scratch::new("verbosity");
+        let (path, host) = crate::gui::panel::sendto::tests::fake_host(&dir, vec![json!({"ok": 1, "settings": {"chat_verbosity": "detail"}}), json!({"ok": 1, "settings": {}})]);
+        a.socket = path;
+        a.toolbar_click("chat_verbosity");
+        assert!(a.ui.chat_detail);
+        assert_eq!(a.toolbar_entries()[btns.len() - 2].icon, Some(crate::gui::ui::icons::Icon::ChatDetail));
+        assert!(a.shown_lines_dump().iter().any(|l| l.contains("[tool pane] done (type)")));
+        a.toolbar_click("chat_verbosity");
+        assert!(!a.ui.chat_detail);
+        assert_eq!(a.shown_lines_dump(), [">> pwd?", "Checked."]);
+        assert_eq!(host.join().unwrap(), [json!({"op": "settings.set", "chat_verbosity": "detail"}), json!({"op": "settings.set", "chat_verbosity": "chat"})]);
     }
 }
 

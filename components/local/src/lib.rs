@@ -19,6 +19,46 @@ use std::sync::Arc;
 use std::time::Instant;
 
 const QUEUE: usize = 16;
+const MAX_TOOL_DETAIL_BYTES: usize = 2048;
+const MAX_TOOL_RESULT_LINES: usize = 20;
+
+fn tool_action_tag(arguments: &Value) -> Option<String> {
+    let raw = arguments.get("action").and_then(Value::as_str)?.trim();
+    let clean: String = raw.chars().filter(|c| !c.is_control() && !matches!(c, '(' | ')')).take(24).collect();
+    let clean = clean.trim();
+    if clean.is_empty() { None } else { Some(clean.to_string()) }
+}
+
+fn clip_detail(s: &str, max_bytes: usize) -> String {
+    if s.len() <= max_bytes {
+        return s.to_string();
+    }
+    let mut end = max_bytes.saturating_sub(3);
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &s[..end])
+}
+
+fn emit_tool_details(surface: &Arc<dyn Surface>, name: &str, how: &str, arguments: &Value, result: &str) {
+    match tool_action_tag(arguments) {
+        Some(action) => surface.note(&format!("[tool {name}] {how} ({action})")),
+        None => surface.note(&format!("[tool {name}] {how}")),
+    }
+    surface.note(&format!("> args: {}", clip_detail(&arguments.to_string(), MAX_TOOL_DETAIL_BYTES)));
+    if result.is_empty() {
+        surface.note("> result: (empty)");
+        return;
+    }
+    let lines: Vec<&str> = result.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+    surface.note(&format!("> result: {}", clip_detail(lines[0], MAX_TOOL_DETAIL_BYTES)));
+    for line in lines.iter().skip(1).take(MAX_TOOL_RESULT_LINES - 1) {
+        surface.note(&format!("> {}", clip_detail(line, MAX_TOOL_DETAIL_BYTES)));
+    }
+    if lines.len() > MAX_TOOL_RESULT_LINES {
+        surface.note(&format!("> [{} more line(s) not shown]", lines.len() - MAX_TOOL_RESULT_LINES));
+    }
+}
 
 /// The key of a model server, asked for only when the server wants one (the host keeps it in the person's keyring; a test gives a store in memory).
 pub trait Keys: Send + Sync {
@@ -212,7 +252,7 @@ impl Worker {
                     }
                 }
                 Out::Thinking => {}
-                Out::Tool { name, outcome, .. } => {
+                Out::Tool { name, arguments, result, outcome, .. } => {
                     if !pending.is_empty() {
                         let line = std::mem::take(&mut pending);
                         surface.agent_line(line.trim_end_matches(['\n', '\r']));
@@ -222,7 +262,7 @@ impl Worker {
                         Outcome::Waiting => "waiting for the person",
                         Outcome::Refused => "refused",
                     };
-                    surface.note(&format!("[tool {name}] {how}"));
+                    emit_tool_details(&surface, &name, how, &arguments, &result);
                 }
             })
         };

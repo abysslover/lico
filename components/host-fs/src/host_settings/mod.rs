@@ -55,6 +55,8 @@ pub struct Patch<'a> {
     pub native_codex: Option<&'a str>,
     /// The window's look (`M24-P11d`): `dark`, `light` or `system`.
     pub theme: Option<&'a str>,
+    /// Chat transcript verbosity (`M29-P08`): `"chat"` (default, tools hidden) or `"detail"`.
+    pub chat_verbosity: Option<&'a str>,
 }
 
 impl<'a> Patch<'a> {
@@ -77,6 +79,7 @@ impl<'a> Patch<'a> {
             native_claude: map.get("native_claude").and_then(Value::as_str),
             native_codex: map.get("native_codex").and_then(Value::as_str),
             theme: map.get("theme").and_then(Value::as_str),
+            chat_verbosity: map.get("chat_verbosity").and_then(Value::as_str),
         }
     }
 }
@@ -279,6 +282,14 @@ pub fn theme_value(path: &Path) -> &'static str {
     }
 }
 
+/// Chat transcript verbosity in `lico gui` (`M29-P08`): `"detail"` when set, else default `"chat"`.
+pub fn chat_verbosity_value(path: &Path) -> &'static str {
+    match read_object(path).and_then(|map| map.get("chat_verbosity").and_then(Value::as_str).map(str::to_string)).as_deref() {
+        Some("detail") => "detail",
+        _ => "chat",
+    }
+}
+
 /// Logical text size in `lico gui` (`12..=20`, default `14`).
 pub fn font_px_value(path: &Path) -> i64 {
     read_object(path)
@@ -354,6 +365,10 @@ pub fn status_json(handoff_dir: &Path) -> Value {
     if theme != "dark" {
         out["theme"] = Value::String(theme.into()); // only when it is not the default, so that what an older window reads does not change
     }
+    let chat_verbosity = chat_verbosity_value(&path);
+    if chat_verbosity != "chat" {
+        out["chat_verbosity"] = Value::String(chat_verbosity.into());
+    }
     if let PanesState::Paused { secs_left } = agent_panes_state(&path) {
         out["agent_panes_paused"] = json!(secs_left); // only while paused; `agent_panes` is false then, which is what an older window reads
     }
@@ -419,6 +434,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         && patch.native_claude.is_none()
         && patch.native_codex.is_none()
         && patch.theme.is_none()
+        && patch.chat_verbosity.is_none()
     {
         return Err("bad_request");
     }
@@ -431,6 +447,9 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         }
     }
     if patch.theme.is_some_and(|word| !matches!(word, "dark" | "light" | "system")) {
+        return Err("bad_request");
+    }
+    if patch.chat_verbosity.is_some_and(|word| !matches!(word, "chat" | "detail")) {
         return Err("bad_request");
     }
     if let Some(px) = patch.font_px {
@@ -519,6 +538,15 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         }
         Some(word) => {
             map.insert("theme".into(), Value::String(word.into()));
+        }
+        None => {}
+    }
+    match patch.chat_verbosity {
+        Some("chat") => {
+            map.remove("chat_verbosity");
+        }
+        Some(word) => {
+            map.insert("chat_verbosity".into(), Value::String(word.into()));
         }
         None => {}
     }

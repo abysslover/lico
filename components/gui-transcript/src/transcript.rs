@@ -157,7 +157,8 @@ fn named_tool_bracket_end(text: &str) -> Option<usize> {
 }
 
 fn is_named_tool_refused(text: &str) -> bool {
-    named_tool_bracket_end(text).is_some_and(|end| &text[end..] == " refused")
+    named_tool_bracket_end(text)
+        .is_some_and(|end| &text[end..] == " refused" || text[end..].starts_with(" refused "))
 }
 
 fn pill_named_tool_badge_end(text: &str) -> Option<usize> {
@@ -407,6 +408,12 @@ fn set_border_bits(role: &mut u16, top: bool, bot: bool) {
     } else {
         *role &= !ROLE_BOX_BOT;
     }
+}
+
+/// Keeps only conversation lines (human prompts, peer cards, assistant replies, and non-tool error notes),
+/// hiding all tool, shell command, patch, and pane execution cards (`ROLE_BOX`).
+pub fn filter_chat_only(entries: Vec<(usize, i64, String, u16)>) -> Vec<(usize, i64, String, u16)> {
+    entries.into_iter().filter(|e| e.3 & ROLE_BOX == 0).collect()
 }
 
 /// Apply role-specific ink color to a shaped `AttrsList` while keeping every per-character font span intact.

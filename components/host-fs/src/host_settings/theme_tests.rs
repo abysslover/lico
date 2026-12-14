@@ -91,3 +91,22 @@ fn a_patch_of_the_map_takes_the_theme_and_only_a_word() {
     assert_eq!(Patch::of_map(&map(json!({"theme": 3}))).theme, None, "a number is no theme");
     assert_eq!(Patch::of_map(&map(json!({"group_by": "workspace"}))).theme, None);
 }
+
+#[test]
+fn chat_verbosity_defaults_to_chat_persists_detail_and_clears_back_to_default() {
+    use super::chat_verbosity_value;
+    let (root, handoff, file) = state();
+    assert_eq!(chat_verbosity_value(&file), "chat");
+    assert!(status_json(&handoff).get("chat_verbosity").is_none());
+
+    let rep = update_settings(&handoff, Patch { chat_verbosity: Some("detail"), ..Default::default() }).unwrap();
+    assert_eq!(rep["settings"]["chat_verbosity"], json!("detail"));
+    assert_eq!(chat_verbosity_value(&file), "detail");
+
+    assert_eq!(update_settings(&handoff, Patch { chat_verbosity: Some("verbose"), ..Default::default() }), Err("bad_request"));
+
+    let back = update_settings(&handoff, Patch { chat_verbosity: Some("chat"), ..Default::default() }).unwrap();
+    assert!(back["settings"].get("chat_verbosity").is_none());
+    assert_eq!(chat_verbosity_value(&file), "chat");
+    let _ = std::fs::remove_dir_all(&root);
+}

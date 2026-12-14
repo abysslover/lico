@@ -124,14 +124,25 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
                 cshow = conn.call(op="call.get", call=call_id)["call"]
                 assert not any("[call done" in e["text"].lower() for e in cshow["entries"]), cshow["entries"]
 
-                # Switch to `Codex-L` tab and verify `[tool] mcp__lico__send` is folded (`▸ [tool] mcp__lico__send`)
-                # and the `[peer reply]` card has zero `[call done` text:
+                # Switch to `Codex-L` tab: default `chat` mode hides `[tool] mcp__lico__send`, then clicking `chat_verbosity` reveals `▸ [tool] mcp__lico__send`!
                 w.click(*w.tab_body(s_codex))
-                u_codex = wait_for(
+                u_codex_chat = wait_for(
                     lambda: (u := w.ui())
                     and u["selected"] == s_codex
-                    and any(ln.startswith("\u25b8 [tool] mcp__lico__send") for ln in u["shown_lines"])
+                    and u["settings"].get("chat_verbosity", "chat") == "chat"
                     and any("오늘 서울 날씨" in ln for ln in u["shown_lines"])
+                    and u
+                )
+                assert not any("[tool]" in ln for ln in u_codex_chat["shown_lines"]), u_codex_chat["shown_lines"]
+                assert not any("[call done" in ln.lower() for ln in u_codex_chat["shown_lines"]), u_codex_chat["shown_lines"]
+                vbtn = next(b for b in u_codex_chat["toolbar"]["buttons"] if b["id"] == "chat_verbosity")
+                tbtn = next(b for b in u_codex_chat["toolbar"]["buttons"] if b["id"] == "theme")
+                assert vbtn["rect"][2] < tbtn["rect"][0] and vbtn["icon"] == "chat_only"
+                w.click((vbtn["rect"][0] + vbtn["rect"][2]) / 2.0, (vbtn["rect"][1] + vbtn["rect"][3]) / 2.0)
+                u_codex = wait_for(
+                    lambda: (u := w.ui())
+                    and u["settings"].get("chat_verbosity") == "detail"
+                    and any(ln.startswith("\u25b8 [tool] mcp__lico__send") for ln in u["shown_lines"])
                     and u
                 )
                 assert not any("[call done" in ln.lower() for ln in u_codex["shown_lines"]), u_codex["shown_lines"]
@@ -208,6 +219,17 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
                     and any(ln.startswith("\u25b8 $ ls -la") for ln in u["shown_lines"])
                     and len(u["shown_lines"]) == len(u_folded["shown_lines"])
                     and u
+                )
+
+                # Toggle `chat_verbosity` back to `chat` -> `$ ls -la` card hides cleanly while prose stays visible.
+                vbtn_detail = next(b for b in w.ui()["toolbar"]["buttons"] if b["id"] == "chat_verbosity")
+                assert vbtn_detail["icon"] == "chat_detail" and vbtn_detail["active"] is True
+                w.click((vbtn_detail["rect"][0] + vbtn_detail["rect"][2]) / 2.0, (vbtn_detail["rect"][1] + vbtn_detail["rect"][3]) / 2.0)
+                wait_for(
+                    lambda: (u := w.ui())
+                    and u["settings"].get("chat_verbosity") == "chat"
+                    and not any("$ ls -la" in ln for ln in u["shown_lines"])
+                    and any("Done" in ln for ln in u["shown_lines"])
                 )
 
                 # 3. Cross-provider `mcp__lico__create`:
