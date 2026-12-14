@@ -203,7 +203,7 @@ fn the_counters_go_on_when_the_view_starts_again() {
 fn a_new_session_keeps_the_form_and_the_gutter_the_last_frame_drew_until_the_next_frame() {
     let mut times = known(0, 10, &[(0, 5)]);
     times.gutter = 100;
-    times.form = Some(crate::gui::blocks::Form::Clock);
+    times.form = Some(Form::Clock);
     assert!(times.next("other", Some((0, 10)), 50).is_some(), "another session starts the range again");
     let json = times.json();
     assert_eq!((json["gutter"].as_u64(), json["form"].as_str()), (Some(100), Some("clock")), "the dump says what the last frame drew, not a blank, until the next frame draws again");
@@ -255,8 +255,7 @@ fn what_the_window_knows_of_the_estimate_is_let_go_with_the_session_and_follows_
 
 mod drawing {
     use super::super::*;
-    use crate::gui::transcript::{ROLE_BOX, ROLE_BOX_TOP, ROLE_USER_BG, STYLE_AGENT, STYLE_CMD, STYLE_CMD_OUT, STYLE_USER};
-    use crate::gui::BACKGROUND;
+    use crate::transcript::{ROLE_BOX, ROLE_BOX_TOP, ROLE_USER_BG, STYLE_AGENT, STYLE_CMD, STYLE_CMD_OUT, STYLE_USER};
 
     const REPLY: u16 = STYLE_AGENT;
     const USER: u16 = STYLE_USER | ROLE_USER_BG;
@@ -313,34 +312,38 @@ mod drawing {
     #[test]
     fn the_gutter_of_every_line_on_the_screen_is_cleared_and_nothing_else() {
         let mut buf = vec![MARK; W * H];
-        gutter_clear(&mut buf, W, H, 60, 0, 80, &lines(&[REPLY, USER]));
+        let area = GutterArea { width: W, height: H, gutter: 60, col_px: 8.5, top_y: 0, hint_y: 80 };
+        gutter_clear(&mut buf, area, &lines(&[REPLY, USER]));
         let px = |x: usize, y: usize| buf[y * W + x];
         assert_eq!((px(239, 5), px(240, 5), px(W - 1, 5), px(W - 1, 39)), (MARK, BACKGROUND, BACKGROUND, BACKGROUND), "from the gutter to the edge, both lines");
         assert_eq!((px(W - 1, 40), px(240, 99)), (MARK, MARK), "rows that are no line of the screen are not touched");
         let mut none = vec![MARK; W * H];
-        gutter_clear(&mut none, W, H, 0, 0, 80, &lines(&[REPLY]));
+        gutter_clear(&mut none, GutterArea { gutter: 0, ..area }, &lines(&[REPLY]));
         assert!(none.iter().all(|&p| p == MARK), "no gutter, nothing to clear");
     }
 
     #[test]
     fn the_clearing_stays_inside_the_text_area() {
         let mut buf = vec![MARK; W * H];
-        gutter_clear(&mut buf, W, H, 60, 20, 50, &lines(&[REPLY, USER, REPLY, USER]));
+        let area = GutterArea { width: W, height: H, gutter: 60, col_px: 8.5, top_y: 20, hint_y: 50 };
+        gutter_clear(&mut buf, area, &lines(&[REPLY, USER, REPLY, USER]));
         let px = |y: usize| buf[y * W + W - 1];
         assert_eq!((px(19), px(20), px(49), px(50)), (MARK, BACKGROUND, BACKGROUND, MARK), "rows above the top of the area and from the hint line on are not touched");
         let mut small = vec![MARK; 40 * 30];
-        gutter_clear(&mut small, 40, 30, 500, 0, 30, &lines(&[REPLY, USER]));
+        gutter_clear(&mut small, GutterArea { width: 40, height: 30, gutter: 500, col_px: 8.5, top_y: 0, hint_y: 30 }, &lines(&[REPLY, USER]));
         assert!(small.iter().all(|&p| p == BACKGROUND || p == MARK), "a gutter wider than the window does not go outside it");
         assert_eq!(small[39], BACKGROUND);
     }
 
     fn drawn_at(scale: f32, rows: &[(f32, f32, String)], top: i32, hint: i32) -> Vec<u32> {
-        let mut fs = crate::gui::fonts::system(false);
-        let mut swash = cosmic_text::SwashCache::new();
-        let mut controls = crate::gui::controls::Controls::default();
+        let mut fs = FontSystem::new();
+        let mut swash = SwashCache::new();
+        let mut controls = Controls::default();
         controls.begin(scale, 14.0);
         let mut buf = vec![BACKGROUND; W * H];
-        gutter_draw(&mut controls, &mut fs, &mut swash, &mut buf, W, H, 60, 8.5 * scale, top, hint, rows);
+        let mut painter = GutterPainter { controls: &mut controls, fs: &mut fs, swash: &mut swash };
+        let area = GutterArea { width: W, height: H, gutter: 60, col_px: 8.5 * scale, top_y: top, hint_y: hint };
+        gutter_draw(&mut painter, &mut buf, area, rows);
         buf
     }
 
@@ -373,11 +376,11 @@ mod drawing {
 
     #[test]
     fn a_time_is_drawn_exactly_as_a_label_of_that_text_would_be_at_the_start_of_its_row() {
-        let (text, ink) = ("2026-11-25 14:03:07", cosmic_text::Color::rgb(0x7A, 0x84, 0x96));
+        let (text, ink) = ("2026-11-25 14:03:07", Color::rgb(0x7A, 0x84, 0x96));
         for scale in [1.0f32, 2.0] {
-            let mut fs = crate::gui::fonts::system(false);
-            let mut swash = cosmic_text::SwashCache::new();
-            let mut controls = crate::gui::controls::Controls::default();
+            let mut fs = FontSystem::new();
+            let mut swash = SwashCache::new();
+            let mut controls = Controls::default();
             controls.begin(scale, 14.0);
             let mut expected = vec![BACKGROUND; W * H];
             controls.text(&mut fs, &mut swash, &mut expected, W, H, 240.0 + 8.5 * scale, 20.0, W as i32, text, ink);
@@ -401,18 +404,13 @@ mod drawing {
         assert!(lit(&drawn(&row, 20, 38), 240, W, 0, H) > 0, "a line that fills the area exactly is drawn");
         assert_eq!(lit(&drawn(&[], 0, 100), 0, W, 0, H), 0);
     }
-}
-
-mod room {
-    use super::super::*;
-    use crate::gui::panel::Step;
-    use crate::gui::scroll_oracle::app;
 
     #[test]
     fn a_line_that_starts_or_ends_inside_a_row_clears_that_row_too() {
         let mut buf = vec![7u32; 100 * 60];
-        gutter_clear(&mut buf, 100, 60, 20, 0, 60, &[(10.5, 31.25, 0, 0)]);
-        let rows: Vec<usize> = (0..60).filter(|y| buf[y * 100 + 99] == crate::gui::BACKGROUND).collect();
+        let area = GutterArea { width: 100, height: 60, gutter: 20, col_px: 8.5, top_y: 0, hint_y: 60 };
+        gutter_clear(&mut buf, area, &[(10.5, 31.25, 0, 0)]);
+        let rows: Vec<usize> = (0..60).filter(|y| buf[y * 100 + 99] == BACKGROUND).collect();
         assert_eq!((rows.first(), rows.last(), rows.len()), (Some(&10), Some(&31), 22), "rows 10 to 31, the ones the line touches");
         assert_eq!(buf[10 * 100 + 79], 7, "left of the gutter nothing is touched");
     }
@@ -420,126 +418,51 @@ mod room {
     #[test]
     fn a_hint_row_below_the_window_does_not_take_the_clearing_out_of_it() {
         let mut buf = vec![7u32; 100 * 60];
-        gutter_clear(&mut buf, 100, 60, 20, 0, 500, &[(40.0, 90.0, 0, 0)]);
-        let rows: Vec<usize> = (0..60).filter(|y| buf[y * 100 + 99] == crate::gui::BACKGROUND).collect();
+        let area = GutterArea { width: 100, height: 60, gutter: 20, col_px: 8.5, top_y: 0, hint_y: 500 };
+        gutter_clear(&mut buf, area, &[(40.0, 90.0, 0, 0)]);
+        let rows: Vec<usize> = (0..60).filter(|y| buf[y * 100 + 99] == BACKGROUND).collect();
         assert_eq!((rows.first(), rows.last()), (Some(&40), Some(&59)), "to the last row of the window and no further");
     }
 
     #[test]
     fn a_time_below_the_first_recorded_line_is_painted_with_a_tilde_in_the_free_column_and_the_dump_says_so() {
         let mut times = Times::seeded("s", 0, 10, &[(0, 1_795_000_000)]).below(1);
-        let mut fs = crate::gui::fonts::system(false);
-        let mut swash = cosmic_text::SwashCache::new();
-        let mut controls = crate::gui::controls::Controls::default();
+        let mut fs = FontSystem::new();
+        let mut swash = SwashCache::new();
+        let mut controls = Controls::default();
         controls.begin(1.0, 14.0);
         let mut buf = vec![7u32; 400 * 100];
-        let hit = [(0.0, 18.0, 0usize, 0u16), (18.0, 36.0, 1, crate::gui::transcript::ROLE_USER_BG | crate::gui::transcript::STYLE_USER)];
-        times.paint(&mut controls, &mut fs, &mut swash, &mut buf, (400, 100), 200, 8.5, (0, 100), &hit, &|raw| Some(raw as i64));
+        let hit = [(0.0, 18.0, 0usize, 0u16), (18.0, 36.0, 1, ROLE_USER_BG | STYLE_USER)];
+        let mut painter = GutterPainter { controls: &mut controls, fs: &mut fs, swash: &mut swash };
+        let area = GutterArea { width: 400, height: 100, gutter: 200, col_px: 8.5, top_y: 0, hint_y: 100 };
+        times.paint(&mut painter, &mut buf, area, &hit, &|raw| Some(raw as i64), &());
         let json = times.json();
         let texts: Vec<&str> = json["drawn"].as_array().unwrap().iter().map(|r| r[2].as_str().unwrap()).collect();
         assert_eq!(texts.len(), 2);
         assert!(texts[0].starts_with("~20") && !texts[1].starts_with('~'), "the line 0 is below the line 1 that is recorded: {texts:?}");
         assert_eq!(texts[0][1..], *texts[1], "the same second, the same text: the tilde is all that differs");
-        let lit = |y0: usize, y1: usize| (y0..y1).map(|y| buf[y * 400 + 200..y * 400 + 207].iter().filter(|&&p| p != 7).count()).sum::<usize>();
-        assert!(lit(0, 18) > 3 && lit(18, 36) == 0, "ink in the free column for the estimate only");
+        let lit_col = |y0: usize, y1: usize| (y0..y1).map(|y| buf[y * 400 + 200..y * 400 + 207].iter().filter(|&&p| p != 7).count()).sum::<usize>();
+        assert!(lit_col(0, 18) > 3 && lit_col(18, 36) == 0, "ink in the free column for the estimate only");
     }
 
     #[test]
     fn nothing_is_drawn_and_nothing_remembered_when_there_is_no_gutter() {
         let mut times = Times::seeded("s", 0, 10, &[(0, 1_795_000_000)]);
-        let mut fs = crate::gui::fonts::system(false);
-        let mut swash = cosmic_text::SwashCache::new();
-        let mut controls = crate::gui::controls::Controls::default();
+        let mut fs = FontSystem::new();
+        let mut swash = SwashCache::new();
+        let mut controls = Controls::default();
         controls.begin(1.0, 14.0);
         let mut buf = vec![7u32; 400 * 100];
-        let hit = [(0.0, 18.0, 0usize, 0u16), (18.0, 36.0, 1, crate::gui::transcript::ROLE_USER_BG | crate::gui::transcript::STYLE_USER)];
-        times.paint(&mut controls, &mut fs, &mut swash, &mut buf, (400, 100), 0, 8.5, (0, 100), &hit, &|raw| Some(raw as i64));
+        let hit = [(0.0, 18.0, 0usize, 0u16), (18.0, 36.0, 1, ROLE_USER_BG | STYLE_USER)];
+        let mut painter = GutterPainter { controls: &mut controls, fs: &mut fs, swash: &mut swash };
+        let no_gutter = GutterArea { width: 400, height: 100, gutter: 0, col_px: 8.5, top_y: 0, hint_y: 100 };
+        times.paint(&mut painter, &mut buf, no_gutter, &hit, &|raw| Some(raw as i64), &());
         assert!(buf.iter().all(|&p| p == 7), "no gutter, no pixel touched");
         assert_eq!(times.json()["drawn"].as_array().map(Vec::len), Some(0));
-        times.paint(&mut controls, &mut fs, &mut swash, &mut buf, (400, 100), 90, 8.5, (0, 100), &hit, &|raw| Some(raw as i64));
+        times.paint(&mut painter, &mut buf, GutterArea { gutter: 90, ..no_gutter }, &hit, &|raw| Some(raw as i64), &());
         let json = times.json();
         assert_eq!((json["gutter"].as_u64(), json["drawn"].as_array().map(Vec::len)), (Some(90), Some(2)), "with a gutter the first line and the person's line each carry a time");
         assert!(buf.iter().any(|&p| p != 7));
-    }
-
-    #[test]
-    fn the_padding_counts_when_the_columns_are_counted() {
-        let app = app(1.0, false);
-        assert_eq!((app.times_gutter(602, 1.0).0 > 0, app.times_gutter(603, 1.0).0 > 0), (false, true), "70 columns of 8.5 pixels and the 8 of padding: 602 pixels are 69 columns, 603 are 70, the room the shortest form needs");
-        assert_eq!((app.times_gutter(1205, 2.0).0 > 0, app.times_gutter(1206, 2.0).0 > 0), (false, true), "at scale 2 the padding and the column are twice as wide");
-    }
-
-    /// The first two lines of a session drawn into a window of `main_w` pixels at the right of a list: the state dump of the times.
-    fn drawn_json(main_w: usize) -> (usize, Value) {
-        let app = app(1.0, false);
-        let (gutter, col_px) = app.times_gutter(main_w, 1.0);
-        let mut times = Times::seeded("s", 0, 10, &[(0, 1_795_000_000)]);
-        let mut fs = crate::gui::fonts::system(false);
-        let mut swash = cosmic_text::SwashCache::new();
-        let mut controls = crate::gui::controls::Controls::default();
-        controls.begin(1.0, 14.0);
-        let mut buf = vec![7u32; 2400 * 100];
-        let hit = [(0.0, 18.0, 0usize, 0u16), (18.0, 36.0, 1, crate::gui::transcript::ROLE_USER_BG | crate::gui::transcript::STYLE_USER)];
-        times.paint(&mut controls, &mut fs, &mut swash, &mut buf, (2400, 100), gutter, col_px, (0, 100), &hit, &|raw| Some(raw as i64));
-        let left = buf.chunks(2400).flat_map(|row| row.iter().enumerate().filter(|(_, &p)| p != 7).map(|(x, _)| x)).min();
-        assert!(left.map_or(true, |x| x >= 2400 - gutter), "no pixel of a time is left of its gutter ({left:?}, gutter {gutter})");
-        (gutter, times.json())
-    }
-
-    #[test]
-    fn the_form_of_the_time_that_is_drawn_follows_the_width_of_the_window() {
-        for (main_w, want) in [(2200, Some(("full", 19))), (697, Some(("full", 19))), (696, Some(("short", 14))), (654, Some(("short", 14))), (653, Some(("clock", 8))), (603, Some(("clock", 8))), (602, None)] {
-            let (gutter, json) = drawn_json(main_w);
-            let rows = json["drawn"].as_array().unwrap();
-            match want {
-                Some((word, chars)) => {
-                    assert!(gutter > 0, "a gutter at {main_w}");
-                    assert_eq!(json["form"], word, "the form at {main_w}");
-                    assert_eq!(rows.len(), 2, "the first line and the person's line each carry a time at {main_w}");
-                    assert!(rows.iter().all(|r| r[2].as_str().map(str::len) == Some(chars)), "every time has the {chars} characters of the {word} form: {rows:?}");
-                }
-                None => assert_eq!((gutter, json["form"].as_str(), rows.len()), (0, Some("none"), 0), "nothing at {main_w}"),
-            }
-        }
-    }
-
-    #[test]
-    fn the_short_and_the_clock_forms_are_the_full_time_without_its_year_and_its_date() {
-        let secs = 1_795_000_000;
-        let full = crate::gui::blocks::stamp_text(secs, lico_util::time::utc_offset(secs as i64));
-        for (main_w, from) in [(2200, 0), (696, 5), (603, 11)] {
-            let (_, json) = drawn_json(main_w);
-            assert_eq!(json["drawn"][0][2].as_str(), Some(&full[from..]), "at {main_w} the time is the full one from character {from}");
-        }
-    }
-
-    #[test]
-    fn the_gutter_is_kept_for_a_wide_session_transcript_only() {
-        let wide = app(1.0, false);
-        let (px, col) = wide.times_gutter(2200, 1.0);
-        assert_eq!((col, px), (wide.char_w(), crate::gui::blocks::gutter_px(2200 - 8, wide.char_w())));
-        assert!(px >= 21 * 8, "a window wide enough keeps the room");
-        assert_eq!(wide.times_gutter(500, 1.0).0, 0, "a window with fewer than 70 columns keeps none");
-        assert!(wide.times_gutter(800, 1.0).0 > 0, "93 columns keep the full form (the first rule wanted 101)");
-        assert_eq!(wide.times_gutter(2200, 2.0).1, wide.char_w() * 2.0, "the column is as wide as the window draws it");
-        let mut empty = app(1.0, false);
-        empty.session.clear();
-        assert_eq!(empty.times_gutter(2200, 1.0).0, 0, "no session, no transcript: the start lines have no times");
-        let mut panel = app(1.0, false);
-        panel.panel_open(Step::Label);
-        assert_eq!(panel.times_gutter(2200, 1.0).0, 0, "a panel is no transcript");
-    }
-
-    #[test]
-    fn the_answer_that_was_awaited_draws_the_window_again_and_any_other_does_not() {
-        let mut app = app(1.0, false);
-        let ask = app.ui.times.next("session-s0", Some((1, 4)), 0).expect("a request goes out");
-        let value: Value = serde_json::from_str(&ask).unwrap();
-        assert_eq!((app.dirty, value["op"].as_str()), (false, Some("stamps")));
-        app.ui_stamps(&json!({"session": "session-s0", "from": 99, "until": 100, "stamps": []}).to_string());
-        assert!(!app.dirty, "an answer to another question changes nothing");
-        app.ui_stamps(&json!({"session": "session-s0", "from": 1, "until": 4, "stamps": [[1, 1_795_000_000u64]]}).to_string());
-        assert!(app.dirty, "the times it brought are shown at the next frame");
     }
 }
 
@@ -553,8 +476,6 @@ fn the_times_of_lines_below_zero_are_taken_in_and_are_never_estimates() {
     assert!(fresh.on_reply(&reply("s", -100, 50, &[(-100, 7), (0, 9)])));
     assert_eq!((fresh.at(-50), fresh.at(0), fresh.at(49)), (Some(7), Some(9), Some(9)));
 }
-
-// ---- M25-P33: the lines on the screen are asked for first ----
 
 #[test]
 fn a_screen_far_from_the_known_piece_is_asked_for_around_itself_in_one_request_and_the_piece_starts_again() {

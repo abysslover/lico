@@ -2,7 +2,6 @@
 
 use super::keys::*;
 use super::screen::Wire;
-use winit::keyboard::NamedKey;
 
 fn none() -> Held {
     Held::default()
@@ -135,10 +134,9 @@ fn other_ctrl_shift_letters_and_ctrl_tab_and_the_logo_key_go_on_to_the_window() 
 
 #[test]
 fn a_named_key_that_is_not_a_terminals_is_taken_and_sends_nothing() {
-    assert_eq!(go(Logical::Named(NamedKey::Shift), None, shift()), Routed::Send(Vec::new()), "a modifier pressed alone");
-    assert_eq!(go(Logical::Named(NamedKey::Control), None, ctrl()), Routed::Send(Vec::new()));
-    assert_eq!(go(Logical::Named(NamedKey::CapsLock), None, none()), Routed::Send(Vec::new()));
-    assert_eq!(go(Logical::Named(NamedKey::F20), None, none()), Routed::Send(Vec::new()));
+    assert_eq!(go(Logical::Named(NamedKey::Other), None, shift()), Routed::Send(Vec::new()), "a modifier pressed alone");
+    assert_eq!(go(Logical::Named(NamedKey::Other), None, ctrl()), Routed::Send(Vec::new()));
+    assert_eq!(go(Logical::Named(NamedKey::Other), None, none()), Routed::Send(Vec::new()));
 }
 
 #[test]
@@ -148,8 +146,7 @@ fn the_named_keys_table_has_the_keys_of_a_terminal_and_not_the_modifiers() {
     assert_eq!(named_key(NamedKey::Space), Some(Key::Char(' ')));
     assert_eq!(named_key(NamedKey::F7), Some(Key::F(7)));
     assert_eq!(named_key(NamedKey::ArrowDown), Some(Key::Down));
-    assert_eq!(named_key(NamedKey::Shift), None);
-    assert_eq!(named_key(NamedKey::Alt), None);
+    assert_eq!(named_key(NamedKey::Other), None);
 }
 
 #[test]

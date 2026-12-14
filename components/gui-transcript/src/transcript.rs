@@ -8,9 +8,11 @@
 use std::collections::VecDeque;
 
 use cosmic_text::{AttrsList, Color};
+use lico_gui_primitives::theme::tone;
 
-use super::theme::tone;
-use super::App;
+use crate::blocks::{kind_of, Kind};
+pub use crate::header::{header_look, HeaderLook};
+use crate::TranscriptHost;
 
 pub const USER_INK: Color = Color::rgb(0x82, 0xCA, 0xFF);
 pub const USER_BG: u32 = 0xFF15_2232;
@@ -123,13 +125,12 @@ pub fn classify(text: &str) -> LineKind {
     }
 }
 
-#[cfg(test)]
 pub fn is_hidden_control(text: &str) -> bool {
     classify(text) == LineKind::ControlEvent
 }
 
 pub fn is_user_prompt(text: &str) -> bool {
-    classify(text) == LineKind::User && super::panel::sendto::header_look(text).is_none()
+    classify(text) == LineKind::User && header_look(text).is_none()
 }
 
 fn is_exit_note(text: &str) -> bool {
@@ -167,7 +168,7 @@ pub fn default_role(text: &str) -> u16 {
     } else {
         match classify(text) {
             LineKind::User => {
-                if matches!(super::panel::sendto::header_look(text), Some(super::panel::sendto::Look::Session(_))) {
+                if matches!(header_look(text), Some(HeaderLook::Session(_))) {
                     STYLE_USER | ROLE_PEER_BG
                 } else if is_user_prompt(text) {
                     STYLE_USER | ROLE_USER_BG
@@ -190,6 +191,16 @@ pub fn compute_visible_transcript(
     raw_end: usize,
     show_events: bool,
 ) -> Vec<(usize, i64, String, u16)> {
+    compute_visible_transcript_with(view_lines, raw_end, show_events, &())
+}
+
+/// Same as `compute_visible_transcript`, delegating host-side `[call done]` marker stripping to `host`.
+pub fn compute_visible_transcript_with(
+    view_lines: &VecDeque<(i64, String)>,
+    raw_end: usize,
+    show_events: bool,
+    host: &dyn TranscriptHost,
+) -> Vec<(usize, i64, String, u16)> {
     let mut out: Vec<(usize, i64, String, u16)> = Vec::new();
     let mut in_cmd = false;
     // The open `$` card's output is of one of two shapes: plain lines closed by an `[exit N]` note (Codex), or result lines that all begin with `> ` and no exit note (Claude, agy).
@@ -199,7 +210,7 @@ pub fn compute_visible_transcript(
     let mut in_peer_echo = false;
     let mut in_host_notice = false;
     let mut in_peer_card = false;
-    let starts_peer_card = |t: &str| matches!(super::panel::sendto::header_look(t), Some(super::panel::sendto::Look::Session(_)));
+    let starts_peer_card = |t: &str| matches!(header_look(t), Some(HeaderLook::Session(_)));
     let is_echo_line = |t: &str| {
         !t.starts_with(lico_text::leads::TAG)
             && (t == ">>"
@@ -297,9 +308,9 @@ pub fn compute_visible_transcript(
             continue;
         }
         if in_peer_card {
-            if is_echo_line(text) && super::panel::sendto::header_look(text).is_none() {
+            if is_echo_line(text) && header_look(text).is_none() {
                 let shown_text = if !show_events && kind != LineKind::Tool {
-                    let Some(cleaned) = lico_host::call_room::strip_call_done_display_line(text) else { continue };
+                    let Some(cleaned) = host.strip_call_done_display_line(text) else { continue };
                     cleaned
                 } else {
                     text.clone()
@@ -312,7 +323,7 @@ pub fn compute_visible_transcript(
         }
         let mut display_text = text.clone();
         if !show_events && !in_cmd && kind == LineKind::Agent && !text.starts_with(lico_text::leads::TAG) {
-            let Some(cleaned) = lico_host::call_room::strip_call_done_display_line(text) else { continue };
+            let Some(cleaned) = host.strip_call_done_display_line(text) else { continue };
             display_text = cleaned;
         }
         let role = if text == "$" || text.starts_with("$ ") {
@@ -338,46 +349,44 @@ pub fn compute_visible_transcript(
         };
         out.push((i, *seq, display_text, role));
     }
+    assign_card_borders(&mut out, starts_peer_card);
+    out
+}
+
+fn assign_card_borders(out: &mut [(usize, i64, String, u16)], starts_peer_card: impl Fn(&str) -> bool) {
     for idx in 0..out.len() {
         if out[idx].3 & ROLE_BOX != 0 {
             let prev_same = idx > 0 && (out[idx - 1].3 & ROLE_BOX != 0) && !starts_new_card(&out[idx].2);
             let next_same = idx + 1 < out.len() && (out[idx + 1].3 & ROLE_BOX != 0) && !starts_new_card(&out[idx + 1].2);
-            if !prev_same {
-                out[idx].3 |= ROLE_BOX_TOP;
-            } else {
-                out[idx].3 &= !ROLE_BOX_TOP;
-            }
-            if !next_same {
-                out[idx].3 |= ROLE_BOX_BOT;
-            } else {
-                out[idx].3 &= !ROLE_BOX_BOT;
-            }
+            set_border_bits(&mut out[idx].3, !prev_same, !next_same);
         } else if out[idx].3 & ROLE_PEER_BG != 0 {
             let prev_same = idx > 0 && (out[idx - 1].3 & ROLE_PEER_BG != 0) && !starts_peer_card(&out[idx].2);
             let next_same = idx + 1 < out.len() && (out[idx + 1].3 & ROLE_PEER_BG != 0) && !starts_peer_card(&out[idx + 1].2);
-            if !prev_same {
-                out[idx].3 |= ROLE_BOX_TOP;
-            } else {
-                out[idx].3 &= !ROLE_BOX_TOP;
-            }
-            if !next_same {
-                out[idx].3 |= ROLE_BOX_BOT;
-            } else {
-                out[idx].3 &= !ROLE_BOX_BOT;
-            }
+            set_border_bits(&mut out[idx].3, !prev_same, !next_same);
         }
     }
-    out
+}
+
+fn set_border_bits(role: &mut u16, top: bool, bot: bool) {
+    if top {
+        *role |= ROLE_BOX_TOP;
+    } else {
+        *role &= !ROLE_BOX_TOP;
+    }
+    if bot {
+        *role |= ROLE_BOX_BOT;
+    } else {
+        *role &= !ROLE_BOX_BOT;
+    }
 }
 
 /// Apply role-specific ink color to a shaped `AttrsList` while keeping every per-character font span intact.
-#[cfg(test)]
 pub fn tint(list: AttrsList, text: &str) -> AttrsList {
     tint_role(list, text, default_role(text))
 }
 
 pub fn tint_role(list: AttrsList, text: &str, role: u16) -> AttrsList {
-    if super::panel::sendto::header_look(text).is_some() {
+    if header_look(text).is_some() {
         return list; // transfer headers keep their dimmed + lit-sender look from `sendto::tint`
     }
     let style = role & STYLE_MASK;
@@ -440,22 +449,27 @@ pub struct Look {
     pub response: bool,
 }
 
+/// Target pixel buffer and layout bounds for `paint_transcript_decorations`.
+pub struct Canvas<'a> {
+    pub buf: &'a mut [u32],
+    pub width: usize,
+    pub height: usize,
+    pub list_w: usize,
+    pub scale: f32,
+    pub top_y: i32,
+    pub hint_y: i32,
+}
+
 /// Paint user prompt backgrounds (`USER_BG`), inter-session peer banners (`PEER_BG`), and bordered command/tool execution cards (`CMD_BG`).
 /// During `scroll::Shift` (`cleared == Some(rows)`), only newly cleared pixel rows are painted and card borders test unclipped `raw_r0`/`raw_r1`
 /// so shifted pixels match full repaints pixel-for-pixel.
-#[allow(clippy::too_many_arguments)]
 pub fn paint_transcript_decorations(
-    buf: &mut [u32],
-    width: usize,
-    height: usize,
-    list_w: usize,
-    scale: f32,
-    top_y: i32,
-    hint_y: i32,
+    canvas: Canvas<'_>,
     hit_lines: &[(f32, f32, usize, u16)],
     cleared: Option<&[(i32, i32)]>,
     look: Look,
 ) {
+    let Canvas { buf, width, height, list_w, scale, top_y, hint_y } = canvas;
     let x0 = list_w.min(width);
     if x0 >= width {
         return;
@@ -468,7 +482,7 @@ pub fn paint_transcript_decorations(
     let bx0 = (x0 + pad_l).min(width);
     let bx1 = edge.saturating_sub(pad_r).max(bx0);
     for &(y0, y1, _raw_idx, role) in hit_lines {
-        let reply = look.response && super::blocks::kind_of(role) == super::blocks::Kind::Response;
+        let reply = look.response && kind_of(role) == Kind::Response;
         if role & (ROLE_USER_BG | ROLE_PEER_BG | ROLE_BOX) == 0 && !reply {
             continue;
         }
@@ -534,195 +548,10 @@ pub fn paint_transcript_decorations(
     }
 }
 
-impl App {
-    pub(crate) fn toggle_show_events(&mut self) {
-        self.ui.show_events = !self.ui.show_events;
-        self.ui.composed = None;
-        self.ui.flash = Some(format!("Internal events: {}.", if self.ui.show_events { "shown" } else { "hidden" }));
-        self.dirty = true;
-    }
-
-    pub(crate) fn visible_transcript_lines(&self, raw_end: usize) -> Vec<(usize, i64, String, u16)> {
-        let Some(view) = self.view.as_ref() else { return Vec::new() };
-        let base = compute_visible_transcript(&view.lines, raw_end, self.ui.show_events);
-        if self.ui.show_events || self.active_call_open() {
-            base
-        } else {
-            let cards = super::tool_fold::apply(base, &self.ui.expanded_tools, &self.session);
-            super::block_fold::apply(cards, &self.ui.block_fold.folded, &self.session, self.ui.block_fold.start_open)
-        }
-    }
-
-    pub(crate) fn shown_lines_dump(&self) -> Vec<String> {
-        let Some(view) = self.view.as_ref() else { return Vec::new() };
-        self.visible_transcript_lines(view.lines.len())
-            .into_iter()
-            .map(|(_, _, text, _)| text)
-            .collect()
-    }
-}
-
 #[cfg(test)]
 #[path = "transcript_look_tests.rs"]
 mod look_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn internal_control_events_are_classified_for_hiding_while_errors_tools_forged_lines_and_prompts_stay_visible() {
-        for ctrl in [
-            "[session started]",
-            "[session started] model=claude-sonnet-4-5",
-            "[session closed]",
-            "[provider reconnected]",
-            "[provider disconnected]",
-            "[turn started]",
-            "[turn completed]",
-            "[exit 0]",
-            "[account changed]",
-            "[continued yes]",
-            "[continued no]",
-        ] {
-            assert_eq!(classify(ctrl), LineKind::ControlEvent, "{ctrl}");
-            assert!(is_hidden_control(ctrl), "{ctrl}");
-        }
-
-        for err in [
-            "[turn failed] max_turns",
-            "[turn interrupted]",
-            "[error] rate limit",
-            "[tool error]",
-            "[input refused] busy",
-            "[account issue] token expired",
-            "[log recovered: 8 byte(s) of a damaged tail and 1 segment(s) set aside]",
-            "[exit 1]",
-            "[exit unknown]",
-        ] {
-            assert_eq!(classify(err), LineKind::ErrorNote, "{err}");
-            assert!(!is_hidden_control(err), "{err}");
-        }
-
-        for tool in ["$ ls -la", "$", "> total 0", ">", "[tool] Bash", "[patch] 2 change(s)", "[3 more lines, 10 bytes not shown]"] {
-            assert_eq!(classify(tool), LineKind::Tool, "{tool}");
-            assert!(!is_hidden_control(tool), "{tool}");
-        }
-
-        assert_eq!(classify(">> fix the sidebar"), LineKind::User);
-        assert!(is_user_prompt(">> fix the sidebar"));
-        assert!(!is_user_prompt(">> [from session 'api' (s012345) | 14:02 | message | 27 B]"));
-
-        for agent in ["Here is the fix.", "[agent] [turn completed]", "[agent] >> forged", "[turn completed]x"] {
-            assert_eq!(classify(agent), LineKind::Agent, "{agent}");
-            assert!(!is_hidden_control(agent), "{agent}");
-        }
-    }
-
-    #[test]
-    fn command_cards_stdout_boundaries_exit_errors_mcp_tool_cards_and_peer_banners_are_grouped_per_invocation() {
-        let raw: VecDeque<(i64, String)> = [
-            ">> 지금은 lico 다른 메신저와 대화 할 수 있나?",
-            "$ /bin/bash -lc 'cat SKILL.md'",
-            "skill header line 1",
-            "skill header line 2",
-            "[exit 0]",
-            "현재 제게 보이는 맥락에는 다른 세션 대화가 들어 있지 않아요.",
-            "$ /bin/bash -lc 'lico --help'",
-            "$ /bin/bash -lc 'lico session list'",
-            "[exit 1]",
-            "[tool] mcp__lico__sessions",
-            "> {\"sessions\":[{\"id\":\"se76be5808152e8c8\",\"kind\":\"codex\"}]}",
-            "[tool] mcp__lico__send",
-            "[tool error]",
-            "> denied by user",
-            ">> [from session 'codex_initial' (se76be5) | 14:05 | message | 18 B]",
-            ">> 안녕 Claude! 잘 들리니?",
-        ]
-        .into_iter()
-        .enumerate()
-        .map(|(i, s)| (i as i64, s.to_string()))
-        .collect();
-
-        let vis = compute_visible_transcript(&raw, raw.len(), false);
-        let by_text = |needle: &str| vis.iter().find(|(_, _, t, _)| t == needle).expect(needle).3;
-
-        // User prompt vs incoming peer session card (header + body grouped in one teal card)
-        assert_eq!(by_text(">> 지금은 lico 다른 메신저와 대화 할 수 있나?"), STYLE_USER | ROLE_USER_BG);
-        assert_eq!(by_text(">> [from session 'codex_initial' (se76be5) | 14:05 | message | 18 B]"), STYLE_USER | ROLE_PEER_BG | ROLE_BOX_TOP);
-        assert_eq!(by_text(">> 안녕 Claude! 잘 들리니?"), STYLE_USER | ROLE_PEER_BG | ROLE_BOX_BOT);
-
-        // First `$ ...` command + stdout lines form one card; hidden `[exit 0]` closes `in_cmd` so prose stays unboxed!
-        assert_eq!(by_text("$ /bin/bash -lc 'cat SKILL.md'"), STYLE_CMD | ROLE_BOX | ROLE_BOX_TOP);
-        assert_eq!(by_text("skill header line 1"), STYLE_CMD_OUT | ROLE_BOX);
-        assert_eq!(by_text("skill header line 2"), STYLE_CMD_OUT | ROLE_BOX | ROLE_BOX_BOT);
-        assert!(vis.iter().all(|(_, _, t, _)| t != "[exit 0]"));
-        assert_eq!(by_text("현재 제게 보이는 맥락에는 다른 세션 대화가 들어 있지 않아요."), STYLE_AGENT);
-
-        // Back-to-back `$ ...` invocations split into separate cards, and `[exit 1]` gets error row + bottom border
-        assert_eq!(by_text("$ /bin/bash -lc 'lico --help'"), STYLE_CMD | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT);
-        assert_eq!(by_text("$ /bin/bash -lc 'lico session list'"), STYLE_CMD | ROLE_BOX | ROLE_BOX_TOP);
-        assert_eq!(by_text("[exit 1]"), STYLE_EXIT_ERR | ROLE_BOX | ROLE_BOX_BOT | ROLE_ERR_ROW);
-
-        // Consecutive `[tool] ...` invocations also split into distinct cards, with `[tool error]` highlighted
-        assert_eq!(by_text("[tool] mcp__lico__sessions"), STYLE_TOOL | ROLE_BOX | ROLE_BOX_TOP);
-        assert_eq!(by_text("> {\"sessions\":[{\"id\":\"se76be5808152e8c8\",\"kind\":\"codex\"}]}"), STYLE_TOOL | ROLE_BOX | ROLE_BOX_BOT);
-        assert_eq!(by_text("[tool] mcp__lico__send"), STYLE_TOOL | ROLE_BOX | ROLE_BOX_TOP);
-        assert_eq!(by_text("[tool error]"), STYLE_EXIT_ERR | ROLE_BOX | ROLE_ERR_ROW);
-        assert_eq!(by_text("> denied by user"), STYLE_TOOL | ROLE_BOX | ROLE_BOX_BOT);
-
-        let base = AttrsList::new(&cosmic_text::Attrs::new());
-        assert_eq!(tint(base.clone(), "$ echo hi").defaults().color_opt, Some(CMD_TEXT_INK));
-        assert_eq!(tint(base.clone(), ">> user prompt").defaults().color_opt, Some(USER_INK));
-        assert_eq!(tint_role(base.clone(), ">> 안녕 Claude! 잘 들리니?", by_text(">> 안녕 Claude! 잘 들리니?")).defaults().color_opt, Some(PEER_INK));
-        assert_ne!(PEER_INK, USER_INK, "incoming peer card text must not share human blue ink");
-        assert_eq!(tint_role(base, "skill header line 1", by_text("skill header line 1")).defaults().color_opt, Some(CMD_OUT_INK));
-    }
-
-    #[test]
-    fn unsolicited_peer_turn_and_host_notice_hide_while_peer_reply_card_and_caller_turn_render_visibly() {
-        let raw: VecDeque<(i64, String)> = [
-            ">> 사용자가 직접 질문한 항목",
-            "사람 질문에 대한 답변입니다.",
-            "[turn completed]",
-            "[peer turn started]",
-            ">> [from session 'ClaudeMain' (sd220fe) | 05:31 | message | 121 B]",
-            ">> 안녕하세요 Codex! 첫 줄입니다.",
-            ">> 두 번째 줄입니다.",
-            "[turn started]",
-            "반갑습니다 Claude!",
-            "[turn completed]",
-            "[host notice]",
-            ">> [from lico | 05:31 | approval 1]",
-            ">> approved and done: 121 B delivered to session 'CodexWorker' (s999999) (inline); the receiver was idle",
-            "[peer reply]",
-            ">> [peer reply from 'CodexWorker' (s999999) | 05:31 | 24 B]",
-            ">> 받았음.",
-            "Codex로부터 답장이 도착했습니다.",
-            "[turn completed]",
-        ]
-        .into_iter()
-        .enumerate()
-        .map(|(i, s)| (i as i64, s.to_string()))
-        .collect();
-
-        let vis = compute_visible_transcript(&raw, raw.len(), false);
-        let texts: Vec<String> = vis.iter().map(|(_, _, t, _)| t.clone()).collect();
-        assert_eq!(
-            texts,
-            vec![
-                ">> 사용자가 직접 질문한 항목",
-                "사람 질문에 대한 답변입니다.",
-                ">> [peer reply from 'CodexWorker' (s999999) | 05:31 | 24 B]",
-                ">> 받았음.",
-                "Codex로부터 답장이 도착했습니다.",
-            ]
-        );
-        let by_text = |needle: &str| vis.iter().find(|(_, _, t, _)| t == needle).expect(needle).3;
-        assert_eq!(by_text(">> [peer reply from 'CodexWorker' (s999999) | 05:31 | 24 B]"), STYLE_USER | ROLE_PEER_BG | ROLE_BOX_TOP);
-        assert_eq!(by_text(">> 받았음."), STYLE_USER | ROLE_PEER_BG | ROLE_BOX_BOT);
-        assert_eq!(by_text("Codex로부터 답장이 도착했습니다."), STYLE_AGENT);
-        let shown = compute_visible_transcript(&raw, raw.len(), true);
-        assert_eq!(shown.len(), raw.len());
-    }
-}
+#[path = "transcript_tests.rs"]
+mod tests;

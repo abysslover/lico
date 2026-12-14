@@ -1,0 +1,70 @@
+# lico-gui-transcript 0.0.1: the specification
+
+**Purpose.** Provide the pure transcript model (`transcript`, `header`), conversation block boundaries and timestamp formatting (`blocks`), collapsible tool/command card folding (`tool_fold`), conversation block folding state (`block_fold`), and timestamp query cache and gutter painting (`times`), with zero dependency on `lico-gui`, `lico-host`, or window/event-loop state.
+
+The code was extracted from `src/host/gui/src/gui/` (`blocks.rs`, `blocks_tests.rs`, pure `transcript.rs`, `transcript_look_tests.rs`, pure `tool_fold.rs`, pure `block_fold.rs`, pure `block_fold_tests.rs`, pure `times.rs`, pure `times_tests.rs`, and `header_look` from `sendto.rs`) without changing behaviour. Host-side callbacks (`strip_call_done_display_line`, `request_fast_times`) cross the `TranscriptHost` port trait.
+
+## Public API
+
+### `TranscriptHost` (`src/lib.rs`)
+| Name | Meaning |
+|---|---|
+| `TranscriptHost::strip_call_done_display_line(&self, line) -> Option<String>` | Host-supplied marker stripping during visible-transcript computation (default keeps `line`). |
+| `TranscriptHost::request_fast_times(&self)` | Wakes the host event loop when visible lines have unknown timestamps (default no-op). |
+
+### `transcript` & `header`
+| Name | Meaning |
+|---|---|
+| `LineKind`, `classify(text)` | Classifies raw records (`ControlEvent`, `ErrorNote`, `User`, `Tool`, `Agent`); lines prefixed with `lico_text::leads::TAG` are always `Agent`. |
+| `HeaderLook`, `header_look(text)` | Parses inter-session / peer-reply / call-card / person transfer headers without host state. |
+| `is_user_prompt(text)`, `default_role(text)` | Identifies user prompts (excluding transfer headers) and computes default style/role bitmasks (`STYLE_*`, `ROLE_*`). |
+| `compute_visible_transcript`, `compute_visible_transcript_with` | Scans raw `(seq, text)` entries to hide internal control/unsolicited-peer turns and assign `ROLE_BOX_*` borders. |
+| `tint`, `tint_role`, `Look`, `Canvas`, `paint_transcript_decorations` | Applies per-role ink/badge spans to `AttrsList` and paints prompt/reply/peer/command backgrounds and borders. |
+
+### `blocks`
+| Name | Meaning |
+|---|---|
+| `TEXT_MIN_COLS`, `Form` (`Full`, `Short`, `Clock`) | Gutter column budget and 19/14/8-char timestamp forms (`of_gutter`, `chars`, `cols`, `word`). |
+| `Kind`, `kind_of(role)`, `starts_block(prev, role)`, `block_span(roles, pos)` | Maps role bits to speaker kind and computes contiguous conversation block spans. |
+| `stamp_form(form, secs, offset)`, `stamp_text(secs, offset)`, `form_for`, `gutter_px` | Formats timestamps (capped at `9999-12-31 00:00:00`) and computes responsive gutter width. |
+
+### `tool_fold`
+| Name | Meaning |
+|---|---|
+| `PILL_HEAD_CHARS` (84), `clip_chars`, `format_folded_pill` | Formats single-line summary pills for folded tool/command cards. |
+| `apply(entries, expanded, session)`, `card_head_seq_for_raw(entries, raw_idx)` | Folds `ROLE_BOX` cards unless expanded in `(session, head_seq)`, and maps any card line back to `head_seq`. |
+
+### `block_fold`
+| Name | Meaning |
+|---|---|
+| `MAX_FOLDED` (512), `Entry`, `State` (`folded`, `start_open`, `before`) | Tracks blocks turned over from their initial state (`User` open, `Peer`/`Response` folded when `!start_open`). |
+| `foldable`, `pill`, `begins_folded`, `apply` | Folds eligible multi-line or overlong blocks into one summary row keeping the first line's raw index, `seq`, and role colour. |
+
+### `times`
+| Name | Meaning |
+|---|---|
+| `SPAN` (2000), `Times`, `GutterArea`, `GutterPainter` | Single-piece `lico_core::stamps::Stamps` query cache and gutter rendering state (`at`, `marked`, `next`, `look_at`, `on_reply`, `json`, `paint`). |
+| `screen_of`, `stamp_rows`, `gutter_clear`, `gutter_draw` | Computes on-screen sequence bounds, block-start timestamp rows (prefixing `~` on estimates), and clears/draws the right gutter. |
+
+## Invariants
+
+- **I1** Zero dependency on `lico-gui` or `lico-host`; all host interactions run through `TranscriptHost`.
+- **I2** `compute_visible_transcript` always scans raw lines in order so hidden `[exit 0]` notes still close open `$` command cards.
+- **I3** Gutter timestamp layout preserves at least `TEXT_MIN_COLS` (60) columns for transcript text before reserving `Clock` (10 cols), `Short` (16 cols), or `Full` (21 cols).
+- **I4** `Times` keeps one contiguous `[lo, hi)` span at most `SPAN` lines per request and prioritizes visible on-screen sequence ranges before background backfill.
+
+## Errors
+
+All pure computations are total or return `Option`/`bool`; malformed `stamps` replies or out-of-range indices are ignored without panicking.
+
+## Dependencies
+
+`lico-core` (`lico_core::stamps::Stamps`), `lico-gui-primitives` (`controls::Controls`, `theme::tone`, `BACKGROUND`), `lico-text` (`lico_text::leads::TAG`), `lico-util` (`lico_util::time::{civil, utc_offset}`), `cosmic-text`, and `serde_json`. Zero dependency on `lico-gui` or `lico-host`.
+
+## Versioning
+
+`0.0.1` (`Cargo.toml` and `RECEIPT.json`).
+
+## Tests
+
+Unit tests (`blocks_tests.rs`, `transcript_tests.rs`, `transcript_look_tests.rs`, `tool_fold.rs`, `block_fold_tests.rs`, `times_tests.rs`) plus public contract tests (`tests/contract.rs`).

@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.81 — 2026-12-15 (`M28-P13`)
+
+- **GUI component split (`src/host/gui` `52,111 -> 42,406` LOC, `951 -> 707` `--lib` tests).**
+  - Wave 2A (`9ac2053`): destructively extracted `lico-gui-primitives 0.0.1` (`pixels`, `theme`, `scroll`, `controls`, `icons`, `FONT_PX`, `BACKGROUND`, `wide`; `35` tests), `lico-gui-editor 0.0.1` (`Editor<P>` + `PictureStore`, `selection`; `22` tests), and `lico-gui-files 0.0.1` (`archive`, `dirops`, `sidebar_tabs`; `48` tests) under `components/`.
+  - Wave 2B: destructively extracted `lico-gui-terminal 0.0.1` (`TermHost` port, `view`/`paint` split, self-contained `call_watch`, `agy`, `keys`, `screen`; `67` tests) and `lico-gui-transcript 0.0.1` (`TranscriptHost` port, `blocks`, `transcript`, `tool_fold`, `block_fold`, `times`, `header`; `87` tests) with thin `terminal_host.rs` and `transcript_host.rs` adapters in `lico-gui`.
+  - Updated `tests/testmap.toml`, `tests/test_selection.py`, `spec/host-gui.md`, and bumped workspace host crates (`lico-host`, `lico-gui`, `lico`) to `0.9.81` (`backup/pre-hostd-split-0-9-81`).
+
 ## 0.9.80 — 2026-12-15 (`M28-P12`)
 
 - **Fast gate selection narrowing and `[profile.gate]` + bundled `rust-lld` fast dev/gate builds.**

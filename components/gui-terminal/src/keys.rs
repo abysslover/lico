@@ -2,11 +2,44 @@
 //! switched on; the window turns a `KeyEvent` into these three and acts on the answer. The bytes of a key are `lico_vt::encode_key`'s (the sequences of xterm); nothing is encoded here.
 
 use lico_vt::{encode_key, Key, Modes, Mods};
-use winit::keyboard::NamedKey;
+
+/// Named keys recognized by terminal routing without depending on a windowing crate.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NamedKey {
+    Enter,
+    Backspace,
+    Tab,
+    Escape,
+    Space,
+    ArrowUp,
+    ArrowDown,
+    ArrowLeft,
+    ArrowRight,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Insert,
+    Delete,
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+    /// Any other named key (modifiers, media keys, F13+).
+    Other,
+}
 
 /// What the window does itself, not the shell.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Lico {
+pub enum Lico {
     Copy,
     /// The clipboard.
     Paste,
@@ -20,7 +53,7 @@ pub(crate) enum Lico {
 }
 
 #[derive(PartialEq, Eq, Debug)]
-pub(crate) enum Routed {
+pub enum Routed {
     Lico(Lico),
     /// For the shell (may be empty: a key that has no bytes is taken and nothing is sent).
     Send(Vec<u8>),
@@ -30,7 +63,7 @@ pub(crate) enum Routed {
 
 /// The modifier keys held.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub(crate) struct Held {
+pub struct Held {
     pub ctrl: bool,
     pub shift: bool,
     pub alt: bool,
@@ -39,14 +72,14 @@ pub(crate) struct Held {
 
 /// The logical key of an event: a named key, the characters a key makes, or something else (a dead key, an unidentified one).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Logical<'a> {
+pub enum Logical<'a> {
     Named(NamedKey),
     Char(&'a str),
     Other,
 }
 
 /// The key of the emulator that a named key is; none for a key that is not a terminal's (a modifier, a media key).
-pub(crate) fn named_key(k: NamedKey) -> Option<Key> {
+pub fn named_key(k: NamedKey) -> Option<Key> {
     Some(match k {
         NamedKey::Enter => Key::Enter,
         NamedKey::Backspace => Key::Backspace,
@@ -75,7 +108,7 @@ pub(crate) fn named_key(k: NamedKey) -> Option<Key> {
         NamedKey::F10 => Key::F(10),
         NamedKey::F11 => Key::F(11),
         NamedKey::F12 => Key::F(12),
-        _ => return None,
+        NamedKey::Other => return None,
     })
 }
 
@@ -85,7 +118,7 @@ fn typed(text: Option<&str>) -> Option<&str> {
 }
 
 /// Where a key goes. `text` is what the system says the key typed (the shifted letter, a character a dead key made, an AltGr character).
-pub(crate) fn route(key: Logical<'_>, text: Option<&str>, held: Held, modes: &Modes) -> Routed {
+pub fn route(key: Logical<'_>, text: Option<&str>, held: Held, modes: &Modes) -> Routed {
     if held.logo {
         return Routed::Pass;
     }

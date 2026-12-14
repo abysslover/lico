@@ -1,5 +1,5 @@
 use super::*;
-use crate::gui::transcript::{
+use crate::transcript::{
     default_role, ROLE_BOX_BOT, ROLE_ERR_ROW, ROLE_TOOL_FOLDED, ROLE_TOOL_HEAD, STYLE_CMD, STYLE_CMD_OUT, STYLE_ERROR, STYLE_EXIT_ERR, STYLE_TOOL, STYLE_TOOL_FOLD,
 };
 

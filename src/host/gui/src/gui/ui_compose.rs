@@ -250,7 +250,7 @@ impl App {
             }
         }
         if is_tx {
-            super::super::transcript::paint_transcript_decorations(&mut buf, width, height, list_w, s, oy, hint_row, &self.ui.hit_lines, plan.is_ok().then_some(cleared.as_slice()), super::super::transcript::Look { gutter, response: browser_rows.is_none() }); super::super::times::gutter_clear(&mut buf, width, height, gutter, oy, hint_row, &self.ui.hit_lines);
+            super::super::transcript::paint_transcript_decorations(super::super::transcript::Canvas { buf: &mut buf, width, height, list_w, scale: s, top_y: oy, hint_y: hint_row }, &self.ui.hit_lines, plan.is_ok().then_some(cleared.as_slice()), super::super::transcript::Look { gutter, response: browser_rows.is_none() }); super::super::times::gutter_clear(&mut buf, super::super::times::GutterArea { width, height, gutter, col_px, top_y: oy, hint_y: hint_row }, &self.ui.hit_lines);
         }
         if let Some((sy0, sy1)) = search_y {
             rect(&mut buf, width, height, list_w as i32, sy0 as i32, main_w as i32, (sy1 - sy0) as i32, 0xFF1E_2836);
@@ -306,7 +306,7 @@ impl App {
             })
             .collect();
         let mut extents: Vec<Extent> = frame.lines.iter().zip(&modes).map(|(l, m)| if matches!(m, Mode::All) { Extent::EMPTY } else { l.ext }).collect();
-        blit_with(&mut view.buffer, fs, &mut view.swash, &mut buf, width, height, ox, oy, i32::MAX, ink, Some(Lines { modes: &modes, extents: &mut extents })); self.ui.times.paint(controls, fs, swash, &mut buf, (width, height), gutter, col_px, (oy, hint_row), &self.ui.hit_lines, &|raw| view.lines.get(raw).map(|l| l.0)); self.ui.links.paint(&view.buffer, &mut buf, width, height, s, ink);
+        blit_with(&mut view.buffer, fs, &mut view.swash, &mut buf, width, height, ox, oy, i32::MAX, ink, Some(Lines { modes: &modes, extents: &mut extents })); self.ui.times.paint(&mut super::super::times::GutterPainter { controls, fs, swash }, &mut buf, super::super::times::GutterArea { width, height, gutter, col_px, top_y: oy, hint_y: hint_row }, &self.ui.hit_lines, &|raw| view.lines.get(raw).map(|l| l.0), &super::super::transcript_host::GuiTranscriptHost); self.ui.links.paint(&view.buffer, &mut buf, width, height, s, ink);
         for (line, extent) in frame.lines.iter_mut().zip(extents) {
             line.ext = extent;
         }

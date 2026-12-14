@@ -1,9 +1,9 @@
-//! Whether `agy` is found on this machine (`M23-P04c`): a folder of the `PATH` or one of the two folders of the home, an executable regular file, nothing else. What a click on the picture or on
-//! the card of a conversation does is in `newsession_wizard_tests.rs` and the real window (`tests/test_agy_tile.py`, `tests/test_agy_chats.py`).
+//! Whether `agy` is found on this machine (`M23-P04c`): a folder of the `PATH` or one of the two folders of the home, an executable regular file, nothing else.
 
 use std::ffi::OsStr;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::agy::installed;
 
@@ -14,7 +14,12 @@ struct Dir(PathBuf);
 
 impl Dir {
     fn new() -> Dir {
-        let dir = std::env::temp_dir().join(format!("lico_agyfind_{}", lico_util::random::random_hex(8)));
+        static N: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lico_agyfind_{}_{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         Dir(dir)
     }

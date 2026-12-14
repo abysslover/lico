@@ -8,15 +8,14 @@
 
 use std::collections::HashSet;
 
-use super::blocks::{block_span, kind_of, Kind};
-use super::tool_fold::{clip_chars, PILL_HEAD_CHARS};
-use super::transcript::{ROLE_BLOCK_FOLDED, ROLE_BOX_BOT, ROLE_BOX_TOP};
-use super::App;
+use crate::blocks::{block_span, kind_of, Kind};
+use crate::tool_fold::{clip_chars, PILL_HEAD_CHARS};
+use crate::transcript::{ROLE_BLOCK_FOLDED, ROLE_BOX_BOT, ROLE_BOX_TOP};
 
-type Entry = (usize, i64, String, u16);
+pub type Entry = (usize, i64, String, u16);
 
 /// The most blocks kept folded: past it the set starts again (as the set of the opened cards does).
-pub(super) const MAX_FOLDED: usize = 512;
+pub const MAX_FOLDED: usize = 512;
 
 /// What the click needs to remember, and the blocks that are the other way round than they began.
 #[derive(Default)]
@@ -48,23 +47,23 @@ impl State {
 }
 
 /// Whether the lines of one block have anything to fold: two lines or more, or one that is longer than the pill is wide; and a block that is folded already, to be opened.
-pub(super) fn foldable(block: &[Entry]) -> bool {
+pub fn foldable(block: &[Entry]) -> bool {
     block.len() >= 2 || block.first().is_some_and(|line| line.3 & ROLE_BLOCK_FOLDED != 0 || line.2.trim().chars().count() > PILL_HEAD_CHARS)
 }
 
 /// The line a folded block shows: `▸ ` and the first words, then how many lines are folded.
-pub(super) fn pill(head: &str, lines: usize) -> String {
+pub fn pill(head: &str, lines: usize) -> String {
     let head = clip_chars(head.trim(), PILL_HEAD_CHARS);
     format!("\u{25b8} {head}  / {lines} line{}", if lines == 1 { "" } else { "s" })
 }
 
 /// Whether a block of this kind is folded when the person has not touched it: a block of a peer or of the agent, unless every block begins open.
-pub(super) fn begins_folded(kind: Kind, start_open: bool) -> bool {
+pub fn begins_folded(kind: Kind, start_open: bool) -> bool {
     !start_open && matches!(kind, Kind::Peer | Kind::Response)
 }
 
 /// The visible lines with the blocks that are folded made one line each: those that begin folded and are not in `turned` (for `session`), and those that begin open and are.
-pub(super) fn apply(entries: Vec<Entry>, turned: &HashSet<(String, i64)>, session: &str, start_open: bool) -> Vec<Entry> {
+pub fn apply(entries: Vec<Entry>, turned: &HashSet<(String, i64)>, session: &str, start_open: bool) -> Vec<Entry> {
     if turned.is_empty() && start_open {
         return entries;
     }
@@ -87,58 +86,6 @@ pub(super) fn apply(entries: Vec<Entry>, turned: &HashSet<(String, i64)>, sessio
         at = last + 1;
     }
     out
-}
-
-impl App {
-    /// A stationary click on the line `raw_idx` of the transcript; true when it was a click on a block of the person, a peer or the agent (and is handled).
-    /// A block that is not the selection becomes the selection, the whole of it (and is not copied); the block that is the selection is folded, or unfolded when it is folded.
-    pub(crate) fn try_block_click(&mut self, raw_idx: usize) -> bool {
-        if self.ui.show_events || self.active_call_open() || self.ui.panel.is_some() || self.session.is_empty() {
-            return false;
-        }
-        let total = self.view.as_ref().map_or(0, |view| view.lines.len());
-        let Some((vis, first, last)) = self.block_of(raw_idx, total) else { return false };
-        let mut range = (vis[first].0, vis[last].0);
-        if self.ui.block_fold.before == Some(range) && foldable(&vis[first..=last]) {
-            let key = (self.session.clone(), vis[first].1);
-            if !self.ui.block_fold.folded.remove(&key) {
-                if self.ui.block_fold.folded.len() >= MAX_FOLDED {
-                    self.ui.block_fold.folded.clear();
-                }
-                self.ui.block_fold.folded.insert(key);
-            }
-            if let Some((now, a, b)) = self.block_of(range.0, total) {
-                range = (now[a].0, now[b].0); // the block as it shows now
-            }
-        }
-        self.ui.sel = Some(range);
-        self.ui.composed = None;
-        self.dirty = true;
-        true
-    }
-
-    /// The lines of the block whose folded line has the raw index `raw`, as they are when it is open: what a selection that holds the folded line copies and sends (`M25-P09`: with the answers folded
-    /// to begin with, a copy of "the lines the person selected" must not be the one line `▸ first words  / 12 lines`).
-    pub(super) fn open_block_lines(&self, raw: usize, total: usize) -> Vec<String> {
-        let Some(view) = self.view.as_ref() else { return Vec::new() };
-        let base = super::tool_fold::apply(super::transcript::compute_visible_transcript(&view.lines, total, self.ui.show_events), &self.ui.expanded_tools, &self.session);
-        let Some(pos) = base.iter().position(|line| line.0 == raw) else { return Vec::new() };
-        let roles: Vec<u16> = base.iter().map(|line| line.3).collect();
-        let (first, last) = block_span(&roles, pos).unwrap_or((pos, pos));
-        base[first..=last].iter().map(|line| line.2.clone()).collect()
-    }
-
-    /// The visible lines, and the first and last of those of the block of the person, a peer or the agent that holds the line `raw_idx`.
-    fn block_of(&self, raw_idx: usize, total: usize) -> Option<(Vec<Entry>, usize, usize)> {
-        let vis = self.visible_transcript_lines(total);
-        let pos = vis.iter().position(|line| line.0 == raw_idx)?;
-        let roles: Vec<u16> = vis.iter().map(|line| line.3).collect();
-        if !matches!(kind_of(roles[pos]), Kind::User | Kind::Peer | Kind::Response) {
-            return None;
-        }
-        let (first, last) = block_span(&roles, pos)?;
-        Some((vis, first, last))
-    }
 }
 
 #[cfg(test)]

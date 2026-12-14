@@ -1,199 +1,12 @@
-use super::*;
-use crate::gui::blocks::{kind_of, Kind};
-use crate::gui::scroll_oracle::app;
-use crate::gui::transcript::{
-    ROLE_BLOCK_FOLDED, ROLE_BOX, ROLE_BOX_BOT, ROLE_BOX_TOP, ROLE_PEER_BG, ROLE_USER_BG, STYLE_AGENT, STYLE_CMD, STYLE_CMD_OUT, STYLE_ERROR, STYLE_USER,
-};
+//! Host-coupled tests for block-fold click interactions and times gutter / stamps wiring on `App`.
 
-const USER: u16 = STYLE_USER | ROLE_USER_BG;
-
-fn e(raw: usize, seq: i64, text: &str, role: u16) -> Entry {
-    (raw, seq, text.to_string(), role)
-}
-
-fn set(keys: &[(&str, i64)]) -> HashSet<(String, i64)> {
-    keys.iter().map(|(s, q)| (s.to_string(), *q)).collect()
-}
-
-mod pure {
-    use super::*;
-
-    fn conversation() -> Vec<Entry> {
-        vec![
-            e(0, 10, ">> hello there", USER),
-            e(1, 11, "Reply line one", STYLE_AGENT),
-            e(2, 12, "Reply line two", STYLE_AGENT),
-            e(3, 13, "Reply line three", STYLE_AGENT),
-            e(4, 14, ">> thanks", USER),
-        ]
-    }
-
-    #[test]
-    fn nothing_is_changed_when_nothing_is_folded() {
-        assert_eq!(apply(conversation(), &HashSet::new(), "s1", true), conversation());
-        assert_eq!(apply(conversation(), &set(&[("s2", 11)]), "s1", true), conversation(), "a block folded in another session is open here");
-        assert_eq!(apply(conversation(), &set(&[("s1", 12)]), "s1", true), conversation(), "the key is the first line of the block, not another line of it");
-    }
-
-    #[test]
-    fn a_block_that_is_folded_is_one_line_with_the_first_lines_place_colour_and_time() {
-        let out = apply(conversation(), &set(&[("s1", 11)]), "s1", true);
-        assert_eq!(out.len(), 3, "the reply's three lines are one");
-        assert_eq!(out[0], conversation()[0], "the block before is as it was");
-        assert_eq!(out[2], conversation()[4], "and the one after");
-        let (raw, seq, text, role) = &out[1];
-        assert_eq!((*raw, *seq, text.as_str()), (1, 11, "▸ Reply line one  / 3 lines"), "the raw index and seq of the first line: its time is the block's");
-        assert_ne!(role & ROLE_BLOCK_FOLDED, 0);
-        assert_eq!(kind_of(*role), Kind::Response, "who spoke is still said by the colour");
-        assert_eq!(role & (ROLE_BOX_TOP | ROLE_BOX_BOT), 0, "the agent's band has no card borders");
-    }
-
-    #[test]
-    fn a_message_of_the_person_folds_and_keeps_its_band() {
-        let entries = vec![e(0, 5, ">> first line of a long message", USER), e(1, 6, ">> second line", USER), e(2, 7, "Answer", STYLE_AGENT)];
-        let out = apply(entries, &set(&[("s1", 5)]), "s1", true);
-        assert_eq!(out.len(), 2);
-        assert_eq!(out[0].2, "▸ >> first line of a long message  / 2 lines");
-        assert_eq!((out[0].3 & (STYLE_USER | ROLE_USER_BG), out[0].3 & ROLE_BLOCK_FOLDED != 0), (STYLE_USER | ROLE_USER_BG, true));
-        assert_eq!(out[1].2, "Answer");
-        assert_eq!(out[0].3 & (ROLE_BOX_TOP | ROLE_BOX_BOT), 0, "the person's band has no card borders");
-    }
-
-    #[test]
-    fn a_peers_card_folds_to_one_closed_card() {
-        let top = STYLE_USER | ROLE_PEER_BG | ROLE_BOX_TOP;
-        let mid = STYLE_USER | ROLE_PEER_BG;
-        let end = STYLE_USER | ROLE_PEER_BG | ROLE_BOX_BOT;
-        let entries = vec![e(0, 1, ">> [from session 'api' (s012345)]", top), e(1, 2, ">> a message", mid), e(2, 3, ">> its end", end), e(3, 4, "Reply", STYLE_AGENT)];
-        let out = apply(entries, &set(&[("s1", 1)]), "s1", true);
-        assert_eq!(out.len(), 2);
-        let role = out[0].3;
-        assert_eq!(kind_of(role), Kind::Peer);
-        assert_eq!((role & ROLE_BOX_TOP != 0, role & ROLE_BOX_BOT != 0, role & ROLE_BLOCK_FOLDED != 0), (true, true, true), "a card of one row has both its borders");
-        assert!(out[0].2.ends_with("  / 3 lines"), "{}", out[0].2);
-    }
-
-    #[test]
-    fn a_command_a_note_and_a_short_single_line_are_never_folded() {
-        let cmd_top = STYLE_CMD | ROLE_BOX | ROLE_BOX_TOP;
-        let cmd_end = STYLE_CMD_OUT | ROLE_BOX | ROLE_BOX_BOT;
-        let entries = vec![e(0, 1, "$ ls", cmd_top), e(1, 2, "a.txt", cmd_end), e(2, 3, "[error] boom", STYLE_ERROR), e(3, 4, "short", STYLE_AGENT)];
-        let all = set(&[("s1", 1), ("s1", 3), ("s1", 4)]);
-        assert_eq!(apply(entries.clone(), &all, "s1", true), entries, "the card has its own fold, a note is one line, a short line has nothing to fold");
-        let long = format!("[error] {}", "boom ".repeat(30));
-        let wide = vec![e(0, 1, &long, STYLE_ERROR), e(1, 2, &format!("$ {}", "x".repeat(100)), STYLE_CMD | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT)];
-        assert_eq!(apply(wide.clone(), &set(&[("s1", 1), ("s1", 2)]), "s1", true), wide, "a note or a card is not the block of anyone, however long");
-    }
-
-    #[test]
-    fn a_long_single_line_folds_and_says_it_was_one_line() {
-        let long = "word ".repeat(30);
-        let entries = vec![e(0, 1, &long, STYLE_AGENT), e(1, 2, ">> next", USER)];
-        let out = apply(entries, &set(&[("s1", 1)]), "s1", true);
-        assert_eq!(out.len(), 2);
-        assert!(out[0].2.starts_with("▸ word word word"), "{}", out[0].2);
-        assert!(out[0].2.ends_with("…  / 1 line"), "the words are cut and the count is singular: {}", out[0].2);
-    }
-
-    #[test]
-    fn each_block_folds_by_itself() {
-        let entries = vec![
-            e(0, 1, "a1", STYLE_AGENT), e(1, 2, "a2", STYLE_AGENT),
-            e(2, 3, "$ ls", STYLE_CMD | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT),
-            e(3, 4, "b1", STYLE_AGENT), e(4, 5, "b2", STYLE_AGENT),
-        ];
-        let out = apply(entries.clone(), &set(&[("s1", 4)]), "s1", true);
-        assert_eq!(out.iter().map(|x| x.2.as_str()).collect::<Vec<_>>(), ["a1", "a2", "$ ls", "▸ b1  / 2 lines"], "the second reply folds, the first stays");
-        let both = apply(entries, &set(&[("s1", 1), ("s1", 4)]), "s1", true);
-        assert_eq!(both.iter().map(|x| x.2.as_str()).collect::<Vec<_>>(), ["▸ a1  / 2 lines", "$ ls", "▸ b1  / 2 lines"]);
-    }
-
-    #[test]
-    fn a_block_that_is_folded_has_a_count_that_follows_it() {
-        let mut entries = vec![e(0, 1, "a1", STYLE_AGENT), e(1, 2, "a2", STYLE_AGENT)];
-        let folded = set(&[("s1", 1)]);
-        assert_eq!(apply(entries.clone(), &folded, "s1", true)[0].2, "▸ a1  / 2 lines");
-        entries.push(e(2, 3, "a3", STYLE_AGENT));
-        assert_eq!(apply(entries, &folded, "s1", true)[0].2, "▸ a1  / 3 lines", "a reply that goes on growing keeps its key");
-    }
-
-    #[test]
-    fn a_block_has_something_to_fold_with_two_lines_or_a_line_longer_than_the_pill() {
-        let one = |text: &str| vec![e(0, 1, text, STYLE_AGENT)];
-        assert!(!foldable(&one("short")));
-        assert!(!foldable(&one(&"x".repeat(84))), "as wide as the pill is nothing to fold");
-        assert!(foldable(&one(&"x".repeat(85))));
-        assert!(!foldable(&one(&format!("   {}   ", "x".repeat(84)))), "the spaces around the words are not in the pill: nothing to fold");
-        assert!(!foldable(&one(&"한".repeat(84))), "characters are counted, not bytes");
-        assert!(foldable(&one(&"한".repeat(85))));
-        assert!(foldable(&[e(0, 1, "a", STYLE_AGENT), e(1, 2, "b", STYLE_AGENT)]));
-        assert!(!foldable(&[]));
-        assert!(foldable(&[e(0, 1, "▸ short  / 3 lines", STYLE_AGENT | ROLE_BLOCK_FOLDED)]), "a block that is folded can be opened, whatever its pill says");
-    }
-
-    #[test]
-    fn the_pill_says_how_many_lines_were_folded() {
-        assert_eq!(pill("head", 3), "▸ head  / 3 lines");
-        assert_eq!(pill("head", 2), "▸ head  / 2 lines");
-        assert_eq!(pill("head", 1), "▸ head  / 1 line");
-        assert_eq!(pill("  padded  ", 2), "▸ padded  / 2 lines", "the spaces around the words go");
-        let cut = pill(&"x".repeat(100), 2);
-        assert_eq!(cut, format!("▸ {}…  / 2 lines", "x".repeat(83)), "84 characters of the head at most, the last of them the ellipsis");
-        assert_eq!(pill(&"x".repeat(84), 2), format!("▸ {}  / 2 lines", "x".repeat(84)), "84 fit");
-    }
-    #[test]
-    fn what_the_person_wrote_begins_open_and_the_answers_of_agents_and_peers_begin_folded() {
-        let out = apply(conversation(), &HashSet::new(), "s1", false);
-        assert_eq!(out.iter().map(|x| x.2.as_str()).collect::<Vec<_>>(), [">> hello there", "▸ Reply line one  / 3 lines", ">> thanks"], "the reply is one line, the person's own lines are as they were");
-        assert_eq!(apply(conversation(), &HashSet::new(), "s1", true), conversation(), "with the setting off every block begins open");
-        let top = STYLE_USER | ROLE_PEER_BG | ROLE_BOX_TOP;
-        let end = STYLE_USER | ROLE_PEER_BG | ROLE_BOX_BOT;
-        let peer = vec![e(0, 1, ">> [from session 'api' (s012345)]", top), e(1, 2, ">> its end", end)];
-        let out = apply(peer.clone(), &HashSet::new(), "s1", false);
-        assert_eq!((out.len(), kind_of(out[0].3), out[0].3 & ROLE_BLOCK_FOLDED != 0), (1, Kind::Peer, true), "a peer's card begins as one closed card");
-        assert_eq!(apply(peer, &HashSet::new(), "s1", true).len(), 2);
-    }
-
-    #[test]
-    fn a_key_turns_a_block_over_from_the_way_it_began() {
-        let own = vec![e(0, 5, ">> first line of a long message", USER), e(1, 6, ">> second line", USER), e(2, 7, "Answer one", STYLE_AGENT), e(3, 8, "Answer two", STYLE_AGENT)];
-        let shown = |keys: &[(&str, i64)], start_open: bool| apply(own.clone(), &set(keys), "s1", start_open).iter().map(|x| x.2.clone()).collect::<Vec<_>>();
-        assert_eq!(shown(&[], false), [">> first line of a long message", ">> second line", "▸ Answer one  / 2 lines"]);
-        assert_eq!(shown(&[("s1", 7)], false), [">> first line of a long message", ">> second line", "Answer one", "Answer two"], "a click opened the answer");
-        assert_eq!(shown(&[("s1", 5)], false), ["▸ >> first line of a long message  / 2 lines", "▸ Answer one  / 2 lines"], "the person's own block can be folded, and the answer stays as it began");
-        assert_eq!(shown(&[("s1", 7)], true), [">> first line of a long message", ">> second line", "▸ Answer one  / 2 lines"], "with the setting off a key folds the answer, as in M24-P11c");
-    }
-
-    #[test]
-    fn a_short_single_line_answer_begins_open_for_there_is_nothing_to_fold() {
-        let entries = vec![e(0, 1, ">> hi", USER), e(1, 2, "Hello.", STYLE_AGENT)];
-        assert_eq!(apply(entries.clone(), &HashSet::new(), "s1", false), entries);
-    }
-
-    #[test]
-    fn only_the_blocks_of_a_peer_and_of_the_agent_begin_folded() {
-        for (kind, folded) in [(Kind::Peer, true), (Kind::Response, true), (Kind::User, false), (Kind::Command, false), (Kind::Note, false)] {
-            assert_eq!(begins_folded(kind, false), folded, "{kind:?}");
-            assert!(!begins_folded(kind, true), "{kind:?}: the setting off opens every block");
-        }
-    }
-
-    #[test]
-    fn the_setting_changing_takes_what_the_person_turned_over_away_and_the_same_word_changes_nothing() {
-        let mut state = State::default();
-        assert!(!state.start_open, "the default is the owner's: the answers begin folded");
-        state.folded.insert(("s1".into(), 4));
-        state.before = Some((1, 2));
-        assert!(!state.set_start_open(false) && state.folded.len() == 1 && state.before.is_some(), "the same word: nothing changes");
-        assert!(state.set_start_open(true) && state.start_open && state.folded.is_empty() && state.before.is_none(), "a key means the other way round than it began, and the beginning has changed");
-        assert!(!state.set_start_open(true));
-    }
-}
-
-mod click {
-    use super::*;
+mod block_fold_click {
+    use crate::gui::block_fold::{State, MAX_FOLDED};
+    use crate::gui::blocks::{kind_of, Kind};
     use crate::gui::menu::{group_of, place_of, Cmd, Place};
     use crate::gui::panel::Step;
+    use crate::gui::scroll_oracle::app;
+    use crate::gui::App;
     use serde_json::json;
 
     const W: usize = 1600;
@@ -408,6 +221,7 @@ mod click {
         assert_eq!(w.app.view.as_ref().and_then(|v| v.lines.get(line.2)).map(|l| l.0), Some(11), "the seq under the pill is the first line's");
         assert_eq!(kind_of(line.3), Kind::Response);
     }
+
     #[test]
     fn a_conversation_begins_with_the_answer_folded_a_click_selects_it_and_the_next_opens_it_and_a_later_answer_begins_folded_as_well() {
         let mut w = Window::with_start(&CONVERSATION, false);
@@ -467,31 +281,96 @@ mod click {
     }
 }
 
-mod look {
-    use super::*;
-    use crate::gui::transcript::{tint_role, AGENT_INK, PEER_INK, TOOL_FOLD_INK, USER_INK};
-    use cosmic_text::{Attrs, AttrsList};
+mod times_host {
+    use crate::gui::blocks::{gutter_px, stamp_text};
+    use crate::gui::controls::Controls;
+    use crate::gui::fonts;
+    use crate::gui::panel::Step;
+    use crate::gui::scroll_oracle::app;
+    use crate::gui::times::{GutterArea, GutterPainter, Times};
+    use crate::gui::transcript::{ROLE_USER_BG, STYLE_USER};
+    use cosmic_text::SwashCache;
+    use serde_json::{json, Value};
 
     #[test]
-    fn a_folded_block_is_in_the_dim_ink_of_a_folded_card_whoever_spoke_and_an_open_one_is_not() {
-        let base = AttrsList::new(&Attrs::new());
-        for role in [STYLE_AGENT, USER, STYLE_USER | ROLE_PEER_BG | ROLE_BOX_TOP | ROLE_BOX_BOT] {
-            let pill = tint_role(base.clone(), "▸ words  / 2 lines", role | ROLE_BLOCK_FOLDED);
-            assert_eq!(pill.defaults().color_opt, Some(TOOL_FOLD_INK), "role {role:#x}");
-        }
-        let open = [(STYLE_AGENT, AGENT_INK), (USER, USER_INK), (STYLE_USER | ROLE_PEER_BG, PEER_INK)];
-        for (role, ink) in open {
-            assert_eq!(tint_role(base.clone(), "words", role).defaults().color_opt, Some(ink), "role {role:#x}: an open block keeps its own ink");
+    fn the_padding_counts_when_the_columns_are_counted() {
+        let app = app(1.0, false);
+        assert_eq!((app.times_gutter(602, 1.0).0 > 0, app.times_gutter(603, 1.0).0 > 0), (false, true), "70 columns of 8.5 pixels and the 8 of padding: 602 pixels are 69 columns, 603 are 70, the room the shortest form needs");
+        assert_eq!((app.times_gutter(1205, 2.0).0 > 0, app.times_gutter(1206, 2.0).0 > 0), (false, true), "at scale 2 the padding and the column are twice as wide");
+    }
+
+    /// The first two lines of a session drawn into a window of `main_w` pixels at the right of a list: the state dump of the times.
+    fn drawn_json(main_w: usize) -> (usize, Value) {
+        let app = app(1.0, false);
+        let (gutter, col_px) = app.times_gutter(main_w, 1.0);
+        let mut times = Times::seeded("s", 0, 10, &[(0, 1_795_000_000)]);
+        let mut fs = fonts::system(false);
+        let mut swash = SwashCache::new();
+        let mut controls = Controls::default();
+        controls.begin(1.0, 14.0);
+        let mut buf = vec![7u32; 2400 * 100];
+        let hit = [(0.0, 18.0, 0usize, 0u16), (18.0, 36.0, 1, ROLE_USER_BG | STYLE_USER)];
+        let mut painter = GutterPainter { controls: &mut controls, fs: &mut fs, swash: &mut swash };
+        let area = GutterArea { width: 2400, height: 100, gutter, col_px, top_y: 0, hint_y: 100 };
+        times.paint(&mut painter, &mut buf, area, &hit, &|raw| Some(raw as i64), &());
+        let left = buf.chunks(2400).flat_map(|row| row.iter().enumerate().filter(|(_, &p)| p != 7).map(|(x, _)| x)).min();
+        assert!(left.map_or(true, |x| x >= 2400 - gutter), "no pixel of a time is left of its gutter ({left:?}, gutter {gutter})");
+        (gutter, times.json())
+    }
+
+    #[test]
+    fn the_form_of_the_time_that_is_drawn_follows_the_width_of_the_window() {
+        for (main_w, want) in [(2200, Some(("full", 19))), (697, Some(("full", 19))), (696, Some(("short", 14))), (654, Some(("short", 14))), (653, Some(("clock", 8))), (603, Some(("clock", 8))), (602, None)] {
+            let (gutter, json) = drawn_json(main_w);
+            let rows = json["drawn"].as_array().unwrap();
+            match want {
+                Some((word, chars)) => {
+                    assert!(gutter > 0, "a gutter at {main_w}");
+                    assert_eq!(json["form"], word, "the form at {main_w}");
+                    assert_eq!(rows.len(), 2, "the first line and the person's line each carry a time at {main_w}");
+                    assert!(rows.iter().all(|r| r[2].as_str().map(str::len) == Some(chars)), "every time has the {chars} characters of the {word} form: {rows:?}");
+                }
+                None => assert_eq!((gutter, json["form"].as_str(), rows.len()), (0, Some("none"), 0), "nothing at {main_w}"),
+            }
         }
     }
 
     #[test]
-    fn the_dump_says_how_many_blocks_of_the_session_are_folded_and_what_is_selected() {
-        let mut state = State::default();
-        state.folded.insert(("s1".into(), 4));
-        state.folded.insert(("s1".into(), 9));
-        state.folded.insert(("s2".into(), 4));
-        assert_eq!(state.json("s1", Some((2, 5))), serde_json::json!({"folded": 2, "start_open": false, "sel": [2, 5]}));
-        assert_eq!(state.json("s3", None), serde_json::json!({"folded": 0, "start_open": false, "sel": null}));
+    fn the_short_and_the_clock_forms_are_the_full_time_without_its_year_and_its_date() {
+        let secs = 1_795_000_000;
+        let full = stamp_text(secs, lico_util::time::utc_offset(secs as i64));
+        for (main_w, from) in [(2200, 0), (696, 5), (603, 11)] {
+            let (_, json) = drawn_json(main_w);
+            assert_eq!(json["drawn"][0][2].as_str(), Some(&full[from..]), "at {main_w} the time is the full one from character {from}");
+        }
+    }
+
+    #[test]
+    fn the_gutter_is_kept_for_a_wide_session_transcript_only() {
+        let wide = app(1.0, false);
+        let (px, col) = wide.times_gutter(2200, 1.0);
+        assert_eq!((col, px), (wide.char_w(), gutter_px(2200 - 8, wide.char_w())));
+        assert!(px >= 21 * 8, "a window wide enough keeps the room");
+        assert_eq!(wide.times_gutter(500, 1.0).0, 0, "a window with fewer than 70 columns keeps none");
+        assert!(wide.times_gutter(800, 1.0).0 > 0, "93 columns keep the full form (the first rule wanted 101)");
+        assert_eq!(wide.times_gutter(2200, 2.0).1, wide.char_w() * 2.0, "the column is as wide as the window draws it");
+        let mut empty = app(1.0, false);
+        empty.session.clear();
+        assert_eq!(empty.times_gutter(2200, 1.0).0, 0, "no session, no transcript: the start lines have no times");
+        let mut panel = app(1.0, false);
+        panel.panel_open(Step::Label);
+        assert_eq!(panel.times_gutter(2200, 1.0).0, 0, "a panel is no transcript");
+    }
+
+    #[test]
+    fn the_answer_that_was_awaited_draws_the_window_again_and_any_other_does_not() {
+        let mut app = app(1.0, false);
+        let ask = app.ui.times.next("session-s0", Some((1, 4)), 0).expect("a request goes out");
+        let value: Value = serde_json::from_str(&ask).unwrap();
+        assert_eq!((app.dirty, value["op"].as_str()), (false, Some("stamps")));
+        app.ui_stamps(&json!({"session": "session-s0", "from": 99, "until": 100, "stamps": []}).to_string());
+        assert!(!app.dirty, "an answer to another question changes nothing");
+        app.ui_stamps(&json!({"session": "session-s0", "from": 1, "until": 4, "stamps": [[1, 1_795_000_000u64]]}).to_string());
+        assert!(app.dirty, "the times it brought are shown at the next frame");
     }
 }

@@ -1,0 +1,176 @@
+//! Thin host adapter wiring `lico-gui-terminal` (`TermHost`, `view`, `paint`, `agy`) into `App`.
+
+use cosmic_text::SwashCache;
+use serde_json::Value;
+use winit::event::{KeyEvent, MouseScrollDelta};
+use winit::keyboard::{Key, NamedKey as WinitNamed};
+
+use lico_gui_terminal::keys::{Held, Logical, NamedKey};
+use lico_gui_terminal::{agy, paint, view, ScrollDelta, StartContext, TTab, TermHost, TermJob, TermState};
+
+use super::jobs::{AsyncDone, AsyncJob};
+use super::ui::icons::Icon;
+use super::{App, Ev};
+
+fn map_named_key(k: WinitNamed) -> NamedKey {
+    match k {
+        WinitNamed::Enter => NamedKey::Enter,
+        WinitNamed::Backspace => NamedKey::Backspace,
+        WinitNamed::Tab => NamedKey::Tab,
+        WinitNamed::Escape => NamedKey::Escape,
+        WinitNamed::Space => NamedKey::Space,
+        WinitNamed::ArrowUp => NamedKey::ArrowUp,
+        WinitNamed::ArrowDown => NamedKey::ArrowDown,
+        WinitNamed::ArrowLeft => NamedKey::ArrowLeft,
+        WinitNamed::ArrowRight => NamedKey::ArrowRight,
+        WinitNamed::Home => NamedKey::Home,
+        WinitNamed::End => NamedKey::End,
+        WinitNamed::PageUp => NamedKey::PageUp,
+        WinitNamed::PageDown => NamedKey::PageDown,
+        WinitNamed::Insert => NamedKey::Insert,
+        WinitNamed::Delete => NamedKey::Delete,
+        WinitNamed::F1 => NamedKey::F1,
+        WinitNamed::F2 => NamedKey::F2,
+        WinitNamed::F3 => NamedKey::F3,
+        WinitNamed::F4 => NamedKey::F4,
+        WinitNamed::F5 => NamedKey::F5,
+        WinitNamed::F6 => NamedKey::F6,
+        WinitNamed::F7 => NamedKey::F7,
+        WinitNamed::F8 => NamedKey::F8,
+        WinitNamed::F9 => NamedKey::F9,
+        WinitNamed::F10 => NamedKey::F10,
+        WinitNamed::F11 => NamedKey::F11,
+        WinitNamed::F12 => NamedKey::F12,
+        _ => NamedKey::Other,
+    }
+}
+
+impl TermHost for App {
+    fn term(&self) -> &TermState { &self.ui.terminal }
+    fn term_mut(&mut self) -> &mut TermState { &mut self.ui.terminal }
+    fn socket(&self) -> &str { &self.socket }
+    fn spawn_call(&mut self, request: Value, timeout_s: u64, job: TermJob) {
+        let _ = self.spawn_host_call(request, timeout_s, move |_| AsyncJob::Terminal(job));
+    }
+    fn spawn_watch(&mut self, request: Value, tab: String, gen: u64) {
+        let (socket, proxy) = (self.socket.clone(), self.ui.proxy.clone());
+        std::thread::spawn(move || {
+            let reply = lico_gui_terminal::call_watch(&socket, request);
+            if let Some(proxy) = proxy {
+                let _ = proxy.send_event(Ev::Async(AsyncDone { job: AsyncJob::Terminal(TermJob::Watch { tab, gen }), reply }));
+            }
+        });
+    }
+    fn copy_text(&mut self, text: String) -> bool {
+        let before = self.ui.copied;
+        self.copy_text(text);
+        self.ui.copied > before
+    }
+    fn start_paste(&mut self, selection: &'static [u8]) { self.start_paste(selection); }
+    fn set_flash(&mut self, msg: Option<String>) { self.ui.flash = msg; }
+    fn set_dirty(&mut self) { self.dirty = true; }
+    fn obscured(&self) -> bool {
+        self.ui.panel.is_some() || !self.session.is_empty() || self.ui.calls.active_call.is_some()
+    }
+    fn overlay_open(&self) -> bool {
+        self.ui.menu_open.is_some()
+            || self.files_host_popup_open()
+            || self.sidebar_host_popup_open()
+            || self.sidebar_bookmarks_popup_open()
+            || self.ui.sandbox.is_some()
+            || self.modal_approval_row().is_some()
+    }
+    fn preedit(&self) -> &str { &self.preedit }
+    fn on_activate(&mut self) {
+        self.browser_enter("terminal");
+        self.ui.browser.active = None;
+        self.ui.browser.prompt = None;
+    }
+    fn on_drop(&mut self, clear_view: bool) {
+        if clear_view { self.view = None; }
+        self.ui.composed = None;
+        self.dirty = true;
+    }
+    fn with_pane_cue(&self, header: String, tab_id: &str) -> String { self.with_pane_cue(header, tab_id) }
+}
+
+impl App {
+    fn terminal_start_context(&self) -> StartContext<'_> {
+        let sb = &self.ui.sidebar;
+        let row = self.selected_row();
+        StartContext {
+            sidebar_ssh: sb.ssh_host.as_deref(),
+            sidebar_unreachable: sb.unreachable,
+            sidebar_cwd: &sb.cwd,
+            session_ssh: row.map(|r| r.ssh_host.as_str()),
+            session_provider: row.map(|r| r.provider.as_str()),
+            session_cwd: row.map(|r| r.cwd.as_str()),
+            saved_cwd: &self.ui.saved_cwd,
+        }
+    }
+
+    pub(crate) fn terminal_active(&self) -> bool { view::active(self) }
+    pub(crate) fn page_active(&self) -> bool { self.browser_active() || self.terminal_active() }
+    pub(crate) fn shown_tab(&self) -> Option<&TTab> { view::shown_tab(self) }
+    pub(crate) fn terminal_open(&mut self, cwd: Option<String>) { view::open(self, cwd); }
+    pub(crate) fn terminal_open_and_run(&mut self, cwd: Option<String>, command: String) { view::open_and_run(self, cwd, command); }
+    pub(crate) fn terminal_open_ssh(&mut self, ssh_host: String, cwd: Option<String>) { view::open_ssh(self, ssh_host, cwd); }
+    pub(crate) fn terminal_start_target(&self) -> (Option<String>, Option<String>) { view::start_target(&self.terminal_start_context()) }
+    pub(crate) fn terminal_open_here(&mut self) {
+        let (host, cwd) = self.terminal_start_target();
+        match host { Some(h) => view::open_ssh(self, h, cwd), None => view::open(self, cwd) }
+    }
+    pub(crate) fn terminal_start_dir(&self) -> Option<String> { view::start_dir(&self.terminal_start_context()) }
+    pub(crate) fn terminal_activate(&mut self, id: &str) { view::activate(self, id); }
+    pub(crate) fn terminal_close_ui(&mut self, id: &str) { view::close_ui(self, id); }
+    pub(crate) fn on_terminal_async(&mut self, job: TermJob, reply: Value) { view::on_async(self, job, reply); }
+    pub(crate) fn terminal_after_paint(&mut self) { view::after_paint(self); }
+
+    pub(crate) fn terminal_hotkey(&mut self, event: &KeyEvent) -> bool {
+        let m = &self.ui.mods;
+        let held = Held { ctrl: m.control_key(), shift: m.shift_key(), alt: m.alt_key(), logo: m.super_key() };
+        let logical = match &event.logical_key {
+            Key::Named(n) => Logical::Named(map_named_key(*n)),
+            Key::Character(c) => Logical::Char(c.as_str()),
+            _ => Logical::Other,
+        };
+        let text = event.text.as_ref().map(|t| t.to_string());
+        view::handle_key(self, logical, text.as_deref(), held, event.repeat)
+    }
+
+    pub(crate) fn terminal_commit(&mut self, text: &str) -> bool { view::commit(self, text, self.ui.sandbox.is_some()) }
+    pub(crate) fn terminal_paste(&mut self, result: &Result<String, &'static str>) -> bool { view::paste(self, result) }
+
+    pub(crate) fn terminal_wheel(&mut self, delta: &MouseScrollDelta) -> bool {
+        let d = match delta {
+            MouseScrollDelta::LineDelta(_, y) => ScrollDelta::LineDelta(*y),
+            MouseScrollDelta::PixelDelta(p) => ScrollDelta::PixelDelta(p.y),
+        };
+        view::wheel(self, self.ui.mouse, d)
+    }
+
+    pub(crate) fn terminal_mouse_button(&mut self, pressed: bool) -> bool { view::mouse_button(self, self.ui.mouse, pressed) }
+    pub(crate) fn terminal_drag(&mut self) { view::drag(self, self.ui.mouse); }
+    pub(crate) fn terminal_header(&self) -> Option<String> { paint::header(self) }
+    pub(crate) fn terminal_status_row(&self) -> String { paint::status_row(self) }
+    pub(crate) fn terminal_hint_items(&self) -> Vec<&'static str> { paint::hint_items() }
+    pub(crate) fn terminal_strip(&self) -> Vec<(String, String, bool, Option<Icon>)> { paint::strip(self) }
+
+    pub(crate) fn terminal_paint(&mut self, buf: &mut [u32], width: usize, height: usize, place: (f32, f32, f32)) {
+        let s = self.ui.scale.max(1.0);
+        let (fp, cell_h) = (self.font_px(), self.line_h() * s);
+        let Some(fs) = self.font_system.as_mut() else { return };
+        let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
+        paint::paint(&mut self.ui.terminal, fs, swash, buf, width, height, place, s, fp, cell_h);
+    }
+
+    pub(crate) fn terminal_json(&self) -> Value { paint::to_json(self) }
+
+    /// Looks for `agy` (the picture of New session is grey when it is not found).
+    pub(crate) fn agy_look(&mut self) {
+        let found = !cfg!(test) && agy::installed_here();
+        if let Some(p) = self.ui.panel.as_mut() {
+            p.agy = found;
+        }
+    }
+}

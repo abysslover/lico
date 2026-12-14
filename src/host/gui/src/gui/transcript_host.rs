@@ -1,0 +1,194 @@
+//! Thin host adapter connecting `lico_gui_transcript` pure models to `App`, `lico_host`, and `winit`.
+
+use std::sync::mpsc::Sender;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use serde_json::Value;
+
+use super::block_fold::{apply as apply_block_fold, foldable, Entry, MAX_FOLDED};
+use super::blocks::{block_span, gutter_px, kind_of, Kind};
+use super::tool_fold::{apply as apply_tool_fold, card_head_seq_for_raw, MAX_EXPANDED};
+use super::transcript::compute_visible_transcript_with;
+use super::App;
+
+/// Host bridge for `lico_gui_transcript`: strips `[call done]` markers via `lico_host` and wakes `Ev::Fast`.
+pub(crate) struct GuiTranscriptHost;
+
+impl lico_gui_transcript::TranscriptHost for GuiTranscriptHost {
+    fn strip_call_done_display_line(&self, line: &str) -> Option<String> {
+        lico_host::call_room::strip_call_done_display_line(line)
+    }
+
+    fn request_fast_times(&self) {
+        wake();
+    }
+}
+
+/// What a frame that shows lines whose times are not known sends to, so that the loop asks for them at once (`M25-P33`): set by `spawn_fast`, nothing before it and in the tests.
+static WAKE: OnceLock<Sender<()>> = OnceLock::new();
+/// How long after the first frame the request is made: the frames of one scroll are taken together.
+const FAST_DELAY: Duration = Duration::from_millis(30);
+
+fn wake() {
+    if let Some(tx) = WAKE.get() {
+        let _ = tx.send(());
+    }
+}
+
+/// Starts the thread that turns the wakes of the frames into one `Ev::Fast` each (about 30 ms after the first of them). It waits on a channel, so a window with nothing to ask for has no wakeup of its own.
+pub(super) fn spawn_fast(proxy: winit::event_loop::EventLoopProxy<super::Ev>) {
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    if WAKE.set(tx).is_err() {
+        return;
+    }
+    std::thread::spawn(move || {
+        while rx.recv().is_ok() {
+            std::thread::sleep(FAST_DELAY);
+            while rx.try_recv().is_ok() {}
+            if proxy.send_event(super::Ev::Fast).is_err() {
+                break;
+            }
+        }
+    });
+}
+
+impl App {
+    pub(crate) fn toggle_show_events(&mut self) {
+        self.ui.show_events = !self.ui.show_events;
+        self.ui.composed = None;
+        self.ui.flash = Some(format!("Internal events: {}.", if self.ui.show_events { "shown" } else { "hidden" }));
+        self.dirty = true;
+    }
+
+    pub(crate) fn visible_transcript_lines(&self, raw_end: usize) -> Vec<(usize, i64, String, u16)> {
+        let Some(view) = self.view.as_ref() else { return Vec::new() };
+        let base = compute_visible_transcript_with(&view.lines, raw_end, self.ui.show_events, &GuiTranscriptHost);
+        if self.ui.show_events || self.active_call_open() {
+            base
+        } else {
+            let cards = apply_tool_fold(base, &self.ui.expanded_tools, &self.session);
+            apply_block_fold(cards, &self.ui.block_fold.folded, &self.session, self.ui.block_fold.start_open)
+        }
+    }
+
+    pub(crate) fn shown_lines_dump(&self) -> Vec<String> {
+        let Some(view) = self.view.as_ref() else { return Vec::new() };
+        self.visible_transcript_lines(view.lines.len())
+            .into_iter()
+            .map(|(_, _, text, _)| text)
+            .collect()
+    }
+
+    pub(crate) fn try_toggle_tool_card(&mut self, raw_idx: usize) -> bool {
+        if self.ui.show_events || self.active_call_open() || self.ui.panel.is_some() || self.session.is_empty() {
+            return false;
+        }
+        let head_seq = {
+            let Some(view) = self.view.as_ref() else { return false };
+            let vis = compute_visible_transcript_with(&view.lines, view.lines.len(), false, &GuiTranscriptHost);
+            card_head_seq_for_raw(&vis, raw_idx)
+        };
+        let Some(seq) = head_seq else { return false };
+        let key = (self.session.clone(), seq);
+        if !self.ui.expanded_tools.remove(&key) {
+            if self.ui.expanded_tools.len() >= MAX_EXPANDED {
+                self.ui.expanded_tools.clear();
+            }
+            self.ui.expanded_tools.insert(key);
+        }
+        self.ui.sel = None;
+        self.ui.composed = None;
+        self.dirty = true;
+        true
+    }
+
+    /// A stationary click on the line `raw_idx` of the transcript; true when it was a click on a block of the person, a peer or the agent (and is handled).
+    /// A block that is not the selection becomes the selection, the whole of it (and is not copied); the block that is the selection is folded, or unfolded when it is folded.
+    pub(crate) fn try_block_click(&mut self, raw_idx: usize) -> bool {
+        if self.ui.show_events || self.active_call_open() || self.ui.panel.is_some() || self.session.is_empty() {
+            return false;
+        }
+        let total = self.view.as_ref().map_or(0, |view| view.lines.len());
+        let Some((vis, first, last)) = self.block_of(raw_idx, total) else { return false };
+        let mut range = (vis[first].0, vis[last].0);
+        if self.ui.block_fold.before == Some(range) && foldable(&vis[first..=last]) {
+            let key = (self.session.clone(), vis[first].1);
+            if !self.ui.block_fold.folded.remove(&key) {
+                if self.ui.block_fold.folded.len() >= MAX_FOLDED {
+                    self.ui.block_fold.folded.clear();
+                }
+                self.ui.block_fold.folded.insert(key);
+            }
+            if let Some((now, a, b)) = self.block_of(range.0, total) {
+                range = (now[a].0, now[b].0); // the block as it shows now
+            }
+        }
+        self.ui.sel = Some(range);
+        self.ui.composed = None;
+        self.dirty = true;
+        true
+    }
+
+    /// The lines of the block whose folded line has the raw index `raw`, as they are when it is open: what a selection that holds the folded line copies and sends (`M25-P09`: with the answers folded
+    /// to begin with, a copy of "the lines the person selected" must not be the one line `▸ first words  / 12 lines`).
+    pub(super) fn open_block_lines(&self, raw: usize, total: usize) -> Vec<String> {
+        let Some(view) = self.view.as_ref() else { return Vec::new() };
+        let base = apply_tool_fold(compute_visible_transcript_with(&view.lines, total, self.ui.show_events, &GuiTranscriptHost), &self.ui.expanded_tools, &self.session);
+        let Some(pos) = base.iter().position(|line| line.0 == raw) else { return Vec::new() };
+        let roles: Vec<u16> = base.iter().map(|line| line.3).collect();
+        let (first, last) = block_span(&roles, pos).unwrap_or((pos, pos));
+        base[first..=last].iter().map(|line| line.2.clone()).collect()
+    }
+
+    /// The visible lines, and the first and last of those of the block of the person, a peer or the agent that holds the line `raw_idx`.
+    fn block_of(&self, raw_idx: usize, total: usize) -> Option<(Vec<Entry>, usize, usize)> {
+        let vis = self.visible_transcript_lines(total);
+        let pos = vis.iter().position(|line| line.0 == raw_idx)?;
+        let roles: Vec<u16> = vis.iter().map(|line| line.3).collect();
+        if !matches!(kind_of(roles[pos]), Kind::User | Kind::Peer | Kind::Response) {
+            return None;
+        }
+        let (first, last) = block_span(&roles, pos)?;
+        Some((vis, first, last))
+    }
+
+    /// The pixels kept at the right of the transcript of a session for the time of each block (0: none) and the width of a column: the area has the columns for it, and it is the
+    /// transcript of a session (not a panel or the start lines; a browser or terminal tab is shown only with no session selected, so it is no session's either).
+    pub(crate) fn times_gutter(&self, main_w: usize, s: f32) -> (usize, f32) {
+        let col_px = self.char_w() * s;
+        if self.ui.panel.is_some() || self.session.is_empty() {
+            return (0, col_px);
+        }
+        (gutter_px(main_w.saturating_sub((4 + 4) * s as usize), col_px), col_px)
+    }
+
+    /// Once a tick: asks for the times of the lines the view holds and does not know yet (the lines on the screen first).
+    pub(crate) fn times_tick(&mut self) {
+        self.times_ask(false);
+    }
+
+    /// A frame showed lines whose times are not known (`M25-P33`): asks at once, without waiting for the tick.
+    pub(crate) fn times_fast(&mut self) {
+        self.times_ask(true);
+    }
+
+    fn times_ask(&mut self, fast: bool) {
+        let have = self.view.as_ref().and_then(|view| Some((view.lines.front()?.0, view.lines.back()?.0 + 1)));
+        if let Some(request) = self.ui.times.next(&self.session, have, self.ui.ticks) {
+            self.ui.times.fast += u64::from(fast);
+            self.send(&request);
+        }
+    }
+
+    /// The host's answer to a `stamps` request; when it was the one awaited the window is drawn again, so that the times it brought show.
+    pub(crate) fn ui_stamps(&mut self, line: &str) {
+        if let Ok(value) = serde_json::from_str::<Value>(line) {
+            self.dirty |= self.ui.times.on_reply(&value);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "transcript_host_tests.rs"]
+mod tests;

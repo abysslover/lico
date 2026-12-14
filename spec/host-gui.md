@@ -53,7 +53,7 @@ What the window takes from the host library (13 modules, 27 names; counted from 
 
 (Moved out of `lico-host` in 0.9.77 / M28-P11: `host_settings`, `png_head`, `safe_open`, and `worktree` moved to `lico-host-fs`; `capture` and `clipboard` plus test support `clipboard::x_support` moved to `lico-screen`; the window imports them directly from those components.)
 
-(Extracted out of `lico-gui` in M28-P13: `lico-gui-primitives`, `lico-gui-editor`, and `lico-gui-files`; `lico-gui` depends on them directly.)
+(Extracted out of `lico-gui` in M28-P13: `lico-gui-primitives`, `lico-gui-editor`, `lico-gui-files`, `lico-gui-terminal`, and `lico-gui-transcript`; `lico-gui` depends on them directly.)
 
 Made `pub` by the cut, all of them (the rest was `pub` already inside a module the window can now reach): `transfer::line_count`, `transfer::lines_word` (and `transfer::utc_offset`, until it went down to `lico-util 0.0.5`), and the test support of `clipboard::x_support` (`Xvfb` and its field `name`, `Serve`, `Owner`, `serve`, `fake_png`) and of `handoff` (`Scratch`, its `new`).
 

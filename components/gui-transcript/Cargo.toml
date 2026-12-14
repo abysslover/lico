@@ -1,0 +1,24 @@
+[package]
+name = "lico-gui-transcript"
+version = "0.0.1"
+edition = "2021"
+description = "Pure GUI transcript model: line classification and styling, conversation block boundaries and timestamp formatting, collapsible tool/command card folding, conversation block folding state, and stamps query cache and gutter painting, without window or host state."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+cosmic-text = "=0.19.0"
+lico-core = { path = "../core" }
+lico-gui-primitives = { path = "../gui-primitives" }
+lico-text = { path = "../text" }
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Provide the pure transcript model (line classification, visibility/card-border computation, role tinting and decoration painting), conversation block spans and timestamp formatting, collapsible tool/command card folding, conversation block folding state, and timestamps query cache and gutter painting, with zero dependency on lico-gui or lico-host."
+spec = "SPEC.md"
+depends = ["lico-core", "lico-gui-primitives", "lico-text", "lico-util"]
+external = []
+budget = { mib = 256, seconds = 30 }

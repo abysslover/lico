@@ -7,23 +7,23 @@ use lico_vt::{char_width, Modes, MouseMode, Term};
 use serde_json::Value;
 
 /// The colours of a cell with no colour of its own.
-pub(crate) const DEFAULT_FG: u32 = 0xFFE0_E0E0;
-pub(crate) const DEFAULT_BG: u32 = 0xFF0F_131A;
+pub const DEFAULT_FG: u32 = 0xFFE0_E0E0;
+pub const DEFAULT_BG: u32 = 0xFF0F_131A;
 /// The ground of a selected cell.
-pub(crate) const SELECTION_BG: u32 = 0xFF2C_4A78;
+pub const SELECTION_BG: u32 = 0xFF2C_4A78;
 
 /// The attributes of a run, as the host numbers them (`terminal/encode.rs`: the low byte of the emulator's flags).
-pub(crate) const BOLD: i64 = 1;
-pub(crate) const DIM: i64 = 1 << 1;
-pub(crate) const UNDERLINE: i64 = 1 << 3;
-pub(crate) const INVERSE: i64 = 1 << 5;
-pub(crate) const HIDDEN: i64 = 1 << 6;
-pub(crate) const STRIKE: i64 = 1 << 7;
+pub const BOLD: i64 = 1;
+pub const DIM: i64 = 1 << 1;
+pub const UNDERLINE: i64 = 1 << 3;
+pub const INVERSE: i64 = 1 << 5;
+pub const HIDDEN: i64 = 1 << 6;
+pub const STRIKE: i64 = 1 << 7;
 
 /// The host's bounds (`lico_vt::MAX_COLS`, `MAX_ROWS`), and the smallest grid the window asks for.
-pub(crate) const MAX_COLS: u16 = lico_vt::MAX_COLS;
-pub(crate) const MAX_ROWS: u16 = lico_vt::MAX_ROWS;
-pub(crate) const MIN_GRID: (u16, u16) = (2, 1);
+pub const MAX_COLS: u16 = lico_vt::MAX_COLS;
+pub const MAX_ROWS: u16 = lico_vt::MAX_ROWS;
+pub const MIN_GRID: (u16, u16) = (2, 1);
 /// The most characters one run keeps (a reply's run is never longer than the line; this bounds what a damaged one costs).
 const MAX_RUN_CHARS: usize = 1_000;
 const MAX_TITLE_CHARS: usize = 256;
@@ -33,7 +33,7 @@ const ANSI: [u32; 16] = [
 ];
 
 /// An indexed colour: the 16, then the 6 x 6 x 6 cube, then the 24 greys.
-pub(crate) fn palette(index: u8) -> u32 {
+pub fn palette(index: u8) -> u32 {
     let i = u32::from(index);
     let rgb = match i {
         0..=15 => ANSI[i as usize],
@@ -51,7 +51,7 @@ pub(crate) fn palette(index: u8) -> u32 {
 }
 
 /// The colour a number of the wire is: `-1` has none of its own, `0..=255` is indexed, `256 + (r << 16 | g << 8 | b)` is true colour; anything else has none.
-pub(crate) fn colour(code: i64) -> Option<u32> {
+pub fn colour(code: i64) -> Option<u32> {
     match code {
         0..=255 => Some(palette(code as u8)),
         256..=16_777_471 => Some(0xFF00_0000 | (code - 256) as u32),
@@ -66,7 +66,7 @@ fn mix(a: u32, b: u32) -> u32 {
 
 /// How one run is drawn: its two colours, whether its ground is painted at all (a run on the default ground is not painted over the window's own), and its lines.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Look {
+pub struct Look {
     pub fg: u32,
     pub bg: u32,
     pub paint_bg: bool,
@@ -76,7 +76,7 @@ pub(crate) struct Look {
 
 /// The look of a run. Bold takes the bright colour of an indexed 0 to 7; dim is half way to the ground; inverse swaps the two (and paints the ground, which is the foreground now); hidden
 /// is drawn in the colour of its ground.
-pub(crate) fn look(fg: i64, bg: i64, attrs: i64) -> Look {
+pub fn look(fg: i64, bg: i64, attrs: i64) -> Look {
     let (own_bg, own_fg) = (colour(bg), colour(fg));
     let mut f = if attrs & BOLD != 0 && (0..=7).contains(&fg) { palette(fg as u8 + 8) } else { own_fg.unwrap_or(DEFAULT_FG) };
     let mut b = own_bg.unwrap_or(DEFAULT_BG);
@@ -95,7 +95,7 @@ pub(crate) fn look(fg: i64, bg: i64, attrs: i64) -> Look {
 
 /// One run of a line: the cells that share a style.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Run {
+pub struct Run {
     pub text: String,
     pub fg: i64,
     pub bg: i64,
@@ -104,7 +104,7 @@ pub(crate) struct Run {
 
 /// What the program switched on, as far as the window needs it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Wire {
+pub struct Wire {
     pub app_cursor: bool,
     pub app_keypad: bool,
     pub bracketed_paste: bool,
@@ -144,7 +144,7 @@ impl Wire {
     }
 
     /// The emulator's modes for `lico_vt::encode_key` and the like (the three it does not tell over the wire are the emulator's own start values).
-    pub(crate) fn modes(&self) -> Modes {
+    pub fn modes(&self) -> Modes {
         let mut m = Term::new(MIN_GRID.0, MIN_GRID.1).modes();
         (m.app_cursor, m.app_keypad, m.bracketed_paste, m.alt_screen, m.cursor_visible, m.focus_events, m.mouse, m.mouse_sgr) =
             (self.app_cursor, self.app_keypad, self.bracketed_paste, self.alt_screen, self.cursor_visible, self.focus_events, self.mouse, self.mouse_sgr);
@@ -154,7 +154,7 @@ impl Wire {
 
 /// The screen of a terminal as one `terminal.watch` answer tells it.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Screen {
+pub struct Screen {
     pub seq: u64,
     pub cols: u16,
     pub rows: u16,
@@ -191,7 +191,7 @@ fn run_of(v: &Value) -> Option<Run> {
 impl Screen {
     /// Reads a `terminal.watch` answer; none when it has no change number or a size the host never gives. Extra lines are cut, a line or a run of the wrong shape is dropped (a line
     /// that is not an array is an empty one, so the rows below it stay where they are).
-    pub(crate) fn parse(v: &Value) -> Option<Screen> {
+    pub fn parse(v: &Value) -> Option<Screen> {
         let seq = v.get("seq")?.as_u64()?;
         let size = |k: &str, max: u16| v.get(k).and_then(Value::as_u64).filter(|n| (1..=u64::from(max)).contains(n)).map(|n| n as u16);
         let (cols, rows) = (size("cols", MAX_COLS)?, size("rows", MAX_ROWS)?);
@@ -225,21 +225,21 @@ impl Screen {
     }
 
     /// The text of the screen row by row (a line's runs joined, the right half of a wide character is not there): what a test reads, and what the dump says.
-    pub(crate) fn plain_lines(&self) -> Vec<String> {
+    pub fn plain_lines(&self) -> Vec<String> {
         self.lines.iter().map(|l| l.iter().map(|r| r.text.as_str()).collect::<String>().trim_end().to_string()).collect()
     }
 }
 
 /// The cells of a line: a run's columns, from `col`, as many as its characters take.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Span {
+pub struct Span {
     pub run: usize,
     pub col: usize,
     pub cols: usize,
 }
 
 /// Where each run of a line is, in columns, cut at `max_cols`.
-pub(crate) fn spans(runs: &[Run], max_cols: usize) -> Vec<Span> {
+pub fn spans(runs: &[Run], max_cols: usize) -> Vec<Span> {
     let mut out = Vec::new();
     let mut col = 0;
     for (i, r) in runs.iter().enumerate() {
@@ -256,7 +256,7 @@ pub(crate) fn spans(runs: &[Run], max_cols: usize) -> Vec<Span> {
 /// A piece of text to draw at a column: a run of narrow characters is one piece, a wide character is a piece of its own (drawn at its own cell, so that the font's advance for it does not
 /// move what follows).
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) struct Piece {
+pub struct Piece {
     pub run: usize,
     pub col: usize,
     pub cols: usize,
@@ -264,7 +264,7 @@ pub(crate) struct Piece {
 }
 
 /// The pieces of a line, cut at `max_cols` (a wide character that does not fit is not drawn); pieces of spaces alone are left out (nothing to draw, and the ground is the run's).
-pub(crate) fn pieces(runs: &[Run], max_cols: usize) -> Vec<Piece> {
+pub fn pieces(runs: &[Run], max_cols: usize) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut col = 0;
     'runs: for (i, r) in runs.iter().enumerate() {
@@ -303,7 +303,7 @@ fn flush(out: &mut Vec<Piece>, narrow: &mut Piece) {
 }
 
 /// The character that is at a column of a line, and how many columns it takes (the cursor's block is drawn over it in the ground's colour); none when the column is past the text.
-pub(crate) fn char_at(runs: &[Run], col: usize) -> Option<(char, usize)> {
+pub fn char_at(runs: &[Run], col: usize) -> Option<(char, usize)> {
     let mut at = 0;
     for c in runs.iter().flat_map(|r| r.text.chars()) {
         let w = usize::from(char_width(c));
@@ -319,7 +319,7 @@ pub(crate) fn char_at(runs: &[Run], col: usize) -> Option<(char, usize)> {
 }
 
 /// The grid of an area: whole cells only, at most what the host takes, at least `MIN_GRID`; a cell that is not a positive number gives the host's default size.
-pub(crate) fn grid_of(width: f32, height: f32, cell_w: f32, cell_h: f32) -> (u16, u16) {
+pub fn grid_of(width: f32, height: f32, cell_w: f32, cell_h: f32) -> (u16, u16) {
     if !(cell_w.is_finite() && cell_h.is_finite() && cell_w > 0.0 && cell_h > 0.0 && width.is_finite() && height.is_finite()) {
         return (80, 24);
     }
@@ -328,7 +328,7 @@ pub(crate) fn grid_of(width: f32, height: f32, cell_w: f32, cell_h: f32) -> (u16
 }
 
 /// The cell under a point of the window, none outside the grid.
-pub(crate) fn cell_at(point: (f32, f32), origin: (f32, f32), cell: (f32, f32), grid: (u16, u16)) -> Option<(u16, u16)> {
+pub fn cell_at(point: (f32, f32), origin: (f32, f32), cell: (f32, f32), grid: (u16, u16)) -> Option<(u16, u16)> {
     let (x, y) = (point.0 - origin.0, point.1 - origin.1);
     if x < 0.0 || y < 0.0 || cell.0 <= 0.0 || cell.1 <= 0.0 {
         return None;
@@ -338,7 +338,7 @@ pub(crate) fn cell_at(point: (f32, f32), origin: (f32, f32), cell: (f32, f32), g
 }
 
 /// The cell nearest a point, for a drag that goes outside the grid: the point is brought inside first.
-pub(crate) fn cell_near(point: (f32, f32), origin: (f32, f32), cell: (f32, f32), grid: (u16, u16)) -> (u16, u16) {
+pub fn cell_near(point: (f32, f32), origin: (f32, f32), cell: (f32, f32), grid: (u16, u16)) -> (u16, u16) {
     let (cols, rows) = (f32::from(grid.0.max(1)), f32::from(grid.1.max(1)));
     let (x, y) = ((point.0 - origin.0).clamp(0.0, cols * cell.0 - 1.0), (point.1 - origin.1).clamp(0.0, rows * cell.1 - 1.0));
     cell_at((x + origin.0, y + origin.1), origin, cell, grid).unwrap_or((0, 0))
@@ -347,24 +347,24 @@ pub(crate) fn cell_near(point: (f32, f32), origin: (f32, f32), cell: (f32, f32),
 /// A selection: from the cell where the press was to the cell where the pointer is, as an absolute line (0 is the oldest line of the scrollback) and a column, so that it stays on the
 /// same text when the screen scrolls.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Sel {
+pub struct Sel {
     pub anchor: (usize, u16),
     pub focus: (usize, u16),
 }
 
 impl Sel {
     /// From the earlier end to the later one.
-    pub(crate) fn ordered(&self) -> ((usize, u16), (usize, u16)) {
+    pub fn ordered(&self) -> ((usize, u16), (usize, u16)) {
         if self.anchor <= self.focus { (self.anchor, self.focus) } else { (self.focus, self.anchor) }
     }
 
     /// A click that did not move selects nothing.
-    pub(crate) fn is_point(&self) -> bool {
+    pub fn is_point(&self) -> bool {
         self.anchor == self.focus
     }
 
     /// The columns of an absolute line that are selected, both ends included; none when the line is outside it (or it is a point).
-    pub(crate) fn span_on(&self, line: usize, cols: u16) -> Option<(u16, u16)> {
+    pub fn span_on(&self, line: usize, cols: u16) -> Option<(u16, u16)> {
         if self.is_point() || cols == 0 {
             return None;
         }
@@ -384,7 +384,7 @@ fn leaf(path: &str) -> &str {
 }
 
 /// The caption of a terminal tab: its title, else the folder's last name, else its id; short.
-pub(crate) fn caption(title: &str, cwd: &str, id: &str) -> String {
+pub fn caption(title: &str, cwd: &str, id: &str) -> String {
     let name = [title.trim(), leaf(cwd)].into_iter().find(|s| !s.is_empty()).unwrap_or(id);
     let mut cut: String = name.chars().take(20).collect();
     if name.chars().count() > 20 {
@@ -397,12 +397,12 @@ pub(crate) fn caption(title: &str, cwd: &str, id: &str) -> String {
 const PROMPT: &str = ">_ ";
 
 /// The caption without the text that says it is a terminal (the tab shows a picture in its place when an agent runs in it).
-pub(crate) fn without_prompt(caption: &str) -> &str {
+pub fn without_prompt(caption: &str) -> &str {
     caption.strip_prefix(PROMPT).unwrap_or(caption)
 }
 
 /// The program the host named in the foreground: one of the three it ever names, else none (a word of another kind, or of a host that has no such word, is none).
-pub(crate) fn agent_word(v: Option<&Value>) -> Option<&'static str> {
+pub fn agent_word(v: Option<&Value>) -> Option<&'static str> {
     match v?.as_str()? {
         "claude" => Some("claude"),
         "codex" => Some("codex"),
@@ -411,14 +411,14 @@ pub(crate) fn agent_word(v: Option<&Value>) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn ssh_place(ssh_host: Option<&str>, cwd: &str) -> String {
+pub fn ssh_place(ssh_host: Option<&str>, cwd: &str) -> String {
     match ssh_host {
         Some(h) => format!("ssh:{h}:{}", if cwd.is_empty() { "~" } else { cwd }),
         None => cwd.to_string(),
     }
 }
 
-pub(crate) fn ssh_caption_place(ssh_host: Option<&str>, cwd: &str) -> String {
+pub fn ssh_caption_place(ssh_host: Option<&str>, cwd: &str) -> String {
     match ssh_host {
         Some(h) => {
             let l = leaf(cwd);
@@ -429,12 +429,12 @@ pub(crate) fn ssh_caption_place(ssh_host: Option<&str>, cwd: &str) -> String {
 }
 
 /// The header of the window while a terminal is shown.
-pub(crate) fn header(title: &str, cwd: &str) -> String {
+pub fn header(title: &str, cwd: &str) -> String {
     format!("terminal | {} | {cwd} | not fenced: it runs as you", if title.trim().is_empty() { "shell" } else { title.trim() })
 }
 
 /// The one row under the grid: what is Lico's among the keys, what the person is composing, or how far back the view is.
-pub(crate) fn status_row(scroll: usize, composing: &str) -> String {
+pub fn status_row(scroll: usize, composing: &str) -> String {
     if !composing.is_empty() {
         return format!("composing: {composing}");
     }

@@ -8,16 +8,15 @@
 
 use std::collections::HashSet;
 
-use super::transcript::{
-    compute_visible_transcript, ROLE_BOX, ROLE_BOX_BOT, ROLE_BOX_TOP, ROLE_ERR_ROW,
-    ROLE_TOOL_FOLDED, ROLE_TOOL_HEAD, STYLE_EXIT_ERR, STYLE_TOOL_FOLD, STYLE_TOOL_HEAD,
+use crate::transcript::{
+    ROLE_BOX, ROLE_BOX_BOT, ROLE_BOX_TOP, ROLE_ERR_ROW, ROLE_TOOL_FOLDED, ROLE_TOOL_HEAD,
+    STYLE_EXIT_ERR, STYLE_TOOL_FOLD, STYLE_TOOL_HEAD,
 };
-use super::App;
 
-const MAX_EXPANDED: usize = 512;
-pub(super) const PILL_HEAD_CHARS: usize = 84;
+pub const MAX_EXPANDED: usize = 512;
+pub const PILL_HEAD_CHARS: usize = 84;
 
-pub(super) fn clip_chars(text: &str, max_chars: usize) -> String {
+pub fn clip_chars(text: &str, max_chars: usize) -> String {
     let count = text.chars().count();
     if count <= max_chars {
         text.to_string()
@@ -117,34 +116,10 @@ pub fn card_head_seq_for_raw(entries: &[(usize, i64, String, u16)], raw_idx: usi
     Some(entries[start].1)
 }
 
-impl App {
-    pub(crate) fn try_toggle_tool_card(&mut self, raw_idx: usize) -> bool {
-        if self.ui.show_events || self.active_call_open() || self.ui.panel.is_some() || self.session.is_empty() {
-            return false;
-        }
-        let head_seq = {
-            let Some(view) = self.view.as_ref() else { return false };
-            let vis = compute_visible_transcript(&view.lines, view.lines.len(), false);
-            card_head_seq_for_raw(&vis, raw_idx)
-        };
-        let Some(seq) = head_seq else { return false };
-        let key = (self.session.clone(), seq);
-        if !self.ui.expanded_tools.remove(&key) {
-            if self.ui.expanded_tools.len() >= MAX_EXPANDED {
-                self.ui.expanded_tools.clear();
-            }
-            self.ui.expanded_tools.insert(key);
-        }
-        self.ui.sel = None;
-        self.ui.composed = None;
-        self.dirty = true;
-        true
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::transcript::compute_visible_transcript;
     use std::collections::VecDeque;
 
     #[test]

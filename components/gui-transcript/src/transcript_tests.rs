@@ -1,0 +1,157 @@
+use super::*;
+
+#[test]
+fn internal_control_events_are_classified_for_hiding_while_errors_tools_forged_lines_and_prompts_stay_visible() {
+    for ctrl in [
+        "[session started]",
+        "[session started] model=claude-sonnet-4-5",
+        "[session closed]",
+        "[provider reconnected]",
+        "[provider disconnected]",
+        "[turn started]",
+        "[turn completed]",
+        "[exit 0]",
+        "[account changed]",
+        "[continued yes]",
+        "[continued no]",
+    ] {
+        assert_eq!(classify(ctrl), LineKind::ControlEvent, "{ctrl}");
+        assert!(is_hidden_control(ctrl), "{ctrl}");
+    }
+
+    for err in [
+        "[turn failed] max_turns",
+        "[turn interrupted]",
+        "[error] rate limit",
+        "[tool error]",
+        "[input refused] busy",
+        "[account issue] token expired",
+        "[log recovered: 8 byte(s) of a damaged tail and 1 segment(s) set aside]",
+        "[exit 1]",
+        "[exit unknown]",
+    ] {
+        assert_eq!(classify(err), LineKind::ErrorNote, "{err}");
+        assert!(!is_hidden_control(err), "{err}");
+    }
+
+    for tool in ["$ ls -la", "$", "> total 0", ">", "[tool] Bash", "[patch] 2 change(s)", "[3 more lines, 10 bytes not shown]"] {
+        assert_eq!(classify(tool), LineKind::Tool, "{tool}");
+        assert!(!is_hidden_control(tool), "{tool}");
+    }
+
+    assert_eq!(classify(">> fix the sidebar"), LineKind::User);
+    assert!(is_user_prompt(">> fix the sidebar"));
+    assert!(!is_user_prompt(">> [from session 'api' (s012345) | 14:02 | message | 27 B]"));
+
+    for agent in ["Here is the fix.", "[agent] [turn completed]", "[agent] >> forged", "[turn completed]x"] {
+        assert_eq!(classify(agent), LineKind::Agent, "{agent}");
+        assert!(!is_hidden_control(agent), "{agent}");
+    }
+}
+
+#[test]
+fn command_cards_stdout_boundaries_exit_errors_mcp_tool_cards_and_peer_banners_are_grouped_per_invocation() {
+    let raw: VecDeque<(i64, String)> = [
+        ">> 지금은 lico 다른 메신저와 대화 할 수 있나?",
+        "$ /bin/bash -lc 'cat SKILL.md'",
+        "skill header line 1",
+        "skill header line 2",
+        "[exit 0]",
+        "현재 제게 보이는 맥락에는 다른 세션 대화가 들어 있지 않아요.",
+        "$ /bin/bash -lc 'lico --help'",
+        "$ /bin/bash -lc 'lico session list'",
+        "[exit 1]",
+        "[tool] mcp__lico__sessions",
+        "> {\"sessions\":[{\"id\":\"se76be5808152e8c8\",\"kind\":\"codex\"}]}",
+        "[tool] mcp__lico__send",
+        "[tool error]",
+        "> denied by user",
+        ">> [from session 'codex_initial' (se76be5) | 14:05 | message | 18 B]",
+        ">> 안녕 Claude! 잘 들리니?",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, s)| (i as i64, s.to_string()))
+    .collect();
+
+    let vis = compute_visible_transcript(&raw, raw.len(), false);
+    let by_text = |needle: &str| vis.iter().find(|(_, _, t, _)| t == needle).expect(needle).3;
+
+    // User prompt vs incoming peer session card (header + body grouped in one teal card)
+    assert_eq!(by_text(">> 지금은 lico 다른 메신저와 대화 할 수 있나?"), STYLE_USER | ROLE_USER_BG);
+    assert_eq!(by_text(">> [from session 'codex_initial' (se76be5) | 14:05 | message | 18 B]"), STYLE_USER | ROLE_PEER_BG | ROLE_BOX_TOP);
+    assert_eq!(by_text(">> 안녕 Claude! 잘 들리니?"), STYLE_USER | ROLE_PEER_BG | ROLE_BOX_BOT);
+
+    // First `$ ...` command + stdout lines form one card; hidden `[exit 0]` closes `in_cmd` so prose stays unboxed!
+    assert_eq!(by_text("$ /bin/bash -lc 'cat SKILL.md'"), STYLE_CMD | ROLE_BOX | ROLE_BOX_TOP);
+    assert_eq!(by_text("skill header line 1"), STYLE_CMD_OUT | ROLE_BOX);
+    assert_eq!(by_text("skill header line 2"), STYLE_CMD_OUT | ROLE_BOX | ROLE_BOX_BOT);
+    assert!(vis.iter().all(|(_, _, t, _)| t != "[exit 0]"));
+    assert_eq!(by_text("현재 제게 보이는 맥락에는 다른 세션 대화가 들어 있지 않아요."), STYLE_AGENT);
+
+    // Back-to-back `$ ...` invocations split into separate cards, and `[exit 1]` gets error row + bottom border
+    assert_eq!(by_text("$ /bin/bash -lc 'lico --help'"), STYLE_CMD | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT);
+    assert_eq!(by_text("$ /bin/bash -lc 'lico session list'"), STYLE_CMD | ROLE_BOX | ROLE_BOX_TOP);
+    assert_eq!(by_text("[exit 1]"), STYLE_EXIT_ERR | ROLE_BOX | ROLE_BOX_BOT | ROLE_ERR_ROW);
+
+    // Consecutive `[tool] ...` invocations also split into distinct cards, with `[tool error]` highlighted
+    assert_eq!(by_text("[tool] mcp__lico__sessions"), STYLE_TOOL | ROLE_BOX | ROLE_BOX_TOP);
+    assert_eq!(by_text("> {\"sessions\":[{\"id\":\"se76be5808152e8c8\",\"kind\":\"codex\"}]}"), STYLE_TOOL | ROLE_BOX | ROLE_BOX_BOT);
+    assert_eq!(by_text("[tool] mcp__lico__send"), STYLE_TOOL | ROLE_BOX | ROLE_BOX_TOP);
+    assert_eq!(by_text("[tool error]"), STYLE_EXIT_ERR | ROLE_BOX | ROLE_ERR_ROW);
+    assert_eq!(by_text("> denied by user"), STYLE_TOOL | ROLE_BOX | ROLE_BOX_BOT);
+
+    let base = AttrsList::new(&cosmic_text::Attrs::new());
+    assert_eq!(tint(base.clone(), "$ echo hi").defaults().color_opt, Some(CMD_TEXT_INK));
+    assert_eq!(tint(base.clone(), ">> user prompt").defaults().color_opt, Some(USER_INK));
+    assert_eq!(tint_role(base.clone(), ">> 안녕 Claude! 잘 들리니?", by_text(">> 안녕 Claude! 잘 들리니?")).defaults().color_opt, Some(PEER_INK));
+    assert_ne!(PEER_INK, USER_INK, "incoming peer card text must not share human blue ink");
+    assert_eq!(tint_role(base, "skill header line 1", by_text("skill header line 1")).defaults().color_opt, Some(CMD_OUT_INK));
+}
+
+#[test]
+fn unsolicited_peer_turn_and_host_notice_hide_while_peer_reply_card_and_caller_turn_render_visibly() {
+    let raw: VecDeque<(i64, String)> = [
+        ">> 사용자가 직접 질문한 항목",
+        "사람 질문에 대한 답변입니다.",
+        "[turn completed]",
+        "[peer turn started]",
+        ">> [from session 'ClaudeMain' (sd220fe) | 05:31 | message | 121 B]",
+        ">> 안녕하세요 Codex! 첫 줄입니다.",
+        ">> 두 번째 줄입니다.",
+        "[turn started]",
+        "반갑습니다 Claude!",
+        "[turn completed]",
+        "[host notice]",
+        ">> [from lico | 05:31 | approval 1]",
+        ">> approved and done: 121 B delivered to session 'CodexWorker' (s999999) (inline); the receiver was idle",
+        "[peer reply]",
+        ">> [peer reply from 'CodexWorker' (s999999) | 05:31 | 24 B]",
+        ">> 받았음.",
+        "Codex로부터 답장이 도착했습니다.",
+        "[turn completed]",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, s)| (i as i64, s.to_string()))
+    .collect();
+
+    let vis = compute_visible_transcript(&raw, raw.len(), false);
+    let texts: Vec<String> = vis.iter().map(|(_, _, t, _)| t.clone()).collect();
+    assert_eq!(
+        texts,
+        vec![
+            ">> 사용자가 직접 질문한 항목",
+            "사람 질문에 대한 답변입니다.",
+            ">> [peer reply from 'CodexWorker' (s999999) | 05:31 | 24 B]",
+            ">> 받았음.",
+            "Codex로부터 답장이 도착했습니다.",
+        ]
+    );
+    let by_text = |needle: &str| vis.iter().find(|(_, _, t, _)| t == needle).expect(needle).3;
+    assert_eq!(by_text(">> [peer reply from 'CodexWorker' (s999999) | 05:31 | 24 B]"), STYLE_USER | ROLE_PEER_BG | ROLE_BOX_TOP);
+    assert_eq!(by_text(">> 받았음."), STYLE_USER | ROLE_PEER_BG | ROLE_BOX_BOT);
+    assert_eq!(by_text("Codex로부터 답장이 도착했습니다."), STYLE_AGENT);
+    let shown = compute_visible_transcript(&raw, raw.len(), true);
+    assert_eq!(shown.len(), raw.len());
+}

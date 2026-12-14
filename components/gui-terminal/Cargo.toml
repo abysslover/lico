@@ -1,0 +1,22 @@
+[package]
+name = "lico-gui-terminal"
+version = "0.0.1"
+edition = "2021"
+description = "GUI terminal tab component: screen/grid/selection model, key routing, agy discovery, terminal tab state and RPC orchestration via TermHost, and software pixel painting."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+cosmic-text = "=0.19.0"
+lico-gui-primitives = { path = "../gui-primitives" }
+lico-vt = { path = "../vt" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Provide the GUI terminal tab component: ANSI screen wire parser, grid/selection geometry, terminal key routing, agy binary lookup, blocking watch helper, TermState/TermHost orchestration, and cosmic-text grid painting, with zero dependency on lico-gui or lico-host."
+spec = "SPEC.md"
+depends = ["lico-gui-primitives", "lico-vt"]
+external = []
+budget = { mib = 256, seconds = 30 }

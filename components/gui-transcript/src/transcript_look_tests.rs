@@ -14,7 +14,8 @@ fn rows(roles: &[u16]) -> Rows {
 
 fn paint(roles: &[u16], look: Look, cleared: Option<&[(i32, i32)]>) -> Vec<u32> {
     let mut buf = vec![MARK; W * H];
-    paint_transcript_decorations(&mut buf, W, H, LIST_W, 1.0, 0, H as i32, &rows(roles), cleared, look);
+    let canvas = Canvas { buf: &mut buf, width: W, height: H, list_w: LIST_W, scale: 1.0, top_y: 0, hint_y: H as i32 };
+    paint_transcript_decorations(canvas, &rows(roles), cleared, look);
     buf
 }
 

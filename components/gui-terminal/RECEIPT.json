@@ -1,0 +1,91 @@
+{
+  "component": "lico-gui-terminal",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 30
+    },
+    "compile_s": 2.3,
+    "peak_mib": 0.0,
+    "wall_s": 0.01
+  },
+  "date": "2026-12-14",
+  "hash": "46806e06cdad7ad397fda1b613f8aed499e32469d4fd6c9a2607407bd6f0b565",
+  "inputs": {
+    "dependencies": [
+      {
+        "hash": "fd41f63196f60dfcec3e2de0be5df005c7d6002b21e0f4a4f1db21bfce723f85",
+        "name": "lico-gui-primitives"
+      },
+      {
+        "hash": "308ff04640993941d314fcdec9d75905da5c0ff34e31049a1dd2b25631dfbecf",
+        "name": "lico-vt"
+      }
+    ],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "65b3a1b9ee0fe3ecf3a8cbdb8d4c3f9dd4053bd9398745d8040147b75529cfb1"
+      ],
+      [
+        "SPEC.md",
+        "46a0c2ca7d5e2bf90ff0cc6f775b93437a7d642e379787859261a58d56632002"
+      ],
+      [
+        "src/agy.rs",
+        "e3e548ca7f264a9a18fe1a89efcb550a364aba0af883fbf264182b71adeade5a"
+      ],
+      [
+        "src/agy_tests.rs",
+        "e2c8f094b6c4d51d51d38129d3aae44aeb56889d43b961c07c27011d72fbf05b"
+      ],
+      [
+        "src/keys.rs",
+        "09bd55524eee0a4554efd2f0f11ada2eb5c3879abc6e1a69e2071fb1db34c6fa"
+      ],
+      [
+        "src/keys_tests.rs",
+        "8aa55b69f0def8e7af1b8123e600628d626dd79174fb19f1e3ce1e224a7e4b44"
+      ],
+      [
+        "src/lib.rs",
+        "47ec6035705f0b61e157576115c777776daaf8e3cd5dfeeb3401b2c0d52455a1"
+      ],
+      [
+        "src/paint.rs",
+        "7088b4c20d34a2ed1f423dcf9a3afb7f1da97b75042d27c20a5b52aa16230be6"
+      ],
+      [
+        "src/screen.rs",
+        "e74bd7e4eaf0adea92b3dbebea52c2a3cd51031c9253834d1d110e1f92ca0422"
+      ],
+      [
+        "src/screen_tests.rs",
+        "9a50e43f0c9a2d147b69966970713dc701b424d4877665404606939c430da76f"
+      ],
+      [
+        "src/view.rs",
+        "c00e5db1b2428dfb84ea349c6818874d37101d0f8e0c33318dad66761a3fbce6"
+      ],
+      [
+        "src/view_tests.rs",
+        "86df041345b525fba67583e7742f11c6df4159ea4db54c9003afe6270faaf990"
+      ],
+      [
+        "tests/contract.rs",
+        "823d3fbc789b13f96a222d012a0c854ee330fd9c82150ad0f40c142372861a66"
+      ]
+    ],
+    "lock": "cae776ea79a772c98320b07986d4f1e935205e758e924f3fd7ed64c98d31b90f",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 67,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 67
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

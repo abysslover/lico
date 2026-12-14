@@ -1,6 +1,6 @@
 [package]
 name = "lico-gui"
-version = "0.9.80"
+version = "0.9.81"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -32,6 +32,8 @@ lico-screen = { path = "../../../components/screen" }
 lico-gui-primitives = { path = "../../../components/gui-primitives" }
 lico-gui-editor = { path = "../../../components/gui-editor" }
 lico-gui-files = { path = "../../../components/gui-files" }
+lico-gui-terminal = { path = "../../../components/gui-terminal" }
+lico-gui-transcript = { path = "../../../components/gui-transcript" }
 
 [dev-dependencies]
 lico-host = { path = "../hostd", features = ["testing"] }
