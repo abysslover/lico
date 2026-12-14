@@ -1,0 +1,40 @@
+# M29 - Remote Local LLM Over SSH Tunnel And MIT Sandbox Runner
+
+- Status: in_progress (2026-12-14; Approved: owner chat answers A1/A2/A3 on 2026-12-14; guard prefix `phase/M29-` added locally; stop before push, PR, and merge)
+- Version: 1.0.0
+- Project: Lico
+- Updated: 2026-12-14
+- Follows: M28-P10 (`3b4ade1`, `lico 0.9.72`)
+- Next gate: G3 (owner inspection and acceptance) and G4 (push, PR, merge) after local build and live smoke verification
+
+## Goal
+
+Let a person use a Local LLM server running on an SSH host directly from Lico (GUI and CLI) without relaxing Lico's loopback-only HTTP invariant or installing Lico remotely, and let Lico drive an owner-configured local/remote sandbox CLI (`sandboxes.json`) for isolated delegated tasks, interactive Terminal TUI sessions, egress inspection, and SHA-256 verified file push/pull.
+
+## Done when
+
+1. A `local` session can target either this machine or a configured SSH host via a host-managed per-session SSH loopback tunnel (`ssh -N -L`), keeping `lico-llm-http` strictly loopback-only and suppressing local keyring lookups for tunneled endpoints (LLM-04, LLM-05).
+2. Dual-API endpoints (`openai` and `ollama`) default to `openai` unless the owning process is `ollama`, and OpenAI `/v1/models` context-window and tool-support metadata are detected best-effort (`lico-llm-wire`, `lico-local`).
+3. `+ New session -> Local LLM` lists configured SSH hosts alongside `This machine`, allows `bind: "all"` (`0.0.0.0` / `::`) endpoints via loopback mapping, and connects asynchronously when launching over an SSH tunnel.
+4. A standalone public component `lico-sandbox-runner 0.0.1` reads an owner-only `<state_dir>/sandboxes.json` config, serves socket-only `sandbox.*` operations through `lico_driver::register_ops`, exposes `lico sandbox ...` CLI subcommands, and renders an admin modal in the GUI with profile selection, job lifecycle (`new`, `push`, `run`, `tui`, `inspect`, `pull`, `clean`), and Terminal tab TUI launch.
+5. Host module cycle stays at `15` modules / `7` pairs (`cargo xtask graph`), every file remains `<= 800` lines, component receipts verify (`cargo xtask check`, `cargo xtask verify`), publication leak scan reports zero hits, and live smoke checks succeed locally before stopping for owner G3/G4.
+
+## Out of scope
+
+- Remote `lico host --stdio` binary installation (M18).
+- Remote Local LLM servers that require bearer API keys over SSH (keyless remote servers only).
+- Passing Lico's own host filesystem/shell tools to `local` sessions (LLM-08 remains unchanged).
+- Auto-merge, push, PR creation, or modifying global Git/SSH configs.
+
+## Phases
+
+| Phase | Scope | Target version | Status |
+|---|---|---|---|
+| M29-P01 | Components (`lico-driver 0.0.2`, `lico-llm-wire 0.1.1`, `lico-local 0.0.2`), dual-API `openai` priority, host SSH loopback tunnel (`local/tunnel.rs`), CLI/registry/IPC/spec updates | `0.9.73` | in_progress |
+| M29-P02 | GUI Local LLM host picker (`local_rows`, `newsession_local`, `newsession_wizard`), async SSH Local session start, `tests/test_local_ssh_window.py`, live remote probe | `0.9.74` | not started |
+| M29-P03 | Component `lico-sandbox-runner 0.0.1`, socket-only `sandbox_ops`, CLI `sandbox_cli`, `tests/test_sandbox_cli.py`, `lico-core 0.0.4` (`OPS`) | `0.9.75` | not started |
+| M29-P04 | GUI Sandbox Runner modal (`sandbox_ui`, `sandbox_rows`), `TermJob::OpenAndRun` TUI launch, `tests/test_sandbox_window.py`, manual, PLAN, M29 reports, release build & live checks | `0.9.76` | not started |
+
+## Gate record
+
+- 2026-12-14: Owner approved A1 (host-managed SSH loopback tunnel + `openai` priority + `/v1/models` context auto-detection), A2 (2-track M29: Remote Local LLM + MIT generic Sandbox Runner), and A3 (G1/G2 approved, `phase/M29-` prefix added to local `public_guard.py`, stop before push/PR/merge).
