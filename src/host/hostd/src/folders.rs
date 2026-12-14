@@ -135,54 +135,6 @@ fn target_of_request(request: &Map<String, Value>) -> Option<lico_driver::Target
     Some(lico_driver::Target { addr, api, model, context_tokens })
 }
 
-/// A session backed by a provider program (or its simulator): one process, one provider session, running in the chosen
-/// folder or in a scratch workspace of its own. Nothing of one that never became ready remains: no process, no log, and
-/// no workspace the host made.
-pub fn start_provider_session(shared: &Arc<Shared>, kind: &str, bound: Option<(String, u64)>, mode: &'static str, mut chosen: Settings) -> Result<Arc<Mutex<Session>>, &'static str> {
-    let id = format!("s{}", lico_util::random::random_hex(8));
-    if let (Some(repo), Some(branch)) = (chosen.worktree_repo.clone(), chosen.worktree_branch.clone()) {
-        let wt = crate::worktree::create(shared, &repo, &id, &branch)?;
-        chosen.cwd = Some(wt.to_string_lossy().into_owned());
-    }
-    let resume_id = chosen.resume_id.take();
-    let session = Arc::new(Mutex::new(Session::new(id, false, &shared.cfg.log_dir, shared.cfg.retain, shared.cfg.window)));
-    {
-        let mut s = session.lock().unwrap();
-        s.text_mode = true;
-        s.mode = mode;
-        s.provider = if kind == "claude" { "claude" } else { "codex" };
-        s.settings = chosen;
-        if let Some((account, credential_generation)) = bound {
-            s.account = Some(account);
-            s.credential_generation = credential_generation;
-        }
-        if let Some(ref rid) = resume_id {
-            s.codex_thread = Some(rid.clone());
-            crate::chats::seed_resumed_transcript(shared, &mut s, rid);
-        }
-    }
-    let started = crate::program::of_kind(kind).start(&crate::program::handle(shared), &session, resume_id);
-    if let Err(code) = started {
-        let mut s = session.lock().unwrap();
-        s.purged = true;
-        s.stop_process();
-        s.purge_log();
-        remove_own(shared, &s.id, s.settings.cwd.is_none());
-        crate::worktree::remove_checked(shared, s.settings.worktree_repo.as_deref(), &s.id);
-        return Err(code);
-    }
-    shared.sessions.write().unwrap().push(session.clone());
-    crate::registry::save(shared);
-    let last = {
-        let s = session.lock().unwrap();
-        let is_ssh = s.account.as_deref().is_some_and(|id| crate::accounts::of(shared).lock().unwrap().ssh_host(id).is_some());
-        let local_settings = if is_ssh { Settings { cwd: None, worktree_repo: None, ..s.settings.clone() } } else { s.settings.clone() };
-        last_of(s.provider, s.account.as_deref(), s.mode, &local_settings)
-    };
-    remember(shared, last);
-    Ok(session)
-}
-
 /// What the status entry of a session says about its choices.
 pub fn annotate(entry: &mut Value, s: &Session) {
     entry["scratch"] = json!(s.settings.cwd.is_none());

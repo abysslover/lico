@@ -138,11 +138,45 @@ fn a_new_session_starts_the_program_of_its_kind_with_the_conversation_it_was_ask
     for (kind, program) in [("claude", "claude"), ("codex", "codex"), ("anything else", "codex")] {
         let w = world(&[]);
         let settings = crate::kept::Settings { resume_id: Some("thread-9".into()), ..Default::default() };
-        let (made, said) = asked(|_| crate::folders::start_provider_session(&w.shared, kind, None, "auto", settings));
+        let (made, said) = asked(|_| crate::new_session::start_provider_session(&w.shared, kind, None, "auto", settings));
         let session = made.unwrap_or_else(|code| panic!("{kind}: {code}"));
         assert_eq!(said, [format!("{program} start Some(\"thread-9\")")]);
-        assert_eq!(session.lock().unwrap().provider, if kind == "claude" { "claude" } else { "codex" });
+        {
+            let s = session.lock().unwrap();
+            assert!(s.text_mode, "{kind}: provider sessions run in text mode");
+            assert_eq!(s.provider, if kind == "claude" { "claude" } else { "codex" });
+            assert_eq!(s.codex_thread.as_deref(), Some("thread-9"));
+        }
+        assert_eq!(w.shared.sessions.read().unwrap().len(), 1, "{kind}: session registered");
+        assert_eq!(crate::folders::stored(&w.shared).1.get("kind").and_then(|v| v.as_str()), Some(program), "{kind}: last session remembered");
     }
+}
+
+#[test]
+fn a_failed_provider_start_purges_the_session_and_removes_its_scratch_workspace() {
+    struct Fail(Arc<core::Shared>);
+    impl Program for Fail {
+        fn kind(&self) -> &'static str { "claude" }
+        fn note(&self, _: &mut Session, _: &str) {}
+        fn send_input(&self, _: &mut Session, _: &str, _: &str, _: Option<Picture>) -> Reply { Ok(()) }
+        fn answer(&self, _: &mut Session, _: i64, _: bool) -> Reply { Ok(()) }
+        fn start(&self, _: &Opaque, session: &Arc<Mutex<Session>>, _: Option<String>) -> Reply {
+            let sid = session.lock().unwrap().id.clone();
+            std::fs::create_dir_all(self.0.cfg.workspace_root.join(sid)).unwrap();
+            Err("engine_failed")
+        }
+        fn resume(&self, _: &Opaque, _: &Arc<Mutex<Session>>) -> Reply { Ok(()) }
+        fn control(&self, _: &mut Session, _: &str, _: &str, _: &str) -> Reply { Ok(()) }
+        fn restart_after_change(&self, _: &Opaque, _: &Arc<Mutex<Session>>) -> Reply { Ok(()) }
+    }
+    let w = world(&[]);
+    let res = with_programs(vec![Arc::new(Fail(w.shared.clone()))], || {
+        crate::new_session::start_provider_session(&w.shared, "claude", None, "auto", crate::kept::Settings::default())
+    });
+    assert_eq!(res.err(), Some("engine_failed"));
+    assert!(w.shared.sessions.read().unwrap().is_empty(), "a failed start registers no session");
+    let entries: Vec<_> = std::fs::read_dir(&w.shared.cfg.workspace_root).unwrap().collect();
+    assert!(entries.is_empty(), "a failed start removes its scratch workspace");
 }
 
 #[test]
