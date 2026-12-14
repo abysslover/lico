@@ -79,4 +79,11 @@ fn the_worktree_and_the_local_target_of_a_record_round_trip_and_a_half_given_one
     assert_eq!(said(&local(json!({"local_endpoint": 8080}))), invalid("local endpoint"));
     assert_eq!(said(&local(json!({"local_api": "other"}))), invalid("local api"));
     assert_eq!(said(&local(json!({"chosen_model": null}))), invalid("model"), "a target without its model");
+
+    let remote = local(json!({"local_ssh_host": "gpu-box"}));
+    let read_remote = settings_from_record(&remote, "s1").unwrap();
+    assert_eq!(read_remote.target.as_ref().and_then(|t| t.ssh_host.as_deref()), Some("gpu-box"));
+    assert_eq!(Value::Object(settings_record_fields(&read_remote)), remote);
+    assert_eq!(said(&local(json!({"local_ssh_host": "-bad"}))), invalid("local ssh host"));
+    assert_eq!(said(&local(json!({"local_ssh_host": 42}))), invalid("local ssh host"));
 }

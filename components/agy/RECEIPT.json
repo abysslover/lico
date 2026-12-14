@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.1,
-    "peak_mib": 20.7,
+    "compile_s": 1.8,
+    "peak_mib": 20.6,
     "wall_s": 0.35
   },
-  "date": "2026-12-12",
-  "hash": "a823f2e4380ee0fb58ea91615e5d2132cc04e6dafa82decfd7f3991704c0fd94",
+  "date": "2026-12-14",
+  "hash": "f6b83aae2b7f5391d8467a5258a2192b5ea06e9f863778b8ace6c52c148a5eca",
   "inputs": {
     "dependencies": [
       {
@@ -18,7 +18,7 @@
         "name": "lico-agy-store"
       },
       {
-        "hash": "15dfecd2c95f3b4f68f1c8a39123a53874e88e49763ea27bfd89480dc8bede02",
+        "hash": "04d2e5875b9616af8fbd1fe2afe9a6aa622f7962c45f227b45481504f4711098",
         "name": "lico-driver"
       },
       {
@@ -77,7 +77,7 @@
       ],
       [
         "tests/contract.rs",
-        "1fe805a57c59eb26f6bf97dfab3f2ed3acfb62edbcb6fce61ed4bb38c67e9a29"
+        "e263e3c5642a018ed280f7cfd238f307b9b073ff1fa4a151fc617ede7c607692"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",

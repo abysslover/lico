@@ -102,7 +102,7 @@ fn ask(target: std::net::SocketAddr, first: Option<std::net::TcpStream>, path: &
 }
 
 /// The rest of the look at a socket that was found quiet: the two questions (first contact in silence was made by the caller).
-fn probe(listener: &Listener, stream: std::net::TcpStream, deadline: Instant) -> Found {
+fn probe(listener: &Listener, stream: std::net::TcpStream, owner: Option<&str>, deadline: Instant) -> Found {
     let target = listener.target();
     let models = match ask(target, Some(stream), "/v1/models", deadline) {
         Ok(r) => r,
@@ -122,8 +122,15 @@ fn probe(listener: &Listener, stream: std::net::TcpStream, deadline: Instant) ->
         apis.push("ollama");
     }
     let (kind, auth, list) = match (&openai, &ollama) {
-        (_, Some(tags)) => ("ollama", "none_needed", tags.clone()),
+        (Some(list), Some(tags)) => {
+            if owner == Some("ollama") {
+                ("ollama", "none_needed", tags.clone())
+            } else {
+                ("openai", "none_needed", list.clone())
+            }
+        }
         (Some(list), None) => ("openai", "none_needed", list.clone()),
+        (_, Some(tags)) => ("ollama", "none_needed", tags.clone()),
         (None, None) if keyed => ("openai", "key_needed", Models::default()),
         _ => ("http-other", "unknown", Models::default()),
     };
@@ -183,11 +190,12 @@ pub fn run(root: &Path, all_users: bool, budget: Duration) -> Value {
                 let Some(listener) = probed.get(i) else { break };
                 let Some((step, spent)) = waiting[i].lock().unwrap().take() else { continue };
                 let t0 = Instant::now();
+                let owner = owners.get(&listener.inode);
                 let found = match step {
                     Step::Done(found) => found,
-                    Step::Quiet(stream) => probe(listener, stream, deadline),
+                    Step::Quiet(stream) => probe(listener, stream, owner.map(String::as_str), deadline),
                 };
-                let value = endpoint(listener, owners.get(&listener.inode), found, spent + t0.elapsed().as_millis() as u64);
+                let value = endpoint(listener, owner, found, spent + t0.elapsed().as_millis() as u64);
                 results.lock().unwrap().push((i, value));
             });
         }
@@ -201,4 +209,57 @@ pub fn run(root: &Path, all_users: bool, budget: Duration) -> Value {
     out.insert("elapsed_ms".into(), json!(started.elapsed().as_millis() as u64));
     out.insert("endpoints".into(), Value::Array(endpoints.into_iter().map(|(_, v)| v).collect()));
     Value::Object(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::{IpAddr, Ipv4Addr, TcpListener};
+
+    fn dual_server() -> (u16, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            for _ in 0..4 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 512];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let body = if req.contains("GET /v1/models ") {
+                    r#"{"object":"list","data":[{"id":"qwen-openai"}]}"#
+                } else if req.contains("GET /api/tags ") {
+                    r#"{"models":[{"name":"qwen-ollama"}]}"#
+                } else {
+                    "{}"
+                };
+                let reply = format!(
+                    "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(reply.as_bytes());
+            }
+        });
+        (port, handle)
+    }
+
+    #[test]
+    fn dual_api_prefers_openai_unless_owner_is_ollama() {
+        let (port, handle) = dual_server();
+        let l = net::Listener { ip: IpAddr::V4(Ipv4Addr::LOCALHOST), port, inode: 1, bind: net::Bind::Loopback };
+        let dl1 = Instant::now() + Duration::from_secs(2);
+        let s1 = http::connect(l.target(), dl1).unwrap();
+        let f_tensor = probe(&l, s1, Some("tensorfold-nati"), dl1);
+        assert_eq!(f_tensor.kind, "openai");
+        assert_eq!(f_tensor.apis, vec!["openai", "ollama"]);
+        assert_eq!(f_tensor.models.ids, vec!["qwen-openai"]);
+
+        let dl2 = Instant::now() + Duration::from_secs(2);
+        let s2 = http::connect(l.target(), dl2).unwrap();
+        let f_ollama = probe(&l, s2, Some("ollama"), dl2);
+        assert_eq!(f_ollama.kind, "ollama");
+        assert_eq!(f_ollama.apis, vec!["openai", "ollama"]);
+        assert_eq!(f_ollama.models.ids, vec!["qwen-ollama"]);
+        handle.join().unwrap();
+    }
 }

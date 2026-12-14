@@ -138,7 +138,8 @@ fn a_tool_that_needs_a_card_waits_the_person_allows_and_the_answer_ends() {
     let (id, generation) = rig.create();
     rig.say(&id, generation, "r1", "look for model servers on this machine");
     rig.wait_for(&id, "[waiting for the person]", 15);
-    assert_eq!(rig.fake.as_ref().unwrap().requests().len(), 1, "the model is not asked again while the person decides");
+    let chat = |rig: &Rig| -> Vec<Seen> { rig.fake.as_ref().unwrap().requests().into_iter().filter(|r| r.path == CHAT).collect() };
+    assert_eq!(chat(&rig).len(), 1, "the model is not asked again while the person decides");
     let result = rig.record(&id).into_iter().find(|m| m["t"] == "tool").expect("the waiting result is in the record");
     let pending: Value = serde_json::from_str(result["content"].as_str().unwrap()).unwrap();
     let approval = pending["approval_id"].as_i64().expect("the answer names the card");
@@ -146,8 +147,9 @@ fn a_tool_that_needs_a_card_waits_the_person_allows_and_the_answer_ends() {
     assert_eq!(answered["ok"], json!(1), "{answered}");
     let lines = rig.wait_for(&id, "found nothing to report", 20);
     assert!(lines.iter().filter(|l| l.contains("[turn completed]")).count() >= 1, "{lines:?}");
-    assert_eq!(rig.fake.as_ref().unwrap().requests().len(), 2);
-    let second: Value = serde_json::from_slice(&rig.fake.as_ref().unwrap().requests()[1].body).unwrap();
+    let seen = chat(&rig);
+    assert_eq!(seen.len(), 2);
+    let second: Value = serde_json::from_slice(&seen[1].body).unwrap();
     let roles: Vec<&str> = second["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
     assert_eq!(roles, ["system", "user", "assistant", "tool", "user"], "the call, its waiting result and the host's message about the decision");
 }

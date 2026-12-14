@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.6,
-    "peak_mib": 22.9,
-    "wall_s": 1.63
+    "compile_s": 0.9,
+    "peak_mib": 21.8,
+    "wall_s": 0.34
   },
-  "date": "2026-11-16",
-  "hash": "48bd56f65ce4c0f8e2c36ff2fee06e5f2ce943adabf5522547ffe1bea244a75c",
+  "date": "2026-12-14",
+  "hash": "6708594b56526daab310d5f8fac20b09c556f88075fe1f27b5d928038040fc2d",
   "inputs": {
     "dependencies": [
       {
-        "hash": "a244a83fcb7abbc6cf8d01d0fd314e20cdc4a078b6ca46beaab5fe2edffa1265",
+        "hash": "7f33fdf2cfb851354ac994db1bce8cc54a9178598cfff20e40b704a2fa18c47a",
         "name": "lico-llm-wire"
       }
     ],

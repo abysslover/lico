@@ -62,7 +62,7 @@ fn world(name: &str) -> (Arc<Shared>, Log, &'static str) {
 }
 
 fn settings(model: &str) -> Settings {
-    Settings { model: Some(model.into()), target: Some(Target { addr: "127.0.0.1:11434".parse().unwrap(), api: Api::Ollama, model: model.into(), context_tokens: 4096 }), ..Settings::default() }
+    Settings { model: Some(model.into()), target: Some(Target { addr: "127.0.0.1:11434".parse().unwrap(), api: Api::Ollama, model: model.into(), context_tokens: 4096, ssh_host: None }), ..Settings::default() }
 }
 
 fn create(shared: &Arc<Shared>, kind: &str) -> (String, i64) {
@@ -161,7 +161,7 @@ fn a_restart_brings_the_session_back_disconnected_with_its_target_and_resume_sta
     let (recovered, _) = crate::session::Session::recovered(&loaded[0], &shared.cfg.log_dir, 500, 20);
     assert!(recovered.state == State::Disconnected);
     assert_eq!((recovered.provider, recovered.driver.is_none(), recovered.id.as_str()), (kind, true, id.as_str()));
-    assert_eq!(recovered.settings.target, Some(Target { addr: "127.0.0.1:11434".parse().unwrap(), api: Api::Ollama, model: "m1".into(), context_tokens: 4096 }));
+    assert_eq!(recovered.settings.target, Some(Target { addr: "127.0.0.1:11434".parse().unwrap(), api: Api::Ollama, model: "m1".into(), context_tokens: 4096, ssh_host: None }));
     // a restarted host registers its drivers first; a record of a kind that nobody serves stops the load, as an unknown provider always did
     let mut text: Value = serde_json::from_str(&std::fs::read_to_string(shared.cfg.registry_dir.join("sessions.json")).unwrap()).unwrap();
     text["sessions"][0]["provider"] = json!("nobody-serves-this");
@@ -251,7 +251,7 @@ fn the_last_local_choice_is_remembered_for_the_form_with_no_key_and_no_response_
     let shared = shared(&dir);
     let log: Log = Default::default();
     lico_driver::register(Arc::new(Dummy { kind: "local", log: log.clone() }));
-    let target = Target { addr: "127.0.0.1:11434".parse().unwrap(), api: Api::Ollama, model: "llama3".into(), context_tokens: 4096 };
+    let target = Target { addr: "127.0.0.1:11434".parse().unwrap(), api: Api::Ollama, model: "llama3".into(), context_tokens: 4096, ssh_host: None };
     let chosen = Settings { model: Some("llama3".into()), name: Some("my local".into()), target: Some(target), ..Settings::default() };
     crate::new_session::session_create(&shared, "local", 0, 0, 4096, None, "auto", chosen).unwrap();
     let options = crate::folders::options(&shared).unwrap();
@@ -269,4 +269,20 @@ fn the_last_local_choice_is_remembered_for_the_form_with_no_key_and_no_response_
     std::fs::write(shared.cfg.registry_dir.join("recent_folders.json"), damaged.to_string()).unwrap();
     let last = crate::folders::options(&shared).unwrap()["last"].clone();
     assert!(last.get("endpoint").is_none() && last.get("api").is_none() && last.get("context_tokens").is_none(), "{last}");
+
+    // Remote tunneled local target preserves ssh_host in last and status, while IPC rejects ssh_host on non-local kinds.
+    let remote_target = Target { addr: "127.0.0.1:8000".parse().unwrap(), api: Api::OpenAi, model: "qwen".into(), context_tokens: 262_144, ssh_host: Some("gpu-box".into()) };
+    let remote_chosen = Settings { model: Some("qwen".into()), target: Some(remote_target), ..Settings::default() };
+    let created = crate::new_session::session_create(&shared, "local", 0, 0, 4096, None, "auto", remote_chosen).unwrap();
+    let remote_sid = created["session"].as_str().unwrap().to_string();
+    let remote_opts = crate::folders::options(&shared).unwrap();
+    assert_eq!(remote_opts["last"]["ssh_host"], json!("gpu-box"));
+    let st = crate::core::status(&shared).unwrap();
+    let sess = st["sessions"].as_array().unwrap().iter().find(|s| s["session"] == remote_sid).unwrap();
+    assert_eq!(sess["ssh_host"], json!("gpu-box"));
+
+    let ok_req: Map<String, Value> = serde_json::from_value(json!({"op": "session.create", "kind": "local", "endpoint": "127.0.0.1:8000", "api": "openai", "model": "qwen", "ssh_host": "gpu-box"})).unwrap();
+    assert!(crate::ipc::valid_request("session.create", &ok_req));
+    let bad_kind_req: Map<String, Value> = serde_json::from_value(json!({"op": "session.create", "kind": "claude", "ssh_host": "gpu-box"})).unwrap();
+    assert!(!crate::ipc::valid_request("session.create", &bad_kind_req));
 }

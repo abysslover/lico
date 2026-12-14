@@ -237,7 +237,7 @@ def key_needed(status, body, truncated):
     return isinstance(v, dict) and isinstance(v.get('error'), (dict, str))
 def plain(kind, detail):
     return {'kind': kind, 'apis': [], 'auth': 'unknown', 'models': {'ids': [], 'total': 0, 'truncated': False}, 'detail': detail}
-def probe(addr, state, s, dl):
+def probe(addr, state, s, owner, dl):
     if state == 'speaks':
         return plain('not-http', 'speaks_first')
     if state == 'closed':
@@ -261,10 +261,12 @@ def probe(addr, state, s, dl):
     keyed = key_needed(status, body, trunc)
     apis = (['openai'] if openai is not None or keyed else []) + (['ollama'] if ollama is not None else [])
     empty = {'ids': [], 'total': 0, 'truncated': False}
-    if ollama is not None:
-        kind, auth, models = 'ollama', 'none_needed', ollama
+    if ollama is not None and openai is not None:
+        kind, auth, models = ('ollama', 'none_needed', ollama) if owner == 'ollama' else ('openai', 'none_needed', openai)
     elif openai is not None:
         kind, auth, models = 'openai', 'none_needed', openai
+    elif ollama is not None:
+        kind, auth, models = 'ollama', 'none_needed', ollama
     elif keyed:
         kind, auth, models = 'openai', 'key_needed', empty
     else:
@@ -279,10 +281,11 @@ def first_look(item):
 def run_one(first):
     i, ip, port, inode, addr, state, s, spent = first
     t0 = time.monotonic()
-    found = probe(addr, state, s, deadline)
+    owner = owners.get(inode)
+    found = probe(addr, state, s, owner, deadline)
     return i, {'port': port, 'bind': bind_of(ip), 'address': str(ip), 'kind': found['kind'], 'apis': found['apis'], 'auth': found['auth'],
                'models': found['models']['ids'], 'models_total': found['models']['total'], 'models_truncated': found['models']['truncated'],
-               'process': owners.get(inode), 'probe_ms': spent + int((time.monotonic() - t0) * 1000), 'detail': found['detail']}
+               'process': owner, 'probe_ms': spent + int((time.monotonic() - t0) * 1000), 'detail': found['detail']}
 # Stage 1: first contact with every socket at once, so the quiet period is waited for once for all of them; stage 2: the questions, PARALLEL at a time.
 with ThreadPoolExecutor(max_workers=max(1, len(probed))) as pool:
     firsts = list(pool.map(first_look, list(enumerate(probed))))

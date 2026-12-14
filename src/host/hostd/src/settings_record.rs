@@ -19,6 +19,15 @@ pub fn valid_effort(text: &str) -> bool {
     !text.is_empty() && text.len() <= 16 && text.bytes().all(|b| b.is_ascii_lowercase())
 }
 
+/// Validates a concrete SSH host alias (`1..=128` ASCII `[A-Za-z0-9._-]`, never starting with `-`).
+pub fn valid_ssh_host(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 128
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes.iter().all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'.' | b'_' | b'-'))
+}
+
 /// The fields of the registry record: `scratch` is always written, the rest only when chosen.
 pub fn settings_record_fields(settings: &Settings) -> Map<String, Value> {
     let mut fields = obj(json!({"scratch": settings.cwd.is_none()}));
@@ -36,6 +45,9 @@ pub fn settings_record_fields(settings: &Settings) -> Map<String, Value> {
     }
     if let Some(t) = &settings.target {
         fields.extend([("local_endpoint", json!(t.addr.to_string())), ("local_api", json!(t.api.word())), ("local_context", json!(t.context_tokens))].map(|(k, v)| (k.to_string(), v)));
+        if let Some(host) = &t.ssh_host {
+            fields.insert("local_ssh_host".to_string(), json!(host));
+        }
     }
     fields
 }
@@ -80,7 +92,12 @@ pub fn settings_from_record(value: &Value, session: &str) -> Result<Settings, St
             let addr = lico_driver::parse_endpoint(endpoint).ok_or_else(|| bad("local endpoint"))?;
             let api = value.get("local_api").and_then(Value::as_str).and_then(lico_driver::parse_api).ok_or_else(|| bad("local api"))?;
             let context_tokens = value.get("local_context").and_then(Value::as_u64).filter(|n| *n <= 1_048_576).ok_or_else(|| bad("local context"))? as u32;
-            Some(lico_driver::Target { addr, api, model: model.clone().ok_or_else(|| bad("model"))?, context_tokens })
+            let ssh_host = match value.get("local_ssh_host") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(host)) if valid_ssh_host(host) => Some(host.clone()),
+                Some(_) => return Err(bad("local ssh host")),
+            };
+            Some(lico_driver::Target { addr, api, model: model.clone().ok_or_else(|| bad("model"))?, context_tokens, ssh_host })
         }
         Some(_) => return Err(bad("local endpoint")),
     };

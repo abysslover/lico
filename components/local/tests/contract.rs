@@ -38,6 +38,7 @@ struct Rig {
     dir: PathBuf,
     record: PathBuf,
     target: Target,
+    connect_addr: Option<SocketAddr>,
     said: Mutex<Said>,
     turn_done: Condvar,
     answers: Mutex<VecDeque<Result<Answer, String>>>,
@@ -45,7 +46,7 @@ struct Rig {
 
 impl Surface for Rig {
     fn begin(&self) -> Result<Begin, &'static str> {
-        Ok(Begin { target: self.target.clone(), record: self.record.clone() })
+        Ok(Begin { target: self.target.clone(), connect_addr: self.connect_addr, record: self.record.clone() })
     }
     fn note(&self, text: &str) {
         self.said.lock().unwrap().notes.push(text.to_string());
@@ -76,7 +77,8 @@ fn rig_in(dir: PathBuf, addr: SocketAddr, api: Api, context: u32) -> Arc<Rig> {
     Arc::new(Rig {
         record: dir.join("local").join("s1.jsonl"),
         dir,
-        target: Target { addr, api, model: "fake".into(), context_tokens: context },
+        target: Target { addr, api, model: "fake".into(), context_tokens: context, ssh_host: None },
+        connect_addr: None,
         said: Mutex::default(),
         turn_done: Condvar::new(),
         answers: Mutex::default(),
@@ -140,8 +142,12 @@ fn has(lines: &[String], needle: &str) -> bool {
     lines.iter().any(|l| l.contains(needle))
 }
 
+fn chat_reqs(fake: &Fake) -> Vec<Seen> {
+    fake.requests().into_iter().filter(|r| r.path == CHAT).collect()
+}
+
 fn body(fake: &Fake, n: usize) -> Value {
-    serde_json::from_slice(&fake.requests()[n].body).unwrap()
+    serde_json::from_slice(&chat_reqs(fake)[n].body).unwrap()
 }
 
 fn roles(body: &Value) -> Vec<&str> {
@@ -169,7 +175,7 @@ fn a_message_streams_the_answer_line_by_line_to_the_host_and_both_sides_into_the
     assert_eq!(sent["messages"][1], json!({"role": "user", "content": "hi lico"}));
     let names: Vec<&str> = sent["tools"].as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["alpha", "beta"], "the tools the host offers, in its order");
-    assert_eq!(fake.requests()[0].header("authorization"), None, "no key unless the server asks for one");
+    assert_eq!(chat_reqs(&fake)[0].header("authorization"), None, "no key unless the server asks for one");
     link.stop();
 }
 
@@ -223,11 +229,12 @@ fn a_tool_that_answers_pending_ends_the_turn_waiting_and_the_next_message_goes_o
     rig.wait_turns(1);
     assert!(has(&rig.notes(), "[tool alpha] waiting for the person"), "{:?}", rig.notes());
     assert_eq!(rig.said.lock().unwrap().finished, [(true, vec!["[waiting for the person]".to_string()])], "a waiting turn is a turn that ended well");
-    assert_eq!(fake.requests().len(), 1, "the model is not asked again while the person decides");
+    assert_eq!(fake.requests().len(), 2, "one /v1/models probe plus one chat completion");
+    assert_eq!(chat_reqs(&fake).len(), 1, "the model is not asked again while the person decides");
     assert!(matches!(&rig.record()[2], Message::Tool { content, .. } if content.contains("pending")), "the waiting answer is in the record");
     link.send_input("n1", "[host] the person allowed alpha").unwrap();
     rig.wait_turns(2);
-    assert!(has(&rig.agent(), "ok, noted") && fake.requests().len() == 2);
+    assert!(has(&rig.agent(), "ok, noted") && chat_reqs(&fake).len() == 2);
     link.stop();
 }
 
@@ -245,7 +252,7 @@ fn a_key_is_looked_for_only_when_the_server_asks_and_is_never_said_or_recorded()
     let mut link = start(&rig, &keys);
     link.send_input("r1", "hello").unwrap();
     rig.wait_turns(1);
-    let seen = fake.requests();
+    let seen = chat_reqs(&fake);
     assert_eq!((seen[0].authorization(), seen[1].authorization()), (None, Some("Bearer SECRET-KEY-123")), "the key goes only after the server asked for one");
     assert!(has(&rig.agent(), "welcome") && !rig.everything().contains("SECRET-KEY-123"), "the key is nowhere in what the host was told or in the record");
     link.stop();
@@ -258,7 +265,7 @@ fn a_key_is_looked_for_only_when_the_server_asks_and_is_never_said_or_recorded()
     rig.wait_turns(1);
     let said = rig.said.lock().unwrap().finished.clone();
     assert!(!said[0].0 && has(&said[0].1, "[turn failed]") && has(&said[0].1, &format!("lico local-key set {}", fake.addr())), "{said:?}");
-    assert_eq!(fake.requests().len(), 1, "no second request without a key");
+    assert_eq!(chat_reqs(&fake).len(), 1, "no second request without a key");
     assert_eq!(rig.record(), vec![Message::User("hello".into())]);
     link.stop();
 }
@@ -292,7 +299,7 @@ fn a_stop_cancels_a_running_stream_within_about_a_second_keeps_the_record_and_a_
     let mut link = start(&rig, &Arc::new(MemKeys::default()));
     link.send_input("r1", "go on").unwrap();
     let end = Instant::now() + Duration::from_secs(5);
-    while fake.requests().is_empty() || !has(&rig.agent(), "first line") {
+    while chat_reqs(&fake).is_empty() || !has(&rig.agent(), "first line") {
         assert!(Instant::now() < end, "the stream did not start");
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -316,7 +323,7 @@ fn a_full_queue_says_busy_and_a_second_start_on_the_same_record_shows_the_model_
     let mut link = start(&rig, &Arc::new(MemKeys::default()));
     link.send_input("r0", "in the turn").unwrap();
     let end = Instant::now() + Duration::from_secs(5);
-    while fake.requests().is_empty() {
+    while chat_reqs(&fake).is_empty() {
         assert!(Instant::now() < end, "the first turn did not start");
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -398,7 +405,7 @@ fn a_server_that_cannot_call_tools_is_asked_again_without_them_and_the_session_s
     let mut link = start(&rig, &Arc::new(MemKeys::default()));
     link.send_input("r1", "hello").unwrap();
     rig.wait_turns(1);
-    assert_eq!(fake.requests().len(), 2);
+    assert_eq!(chat_reqs(&fake).len(), 2);
     assert!(body(&fake, 0).get("tools").is_some() && body(&fake, 1).get("tools").is_none());
     assert!(has(&rig.notes(), "text only") && has(&rig.agent(), "plain answer"));
     link.send_input("r2", "again").unwrap();
@@ -417,7 +424,7 @@ fn an_old_part_of_the_conversation_that_no_longer_fits_the_window_is_left_out_an
         rig.wait_turns(n);
     }
     assert!(has(&rig.notes(), "oldest turns are no longer sent to the model"), "{:?}", rig.notes());
-    let last = body(&fake, fake.requests().len() - 1);
+    let last = body(&fake, chat_reqs(&fake).len() - 1);
     let users = last["messages"].as_array().unwrap().iter().filter(|m| m["role"] == "user").count();
     assert!(users < 4 && last["messages"][1]["content"].as_str().unwrap().starts_with(&format!("{}", 4 - users + 1)), "whole oldest turns were dropped: {users} users");
     assert_eq!(rig.record().len(), 8, "nothing was dropped from the record");
@@ -461,4 +468,84 @@ fn for_an_ollama_server_the_window_and_tool_support_are_asked_of_the_server_when
     let chat = fake.requests().into_iter().filter(|r| r.path == "/api/chat").last().unwrap();
     assert_eq!(serde_json::from_slice::<Value>(&chat.body).unwrap()["options"]["num_ctx"], 4096);
     link.stop();
+}
+
+#[test]
+fn openai_server_reads_v1_models_context_window_and_remote_ssh_never_reads_local_keyring() {
+    let models = json!({"object": "list", "data": [{"id": "fake", "context_length": 262144, "capabilities": {"limits": {"context_window": 262144, "tools": true}}}]}).to_string();
+    let fake = Fake::start(
+        Script::new()
+            .on("GET", "/v1/models", Behaviour::Answer(Reply::json(200, &models)))
+            .on("POST", CHAT, sse(&[text("fits in 262k"), Piece::Finish("stop".into()), Piece::End])),
+    )
+    .unwrap();
+    let rig = rig("openai_262k", fake.addr(), Api::OpenAi, 0);
+    let mut link = start(&rig, &Arc::new(MemKeys::default()));
+    // > 8192 estimated tokens (40,000 ASCII chars ~= 11,428 tokens) would fail under 8192 default, succeeds under 262144
+    link.send_input("r1", &"a".repeat(40_000)).unwrap();
+    rig.wait_turns(1);
+    assert!(has(&rig.agent(), "fits in 262k"), "{:?}", rig.said.lock().unwrap());
+    // Too-large prompt still reports the detected 262144 window in ModelError::TooBig
+    link.send_input("r2", &"b".repeat(1_000_000)).unwrap();
+    rig.wait_turns(2);
+    assert!(has(&rig.last_lines(), "the window is 262144"), "{:?}", rig.last_lines());
+    link.stop();
+
+    // Tunneled ssh_host target must NEVER consult local keyring even if a key exists for that ephemeral addr and server returns 401
+    let fake = Fake::start(Script::new().on("POST", CHAT, Behaviour::Answer(Reply::json(401, &openai_error("Unauthorized", "invalid_api_key"))))).unwrap();
+    let keys = Arc::new(MemKeys::default());
+    keys.0.lock().unwrap().insert(fake.addr(), "MUST-NOT-BE-SENT".into());
+    let dir = std::env::temp_dir().join(format!("lico-local-contract-ssh-{}", std::process::id()));
+    let rig = Arc::new(Rig {
+        record: dir.join("local").join("s_ssh.jsonl"),
+        dir,
+        target: Target { addr: fake.addr(), api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) },
+        connect_addr: None,
+        said: Mutex::default(),
+        turn_done: Condvar::new(),
+        answers: Mutex::default(),
+    });
+    let mut link = start(&rig, &keys);
+    link.send_input("r1", "hello").unwrap();
+    rig.wait_turns(1);
+    assert_eq!(chat_reqs(&fake).len(), 1, "no retry with keyring secret for an SSH tunnel");
+    assert!(has(&rig.last_lines(), "only keyless remote servers are supported over SSH"), "{:?}", rig.last_lines());
+    assert!(!rig.everything().contains("MUST-NOT-BE-SENT"));
+    link.stop();
+
+    // connect_addr routes HTTP traffic to the tunnel socket while end_lines displays target.ssh_host + target.addr
+    let gone_fake = Fake::start(Script::new()).unwrap();
+    let unreachable_port = gone_fake.addr().port();
+    gone_fake.stop();
+    let dir2 = std::env::temp_dir().join(format!("lico-local-contract-tun-{}", std::process::id()));
+    let remote_target = format!("127.0.0.1:{unreachable_port}").parse().unwrap();
+    let rig2 = Arc::new(Rig {
+        record: dir2.join("local").join("s_tun.jsonl"),
+        dir: dir2,
+        target: Target { addr: remote_target, api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) },
+        connect_addr: Some(fake.addr()),
+        said: Mutex::default(),
+        turn_done: Condvar::new(),
+        answers: Mutex::default(),
+    });
+    let mut link2 = start(&rig2, &keys);
+    link2.send_input("r1", "via tunnel").unwrap();
+    rig2.wait_turns(1);
+    assert_eq!(chat_reqs(&fake).len(), 2, "HTTP routed to connect_addr while target.addr holds remote port");
+    let gone_rig = Arc::new(Rig {
+        record: rig2.record.with_file_name("s_gone.jsonl"),
+        dir: rig2.dir.clone(),
+        target: Target { addr: remote_target, api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) },
+        connect_addr: Some(remote_target),
+        said: Mutex::default(),
+        turn_done: Condvar::new(),
+        answers: Mutex::default(),
+    });
+    let mut link3 = start(&gone_rig, &keys);
+    link3.send_input("r1", "hello").unwrap();
+    gone_rig.wait_turns(1);
+    let expected = format!("gpu-box (127.0.0.1:{unreachable_port})");
+    assert!(has(&gone_rig.last_lines(), &expected), "{:?}", gone_rig.last_lines());
+    link2.stop();
+    link3.stop();
 }

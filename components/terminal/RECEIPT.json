@@ -5,11 +5,11 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 6.3,
-    "peak_mib": 9.3,
-    "wall_s": 7.76
+    "compile_s": 0.1,
+    "peak_mib": 10.5,
+    "wall_s": 7.75
   },
-  "date": "2026-12-12",
+  "date": "2026-12-14",
   "hash": "0e8ece1989915415c984bb5be973f87014ee73f5215f57bd15e5e8949da2297d",
   "inputs": {
     "dependencies": [

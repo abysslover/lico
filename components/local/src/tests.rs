@@ -6,7 +6,16 @@ use lico_driver::Api;
 use lico_llm_wire::{Failure, FailureKind};
 
 fn target() -> Target {
-    Target { addr: "127.0.0.1:11434".parse().unwrap(), api: Api::OpenAi, model: "gemma".into(), context_tokens: 0 }
+    Target { addr: "127.0.0.1:11434".parse().unwrap(), api: Api::OpenAi, model: "gemma".into(), context_tokens: 0, ssh_host: None }
+}
+
+#[test]
+fn a_tunneled_target_reports_its_ssh_host_and_rejects_keyed_remote_servers() {
+    let remote = Target { ssh_host: Some("gpu-box".into()), ..target() };
+    let key_err = end_lines(&TurnEnd::Failed(Failed::Model(failure(FailureKind::KeyNeeded, ""))), &remote);
+    assert_eq!(key_err, ["[turn failed]", "[error] the remote server wants a key; only keyless remote servers are supported over SSH"]);
+    let gone_err = end_lines(&TurnEnd::Failed(Failed::Port(ModelError::Gone)), &remote);
+    assert_eq!(gone_err, ["[turn failed]", "[error] no server at gpu-box (127.0.0.1:11434); the next message tries again"]);
 }
 
 fn failure(kind: FailureKind, message: &str) -> Failure {

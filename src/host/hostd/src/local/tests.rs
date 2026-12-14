@@ -37,7 +37,7 @@ fn world(name: &str) -> World {
 }
 
 fn settings(addr: SocketAddr, api: lico_driver::Api, context: u32) -> Settings {
-    Settings { model: Some("fake".into()), target: Some(Target { addr, api, model: "fake".into(), context_tokens: context }), ..Settings::default() }
+    Settings { model: Some("fake".into()), target: Some(Target { addr, api, model: "fake".into(), context_tokens: context, ssh_host: None }), ..Settings::default() }
 }
 
 fn create(w: &World, addr: SocketAddr, api: lico_driver::Api, context: u32) -> (String, i64) {
@@ -82,6 +82,10 @@ fn sse(pieces: &[Piece]) -> Behaviour {
 
 const CHAT: &str = "/v1/chat/completions";
 
+fn chat_reqs(fake: &Fake) -> Vec<Seen> {
+    fake.requests().into_iter().filter(|r| r.path == CHAT).collect()
+}
+
 fn has(lines: &[String], needle: &str) -> bool {
     lines.iter().any(|l| l.contains(needle))
 }
@@ -105,7 +109,7 @@ fn a_message_streams_the_answer_into_the_real_log_and_the_model_is_offered_the_h
     wait_idle(&w, &id);
     let lines = log(&w, &id);
     assert!(has(&lines, "Hello there") && has(&lines, "second line") && has(&lines, "[turn completed]"), "{lines:?}");
-    let body: Value = serde_json::from_slice(&fake.requests()[0].body).unwrap();
+    let body: Value = serde_json::from_slice(&chat_reqs(&fake)[0].body).unwrap();
     let names: Vec<&str> = body["tools"].as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"], "the host's tools, in its order, without clipboard writing while that is switched off");
 }
@@ -127,7 +131,7 @@ fn a_tool_round_runs_the_hosts_tool_and_the_model_gets_its_result() {
     let m = record(&w, &id);
     assert_eq!(m.len(), 4);
     assert!(matches!(&m[2], Message::Tool { call_id, name, content } if call_id == "c1" && name == "sessions" && content.contains("sessions")), "{:?}", m[2]);
-    let second: Value = serde_json::from_slice(&fake.requests()[1].body).unwrap();
+    let second: Value = serde_json::from_slice(&chat_reqs(&fake)[1].body).unwrap();
     assert_eq!(second["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect::<Vec<_>>(), ["system", "user", "assistant", "tool"]);
 }
 
@@ -145,12 +149,12 @@ fn a_tool_that_needs_a_card_ends_the_turn_waiting_and_the_decision_message_start
     wait_idle(&w, &id);
     let lines = log(&w, &id);
     assert!(has(&lines, "[tool llm_endpoints] waiting for the person") && has(&lines, "[waiting for the person]"), "{lines:?}");
-    assert_eq!(fake.requests().len(), 1, "the model is not asked again while the person decides");
+    assert_eq!(chat_reqs(&fake).len(), 1, "the model is not asked again while the person decides");
     assert!(matches!(&record(&w, &id)[2], Message::Tool { content, .. } if content.contains("pending")), "the waiting answer is in the record");
     // the host's message about the decision is an input like any other
     crate::input::send(&w.shared, &id, Some(generation), "n1", "[host] the person allowed llm_endpoints", Origin::Host, None).unwrap();
     wait_idle(&w, &id);
-    assert!(has(&log(&w, &id), "ok, noted") && fake.requests().len() == 2);
+    assert!(has(&log(&w, &id), "ok, noted") && chat_reqs(&fake).len() == 2);
 }
 
 #[test]
@@ -174,7 +178,7 @@ fn closing_the_session_cancels_a_running_stream_within_about_a_second_and_keeps_
     let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
     say(&w, &id, generation, "r1", "go on");
     let end = Instant::now() + Duration::from_secs(5);
-    while fake.requests().is_empty() || !has(&log(&w, &id), "first line") {
+    while chat_reqs(&fake).is_empty() || !has(&log(&w, &id), "first line") {
         assert!(Instant::now() < end, "the stream did not start");
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -201,7 +205,7 @@ fn a_resume_after_a_close_reads_the_record_again_and_the_model_sees_the_earlier_
     let generation = resumed["generation"].as_i64().unwrap();
     say(&w, &id, generation, "r2", "what was the number");
     wait_idle(&w, &id);
-    let second: Value = serde_json::from_slice(&fake.requests()[1].body).unwrap();
+    let second: Value = serde_json::from_slice(&chat_reqs(&fake)[1].body).unwrap();
     let roles: Vec<&str> = second["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
     assert_eq!(roles, ["system", "user", "assistant", "user"]);
     assert_eq!(second["messages"][1]["content"], "remember the number 42");
@@ -242,7 +246,7 @@ fn the_driver_takes_a_session_only_with_a_target_that_has_a_model_and_a_tool_ans
     let create_with = |settings: Settings| crate::new_session::session_create(&w.shared, w.kind, 0, 0, 4096, None, "auto", settings);
     assert_eq!(create_with(Settings::default()).unwrap_err(), "bad_request", "no target chosen");
     let addr: SocketAddr = "127.0.0.1:9".parse().unwrap();
-    assert_eq!(create_with(Settings { model: Some(String::new()), target: Some(Target { addr, api: lico_driver::Api::OpenAi, model: String::new(), context_tokens: 0 }), ..Settings::default() }).unwrap_err(), "bad_request", "a target with no model, though the model chosen is the same empty one");
+    assert_eq!(create_with(Settings { model: Some(String::new()), target: Some(Target { addr, api: lico_driver::Api::OpenAi, model: String::new(), context_tokens: 0, ssh_host: None }), ..Settings::default() }).unwrap_err(), "bad_request", "a target with no model, though the model chosen is the same empty one");
     assert!(matches!(hosttools::answer(crate::mcp::Answer::Text("said".into())), Answer::Text(t) if t == "said"));
     assert!(matches!(hosttools::answer(crate::mcp::Answer::Blocks(Vec::new())), Answer::Blocks));
 }
@@ -289,7 +293,7 @@ fn a_reply_that_waited_for_the_turn_is_sent_to_the_model_when_the_turn_ends() {
     });
     say(&w, &id, generation, "r1", "the first message");
     wait_idle(&w, &id);
-    let asked = fake.requests();
+    let asked = chat_reqs(&fake);
     assert_eq!(asked.len(), 2, "the second turn is the deferred reply");
     assert!(String::from_utf8_lossy(&asked[1].body).contains("a reply that came while the turn ran"));
     assert!(crate::core::find(&w.shared, &id).unwrap().lock().unwrap().peer_turn.deferred_replies.is_empty());
@@ -301,4 +305,130 @@ fn the_key_command_refuses_a_bad_endpoint_and_a_bad_command_before_it_touches_th
     for bad in [args(&[]), args(&["set"]), args(&["set", "192.168.1.5:80"]), args(&["set", "localhost:80"]), args(&["forget", "127.0.0.1:80"]), args(&["clear", "0.0.0.0:80"]), args(&["set", "127.0.0.1:80", "extra"])] {
         assert_eq!(key_command(&bad), 2, "{bad:?}");
     }
+}
+
+#[test]
+fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects_unreachable() {
+    use std::os::unix::fs::PermissionsExt;
+    crate::seed_for_tests();
+    let dir = std::env::temp_dir().join(format!("lico_local_tun_{}", lico_util::random::random_hex(6)));
+    let mut cfg = crate::test_shared::config(&dir);
+    let mock_ssh = dir.join("mock_ssh.py");
+    let pid_log = dir.join("pids.log");
+    let script = [
+        "#!/usr/bin/env python3",
+        "import os, signal, socket, sys, threading",
+        "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))",
+        "args = sys.argv[1:]",
+        "host = args[args.index('--') + 1]",
+        "if host == 'offline-box':",
+        "    sys.exit(255)",
+        "_, lport, _, rport = args[args.index('-L') + 1].split(':')",
+        "srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)",
+        "srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)",
+        "srv.bind(('127.0.0.1', int(lport)))",
+        "srv.listen(16)",
+        &format!("with open({pid_log:?}, 'a') as f:"),
+        "    f.write(str(os.getpid()) + '\\n')",
+        "def pipe(src, dst):",
+        "    try:",
+        "        while data := src.recv(65536):",
+        "            dst.sendall(data)",
+        "    except OSError:",
+        "        pass",
+        "    finally:",
+        "        for s in (src, dst):",
+        "            try: s.close()",
+        "            except OSError: pass",
+        "while True:",
+        "    c, _ = srv.accept()",
+        "    try:",
+        "        u = socket.create_connection(('127.0.0.1', int(rport)), timeout=2)",
+        "    except OSError:",
+        "        c.close()",
+        "        continue",
+        "    threading.Thread(target=pipe, args=(c, u), daemon=True).start()",
+        "    threading.Thread(target=pipe, args=(u, c), daemon=True).start()",
+    ].join("\n") + "\n";
+    std::fs::write(&mock_ssh, script).unwrap();
+    std::fs::set_permissions(&mock_ssh, std::fs::Permissions::from_mode(0o700)).unwrap();
+    cfg.ssh_bin = mock_ssh;
+    let shared = Arc::new(crate::test_shared::shared_with(cfg));
+    let kind: &'static str = Box::leak(format!("local-tun-{}", lico_util::random::random_hex(4)).into_boxed_str());
+    lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
+    let w = World { shared: shared.clone(), kind };
+
+    let models_json = json!({"object": "list", "data": [{"id": "fake", "context_length": 262144, "capabilities": {"limits": {"context_window": 262144, "tools": true}}}]}).to_string();
+    let fake = Fake::start(
+        Script::new()
+            .on("GET", "/v1/models", Behaviour::Answer(Reply::json(200, &models_json)))
+            .times(1, "POST", CHAT, sse(&[Piece::Call { id: Some("c1".into()), name: "sessions".into(), args: "{}".into(), split: 0 }, Piece::Finish("tool_calls".into()), Piece::End]))
+            .times(1, "POST", CHAT, sse(&[text("saw sessions over tunnel"), Piece::Finish("stop".into()), Piece::End]))
+            .on("POST", CHAT, sse(&[text("resumed ok"), Piece::Finish("stop".into()), Piece::End])),
+    )
+    .unwrap();
+
+    // Unreachable host fails fast with ssh_unreachable and leaves no session behind.
+    let bad = crate::new_session::session_create(
+        &shared,
+        kind,
+        0,
+        0,
+        4096,
+        None,
+        "auto",
+        Settings {
+            model: Some("fake".into()),
+            target: Some(Target { addr: fake.addr(), api: lico_driver::Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("offline-box".into()) }),
+            ..Settings::default()
+        },
+    );
+    assert_eq!(bad.unwrap_err(), "ssh_unreachable");
+    assert!(shared.sessions.read().unwrap().is_empty());
+
+    // Reachable SSH host opens tunnel, probes /v1/models, runs tool call turn, closes and kills ssh PID, then resumes.
+    let reply = crate::new_session::session_create(
+        &shared,
+        kind,
+        0,
+        0,
+        4096,
+        None,
+        "auto",
+        Settings {
+            model: Some("fake".into()),
+            target: Some(Target { addr: fake.addr(), api: lico_driver::Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) }),
+            ..Settings::default()
+        },
+    )
+    .unwrap();
+    let id = reply["session"].as_str().unwrap().to_string();
+    let gen1 = reply["generation"].as_i64().unwrap();
+    say(&w, &id, gen1, "r1", "check sessions");
+    wait_idle(&w, &id);
+    assert!(has(&log(&w, &id), "saw sessions over tunnel"), "{:?}", log(&w, &id));
+
+    let pids_1: Vec<String> = std::fs::read_to_string(&pid_log).unwrap().lines().map(str::to_string).collect();
+    assert_eq!(pids_1.len(), 1);
+    let pid1 = &pids_1[0];
+    assert!(std::path::Path::new(&format!("/proc/{pid1}")).exists());
+
+    crate::lifecycle::session_close_opts(&shared, &id, gen1, None, false, false).unwrap();
+    let wait_dead = Instant::now() + Duration::from_secs(3);
+    while std::path::Path::new(&format!("/proc/{pid1}")).exists() {
+        assert!(Instant::now() < wait_dead, "tunnel pid {pid1} still alive after close");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let resumed = crate::core::session_resume(&shared, &id, gen1).unwrap();
+    let gen2 = resumed["generation"].as_i64().unwrap();
+    say(&w, &id, gen2, "r2", "after resume");
+    wait_idle(&w, &id);
+    assert!(has(&log(&w, &id), "resumed ok"), "{:?}", log(&w, &id));
+
+    let pids_2: Vec<String> = std::fs::read_to_string(&pid_log).unwrap().lines().map(str::to_string).collect();
+    assert_eq!(pids_2.len(), 2);
+    assert_ne!(pids_2[0], pids_2[1]);
+    crate::core::session_purge(&shared, &id, gen2).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
 }

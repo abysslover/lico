@@ -132,7 +132,8 @@ fn target_of_request(request: &Map<String, Value>) -> Option<lico_driver::Target
     let api = lico_driver::parse_api(request.get("api")?.as_str()?)?;
     let model = request.get("model")?.as_str().filter(|m| !m.is_empty())?.to_string();
     let context_tokens = request.get("context_tokens").and_then(Value::as_u64).unwrap_or(0) as u32;
-    Some(lico_driver::Target { addr, api, model, context_tokens })
+    let ssh_host = request.get("ssh_host").and_then(Value::as_str).filter(|s| crate::settings_record::valid_ssh_host(s)).map(str::to_string);
+    Some(lico_driver::Target { addr, api, model, context_tokens, ssh_host })
 }
 
 /// What the status entry of a session says about its choices.
@@ -149,6 +150,9 @@ pub fn annotate(entry: &mut Value, s: &Session) {
         if let Some(value) = value {
             entry[key] = json!(value);
         }
+    }
+    if let Some(ssh_host) = s.settings.target.as_ref().and_then(|t| t.ssh_host.as_ref()) {
+        entry["ssh_host"] = json!(ssh_host);
     }
 }
 
@@ -184,9 +188,10 @@ pub(crate) fn last_of(kind: &str, account: Option<&str>, mode: &str, chosen: &Se
         }
     }
     if let Some(t) = &chosen.target {
-        // a local session: where its model is (an address, a format and the window the person chose), never a key or anything a server said
+        // a local session: where its model is (an address, a format, the window, and optional ssh host), never a key or anything a server said
         last.extend([("endpoint", json!(t.addr.to_string())), ("api", json!(t.api.word()))].map(|(k, v)| (k.to_string(), v)));
         if t.context_tokens > 0 { last.insert("context_tokens".into(), json!(t.context_tokens)); }
+        if let Some(host) = &t.ssh_host { last.insert("ssh_host".into(), json!(host)); }
     }
     last
 }
@@ -201,10 +206,11 @@ fn parse_record(text: &str) -> (Vec<String>, Map<String, Value>) {
     let parsed: Value = serde_json::from_str(text).unwrap_or_default();
     let list = parsed["folders"].as_array().cloned().unwrap_or_default();
     let folders = list.iter().filter_map(Value::as_str).filter(|f| valid_path_shape(f) && Path::new(f).is_absolute()).take(RECENT).map(str::to_string).collect();
-    let checks: [(&str, fn(&str) -> bool); 8] = [
+    let checks: [(&str, fn(&str) -> bool); 9] = [
         ("kind", |s| matches!(s, "claude" | "codex" | "local" | "agy")),
         ("endpoint", |s| lico_driver::parse_endpoint(s).is_some()),
         ("api", |s| lico_driver::parse_api(s).is_some()),
+        ("ssh_host", crate::settings_record::valid_ssh_host),
         ("account", |s| !s.is_empty() && s.chars().count() <= 64 && !s.chars().any(char::is_control)),
         ("mode", |s| matches!(s, "auto" | "default")),
         ("cwd", |s| valid_path_shape(s) && Path::new(s).is_absolute()),

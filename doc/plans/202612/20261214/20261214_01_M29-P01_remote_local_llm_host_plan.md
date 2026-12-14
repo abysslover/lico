@@ -1,6 +1,6 @@
 # M29-P01 Plan: Remote Local LLM Host Support Over SSH Loopback Tunnel
 
-- Status: in_progress
+- Status: done
 - Version: 1.0.0
 - Branch: `phase/M29-P01-remote-local-llm-host` (from `main` `3b4ade1`, `lico 0.9.72`)
 - Milestone: [M29](../../../milestones/202612/20261214/20261214_01_M29_remote_local_llm_and_sandbox_runner_milestone.md)

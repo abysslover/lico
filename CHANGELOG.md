@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.73 — 2026-12-14 (`M29-P01`)
+
+- **Remote Local LLM sessions over per-session SSH loopback tunnels (`local::tunnel`), dual-API `openai` discovery priority, and OpenAI `/v1/models` context-window detection.**
+  - `lico-driver` bumped to `0.0.2`: `Target` carries optional `ssh_host: Option<String>`.
+  - `lico-llm-wire` bumped to `0.1.1`: `read_openai_models(body, model) -> Show` parses `context_length` and `capabilities.limits.{context_window, tools}`.
+  - `lico-local` bumped to `0.0.2`: `Begin` carries optional `connect_addr: Option<SocketAddr>` so SSH-tunneled traffic connects via the local forwarded socket while turn-end lines report `<host> (<remote_addr>)`; OpenAI sessions probe `GET /v1/models` once at start for context size and tool capability; SSH targets never consult the local keyring and report keyless-only guidance if the remote server asks for a key.
+  - Discovery (`llm.discover`, both host probe and remote Python script) prefers `openai` when both `/v1/models` and `/api/tags` return `200` and the owning process is not `ollama`.
+  - Host (`local/tunnel.rs`, `ssh::ssh_tunnel_command`, `ipc.rs`, `folders.rs`, `settings_record.rs`, `cli.rs`) opens `ssh -N -L 127.0.0.1:<local>:127.0.0.1:<remote>` per session start/resume, terminates the tunnel process on close/purge/drop, rejects non-local `ssh_host` requests in `session.create`, and adds `--ssh-host` to `lico session create --kind local`.
+
 ## 0.9.72 — 2026-12-14 (`M28-P10`)
 
 - **Cycle of 31 modules cut to 15, and two-way pairs from 23 to 7 (group A, leaves and moves with no port).** No behaviour changed. Thirteen moves and pure-leaf extractions cut non-essential dependency edges from the host's central cycle (31 modules, 23 two-way pairs at `39d924b`) down to 15 modules and 7 two-way pairs (6 inside the 15-module SCC plus the separate `login`/`signin` pair; `pane`, `cli`, `chats`, `ssh_remote`, `native`, `registry`, `clipboard`, `mcp`, `worktree`, `fsview`, `handoff`, `inbox_read` and several host helpers left the cycle, and `memory`/`vdisplay` split off in S11 and dissolved in S12).

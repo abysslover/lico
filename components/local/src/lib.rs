@@ -26,9 +26,10 @@ pub trait Keys: Send + Sync {
     fn get(&self, addr: SocketAddr) -> Option<String>;
 }
 
-/// What the host gives a session that starts: the model server the person chose and the file of the conversation record.
+/// What the host gives a session that starts: the model server the person chose, an optional loopback tunnel address to connect to instead of `target.addr`, and the file of the conversation record.
 pub struct Begin {
     pub target: Target,
+    pub connect_addr: Option<SocketAddr>,
     pub record: std::path::PathBuf,
 }
 
@@ -75,7 +76,8 @@ impl Local {
 
     /// Starts the session's work (also after a restart or a resume): opens the record, starts the thread that runs the turns and returns the handle the host keeps.
     pub fn start(&self, surface: Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str> {
-        let Begin { target, record: path } = surface.begin()?;
+        let Begin { target, connect_addr, record: path } = surface.begin()?;
+        let connect_addr = connect_addr.unwrap_or(target.addr);
         let (convo, opened) = match Convo::open(&path) {
             Ok(done) => done,
             Err(e) => {
@@ -88,7 +90,7 @@ impl Local {
         }
         let cancel = http::Cancel::new();
         let (tx, rx) = mpsc::sync_channel::<Job>(QUEUE);
-        let model = model::HostModel::new(target, self.keys.clone(), cancel.clone(), surface.clone());
+        let model = model::HostModel::new(target, connect_addr, self.keys.clone(), cancel.clone(), surface.clone());
         let worker = Worker { surface, convo, model, cancel: cancel.clone() };
         std::thread::Builder::new().name("local-session".into()).spawn(move || worker.run(rx)).map_err(|_| "busy")?;
         Ok(Box::new(Handle { tx: Some(tx), cancel, path }))
@@ -235,10 +237,14 @@ impl Worker {
 
 /// The lines for the end of a turn: a plain word for what happened, and for a failure what the person can do about it.
 fn end_lines(end: &TurnEnd, target: &Target) -> Vec<String> {
-    let endpoint = target.addr.to_string();
+    let endpoint = match &target.ssh_host {
+        Some(host) => format!("{host} ({})", target.addr),
+        None => target.addr.to_string(),
+    };
     let failure = |f: &lico_llm_wire::Failure| -> Vec<String> {
         use lico_llm_wire::FailureKind as K;
         let first = match f.kind {
+            K::KeyNeeded if target.ssh_host.is_some() => "[error] the remote server wants a key; only keyless remote servers are supported over SSH".to_string(),
             K::KeyNeeded => format!("[error] the server wants a key; store one with: lico local-key set {endpoint}"),
             K::ModelMissing => format!("[error] the server has no model {}; make a new session with another model", target.model),
             K::ContextTooLong => "[error] the conversation is longer than the model's window; start a new session or choose a larger window".to_string(),

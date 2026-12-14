@@ -77,11 +77,14 @@ fn the_defaults_of_a_driver_and_a_link_are_the_ones_the_older_kinds_rely_on() {
 #[test]
 fn what_a_driver_accepts_is_what_it_says_and_a_target_is_a_plain_value() {
     let addr: SocketAddr = "127.0.0.1:11434".parse().unwrap();
-    let target = Target { addr, api: Api::Ollama, model: "m".to_string(), context_tokens: 0 };
+    let target = Target { addr, api: Api::Ollama, model: "m".to_string(), context_tokens: 0, ssh_host: None };
+    let remote = Target { addr, api: Api::OpenAi, model: "m".to_string(), context_tokens: 0, ssh_host: Some("gpu-box".into()) };
     let driver = probe("contract-accepts");
     assert_eq!(driver.accepts(Some(&target)), Ok(()));
+    assert_eq!(driver.accepts(Some(&remote)), Ok(()));
     assert_eq!(driver.accepts(None), Err("no_model"));
     assert_eq!(target.clone(), target, "a target is a plain value");
+    assert_ne!(target, remote);
 }
 
 #[test]

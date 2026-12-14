@@ -5,6 +5,7 @@
 
 pub(crate) mod hosttools;
 mod keys;
+mod tunnel;
 
 pub use keys::Keyring;
 
@@ -12,6 +13,7 @@ use lico_driver::{Driver, Link, Opaque, Target};
 use lico_llm_wire::ToolDef;
 use lico_local::{Answer, Begin, Keys, Local, Surface};
 use serde_json::{Map, Value};
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use crate::core::Shared;
@@ -100,8 +102,55 @@ impl Driver for Port {
     fn start(&self, shared: &Opaque, session: &Opaque) -> Result<Box<dyn Link>, &'static str> {
         let shared: Arc<Shared> = shared.clone().downcast().map_err(|_| "bad_request")?;
         let session: Arc<Mutex<Session>> = session.clone().downcast().map_err(|_| "bad_request")?;
-        let id = session.lock().unwrap().id.clone();
-        self.local.start(Arc::new(HostSurface { shared, session, id }))
+        let (id, target) = {
+            let s = session.lock().unwrap();
+            (s.id.clone(), s.settings.target.clone())
+        };
+        if let Some(ssh_host) = target.as_ref().and_then(|t| t.ssh_host.as_deref()) {
+            let remote_addr = target.as_ref().map(|t| t.addr).ok_or("bad_request")?;
+            let tun = tunnel::Tunnel::open(&shared, ssh_host, remote_addr)?;
+            let tunnel_addr = Some(tun.local_addr());
+            let inner = self.local.start(Arc::new(HostSurface { shared, session, id, tunnel_addr }))?;
+            return Ok(Box::new(TunneledLink { inner, tunnel: Mutex::new(Some(tun)) }));
+        }
+        self.local.start(Arc::new(HostSurface { shared, session, id, tunnel_addr: None }))
+    }
+}
+
+struct TunneledLink {
+    inner: Box<dyn Link>,
+    tunnel: Mutex<Option<tunnel::Tunnel>>,
+}
+
+impl TunneledLink {
+    fn drop_tunnel(&self) {
+        if let Some(mut t) = self.tunnel.lock().unwrap().take() {
+            t.close();
+        }
+    }
+}
+
+impl Link for TunneledLink {
+    fn send_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str> {
+        let tun_alive = self.tunnel.lock().unwrap().as_mut().map_or(false, |t| t.alive());
+        if !tun_alive {
+            return Err("ssh_unreachable");
+        }
+        self.inner.send_input(request_id, text)
+    }
+
+    fn stop(&mut self) {
+        self.inner.stop();
+        self.drop_tunnel();
+    }
+
+    fn purge(&mut self) {
+        self.inner.purge();
+        self.drop_tunnel();
+    }
+
+    fn alive(&self) -> bool {
+        self.inner.alive() && self.tunnel.lock().unwrap().as_mut().map_or(false, |t| t.alive())
     }
 }
 
@@ -110,6 +159,7 @@ struct HostSurface {
     shared: Arc<Shared>,
     session: Arc<Mutex<Session>>,
     id: String,
+    tunnel_addr: Option<SocketAddr>,
 }
 
 impl Surface for HostSurface {
@@ -120,7 +170,11 @@ impl Surface for HostSurface {
             s.model = Some(target.model.clone()); // what the status and the window header name
             target
         };
-        Ok(Begin { target, record: self.shared.cfg.registry_dir.join("local").join(format!("{}.jsonl", self.id)) })
+        Ok(Begin {
+            target,
+            connect_addr: self.tunnel_addr,
+            record: self.shared.cfg.registry_dir.join("local").join(format!("{}.jsonl", self.id)),
+        })
     }
 
     /// A line of the host for the window (`[...]`), cleaned.

@@ -94,7 +94,7 @@ fn a_start_asks_the_scratch_folder_the_stored_conversation_the_version_of_the_pr
 #[test]
 fn the_port_is_of_its_kind_takes_a_folder_and_takes_no_model_of_the_hosts() {
     let port = Port::new(PathBuf::from("agy"), Vec::new());
-    let target = lico_driver::Target { addr: "127.0.0.1:1".parse().unwrap(), api: lico_driver::Api::OpenAi, model: "m".into(), context_tokens: 0 };
+    let target = lico_driver::Target { addr: "127.0.0.1:1".parse().unwrap(), api: lico_driver::Api::OpenAi, model: "m".into(), context_tokens: 0, ssh_host: None };
     assert_eq!((port.kind(), port.takes_folder(), port.accepts(None), port.accepts(Some(&target))), ("agy", true, Ok(()), Err("option_unavailable")), "the model is the program's own");
 }
 

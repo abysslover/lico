@@ -18,13 +18,14 @@ pub enum Api {
     Ollama,
 }
 
-/// Where a local session's model is: a loopback address, the format, the model, the window the person chose (0: not chosen).
+/// Where a local session's model is: a loopback address, the format, the model, the window the person chose (0: not chosen), and an optional SSH host alias for tunneled endpoints.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
     pub addr: SocketAddr,
     pub api: Api,
     pub model: String,
     pub context_tokens: u32,
+    pub ssh_host: Option<String>,
 }
 
 /// What a session of a driver kind holds while it is alive.

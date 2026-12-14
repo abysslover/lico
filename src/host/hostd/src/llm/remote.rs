@@ -104,4 +104,22 @@ mod tests {
         let reply = parse(&text, "bsd").unwrap();
         assert_eq!((reply["supported"].as_bool(), reply["reason"].as_str(), reply["os"].as_str()), (Some(false), Some("os_unknown"), Some("freebsd14")), "{text}");
     }
+
+    #[test]
+    fn the_script_dual_api_prefers_openai_unless_owner_is_ollama() {
+        let script = super::super::remote_script::SCRIPT;
+        let start = script.find("def left(dl):").expect("left");
+        let end = script.find("def first_look(").expect("first_look");
+        let defs = &script[start..end];
+        let driver = format!(
+            "import json, socket, time, unicodedata\nBODY_CAP, HEAD_CAP, MAX_MODELS = 64 * 1024, 16 * 1024, 50\n{defs}\nimport threading\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\nclass H(BaseHTTPRequestHandler):\n    protocol_version = 'HTTP/1.0'\n    def log_message(self, *a): pass\n    def do_GET(self):\n        body = b'{{\"data\":[{{\"id\":\"oai\"}}]}}' if self.path == '/v1/models' else b'{{\"models\":[{{\"name\":\"oll\"}}]}}'\n        self.send_response(200)\n        self.send_header('Content-Length', str(len(body)))\n        self.end_headers()\n        self.wfile.write(body)\nsrv = HTTPServer(('127.0.0.1', 0), H)\nthreading.Thread(target=lambda: [srv.handle_request() for _ in range(4)], daemon=True).start()\naddr = ('127.0.0.1', srv.server_address[1])\ndl = time.monotonic() + 5\na = probe(addr, 'quiet', socket.create_connection(addr, timeout=2), 'tensorfold-nati', dl)\nb = probe(addr, 'quiet', socket.create_connection(addr, timeout=2), 'ollama', dl)\nprint(json.dumps([a, b]))\n"
+        );
+        let out = std::process::Command::new("python3").args(["-c", &driver]).output().expect("python3");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let arr: Vec<Value> = serde_json::from_slice(&out.stdout).expect("json");
+        assert_eq!(arr[0]["kind"], "openai");
+        assert_eq!(arr[0]["models"]["ids"], serde_json::json!(["oai"]));
+        assert_eq!(arr[1]["kind"], "ollama");
+        assert_eq!(arr[1]["models"]["ids"], serde_json::json!(["oll"]));
+    }
 }

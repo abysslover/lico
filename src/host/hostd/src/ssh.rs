@@ -74,6 +74,50 @@ pub fn ssh_base_command(shared: &Shared, host: &str, connect_timeout_secs: u64) 
     Ok(cmd)
 }
 
+/// Builds a non-interactive `ssh -N -L` command forwarding `127.0.0.1:<local_port>` to `<remote_loopback>:<remote_port>`.
+pub fn ssh_tunnel_command(
+    shared: &Shared,
+    host: &str,
+    local_port: u16,
+    remote_target: std::net::SocketAddr,
+    connect_timeout_secs: u64,
+) -> Result<Command, &'static str> {
+    if !valid_ssh_host(host) {
+        return Err("bad_request");
+    }
+    let remote_host = match remote_target.ip() {
+        std::net::IpAddr::V6(_) => "[::1]",
+        std::net::IpAddr::V4(_) => "127.0.0.1",
+    };
+    let mut cmd = Command::new(&shared.cfg.ssh_bin);
+    if let Some(cfg_path) = &shared.cfg.ssh_config {
+        cmd.arg("-F").arg(cfg_path);
+    }
+    cmd.args([
+        "-N",
+        "-T",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ControlMaster=no",
+        "-o",
+        "ControlPath=none",
+        "-o",
+        "ExitOnForwardFailure=yes",
+        "-o",
+        "ServerAliveInterval=30",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-o",
+        &format!("ConnectTimeout={connect_timeout_secs}"),
+        "-L",
+        &format!("127.0.0.1:{local_port}:{remote_host}:{}", remote_target.port()),
+        "--",
+        host,
+    ]);
+    Ok(cmd)
+}
+
 fn read_regular_config(path: &Path) -> Option<String> {
     let lmeta = std::fs::symlink_metadata(path).ok()?;
     if lmeta.file_type().is_symlink() || !lmeta.file_type().is_file() {
@@ -662,5 +706,21 @@ mod tests {
         assert_eq!(hung_res["error"], json!("timed out"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ssh_tunnel_command_forwards_loopback_and_rejects_bad_host() {
+        let dir = std::env::temp_dir().join(format!("lico_ssh_tun_{}", std::process::id()));
+        let shared = dummy_shared_with_ssh(&dir, PathBuf::from("/usr/bin/ssh"), None);
+        assert!(ssh_tunnel_command(&shared, "-bad", 1234, "127.0.0.1:8000".parse().unwrap(), 5).is_err());
+
+        let v4 = ssh_tunnel_command(&shared, "gpu-box", 43210, "0.0.0.0:8000".parse().unwrap(), 5).unwrap();
+        let args: Vec<String> = v4.get_args().map(|s| s.to_string_lossy().into_owned()).collect();
+        assert!(args.windows(2).any(|w| w == ["-L", "127.0.0.1:43210:127.0.0.1:8000"]), "{args:?}");
+        assert!(args.contains(&"-N".to_string()) && args.contains(&"ExitOnForwardFailure=yes".to_string()), "{args:?}");
+
+        let v6 = ssh_tunnel_command(&shared, "gpu-box", 43211, "[::]:8000".parse().unwrap(), 5).unwrap();
+        let args6: Vec<String> = v6.get_args().map(|s| s.to_string_lossy().into_owned()).collect();
+        assert!(args6.windows(2).any(|w| w == ["-L", "127.0.0.1:43211:[::1]:8000"]), "{args6:?}");
     }
 }

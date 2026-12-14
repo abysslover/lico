@@ -25,6 +25,7 @@ pub enum Contact {
     Quiet(TcpStream),
 }
 
+#[derive(Debug)]
 pub enum Fault {
     NotHttp,
     Timeout,

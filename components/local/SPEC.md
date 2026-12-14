@@ -1,4 +1,4 @@
-# lico-local 0.0.1: the specification
+# lico-local 0.0.2: the specification
 
 **Purpose.** Run a model server on this machine as a session of its own: ask it over loopback (OpenAI or Ollama), keep the conversation in an owner-only record that survives a stop and a resume, run the tool loop with a limit on rounds, calls, time and answer size, fit the conversation to the model's window by whole turns and say so, send a key only when the server asks for one and never write it anywhere, and say in plain words how a turn ended. It owns no session, account, socket, log or keyring: whatever has to reach the person (a line, a tool, the end of a turn) goes through the port `Surface` that the host implements for one session.
 
@@ -13,7 +13,7 @@ The code is the host's `local` module (`M16-P06`), moved without a change of beh
 | `Local::start(Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str>` | Starts the session's work (also after a restart or a resume): asks the surface to `begin`, opens the record, starts the thread that runs the turns and returns the `Link` the host keeps (`send_input`, `stop`, `purge`). |
 | `trait Keys { fn get(&self, SocketAddr) -> Option<String> }` | The key stored for an endpoint, if any; the host reads it from the person's keyring, a test from memory. |
 | `trait Surface: Send + Sync + 'static` | What the component asks of the host for one session. `begin() -> Result<Begin, &'static str>`; `note(&str)` a line of the host (`[...]`); `agent_line(&str)` a line the model said; `tools() -> Vec<ToolDef>` the tools offered now; `call(name, &Map) -> Result<Answer, String>` runs a tool of the host; `finish(ok, &[String])` the end of a turn. |
-| `Begin { target: Target, record: PathBuf }` | The model server the person chose and the file of the record. |
+| `Begin { target: Target, connect_addr: Option<SocketAddr>, record: PathBuf }` | The model server the person chose, an optional loopback tunnel socket to connect to instead of `target.addr`, and the file of the record. |
 | `enum Answer { Text(String), Blocks }` | What a tool of the host answered. |
 
 `Target`, `Api` and `Link` are the types of the driver port (`lico-driver`). The public names are exactly the ones above.
@@ -23,8 +23,8 @@ The code is the host's `local` module (`M16-P06`), moved without a change of beh
 - **I1** `start` with a surface whose `begin` refuses is that refusal and starts nothing; a record that cannot be opened (damaged, readable by others, not a regular file, full) is `bad_request` after one `note` that says which; a torn last line of the record is cut off and said (`note`) and the session starts; a thread that cannot start is `busy`.
 - **I2** A message goes to a queue of 16: `busy` when it is full, `session_disconnected` after a stop. A stop cancels the open connection (the turn ends within about a second and ends in `[turn stopped]`) and ends the worker after the turn it is in; `purge` removes the record file.
 - **I3** The record holds both sides of every round that finished; a stream that was cut by a stop or a failure leaves no half answer in it.
-- **I4** The key is looked for only after the server said it wants one (a `401` that says so), goes only into an `Authorization: Bearer` header, is wiped after the request, and is in no line, no `note`, no `finish` and no record. With no key stored the line says `lico local-key set ADDRESS:PORT`.
-- **I5** The conversation sent is fitted to the model's window by whole turns (the oldest first), each time the number of dropped turns grows it says so, and a message that cannot fit even alone is refused (`the window is N`); the window is the person's if chosen, else what an Ollama server says of the model (asked once, best effort), else 8,192 tokens.
+- **I4** The key is looked for only when `target.ssh_host` is `None` and after the server said it wants one (a `401` that says so), goes only into an `Authorization: Bearer` header, is wiped after the request, and is in no line, no `note`, no `finish` and no record. With no key stored on a local endpoint the line says `lico local-key set ADDRESS:PORT`; for a remote tunneled target the local keyring is never queried and the line explains that only keyless remote servers are supported over SSH.
+- **I5** The conversation sent is fitted to the model's window by whole turns (the oldest first), each time the number of dropped turns grows it says so, and a message that cannot fit even alone is refused (`the window is N`); the window is the person's if chosen, else what Ollama (`/api/show`) or OpenAI (`/v1/models`) says of the model (asked once, best effort), else 8,192 tokens.
 - **I6** A server that refuses the tools is asked again without them, the session says so and stays text only; a server that says it cannot call tools is never offered any.
 - **I7** A tool call whose arguments are not a JSON object is refused without asking the host. A tool of the host that answers `{"status": "pending"}` ends the turn waiting (`[waiting for the person]`, `ok`) and the next message goes on; a refusal is told to the model in the host's words; an answer that is a picture or another block is told to the model as text only.
 - **I8** The end of a turn is told once, through `finish`, with `ok` true for a finished or waiting turn and false for every other end, and with the plain lines of `end_lines` (24 arms; the words are pinned by a test).
@@ -40,7 +40,7 @@ None cross the boundary as a type: `start` answers with the host's own words (`b
 
 ## Versioning
 
-A change of what is sent to a server, of the record format, of the words of an end line, of the limits or of what `Surface` is asked is a new version. The host pins `=0.0.1` (the path dependency and the receipt).
+A change of what is sent to a server, of the record format, of the words of an end line, of the limits or of what `Surface` is asked is a new version. The host pins `=0.0.2` (the path dependency and the receipt).
 
 ## Tests
 

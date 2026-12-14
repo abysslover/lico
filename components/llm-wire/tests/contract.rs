@@ -162,7 +162,7 @@ fn the_public_names_are_exactly_these() {
         }
     }
     found.sort();
-    let mut expected: Vec<String> = ["encode", "classify", "read_show", "show_request", "Show", "Decoder", "CONTENT_TYPE", "MAX_REQUEST_BYTES", "MAX_CALLS", "MAX_CALL_ARGUMENT_BYTES", "MAX_LINE_BYTES", "MAX_WHOLE_BYTES", "Api", "Done", "EncodeError", "Encoded", "Event", "Failure", "FailureKind", "Framing", "Message", "Request", "StopReason", "StreamError", "ToolCall", "ToolDef", "Usage"].iter().map(|s| s.to_string()).collect();
+    let mut expected: Vec<String> = ["encode", "classify", "read_openai_models", "read_show", "show_request", "Show", "Decoder", "CONTENT_TYPE", "MAX_REQUEST_BYTES", "MAX_CALLS", "MAX_CALL_ARGUMENT_BYTES", "MAX_LINE_BYTES", "MAX_WHOLE_BYTES", "Api", "Done", "EncodeError", "Encoded", "Event", "Failure", "FailureKind", "Framing", "Message", "Request", "StopReason", "StreamError", "ToolCall", "ToolDef", "Usage"].iter().map(|s| s.to_string()).collect();
     expected.sort();
     assert_eq!(found, expected);
 }

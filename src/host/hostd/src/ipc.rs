@@ -142,6 +142,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create", "endpoint") => matches!(value, Value::String(s) if lico_driver::parse_endpoint(s).is_some()),
             ("session.create", "api") => matches!(value, Value::String(s) if lico_driver::parse_api(s).is_some()),
             ("session.create", "context_tokens") => in_range(value, 512, 1_048_576),
+            ("session.create", "ssh_host") => matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s)),
             ("session.create", "account") | ("session.rebind", "account") | ("account.rename", "account") | ("account.default", "account") | ("account.credential", "account") | ("account.credential", "credential_ref") | ("account.affected", "account") | ("account.remove", "account") => valid_str(value, 64),
             ("account.login.start", "account") | ("account.login.cancel", "account") | ("account.login.status", "account") | ("account.login.input", "account") => valid_str(value, 64),
             ("account.login.start", "method") => matches!(value.as_str(), Some("browser" | "device")),
@@ -263,6 +264,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         && !(op == "session.chats"
             && request.get("all") == Some(&Value::Bool(true))
             && (request.contains_key("cwd") || request.get("global") == Some(&Value::Bool(true)) || matches!(request.get("ssh_host"), Some(Value::String(_)))))
+        && (op != "session.create" || !request.contains_key("ssh_host") || request.get("kind").and_then(Value::as_str) == Some("local"))
 }
 
 /// A text write has `text` and no `path`; a picture write has `path` and no `text`.

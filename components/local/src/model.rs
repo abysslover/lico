@@ -5,6 +5,7 @@ use lico_convo::{estimate_tokens, fit};
 use lico_llm_http as http;
 use lico_llm_wire as wire;
 use lico_toolloop::{ModelError, ModelPort};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,6 +18,7 @@ const MAX_ERROR_BODY: usize = 64 * 1024;
 
 pub(crate) struct HostModel {
     pub(crate) target: Target,
+    connect_addr: SocketAddr,
     keys: Arc<dyn Keys>,
     cancel: http::Cancel,
     surface: Arc<dyn Surface>,
@@ -41,33 +43,44 @@ fn wire_api(api: Api) -> wire::Api {
 }
 
 impl HostModel {
-    pub(crate) fn new(target: Target, keys: Arc<dyn Keys>, cancel: http::Cancel, surface: Arc<dyn Surface>) -> HostModel {
-        HostModel { target, keys, cancel, surface, window: DEFAULT_WINDOW, prepared: false, chat_only: false, key_needed: false, reported_drops: 0 }
+    pub(crate) fn new(target: Target, connect_addr: SocketAddr, keys: Arc<dyn Keys>, cancel: http::Cancel, surface: Arc<dyn Surface>) -> HostModel {
+        HostModel { target, connect_addr, keys, cancel, surface, window: DEFAULT_WINDOW, prepared: false, chat_only: false, key_needed: false, reported_drops: 0 }
     }
 
     fn note(&self, text: &str) {
         self.surface.note(text);
     }
 
-    /// The window and tool support: what the person chose, else what an Ollama server says of the model (asked once, best effort), else 8,192 tokens.
+    /// The window and tool support: what the person chose, else what an Ollama (`/api/show`) or OpenAI (`/v1/models`) server says of the model (asked once, best effort), else 8,192 tokens.
     fn prepare(&mut self) {
         self.prepared = true;
         self.window = if self.target.context_tokens > 0 { self.target.context_tokens } else { DEFAULT_WINDOW };
-        if self.target.api != Api::Ollama {
-            return;
-        }
-        let encoded = wire::show_request(&self.target.model);
         let limits = http::Limits { connect: Duration::from_secs(1), first_byte: Duration::from_secs(3), idle: Duration::from_secs(3), total: Duration::from_secs(5), max_body: 256 * 1024 };
         let mut body = Vec::new();
-        let req = http::Request { addr: self.target.addr, method: http::Method::Post, path: encoded.path, headers: &[("Content-Type", wire::CONTENT_TYPE)], body: &encoded.body };
-        let sent = http::send(&req, &limits, &self.cancel, &mut |piece| {
-            body.extend_from_slice(piece);
-            http::Flow::Continue
-        });
+        let sent = match self.target.api {
+            Api::Ollama => {
+                let encoded = wire::show_request(&self.target.model);
+                let req = http::Request { addr: self.connect_addr, method: http::Method::Post, path: encoded.path, headers: &[("Content-Type", wire::CONTENT_TYPE)], body: &encoded.body };
+                http::send(&req, &limits, &self.cancel, &mut |piece| {
+                    body.extend_from_slice(piece);
+                    http::Flow::Continue
+                })
+            }
+            Api::OpenAi => {
+                let req = http::Request { addr: self.connect_addr, method: http::Method::Get, path: "/v1/models", headers: &[], body: &[] };
+                http::send(&req, &limits, &self.cancel, &mut |piece| {
+                    body.extend_from_slice(piece);
+                    http::Flow::Continue
+                })
+            }
+        };
         if !matches!(sent, Ok(ref head) if head.status == 200) {
             return;
         }
-        let facts = wire::read_show(&body);
+        let facts = match self.target.api {
+            Api::Ollama => wire::read_show(&body),
+            Api::OpenAi => wire::read_openai_models(&body, &self.target.model),
+        };
         if self.target.context_tokens == 0 {
             if let Some(n) = facts.context_tokens {
                 self.window = n.clamp(512, 1_048_576) as u32;
@@ -86,12 +99,13 @@ impl HostModel {
             wire::EncodeError::TooLarge => ModelError::TooBig { needed: u32::MAX, window: self.window },
             other => ModelError::Other(format!("the request could not be made: {other:?}")),
         })?;
-        let mut authorization = if self.key_needed { self.keys.get(self.target.addr).map(|k| format!("Bearer {k}")) } else { None };
+        // Tunneled ephemeral loopback ports must never query a local keyring slot.
+        let mut authorization = if self.key_needed && self.target.ssh_host.is_none() { self.keys.get(self.target.addr).map(|k| format!("Bearer {k}")) } else { None };
         let mut headers: Vec<(&str, &str)> = vec![("Content-Type", wire::CONTENT_TYPE)];
         if let Some(a) = authorization.as_deref() {
             headers.push(("Authorization", a));
         }
-        let req = http::Request { addr: self.target.addr, method: http::Method::Post, path: encoded.path, headers: &headers, body: &encoded.body };
+        let req = http::Request { addr: self.connect_addr, method: http::Method::Post, path: encoded.path, headers: &headers, body: &encoded.body };
         let mut decoder = wire::Decoder::new(api, wire::Framing::Stream);
         let status = std::cell::Cell::new(0u16);
         let (mut error_body, mut stopped) = (Vec::new(), false);
@@ -137,7 +151,7 @@ impl HostModel {
             Ok(_) => {
                 let failure = wire::classify(api, status.get(), &error_body);
                 match failure.kind {
-                    wire::FailureKind::KeyNeeded if !self.key_needed && self.keys.get(self.target.addr).is_some() => {
+                    wire::FailureKind::KeyNeeded if !self.key_needed && self.target.ssh_host.is_none() && self.keys.get(self.target.addr).is_some() => {
                         self.key_needed = true;
                         Ok(Attempt::WithKey)
                     }
