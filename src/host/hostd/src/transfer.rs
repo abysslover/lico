@@ -23,7 +23,7 @@ use lico_util::size::size_text;
 use lico_util::time::{civil, utc_offset};
 
 pub const INLINE_MAX: usize = 4096; // bytes of text that go in the input itself
-pub const MAX_HOPS: u32 = 4;
+pub use crate::call_limits::{line_count, lines_word, MAX_HOPS};
 pub const MAX_BODY: usize = 32 << 20; // what the host may be asked to store; a person's text is cut at 64 KiB before it gets here (S03b makes longer ones)
 const FIRST_LINES: usize = 3;
 const FIRST_BYTES: usize = 400;
@@ -75,14 +75,6 @@ pub fn header(who: Option<(&str, &str)>, hhmm: &str, kind: &str, size: &str) -> 
 
 pub(crate) fn defused(text: &str) -> String {
     text.split_inclusive('\n').map(|piece| piece.strip_suffix('\n').map_or_else(|| defuse(piece), |line| defuse(line) + "\n")).collect()
-}
-
-pub fn line_count(text: &str) -> usize {
-    text.split_inclusive('\n').count()
-}
-
-pub fn lines_word(count: usize) -> String {
-    format!("{count} line{}", if count == 1 { "" } else { "s" })
 }
 
 /// The first lines of the text, cleaned, indented, within 400 bytes in all (a line that begins like a header is defused after the indent, which it does not hide behind).

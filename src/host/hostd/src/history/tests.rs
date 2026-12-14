@@ -335,7 +335,7 @@ fn a_label_is_cut_so_that_the_line_in_front_stays_short_and_the_name_cannot_brea
     let shown = cards(&w, ONE).remove(0);
     let named = shown.strip_prefix("read the history of '").unwrap().split_once(&format!("' ({})", transfer::id7(TWO))).unwrap().0;
     assert_eq!(named.chars().count(), LABEL_CHARS, "{shown}");
-    assert!(shown.chars().count() <= calls::CARD_CHARS, "{shown}");
+    assert!(shown.chars().count() <= crate::call_limits::CARD_CHARS, "{shown}");
 }
 
 #[test]

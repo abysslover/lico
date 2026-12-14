@@ -5,7 +5,7 @@
 use serde_json::{json, Map, Value};
 use std::time::Instant;
 
-use crate::calls;
+use crate::call_limits;
 use crate::core::Shared;
 use crate::pending::{self, Asked, Request};
 
@@ -20,7 +20,7 @@ fn needs() -> String {
 /// The tool, for the session that holds the token.
 pub fn llm_endpoints(shared: &Shared, caller: &str, arguments: &Map<String, Value>) -> Result<String, String> {
     pending::sweep(shared, caller);
-    calls::counted(calls::window(), caller, Instant::now())?;
+    call_limits::counted(call_limits::window(), caller, Instant::now())?;
     let host = match arguments.get("host") {
         None | Some(Value::Null) => None,
         Some(Value::String(h)) if h.trim().is_empty() => None,

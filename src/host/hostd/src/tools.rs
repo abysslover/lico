@@ -329,14 +329,14 @@ fn noted(limits: &Limits, status: u16, why: &Refusal) -> Option<String> {
 }
 
 fn mcp_rename(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>) -> Result<String, String> {
-    crate::calls::counted(crate::calls::window(), caller, Instant::now())?;
+    crate::call_limits::counted(crate::call_limits::window(), caller, Instant::now())?;
     let Some(raw) = arguments.get("name").and_then(Value::as_str) else {
         return Err("bad_request: rename needs `name` (at most 60 characters; empty clears the name)".into());
     };
     if !crate::wire::valid_name(raw) {
         return Err("bad_request: name may be at most 60 characters, with no control or invisible characters".into());
     }
-    let done = crate::folders::rename(shared, caller, raw).map_err(|code| crate::calls::refusal(shared, caller, code))?;
+    let done = crate::folders::rename(shared, caller, raw).map_err(|code| crate::call_limits::refusal(shared, caller, code))?;
     Ok(json!({"renamed": true, "session": caller, "name": done["name"]}).to_string())
 }
 

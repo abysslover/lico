@@ -1,65 +1,11 @@
 use super::*;
+use crate::call_limits::{mention_hint, PER_MINUTE};
 use crate::session::State;
 use crate::transfer::tests::{world, World, ONE, TWO};
 use serde_json::json;
 
-fn at(base: Instant, millis: u64) -> Instant {
-    base + Duration::from_millis(millis)
-}
-
 fn held(w: &Window, session: &str) -> usize {
-    w.calls.get(session).map_or(0, VecDeque::len)
-}
-
-/// 20 calls spread over the first 20 s, then the 21st at t=20 s: refused, and it counts.
-fn spread(base: Instant) -> Window {
-    let mut w = Window::default();
-    for k in 0..20 {
-        assert_eq!(w.take("a", at(base, k * 1000)), Ok(()), "call {k}");
-    }
-    assert!(w.take("a", at(base, 20_000)).is_err());
-    w
-}
-
-#[test]
-fn twenty_calls_in_a_minute_are_let_through_and_the_next_ones_are_refused_with_the_seconds_to_wait_and_a_refused_call_counts() {
-    let (mut w, base) = (Window::default(), Instant::now());
-    for k in 0..PER_MINUTE {
-        assert_eq!(w.take("a", base), Ok(()), "call {k}");
-    }
-    assert_eq!(w.take("a", base), Err(60), "the 21st");
-    assert_eq!(w.take("a", base), Err(60), "and the 22nd: the refused ones are counted, not forgiven");
-    assert_eq!(w.take("a", at(base, 59_000)), Err(1), "one second before the end: every call so far is from the first instant");
-    let mut fresh = Window::default();
-    for _ in 0..PER_MINUTE {
-        fresh.take("a", base).unwrap();
-    }
-    assert_eq!(fresh.take("a", at(base, 59_900)), Err(1), "a tenth of a second short of the end: wait one second, never zero");
-    assert_eq!(fresh.take("b", base), Ok(()), "another session has a window of its own");
-}
-
-#[test]
-fn the_window_slides_a_call_leaves_it_a_minute_after_it_was_made() {
-    let base = Instant::now();
-    let mut w = spread(base);
-    assert_eq!(w.take("a", at(base, 21_000)), Err(41), "the refused calls count: the third call of the first minute has to leave, at 62 s");
-    let mut w = spread(base);
-    assert!(w.take("a", at(base, 60_000)).is_err(), "at 60 s only the first call has left: 19 of the minute and the refused one make 20");
-    let mut w = spread(base);
-    assert_eq!(w.take("a", at(base, 61_000)), Ok(()), "at 61 s the first two have left: 18 and the refused one, and this is the 20th");
-}
-
-#[test]
-fn a_session_that_goes_on_asking_does_not_make_its_list_grow_and_an_idle_one_is_forgotten() {
-    let (mut w, base) = (Window::default(), Instant::now());
-    for _ in 0..10_000 {
-        let _ = w.take("a", base);
-    }
-    assert!(held(&w, "a") <= 2 * PER_MINUTE, "{}", held(&w, "a"));
-    assert!(w.take("a", at(base, 1000)).is_err());
-    assert_eq!(w.take("b", at(base, 61_000)), Ok(()));
-    assert_eq!(held(&w, "a"), 0, "a minute without a call and the session is not in the table");
-    assert_eq!(held(&w, "b"), 1);
+    w.held(session)
 }
 
 pub(crate) fn ask(to: &str, text: &str) -> Map<String, Value> {

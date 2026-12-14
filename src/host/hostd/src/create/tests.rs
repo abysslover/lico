@@ -108,7 +108,7 @@ fn a_long_folder_is_cut_from_its_start_so_that_the_end_shows_and_the_card_fits()
     w.with(ONE, |s| s.settings.cwd = Some(folder.clone()));
     waits(&w, ONE, json!({"prompt": "x".repeat(500), "name": "n".repeat(NAME_CHARS)}));
     let card = cards(&w, ONE)[0]["prompt"].as_str().unwrap().to_string();
-    assert!(card.chars().count() <= calls::CARD_CHARS, "{}", card.chars().count());
+    assert!(card.chars().count() <= call_limits::CARD_CHARS, "{}", card.chars().count());
     assert!(card.contains(&format!("'{}' in '\u{2026}ddd", "n".repeat(NAME_CHARS))) && card.ends_with(&format!("/project' | mode: auto (bypass) | {DEFAULT_MODEL} | {STARTS}")), "the size and the prompt gave way, the host's words did not: {card}");
 }
 
@@ -131,7 +131,7 @@ fn the_host_words_of_the_card_stay_whole_and_in_order_whatever_the_agent_names_t
                         let settings = Settings { cwd: None, name: None, model: model.map(String::from), effort: effort.map(String::from), ..Settings::default() };
                         let words = format!("mode: auto (bypass) | {} | {STARTS}", chosen_words(&settings));
                         let card = card_for(&name, folder, model, effort, &prompt, 0);
-                        assert!(card.chars().count() <= calls::CARD_CHARS && card.starts_with("create session") && card.contains(&words), "{name:?} {folder:?} {model:?} {effort:?}: {card}");
+                        assert!(card.chars().count() <= call_limits::CARD_CHARS && card.starts_with("create session") && card.contains(&words), "{name:?} {folder:?} {model:?} {effort:?}: {card}");
                         cards += 1;
                     }
                 }
@@ -158,7 +158,7 @@ fn what_gives_way_on_a_card_that_is_too_long_is_the_start_of_the_prompt_then_the
     let fits = card_for("writer", Some("/w/api"), Some("opus"), Some("high"), "fix the tests", 0);
     assert_eq!(fits, format!("create session 'writer' in '/w/api' | mode: auto (bypass) | model: opus, effort: high | {STARTS} | 13 B | \"fix the tests\""));
     let cut = card_for(&"n".repeat(12), Some("/w/api"), Some(id26), Some("high"), &"x".repeat(500), 0);
-    assert!(cut.contains(" | 500 B | \"x") && cut.ends_with("\u{2026}\"") && cut.chars().count() <= calls::CARD_CHARS, "{cut}");
+    assert!(cut.contains(" | 500 B | \"x") && cut.ends_with("\u{2026}\"") && cut.chars().count() <= call_limits::CARD_CHARS, "{cut}");
     let hidden = card_for(&"n".repeat(12), Some("/w/api"), Some(id26), Some("high"), &"x".repeat(500), 100);
     assert!(hidden.ends_with(STARTS) && hidden.chars().count() < 170, "{hidden}");
     let no_size = card_for(&name, Some(long_folder.as_str()), None, None, "p", 0);
@@ -166,13 +166,13 @@ fn what_gives_way_on_a_card_that_is_too_long_is_the_start_of_the_prompt_then_the
     let cut_name = card_for(&name, Some(long_folder.as_str()), Some(id26), Some("high"), "p", 0);
     let (named, rest) = cut_name.split_once("' in '").unwrap();
     assert!(named.starts_with("create session 'nnnn") && named.ends_with('\u{2026}') && named.matches('n').count() < NAME_CHARS && rest.starts_with('\u{2026}') && cut_name.ends_with(STARTS), "{cut_name}");
-    assert_eq!(cut_name.chars().count(), calls::CARD_CHARS, "the name takes what is left");
+    assert_eq!(cut_name.chars().count(), call_limits::CARD_CHARS, "the name takes what is left");
     let gone = card_for(&name, Some(long_folder.as_str()), Some(id40.as_str()), Some("123456789012"), "p", 0);
     assert!(gone.starts_with("create session in '\u{2026}") && gone.ends_with(STARTS) && !gone.contains("nnn"), "{gone}");
     let bare_len = |m: usize| format!("create session in a scratch folder | mode: auto (bypass) | model: {}, effort: high | {STARTS}", "m".repeat(m)).chars().count();
     let m = 1 + 196 - bare_len(1);
     let one_left = card_for(&name, None, Some(&"m".repeat(m - 1)), Some("high"), "p", 0);
-    assert!(one_left.starts_with("create session 'n\u{2026}' in a scratch folder | ") && one_left.chars().count() == calls::CARD_CHARS && one_left.ends_with(STARTS), "{one_left}");
+    assert!(one_left.starts_with("create session 'n\u{2026}' in a scratch folder | ") && one_left.chars().count() == call_limits::CARD_CHARS && one_left.ends_with(STARTS), "{one_left}");
     let none_left = card_for(&name, None, Some(&"m".repeat(m)), Some("high"), "p", 0);
     assert!(none_left.starts_with("create session in a scratch folder | ") && none_left.chars().count() == 196 && none_left.ends_with(STARTS), "{none_left}");
     let beyond = card_for(&name, Some(long_folder.as_str()), Some(&"m".repeat(64)), Some(&"e".repeat(16)), "p", 0);
@@ -261,12 +261,12 @@ fn a_create_counts_in_the_same_minute_as_a_send_and_a_refused_one_counts() {
     let w = room();
     let (window, held, now) = (Mutex::default(), Arc::default(), Instant::now());
     for _ in 0..10 {
-        let _ = calls::tests::call_in(&w, ONE, &calls::tests::ask(TWO, ""), &window, now, &held); // refused (empty): it counts
+        let _ = crate::calls::tests::call_in(&w, ONE, &crate::calls::tests::ask(TWO, ""), &window, now, &held); // refused (empty): it counts
         let _ = call(&w.shared, ONE, &arguments(json!({"kind": "bash"})), &window, now, &held); // refused (bad kind): it counts
     }
     let got = call(&w.shared, ONE, &arguments(json!({"prompt": "p"})), &window, now, &held);
     assert!(got.as_ref().is_err_and(|e| e.starts_with("send_limit: at most 20 calls a minute from one session; wait ")), "{got:?}");
-    let sent = calls::tests::call_in(&w, ONE, &calls::tests::ask(TWO, "hello"), &window, now, &held);
+    let sent = crate::calls::tests::call_in(&w, ONE, &crate::calls::tests::ask(TWO, "hello"), &window, now, &held);
     assert!(sent.as_ref().is_err_and(|e| e.starts_with("send_limit: ")), "ten sends and ten creates are twenty calls: {sent:?}");
     assert!(call(&w.shared, TWO, &arguments(json!({"prompt": "p"})), &window, now, &held).is_ok(), "another session has a window of its own");
 }

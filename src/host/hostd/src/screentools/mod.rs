@@ -21,7 +21,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use crate::calls::{card_line, counted, window, Window};
+use crate::call_limits::{card_line, counted, window, Window};
 use crate::capture::{self, Kind};
 use crate::core::Shared;
 use lico_text::leads;

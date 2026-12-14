@@ -17,7 +17,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::calls::{counted, window};
+use crate::call_limits::{counted, window};
 use crate::capture::out::{fits, AGENT_LIMIT};
 use crate::png_head::png_size;
 use crate::safe_open::{open_regular, read_checked};

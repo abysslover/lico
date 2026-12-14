@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::calls::{counted, window};
+use crate::call_limits::{counted, window};
 use crate::capture::out::AGENT_LIMIT;
 use crate::safe_open::{open_regular, read_checked};
 use crate::core::Shared;

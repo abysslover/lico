@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
-use crate::calls::{self, Window};
+use crate::call_limits::{self, Window};
 use crate::core::{self, Shared};
 use crate::kept::Settings;
 use lico_text::leads;
@@ -47,7 +47,7 @@ pub struct Spec {
 /// The tool `create`, for the session that holds the token.
 pub fn create(shared: &Shared, caller: &str, arguments: &Map<String, Value>) -> Result<String, String> {
     crate::pending::sweep(shared, caller);
-    call(shared, caller, arguments, calls::window(), Instant::now(), crate::pending::held_text())
+    call(shared, caller, arguments, call_limits::window(), Instant::now(), crate::pending::held_text())
 }
 
 /// What the model reads when the arguments are not a valid `create`.
@@ -170,7 +170,7 @@ fn resolve_target_choices(
 }
 
 fn ask(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &Mutex<Window>, now: Instant, held: &Arc<AtomicUsize>) -> Result<String, String> {
-    calls::counted(window, caller, now)?;
+    call_limits::counted(window, caller, now)?;
     let requested_kind = parse_optional_kind(arguments.get("kind"))?;
     let scope = parse_optional_scope(arguments.get("scope"))?;
     let resume = parse_optional_flag(arguments.get("resume"))?;
@@ -209,7 +209,7 @@ fn ask(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &M
         )
     };
     if hops + 1 > MAX_HOPS {
-        return Err(calls::refusal(shared, caller, "chain_depth"));
+        return Err(call_limits::refusal(shared, caller, "chain_depth"));
     }
     within_caps(shared, caller)?;
     let target_kind = requested_kind.unwrap_or(caller_provider);
@@ -276,22 +276,22 @@ fn card_of_spec(kword: &str, scope: &str, name: &str, cwd: Option<&str>, chosen:
         format!("create {kword}{named} {shown}{words}")
     };
     let whole = head(name, FOLDER_CHARS);
-    if !prompt.is_empty() && length(&whole) + length(&calls::card_tail(prompt, removed)) + 2 <= calls::CARD_CHARS {
-        return calls::card_line(&whole, prompt, removed);
+    if !prompt.is_empty() && length(&whole) + length(&call_limits::card_tail(prompt, removed)) + 2 <= call_limits::CARD_CHARS {
+        return call_limits::card_line(&whole, prompt, removed);
     }
-    if length(&whole) <= calls::CARD_CHARS {
+    if length(&whole) <= call_limits::CARD_CHARS {
         return whole;
     }
     let bare = head("", FOLDER_CHARS);
-    let room = calls::CARD_CHARS.saturating_sub(length(&bare) + 3);
+    let room = call_limits::CARD_CHARS.saturating_sub(length(&bare) + 3);
     if room >= 2 {
         let kept: String = name.chars().take(room - 1).collect();
         return head(&format!("{}\u{2026}", kept.trim_end()), FOLDER_CHARS);
     }
-    if length(&bare) <= calls::CARD_CHARS {
+    if length(&bare) <= call_limits::CARD_CHARS {
         return bare;
     }
-    (FOLDER_LEAST..FOLDER_CHARS).rev().map(|count| head("", count)).find(|card| length(card) <= calls::CARD_CHARS).unwrap_or_else(|| head("", FOLDER_LEAST))
+    (FOLDER_LEAST..FOLDER_CHARS).rev().map(|count| head("", count)).find(|card| length(card) <= call_limits::CARD_CHARS).unwrap_or_else(|| head("", FOLDER_LEAST))
 }
 
 /// A name as the card shows it and the session gets it: the characters that would end the card's quote or split its fields (and a header) become `_`, the way a label does.
@@ -358,7 +358,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
         let s = found.lock().unwrap();
         !s.purged && s.state == State::Running
     });
-    let Some(found) = found else { return Err(calls::refusal(shared, caller, "session_exited")) };
+    let Some(found) = found else { return Err(call_limits::refusal(shared, caller, "session_exited")) };
     let (caller_provider, parent_cwd, caller_account, hops, label, caller_settings) = {
         let s = found.lock().unwrap();
         let parent_cwd = s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone());
@@ -373,7 +373,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
         )
     };
     if hops + 1 > MAX_HOPS {
-        return Err(calls::refusal(shared, caller, "chain_depth"));
+        return Err(call_limits::refusal(shared, caller, "chain_depth"));
     }
     within_caps(shared, caller)?;
     let target_kind = requested_kind.unwrap_or(caller_provider);
@@ -397,7 +397,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
     if already_open && !prompt.is_empty() {
         return Err(format!("conflict: the latest chat there is already open in session {id}, which this call did not make; nothing was sent. Send to it with its id (that asks the person)."));
     }
-    let Some(new) = core::find(shared, &id) else { return Err(calls::refusal(shared, caller, "unknown_session")) };
+    let Some(new) = core::find(shared, &id) else { return Err(call_limits::refusal(shared, caller, "unknown_session")) };
     let place = match (scope, &cwd) {
         ("global", _) => "in global scope".to_string(),
         (_, Some(folder)) => format!("in '{folder}'"),
@@ -433,7 +433,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
         }
         Err(code) => {
             let _ = core::session_purge(shared, &id, generation);
-            Err(calls::refusal(shared, caller, code))
+            Err(call_limits::refusal(shared, caller, code))
         }
     }
 }

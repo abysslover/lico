@@ -370,6 +370,7 @@ fn recording_writes_what_was_measured_next_to_each_test_and_nothing_else_changes
 }
 
 /// The biggest cycle of the host's modules and the two-way pairs in its cycles, as `cargo xtask graph` says them: pinned, and they only go down.
+/// 15 and 7 since M28-P10-S13 (`call_limits` leaf holds `Window`, card helpers, `takes_part`, `mention_hint`, `refusal`, `MAX_HOPS`, `line_count`, and `lines_word`, so `create`, `history`, `llm`, `computer`, `screentools`, and `pane` name `calls` no more and `pane` leaves the cycle: 15-module cycle with 6 mutual pairs inside + `login`/`signin` 1 pair = 7);
 /// 16 and 12 since M28-P10-S12 (`parts::Memory` calls `vdisplay::info`, sets `virtual_display`, and passes `vd_figure` into `memory::annotate`, so `memory` names `vdisplay` no more and the `memory`/`vdisplay` pair dissolves);
 /// 16 and 13 since M28-P10-S11 (`client` leaf holds `cli`'s socket helpers and `real_screen_cli` takes `computer::real::cli`, so `cli` leaves the cycle and `memory`/`vdisplay` split off into their own 2-module SCC; S10 moved `capture_files` out of `screentools` without changing `19 / 15`);
 /// 19 and 15 since M28-P10-S9 (`Session::waits_for_person` and `pending_state::starts_later` moved into `lico-core 0.0.3`, removing `pending::waits` and `screentools::is_tool`, so `transfer -> pending` and `pending -> screentools` are cut);
@@ -382,8 +383,8 @@ fn recording_writes_what_was_measured_next_to_each_test_and_nothing_else_changes
 /// 25 and 20 since M28-P10-S3 (the safe open of a file and the PNG header are the leaves `safe_open` and `png_head`, so `capture`, `pasted` and `computer` name the clipboard no more);
 /// 27 and 21 since S2 (the check of a folder is the leaf `folder_check`, so `worktree`, `chats` and `fsview` name `folders` no more for it); 29 and 23 since S1 (`valid_session_id` left the
 /// registry for the kernel's `wire`, so `handoff` and `inbox_read` name the registry no more); 31 and 23 before (M28-P07e).
-const BIGGEST_CYCLE: usize = 16;
-const TWO_WAY_PAIRS: usize = 12;
+const BIGGEST_CYCLE: usize = 15;
+const TWO_WAY_PAIRS: usize = 7;
 
 #[test]
 fn the_adapter_of_the_local_kind_and_the_port_stay_outside_the_cycle_of_the_hubs() {

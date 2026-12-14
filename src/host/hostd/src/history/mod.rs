@@ -12,7 +12,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use crate::calls::{self, Window};
+use crate::call_limits::{self, Window};
 use crate::core::{self, Shared};
 use crate::inbox_read::number;
 use lico_text::leads;
@@ -32,7 +32,7 @@ const NOTE: &str = "The host's record of that session, the lines its window show
 /// The tool `history`, for the session that holds the token.
 pub fn history(shared: &Shared, caller: &str, arguments: &Map<String, Value>) -> Result<String, String> {
     pending::sweep(shared, caller);
-    call(shared, caller, arguments, calls::window(), Instant::now(), pending::held_text())
+    call(shared, caller, arguments, call_limits::window(), Instant::now(), pending::held_text())
 }
 
 /// What the model reads when the arguments are not a `history`.
@@ -51,7 +51,7 @@ fn call(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &
 }
 
 fn ask(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &Mutex<Window>, now: Instant, held: &Arc<AtomicUsize>) -> Result<String, String> {
-    calls::counted(window, caller, now)?;
+    call_limits::counted(window, caller, now)?;
     let raw_target = arguments.get("session").and_then(Value::as_str).filter(|id| !id.is_empty() && id.chars().count() <= 64);
     let wanted = match number(arguments, "last_n") {
         Ok(None) => Some(DEFAULT),
@@ -59,9 +59,9 @@ fn ask(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &M
         _ => None,
     };
     let (Some(raw_target), Some(wanted)) = (raw_target, wanted) else { return Err(needs()) };
-    let target_owned = crate::mention::resolve_agent_target(shared, caller, raw_target).map_err(|code| calls::refusal(shared, caller, code))?;
+    let target_owned = crate::mention::resolve_agent_target(shared, caller, raw_target).map_err(|code| call_limits::refusal(shared, caller, code))?;
     let target = target_owned.as_str();
-    let label = described(shared, target).filter(|(_, readable)| *readable).map(|(label, _)| label).ok_or_else(|| calls::refusal(shared, caller, "unknown_session"))?;
+    let label = described(shared, target).filter(|(_, readable)| *readable).map(|(label, _)| label).ok_or_else(|| call_limits::refusal(shared, caller, "unknown_session"))?;
     if pending::kept(shared, caller, "history", target) {
         return read(shared, caller, target, wanted);
     }
@@ -112,7 +112,7 @@ pub(crate) fn perform(shared: &Shared, caller: &str, target: &str, text: &str) -
 
 /// The last `wanted` records of `target` as the words the agent reads: the text itself, or the notice of a file when it is long.
 fn read(shared: &Shared, caller: &str, target: &str, wanted: usize) -> Result<String, String> {
-    let gone = || calls::refusal(shared, caller, "unknown_session");
+    let gone = || call_limits::refusal(shared, caller, "unknown_session");
     let (view, oldest, last, label) = {
         let found = core::find(shared, target).ok_or_else(gone)?;
         let s = found.lock().unwrap();
