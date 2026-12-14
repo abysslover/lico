@@ -475,13 +475,8 @@ pub fn folder_git(shared: &Shared, host: &str, cwd: &str) -> Reply {
     }
 }
 
-/// Validates `Settings` for `session.create`: delegates to `folders::prepare` for local targets and
-/// validates over SSH (`check_remote_folder`, refusing local `worktree_branch`) when the target account is SSH remote.
-pub fn prepare_session(shared: &Shared, kind: &str, account: Option<&str>, mut chosen: Settings) -> Result<Settings, &'static str> {
-    let ssh_host = crate::accounts::of(shared).lock().unwrap().target_ssh_host(kind, account);
-    let Some(host) = ssh_host else {
-        return crate::folders::prepare(shared, kind, chosen);
-    };
+/// Validates `Settings` for `session.create` on an SSH remote host (`check_remote_folder`, refusing local `worktree_branch`).
+pub fn prepare_remote(shared: &Shared, host: &str, kind: &str, mut chosen: Settings) -> Result<Settings, &'static str> {
     if chosen.worktree_branch.is_some() {
         return Err("option_unavailable");
     }
@@ -497,7 +492,7 @@ pub fn prepare_session(shared: &Shared, kind: &str, account: Option<&str>, mut c
         if kind == "synthetic" {
             return Err("option_unavailable");
         }
-        chosen.cwd = Some(check_remote_folder(shared, &host, folder)?);
+        chosen.cwd = Some(check_remote_folder(shared, host, folder)?);
     }
     if chosen.model.is_some() || chosen.effort.is_some() {
         if kind != "claude" {
@@ -689,5 +684,61 @@ mod tests {
         assert!(!valid_account_id("a;rm"));
         assert_eq!(map_remote_err("folder_protected\n", "folder_unreadable"), "folder_protected");
         assert_eq!(map_remote_err("unexpected", "file_unreadable"), "file_unreadable");
+    }
+
+    #[test]
+    fn prepare_remote_validates_options_and_trims_name() {
+        let dir = std::env::temp_dir().join(format!("lico_ssh_prepare_{}", lico_util::random::random_hex(6)));
+        let shared = crate::test_shared::shared(&dir);
+        let base = Settings::default();
+        assert_eq!(
+            prepare_remote(&shared, "h", "claude", Settings { worktree_branch: Some("b".into()), ..base.clone() }),
+            Err("option_unavailable")
+        );
+        assert_eq!(
+            prepare_remote(&shared, "h", "synthetic", Settings { resume_id: Some("01234567-89ab-cdef-0123-456789abcdef".into()), ..base.clone() }),
+            Err("option_unavailable")
+        );
+        assert_eq!(
+            prepare_remote(&shared, "h", "claude", Settings { resume_id: Some("../bad".into()), ..base.clone() }),
+            Err("bad_request")
+        );
+        assert_eq!(
+            prepare_remote(&shared, "h", "synthetic", Settings { cwd: Some("/work".into()), ..base.clone() }),
+            Err("option_unavailable")
+        );
+        assert_eq!(
+            prepare_remote(&shared, "h", "codex", Settings { model: Some("sonnet".into()), ..base.clone() }),
+            Err("option_unavailable")
+        );
+        assert_eq!(
+            prepare_remote(&shared, "h", "codex", Settings { effort: Some("high".into()), ..base.clone() }),
+            Err("option_unavailable")
+        );
+        assert_eq!(
+            prepare_remote(&shared, "h", "claude", Settings { model: Some("bad model!".into()), ..base.clone() }),
+            Err("bad_request")
+        );
+        assert_eq!(
+            prepare_remote(&shared, "h", "claude", Settings { effort: Some("BAD!".into()), ..base.clone() }),
+            Err("bad_request")
+        );
+        let blank = prepare_remote(&shared, "h", "claude", Settings { name: Some("   ".into()), ..base.clone() }).unwrap();
+        assert_eq!(blank.name, None);
+        let named = prepare_remote(
+            &shared,
+            "h",
+            "claude",
+            Settings {
+                name: Some("  worker  ".into()),
+                resume_id: Some("01234567-89ab-cdef-0123-456789abcdef".into()),
+                model: Some("sonnet".into()),
+                effort: Some("high".into()),
+                ..base
+            },
+        )
+        .unwrap();
+        assert_eq!(named.name.as_deref(), Some("worker"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

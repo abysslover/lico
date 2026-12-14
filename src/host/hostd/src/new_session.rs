@@ -22,10 +22,16 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
     if chosen.without_program && (kind != "agy" || chosen.resume_id.is_none() || asked_latest) {
         return Err("option_unavailable"); // `start: false` is for a conversation of agy that is opened from its card (`M25-P32`)
     }
-    // the folder, the model and the effort are checked before anything starts: a driver kind by its own rules, a provider by `prepare_session`
+    // the folder, the model and the effort are checked before anything starts: a driver kind by its own rules, a provider by `folders::prepare` locally or `prepare_remote` on ssh
     let mut chosen = match lico_driver::get(kind) {
         Some(driver) => prepare_driver_kind(shared, driver.as_ref(), chosen)?,
-        None => crate::ssh_remote::prepare_session(shared, kind, account, chosen)?,
+        None => {
+            let ssh_host = crate::accounts::of(shared).lock().unwrap().target_ssh_host(kind, account);
+            match ssh_host {
+                Some(host) => crate::ssh_remote::prepare_remote(shared, &host, kind, chosen)?,
+                None => crate::folders::prepare(shared, kind, chosen)?,
+            }
+        }
     };
     chosen.resume_latest = false;
     // a bounded number of sessions, and so of agent processes; concurrent creators reserve a slot first

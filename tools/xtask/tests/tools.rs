@@ -370,6 +370,7 @@ fn recording_writes_what_was_measured_next_to_each_test_and_nothing_else_changes
 }
 
 /// The biggest cycle of the host's modules and the two-way pairs in its cycles, as `cargo xtask graph` says them: pinned, and they only go down.
+/// 19 and 17 since M28-P10-S8 (`new_session` dispatches local vs SSH before `folders::prepare` / `ssh_remote::prepare_remote`, so `ssh_remote` names `folders` no more, and `ssh_remote` and `chats` leave the cycle; `fsview` already left in S2; `folders -> chats` cut cleanly in S7);
 /// 21 and 17 since M28-P10-S6 (the default home of Codex is `native`'s and the Native entries with the count of their chats are the module `native_entries` above both, so
 /// `native` names the chats no more and is in the cycle no more);
 /// 22 and 18 since M28-P10-S5 (the codec of a registry record is the leaf `settings_record`, so the registry names the folders no more and is in the cycle no more);
@@ -378,7 +379,7 @@ fn recording_writes_what_was_measured_next_to_each_test_and_nothing_else_changes
 /// 25 and 20 since M28-P10-S3 (the safe open of a file and the PNG header are the leaves `safe_open` and `png_head`, so `capture`, `pasted` and `computer` name the clipboard no more);
 /// 27 and 21 since S2 (the check of a folder is the leaf `folder_check`, so `worktree`, `chats` and `fsview` name `folders` no more for it); 29 and 23 since S1 (`valid_session_id` left the
 /// registry for the kernel's `wire`, so `handoff` and `inbox_read` name the registry no more); 31 and 23 before (M28-P07e).
-const BIGGEST_CYCLE: usize = 21;
+const BIGGEST_CYCLE: usize = 19;
 const TWO_WAY_PAIRS: usize = 17;
 
 #[test]
