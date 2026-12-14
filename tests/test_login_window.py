@@ -44,7 +44,7 @@ def test_new_session_screen_creates_a_session_bound_to_the_chosen_account():
             screen = panel_of(client, lambda p: p["form"] is not None)
             assert step_title(screen).startswith("New session - step 1 of 3") and screen["form"]["provider"] == "codex" and screen["form"]["account"] == first
             assert [t["provider"] for t in screen["form"]["tiles"]][1] == "agy"                                  # M23-P04c: the second picture; whether it is grey depends on the machine's PATH, which this test does not own
-            assert [t["enabled"] for t in screen["form"]["tiles"] if t["provider"] != "agy"] == [False, True, True, True]      # no Claude account here; Codex, Local LLM and Terminal can be chosen
+            assert [t["enabled"] for t in screen["form"]["tiles"] if t["provider"] != "agy"] == [False, True, True]           # no Claude account here; Codex and Local LLM can be chosen (OD-226 B removed Terminal tile)
             xdo(xvfb.display, "key", "shift+Return")                          # the icon with the focus (Codex, the last provider) is chosen with the options (a plain Enter starts at once, M24-P02)
             screen = panel_of(client, lambda p: p["form"]["wizard"]["page"] == 1)
             assert any("< Work (default) >" in line for line in screen["body"])

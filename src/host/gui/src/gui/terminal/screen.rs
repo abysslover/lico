@@ -411,6 +411,23 @@ pub(crate) fn agent_word(v: Option<&Value>) -> Option<&'static str> {
     }
 }
 
+pub(crate) fn ssh_place(ssh_host: Option<&str>, cwd: &str) -> String {
+    match ssh_host {
+        Some(h) => format!("ssh:{h}:{}", if cwd.is_empty() { "~" } else { cwd }),
+        None => cwd.to_string(),
+    }
+}
+
+pub(crate) fn ssh_caption_place(ssh_host: Option<&str>, cwd: &str) -> String {
+    match ssh_host {
+        Some(h) => {
+            let l = leaf(cwd);
+            if l.is_empty() || l == "~" { format!("ssh:{h}") } else { format!("{h}:{l}") }
+        }
+        None => cwd.to_string(),
+    }
+}
+
 /// The header of the window while a terminal is shown.
 pub(crate) fn header(title: &str, cwd: &str) -> String {
     format!("terminal | {} | {cwd} | not fenced: it runs as you", if title.trim().is_empty() { "shell" } else { title.trim() })

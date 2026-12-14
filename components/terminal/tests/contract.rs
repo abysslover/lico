@@ -65,7 +65,7 @@ impl World {
         let request = req(v);
         let op = request["op"].as_str().unwrap().to_string();
         assert!(valid(&op, &request), "{request:?}");
-        self.terminals.run(&op, &request, &Host { folder: &plain_folder, vars: self.vars.clone() })
+        self.terminals.run(&op, &request, &Host { folder: &plain_folder, ssh_open: None, vars: self.vars.clone() })
     }
 
     fn open(&self, body: &str) -> String {
@@ -143,7 +143,7 @@ fn the_folder_is_the_one_the_host_checks_and_a_refusal_is_the_reply_and_starts_n
         asked.lock().unwrap().push(p.to_string());
         Err("folder_protected")
     };
-    let host = Host { folder: &refuse, vars: w.vars.clone() };
+    let host = Host { folder: &refuse, ssh_open: None, vars: w.vars.clone() };
     let open = |v: Value| w.terminals.run("terminal.open", &req(v), &host);
     assert_eq!(open(json!({"op": "terminal.open", "cwd": "/anywhere", "shell": shell})), Err("folder_protected"));
     assert_eq!(open(json!({"op": "terminal.open", "shell": shell})), Err("folder_protected"));
@@ -171,7 +171,7 @@ fn close_all_ends_every_terminal_and_releases_every_watch() {
     w.open("exec sleep 30");
     let seq = w.call(json!({"op": "terminal.watch", "tab": tab, "seq": 0})).unwrap()["seq"].as_u64().unwrap();
     let (terminals, vars, tab2) = (w.terminals.clone(), w.vars.clone(), tab.clone());
-    let waiting = std::thread::spawn(move || terminals.run("terminal.watch", &req(json!({"op": "terminal.watch", "tab": tab2, "seq": seq})), &Host { folder: &plain_folder, vars }));
+    let waiting = std::thread::spawn(move || terminals.run("terminal.watch", &req(json!({"op": "terminal.watch", "tab": tab2, "seq": seq})), &Host { folder: &plain_folder, ssh_open: None, vars }));
     std::thread::sleep(Duration::from_millis(300));
     assert!(!waiting.is_finished(), "a watch with nothing new waits");
     w.terminals.close_all();
@@ -195,6 +195,8 @@ fn the_validator_accepts_exactly_the_fields_of_each_operation_and_one_payload_of
     for good in [
         json!({"op": "terminal.open"}),
         json!({"op": "terminal.open", "v": 1, "id": "a", "cwd": "/work", "shell": "/bin/sh", "cols": 80, "rows": 24}),
+        json!({"op": "terminal.open", "ssh_host": "gpu-box", "cwd": "/srv/app"}),
+        json!({"op": "terminal.open", "ssh_host": "gpu-box"}),
         json!({"op": "terminal.list"}),
         json!({"op": "terminal.close", "tab": "t1"}),
         json!({"op": "terminal.input", "tab": "t2", "text": "ls\n"}),
@@ -214,6 +216,9 @@ fn the_validator_accepts_exactly_the_fields_of_each_operation_and_one_payload_of
         json!({"op": "terminal.open", "shell": "relative/sh"}),
         json!({"op": "terminal.open", "cols": 0}),
         json!({"op": "terminal.open", "v": 2}),
+        json!({"op": "terminal.open", "ssh_host": "-bad"}),
+        json!({"op": "terminal.open", "ssh_host": "bad host"}),
+        json!({"op": "terminal.open", "ssh_host": "gpu-box", "shell": "/bin/sh"}),
         json!({"op": "terminal.input", "tab": "t1"}),
         json!({"op": "terminal.input", "tab": "t1", "text": ""}),
         json!({"op": "terminal.input", "tab": "t1", "text": "a", "data": "YQ=="}),
@@ -248,4 +253,29 @@ fn the_shell_asked_for_is_never_replaced_and_the_default_is_the_persons_then_bin
     assert_eq!(choose_shell(None, Some("zsh"), &only(&["/bin/sh"])), Ok("/bin/sh".to_string()), "a shell that is no absolute path is not taken");
     assert_eq!(choose_shell(None, Some("/bin/zsh"), &only(&["/bin/sh"])), Ok("/bin/sh".to_string()), "the person's shell is not there: /bin/sh");
     assert_eq!(choose_shell(None, None, &only(&[])), Err("shell_missing"));
+}
+
+#[test]
+fn ssh_terminal_open_uses_ssh_open_hook_preserves_ssh_host_and_requires_hook() {
+    let w = World::new();
+    let no_hook = json!({"op": "terminal.open", "ssh_host": "gpu-box"});
+    assert_eq!(w.call(no_hook.clone()), Err("bad_request"));
+
+    let shell = w.script("printf 'ssh:%s\\n' \"$PWD\"; exec sleep 30");
+    let seen = Mutex::new(None);
+    let opener = |host: &str, cwd: Option<&str>| -> Result<(std::process::Command, String, String), &'static str> {
+        *seen.lock().unwrap() = Some((host.to_string(), cwd.map(str::to_string)));
+        let mut cmd = std::process::Command::new(&shell);
+        cmd.current_dir(&w.dir);
+        Ok((cmd, cwd.unwrap_or("~").to_string(), "/usr/bin/ssh".to_string()))
+    };
+    let host = Host::of_process(&plain_folder).with_ssh(&opener);
+    let mut vars = host;
+    vars.vars = w.vars.clone();
+    let r = w.terminals.run("terminal.open", &req(json!({"op": "terminal.open", "ssh_host": "gpu-box", "cwd": "/srv/app"})), &vars).unwrap();
+    assert_eq!(*seen.lock().unwrap(), Some(("gpu-box".to_string(), Some("/srv/app".to_string()))));
+    assert_eq!((r["ssh_host"].clone(), r["cwd"].clone()), (json!("gpu-box"), json!("/srv/app")));
+    let list = w.call(json!({"op": "terminal.list"})).unwrap();
+    assert_eq!(list["terminals"][0]["ssh_host"], json!("gpu-box"));
+    w.until(r["tab"].as_str().unwrap(), "ssh:", |snap| screen(snap).contains("ssh:"));
 }

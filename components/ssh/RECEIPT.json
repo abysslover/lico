@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.1,
-    "peak_mib": 16.7,
+    "compile_s": 3.9,
+    "peak_mib": 16.5,
     "wall_s": 2.51
   },
   "date": "2026-12-14",
-  "hash": "25a89aeb880de36f8f6535b333be003a783aa05776ea25b9687967962f7acfd4",
+  "hash": "cd19bc0f3df764e0a4c440fb577bdd1e12a87dc64921933ad2a758e875ec02b1",
   "inputs": {
     "dependencies": [
       {
@@ -29,11 +29,11 @@
     "files": [
       [
         "Cargo.toml",
-        "4a44b00b87f70f4164202e2cd9289b1f82997ba890c2271d58b1486ec26f6083"
+        "1f54d29678b318ef553809522fc63e93d953356bf9a50d017b24ee9f818becfb"
       ],
       [
         "SPEC.md",
-        "d6ec6e09bf5c93e08f4cdf81b182773bb895efef8fce8898b8a72f697d75f48c"
+        "d9c5d48c231b7cbf843805a812dcb91cd6c15012679d0c4f5c5e85d1612caaee"
       ],
       [
         "src/lib.rs",
@@ -69,7 +69,7 @@
       ],
       [
         "src/ssh.rs",
-        "e3a1177563789c178c75499fa9ee09cab4e123ca6e7d18c6a867de0e0082a6d9"
+        "f4b8590bd1a925ceb17a0bd2341a181952e643c40e42ce39453dd5a5559c66bc"
       ],
       [
         "src/ssh_remote.rs",
@@ -88,11 +88,11 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 28,
+    "count": 29,
     "failed": 0,
     "ignored": 0,
-    "passed": 28
+    "passed": 29
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.1"
+  "version": "0.0.2"
 }

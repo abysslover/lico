@@ -1,4 +1,4 @@
-# lico-terminal 0.0.1: the specification
+# lico-terminal 0.0.2: the specification
 
 **Purpose.** Open a shell on a pty, keep the emulator (`lico-vt`) that reads what the shell writes, and answer seven operations on the terminals of one host: a table of at most eight terminals, each with a reader, a scrollback and a seq that tells a watcher what changed; a close that hangs the group up first and ends it after a second; and a short list of names of the host's environment for the shell, and nothing else. It knows nothing of sessions, accounts, sockets or the host's lists of operations; the folder a terminal opens in is checked by whoever hosts it.
 
@@ -11,7 +11,7 @@ The code is the host's `terminal` module (`M23-P02` to `M23-P09`), moved without
 | `Terminals::new() -> Arc<Terminals>` | An empty table. A host makes one and keeps it. |
 | `Terminals::run(op, request, &Host) -> Result<Map, &'static str>` | Runs a valid `op` (one of `NAMES`, with a request `valid` accepted). Replies: `open` `{tab, pid, cwd, shell, cols, rows}`; `list` `{terminals, max_terminals}`; `close` `{closed: true}`; `input` `{written}`; `resize` `{cols, rows}`; `watch` the screen, its seq, the scroll and what runs in the foreground (waits for something newer than `seq`); `text` `{text}`. Errors are the protocol's codes: `bad_request`, `unknown_op`, `unknown_tab`, `tab_limit`, `shell_missing`, `spawn_failed`, `terminal_ended`, `busy` and the host's own codes for a refused folder, which pass through unchanged. |
 | `Terminals::close_all()` | Ends every terminal and releases every watch (the host is stopping). |
-| `Host { folder, vars }`, `Host::of_process(folder)` | What a terminal is started from: the host's check of a folder (a function; its error is the reply of `open`) and the host's environment as pairs of text. `of_process` takes the process's own environment, leaving out a name or a value that is not text. |
+| `Host { folder, ssh_open, vars }`, `Host::of_process(folder)`, `Host::with_ssh(&ssh_open)` | What a terminal is started from: the host's check of a local folder (`Host::folder`), an optional SSH command builder (`Host::ssh_open` of type `SshOpen`) returning `(Command, cwd_label, shell_label)`, and the host's environment as pairs of text. `of_process` takes the process's own environment, leaving out a name or a value that is not text. |
 | `NAMES` | The seven names, in this order: `terminal.open`, `.list`, `.close`, `.input`, `.resize`, `.watch`, `.text`. |
 | `valid(op, request) -> bool` | The one check of a request that both doors of the host use: exactly the fields of the operation, each in its range, `tab` as `t1`, `t2`, ..., an input with its bytes as `text` or as base64 `data`, one of the two. |
 | `valid_tab_id(&Value) -> bool` | `t` and a number with no leading zero, 2 to 7 characters. |
@@ -41,7 +41,7 @@ The codes above, as `&'static str`; the component never panics on a request that
 
 ## Versioning
 
-A change of an operation's fields or replies, of the environment list, of the limits, or of how a close ends a group is a new version; the host pins `=0.0.1` (the path dependency and the receipt).
+A change of an operation's fields or replies, of the environment list, of the limits, or of how a close ends a group is a new version; the host pins `=0.0.2` (the path dependency and the receipt).
 
 ## Tests
 

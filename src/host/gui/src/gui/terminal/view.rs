@@ -38,6 +38,7 @@ pub(crate) enum TermJob {
 pub(crate) struct TTab {
     pub id: String,
     pub cwd: String,
+    pub ssh_host: Option<String>,
     /// The title the list said (the screen's own is newer once there is one).
     pub title: String,
     pub screen: Screen,
@@ -56,8 +57,8 @@ pub(crate) struct TTab {
 }
 
 impl TTab {
-    fn new(id: String, cwd: String, title: String, size: (u16, u16)) -> TTab {
-        TTab { id, cwd, title, screen: Screen::default(), seq: 0, ask: 0, gen: 0, watching: false, rearm: false, scroll: 0, size, resizing: false, painted: 0 }
+    fn new(id: String, cwd: String, ssh_host: Option<String>, title: String, size: (u16, u16)) -> TTab {
+        TTab { id, cwd, ssh_host, title, screen: Screen::default(), seq: 0, ask: 0, gen: 0, watching: false, rearm: false, scroll: 0, size, resizing: false, painted: 0 }
     }
 }
 
@@ -116,7 +117,7 @@ impl App {
         self.ui.terminal.tabs.iter_mut().find(|t| t.id == id)
     }
 
-    fn shown_tab(&self) -> Option<&TTab> {
+    pub(crate) fn shown_tab(&self) -> Option<&TTab> {
         if !self.terminal_active() {
             return None;
         }
@@ -157,10 +158,40 @@ impl App {
         self.terminal_open_as(cwd, TermJob::OpenAndRun { command });
     }
 
-    /// The menu's `New terminal tab`: in the folder Directories shows, else the selected session's, else at home.
+    /// Opens an interactive SSH terminal tab targeting `ssh_host` (starting at `cwd` when given).
+    pub(crate) fn terminal_open_ssh(&mut self, ssh_host: String, cwd: Option<String>) {
+        let mut request = json!({"op": "terminal.open", "ssh_host": ssh_host});
+        let (cols, rows) = self.ui.terminal.grid;
+        if cols > 0 && rows > 0 {
+            (request["cols"], request["rows"]) = (json!(cols), json!(rows));
+        }
+        if let Some(dir) = cwd.filter(|d| *d == "~" || d.starts_with('/')) {
+            request["cwd"] = json!(dir);
+        }
+        self.terminal_call(request, 15, TermJob::Open);
+    }
+
+    /// Resolves `(ssh_host, cwd)` for `Open terminal`: remote sidebar folder, local sidebar folder, selected SSH session's folder, or `terminal_start_dir`.
+    pub(crate) fn terminal_start_target(&self) -> (Option<String>, Option<String>) {
+        let sb = &self.ui.sidebar;
+        if let Some(host) = sb.ssh_host.as_ref().filter(|_| !sb.unreachable) {
+            return (Some(host.clone()), (!sb.cwd.is_empty()).then(|| sb.cwd.clone()));
+        }
+        if sb.ssh_host.is_none() && !sb.unreachable && !sb.cwd.is_empty() && std::path::Path::new(&sb.cwd).is_dir() {
+            return (None, Some(sb.cwd.clone()));
+        }
+        if let Some(r) = self.selected_row().filter(|r| !r.ssh_host.is_empty() && r.provider != "local") {
+            return (Some(r.ssh_host.clone()), (!r.cwd.is_empty()).then(|| r.cwd.clone()));
+        }
+        (None, self.terminal_start_dir())
+    }
+
+    /// The menu's `New terminal tab` or toolbar `Open terminal`: follows `terminal_start_target` (SSH remote or local folder).
     pub(crate) fn terminal_open_here(&mut self) {
-        let cwd = self.terminal_start_dir();
-        self.terminal_open(cwd);
+        match self.terminal_start_target() {
+            (Some(host), cwd) => self.terminal_open_ssh(host, cwd),
+            (None, cwd) => self.terminal_open(cwd),
+        }
     }
 
     /// The folder a terminal starts in, from the menu, from the Terminal icon and from the `agy` icon: the folder Directories lists now (`M23-P03d`, the owner's word: the left decides;
@@ -246,7 +277,8 @@ impl App {
         }
         let size = (reply["cols"].as_u64().unwrap_or(80) as u16, reply["rows"].as_u64().unwrap_or(24) as u16);
         if self.terminal_tab(&id).is_none() {
-            self.ui.terminal.tabs.push(TTab::new(id.clone(), reply["cwd"].as_str().unwrap_or("").into(), String::new(), size));
+            let host = reply["ssh_host"].as_str().map(str::to_string);
+            self.ui.terminal.tabs.push(TTab::new(id.clone(), reply["cwd"].as_str().unwrap_or("").into(), host, String::new(), size));
         }
         self.terminal_activate(&id);
         Some(id)
@@ -277,7 +309,8 @@ impl App {
                         continue;
                     }
                     let size = (row["cols"].as_u64().unwrap_or(80) as u16, row["rows"].as_u64().unwrap_or(24) as u16);
-                    let mut tab = TTab::new(id, row["cwd"].as_str().unwrap_or("").into(), row["title"].as_str().unwrap_or("").into(), size);
+                    let host = row["ssh_host"].as_str().map(str::to_string);
+                    let mut tab = TTab::new(id, row["cwd"].as_str().unwrap_or("").into(), host, row["title"].as_str().unwrap_or("").into(), size);
                     tab.screen.agent = screen::agent_word(row.get("agent"));
                     self.ui.terminal.tabs.push(tab);
                 }
@@ -610,7 +643,8 @@ impl App {
     pub(crate) fn terminal_header(&self) -> Option<String> {
         let t = self.shown_tab()?;
         let title = if t.screen.title.is_empty() { t.title.as_str() } else { t.screen.title.as_str() };
-        Some(self.with_pane_cue(screen::header(title, &t.cwd), &t.id))
+        let place = screen::ssh_place(t.ssh_host.as_deref(), &t.cwd);
+        Some(self.with_pane_cue(screen::header(title, &place), &t.id))
     }
 
     /// The one row under the grid.
@@ -650,7 +684,7 @@ impl App {
             .iter()
             .map(|t| {
                 let title = if t.screen.title.is_empty() { t.title.as_str() } else { t.screen.title.as_str() };
-                (t.id.clone(), screen::caption(title, &t.cwd, &t.id), shown.as_deref() == Some(t.id.as_str()))
+                (t.id.clone(), screen::caption(title, &screen::ssh_caption_place(t.ssh_host.as_deref(), &t.cwd), &t.id), shown.as_deref() == Some(t.id.as_str()))
             })
             .collect()
     }
@@ -728,19 +762,24 @@ impl App {
     pub(crate) fn terminal_json(&self) -> Value {
         let t = &self.ui.terminal;
         let shown = self.shown_tab();
+        let tabs: Vec<Value> = t.tabs.iter().map(|x| {
+            let mut row = json!({
+                "rect": t.tab_geom.iter().find(|g| g.0 == x.id).map(|g| g.1), "close_rect": t.tab_geom.iter().find(|g| g.0 == x.id).map(|g| g.2),
+                "agent": x.screen.agent, "picture_rect": t.tab_geom.iter().find(|g| g.0 == x.id).and_then(|g| g.3),
+                "id": x.id, "cwd": x.cwd, "caption": screen::caption(if x.screen.title.is_empty() { &x.title } else { &x.screen.title }, &screen::ssh_caption_place(x.ssh_host.as_deref(), &x.cwd), &x.id), "seq": x.seq, "gen": x.gen, "watching": x.watching,
+                "scroll": x.scroll, "size": [x.size.0, x.size.1], "cols": x.screen.cols, "rows": x.screen.rows, "title": x.screen.title, "running": x.screen.running, "exit": x.screen.exit,
+                "cursor": x.screen.cursor.map(|(r, c)| json!([r, c])), "top": x.screen.top, "total": x.screen.total, "painted": x.painted,
+                "modes": {"app_cursor": x.screen.modes.app_cursor, "bracketed_paste": x.screen.modes.bracketed_paste, "alt_screen": x.screen.modes.alt_screen},
+            });
+            row["ssh_host"] = json!(x.ssh_host);
+            row
+        }).collect();
         json!({
             "active": t.active, "shown": self.terminal_active(), "rect": t.rect, "grid": [t.grid.0, t.grid.1], "cell": [t.cell.0, t.cell.1], "listed": t.listed,
             "header": self.terminal_header(), "status": shown.map(|_| self.terminal_status_row()), "queued": t.queue.len(), "inflight": t.input_inflight,
             "selection": t.sel.map(|s| json!({"anchor": [s.anchor.0, s.anchor.1], "focus": [s.focus.0, s.focus.1], "point": s.is_point()})), "dragging": t.dragging, "first_pixel": t.first_pixel,
             "lines": shown.map(|x| x.screen.plain_lines()),
-            "tabs": t.tabs.iter().map(|x| json!({
-                "rect": t.tab_geom.iter().find(|g| g.0 == x.id).map(|g| g.1), "close_rect": t.tab_geom.iter().find(|g| g.0 == x.id).map(|g| g.2),
-                "agent": x.screen.agent, "picture_rect": t.tab_geom.iter().find(|g| g.0 == x.id).and_then(|g| g.3),
-                "id": x.id, "cwd": x.cwd, "caption": screen::caption(if x.screen.title.is_empty() { &x.title } else { &x.screen.title }, &x.cwd, &x.id), "seq": x.seq, "gen": x.gen, "watching": x.watching,
-                "scroll": x.scroll, "size": [x.size.0, x.size.1], "cols": x.screen.cols, "rows": x.screen.rows, "title": x.screen.title, "running": x.screen.running, "exit": x.screen.exit,
-                "cursor": x.screen.cursor.map(|(r, c)| json!([r, c])), "top": x.screen.top, "total": x.screen.total, "painted": x.painted,
-                "modes": {"app_cursor": x.screen.modes.app_cursor, "bracketed_paste": x.screen.modes.bracketed_paste, "alt_screen": x.screen.modes.alt_screen},
-            })).collect::<Vec<_>>(),
+            "tabs": tabs,
         })
     }
 }

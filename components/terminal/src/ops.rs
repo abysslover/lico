@@ -18,16 +18,25 @@ pub const NAMES: [&str; 7] = ["terminal.open", "terminal.list", "terminal.close"
 
 type Reply = Result<Map<String, Value>, &'static str>;
 
-/// What a terminal is started from, given to `run` so that a test can give its own: the host's check of a folder (what `session.create` uses) and the host's environment.
+/// Callback building `(command, cwd_label, shell_label)` when `terminal.open` targets an SSH host.
+pub type SshOpen<'a> = dyn Fn(&str, Option<&str>) -> Result<(Command, String, String), &'static str> + 'a;
+
+/// What a terminal is started from, given to `run` so that a test can give its own: the host's check of a folder (what `session.create` uses), optional SSH opener, and the host's environment.
 pub struct Host<'a> {
     pub folder: &'a dyn Fn(&str) -> Result<String, &'static str>,
+    pub ssh_open: Option<&'a SshOpen<'a>>,
     pub vars: Vec<(String, String)>,
 }
 
 impl<'a> Host<'a> {
     /// The host as it is: its own environment (a name or a value that is not text is left out).
     pub fn of_process(folder: &'a dyn Fn(&str) -> Result<String, &'static str>) -> Host<'a> {
-        Host { folder, vars: std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect() }
+        Host { folder, ssh_open: None, vars: std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect() }
+    }
+
+    pub fn with_ssh(mut self, ssh_open: &'a SshOpen<'a>) -> Self {
+        self.ssh_open = Some(ssh_open);
+        self
     }
 
     fn var(&self, name: &str) -> Option<&str> {
@@ -52,9 +61,14 @@ fn position(v: &Value) -> bool {
     matches!(v, Value::Array(a) if a.len() == 2 && in_range(&a[0], 0, 1_000_000) && in_range(&a[1], 0, 1_000))
 }
 
+fn valid_ssh_host(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    !bytes.is_empty() && bytes.len() <= 128 && bytes[0].is_ascii_alphanumeric() && bytes.iter().all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'.' | b'_' | b'-'))
+}
+
 pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
     let allowed: &[&str] = match op {
-        "terminal.open" => &["op", "v", "id", "cwd", "shell", "cols", "rows"],
+        "terminal.open" => &["op", "v", "id", "cwd", "shell", "ssh_host", "cols", "rows"],
         "terminal.list" => &["op", "v", "id"],
         "terminal.close" => &["op", "v", "id", "tab"],
         "terminal.input" => &["op", "v", "id", "tab", "text", "data"],
@@ -79,6 +93,7 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
                 "tab" => valid_tab_id(v),
                 "cwd" => matches!(v, Value::String(s) if lico_util::shape::valid_path_shape(s)),
                 "shell" => matches!(v, Value::String(s) if s.starts_with('/') && lico_util::shape::valid_path_shape(s)),
+                "ssh_host" => matches!(v, Value::String(s) if valid_ssh_host(s)),
                 "cols" => in_range(v, 1, u64::from(lico_vt::MAX_COLS)),
                 "rows" => in_range(v, 1, u64::from(lico_vt::MAX_ROWS)),
                 "seq" => v.is_u64(),
@@ -89,9 +104,10 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
                 _ => false,
             }
     });
-    // an input carries its bytes as text or as base64, one of the two
+    // an input carries its bytes as text or as base64, one of the two; SSH terminals do not take a local shell override
     let one_payload = op != "terminal.input" || (request.contains_key("text") != request.contains_key("data"));
-    fields && one_payload && required.iter().all(|k| request.contains_key(*k))
+    let ssh_no_shell = !(op == "terminal.open" && request.contains_key("ssh_host") && request.contains_key("shell"));
+    fields && one_payload && ssh_no_shell && required.iter().all(|k| request.contains_key(*k))
 }
 
 /// The names of the host's environment that a shell is given (M23-P09): where things are, who and what language the person is, the display and the input method, the ssh agent's
@@ -205,16 +221,26 @@ impl Terminals {
         if tabs.len() >= MAX_TERMINALS {
             return Err("tab_limit");
         }
+        let (cols, rows) = Self::size_of(request);
+        if let Some(ssh_host) = request.get("ssh_host").and_then(Value::as_str) {
+            let opener = host.ssh_open.ok_or("bad_request")?;
+            let (mut command, cwd, shell) = opener(ssh_host, request.get("cwd").and_then(Value::as_str))?;
+            command.env_clear().envs(child_env(host.vars.iter().cloned()));
+            let id = format!("t{}", self.next.fetch_add(1, Ordering::SeqCst));
+            let t = tab::start(id.clone(), command, cwd.clone(), shell.clone(), Some(ssh_host.to_string()), cols, rows)?;
+            let pid = t.pid;
+            tabs.push(t);
+            return Ok(obj(json!({"tab": id, "pid": pid, "cwd": cwd, "shell": shell, "ssh_host": ssh_host, "cols": cols, "rows": rows})));
+        }
         let cwd = match request.get("cwd").and_then(Value::as_str) {
             Some(path) => (host.folder)(path)?,
             None => (host.folder)(host.var("HOME").unwrap_or_default())?,
         };
         let shell = choose_shell(request.get("shell").and_then(Value::as_str), host.var("SHELL"), &executable_file)?;
-        let (cols, rows) = Self::size_of(request);
         let mut command = Command::new(&shell);
         command.env_clear().current_dir(&cwd).envs(child_env(host.vars.iter().cloned()));
         let id = format!("t{}", self.next.fetch_add(1, Ordering::SeqCst));
-        let t = tab::start(id.clone(), command, cwd.clone(), shell.clone(), cols, rows)?;
+        let t = tab::start(id.clone(), command, cwd.clone(), shell.clone(), None, cols, rows)?;
         let pid = t.pid;
         tabs.push(t);
         Ok(obj(json!({"tab": id, "pid": pid, "cwd": cwd, "shell": shell, "cols": cols, "rows": rows})))

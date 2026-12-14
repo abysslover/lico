@@ -476,7 +476,7 @@ impl App {
             if w.page == 1 && f.servers.is_empty() && f.scan_req == 0 {
                 lines.push(local_rows::empty_hint_for(f.local_host()));
             }
-            lines.push("A local session asks the model server on the chosen host only; it has no access to files or a shell.".into());
+            lines.push("A local session is chat-only with no attached folder, file access, or shell (it talks to the chosen host's model server only).".into());
         } else if w.page == 1 {
             if w.home {
                 lines.push("Bot session: it gets a scratch workspace of its own, not a folder.".into());

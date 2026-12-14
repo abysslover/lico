@@ -387,7 +387,7 @@ pub(super) fn footer_lines(f: &Form) -> Vec<String> {
     if f.servers.is_empty() && f.scan_req == 0 {
         lines.push(local_rows::empty_hint_for(f.local_host()));
     }
-    lines.push("A local session asks the model server on the chosen host only; it has no access to files or a shell.".into());
+    lines.push("A local session is chat-only with no attached folder, file access, or shell (it talks to the chosen host's model server only).".into());
     lines
 }
 

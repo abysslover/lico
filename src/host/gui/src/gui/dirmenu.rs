@@ -97,13 +97,14 @@ pub(crate) fn target_for(cwd: &str, row: Option<(&str, &str)>) -> Target {
 
 /// The lines of the menu in the owner's order, each with the reason it cannot be used now: the machine first (the file operations are this machine's), then a folder listed, then the screen that is open (the lines that ask a question), then, for a line that works on a row, whether the pointer is on one and whether it may be touched.
 pub(crate) fn items(ctx: &Ctx) -> Vec<Item> {
-    let base = if ctx.remote { Some("this machine only") } else if !ctx.listed { Some("no folder here") } else { None };
+    let term_reason = (!ctx.listed).then_some("no folder here");
+    let base = if ctx.remote { Some("this machine only") } else { term_reason };
     let asks = base.or(ctx.panel_open.then_some("close the open screen first"));
     let on_row = asks.or((!ctx.on_row).then_some("point at a file or folder")).or(ctx.protected.then_some("protected"));
     let work = base.or(ctx.busy.then_some("an archive is being made"));
     let row = work.or((!ctx.on_row).then_some("point at a file or folder"));
     vec![
-        Item { kind: Kind::OpenTerminal, label: "Open terminal", reason: base },
+        Item { kind: Kind::OpenTerminal, label: "Open terminal", reason: term_reason },
         Item { kind: Kind::NewFolder, label: "New folder", reason: asks },
         Item { kind: Kind::Rename, label: "Rename", reason: on_row },
         Item { kind: Kind::Delete, label: "Delete", reason: on_row },
@@ -254,7 +255,10 @@ impl App {
             return;
         }
         match item.kind {
-            Kind::OpenTerminal => self.terminal_open(Some(menu.target.folder)),
+            Kind::OpenTerminal => match self.ui.sidebar.ssh_host.clone() {
+                Some(host) => self.terminal_open_ssh(host, Some(menu.target.folder)),
+                None => self.terminal_open(Some(menu.target.folder)),
+            },
             Kind::NewFolder => self.new_folder_ask(menu.target.folder),
             Kind::Rename => self.entry_ask(Act::RenameEntry, &menu.target),
             Kind::Delete => self.entry_ask(Act::DeleteEntry, &menu.target),

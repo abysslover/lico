@@ -379,7 +379,7 @@ fn a_server_that_wants_a_key_says_how_to_store_it_and_cannot_start_without_model
 fn a_local_session_is_told_it_has_no_files_or_shell_and_not_about_a_folders_settings() {
     let app = local();
     let (_, body) = app.panel_view().unwrap();
-    assert!(body.iter().any(|l| l.contains("no access to files or a shell")), "{body:?}");
+    assert!(body.iter().any(|l| l.contains("no attached folder, file access, or shell")), "{body:?}");
     assert!(!body.iter().skip(1).any(|l| l.contains("Claude") || l.contains("Codex") || l.contains("CLAUDE.md")), "{body:?}");
 }
 

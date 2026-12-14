@@ -38,6 +38,7 @@ pub struct Tab {
     pub id: String,
     pub cwd: String,
     pub shell: String,
+    pub ssh_host: Option<String>,
     pub pid: u32,
     /// Seconds since the epoch.
     pub started: u64,
@@ -56,8 +57,8 @@ fn exit_code(child: &mut Child) -> i32 {
     }
 }
 
-/// Starts `command` on a new pty of `cols` x `rows`. `cwd` and `shell` are what the row shows (the command already has them).
-pub fn start(id: String, command: Command, cwd: String, shell: String, cols: u16, rows: u16) -> Result<Arc<Tab>, &'static str> {
+/// Starts `command` on a new pty of `cols` x `rows`. `cwd`, `shell`, and optional `ssh_host` are what the row shows (the command already has them).
+pub fn start(id: String, command: Command, cwd: String, shell: String, ssh_host: Option<String>, cols: u16, rows: u16) -> Result<Arc<Tab>, &'static str> {
     let (master, slave) = pty::open_pair(cols, rows).map_err(|_| "pty_failed")?;
     let mut child = pty::spawn(command, slave).map_err(|_| "spawn_failed")?;
     let pid = child.id();
@@ -66,6 +67,7 @@ pub fn start(id: String, command: Command, cwd: String, shell: String, cols: u16
         id,
         cwd,
         shell,
+        ssh_host,
         pid,
         started,
         start: procs::start_time(pid).unwrap_or_default(),
@@ -197,10 +199,14 @@ impl Tab {
     pub fn row(&self) -> Value {
         let st = self.lock();
         let (cols, rows) = st.term.size();
-        json!({
+        let mut row = json!({
             "tab": self.id, "cwd": self.cwd, "shell": self.shell, "pid": self.pid, "title": st.term.title(), "cols": cols, "rows": rows, "running": st.running, "exit": st.exit,
             "started": self.started, "agent": self.agent(),
-        })
+        });
+        if let Some(host) = &self.ssh_host {
+            row["ssh_host"] = json!(host);
+        }
+        row
     }
 
     /// Waits (with no timeout) until the change number is above `seq`, then tells the screen `scroll` rows above the bottom. A closed tab is `unknown_tab`.

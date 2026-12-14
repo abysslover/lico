@@ -11,4 +11,4 @@ mod tab;
 #[cfg(test)]
 mod tests;
 
-pub use ops::{child_env, choose_shell, valid, valid_tab_id, Host, Terminals, DEFAULT_SIZE, MAX_INPUT, MAX_TERMINALS, NAMES};
+pub use ops::{child_env, choose_shell, valid, valid_tab_id, Host, SshOpen, Terminals, DEFAULT_SIZE, MAX_INPUT, MAX_TERMINALS, NAMES};

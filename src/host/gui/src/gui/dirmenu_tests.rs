@@ -65,16 +65,19 @@ fn the_empty_space_greys_rename_and_delete_and_a_protected_row_greys_them_with_a
 }
 
 #[test]
-fn an_ssh_host_greys_every_line_with_its_reason_and_no_listed_folder_greys_them_too() {
+fn an_ssh_host_allows_open_terminal_when_listed_and_greys_file_ops_with_this_machine_only() {
     let remote = items(&Ctx { remote: true, ..on_a_row() });
     assert_eq!(labels(&remote), ["Open terminal", "New folder", "Rename", "Delete", "Extract", "Compress"], "the lines stay in their place");
-    assert!(remote.iter().all(|i| i.reason == Some("this machine only")));
+    assert_eq!(remote[0].reason, None, "SSH directories allow opening a remote SSH terminal");
+    assert!(remote[1..].iter().all(|i| i.reason == Some("this machine only")), "file ops stay this-machine-only");
     let none = items(&Ctx { listed: false, ..on_a_row() });
     assert!(none.iter().all(|i| i.reason == Some("no folder here")));
     let both = items(&Ctx { remote: true, listed: false, ..on_a_row() });
-    assert!(both.iter().all(|i| i.reason == Some("this machine only")), "the machine is the first thing said");
+    assert_eq!(both[0].reason, Some("no folder here"));
+    assert!(both[1..].iter().all(|i| i.reason == Some("this machine only")), "the machine is the first thing said for file ops");
     let first = items(&Ctx { remote: true, on_row: false, protected: true, panel_open: true, busy: true, zip_missing: true, ..on_a_row() });
-    assert!(first.iter().all(|i| i.reason == Some("this machine only")), "the machine before the screen, the row, the protection and the archive in the making");
+    assert_eq!(first[0].reason, None);
+    assert!(first[1..].iter().all(|i| i.reason == Some("this machine only")), "the machine before the screen, the row, the protection and the archive in the making");
 }
 
 #[test]
@@ -98,8 +101,10 @@ fn the_selection_starts_at_the_first_usable_line_and_steps_over_the_greyed_ones_
     assert_eq!((step(&over, 0, true), step(&over, 4, false), step(&over, 5, true)), (4, 0, 5), "the questions are greyed: Down goes from the terminal line to Extract, and Up from it back");
     let space = items(&Ctx { on_row: false, ..on_a_row() });
     assert_eq!((step(&space, 1, true), step(&space, 1, false)), (1, 0), "the greyed lines at the end are stepped over, and then it stays");
-    let none = items(&Ctx { remote: true, ..on_a_row() });
-    assert_eq!((first_enabled(&none), step(&none, 0, true)), (None, 0), "nothing to select");
+    let none = items(&Ctx { remote: true, listed: false, ..on_a_row() });
+    assert_eq!((first_enabled(&none), step(&none, 0, true)), (None, 0), "nothing to select when remote folder is not listed");
+    let remote_listed = items(&Ctx { remote: true, ..on_a_row() });
+    assert_eq!((first_enabled(&remote_listed), step(&remote_listed, 0, true)), (Some(0), 0), "Open terminal alone is enabled on listed SSH folder");
     let mut only_second = six.clone();
     only_second[0].reason = Some("x");
     assert_eq!((first_enabled(&only_second), step(&only_second, 1, false)), (Some(1), 1), "the greyed first line is not stepped to");

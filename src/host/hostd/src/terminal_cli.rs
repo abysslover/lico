@@ -16,12 +16,13 @@ pub fn request(args: &[&str], cwd: &Path) -> Result<Value, &'static str> {
     match args {
         ["open", rest @ ..] => {
             let mut r = json!({"op": "terminal.open"});
-            let (mut dir, mut shell, mut dims) = (None, None, None);
+            let (mut dir, mut shell, mut ssh_host, mut dims) = (None, None, None, None);
             let mut it = rest.iter();
             while let Some(flag) = it.next() {
                 let slot = match *flag {
                     "--cwd" => &mut dir,
                     "--shell" => &mut shell,
+                    "--ssh-host" => &mut ssh_host,
                     "--size" => &mut dims,
                     _ => return Err("usage"),
                 };
@@ -30,10 +31,23 @@ pub fn request(args: &[&str], cwd: &Path) -> Result<Value, &'static str> {
                 }
                 *slot = Some(*it.next().ok_or("usage")?);
             }
-            let dir = dir.map_or_else(|| cwd.to_path_buf(), |d| if Path::new(d).is_absolute() { Path::new(d).to_path_buf() } else { cwd.join(d) });
-            r["cwd"] = json!(dir.to_string_lossy());
-            if let Some(s) = shell {
-                r["shell"] = json!(s);
+            if let Some(host) = ssh_host {
+                if shell.is_some() {
+                    return Err("usage");
+                }
+                r["ssh_host"] = json!(host);
+                if let Some(d) = dir {
+                    if d != "~" && !d.starts_with('/') {
+                        return Err("usage");
+                    }
+                    r["cwd"] = json!(d);
+                }
+            } else {
+                let dir = dir.map_or_else(|| cwd.to_path_buf(), |d| if Path::new(d).is_absolute() { Path::new(d).to_path_buf() } else { cwd.join(d) });
+                r["cwd"] = json!(dir.to_string_lossy());
+                if let Some(s) = shell {
+                    r["shell"] = json!(s);
+                }
             }
             if let Some(d) = dims {
                 let (cols, rows) = size(d).ok_or("usage")?;
@@ -98,6 +112,8 @@ mod tests {
             (vec!["open", "--cwd", "/srv/x"], json!({"op": "terminal.open", "cwd": "/srv/x"})),
             (vec!["open", "--cwd", "sub"], json!({"op": "terminal.open", "cwd": "/work/here/sub"})),
             (vec!["open", "--shell", "/bin/zsh", "--size", "100x30"], json!({"op": "terminal.open", "cwd": "/work/here", "shell": "/bin/zsh", "cols": 100, "rows": 30})),
+            (vec!["open", "--ssh-host", "gpu-box"], json!({"op": "terminal.open", "ssh_host": "gpu-box"})),
+            (vec!["open", "--ssh-host", "gpu-box", "--cwd", "/srv/app"], json!({"op": "terminal.open", "ssh_host": "gpu-box", "cwd": "/srv/app"})),
             (vec!["list"], json!({"op": "terminal.list"})),
             (vec!["close", "t3"], json!({"op": "terminal.close", "tab": "t3"})),
             (vec!["send", "t1", "ls"], json!({"op": "terminal.input", "tab": "t1", "text": "ls"})),
@@ -124,6 +140,8 @@ mod tests {
             vec!["open", "--size", "80"],
             vec!["open", "--size", "0x24"],
             vec!["open", "--size", "axb"],
+            vec!["open", "--ssh-host", "gpu-box", "--shell", "/bin/sh"],
+            vec!["open", "--ssh-host", "gpu-box", "--cwd", "rel"],
             vec!["list", "extra"],
             vec!["close"],
             vec!["send", "t1"],

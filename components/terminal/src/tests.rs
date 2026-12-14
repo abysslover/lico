@@ -302,13 +302,13 @@ impl Rig {
         let request = req(v);
         let op = request["op"].as_str().unwrap().to_string();
         assert!(ops::valid(&op, &request), "{request:?}");
-        self.terminals.run(&op, &request, &ops::Host { folder: &plain_folder, vars: self.vars.clone() })
+        self.terminals.run(&op, &request, &ops::Host { folder: &plain_folder, ssh_open: None, vars: self.vars.clone() })
     }
 
     /// A watch that waits on its own thread.
     fn watching(&self, tab: &str, seq: u64) -> std::thread::JoinHandle<Reply> {
         let (terminals, vars, tab) = (self.terminals.clone(), self.vars.clone(), tab.to_string());
-        std::thread::spawn(move || terminals.run("terminal.watch", &req(json!({"op": "terminal.watch", "tab": tab, "seq": seq})), &ops::Host { folder: &plain_folder, vars }))
+        std::thread::spawn(move || terminals.run("terminal.watch", &req(json!({"op": "terminal.watch", "tab": tab, "seq": seq})), &ops::Host { folder: &plain_folder, ssh_open: None, vars }))
     }
 
     fn open(&self, body: &str) -> String {
@@ -512,7 +512,7 @@ fn the_folder_is_the_hosts_check_of_a_folder_and_the_default_is_the_home() {
         asked.lock().unwrap().push(p.to_string());
         Err("folder_protected")
     };
-    let host = ops::Host { folder: &refuse, vars: rig.vars.clone() };
+    let host = ops::Host { folder: &refuse, ssh_open: None, vars: rig.vars.clone() };
     let open = |v: Value| rig.terminals.run("terminal.open", &req(v), &host);
     assert_eq!(open(json!({"op": "terminal.open", "cwd": "/anywhere", "shell": shell})), Err("folder_protected"));
     assert_eq!(open(json!({"op": "terminal.open", "shell": shell})), Err("folder_protected"));
@@ -541,7 +541,7 @@ fn with_no_shell_asked_for_the_persons_shell_is_used_and_with_no_folder_the_home
     let rig = Rig::new();
     let mut vars = rig.vars.clone();
     vars.push(("SHELL".to_string(), rig.script("pwd; exit 4")));
-    let host = ops::Host { folder: &plain_folder, vars };
+    let host = ops::Host { folder: &plain_folder, ssh_open: None, vars };
     let r = rig.terminals.run("terminal.open", &req(json!({"op": "terminal.open"})), &host).unwrap();
     assert_eq!(r["shell"], json!(host.vars.last().unwrap().1), "$SHELL");
     assert_eq!(r["cwd"], json!(rig.dir.to_string_lossy()), "the home folder");

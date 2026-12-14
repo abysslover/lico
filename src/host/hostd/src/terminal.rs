@@ -24,7 +24,15 @@ impl Ops for Port {
     }
     fn call(&self, shared: &Opaque, op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, &'static str> {
         let shared = shared.clone().downcast::<crate::core::Shared>().map_err(|_| "spawn_failed")?;
-        self.0.run(op, request, &Host::of_process(&|path| crate::folder_check::check_folder(&shared, path)))
+        let ssh_open = |host: &str, remote_cwd: Option<&str>| {
+            let cmd = crate::ssh::ssh_terminal_command(&shared, host, remote_cwd)?;
+            let cwd_label = remote_cwd.filter(|d| !d.is_empty()).unwrap_or("~").to_string();
+            let shell_label = shared.cfg.ssh_bin.to_string_lossy().into_owned();
+            Ok((cmd, cwd_label, shell_label))
+        };
+        let check = |path: &str| crate::folder_check::check_folder(&shared, path);
+        let host = Host::of_process(&check).with_ssh(&ssh_open);
+        self.0.run(op, request, &host)
     }
     fn stop(&self) {
         self.0.close_all()

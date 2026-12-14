@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.79 — 2026-12-15 (`M29-P06`)
+
+- **Interactive SSH remote terminals and Local LLM chat-only grounding.**
+  - `components/ssh` (`lico-ssh 0.0.2`), `components/terminal` (`lico-terminal 0.0.2`), and `hostd` (`terminal.rs`, `terminal_cli.rs`, `cli.rs`): added `ssh_terminal_command(shared, host, remote_cwd)` (`ssh -t` with `ControlMaster=no`, `ControlPath=none`, `ServerAliveInterval=30`, `ServerAliveCountMax=3`, and shell-quoted `cd -- <dir> || true; exec "${SHELL:-/bin/sh}" -l`), `Host::with_ssh` / `SshOpen` hook, `ssh_host` field validation (mutually exclusive with `--shell`) and `Tab::row()` metadata, and `lico terminal open --ssh-host HOST [--cwd DIR]`.
+  - `src/host/gui` (`terminal/view.rs`, `terminal/screen.rs`, `dirmenu.rs`, `pathbar.rs`): added `terminal_open_ssh` and `terminal_start_target` (following a listed remote SSH sidebar directory or selected non-local SSH session, never redirecting a local sidebar terminal via a chat-only SSH `local` session), formatted terminal header/captions/path bar as `ssh:<host>:<dir>`, and enabled `Open terminal` in `dirmenu` for listed SSH directories while keeping file operations disabled (`this machine only`).
+  - `components/local` (`lico-local 0.0.3`), `hostd/src/folders.rs`, and `src/host/gui` (`row.rs`, `pathbar.rs`, `newsession_local.rs`, `newsession_wizard.rs`, `newsession_tests.rs`): grounded `SYSTEM_PROMPT` to explicitly declare chat-only coordination with no attached working directory, filesystem access, or shell tools (and forbid inventing paths/hostnames/files), exposed `local_endpoint` on session rows so `path_bar` displays `local://[ssh:<host>/]<endpoint> (chat only, no folder)`, and aligned Local LLM footer copy across the wizard and form.
+
 ## 0.9.78 — 2026-12-15 (`M29-P05`)
 
 - **Local LLM SSH host picker UX, Step 2 server card click-to-advance, and `OD-226 B` Terminal toolbar icon.**

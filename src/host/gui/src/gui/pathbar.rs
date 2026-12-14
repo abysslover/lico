@@ -117,6 +117,30 @@ impl App {
         Some(if row.cwd.is_empty() { BOTS_PATH.to_string() } else { format!("{BOTS_PATH}/{}", row.cwd.trim_start_matches('/')) })
     }
 
+    /// A Local LLM session has no working folder: show its endpoint/host and make clear it is chat-only (`M29-P06`).
+    fn path_local_place(&self) -> Option<String> {
+        if self.ui.panel.is_some() || self.page_active() {
+            return None;
+        }
+        let row = self.ui.rows.iter().find(|r| r.session == self.session && r.provider == "local")?;
+        let target = match (row.ssh_host.is_empty(), row.local_endpoint.is_empty()) {
+            (false, false) => format!("local://ssh:{}/{}", row.ssh_host, row.local_endpoint),
+            (false, true) => format!("local://ssh:{}", row.ssh_host),
+            (true, false) => format!("local://{}", row.local_endpoint),
+            (true, true) => "local://chat-only".to_string(),
+        };
+        Some(format!("{target} (chat only, no folder)"))
+    }
+
+    /// Active terminal tab place (`ssh:<host>:<dir>` or local cwd, `M29-P06`).
+    fn path_terminal_place(&self) -> Option<String> {
+        let tab = self.shown_tab()?;
+        match &tab.ssh_host {
+            Some(host) => Some(format!("ssh:{host}:{}", if tab.cwd.is_empty() { "~" } else { tab.cwd.as_str() })),
+            None => (!tab.cwd.is_empty()).then(|| tab.cwd.clone()),
+        }
+    }
+
     /// The working directory of the active session (none for a Bot session).
     fn path_session(&self) -> Option<String> {
         let row = self.ui.rows.iter().find(|r| r.session == self.session)?;
@@ -124,8 +148,8 @@ impl App {
     }
 
     fn path_now(&self) -> (String, Source) {
-        let bot = self.path_bot_place();
-        pick(self.path_pointed(), if bot.is_some() { None } else { self.path_selected() }, bot.or_else(|| self.path_session()))
+        let override_place = self.path_terminal_place().or_else(|| self.path_bot_place()).or_else(|| self.path_local_place());
+        pick(self.path_pointed(), if override_place.is_some() { None } else { self.path_selected() }, override_place.or_else(|| self.path_session()))
     }
 
     /// The pointer moved: true when the path under it changed and the bar has to be drawn again.
@@ -214,5 +238,20 @@ mod tests {
         assert_eq!(pick(None, s(""), s("/c")), ("/c".to_string(), Source::Session));
         assert_eq!(pick(None, None, None), ("lico://bots".to_string(), Source::Home), "Bots has no folder: the row says where the person is");
         assert_eq!(pick(None, s(""), s("")), ("lico://bots".to_string(), Source::Home), "an empty text is no text");
+    }
+
+    #[test]
+    fn active_local_llm_and_ssh_terminal_show_their_own_place_over_sidebar_selection() {
+        let mut a = super::super::scroll_oracle::app(1.0, false);
+        a.ui.sidebar.ssh_host = Some("gpu-box".into());
+        a.ui.sidebar.cwd = "/remote/work".into();
+        a.ui.rows = vec![crate::gui::ui::Row { session: "loc1".into(), provider: "local".into(), ssh_host: "gpu-box".into(), local_endpoint: "127.0.0.1:8000".into(), state: "running".into(), ..Default::default() }];
+        a.session = "loc1".into();
+        assert_eq!(a.path_now(), ("local://ssh:gpu-box/127.0.0.1:8000 (chat only, no folder)".into(), Source::Session));
+
+        a.session.clear();
+        a.terminal_activate("t1");
+        a.on_terminal_async(crate::gui::terminal::TermJob::Open, json!({"ok": 1, "tab": "t1", "cwd": "/remote/work", "ssh_host": "gpu-box", "cols": 80, "rows": 24}));
+        assert_eq!(a.path_now(), ("ssh:gpu-box:/remote/work".into(), Source::Session));
     }
 }

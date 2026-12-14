@@ -151,8 +151,11 @@ pub fn annotate(entry: &mut Value, s: &Session) {
             entry[key] = json!(value);
         }
     }
-    if let Some(ssh_host) = s.settings.target.as_ref().and_then(|t| t.ssh_host.as_ref()) {
-        entry["ssh_host"] = json!(ssh_host);
+    if let Some(t) = &s.settings.target {
+        entry["local_endpoint"] = json!(t.addr.to_string());
+        if let Some(ssh_host) = &t.ssh_host {
+            entry["ssh_host"] = json!(ssh_host);
+        }
     }
 }
 

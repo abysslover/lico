@@ -74,6 +74,27 @@ pub fn ssh_base_command(shared: &Shared, host: &str, connect_timeout_secs: u64) 
     Ok(cmd)
 }
 
+/// Builds an interactive `ssh` command targeting `host` with `-t` and optional remote directory switch.
+pub fn ssh_terminal_command(shared: &Shared, host: &str, remote_cwd: Option<&str>) -> Result<Command, &'static str> {
+    if !valid_ssh_host(host) {
+        return Err("bad_request");
+    }
+    let dir = match remote_cwd.filter(|d| !d.is_empty() && *d != "~") {
+        Some(d) if d.starts_with('/') && lico_util::shape::valid_path_shape(d) => Some(d),
+        Some(_) => return Err("bad_request"),
+        None => None,
+    };
+    let mut cmd = Command::new(&shared.cfg.ssh_bin);
+    if let Some(cfg_path) = &shared.cfg.ssh_config {
+        cmd.arg("-F").arg(cfg_path);
+    }
+    cmd.args(["-t", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3", "--", host]);
+    if let Some(d) = dir {
+        cmd.arg(format!("cd -- {} || true; exec \"${{SHELL:-/bin/sh}}\" -l", crate::ssh_remote::shell_quote(d)));
+    }
+    Ok(cmd)
+}
+
 /// Builds a non-interactive `ssh -N -L` command forwarding `127.0.0.1:<local_port>` to `<remote_loopback>:<remote_port>`.
 pub fn ssh_tunnel_command(
     shared: &Shared,
@@ -736,5 +757,21 @@ mod tests {
         let v6 = ssh_tunnel_command(&shared, "gpu-box", 43211, "[::]:8000".parse().unwrap(), 5).unwrap();
         let args6: Vec<String> = v6.get_args().map(|s| s.to_string_lossy().into_owned()).collect();
         assert!(args6.windows(2).any(|w| w == ["-L", "127.0.0.1:43211:[::1]:8000"]), "{args6:?}");
+    }
+
+    #[test]
+    fn ssh_terminal_command_validates_host_and_quotes_remote_cwd() {
+        let dir = std::env::temp_dir().join(format!("lico_ssh_term_{}", std::process::id()));
+        let shared = dummy_shared_with_ssh(&dir, PathBuf::from("/usr/bin/ssh"), None);
+        assert_eq!(ssh_terminal_command(&shared, "-bad", None).err(), Some("bad_request"));
+        assert_eq!(ssh_terminal_command(&shared, "gpu-box", Some("rel/path")).err(), Some("bad_request"));
+
+        let home = ssh_terminal_command(&shared, "gpu-box", Some("~")).unwrap();
+        let h_args: Vec<String> = home.get_args().map(|s| s.to_string_lossy().into_owned()).collect();
+        assert!(h_args.contains(&"-t".to_string()) && h_args.ends_with(&["--".to_string(), "gpu-box".to_string()]), "{h_args:?}");
+
+        let sub = ssh_terminal_command(&shared, "gpu-box", Some("/srv/it's here")).unwrap();
+        let s_args: Vec<String> = sub.get_args().map(|s| s.to_string_lossy().into_owned()).collect();
+        assert_eq!(s_args.last().map(String::as_str), Some("cd -- '/srv/it'\\''s here' || true; exec \"${SHELL:-/bin/sh}\" -l"), "{s_args:?}");
     }
 }

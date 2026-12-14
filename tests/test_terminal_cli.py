@@ -226,3 +226,29 @@ def test_a_shell_is_not_given_the_hosts_secrets_but_is_given_what_a_person_needs
     for name in secret_names:
         assert f"{name}=unset" in shown, f"{name} is not unset in the shell:\n{shown}"
     assert "home=set path=set lang=set" in shown, shown
+
+
+def test_terminal_open_over_ssh_targets_remote_dir_and_rejects_shell_override():
+    with private_dir() as directory:
+        root = Path(directory)
+        remote_dir = (root / "remote_sub").resolve()
+        remote_dir.mkdir(parents=True)
+        cfg = root / "ssh_config"
+        cfg.write_text("Host gpu-box\n  HostName 10.20.0.11\n  User u11\n\n")
+        cfg.chmod(0o600)
+        mock = root / "mock_ssh.sh"
+        mock.write_text(f"#!/bin/sh\nwhile [ \"$1\" != \"--\" ]; do shift; done\nshift 2\nexec /bin/sh -c \"$1\"\n")
+        mock.chmod(0o755)
+        with usual_umask():
+            host, _ = start(directory, extra=["--ssh", str(mock), "--ssh-config", str(cfg)], sessions=0, producing=0, history=0, retain=1000)
+        try:
+            opened = term_json(host, "open", "--ssh-host", "gpu-box", "--cwd", str(remote_dir))
+            assert opened["ssh_host"] == "gpu-box" and opened["cwd"] == str(remote_dir), opened
+            tab = opened["tab"]
+            assert term_json(host, "list")["terminals"][0]["ssh_host"] == "gpu-box"
+            term_json(host, "send", tab, "pwd", "--enter")
+            wait_for(lambda: str(remote_dir) in term(host, "show", tab, "--text")[1])
+            bad_code, _, _ = term(host, "open", "--ssh-host", "gpu-box", "--shell", "/bin/sh")
+            assert bad_code != 0
+        finally:
+            host.stop()

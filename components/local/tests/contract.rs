@@ -172,6 +172,8 @@ fn a_message_streams_the_answer_line_by_line_to_the_host_and_both_sides_into_the
     assert_eq!(rig.record(), vec![Message::User("hi lico".into()), Message::Assistant { text: "Hello there\nsecond line".into(), calls: vec![] }]);
     let sent = body(&fake, 0);
     assert_eq!(sent["messages"][0]["role"], "system");
+    let sys = sent["messages"][0]["content"].as_str().unwrap();
+    assert!(sys.contains("no attached working directory") && sys.contains("no shell tools") && sys.contains("Never guess, invent"), "{sys}");
     assert_eq!(sent["messages"][1], json!({"role": "user", "content": "hi lico"}));
     let names: Vec<&str> = sent["tools"].as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["alpha", "beta"], "the tools the host offers, in its order");

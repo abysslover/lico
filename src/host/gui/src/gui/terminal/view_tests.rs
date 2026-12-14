@@ -493,3 +493,23 @@ fn a_tab_has_the_agent_the_list_and_then_the_latest_watch_told_and_a_plain_tab_k
     assert_eq!(screen::without_prompt(">_ one"), "one");
     assert_eq!(screen::without_prompt("one"), "one", "a caption without it is left as it is");
 }
+
+#[test]
+fn terminal_start_target_follows_remote_ssh_sidebar_or_selected_non_local_session() {
+    let mut a = app(1.0, false);
+    a.ui.sidebar.ssh_host = Some("box".into());
+    a.ui.sidebar.cwd = "/remote/work".into();
+    assert_eq!(a.terminal_start_target(), (Some("box".into()), Some("/remote/work".into())));
+
+    a.ui.sidebar.unreachable = true;
+    a.ui.rows = vec![Row { session: "s1".into(), provider: "claude".into(), ssh_host: "box2".into(), cwd: "/remote/c".into(), ..Default::default() }];
+    a.session = "s1".into();
+    assert_eq!(a.terminal_start_target(), (Some("box2".into()), Some("/remote/c".into())));
+
+    // A chat-only local session on SSH does not redirect a local-sidebar terminal to SSH.
+    a.ui.sidebar.ssh_host = None;
+    a.ui.sidebar.unreachable = false;
+    a.ui.sidebar.cwd.clear();
+    a.ui.rows[0] = Row { session: "s1".into(), provider: "local".into(), ssh_host: "box2".into(), local_endpoint: "127.0.0.1:8000".into(), ..Default::default() };
+    assert_eq!(a.terminal_start_target(), (None, a.terminal_start_dir()));
+}
