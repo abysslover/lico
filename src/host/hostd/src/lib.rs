@@ -94,6 +94,8 @@ pub mod records;
 mod quota;
 mod real_screen_cli;
 mod registry;
+mod sandbox_cli;
+pub mod sandbox_ops;
 mod search;
 mod signin;
 mod slash; // the listener of slash commands (M25-P28c-3): a leaf, names no other module

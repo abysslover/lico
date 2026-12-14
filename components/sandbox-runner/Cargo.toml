@@ -1,0 +1,20 @@
+[package]
+name = "lico-sandbox-runner"
+version = "0.0.1"
+edition = "2021"
+description = "Reads owner-only sandbox profile configuration and executes generic sandbox CLI subcommands under strict allow-listing, sanitized environment, bounded output, and process-group teardown."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Reads owner-only sandboxes.json profiles and runs generic positional sandbox CLI subcommands with strict argument checks, sanitized environment, bounded output caps, concurrency limit, and process-group cleanup."
+spec = "SPEC.md"
+depends = ["lico-util"]
+external = []
+budget = { mib = 256, seconds = 30 }

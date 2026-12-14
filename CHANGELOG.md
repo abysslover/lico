@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.75 — 2026-12-14 (`M29-P03`)
+
+- **Public MIT sandbox runner component (`lico-sandbox-runner 0.0.1`), socket-only `sandbox.*` ops, and `lico sandbox ...` CLI.**
+  - `components/sandbox-runner` implements `SBX-01..04`: reads profiles strictly from owner-only `<state_dir>/sandboxes.json` (`O_NOFOLLOW`, regular file, `0600`/owner checks, validated runner executables), builds allow-listed positional CLI invocations (`list`, `new`, `push`, `run`, `inspect`, `pull`, `clean`) and POSIX-quoted `tui`/`shell` commands, sanitizes subprocess environments, enforces bounded output (`128 KiB` stdout / `64 KiB` stderr) and timeouts with process-group `SIGKILL` (`stop_all`), and limits concurrent `run` calls to `<= 4`.
+  - `lico-core` bumped to `0.0.4` adding the 9 `sandbox.*` ops to `core::OPS`; `admin::SOCKET_ONLY_OPS` refuses `sandbox.*` over HTTP `POST /v1`; `sandbox_ops` enforces `outside_state_dir` boundaries (`path_forbidden`) for `put.src` and `pull.dest`; `sandbox_cli` adds `lico sandbox ...`; verified by `tests/test_sandbox_cli.py`.
+
 ## 0.9.74 — 2026-12-14 (`M29-P02`)
 
 - **GUI `+ New session -> Local LLM` remote SSH host picker, wildcard bind normalization, and async SSH session start.**

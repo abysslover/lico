@@ -1,6 +1,6 @@
 [package]
 name = "lico-core"
-version = "0.0.3"
+version = "0.0.4"
 edition = "2021"
 description = "The kernel of the host as a component: the shared state and the operations on it (core), the session with its log and states (session), the two ports the host owns (program for the provider programs, hooks for the parts that take a share in the life of a session), the safe cell Slot, and the plain-data leaves the kernel is made of (wire, flags, kept, peer_turn, pending_state, grants, echo, stamps)."
 publish = false

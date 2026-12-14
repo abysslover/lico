@@ -51,6 +51,16 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "decision.get",
     "decision.answer",
     "decision.change",
+    // generic owner-configured sandbox runner (M29-P03)
+    "sandbox.profiles",
+    "sandbox.list",
+    "sandbox.new",
+    "sandbox.put",
+    "sandbox.run",
+    "sandbox.inspect",
+    "sandbox.pull",
+    "sandbox.clean",
+    "sandbox.tui_cmd",
 ];
 
 /// Loopback HTTP routes served by `src/host/hostd/src/http.rs`.

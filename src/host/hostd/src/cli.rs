@@ -32,6 +32,8 @@ pub(crate) const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                  a browser tab (http or https; the engine is installed by itself the first time, the command waits for that and says so; it is started with the first tab and ended with the last; --local lets that tab reach this computer's own addresses; shot writes the newest frame to a new PNG)\n\
   terminal open [--cwd DIR] [--shell PATH] [--size COLSxROWS] | list | close ID | send ID TEXT [--enter] | show ID [--scroll N] [--text] | resize ID COLSxROWS\n\
                  a terminal: your own shell on a pty, with no window yet (it runs as you; only this socket opens one, never the HTTP door); show prints the screen (--text: as plain text)\n\
+  sandbox profiles | list --profile P | new --profile P --job ID [--net off|allowlist|web] [--ssd] | put --profile P --job ID --src PATH | run --profile P --job ID [--net ...] [--timeout N] [--thinking] PROMPT|- | inspect --profile P --job ID | pull --profile P --job ID --dest PATH [--file REL] [--force] | clean --profile P --job ID [--all] | tui-cmd --profile P --job ID [--mode tui|shell] [--net ...]\n\
+                 drive an owner-configured sandbox profile from <state_dir>/sandboxes.json (socket-only)\n\
   project show [DIR] | move PROJECT DIR      the project of a folder (its git root; an id the host keeps, so a moved folder is the same project)\n\
   board show|check|cards [--state S] [--after N] [--limit N] | card N | card put TITLE [--body T] [--options JSON] [--card N --ver V] | card withdraw N --ver V | note KEY | note put KEY TEXT [--ver V] | search WORDS [--limit N] [--project ID]\n\
                  the decision board of a project (a sqlite file in the state folder, never in the project): `board aside --project ID` keeps a damaged one beside a new one, `board purge --project ID` deletes it, each after you type the id; `board` never answers a card\n\
@@ -605,6 +607,16 @@ pub fn run(args: Vec<String>) {
                 None => {
                     expect_ok(reply);
                 }
+            }
+        }
+        ["sandbox", rest @ ..] => {
+            let cwd = std::env::current_dir().unwrap_or_default();
+            let request = crate::sandbox_cli::request_with_stdin(rest, &cwd, text_from_stdin).unwrap_or_else(|_| die(1, USAGE));
+            let reply = call(&mut crate::client::connect_timeout(&socket, 210), request);
+            let runner_failed = reply["exit_code"].as_i64().is_some_and(|code| code != 0);
+            expect_ok(reply);
+            if runner_failed {
+                std::process::exit(2);
             }
         }
         ["llm", "discover", rest @ ..] => {

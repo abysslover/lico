@@ -19,8 +19,12 @@ pub(crate) fn die(code: i32, message: &str) -> ! {
 }
 
 pub(crate) fn connect(path: &str) -> Conn {
+    connect_timeout(path, 10)
+}
+
+pub(crate) fn connect_timeout(path: &str, secs: u64) -> Conn {
     let stream = UnixStream::connect(path).unwrap_or_else(|e| die(3, &format!("cannot reach the host: {e}")));
-    stream.set_read_timeout(Some(Duration::from_secs(10))).ok();
+    stream.set_read_timeout(Some(Duration::from_secs(secs))).ok();
     Conn { reader: BufReader::new(stream.try_clone().expect("clone")), writer: stream }
 }
 

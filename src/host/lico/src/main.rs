@@ -8,7 +8,7 @@ const LICENSE: &str = include_str!("../../../../LICENSE");
 const NOTICES: &str = include_str!("../../hostd/NOTICES.txt");
 
 use lico_gui as gui;
-use lico_host::{archive_cli, board_ops, browser, cli, credcmd, host, ident, local, mcp_stdio, memory, records, terminal, xjob};
+use lico_host::{archive_cli, board_ops, browser, cli, credcmd, host, ident, local, mcp_stdio, memory, records, sandbox_ops, terminal, xjob};
 
 fn main() {
     memory::init_allocator();
@@ -17,6 +17,7 @@ fn main() {
     browser::register(); // the browser tab's operations (M17-P06): nothing runs until a tab is opened
     terminal::register(); // the terminal's operations (M23-P02): nothing runs until a terminal is opened
     board_ops::register(); // the operations of the decision board (M27-P01): nothing is opened until a board is asked for
+    sandbox_ops::register(); // generic sandbox runner operations (M29-P03): read from owner-only sandboxes.json
     local::register(); // the session kind `local` (M16-P06): the host's own keys, in the keyring
     let args: Vec<String> = std::env::args().collect();
     let name = std::path::Path::new(&args[0]).file_name().and_then(|n| n.to_str()).unwrap_or("lico").to_string();
