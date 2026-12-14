@@ -112,3 +112,29 @@ fn the_host_does_not_stop_under_a_running_sign_in_and_its_registry_is_written_by
     crate::hooks::with_parts(Vec::new(), || crate::hooks::save_registry(&w.shared));
     assert!(!file.exists(), "no part, no registry written");
 }
+
+#[test]
+fn the_cycle_breaking_parts_are_registered_and_handle_rename_tool_works_notice_and_routing() {
+    let w = world(&[ONE]);
+    w.with(ONE, |s| {
+        s.provider = "claude";
+        s.state = State::Running;
+        s.text_mode = true;
+    });
+    assert!(!crate::hooks::tool_works(ONE));
+    let routed = crate::hooks::route_person_input(
+        &w.shared,
+        &crate::hooks::PersonInput { session: ONE, generation: None, request_id: "pt-rename", text: "/rename demo" },
+    );
+    assert!(matches!(routed, crate::hooks::PersonRoute::Handled(Ok(_))));
+    assert_eq!(w.with(ONE, |s| s.settings.name.clone()).as_deref(), Some("demo"));
+    crate::hooks::pending_notice(&w.shared, ONE, 9, "approved");
+    let delivered = w.delivered(ONE).expect("pending notice delivered via Input part");
+    assert!(delivered.contains("[from lico | ") && delivered.contains("approval 9]\napproved"), "{delivered}");
+    crate::hooks::folder_removed(&w.shared, ONE);
+    let refused = crate::hooks::perform(
+        &w.shared,
+        &crate::hooks::PerformRequest { caller: ONE, id: 1, tool: "unknown", target: "t", who: "w", text: "hi" },
+    );
+    assert!(refused.is_none(), "unknown tools return None from parts");
+}

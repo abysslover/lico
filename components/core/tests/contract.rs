@@ -270,3 +270,57 @@ fn waits_for_person_and_starts_later_follow_the_public_contract() {
     assert!(s.waits_for_person());
     assert!(starts_later("capture") && starts_later("computer") && !starts_later("send"));
 }
+
+#[test]
+fn the_cycle_breaking_part_hooks_default_empty_and_dispatch_in_order() {
+    use lico_core::hooks::{AfterPeerDeliver, ExplicitPeerReply, PeerDeliver, PerformRequest, PersonInput, PersonRoute};
+    struct CycleProbe;
+    impl Part for CycleProbe {
+        fn perform(&self, _: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
+            (req.caller == "s_cycle_probe" && req.tool == "demo").then(|| Ok(format!("{}:{}", req.target, req.text)))
+        }
+        fn tool_works(&self, session: &str) -> bool {
+            session == "s_cycle_probe"
+        }
+        fn route_person_input(&self, _: &Shared, input: &PersonInput<'_>) -> PersonRoute {
+            if input.session == "s_cycle_probe" {
+                PersonRoute::Augmented(format!("aug:{}", input.text))
+            } else {
+                PersonRoute::Plain
+            }
+        }
+        fn before_peer_deliver(&self, _: &Shared, deliver: &PeerDeliver<'_>) -> Option<(Option<String>, u32)> {
+            (deliver.to == "s_cycle_probe" && deliver.by_session).then(|| (Some("c1".into()), 2))
+        }
+        fn format_explicit_peer_reply(&self, _: &Shared, reply: &ExplicitPeerReply<'_>) -> Option<String> {
+            (reply.to == "s_cycle_probe").then(|| format!("fmt:{}:{}", reply.sender_id, reply.text))
+        }
+    }
+    let dir = scratch("cycle_hooks");
+    let shared = shared(&dir);
+    assert!(!hooks::tool_works("s_cycle_probe"));
+    assert!(hooks::perform(&shared, &PerformRequest { caller: "s_cycle_probe", id: 1, tool: "demo", target: "t", who: "w", text: "hi" }).is_none());
+    assert!(matches!(hooks::route_person_input(&shared, &PersonInput { session: "s_cycle_probe", generation: None, request_id: "r1", text: "hi" }), PersonRoute::Plain));
+    hooks::register(Arc::new(CycleProbe));
+    hooks::folder_removed(&shared, "s_cycle_probe");
+    hooks::session_renamed(&shared, "s_cycle_probe");
+    hooks::pending_notice(&shared, "s_cycle_probe", 1, "ok");
+    assert!(hooks::tool_works("s_cycle_probe"));
+    assert_eq!(
+        hooks::perform(&shared, &PerformRequest { caller: "s_cycle_probe", id: 1, tool: "demo", target: "t", who: "w", text: "hi" }),
+        Some(Ok("t:hi".into()))
+    );
+    assert!(matches!(
+        hooks::route_person_input(&shared, &PersonInput { session: "s_cycle_probe", generation: None, request_id: "r1", text: "hi" }),
+        PersonRoute::Augmented(ref s) if s == "aug:hi"
+    ));
+    assert_eq!(
+        hooks::before_peer_deliver(&shared, &PeerDeliver { from: Some("s1"), to: "s_cycle_probe", by_session: true }),
+        Some((Some("c1".into()), 2))
+    );
+    assert_eq!(
+        hooks::format_explicit_peer_reply(&shared, &ExplicitPeerReply { sender_id: "s1", sender_label: "S1", to: "s_cycle_probe", call_id: Some("c1"), call_round: 2, hhmm: "12:00", text: "hi" }),
+        Some("fmt:s1:hi".into())
+    );
+    hooks::after_peer_deliver(&shared, &AfterPeerDeliver { from: Some("s1"), to: "s_cycle_probe", text: "hi", by_session: true, ok: true, explicit_recorded: true, input_ok: true });
+}

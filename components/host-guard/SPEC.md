@@ -1,0 +1,39 @@
+# lico-host-guard 0.0.1: the specification
+
+**Purpose.** Host guardrails, telemetry, handoff storage, and local client/probe helpers extracted from `hostd`: memory guard (`guard`), per-account quota (`quota`), per-session token telemetry (`tokens`), slash command listener (`slash`), per-session call rate limits and refusal text (`call_limits`), Claude account issue classification (`account_issue`), abstract-socket credential key broker (`broker`), local host socket client (`client`), external conversation holder scanner (`held`), private handoff inbox storage and retention (`handoff`), bounded handoff reader (`inbox_read`), and isolated provider model probe (`offered_probe`).
+
+## Public Modules
+
+| Module | Role |
+|---|---|
+| `guard` | Memory guard host side: `record`, `clear`, `closed_by`, `parse_config`, `limits`, `stall_secs`, `step`, `closed_ok`, `warn_failed`, `resume_failed`, `auto_note`, `take_note`, `is_red`, `note_input`, `machine_memory`, `Config`, `Step`. |
+| `quota` | Per-account provider rate-limit snapshots: `QuotaEntry`, `session_key`, `forget`, `usage_json`, `observe_codex`, `observe_claude`, `observe_claude_usage`. |
+| `tokens` | Per-session provider token telemetry: `observe_claude_assistant`, `observe_claude_result`, `on_codex_spawn`, `observe_codex`, `restore`, `persisted_pair`, `annotate`, `forget`. |
+| `slash` | Slash command detection and Bot refresh pacing: `NAME_MAX`, `Pace`, `Ask`, `Why`, `command`, `pace`, `now_ms`, `take_turn`, `seconds`, `give_back`, `queue`, `waiting`, `settle`, `ask_text`. |
+| `call_limits` | Per-session sliding call window and card/refusal helpers: `MAX_HOPS`, `PER_MINUTE`, `CARD_CHARS`, `Window`, `window`, `counted`, `line_count`, `lines_word`, `card_tail`, `card_line`, `takes_part`, `mention_hint`, `refusal`. |
+| `account_issue` | Account error categorization: `ACCOUNT_ISSUES`, `named`, `of_result`, `failed_word`. |
+| `broker` | Abstract Unix socket credential broker: `serve`. |
+| `client` | Local Unix socket JSON client: `Conn`, `die`, `connect`, `connect_timeout`, `call`, `expect_ok`, `call_once`, `expect_ok_pub`. |
+| `held` | `/proc` scanner for externally held conversations: `Holder`, `Limits`, `Held`, `scan`, `holder_in`, `held_by`, `annotate`, `refuse_resume`, `refuse_if_held`. |
+| `handoff` | Private `0700`/`0600` handoff inbox storage and retention: `KEEP_DAYS`, `KEEP_BYTES`, `Entry`, `doomed`, `inbox`, `remove_inbox`, `store`, `sweep`; under `feature = "testing"`: `Scratch`, `usual_umask`, `mode_of`. |
+| `inbox_read` | Bounded symlink-refusing `read_handoff` implementation: `PART`, `read_handoff`, `number`. |
+| `offered_probe` | Isolated provider model/effort probe and 6 h cache: `Cache`, `CACHE`, `models`. |
+
+## Feature Flags
+
+- `testing`: enables `handoff::Scratch`, `handoff::usual_umask`, and `handoff::mode_of` for test suites (`lico-host`, `lico-gui`, and integration tests). Never enabled in production binaries.
+
+## Invariants
+
+- **I1** `lico-host-guard` depends only on pure leaf components (`lico-core`, `lico-memguard`, `lico-offered`, `lico-text`, `lico-util`) and `serde_json`/`std`; it never depends on `lico-host`.
+- **I2** Handoff storage and reading refuse symlinks at every path component, verify `(dev, ino)` with `O_NOFOLLOW | O_NONBLOCK`, and keep directories `0700` and files `0600`.
+- **I3** `guard::step` and `held::scan` read bounded `/proc` entries and never leak host-owned child processes as external holders.
+- **I4** `tokens` and `quota` never fabricate zero when a provider has not reported usage.
+
+## Dependencies
+
+`lico-core`, `lico-memguard`, `lico-offered`, `lico-text`, `lico-util`, `serde_json`, and `std`. `external = ["mkfifo", "sh"]` for tests.
+
+## Tests
+
+Unit tests live inside each module (`guard`, `quota`, `tokens`, `slash_tests`, `call_limits_tests`, `account_issue/tests`, `client_tests`, `held/tests`, `handoff`, `inbox_read/tests`, `offered_probe/tests`). Contract tests in `tests/contract.rs` verify public API surfaces across modules including `handoff::Scratch`, `call_limits`, `guard`, `quota`, `tokens`, `account_issue`, `slash`, `inbox_read`, and `offered_probe`.

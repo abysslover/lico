@@ -3,6 +3,7 @@
 //!   check  [--root DIR]                         the manifests and the dependency graph of the components; non-zero when anything is wrong
 //!   test   NAME [--root DIR] [--record]         the isolated run of a component against its budget; --record writes its RECEIPT.json when it passes
 //!   verify [--root DIR]                         every receipt against the inputs as they are now, naming what changed
+//!   stale  [--root DIR]                         list component package names whose receipt is missing or stale (one per line)
 //!   hash   NAME [--root DIR]                    the hash of a component's inputs
 //!   accept [--repo DIR] [--script PATH] [--artifact NAME] [--scratch DIR]   two clean clones build the same bytes
 
@@ -22,7 +23,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let root = PathBuf::from(arg(&args, "--root").unwrap_or_else(|| ".".to_string()));
     let Some(command) = args.first().map(String::as_str) else {
-        eprintln!("usage: cargo xtask graph|check|test|verify|hash|accept ...");
+        eprintln!("usage: cargo xtask graph|check|test|verify|stale|hash|accept ...");
         return ExitCode::from(2);
     };
     match command {
@@ -80,6 +81,18 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
+        "stale" => match components::verify_stale(&root, &toolchain()) {
+            Ok(stale) => {
+                for (name, _) in stale {
+                    println!("{name}");
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        }
         "hash" => {
             let Some(name) = args.get(1) else { return ExitCode::from(2) };
             match components::hash(&root, name, &toolchain()) {
@@ -106,7 +119,7 @@ fn main() -> ExitCode {
                 eprintln!("no component named {name}");
                 return ExitCode::FAILURE;
             };
-            let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target")).join("components").join(name);
+            let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target")).join("components");
             match runner::run(&root, c, &target) {
                 Ok(run) => {
                     println!("{name}: {} passed, {} failed, {} ignored; tests {:.2} s, peak {:.1} MiB (budget {} MiB, {} s); compile {:.1} s", run.passed, run.failed, run.ignored, run.wall_s, run.peak_mib, c.budget_mib, c.budget_s, run.compile_s);

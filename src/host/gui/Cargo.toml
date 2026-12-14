@@ -1,6 +1,6 @@
 [package]
 name = "lico-gui"
-version = "0.9.76"
+version = "0.9.77"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -27,6 +27,9 @@ lico-memguard = { path = "../../../components/memguard" }
 lico-frame = { path = "../../../components/frame" }
 lico-vt = { path = "../../../components/vt" }
 lico-driver = { path = "../../../components/driver" }
+lico-host-fs = { path = "../../../components/host-fs" }
+lico-screen = { path = "../../../components/screen" }
 
 [dev-dependencies]
 lico-host = { path = "../hostd", features = ["testing"] }
+lico-screen = { path = "../../../components/screen", features = ["testing"] }

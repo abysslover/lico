@@ -110,7 +110,7 @@ pub fn remove_scratch(shared: &Shared, id: &str, scratch: bool) {
 /// Everything the host made for a session that is deleted: its scratch workspace (if it had no chosen folder) and its inbox of received files.
 pub fn remove_own(shared: &Shared, id: &str, scratch: bool) {
     crate::vdisplay::stop(id);
-    crate::computer::real::revoke(id);
+    crate::hooks::folder_removed(shared, id);
     crate::tokens::forget(id);
     remove_scratch(shared, id, scratch);
     crate::handoff::remove_inbox(&shared.cfg.handoff_dir, id);
@@ -168,7 +168,7 @@ pub fn rename(shared: &Shared, session: &str, name: &str) -> Reply {
         s.settings.name.clone()
     };
     crate::registry::save(shared);
-    crate::call_room::sync_labels(shared);
+    crate::hooks::session_renamed(shared, session);
     Ok(obj(json!({"session": session, "name": shown})))
 }
 

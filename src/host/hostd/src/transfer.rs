@@ -12,122 +12,22 @@
 //! An `agy` session hands over only the number of its conversation (`M25-P09`, the owner's words of 2026-11-26): the host reads no record and stores no file, and the note says so.
 
 use serde_json::json;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+#[cfg(test)]
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use lico_text::{clip, sanitize};
 use crate::core::{self, Reply, Shared};
-use lico_text::leads::defuse;
 use crate::session::{obj, Origin, Session, State};
 use lico_util::size::size_text;
 use lico_util::time::{civil, utc_offset};
 
-pub const INLINE_MAX: usize = 4096; // bytes of text that go in the input itself
-pub use crate::call_limits::{line_count, lines_word, MAX_HOPS};
-pub const MAX_BODY: usize = 32 << 20; // what the host may be asked to store; a person's text is cut at 64 KiB before it gets here (S03b makes longer ones)
-const FIRST_LINES: usize = 3;
-const FIRST_BYTES: usize = 400;
-
-/// Who started the transfer: a person (acting for a session or not), or the sending session's own tool call.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum By {
-    Person,
-    Session,
-}
-
-// ---------------------------------------------------------------------------------- words
-
-/// How a session is called in a header: the name the person gave it, else the last part of its folder, else the start of its id; the characters that would end the header early
-/// or split it (`'`, `[`, `]`, `|`, `(`, `)`) become `_`.
-pub fn label(id: &str, name: Option<&str>, cwd: Option<&str>) -> String {
-    let chosen = name.map(str::trim).filter(|n| !n.is_empty()).or_else(|| cwd.and_then(|c| Path::new(c).file_name()).and_then(|n| n.to_str())).unwrap_or_else(|| id7(id));
-    chosen.chars().map(|c| if "'[]|()".contains(c) { '_' } else { c }).collect()
-}
-
-/// How `Session` is called everywhere in host headers, cards, search and real-screen banners (`worktree_repo` before `cwd`, so an unnamed worktree shows its repo name).
-pub fn session_label(s: &Session) -> String {
-    label(&s.id, s.settings.name.as_deref(), s.settings.worktree_repo.as_deref().or(s.settings.cwd.as_deref()))
-}
-
-pub fn id7(id: &str) -> &str {
-    clip_chars(id, 7)
-}
-
-fn clip_chars(text: &str, count: usize) -> &str {
-    text.char_indices().nth(count).map_or(text, |(end, _)| &text[..end])
-}
-
-fn kind_word(kind: &str) -> &'static str {
-    match kind {
-        "lines" => "selection",
-        "conversation" => "conversation",
-        _ => "message",
-    }
-}
-
-/// `who`: the sending session as (label, id), none for a person.
-pub fn header(who: Option<(&str, &str)>, hhmm: &str, kind: &str, size: &str) -> String {
-    match who {
-        Some((label, id)) => format!("[from session '{label}' ({}) | {hhmm} | {} | {size}]", id7(id), kind_word(kind)),
-        None => format!("[from the person | {hhmm} | {} | {size}]", kind_word(kind)),
-    }
-}
-
-pub(crate) fn defused(text: &str) -> String {
-    text.split_inclusive('\n').map(|piece| piece.strip_suffix('\n').map_or_else(|| defuse(piece), |line| defuse(line) + "\n")).collect()
-}
-
-/// The first lines of the text, cleaned, indented, within 400 bytes in all (a line that begins like a header is defused after the indent, which it does not hide behind).
-fn first_lines(text: &str) -> Vec<String> {
-    let mut left = FIRST_BYTES;
-    let mut out = Vec::new();
-    for line in text.lines().take(FIRST_LINES) {
-        let shown = clip(&sanitize(line), left);
-        left -= shown.len();
-        out.push(defuse(&format!("  {shown}")));
-        if left == 0 {
-            break;
-        }
-    }
-    out
-}
-
-/// What the receiver is told when the text is a file. The sentence about the Read tool is for a Claude receiver, whose program has it; any other gets the advice without the name.
-/// `tool`: the receiver's program (a Claude one) has joined the tool connection, so `read_handoff` is there to read the file in parts.
-pub fn notice(header: &str, path: &Path, text: &str, size: &str, provider: &str, tool: bool) -> String {
-    let mut out = format!("{header}\nLong content, saved as a file. Read it before you answer:\n{}\nFirst lines:\n", path.display());
-    for line in first_lines(text) {
-        out += &format!("{line}\n");
-    }
-    let how = if tool && provider == "claude" {
-        "the Read tool refuses over about 25,000 tokens: use read_handoff with this path, 32 KiB a call (the answer says where the next part starts)"
-    } else if tool && provider == "codex" {
-        "use read_handoff with this path, 32 KiB a call (the answer says where the next part starts)"
-    } else if provider == "claude" {
-        "the Read tool refuses over about 25,000 tokens: read in parts with offset and limit, 400 lines at a time"
-    } else {
-        "read it in parts, 400 lines at a time"
-    };
-    out + &format!("{size}, {}; {how}.\nThe file can be removed after {} days, or sooner: the handoff folders of all sessions together keep {} MiB, and the oldest files go first.", lines_word(line_count(text)), crate::handoff::KEEP_DAYS, crate::handoff::KEEP_BYTES >> 20)
-}
-
-/// The local time of day as `HH:MM`, the form the headers carry.
-pub(crate) fn hhmm_now() -> String {
-    let now = crate::session::now_secs() as i64;
-    let at = civil(now, utc_offset(now));
-    format!("{:02}:{:02}", at.hour, at.minute)
-}
-
-/// Now as the local `YYYYMMDD` and `HHMMSS` that the name of a stored file carries, and as `YYYY-MM-DD HH:MM:SS` for the line `when:` in it.
-pub(crate) fn stamp() -> (String, String, String) {
-    let now = crate::session::now_secs() as i64;
-    let at = civil(now, utc_offset(now));
-    (
-        format!("{:04}{:02}{:02}", at.year, at.month, at.day),
-        format!("{:02}{:02}{:02}", at.hour, at.minute, at.second),
-        format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", at.year, at.month, at.day, at.hour, at.minute, at.second),
-    )
-}
+pub use crate::transfer_words::{
+    failure_line, header, id7, label, line_count, lines_word, log_line, notice, session_label, By, INLINE_MAX, MAX_BODY, MAX_HOPS,
+};
+#[cfg(test)]
+pub(crate) use crate::transfer_words::{first_lines, FIRST_BYTES};
+pub(crate) use crate::transfer_words::{defused, hhmm_now, stamp};
 
 fn receiver_state(s: &Session) -> &'static str {
     if s.waits_for_person() {
@@ -137,16 +37,6 @@ fn receiver_state(s: &Session) -> &'static str {
     } else {
         "idle"
     }
-}
-
-/// The one line the host logs for a transfer that failed because a file could not be stored: the kind of the error, never the path or the text.
-pub fn failure_line(to: &str, cause: std::io::ErrorKind) -> String {
-    format!("lico-host: transfer failed to={to} cause={cause:?}")
-}
-
-/// The one line the host logs for a transfer.
-pub fn log_line(from: Option<&str>, to: &str, kind: &str, size: usize, delivery: &str, hops: u32) -> String {
-    format!("lico-host: transfer from={} to={to} kind={kind} size={size} delivery={delivery} hops={hops}", from.unwrap_or("person"))
 }
 
 // ---------------------------------------------------------------------------------- the operation
@@ -214,30 +104,55 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
         let size = format!("{plain}, {}", lines_word(line_count(text)));
         let (head, from_text) = (header(who, &hhmm, kind, &size), who.map_or("the person".to_string(), |(label, id)| format!("session '{label}' ({})", id7(id))));
         let when = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", at.year, at.month, at.day, at.hour, at.minute, at.second);
-        let content = format!("# Handoff: {0}\nfrom: {from_text}\nto: session '{receiver_label}' ({1})\nwhen: {when}\nkind: {0}\nsize: {size}\n\n{body}", kind_word(kind), id7(to));
+        let content = format!("# Handoff: {0}\nfrom: {from_text}\nto: session '{receiver_label}' ({1})\nwhen: {when}\nkind: {0}\nsize: {size}\n\n{body}", crate::transfer_words::kind_word(kind), id7(to));
         let (date, time) = (format!("{:04}{:02}{:02}", at.year, at.month, at.day), format!("{:02}{:02}{:02}", at.hour, at.minute, at.second));
-        let path = crate::handoff::store(&shared.cfg.handoff_dir, to, &date, &time, who.map_or("person", |(_, id)| id7(id)), kind_word(kind), content.as_bytes()).map_err(|e| {
+        let path = crate::handoff::store(&shared.cfg.handoff_dir, to, &date, &time, who.map_or("person", |(_, id)| id7(id)), crate::transfer_words::kind_word(kind), content.as_bytes()).map_err(|e| {
             eprintln!("{}", failure_line(to, e.kind()));
             "busy"
         })?;
         crate::handoff::sweep(&shared.cfg.handoff_dir, now as u64);
-        Some((notice(&head, &path, text, &plain, provider, crate::tools::works(to)), path))
+        Some((notice(&head, &path, text, &plain, provider, crate::hooks::tool_works(to)), path))
     };
     let sender_id = sender.as_ref().map(|s| s.id.as_str());
-    let reply_meta = crate::calls::before_peer_deliver(shared, sender_id, to, by);
+    let reply_meta = crate::hooks::before_peer_deliver(
+        shared,
+        &crate::hooks::PeerDeliver { from: sender_id, to, by_session: by == By::Session },
+    );
     let is_reply = reply_meta.is_some();
     let (delivered, explicit_recorded) = match (&stored, &reply_meta, who) {
         (Some((notice, _)), _, _) => (notice.clone(), false),
-        (None, Some((call_id_opt, call_round)), Some((sender_label, sid))) => (
-            crate::calls::format_explicit_peer_reply(shared, sid, sender_label, to, call_id_opt.as_deref(), *call_round, &hhmm, text),
-            true,
-        ),
+        (None, Some((call_id_opt, call_round)), Some((sender_label, sid))) => match crate::hooks::format_explicit_peer_reply(
+            shared,
+            &crate::hooks::ExplicitPeerReply {
+                sender_id: sid,
+                sender_label,
+                to,
+                call_id: call_id_opt.as_deref(),
+                call_round: *call_round,
+                hhmm: &hhmm,
+                text,
+            },
+        ) {
+            Some(formatted) => (formatted, true),
+            None => (format!("{}\n{body}", header(who, &hhmm, kind, &plain)), false),
+        },
         (None, _, _) => (format!("{}\n{body}", header(who, &hhmm, kind, &plain)), false),
     };
     let request_id = format!("x-{}", lico_util::random::random_hex(8));
     let origin = if is_reply { Origin::PeerReplySession(hops) } else if sender.is_some() { Origin::Session(hops) } else { Origin::Person };
     let res = crate::input::send(shared, to, None, &request_id, &delivered, origin, None);
-    crate::calls::after_peer_deliver(shared, sender_id, to, text, by, res.is_ok() || is_reply, explicit_recorded, res.is_ok());
+    crate::hooks::after_peer_deliver(
+        shared,
+        &crate::hooks::AfterPeerDeliver {
+            from: sender_id,
+            to,
+            text,
+            by_session: by == By::Session,
+            ok: res.is_ok() || is_reply,
+            explicit_recorded,
+            input_ok: res.is_ok(),
+        },
+    );
     let file_path = stored.map(|(_, path)| path);
     drop(delivered);
     drop(body);

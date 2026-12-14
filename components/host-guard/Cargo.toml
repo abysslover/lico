@@ -1,0 +1,31 @@
+[package]
+name = "lico-host-guard"
+version = "0.0.1"
+edition = "2021"
+description = "Host guardrails, telemetry, handoff storage, client socket helper, and probe utilities: memory guard, rate limits, quota, token counters, slash command listener, account issues, key broker, held-conversation guard, handoff inbox storage and bounded reader, and provider model probe."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# `Scratch`, `usual_umask`, and `mode_of` in `handoff`, for tests of callers (`lico-host`, `lico-gui`); never in the production build.
+testing = []
+
+[dependencies]
+lico-core = { path = "../core" }
+lico-memguard = { path = "../memguard" }
+lico-offered = { path = "../offered" }
+lico-text = { path = "../text" }
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+lico-host-guard = { path = ".", features = ["testing"] }
+
+[package.metadata.lico]
+purpose = "Host guardrails, telemetry, handoff storage, and local client/probe helpers extracted from hostd: memory guard, quota, token telemetry, slash command pacing, call rate limits, account issue classification, key broker, held-conversation scanner, handoff inbox store/sweep and bounded reader, local socket client, and offline provider model probe."
+spec = "SPEC.md"
+depends = ["lico-core", "lico-memguard", "lico-offered", "lico-text", "lico-util"]
+external = ["mkfifo", "sh"]
+budget = { mib = 256, seconds = 30 }

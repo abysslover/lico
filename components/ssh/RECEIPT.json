@@ -1,0 +1,98 @@
+{
+  "component": "lico-ssh",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 30
+    },
+    "compile_s": 0.1,
+    "peak_mib": 16.7,
+    "wall_s": 2.51
+  },
+  "date": "2026-12-14",
+  "hash": "25a89aeb880de36f8f6535b333be003a783aa05776ea25b9687967962f7acfd4",
+  "inputs": {
+    "dependencies": [
+      {
+        "hash": "572d5f7d2150572b6d9baaff05cbfdffb01025b6fc0c298420ca2b3c380250d0",
+        "name": "lico-core"
+      },
+      {
+        "hash": "1ef621b8be04be8ac91508e7c143b8966f3e067b55e30c7d268945d63fa47df2",
+        "name": "lico-util"
+      }
+    ],
+    "externals": [
+      "python3",
+      "sh"
+    ],
+    "files": [
+      [
+        "Cargo.toml",
+        "4a44b00b87f70f4164202e2cd9289b1f82997ba890c2271d58b1486ec26f6083"
+      ],
+      [
+        "SPEC.md",
+        "d6ec6e09bf5c93e08f4cdf81b182773bb895efef8fce8898b8a72f697d75f48c"
+      ],
+      [
+        "src/lib.rs",
+        "296d9158b1e201b8f8b09c619e4fc7d312f4ce2571ffdade1a14e208889a7626"
+      ],
+      [
+        "src/llm/classify.rs",
+        "7f1f4a9867312c9141f5c03e88900eef313c680a73e3705b48cc88b6aa4523ef"
+      ],
+      [
+        "src/llm/http.rs",
+        "3290942958d4d787f14e415a2b4c1c3ae221df70b1c6b6f65f328dfb9759040e"
+      ],
+      [
+        "src/llm/mod.rs",
+        "16a27f103cc37cca4229a1dd28348671d20f23b196275bdf1c197baef1af0e8f"
+      ],
+      [
+        "src/llm/net.rs",
+        "3e3823c830048b6aa3bc9bd222efb376a7d381159d08779ee35147bda236e511"
+      ],
+      [
+        "src/llm/remote.rs",
+        "a7b699df78fee93f87854a3ff53966b54869b19fb92ef46977e27f8bf6de6c09"
+      ],
+      [
+        "src/llm/remote_script.rs",
+        "0aeb9e0ac630ee3848bc07c679c23baaf773380769f84bb5c4cbee99c7c1fe54"
+      ],
+      [
+        "src/policy.rs",
+        "8da83db1d4b87d09744aa0d6422832181f73dc76b8f55bc0fb161ac1a8d7348a"
+      ],
+      [
+        "src/ssh.rs",
+        "e3a1177563789c178c75499fa9ee09cab4e123ca6e7d18c6a867de0e0082a6d9"
+      ],
+      [
+        "src/ssh_remote.rs",
+        "db8c5be739ab16e0d3c11a4b53b9f92da6d5e3c204c53c153d0dbfee2b2c863e"
+      ],
+      [
+        "src/ssh_remote_tests.rs",
+        "9b6207e3260acf0b670ae9e39f1e91ae4f7c447823aa1bcba7b954363bcfb343"
+      ],
+      [
+        "tests/contract.rs",
+        "26a664c0148a5efb79dbf72beddfacbb38568d18f84c15da707608c341bb74df"
+      ]
+    ],
+    "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 28,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 28
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

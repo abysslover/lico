@@ -230,7 +230,7 @@ def test_every_test_file_is_listed_with_what_it_starts_and_every_rust_module_wit
     assert [f for f in REAL["areas"] if f not in REAL_TESTS] == [], "a listed test file that is gone"
     modules = {testmap.rust_module(f) for f in REAL_FILES if testmap.rust_module(f)}
     assert sorted(modules - set(REAL["rust"]["modules"])) == [] and sorted(set(REAL["rust"]["modules"]) - modules) == []
-    kinds = {"gui", "host", "cred", "cli", "synth", "*"}
+    kinds = {"core_host", "core_gui", "sandbox", "browser", "terminal", "board", "bots", "llm", "ssh", "agy", "chats", "calls", "screen", "creds", "archive", "records", "search", "account", "cli", "synth", "*"}
     assert all(set(a) <= kinds for a in REAL["areas"].values()) and all(set(a) <= kinds for a in REAL["rust"]["modules"].values())
     for entry in REAL["sources"]:
         assert all(t in REAL_TESTS for t in entry["tests"]) and entry["reason"]
@@ -250,10 +250,10 @@ def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_a
     assert "tests/test_menu_bar.py" in tests and "tests/test_credential_store.py" not in tests and "tests/test_recovery.py" not in tests
     assert result.cargo == {"gui::"} and not result.everything
     result, tests = real("components/core/src/core.rs")
-    assert result.components == {"lico-core"} and {"ipc::", "calls::", "gui::"} <= result.cargo, "the kernel is re-exported by the host's root: the modules that name a re-exported name are its users"
+    assert result.components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh"} and {"ipc::", "calls::", "gui::"} <= result.cargo, "the kernel is re-exported by the host's root: the modules that name a re-exported name are its users"
     assert "quota::" not in result.cargo and "guard::" not in result.cargo, "a module that names nothing of the kernel is not its user"
     assert {"tests/test_menu_bar.py", "tests/test_recovery.py"} <= set(tests)
-    assert real("components/core/src/session.rs")[0].components == {"lico-core"}
+    assert real("components/core/src/session.rs")[0].components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh"}
     result, tests = real("tests/test_menu_bar.py")
     assert tests == ["tests/test_menu_bar.py", "tests/test_no_hidden_characters.py", "tests/test_size_ratchet.py", "tests/test_tab_press_rule.py", "tests/test_version_rules.py"] and not result.cargo       # itself, and the guards that read the whole tree
     result, tests = real("src/lico_measure/captures.py")
@@ -284,12 +284,12 @@ pub(in crate::p) fn q() {}
     assert uses["core"] == {"session", "gui"} and uses["host"] == {"accounts", "core"}
 
 
-def test_in_the_real_tree_host_and_credcmd_use_the_modules_their_grouped_imports_name():
+def test_in_the_real_tree_host_and_cli_use_the_modules_their_grouped_imports_name():
     uses = testmap.rust_uses(REAL_FILES)
     assert {"accounts", "chats", "http_api", "ipc", "registry", "signin"} <= uses["host"]           # use crate::{accounts, chats, core, http_api, ipc, registry, session, signin}; (core and session are the component lico-core since M28-P07f)
-    assert uses["credcmd"] == {"creds", "keyring"}                                                # use crate::{creds, keyring};
-    assert "host" in testmap.rust_dependents(uses, "http_api") and "credcmd" in testmap.rust_dependents(uses, "keyring")
-    print("host uses", sorted(uses["host"]), "| credcmd uses", sorted(uses["credcmd"]))
+    assert {"board_cli", "browser_cli", "choices_cli", "continue_cli", "decision_cli", "find_cli", "login_cli", "real_screen_cli", "sandbox_cli", "settings_cli", "terminal_cli", "vdisplay"} <= uses["cli"]
+    assert "host" in testmap.rust_dependents(uses, "http_api") and "cli" in testmap.rust_dependents(uses, "vdisplay")
+    print("host uses", sorted(uses["host"]), "| cli uses", sorted(uses["cli"]))
 
 
 def test_a_crate_path_the_scan_cannot_read_makes_its_module_use_everything_and_says_so(tmp_path):
@@ -377,7 +377,7 @@ def test_the_unit_tests_of_a_file_declared_by_its_path_are_asked_for_under_the_m
 
 def test_in_the_real_tree_no_filter_of_the_unit_tests_is_the_name_of_a_file_whose_tests_run_under_another_module():
     homes = testmap.test_homes(REAL_FILES)
-    assert {"pane_tests": "pane", "slash_tests": "slash", "parts_tests": "parts"}.items() <= homes.items(), homes
+    assert {"native_entries_tests": "native_entries", "pane_tests": "pane", "parts_tests": "parts", "sandbox_ops_tests": "sandbox_ops"}.items() <= homes.items(), homes
     assert all(home in REAL["rust"]["modules"] and name in REAL["rust"]["modules"] for name, home in homes.items()), homes
     for name, home in sorted(homes.items()):
         cargo = testmap.select([HOSTD + name + ".rs"], files=REAL_FILES).cargo
@@ -391,7 +391,10 @@ def test_in_the_real_tree_no_filter_of_the_unit_tests_is_the_name_of_a_file_whos
 def test_in_the_real_tree_a_change_of_any_component_that_the_program_uses_selects_unit_tests_that_exist():
     # a filter that matches no test makes the gate refuse the commit (`selected_nothing`): a component whose only filter is the root's would never pass
     files = testmap.tracked()
-    with_tests = {testmap.rust_module(f) for f in files if testmap.rust_module(f) and "#[test]" in (testmap.REPO / f).read_text(errors="replace")}
+    homes, g_homes = testmap.test_homes(files), testmap.gui_homes(files)
+    direct_tests = {testmap.rust_module(f) for f in files if testmap.rust_module(f) and "#[test]" in (testmap.REPO / f).read_text(errors="replace")}
+    test_prefixes = [testmap.rust_filter(m, homes, g_homes) for m in direct_tests]
+    with_tests = {m for m in REAL["rust"]["modules"] if any(tp.startswith(testmap.rust_filter(m, homes, g_homes)) for tp in test_prefixes)}
     names, reexports = testmap.rust_names(files), testmap.root_reexports(files)
     users = {package: testmap.component_users(files, package, names, reexports) for package, _ in testmap.component_packages(files).values()}
     empty = sorted((package, sorted(found)) for package, found in users.items() if found and not found & with_tests)
@@ -606,23 +609,23 @@ def test_the_hash_the_binary_is_built_from_covers_the_components_but_not_their_r
 
 def test_a_change_inside_a_component_selects_its_own_tests_and_those_of_its_consumers_only():
     result, _ = real("components/png/src/lib.rs")
-    assert result.components == {"lico-png", "lico-browser"} and not result.everything and not result.xtask, "the component and the one that depends on it (the browser adapter writes the picture of a tab with it)"
-    assert result.cargo == {"capture::", "png_head::"}, "the modules that name the component and their own tests, not the whole binary (the test of the PNG header writes a real picture with it; it was the clipboard's until M28-P10-S3)"
-    assert real("components/png/SPEC.md")[0].components == {"lico-png", "lico-browser"}, "its specification is one of its inputs"
-    assert real("components/png/tests/contract.rs")[0].components == {"lico-png", "lico-browser"}
+    assert result.components == {"lico-png", "lico-browser", "lico-screen"} and not result.everything and not result.xtask, "the component and those that depend on it (browser and screen write PNGs with it)"
+    assert result.cargo == set(), "png_head and capture moved to components lico-host-fs and lico-screen"
+    assert real("components/png/SPEC.md")[0].components == {"lico-png", "lico-browser", "lico-screen"}, "its specification is one of its inputs"
+    assert real("components/png/tests/contract.rs")[0].components == {"lico-png", "lico-browser", "lico-screen"}
 
 
 def test_a_file_inside_a_component_that_a_test_reads_by_path_also_selects_that_test():
     result, tests = real("components/text/src/marks/table.rs")
-    assert result.components == {"lico-text", "lico-claude-record", "lico-records", "lico-agy", "lico-core"} and not result.everything, "the component and the ones that depend on it (the reader of Claude's record, the readers of the records and the session of agy take its text rules)"
+    assert result.components == {"lico-text", "lico-claude-record", "lico-records", "lico-agy", "lico-core", "lico-host-guard"} and not result.everything, "the component and the ones that depend on it"
     assert "tests/test_mark_table.py" in tests, "the generated table is compared with its Python mirror by that test"
     assert real("components/zstd/fixtures/manifest.txt")[1].count("tests/test_continue_records.py") == 1
     assert "tests/test_mark_table.py" not in real("components/text/src/leads.rs")[1], "a file nobody reads by path selects the component's own tests only"
 
 
 def test_a_change_in_a_consumer_selects_the_consumer_and_never_the_component():
-    result, _ = real("src/host/hostd/src/capture/mod.rs")
-    assert result.components == set() and any(c.startswith("capture") for c in result.cargo)
+    result, _ = real("src/host/hostd/src/screentools/mod.rs")
+    assert result.components == set() and any(c.startswith("screentools") for c in result.cargo)
 
 
 def test_a_changed_receipt_asks_for_the_receipts_to_be_verified_and_runs_no_test():
@@ -631,7 +634,13 @@ def test_a_changed_receipt_asks_for_the_receipts_to_be_verified_and_runs_no_test
 
 
 def test_a_build_input_of_the_binary_runs_every_component_too():
-    assert real("Cargo.lock")[0].components == {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-sandbox-runner", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store", "lico-claude-record", "lico-sayings", "lico-records", "lico-procs", "lico-archive", "lico-driver", "lico-terminal", "lico-local", "lico-offered", "lico-agy", "lico-pages", "lico-browser", "lico-core"}
+    expected = {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-sandbox-runner", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store", "lico-claude-record", "lico-sayings", "lico-records", "lico-procs", "lico-archive", "lico-driver", "lico-terminal", "lico-local", "lico-offered", "lico-agy", "lico-pages", "lico-browser", "lico-core", "lico-creds", "lico-host-fs", "lico-screen", "lico-host-guard", "lico-ssh"}
+    if testmap._classify_manifest_diff("Cargo.lock", None, testmap.REPO, REAL_FILES, {}, {}) is not None:
+        res = real("Cargo.lock")[0]
+        assert res.verify and res.components == set(), "version-only Cargo.lock diff stays narrow"
+        assert testmap.select(["Cargo.lock"], tmap=REAL, files=REAL_FILES, base="__fallback__").components == expected
+    else:
+        assert real("Cargo.lock")[0].components == expected
 
 
 def test_a_component_has_a_job_of_its_own_with_its_target_under_the_build_root_and_a_verify_job_exists(tmp_path):
@@ -657,3 +666,97 @@ def test_a_change_of_the_specification_of_the_bot_index_runs_the_unit_test_that_
     assert result.cargo == {"ipc::"} and not result.everything and not result.xtask, "the one document that a unit test reads"
     for document in ("README.md", "src/README.md", "tests/README.md", "doc/manual_end_to_end.md"):
         assert not real(document)[0].cargo and not real(document)[0].everything, f"{document} is a document that no test reads"
+
+
+def test_domain_narrowing_keeps_component_and_gui_submodule_fanout_small():
+    result, tests = real("components/sandbox-runner/src/lib.rs")
+    assert result.components == {"lico-sandbox-runner"} and result.cargo == {"sandbox_ops::"}
+    assert len(tests) <= 15 and {"tests/test_sandbox_cli.py", "tests/test_sandbox_window.py"} <= set(tests), tests
+    result, tests = real(GUI + "sandbox_ui.rs")
+    assert result.cargo == {"gui::sandbox_ui::"} and not result.components
+    assert len(tests) <= 15 and "tests/test_sandbox_window.py" in tests, tests
+    assert testmap.select([GUI + "login_cards_tests.rs"], tmap=REAL, files=REAL_FILES).cargo == {"gui::ui::toolbar::login_cards::tests::"}
+
+
+def test_version_only_manifest_changes_avoid_full_selection_while_external_or_profile_edits_widen(tmp_path):
+    git(tmp_path, "init", "-q")
+    for rel, body in {
+        "Cargo.toml": '[workspace]\nmembers = ["components/a"]\n[profile.release]\nopt-level = 2\n',
+        "Cargo.lock": 'version = 4\n[[package]]\nname = "lico"\nversion = "0.9.76"\n[[package]]\nname = "serde_json"\nversion = "1.0.1"\nsource = "registry"\nchecksum = "aaa"\n',
+        "src/host/lico/Cargo.toml": '[package]\nname = "lico"\nversion = "0.9.76"\n[dependencies]\nlico-host = { path = "../hostd" }\n',
+        "components/a/Cargo.toml": '[package]\nname = "lico-a"\nversion = "0.0.1"\n',
+        "tests/test_version_rules.py": "def test_v(): pass\n",
+        "tests/test_control_parity.py": "def test_c(): pass\n",
+        "tests/test_identity.py": "def test_i(): pass\n",
+        "tests/test_single_executable.py": "def test_s(): pass\n",
+        "tests/test_unrelated.py": "def test_u(): pass\n",
+    }.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(body)
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "base")
+    tmap = {"areas": {"tests/test_version_rules.py": [], "tests/test_control_parity.py": ["core_host"], "tests/test_identity.py": ["core_gui"], "tests/test_single_executable.py": ["core_gui"], "tests/test_unrelated.py": ["core_host"]},
+            "rust": {"modules": {}, "everything": ["Cargo.toml", "Cargo.lock", "src/host/lico/Cargo.toml"]}}
+    files = sorted(tmap["areas"]) + ["Cargo.toml", "Cargo.lock", "src/host/lico/Cargo.toml", "components/a/Cargo.toml"]
+    (tmp_path / "Cargo.toml").write_text('[workspace]\nmembers = ["components/a", "components/b"]\n[profile.release]\nopt-level = 2\n')
+    (tmp_path / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "lico"\nversion = "0.9.77"\n[[package]]\nname = "serde_json"\nversion = "1.0.1"\nsource = "registry"\nchecksum = "aaa"\n')
+    (tmp_path / "src/host/lico/Cargo.toml").write_text('[package]\nname = "lico"\nversion = "0.9.77"\n[dependencies]\nlico-host = { path = "../hostd" }\n')
+    res = testmap.select(["Cargo.toml", "Cargo.lock", "src/host/lico/Cargo.toml"], tmap=tmap, files=files, root=tmp_path)
+    assert res.verify and not res.components and not res.cargo and not res.xtask
+    assert "tests/test_unrelated.py" not in res.tests(list(tmap["areas"])) and "tests/test_version_rules.py" in res.tests(list(tmap["areas"]))
+    (tmp_path / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "lico"\nversion = "0.9.77"\n[[package]]\nname = "serde_json"\nversion = "1.0.2"\nsource = "registry"\nchecksum = "bbb"\n')
+    wide = testmap.select(["Cargo.lock"], tmap=tmap, files=files, root=tmp_path)
+    assert wide.components == {"lico-a"} and "" in wide.cargo and wide.xtask
+
+
+def test_suite_skips_clean_components_caches_xtask_verify_and_separates_build_peak(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(suite, "ensure_build", lambda files: ("build: skipped (test)", 0.0))
+    monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: ["a"])
+    monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(components={"clean-c", "stale-c"}, xtask=True, verify=True))
+    monkeypatch.setattr(suite, "stale_components", lambda root=testmap.REPO: {"stale-c"})
+    ran = []
+    def fake_job(name):
+        j = suite.Job(name, [sys.executable, "-c", f"print({name!r})"], tmp_path, {})
+        j.log = tmp_path / f"{name.replace(' ', '_')}.log"
+        ran.append(name)
+        return j
+    monkeypatch.setattr(suite, "xtask_job", lambda out: fake_job("xtask"))
+    monkeypatch.setattr(suite, "component_job", lambda name, out: fake_job(f"comp:{name}"))
+    monkeypatch.setattr(suite, "verify_job", lambda out: fake_job("verify"))
+    table = suite.budget()
+    monkeypatch.setattr(suite, "budget", lambda root=None: dict(table, peak_rss_mib=1536, build_peak_rss_mib=3072))
+    asked = argparse.Namespace(changed="", paths=[], receipts=True, cold=False, workers=2, ledger=None)
+    assert suite.run(asked) == 0
+    out1 = capsys.readouterr().out
+    assert "skipped (component receipt) clean-c" in out1 and ran == ["xtask", "comp:stale-c", "verify"]
+    ran.clear()
+    assert suite.run(asked) == 0
+    out2 = capsys.readouterr().out
+    assert "skipped (receipt) cargo test -p lico-xtask" in out2 and "skipped (receipt) cargo xtask verify" in out2 and ran == ["comp:stale-c"]
+
+
+def test_build_peak_uses_its_own_bound_and_domain_receipt_ignores_unrelated_components(tmp_path, monkeypatch):
+    monkeypatch.setattr(suite, "ensure_build", lambda files: ("build: skipped (test)", 0.0))
+    monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: [])
+    small = tmp_path / "test_small.py"
+    small.write_text("def test_ok():\n    assert True\n")
+    class FakeTree(suite.Tree):
+        def sample(self):
+            self.run_peak = max(self.run_peak, 2000 * 2 ** 20 if self.where == "the build" else 64 * 2 ** 20)
+    monkeypatch.setattr(suite, "Tree", FakeTree)
+    asked = argparse.Namespace(changed=None, paths=[str(small)], receipts=True, cold=False, workers=1, ledger=None)
+    assert suite.run(asked) == 0 and receipts.path_of(str(small)).exists()
+    files = list(REAL_FILES)
+    graph = testmap.python_graph(files)
+    hashes = {}
+    k0 = receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes, {"host_hostd/release/lico": "h1"})
+    k1 = receipts.key("tests/test_sandbox_window.py", graph, REAL, files, dict(hashes), {"host_hostd/release/lico": "h2"})
+    assert k0 == k1, "domain test key ignores unrelated binary rebuilds"
+    hashes_png = {**hashes, "components/png/src/lib.rs": "changed_png"}
+    assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes_png, {}) == k0
+    hashes_sbx = {**hashes, "components/sandbox-runner/src/lib.rs": "changed_sbx"}
+    assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes_sbx, {}) != k0

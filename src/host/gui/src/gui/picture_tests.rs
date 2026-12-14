@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use super::super::scroll_oracle::app;
 use super::super::ui::Row;
 use super::*;
-use lico_host::clipboard::x_support::{fake_png, serve, Owner, Xvfb};
+use lico_screen::clipboard::x_support::{fake_png, serve, Owner, Xvfb};
 use lico_host::handoff::Scratch;
 
 const MIB: usize = 1024 * 1024;

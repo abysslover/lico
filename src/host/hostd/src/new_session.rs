@@ -28,7 +28,7 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
         None => {
             let ssh_host = crate::accounts::of(shared).lock().unwrap().target_ssh_host(kind, account);
             match ssh_host {
-                Some(host) => crate::ssh_remote::prepare_remote(shared, &host, kind, chosen)?,
+                Some(host) => crate::ssh_remote::prepare_remote(shared, &host, kind, chosen, &crate::ssh_port::RemoteHostPort)?,
                 None => crate::folders::prepare(shared, kind, chosen)?,
             }
         }

@@ -11,10 +11,16 @@ use serde_json::json;
 
 use crate::call_limits::{card_line, counted, refusal, takes_part, window, Window, MAX_HOPS};
 use crate::core::{self, Shared};
+use crate::hooks::{AfterPeerDeliver, ExplicitPeerReply, PeerDeliver};
 use lico_text::leads;
-use crate::peer_turn::{DeferredReply, PeerDone, MAX_DEFERRED_REPLIES};
+use crate::peer_turn::PeerDone;
 use crate::pending::{self, Asked, Request};
+use crate::session::obj;
 use crate::transfer::{self, By};
+
+pub(crate) use crate::peer_reply::flush_deferred;
+#[cfg(test)]
+pub(crate) use crate::peer_reply::try_defer_peer_reply;
 
 const LABEL_CHARS: usize = 60;
 
@@ -123,67 +129,10 @@ fn peer_reply_authorized(shared: &Shared, caller: &str, to: &str) -> bool {
     answering && (call_ok || pending::kept(shared, to, "send", caller))
 }
 
-pub(crate) fn try_defer_peer_reply(
-    s: &mut crate::session::Session,
-    request_id: &str,
-    send_text: &str,
-    shown_text: &str,
-    origin: crate::session::Origin,
-) -> bool {
-    let has_sink = s.claude.is_some() || s.codex.is_some() || s.input_tx.is_some() || s.driver.is_some(); // (`driver`, M25-P06: an `agy` session takes a deferred reply like the others)
-    if !s.busy
-        || !has_sink
-        || !matches!(origin, crate::session::Origin::PeerReply | crate::session::Origin::PeerReplySession(_))
-        || s.peer_turn.deferred_replies.len() >= MAX_DEFERRED_REPLIES
-    {
-        return false;
-    }
-    s.accept_deferred_peer(request_id, origin, crate::session::now_secs());
-    let reply_slot = s.peer_turn.next_reply_slot.take();
-    s.peer_turn.deferred_replies.push_back(DeferredReply {
-        request_id: request_id.to_string(),
-        send_text: send_text.to_string(),
-        shown_text: shown_text.to_string(),
-        reply_slot,
-    });
-    true
-}
-
-pub(crate) fn flush_deferred(s: &mut crate::session::Session) {
-    while !s.busy {
-        let Some(item) = s.peer_turn.deferred_replies.pop_front() else { break };
-        s.peer_turn.next_reply_slot = item.reply_slot;
-        let sent = if let Some(link) = s.driver.as_mut() {
-            link.send_input(&item.request_id, &item.send_text).map(|()| s.set_busy(true))
-        } else if let Some(program) = crate::program::of_link(s) {
-            let busy = s.codex.is_some(); // a Codex turn is marked busy here; a Claude turn marks itself
-            program.send_input(s, &item.request_id, &item.send_text, None).map(|()| if busy { s.set_busy(true) })
-        } else if let Some(tx) = s.input_tx.as_ref() {
-            let line = format!("I {} {}", item.request_id, lico_util::hex::hex(item.send_text.as_bytes()));
-            match tx.try_send(line) {
-                Ok(()) => {
-                    s.set_busy(true);
-                    Ok(())
-                }
-                Err(std::sync::mpsc::TrySendError::Full(_)) => Err("busy"),
-                Err(_) => Err("session_exited"),
-            }
-        } else {
-            Err("session_exited")
-        };
-        match sent {
-            Ok(()) => s.record_flushed_peer(&item.shown_text, crate::session::now_secs()),
-            Err(_) => {
-                s.peer_turn.next_reply_slot = None;
-                s.advance_input(&item.request_id, crate::session::InputState::Failed);
-            }
-        }
-    }
-}
-
-pub(crate) fn before_peer_deliver(shared: &Shared, from: Option<&str>, to: &str, by: By) -> Option<(Option<String>, u32)> {
-    if by != By::Session { return None; }
-    let caller_id = from?;
+pub(crate) fn before_peer_deliver(shared: &Shared, deliver: &PeerDeliver<'_>) -> Option<(Option<String>, u32)> {
+    if !deliver.by_session { return None; }
+    let caller_id = deliver.from?;
+    let to = deliver.to;
     let authorized = AUTHORIZED_SEND.with(|c| c.get());
     let reply_meta = core::find(shared, caller_id).and_then(|found| found.lock().unwrap().peer_turn.note_outbound_to(to));
     if reply_meta.is_none() && !crate::flags::is_create_prompt() {
@@ -199,17 +148,8 @@ pub(crate) fn before_peer_deliver(shared: &Shared, from: Option<&str>, to: &str,
     authorized.then_some(reply_meta).flatten()
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn format_explicit_peer_reply(
-    shared: &Shared,
-    sender_id: &str,
-    sender_label: &str,
-    to: &str,
-    call_id_opt: Option<&str>,
-    call_round: u32,
-    hhmm: &str,
-    text: &str,
-) -> String {
+pub(crate) fn format_explicit_peer_reply(shared: &Shared, reply: &ExplicitPeerReply<'_>) -> String {
+    let (sender_id, sender_label, to, call_id_opt, call_round, hhmm, text) = (reply.sender_id, reply.sender_label, reply.to, reply.call_id, reply.call_round, reply.hhmm, reply.text);
     let (_, flag_done) = (BURST_ROUND.with(|c| c.replace(0)), CALL_DONE_FLAG.with(|c| c.replace(false)));
     let (stripped, extra_done) = crate::call_room::strip_call_done(text);
     let marked_done = flag_done || extra_done;
@@ -235,17 +175,8 @@ pub(crate) fn format_explicit_peer_reply(
     format!("{head}\n{}", transfer::defused(clean_text))
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn after_peer_deliver(
-    shared: &Shared,
-    from: Option<&str>,
-    to: &str,
-    text: &str,
-    by: By,
-    ok: bool,
-    explicit_recorded: bool,
-    input_ok: bool,
-) {
+pub(crate) fn after_peer_deliver(shared: &Shared, outcome: &AfterPeerDeliver<'_>) {
+    let (from, to, text, by_session, ok, explicit_recorded, input_ok) = (outcome.from, outcome.to, outcome.text, outcome.by_session, outcome.ok, outcome.explicit_recorded, outcome.input_ok);
     if explicit_recorded {
         if !input_ok {
             if let Some(found_to) = core::find(shared, to) {
@@ -258,13 +189,13 @@ pub(crate) fn after_peer_deliver(
     if crate::flags::is_create_prompt() {
         return;
     }
-    if !ok && by == By::Session {
+    if !ok && by_session {
         if let (Some(caller_id), Some(found)) = (from, core::find(shared, to)) {
             found.lock().unwrap().peer_turn.rollback_failed_send(caller_id);
         }
         return;
     }
-    if ok && by == By::Session {
+    if ok && by_session {
         if let Some(sender) = from {
             let both_providers = [sender, to].into_iter().all(|id| {
                 core::find(shared, id).is_some_and(|f| takes_part(f.lock().unwrap().provider))
@@ -280,12 +211,90 @@ pub(crate) fn after_peer_deliver(
     }
 }
 
+/// Scan an assistant's completed turn output (outside fenced code blocks) for column-0 `@ExactSessionName <msg>`
+/// paragraphs and dispatch them via `calls::send` when `mcp__lico__send` was not already invoked in that turn.
+pub fn dispatch_assistant_mentions(shared: &Shared, from_id: &str, exclude_peer: Option<&str>, assistant_text: &str) {
+    if !assistant_text.contains('@') {
+        return;
+    }
+    let is_provider = core::find(shared, from_id).is_some_and(|f| takes_part(f.lock().unwrap().provider));
+    if !is_provider {
+        return;
+    }
+    let mut in_fence = false;
+    let mut dispatches: Vec<(String, String, String)> = Vec::new();
+    let lines: Vec<&str> = assistant_text.lines().collect();
+    let mut i = 0usize;
+    while i < lines.len() {
+        let line = lines[i];
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            i += 1;
+            continue;
+        }
+        if !in_fence && !line.starts_with(char::is_whitespace) && line.starts_with('@') {
+            if let Some((tok, rest)) = crate::mention::consume_at_token(line) {
+                let valid_sep = rest.starts_with(char::is_whitespace) || rest.starts_with(':') || rest.starts_with(',');
+                if valid_sep {
+                    if let Some((tid, tname)) = crate::mention::resolve_explicit_named_peer(shared, from_id, tok) {
+                        if exclude_peer != Some(tid.as_str()) && !dispatches.iter().any(|(id, _, _)| id == &tid) {
+                            let first_msg = rest.trim_start_matches([':', ',']).trim();
+                            let mut para = Vec::new();
+                            if !first_msg.is_empty() {
+                                para.push(first_msg);
+                            }
+                            let mut j = i + 1;
+                            while j < lines.len() {
+                                let nl = lines[j];
+                                let nt = nl.trim();
+                                if nt.is_empty() || nt.starts_with("```") || nt.starts_with("~~~") || (!nl.starts_with(char::is_whitespace) && nl.starts_with('@')) {
+                                    break;
+                                }
+                                para.push(nl);
+                                j += 1;
+                            }
+                            let body = para.join("\n").trim().to_string();
+                            if !body.is_empty() && dispatches.len() < 4 {
+                                dispatches.push((tid, tname, body));
+                            }
+                            i = j;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    for (tid, tname, body) in dispatches {
+        let args = obj(json!({"to": tid, "text": body}));
+        if let Ok(ans) = send(shared, from_id, &args) {
+            if ans.contains("\"sent\":true") {
+                if let Some(cid) = crate::call_room::peek_pair_call_id(shared, from_id, &tid) {
+                    let from_lbl = core::find(shared, from_id)
+                        .map(|f| transfer::session_label(&f.lock().unwrap()))
+                        .unwrap_or_else(|| transfer::id7(from_id).to_string());
+                    let title = format!("{from_lbl} \u{00b7} {tname}");
+                    crate::call_room::append_call_summary_card(
+                        shared,
+                        from_id,
+                        &title,
+                        &cid,
+                        &format!("@{tname} ({})", transfer::id7(&tid)),
+                    );
+                }
+            }
+        }
+    }
+}
+
 pub(crate) fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
     let Some(done) = done else { return };
     let (caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent, settled_burst_call, assistant_text) = match done {
         PeerDone::AssistantTurn { from_id, assistant_text, settled_burst_call } => {
             if let Some(cid) = settled_burst_call { crate::call_room::settle_call_idle(shared, &cid); }
-            crate::mention::dispatch_assistant_mentions(shared, &from_id, None, &assistant_text);
+            dispatch_assistant_mentions(shared, &from_id, None, &assistant_text);
             return;
         }
         PeerDone::Reply { caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent, settled_burst_call, assistant_text } => {
@@ -294,7 +303,7 @@ pub(crate) fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
     };
     if let Some(cid) = settled_burst_call { crate::call_room::settle_call_idle(shared, &cid); }
     if !assistant_text.is_empty() {
-        crate::mention::dispatch_assistant_mentions(shared, &from_id, Some(&caller_id), &assistant_text);
+        dispatch_assistant_mentions(shared, &from_id, Some(&caller_id), &assistant_text);
     }
     if explicit_sent || reply_text.trim().is_empty() { return; }
     let cleaned = leads::agent_text(&reply_text).text;
@@ -327,24 +336,16 @@ pub(crate) fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
     }
 }
 
-/// What the person's yes does for a request of `caller`. Err: the refusal the host gives now, in the words the model reads.
-pub(crate) fn perform(shared: &Arc<Shared>, caller: &str, id: i64, tool: &str, target: &str, who: &str, text: &str) -> Result<String, String> {
-    match tool {
-        "create" => crate::create::perform(shared, caller, target, text),
-        "history" => crate::history::perform(shared, caller, target, text),
-        "capture" | "clipboard_read" | "clipboard_write" => crate::screentools::perform(shared, caller, id, tool, target, who, text),
-        "computer" => crate::computer::perform(shared, caller),
-        "llm_endpoints" => crate::llm::tool::perform(shared, caller, target, text),
-        "send" => match transfer::send(shared, Some(caller), target, "text", text, By::Session) {
-            Ok(done) => Ok(format!(
-                "{} delivered to {who} ({}); the receiver was {} (its `[peer reply from ...]` will arrive in a separate turn once it finishes; acknowledge delivery briefly without assuming the reply was missed)",
-                lico_util::size::size_text(text.len()),
-                done["delivery"].as_str().unwrap_or("inline"),
-                done["receiver"].as_str().unwrap_or("idle")
-            )),
-            Err(code) => Err(refusal(shared, caller, code)),
-        },
-        _ => Err(refusal(shared, caller, "refused")),
+/// What the person's yes does for a `send` request of `caller`. Err: the refusal the host gives now, in the words the model reads.
+pub(crate) fn perform_send(shared: &Shared, caller: &str, target: &str, who: &str, text: &str) -> Result<String, String> {
+    match transfer::send(shared, Some(caller), target, "text", text, By::Session) {
+        Ok(done) => Ok(format!(
+            "{} delivered to {who} ({}); the receiver was {} (its `[peer reply from ...]` will arrive in a separate turn once it finishes; acknowledge delivery briefly without assuming the reply was missed)",
+            lico_util::size::size_text(text.len()),
+            done["delivery"].as_str().unwrap_or("inline"),
+            done["receiver"].as_str().unwrap_or("idle")
+        )),
+        Err(code) => Err(refusal(shared, caller, code)),
     }
 }
 

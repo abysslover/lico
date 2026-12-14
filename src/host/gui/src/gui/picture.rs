@@ -22,8 +22,8 @@ use super::editor::Prompt;
 use super::ui::clip::fetch_selection;
 use super::ui::reconnect::input_note;
 use super::{emit_ime, jstr, App};
-use lico_host::clipboard::{read_selection, Clip, ClipError, Read, ReadLimits, Selection, Want};
-use lico_host::safe_open;
+use lico_screen::clipboard::{read_selection, Clip, ClipError, Read, ReadLimits, Selection, Want};
+use lico_host_fs::safe_open;
 
 /// The largest picture the window takes from the clipboard (the host takes the same).
 pub(crate) const IMAGE_MAX: usize = 3 * 1024 * 1024;
@@ -246,7 +246,7 @@ impl App {
         let Some(proxy) = self.ui.proxy.clone() else { return };
         self.ui.paste_pending = true;
         std::thread::spawn(move || {
-            let result = lico_host::capture::screen_png(None)
+            let result = lico_screen::capture::screen_png(None)
                 .map(|(bytes, width, height)| Picture { bytes, width, height })
                 .map_err(|e| if e.reason == "too_large" { "Capture refused: the screen picture is over 3 MiB." } else { "Could not capture the screen." });
             let _ = proxy.send_event(super::Ev::Paste(Pasted::Captured(result)));

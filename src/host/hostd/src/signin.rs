@@ -9,12 +9,14 @@
 //! (the epoch of the entry moves with every change).
 
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::core::Shared;
+use crate::core::{spawn_provider_process, Shared};
 
 const KNOWN_FOR: Duration = Duration::from_secs(300);
 const UNKNOWN_FOR: Duration = Duration::from_secs(60);
@@ -108,10 +110,95 @@ fn finish(account: &str, epoch: u64, answer: Option<bool>) {
     }
 }
 
+/// The program of the sign-in of `agy` (`M25-P11`): the one the host was told with `--agy`, which is also the program of its sessions. Set once when the host starts.
+static AGY: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+pub(crate) fn set_agy_program(program: PathBuf) {
+    *AGY.lock().unwrap() = Some(program);
+}
+
+pub(crate) fn agy_program() -> PathBuf {
+    AGY.lock().unwrap().clone().unwrap_or_else(|| PathBuf::from("agy"))
+}
+
+/// The login command line: the provider's own, or the test double given with `--login-bin`.
+pub(crate) fn command_of(shared: &Shared, provider: &str, words: &[&str]) -> Command {
+    let mut command = if let Some(bin) = &shared.cfg.login_bin {
+        let mut c = Command::new(bin);
+        c.args(&shared.cfg.login_args);
+        c
+    } else if provider == "claude" {
+        Command::new(&shared.cfg.claude)
+    } else if provider == "agy" {
+        Command::new(agy_program())
+    } else {
+        Command::new(&shared.cfg.codex)
+    };
+    if shared.cfg.login_bin.is_none() && provider == "claude" {
+        command.arg("auth");
+    }
+    command.args(words);
+    command
+}
+
+/// The private environment of a login: the account's directories and nothing else of the host's (no display, so the browser is the person's to open).
+pub(crate) fn private_environment(command: &mut Command, shared: &Shared, account: &str) -> Result<(), &'static str> {
+    let homes = crate::accounts::of(shared).lock().unwrap().homes(account).ok_or("unknown_account")?;
+    // BROWSER names a harmless command: the provider's own attempt to open the address then does nothing and the window is the only opener (one tab)
+    command.env_clear().env("HOME", &homes.home).env(homes.variable, &homes.provider_home).env("NO_COLOR", "1").env("BROWSER", "/usr/bin/true");
+    for key in ["PATH", "LANG"] {
+        if let Some(value) = std::env::var_os(key) {
+            command.env(key, value);
+        }
+    }
+    command.current_dir(&homes.home);
+    Ok(())
+}
+
+/// Ask the provider's own program whether the account is signed in, in the account's own home (on its ssh host for a remote account): at most five seconds, no more than 16 KiB of its
+/// answer read, `None` when it is not asked for, does not answer in time or says something that cannot be read (`reading`).
+fn ask_signed_in(shared: &Shared, account: &str) -> Option<bool> {
+    let (provider, ssh_host) = {
+        let accounts = crate::accounts::of(shared).lock().unwrap();
+        let a = accounts.get(account)?;
+        (a.provider.clone(), a.ssh_host.clone())
+    };
+    let words = status_words(&provider)?;
+    let mut command = if let Some(host) = &ssh_host {
+        crate::ssh_remote::remote_login_command(shared, host, account, &provider, words, &crate::ssh_port::RemoteHostPort).ok()?
+    } else {
+        let mut c = command_of(shared, &provider, words);
+        private_environment(&mut c, shared, account).ok()?;
+        c
+    };
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut child = spawn_provider_process(command).ok()?;
+    let mut stdout = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut std::io::Read::take(&mut stdout, 16 * 1024), &mut text);
+        let _ = tx.send(String::from_utf8_lossy(&text).to_string());
+    });
+    let began = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().ok()? {
+            let output = rx.recv_timeout(Duration::from_secs(1)).unwrap_or_default();
+            return reading(&provider, status.success(), &output);
+        }
+        if began.elapsed() > Duration::from_secs(5) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// Ask the program now (at most five seconds) and remember the answer; the answer is returned, `None` when there was none.
 pub fn ask_now(shared: &Arc<Shared>, account: &str) -> Option<bool> {
     let epoch = begin(account);
-    let answer = crate::login::ask_signed_in(shared, account);
+    let answer = ask_signed_in(shared, account);
     finish(account, epoch, answer);
     answer
 }

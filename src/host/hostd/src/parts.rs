@@ -2,7 +2,7 @@
 //! so. Nothing names this module but the start of the host (`lib.rs`: `register_parts`), and it names the modules the kernel no longer does.
 
 use crate::core::Shared;
-use crate::hooks::Part;
+use crate::hooks::{AfterPeerDeliver, ExplicitPeerReply, Part, PeerDeliver, PerformRequest, PersonInput, PersonRoute};
 use crate::session::{Origin, Session};
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -65,6 +65,9 @@ impl Part for Tools {
     }
     fn stopping(&self) {
         crate::tools::clear();
+    }
+    fn tool_works(&self, session: &str) -> bool {
+        crate::tools::works(session)
     }
 }
 
@@ -144,9 +147,115 @@ impl Part for HostWhole {
     }
 }
 
+/// Real-screen grants (`computer::real`) and real-screen `perform` dispatch.
+struct Computer;
+impl Part for Computer {
+    fn folder_removed(&self, _shared: &Shared, session: &str) {
+        crate::computer::real::revoke(session);
+    }
+    fn perform(&self, shared: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
+        (req.tool == "computer").then(|| crate::computer::perform(shared, req.caller))
+    }
+}
+
+/// Call Room label sync when a session is renamed.
+struct CallRoom;
+impl Part for CallRoom {
+    fn session_renamed(&self, shared: &Shared, _session: &str) {
+        crate::call_room::sync_labels(shared);
+    }
+}
+
+/// Approved `create` tool requests.
+struct Create;
+impl Part for Create {
+    fn perform(&self, shared: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
+        (req.tool == "create").then(|| crate::create::perform(shared, req.caller, req.target, req.text))
+    }
+}
+
+/// Approved `history` tool requests.
+struct History;
+impl Part for History {
+    fn perform(&self, shared: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
+        (req.tool == "history").then(|| crate::history::perform(shared, req.caller, req.target, req.text))
+    }
+}
+
+/// Approved `capture`, `clipboard_read`, and `clipboard_write` tool requests.
+struct Screentools;
+impl Part for Screentools {
+    fn perform(&self, shared: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
+        matches!(req.tool, "capture" | "clipboard_read" | "clipboard_write")
+            .then(|| crate::screentools::perform(shared, req.caller, req.id, req.tool, req.target, req.who, req.text))
+    }
+}
+
+/// Approved `llm_endpoints` tool requests.
+struct LlmEndpoints;
+impl Part for LlmEndpoints {
+    fn perform(&self, shared: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
+        (req.tool == "llm_endpoints").then(|| crate::llm::tool::perform(shared, req.caller, req.target, req.text))
+    }
+}
+
+/// Approved `send` tool requests and peer-delivery hooks for `transfer`.
+struct Calls;
+impl Part for Calls {
+    fn perform(&self, shared: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
+        (req.tool == "send").then(|| crate::calls::perform_send(shared, req.caller, req.target, req.who, req.text))
+    }
+    fn before_peer_deliver(&self, shared: &Shared, deliver: &PeerDeliver<'_>) -> Option<(Option<String>, u32)> {
+        crate::calls::before_peer_deliver(shared, deliver)
+    }
+    fn format_explicit_peer_reply(&self, shared: &Shared, reply: &ExplicitPeerReply<'_>) -> Option<String> {
+        Some(crate::calls::format_explicit_peer_reply(shared, reply))
+    }
+    fn after_peer_deliver(&self, shared: &Shared, outcome: &AfterPeerDeliver<'_>) {
+        crate::calls::after_peer_deliver(shared, outcome);
+    }
+}
+
+/// Pending approval/expiration notices delivered via `input`.
+struct Input;
+impl Part for Input {
+    fn pending_notice(&self, shared: &Shared, session: &str, id: i64, words: &str) {
+        crate::input::send_pending_notice(shared, session, id, words);
+    }
+}
+
+/// Person input routing (`/rename`, leading and inline `@Target` mentions).
+struct MentionRoute;
+impl Part for MentionRoute {
+    fn route_person_input(&self, shared: &Shared, input: &PersonInput<'_>) -> PersonRoute {
+        crate::mention_route::route_person_input(shared, input)
+    }
+}
+
 /// The parts in the order the kernel called them before.
 pub fn all() -> Vec<Arc<dyn Part>> {
-    vec![Arc::new(Folders), Arc::new(Held), Arc::new(Worktree), Arc::new(Native), Arc::new(Signin), Arc::new(Tools), Arc::new(Memory), Arc::new(Ipc), Arc::new(Requests), Arc::new(AccountOfSession), Arc::new(HostWhole)]
+    vec![
+        Arc::new(Folders),
+        Arc::new(Held),
+        Arc::new(Worktree),
+        Arc::new(Native),
+        Arc::new(Signin),
+        Arc::new(Tools),
+        Arc::new(Memory),
+        Arc::new(Ipc),
+        Arc::new(Requests),
+        Arc::new(AccountOfSession),
+        Arc::new(HostWhole),
+        Arc::new(Computer),
+        Arc::new(CallRoom),
+        Arc::new(Create),
+        Arc::new(History),
+        Arc::new(Screentools),
+        Arc::new(LlmEndpoints),
+        Arc::new(Calls),
+        Arc::new(Input),
+        Arc::new(MentionRoute),
+    ]
 }
 
 /// Puts the parts in the registry of `hooks`.

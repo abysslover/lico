@@ -1,0 +1,62 @@
+{
+  "component": "lico-creds",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 30
+    },
+    "compile_s": 0.1,
+    "peak_mib": 2.8,
+    "wall_s": 1.81
+  },
+  "date": "2026-12-14",
+  "hash": "f8918bd6a4257e90cbb6d7f69a4528ea6e1a09d7b13721dc6adc74c9b4e8c53e",
+  "inputs": {
+    "dependencies": [],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "a7c5995709defc01caf739b56c60c036ace0fadad5fe81997628d9ff5b2cd2b4"
+      ],
+      [
+        "SPEC.md",
+        "55697e28d60b5480fdb37c1f52541ce0f4d99bb5fe068543912f966c9a8bd72e"
+      ],
+      [
+        "src/credcmd.rs",
+        "8097a02be15fe56439873fa8f5b88af0a3df025ca5ceb0994a98168778775a81"
+      ],
+      [
+        "src/creds.rs",
+        "a12930567e9b5641a0874af5aada35f147ede54b3ace0c2fdb2ff0585b2e7ded"
+      ],
+      [
+        "src/dbus.rs",
+        "ffe85bc47a7bb24f5e65ba6bb34d0faf1f34ffb41a340fab60fddfed89864941"
+      ],
+      [
+        "src/keyring.rs",
+        "299f46c4cf2cd65925b87b8f9981c7a95b331ae920cf19518c0b595cc8f21c6c"
+      ],
+      [
+        "src/lib.rs",
+        "344d3819cdf17a55c9538733761388af112af85b8207e1e108193580c0e2f4cd"
+      ],
+      [
+        "tests/contract.rs",
+        "614c7697592dc7bbf40be8a5d584800aa57eec48e6b11bd60d39eb66135a9851"
+      ]
+    ],
+    "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 4,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 4
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

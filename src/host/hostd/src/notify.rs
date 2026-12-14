@@ -35,7 +35,7 @@ pub fn on_approval_needed(shared: &Shared, session_id: &str, name: Option<&str>,
 }
 
 pub fn format_body(session_id: &str, name: Option<&str>, cwd: Option<&str>, event: &str) -> String {
-    let raw = crate::transfer::label(session_id, name, cwd);
+    let raw = crate::transfer_words::label(session_id, name, cwd);
     let label: String = raw
         .chars()
         .filter(|c| !lico_util::shape::dropped(*c as u32))

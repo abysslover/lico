@@ -1,6 +1,6 @@
 [package]
 name = "lico-host"
-version = "0.9.76"
+version = "0.9.77"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -19,7 +19,7 @@ path = "src/lib.rs"
 
 [features]
 # The test-only names the window's own tests use (handoff::Scratch, clipboard::tests_x): the window crate asks for them as a dev-dependency.
-testing = []
+testing = ["lico-host-guard/testing"]
 # Test builds only (`cargo xtask system`): a host that takes the engine's release address and hashes from a file named by a variable. The release build has no such code.
 install_seam = ["lico-browser/install_seam"]
 
@@ -54,6 +54,11 @@ lico-pages = { path = "../../../components/pages" }
 lico-browser = { path = "../../../components/browser" }
 lico-sandbox-runner = { path = "../../../components/sandbox-runner" }
 lico-core = { path = "../../../components/core" }
+lico-creds = { path = "../../../components/creds" }
+lico-host-fs = { path = "../../../components/host-fs" }
+lico-screen = { path = "../../../components/screen" }
+lico-host-guard = { path = "../../../components/host-guard" }
+lico-ssh = { path = "../../../components/ssh" }
 
 [dev-dependencies]
 lico-png = { path = "../../../components/png", features = ["testing"] }
@@ -68,5 +73,7 @@ lico-records = { path = "../../../components/records", features = ["testing"] }
 lico-offered = { path = "../../../components/offered", features = ["testing"] }
 lico-browser = { path = "../../../components/browser", features = ["testing"] }
 lico-core = { path = "../../../components/core", features = ["testing"] }
+lico-host-guard = { path = "../../../components/host-guard", features = ["testing"] }
+lico-screen = { path = "../../../components/screen", features = ["testing"] }
 lico-llm-fake = { path = "../../../components/llm-fake" }
 lico-convo = { path = "../../../components/convo" }

@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 
 use super::App;
-use lico_host::host_settings::PAUSE_SECS;
+use lico_host_fs::host_settings::PAUSE_SECS;
 
 /// The longest name of a session in a cue, in characters.
 const MAX_BY: usize = 24;

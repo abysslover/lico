@@ -386,7 +386,7 @@ impl App {
             Some("the folder must be a full path that starts with /".into())
         } else if f.is_git && f.worktree && branch.trim().is_empty() {
             Some("enter a new branch name on the Branch row".into())
-        } else if f.is_git && f.worktree && !lico_host::worktree::valid_branch_shape(branch.trim()) {
+        } else if f.is_git && f.worktree && !lico_host_fs::worktree::valid_branch_shape(branch.trim()) {
             Some("that branch name is not valid for git".into())
         } else {
             None

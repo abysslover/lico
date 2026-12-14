@@ -3,10 +3,65 @@
 //! ends and when the host stops, and who may refuse an input. The trait is owned here and implemented in `parts.rs`; the executable registers the parts at the start
 //! (`lib.rs`: `register_parts`), in the order in which they were called before, so that nothing the kernel says changes. A part does nothing by default.
 
-use crate::core::Shared;
+use crate::core::{Reply, Shared};
 use crate::session::{Origin, Session};
 use serde_json::{Map, Value};
 use std::sync::{Arc, OnceLock, RwLock};
+
+/// What an approved pending request asks to perform.
+pub struct PerformRequest<'a> {
+    pub caller: &'a str,
+    pub id: i64,
+    pub tool: &'a str,
+    pub target: &'a str,
+    pub who: &'a str,
+    pub text: &'a str,
+}
+
+/// Input from a person before it reaches the session's program.
+pub struct PersonInput<'a> {
+    pub session: &'a str,
+    pub generation: Option<i64>,
+    pub request_id: &'a str,
+    pub text: &'a str,
+}
+
+/// How a part routed a person's input before it reached the session's program.
+#[derive(Debug)]
+pub enum PersonRoute {
+    Handled(Reply),
+    Augmented(String),
+    Plain,
+}
+
+/// Inputs to `before_peer_deliver`.
+pub struct PeerDeliver<'a> {
+    pub from: Option<&'a str>,
+    pub to: &'a str,
+    pub by_session: bool,
+}
+
+/// Inputs to `format_explicit_peer_reply`.
+pub struct ExplicitPeerReply<'a> {
+    pub sender_id: &'a str,
+    pub sender_label: &'a str,
+    pub to: &'a str,
+    pub call_id: Option<&'a str>,
+    pub call_round: u32,
+    pub hhmm: &'a str,
+    pub text: &'a str,
+}
+
+/// Outcome passed to `after_peer_deliver`.
+pub struct AfterPeerDeliver<'a> {
+    pub from: Option<&'a str>,
+    pub to: &'a str,
+    pub text: &'a str,
+    pub by_session: bool,
+    pub ok: bool,
+    pub explicit_recorded: bool,
+    pub input_ok: bool,
+}
 
 /// What a part may say or do in the life of a session. Every method is empty by default: a part gives the ones it takes a share in.
 pub trait Part: Send + Sync {
@@ -62,6 +117,34 @@ pub trait Part: Send + Sync {
     }
     /// The registry of sessions is written (the host stops; a session is deleted).
     fn save_registry(&self, _shared: &Shared) {}
+    /// A session's host-owned workspace or folder state is removed (on purge or failed creation).
+    fn folder_removed(&self, _shared: &Shared, _session: &str) {}
+    /// A session was renamed; listeners that keep session labels update them.
+    fn session_renamed(&self, _shared: &Shared, _session: &str) {}
+    /// Dispatches an approved pending request (`calls::perform`); `None` when this part does not serve `req.tool`.
+    fn perform(&self, _shared: &Arc<Shared>, _req: &PerformRequest<'_>) -> Option<Result<String, String>> {
+        None
+    }
+    /// True when the session's program has joined the tool connection now (`tools::works`).
+    fn tool_works(&self, _session: &str) -> bool {
+        false
+    }
+    /// Sends the host's notice for a decided or expired pending request.
+    fn pending_notice(&self, _shared: &Shared, _session: &str, _id: i64, _words: &str) {}
+    /// Routes a person's input before it reaches the session's program (`Plain` when not handled here).
+    fn route_person_input(&self, _shared: &Shared, _input: &PersonInput<'_>) -> PersonRoute {
+        PersonRoute::Plain
+    }
+    /// Prepares peer-delivery metadata before a transfer sends to a session.
+    fn before_peer_deliver(&self, _shared: &Shared, _deliver: &PeerDeliver<'_>) -> Option<(Option<String>, u32)> {
+        None
+    }
+    /// Formats an explicit inline peer reply before transfer delivery (`None` when not served here).
+    fn format_explicit_peer_reply(&self, _shared: &Shared, _reply: &ExplicitPeerReply<'_>) -> Option<String> {
+        None
+    }
+    /// Records or rolls back peer-delivery state after transfer delivery completes.
+    fn after_peer_deliver(&self, _shared: &Shared, _outcome: &AfterPeerDeliver<'_>) {}
 }
 
 fn registry() -> &'static RwLock<Vec<Arc<dyn Part>>> {
@@ -211,5 +294,56 @@ pub fn running_logins(shared: &Shared) -> usize {
 /// The registry of sessions is written by the parts that keep it.
 pub fn save_registry(shared: &Shared) {
     parts().iter().for_each(|p| p.save_registry(shared));
+}
+
+/// Host-owned session workspace state is removed (on purge or failed creation).
+pub fn folder_removed(shared: &Shared, session: &str) {
+    parts().iter().for_each(|p| p.folder_removed(shared, session));
+}
+
+/// A session was renamed; parts that cache session labels refresh them.
+pub fn session_renamed(shared: &Shared, session: &str) {
+    parts().iter().for_each(|p| p.session_renamed(shared, session));
+}
+
+/// Dispatches an approved pending request to the first part that serves its tool.
+pub fn perform(shared: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
+    parts().iter().find_map(|p| p.perform(shared, req))
+}
+
+/// True when any part reports that `session`'s program has joined the tool connection.
+pub fn tool_works(session: &str) -> bool {
+    parts().iter().any(|p| p.tool_works(session))
+}
+
+/// Sends the host's notice for a decided or expired pending request.
+pub fn pending_notice(shared: &Shared, session: &str, id: i64, words: &str) {
+    parts().iter().for_each(|p| p.pending_notice(shared, session, id, words));
+}
+
+/// Routes a person's input through the parts before it reaches the session's program.
+pub fn route_person_input(shared: &Shared, input: &PersonInput<'_>) -> PersonRoute {
+    for p in parts() {
+        match p.route_person_input(shared, input) {
+            PersonRoute::Plain => {}
+            other => return other,
+        }
+    }
+    PersonRoute::Plain
+}
+
+/// Prepares peer-delivery metadata from the first part that handles it.
+pub fn before_peer_deliver(shared: &Shared, deliver: &PeerDeliver<'_>) -> Option<(Option<String>, u32)> {
+    parts().iter().find_map(|p| p.before_peer_deliver(shared, deliver))
+}
+
+/// Formats an explicit inline peer reply from the first part that handles it.
+pub fn format_explicit_peer_reply(shared: &Shared, reply: &ExplicitPeerReply<'_>) -> Option<String> {
+    parts().iter().find_map(|p| p.format_explicit_peer_reply(shared, reply))
+}
+
+/// Notifies parts of the outcome of a peer transfer delivery.
+pub fn after_peer_deliver(shared: &Shared, outcome: &AfterPeerDeliver<'_>) {
+    parts().iter().for_each(|p| p.after_peer_deliver(shared, outcome));
 }
 

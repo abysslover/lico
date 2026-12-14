@@ -33,13 +33,11 @@ The window is a leaf: nothing in `lico-host` names `lico_gui`, and only `main.rs
 
 ## 3. The list
 
-What the window takes from the host library (16 modules, 43 names; counted from the `lico_host::` paths in `src/host/gui/src/gui`, a mention in a comment is not counted):
+What the window takes from the host library (13 modules, 27 names; counted from the `lico_host::` paths in `src/host/gui/src/gui`, a mention in a comment is not counted):
 
 | Module | Names |
 |---|---|
 | `call_room` | `strip_call_done`, `strip_call_done_display_line` |
-| `capture` | `screen_png` |
-| `clipboard` | the module itself; `Clip`, `ClipError`, `Read`, `ReadLimits`, `Selection`, `Want`, `open`, `png_size`, `read_selection`, `settings`; test support `x_support` |
 | `core` | `build_id` |
 | `folders` | `MAX_NAME`, `shows_nothing`, `valid_name` |
 | `handoff` | test support `Scratch` |
@@ -52,7 +50,8 @@ What the window takes from the host library (16 modules, 43 names; counted from 
 | `stamps` | `Stamps` |
 | `testgate` | test support `FONT_SYSTEMS`, `Pass`, `X_SERVERS` |
 | `transfer` | the module; `INLINE_MAX`, and made `pub`: `line_count`, `lines_word` (`civil` and `utc_offset`, which were here too, are `lico_util::time` since 0.9.55, M28-P06b) |
-| `worktree` | `valid_branch_shape` |
+
+(Moved out of `lico-host` in 0.9.77 / M28-P11: `host_settings`, `png_head`, `safe_open`, and `worktree` moved to `lico-host-fs`; `capture` and `clipboard` plus test support `clipboard::x_support` moved to `lico-screen`; the window imports them directly from those components.)
 
 Made `pub` by the cut, all of them (the rest was `pub` already inside a module the window can now reach): `transfer::line_count`, `transfer::lines_word` (and `transfer::utc_offset`, until it went down to `lico-util 0.0.5`), and the test support of `clipboard::x_support` (`Xvfb` and its field `name`, `Serve`, `Owner`, `serve`, `fake_png`) and of `handoff` (`Scratch`, its `new`).
 

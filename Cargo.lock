@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.9.76"
+version = "0.9.77"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -775,7 +775,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "lico-agy-store",
  "lico-bots",
@@ -785,6 +785,13 @@ dependencies = [
  "lico-sayings",
  "lico-text",
  "lico-util",
+ "serde_json",
+]
+
+[[package]]
+name = "lico-creds"
+version = "0.0.1"
+dependencies = [
  "serde_json",
 ]
 
@@ -824,7 +831,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.9.76"
+version = "0.9.77"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -832,7 +839,9 @@ dependencies = [
  "lico-driver",
  "lico-frame",
  "lico-host",
+ "lico-host-fs",
  "lico-memguard",
+ "lico-screen",
  "lico-search",
  "lico-text",
  "lico-util",
@@ -846,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.9.76"
+version = "0.9.77"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -857,10 +866,13 @@ dependencies = [
  "lico-claude-record",
  "lico-convo",
  "lico-core",
+ "lico-creds",
  "lico-driver",
  "lico-engine",
  "lico-fmindex",
  "lico-frame",
+ "lico-host-fs",
+ "lico-host-guard",
  "lico-llm-fake",
  "lico-llm-wire",
  "lico-local",
@@ -872,7 +884,9 @@ dependencies = [
  "lico-records",
  "lico-sandbox-runner",
  "lico-sayings",
+ "lico-screen",
  "lico-search",
+ "lico-ssh",
  "lico-terminal",
  "lico-text",
  "lico-util",
@@ -880,6 +894,31 @@ dependencies = [
  "lico-zstd",
  "serde_json",
  "x11rb",
+]
+
+[[package]]
+name = "lico-host-fs"
+version = "0.0.1"
+dependencies = [
+ "lico-core",
+ "lico-driver",
+ "lico-offered",
+ "lico-png",
+ "lico-util",
+ "serde_json",
+]
+
+[[package]]
+name = "lico-host-guard"
+version = "0.0.1"
+dependencies = [
+ "lico-core",
+ "lico-host-guard",
+ "lico-memguard",
+ "lico-offered",
+ "lico-text",
+ "lico-util",
+ "serde_json",
 ]
 
 [[package]]
@@ -995,11 +1034,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "lico-screen"
+version = "0.0.1"
+dependencies = [
+ "lico-host-fs",
+ "lico-png",
+ "lico-screen",
+ "lico-util",
+ "serde_json",
+ "x11rb",
+]
+
+[[package]]
 name = "lico-search"
 version = "0.0.1"
 dependencies = [
  "lico-fmindex",
  "lico-search",
+]
+
+[[package]]
+name = "lico-ssh"
+version = "0.0.1"
+dependencies = [
+ "lico-core",
+ "lico-util",
+ "serde_json",
 ]
 
 [[package]]

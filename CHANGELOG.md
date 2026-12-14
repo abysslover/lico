@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.77 — 2026-12-14 (`M28-P11`)
+
+- **Destructive modular split, zero remaining `hostd` module cycles, and receipt-backed gate overhaul.** No behaviour changed.
+  - `lico-core` bumped to `0.0.5` with new `Part` hooks/argument structs and `wire::format_lines_word`; `hostd` hub files split (`mention_route`, `peer_reply`, `transfer_words`, `parts_tests`), cutting `cargo xtask graph` from `15` modules / `7` two-way pairs to `0` cycles / `0` pairs (`147` modules, `80` nodes, `205` production edges).
+  - Extracted five new `0.0.1` components into `components/`: `lico-creds` (`credcmd`, `creds`, `dbus`, `keyring`), `lico-host-fs` (`capture_files`, `folder_check`, `fsview`, `host_settings`, `png_head`, `safe_open`, `settings_record`, `worktree`), `lico-screen` (`capture`, `clipboard`, `pasted`, `vdisplay`, `xjob`), `lico-host-guard` (`account_issue`, `broker`, `call_limits`, `client`, `guard`, `handoff`, `held`, `inbox_read`, `offered_probe`, `quota`, `slash`, `tokens`), and `lico-ssh` (`ssh`, `ssh_remote` via `policy::HostPort`, `llm`); re-attached through thin host adapters and direct `lico-gui` component imports.
+  - Overhauled `tools/xtask` (`cargo xtask stale`, consolidated `target/components`) and `src/lico_measure/{suite,testmap,receipts}.py` + `tests/testmap.toml` + `tests/budget.toml` so `suite` skips valid component receipts, caches `xtask`/`verify` receipts, separates `build_peak_rss_mib` (`3072`) from `peak_rss_mib` (`1536`), narrows version-only manifest edits, and narrows GUI submodule / domain receipts. Release binary `16,525,896` bytes (`+2.04%` vs `16,195,248` baseline).
+
 ## 0.9.76 — 2026-12-14 (`M29-P04`)
 
 - **GUI Sandbox Runner modal (`More -> Tools -> Sandbox Runner...`), interactive Terminal TUI launch, and M29 documentation.**

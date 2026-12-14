@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
-use lico_host::host_settings::MAX_DIR_NAV;
+use lico_host_fs::host_settings::MAX_DIR_NAV;
 use super::controls::{self, Action, Rect};
 use super::panel::files_ui::HOST_POPUP_MAX_VIS;
 use super::panel::AsyncJob;

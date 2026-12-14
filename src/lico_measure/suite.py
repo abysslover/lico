@@ -157,7 +157,9 @@ def xtask_job(out):
 
 
 def _xtask_env():
-    return {"CARGO_NET_OFFLINE": "true", "CARGO_HOME": str(REPO / "private" / "cargo-home"), "CARGO_TARGET_DIR": str(receipts.build_root() / "xtask_test"), "CARGO_BUILD_JOBS": COMPILE_JOBS}
+    local_home = REPO / "private" / "cargo-home"
+    cargo_home = str(local_home) if local_home.exists() else os.environ.get("CARGO_HOME", str(local_home))
+    return {"CARGO_NET_OFFLINE": "true", "CARGO_HOME": cargo_home, "CARGO_TARGET_DIR": str(receipts.build_root() / "xtask_test"), "CARGO_BUILD_JOBS": COMPILE_JOBS}
 
 
 def component_job(name, out):
@@ -167,6 +169,27 @@ def component_job(name, out):
     job.extra_env = _xtask_env()
     job.argv = ["cargo", "xtask", "test", name]
     return job
+
+
+def _xtask_inputs_hash(files, include_component_sources=False):
+    """Hash of tools/xtask/**, components/*/Cargo.toml, components/*/RECEIPT.json, Cargo.lock (and component sources when verifying receipts)."""
+    hasher = hashlib.sha256()
+    for path in sorted(files):
+        parts = path.split("/")
+        is_xtask = path.startswith("tools/xtask/")
+        is_comp_meta = len(parts) == 3 and parts[0] == "components" and parts[2] in ("Cargo.toml", "RECEIPT.json")
+        is_comp_src = include_component_sources and path.startswith("components/") and not path.endswith("/RECEIPT.json")
+        if is_xtask or is_comp_meta or is_comp_src or path in ("Cargo.toml", "Cargo.lock"):
+            hasher.update(f"{path} {receipts.digest(REPO / path)}\n".encode())
+    return hasher.hexdigest()
+
+
+def stale_components(root=REPO):
+    """Component package names whose RECEIPT.json is missing or stale according to `cargo xtask stale`, or None if xtask failed."""
+    done = subprocess.run(["cargo", "xtask", "stale"], cwd=root, env={**os.environ, **_xtask_env()}, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if done.returncode:
+        return None
+    return {line.strip() for line in done.stdout.splitlines() if line.strip()}
 
 
 def verify_job(out):
@@ -296,7 +319,8 @@ def run(args):
     every = sorted(f for f in files if re.fullmatch(r"tests/test_[^/]+\.py", f))
     selection, cargo_filters = None, []
     if args.changed is not None:
-        selection = testmap.select(testmap.changed(args.changed or None), files=files)
+        base_arg = {"base": args.changed} if args.changed else {}
+        selection = testmap.select(testmap.changed(args.changed or None), files=files, **base_arg)
         wanted = selection.tests(every)
         cargo_filters = None if "" in selection.cargo else sorted(selection.cargo)
         print(testmap.render(selection, every), flush=True)
@@ -352,18 +376,42 @@ def run(args):
                 build_line = f"{build_line} (+ {test_build_s:.1f} s test build)"
             unit_tests = cargo_job([] if cargo_filters is None else cargo_filters, out)
             jobs.insert(0, unit_tests)
-    if (args.changed is None and not args.paths) or (selection is not None and selection.xtask):
-        jobs.insert(1 if jobs and jobs[0].name.startswith("cargo") else 0, xtask_job(out))        # the tools' own tests (M15-P02)
+    run_xtask = (args.changed is None and not args.paths) or (selection is not None and selection.xtask)
+    xtask_key = _xtask_inputs_hash(files, include_component_sources=False) if run_xtask else None
+    xtask_unit, xtask_skipped = None, False
+    if run_xtask:
+        if use_receipt and receipts.valid("xtask", xtask_key):
+            xtask_skipped = True
+            print("skipped (receipt) cargo test -p lico-xtask", flush=True)
+        else:
+            xtask_unit = xtask_job(out)
+            jobs.insert(1 if jobs and jobs[0].name.startswith("cargo") else 0, xtask_unit)
     full = args.changed is None and not args.paths
     names = sorted(selection.components) if selection is not None else []
     if full:
         names = sorted(name for name, _ in testmap.component_packages(testmap.tracked()).values())
-    jobs += [component_job(name, out) for name in names]                                          # the components' own tests (M15-P03)
-    if full or (selection is not None and (selection.verify or selection.components)):
-        jobs.append(verify_job(out))
+    stale = stale_components() if (use_receipt and names) else None
+    component_skipped = []
+    for name in names:
+        if stale is not None and name not in stale:
+            component_skipped.append(name)
+            print(f"skipped (component receipt) {name}", flush=True)
+        else:
+            jobs.append(component_job(name, out))                                                # the components' own tests (M15-P03)
+    run_verify = full or (selection is not None and (selection.verify or selection.components))
+    verify_key = _xtask_inputs_hash(files, include_component_sources=True) if run_verify else None
+    verify_unit, verify_skipped = None, False
+    if run_verify:
+        if use_receipt and receipts.valid("verify", verify_key):
+            verify_skipped = True
+            print("skipped (receipt) cargo xtask verify", flush=True)
+        else:
+            verify_unit = verify_job(out)
+            jobs.append(verify_unit)
+    total_skipped = len(skipped) + int(cargo_skipped) + int(xtask_skipped) + int(verify_skipped) + len(component_skipped)
     if not jobs:
         stop.set()
-        print(f"nothing to run: {len(skipped)} file(s) skipped by receipt")
+        print(f"nothing to run: {len(skipped)} file(s) skipped by receipt" + (f" (+ {total_skipped - len(skipped)} rust/verify skipped)" if total_skipped > len(skipped) else ""))
         return 0
 
     job_tmp, said_by = job_tmp_root(os.environ)
@@ -389,17 +437,23 @@ def run(args):
     given, giving = {}, threading.Lock()                     # the receipts this run gave as its jobs passed, each with what it replaced
 
     def receipt_of(job):
-        """(the name of the receipt of a job, its key): a test file has one, the unit tests of the program have one, the tools' and the components' own tests have none here."""
+        """(the name of the receipt of a job, its key): a test file has one, the unit tests, xtask, and verify have one, component runs use RECEIPT.json."""
         if job.ledger:
             return job.name, keys[job.name]
-        return ("cargo", cargo_key) if job is unit_tests else (None, None)
+        if job is unit_tests:
+            return "cargo", cargo_key
+        if job is xtask_unit:
+            return "xtask", xtask_key
+        if job is verify_unit:
+            return "verify", verify_key
+        return None, None
 
     def give(job):
         """A job that passed gets its receipt when it ends, so that a run that is killed (the 300 s of the commit hook) keeps what it had shown. Not when a test of the job is over its
         budget or the memory is already over the bound: a guard refuses such a run at its end, and no receipt may be there for it even for a moment. A run that a guard refuses for
         something that comes later takes these back at its end."""
         name, key = receipt_of(job)
-        if name is None or not passed(job, acceptance_only) or over_budget(job.rows, table) or max(mib(tree.run_peak), mib(build_peak)) > table["peak_rss_mib"]:
+        if name is None or not passed(job, acceptance_only) or over_budget(job.rows, table) or mib(tree.run_peak) > table["peak_rss_mib"] or mib(build_peak) > table.get("build_peak_rss_mib", 3072):
             return
         with giving:
             given[name] = receipts.lend(name, key, len(job.rows), job.seconds)
@@ -453,10 +507,11 @@ def run(args):
         broken.append(f"{len(slow)} test(s) over their budget")
     if full and not skipped and wall > table["cold_run_s"]:
         broken.append(f"the cold run took {wall:.0f} s, the limit is {table['cold_run_s']} s")
+    build_limit = table.get("build_peak_rss_mib", 3072)
     if peak > table["peak_rss_mib"]:
         broken.append(f"the peak memory {peak} MiB is over the bound of {table['peak_rss_mib']} MiB")
-    if build_peak_mib > table["peak_rss_mib"]:
-        broken.append(f"the build's peak memory {build_peak_mib} MiB is over the bound of {table['peak_rss_mib']} MiB")
+    if build_peak_mib > build_limit:
+        broken.append(f"the build's peak memory {build_peak_mib} MiB is over the bound of {build_limit} MiB")
     seen = {job.name: job.seconds for job in finished if job.ledger}
     for job in finished:                                     # a job that passed and is not in `given` had a test over its budget or ran over the memory bound: the run is broken
         name, _ = receipt_of(job)
@@ -467,7 +522,7 @@ def run(args):
     receipts.save_durations(seen)
 
     document = {"total_s": round(wall, 1), "peak_rss_mib": peak, "build_peak_rss_mib": build_peak_mib, "peak_at": tree.run_peak_at, "peak_split_mib": dict(peak_split), "workers": workers,
-                "files": len(todo), "skipped_by_receipt": len(skipped) + int(cargo_skipped), "build_s": round(build_s, 1),
+                "files": len(todo), "skipped_by_receipt": total_skipped, "build_s": round(build_s, 1),
                 "tests": sorted(rows, key=lambda r: -r.get("wall_s", 0))}
     if args.ledger:
         Path(args.ledger).parent.mkdir(parents=True, exist_ok=True)
@@ -477,7 +532,7 @@ def run(args):
     for row in rows:
         outcomes[row.get("outcome", "unknown")] = outcomes.get(row.get("outcome", "unknown"), 0) + 1
     print(f"\n{len(rows)} tests in {len(todo)} files on {workers} worker(s): {', '.join(f'{n} {k}' for k, n in sorted(outcomes.items()))}; "
-          f"{len(skipped) + int(cargo_skipped)} skipped (receipt); {wall:.1f} s; peak {peak} MiB (all workers together) {tree.run_peak_at}; {build_line}, its peak {build_peak_mib} MiB")
+          f"{total_skipped} skipped (receipt); {wall:.1f} s; peak {peak} MiB (all workers together) {tree.run_peak_at}; {build_line}, its peak {build_peak_mib} MiB")
     if peak_split:
         print("the peak was held by: " + ", ".join(f"{name} {held} MiB" for name, held in peak_split))
     for seconds, nodeid, limit in slow:
@@ -508,7 +563,8 @@ def acceptance(args):
 def select(args):
     files = testmap.tracked()
     every = sorted(f for f in files if re.fullmatch(r"tests/test_[^/]+\.py", f))
-    result = testmap.select(testmap.changed(args.changed or None), files=files)
+    base_arg = {"base": args.changed} if args.changed else {}
+    result = testmap.select(testmap.changed(args.changed or None), files=files, **base_arg)
     if args.json:
         print(json.dumps({"everything": result.everything, "cargo": sorted(result.cargo), "tests": result.tests(every), "acceptance": result.acceptance}, indent=1))
     else:

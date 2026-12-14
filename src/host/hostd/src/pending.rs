@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::core::{self, Reply, Shared};
 use crate::pending_state::{Held, Record, EXPIRY};
-use crate::session::{now_secs, obj, Origin, Session, State, MAX_APPROVALS};
+use crate::session::{now_secs, obj, Session, State, MAX_APPROVALS};
 
 /// Requests of one session that wait for the person at the same time.
 pub const PER_SESSION: usize = 8;
@@ -129,7 +129,9 @@ fn answer_at(shared: &Arc<Shared>, session: &str, generation: i64, id: i64, answ
     let (outcome, reason, words) = if answer != "allow" {
         ("declined", None, record.declined_words())
     } else {
-        match crate::calls::perform(shared, session, id, record.tool, &record.target, &record.who, &record.text) {
+        match crate::hooks::perform(shared, &crate::hooks::PerformRequest { caller: session, id, tool: record.tool, target: &record.target, who: &record.who, text: &record.text })
+            .unwrap_or_else(|| Err(crate::call_limits::refusal(shared, session, "refused")))
+        {
             Ok(done) if crate::pending_state::starts_later(record.tool) => ("done", None, format!("approved: {done}")), // a yes that allows or starts, not a thing already done
             Ok(done) => ("done", None, format!("approved and done: {done}")),
             Err(refused) => ("not_done", refused.split(": ").next().map(str::to_string), format!("not done: {refused}")),
@@ -170,10 +172,7 @@ pub fn text_page(shared: &Shared, session: &str, generation: i64, id: i64, offse
 
 /// The host's word to the session that asked, once per decision. It is input like a person's but written by the host: it opens no card and is answered by no notice.
 pub(crate) fn notify(shared: &Shared, session: &str, id: i64, words: &str) {
-    let text = format!("[from lico | {} | approval {id}]\n{words}", crate::transfer::hhmm_now());
-    if let Err(code) = crate::input::send(shared, session, None, &format!("n-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None) {
-        eprintln!("lico-host: notice dropped session={session} approval={id} cause={code}");
-    }
+    crate::hooks::pending_notice(shared, session, id, words);
 }
 
 /// The one line the host logs for a request: who, what, which, and how it stands; never the text.

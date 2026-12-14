@@ -305,7 +305,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
                 return Err(bad("bad_request"));
             }
             match ssh_host {
-                Some(h) => crate::ssh_remote::folder_list(shared, h, cwd, show_hidden),
+                Some(h) => crate::ssh_remote::folder_list(shared, h, cwd, show_hidden, &crate::ssh_port::RemoteHostPort),
                 None => crate::fsview::folder_list(shared, cwd, show_hidden),
             }
         }
@@ -389,7 +389,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
                 return Err(bad("bad_request"));
             }
             match ssh_host {
-                Some(h) => crate::ssh_remote::folder_read(shared, h, path),
+                Some(h) => crate::ssh_remote::folder_read(shared, h, path, &crate::ssh_port::RemoteHostPort),
                 None => crate::fsview::folder_read(shared, path),
             }
         }

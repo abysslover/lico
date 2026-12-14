@@ -11,10 +11,14 @@ use crate::session::{obj, InputState, Origin, State};
 
 /// Dispatch an input at most once per `request_id`; `attachment` names a pasted PNG for Claude (`pasted::with_cleanup` removes the file).
 pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachment: Option<&str>) -> Reply {
-    let llm_buf = match (origin == Origin::Person && attachment.is_none()).then(|| crate::mention::route_person_input(shared, session, generation, request_id, text)) {
-        Some(crate::mention::PersonRoute::Handled(reply)) => return reply,
-        Some(crate::mention::PersonRoute::Augmented { llm_text }) => Some(llm_text),
-        _ => None,
+    let llm_buf = if origin == Origin::Person && attachment.is_none() {
+        match crate::hooks::route_person_input(shared, &crate::hooks::PersonInput { session, generation, request_id, text }) {
+            crate::hooks::PersonRoute::Handled(reply) => return reply,
+            crate::hooks::PersonRoute::Augmented(llm_text) => Some(llm_text),
+            crate::hooks::PersonRoute::Plain => None,
+        }
+    } else {
+        None
     };
     let llm_buf = crate::hooks::input_text(shared, session, origin, text, llm_buf); // the answers that wait, once for each session (M27-P02)
     let send_text = llm_buf.as_deref().unwrap_or(text);
@@ -31,7 +35,7 @@ pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id:
     let picture = crate::pasted::take(shared, attachment, crate::program::takes_picture(&s))?;
     let shown_buf = crate::program::takes_picture(&s).then(|| crate::pasted::echo(text, picture.as_ref()));
     let shown = shown_buf.as_deref().unwrap_or(text);
-    if picture.is_none() && crate::calls::try_defer_peer_reply(&mut s, request_id, send_text, shown, origin) {
+    if picture.is_none() && crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, shown, origin) {
         let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
         return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
     }
@@ -86,4 +90,12 @@ pub fn approval_answer(shared: &Arc<Shared>, session: &str, generation: i64, app
     }
     s.approvals.remove(position);
     Ok(obj(json!({"session": s.id, "approval_id": approval_id, "state": "answered"})))
+}
+
+/// Sends the host's notice for a decided or expired pending request to `session`.
+pub(crate) fn send_pending_notice(shared: &Shared, session: &str, id: i64, words: &str) {
+    let text = format!("[from lico | {} | approval {id}]\n{words}", crate::transfer_words::hhmm_now());
+    if let Err(code) = send(shared, session, None, &format!("n-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None) {
+        eprintln!("lico-host: notice dropped session={session} approval={id} cause={code}");
+    }
 }

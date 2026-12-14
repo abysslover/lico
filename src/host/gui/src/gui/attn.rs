@@ -10,7 +10,7 @@
 use cosmic_text::Metrics;
 use serde_json::{json, Value};
 
-use lico_host::host_settings::{DEFAULT_FONT_PX, MAX_FONT_PX, MIN_FONT_PX};
+use lico_host_fs::host_settings::{DEFAULT_FONT_PX, MAX_FONT_PX, MIN_FONT_PX};
 use super::super::{App, FONT_PX};
 use super::{memrow, ListItem, Row};
 

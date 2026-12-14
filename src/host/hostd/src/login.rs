@@ -6,7 +6,7 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{ChildStdin, Command, Stdio};
+use std::process::{ChildStdin, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -36,15 +36,13 @@ pub fn of(shared: &Shared) -> &Logins {
 
 pub type Logins = Mutex<HashMap<String, Arc<Mutex<Login>>>>;
 
-/// The program of the sign-in of `agy` (`M25-P11`): the one the host was told with `--agy`, which is also the program of its sessions. Set once when the host starts.
-static AGY: Mutex<Option<PathBuf>> = Mutex::new(None);
-
 pub fn set_agy_program(program: PathBuf) {
-    *AGY.lock().unwrap() = Some(program);
+    crate::signin::set_agy_program(program);
 }
 
+#[cfg(test)]
 fn agy_program() -> PathBuf {
-    AGY.lock().unwrap().clone().unwrap_or_else(|| PathBuf::from("agy"))
+    crate::signin::agy_program()
 }
 
 /// The words after the program for the sign-in of `agy`: its own (`agy acp --login`, the terminal sign-in of the Agent Client Protocol mode, which prints an address and asks for a code), with
@@ -55,40 +53,6 @@ fn agy_words(method: &str) -> Option<Vec<&'static str>> {
 
 fn running(state: &str) -> bool {
     matches!(state, "waiting" | "browser" | "code")
-}
-
-/// The login command line: the provider's own, or the test double given with `--login-bin`.
-fn command_of(shared: &Shared, provider: &str, words: &[&str]) -> Command {
-    let mut command = if let Some(bin) = &shared.cfg.login_bin {
-        let mut c = Command::new(bin);
-        c.args(&shared.cfg.login_args);
-        c
-    } else if provider == "claude" {
-        Command::new(&shared.cfg.claude)
-    } else if provider == "agy" {
-        Command::new(agy_program())
-    } else {
-        Command::new(&shared.cfg.codex)
-    };
-    if shared.cfg.login_bin.is_none() && provider == "claude" {
-        command.arg("auth");
-    }
-    command.args(words);
-    command
-}
-
-/// The private environment of a login: the account's directories and nothing else of the host's (no display, so the browser is the person's to open).
-fn private_environment(command: &mut Command, shared: &Shared, account: &str) -> Result<(), &'static str> {
-    let homes = crate::accounts::of(shared).lock().unwrap().homes(account).ok_or("unknown_account")?;
-    // BROWSER names a harmless command: the provider's own attempt to open the address then does nothing and the window is the only opener (one tab)
-    command.env_clear().env("HOME", &homes.home).env(homes.variable, &homes.provider_home).env("NO_COLOR", "1").env("BROWSER", "/usr/bin/true");
-    for key in ["PATH", "LANG"] {
-        if let Some(value) = std::env::var_os(key) {
-            command.env(key, value);
-        }
-    }
-    command.current_dir(&homes.home);
-    Ok(())
 }
 
 /// Remove terminal escape sequences (CSI, and OSC such as the hyperlinks of OSC 8, ended by BEL or ESC \\) and control characters.
@@ -218,10 +182,10 @@ pub fn start(shared: &Arc<Shared>, account: &str, method: &str) -> Reply {
         return Err("busy"); // one login per account at a time
     }
     let mut command = if let Some(host) = &ssh_host {
-        crate::ssh_remote::remote_login_command(shared, host, account, &provider, &words)?
+        crate::ssh_remote::remote_login_command(shared, host, account, &provider, &words, &crate::ssh_port::RemoteHostPort)?
     } else {
-        let mut c = command_of(shared, &provider, &words);
-        private_environment(&mut c, shared, account)?;
+        let mut c = crate::signin::command_of(shared, &provider, &words);
+        crate::signin::private_environment(&mut c, shared, account)?;
         c
     };
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -322,46 +286,6 @@ pub fn status(shared: &Arc<Shared>, account: &str, check: bool) -> Reply {
         reply.insert("signed_in".to_string(), json!(known));
     }
     Ok(reply)
-}
-
-/// Ask the provider's own program whether the account is signed in, in the account's own home (on its ssh host for a remote account): at most five seconds, no more than 16 KiB of its
-/// answer read, `None` when it is not asked for, does not answer in time or says something that cannot be read (`signin::reading`).
-pub(crate) fn ask_signed_in(shared: &Shared, account: &str) -> Option<bool> {
-    let (provider, ssh_host) = {
-        let accounts = crate::accounts::of(shared).lock().unwrap();
-        let a = accounts.get(account)?;
-        (a.provider.clone(), a.ssh_host.clone())
-    };
-    let words = crate::signin::status_words(&provider)?;
-    let mut command = if let Some(host) = &ssh_host {
-        crate::ssh_remote::remote_login_command(shared, host, account, &provider, words).ok()?
-    } else {
-        let mut c = command_of(shared, &provider, words);
-        private_environment(&mut c, shared, account).ok()?;
-        c
-    };
-    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    let mut child = spawn_provider_process(command).ok()?;
-    let mut stdout = child.stdout.take()?;
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut text = Vec::new();
-        let _ = std::io::Read::read_to_end(&mut std::io::Read::take(&mut stdout, 16 * 1024), &mut text);
-        let _ = tx.send(String::from_utf8_lossy(&text).to_string());
-    });
-    let began = Instant::now();
-    loop {
-        if let Some(status) = child.try_wait().ok()? {
-            let output = rx.recv_timeout(Duration::from_secs(1)).unwrap_or_default();
-            return crate::signin::reading(&provider, status.success(), &output);
-        }
-        if began.elapsed() > Duration::from_secs(5) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return None;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
 }
 
 #[cfg(test)]

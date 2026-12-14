@@ -1,0 +1,21 @@
+[package]
+name = "lico-ssh"
+version = "0.0.1"
+edition = "2021"
+description = "Agentless SSH host discovery, bounded non-interactive SSH remote execution, and pure local/remote LLM endpoint discovery."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+lico-core = { path = "../core" }
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Agentless SSH config discovery and non-interactive probing, bounded remote SSH execution with inverted host policy port, and local/remote LLM endpoint discovery."
+spec = "SPEC.md"
+depends = ["lico-core", "lico-util"]
+external = ["python3", "sh"]
+budget = { mib = 256, seconds = 30 }

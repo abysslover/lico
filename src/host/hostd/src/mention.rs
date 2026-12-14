@@ -9,12 +9,10 @@
 //!   the Call Room (`keep = true` both ways, zero approval modal) and informs the caller's LLM of
 //!   the target session ID and active owner authorization.
 
-use serde_json::json;
-
 use lico_text::{clip, sanitize};
-use crate::core::{self, check_generation, Reply, Shared};
+use crate::core::{self, Shared};
 use lico_text::leads;
-use crate::session::{now_secs, obj, InputState, Origin, State};
+use crate::session::State;
 use crate::transfer;
 
 #[derive(Clone, Debug)]
@@ -112,7 +110,7 @@ fn is_token_char(c: char) -> bool {
 }
 
 /// Consume one `@<token>` or `@"<quoted>"` at the start of `s`, returning `(token, rest_after_token)`.
-fn consume_at_token(s: &str) -> Option<(&str, &str)> {
+pub(crate) fn consume_at_token(s: &str) -> Option<(&str, &str)> {
     let after_at = s.strip_prefix('@')?;
     if let Some(q) = after_at.chars().next().filter(|&c| c == '"' || c == '\'') {
         let inner = &after_at[q.len_utf8()..];
@@ -370,12 +368,6 @@ pub fn build_recent_context(shared: &Shared, session_id: &str, max_turns: usize,
     rendered.join("\n")
 }
 
-pub enum PersonRoute {
-    Handled(Reply),
-    Augmented { llm_text: String },
-    Plain,
-}
-
 /// Parse `/rename` or `/rename <name>` (`--clear` clears the name).
 /// Returns `Some(Ok(None))` for bare `/rename`, `Some(Ok(Some(name)))` for a valid single-line rename,
 /// `Some(Err("bad_request"))` for malformed `/rename ...`, or `None` when not a `/rename` command.
@@ -463,7 +455,7 @@ pub fn resolve_agent_target(shared: &Shared, caller: &str, raw_to: &str) -> Resu
     Err("unknown_session")
 }
 
-fn resolve_explicit_named_peer(shared: &Shared, caller: &str, raw_tok: &str) -> Option<(String, String)> {
+pub(crate) fn resolve_explicit_named_peer(shared: &Shared, caller: &str, raw_tok: &str) -> Option<(String, String)> {
     let candidates = {
         let list = shared.sessions.read().unwrap().clone();
         let mut out = Vec::new();
@@ -511,216 +503,6 @@ fn resolve_explicit_named_peer(shared: &Shared, caller: &str, raw_tok: &str) -> 
         }
     }
     None
-}
-
-/// Scan an assistant's completed turn output (outside fenced code blocks) for column-0 `@ExactSessionName <msg>`
-/// paragraphs and dispatch them via `calls::send` when `mcp__lico__send` was not already invoked in that turn.
-pub fn dispatch_assistant_mentions(shared: &Shared, from_id: &str, exclude_peer: Option<&str>, assistant_text: &str) {
-    if !assistant_text.contains('@') {
-        return;
-    }
-    let is_provider = core::find(shared, from_id).is_some_and(|f| crate::call_limits::takes_part(f.lock().unwrap().provider));
-    if !is_provider {
-        return;
-    }
-    let mut in_fence = false;
-    let mut dispatches: Vec<(String, String, String)> = Vec::new();
-    let lines: Vec<&str> = assistant_text.lines().collect();
-    let mut i = 0usize;
-    while i < lines.len() {
-        let line = lines[i];
-        let trimmed = line.trim_start();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_fence = !in_fence;
-            i += 1;
-            continue;
-        }
-        if !in_fence && !line.starts_with(char::is_whitespace) && line.starts_with('@') {
-            if let Some((tok, rest)) = consume_at_token(line) {
-                let valid_sep = rest.starts_with(char::is_whitespace) || rest.starts_with(':') || rest.starts_with(',');
-                if valid_sep {
-                    if let Some((tid, tname)) = resolve_explicit_named_peer(shared, from_id, tok) {
-                        if exclude_peer != Some(tid.as_str()) && !dispatches.iter().any(|(id, _, _)| id == &tid) {
-                            let first_msg = rest.trim_start_matches([':', ',']).trim();
-                            let mut para = Vec::new();
-                            if !first_msg.is_empty() {
-                                para.push(first_msg);
-                            }
-                            let mut j = i + 1;
-                            while j < lines.len() {
-                                let nl = lines[j];
-                                let nt = nl.trim();
-                                if nt.is_empty() || nt.starts_with("```") || nt.starts_with("~~~") || (!nl.starts_with(char::is_whitespace) && nl.starts_with('@')) {
-                                    break;
-                                }
-                                para.push(nl);
-                                j += 1;
-                            }
-                            let body = para.join("\n").trim().to_string();
-                            if !body.is_empty() && dispatches.len() < 4 {
-                                dispatches.push((tid, tname, body));
-                            }
-                            i = j;
-                            continue;
-                        }
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-    for (tid, tname, body) in dispatches {
-        let args = obj(json!({"to": tid, "text": body}));
-        if let Ok(ans) = crate::calls::send(shared, from_id, &args) {
-            if ans.contains("\"sent\":true") {
-                if let Some(cid) = crate::call_room::peek_pair_call_id(shared, from_id, &tid) {
-                    let from_lbl = core::find(shared, from_id)
-                        .map(|f| transfer::session_label(&f.lock().unwrap()))
-                        .unwrap_or_else(|| transfer::id7(from_id).to_string());
-                    let title = format!("{from_lbl} \u{00b7} {tname}");
-                    crate::call_room::append_call_summary_card(
-                        shared,
-                        from_id,
-                        &title,
-                        &cid,
-                        &format!("@{tname} ({})", transfer::id7(&tid)),
-                    );
-                }
-            }
-        }
-    }
-}
-
-/// Inspect a human `Origin::Person` input to `session`:
-/// - `/rename <name>` (`--clear`): renames `session` directly without sending `/rename` to the provider.
-/// - Leading `@Target <msg>`: records the prompt in `session`, bundles recent context before this prompt,
-///   dispatches the `OWNER-AUTHORIZED` Call Room turn to `Target`, and returns `PersonRoute::Handled`.
-/// - Inline `@Target`: connects & pre-authorizes the Call Room (`keep = true` both ways) and appends a
-///   concise `[host verification: ...]` hint for `session`'s LLM (`PersonRoute::Augmented`).
-pub fn route_person_input(
-    shared: &Shared,
-    session: &str,
-    generation: Option<i64>,
-    request_id: &str,
-    text: &str,
-) -> PersonRoute {
-    if let Some(slash) = parse_slash_rename(text) {
-        let Ok(Some(new_name)) = slash else {
-            return PersonRoute::Handled(Err("bad_request"));
-        };
-        let Some(found) = core::find(shared, session) else {
-            return PersonRoute::Handled(Err("unknown_session"));
-        };
-        {
-            let mut s = found.lock().unwrap();
-            if let Err(code) = check_generation(&s, generation) {
-                return PersonRoute::Handled(Err(code));
-            }
-            if let Some(state) = s.input_state(request_id) {
-                return PersonRoute::Handled(Ok(obj(json!({
-                    "session": s.id,
-                    "request_id": request_id,
-                    "state": state.name(),
-                    "duplicate": true,
-                }))));
-            }
-            if s.purged {
-                return PersonRoute::Handled(Err("unknown_session"));
-            }
-            s.record_input(request_id, text, Origin::Host, now_secs());
-            let _ = s.peer_turn.turn_fifo.pop_back();
-            s.advance_input(request_id, InputState::Observed);
-        }
-        return match crate::folders::rename(shared, session, &new_name) {
-            Ok(_) => PersonRoute::Handled(Ok(obj(json!({
-                "session": session,
-                "request_id": request_id,
-                "state": "observed",
-                "duplicate": false,
-            })))),
-            Err(code) => PersonRoute::Handled(Err(code)),
-        };
-    }
-    if !text.contains('@') {
-        return PersonRoute::Plain;
-    }
-    if let Some((targets, clean_body)) = parse_leading_mentions(shared, Some(session), text) {
-        let Some(found) = core::find(shared, session) else {
-            return PersonRoute::Handled(Err("unknown_session"));
-        };
-        {
-            let s = found.lock().unwrap();
-            if let Err(code) = check_generation(&s, generation) {
-                return PersonRoute::Handled(Err(code));
-            }
-            if let Some(state) = s.input_state(request_id) {
-                return PersonRoute::Handled(Ok(obj(json!({
-                    "session": s.id,
-                    "request_id": request_id,
-                    "state": state.name(),
-                    "duplicate": true,
-                }))));
-            }
-            if s.state == State::Disconnected {
-                return PersonRoute::Handled(Err("session_disconnected"));
-            }
-            if s.state == State::Exited {
-                return PersonRoute::Handled(Err("session_exited"));
-            }
-        }
-        // Read recent context BEFORE recording this `@mention` prompt so it is not duplicated in context.
-        let context_bundle = build_recent_context(shared, session, 8, 16 * 1024);
-        {
-            let mut s = found.lock().unwrap();
-            if let Err(code) = check_generation(&s, generation) {
-                return PersonRoute::Handled(Err(code));
-            }
-            if let Some(state) = s.input_state(request_id) {
-                return PersonRoute::Handled(Ok(obj(json!({
-                    "session": s.id,
-                    "request_id": request_id,
-                    "state": state.name(),
-                    "duplicate": true,
-                }))));
-            }
-            s.record_input(request_id, text, Origin::Person, now_secs());
-            let _ = s.peer_turn.turn_fifo.pop_back();
-            s.advance_input(request_id, InputState::Observed);
-            if s.tab_closed {
-                s.tab_closed = false;
-                crate::flags::mark_dirty();
-            }
-        }
-        match crate::call_room::dispatch_leading_mentions(shared, session, &targets, &clean_body, &context_bundle) {
-            Ok(_calls) => {
-                return PersonRoute::Handled(Ok(obj(json!({
-                    "session": session,
-                    "request_id": request_id,
-                    "state": "observed",
-                    "duplicate": false,
-                }))));
-            }
-            Err(code) => return PersonRoute::Handled(Err(code)),
-        }
-    }
-
-    let inline = find_inline_mentions(shared, Some(session), text);
-    if inline.is_empty() {
-        return PersonRoute::Plain;
-    }
-    let mut notes = Vec::new();
-    for tid in &inline {
-        if let Some((cid, title, tlabel)) = crate::call_room::connect_inline_mention(shared, session, tid, text) {
-            notes.push(crate::call_limits::mention_hint(core::find(shared, session).map_or("", |f| f.lock().unwrap().provider), &tlabel, tid, &title, &crate::call_room::call_id7(&cid)));
-        }
-    }
-    if notes.is_empty() {
-        PersonRoute::Plain
-    } else {
-        PersonRoute::Augmented {
-            llm_text: format!("{text}\n\n{}", notes.join("\n")),
-        }
-    }
 }
 
 #[cfg(test)]

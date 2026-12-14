@@ -300,26 +300,25 @@ pub fn record(root: &Path, name: &str, toolchain: &str, run: &runner::Run) -> Re
     std::fs::write(c.dir.join("RECEIPT.json"), text).map_err(|e| format!("{name}: {e}"))
 }
 
-/// What no longer matches the receipts: for each component without a valid receipt, the input that changed.
-pub fn verify(root: &Path, toolchain: &str) -> Vec<String> {
-    let all = match discover(root) {
-        Ok(a) => a,
-        Err(e) => return vec![e],
-    };
-    let mut problems = Vec::new();
+/// What no longer matches the receipts: for each stale component, its name and the inputs that changed.
+/// Returns `Err` only when component discovery itself fails.
+pub fn verify_stale(root: &Path, toolchain: &str) -> Result<Vec<(String, Vec<String>)>, String> {
+    let all = discover(root)?;
+    let mut stale = Vec::new();
     for c in &all {
+        let mut problems = Vec::new();
         let Ok(text) = std::fs::read_to_string(c.dir.join("RECEIPT.json")) else {
-            problems.push(format!("{}: no receipt", c.name));
+            stale.push((c.name.clone(), vec![format!("{}: no receipt", c.name)]));
             continue;
         };
         let Ok(r) = serde_json::from_str::<Value>(&text) else {
-            problems.push(format!("{}: the receipt cannot be read", c.name));
+            stale.push((c.name.clone(), vec![format!("{}: the receipt cannot be read", c.name)]));
             continue;
         };
         let now = match hash_in(root, &all, &c.name, toolchain, &mut Vec::new()) {
             Ok(h) => h,
             Err(e) => {
-                problems.push(e);
+                stale.push((c.name.clone(), vec![e]));
                 continue;
             }
         };
@@ -362,6 +361,17 @@ pub fn verify(root: &Path, toolchain: &str) -> Vec<String> {
         } else if r["result"]["failed"].as_u64().unwrap_or(0) > 0 {
             problems.push(format!("{}: the recorded run has a failure", c.name));
         }
+        if !problems.is_empty() {
+            stale.push((c.name.clone(), problems));
+        }
     }
-    problems
+    Ok(stale)
+}
+
+/// What no longer matches the receipts: for each component without a valid receipt, the input that changed.
+pub fn verify(root: &Path, toolchain: &str) -> Vec<String> {
+    match verify_stale(root, toolchain) {
+        Ok(stale) => stale.into_iter().flat_map(|(_, reasons)| reasons).collect(),
+        Err(e) => vec![e],
+    }
 }

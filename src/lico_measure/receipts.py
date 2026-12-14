@@ -13,6 +13,7 @@ import json
 import os
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 from . import testmap
@@ -20,6 +21,8 @@ from . import testmap
 DIRECTORY = testmap.REPO / "private" / "receipts"
 # the executables the daily tests start (see rig.HOST_BUILD and rig.candidate_command): relative to the build root.
 BINARIES = ("host_hostd/release/lico", "host_hostd/release/lico-synth-agent")
+BROAD_AREAS = {"core_host", "core_gui", "host", "gui", "cred", "*", "cli", "synth"}
+CORE_SPINE_FILES = ("src/host/hostd/src/lib.rs", "src/host/hostd/src/host.rs", "src/host/hostd/src/ipc.rs")
 
 
 def build_root():
@@ -54,6 +57,75 @@ def reach(graph, start):
     return found
 
 
+def _ext_lock_hash(root):
+    lock_path = Path(root) / "Cargo.lock"
+    try:
+        doc = tomllib.loads(lock_path.read_text())
+    except (OSError, tomllib.TOMLDecodeError):
+        return "absent"
+    lines = sorted(
+        f"{p.get('name', '')} {p.get('version', '')} {p.get('checksum', '')}"
+        for p in doc.get("package", [])
+        if "source" in p or "checksum" in p or (p.get("name", "") != "lico" and not p.get("name", "").startswith("lico-"))
+    )
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def _domain_context(files, root, hashes):
+    """Cache component dependency closure, component Rust consumers, and external Cargo.lock hash in `hashes`."""
+    lock_digest = hashes.setdefault("Cargo.lock", digest(Path(root) / "Cargo.lock"))
+    ctx_key = ("_domain_ctx", str(root), len(files), lock_digest)
+    if ctx_key in hashes:
+        return hashes[ctx_key]
+    packages = testmap.component_packages(files, root)
+    names, reexports = testmap.rust_names(files, root), testmap.root_reexports(files, root)
+    comp_users = {
+        comp_dir: testmap.component_users(files, pkg_name, names, reexports, root)
+        for comp_dir, (pkg_name, _) in packages.items()
+    }
+    ctx = (packages, comp_users, _ext_lock_hash(root))
+    hashes[ctx_key] = ctx
+    return ctx
+
+
+def _domain_rust_files(mine, tmap, files, root, hashes):
+    """Return Rust module files, component files (with transitive component deps), and core spine files for `mine`."""
+    module_areas = tmap.get("rust", {}).get("modules", {})
+    mine_set = set(mine)
+    domain_mods = {m for m, ma in module_areas.items() if (set(ma) & mine_set) and m != "unified"}
+    domain_only_mods = {m for m in domain_mods if not (set(module_areas.get(m, [])) & BROAD_AREAS)}
+    packages, comp_users, ext_lock = _domain_context(files, root, hashes)
+    comp_dirs = {d for d, users in comp_users.items() if users & domain_only_mods}
+    todo = list(comp_dirs)
+    while todo:
+        cur = todo.pop()
+        for dep in packages.get(cur, ("", set()))[1]:
+            if dep in packages and dep not in comp_dirs:
+                comp_dirs.add(dep)
+                todo.append(dep)
+    comp_prefixes = tuple(f"components/{d}/" for d in comp_dirs)
+    rust_files = set()
+    for f in files:
+        if f.startswith("src/host/lico/") or f.startswith("components/core/src/") or f in CORE_SPINE_FILES:
+            rust_files.add(f)
+        elif f.startswith(comp_prefixes) and not f.endswith("/RECEIPT.json") and "/target/" not in f:
+            rust_files.add(f)
+        elif (mod := testmap.rust_module(f)) is not None and mod in domain_mods:
+            rust_files.add(f)
+    return rust_files, ext_lock
+
+
+def _uses_binary_key(test_file, mine, tmap):
+    if not mine:
+        return False
+    if set(mine) & BROAD_AREAS:
+        return True
+    bk = tmap.get("binary_key", {})
+    if isinstance(bk, dict):
+        return bool(bk.get(test_file)) or test_file in bk.get("tests", [])
+    return False
+
+
 def key(test_file, graph, tmap, files, hashes, binary_hashes, root=testmap.REPO):
     """The hash of what `test_file`'s result depends on. `hashes` caches the sha256 of the files read, by path."""
     closure = reach(graph, test_file)
@@ -71,11 +143,17 @@ def key(test_file, graph, tmap, files, hashes, binary_hashes, root=testmap.REPO)
     parts = [f"python {sys.version_info[:3]}"]
     if test_file in tmap.get("tree", {}).get("tests", []):
         parts.append("tree " + hashlib.sha256("\n".join(sorted(files)).encode()).hexdigest())      # it reads which files exist: one more or fewer is another key
+    mine = tmap.get("areas", {}).get(test_file, ["*"])
+    use_binary = _uses_binary_key(test_file, mine, tmap)
+    if mine and not use_binary:
+        domain_files, ext_lock = _domain_rust_files(mine, tmap, files, root, hashes)
+        read |= domain_files
+        parts.append(f"ext_lock {ext_lock}")
     for f in sorted(read):
         if f not in hashes:
             hashes[f] = digest(Path(root) / f)
         parts.append(f"{f} {hashes[f]}")
-    if tmap.get("areas", {}).get(test_file, ["*"]):         # a file with no area never starts the product
+    if use_binary:                                           # broad spine tests hash the built executables
         parts += [f"binary {name} {value}" for name, value in sorted(binary_hashes.items())]
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 

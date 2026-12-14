@@ -1,0 +1,66 @@
+//! Deferred peer-reply queueing and flushing for busy sessions (split out of `calls` so `input` names no call hub).
+
+use std::sync::mpsc::TrySendError;
+
+use crate::peer_turn::{DeferredReply, MAX_DEFERRED_REPLIES};
+use crate::session::{now_secs, InputState, Origin, Session};
+
+/// Queue a peer reply while `s` is busy so it flushes when the active turn completes.
+pub(crate) fn try_defer_peer_reply(
+    s: &mut Session,
+    request_id: &str,
+    send_text: &str,
+    shown_text: &str,
+    origin: Origin,
+) -> bool {
+    let has_sink = s.claude.is_some() || s.codex.is_some() || s.input_tx.is_some() || s.driver.is_some(); // (`driver`, M25-P06: an `agy` session takes a deferred reply like the others)
+    if !s.busy
+        || !has_sink
+        || !matches!(origin, Origin::PeerReply | Origin::PeerReplySession(_))
+        || s.peer_turn.deferred_replies.len() >= MAX_DEFERRED_REPLIES
+    {
+        return false;
+    }
+    s.accept_deferred_peer(request_id, origin, now_secs());
+    let reply_slot = s.peer_turn.next_reply_slot.take();
+    s.peer_turn.deferred_replies.push_back(DeferredReply {
+        request_id: request_id.to_string(),
+        send_text: send_text.to_string(),
+        shown_text: shown_text.to_string(),
+        reply_slot,
+    });
+    true
+}
+
+/// Flush any queued deferred peer replies once `s` is no longer busy.
+pub(crate) fn flush_deferred(s: &mut Session) {
+    while !s.busy {
+        let Some(item) = s.peer_turn.deferred_replies.pop_front() else { break };
+        s.peer_turn.next_reply_slot = item.reply_slot;
+        let sent = if let Some(link) = s.driver.as_mut() {
+            link.send_input(&item.request_id, &item.send_text).map(|()| s.set_busy(true))
+        } else if let Some(program) = crate::program::of_link(s) {
+            let busy = s.codex.is_some(); // a Codex turn is marked busy here; a Claude turn marks itself
+            program.send_input(s, &item.request_id, &item.send_text, None).map(|()| if busy { s.set_busy(true) })
+        } else if let Some(tx) = s.input_tx.as_ref() {
+            let line = format!("I {} {}", item.request_id, lico_util::hex::hex(item.send_text.as_bytes()));
+            match tx.try_send(line) {
+                Ok(()) => {
+                    s.set_busy(true);
+                    Ok(())
+                }
+                Err(TrySendError::Full(_)) => Err("busy"),
+                Err(_) => Err("session_exited"),
+            }
+        } else {
+            Err("session_exited")
+        };
+        match sent {
+            Ok(()) => s.record_flushed_peer(&item.shown_text, now_secs()),
+            Err(_) => {
+                s.peer_turn.next_reply_slot = None;
+                s.advance_input(&item.request_id, InputState::Failed);
+            }
+        }
+    }
+}

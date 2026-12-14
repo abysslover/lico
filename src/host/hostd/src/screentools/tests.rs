@@ -8,7 +8,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 fn serial() -> std::sync::MutexGuard<'static, ()> {
-    crate::capture_files::test_lock()
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The first 33 bytes of a PNG of 640 x 480: all the host looks at.

@@ -157,16 +157,29 @@ def importers(graph, start):
 
 # --- Rust modules ---------------------------------------------------------------------------------------------
 
-GUI_SRC = "src/host/gui/src/"           # the window crate (`lico-gui`): everything in it is the one module `gui`, as it was before the crate was cut out
+GUI_SRC = "src/host/gui/src/"           # the window crate (`lico-gui`): spine files stay `gui`, submodules split as `gui_<submod>`
+GUI_DIR = GUI_SRC + "gui/"
+GUI_SPINE = {"mod", "ui", "ui_compose", "ui_pixels", "events", "wire", "update"}
+GUI_HUBS = {"gui_panel", "gui_jobs", "gui_controls", "gui_scroll_oracle", "gui_sidebar", "gui_sidebar_render", "gui_toolbar", "gui_menu", "gui_editor", "gui_transcript", "gui_confirm"}
 MAIN_SRC = "src/host/lico/src/main.rs"  # the executable (`lico`): the root that names the roles, so a change in it selects all, as `unified.rs` did
 HOST_ROOT = HOSTD + "lib.rs"            # the library root (`lico-host`): the list of modules and which are pub, the same
+CARGO_MANIFESTS = {"Cargo.toml", "Cargo.lock", "src/host/hostd/Cargo.toml", "src/host/gui/Cargo.toml", "src/host/lico/Cargo.toml"}
+VERSION_ONLY_TESTS = {"tests/test_version_rules.py", "tests/test_control_parity.py", "tests/test_identity.py", "tests/test_single_executable.py"}
 
 
 def rust_module(path):
-    """src/host/hostd/src/core.rs -> "core", src/host/gui/src/gui/ui.rs -> "gui" (the top-level module a file belongs to; the window crate is the module
-    `gui`, the library root and the executable are `unified`); None if it is not one of the program's files."""
+    """src/host/hostd/src/core.rs -> "core", src/host/gui/src/gui/ui.rs -> "gui",
+    src/host/gui/src/gui/sandbox_ui.rs -> "gui_sandbox_ui" (the top-level module a file belongs to;
+    the GUI spine files and lib.rs stay `gui`, the library root and the executable are `unified`);
+    None if it is not one of the program's files."""
     if not path.endswith(".rs"):
         return None
+    if path.startswith(GUI_DIR):
+        rel = path.removeprefix(GUI_DIR)
+        if "/" in rel:
+            return "gui_" + rel.split("/")[0]
+        stem = rel.removesuffix(".rs")
+        return "gui" if stem in GUI_SPINE else "gui_" + stem
     if path.startswith(GUI_SRC):
         return "gui"
     if path in (MAIN_SRC, HOST_ROOT):
@@ -174,6 +187,64 @@ def rust_module(path):
     if not path.startswith(HOSTD):
         return None
     return path.removeprefix(HOSTD).split("/")[0].removesuffix(".rs")
+
+
+def gui_homes(files, root=REPO):
+    """{gui_<submod>: Rust test path prefix} by walking `mod` and `#[path = "..."]` declarations from `gui/mod.rs`."""
+    known = set(files)
+    mod_rs = GUI_DIR + "mod.rs"
+    paths = {}
+    if mod_rs not in known:
+        return paths
+    queue = [(mod_rs, "gui")]
+    seen = {mod_rs}
+    path_pat = re.compile(r'#\[path\s*=\s*"([^"]+\.rs)"\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;')
+    plain_pat = re.compile(r'(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;')
+    while queue:
+        fpath, rpath = queue.pop(0)
+        try:
+            text = (Path(root) / fpath).read_text(errors="replace")
+        except OSError:
+            continue
+        cleaned = re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
+        parent = Path(fpath).parent
+        declared_by_path = set()
+        for rel_file, ident in path_pat.findall(cleaned):
+            declared_by_path.add(ident)
+            child = (parent / rel_file).as_posix()
+            child_rpath = f"{rpath}::{ident}"
+            mod_name = rust_module(child)
+            if mod_name and mod_name != "gui":
+                paths[mod_name] = child_rpath
+            if child in known and child not in seen:
+                seen.add(child)
+                queue.append((child, child_rpath))
+        if fpath == mod_rs:
+            for ident in plain_pat.findall(cleaned):
+                if ident in declared_by_path:
+                    continue
+                for candidate in (f"{GUI_DIR}{ident}.rs", f"{GUI_DIR}{ident}/mod.rs"):
+                    if candidate in known:
+                        child_rpath = f"gui::{ident}"
+                        mod_name = rust_module(candidate)
+                        if mod_name and mod_name != "gui":
+                            paths[mod_name] = child_rpath
+                        if candidate not in seen:
+                            seen.add(candidate)
+                            queue.append((candidate, child_rpath))
+                        break
+    return paths
+
+
+def rust_filter(module, homes, g_homes):
+    """Cargo `--` test filter for a module name."""
+    if module in homes:
+        return f"{homes[module]}::"
+    if module in g_homes:
+        return f"{g_homes[module]}::"
+    if module.startswith("gui_"):
+        return f"gui::{module.removeprefix('gui_')}::"
+    return f"{module}::"
 
 
 def test_homes(files, root=REPO):
@@ -243,24 +314,79 @@ def crate_names(text):
     return names, unreadable
 
 
+def _gui_refs(text, rpath, gui_mods):
+    """Extract sibling `gui_<submod>` dependencies from `crate::gui::...` and `super::...` inside a non-spine GUI file."""
+    cleaned = re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
+    refs = set()
+    for match in re.finditer(r"\bcrate::gui::([A-Za-z0-9_:{},\s*]+)", cleaned):
+        seg = match.group(1)
+        for token in re.findall(r"[A-Za-z_]\w*", seg):
+            cand = f"gui_{token}"
+            if cand in gui_mods:
+                refs.add(cand)
+                break
+    parts = rpath.split("::")
+    for match in re.finditer(r"\b((?:super::)+)([A-Za-z0-9_:{},\s*]+)", cleaned):
+        depth = match.group(1).count("super::")
+        if depth >= len(parts):
+            continue
+        base = parts[:-depth]
+        rest = match.group(2).strip()
+        if rest.startswith("*"):
+            if len(base) >= 2 and base[0] == "gui":
+                cand = f"gui_{base[1]}"
+                if cand in gui_mods:
+                    refs.add(cand)
+            continue
+        if rest.startswith("{"):
+            heads = _group_heads(rest) or []
+            for h in heads:
+                cand = f"gui_{h}"
+                if cand in gui_mods:
+                    refs.add(cand)
+            continue
+        segs = re.findall(r"[A-Za-z_]\w*", rest.split(";")[0])
+        for tok in reversed(segs):
+            cand = f"gui_{tok}"
+            if cand in gui_mods:
+                refs.add(cand)
+                break
+        else:
+            if len(base) >= 2 and base[0] == "gui":
+                cand = f"gui_{base[1]}"
+                if cand in gui_mods:
+                    refs.add(cand)
+    return refs
+
+
 def rust_names(files, root=REPO):
     """top-level module -> (every name its code puts after `crate::`, the first path the scan cannot read or None). The names are not only
     modules: a name the host's root re-exports from a component (`crate::core`) is among them."""
     texts = {}
+    gui_mods = {rust_module(f) for f in files if rust_module(f) and rust_module(f).startswith("gui_")}
+    g_homes = gui_homes(files, root)
     for path in files:
         module = rust_module(path)
         if module and not path.startswith(HOSTD + "bin/"):
-            text = (Path(root) / path).read_text(errors="replace")
-            if path.startswith(GUI_SRC):
-                text = text.replace("lico_host::", "crate::")        # the window names the host through its crate: the same as `crate::name` was before the cut
-            texts.setdefault(module, []).append(text)
+            raw = (Path(root) / path).read_text(errors="replace")
+            text = raw.replace("lico_host::", "crate::") if path.startswith(GUI_SRC) else raw
+            texts.setdefault(module, []).append((path, raw, text))
     found = {}
     for module, parts in texts.items():
         used, bad = set(), []
-        for text in parts:
+        for path, raw, text in parts:
             names, unread = crate_names(text)
             used |= names
             bad += unread
+            if module.startswith("gui_") and module not in GUI_HUBS and path.startswith(GUI_DIR):
+                rpath = g_homes.get(module, f"gui::{module.removeprefix('gui_')}")
+                used |= _gui_refs(raw, rpath, gui_mods)
+        if module.startswith("gui_"):
+            used.discard("gui")
+        if module == "gui_browser_view":
+            used.add("gui_browser_pages")
+        elif module == "gui_newsession":
+            used |= {"gui_bot_here", "gui_newsession_local"}
         found[module] = (used, bad[0] if bad else None)
     return found
 
@@ -342,9 +468,107 @@ def rust_dependents(uses, module):
     return found
 
 
+def _git_show(root, rev, path):
+    done = subprocess.run(["git", "-C", str(root), "show", f"{rev}:{path}"], capture_output=True, text=True)
+    return done.stdout if done.returncode == 0 else None
+
+
+def _is_internal_lico_dep(name, spec):
+    return (name == "lico" or name.startswith("lico-")) and isinstance(spec, dict) and "path" in spec and "git" not in spec and "registry" not in spec
+
+
+def _strip_version(spec):
+    return {k: v for k, v in spec.items() if k != "version"} if isinstance(spec, dict) else spec
+
+
+def _classify_manifest_diff(path, base, root, files, names, reexports):
+    """Return ('version_only', caller_modules) when `path` differs from `base or HEAD` ONLY in
+    package/internal-path versions or workspace members; otherwise None (fall back to full build input)."""
+    old_text = _git_show(root, base or "HEAD", path)
+    if old_text is None:
+        return None
+    try:
+        new_text = (Path(root) / path).read_text(errors="replace")
+    except OSError:
+        return None
+    if old_text == new_text:
+        return None
+    try:
+        old = tomllib.loads(old_text)
+        new = tomllib.loads(new_text)
+    except tomllib.TOMLDecodeError:
+        return None
+    if path == "Cargo.toml":
+        old_w = {k: v for k, v in old.get("workspace", {}).items() if k != "members"}
+        new_w = {k: v for k, v in new.get("workspace", {}).items() if k != "members"}
+        old_rest = {k: v for k, v in old.items() if k != "workspace"}
+        new_rest = {k: v for k, v in new.items() if k != "workspace"}
+        if old_w == new_w and old_rest == new_rest and "workspace" in old and "workspace" in new:
+            return ("version_only", set())
+        return None
+    if path == "Cargo.lock":
+        if old.get("version") != new.get("version"):
+            return None
+        def split_lock(doc):
+            ext, intern = [], {}
+            for pkg in doc.get("package", []):
+                name = pkg.get("name", "")
+                if "source" in pkg or "checksum" in pkg or (name != "lico" and not name.startswith("lico-")):
+                    ext.append((name, pkg.get("version"), pkg.get("source"), pkg.get("checksum"), tuple(sorted(pkg.get("dependencies", [])))))
+                else:
+                    intern[name] = sorted(d for d in pkg.get("dependencies", []) if not d.split(" ")[0].startswith("lico"))
+            return sorted(ext), intern
+        ext_old, int_old = split_lock(old)
+        ext_new, int_new = split_lock(new)
+        if ext_old != ext_new:
+            return None
+        for pkg_name in set(int_old) & set(int_new):
+            if int_old[pkg_name] != int_new[pkg_name]:
+                return None
+        return ("version_only", set())
+    # src/host/{hostd,gui,lico}/Cargo.toml
+    dep_keys = ("dependencies", "dev-dependencies", "build-dependencies")
+    ignore_top = {"package", *dep_keys}
+    if {k: v for k, v in old.items() if k not in ignore_top} != {k: v for k, v in new.items() if k not in ignore_top}:
+        return None
+    old_pkg = {k: v for k, v in old.get("package", {}).items() if k != "version"}
+    new_pkg = {k: v for k, v in new.get("package", {}).items() if k != "version"}
+    if old_pkg != new_pkg:
+        return None
+    changed_internal = set()
+    for sec in dep_keys:
+        od, nd = old.get(sec, {}), new.get(sec, {})
+        for dep in set(od) | set(nd):
+            in_o, in_n = dep in od, dep in nd
+            if in_o and in_n:
+                if _is_internal_lico_dep(dep, od[dep]) and _is_internal_lico_dep(dep, nd[dep]):
+                    if _strip_version(od[dep]) != _strip_version(nd[dep]):
+                        return None
+                elif od[dep] != nd[dep]:
+                    return None
+            else:
+                spec = nd[dep] if in_n else od[dep]
+                if _is_internal_lico_dep(dep, spec):
+                    changed_internal.add(dep)
+                else:
+                    return None
+    callers = set()
+    if changed_internal:
+        if path == "src/host/lico/Cargo.toml":
+            callers.add("unified")
+        else:
+            for dep in changed_internal:
+                users = component_users(files, dep, names, reexports, root)
+                if path == "src/host/gui/Cargo.toml":
+                    callers |= {m for m in users if m == "gui" or m.startswith("gui_")}
+                else:
+                    callers |= users
+    return ("version_only", callers)
+
+
 # --- the selection --------------------------------------------------------------------------------------------
 
-def select(paths, tmap=None, files=None, root=REPO):
+def select(paths, tmap=None, files=None, root=REPO, base=None):
     tmap = tmap or load_map(root)
     files = files if files is not None else tracked(root)
     test_files = [f for f in files if re.fullmatch(r"tests/test_[^/]+\.py", f)]
@@ -356,6 +580,7 @@ def select(paths, tmap=None, files=None, root=REPO):
     packages = component_packages(files, root)
     module_areas = tmap.get("rust", {}).get("modules", {})
     homes = test_homes(files, root)
+    g_homes = gui_homes(files, root)
     result = Selection()
     result.warnings = [f"rust module {m} names `{snippet}` in a shape the scan cannot read: assumed to use every module" for m, snippet in unreadable]
 
@@ -388,7 +613,7 @@ def select(paths, tmap=None, files=None, root=REPO):
             consumers = component_users(files, name, names, reexports, root)
             affected = consumers                                                        # the modules that name it, their own tests only (the rule), not what uses them
             areas = set().union(*(set(module_areas.get(m, ["*"])) for m in affected)) if affected else set()
-            result.cargo |= {f"{homes.get(m, m)}::" for m in sorted(affected)}
+            result.cargo |= {rust_filter(m, homes, g_homes) for m in sorted(affected)}
             result.files |= {f for f in test_files if runs(f, areas)} if affected else set()
             result.reasons.append((path, f"component {name}: its own tests; consumers {', '.join(sorted(consumers)) or 'none'}; their own tests only"))
             if (source := next((entry for entry in tmap.get("sources", []) if glob_match(path, entry["glob"])), None)):
@@ -400,6 +625,12 @@ def select(paths, tmap=None, files=None, root=REPO):
         elif path.startswith("tools/xtask/"):
             result.xtask = True                                                          # the tools have tests of their own and nothing of the product reads them
             result.reasons.append((path, "the tools of the component rules: their own cargo tests"))
+        elif path in CARGO_MANIFESTS and (smart := _classify_manifest_diff(path, base, root, files, names, reexports)) is not None:
+            _, callers = smart
+            result.verify = True
+            result.cargo |= {rust_filter(m, homes, g_homes) for m in sorted(callers)}
+            result.files |= VERSION_ONLY_TESTS & set(test_files)
+            result.reasons.append((path, "manifest version/member/internal-path change only: version, parity, identity, and receipt verification"))
         elif any(glob_match(path, pattern) for pattern in tmap.get("rust", {}).get("everything", [])):
             if path in ("Cargo.toml", "Cargo.lock"):                                     # the workspace manifest and the lock are theirs too
                 result.xtask = True
@@ -415,12 +646,12 @@ def select(paths, tmap=None, files=None, root=REPO):
         elif module is not None and module in module_areas:
             dependents = rust_dependents(uses, module)
             areas = set().union(*(set(module_areas.get(m, ["*"])) for m in dependents))
-            result.cargo |= {f"{homes.get(m, m)}::" for m in sorted(dependents)}
+            result.cargo |= {rust_filter(m, homes, g_homes) for m in sorted(dependents)}
             result.files |= {f for f in test_files if runs(f, areas)}
             result.reasons.append((path, f"rust module {module}; used by {', '.join(sorted(dependents - {module})) or 'nothing'}; areas {', '.join(sorted(areas))}"))
-        elif module is not None and module not in module_areas and not (Path(root) / path).exists():
+        elif (gone_mod := module or (path.removeprefix(HOSTD).split("/")[0].removesuffix(".rs") if path.startswith(HOSTD) else None)) is not None and gone_mod not in module_areas and not (Path(root) / path).exists():
             # a file of a module that has left the tree (it became a component): what named it changed in the same commit, or the build says so
-            result.reasons.append((path, f"inert: a removed file of rust module {module}, which is no longer in the map"))
+            result.reasons.append((path, f"inert: a removed file of rust module {gone_mod}, which is no longer in the map"))
         elif module is not None:
             everything(path, f"rust module {module} is not in the map")
         elif path.startswith("tests/fixtures/"):
