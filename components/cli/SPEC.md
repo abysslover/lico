@@ -1,0 +1,54 @@
+# lico-cli 0.0.1: the specification
+
+**Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
+
+The code was extracted from `src/host/hostd/src/` without changing behaviour.
+
+## Public API
+
+### `cli`
+| Name | Meaning |
+|---|---|
+| `USAGE: &str` | Top-level `lico` CLI usage text and flag documentation. |
+| `BrowserCliPort` | Port trait injecting `browser_cli` (`request`, `installing_line`, `finished_line`) from `lico-host` so `lico-cli` stays independent of `lico-host`. |
+| `DisplayCliPort` | Port trait injecting `vdisplay::cli` from `lico-host` without coupling `lico-cli` to `lico-host`. |
+| `run_with(args, browser, display)` | Dispatches `lico` CLI subcommands over `$LICO_SOCKET` / `$XDG_RUNTIME_DIR/lico/host.sock` or local screen/display tools. |
+
+### Request builders & subcommand helpers
+| Module | Entry points |
+|---|---|
+| `archive_cli` | Re-exports `lico_archive::run`. |
+| `board_cli` | `project_request`, `board_request`, `confirmed_request`, `finish`, `typed_id`, `purge_target`. |
+| `choices_cli` | `request(verb, session, args, generation)`. |
+| `continue_cli` | `request(session, args)`. |
+| `decision_cli` | `request`, `answer_target`, `typed_card`, `answer_request`. |
+| `find_cli` | `request(args)`. |
+| `login_cli` | `NO_CODE`, `code_of`, `end_earlier`, `read_code`. |
+| `mcp_stdio` | `run(args)` — bounded loopback JSON-RPC stdio-to-HTTP relay for `lico mcp-stdio FILE`. |
+| `real_screen_cli` | `parse_request(args)`, `cli(args, socket)`. |
+| `sandbox_cli` | `request_with_stdin(args, cwd, read_stdin)`. |
+| `settings_cli` | `request(args, flag)`. |
+| `terminal_cli` | `request(args, cwd)`, `plain_text(args, reply)`. |
+
+## Invariants
+
+- **I1** `lico-cli` has zero dependency on `lico-host` or `lico-gui`; host-owned browser and display CLI entrypoints enter only through `BrowserCliPort` and `DisplayCliPort`.
+- **I2** Terminal confirmation commands (`board purge|aside`, `decision answer|change`) refuse non-terminal stdin and mismatched confirmations before issuing socket requests.
+- **I3** `mcp_stdio` connects only to `127.0.0.1` at the validated port with a `Bearer <32hex>.<64hex>` header, caps request/response sizes (`128 KiB` / `1 MiB`), and never echoes credentials.
+- **I4** `cli::USAGE` documents the CLI flags accepted by the subcommand parsers without `U+00B7` or private workspace strings.
+
+## Errors
+
+Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("not_confirmed")`) without contacting the host; CLI dispatch exits `0` (ok), `1` (usage), `2` (host error / runner non-zero), `3` (unreachable), or `4` (timeout).
+
+## Dependencies
+
+`lico-archive`, `lico-bots`, `lico-core`, `lico-host-guard`, `lico-screen`, `serde_json`, `std` (plus `lico-terminal` and `lico-util` in `[dev-dependencies]`). Zero dependency on `lico-host`.
+
+## Versioning
+
+`0.0.1` (`Cargo.toml` and `RECEIPT.json`).
+
+## Tests
+
+Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).

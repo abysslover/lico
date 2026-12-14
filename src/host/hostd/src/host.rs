@@ -150,14 +150,7 @@ pub fn run(args: Vec<String>) {
     // the loopback port is taken here, before any session starts and before the ready line: `auto` asks the system for a free one, and a port that is taken
     // ends the host with a word instead of leaving one that said `ready` and has no listener
     let http_port = arg("--http-port", "0");
-    let wanted_port: Option<u16> = match http_port.as_str() {
-        "auto" => Some(0),
-        number => match number.parse::<u16>() {
-            Ok(0) => None, // any way to write zero: no listener
-            Ok(port) => Some(port),
-            Err(_) => refuse("--http-port is a port number or `auto`"),
-        },
-    };
+    let wanted_port = wanted_http_port(&http_port).unwrap_or_else(|why| refuse(why));
     let http_listener = wanted_port.map(|wanted| http_api::bind(wanted).unwrap_or_else(|why| refuse(&format!("cannot take the loopback port 127.0.0.1:{wanted}: {why}"))));
     raise_descriptor_limit();
     core::init_spawner();
@@ -169,8 +162,8 @@ pub fn run(args: Vec<String>) {
     let accounts_dir = cfg.accounts_dir.clone();
     let shared = Arc::new(Shared { cfg, sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(), pending_creates: AtomicUsize::new(0), accounts: crate::slot::Slot::with(Mutex::new(accounts::Accounts::load(&accounts_dir).unwrap_or_else(|why| refuse(&why)))), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default() });
     registry::recover(&shared).unwrap_or_else(|why| refuse(&why)); // sessions of an earlier run come back as disconnected
-    chats::prewarm(&shared); // the chat indexes of the homes that exist are built in the background, so the first list is ready
-    chats::follow::start(shared.clone()); // what another process says in a conversation that Lico shows is added to the tab (M25-P32)
+    chats::prewarm(&shared, std::sync::Arc::new(crate::chats_port::HostAccountsPort)); // the chat indexes of the homes that exist are built in the background, so the first list is ready
+    chats::follow::start(shared.clone(), std::sync::Arc::new(crate::chats_port::HostAccountsPort)); // what another process says in a conversation that Lico shows is added to the tab (M25-P32)
     signin::refresh_all(&shared); // each account is asked once whether it is signed in (in the background; M25-P23)
     lico_archive::start_schedule(); // the copy of every conversation the programs keep: one pass a minute after start, then every half hour (only when a folder is set; M25-P29)
     {
@@ -240,5 +233,29 @@ pub fn run(args: Vec<String>) {
             ipc::connection(stream, shared);
             active.fetch_sub(1, Ordering::Relaxed);
         });
+    }
+}
+
+fn wanted_http_port(http_port: &str) -> Result<Option<u16>, &'static str> {
+    match http_port {
+        "auto" => Ok(Some(0)),
+        number => match number.parse::<u16>() {
+            Ok(0) => Ok(None), // any way to write zero: no listener
+            Ok(port) => Ok(Some(port)),
+            Err(_) => Err("--http-port is a port number or `auto`"),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wanted_http_port;
+
+    #[test]
+    fn http_port_parses_zero_auto_port_and_invalid() {
+        assert_eq!(wanted_http_port("0"), Ok(None));
+        assert_eq!(wanted_http_port("auto"), Ok(Some(0)));
+        assert_eq!(wanted_http_port("8080"), Ok(Some(8080)));
+        assert!(wanted_http_port("not-a-port").is_err());
     }
 }

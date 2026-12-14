@@ -403,8 +403,8 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "account.rename" => crate::admin::account_rename(shared, text(request, "account"), text(request, "label")),
         "account.list" => crate::admin::account_list(shared),
         "account.default" => crate::admin::account_default(shared, text(request, "account")),
-        "history" => crate::readback::history(shared, session, int(request, "before").unwrap_or(0), int(request, "limit").unwrap_or(100)),
-        "stamps" => crate::readback::stamps(shared, session, int(request, "from").unwrap_or(0), int(request, "until").unwrap_or(0)),
+        "history" => crate::readback::history(shared, session, int(request, "before").unwrap_or(0), int(request, "limit").unwrap_or(100), &crate::chats_port::HostAccountsPort),
+        "stamps" => crate::readback::stamps(shared, session, int(request, "from").unwrap_or(0), int(request, "until").unwrap_or(0), &crate::chats_port::HostAccountsPort),
         "account.affected" => crate::admin::account_affected(shared, text(request, "account")),
         "account.login.start" => crate::login::start(shared, text(request, "account"), if text(request, "method").is_empty() { "browser" } else { text(request, "method") }),
         "account.login.input" => crate::login::input(shared, text(request, "account"), text(request, "code")),
@@ -426,7 +426,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "settings.set" => {
             let reply = crate::admin::apply_settings(shared, crate::host_settings::Patch::of_map(request));
             if reply.is_ok() && (request.contains_key("native_claude") || request.contains_key("native_codex")) {
-                crate::chats::prewarm(shared); // a provider's own home was turned on: its index is built now, not by the first list that asks
+                crate::chats::prewarm(shared, std::sync::Arc::new(crate::chats_port::HostAccountsPort)); // a provider's own home was turned on: its index is built now, not by the first list that asks
             }
             reply
         }
@@ -449,7 +449,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "ssh.check" => crate::ssh::ssh_check(shared, text(request, "host")),
         "llm.discover" => crate::llm::discover(shared, request),
         "session.search" => crate::search::search_op(shared, text(request, "query"), request.get("session").and_then(Value::as_str), int(request, "limit").unwrap_or(crate::search::DEFAULT_LIMIT as i64) as usize),
-        "session.chats" => crate::chats::session_chats(shared, request),
+        "session.chats" => crate::chats::session_chats(shared, request, &crate::chats_port::HostAccountsPort),
         "display.ensure" => crate::vdisplay::ensure(shared, session),
         "display.status" => crate::vdisplay::status_op(shared, session),
         "display.stop" => crate::vdisplay::stop_op(shared, session),

@@ -64,7 +64,7 @@ fn wait_idle(w: &World, id: &str) {
 
 fn log(w: &World, id: &str) -> Vec<String> {
     let last = crate::core::find(&w.shared, id).unwrap().lock().unwrap().last_seq();
-    let reply = crate::readback::history(&w.shared, id, last + 1, 200).unwrap();
+    let reply = crate::readback::history(&w.shared, id, last + 1, 200, &crate::chats_port::HostAccountsPort).unwrap();
     reply["lines"].as_array().unwrap().iter().map(|l| l[1].as_str().unwrap().to_string()).collect()
 }
 

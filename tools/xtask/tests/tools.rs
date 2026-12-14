@@ -511,7 +511,12 @@ fn the_shared_state_has_no_field_of_a_type_that_another_module_owns() {
         assert!(!body.contains(&format!("{owner}::")), "the shared state names a type of `{owner}`: it keeps a `slot::Slot` and the module takes it out with its own `of(shared)`");
     }
     for module in ["accounts", "login", "clipwrite", "call_room", "pane"] {
-        let text = fs::read_to_string(hostd.join(if module == "clipwrite" { "clipwrite/mod.rs".to_string() } else { format!("{module}.rs") })).unwrap();
+        let path = if module == "clipwrite" {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../components/screen-tools/src/clipwrite/mod.rs")
+        } else {
+            hostd.join(format!("{module}.rs"))
+        };
+        let text = fs::read_to_string(path).unwrap();
         assert!(text.contains("pub fn of("), "{module} takes its state out of the slot with `of(shared)`");
     }
 }
@@ -576,7 +581,19 @@ fn the_kernel_of_the_host_is_the_component_lico_core_names_no_module_of_the_host
             let owner = path.parent().unwrap().file_name().unwrap().to_str().unwrap().to_string();
             assert_eq!(
                 names_it,
-                matches!(owner.as_str(), "hostd" | "host-fs" | "host-guard" | "ssh"),
+                matches!(
+                    owner.as_str(),
+                    "hostd"
+                        | "host-fs"
+                        | "host-guard"
+                        | "ssh"
+                        | "gui-editor"
+                        | "gui-files"
+                        | "gui-transcript"
+                        | "chats"
+                        | "screen-tools"
+                        | "cli"
+                ),
                 "only the host and its extracted host-domain components depend on `lico-core` (found in {owner})"
             );
         }

@@ -1,0 +1,38 @@
+[package]
+name = "lico-chats"
+version = "0.0.1"
+edition = "2021"
+description = "Chat indexing, live external-process detection, transcript seeding/following, readback, native home entries, and provider record checking, without host state ownership."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+lico-agy-store = { path = "../agy-store" }
+lico-claude-record = { path = "../claude-record" }
+lico-core = { path = "../core" }
+lico-host-fs = { path = "../host-fs" }
+lico-host-guard = { path = "../host-guard" }
+lico-pages = { path = "../pages" }
+lico-records = { path = "../records" }
+lico-sayings = { path = "../sayings" }
+lico-ssh = { path = "../ssh" }
+lico-text = { path = "../text" }
+lico-util = { path = "../util" }
+lico-zstd = { path = "../zstd" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+lico-agy-store = { path = "../agy-store", features = ["testing"] }
+lico-archive = { path = "../archive" }
+lico-host-guard = { path = "../host-guard", features = ["testing"] }
+lico-records = { path = "../records", features = ["testing"] }
+lico-zstd = { path = "../zstd", features = ["testing"] }
+
+[package.metadata.lico]
+purpose = "Discover and index Claude, Codex, and agy chats across local and SSH accounts or native provider homes, seed and follow resumed transcripts, serve history/stamps readback, expose native account entries, and run provider record checks via an injected AccountsPort trait."
+spec = "SPEC.md"
+depends = ["lico-agy-store", "lico-claude-record", "lico-core", "lico-host-fs", "lico-host-guard", "lico-pages", "lico-records", "lico-sayings", "lico-ssh", "lico-text", "lico-util", "lico-zstd"]
+external = []
+budget = { mib = 256, seconds = 30 }

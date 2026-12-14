@@ -201,7 +201,7 @@ fn recorded(shared: &Shared, id: &str) -> Result<(PathBuf, String), &'static str
         }
         (s.account.clone(), s.codex_thread.clone().ok_or("no_conversation_yet")?)
     };
-    Ok((crate::claude_home::home_of(shared, account.as_deref()).ok_or("busy")?, thread))
+    Ok((crate::claude_home::home_of(shared, account.as_deref(), &crate::chats_port::HostAccountsPort).ok_or("busy")?, thread))
 }
 
 /// The number the program of an `agy` session gave its conversation, to be handed over instead of the text (`M25-P09`): none when `id` is not an `agy` session (it is a Claude one, or nothing),

@@ -1,0 +1,34 @@
+[package]
+name = "lico-screen-tools"
+version = "0.0.1"
+edition = "2021"
+description = "Host screen tools (capture, clipboard_read, clipboard_write, computer), helper job runner, real-screen grants, virtual display adapter, clipboard write relay, pasted picture adapter, and xjob dispatch."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# Test-only gate (`Pass`, `X_SERVERS`, `FONT_SYSTEMS`) re-exported via `lico-host` for GUI/host tests.
+testing = []
+
+[dependencies]
+lico-core = { path = "../core" }
+lico-host-fs = { path = "../host-fs" }
+lico-host-guard = { path = "../host-guard" }
+lico-screen = { path = "../screen" }
+lico-text = { path = "../text" }
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
+
+[dev-dependencies]
+lico-core = { path = "../core", features = ["testing"] }
+lico-screen-tools = { path = ".", features = ["testing"] }
+
+[package.metadata.lico]
+purpose = "Provide host-side screen tools (capture, clipboard_read, clipboard_write, computer), XTEST computer-use executor, real-screen 15-minute grants, clipboard write relay, helper process runner, virtual display adapter, pasted picture adapter, and xjob dispatch behind the ScreenToolsHost port."
+spec = "SPEC.md"
+depends = ["lico-core", "lico-host-fs", "lico-host-guard", "lico-screen", "lico-text", "lico-util"]
+external = ["Xvfb", "sh", "sleep"]
+budget = { mib = 256, seconds = 30 }

@@ -756,11 +756,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "lico-chats"
+version = "0.0.1"
+dependencies = [
+ "lico-agy-store",
+ "lico-archive",
+ "lico-claude-record",
+ "lico-core",
+ "lico-host-fs",
+ "lico-host-guard",
+ "lico-pages",
+ "lico-records",
+ "lico-sayings",
+ "lico-ssh",
+ "lico-text",
+ "lico-util",
+ "lico-zstd",
+ "serde_json",
+]
+
+[[package]]
 name = "lico-claude-record"
 version = "0.0.1"
 dependencies = [
  "lico-claude-record",
  "lico-text",
+ "lico-util",
+ "serde_json",
+]
+
+[[package]]
+name = "lico-cli"
+version = "0.0.1"
+dependencies = [
+ "lico-archive",
+ "lico-bots",
+ "lico-core",
+ "lico-host-guard",
+ "lico-screen",
+ "lico-terminal",
  "lico-util",
  "serde_json",
 ]
@@ -914,7 +948,9 @@ dependencies = [
  "lico-board",
  "lico-bots",
  "lico-browser",
+ "lico-chats",
  "lico-claude-record",
+ "lico-cli",
  "lico-convo",
  "lico-core",
  "lico-creds",
@@ -936,6 +972,7 @@ dependencies = [
  "lico-sandbox-runner",
  "lico-sayings",
  "lico-screen",
+ "lico-screen-tools",
  "lico-search",
  "lico-ssh",
  "lico-terminal",
@@ -1091,6 +1128,21 @@ dependencies = [
  "lico-host-fs",
  "lico-png",
  "lico-screen",
+ "lico-util",
+ "serde_json",
+ "x11rb",
+]
+
+[[package]]
+name = "lico-screen-tools"
+version = "0.0.1"
+dependencies = [
+ "lico-core",
+ "lico-host-fs",
+ "lico-host-guard",
+ "lico-screen",
+ "lico-screen-tools",
+ "lico-text",
  "lico-util",
  "serde_json",
  "x11rb",

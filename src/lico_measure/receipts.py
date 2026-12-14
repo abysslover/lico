@@ -99,7 +99,11 @@ def _domain_rust_files(mine, tmap, files, root, hashes, closure=()):
     module_areas = tmap.get("rust", {}).get("modules", {})
     mine_set = set(mine)
     domain_mods = {m for m, ma in module_areas.items() if (set(ma) & mine_set) and m != "unified"}
-    domain_only_mods = {m for m in domain_mods if not (set(module_areas.get(m, [])) & BROAD_AREAS)}
+    # `#[cfg(test)]` modules are not compiled into the binary that Python integration tests run.
+    domain_only_mods = {
+        m for m in domain_mods
+        if not (set(module_areas.get(m, [])) & BROAD_AREAS) and not m.endswith("_tests") and m != "test_shared"
+    }
     packages, comp_users, ext_lock = _domain_context(files, root, hashes)
     comp_dirs = {d for d, users in comp_users.items() if users & domain_only_mods}
     todo = list(comp_dirs)

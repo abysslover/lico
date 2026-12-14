@@ -74,7 +74,7 @@ impl Part for Tools {
 struct Memory;
 impl Part for Memory {
     fn entry_late(&self, _: &Shared, entry: &mut Value, s: &Session) {
-        let vd = crate::vdisplay::info(&s.id);
+        let vd = crate::screen_tools_host::vdisplay_info(&s.id);
         if let Some((ref disp, _)) = vd {
             entry["virtual_display"] = serde_json::json!(disp);
         }
@@ -136,7 +136,7 @@ impl Part for HostWhole {
         reply.insert("calls".into(), serde_json::json!(crate::call_room::status_json(shared)));
         reply.insert("host_memory".into(), serde_json::json!(crate::memory::host_json()));
         reply.insert("settings".into(), serde_json::json!(crate::host_settings::status_json(&shared.cfg.handoff_dir)));
-        reply.insert("real_screen".into(), serde_json::json!(crate::computer::real::status_json(shared)));
+        reply.insert("real_screen".into(), serde_json::json!(crate::screen_tools_host::real_status_json(shared)));
         reply.insert("pane_cues".into(), serde_json::json!(crate::pane::cues_json(shared)));
     }
     fn running_logins(&self, shared: &Shared) -> usize {
@@ -154,7 +154,7 @@ impl Part for Computer {
         crate::computer::real::revoke(session);
     }
     fn perform(&self, shared: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
-        (req.tool == "computer").then(|| crate::computer::perform(shared, req.caller))
+        (req.tool == "computer").then(|| crate::screen_tools_host::perform_computer(shared, req.caller))
     }
 }
 
@@ -187,7 +187,7 @@ struct Screentools;
 impl Part for Screentools {
     fn perform(&self, shared: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
         matches!(req.tool, "capture" | "clipboard_read" | "clipboard_write")
-            .then(|| crate::screentools::perform(shared, req.caller, req.id, req.tool, req.target, req.who, req.text))
+            .then(|| crate::screen_tools_host::perform_screentools(shared, req.caller, req.id, req.tool, req.target, req.who, req.text))
     }
 }
 

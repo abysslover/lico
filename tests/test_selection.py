@@ -254,10 +254,10 @@ def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_a
     assert "tests/test_menu_bar.py" in tests and "tests/test_credential_store.py" not in tests and "tests/test_recovery.py" not in tests
     assert result.cargo == {"gui::"} and not result.everything
     result, tests = real("components/core/src/core.rs")
-    assert result.components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript"} and {"ipc::", "calls::", "gui::"} <= result.cargo, "the kernel is re-exported by the host's root: the modules that name a re-exported name are its users"
+    assert result.components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli"} and {"ipc::", "calls::", "gui::"} <= result.cargo, "the kernel is re-exported by the host's root: the modules that name a re-exported name are its users"
     assert "quota::" not in result.cargo and "guard::" not in result.cargo, "a module that names nothing of the kernel is not its user"
     assert {"tests/test_menu_bar.py", "tests/test_recovery.py"} <= set(tests)
-    assert real("components/core/src/session.rs")[0].components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript"}
+    assert real("components/core/src/session.rs")[0].components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli"}
     result, tests = real("tests/test_menu_bar.py")
     assert tests == ["tests/test_menu_bar.py", "tests/test_no_hidden_characters.py", "tests/test_size_ratchet.py", "tests/test_tab_press_rule.py", "tests/test_version_rules.py"] and not result.cargo       # itself, and the guards that read the whole tree
     result, tests = real("src/lico_measure/captures.py")
@@ -290,9 +290,9 @@ pub(in crate::p) fn q() {}
 
 def test_in_the_real_tree_host_and_cli_use_the_modules_their_grouped_imports_name():
     uses = testmap.rust_uses(REAL_FILES)
-    assert {"accounts", "chats", "http_api", "ipc", "registry", "signin"} <= uses["host"]           # use crate::{accounts, chats, core, http_api, ipc, registry, session, signin}; (core and session are the component lico-core since M28-P07f)
-    assert {"board_cli", "browser_cli", "choices_cli", "continue_cli", "decision_cli", "find_cli", "login_cli", "real_screen_cli", "sandbox_cli", "settings_cli", "terminal_cli", "vdisplay"} <= uses["cli"]
-    assert "host" in testmap.rust_dependents(uses, "http_api") and "cli" in testmap.rust_dependents(uses, "vdisplay")
+    assert {"accounts", "chats_port", "http_api", "ipc", "registry", "signin"} <= uses["host"]           # use crate::{accounts, chats, core, http_api, ipc, registry, session, signin}; (core/session/chats are extracted components)
+    assert {"browser_cli"} <= uses["cli"]
+    assert "host" in testmap.rust_dependents(uses, "http_api") and "cli" in testmap.rust_dependents(uses, "browser_cli")
     print("host uses", sorted(uses["host"]), "| cli uses", sorted(uses["cli"]))
 
 
@@ -381,7 +381,7 @@ def test_the_unit_tests_of_a_file_declared_by_its_path_are_asked_for_under_the_m
 
 def test_in_the_real_tree_no_filter_of_the_unit_tests_is_the_name_of_a_file_whose_tests_run_under_another_module():
     homes = testmap.test_homes(REAL_FILES)
-    assert {"native_entries_tests": "native_entries", "pane_tests": "pane", "parts_tests": "parts", "sandbox_ops_tests": "sandbox_ops"}.items() <= homes.items(), homes
+    assert {"pane_tests": "pane", "parts_tests": "parts", "sandbox_ops_tests": "sandbox_ops"}.items() <= homes.items(), homes
     assert all(home in REAL["rust"]["modules"] and name in REAL["rust"]["modules"] for name, home in homes.items()), homes
     for name, home in sorted(homes.items()):
         cargo = testmap.select([HOSTD + name + ".rs"], files=REAL_FILES).cargo
@@ -395,10 +395,10 @@ def test_in_the_real_tree_no_filter_of_the_unit_tests_is_the_name_of_a_file_whos
 def test_in_the_real_tree_a_change_of_any_component_that_the_program_uses_selects_unit_tests_that_exist():
     # a filter that matches no test makes the gate refuse the commit (`selected_nothing`): a component whose only filter is the root's would never pass
     files = testmap.tracked()
-    homes, g_homes = testmap.test_homes(files), testmap.gui_homes(files)
+    homes, g_homes, i_homes = testmap.test_homes(files), testmap.gui_homes(files), testmap.ipc_homes(files)
     direct_tests = {testmap.rust_module(f) for f in files if testmap.rust_module(f) and "#[test]" in (testmap.REPO / f).read_text(errors="replace")}
-    test_prefixes = [testmap.rust_filter(m, homes, g_homes) for m in direct_tests]
-    with_tests = {m for m in REAL["rust"]["modules"] if any(tp.startswith(testmap.rust_filter(m, homes, g_homes)) for tp in test_prefixes)}
+    test_prefixes = [testmap.rust_filter(m, homes, g_homes, i_homes) for m in direct_tests]
+    with_tests = {m for m in REAL["rust"]["modules"] if any(tp.startswith(testmap.rust_filter(m, homes, g_homes, i_homes)) for tp in test_prefixes)}
     names, reexports = testmap.rust_names(files), testmap.root_reexports(files)
     users = {package: testmap.component_users(files, package, names, reexports) for package, _ in testmap.component_packages(files).values()}
     empty = sorted((package, sorted(found)) for package, found in users.items() if found and not found & with_tests)
@@ -621,15 +621,15 @@ def test_a_change_inside_a_component_selects_its_own_tests_and_those_of_its_cons
 
 def test_a_file_inside_a_component_that_a_test_reads_by_path_also_selects_that_test():
     result, tests = real("components/text/src/marks/table.rs")
-    assert result.components == {"lico-text", "lico-claude-record", "lico-records", "lico-agy", "lico-core", "lico-host-guard", "lico-gui-transcript"} and not result.everything, "the component and the ones that depend on it"
+    assert result.components == {"lico-text", "lico-claude-record", "lico-records", "lico-agy", "lico-core", "lico-host-guard", "lico-gui-transcript", "lico-chats", "lico-screen-tools"} and not result.everything, "the component and the ones that depend on it"
     assert "tests/test_mark_table.py" in tests, "the generated table is compared with its Python mirror by that test"
     assert real("components/zstd/fixtures/manifest.txt")[1].count("tests/test_continue_records.py") == 1
     assert "tests/test_mark_table.py" not in real("components/text/src/leads.rs")[1], "a file nobody reads by path selects the component's own tests only"
 
 
 def test_a_change_in_a_consumer_selects_the_consumer_and_never_the_component():
-    result, _ = real("src/host/hostd/src/screentools/mod.rs")
-    assert result.components == set() and any(c.startswith("screentools") for c in result.cargo)
+    result, _ = real("src/host/hostd/src/screen_tools_host.rs")
+    assert result.components == set() and "screen_tools_host::" in result.cargo
 
 
 def test_a_changed_receipt_asks_for_the_receipts_to_be_verified_and_runs_no_test():
@@ -638,7 +638,7 @@ def test_a_changed_receipt_asks_for_the_receipts_to_be_verified_and_runs_no_test
 
 
 def test_a_build_input_of_the_binary_runs_every_component_too():
-    expected = {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-sandbox-runner", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store", "lico-claude-record", "lico-sayings", "lico-records", "lico-procs", "lico-archive", "lico-driver", "lico-terminal", "lico-local", "lico-offered", "lico-agy", "lico-pages", "lico-browser", "lico-core", "lico-creds", "lico-host-fs", "lico-screen", "lico-host-guard", "lico-ssh", "lico-gui-primitives", "lico-gui-editor", "lico-gui-files", "lico-gui-terminal", "lico-gui-transcript"}
+    expected = {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-sandbox-runner", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store", "lico-claude-record", "lico-sayings", "lico-records", "lico-procs", "lico-archive", "lico-driver", "lico-terminal", "lico-local", "lico-offered", "lico-agy", "lico-pages", "lico-browser", "lico-core", "lico-creds", "lico-host-fs", "lico-screen", "lico-host-guard", "lico-ssh", "lico-gui-primitives", "lico-gui-editor", "lico-gui-files", "lico-gui-terminal", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli"}
     if testmap._classify_manifest_diff("Cargo.lock", None, testmap.REPO, REAL_FILES, {}, {}) is not None:
         res = real("Cargo.lock")[0]
         assert res.verify and res.components == set(), "version-only Cargo.lock diff stays narrow"

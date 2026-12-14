@@ -112,7 +112,7 @@ mod tests {
 
     #[test]
     fn the_help_names_exactly_the_flags_the_parser_accepts() {
-        let help = crate::cli::USAGE;
+        let help = lico_cli::cli::USAGE;
         let at = help.find("browser open URL").expect("the help has the browser line");
         let block: String = help[at..].lines().take(2).collect::<Vec<_>>().join("\n");
         let named: Vec<&str> = block.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).filter(|w| w.starts_with("--")).collect();

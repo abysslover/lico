@@ -220,7 +220,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             if !valid_request("session.chats", &req) {
                 return Err(bad("bad_request"));
             }
-            crate::chats::session_chats(shared, &req)
+            crate::chats::session_chats(shared, &req, &crate::chats_port::HostAccountsPort)
         }
         ["v1", "sessions", id] if id_ok(id) => {
             allowed(method == "GET")?;
@@ -253,7 +253,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             if !valid_request("history", &req) {
                 return Err(bad("bad_request"));
             }
-            crate::readback::history(shared, id, before, limit)
+            crate::readback::history(shared, id, before, limit, &crate::chats_port::HostAccountsPort)
         }
         ["v1", "search"] => {
             allowed(method == "GET")?;

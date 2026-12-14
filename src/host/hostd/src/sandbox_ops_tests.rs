@@ -89,3 +89,23 @@ fn run_op_executes_valid_profile_and_enforces_state_dir_guard() {
     let bad = run_op(&state, "sandbox.put", &req(json!({"op": "sandbox.put", "profile": "main", "job": "j1", "src": cfg.to_str().unwrap()})));
     assert_eq!(bad.err(), Some("path_forbidden"));
 }
+
+#[test]
+fn cli_sandbox_requests_match_sandbox_ops_validator() {
+    let cwd = std::path::Path::new("/work/here");
+    for args in [
+        vec!["profiles"],
+        vec!["list", "--profile", "p1"],
+        vec!["new", "--profile", "p1", "--job", "j1", "--net", "off", "--ssd"],
+        vec!["put", "--profile", "p1", "--job", "j1", "--src", "a.txt"],
+        vec!["run", "--profile", "p1", "--job", "j1", "--timeout", "15", "--thinking", "solve it"],
+        vec!["run", "--profile", "p1", "--job", "j1", "-"],
+        vec!["inspect", "--profile", "p1", "--job", "j1"],
+        vec!["pull", "--profile", "p1", "--job", "j1", "--dest", "out", "--file", "SUMMARY.md", "--force"],
+        vec!["clean", "--profile", "p1", "--job", "j1", "--all"],
+        vec!["tui-cmd", "--profile", "p1", "--job", "j1", "--mode", "shell", "--net", "allowlist"],
+    ] {
+        let got = lico_cli::sandbox_cli::request_with_stdin(&args, cwd, || "from-stdin".to_string()).unwrap();
+        assert!(ok(got), "{args:?}");
+    }
+}

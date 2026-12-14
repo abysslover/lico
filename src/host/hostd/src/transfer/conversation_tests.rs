@@ -90,9 +90,9 @@ fn a_request_that_cannot_be_carried_out_is_refused_by_name_in_the_order_who_rece
 fn a_session_without_an_account_is_read_in_the_hosts_home_and_a_gone_account_or_a_relative_home_is_no_home() {
     let (w, home) = handed();
     let account = w.with(ONE, |s| s.account.clone()).unwrap();
-    assert_eq!(home_of(&w.shared, Some(&account)), Some(home));
-    assert_eq!(home_of(&w.shared, Some("a-gone-account")), None);
-    let own = home_of(&w.shared, None);
+    assert_eq!(home_of(&w.shared, Some(&account), &crate::chats_port::HostAccountsPort), Some(home));
+    assert_eq!(home_of(&w.shared, Some("a-gone-account"), &crate::chats_port::HostAccountsPort), None);
+    let own = home_of(&w.shared, None, &crate::chats_port::HostAccountsPort);
     assert!(own.as_ref().is_none_or(|p| p.is_absolute()), "{own:?}: never a path relative to wherever the host stands");
 }
 

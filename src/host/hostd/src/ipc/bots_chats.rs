@@ -60,7 +60,7 @@ fn readable(item: &ChatItem) -> bool {
 /// The conversations of this machine that the Chats list holds with a record, newest first (the Chats list is the one list of them: `find` and `session` cannot disagree with the window).
 pub(super) fn listed(shared: &Shared) -> Result<Vec<ChatItem>, &'static str> {
     let request = obj(json!({"all": true, "recorded": true, "agy": true}));
-    Ok(chats::collect(shared, &request)?.items.into_iter().filter(readable).collect())
+    Ok(chats::collect(shared, &request, &crate::chats_port::HostAccountsPort)?.items.into_iter().filter(readable).collect())
 }
 
 /// The program's own record of a conversation, the newest `cap` bytes of what was said. A record over `file_max` bytes is not opened (a Codex one is counted decoded).

@@ -44,7 +44,7 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
     if let (Some(sid), Some(folder), false, false) = (chosen.resume_id.as_deref(), chosen.cwd.as_deref(), asked_latest, driver_kind) {
         let chat_account = bound.as_ref().map(|(id, _)| id.clone()).or_else(|| crate::native::id_of(kind).map(str::to_string));
         let ssh_host = chat_account.as_deref().and_then(|id| crate::accounts::of(shared).lock().unwrap().ssh_host(id));
-        if crate::chats::live_reason_of(shared, chat_account.as_deref(), folder, ssh_host.as_deref(), sid).ok().flatten().is_some() {
+        if crate::chats::live_reason_of(shared, chat_account.as_deref(), folder, ssh_host.as_deref(), sid, &crate::chats_port::HostAccountsPort).ok().flatten().is_some() {
             return Err("chat_running_elsewhere");
         }
     }
@@ -63,10 +63,10 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
         let account_id = chat_account.as_deref();
         let ssh_host = account_id.and_then(|id| crate::accounts::of(shared).lock().unwrap().ssh_host(id));
         let folder = chosen.cwd.clone().unwrap_or_default();
-        match crate::chats::latest_chat(shared, kind, account_id, &folder, ssh_host.as_deref())? {
+        match crate::chats::latest_chat(shared, kind, account_id, &folder, ssh_host.as_deref(), &crate::chats_port::HostAccountsPort)? {
             None => {
                 // nothing to continue: a new session, and where the other chats of the folder are
-                let found = crate::chats::others(shared, &folder, ssh_host.as_deref(), account_id).ok();
+                let found = crate::chats::others(shared, &folder, ssh_host.as_deref(), account_id, &crate::chats_port::HostAccountsPort).ok();
                 note = Some(match found.as_ref().and_then(crate::chats::sentence) {
                     Some(hint) => format!("no earlier chat for this directory and account; created a new one. {hint}"),
                     None => "no earlier chat for this directory and account; created a new one".to_string(),
@@ -247,7 +247,7 @@ pub(crate) fn start_provider_session(shared: &Arc<Shared>, kind: &str, bound: Op
         }
         if let Some(ref rid) = resume_id {
             s.codex_thread = Some(rid.clone());
-            crate::chats::seed_resumed_transcript(shared, &mut s, rid);
+            crate::chats::seed_resumed_transcript(shared, &mut s, rid, &crate::chats_port::HostAccountsPort);
         }
     }
     let started = crate::program::of_kind(kind).start(&crate::program::handle(shared), &session, resume_id);
@@ -289,7 +289,7 @@ fn start_driver_session(shared: &Arc<Shared>, kind: &str, mode: &'static str, mu
             (s.account, s.credential_generation) = (Some(account), generation); // the account's home is the program's home, for its whole life (the driver reads it at each start)
         }
         if let (true, Some(id)) = (kind == "agy", s.codex_thread.clone()) {
-            crate::chats::seed_resumed_transcript(shared, &mut s, &id); // what was said, from the program's own store: the program's replay of it is dropped (`M25-P26`)
+            crate::chats::seed_resumed_transcript(shared, &mut s, &id, &crate::chats_port::HostAccountsPort); // what was said, from the program's own store: the program's replay of it is dropped (`M25-P26`)
         }
         s.settings = chosen;
     }
