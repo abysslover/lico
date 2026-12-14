@@ -1,7 +1,7 @@
 //! Unit tests of the input box: grapheme boundaries, wrapping, paste limits, recall, selection, hit-testing, and bounded per-session undo/redo.
 
-use super::selection::{ Move, shown_offset, text_offset_from_shown, UNDO_BYTES, UNDO_PER_SESSION };
-use super::*;
+use crate::selection::{shown_offset, text_offset_from_shown, Move, UNDO_BYTES, UNDO_PER_SESSION};
+use crate::*;
 
 fn ed(text: &str) -> Editor {
     let mut e = Editor::default();
@@ -411,7 +411,7 @@ fn undo_and_redo_are_bounded_kept_per_session_across_panels_and_dropped_on_forge
 
 #[test]
 fn select_all_selects_the_whole_text_with_the_cursor_at_its_end_and_nothing_for_an_empty_one() {
-    let mut ed = Editor::default();
+    let mut ed: Editor = Editor::default();
     ed.select_all();
     assert!(!ed.has_selection(), "nothing to select in an empty box");
     ed.put("https://pages.test/start");

@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::gui::theme::tone;
+use lico_gui_primitives::pixels::{blend, keep_rows, line_extent, Lines, Mode};
 
 #[test]
 fn a_glyph_pixel_with_no_coverage_leaves_the_pixel_as_it_was_and_a_full_one_replaces_it() {

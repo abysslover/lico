@@ -2,19 +2,19 @@
 
 use cosmic_text::Buffer;
 
-use super::{attached, prev_boundary, Editor, TAB_COLS};
+use crate::{attached, prev_boundary, Editor, TAB_COLS};
 
-pub(super) const UNDO_PER_SESSION: usize = 32;
-pub(super) const UNDO_BYTES: usize = 128 * 1024;
+pub(crate) const UNDO_PER_SESSION: usize = 32;
+pub(crate) const UNDO_BYTES: usize = 128 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Snap {
+pub(crate) struct Snap {
     pub text: String,
     pub cursor: usize,
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct RowHit {
+pub(crate) struct RowHit {
     pub y0: f32,
     pub y1: f32,
     pub row: usize,
@@ -22,14 +22,14 @@ pub(super) struct RowHit {
 }
 
 /// Maps a relative byte offset in `row_slice` (`self.text[start..end]`) to the byte offset in `shown` (`"> "` / `"  "` + expanded tabs).
-pub(super) fn shown_offset(row_slice: &str, rel_byte: usize) -> usize {
+pub(crate) fn shown_offset(row_slice: &str, rel_byte: usize) -> usize {
     let rel = rel_byte.min(row_slice.len());
     let tabs = row_slice.as_bytes()[..rel].iter().filter(|&&b| b == b'\t').count();
     2 + rel + tabs * (TAB_COLS - 1)
 }
 
 /// Maps a byte offset in `shown` back to a grapheme-aligned relative byte offset in `row_slice`.
-pub(super) fn text_offset_from_shown(row_slice: &str, shown_byte: usize) -> usize {
+pub(crate) fn text_offset_from_shown(row_slice: &str, shown_byte: usize) -> usize {
     if shown_byte <= 2 {
         return 0;
     }
@@ -54,7 +54,7 @@ pub(super) fn text_offset_from_shown(row_slice: &str, shown_byte: usize) -> usiz
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum Move {
+pub enum Move {
     Left,
     Right,
     WordLeft,
@@ -65,24 +65,24 @@ pub(super) enum Move {
     Down,
 }
 
-impl Editor {
-    pub(crate) fn selection_range(&self) -> Option<(usize, usize)> {
+impl<P> Editor<P> {
+    pub fn selection_range(&self) -> Option<(usize, usize)> {
         match self.anchor {
             Some(a) if a != self.cursor && a <= self.text.len() && self.cursor <= self.text.len() => Some((a.min(self.cursor), a.max(self.cursor))),
             _ => None,
         }
     }
 
-    pub(crate) fn has_selection(&self) -> bool {
+    pub fn has_selection(&self) -> bool {
         self.selection_range().is_some()
     }
 
-    pub(crate) fn selected_text(&self) -> Option<String> {
+    pub fn selected_text(&self) -> Option<String> {
         self.selection_range().map(|(lo, hi)| self.text[lo..hi].to_string())
     }
 
     /// Selects all the text, the cursor at its end (a click on the browser's address bar, Ctrl+L).
-    pub(crate) fn select_all(&mut self) {
+    pub fn select_all(&mut self) {
         self.anchor = (!self.text.is_empty()).then_some(0);
         self.cursor = self.text.len();
         self.selecting = false;
@@ -90,7 +90,7 @@ impl Editor {
         self.goal = None;
     }
 
-    pub(crate) fn clear_selection(&mut self) -> bool {
+    pub fn clear_selection(&mut self) -> bool {
         let had = self.has_selection();
         self.anchor = None;
         self.selecting = false;
@@ -99,7 +99,7 @@ impl Editor {
     }
 
     /// Removes the active selection and returns its text, recording an undo step.
-    pub(crate) fn cut_selection(&mut self) -> Option<String> {
+    pub fn cut_selection(&mut self) -> Option<String> {
         let (lo, hi) = self.selection_range()?;
         let out = self.text[lo..hi].to_string();
         self.push_undo();
@@ -110,7 +110,7 @@ impl Editor {
     }
 
     /// Moves the cursor by `mv`; extends selection from `anchor` when `shift` is held, or collapses/clears selection when not.
-    pub(super) fn move_cursor(&mut self, shift: bool, mv: Move) {
+    pub fn move_cursor(&mut self, shift: bool, mv: Move) {
         self.typing_run = false;
         if shift {
             if self.anchor.is_none() {
@@ -164,11 +164,11 @@ impl Editor {
         }
     }
 
-    pub(crate) fn contains(&self, x: f32, y: f32) -> bool {
+    pub fn contains(&self, x: f32, y: f32) -> bool {
         self.rect.map_or(false, |[x0, y0, x1, y1]| x >= x0 && x <= x1 && y >= y0 && y <= y1)
     }
 
-    pub(crate) fn byte_at_point(&self, x: f32, y: f32) -> Option<usize> {
+    pub fn byte_at_point(&self, x: f32, y: f32) -> Option<usize> {
         if self.row_hits.is_empty() {
             return None;
         }
@@ -195,7 +195,7 @@ impl Editor {
         }
     }
 
-    pub(crate) fn mouse_press(&mut self, x: f32, y: f32, shift: bool) -> bool {
+    pub fn mouse_press(&mut self, x: f32, y: f32, shift: bool) -> bool {
         let Some(idx) = self.byte_at_point(x, y) else { return false };
         self.typing_run = false;
         self.goal = None;
@@ -216,7 +216,7 @@ impl Editor {
         true
     }
 
-    pub(crate) fn mouse_drag(&mut self, x: f32, y: f32) -> bool {
+    pub fn mouse_drag(&mut self, x: f32, y: f32) -> bool {
         if !self.selecting {
             return false;
         }
@@ -230,14 +230,14 @@ impl Editor {
         changed
     }
 
-    pub(crate) fn finish_drag(&mut self) {
+    pub fn finish_drag(&mut self) {
         self.selecting = false;
         if self.anchor == Some(self.cursor) {
             self.anchor = None;
         }
     }
 
-    pub(super) fn push_undo(&mut self) {
+    pub(crate) fn push_undo(&mut self) {
         self.redo.clear();
         if self.text.len() > UNDO_BYTES {
             return;
@@ -252,7 +252,7 @@ impl Editor {
         self.trim_undo_bytes();
     }
 
-    pub(super) fn trim_undo_bytes(&mut self) {
+    pub(crate) fn trim_undo_bytes(&mut self) {
         while self.undo.len() > UNDO_PER_SESSION {
             self.undo.pop_front();
         }
@@ -281,7 +281,7 @@ impl Editor {
         }
     }
 
-    pub(crate) fn undo(&mut self) -> bool {
+    pub fn undo(&mut self) -> bool {
         let Some(prev) = self.undo.pop_back() else { return false };
         if self.text.len() <= UNDO_BYTES {
             self.redo.push(Snap { text: std::mem::take(&mut self.text), cursor: self.cursor });
@@ -294,7 +294,7 @@ impl Editor {
         true
     }
 
-    pub(crate) fn redo(&mut self) -> bool {
+    pub fn redo(&mut self) -> bool {
         let Some(next) = self.redo.pop() else { return false };
         if self.text.len() <= UNDO_BYTES {
             self.undo.push_back(Snap { text: std::mem::take(&mut self.text), cursor: self.cursor });
@@ -308,7 +308,7 @@ impl Editor {
     }
 }
 
-pub(super) fn place_layout(ed: &mut Editor, buffer: &Buffer, lines: (usize, usize, Option<(usize, usize)>), at: [f32; 4]) {
+pub(crate) fn place_layout<P>(ed: &mut Editor<P>, buffer: &Buffer, lines: (usize, usize, Option<(usize, usize)>), at: [f32; 4]) {
     let (first_line, rows, caret) = lines;
     let [ox, oy, text_w, s] = at;
     let (mut top, mut bottom) = (f32::MAX, f32::MIN);

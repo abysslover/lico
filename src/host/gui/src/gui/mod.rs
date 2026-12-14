@@ -11,7 +11,7 @@ mod browser_view;
 #[cfg(test)]
 mod browser_view_tests;
 mod call_view;
-mod controls;
+pub(crate) use lico_gui_primitives::{controls, scroll, theme, BACKGROUND, FONT_PX};
 mod editor;
 mod events;
 mod fonts;
@@ -21,13 +21,12 @@ mod panel;
 mod signin_ui; // a lost login: the key on the cards, the sign-in screen it opens and the way back (`M25-P23b`)
 mod picture;
 mod realbar;
-mod scroll;
 #[cfg(test)]
 mod scroll_oracle;
 mod sidebar;
 mod sidebar_calls;
 mod sidebar_heal; // a listing the host did not answer is asked again (M25-P33)
-mod sidebar_nav; mod dirops; mod dirmenu; mod archive; // the file operations of the Directories menu
+mod sidebar_nav; mod dirmenu; use lico_gui_files::{archive, dirops, sidebar_tabs}; // the file operations of the Directories menu
 mod chatmenu; mod continue_ui; mod words_ui; mod dashboard_ui; mod dashboard_host; mod board_ui; mod sandbox_ui; mod sandbox_rows; // the right-click menu of the chat: Model and Effort (`M25-P14c`); the window's side of continuing a conversation in another program (`M25-P19b`)
 mod jobs;
 mod llm_find;
@@ -38,9 +37,9 @@ mod windowstate;
 mod native_prompt;
 
 mod chatcard; mod sidebar_chats; mod terminal; // the Chats tab: the list and its fetch, and what a card says and draws
-mod sidebar_tabs; mod sidebar_bots;
+mod sidebar_bots;
 mod sidebar_render;
-mod tool_fold; mod times; mod blocks; mod block_fold; mod theme; mod theme_host; // when each line was written (`M24-P11a`), the blocks and the gutter (`M24-P11b`), a click selects a whole block and a second one folds it (`M24-P11c`)
+mod tool_fold; mod times; mod blocks; mod block_fold; mod theme_host; // when each line was written (`M24-P11a`), the blocks and the gutter (`M24-P11b`), a click selects a whole block and a second one folds it (`M24-P11c`)
 mod transcript;
 mod ui;
 mod update;
@@ -70,9 +69,7 @@ use wire::{jint, jstr, json_escape};
 const VISIBLE_LINES: usize = 40;
 const LINE_HEX: usize = 88;
 const LINE_CHARS: usize = 200;
-const FONT_PX: f32 = 14.0;
 const LINE_HEIGHT: usize = 18;
-const BACKGROUND: u32 = 0xFF10_1418;
 const NEUTRAL: u32 = 0xFF20_2020;
 const BURST_DRAWS: usize = 8; // draws within a second that count as a flood
 const MIN_FRAME: std::time::Duration = std::time::Duration::from_millis(100); // 10 frames a second while flooded (one frame of the first view takes about 35 ms of software drawing)

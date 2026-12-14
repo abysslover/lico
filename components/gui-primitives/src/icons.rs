@@ -2,10 +2,10 @@
 //! can be (Claude, Codex, Local LLM) and a screen with a prompt (Terminal), drawn by the window itself from rectangles, so that no font glyph has to be checked and each icon is the same pixels in every font. Each is drawn
 //! inside a rectangle, centred, in one colour; the caller draws the button's own fill (and the colour that says it is hovered or greyed). Nothing is drawn outside the rectangle.
 
-use super::super::controls::{fill, Rect};
+use crate::controls::{fill, Rect};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Icon {
+pub enum Icon {
     Plus,
     Bot,
     Browser,
@@ -50,7 +50,7 @@ pub(crate) enum Icon {
 
 impl Icon {
     /// The name the window state gives it.
-    pub(crate) fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Icon::Plus => "plus",
             Icon::Bot => "bot",
@@ -83,7 +83,7 @@ impl Icon {
     }
 
     /// The picture of a program the host names in a terminal (`claude`, `codex`, `agy`); none for any other word.
-    pub(crate) fn of_agent(word: &str) -> Option<Icon> {
+    pub fn of_agent(word: &str) -> Option<Icon> {
         match word {
             "claude" => Some(Icon::Claude),
             "codex" => Some(Icon::Codex),
@@ -92,8 +92,7 @@ impl Icon {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) const ALL: [Icon; 27] = [Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard];
+    pub const ALL: [Icon; 27] = [Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard];
 }
 
 type Put<'a> = dyn FnMut(f32, f32, f32, f32, u32) + 'a;
@@ -139,7 +138,7 @@ fn polygon(put: &mut Put, pts: &[(f32, f32)], col: u32) {
 }
 
 /// Draws `icon` centred in `r` in `ink`; `ground` is the colour of the button under it (the eyes and the mouth of the bot and the inside of the browser window are that colour).
-pub(crate) fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: Rect, ink: u32, ground: u32) {
+pub fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: Rect, ink: u32, ground: u32) {
     let (w, h) = (r[2] - r[0], r[3] - r[1]);
     let size = w.min(h);
     if size < 8.0 {

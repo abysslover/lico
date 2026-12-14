@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 use std::sync::{mpsc, Arc};
 use std::time::Instant;
 
-use cosmic_text::{Buffer, BufferLine, Color, FontSystem, LineEnding, Metrics, Scroll, Shaping, SwashCache, SwashContent};
+use cosmic_text::{Buffer, BufferLine, Color, FontSystem, LineEnding, Metrics, Scroll, Shaping, SwashCache};
 use serde_json::{json, Value};
 use softbuffer::Surface;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -17,13 +17,14 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::Window;
 
 use super::controls::{self, Action, Controls};
+pub(in crate::gui) use lico_gui_primitives::icons;
+#[cfg(test)]
+pub(in crate::gui) use lico_gui_primitives::pixels::blit;
+pub(in crate::gui) use lico_gui_primitives::pixels::{self, blit_with, rect};
 #[path = "attn.rs"]
 mod attn;
-#[path = "ui_pixels.rs"]
-mod pixels;
 #[path = "ui_compose.rs"]
 mod compose;
-pub(in crate::gui) use pixels::{blit, blit_with, rect};
 #[path = "row.rs"]
 pub(crate) mod row;
 #[path = "reconnect.rs"]
@@ -33,8 +34,6 @@ pub(crate) use row::{clock_text, memrow, Row};
 pub(super) mod clip;
 #[path = "search.rs"]
 mod search;
-#[path = "icons.rs"]
-pub(in crate::gui) mod icons;
 #[path = "tabs.rs"]
 mod tabs;
 #[path = "telemetry.rs"]
@@ -650,3 +649,6 @@ impl App {
 #[cfg(test)]
 #[path = "ui_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "ui_pixels_tests.rs"]
+mod pixels_tests;

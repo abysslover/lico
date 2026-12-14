@@ -6,10 +6,9 @@ use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
-use super::selection::Move;
 use super::super::picture::fetch_pasted;
 use super::super::{emit_ime, jstr, App, Ev};
-use super::{Prompt, MAX_ROWS, PASTE_FETCH};
+use super::{Move, Prompt, MAX_ROWS, PASTE_FETCH};
 
 impl App {
     /// The editor's part of the dump. While a panel owns the line (a sign-in code is typed or pasted into it) the dump has the length and not the text.
@@ -238,7 +237,7 @@ impl App {
         }
         let session = self.prompt_target_id();
         let ed = &mut self.ed;
-        let (stamp, empty, note) = (ed.stamp, ed.is_empty(), ed.note.take());
+        let (stamp, empty, note) = (ed.stamp(), ed.is_empty(), ed.take_note());
         let handled = match &event.logical_key {
             Key::Named(NamedKey::Enter) if shift && !ctrl => ed.put("\n") || true,
             Key::Named(NamedKey::ArrowLeft) => {
@@ -258,27 +257,11 @@ impl App {
                 true
             }
             Key::Named(NamedKey::ArrowUp) if !ctrl => {
-                if shift {
-                    ed.move_cursor(true, Move::Up);
-                } else {
-                    ed.anchor = None;
-                    ed.typing_run = false;
-                    if !(ed.on_first_row() && ed.recall_older(&session)) && !ed.vertical(false) {
-                        (ed.cursor, ed.goal) = (0, None);
-                    }
-                }
+                ed.up_or_recall(shift, &session);
                 true
             }
             Key::Named(NamedKey::ArrowDown) if !ctrl => {
-                if shift {
-                    ed.move_cursor(true, Move::Down);
-                } else {
-                    ed.anchor = None;
-                    ed.typing_run = false;
-                    if !(ed.on_last_row() && ed.recall_newer(&session)) && !ed.vertical(true) {
-                        (ed.cursor, ed.goal) = (ed.text.len(), None);
-                    }
-                }
+                ed.down_or_recall(shift, &session);
                 true
             }
             Key::Named(NamedKey::Delete) if !ctrl => ed.delete() || true,
@@ -304,10 +287,10 @@ impl App {
             _ => false,
         };
         if !handled {
-            ed.note = note;
+            ed.restore_note(note);
             return false;
         }
-        if self.ed.stamp != stamp {
+        if self.ed.stamp() != stamp {
             emit_ime("text", self.ed.text());
         }
         self.dirty = true;

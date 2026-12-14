@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap};
 
-use super::ui::{blit, rect};
-use super::FONT_PX;
+use crate::pixels::{blit, rect};
+use crate::{wide, FONT_PX};
 
 pub type Rect = [f32; 4]; // x0, y0, x1, y1 in window pixels
 
@@ -147,10 +147,9 @@ impl Controls {
         self.label(fs, text).0.layout_runs().flat_map(|r| r.glyphs.iter().map(|g| (g.start, g.end, g.x, g.x + g.w)).collect::<Vec<_>>()).collect()
     }
 
-    /// Gives the editor the geometry of `text` drawn as one row at `at` (x of the text's start, y of its top, its width, the scale): its caret, selection and boxes for the mouse.
-    pub fn place_editor(&mut self, fs: &mut FontSystem, ed: &mut super::editor::Editor, text: &str, caret: Option<(usize, usize)>, at: [f32; 4]) {
-        let entry = self.label(fs, text);
-        ed.place(&entry.0, (0, 1, caret), at);
+    /// Shapes `text` as one row (if not already cached) and returns its buffer for callers that compute editor geometry.
+    pub fn label_buffer(&mut self, fs: &mut FontSystem, text: &str) -> &Buffer {
+        &self.label(fs, text).0
     }
 
     /// The width a text takes when drawn.
@@ -159,7 +158,6 @@ impl Controls {
     }
 
     /// A text with its top left at (x, y), cut at `clip_x`; returns its width.
-    #[allow(clippy::too_many_arguments)]
     pub fn text(&mut self, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, x: f32, y: f32, clip_x: i32, text: &str, ink: Color) -> f32 {
         let entry = self.label(fs, text);
         let w = entry.1;
@@ -168,7 +166,6 @@ impl Controls {
     }
 
     /// A filled box with its label inside, and the action a click on it means.
-    #[allow(clippy::too_many_arguments)]
     pub fn button(&mut self, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, r: Rect, label: &str, fill: u32, ink: Color, action: Action) {
         rect(buf, width, height, r[0] as i32, r[1] as i32, (r[2] - r[0]) as i32, (r[3] - r[1]) as i32, fill);
         let tw = self.width(fs, label);
@@ -178,7 +175,6 @@ impl Controls {
     }
 
     /// A row of a list: highlighted when selected, its text cut at the row's right edge.
-    #[allow(clippy::too_many_arguments)]
     pub fn row(&mut self, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, r: Rect, label: &str, selected: bool, ink: Color, action: Action) {
         if selected {
             rect(buf, width, height, r[0] as i32, r[1] as i32, (r[2] - r[0]) as i32, (r[3] - r[1]) as i32, 0xFF22_3A58);
@@ -208,7 +204,7 @@ pub fn fill(buf: &mut [u32], width: usize, height: usize, r: Rect, color: u32) {
 /// breaking at spaces when possible so approval prompts never run under the right-aligned Allow/Deny buttons.
 pub fn wrap_cols(text: &str, max_cols: usize) -> Vec<String> {
     let cap = max_cols.max(12);
-    let col_w = |c: char| if super::editor::wide(c) { 2 } else { 1 };
+    let col_w = |c: char| if wide(c) { 2 } else { 1 };
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut cur_cols = 0usize;

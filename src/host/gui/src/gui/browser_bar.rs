@@ -164,7 +164,7 @@ impl App {
             let caret_x = prompt.caret.map_or(text_w, |(_, off)| spans.iter().find(|g| g.0 >= off).map(|g| g.2).or_else(|| spans.last().map(|g| g.3)).unwrap_or(shift) - shift);
             let dx = scroll(caret_x, 1.5 * s, AHEAD_COLS * char_w, text_w, iw as f32);
             let origin = tx0 - shift - dx;
-            controls.place_editor(fs, ed, &drawn, prompt.caret, [origin, inner[1], text_w + shift, s]);
+            ed.place(controls.label_buffer(fs, &drawn), (0, 1, prompt.caret), [origin, inner[1], text_w + shift, s]);
             for r in &ed.sel_rects {
                 controls::fill(&mut scratch, iw, ih, [r[0] - tx0, r[1] - inner[1], r[2] - tx0, r[3] - inner[1]], SELECT);
             }

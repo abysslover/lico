@@ -1,0 +1,33 @@
+# lico-gui-primitives 0.0.1: the specification
+
+**Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
+
+## Modules and Public API
+
+| Item / Module | Key Exports |
+|---|---|
+| root (`lico_gui_primitives`) | `FONT_PX` (`14.0`), `BACKGROUND` (`0xFF10_1418`), `wide(c: char) -> bool` |
+| `pixels` | `keep_rows`, `line_extent`, `Mode`, `Lines`, `rect`, `blit`, `blit_with`, `blend` |
+| `theme` | `Choice` (`Dark`, `Light`, `System`), `Mode` (`Dark`, `Light`), `resolve`, `tone_with`, `set_mode`, `mode`, `Scope`, `scoped`, `tone`, `tone_ink`, `parse_system` |
+| `scroll` | `Cause` (18 variants, `Cause::ALL`, `Cause::name`), `Extent`, `Key`, `LineRec`, `Overlay`, `Composed`, `Now`, `Shift`, `decide` |
+| `controls` | `Rect`, `Action`, `Hit`, `Controls` (`begin`, `label_buffer`, `glyph_spans`, `width`, `text`, `button`, `row`, `target`, `hit_at`), `fill`, `wrap_cols` |
+| `icons` | `Icon` (27 variants, `Icon::ALL`, `Icon::name`, `Icon::of_agent`), `draw` |
+
+## Invariants
+
+- **Layer-0 purity.** Zero dependencies on `lico-gui`, `lico-host`, `winit`, `softbuffer`, or any other `lico-*` component; only `cosmic-text` (`=0.19.0`) and `std`.
+- **Theme thread isolation and involution.** `theme::mode()` is stored in a `thread_local!`; `theme::scoped` restores the prior mode on drop. `theme::tone_with(Mode::Light, color)` preserves alpha and mirrors lightness while preserving hue and chroma, so applying it twice returns the original colour.
+- **Default-deny scroll step.** `scroll::decide` returns `Ok(Shift)` only when every pixel-affecting condition (`allowed`, buffer `age == 1`, scale, fonts, geometry, overlays, line alignment, `row_height`, and glyph overhangs) is verified harmless; otherwise it returns `Err(Cause)`.
+- **Clipped pixel drawing.** `pixels::rect`, `pixels::blit_with`, and `icons::draw` clip every write strictly within the frame and target bounds.
+
+## Dependencies
+
+`cosmic-text = "=0.19.0"` and `std`.
+
+## Tests
+
+- 31 unit tests moved from `src/host/gui/src/gui/`:
+  - `theme_tests.rs` (12): choice cycling, word parsing, system theme parsing/resolution, lightness mirroring involution, alpha preservation, thread-local isolation, `Scope` restoration, and `tone_ink`.
+  - `scroll.rs` (5): upward shift geometry, bottom-only additions, all 17 non-shift `Cause` branches, dropped-line overhang bounds, and prompt/header overhang clamping.
+  - `icons.rs` (14): bounds clipping, visual/name uniqueness across all 27 icons, bar counts/holes on `Level`, centering, piece counts, `of_agent`, and too-small rectangles.
+- Contract tests (`tests/contract.rs`): root constants and `wide()`, `pixels::blend`/`rect`/`keep_rows`/`blit_with`/`line_extent`, `controls::Controls` caching/hit-testing/`wrap_cols`, `theme`, `scroll`, and `icons`.

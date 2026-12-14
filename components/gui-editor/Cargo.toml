@@ -1,0 +1,21 @@
+[package]
+name = "lico-gui-editor"
+version = "0.0.1"
+edition = "2021"
+description = "The pure text-editor engine of the input box: draft text, cursor and selection, grapheme-safe movement and wrapping, paste normalisation, per-session drafts, sent-input recall, bounded per-session undo/redo, and glyph hit-testing."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+cosmic-text = "=0.19.0"
+lico-core = { path = "../core" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Hold the display-free text-editor engine of the input box: draft text, cursor, selection, grapheme-safe movement and wrapping, paste normalisation, per-session drafts, sent-input recall, bounded per-session undo/redo, and cosmic-text layout hit-testing, with no window, host, or clipboard dependency."
+spec = "SPEC.md"
+depends = ["lico-core"]
+external = []
+budget = { mib = 256, seconds = 30 }

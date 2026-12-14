@@ -29,6 +29,9 @@ lico-vt = { path = "../../../components/vt" }
 lico-driver = { path = "../../../components/driver" }
 lico-host-fs = { path = "../../../components/host-fs" }
 lico-screen = { path = "../../../components/screen" }
+lico-gui-primitives = { path = "../../../components/gui-primitives" }
+lico-gui-editor = { path = "../../../components/gui-editor" }
+lico-gui-files = { path = "../../../components/gui-files" }
 
 [dev-dependencies]
 lico-host = { path = "../hostd", features = ["testing"] }

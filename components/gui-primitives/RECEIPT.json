@@ -1,0 +1,70 @@
+{
+  "component": "lico-gui-primitives",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 30
+    },
+    "compile_s": 44.6,
+    "peak_mib": 0.0,
+    "wall_s": 0.01
+  },
+  "date": "2026-12-14",
+  "hash": "fd41f63196f60dfcec3e2de0be5df005c7d6002b21e0f4a4f1db21bfce723f85",
+  "inputs": {
+    "dependencies": [],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "2e80879136b5d344a5428a3d56fb283521bbe9ec22e4fb7ca461b5cf3c56ab73"
+      ],
+      [
+        "SPEC.md",
+        "3b5b424f68eff605bed4c9034779f3394a5b13805b65cdf0ccf1f4504c58f3df"
+      ],
+      [
+        "src/controls.rs",
+        "c8a604a0b08ef6b1074e54ceb3fb6acefc740adee4517e6da63efb78b12c10a3"
+      ],
+      [
+        "src/icons.rs",
+        "bd483d84bb970fe52fe11b435504de2c01dcc9d123c8a8f2f6f2714beb2f1303"
+      ],
+      [
+        "src/lib.rs",
+        "8921d35a381760b413f28fc6bdd8edd451660ea78ea411e07401bfbe8237d403"
+      ],
+      [
+        "src/pixels.rs",
+        "38e956c66079a6d5115bb7d03e62efe93f41d1f4879a7c5fc50379c72dc2c6e0"
+      ],
+      [
+        "src/scroll.rs",
+        "37dc52f10fd1351023a9e68d60dae3303548823c3d7bbcf11c891f63fd867407"
+      ],
+      [
+        "src/theme.rs",
+        "d91bc18b349e9566005c8d6426637db2c7319b1d7943ab045d986b7eea3d897f"
+      ],
+      [
+        "src/theme_tests.rs",
+        "69c5d478f071558be7fc161734abd7d2c05b80ebaeea75fe21111dc843b08a59"
+      ],
+      [
+        "tests/contract.rs",
+        "4055612c76a6ee03afed8e6b273ede35b05fa02cb9382e26c9d1613463bb9628"
+      ]
+    ],
+    "lock": "d7efd0a7a7eb25218a7ce848b1eb6928465a7569604a6f4a3189e9480e0adf8c",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 35,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 35
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

@@ -54,7 +54,7 @@ fn enter_on_a_draft_that_was_typed_before_the_mark_came_sends_nothing_and_keeps_
     a.send_draft();
     assert_eq!((a.sent_count, a.pending_inputs.len()), (0, 0), "nothing was sent");
     assert_eq!(a.ed.text(), "hello", "the draft stays where it was");
-    assert_eq!(a.ed.note.as_deref(), Some("읽기 전용 (codex)"));
+    assert_eq!(a.ed.note(), Some("읽기 전용 (codex)"));
 }
 
 #[test]

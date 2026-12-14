@@ -7,10 +7,10 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// The most items an archive may hold, and the most bytes its items may add up to, for the window to open it.
-pub(crate) const MAX_MEMBERS: usize = 100_000;
-pub(crate) const MAX_TOTAL: u64 = 8 << 30;
+pub const MAX_MEMBERS: usize = 100_000;
+pub const MAX_TOTAL: u64 = 8 << 30;
 /// How long one archive may take before it is stopped and what it made is removed.
-pub(crate) const RUN_LIMIT: Duration = Duration::from_secs(30 * 60);
+pub const RUN_LIMIT: Duration = Duration::from_secs(30 * 60);
 /// How much of a tool's error text is read, and how much of a listing (the rest of a longer one is a refusal).
 const ERR_LIMIT: usize = 4096;
 const LISTING_LIMIT: usize = 64 << 20;
@@ -20,14 +20,14 @@ const LINE_BREAK: &str = "a name has a line break (the list of the archive canno
 const UNREADABLE: &str = "the list of the archive could not be read";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Format {
+pub enum Format {
     Zip,
     Tar,
 }
 
 /// One item of an archive as its listing says: the kind letter (`-` file, `d` folder, `l` and `h` links, `?` no kind given, others devices), the size and the name.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) struct Member {
+pub struct Member {
     pub kind: char,
     pub size: u64,
     pub name: String,
@@ -35,26 +35,26 @@ pub(crate) struct Member {
 
 /// What a run answered: whether it ended well, what it wrote (up to what was asked) and the first 4 KiB of its error text.
 #[derive(Debug)]
-pub(crate) struct Ran {
+pub struct Ran {
     pub ok: bool,
     pub out: Vec<u8>,
     pub err: String,
 }
 
 /// The format of an archive by the ending of its name (in any case) and the length of that ending; None when the name is not one (a name that is only an ending is a hidden file, not an archive).
-pub(crate) fn kind_of(name: &str) -> Option<(Format, usize)> {
+pub fn kind_of(name: &str) -> Option<(Format, usize)> {
     const ENDINGS: [(&str, Format); 8] = [(".tar.gz", Format::Tar), (".tgz", Format::Tar), (".tar.bz2", Format::Tar), (".tbz2", Format::Tar), (".tar.xz", Format::Tar), (".txz", Format::Tar), (".zip", Format::Zip), (".tar", Format::Tar)];
     let lower = name.to_ascii_lowercase();
     ENDINGS.iter().find(|(end, _)| lower.ends_with(end) && lower.len() > end.len()).map(|(end, format)| (*format, end.len()))
 }
 
 /// The name of an archive without its ending.
-pub(crate) fn stem_of(name: &str) -> Option<&str> {
+pub fn stem_of(name: &str) -> Option<&str> {
     kind_of(name).map(|(_, ending)| &name[..name.len() - ending])
 }
 
 /// The first name beside `parent`'s items that nothing holds: `wanted` + `ending`, then `wanted 2` + `ending`, and so on (a link that points nowhere holds its name). None after a thousand.
-pub(crate) fn free_name(parent: &Path, wanted: &str, ending: &str) -> Option<String> {
+pub fn free_name(parent: &Path, wanted: &str, ending: &str) -> Option<String> {
     (1..=1000).map(|n| if n == 1 { format!("{wanted}{ending}") } else { format!("{wanted} {n}{ending}") }).find(|name| std::fs::symlink_metadata(parent.join(name)).is_err())
 }
 
@@ -64,7 +64,7 @@ fn shown(name: &str) -> String {
 }
 
 /// Why the window will not open an archive that holds `members`, in words for the person; None when it holds nothing it should not. Nothing has been written when this answers.
-pub(crate) fn member_problem(members: &[Member]) -> Option<String> {
+pub fn member_problem(members: &[Member]) -> Option<String> {
     if members.len() > MAX_MEMBERS {
         return Some("it holds more than 100,000 items".into());
     }
@@ -124,7 +124,7 @@ fn zip_footer(line: &str) -> bool {
 }
 
 /// The items of an archive from the output of `unzip -Z`. A name with a line break makes lines that are no item (or one too many): the whole listing is then refused, because what it shows cannot be trusted. The first line, the second (with the number of items) and the last must be where they are.
-pub(crate) fn zip_listing(text: &str) -> Result<Vec<Member>, String> {
+pub fn zip_listing(text: &str) -> Result<Vec<Member>, String> {
     let lines: Vec<&str> = text.split_terminator('\n').collect();
     if lines.len() == 2 && lines[0].starts_with("Archive:") && lines[1].starts_with("Empty zip file") {
         return Ok(Vec::new());
@@ -198,12 +198,12 @@ fn tar_member(line: &str) -> Result<Member, String> {
 }
 
 /// The items of an archive from the output of `tar --list --verbose --numeric-owner --quoting-style=escape`: one line each.
-pub(crate) fn tar_listing(text: &str) -> Result<Vec<Member>, String> {
+pub fn tar_listing(text: &str) -> Result<Vec<Member>, String> {
     text.split_terminator('\n').map(tar_member).collect()
 }
 
 /// The full path of a tool in the short list of places the window runs tools from; None when it is not there or the name is not a plain name.
-pub(crate) fn find_tool(name: &str) -> Option<PathBuf> {
+pub fn find_tool(name: &str) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     if name.is_empty() || name.contains('/') || name.contains('\0') {
         return None;
@@ -212,19 +212,19 @@ pub(crate) fn find_tool(name: &str) -> Option<PathBuf> {
 }
 
 /// Why an archive of this format cannot be opened on this machine (the tool is not installed); None when it can.
-pub(crate) fn tool_missing(format: Format) -> Option<&'static str> {
+pub fn tool_missing(format: Format) -> Option<&'static str> {
     match format {
         Format::Zip => find_tool("unzip").is_none().then_some("unzip is not installed"),
         Format::Tar => find_tool("tar").is_none().then_some("tar is not installed"),
     }
 }
 
-pub(crate) fn zip_missing() -> bool {
+pub fn zip_missing() -> bool {
     find_tool("zip").is_none()
 }
 
 /// The language the tools run in: the person's own when it is a UTF-8 one, else `C.UTF-8`, so that a name in Korean is kept as it is.
-pub(crate) fn lang_from(var: Option<&str>) -> String {
+pub fn lang_from(var: Option<&str>) -> String {
     match var {
         Some(lang) if lang.to_ascii_lowercase().contains("utf-8") || lang.to_ascii_lowercase().contains("utf8") => lang.to_string(),
         _ => "C.UTF-8".into(),
@@ -252,7 +252,7 @@ fn read_cut(mut pipe: impl Read, keep: usize, stop: bool) -> (Vec<u8>, bool) {
 }
 
 /// Runs a tool in `cwd` with no shell, a cleared environment (the short `PATH` and a UTF-8 language) and no input, and waits for it for `limit`. What it writes is kept up to `keep_out` bytes (0: thrown away; an answer longer than that is an error); its error text is kept up to 4 KiB. A run past the limit is killed.
-pub(crate) fn run(mut cmd: Command, cwd: &Path, limit: Duration, keep_out: usize) -> Result<Ran, String> {
+pub fn run(mut cmd: Command, cwd: &Path, limit: Duration, keep_out: usize) -> Result<Ran, String> {
     cmd.current_dir(cwd).env_clear().env("PATH", PATH).env("LANG", lang_from(std::env::var("LANG").ok().as_deref())).stdin(Stdio::null());
     cmd.stdout(if keep_out > 0 { Stdio::piped() } else { Stdio::null() }).stderr(Stdio::piped());
     let began = Instant::now();
@@ -291,7 +291,7 @@ fn said(tool: &str, ran: &Ran) -> String {
 }
 
 /// Makes `name.zip` beside `name` in `parent` (the first free name, nothing is replaced) with the system's `zip`, which stores a link as a link and never follows it. The work is done in a hidden folder beside it and moved into place at the end, so that nothing partial is ever left in `parent`: a failed or stopped run leaves nothing. The name of the new archive, or why not.
-pub(crate) fn compress_within(parent: &Path, name: &str, limit: Duration) -> Result<String, String> {
+pub fn compress_within(parent: &Path, name: &str, limit: Duration) -> Result<String, String> {
     if name.is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\0') {
         return Err("that is not a name".into());
     }
@@ -324,7 +324,7 @@ fn place(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// Opens `archive` (an absolute path to a file whose name ends like an archive) into a new folder beside it named without the ending (the first free name; nothing is replaced). The members are listed and vetted first: an archive that holds what `member_problem` refuses is refused and nothing is written. A failure or a stop removes the folder that was made. The new folder, or why not.
-pub(crate) fn extract_within(archive: &Path, limit: Duration) -> Result<PathBuf, String> {
+pub fn extract_within(archive: &Path, limit: Duration) -> Result<PathBuf, String> {
     let began = Instant::now();
     if !archive.is_absolute() {
         return Err("it needs a full path".into());

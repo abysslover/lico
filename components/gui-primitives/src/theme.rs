@@ -1,6 +1,6 @@
 //! The theme of the window (`M24-P11d`, the owner's words of 2026-11-26): dark, light or the desktop's, one icon that goes round the three. The window has no palette (its colours are
-//! constants and literals in nearly every file), so the light look is a **mapping** of the colour of what is painted, applied where a colour reaches the pixels: the fills (`ui::rect`),
-//! the ink of a glyph (`ui::blit_with`) and the few whole bands painted straight into the buffer. The mapping mirrors the lightness of a colour and keeps its hue and chroma:
+//! constants and literals in nearly every file), so the light look is a **mapping** of the colour of what is painted, applied where a colour reaches the pixels: the fills (`pixels::rect`),
+//! the ink of a glyph (`pixels::blit_with`) and the few whole bands painted straight into the buffer. The mapping mirrors the lightness of a colour and keeps its hue and chroma:
 //! every channel moves by `255 - (max + min)`, so the channels' range `[min, max]` becomes `[255 - max, 255 - min]`, nothing is clamped, and doing it twice gives the colour back.
 //! Dark is the identity. Images (a page of the browser tab, a pasted picture, a colour glyph) are never mapped.
 //!

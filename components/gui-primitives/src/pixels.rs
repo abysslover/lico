@@ -1,24 +1,28 @@
 //! The pixel work of the main view (moved out of `ui.rs` by M28-P07g so that it is under 800 lines): the scroll step's move of kept rows, the rows a glyph run reaches, the filled
 //! rectangle, and the blit of a text buffer into the frame (a covered pixel replaced, a partly covered one mixed per channel).
 
-use super::*;
+use cosmic_text::{Buffer, Color, FontSystem, SwashCache, SwashContent};
+
+use crate::scroll::{self, Extent};
+use crate::theme::{tone, tone_ink};
+use crate::BACKGROUND;
 
 /// The scroll step's move: the kept rows go to their new place, every other row is background, and the list column is background again
 /// (it is drawn anew with its rows). What follows is the code of a full repaint.
-pub(super) fn keep_rows(buf: &mut [u32], width: usize, list_w: usize, shift: &scroll::Shift, cleared: &[(i32, i32)]) {
+pub fn keep_rows(buf: &mut [u32], width: usize, list_w: usize, shift: &scroll::Shift, cleared: &[(i32, i32)]) {
     if shift.dy != 0 {
         buf.copy_within(shift.lo as usize * width..shift.hi as usize * width, (shift.lo + shift.dy) as usize * width);
     }
     for &(a, b) in cleared {
-        buf[a as usize * width..b as usize * width].fill(super::super::theme::tone(BACKGROUND));
+        buf[a as usize * width..b as usize * width].fill(tone(BACKGROUND));
     }
     for y in (shift.lo + shift.dy) as usize..(shift.hi + shift.dy) as usize {
-        buf[y * width..y * width + list_w.min(width)].fill(super::super::theme::tone(BACKGROUND));
+        buf[y * width..y * width + list_w.min(width)].fill(tone(BACKGROUND));
     }
 }
 
 /// The pixel rows that the glyph bitmaps of one buffer line reach, without drawing anything.
-pub(super) fn line_extent(buffer: &mut Buffer, fs: &mut FontSystem, swash: &mut SwashCache, line: usize, ox: i32, oy: i32) -> Extent {
+pub fn line_extent(buffer: &mut Buffer, fs: &mut FontSystem, swash: &mut SwashCache, line: usize, ox: i32, oy: i32) -> Extent {
     let mut extent = Extent::EMPTY;
     for run in buffer.layout_runs().filter(|run| run.line_i == line) {
         for glyph in run.glyphs {
@@ -35,19 +39,20 @@ pub(super) fn line_extent(buffer: &mut Buffer, fs: &mut FontSystem, swash: &mut 
 }
 
 /// What `blit_with` does with the glyphs of one buffer line.
-pub(in crate::gui) enum Mode<'a> {
+pub enum Mode<'a> {
     All,
     Skip,
     Rows(&'a [(i32, i32)]), // only the pixel rows in these ranges
 }
 
 /// Per buffer line: what to draw of it, and where the extents of the lines that were drawn in full are written.
-pub(in crate::gui) struct Lines<'a> {
+pub struct Lines<'a> {
     pub modes: &'a [Mode<'a>],
     pub extents: &'a mut [Extent],
 }
 
-pub(in crate::gui) fn rect(buf: &mut [u32], width: usize, height: usize, x: i32, y: i32, w: i32, h: i32, color: u32) { let color = super::super::theme::tone(color); // M24-P11d: the colour as the theme paints it
+pub fn rect(buf: &mut [u32], width: usize, height: usize, x: i32, y: i32, w: i32, h: i32, color: u32) {
+    let color = tone(color); // M24-P11d: the colour as the theme paints it
     for row in y.max(0)..(y + h).min(height as i32) {
         for col in x.max(0)..(x + w).min(width as i32) {
             if let Some(px) = buf.get_mut(row as usize * width + col as usize) {
@@ -57,12 +62,11 @@ pub(in crate::gui) fn rect(buf: &mut [u32], width: usize, height: usize, x: i32,
     }
 }
 
-pub(in crate::gui) fn blit(buffer: &mut Buffer, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, ox: i32, oy: i32, clip_x: i32, ink: Color) {
+pub fn blit(buffer: &mut Buffer, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, ox: i32, oy: i32, clip_x: i32, ink: Color) {
     blit_with(buffer, fs, swash, buf, width, height, ox, oy, clip_x, ink, None);
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(in crate::gui) fn blit_with(buffer: &mut Buffer, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, ox: i32, oy: i32, clip_x: i32, ink: Color, mut lines: Option<Lines>) {
+pub fn blit_with(buffer: &mut Buffer, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, ox: i32, oy: i32, clip_x: i32, ink: Color, mut lines: Option<Lines>) {
     // what `Buffer::draw` does, but a glyph's bitmap is blended row by row from its pixels (most are empty) instead of through a callback per pixel
     buffer.shape_until_scroll(fs, false);
     let clip = clip_x.min(width as i32);
@@ -74,7 +78,7 @@ pub(in crate::gui) fn blit_with(buffer: &mut Buffer, fs: &mut FontSystem, swash:
         }
         for glyph in run.glyphs {
             let physical = glyph.physical((0., run.line_y), 1.0);
-            let ink = super::super::theme::tone_ink(glyph.color_opt.unwrap_or(ink));
+            let ink = tone_ink(glyph.color_opt.unwrap_or(ink));
             let Some(image) = swash.get_image(fs, physical.cache_key).as_ref() else { continue };
             let (gw, gh) = (image.placement.width as i32, image.placement.height as i32);
             let (x0, y0) = (physical.x + image.placement.left + ox, physical.y - image.placement.top + oy);
@@ -120,7 +124,7 @@ pub(in crate::gui) fn blit_with(buffer: &mut Buffer, fs: &mut FontSystem, swash:
 
 /// One pixel of a glyph over what is there: a covered pixel is replaced, a partly covered one is mixed per channel.
 #[inline(always)]
-fn blend(dst: &mut u32, r: u32, g: u32, b: u32, alpha: u32) {
+pub fn blend(dst: &mut u32, r: u32, g: u32, b: u32, alpha: u32) {
     if alpha == 0 {
         return;
     }
@@ -134,7 +138,3 @@ fn blend(dst: &mut u32, r: u32, g: u32, b: u32, alpha: u32) {
         0xFF00_0000 | mix(r, 16) << 16 | mix(g, 8) << 8 | mix(b, 0)
     };
 }
-
-#[cfg(test)]
-#[path = "ui_pixels_tests.rs"]
-mod tests;
