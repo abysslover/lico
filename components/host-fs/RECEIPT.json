@@ -5,20 +5,20 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.4,
-    "peak_mib": 11.5,
-    "wall_s": 0.37
+    "compile_s": 1.4,
+    "peak_mib": 13.8,
+    "wall_s": 1.45
   },
   "date": "2026-12-14",
-  "hash": "233d292af776a598737a2c2e1a1b193ad86c457c2dd2e08bf808213c7b70c24b",
+  "hash": "4dcb97cd45e22ed8c2c32ce68a009d2f4cef639245ba91facf6c8a72f1ca837c",
   "inputs": {
     "dependencies": [
       {
-        "hash": "d8b13f3898dc3a14e8fcb99384dc0d5044af162a408954b27aabda02f4b29a7e",
+        "hash": "4cc68405b222f900cee8af2f08694bfab0b81f6b94d457272dd1dddee44aaab3",
         "name": "lico-core"
       },
       {
-        "hash": "04d2e5875b9616af8fbd1fe2afe9a6aa622f7962c45f227b45481504f4711098",
+        "hash": "0d3729a03a647963670d405b882d111a7a58cc5809d26750c913a9c85221f674",
         "name": "lico-driver"
       },
       {

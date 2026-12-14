@@ -83,8 +83,8 @@ pub struct Form {
     pub(super) local_host_idx: usize,
     pub(super) host_popup_open: bool,
     pub(super) host_popup_sel: usize,
-    pub(super) host_popup_top: usize,
-    pub(super) scan_host: Option<String>,
+    pub(super) host_popup_top: usize, pub(super) scan_host: Option<String>,
+    pub(super) sidebar_host: Option<String>, pub(super) sidebar_cwd: Option<String>,
     pub(super) servers: Vec<Server>,
     pub(super) server: usize,
     pub(super) local_model: String,
@@ -157,7 +157,7 @@ impl Panel {
 /// The request the form makes: a folder and a name only when given (a name may be any text, `default` too), a model and an effort only when not the default.
 fn request_of(p: &Panel, f: &Form) -> Value {
     if f.local {
-        return f.servers.get(f.server).map_or_else(|| json!({"op": "session.create", "kind": "local"}), |s| local_rows::request(s, &f.local_model, &f.name, 0));
+        return f.servers.get(f.server).map_or_else(|| json!({"op": "session.create", "kind": "local"}), |s| local_rows::request(s, &f.local_model, &f.name, 0, local::local_cwd_for(f, s.ssh_host.as_deref())));
     }
     if let Some(dir) = &f.bot_dir {
         let mut pin = json!({"op": "bot.pin", "dir": dir, "kind": p.provider});
@@ -232,6 +232,7 @@ impl App {
             last["cwd"].as_str().unwrap_or("").to_string()
         };
         let sidebar_host = self.ui.sidebar.ssh_host.clone();
+        let sidebar_cwd = (!self.ui.sidebar.global_scope && !self.ui.sidebar.cwd.is_empty()).then(|| self.ui.sidebar.cwd.clone());
         let Some(p) = self.ui.panel.as_mut() else { return };
         let kind = match last["kind"].as_str() {
             Some(k) if PROVIDERS.contains(&k) => k,
@@ -267,7 +268,7 @@ impl App {
             folder: default_folder, is_git: false, git_repo: String::new(), checked_folder: "\x00".to_string(),
             worktree: false, branch: String::new(), name: String::new(), model, effort, models, efforts,
             recent: list("recent"), pending_start_req: 0, local: kind == "local", local_hosts, local_host_idx,
-            host_popup_open: false, host_popup_sel: local_host_idx, host_popup_top: 0, scan_host: None,
+            host_popup_open: false, host_popup_sel: local_host_idx, host_popup_top: 0, scan_host: None, sidebar_host, sidebar_cwd,
             local_model: if kept_matches { kept.as_ref().map_or_else(String::new, |s| s.models[0].clone()) } else { String::new() },
             servers: if kept_matches { kept.iter().cloned().collect() } else { Vec::new() },
             server: 0, kept, scanned: false, scan_req: 0, wiz: None, bot_dir: None,
@@ -315,6 +316,8 @@ impl App {
             });
         }
         self.with_form(|_, f| {
+            f.sidebar_host = local_target.clone();
+            f.sidebar_cwd = (!folder.trim().is_empty()).then(|| folder.clone());
             if let Some(host) = local_target.as_deref() {
                 local::select_local_host_name(f, Some(host));
             }

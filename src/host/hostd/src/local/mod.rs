@@ -99,6 +99,10 @@ impl Driver for Port {
         self.local.accepts(target)
     }
 
+    fn accepts_cwd(&self) -> bool {
+        true
+    }
+
     fn start(&self, shared: &Opaque, session: &Opaque) -> Result<Box<dyn Link>, &'static str> {
         let shared: Arc<Shared> = shared.clone().downcast().map_err(|_| "bad_request")?;
         let session: Arc<Mutex<Session>> = session.clone().downcast().map_err(|_| "bad_request")?;
@@ -164,16 +168,17 @@ struct HostSurface {
 
 impl Surface for HostSurface {
     fn begin(&self) -> Result<Begin, &'static str> {
-        let target = {
+        let (target, cwd) = {
             let mut s = self.session.lock().unwrap();
             let target = s.settings.target.clone().ok_or("bad_request")?;
             s.model = Some(target.model.clone()); // what the status and the window header name
-            target
+            (target, s.settings.cwd.clone())
         };
         Ok(Begin {
             target,
             connect_addr: self.tunnel_addr,
             record: self.shared.cfg.registry_dir.join("local").join(format!("{}.jsonl", self.id)),
+            cwd,
         })
     }
 

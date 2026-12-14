@@ -581,3 +581,41 @@ impl App {
         self.ui.panel.as_ref().unwrap().form.as_ref().unwrap().fields().len() + 4 + idx
     }
 }
+
+#[test]
+fn local_request_inherits_matching_sidebar_cwd_and_never_leaks_local_cwd_to_other_hosts() {
+    let mut a = app(1.0, false);
+    a.ui.sidebar.ssh_host = Some("gpu-box".into());
+    a.ui.sidebar.cwd = "/srv/u".into();
+    a.ui.ssh_hosts.clear();
+    a.panel_open(Step::NewSession);
+    a.ui.panel.as_mut().unwrap().ssh_hosts = vec!["gpu-box".into(), "other-box".into()];
+    a.form_open_from(json!({"ok": 1, "last": {"kind": "local", "mode": "auto"}}));
+    a.on_local_scan(0, json!({"ok": 1, "endpoints": [{"address": "127.0.0.1", "port": 8000, "kind": "openai", "auth": "none_needed", "models": ["qwen"]}]}));
+    let p = a.ui.panel.as_ref().unwrap();
+    let req = request_of(p, p.form.as_ref().unwrap());
+    assert_eq!((req["ssh_host"].as_str(), req["cwd"].as_str()), (Some("gpu-box"), Some("/srv/u")));
+    assert!(a.form_lines(p).iter().any(|l| l.contains("Context directory: ssh:gpu-box:/srv/u")));
+
+    // Switching Host to `other-box` must use `"~"` instead of `gpu-box`'s directory.
+    a.with_form(|_, f| local::select_local_host_name(f, Some("other-box")));
+    a.on_local_scan(0, json!({"ok": 1, "endpoints": [{"address": "127.0.0.1", "port": 8001, "kind": "openai", "auth": "none_needed", "models": ["qwen"]}]}));
+    let p = a.ui.panel.as_ref().unwrap();
+    assert_eq!(request_of(p, p.form.as_ref().unwrap())["cwd"], json!("~"));
+
+    // Switching Host to `This machine` must NOT leak `gpu-box`'s directory locally.
+    a.with_form(|_, f| local::set_local_host(f, 0));
+    a.on_local_scan(0, json!({"ok": 1, "endpoints": [{"address": "127.0.0.1", "port": 11434, "kind": "ollama", "auth": "none_needed", "models": ["llama3"]}]}));
+    let p = a.ui.panel.as_ref().unwrap();
+    assert!(request_of(p, p.form.as_ref().unwrap()).get("cwd").is_none());
+
+    // Local sidebar path attaches cleanly when starting a local server session.
+    a.ui.sidebar.ssh_host = None;
+    a.ui.sidebar.cwd = "/work/app".into();
+    a.form_open_from(json!({"ok": 1, "last": {"kind": "local", "mode": "auto"}}));
+    a.on_local_scan(0, json!({"ok": 1, "endpoints": [{"address": "127.0.0.1", "port": 11434, "kind": "ollama", "auth": "none_needed", "models": ["llama3"]}]}));
+    let p = a.ui.panel.as_ref().unwrap();
+    let local_req = request_of(p, p.form.as_ref().unwrap());
+    assert_eq!(local_req["cwd"], json!("/work/app"));
+    assert!(local_req.get("ssh_host").is_none());
+}

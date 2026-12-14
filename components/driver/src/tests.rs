@@ -44,6 +44,7 @@ fn a_registered_kind_is_found_a_second_registration_replaces_it_and_another_kind
 #[test]
 fn a_driver_takes_no_folder_and_a_link_is_alive_unless_it_says_otherwise() {
     assert!(!Dummy("port-test-c").takes_folder());
+    assert!(!Dummy("port-test-c").accepts_cwd());
     assert!(Idle.alive());
     assert_eq!(Idle.answer(1, true), Err("unknown_approval"));
 }

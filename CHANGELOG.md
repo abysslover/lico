@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.85 — 2026-12-15 (`M29-P09`)
+
+- **Local LLM working-directory grounding, vision-tool hallucination prevention, and SSH-aware `pane open terminal`.**
+  - `components/driver` (`0.0.3`): added defaulted `Driver::accepts_cwd() -> bool` (`false`) so target-backed drivers like `local` can optionally anchor a context `cwd` without scratch folders.
+  - `components/local` (`0.0.6`): added optional `cwd: Option<String>` to `Begin`, replaced static `SYSTEM_PROMPT` with authoritative `(ssh_host, cwd)` context grounding (`system_prompt`), and turned non-text `Answer::Blocks` into explicit `ToolOutcome::Refused` warnings forbidding image/screen/path fabrication.
+  - `hostd`: enabled `accepts_cwd()` on `local`, canonicalized explicit local/SSH `cwd` in `prepare_driver_kind` (`check_folder` / `check_remote_folder`) while keeping remote `cwd` out of local `recent_folders.json`, filtered and blocked image-only `capture`/`computer` tools for text-only Local LLM sessions, and defaulted `pane(action="open", kind="terminal")` to the caller's `(ssh_host, cwd)`.
+  - `lico-gui`: inherited matching sidebar `(ssh_host, cwd)` (or `"~"` when switching SSH hosts) into Local LLM `session.create`, updated Local LLM footer copy and `path_bar` (`ssh:<host>:<dir>` / `<dir>`), and verified end-to-end in `tests/test_local_ssh_window.py`.
+
 ## 0.9.84 — 2026-12-15 (`M29-P08`)
 
 - **Expandable Local LLM tool arguments/results and Chat Verbosity toggle icon (`"chat"` default / `"detail"`).**

@@ -66,11 +66,12 @@ pub trait Keys: Send + Sync {
     fn get(&self, addr: SocketAddr) -> Option<String>;
 }
 
-/// What the host gives a session that starts: the model server the person chose, an optional loopback tunnel address to connect to instead of `target.addr`, and the file of the conversation record.
+/// What the host gives a session that starts: the model server the person chose, an optional loopback tunnel address to connect to instead of `target.addr`, the file of the conversation record, and an optional context working directory (`cwd`).
 pub struct Begin {
     pub target: Target,
     pub connect_addr: Option<SocketAddr>,
     pub record: std::path::PathBuf,
+    pub cwd: Option<String>,
 }
 
 /// What a tool of the host answered.
@@ -116,7 +117,7 @@ impl Local {
 
     /// Starts the session's work (also after a restart or a resume): opens the record, starts the thread that runs the turns and returns the handle the host keeps.
     pub fn start(&self, surface: Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str> {
-        let Begin { target, connect_addr, record: path } = surface.begin()?;
+        let Begin { target, connect_addr, record: path, cwd } = surface.begin()?;
         let connect_addr = connect_addr.unwrap_or(target.addr);
         let (convo, opened) = match Convo::open(&path) {
             Ok(done) => done,
@@ -130,7 +131,7 @@ impl Local {
         }
         let cancel = http::Cancel::new();
         let (tx, rx) = mpsc::sync_channel::<Job>(QUEUE);
-        let model = model::HostModel::new(target, connect_addr, self.keys.clone(), cancel.clone(), surface.clone());
+        let model = model::HostModel::new(target, connect_addr, cwd, self.keys.clone(), cancel.clone(), surface.clone());
         let worker = Worker { surface, convo, model, cancel: cancel.clone() };
         std::thread::Builder::new().name("local-session".into()).spawn(move || worker.run(rx)).map_err(|_| "busy")?;
         Ok(Box::new(Handle { tx: Some(tx), cancel, path }))
@@ -217,7 +218,7 @@ impl ToolPort for Tools {
                 let pending = serde_json::from_str::<Value>(&text).ok().is_some_and(|v| v["status"] == json!("pending"));
                 if pending { ToolOutcome::Waiting(text) } else { ToolOutcome::Done(text) }
             }
-            Ok(Answer::Blocks) => ToolOutcome::Done("The result is a picture or another kind of block; a local session reads text only.".into()),
+            Ok(Answer::Blocks) => ToolOutcome::Refused("error: this tool returned an image or non-text block, which this text-only Local LLM session cannot see; do NOT describe or guess any screen, image, or path from it".into()),
             Err(error) => ToolOutcome::Refused(error),
         }
     }

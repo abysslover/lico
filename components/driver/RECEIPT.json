@@ -5,31 +5,31 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.8,
+    "compile_s": 0.9,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
   "date": "2026-12-14",
-  "hash": "04d2e5875b9616af8fbd1fe2afe9a6aa622f7962c45f227b45481504f4711098",
+  "hash": "0d3729a03a647963670d405b882d111a7a58cc5809d26750c913a9c85221f674",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "2283b90f3a34b4ca453f21299877f5a557047d68b1abb1162802a767d7b5c6f2"
+        "0acd91ed38639c5e50537bda93f09ca1ca59a45a8c9925bb1ef1a8f9f6c97933"
       ],
       [
         "SPEC.md",
-        "522291c3904fc45a6d03eb8351d5432824ceb9ed4349812fe9735994a4acf724"
+        "cb45631800883a09aca550ec32c920fbcd07e9353f2bbb4cd965b27339f14b56"
       ],
       [
         "src/lib.rs",
-        "c517808a9e63f327a536eae5673bae5fdb711c94c019f6141c075eff67dee681"
+        "878f748f2b34e300da8b3aa3c08488488b062881677dab8e6dd32d2b6ee26654"
       ],
       [
         "src/tests.rs",
-        "958e1219a019b5430d98121147784d41ef73808334c89b376c73e329b97f466c"
+        "2b15178d7cb0d73521c82243f16126f4b686d54e6ec19b0fc1d35ad9b576be37"
       ],
       [
         "tests/drivers.rs",
@@ -58,5 +58,5 @@
     "passed": 16
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.2"
+  "version": "0.0.3"
 }

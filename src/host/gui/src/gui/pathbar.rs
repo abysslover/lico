@@ -117,7 +117,7 @@ impl App {
         Some(if row.cwd.is_empty() { BOTS_PATH.to_string() } else { format!("{BOTS_PATH}/{}", row.cwd.trim_start_matches('/')) })
     }
 
-    /// A Local LLM session has no working folder: show its endpoint/host and make clear it is chat-only (`M29-P06`).
+    /// A Local LLM session shows its grounded `cwd` (`ssh:<host>:<dir>` or `<dir>`) alongside its endpoint, else `local://... (chat only, no folder)`.
     fn path_local_place(&self) -> Option<String> {
         if self.ui.panel.is_some() || self.page_active() {
             return None;
@@ -129,6 +129,10 @@ impl App {
             (true, false) => format!("local://{}", row.local_endpoint),
             (true, true) => "local://chat-only".to_string(),
         };
+        if !row.cwd.is_empty() {
+            let place = if row.ssh_host.is_empty() { row.cwd.clone() } else { format!("ssh:{}:{}", row.ssh_host, row.cwd) };
+            return Some(format!("{place} ({target})"));
+        }
         Some(format!("{target} (chat only, no folder)"))
     }
 
@@ -248,6 +252,14 @@ mod tests {
         a.ui.rows = vec![crate::gui::ui::Row { session: "loc1".into(), provider: "local".into(), ssh_host: "gpu-box".into(), local_endpoint: "127.0.0.1:8000".into(), state: "running".into(), ..Default::default() }];
         a.session = "loc1".into();
         assert_eq!(a.path_now(), ("local://ssh:gpu-box/127.0.0.1:8000 (chat only, no folder)".into(), Source::Session));
+
+        a.ui.rows = vec![crate::gui::ui::Row { session: "loc_ssh_cwd".into(), provider: "local".into(), ssh_host: "gpu-box".into(), cwd: "/srv/u".into(), local_endpoint: "127.0.0.1:8000".into(), state: "running".into(), ..Default::default() }];
+        a.session = "loc_ssh_cwd".into();
+        assert_eq!(a.path_now(), ("ssh:gpu-box:/srv/u (local://ssh:gpu-box/127.0.0.1:8000)".into(), Source::Session));
+
+        a.ui.rows = vec![crate::gui::ui::Row { session: "loc_cwd".into(), provider: "local".into(), cwd: "/work/app".into(), local_endpoint: "127.0.0.1:11434".into(), state: "running".into(), ..Default::default() }];
+        a.session = "loc_cwd".into();
+        assert_eq!(a.path_now(), ("/work/app (local://127.0.0.1:11434)".into(), Source::Session));
 
         a.session.clear();
         a.terminal_activate("t1");

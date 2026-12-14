@@ -61,6 +61,10 @@ pub trait Driver: Send + Sync {
     fn takes_folder(&self) -> bool {
         false
     }
+    /// Whether a target-backed driver (`local`) optionally remembers a context working directory (`cwd`, local or on `target.ssh_host`) without creating a scratch folder.
+    fn accepts_cwd(&self) -> bool {
+        false
+    }
     /// Starts the session's work (also after a restart or a resume); `shared` and `session` are the host's `Arc<Shared>` and `Arc<Mutex<Session>>`.
     fn start(&self, shared: &Opaque, session: &Opaque) -> Result<Box<dyn Link>, &'static str>;
 }

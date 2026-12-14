@@ -380,6 +380,26 @@ pub(super) fn candidate_lines(f: &Form) -> Vec<String> {
     lines
 }
 
+/// Context directory attached to a Local LLM session from the currently viewed sidebar host/directory.
+pub(super) fn local_cwd_for<'a>(f: &'a Form, server_ssh_host: Option<&str>) -> Option<&'a str> {
+    if f.wiz.is_some_and(|w| w.home) {
+        return None;
+    }
+    if server_ssh_host == f.sidebar_host.as_deref() {
+        return f.sidebar_cwd.as_deref().map(str::trim).filter(|d| !d.is_empty() && (server_ssh_host.is_some() || d.starts_with('/')));
+    }
+    server_ssh_host.map(|_| "~")
+}
+
+/// Explanatory footer line shared by the wizard and one-page Local LLM form.
+pub(super) fn context_footer(f: &Form) -> String {
+    match (f.local_host(), local_cwd_for(f, f.local_host())) {
+        (Some(h), Some(dir)) => format!("Context directory: ssh:{h}:{dir} (no built-in file access or shell; terminal panes open here)."),
+        (None, Some(dir)) => format!("Context directory: {dir} (no built-in file access or shell; terminal panes open here)."),
+        _ => "A local session is chat-only with no attached folder, file access, or shell (it talks to the chosen host's model server only).".into(),
+    }
+}
+
 /// Footer lines shown below the one-page Local LLM form.
 pub(super) fn footer_lines(f: &Form) -> Vec<String> {
     let mut lines = candidate_lines(f);
@@ -387,7 +407,7 @@ pub(super) fn footer_lines(f: &Form) -> Vec<String> {
     if f.servers.is_empty() && f.scan_req == 0 {
         lines.push(local_rows::empty_hint_for(f.local_host()));
     }
-    lines.push("A local session is chat-only with no attached folder, file access, or shell (it talks to the chosen host's model server only).".into());
+    lines.push(context_footer(f));
     lines
 }
 

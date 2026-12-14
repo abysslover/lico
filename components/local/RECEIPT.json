@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.0,
-    "peak_mib": 8.6,
-    "wall_s": 0.54
+    "compile_s": 0.1,
+    "peak_mib": 8.4,
+    "wall_s": 2.06
   },
   "date": "2026-12-14",
-  "hash": "22cb94dd274922aac90d7380b5331f443b4d88bee8014e981765cbaff8ac4ce9",
+  "hash": "d39cddf0ab4e973683d46f9e3c81849acc3dafd57b1e4902c1fa09f011ceb102",
   "inputs": {
     "dependencies": [
       {
@@ -18,7 +18,7 @@
         "name": "lico-convo"
       },
       {
-        "hash": "04d2e5875b9616af8fbd1fe2afe9a6aa622f7962c45f227b45481504f4711098",
+        "hash": "0d3729a03a647963670d405b882d111a7a58cc5809d26750c913a9c85221f674",
         "name": "lico-driver"
       },
       {
@@ -42,19 +42,19 @@
     "files": [
       [
         "Cargo.toml",
-        "cb5931045bc5b67e00a5e39f1d678eb5aa445d3d3de1fecd2448a10a0ecb2a84"
+        "ce755ace7a1d166393b92e15b3a378c46629489fa12e8faa3980f060b774f474"
       ],
       [
         "SPEC.md",
-        "cb629d1010f3f9177a47ce00f8124af4f7f12dba107fbf7ee72b05c2eabb83f7"
+        "a451ab48050658c582a13fb0906b1d5ed65730ef2209d82f9fad5b67b6bdc3aa"
       ],
       [
         "src/lib.rs",
-        "44d58deae3f205016d41db2d6dbd43df47b19564e1f18f767870bae857bf98e6"
+        "24003a5e019319bdaf7445e080e4bc9c046cbe9df90b60bad04e967f07e7ab69"
       ],
       [
         "src/model.rs",
-        "dfea3e80e8f5bf0e5c84546da0b4fc41c7407f6e04d74868a16663382a74e3bc"
+        "4600d9929282563b5f045dd38b9186362792087e85a004527fcc0faca177f35f"
       ],
       [
         "src/tests.rs",
@@ -62,18 +62,18 @@
       ],
       [
         "tests/contract.rs",
-        "ae43b48a086481fbeec2f7266836323b78f07c691652d803b86ea767dd14bf04"
+        "a174512d123a8e01718ac90309252ab653bee0b31bdff6e6f102a58519cd1c32"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 22,
+    "count": 23,
     "failed": 0,
     "ignored": 0,
-    "passed": 22
+    "passed": 23
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.5"
+  "version": "0.0.6"
 }

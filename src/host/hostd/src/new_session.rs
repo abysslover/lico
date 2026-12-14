@@ -204,21 +204,30 @@ fn resolve_account(shared: &Shared, kind: &str, requested: Option<&str>, own_con
 
 /// What `session.create` may ask for of a driver kind, checked before anything starts. None takes a worktree or an effort.
 /// A program in a folder (`agy`) takes the folder, checked as for a provider, the id of a conversation of its own to bring back (as one of a provider is) and has its own model;
-/// any other kind has no folder, no conversation and takes a model and a target.
+/// `local` takes a model and target and optionally grounds a context `cwd` (local or on `target.ssh_host`).
 fn prepare_driver_kind(shared: &Shared, driver: &dyn lico_driver::Driver, mut chosen: Settings) -> Result<Settings, &'static str> {
     let in_folder = driver.takes_folder();
-    if chosen.worktree_branch.is_some() || chosen.effort.is_some() || if in_folder { chosen.model.is_some() || chosen.target.is_some() } else { chosen.cwd.is_some() || chosen.resume_id.is_some() } {
+    let allows_cwd = in_folder || driver.accepts_cwd();
+    if chosen.worktree_branch.is_some()
+        || chosen.effort.is_some()
+        || if in_folder { chosen.model.is_some() || chosen.target.is_some() } else { chosen.resume_id.is_some() }
+        || (!allows_cwd && chosen.cwd.is_some())
+    {
         return Err("option_unavailable");
     }
     if chosen.resume_id.as_deref().is_some_and(|id| !lico_util::shape::valid_provider_session(id)) {
         return Err("bad_request");
     }
-    if let Some(folder) = &chosen.cwd {
-        chosen.cwd = Some(crate::folder_check::check_folder(shared, folder)?);
-    }
     driver.accepts(chosen.target.as_ref())?;
     if !in_folder && chosen.target.as_ref().map(|t| Some(&t.model)) != Some(chosen.model.as_ref()) {
         return Err("bad_request");
+    }
+    if let Some(folder) = &chosen.cwd {
+        let remote = chosen.target.as_ref().and_then(|t| t.ssh_host.as_deref());
+        chosen.cwd = Some(match remote {
+            Some(host) => crate::ssh_remote::check_remote_folder(shared, host, folder)?,
+            None => crate::folder_check::check_folder(shared, folder)?,
+        });
     }
     chosen.name = chosen.name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
     Ok(chosen)
@@ -308,7 +317,12 @@ fn start_driver_session(shared: &Arc<Shared>, kind: &str, mode: &'static str, mu
     }
     shared.sessions.write().unwrap().push(session.clone());
     crate::registry::save(shared);
-    let last = crate::folders::last_of(kind, None, mode, &session.lock().unwrap().settings);
+    let last = {
+        let s = session.lock().unwrap();
+        let is_ssh = s.settings.target.as_ref().is_some_and(|t| t.ssh_host.is_some());
+        let remembered = if is_ssh { Settings { cwd: None, ..s.settings.clone() } } else { s.settings.clone() };
+        crate::folders::last_of(kind, None, mode, &remembered)
+    };
     crate::folders::remember(shared, last); // what the new-session form offers again
     Ok(session)
 }

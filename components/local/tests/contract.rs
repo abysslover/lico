@@ -40,6 +40,7 @@ struct Rig {
     record: PathBuf,
     target: Target,
     connect_addr: Option<SocketAddr>,
+    cwd: Option<String>,
     said: Mutex<Said>,
     turn_done: Condvar,
     answers: Mutex<VecDeque<Result<Answer, String>>>,
@@ -47,7 +48,7 @@ struct Rig {
 
 impl Surface for Rig {
     fn begin(&self) -> Result<Begin, &'static str> {
-        Ok(Begin { target: self.target.clone(), connect_addr: self.connect_addr, record: self.record.clone() })
+        Ok(Begin { target: self.target.clone(), connect_addr: self.connect_addr, record: self.record.clone(), cwd: self.cwd.clone() })
     }
     fn note(&self, text: &str) {
         let mut said = self.said.lock().unwrap();
@@ -84,6 +85,7 @@ fn rig_in(dir: PathBuf, addr: SocketAddr, api: Api, context: u32) -> Arc<Rig> {
         dir,
         target: Target { addr, api, model: "fake".into(), context_tokens: context, ssh_host: None },
         connect_addr: None,
+        cwd: None,
         said: Mutex::default(),
         turn_done: Condvar::new(),
         answers: Mutex::default(),
@@ -303,14 +305,14 @@ fn a_tool_the_host_refuses_or_answers_with_a_picture_is_told_to_the_model_in_wor
     assert!(matches!(&rig.record()[2], Message::Tool { content, .. } if content == "error: the host does not allow alpha here"), "{:?}", rig.record());
     link.stop();
 
-    let fake = Fake::start(call_then("seen")).unwrap();
+    let fake = Fake::start(call_then("cannot see image")).unwrap();
     let rig = self::rig("blocks", fake.addr(), Api::OpenAi, 0);
     rig.answer_with(Ok(Answer::Blocks));
     let mut link = start(&rig, &Arc::new(MemKeys::default()));
     link.send_input("r1", "use alpha").unwrap();
     rig.wait_turns(1);
-    assert!(matches!(&rig.record()[2], Message::Tool { content, .. } if content == "The result is a picture or another kind of block; a local session reads text only."), "{:?}", rig.record());
-    assert!(has(&rig.notes(), "[tool alpha] done"));
+    assert!(matches!(&rig.record()[2], Message::Tool { content, .. } if content.contains("cannot see") && content.contains("do NOT describe or guess")), "{:?}", rig.record());
+    assert!(has(&rig.notes(), "[tool alpha] refused"));
     link.stop();
 }
 
@@ -596,6 +598,7 @@ fn openai_server_reads_v1_models_context_window_and_remote_ssh_never_reads_local
         dir,
         target: Target { addr: fake.addr(), api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) },
         connect_addr: None,
+        cwd: None,
         said: Mutex::default(),
         turn_done: Condvar::new(),
         answers: Mutex::default(),
@@ -619,6 +622,7 @@ fn openai_server_reads_v1_models_context_window_and_remote_ssh_never_reads_local
         dir: dir2,
         target: Target { addr: remote_target, api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) },
         connect_addr: Some(fake.addr()),
+        cwd: None,
         said: Mutex::default(),
         turn_done: Condvar::new(),
         answers: Mutex::default(),
@@ -632,6 +636,7 @@ fn openai_server_reads_v1_models_context_window_and_remote_ssh_never_reads_local
         dir: rig2.dir.clone(),
         target: Target { addr: remote_target, api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) },
         connect_addr: Some(remote_target),
+        cwd: None,
         said: Mutex::default(),
         turn_done: Condvar::new(),
         answers: Mutex::default(),
@@ -643,4 +648,46 @@ fn openai_server_reads_v1_models_context_window_and_remote_ssh_never_reads_local
     assert!(has(&gone_rig.last_lines(), &expected), "{:?}", gone_rig.last_lines());
     link2.stop();
     link3.stop();
+}
+
+#[test]
+fn system_prompt_grounds_ssh_host_and_cwd_and_forbids_vision_fabrication() {
+    let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("ok"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
+    let dir_remote = std::env::temp_dir().join(format!("lico-local-contract-cwd-remote-{}", std::process::id()));
+    let remote_rig = Arc::new(Rig {
+        record: dir_remote.join("local").join("s_cwd_r.jsonl"),
+        dir: dir_remote,
+        target: Target { addr: fake.addr(), api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) },
+        connect_addr: None,
+        cwd: Some("/srv/user".into()),
+        said: Mutex::default(),
+        turn_done: Condvar::new(),
+        answers: Mutex::default(),
+    });
+    let mut link = start(&remote_rig, &Arc::new(MemKeys::default()));
+    link.send_input("r1", "where am i?").unwrap();
+    remote_rig.wait_turns(1);
+    let sys_remote = body(&fake, 0)["messages"][0]["content"].as_str().unwrap().to_string();
+    assert!(sys_remote.contains("gpu-box") && sys_remote.contains("/srv/user") && sys_remote.contains("gpu-box:/srv/user"), "{sys_remote}");
+    assert!(sys_remote.contains("cannot see images or screenshots"), "{sys_remote}");
+    link.stop();
+
+    let dir_local = std::env::temp_dir().join(format!("lico-local-contract-cwd-local-{}", std::process::id()));
+    let local_rig = Arc::new(Rig {
+        record: dir_local.join("local").join("s_cwd_l.jsonl"),
+        dir: dir_local,
+        target: Target { addr: fake.addr(), api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: None },
+        connect_addr: None,
+        cwd: Some("/work/app".into()),
+        said: Mutex::default(),
+        turn_done: Condvar::new(),
+        answers: Mutex::default(),
+    });
+    let mut link2 = start(&local_rig, &Arc::new(MemKeys::default()));
+    link2.send_input("r1", "where am i?").unwrap();
+    local_rig.wait_turns(1);
+    let sys_local = body(&fake, 1)["messages"][0]["content"].as_str().unwrap().to_string();
+    assert!(sys_local.contains("local machine") && sys_local.contains("/work/app"), "{sys_local}");
+    assert!(!sys_local.contains("gpu-box"), "{sys_local}");
+    link2.stop();
 }

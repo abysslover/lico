@@ -1,6 +1,6 @@
 # M29 - Remote Local LLM Over SSH Tunnel And MIT Sandbox Runner
 
-- Status: implemented locally through M29-P08 (2026-12-15; P01..P04 published on `main` at `2748997`; holding P05..P08 push and merge for owner approval)
+- Status: implemented locally through M29-P09 (2026-12-15; P01..P04 published on `main` at `2748997`; holding P05..P09 push and merge for owner approval)
 - Version: 1.0.1
 - Project: Lico
 - Updated: 2026-12-15
@@ -38,6 +38,7 @@ Let a person use a Local LLM server running on an SSH host directly from Lico (G
 | M29-P06 | Interactive SSH remote terminals (`lico-ssh 0.0.2`, `lico-terminal 0.0.2`, `lico terminal open --ssh-host`, `Open terminal` toolbar & dirmenu in remote SSH directories) and Local LLM chat-only grounding (`lico-local 0.0.3` `SYSTEM_PROMPT`, `local://... (chat only, no folder)` `path_bar`, aligned wizard/form footer copy) | `0.9.79` | done (`53e33c5`, local) |
 | M29-P07 | Local LLM `[tool <name>] ...` transcript folding & badge styling (`lico-gui-transcript 0.0.2`), `"tool "` stem reservation (`lico-text 0.0.2`), continuation alignment (`lico-calls 0.0.2`), and pre-tool buffer flush (`lico-local 0.0.4`) | `0.9.83` | done (`b62f790`, local) |
 | M29-P08 | Expandable Local LLM tool arguments/results (`lico-toolloop 0.1.1`, `lico-local 0.0.5`, `lico-gui-transcript 0.0.3`) and `chat_verbosity` toggle icon left of `Theme` (`lico-gui-primitives 0.0.2`, `lico-host-fs 0.0.2`, `"chat"` default vs `"detail"`) | `0.9.84` | done (local) |
+| M29-P09 | Local LLM `ssh_host`/`cwd` context grounding (`lico-driver 0.0.3`, `lico-local 0.0.6`), blocking text-only vision hallucination (`capture`/`computer` + `Answer::Blocks`), and SSH-aware `pane open terminal` | `0.9.85` | done (local) |
 
 ## Gate record
 

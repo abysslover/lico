@@ -175,11 +175,14 @@ pub(super) fn model_after(s: &Server, current: &str, by: isize) -> String {
     }
 }
 
-/// The `session.create` request: kind `local`, optional `ssh_host`, no account, no folder; a name and a window only when given.
-pub(super) fn request(s: &Server, model: &str, name: &str, context: u32) -> Value {
+/// The `session.create` request: kind `local`, optional `ssh_host`, optional context `cwd`, no account; a name and a window only when given.
+pub(super) fn request(s: &Server, model: &str, name: &str, context: u32, cwd: Option<&str>) -> Value {
     let mut request = json!({"op": "session.create", "kind": "local", "endpoint": s.addr, "api": s.api, "model": model});
     if let Some(host) = &s.ssh_host {
         request["ssh_host"] = json!(host);
+    }
+    if let Some(dir) = cwd.map(str::trim).filter(|d| !d.is_empty()) {
+        request["cwd"] = json!(dir);
     }
     if !name.trim().is_empty() {
         request["name"] = json!(name.trim());
@@ -286,13 +289,15 @@ mod tests {
     #[test]
     fn the_request_is_a_local_session_with_a_model_and_only_what_was_given_and_no_account_or_folder() {
         let found = servers(&reply());
-        let r = request(&found[0], "qwen2", "  my local  ", 0);
+        let r = request(&found[0], "qwen2", "  my local  ", 0, None);
         assert_eq!(r, json!({"op": "session.create", "kind": "local", "endpoint": "127.0.0.1:11434", "api": "ollama", "model": "qwen2", "name": "my local"}));
-        let r = request(&found[1], "z", "", 8192);
+        let r = request(&found[1], "z", "", 8192, None);
         assert_eq!(r, json!({"op": "session.create", "kind": "local", "endpoint": "[::1]:5000", "api": "ollama", "model": "z", "context_tokens": 8192}));
         for key in ["account", "cwd", "mode", "effort", "worktree_branch", "ssh_host"] {
             assert!(r.get(key).is_none(), "{key}");
         }
+        let with_cwd = request(&found[0], "qwen2", "", 0, Some("/work/proj"));
+        assert_eq!(with_cwd["cwd"], json!("/work/proj"));
     }
 
     #[test]
@@ -311,7 +316,8 @@ mod tests {
         assert_eq!(found[1].addr, "[::1]:11434");
         assert!(line(&found[0]).contains("ssh:gpu-box"));
         assert_eq!(key_note(&found[0]), None);
-        assert_eq!(request(&found[0], "qwen-big", "", 0)["ssh_host"], json!("gpu-box"));
+        assert_eq!(request(&found[0], "qwen-big", "", 0, Some("~"))["ssh_host"], json!("gpu-box"));
+        assert_eq!(request(&found[0], "qwen-big", "", 0, Some("~"))["cwd"], json!("~"));
         assert!(empty_hint_for(Some("gpu-box")).contains("ssh:gpu-box"));
 
         let last = json!({"kind": "local", "endpoint": "127.0.0.1:8000", "api": "openai", "model": "qwen-big", "ssh_host": "gpu-box"});

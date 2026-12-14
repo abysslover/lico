@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.6,
-    "peak_mib": 9.5,
-    "wall_s": 0.34
+    "compile_s": 6.0,
+    "peak_mib": 9.2,
+    "wall_s": 0.92
   },
   "date": "2026-12-14",
-  "hash": "a43c12df11f85aa865111892bf1eb1f4a2b8cec6c96b8a58295ac9f7d173e951",
+  "hash": "0af353908f7763befb42f14e7f73a7c27ef8c48b59d90ab4de1372f0a7c9ec11",
   "inputs": {
     "dependencies": [
       {
@@ -18,11 +18,11 @@
         "name": "lico-claude-record"
       },
       {
-        "hash": "d8b13f3898dc3a14e8fcb99384dc0d5044af162a408954b27aabda02f4b29a7e",
+        "hash": "4cc68405b222f900cee8af2f08694bfab0b81f6b94d457272dd1dddee44aaab3",
         "name": "lico-core"
       },
       {
-        "hash": "799f31d4018845f976a68d8db61bf09493f7f4ff9097b6dceff0b9a08835df47",
+        "hash": "b005d66f35836a3ab9239001d558f5dfabafc077b67129d961d7f3a38771b5ab",
         "name": "lico-host-guard"
       },
       {
@@ -34,7 +34,7 @@
         "name": "lico-util"
       },
       {
-        "hash": "e15b687cb88dd7aad144c17ee6453fde8314cd9aef6dd95a0d36d54c2f960d62",
+        "hash": "6f95bf556d3d26a0a2e02e84175d2ddb5eb8046fcd75a24d41bc9fe68748af6b",
         "name": "lico-chats (dev)"
       }
     ],

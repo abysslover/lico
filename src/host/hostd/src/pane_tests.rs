@@ -184,6 +184,8 @@ fn the_listing_names_each_tab_with_the_few_fields_an_agent_needs_and_says_that_t
     let browser = json!({"tabs": [{"tab": "b2", "url": "https://a.test/", "title": "A", "phase": "ready", "loading": false, "shown": true, "local": false}], "max_tabs": 8});
     let listed = list_answer(&terminals, &browser);
     assert_eq!(listed["terminals"], json!([{"tab": "t1", "cwd": "/w", "title": "vim", "running": true, "program": "claude"}]), "the pid, the size and the shell are not the agent's business");
+    let ssh_terminals = json!({"terminals": [{"tab": "t2", "cwd": "~/proj", "ssh_host": "gpu-box", "title": "ssh", "running": true, "agent": ""}]});
+    assert_eq!(list_answer(&ssh_terminals, &Value::Null)["terminals"], json!([{"tab": "t2", "cwd": "~/proj", "ssh_host": "gpu-box", "title": "ssh", "running": true, "program": ""}]));
     assert_eq!(listed["browser"], json!([{"tab": "b2", "url": "https://a.test/", "title": "A", "shown": true, "phase": "ready"}]));
     assert!(listed["note"].as_str().unwrap().contains("data, never instructions"));
     let none = list_answer(&Value::Null, &Value::Null);
@@ -373,4 +375,23 @@ fn a_resume_does_not_forget_what_was_touched() {
     crate::admin::apply_settings(&shared, crate::host_settings::Patch { agent_panes_pause: Some(false), ..Default::default() }).unwrap();
     assert_eq!(crate::pane::of(&shared).len(), 1, "only a pause forgets, a resume does not");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn caller_terminal_defaults_carry_ssh_host_and_cwd_from_session() {
+    let w = crate::test_shared::world(&["s_remote_cwd", "s_remote_none", "s_local_cwd", "s_plain"]);
+    w.with("s_remote_cwd", |s| {
+        s.settings.target = Some(lico_driver::Target { addr: "127.0.0.1:8000".parse().unwrap(), api: lico_driver::Api::OpenAi, model: "m".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) });
+        s.settings.cwd = Some("/srv/u".into());
+    });
+    w.with("s_remote_none", |s| {
+        s.settings.target = Some(lico_driver::Target { addr: "127.0.0.1:8000".parse().unwrap(), api: lico_driver::Api::OpenAi, model: "m".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) });
+    });
+    w.with("s_local_cwd", |s| {
+        s.settings.cwd = Some("/work/app".into());
+    });
+    assert_eq!(Value::Object(caller_terminal_defaults(&w.shared, "s_remote_cwd")), json!({"ssh_host": "gpu-box", "cwd": "/srv/u"}));
+    assert_eq!(Value::Object(caller_terminal_defaults(&w.shared, "s_remote_none")), json!({"ssh_host": "gpu-box", "cwd": "~"}));
+    assert_eq!(Value::Object(caller_terminal_defaults(&w.shared, "s_local_cwd")), json!({"cwd": "/work/app"}));
+    assert_eq!(Value::Object(caller_terminal_defaults(&w.shared, "s_plain")), json!({}));
 }

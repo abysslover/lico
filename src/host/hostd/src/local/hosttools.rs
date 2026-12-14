@@ -16,6 +16,7 @@ pub fn tool_defs(shared: &Shared, session: &str) -> Vec<ToolDef> {
         .map(|tools| {
             tools
                 .iter()
+                .filter(|t| !matches!(t["name"].as_str(), Some("capture" | "computer")))
                 .filter_map(|t| Some(ToolDef { name: t["name"].as_str()?.to_string(), description: t["description"].as_str()?.to_string(), parameters: t["inputSchema"].clone() }))
                 .collect()
         })
@@ -23,7 +24,11 @@ pub fn tool_defs(shared: &Shared, session: &str) -> Vec<ToolDef> {
 }
 
 /// Runs a tool of the host for the session `id`; a card the person has to answer comes back as the text `pending`, which the component takes for a turn that waits.
+/// Screenshot/vision-only tools (`capture`, `computer`) are refused directly without creating an approval card because Local LLM sessions read text only.
 pub fn call(shared: &Arc<Shared>, id: &str, name: &str, arguments: &Map<String, Value>) -> Result<Answer, String> {
+    if matches!(name, "capture" | "computer") {
+        return Err("unsupported: this Local LLM session is text-only and cannot view screenshots; use pane (terminal) or ask the person instead".into());
+    }
     crate::tools::run(shared, id, name, arguments).map(answer)
 }
 

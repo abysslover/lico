@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import http.server
+import json
 import os
 import sys
+import threading
 from pathlib import Path
 
 from lico_measure.captures import ProductWindow
@@ -109,16 +112,63 @@ def _alive(pid: int) -> bool:
         return False
 
 
+def _dual_chat_server(models: tuple[str, ...], reply_text: str):
+    """Fake OpenAI-compatible server that captures full JSON request bodies deterministically alongside FakeServer-like `.port` and `.close()`."""
+    bodies: list[dict] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            return
+
+        def do_GET(self):
+            if self.path == "/v1/models":
+                payload = json.dumps({"object": "list", "data": [{"id": m} for m in models]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(n) if n > 0 else b""
+            if raw:
+                bodies.append(json.loads(raw.decode("utf-8")))
+            if self.path == "/v1/chat/completions":
+                payload = _sse(reply_text)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    srv.daemon_threads = True
+    srv.port = srv.server_address[1]
+    srv.bodies = bodies
+    threading.Thread(target=lambda: srv.serve_forever(poll_interval=0.02), daemon=True).start()
+
+    def _close():
+        srv.shutdown()
+        srv.server_close()
+
+    srv.close = _close
+    return srv
+
+
 def test_local_ssh_host_picker_scans_starts_tunneled_session_chats_and_closes():
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
-        routes = {
-            **openai_models(("remote-llama",)),
-            "/v1/chat/completions": ("200 OK", {"Content-Type": "text/event-stream"}, _sse("Remote SSH reply OK")),
-        }
-        server = FakeServer(routes)
+        server = _dual_chat_server(("remote-llama",), "Remote SSH reply OK")
         try:
             cfg, mock = _dual_ssh_rig(root)
+            remote_home = (root / "remote_hosts" / "gpu-box" / "user_home").resolve()
             _tables(root, None, [])
             _tables(root, "gpu-box", [server], ["0.0.0.0"])
             c_args, _ = claude_args(root)
@@ -153,15 +203,20 @@ def test_local_ssh_host_picker_scans_starts_tunneled_session_chats_and_closes():
                 w.click(*centre(three["Start session"]["items"][0]["rect"]))
 
                 opened = wait_for(lambda: (st := conn.call(op="status"))["sessions"] and st["sessions"][0])
-                assert opened["provider"] == "local", opened
+                assert opened["provider"] == "local" and opened["ssh_host"] == "gpu-box" and opened["cwd"] == str(remote_home), opened
                 wait_for(lambda: (u := w.ui()) and u["panel"] is None and u["selected"] == opened["session"])
                 w.move(800.0, 400.0)
-                bar = wait_for(lambda: (b := w.ui()["path_bar"]) and b["text"].startswith("local://ssh:gpu-box/127.0.0.1:") and b)
-                assert bar["text"].endswith("(chat only, no folder)"), bar
+                bar = wait_for(lambda: (b := w.ui()["path_bar"]) and b["text"].startswith(f"ssh:gpu-box:{remote_home}") and b)
+                assert "(local://ssh:gpu-box/127.0.0.1:" in bar["text"], bar
 
                 w.type_text("hello tunnel")
                 w.key("Return")
                 wait_for(lambda: (u := w.ui()) and any("Remote SSH reply OK" in l for l in u["shown_lines"]))
+                assert server.bodies, "expected /v1/chat/completions request body"
+                sys_msg = server.bodies[0]["messages"][0]["content"]
+                assert "gpu-box" in sys_msg and str(remote_home) in sys_msg, sys_msg
+                tool_names = [t["function"]["name"] for t in server.bodies[0].get("tools", [])]
+                assert "capture" not in tool_names and "computer" not in tool_names, tool_names
 
                 wait_for(lambda: conn.call(op="session.close", session=opened["session"], generation=opened["generation"])["ok"] == 1)
                 wait_for(lambda: any(s["session"] == opened["session"] and s["state"] == "disconnected" for s in conn.call(op="status")["sessions"]))

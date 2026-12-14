@@ -111,7 +111,7 @@ fn a_message_streams_the_answer_into_the_real_log_and_the_model_is_offered_the_h
     assert!(has(&lines, "Hello there") && has(&lines, "second line") && has(&lines, "[turn completed]"), "{lines:?}");
     let body: Value = serde_json::from_slice(&chat_reqs(&fake)[0].body).unwrap();
     let names: Vec<&str> = body["tools"].as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"], "the host's tools, in its order, without clipboard writing while that is switched off");
+    assert_eq!(names, ["sessions", "send", "create", "history", "read_handoff", "rename", "clipboard_read", "pane", "llm_endpoints"], "the host's text-only tools, in order, excluding capture/computer and clipboard writing");
 }
 
 #[test]
@@ -431,4 +431,38 @@ fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects
     assert_ne!(pids_2[0], pids_2[1]);
     crate::core::session_purge(&shared, &id, gen2).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn local_session_rejects_vision_tools_and_grounds_explicit_cwd_in_system_prompt() {
+    let w = world("cwd_ground");
+    let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("grounded ok"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
+    let folder = w.shared.cfg.registry_dir.parent().unwrap().join("proj");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut cfg = settings(fake.addr(), lico_driver::Api::OpenAi, 0);
+    cfg.cwd = Some(folder.to_string_lossy().into_owned());
+    let created = crate::new_session::session_create(&w.shared, w.kind, 0, 0, 4096, None, "auto", cfg).unwrap();
+    let id = created["session"].as_str().unwrap().to_string();
+    let generation = created["generation"].as_i64().unwrap();
+    let canonical = std::fs::canonicalize(&folder).unwrap().to_string_lossy().into_owned();
+
+    // capture / computer must refuse directly without queueing an approval card.
+    for tool in ["capture", "computer"] {
+        let Err(err) = hosttools::call(&w.shared, &id, tool, &Map::new()) else { panic!("expected refusal for {tool}") };
+        assert!(err.contains("text-only"), "{tool}: {err}");
+    }
+    assert!(crate::core::find(&w.shared, &id).unwrap().lock().unwrap().approvals.is_empty());
+
+    let status = crate::core::status(&w.shared).unwrap();
+    let entry = status["sessions"].as_array().unwrap().iter().find(|e| e["session"] == json!(id)).unwrap();
+    assert_eq!((entry["cwd"].as_str(), entry["scratch"].as_bool()), (Some(canonical.as_str()), Some(false)), "{entry}");
+    let reloaded = crate::registry::load(&w.shared.cfg.registry_dir, &crate::accounts::of(&w.shared).lock().unwrap()).unwrap();
+    let kept_entry = reloaded.iter().find(|e| e.session == id).unwrap();
+    assert_eq!(kept_entry.settings.cwd.as_deref(), Some(canonical.as_str()));
+
+    say(&w, &id, generation, "r1", "where am i?");
+    wait_idle(&w, &id);
+    let body: Value = serde_json::from_slice(&chat_reqs(&fake)[0].body).unwrap();
+    let system = body["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains(&canonical) && system.contains("cannot see images or screenshots"), "{system}");
 }

@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.3,
-    "peak_mib": 6.8,
-    "wall_s": 0.36
+    "compile_s": 3.4,
+    "peak_mib": 6.3,
+    "wall_s": 4.33
   },
   "date": "2026-12-14",
-  "hash": "a62dc14ebb6ca61af29ebb858cb6824ad253024909e005a0bc7ada88be8513eb",
+  "hash": "dddae4a782c1ebf3d993c0ba7deec8e0add9a9848b53dbdf1c803fe188d3af0c",
   "inputs": {
     "dependencies": [
       {
@@ -22,7 +22,7 @@
         "name": "lico-cdp"
       },
       {
-        "hash": "04d2e5875b9616af8fbd1fe2afe9a6aa622f7962c45f227b45481504f4711098",
+        "hash": "0d3729a03a647963670d405b882d111a7a58cc5809d26750c913a9c85221f674",
         "name": "lico-driver"
       },
       {
