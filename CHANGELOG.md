@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.74 — 2026-12-14 (`M29-P02`)
+
+- **GUI `+ New session -> Local LLM` remote SSH host picker, wildcard bind normalization, and async SSH session start.**
+  - `local_rows.rs` adds `ssh_host` on `Server`, normalizes wildcard binds (`0.0.0.0 -> 127.0.0.1`, `:: -> ::1`) with deduplication while rejecting non-loopback specifics and `ssh`-owned tunnels, carries `"ssh_host"` across `remembered`/`merge`/`request`, omits local keyring guidance for remote hosts, and shows `ssh:<host>` in server labels.
+  - `newsession.rs`, `newsession_local.rs`, and `newsession_wizard.rs` add `Field::Host` (`This machine` plus configured SSH aliases), run remote `llm.discover` on host switch, attach `"ssh_host"` during async `SessionStart`, and verify end-to-end window flow in `tests/test_local_ssh_window.py`.
+
 ## 0.9.73 — 2026-12-14 (`M29-P01`)
 
 - **Remote Local LLM sessions over per-session SSH loopback tunnels (`local::tunnel`), dual-API `openai` discovery priority, and OpenAI `/v1/models` context-window detection.**

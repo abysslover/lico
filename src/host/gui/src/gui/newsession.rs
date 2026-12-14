@@ -19,6 +19,7 @@ const PROVIDERS: [&str; 3] = ["claude", "codex", "local"];
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Field {
     Provider,
+    Host,
     Server,
     Account,
     Folder,
@@ -41,6 +42,7 @@ impl Field {
     fn label(self) -> &'static str {
         match self {
             Field::Provider => "Provider",
+            Field::Host => "Host",
             Field::Server => "Server",
             Field::Account => "Account",
             Field::Folder => "Folder",
@@ -75,8 +77,11 @@ pub struct Form {
     pub efforts: Vec<String>,
     pub recent: Vec<String>,
     pub pending_start_req: u64, // non-zero while starting an SSH remote session asynchronously
-    /// The Local provider (M16-P07): the servers a look found (and the one used last), the choice among them, and the look that is running. Kept in the window only.
+    /// The Local provider (M16-P07, M29-P02): host choice, discovered servers, and look state. Kept in the window only.
     pub(super) local: bool,
+    pub(super) local_hosts: Vec<Option<String>>,
+    pub(super) local_host_idx: usize,
+    pub(super) scan_host: Option<String>,
     pub(super) servers: Vec<Server>,
     pub(super) server: usize,
     pub(super) local_model: String,
@@ -101,7 +106,7 @@ impl Form {
     /// Every row of the one-page form (the wizard shares them out over its steps).
     pub(super) fn all_rows(&self) -> Vec<Field> {
         if self.local {
-            return vec![Field::Provider, Field::Server, Field::Model, Field::Name, Field::Start];
+            return vec![Field::Provider, Field::Host, Field::Server, Field::Model, Field::Name, Field::Start];
         }
         let mut rows = vec![Field::Provider, Field::Account, Field::Folder];
         let shown = if self.is_git && self.worktree { 3 } else if self.is_git { 4 } else { RECENT_SHOWN };
@@ -209,6 +214,7 @@ impl App {
     pub(crate) fn form_open(&mut self) {
         self.panel_open(Step::NewSession);
         self.load_accounts();
+        self.load_ssh_hosts();
         let options = self.host_call_within(json!({"op": "session.options"}), 5);
         self.form_open_from(options);
     }
@@ -249,30 +255,14 @@ impl App {
             (true, Some(_)) => "The claude program's help was not recognised: only the default model and effort are offered.".into(),
             _ => String::new(),
         };
+        let (local_hosts, local_host_idx) = local::host_choices(&p.ssh_hosts, kept.as_ref());
         p.form = Some(Form {
             focus: if kind == "local" { Field::Server } else { Field::Folder },
-            folder: default_folder,
-            is_git: false,
-            git_repo: String::new(),
-            checked_folder: "\x00".to_string(),
-            worktree: false,
-            branch: String::new(),
-            name: String::new(),
-            model,
-            effort,
-            models,
-            efforts,
-            recent: list("recent"),
-            pending_start_req: 0,
-            local: kind == "local",
+            folder: default_folder, is_git: false, git_repo: String::new(), checked_folder: "\x00".to_string(),
+            worktree: false, branch: String::new(), name: String::new(), model, effort, models, efforts,
+            recent: list("recent"), pending_start_req: 0, local: kind == "local", local_hosts, local_host_idx, scan_host: None,
             local_model: kept.as_ref().map_or_else(String::new, |s| s.models[0].clone()),
-            servers: kept.iter().cloned().collect(),
-            server: 0,
-            kept,
-            scanned: false,
-            scan_req: 0,
-            wiz: None,
-            bot_dir: None,
+            servers: kept.iter().cloned().collect(), server: 0, kept, scanned: false, scan_req: 0, wiz: None, bot_dir: None,
         });
         self.form_check_git();
         self.form_resume();
@@ -407,6 +397,7 @@ impl App {
     pub(super) fn row_line(&self, p: &Panel, f: &Form, field: Field) -> String {
         let value = match field {
             Field::Provider => local::modes_line(&p.provider),
+            Field::Host => format!("< {} >", local::host_label(f.local_host())),
             Field::Server => f.servers.get(f.server).map_or("(none yet)".to_string(), |s| format!("< {} >", local_rows::line(s))),
             Field::Account => p.chosen_account().map_or("< add a new account >".to_string(), |a| format!("< {}{} >", self.acct_display(a), if a.3 { " (default)" } else { "" })),
             Field::Folder | Field::Name => match self.live(p, f, field) {
@@ -441,12 +432,7 @@ impl App {
         lines.push(String::new());
         lines.push("Tab, Up, Down: move   Left, Right, Space or a click: change   Enter: start".into());
         if f.local {
-            lines.extend(local::candidate_lines(f));
-            lines.extend(f.servers.get(f.server).and_then(local_rows::key_note));
-            if f.servers.is_empty() && f.scan_req == 0 {
-                lines.push(local_rows::empty_hint().into());
-            }
-            lines.push("A local session asks the model server on this machine only; it has no access to files or a shell.".into());
+            lines.extend(local::footer_lines(f));
             return lines;
         }
         lines.push(wizard::settings_note(&p.provider).into());
@@ -461,7 +447,7 @@ impl App {
             "folder": self.live(p, f, Field::Folder), "is_git": f.is_git, "git_repo": f.git_repo, "worktree": f.worktree, "branch": self.live(p, f, Field::Branch),
             "name": self.live(p, f, Field::Name), "model": f.model, "effort": f.effort, "mode": p.mode,
             "models": f.models, "efforts": f.efforts, "recent": f.recent, "problem": self.form_problem(p, f),
-            "local": f.local, "servers": f.servers.iter().map(local_rows::line).collect::<Vec<_>>(), "server": f.server, "local_model": f.local_model, "scanned": f.scanned,
+            "local": f.local, "local_host": f.local_host(), "local_hosts": f.local_hosts, "servers": f.servers.iter().map(local_rows::line).collect::<Vec<_>>(), "server": f.server, "local_model": f.local_model, "scanned": f.scanned,
             "wizard": self.wizard_json(p, f), "tiles": self.tiles_json(), "cards": self.cards_json(),
         })
     }
@@ -520,6 +506,7 @@ impl App {
         let mut look = false;
         self.with_form(|p, f| match f.focus {
             Field::Provider => look = wizard::set_provider(p, f, &next(&PROVIDERS.map(String::from), &p.provider, by)),
+            Field::Host if f.local => { let _ = local::cycle_local_host(f, by); }
             Field::Pick(i) => f.focus = Field::Pick((i as isize + by).rem_euclid(wizard::PICKS.len() as isize) as usize),
             Field::Server if f.local => {
                 f.server = local_rows::step(f.servers.len(), f.server, by);
@@ -560,7 +547,7 @@ impl App {
             Some(Field::Start) => self.form_start(),
             Some(Field::Server) => self.form_scan(),
             Some(Field::Pick(_) | Field::Back | Field::Next) => self.wizard_act(),
-            Some(Field::Provider | Field::Account | Field::Worktree | Field::Model | Field::Effort | Field::Permission) => self.form_cycle(1),
+            Some(Field::Provider | Field::Host | Field::Account | Field::Worktree | Field::Model | Field::Effort | Field::Permission) => self.form_cycle(1),
             _ => {}
         }
     }
@@ -575,6 +562,7 @@ impl App {
             Some(Field::Recent(_)) => self.form_pick(),
             Some(Field::SignIn) => self.form_sign_in(),
             Some(Field::Server) => self.form_scan(),
+            Some(Field::Host) if self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).is_some_and(|f| f.servers.is_empty()) => self.form_scan(),
             Some(Field::Account) if adding => self.form_new_account(),
             _ => self.form_start(),
         }
@@ -686,18 +674,16 @@ impl App {
             }
             return;
         }
-        let ssh_host = self
-            .ui
-            .panel
-            .as_ref()
-            .and_then(|p| self.ui.ssh_hosts.get(&p.account).cloned());
+        let ssh_host = request.get("ssh_host").and_then(Value::as_str).map(str::to_string)
+            .or_else(|| self.ui.panel.as_ref().and_then(|p| self.ui.ssh_hosts.get(&p.account).cloned()));
         if let Some(host) = ssh_host {
             if let Some(p) = self.ui.panel.as_mut() {
                 p.notice = format!("Connecting to ssh:{host} to start session...");
             }
             self.dirty = true;
             let has_proxy = self.ui.proxy.is_some();
-            let req_id = self.spawn_host_call(request, 8, |req_id| super::AsyncJob::SessionStart { req_id, created_cwd: None });
+            let timeout = if request.get("kind") == Some(&json!("local")) { 14 } else { 8 };
+            let req_id = self.spawn_host_call(request, timeout, |req_id| super::AsyncJob::SessionStart { req_id, created_cwd: None });
             if has_proxy {
                 self.with_form(|_, f| {
                     if f.pending_start_req == 0 {

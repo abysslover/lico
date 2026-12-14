@@ -15,32 +15,58 @@ pub(super) struct Server {
     pub wants_key: bool,
     /// The server the last local session used (offered even when no scan has been made).
     pub remembered: bool,
+    /// Optional SSH host alias when tunneled to a remote machine (`M29-P02`).
+    pub ssh_host: Option<String>,
 }
 
-/// The servers of an `llm.discover` reply that a local session can use: an OpenAI-compatible or Ollama server on a loopback address that lists a model (or asks for a key, so
-/// that the person is told what to do). Those with models first, in the host's order.
-pub(super) fn servers(reply: &Value) -> Vec<Server> {
+/// Returns loopback OpenAI-compatible or Ollama servers from an `llm.discover` reply, tagging `ssh_host` and normalizing wildcard binds (`0.0.0.0`, `::`) to loopback.
+pub(super) fn servers_for(reply: &Value, ssh_host: Option<&str>) -> Vec<Server> {
     let mut listed = Vec::new();
     let mut keyed = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
     for e in reply["endpoints"].as_array().into_iter().flatten() {
         let Some(api) = e["kind"].as_str().filter(|k| matches!(*k, "openai" | "ollama")) else { continue };
         if e["process"].as_str() == Some("ssh") {
-            continue; // a server of another machine, reached through ssh: not a local session's
+            continue; // a server of another machine, reached through ssh: not a local server row
         }
-        let host = e["address"].as_str().unwrap_or("");
+        let host = match e["address"].as_str().unwrap_or("") {
+            "0.0.0.0" => "127.0.0.1",
+            "::" => "::1",
+            other => other,
+        };
         let text = if host.contains(':') { format!("[{host}]:{}", e["port"]) } else { format!("{host}:{}", e["port"]) };
         let Some(addr) = lico_driver::parse_endpoint(&text) else { continue };
+        let addr_str = addr.to_string();
+        if seen.contains(&addr_str) {
+            continue;
+        }
+        seen.push(addr_str.clone());
         let models: Vec<String> = e["models"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
         let wants_key = e["auth"].as_str() == Some("key_needed");
-        let server = Server { addr: addr.to_string(), api: api.to_string(), models, wants_key, remembered: false };
+        let server = Server {
+            addr: addr_str,
+            api: api.to_string(),
+            models,
+            wants_key,
+            remembered: false,
+            ssh_host: ssh_host.map(str::to_string),
+        };
         if !server.models.is_empty() {
             listed.push(server);
-        } else if wants_key {
+        } else if wants_key && ssh_host.is_none() {
             keyed.push(server);
         }
     }
     listed.extend(keyed);
     listed
+}
+
+fn valid_ssh_host(s: &str) -> bool {
+    let b = s.as_bytes();
+    !b.is_empty()
+        && b.len() <= 128
+        && b[0].is_ascii_alphanumeric()
+        && b.iter().all(|c| c.is_ascii_alphanumeric() || matches!(*c, b'.' | b'_' | b'-'))
 }
 
 /// The server of the host's `last` record when the last session was a local one.
@@ -51,14 +77,19 @@ pub(super) fn remembered(last: &Value) -> Option<Server> {
     let addr = lico_driver::parse_endpoint(last["endpoint"].as_str()?)?;
     let api = lico_driver::parse_api(last["api"].as_str()?)?;
     let model = last["model"].as_str().filter(|m| !m.is_empty())?;
-    Some(Server { addr: addr.to_string(), api: api.word().to_string(), models: vec![model.to_string()], wants_key: false, remembered: true })
+    let ssh_host = match last.get("ssh_host") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(h)) if valid_ssh_host(h) => Some(h.clone()),
+        Some(_) => return None,
+    };
+    Some(Server { addr: addr.to_string(), api: api.word().to_string(), models: vec![model.to_string()], wants_key: false, remembered: true, ssh_host })
 }
 
 /// The scan's servers with the remembered one: first when the scan did not find it, marked when it did.
 pub(super) fn merge(found: Vec<Server>, kept: Option<&Server>) -> Vec<Server> {
     let Some(kept) = kept else { return found };
     let mut found = found;
-    match found.iter().position(|s| s.addr == kept.addr) {
+    match found.iter().position(|s| s.addr == kept.addr && s.ssh_host == kept.ssh_host) {
         Some(at) => {
             found[at].remembered = true;
             let mut first = found.remove(at);
@@ -75,6 +106,9 @@ pub(super) fn merge(found: Vec<Server>, kept: Option<&Server>) -> Vec<Server> {
 /// The row's value: where it listens and what it is.
 pub(super) fn line(s: &Server) -> String {
     let mut parts = vec![s.api.clone()];
+    if let Some(host) = &s.ssh_host {
+        parts.push(format!("ssh:{host}"));
+    }
     match (s.models.len(), s.wants_key) {
         (0, true) => parts.push("a key is needed".into()),
         (n, key) => {
@@ -90,13 +124,21 @@ pub(super) fn line(s: &Server) -> String {
     format!("{}  {}", s.addr, parts.join(", "))
 }
 
-pub(super) fn empty_hint() -> &'static str {
-    "No server yet: press Enter on the Server row to look for model servers on this machine."
+pub(super) fn empty_hint_for(ssh_host: Option<&str>) -> String {
+    match ssh_host {
+        Some(h) => format!("No server yet: press Enter on the Server row to look for model servers on ssh:{h}."),
+        None => "No server yet: press Enter on the Server row to look for model servers on this machine.".into(),
+    }
 }
 
-/// What the person is told about a server's key, if it wants one.
+#[cfg(test)]
+pub(super) fn empty_hint() -> String {
+    empty_hint_for(None)
+}
+
+/// What the person is told about a server's key, if it wants one (local endpoints only).
 pub(super) fn key_note(s: &Server) -> Option<String> {
-    s.wants_key.then(|| format!("This server wants a key: lico local-key set {} (the key on standard input), then scan again.", s.addr))
+    (s.ssh_host.is_none() && s.wants_key).then(|| format!("This server wants a key: lico local-key set {} (the key on standard input), then scan again.", s.addr))
 }
 
 /// Why the session cannot be started from this choice yet.
@@ -105,7 +147,11 @@ pub(super) fn problem(servers: &[Server], server: usize, model: &str) -> Option<
         return Some(if servers.is_empty() { "press Enter on the Server row to look for model servers".into() } else { "choose a server".into() });
     };
     if s.wants_key && s.models.is_empty() {
-        return Some(format!("this server wants a key before it lists its models: lico local-key set {}, then scan again", s.addr));
+        return Some(if s.ssh_host.is_some() {
+            "this remote server wants a key and lists no models".into()
+        } else {
+            format!("this server wants a key before it lists its models: lico local-key set {}, then scan again", s.addr)
+        });
     }
     if model.is_empty() {
         return Some("choose a model".into());
@@ -129,9 +175,12 @@ pub(super) fn model_after(s: &Server, current: &str, by: isize) -> String {
     }
 }
 
-/// The `session.create` request: kind `local`, no account, no folder; a name and a window only when given.
+/// The `session.create` request: kind `local`, optional `ssh_host`, no account, no folder; a name and a window only when given.
 pub(super) fn request(s: &Server, model: &str, name: &str, context: u32) -> Value {
     let mut request = json!({"op": "session.create", "kind": "local", "endpoint": s.addr, "api": s.api, "model": model});
+    if let Some(host) = &s.ssh_host {
+        request["ssh_host"] = json!(host);
+    }
     if !name.trim().is_empty() {
         request["name"] = json!(name.trim());
     }
@@ -144,6 +193,10 @@ pub(super) fn request(s: &Server, model: &str, name: &str, context: u32) -> Valu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn servers(reply: &Value) -> Vec<Server> {
+        servers_for(reply, None)
+    }
 
     fn reply() -> Value {
         json!({"ok": 1, "endpoints": [
@@ -199,7 +252,7 @@ mod tests {
         let found = servers(&reply());
         assert_eq!(line(&found[0]), "127.0.0.1:11434  ollama, 2 models");
         assert_eq!(line(&found[2]), "127.0.0.1:8080  openai, a key is needed");
-        let one = Server { addr: "127.0.0.1:1".into(), api: "openai".into(), models: vec!["a".into()], wants_key: false, remembered: true };
+        let one = Server { addr: "127.0.0.1:1".into(), api: "openai".into(), models: vec!["a".into()], wants_key: false, remembered: true, ssh_host: None };
         assert_eq!(line(&one), "127.0.0.1:1  openai, 1 model, used last");
         assert!(empty_hint().contains("Enter") && empty_hint().contains("look for"), "{}", empty_hint());
         assert_eq!(key_note(&found[0]), None);
@@ -217,7 +270,7 @@ mod tests {
         let key = problem(&found, 2, "anything").unwrap();
         assert!(key.contains("lico local-key set 127.0.0.1:8080") && key.contains("scan again"), "{key}");
         assert!(problem(&found, 9, "x").is_some(), "an index beyond the list is a problem, not a panic");
-        let remembered_only = Server { addr: "127.0.0.1:7777".into(), api: "openai".into(), models: vec!["mine".into()], wants_key: false, remembered: true };
+        let remembered_only = Server { addr: "127.0.0.1:7777".into(), api: "openai".into(), models: vec!["mine".into()], wants_key: false, remembered: true, ssh_host: None };
         assert_eq!(problem(&[remembered_only.clone()], 0, "mine"), None);
         assert!(problem(&[remembered_only], 0, "other").is_some());
     }
@@ -237,8 +290,35 @@ mod tests {
         assert_eq!(r, json!({"op": "session.create", "kind": "local", "endpoint": "127.0.0.1:11434", "api": "ollama", "model": "qwen2", "name": "my local"}));
         let r = request(&found[1], "z", "", 8192);
         assert_eq!(r, json!({"op": "session.create", "kind": "local", "endpoint": "[::1]:5000", "api": "ollama", "model": "z", "context_tokens": 8192}));
-        for key in ["account", "cwd", "mode", "effort", "worktree_branch"] {
+        for key in ["account", "cwd", "mode", "effort", "worktree_branch", "ssh_host"] {
             assert!(r.get(key).is_none(), "{key}");
         }
+    }
+
+    #[test]
+    fn remote_ssh_servers_normalize_wildcards_include_ssh_host_and_skip_local_key_note() {
+        let rep = json!({"ok": 1, "endpoints": [
+            {"address": "0.0.0.0", "port": 8000, "kind": "openai", "auth": "none_needed", "models": ["qwen-big"]},
+            {"address": "127.0.0.1", "port": 8000, "kind": "openai", "auth": "none_needed", "models": ["dup"]},
+            {"address": "::", "port": 11434, "kind": "ollama", "auth": "none_needed", "models": ["llama3"]},
+            {"address": "192.168.1.5", "port": 9000, "kind": "openai", "auth": "none_needed", "models": ["lan"]},
+            {"address": "0.0.0.0", "port": 8080, "kind": "openai", "auth": "key_needed", "models": []}
+        ]});
+        let found = servers_for(&rep, Some("gpu-box"));
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found[0].addr, "127.0.0.1:8000");
+        assert_eq!(found[0].ssh_host.as_deref(), Some("gpu-box"));
+        assert_eq!(found[1].addr, "[::1]:11434");
+        assert!(line(&found[0]).contains("ssh:gpu-box"));
+        assert_eq!(key_note(&found[0]), None);
+        assert_eq!(request(&found[0], "qwen-big", "", 0)["ssh_host"], json!("gpu-box"));
+        assert!(empty_hint_for(Some("gpu-box")).contains("ssh:gpu-box"));
+
+        let last = json!({"kind": "local", "endpoint": "127.0.0.1:8000", "api": "openai", "model": "qwen-big", "ssh_host": "gpu-box"});
+        let kept = remembered(&last).unwrap();
+        assert_eq!(kept.ssh_host.as_deref(), Some("gpu-box"));
+        assert!(remembered(&json!({"kind": "local", "endpoint": "127.0.0.1:8000", "api": "openai", "model": "qwen-big", "ssh_host": "-bad"})).is_none());
+        let merged = merge(found.clone(), Some(&kept));
+        assert!(merged[0].remembered && merged.len() == 2);
     }
 }

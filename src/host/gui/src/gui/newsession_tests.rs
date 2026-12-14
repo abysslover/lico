@@ -269,9 +269,9 @@ fn local_is_the_third_provider_and_asks_for_a_server_and_a_model_but_not_for_an_
     app.form_cycle(1);
     assert!(!app.ui.panel.as_ref().unwrap().notice.contains("claude program"), "a notice about the claude program is not for another provider");
     assert_eq!(form(&app)["provider"], "local");
-    assert_eq!(rows(&app), ["Provider", "Server", "Model", "Name", "Start"]);
+    assert_eq!(rows(&app), ["Provider", "Host", "Server", "Model", "Name", "Start"]);
     let (_, body) = app.panel_view().unwrap();
-    assert!(body[0].contains("[Local LLM]") && body[1].starts_with("  Server"), "{body:?}");
+    assert!(body[0].contains("[Local LLM]") && body[1].starts_with("  Host") && body[2].starts_with("  Server"), "{body:?}");
     assert!(!body.iter().any(|l| l.contains("Account") || l.contains("Folder") || l.contains("Effort") || l.contains("Permission") || l.contains("Sign in")), "{body:?}");
     app.form_focus(Field::Provider);
     app.form_cycle(1); // wraps round to claude, with its account and its rows again
@@ -308,8 +308,24 @@ fn only_enter_space_or_a_click_on_the_server_row_looks_for_servers() {
     app.form_act();
     assert!(looked(&app), "Space on the Server row");
     app.ui.panel.as_mut().unwrap().notice.clear();
-    assert!(app.form_click(3) && !looked(&app), "a click on the Name row looks at nothing");
-    assert!(app.form_click(1) && looked(&app), "a click on the Server row");
+    assert!(app.form_click(4) && !looked(&app), "a click on the Name row looks at nothing");
+    assert!(app.form_click(2) && looked(&app), "a click on the Server row");
+}
+
+#[test]
+fn local_host_switches_between_this_machine_and_ssh_hosts_and_remembers_last_host() {
+    let mut app = app(1.0, false);
+    app.panel_open(Step::NewSession);
+    app.ui.panel.as_mut().unwrap().ssh_hosts = vec!["gpu-box".into()];
+    app.form_open_from(json!({"ok": 1, "last": {"kind": "local", "mode": "auto", "model": "qwen-big", "endpoint": "127.0.0.1:8000", "api": "openai", "ssh_host": "gpu-box"}}));
+    let f = form(&app);
+    assert_eq!((f["local_host"].clone(), f["local_hosts"].clone()), (json!("gpu-box"), json!([null, "gpu-box"])));
+    assert!(f["servers"][0].as_str().unwrap().contains("ssh:gpu-box") && f["servers"][0].as_str().unwrap().contains("used last"), "{f}");
+    app.form_focus(Field::Host);
+    app.form_cycle(-1);
+    assert_eq!((form(&app)["local_host"].clone(), form(&app)["servers"].as_array().unwrap().len()), (json!(null), 0));
+    app.form_cycle(1);
+    assert_eq!((form(&app)["local_host"].clone(), form(&app)["servers"].as_array().unwrap().len()), (json!("gpu-box"), 1));
 }
 
 #[test]

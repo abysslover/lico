@@ -98,7 +98,7 @@ pub(super) fn set_provider(p: &mut Panel, f: &mut Form, to: &str) -> bool {
 fn page_of(field: Field) -> usize {
     match field {
         Field::Pick(_) | Field::Provider => 0,
-        Field::Server | Field::Account | Field::Folder | Field::Recent(_) | Field::Worktree | Field::Branch | Field::SignIn | Field::Back | Field::Next => 1,
+        Field::Host | Field::Server | Field::Account | Field::Folder | Field::Recent(_) | Field::Worktree | Field::Branch | Field::SignIn | Field::Back | Field::Next => 1,
         Field::Name | Field::Model | Field::Effort | Field::Permission | Field::Start => 2,
     }
 }
@@ -190,7 +190,9 @@ impl App {
     /// Whether the session can be started from the form as the pick leaves it without asking the person anything: nothing for the form's own check to say, and an account that is not on an
     /// ssh host (the folder of this machine is no folder of that host, and that start is asynchronous with a notice of its own).
     fn one_touch_ready(&self) -> bool {
-        self.ui.panel.as_ref().and_then(|p| Some((p, p.form.as_ref()?))).is_some_and(|(p, f)| !self.ui.ssh_hosts.contains_key(&p.account) && self.form_problem(p, f).is_none())
+        self.ui.panel.as_ref().and_then(|p| Some((p, p.form.as_ref()?))).is_some_and(|(p, f)| {
+            !(f.local && f.local_host().is_some()) && !self.ui.ssh_hosts.contains_key(&p.account) && self.form_problem(p, f).is_none()
+        })
     }
 
     /// Whether the wizard that is open is the one of a Bot session (the robot of the toolbar, `Ctrl+Shift+N`): a session of the Bots place, which has no folder.
@@ -388,7 +390,7 @@ impl App {
         match row {
             Field::Pick(_) | Field::Back | Field::Next => self.wizard_act(),
             Field::Recent(_) | Field::SignIn => return false,
-            Field::Server if !chosen => return false,
+            Field::Server | Field::Host if !chosen => return false,
             Field::Account if adding => return false,
             _ if page == 1 => self.wizard_next(),
             _ => return false,
@@ -469,9 +471,9 @@ impl App {
             }
             lines.extend(f.servers.get(f.server).and_then(local_rows::key_note));
             if w.page == 1 && f.servers.is_empty() && f.scan_req == 0 {
-                lines.push(local_rows::empty_hint().into());
+                lines.push(local_rows::empty_hint_for(f.local_host()));
             }
-            lines.push("A local session asks the model server on this machine only; it has no access to files or a shell.".into());
+            lines.push("A local session asks the model server on the chosen host only; it has no access to files or a shell.".into());
         } else if w.page == 1 {
             if w.home {
                 lines.push("Bot session: it gets a scratch workspace of its own, not a folder.".into());
@@ -528,6 +530,13 @@ impl App {
                 let why = self.form_problem(p, f);
                 said("Start session", "forward", why.as_ref().map_or("Enter".into(), |w| format!("not yet: {w}")), why.is_some())
             }
+            Field::Host => chips(
+                f.local_hosts
+                    .iter()
+                    .enumerate()
+                    .map(|(i, h)| item(local::host_label(h.as_deref()), None, i == f.local_host_idx))
+                    .collect(),
+            ),
             Field::Server => {
                 let text = if f.scan_req != 0 { "Looking for model servers..." } else if f.servers.is_empty() { "Look for model servers" } else { "Look again" };
                 said(text, "reload", String::new(), false)
@@ -556,6 +565,11 @@ impl App {
         self.form_focus(field);
         self.with_form(|p, f| match field {
             Field::Account => p.account = p.accounts.iter().filter(|a| a.1 == p.provider).map(|a| a.0.clone()).chain(std::iter::once(String::new())).nth(index).unwrap_or_default(),
+            Field::Host => {
+                if local::set_local_host(f, index) || !f.scanned {
+                    // scan requested below after releasing `with_form` borrow
+                }
+            }
             Field::Worktree => f.worktree = index == 1,
             Field::Model if f.local => f.local_model = f.servers.get(f.server).and_then(|s| s.models.get(index)).cloned().unwrap_or_default(),
             Field::Model => f.model = p.model_choices(f, false).swap_remove(index),
@@ -563,7 +577,11 @@ impl App {
             Field::Permission => p.mode = if index == 0 { "auto" } else { "default" },
             _ => {}
         });
+        let scan_local = field == Field::Host;
         self.form_check_git();
+        if scan_local && self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).is_some_and(|f| !f.scanned) {
+            self.form_scan();
+        }
         self.dirty = true;
         true
     }

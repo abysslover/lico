@@ -279,7 +279,7 @@ fn local_llm_looks_at_this_machine_when_chosen_and_not_again_when_the_step_is_le
     let mut app = both();
     app.wizard_pick(3);
     assert_eq!(page(&app), 1);
-    assert_eq!(rows(&app), ["Server", "Back", "Next"]);
+    assert_eq!(rows(&app), ["Host", "Server", "Back", "Next"]);
     assert_eq!(title(&app), "New session");
     assert_eq!(form(&app)["wizard"]["title"], "New session - step 2 of 3 - Local LLM server");
     assert_eq!(form(&app)["focus"], "Server", "the server row has the focus: it is the only choice of the step");
@@ -645,7 +645,7 @@ fn codex_has_only_the_default_model_and_effort_so_its_chips_are_one_each() {
 fn local_llm_has_a_card_per_server_the_chosen_one_filled_and_its_models_as_chips() {
     let mut app = opened(false, &[]);
     app.with_form(|_, f| {
-        let server = |addr: &str, models: &[&str]| Server { addr: addr.into(), api: "openai".into(), models: models.iter().map(|m| m.to_string()).collect(), wants_key: false, remembered: false };
+        let server = |addr: &str, models: &[&str]| Server { addr: addr.into(), api: "openai".into(), models: models.iter().map(|m| m.to_string()).collect(), wants_key: false, remembered: false, ssh_host: None };
         (f.local, f.scanned) = (true, true);
         f.servers = vec![server("127.0.0.1:1111", &["tiny"]), server("127.0.0.1:2222", &["qwen-small", "tiny-llama"])];
     });
