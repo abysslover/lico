@@ -553,7 +553,7 @@ impl Tab {
         }
         if self.newest_seq != self.decoded_seq {
             if let Some(png) = &self.newest {
-                let limits = Limits { max_input: MAX_FRAME_BYTES, max_pixels: (MAX_VIEWPORT_W * MAX_VIEWPORT_H) as usize };
+                let limits = Limits { max_input: MAX_FRAME_BYTES, max_pixels: (MAX_VIEWPORT_W * MAX_VIEWPORT_H) as usize, ..Limits::default() };
                 match lico_frame::decode(png, &limits) {
                     Ok(img) => {
                         self.decoded = Some(img);

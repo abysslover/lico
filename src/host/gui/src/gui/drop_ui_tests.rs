@@ -15,7 +15,7 @@ fn window(provider: &str) -> App {
 }
 
 fn image(bytes: usize) -> Image {
-    Image { bytes: vec![7; bytes], width: 64, height: 48 }
+    Image { bytes: vec![7; bytes], width: 64, height: 48, smaller: false }
 }
 
 fn let_go(a: &mut App, dropped: Dropped) {
@@ -25,7 +25,7 @@ fn let_go(a: &mut App, dropped: Dropped) {
 }
 
 fn files(names: &[&str], picture: Option<Image>) -> Dropped {
-    Dropped::Files { paths: names.iter().map(PathBuf::from).collect(), picture }
+    Dropped::Files { paths: names.iter().map(PathBuf::from).collect(), shows: picture.map_or(Shows::Nothing, Shows::Picture) }
 }
 
 fn note(a: &App) -> Option<String> {
@@ -71,18 +71,71 @@ fn paths_go_in_at_the_cursor_quoted_and_apart_from_the_words_around_them_and_not
 }
 
 #[test]
-fn a_name_that_cannot_be_typed_and_a_chat_on_another_computer_get_a_sentence_and_no_path() {
+fn a_name_that_cannot_be_typed_gets_a_sentence_and_no_path() {
     for name in [b"/tmp/a\nb".to_vec(), b"/tmp/\x1b[201~x".to_vec(), b"/tmp/\xff".to_vec()] {
         let mut a = window("claude");
-        let_go(&mut a, Dropped::Files { paths: vec!["/tmp/fine".into(), OsString::from_vec(name).into()], picture: None });
+        let_go(&mut a, Dropped::Files { paths: vec!["/tmp/fine".into(), OsString::from_vec(name).into()], shows: Shows::Nothing });
         assert_eq!((a.ed.text(), note(&a).as_deref()), ("", Some(ODD_NAME)));
     }
-    let mut a = window("claude");
-    a.ui.rows[0].ssh_host = "far".into();
-    let_go(&mut a, files(&["/tmp/a.txt"], None));
-    assert_eq!((a.ed.text(), note(&a).as_deref()), ("", Some(ELSEWHERE)));
+}
+
+fn row(session: &str, ssh_host: &str) -> Row {
+    Row { session: session.into(), name: session.into(), provider: "local".into(), state: "running".into(), generation: 1, ssh_host: ssh_host.into(), ..Default::default() }
+}
+
+fn copying(session: &str, after: Option<&'static str>) -> Copying {
+    Copying { number: 1, session: session.into(), host: "far".into(), after }
+}
+
+#[test]
+fn files_for_a_chat_on_another_computer_go_in_as_the_paths_of_their_copies_and_only_into_that_chat() {
+    let mut a = window("local");
+    a.ui.rows = vec![row("s", "far"), row("t", "")];
     let_go(&mut a, files(&["/tmp/a.png"], Some(image(900))));
     assert!(a.ed.pictures.has("s"), "the picture itself travels, so it is taken there too");
+    // under way: the line under the box says so, also while the person types on
+    a.ui.drag.copying.push(copying("s", None));
+    a.ed.set("look at".into());
+    assert_eq!(a.chip_prompt(40, 3).note.as_deref(), Some("Copying to far ..."));
+    // the person went to another chat: nothing is put there, and the paths are in the first one when it is open again
+    a.session = "t".into();
+    a.ed.set("other".into());
+    assert_ne!(a.chip_prompt(40, 3).note.as_deref(), Some("Copying to far ..."));
+    a.on_placed(copying("s", Some(AS_PATH)), &json!({"ok": 1, "paths": ["/tmp/lico-files-x/a b.txt", "/tmp/lico-files-x/c.txt"], "ssh_host": "far"}));
+    assert!(a.ui.drag.copying.is_empty() && a.ed.text() == "other");
+    a.session = "s".into();
+    a.ed.set("look at".into());
+    a.put_arrived();
+    assert_eq!((a.ed.text(), note(&a).as_deref()), ("look at '/tmp/lico-files-x/a b.txt' /tmp/lico-files-x/c.txt ", Some(AS_PATH)));
+    a.put_arrived();
+    assert!(a.ui.drag.arrived.is_empty() && a.ed.text().matches("c.txt").count() == 1, "once");
+    // a chat that is gone takes its paths with it
+    a.on_placed(copying("gone", None), &json!({"ok": 1, "paths": ["/tmp/z"]}));
+    assert!(a.ui.drag.arrived.is_empty() && !a.ed.text().contains("/tmp/z"));
+}
+
+#[test]
+fn a_copy_that_failed_says_why_and_puts_nothing_in_the_box() {
+    let mut a = window("claude");
+    a.ui.rows[0].ssh_host = "far".into();
+    let_go(&mut a, files(&["/tmp/a.txt"], None)); // no host answers in this window
+    assert_eq!((a.ed.text(), note(&a).as_deref(), a.ui.drag.copying.len()), ("", Some("Not copied: far did not take it."), 0));
+    for (code, part) in [("ssh_unreachable", "far did not answer"), ("too_large", "256 MiB"), ("file_not_regular", "folder"), ("file_missing", "cannot be read"), ("remote_full", "no room"), ("remote_timeout", "too long"), ("remote_python_missing", "python3")] {
+        a.on_placed(copying("s", None), &json!({"ok": 0, "error": code}));
+        assert!(note(&a).is_some_and(|n| n.contains(part)) && a.ed.is_empty(), "{code}: {:?}", note(&a));
+    }
+}
+
+#[test]
+fn a_picture_that_was_over_the_limit_says_what_became_of_it() {
+    let mut a = window("local");
+    let_go(&mut a, files(&["/tmp/big.png"], Some(Image { smaller: true, ..image(900) })));
+    assert_eq!((note(&a).as_deref(), a.ed.pictures.has("s"), a.ed.text()), (Some(SMALLER), true, ""));
+    let_go(&mut a, Dropped::Files { paths: vec!["/tmp/big.webp".into()], shows: Shows::TooLarge });
+    assert_eq!((note(&a).as_deref(), a.ed.text()), (Some(AS_PATH), "/tmp/big.webp "));
+    let mut codex = window("codex");
+    let_go(&mut codex, Dropped::Files { paths: vec!["/tmp/big.webp".into()], shows: Shows::TooLarge });
+    assert_eq!((note(&codex), codex.ed.text()), (None, "/tmp/big.webp "), "a chat that takes no picture gets a path as ever");
 }
 
 #[test]

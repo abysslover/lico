@@ -228,6 +228,7 @@ fn a_stream_of_many_chunks_is_stopped_at_the_cap() {
     };
     assert!(decode(&many(MAX_CHUNKS - 4), &limits()).is_ok(), "just under the cap");
     assert!(matches!(err(&many(MAX_CHUNKS + 4)), Error::Chunk(_)), "over the cap");
+    assert!(decode(&many(1000), &Limits { max_chunks: 1003, ..limits() }).is_ok(), "the caller's own cap");
 }
 
 #[test]

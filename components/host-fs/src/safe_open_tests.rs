@@ -138,3 +138,25 @@ fn write_slot_fills_an_empty_file_of_the_user_and_nothing_else() {
         assert!(matches!(write_slot(&ro, b"x"), Err(Fault::Open(_))));
     }
 }
+
+#[test]
+fn a_file_the_person_chose_is_opened_through_a_link_and_only_a_regular_file_is() {
+    let d = Scratch::new("chosen");
+    let file = file_of(&d, "notes.txt", b"words");
+    let link = d.0.join("link");
+    symlink(&file, &link).unwrap();
+    for path in [&file, &link] {
+        let mut opened = open_chosen(path).unwrap();
+        let mut said = String::new();
+        std::io::Read::read_to_string(&mut opened.file, &mut said).unwrap();
+        assert_eq!((opened.size, said.as_str()), (5, "words"));
+    }
+    assert!(open_chosen(Path::new("/etc/hostname")).is_ok(), "a file of another user that may be read");
+    let fifo = d.0.join("fifo");
+    let c = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+    assert_eq!(unsafe { mkfifo(c.as_ptr(), 0o600) }, 0);
+    for path in [&d.0, &fifo, Path::new("/dev/null")] {
+        assert!(matches!(open_chosen(path), Err(Fault::NotRegular)), "{}", path.display());
+    }
+    assert!(matches!(open_chosen(&d.0.join("nothing")), Err(Fault::Open(_))));
+}

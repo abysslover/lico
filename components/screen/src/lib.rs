@@ -2,6 +2,7 @@
 
 pub mod capture;
 pub mod clipboard;
+pub mod fit;
 pub mod pasted;
 #[cfg(test)]
 mod test_support;

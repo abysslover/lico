@@ -125,6 +125,7 @@ impl App {
             AsyncJob::Browser(job) => self.on_browser_async(job, done.reply),
             AsyncJob::Terminal(job) => self.on_terminal_async(job, done.reply),
             AsyncJob::Archive { .. } => self.on_archive_async(done.job, done.reply),
+            AsyncJob::Placed(copying) => self.on_placed(copying, &done.reply),
             AsyncJob::Choices { req_id } => self.on_choices_async(req_id, done.reply),
             AsyncJob::Words { req_id } => self.on_words_async(req_id, done.reply),
             AsyncJob::Dashboard { req_id } => self.on_dashboard_async(req_id, done.reply),

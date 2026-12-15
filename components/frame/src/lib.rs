@@ -25,11 +25,13 @@ pub const MAX_CHUNKS: usize = 64;
 pub struct Limits {
     pub max_input: usize,
     pub max_pixels: usize,
+    /// (PNG) the chunks of one picture: the usual writers begin a new one every 8 KiB, so a picture from a file has hundreds.
+    pub max_chunks: usize,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { max_input: MAX_INPUT, max_pixels: MAX_PIXELS }
+        Limits { max_input: MAX_INPUT, max_pixels: MAX_PIXELS, max_chunks: MAX_CHUNKS }
     }
 }
 

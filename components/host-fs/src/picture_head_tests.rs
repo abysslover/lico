@@ -68,3 +68,13 @@ fn a_header_cut_anywhere_is_refused_and_never_read_past_its_end() {
     assert_eq!(said(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0xFF, 0xC0]), Err("bad_image"), "a segment of no length does not go round for ever");
     assert_eq!(said(&[0xFF, 0xD8, 0xFF, 0xDA, 0, 2]), Err("bad_image"), "the picture began and no size was said");
 }
+
+#[test]
+fn twelve_bytes_tell_the_four_kinds_from_other_files() {
+    for whole in [jpeg(&[], 0xC0, 9, 9), b"GIF87a\x09\0\x09\0".to_vec(), b"GIF89a\x09\0\x09\0".to_vec(), webp(b"VP8X", &[0; 10]), b"\x89PNG\r\n\x1a\n\0\0\0\x0D".to_vec()] {
+        assert!(starts_like_a_picture(&whole[..whole.len().min(12)]), "{whole:x?}");
+    }
+    for other in [&b""[..], b"RIFF\0\0\0\0WAVE", b"RIFF", b"%PDF-1.7 abc", b"\x89PNG"] {
+        assert!(!starts_like_a_picture(other), "{other:x?}");
+    }
+}

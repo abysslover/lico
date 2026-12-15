@@ -51,7 +51,7 @@ impl HostPort for TestPort {
     }
 }
 
-fn test_shared(dir: &Path, ssh_bin: std::path::PathBuf) -> Arc<Shared> {
+pub(crate) fn test_shared(dir: &Path, ssh_bin: std::path::PathBuf) -> Arc<Shared> {
     use std::collections::HashMap;
     use std::path::PathBuf;
     use std::sync::atomic::AtomicUsize;

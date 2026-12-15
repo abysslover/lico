@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.4,
-    "peak_mib": 28.8,
+    "compile_s": 2.5,
+    "peak_mib": 27.3,
     "wall_s": 1.57
   },
   "date": "2026-12-15",
-  "hash": "f813b593297ed0bd4b7003e69097454ef43260dc1506709f097603b065914c5a",
+  "hash": "7986dd7cf0f27a84a252dd37f77eeff995a5884b33fac3aaac286e6cee807a53",
   "inputs": {
     "dependencies": [
       {
@@ -50,11 +50,11 @@
     "files": [
       [
         "Cargo.toml",
-        "b7a469dcd237157fa675c410c59d760ba083e27714a03e27baa13f435a988372"
+        "d96ba481075c7f9e6ea17ad1f42542855dbcdcf1f43ab340c34630ac95bf7c90"
       ],
       [
         "SPEC.md",
-        "34883668e0d4228730841a43a9441d091bedbcf4bae509ea0cc69bbf502e3936"
+        "42c0fd871133767cd9607163f25d2acf250125ea34435ce0435333d30f8dd70f"
       ],
       [
         "src/approvals.rs",
@@ -62,7 +62,7 @@
       ],
       [
         "src/core.rs",
-        "69a069523c1c7731689a35bddde6017adc3bd6d3b96ecb28eb131fd67c817541"
+        "db6735b5ee97f1877c539da567fae6d591a37ec20ec2071e82cb56e86aa1e2bc"
       ],
       [
         "src/core/tests.rs",
@@ -163,5 +163,5 @@
     "passed": 83
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.6"
+  "version": "0.0.7"
 }

@@ -226,7 +226,7 @@ def test_every_test_file_is_listed_with_what_it_starts_and_every_rust_module_wit
     kinds = {
         "smoke", "gui_chrome", "gui_window", "gui_transcript", "gui_times", "gui_editor", "gui_sidebar", "gui_wizard", "gui_cards", "gui_held",
         "host_providers", "host_session", "host_held", "host_tools", "host_control",
-        "sandbox", "browser", "terminal", "board", "bots", "llm", "ssh", "agy", "chats", "calls", "screen", "creds", "archive", "records", "search", "account", "cli", "synth", "*",
+        "sandbox", "browser", "terminal", "board", "bots", "llm", "ssh", "ssh_files", "agy", "chats", "calls", "screen", "creds", "archive", "records", "search", "account", "cli", "synth", "*",
     }
     assert all(set(a) <= kinds for a in REAL["areas"].values()) and all(set(a) <= kinds for a in REAL["rust"]["modules"].values())
     for entry in REAL["sources"]:

@@ -114,7 +114,7 @@ impl Rig {
 }
 
 fn image(bytes: Vec<u8>, width: u32, height: u32) -> Image {
-    Image { bytes, width, height }
+    Image { bytes, width, height, smaller: false }
 }
 
 #[test]
@@ -129,9 +129,9 @@ fn files_a_web_picture_in_pieces_and_text_arrive_whichever_window_the_source_nam
     for named in [rig.top, rig.proxy] {
         // one file that is a picture is read; two files are only named
         let one = rig.taken(named, serve(vec![("text/plain", b"not this".to_vec()), ("text/uri-list", uri.clone())]));
-        assert_eq!(one, Dropped::Files { paths: vec![file.clone()], picture: Some(image(small.clone(), 40, 30)) });
+        assert_eq!(one, Dropped::Files { paths: vec![file.clone()], shows: Shows::Picture(image(small.clone(), 40, 30)) });
         let two = rig.taken(named, serve(vec![("text/uri-list", [&uri[..], b"file:///etc/hostname\r\n"].concat())]));
-        assert_eq!(two, Dropped::Files { paths: vec![file.clone(), "/etc/hostname".into()], picture: None });
+        assert_eq!(two, Dropped::Files { paths: vec![file.clone(), "/etc/hostname".into()], shows: Shows::Nothing });
         // what Chrome offers for a picture of a page: more than three forms, no list of files, no image/png; here it also comes in pieces
         let chrome = vec![("text/x-moz-url", b"x".to_vec()), ("UTF8_STRING", b"http://x.test/a".to_vec()), ("text/html", b"<img>".to_vec()), ("application/octet-stream", big.clone())];
         let picture = rig.taken(named, Serve { chunk: Some(60_000), ..serve(chrome) });
@@ -160,7 +160,7 @@ fn a_drag_that_cannot_be_used_is_refused_and_the_next_one_is_taken() {
         other => panic!("{other:?}"),
     };
     assert_eq!(reason(rig.drop_of(rig.top, serve(vec![("image/png", fake_png(9, 9, 300_001))]))), (0, "too_large"));
-    assert_eq!(reason(rig.drop_of(rig.top, serve(vec![("image/png", head(8001, 9))]))), (0, "too_large"));
+    assert_eq!(reason(rig.drop_of(rig.top, serve(vec![("image/png", head(8001, 9))]))), (1, "too_large"), "the source has its answer before the picture is looked at");
     let since = Instant::now();
     assert_eq!(reason(rig.drop_of(rig.top, Serve { ignore: true, ..serve(vec![("image/png", vec![]), ("UTF8_STRING", vec![])]) })), (0, "timeout"));
     assert!(since.elapsed() < LIMITS.deadline * 2, "one deadline for all the forms: {:?}", since.elapsed());

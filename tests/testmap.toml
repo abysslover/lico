@@ -5,7 +5,7 @@
 #   [areas]      what each test file starts - domain tags:
 #                smoke, gui_{chrome,window,transcript,times,editor,sidebar,wizard,cards,held},
 #                host_{providers,session,held,tools,control}, sandbox, browser, terminal, board,
-#                bots, llm, ssh, agy, chats, calls, screen, creds, archive, records, search,
+#                bots, llm, ssh, ssh_files (files dropped onto a chat of another computer), agy, chats, calls, screen, creds, archive, records, search,
 #                account, cli, synth, *.
 #                Narrow domain tests carry only their domain tags so receipts stay scoped; broad
 #                spine tests carry smoke/host_control/gui_window/cli/synth.
@@ -202,7 +202,7 @@
 "tests/test_llm_dialog_follow_up.py" = ["llm"]
 "tests/test_llm_tool.py" = ["llm"]
 "tests/test_llm_window.py" = ["llm"]
-"tests/test_local_ssh_window.py" = ["llm", "ssh"]
+"tests/test_local_ssh_window.py" = ["llm", "ssh", "screen", "ssh_files"]
 "tests/test_llm_end_to_end.py" = ["llm"]
 "tests/test_llm_end_to_end_m13.py" = ["llm"]
 "tests/test_native_account.py" = ["chats"]
@@ -254,6 +254,8 @@ screen_tools_host = ["screen"]
 screen_tools_host_tests = ["screen", "cli"]
 codex = ["host_providers"]
 create = ["host_tools"]
+file_place = ["ssh_files"]
+file_place_tests = ["ssh_files"]
 folders = ["host_session"]
 gui = ["smoke", "gui_chrome", "gui_window"]
 host = ["smoke", "host_control"]

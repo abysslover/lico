@@ -1,6 +1,6 @@
 [package]
 name = "lico-screen"
-version = "0.0.4"
+version = "0.0.5"
 edition = "2021"
 description = "Screen capture, X11 clipboard read/write CLI, pasted picture slots, virtual Xvfb displays, and xjob dispatch."
 publish = false
@@ -13,6 +13,7 @@ path = "src/lib.rs"
 testing = []
 
 [dependencies]
+lico-frame = { path = "../frame" }
 lico-host-fs = { path = "../host-fs" }
 lico-png = { path = "../png" }
 lico-util = { path = "../util" }
@@ -26,6 +27,6 @@ lico-screen = { path = ".", features = ["testing"] }
 [package.metadata.lico]
 purpose = "Provide streaming X11 screen/window/region PNG capture with area-weighted shrinking, X11 selection reading and clipboard write request building, owner-only pasted picture slot management, per-session virtual Xvfb display lifecycle, and xjob helper process dispatch."
 spec = "SPEC.md"
-depends = ["lico-host-fs", "lico-png", "lico-util"]
+depends = ["lico-frame", "lico-host-fs", "lico-png", "lico-util"]
 external = ["Xvfb", "xclip", "import", "convert", "python3"]
 budget = { mib = 256, seconds = 30 }

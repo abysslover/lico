@@ -3,4 +3,5 @@
 pub mod llm;
 pub mod policy;
 pub mod ssh;
+pub mod ssh_put;
 pub mod ssh_remote;

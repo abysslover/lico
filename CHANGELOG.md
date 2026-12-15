@@ -9,6 +9,16 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.91 — 2026-12-15 (`M29-P15`)
+
+- **Files dropped onto a chat that works on another computer (ssh) are copied there, and the paths of the copies go into its input box.** Before, the chat answered `This session runs on another computer and cannot open that file.` (the owner's trial of 0.9.90).
+  - New operation `files.place {session, paths}` -> `{paths, ssh_host}` (local socket only): the host decides where the session's tools run. A chat whose tools run here gets the same paths back.
+  - `lico-ssh 0.0.3`: `ssh_put`, one connection, `python3` on the other side, a new folder `lico-files-*` (0700, files 0600) in that computer's temporary folder; at most 32 files, 256 MiB and 120 s at once; a copy that fails leaves nothing behind; folders older than 7 days go at the next copy. Folders and the host's own state files are refused.
+  - The window works on while it copies (`Copying to HOST ...` under the box), and the paths go only into the chat the files were dropped on.
+- **A dropped picture over 3 MiB or 8000 pixels a side is made smaller instead of being refused** (PNG and baseline JPEG, up to 32 MiB and 25 million pixels): `lico-screen 0.0.5`, `fit`. A progressive JPEG, a WebP or a GIF over the limit goes in as its path.
+- `lico-host-fs 0.0.6` (`open_chosen`, `is_own_state`, `starts_like_a_picture`), `lico-frame 0.2.1` (the number of PNG chunks is a limit of the caller), `lico-core 0.0.7` (the name of the operation).
+- The test builds run the picture crates at the speed of the product (one unit test: 11.7 s -> 1.2 s).
+
 ## 0.9.90 — 2026-12-15 (`M29-P14`)
 
 - **Pictures, files and text can be dragged from another program onto the chat (X11).** The owner's chat order of 2026-12-15.

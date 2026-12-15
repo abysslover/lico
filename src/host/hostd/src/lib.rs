@@ -42,6 +42,7 @@ mod browser_cli;
 pub mod codex;
 mod pane;
 mod create;
+mod file_place;
 pub mod folders;
 #[cfg(test)]
 mod driver_hubs_tests;

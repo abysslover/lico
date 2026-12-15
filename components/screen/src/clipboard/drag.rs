@@ -11,8 +11,10 @@
 //! The order of the forms: local files; a PNG; bytes that are a picture by their header; text.
 
 use super::*;
-use lico_host_fs::picture_head::picture_head;
-use lico_host_fs::safe_open::{open_regular, read_checked, MAX_IMAGE_FILE};
+use crate::fit::{fit, SOURCE_MAX};
+use lico_host_fs::picture_head::{picture_head, starts_like_a_picture};
+use lico_host_fs::safe_open::{open_chosen, read_checked};
+use std::io::{Read as _, Seek as _};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -24,23 +26,33 @@ const VERSION: u32 = 5;
 /// The most forms of one drag that are looked at, and the most files of one drop.
 const TYPES_MAX: usize = 256;
 pub const FILES_MAX: usize = 32;
-/// The smallest file that can be a picture.
-const MIN_PICTURE: u64 = 8;
 
-/// A picture whose header was looked at.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Image {
-    pub bytes: Vec<u8>,
-    pub width: u32,
-    pub height: u32,
-}
+pub use crate::fit::Image;
 
 /// What was dropped.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dropped {
-    /// Files of this machine in the order of the source. `picture`: the only one of them is a picture that fits the limits, already read.
-    Files { paths: Vec<PathBuf>, picture: Option<Image> },
+    /// Files of this machine in the order of the source, and what the only one of them shows.
+    Files { paths: Vec<PathBuf>, shows: Shows },
     Picture(Image),
+    Text(String),
+}
+
+/// What a file that was dropped alone is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shows {
+    /// No picture, or one that cannot be read.
+    Nothing,
+    /// A picture within the limits, already read (and made smaller when it was over them).
+    Picture(Image),
+    /// A picture over the limits that could not be made smaller.
+    TooLarge,
+}
+
+/// What the source gave, not looked at yet: that is done after the source got its answer, so it does not wait for it.
+enum Given {
+    Files(Vec<PathBuf>),
+    Picture(Vec<u8>),
     Text(String),
 }
 
@@ -148,7 +160,7 @@ pub fn listen(display: Option<&str>, toplevel: u32, limits: &ReadLimits, takes: 
             let taken = matches!(got, Some(Ok(_)));
             session.answer(held.source, names.finished, [named, u32::from(taken), if taken { names.copy } else { x11rb::NONE }, 0, 0])?;
             drag = None;
-            tell(got.map_or(Signal::Left, Signal::Let))
+            tell(got.map_or(Signal::Left, |given| Signal::Let(given.and_then(looked_at))))
         } else {
             true
         };
@@ -198,17 +210,36 @@ fn unescape(path: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Files that were let go, and the picture when there is one file and it is one. It reads that file: not for the thread of a window.
+/// Files that were let go, and what the one of them shows when there is one. It reads that file: not for the thread of a window.
 pub fn files(paths: Vec<PathBuf>) -> Dropped {
-    let picture = if let [one] = &paths[..] { picture_file(one) } else { None };
-    Dropped::Files { paths, picture }
+    let shows = if let [one] = &paths[..] { picture_file(one).unwrap_or(Shows::Nothing) } else { Shows::Nothing };
+    Dropped::Files { paths, shows }
 }
 
-/// The file as a picture, or nothing: it is not one, is over a limit, is not the user's own or is a link. The caller still has its path.
-fn picture_file(path: &std::path::Path) -> Option<Image> {
-    let bytes = read_checked(open_regular(path, MIN_PICTURE, MAX_IMAGE_FILE).ok()?, MAX_IMAGE_FILE).ok()?;
-    let head = picture_head(&bytes).ok()?;
-    Some(Image { bytes, width: head.width, height: head.height })
+/// The file as a picture, or nothing: it is not one or cannot be read. The caller still has its path. A film or a disk image is told by its first bytes and not read.
+fn picture_file(path: &std::path::Path) -> Option<Shows> {
+    let mut opened = open_chosen(path).ok()?;
+    let mut first = Vec::new();
+    (&opened.file).take(12).read_to_end(&mut first).ok()?;
+    if !starts_like_a_picture(&first) {
+        return None;
+    }
+    if opened.size > SOURCE_MAX as u64 {
+        return Some(Shows::TooLarge);
+    }
+    opened.file.rewind().ok()?;
+    match fit(read_checked(opened, SOURCE_MAX as u64).ok()?) {
+        Ok(image) => Some(Shows::Picture(image)),
+        Err(e) => (e.reason == "too_large").then_some(Shows::TooLarge),
+    }
+}
+
+fn looked_at(given: Given) -> Result<Dropped, ClipError> {
+    match given {
+        Given::Files(paths) => Ok(files(paths)),
+        Given::Picture(bytes) => fit(bytes).map(Dropped::Picture),
+        Given::Text(text) => Ok(Dropped::Text(text)),
+    }
 }
 
 impl Session {
@@ -227,7 +258,7 @@ impl Session {
     }
 
     /// The first form that gives something, within one deadline for all of them.
-    fn drop_read(&mut self, forms: &[Form], time: u32, limits: &ReadLimits) -> Result<Dropped, ClipError> {
+    fn drop_read(&mut self, forms: &[Form], time: u32, limits: &ReadLimits) -> Result<Given, ClipError> {
         self.time = time;
         self.start = Instant::now();
         self.deadline = self.start + limits.deadline;
@@ -243,7 +274,7 @@ impl Session {
         Err(last)
     }
 
-    fn read_form(&self, form: Form, limits: &ReadLimits) -> Result<Option<Dropped>, ClipError> {
+    fn read_form(&self, form: Form, limits: &ReadLimits) -> Result<Option<Given>, ClipError> {
         let (target, max) = match form {
             Form::Files(a) | Form::Text(a) => (a, limits.text_max),
             Form::Picture(a) => (a, limits.image_max),
@@ -255,13 +286,15 @@ impl Session {
         Ok(match form {
             Form::Files(_) => {
                 let paths = local_files(&value);
-                (!paths.is_empty()).then(|| files(paths))
+                (!paths.is_empty()).then_some(Given::Files(paths))
             }
             Form::Picture(_) => {
-                let head = picture_head(&value)?;
-                Some(Dropped::Picture(Image { bytes: value, width: head.width, height: head.height }))
+                match picture_head(&value) {
+                    Err(e) if e.reason != "too_large" => return Err(e.into()), // no picture: the next form may give something
+                    _ => Some(Given::Picture(value)),
+                }
             }
-            Form::Text(_) => (!value.is_empty()).then(|| Dropped::Text(String::from_utf8_lossy(&value).into_owned())),
+            Form::Text(_) => (!value.is_empty()).then(|| Given::Text(String::from_utf8_lossy(&value).into_owned())),
         })
     }
 }

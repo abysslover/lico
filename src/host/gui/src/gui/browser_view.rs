@@ -574,7 +574,7 @@ impl App {
         let Some(id) = self.ui.browser.active.clone() else { return };
         let Some(t) = self.ui.browser.tabs.iter_mut().find(|t| t.id == id) else { return };
         if t.frame_seq != t.decoded_seq && !t.png.is_empty() {
-            let limits = lico_frame::Limits { max_input: lico_browser_view::MAX_FRAME_BYTES, max_pixels: (lico_browser_view::MAX_VIEWPORT_W * lico_browser_view::MAX_VIEWPORT_H) as usize };
+            let limits = lico_frame::Limits { max_input: lico_browser_view::MAX_FRAME_BYTES, max_pixels: (lico_browser_view::MAX_VIEWPORT_W * lico_browser_view::MAX_VIEWPORT_H) as usize, ..lico_frame::Limits::default() };
             // the old picture is let go BEFORE the new one is decoded (the peak is one picture and the decoder's scratch, not two pictures and the scratch); a frame that does not
             // decode (too large for the window, or damaged) leaves the picture as it was
             let old = t.image.take();

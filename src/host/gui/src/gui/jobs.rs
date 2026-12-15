@@ -25,6 +25,8 @@ pub(crate) enum AsyncJob {
     Browser(super::browser_view::BrowserJob),
     Terminal(super::terminal::TermJob),
     Archive { extract: bool },
+    /// The host's answer to `files.place`: files dropped onto a chat that works on another computer (`M29-P15`).
+    Placed(super::drop_ui::Copying),
     /// The host's answer to `session.choices` or to `session.choose` for the window `Model and effort` (`M25-P14b`).
     Choices { req_id: u64 },
     /// The host's answer to `find.words` for the window `Search words` (`M25-P28e`).

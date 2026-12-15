@@ -1,4 +1,4 @@
-# lico-core 0.0.6: the specification
+# lico-core 0.0.7: the specification
 
 **Purpose.** Hold the kernel of the host: the shared state and the operations on it (status, snapshot, input, create, close, delete, resume, stop, views), the session with its record, states, approvals and subscriptions, the two ports the host owns with their registries (`Program` for the provider programs, `Part` for the parts that take a share in the life of a session), the safe cell `Slot` in which each module of the host keeps its own value in the shared state, and the plain-data leaves the kernel is made of. It owns no provider, account, tool, window, sign-in, clipboard or call room: the host adds those through the two ports and the slots.
 

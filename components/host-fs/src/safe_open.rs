@@ -70,6 +70,17 @@ pub fn open_regular(path: &Path, min: u64, max: u64) -> Result<Opened, Fault> {
     Ok(Opened { file, size })
 }
 
+/// Opens a file the person chose by hand (dropped onto the window) to read it: a link is followed and the owner does not matter, for the person may read what they
+/// pointed at; a pipe is never waited for and anything but a regular file is refused, judged on the descriptor.
+pub fn open_chosen(path: &Path) -> Result<Opened, Fault> {
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(path).map_err(|e| Fault::Open(e.to_string()))?;
+    let meta = file.metadata().map_err(|e| Fault::Open(e.to_string()))?;
+    if !meta.file_type().is_file() {
+        return Err(Fault::NotRegular);
+    }
+    Ok(Opened { file, size: meta.len() })
+}
+
 /// Writes `bytes` into the EMPTY file at `path` that the host made for a pasted picture (`picture.slot`, plan M02-P04 S05b): opened for writing only,
 /// WITHOUT creating it, without truncating it and without following a link at the last name (`O_NOFOLLOW`), never waiting for a pipe (`O_NONBLOCK`), and
 /// judged on the opened descriptor: a regular file of this user with no bytes in it yet (a size over 0 is `TooBig`). Every byte is written, then the file is

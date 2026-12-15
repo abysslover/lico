@@ -2,7 +2,8 @@
 //! of its own; this module says whether a chat is there to take it, shows that with a bright frame round the conversation, and puts what came where a paste would go:
 //!
 //! - one picture, as a file or out of a web page, in a chat that takes pictures: the chip under the box, exactly as Ctrl+V of a picture;
-//! - any other files: their paths at the cursor, quoted as a shell reads them; never sent;
+//! - any other files: their paths at the cursor, quoted as a shell reads them; never sent. A chat whose program works on another computer gets the paths of copies there:
+//!   the host makes them (`files.place`), the line under the box says so meanwhile, and the paths go into that chat's box when it is the one that is open;
 //! - text: the ordinary paste.
 //!
 //! Nowhere else (a terminal, a web page, a form) is anything taken: the pointer of the source says so.
@@ -13,24 +14,30 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use lico_screen::clipboard::drag::{files, listen, Dropped, Image, Signal, FILES_MAX};
+use lico_screen::clipboard::drag::{files, listen, Dropped, Image, Shows, Signal, FILES_MAX};
 use lico_screen::clipboard::{ClipError, ReadLimits};
+use lico_screen::fit::SOURCE_MAX;
 use serde_json::{json, Value};
 use winit::event::WindowEvent;
 use winit::event_loop::EventLoopProxy;
 use winit::window::Window;
 
 use super::editor::PASTE_FETCH;
-use super::picture::{Picture, IMAGE_MAX};
+use super::jobs::AsyncJob;
+use super::picture::Picture;
 use super::{controls, App, Ev};
 
 /// The whole read of what was let go, from the request to the last chunk.
 const READ_TIME: Duration = Duration::from_secs(3);
 const FRAME: u32 = 0xFF56_B4FF; // the blue of the shown tab
 
-const ELSEWHERE: &str = "This session runs on another computer and cannot open that file.";
+/// The host gives a copy 120 s; its answer comes a little later at the most.
+const COPY_WAIT: u64 = 125;
+
+const SMALLER: &str = "The picture was made smaller to fit.";
+const AS_PATH: &str = "That picture is too large to attach, so its path was put in.";
 const ODD_NAME: &str = "The name of that file cannot be typed here.";
-const TOO_LARGE: &str = "Not taken: it is over 3 MiB or 8000 pixels on a side.";
+const TOO_LARGE: &str = "Not taken: it is too large.";
 const TIMEOUT: &str = "The program it came from did not answer.";
 const UNKNOWN: &str = "That cannot be dropped here.";
 
@@ -44,6 +51,20 @@ pub(crate) struct Dragging {
     let_go: Vec<PathBuf>,
     /// Whether a chat is open that can take it: read by the thread that answers the source.
     takes: Arc<AtomicBool>,
+    /// The copies to another computer that are under way, and how many there were in all.
+    copying: Vec<Copying>,
+    copies: u64,
+    /// What arrived there and is not in its box yet: its chat is not the one that is open.
+    arrived: Vec<(Copying, String)>,
+}
+
+/// Files that are copied to the computer a chat works on.
+#[derive(Clone, Debug)]
+pub(crate) struct Copying {
+    number: u64,
+    session: String,
+    host: String,
+    after: Option<&'static str>,
 }
 
 impl Dragging {
@@ -52,11 +73,16 @@ impl Dragging {
         let (Some(id), Some(proxy)) = (super::windowstate::x11_id(window), proxy.cloned()) else { return };
         let takes = self.takes.clone();
         std::thread::spawn(move || {
-            let limits = ReadLimits { text_max: PASTE_FETCH, image_max: IMAGE_MAX, deadline: READ_TIME };
+            let limits = ReadLimits { text_max: PASTE_FETCH, image_max: SOURCE_MAX, deadline: READ_TIME };
             if let Err(e) = listen(None, id, &limits, &takes, &|signal| proxy.send_event(Ev::Drag(signal)).is_ok()) {
                 eprintln!("lico: nothing can be dragged onto the window: {}: {}", e.reason, e.detail);
             }
         });
+    }
+
+    /// The line under the box of a chat while files are copied for it.
+    pub(super) fn copy_line(&self, session: &str) -> Option<String> {
+        self.copying.iter().find(|c| c.session == session).map(|c| format!("Copying to {} ...", c.host))
     }
 
     fn held(&self) -> bool {
@@ -80,6 +106,20 @@ fn quoted(paths: &[PathBuf]) -> Option<String> {
 
 fn typed(path: &PathBuf) -> Option<&str> {
     std::str::from_utf8(path.as_os_str().as_bytes()).ok().filter(|name| !name.chars().any(char::is_control))
+}
+
+/// Why the files could not be copied to `host`.
+fn not_copied(code: &str, host: &str) -> String {
+    match code {
+        "too_large" => "Not copied: more than 256 MiB at once.".to_string(),
+        "file_not_regular" => "A folder cannot be copied there. Drop the files that are in it.".to_string(),
+        "file_missing" | "file_unreadable" | "folder_protected" => "That file cannot be read.".to_string(),
+        "remote_full" => format!("Not copied: there is no room left on {host}."),
+        "remote_python_missing" => format!("Not copied: {host} has no python3, which the copy needs."),
+        "remote_timeout" | "host_timeout" => format!("Not copied: {host} took too long."),
+        "ssh_unreachable" => format!("Not copied: {host} did not answer."),
+        _ => format!("Not copied: {host} did not take it."),
+    }
 }
 
 fn refusal(error: &ClipError) -> &'static str {
@@ -112,8 +152,8 @@ impl App {
                 None
             }
             Ok(Dropped::Picture(image)) => self.drop_picture(image),
-            Ok(Dropped::Files { picture: Some(image), .. }) if self.chat_takes_pictures() => self.drop_picture(image),
-            Ok(Dropped::Files { paths, .. }) => self.drop_paths(&paths),
+            Ok(Dropped::Files { shows: Shows::Picture(image), .. }) if self.chat_takes_pictures() => self.drop_picture(image),
+            Ok(Dropped::Files { paths, shows }) => self.drop_paths(&paths, (shows == Shows::TooLarge && self.chat_takes_pictures()).then_some(AS_PATH)),
         };
         if let Some(line) = said {
             self.ed.say(line);
@@ -144,17 +184,59 @@ impl App {
     }
 
     fn drop_picture(&mut self, image: Image) -> Option<&'static str> {
-        self.put_chip(Picture { bytes: image.bytes, width: image.width, height: image.height })
+        let smaller = image.smaller.then_some(SMALLER);
+        self.put_chip(Picture { bytes: image.bytes, width: image.width, height: image.height }).or(smaller)
     }
 
-    fn drop_paths(&mut self, paths: &[PathBuf]) -> Option<&'static str> {
-        if self.ui.calls.active_call.is_none() && self.selected_row().is_some_and(|r| !r.ssh_host.is_empty()) {
-            return Some(ELSEWHERE);
-        }
+    /// The paths go into the box, for a chat that works on another computer once the files are there. `after` is said when they are in.
+    fn drop_paths(&mut self, paths: &[PathBuf], after: Option<&'static str>) -> Option<&'static str> {
         let Some(names) = quoted(paths) else { return Some(ODD_NAME) };
+        let host = self.selected_row().filter(|_| self.ui.calls.active_call.is_none()).map(|r| r.ssh_host.clone()).unwrap_or_default();
+        if host.is_empty() {
+            self.put_names(&names);
+            return after;
+        }
+        self.ui.drag.copies += 1;
+        let copying = Copying { number: self.ui.drag.copies, session: self.session.clone(), host, after };
+        self.ui.drag.copying.push(copying.clone());
+        let request = json!({"op": "files.place", "session": self.session, "paths": paths.iter().filter_map(typed).collect::<Vec<_>>()});
+        self.spawn_host_call(request, COPY_WAIT, |_| AsyncJob::Placed(copying));
+        None
+    }
+
+    /// The names at the cursor, apart from the word before them.
+    fn put_names(&mut self, names: &str) {
         let glued = self.ed.text()[..self.ed.cursor()].chars().next_back().is_some_and(|c| !c.is_whitespace());
         self.box_paste(Ok(format!("{}{names} ", if glued { " " } else { "" })));
-        None
+    }
+
+    /// The host answered `files.place`.
+    pub(crate) fn on_placed(&mut self, copying: Copying, reply: &Value) {
+        self.ui.drag.copying.retain(|c| c.number != copying.number);
+        self.dirty = true;
+        let paths: Option<Vec<PathBuf>> = reply["paths"].as_array().map(|list| list.iter().filter_map(Value::as_str).map(PathBuf::from).collect());
+        match paths.as_deref().and_then(quoted).filter(|names| !names.is_empty()) {
+            Some(names) => {
+                self.ui.drag.arrived.push((copying, names));
+                self.put_arrived();
+            }
+            None => self.ed.say(not_copied(reply["error"].as_str().unwrap_or(""), &copying.host)),
+        }
+    }
+
+    /// What arrived for the chat that is open now goes into its box; the rest waits for its chat, and goes with a chat that is gone.
+    pub(super) fn put_arrived(&mut self) {
+        if self.ui.drag.arrived.is_empty() || !self.chat_takes_a_drop() || self.ui.calls.active_call.is_some() {
+            return;
+        }
+        let (mine, others): (Vec<_>, Vec<_>) = std::mem::take(&mut self.ui.drag.arrived).into_iter().partition(|(c, _)| c.session == self.session);
+        self.ui.drag.arrived = others.into_iter().filter(|(c, _)| self.ui.rows.iter().any(|r| r.session == c.session)).collect();
+        for (copying, names) in mine {
+            self.put_names(&names);
+            if let Some(line) = copying.after {
+                self.ed.say(line);
+            }
+        }
     }
 
     /// The frame round the chat a drop would go to, while something is held over the window; true when it was drawn. Also the moment the thread learns whether there is one.

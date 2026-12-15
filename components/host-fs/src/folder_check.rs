@@ -24,14 +24,18 @@ pub fn check_folder(shared: &Shared, text: &str) -> Result<String, &'static str>
     if std::fs::read_dir(&canonical).is_err() {
         return Err("folder_unreadable");
     }
-    let c = &shared.cfg;
-    for own in [&c.registry_dir, &c.log_dir, &c.accounts_dir, &c.cred_dir, &c.workspace_root, &c.handoff_dir] {
-        let own = std::fs::canonicalize(own).unwrap_or_else(|_| own.to_path_buf());
-        if canonical.starts_with(&own) {
-            return Err("folder_protected");
-        }
+    if is_own_state(shared, &canonical) {
+        return Err("folder_protected");
     }
     canonical.to_str().filter(|s| valid_path_shape(s)).map(str::to_string).ok_or("folder_unreadable")
+}
+
+/// Whether a path (with its links resolved) is one of the directories of the host's own state or the scratch workspaces, or inside one.
+pub fn is_own_state(shared: &Shared, canonical: &Path) -> bool {
+    let c = &shared.cfg;
+    [&c.registry_dir, &c.log_dir, &c.accounts_dir, &c.cred_dir, &c.workspace_root, &c.handoff_dir]
+        .into_iter()
+        .any(|own| canonical.starts_with(std::fs::canonicalize(own).unwrap_or_else(|_| own.to_path_buf())))
 }
 
 #[cfg(test)]

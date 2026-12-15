@@ -60,16 +60,27 @@ pub fn sanitize_ssh_env(cmd: &mut Command) {
 /// Executes a short non-interactive `sh -c <inner>` over `BatchMode=yes` SSH in its own process group,
 /// killing the process group on timeout and bounding `stdout` to `max_out` bytes.
 pub fn run_ssh_bounded(shared: &Shared, host: &str, inner: &str, max_out: usize, timeout_secs: u64) -> Result<(bool, String), &'static str> {
+    run_ssh_fed(shared, host, inner, None, max_out, timeout_secs).map_err(|code| if code == "remote_timeout" { "ssh_unreachable" } else { code })
+}
+
+/// What writes the standard input of a remote command, on a thread of its own; the pipe is closed when it returns.
+pub(crate) type Feed = Box<dyn FnOnce(std::process::ChildStdin) + Send>;
+
+/// `run_ssh_bounded` with something on standard input; a command that was stopped at its deadline is `remote_timeout`.
+pub(crate) fn run_ssh_fed(shared: &Shared, host: &str, inner: &str, feed: Option<Feed>, max_out: usize, timeout_secs: u64) -> Result<(bool, String), &'static str> {
     let connect_secs = timeout_secs.clamp(1, 3);
     let mut cmd = ssh_base_command(shared, host, connect_secs)?;
     sanitize_ssh_env(&mut cmd);
     cmd.arg(format!("sh -c {}", shell_quote(inner)))
-        .stdin(Stdio::null())
+        .stdin(if feed.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
 
     let mut child = cmd.spawn().map_err(|_| "ssh_unreachable")?;
+    if let (Some(feed), Some(pipe)) = (feed, child.stdin.take()) {
+        std::thread::spawn(move || feed(pipe));
+    }
     let out_pipe = child.stdout.take();
     let err_pipe = child.stderr.take();
     let (out_tx, out_rx) = std::sync::mpsc::sync_channel(1);
@@ -108,7 +119,7 @@ pub fn run_ssh_bounded(shared: &Shared, host: &str, inner: &str, max_out: usize,
             let stdout = out_rx.recv_timeout(Duration::from_millis(200)).unwrap_or_default();
             Ok((st.success(), stdout))
         }
-        None => Err("ssh_unreachable"),
+        None => Err("remote_timeout"),
     }
 }
 
@@ -673,4 +684,4 @@ pub fn remote_codex_command(
 
 #[cfg(test)]
 #[path = "ssh_remote_tests.rs"]
-mod tests;
+pub(crate) mod tests;

@@ -24,6 +24,7 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "clipboard.write",
     "clipboard.done",
     "picture.slot",
+    "files.place", // it reads files of the person and copies them to another computer (M29-P15)
     // a terminal is a shell that runs as the person: the socket (owner-only) opens one, `POST /v1` does not (M23-P02)
     "terminal.open",
     "terminal.list",

@@ -1,7 +1,7 @@
 //! The PNG container (chunks, header, palette), the filters and the conversion to pixels.
 
 use crate::inflate;
-use crate::{Error, Format, Header, Image, Limits, MAX_CHUNKS};
+use crate::{Error, Format, Header, Image, Limits};
 
 pub(crate) const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -126,7 +126,7 @@ pub(crate) fn decode(png: &[u8], limits: &Limits) -> Result<Image, Error> {
     loop {
         let (c, next) = chunk_at(png, pos)?;
         chunks += 1;
-        if chunks > MAX_CHUNKS {
+        if chunks > limits.max_chunks {
             return Err(Error::Chunk("too many chunks"));
         }
         pos = next;

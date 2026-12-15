@@ -6,15 +6,15 @@
       "seconds": 30
     },
     "compile_s": 0.5,
-    "peak_mib": 3.2,
-    "wall_s": 14.13
+    "peak_mib": 3.4,
+    "wall_s": 1.35
   },
   "date": "2026-12-15",
-  "hash": "74f39a7e2dd1db23cd5f0434638e2294465aa93c9d44b8f8fd6427ffc85d1573",
+  "hash": "a13af9338cd3fda09e611197e328711b30475a10589502f706f440f970cce317",
   "inputs": {
     "dependencies": [
       {
-        "hash": "6ea3573c114cef7cb675734d717cfe15ba54745cd12b06583f572b10a938e411",
+        "hash": "9ca30cb73db67db50960870322dbe3e65bd5664ff205ca3e1db32b088be014cd",
         "name": "lico-browser-view"
       },
       {

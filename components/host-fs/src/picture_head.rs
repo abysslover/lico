@@ -15,13 +15,26 @@ fn bad(detail: &str) -> PngFault {
     PngFault { reason: "bad_image", detail: detail.to_string() }
 }
 
+/// Whether the first bytes of a file (12 are enough) are those of one of the four kinds.
+pub fn starts_like_a_picture(data: &[u8]) -> bool {
+    data.starts_with(b"\x89PNG\r\n\x1a\n") || data.starts_with(&[0xFF, 0xD8, 0xFF]) || is_gif(data) || is_webp(data)
+}
+
+fn is_gif(data: &[u8]) -> bool {
+    data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a")
+}
+
+fn is_webp(data: &[u8]) -> bool {
+    data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP")
+}
+
 /// The kind and size of the picture in `data`. `bad_image`: not one of the four kinds, cut off before its size, or a side of 0; `too_large`: a side over `MAX_SIDE`.
 pub fn picture_head(data: &[u8]) -> Result<Head, PngFault> {
     let (mime, size) = if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
         ("image/jpeg", jpeg_size(data))
-    } else if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
+    } else if is_gif(data) {
         ("image/gif", gif_size(data))
-    } else if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
+    } else if is_webp(data) {
         ("image/webp", webp_size(data))
     } else {
         let (width, height) = png_size(data)?;

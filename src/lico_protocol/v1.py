@@ -24,7 +24,7 @@ ERRORS = ("bad_request", "unknown_op", "unknown_session", "stale_generation", "v
           "no_conversation_yet", "chain_depth", "expired", "record_not_found", "record_ambiguous", "record_format", "unknown_record_version", "record_compressed", "record_unreadable", "settings_failed",
           "xvfb_unavailable", "no_display",
           "worktree_needs_folder", "not_git_repo", "invalid_branch", "branch_exists", "worktree_failed", "worktree_dirty",
-          "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_python_missing", "remote_timeout", "remote_output_too_large", "remote_failed", "unknown_call", "read_only",
+          "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_python_missing", "remote_timeout", "remote_output_too_large", "remote_failed", "remote_full", "unknown_call", "read_only",
           "unknown_bot", "bot_exists", "not_in_folder")
 
 # Every operation of the protocol and where it is implemented. "oracle" operations
@@ -73,6 +73,7 @@ INVENTORY = {
     "folder.git": {"state": "host", "mutates": False},
     "folder.list": {"state": "host", "mutates": False},
     "folder.read": {"state": "host", "mutates": False},
+    "files.place": {"state": "host", "mutates": True},
     "ssh.hosts": {"state": "host", "mutates": False},
     "ssh.check": {"state": "host", "mutates": False},
     "llm.discover": {"state": "host", "mutates": False},
@@ -379,6 +380,7 @@ REPLIES = {
                                                                      "external": {"type": BOOL}})},
                          "truncated": {"type": BOOL}, "show_hidden": {"type": BOOL}},
                         {**COMMON_REPLY_OPTIONAL, "ssh_host": {"type": [STR, "null"], "min_length": 1, "max_length": 128, "charset": "model"}}),
+    "files.place": _obj({"v": _V, "ok": _OK, "paths": {"type": "array", "items": {"type": STR, "max_length": MAX_PATH}}}, {**COMMON_REPLY_OPTIONAL, "ssh_host": {"type": STR, "min_length": 1, "max_length": 128, "charset": "model"}}),
     "folder.read": _obj({"v": _V, "ok": _OK, "path": {"type": STR, "max_length": MAX_PATH}, "cwd": {"type": STR, "max_length": MAX_PATH},
                          "name": {"type": STR, "min_length": 1, "max_length": 255}, "size": {"type": INT, "minimum": 0},
                          "binary": {"type": BOOL}, "truncated": {"type": BOOL}, "text": {"type": STR, "max_bytes": MAX_INPUT_TEXT}},
@@ -566,6 +568,7 @@ REQUESTS = {
                          "ssh_host": {"type": [STR, "null"], "min_length": 1, "max_length": 128, "charset": "model"}}),
     "folder.read": _obj({"path": {"type": STR, "min_length": 1, "max_length": MAX_PATH, "no_control": True, "no_hidden": True}},
                         {**_COMMON_REQ, "ssh_host": {"type": [STR, "null"], "min_length": 1, "max_length": 128, "charset": "model"}}),
+    "files.place": _obj({"session": {"type": STR, "max_length": 64}, "paths": {"type": "array", "min_items": 1, "max_items": 32, "items": {"type": STR, "min_length": 1, "max_length": MAX_PATH, "no_control": True, "no_hidden": True}}}, _COMMON_REQ),
     "ssh.hosts": _obj({}, _COMMON_REQ),
     "ssh.check": _obj({"host": {"type": STR, "min_length": 1, "max_length": 128, "charset": "model"}}, _COMMON_REQ),
     "llm.discover": _obj({}, {**_COMMON_REQ, "ssh_host": {"type": STR, "min_length": 1, "max_length": 128, "charset": "model"}, "all_users": {"type": BOOL}}),
@@ -659,6 +662,8 @@ def _check(value, spec: dict, path: str, errors: list[str]) -> None:
     if isinstance(value, list):
         if "length" in spec and len(value) != spec["length"]:
             errors.append(f"{path}: length {len(value)}")
+        if len(value) < spec.get("min_items", 0):
+            errors.append(f"{path}: fewer than {spec['min_items']} items")
         if "max_items" in spec and len(value) > spec["max_items"]:
             errors.append(f"{path}: more than {spec['max_items']} items")
         for index, item in enumerate(value):

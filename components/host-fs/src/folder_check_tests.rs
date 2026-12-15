@@ -53,6 +53,7 @@ fn every_folder_of_the_hosts_own_state_and_what_is_inside_one_is_protected_also_
         let link = root.join(format!("link to {own}"));
         std::os::unix::fs::symlink(&inner, &link).unwrap();
         assert_eq!(check_folder(&shared, &text(&link)), Err("folder_protected"), "a link into {own}");
+        assert!(is_own_state(&shared, &std::fs::canonicalize(&inner).unwrap()) && !is_own_state(&shared, &root), "{own}");
     }
     std::fs::remove_dir_all(&root).unwrap();
 }

@@ -314,7 +314,7 @@ impl App {
     pub(crate) fn chip_prompt(&mut self, cols: usize, rows: usize) -> Prompt {
         let mut prompt = self.ed.prompt(cols, rows, &self.preedit);
         if prompt.note.is_none() {
-            prompt.note = self.ed.pictures.chip_line(&self.session);
+            prompt.note = self.ui.drag.copy_line(&self.session).or_else(|| self.ed.pictures.chip_line(&self.session));
         }
         prompt
     }

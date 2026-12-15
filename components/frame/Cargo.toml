@@ -1,6 +1,6 @@
 [package]
 name = "lico-frame"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "A bounded decoder of PNG and baseline JPEG for the frames of a browser tab: PNG colour types 0, 2, 3, 4 and 6 at 8 and 16 bits, no interlacing; JPEG baseline and extended sequential, grey or YCbCr, any plain sampling, restart intervals; every size checked from the header before anything is allocated."
 publish = false

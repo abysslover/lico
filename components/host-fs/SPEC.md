@@ -1,4 +1,4 @@
-# lico-host-fs 0.0.5: the specification
+# lico-host-fs 0.0.6: the specification
 
 **Purpose.** Encapsulate host-side filesystem primitives and persistence modules: safe descriptor-checked file I/O (`safe_open`), zero-decode PNG header parsing (`png_head`), the kind and size of a PNG, JPEG, GIF or WebP picture by its header (`picture_head`), protected host-state folder validation (`folder_check`), atomic owner-only `settings.json` management (`host_settings`), `sessions.json` settings serialization (`settings_record`), bounded capture temp directory/file lifecycle (`capture_files`), isolated git worktree session management (`worktree`), and on-demand bounded directory/file preview (`fsview`).
 
@@ -6,10 +6,10 @@
 
 | Module | Key Exports |
 |---|---|
-| `safe_open` | `MAX_IMAGE_FILE`, `Fault`, `Opened`, `open_regular`, `write_slot`, `read_checked` |
+| `safe_open` | `MAX_IMAGE_FILE`, `Fault`, `Opened`, `open_regular`, `open_chosen`, `write_slot`, `read_checked` |
 | `png_head` | `MAX_SIDE`, `PngFault`, `png_size` |
-| `picture_head` | `Head`, `picture_head` |
-| `folder_check` | `check_folder` |
+| `picture_head` | `Head`, `picture_head`, `starts_like_a_picture` |
+| `folder_check` | `check_folder`, `is_own_state` |
 | `host_settings` | `Patch`, `PanesState`, `status_json`, `update_settings`, `update_settings_at`, `set_settings`, `set_clipboard_write`, `settings_path`, `read_object`, `chat_verbosity_value`, and typed accessors/validators |
 | `settings_record` | `valid_model`, `valid_effort`, `valid_ssh_host`, `settings_record_fields`, `settings_from_record` |
 | `capture_files` | `MAX_FILES`, `Files`, `try_lock`, `captures_dir`, `prepare`, `busy`, `ensure_dir`, `clear`, `remove_entry` |
@@ -18,7 +18,7 @@
 
 ## Invariants
 
-- **No symlink traversal on sensitive opens.** `safe_open` and `host_settings` open with `O_NOFOLLOW` / `O_NONBLOCK` and verify `fstat` ownership and size before reading or writing.
+- **No symlink traversal on sensitive opens.** `safe_open` and `host_settings` open with `O_NOFOLLOW` / `O_NONBLOCK` and verify `fstat` ownership and size before reading or writing. The one exception is `open_chosen`: a file the person pointed at by hand is opened through a link and whoever owns it, and is still refused unless the descriptor is a regular file; its caller asks `is_own_state` first.
 - **A picture is what its header says.** `picture_head` never looks at a name, decodes nothing, reads no byte past the end of what it is given, and refuses a side of 0 or over `png_head::MAX_SIDE`.
 - **Protected state roots.** `folder_check` resolves canonical paths and rejects host state directories (`registry_dir`, `log_dir`, `accounts_dir`, `cred_dir`, `workspace_root`, `handoff_dir`).
 - **Worktree safety.** `worktree` never runs `git reset --hard`, never pushes, refuses dirty removal unless `force_dirty` is set, and keeps branches intact on worktree removal.

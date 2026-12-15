@@ -665,6 +665,7 @@ impl ApplicationHandler<Ev> for App {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         event_loop.set_control_flow(ControlFlow::Wait);
         self.take_dropped_files();
+        self.put_arrived();
         if self.quit {
             if self.ui.enabled { self.flush_workspace_state(); }
             event_loop.exit();

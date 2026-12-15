@@ -42,17 +42,31 @@ debug = "line-tables-only"
 incremental = true
 codegen-units = 16
 
-# Two crates of the workspace run at the speed of the product in the test builds too, because their loops are over every byte of something large (M29-P13).
+# These crates of the workspace run at the speed of the product in the test builds too, because their loops are over every byte of something large (M29-P13).
 # `lico-gui-primitives`: the pixel loops of the window (its unit tests: 48.6 s of CPU without this, 31.5 s with it).
 # `lico-core`: the build id, a hash of the program's own file, 122 MB in the gate build, that every host takes when it starts (a window was ready after 1.1 s in the gate build and
 # after 0.13 s in the release build).
+# `lico-screen`, `lico-frame`, `lico-png`: a picture over the limit is decoded, shrunk and written (its unit test: 11.7 s without this, 1.2 s with it).
 [profile.dev.package.lico-gui-primitives]
 opt-level = 2
 [profile.dev.package.lico-core]
 opt-level = 2
+[profile.dev.package.lico-screen]
+opt-level = 2
+[profile.dev.package.lico-frame]
+opt-level = 2
+[profile.dev.package.lico-png]
+opt-level = 2
 [profile.gate.package.lico-gui-primitives]
 opt-level = 2
 [profile.gate.package.lico-core]
+opt-level = 2
+
+[profile.gate.package.lico-screen]
+opt-level = 2
+[profile.gate.package.lico-frame]
+opt-level = 2
+[profile.gate.package.lico-png]
 opt-level = 2
 
 [profile.gate.package."*"]

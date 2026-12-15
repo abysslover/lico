@@ -225,9 +225,9 @@ fn the_size_is_checked_from_the_header_before_anything_is_allocated() {
 #[test]
 fn the_limits_are_exact() {
     let jpeg = fixture("odd_61x37_420");
-    assert!(decode(&jpeg, &Limits { max_input: jpeg.len(), max_pixels: 61 * 37 }).is_ok());
-    assert_eq!(decode(&jpeg, &Limits { max_input: jpeg.len() - 1, max_pixels: 61 * 37 }), Err(Error::TooBig));
-    assert_eq!(decode(&jpeg, &Limits { max_input: jpeg.len(), max_pixels: 61 * 37 - 1 }), Err(Error::TooBig));
+    assert!(decode(&jpeg, &Limits { max_input: jpeg.len(), max_pixels: 61 * 37, ..Limits::default() }).is_ok());
+    assert_eq!(decode(&jpeg, &Limits { max_input: jpeg.len() - 1, max_pixels: 61 * 37, ..Limits::default() }), Err(Error::TooBig));
+    assert_eq!(decode(&jpeg, &Limits { max_input: jpeg.len(), max_pixels: 61 * 37 - 1, ..Limits::default() }), Err(Error::TooBig));
     assert_eq!(Limits::default().max_input, 4 * 1024 * 1024);
 }
 
@@ -670,7 +670,7 @@ fn every_single_bit_flip_gives_an_error_or_an_image() {
             for bit in 0..8 {
                 let mut bad = jpeg.clone();
                 bad[byte] ^= 1 << bit;
-                match decode(&bad, &Limits { max_input: 1 << 20, max_pixels: 1 << 20 }) {
+                match decode(&bad, &Limits { max_input: 1 << 20, max_pixels: 1 << 20, ..Limits::default() }) {
                     Ok(image) => assert_eq!(image.pixels.len(), (image.width * image.height) as usize),
                     Err(_) => {}
                 }
@@ -688,7 +688,7 @@ fn every_value_of_every_byte_of_the_headers_gives_an_error_or_an_image() {
         for value in 0..=255u8 {
             let mut bad = jpeg.clone();
             bad[byte] = value;
-            let _ = decode(&bad, &Limits { max_input: 1 << 20, max_pixels: 1 << 20 });
+            let _ = decode(&bad, &Limits { max_input: 1 << 20, max_pixels: 1 << 20, ..Limits::default() });
         }
     }
 }

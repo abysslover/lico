@@ -1,6 +1,6 @@
-# lico-frame 0.2.0 — specification
+# lico-frame 0.2.1 — specification
 
-0.1.0 (M17-P04): the PNG decoder; approved by the lead under the owner's delegation (the owner away), mail 147. 0.2.0 (M20-P02): the JPEG decoder, written because the engine of the tab changed to Moli, whose PNG frames are 20 to 30 times larger than the first engine's (3.8 MB for a 1920 x 1200 page, against the 4 MiB cap of one frame) and whose JPEG frames are 130 KB. Marks: **KNOWN FROM DOCUMENTATION** (PNG, RFC 2083 / ISO 15948; zlib and deflate, RFC 1950 and 1951; JPEG, ITU T.81 / ISO 10918-1 and the JFIF text), **MEASURED** (the frames the engine sends: PNG in M17-P03 and M20; JPEG in M20-P02 with Moli 1.1.25, below).
+0.1.0 (M17-P04): the PNG decoder; approved by the lead under the owner's delegation (the owner away), mail 147. 0.2.0 (M20-P02): the JPEG decoder, written because the engine of the tab changed to Moli, whose PNG frames are 20 to 30 times larger than the first engine's (3.8 MB for a 1920 x 1200 page, against the 4 MiB cap of one frame) and whose JPEG frames are 130 KB. 0.2.1 (M29-P15): the cap of the chunks is one of the `Limits`, because a picture from a file (not a frame) has a chunk every 8 KiB. Marks: **KNOWN FROM DOCUMENTATION** (PNG, RFC 2083 / ISO 15948; zlib and deflate, RFC 1950 and 1951; JPEG, ITU T.81 / ISO 10918-1 and the JFIF text), **MEASURED** (the frames the engine sends: PNG in M17-P03 and M20; JPEG in M20-P02 with Moli 1.1.25, below).
 
 ## Purpose
 
@@ -14,7 +14,7 @@ Decode the PNG and JPEG frames of a browser tab into pixels, safely: the stream 
 | `header(&[u8]) -> Result<Header, Error>` | the header alone (a PNG's CRC checked; a JPEG's frame header): `Header { width, height, colour, depth, format }` |
 | `format(&[u8]) -> Option<Format>` | `Png` for the PNG signature, `Jpeg` for `FF D8 FF`, `None` for anything else |
 | `Image { width, height, pixels: Vec<u32> }` | `0xAARRGGBB`, row after row; a kind without alpha gives alpha `0xFF` |
-| `Limits { max_input, max_pixels }`, `Default` | the caps below |
+| `Limits { max_input, max_pixels, max_chunks }`, `Default` | the caps below |
 | `Error { NotAnImage, Truncated, Chunk, Crc, Unsupported, TooBig, Inflate, Adler, Dimensions, Marker, Huffman }` | every way an image can be refused (`Chunk`, `Crc`, `Inflate` and `Adler` say a PNG is wrong, `Marker` and `Huffman` that a JPEG is) |
 
 ### PNG
@@ -33,7 +33,7 @@ Read: baseline (`SOF0`) and extended-sequential (`SOF1`) Huffman JPEG at 8 bits;
 |---|---|---|
 | `MAX_INPUT` | 4 MiB | the cap of one frame of the tab (the same as `lico-ws` and `lico-browser-view`); the largest PNG frame of Moli was 3.77 MB (1920 x 1200), the largest JPEG 132 KB (the same page, quality 90) |
 | `MAX_PIXELS` | 1920 x 1200 | the largest viewport of a tab; it bounds the decode to 9.2 MB of pixels (and a PNG's scratch the same again, freed before the function returns; a JPEG's scratch is the planes of one row of units of the image: at most a few hundred kilobytes) |
-| `MAX_CHUNKS` | 64 | (PNG) a frame has three chunks (header, data, end); the room is for ancillary ones and stops a stream of empty chunks |
+| `MAX_CHUNKS` | 64 | (PNG) the default of `max_chunks`: a frame has three chunks (header, data, end); the room is for ancillary ones and stops a stream of empty chunks |
 
 ## Invariants
 

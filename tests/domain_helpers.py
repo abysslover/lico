@@ -363,7 +363,9 @@ def _make_remote_workbench_rig(root: Path) -> tuple[Path, Path, Path]:
         "    sys.stderr.write(f'ssh: Could not resolve hostname {host}\\n')\n"
         "    sys.exit(255)\n"
         "os.chdir(str(uhome))\n"
-        "env = {'HOME': str(uhome), 'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'}\n"
+        "tmp = rroot / host / 'tmp'\n"
+        "tmp.mkdir(mode=0o700, exist_ok=True)\n"
+        "env = {'HOME': str(uhome), 'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'TMPDIR': str(tmp)}\n"
         "os.execve('/bin/sh', ['/bin/sh', '-c', remote_cmd], env)\n",
         encoding="utf-8",
     )

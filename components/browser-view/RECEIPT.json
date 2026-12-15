@@ -6,15 +6,15 @@
       "seconds": 30
     },
     "compile_s": 0.5,
-    "peak_mib": 9.3,
-    "wall_s": 0.1
+    "peak_mib": 2.6,
+    "wall_s": 0.07
   },
   "date": "2026-12-15",
-  "hash": "6ea3573c114cef7cb675734d717cfe15ba54745cd12b06583f572b10a938e411",
+  "hash": "9ca30cb73db67db50960870322dbe3e65bd5664ff205ca3e1db32b088be014cd",
   "inputs": {
     "dependencies": [
       {
-        "hash": "c6f973c99fd55702cfe75c5f531ecb2c9a85fe88f27e6201a99ae209d580b7e6",
+        "hash": "b3c1435e8452b3b50a54c6570b35458f494e79d06e3f1365bee65aa4785f8dfa",
         "name": "lico-frame"
       },
       {
@@ -46,7 +46,7 @@
       ],
       [
         "src/tab.rs",
-        "7997222fdd7de6e22e1bffafeb97c94f415b572829e118706d1a1c83d30b3998"
+        "2097e47ee19634f61902bb17938649151831beb586bf7e55aad874144d644b9e"
       ],
       [
         "tests/contract.rs",
