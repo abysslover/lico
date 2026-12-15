@@ -324,6 +324,29 @@ fn fit_of_nothing_a_single_turn_and_leading_answers_is_defined() {
     assert_eq!(fit(&leading, total(&leading[1..])).start, 1);
 }
 
+#[test]
+fn user_parts_stores_compact_summary_without_base64_and_estimates_image_tokens() {
+    use lico_llm_wire::ImagePart;
+    let dir = scratch("user_parts");
+    let path = dir.join("a.jsonl");
+    let (mut c, _) = Convo::open(&path).unwrap();
+    let msg = Message::UserParts {
+        text: "check shot".into(),
+        images: vec![
+            ImagePart { mime: "image/png".into(), data: "QUJDREVG".into() },
+            ImagePart { mime: "image/png".into(), data: "MTIzNDU2".into() },
+        ],
+    };
+    assert_eq!(estimate_tokens(&msg), estimate_tokens(&user("check shot")) + 2048);
+    c.append(&msg).unwrap();
+    let stored = fs::read_to_string(&path).unwrap();
+    assert!(!stored.contains("QUJDREVG") && !stored.contains("MTIzNDU2"), "raw base64 never persists: {stored}");
+    assert_eq!(c.messages(), &[user("[2 image(s) attached]\ncheck shot")]);
+    let parts_turns = vec![user("older"), answer("old ans", vec![]), msg.clone(), answer("new ans", vec![])];
+    let newest_cost = estimate_tokens(&msg) + estimate_tokens(&answer("new ans", vec![]));
+    assert_eq!(fit(&parts_turns, newest_cost).start, 2, "UserParts is treated as a turn boundary");
+}
+
 // ---- the public names, the limits and what the crate does not use ----------------------------------------------------------------------
 
 #[test]

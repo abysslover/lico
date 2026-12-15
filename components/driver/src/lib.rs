@@ -18,7 +18,51 @@ pub enum Api {
     Ollama,
 }
 
-/// Where a local session's model is: a loopback address, the format, the model, the window the person chose (0: not chosen), and an optional SSH host alias for tunneled endpoints.
+/// Where a `local` session's `pane` terminal connects when the model server is reached over SSH.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PaneHost {
+    #[default]
+    Auto,
+    Local,
+    Ssh,
+}
+
+impl PaneHost {
+    pub fn word(self) -> &'static str {
+        match self {
+            PaneHost::Auto => "auto",
+            PaneHost::Local => "local",
+            PaneHost::Ssh => "ssh",
+        }
+    }
+}
+
+pub fn parse_pane_host(text: &str) -> Option<PaneHost> {
+    match text {
+        "auto" => Some(PaneHost::Auto),
+        "local" => Some(PaneHost::Local),
+        "ssh" => Some(PaneHost::Ssh),
+        _ => None,
+    }
+}
+
+pub fn parse_response_format(text: &str) -> Option<&'static str> {
+    match text {
+        "text" => Some("text"),
+        "json_object" => Some("json_object"),
+        _ => None,
+    }
+}
+
+/// An inline image handed to a driver link with user input.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InputImage {
+    pub mime: String,
+    pub data: String,
+    pub size: u64,
+}
+
+/// Where a local session's model is: a loopback address, the format, the model, the window the person chose (0: not chosen), an optional SSH host alias, and optional vision/pane/inference overrides.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
     pub addr: SocketAddr,
@@ -26,12 +70,46 @@ pub struct Target {
     pub model: String,
     pub context_tokens: u32,
     pub ssh_host: Option<String>,
+    pub pane_host: PaneHost,
+    pub vision: Option<bool>,
+    pub effort: Option<String>,
+    pub enable_thinking: Option<bool>,
+    pub response_format: Option<String>,
+}
+
+impl Target {
+    pub fn simple(addr: SocketAddr, api: Api, model: impl Into<String>) -> Target {
+        Target {
+            addr,
+            api,
+            model: model.into(),
+            context_tokens: 0,
+            ssh_host: None,
+            pane_host: PaneHost::Auto,
+            vision: None,
+            effort: None,
+            enable_thinking: None,
+            response_format: None,
+        }
+    }
 }
 
 /// What a session of a driver kind holds while it is alive.
 pub trait Link: Send {
     /// Queues one input of the person (or a notice of the host); never blocks and never takes the session's lock, which the caller holds.
     fn send_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str>;
+    /// Whether this session kind can receive image attachments with user input.
+    fn takes_images(&self) -> bool {
+        false
+    }
+    /// Queues one input together with inline images; defaults to delegating plain text or refusing images with `attachment_unsupported`.
+    fn send_input_with_images(&mut self, request_id: &str, text: &str, images: Vec<InputImage>) -> Result<(), &'static str> {
+        if images.is_empty() {
+            self.send_input(request_id, text)
+        } else {
+            Err("attachment_unsupported")
+        }
+    }
     /// Ends the work (a closed session, a stopping host); what the session keeps on disk stays.
     fn stop(&mut self);
     /// Removes what the driver keeps for the session on disk (the session is deleted).

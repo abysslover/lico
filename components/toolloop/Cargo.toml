@@ -1,6 +1,6 @@
 [package]
 name = "lico-toolloop"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "One turn of a local session as pure logic over four ports: ask the model, hand its tool calls to the host, feed the results back, within limits."
 publish = false

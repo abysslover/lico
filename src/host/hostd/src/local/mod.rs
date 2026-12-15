@@ -9,7 +9,7 @@ mod tunnel;
 
 pub use keys::Keyring;
 
-use lico_driver::{Driver, Link, Opaque, Target};
+use lico_driver::{Driver, InputImage, Link, Opaque, Target};
 use lico_llm_wire::ToolDef;
 use lico_local::{Answer, Begin, Keys, Local, Surface};
 use serde_json::{Map, Value};
@@ -143,6 +143,18 @@ impl Link for TunneledLink {
         self.inner.send_input(request_id, text)
     }
 
+    fn takes_images(&self) -> bool {
+        self.inner.takes_images()
+    }
+
+    fn send_input_with_images(&mut self, request_id: &str, text: &str, images: Vec<InputImage>) -> Result<(), &'static str> {
+        let tun_alive = self.tunnel.lock().unwrap().as_mut().map_or(false, |t| t.alive());
+        if !tun_alive {
+            return Err("ssh_unreachable");
+        }
+        self.inner.send_input_with_images(request_id, text, images)
+    }
+
     fn stop(&mut self) {
         self.inner.stop();
         self.drop_tunnel();
@@ -155,6 +167,10 @@ impl Link for TunneledLink {
 
     fn alive(&self) -> bool {
         self.inner.alive() && self.tunnel.lock().unwrap().as_mut().map_or(false, |t| t.alive())
+    }
+
+    fn choose(&mut self, token: &str, what: &str, value: &str) -> Result<(), &'static str> {
+        self.inner.choose(token, what, value)
     }
 }
 
@@ -182,6 +198,13 @@ impl Surface for HostSurface {
         })
     }
 
+    fn turn_start(&self) {
+        let mut s = self.session.lock().unwrap();
+        if !s.purged {
+            s.set_busy(true);
+        }
+    }
+
     /// A line of the host for the window (`[...]`), cleaned.
     fn note(&self, text: &str) {
         let mut s = self.session.lock().unwrap();
@@ -200,12 +223,12 @@ impl Surface for HostSurface {
         s.append(lico_text::leads::agent_record(line, MAX_RECORD).into_bytes());
     }
 
-    fn tools(&self) -> Vec<ToolDef> {
-        hosttools::tool_defs(&self.shared, &self.id)
+    fn tools(&self, vision: bool) -> Vec<ToolDef> {
+        hosttools::tool_defs(&self.shared, &self.id, vision)
     }
 
-    fn call(&self, name: &str, arguments: &Map<String, Value>) -> Result<Answer, String> {
-        hosttools::call(&self.shared, &self.id, name, arguments)
+    fn call(&self, name: &str, arguments: &Map<String, Value>, vision: bool) -> Result<Answer, String> {
+        hosttools::call(&self.shared, &self.id, name, arguments, vision)
     }
 
     /// What the window shows when a turn ends, the same steps as the provider adapters take: the end lines, the peer reply, the idle state, the deferred replies, the notice.

@@ -97,6 +97,20 @@ pub fn slot(handoff_dir: &Path) -> Result<Map<String, Value>, &'static str> {
     Err("slot_failed")
 }
 
+/// Runs `run` with the attachment names of an `input` request, then removes every valid file whatever `run` answered.
+pub fn with_cleanup_many<R>(handoff_dir: &Path, attachments: &[String], run: impl FnOnce(&[String]) -> R) -> R {
+    let result = run(attachments);
+    for name in attachments {
+        if valid_name(name) {
+            remove_entry(&pasted_dir(handoff_dir).join(name));
+        }
+    }
+    if !attachments.is_empty() {
+        lico_util::heap::trim_heap();
+    }
+    result
+}
+
 /// Runs `run` with the attachment name of an `input` request, then removes that file whatever `run` answered (sent, refused, a repeat, an unknown session).
 pub fn with_cleanup<R>(handoff_dir: &Path, attachment: Option<&str>, run: impl FnOnce(Option<&str>) -> R) -> R {
     let result = run(attachment);
@@ -145,5 +159,17 @@ pub fn echo(text: &str, picture: Option<&Picture>) -> String {
     match picture {
         Some(p) => format!("[picture {} KiB] {text}", ((p.size + 512) / 1024).max(1)),
         None => text.to_string(),
+    }
+}
+
+/// Transcript prefix helper for zero, one, or multiple pasted pictures.
+pub fn echo_many(text: &str, pictures: &[Picture]) -> String {
+    match pictures {
+        [] => text.to_string(),
+        [one] => echo(text, Some(one)),
+        many => {
+            let total: u64 = many.iter().map(|p| p.size).sum();
+            format!("[{} pictures, {} KiB] {text}", many.len(), ((total + 512) / 1024).max(1))
+        }
     }
 }

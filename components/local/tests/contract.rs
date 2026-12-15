@@ -2,10 +2,10 @@
 //! `lico-llm-fake` on loopback. No real server, no keyring (a store in memory), no billable turn; the record of a session is a file in a private temporary folder.
 
 use lico_convo::Convo;
-use lico_driver::{Api, Link, Target};
+use lico_driver::{Api, InputImage, Link, PaneHost, Target};
 use lico_llm_fake::*;
 use lico_llm_wire::{Message, ToolDef};
-use lico_local::{Answer, Begin, Keys, Local, Surface};
+use lico_local::{Answer, AnswerBlock, Begin, Keys, Local, Surface};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
@@ -60,10 +60,10 @@ impl Surface for Rig {
         said.agent.push(line.to_string());
         said.events.push(format!("agent:{line}"));
     }
-    fn tools(&self) -> Vec<ToolDef> {
+    fn tools(&self, _vision: bool) -> Vec<ToolDef> {
         ["alpha", "beta"].iter().map(|n| ToolDef { name: n.to_string(), description: format!("the tool {n}"), parameters: json!({"type": "object", "properties": {}}) }).collect()
     }
-    fn call(&self, name: &str, arguments: &Map<String, Value>) -> Result<Answer, String> {
+    fn call(&self, name: &str, arguments: &Map<String, Value>, _vision: bool) -> Result<Answer, String> {
         self.said.lock().unwrap().asked.push((name.to_string(), Value::Object(arguments.clone())));
         self.answers.lock().unwrap().pop_front().unwrap_or_else(|| Err("nobody answered".into()))
     }
@@ -83,7 +83,7 @@ fn rig_in(dir: PathBuf, addr: SocketAddr, api: Api, context: u32) -> Arc<Rig> {
     Arc::new(Rig {
         record: dir.join("local").join("s1.jsonl"),
         dir,
-        target: Target { addr, api, model: "fake".into(), context_tokens: context, ssh_host: None },
+        target: Target { context_tokens: context, ..Target::simple(addr, api, "fake") },
         connect_addr: None,
         cwd: None,
         said: Mutex::default(),
@@ -307,7 +307,7 @@ fn a_tool_the_host_refuses_or_answers_with_a_picture_is_told_to_the_model_in_wor
 
     let fake = Fake::start(call_then("cannot see image")).unwrap();
     let rig = self::rig("blocks", fake.addr(), Api::OpenAi, 0);
-    rig.answer_with(Ok(Answer::Blocks));
+    rig.answer_with(Ok(Answer::Blocks(vec![AnswerBlock::Image { mime: "image/png".into(), data: "QUJD".into() }])));
     let mut link = start(&rig, &Arc::new(MemKeys::default()));
     link.send_input("r1", "use alpha").unwrap();
     rig.wait_turns(1);
@@ -479,10 +479,10 @@ fn a_torn_last_line_of_the_record_is_cut_and_said_and_a_damaged_record_is_refuse
             panic!("nothing is said before a session began");
         }
         fn agent_line(&self, _: &str) {}
-        fn tools(&self) -> Vec<ToolDef> {
+        fn tools(&self, _vision: bool) -> Vec<ToolDef> {
             Vec::new()
         }
-        fn call(&self, _: &str, _: &Map<String, Value>) -> Result<Answer, String> {
+        fn call(&self, _: &str, _: &Map<String, Value>, _vision: bool) -> Result<Answer, String> {
             Err(String::new())
         }
         fn finish(&self, _: bool, _: &[String]) {}
@@ -596,7 +596,7 @@ fn openai_server_reads_v1_models_context_window_and_remote_ssh_never_reads_local
     let rig = Arc::new(Rig {
         record: dir.join("local").join("s_ssh.jsonl"),
         dir,
-        target: Target { addr: fake.addr(), api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) },
+        target: Target { ssh_host: Some("gpu-box".into()), ..Target::simple(fake.addr(), Api::OpenAi, "fake") },
         connect_addr: None,
         cwd: None,
         said: Mutex::default(),
@@ -620,7 +620,7 @@ fn openai_server_reads_v1_models_context_window_and_remote_ssh_never_reads_local
     let rig2 = Arc::new(Rig {
         record: dir2.join("local").join("s_tun.jsonl"),
         dir: dir2,
-        target: Target { addr: remote_target, api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) },
+        target: Target { ssh_host: Some("gpu-box".into()), ..Target::simple(remote_target, Api::OpenAi, "fake") },
         connect_addr: Some(fake.addr()),
         cwd: None,
         said: Mutex::default(),
@@ -634,7 +634,7 @@ fn openai_server_reads_v1_models_context_window_and_remote_ssh_never_reads_local
     let gone_rig = Arc::new(Rig {
         record: rig2.record.with_file_name("s_gone.jsonl"),
         dir: rig2.dir.clone(),
-        target: Target { addr: remote_target, api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) },
+        target: Target { ssh_host: Some("gpu-box".into()), ..Target::simple(remote_target, Api::OpenAi, "fake") },
         connect_addr: Some(remote_target),
         cwd: None,
         said: Mutex::default(),
@@ -657,7 +657,7 @@ fn system_prompt_grounds_ssh_host_and_cwd_and_forbids_vision_fabrication() {
     let remote_rig = Arc::new(Rig {
         record: dir_remote.join("local").join("s_cwd_r.jsonl"),
         dir: dir_remote,
-        target: Target { addr: fake.addr(), api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) },
+        target: Target { ssh_host: Some("gpu-box".into()), ..Target::simple(fake.addr(), Api::OpenAi, "fake") },
         connect_addr: None,
         cwd: Some("/srv/user".into()),
         said: Mutex::default(),
@@ -676,7 +676,7 @@ fn system_prompt_grounds_ssh_host_and_cwd_and_forbids_vision_fabrication() {
     let local_rig = Arc::new(Rig {
         record: dir_local.join("local").join("s_cwd_l.jsonl"),
         dir: dir_local,
-        target: Target { addr: fake.addr(), api: Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: None },
+        target: Target::simple(fake.addr(), Api::OpenAi, "fake"),
         connect_addr: None,
         cwd: Some("/work/app".into()),
         said: Mutex::default(),
@@ -690,4 +690,69 @@ fn system_prompt_grounds_ssh_host_and_cwd_and_forbids_vision_fabrication() {
     assert!(sys_local.contains("local machine") && sys_local.contains("/work/app"), "{sys_local}");
     assert!(!sys_local.contains("gpu-box"), "{sys_local}");
     link2.stop();
+}
+
+#[test]
+fn vision_models_and_inference_controls_send_images_tool_blocks_and_choose_effort() {
+    let models_json = json!({
+        "object": "list",
+        "data": [{
+            "id": "fake",
+            "capabilities": {
+                "vision": true,
+                "structures": true,
+                "input_types": ["text", "image"],
+                "limits": {"context_window": 262144, "tools": true, "max_images_per_request": 2},
+                "reasoning": {"supported_efforts": ["xhigh", "high", "low", "none"]}
+            }
+        }]
+    })
+    .to_string();
+    let fake = Fake::start(
+        Script::new()
+            .on("GET", "/v1/models", Behaviour::Answer(Reply::json(200, &models_json)))
+            .times(1, "POST", CHAT, sse(&[Piece::Call { id: Some("c1".into()), name: "alpha".into(), args: "{}".into(), split: 0 }, Piece::Finish("tool_calls".into()), Piece::End]))
+            .times(1, "POST", CHAT, sse(&[text("round2"), Piece::Finish("stop".into()), Piece::End]))
+            .on("POST", CHAT, sse(&[text("round3"), Piece::Finish("stop".into()), Piece::End])),
+    )
+    .unwrap();
+    let mut rig = self::rig("vision", fake.addr(), Api::OpenAi, 0);
+    Arc::get_mut(&mut rig).unwrap().target = Target {
+        ssh_host: Some("gpu-box".into()),
+        pane_host: PaneHost::Local,
+        effort: Some("low".into()),
+        response_format: Some("json_object".into()),
+        ..Target::simple(fake.addr(), Api::OpenAi, "fake")
+    };
+    Arc::get_mut(&mut rig).unwrap().cwd = Some("/work/app".into());
+    rig.answer_with(Ok(Answer::Blocks(vec![
+        AnswerBlock::Text("{\"ok\":true}".into()),
+        AnswerBlock::Image { mime: "image/png".into(), data: "QUJD".into() },
+    ])));
+    let mut link = start(&rig, &Arc::new(MemKeys::default()));
+    assert!(link.takes_images());
+    link.send_input_with_images(
+        "r1",
+        "inspect",
+        vec![InputImage { mime: "image/png".into(), data: "MTIz".into(), size: 3 }],
+    )
+    .unwrap();
+    rig.wait_turns(1);
+    let r1 = body(&fake, 0);
+    let sys = r1["messages"][0]["content"].as_str().unwrap();
+    assert!(sys.contains("local machine") && sys.contains("inspect images attached"), "{sys}");
+    assert_eq!(r1["reasoning_effort"], json!("low"));
+    assert_eq!(r1["response_format"], json!({"type": "json_object"}));
+    assert_eq!(r1["messages"][1]["content"][1]["image_url"]["url"], json!("data:image/png;base64,MTIz"));
+    let r2 = body(&fake, 1);
+    assert_eq!(r2["messages"][4]["content"][1]["image_url"]["url"], json!("data:image/png;base64,QUJD"));
+    assert!(!rig.record().iter().any(|m| matches!(m, Message::UserParts { .. })));
+
+    link.choose("", "effort", "none").unwrap();
+    link.send_input("r2", "fast pass").unwrap();
+    rig.wait_turns(2);
+    let r3 = body(&fake, 2);
+    assert_eq!(r3["reasoning_effort"], json!("none"));
+    assert_eq!(r3["chat_template_kwargs"], json!({"enable_thinking": false}));
+    link.stop();
 }

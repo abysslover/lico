@@ -384,13 +384,13 @@ fn an_ollama_show_request_and_its_answer_give_the_context_size_and_whether_tools
     let e = show_request("llama3");
     assert_eq!(e.path, "/api/show");
     assert_eq!(serde_json::from_slice::<Value>(&e.body).unwrap(), json!({"model": "llama3"}));
-    let both = json!({"capabilities": ["completion", "tools"], "model_info": {"general.architecture": "llama", "llama.context_length": 131072, "llama.block_count": 32}}).to_string();
-    assert_eq!(read_show(both.as_bytes()), Show { context_tokens: Some(131072), tools: Some(true) });
+    let both = json!({"capabilities": ["completion", "tools", "vision"], "model_info": {"general.architecture": "llama", "llama.context_length": 131072, "llama.block_count": 32}}).to_string();
+    assert_eq!(read_show(both.as_bytes()), Show { context_tokens: Some(131072), tools: Some(true), vision: Some(true), ..Show::default() });
     let no_tools = json!({"capabilities": ["completion"], "model_info": {"qwen2.context_length": 32768}}).to_string();
-    assert_eq!(read_show(no_tools.as_bytes()), Show { context_tokens: Some(32768), tools: Some(false) });
+    assert_eq!(read_show(no_tools.as_bytes()), Show { context_tokens: Some(32768), tools: Some(false), vision: Some(false), ..Show::default() });
     let old = json!({"model_info": {"general.architecture": "llama"}}).to_string();
-    assert_eq!(read_show(old.as_bytes()), Show { context_tokens: None, tools: None }, "a server that does not say gives None, not a guess");
-    assert_eq!(read_show(b"not json"), Show { context_tokens: None, tools: None });
+    assert_eq!(read_show(old.as_bytes()), Show::default(), "a server that does not say gives None, not a guess");
+    assert_eq!(read_show(b"not json"), Show::default());
     assert_eq!(read_show(br#"{"model_info": {"x.context_length": "big"}}"#).context_tokens, None);
     assert_eq!(read_show(br#"{"capabilities": "tools"}"#).tools, None);
 }

@@ -209,7 +209,7 @@ fn prepare_driver_kind(shared: &Shared, driver: &dyn lico_driver::Driver, mut ch
     let in_folder = driver.takes_folder();
     let allows_cwd = in_folder || driver.accepts_cwd();
     if chosen.worktree_branch.is_some()
-        || chosen.effort.is_some()
+        || (chosen.effort.is_some() && driver.kind() != "local" && !driver.kind().starts_with("local-"))
         || if in_folder { chosen.model.is_some() || chosen.target.is_some() } else { chosen.resume_id.is_some() }
         || (!allows_cwd && chosen.cwd.is_some())
     {
@@ -223,7 +223,8 @@ fn prepare_driver_kind(shared: &Shared, driver: &dyn lico_driver::Driver, mut ch
         return Err("bad_request");
     }
     if let Some(folder) = &chosen.cwd {
-        let remote = chosen.target.as_ref().and_then(|t| t.ssh_host.as_deref());
+        let pane_local = chosen.target.as_ref().is_some_and(|t| t.pane_host == lico_driver::PaneHost::Local);
+        let remote = if pane_local { None } else { chosen.target.as_ref().and_then(|t| t.ssh_host.as_deref()) };
         chosen.cwd = Some(match remote {
             Some(host) => crate::ssh_remote::check_remote_folder(shared, host, folder)?,
             None => crate::folder_check::check_folder(shared, folder)?,

@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.9.87"
+version = "0.9.88"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -740,12 +740,13 @@ dependencies = [
 
 [[package]]
 name = "lico-calls"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "lico-calls",
  "lico-chats",
  "lico-claude-record",
  "lico-core",
+ "lico-driver",
  "lico-host-guard",
  "lico-text",
  "lico-util",
@@ -801,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "lico-cli"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "lico-archive",
  "lico-bots",
@@ -815,7 +816,7 @@ dependencies = [
 
 [[package]]
 name = "lico-convo"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lico-llm-wire",
  "serde_json",
@@ -845,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "lico-driver"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "serde_json",
 ]
@@ -879,7 +880,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.9.87"
+version = "0.9.88"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -954,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.9.87"
+version = "0.9.88"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -1001,7 +1002,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-fs"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "lico-core",
  "lico-driver",
@@ -1042,14 +1043,14 @@ dependencies = [
 
 [[package]]
 name = "lico-llm-wire"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "lico-local"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "lico-convo",
  "lico-driver",
@@ -1138,7 +1139,7 @@ dependencies = [
 
 [[package]]
 name = "lico-screen"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "lico-host-fs",
  "lico-png",
@@ -1150,7 +1151,7 @@ dependencies = [
 
 [[package]]
 name = "lico-screen-tools"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "lico-core",
  "lico-host-fs",
@@ -1200,7 +1201,7 @@ dependencies = [
 
 [[package]]
 name = "lico-toolloop"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "lico-convo",
  "lico-llm-fake",

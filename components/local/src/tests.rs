@@ -6,7 +6,7 @@ use lico_driver::Api;
 use lico_llm_wire::{Failure, FailureKind};
 
 fn target() -> Target {
-    Target { addr: "127.0.0.1:11434".parse().unwrap(), api: Api::OpenAi, model: "gemma".into(), context_tokens: 0, ssh_host: None }
+    Target::simple("127.0.0.1:11434".parse().unwrap(), Api::OpenAi, "gemma")
 }
 
 #[test]

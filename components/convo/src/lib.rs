@@ -53,10 +53,21 @@ pub struct Convo {
     bytes: u64,
 }
 
+fn stored_user_text(text: &str, image_count: usize) -> String {
+    if image_count == 0 {
+        text.to_string()
+    } else if text.is_empty() {
+        format!("[{image_count} image(s) attached]")
+    } else {
+        format!("[{image_count} image(s) attached]\n{text}")
+    }
+}
+
 fn line_of(m: &Message) -> Result<String, Error> {
     let v = match m {
         Message::System(_) => return Err(Error::SystemNotStored),
         Message::User(text) => json!({"v": 1, "t": "user", "text": text}),
+        Message::UserParts { text, images } => json!({"v": 1, "t": "user", "text": stored_user_text(text, images.len())}),
         Message::Assistant { text, calls } if calls.is_empty() => json!({"v": 1, "t": "assistant", "text": text}),
         Message::Assistant { text, calls } => json!({
             "v": 1, "t": "assistant", "text": text,
@@ -182,7 +193,11 @@ impl Convo {
             return Err(e.into());
         }
         self.bytes += line.len() as u64;
-        self.messages.push(m.clone());
+        let kept = match m {
+            Message::UserParts { text, images } => Message::User(stored_user_text(text, images.len())),
+            other => other.clone(),
+        };
+        self.messages.push(kept);
         Ok(())
     }
 }
@@ -201,10 +216,14 @@ pub struct Fitted {
     pub too_big: bool,
 }
 
-/// A token estimate: the bytes of the message's text (and of a call's id, name and arguments, or a result's id, name and content) over 3.5, rounded up, plus 4.
+/// A token estimate: the bytes of the message's text (and of a call's id, name and arguments, or a result's id, name and content) over 3.5, rounded up, plus 4 (~1,024 tokens per attached image).
 pub fn estimate_tokens(m: &Message) -> u32 {
+    if let Message::UserParts { text, images } = m {
+        return (text.len() * 2).div_ceil(7) as u32 + 4 + (images.len() as u32).saturating_mul(1024);
+    }
     let bytes = match m {
         Message::System(t) | Message::User(t) => t.len(),
+        Message::UserParts { .. } => unreachable!(),
         Message::Assistant { text, calls } => text.len() + calls.iter().map(|c| c.id.len() + c.name.len() + c.arguments.to_string().len()).sum::<usize>(),
         Message::Tool { call_id, name, content } => call_id.len() + name.len() + content.len(),
     };
@@ -217,7 +236,7 @@ pub fn fit(messages: &[Message], budget_tokens: u32) -> Fitted {
     if messages.is_empty() {
         return Fitted { start: 0, dropped_turns: 0, tokens: 0, too_big: false };
     }
-    let starts: Vec<usize> = (0..messages.len()).filter(|&i| i == 0 || matches!(messages[i], Message::User(_))).collect();
+    let starts: Vec<usize> = (0..messages.len()).filter(|&i| i == 0 || matches!(messages[i], Message::User(_) | Message::UserParts { .. })).collect();
     let cost = |from: usize, to: usize| messages[from..to].iter().map(|m| estimate_tokens(m) as u64).sum::<u64>();
     let mut chosen = starts.len() - 1;
     let mut tokens = cost(starts[chosen], messages.len());

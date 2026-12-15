@@ -1,4 +1,4 @@
-# lico-screen 0.0.1: the specification
+# lico-screen 0.0.3: the specification
 
 **Purpose.** Encapsulate screen capture (`capture`), X11 clipboard read/write (`clipboard`), pasted picture attachment slots (`pasted`), per-session virtual `Xvfb` displays (`vdisplay`), and helper-process `xjob` dispatch (`xjob`).
 
@@ -8,7 +8,7 @@
 |---|---|
 | `capture` | `AGENT_MAX_SIDE`, `BAND_BYTES`, `AGENT_LIMIT`, `fits`, `Kind`, `Request`, `Options`, `CapError`, `Agent`, `Answer`, `parse_args`, `run`, `agent_path_of`, `screen_png`, `command`, `layout`, `out`, `shrink` |
 | `clipboard` | `Selection`, `Want`, `ReadLimits`, `Clip`, `Read`, `ClipError`, `Atoms`, `Pick`, `Collector`, `pick`, `read_selection`, `job`, `write`, `x_support` (under `testing`) |
-| `pasted` | `MAX_SLOTS`, `MAX_AGE_SECS`, `NAME_LEN`, `Picture`, `base64`, `pasted_dir`, `valid_name`, `prepare`, `slot`, `with_cleanup`, `take`, `echo` |
+| `pasted` | `MAX_SLOTS`, `MAX_AGE_SECS`, `NAME_LEN`, `Picture`, `base64`, `pasted_dir`, `valid_name`, `prepare`, `slot`, `with_cleanup`, `with_cleanup_many`, `take`, `echo`, `echo_many` |
 | `vdisplay` | `GEOMETRY`, `DEFAULT_IDLE_SECS`, `ProcMemory`, `split_proc_status`, `memory_json`, `ensure_for_session`, `ensure_checked`, `info`, `status_checked`, `stop`, `stop_checked`, `sweep_idle`, `stop_all`, `cli_with` |
 | `xjob` | `Job`, `JOBS`, `lookup`, `lookup_with`, `run`, `run_with` |
 

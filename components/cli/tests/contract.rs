@@ -2,7 +2,7 @@
 
 use lico_cli::{
     board_cli, choices_cli, cli, continue_cli, decision_cli, find_cli, login_cli, mcp_stdio,
-    real_screen_cli, sandbox_cli, settings_cli, terminal_cli,
+    real_screen_cli, sandbox_cli, session_cli, settings_cli, terminal_cli,
 };
 use serde_json::json;
 use std::path::Path;
@@ -65,4 +65,22 @@ fn sandbox_and_terminal_builders_resolve_paths_and_reject_bad_usage() {
         terminal_cli::plain_text(&["show", "t1", "--text"], &json!({"ok": 1, "lines": [[["hi", 0, 0, 0]], []]})).as_deref(),
         Some("hi\n")
     );
+}
+
+#[test]
+fn session_cli_contract_covers_local_flags_history_and_multimodal_wait() {
+    let cwd = Path::new("/work/proj");
+    let req = session_cli::create_request(
+        &["--kind", "local", "--endpoint", "127.0.0.1:8000", "--api", "openai", "--model", "m", "--llm-ssh-host", "h", "--vision", "--no-thinking"],
+        cwd,
+    )
+    .unwrap();
+    assert_eq!(req["pane_host"], json!("local"));
+    assert_eq!(req["vision"], json!(true));
+    assert_eq!(req["enable_thinking"], json!(false));
+    assert_eq!(session_cli::parse_history(&["s1"]), Ok(("s1".into(), session_cli::HistoryBefore::Latest, 100)));
+    assert!(session_cli::wants_help(&["session".into(), "create".into(), "--help".into()]));
+    assert!(!session_cli::wants_help(&["session".into(), "send".into(), "s1".into(), "--".into(), "--help".into()]));
+    assert!(session_cli::validate_png_bytes(b"\x89PNG\r\n\x1a\n\x00").is_ok());
+    assert_eq!(session_cli::validate_png_bytes(b"not-png"), Err("bad_image"));
 }

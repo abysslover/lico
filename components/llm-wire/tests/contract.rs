@@ -13,7 +13,18 @@ fn msgs() -> Vec<Message> {
 }
 
 fn request<'a>(model: &'a str, messages: &'a [Message], tools: &'a [ToolDef]) -> Request<'a> {
-    Request { model, messages, tools, stream: true, context_tokens: None, max_output_tokens: None, include_usage: false }
+    Request {
+        model,
+        messages,
+        tools,
+        stream: true,
+        context_tokens: None,
+        max_output_tokens: None,
+        include_usage: false,
+        reasoning_effort: None,
+        enable_thinking: None,
+        response_format: None,
+    }
 }
 
 fn tool(name: &str) -> ToolDef {
@@ -162,14 +173,45 @@ fn the_public_names_are_exactly_these() {
         }
     }
     found.sort();
-    let mut expected: Vec<String> = ["encode", "classify", "read_openai_models", "read_show", "show_request", "Show", "Decoder", "CONTENT_TYPE", "MAX_REQUEST_BYTES", "MAX_CALLS", "MAX_CALL_ARGUMENT_BYTES", "MAX_LINE_BYTES", "MAX_WHOLE_BYTES", "Api", "Done", "EncodeError", "Encoded", "Event", "Failure", "FailureKind", "Framing", "Message", "Request", "StopReason", "StreamError", "ToolCall", "ToolDef", "Usage"].iter().map(|s| s.to_string()).collect();
+    let mut expected: Vec<String> = ["encode", "classify", "read_openai_models", "read_show", "show_request", "Show", "Decoder", "CONTENT_TYPE", "MAX_REQUEST_BYTES", "MAX_CALLS", "MAX_CALL_ARGUMENT_BYTES", "MAX_LINE_BYTES", "MAX_WHOLE_BYTES", "Api", "Done", "EncodeError", "Encoded", "Event", "Failure", "FailureKind", "Framing", "ImagePart", "Message", "Request", "StopReason", "StreamError", "ToolCall", "ToolDef", "Usage"].iter().map(|s| s.to_string()).collect();
     expected.sort();
     assert_eq!(found, expected);
 }
 
 #[test]
+fn multimodal_user_parts_and_inference_controls_encode_for_both_apis() {
+    let m = vec![Message::UserParts {
+        text: "inspect".into(),
+        images: vec![ImagePart { mime: "image/png".into(), data: "QUJD".into() }],
+    }];
+    let mut r = request("qwen", &m, &[]);
+    r.reasoning_effort = Some("low");
+    r.enable_thinking = Some(false);
+    r.response_format = Some("json_object");
+    let oa = body(&encode(Api::OpenAi, &r).unwrap());
+    assert_eq!(
+        oa["messages"][0],
+        json!({
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "inspect"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,QUJD"}}
+            ]
+        })
+    );
+    assert_eq!(oa["reasoning_effort"], json!("low"));
+    assert_eq!(oa["chat_template_kwargs"], json!({"enable_thinking": false}));
+    assert_eq!(oa["response_format"], json!({"type": "json_object"}));
+
+    let ol = body(&encode(Api::Ollama, &r).unwrap());
+    assert_eq!(ol["messages"][0], json!({"role": "user", "content": "inspect", "images": ["QUJD"]}));
+    assert_eq!(ol["think"], json!(false));
+    assert_eq!(ol["format"], json!("json"));
+}
+
+#[test]
 fn the_limits_have_the_values_of_the_specification() {
-    assert_eq!(MAX_REQUEST_BYTES, 4 * 1024 * 1024);
+    assert_eq!(MAX_REQUEST_BYTES, 16 * 1024 * 1024);
     assert_eq!(MAX_LINE_BYTES, 1024 * 1024);
     assert_eq!(MAX_WHOLE_BYTES, 4 * 1024 * 1024);
     assert_eq!(MAX_CALL_ARGUMENT_BYTES, 64 * 1024);

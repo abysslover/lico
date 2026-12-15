@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.3,
-    "peak_mib": 215.3,
-    "wall_s": 17.99
+    "compile_s": 7.0,
+    "peak_mib": 181.0,
+    "wall_s": 17.23
   },
   "date": "2026-12-15",
-  "hash": "2ec2932dfad5e8355f5cb5b092d8e112a02ee9d0039f62182897c448d4d7bfcf",
+  "hash": "2ec4a6bfedea3cfb83b995dcb0321be4ff62c8c2b662647759b6adba1863bcce",
   "inputs": {
     "dependencies": [
       {
-        "hash": "dc8ba0025c3b36fadb5e3a29495a44ccc31c5eb896685e940271665bda8dc302",
+        "hash": "dd864f269b6e6794c6d41824d41b41af6a3dab714125f8e8894c313d9cbba50a",
         "name": "lico-host-fs"
       },
       {
@@ -36,11 +36,11 @@
     "files": [
       [
         "Cargo.toml",
-        "279957ec1f55b4a975b901052e61c20c4f4fe0f2b3be244cbc6026eecd76bffa"
+        "21ced18570ff1dab964208a4a6a56193d8623261acdf85bf8ff9211b87197f99"
       ],
       [
         "SPEC.md",
-        "485aed483743c9ac124fd0abce01ee79fc125cf4187365cd8f0729ca933cc343"
+        "12f7ce0e5e842c6ce0aaf4fdecfcf90de12b64876189c20f3ffe38561e1d24df"
       ],
       [
         "src/capture/layout.rs",
@@ -108,11 +108,11 @@
       ],
       [
         "src/pasted/mod.rs",
-        "38f9adc18e840d1fa588f83ce50d03fafa5b7e8ec4be126be78a205cea4ebbf5"
+        "f5126a12e47fe9657dee1f9519508450fa93a2dd660f8411b46a90c814b1a5a5"
       ],
       [
         "src/pasted/tests.rs",
-        "33f665983307d114c67f098614874c326a9fa18a3f0b3b5fd2981642dc935d95"
+        "2d03e15c96a9f559fb5105673ff82cb2cdbff7b322cde809251ed1e7fc7ad77d"
       ],
       [
         "src/test_support.rs",
@@ -139,11 +139,11 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 49,
+    "count": 50,
     "failed": 0,
     "ignored": 0,
-    "passed": 49
+    "passed": 50
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.2"
+  "version": "0.0.3"
 }

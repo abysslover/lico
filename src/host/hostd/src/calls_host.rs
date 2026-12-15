@@ -28,4 +28,8 @@ impl CallsHost for HostCalls {
     fn pasted_echo(&self, text: &str, picture: Option<&Picture>) -> String {
         crate::pasted::echo(text, picture)
     }
+
+    fn pasted_echo_many(&self, text: &str, pictures: &[Picture]) -> String {
+        crate::pasted::echo_many(text, pictures)
+    }
 }

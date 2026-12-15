@@ -200,7 +200,7 @@ CALL_DETAIL_BODY = _obj({
 _CHOICE_MODEL = _obj({"id": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"}, "name": {"type": STR, "max_length": 60},
                      "efforts": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}})
 # what a session runs on and what its program offers (`session.choices`), and the same after a switch (`session.choose`)
-_CHOICES_REPLY = _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "provider": {"type": STR, "enum": ["claude", "codex", "agy"]},
+_CHOICES_REPLY = _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "provider": {"type": STR, "enum": ["claude", "codex", "agy", "local"]},
                        "ready": {"type": BOOL}, "source": {"type": STR, "enum": ["program", "asked", "help", "none"]}, "busy": {"type": BOOL}, "model": {"type": [STR, "null"], "max_length": 60}, "effort": {"type": [STR, "null"], "max_length": 16},
                        "models": {"type": "array", "max_items": 64, "items": _CHOICE_MODEL},
                        "efforts": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}},
@@ -237,7 +237,12 @@ REPLIES = {
                      "bytes_total": {"type": INT, "minimum": 0}},
         "optional": {"oldest": {"type": INT, "minimum": 0}, "state": {"type": STR, "enum": ["running", "exited", "disconnected"]},
                      "account": {"type": STR}, "ssh_host": {"type": STR, "min_length": 1, "max_length": 128, "charset": "model"},
-                     "provider": {"type": STR, "enum": ["codex", "claude", "agy"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
+                     "local_endpoint": {"type": STR, "max_length": 64},
+                     "pane_host": {"type": STR, "enum": ["auto", "local", "ssh"]},
+                     "local_vision": {"type": BOOL},
+                     "local_thinking": {"type": BOOL},
+                     "local_response_format": {"type": STR, "enum": ["text", "json_object"]},
+                     "provider": {"type": STR, "enum": ["codex", "claude", "agy", "local"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
                      "scratch": {"type": BOOL}, "cwd": {"type": STR, "max_length": MAX_PATH}, "name": {"type": STR, "max_length": MAX_NAME},
                      "auto_title": {"type": STR, "max_length": MAX_NAME}, "last_active_at": {"type": INT, "minimum": 0}, "tab_closed": {"type": BOOL}, "closed_by": {"type": STR, "max_length": 10}, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "bot_pinned_at": {"type": INT, "minimum": 0}, "bot_dir_missing": {"type": BOOL}, "native": {"type": STR, "max_length": 200},
                      "account_usage": USAGE, "tokens": TOKENS,

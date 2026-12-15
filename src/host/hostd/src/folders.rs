@@ -126,14 +126,19 @@ fn remove_scratch_in(root: &Path, id: &str, scratch: bool) {
     }
 }
 
-/// The `endpoint`, `api` and `context_tokens` of a `session.create` request, with the model: a target, when the request has all that makes one.
+/// The `endpoint`, `api` and `context_tokens` of a `session.create` request, with the model and optional vision/pane/inference flags: a target, when the request has all that makes one.
 fn target_of_request(request: &Map<String, Value>) -> Option<lico_driver::Target> {
     let addr = lico_driver::parse_endpoint(request.get("endpoint")?.as_str()?)?;
     let api = lico_driver::parse_api(request.get("api")?.as_str()?)?;
     let model = request.get("model")?.as_str().filter(|m| !m.is_empty())?.to_string();
     let context_tokens = request.get("context_tokens").and_then(Value::as_u64).unwrap_or(0) as u32;
     let ssh_host = request.get("ssh_host").and_then(Value::as_str).filter(|s| crate::settings_record::valid_ssh_host(s)).map(str::to_string);
-    Some(lico_driver::Target { addr, api, model, context_tokens, ssh_host })
+    let pane_host = request.get("pane_host").and_then(Value::as_str).and_then(lico_driver::parse_pane_host).unwrap_or_default();
+    let vision = request.get("vision").and_then(Value::as_bool);
+    let effort = request.get("effort").and_then(Value::as_str).filter(|e| valid_effort(e)).map(str::to_string);
+    let enable_thinking = request.get("enable_thinking").and_then(Value::as_bool);
+    let response_format = request.get("response_format").and_then(Value::as_str).and_then(lico_driver::parse_response_format).map(str::to_string);
+    Some(lico_driver::Target { addr, api, model, context_tokens, ssh_host, pane_host, vision, effort, enable_thinking, response_format })
 }
 
 /// What the status entry of a session says about its choices.
@@ -155,6 +160,18 @@ pub fn annotate(entry: &mut Value, s: &Session) {
         entry["local_endpoint"] = json!(t.addr.to_string());
         if let Some(ssh_host) = &t.ssh_host {
             entry["ssh_host"] = json!(ssh_host);
+        }
+        if t.pane_host != lico_driver::PaneHost::Auto {
+            entry["pane_host"] = json!(t.pane_host.word());
+        }
+        if let Some(vision) = t.vision {
+            entry["local_vision"] = json!(vision);
+        }
+        if let Some(thinking) = t.enable_thinking {
+            entry["local_thinking"] = json!(thinking);
+        }
+        if let Some(fmt) = &t.response_format {
+            entry["local_response_format"] = json!(fmt);
         }
     }
 }

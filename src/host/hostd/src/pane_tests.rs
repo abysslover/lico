@@ -379,19 +379,24 @@ fn a_resume_does_not_forget_what_was_touched() {
 
 #[test]
 fn caller_terminal_defaults_carry_ssh_host_and_cwd_from_session() {
-    let w = crate::test_shared::world(&["s_remote_cwd", "s_remote_none", "s_local_cwd", "s_plain"]);
+    let w = crate::test_shared::world(&["s_remote_cwd", "s_remote_none", "s_local_pane", "s_local_cwd", "s_plain"]);
     w.with("s_remote_cwd", |s| {
-        s.settings.target = Some(lico_driver::Target { addr: "127.0.0.1:8000".parse().unwrap(), api: lico_driver::Api::OpenAi, model: "m".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) });
+        s.settings.target = Some(lico_driver::Target { ssh_host: Some("gpu-box".into()), ..lico_driver::Target::simple("127.0.0.1:8000".parse().unwrap(), lico_driver::Api::OpenAi, "m") });
         s.settings.cwd = Some("/srv/u".into());
     });
     w.with("s_remote_none", |s| {
-        s.settings.target = Some(lico_driver::Target { addr: "127.0.0.1:8000".parse().unwrap(), api: lico_driver::Api::OpenAi, model: "m".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) });
+        s.settings.target = Some(lico_driver::Target { ssh_host: Some("gpu-box".into()), ..lico_driver::Target::simple("127.0.0.1:8000".parse().unwrap(), lico_driver::Api::OpenAi, "m") });
+    });
+    w.with("s_local_pane", |s| {
+        s.settings.target = Some(lico_driver::Target { ssh_host: Some("gpu-box".into()), pane_host: lico_driver::PaneHost::Local, ..lico_driver::Target::simple("127.0.0.1:8000".parse().unwrap(), lico_driver::Api::OpenAi, "m") });
+        s.settings.cwd = Some("/work/app".into());
     });
     w.with("s_local_cwd", |s| {
         s.settings.cwd = Some("/work/app".into());
     });
     assert_eq!(Value::Object(caller_terminal_defaults(&w.shared, "s_remote_cwd")), json!({"ssh_host": "gpu-box", "cwd": "/srv/u"}));
     assert_eq!(Value::Object(caller_terminal_defaults(&w.shared, "s_remote_none")), json!({"ssh_host": "gpu-box", "cwd": "~"}));
+    assert_eq!(Value::Object(caller_terminal_defaults(&w.shared, "s_local_pane")), json!({"cwd": "/work/app"}));
     assert_eq!(Value::Object(caller_terminal_defaults(&w.shared, "s_local_cwd")), json!({"cwd": "/work/app"}));
     assert_eq!(Value::Object(caller_terminal_defaults(&w.shared, "s_plain")), json!({}));
 }

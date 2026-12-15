@@ -9,9 +9,16 @@ use std::sync::Arc;
 use lico_core::core::{check_generation, find, Reply, Shared};
 use lico_core::session::{obj, InputState, Origin, State};
 
-/// Dispatch an input at most once per `request_id`; `attachment` names a pasted PNG for Claude (`pasted::with_cleanup` removes the file).
+/// Dispatch an input at most once per `request_id`; `attachment` names a pasted PNG (`pasted::with_cleanup` removes the file).
 pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachment: Option<&str>) -> Reply {
-    let llm_buf = if origin == Origin::Person && attachment.is_none() {
+    let attachments: Vec<String> = attachment.into_iter().map(str::to_string).collect();
+    send_with_attachments(shared, session, generation, request_id, text, origin, &attachments)
+}
+
+/// Dispatch an input at most once per `request_id` with zero or more pasted PNG attachment names.
+pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachments: &[String]) -> Reply {
+    let has_attachment = !attachments.is_empty();
+    let llm_buf = if origin == Origin::Person && !has_attachment {
         match lico_core::hooks::route_person_input(shared, &lico_core::hooks::PersonInput { session, generation, request_id, text }) {
             lico_core::hooks::PersonRoute::Handled(reply) => return reply,
             lico_core::hooks::PersonRoute::Augmented(llm_text) => Some(llm_text),
@@ -31,22 +38,57 @@ pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id:
     if s.state == State::Disconnected { return Err("session_disconnected"); }
     if s.state == State::Exited { return Err("session_exited"); }
     lico_core::hooks::refuse_input(&s)?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
-    if s.driver.is_some() && attachment.is_some() { return Err("option_unavailable"); } // a local model gets text only
-    let picture = crate::port::host().pasted_take(shared, attachment, lico_core::program::takes_picture(&s))?;
-    let shown_buf = lico_core::program::takes_picture(&s).then(|| crate::port::host().pasted_echo(text, picture.as_ref()));
-    let shown = shown_buf.as_deref().unwrap_or(text);
-    if picture.is_none() && crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, shown, origin) {
-        let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
-        return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
-    }
-    if let Some(link) = s.driver.as_mut() {
-        link.send_input(request_id, send_text)?;
-        s.set_busy(true);
-        s.record_input(request_id, text, origin, lico_core::session::now_secs());
+    if s.driver.is_some() {
+        if attachments.is_empty() {
+            if crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, text, origin) {
+                let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
+                return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
+            }
+            s.driver.as_mut().unwrap().send_input(request_id, send_text)?;
+            s.set_busy(true);
+            s.record_input(request_id, text, origin, lico_core::session::now_secs());
+        } else {
+            if !s.driver.as_ref().is_some_and(|l| l.takes_images()) {
+                return Err("attachment_unsupported");
+            }
+            let host = crate::port::host();
+            let mut pictures = Vec::with_capacity(attachments.len());
+            for name in attachments {
+                if let Some(pic) = host.pasted_take(shared, Some(name), true)? {
+                    pictures.push(pic);
+                }
+            }
+            let shown = host.pasted_echo_many(text, &pictures);
+            let images = pictures
+                .into_iter()
+                .map(|p| lico_driver::InputImage { mime: "image/png".into(), data: p.base64, size: p.size })
+                .collect();
+            s.driver.as_mut().unwrap().send_input_with_images(request_id, send_text, images)?;
+            s.set_busy(true);
+            s.record_input(request_id, &shown, origin, lico_core::session::now_secs());
+        }
     } else if let Some(program) = lico_core::program::of_link(&s) {
+        if attachments.len() > 1 {
+            return Err("attachment_unsupported");
+        }
+        let attachment = attachments.first().map(String::as_str);
+        let picture = crate::port::host().pasted_take(shared, attachment, lico_core::program::takes_picture(&s))?;
+        let shown_buf = lico_core::program::takes_picture(&s).then(|| crate::port::host().pasted_echo(text, picture.as_ref()));
+        let shown = shown_buf.as_deref().unwrap_or(text);
+        if picture.is_none() && crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, shown, origin) {
+            let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
+            return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
+        }
         program.send_input(&mut s, request_id, send_text, picture)?; // `shown` is `text` unless a picture went with it (only Claude takes one)
         s.record_input(request_id, shown, origin, lico_core::session::now_secs());
     } else {
+        if has_attachment {
+            return Err("attachment_unsupported");
+        }
+        if crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, text, origin) {
+            let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
+            return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
+        }
         if s.input_tx.is_none() { return Err("session_exited"); }
         let line = format!("I {request_id} {}", lico_util::hex::hex(text.as_bytes()));
         match s.input_tx.as_ref().map(|tx| tx.try_send(line)) {
@@ -59,7 +101,7 @@ pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id:
     let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
     let reply = obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false}));
     drop(s);
-    if origin == Origin::Person && attachment.is_none() { lico_core::hooks::input_sent(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
+    if origin == Origin::Person && !has_attachment { lico_core::hooks::input_sent(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
     Ok(reply)
 }
 

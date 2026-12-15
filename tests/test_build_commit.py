@@ -234,3 +234,14 @@ def test_suite_unifies_target_dir_rustflags_source_hash_and_split_cargo_jobs(tmp
     assert suite._xtask_env()["CARGO_TARGET_DIR"] == unified_target
     assert host_job.extra_env["RUSTFLAGS"] == xtask_j.extra_env["RUSTFLAGS"] == suite._xtask_env()["RUSTFLAGS"]
     assert suite.TEST_THREADS == "4"
+
+    # Regression check: ensure_cargo_test_build compiles lico-host and lico-gui in separate invocations matching cargo_job.
+    calls = []
+    fake_done = type("D", (), {"returncode": 0, "stderr": ""})()
+    monkeypatch.setattr(suite.subprocess, "run", lambda argv, **kw: calls.append((argv, kw.get("env", {}))) or fake_done)
+    suite.ensure_cargo_test_build()
+    assert [c[0] for c in calls] == [
+        ["cargo", "test", "--profile", "gate", "-p", "lico-host", "--lib", "--no-run", "--locked", "--offline"],
+        ["cargo", "test", "--profile", "gate", "-p", "lico-gui", "--lib", "--no-run", "--locked", "--offline"],
+    ]
+    assert all(c[1]["CARGO_TARGET_DIR"] == unified_target and c[1]["RUSTFLAGS"] == host_job.extra_env["RUSTFLAGS"] for c in calls)

@@ -1,4 +1,4 @@
-# lico-host-fs 0.0.3: the specification
+# lico-host-fs 0.0.4: the specification
 
 **Purpose.** Encapsulate host-side filesystem primitives and persistence modules: safe descriptor-checked file I/O (`safe_open`), zero-decode PNG header parsing (`png_head`), protected host-state folder validation (`folder_check`), atomic owner-only `settings.json` management (`host_settings`), `sessions.json` settings serialization (`settings_record`), bounded capture temp directory/file lifecycle (`capture_files`), isolated git worktree session management (`worktree`), and on-demand bounded directory/file preview (`fsview`).
 

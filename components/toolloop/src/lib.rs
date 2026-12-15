@@ -2,7 +2,7 @@
 //! one by one within limits, their results go back, until the model is done, a tool waits for the person, or a limit is reached. The crate has no way to reach a
 //! file, a network, a process, the environment or a clock: everything outside goes through the ports, and a tool is run only if it was offered.
 
-use lico_llm_wire::{Event, Failure, Message, StopReason, StreamError, ToolCall, ToolDef};
+use lico_llm_wire::{Event, Failure, ImagePart, Message, StopReason, StreamError, ToolCall, ToolDef};
 use serde_json::json;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,6 +31,7 @@ pub struct Config {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ToolOutcome {
     Done(String),
+    DoneWithImages { text: String, images: Vec<ImagePart> },
     Waiting(String),
     Refused(String),
 }
@@ -229,6 +230,8 @@ pub fn run_turn(ports: &mut Ports, history: &mut Vec<Message>, input: Message, c
         }
         let (mut waiting, mut calls_hit) = (false, false);
         let mut stop: Option<TurnEnd> = None;
+        let mut round_image_sources: Vec<String> = Vec::new();
+        let mut round_images: Vec<ImagePart> = Vec::new();
         for (i, call) in recorded.iter().enumerate() {
             let (content, outcome) = if let Some(end) = &stop {
                 not_run(if *end == TurnEnd::Cancelled { "the turn was cancelled" } else { "the time limit of the turn was reached" })
@@ -254,6 +257,15 @@ pub fn run_turn(ports: &mut Ports, history: &mut Vec<Message>, input: Message, c
                 calls_total += 1;
                 match ports.tools.call(call) {
                     ToolOutcome::Done(t) => (t, Outcome::Done),
+                    ToolOutcome::DoneWithImages { text, images } => {
+                        if !images.is_empty() {
+                            if !round_image_sources.contains(&call.name) {
+                                round_image_sources.push(call.name.clone());
+                            }
+                            round_images.extend(images);
+                        }
+                        (text, Outcome::Done)
+                    }
                     ToolOutcome::Waiting(t) => {
                         waiting = true;
                         (t, Outcome::Waiting)
@@ -283,6 +295,12 @@ pub fn run_turn(ports: &mut Ports, history: &mut Vec<Message>, input: Message, c
         }
         if waiting {
             return TurnEnd::Waiting;
+        }
+        if !round_images.is_empty() {
+            history.push(Message::UserParts {
+                text: format!("[tool image(s) from {}]", round_image_sources.join(", ")),
+                images: round_images,
+            });
         }
     }
 }

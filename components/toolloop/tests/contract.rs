@@ -505,6 +505,31 @@ fn a_cancel_before_a_round_between_calls_and_during_the_read_ends_the_turn_and_k
 // ---- the whole, the public names, what the crate does not use -----------------------------------------------------------------------------------
 
 #[test]
+fn done_with_images_passes_transient_user_parts_to_round_two_after_tool_results() {
+    use lico_llm_wire::ImagePart;
+    let r = run_with(
+        vec![
+            Reply::Events(vec![call("c1", "sessions", json!({})), done(StopReason::ToolCalls)]),
+            Reply::Events(vec![text("saw shot"), done(StopReason::Stop)]),
+        ],
+        &config(),
+        &Clock::default(),
+        Rec::default(),
+        Vec::new(),
+        |_| ToolOutcome::DoneWithImages {
+            text: "{\"ok\":true}".into(),
+            images: vec![ImagePart { mime: "image/png".into(), data: "QUJD".into() }],
+        },
+    );
+    assert_eq!(r.end, TurnEnd::Finished(StopReason::Stop));
+    assert_eq!(r.model.asked.len(), 2);
+    let round2 = &r.model.asked[1].0;
+    assert!(matches!(&round2[2], Message::Tool { call_id, content, .. } if call_id == "c1" && content == "{\"ok\":true}"));
+    assert!(matches!(&round2[3], Message::UserParts { text, images } if text == "[tool image(s) from sessions]" && images.len() == 1));
+    assert!(!r.record.iter().any(|m| matches!(m, Message::UserParts { .. })), "transient tool images are not written to disk");
+}
+
+#[test]
 fn the_same_ports_and_input_give_the_same_turn() {
     let script = || vec![Reply::Events(vec![text("a"), call("c", "sessions", json!({"k": [1, 2]})), done(StopReason::ToolCalls)]), Reply::Events(vec![text("b"), done(StopReason::Stop)])];
     let (a, b) = (run(script(), |_| ok("r")), run(script(), |_| ok("r")));

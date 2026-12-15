@@ -143,6 +143,9 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create", "api") => matches!(value, Value::String(s) if lico_driver::parse_api(s).is_some()),
             ("session.create", "context_tokens") => in_range(value, 512, 1_048_576),
             ("session.create", "ssh_host") => matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s)),
+            ("session.create", "pane_host") => value.as_str().is_some_and(|s| lico_driver::parse_pane_host(s).is_some()),
+            ("session.create", "vision" | "enable_thinking") => value.is_boolean(),
+            ("session.create", "response_format") => value.as_str().is_some_and(|s| lico_driver::parse_response_format(s).is_some()),
             ("session.create", "account") | ("session.rebind", "account") | ("account.rename", "account") | ("account.default", "account") | ("account.credential", "account") | ("account.credential", "credential_ref") | ("account.affected", "account") | ("account.remove", "account") => valid_str(value, 64),
             ("account.login.start", "account") | ("account.login.cancel", "account") | ("account.login.status", "account") | ("account.login.input", "account") => valid_str(value, 64),
             ("account.login.start", "method") => matches!(value.as_str(), Some("browser" | "device")),
@@ -173,6 +176,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create", "payload") => in_range(value, 1, 4096),
             ("input" | "input.status", "request_id") => valid_request_id(value),
             ("input", "attachment") => matches!(value, Value::String(s) if crate::pasted::valid_name(s)), // the NAME of a file in the pasted folder; the host builds the path
+            ("input", "attachments") => matches!(value, Value::Array(arr) if !arr.is_empty() && arr.len() <= 4 && arr.iter().all(|v| matches!(v, Value::String(s) if crate::pasted::valid_name(s)))),
             ("input" | "transfer.send", "text") => valid_text(value),
             ("transfer.send", "from" | "to") => valid_str(value, 64),
             ("transfer.send", "kind") => matches!(value.as_str(), Some("text" | "lines" | "conversation")),
@@ -267,6 +271,11 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             && request.get("all") == Some(&Value::Bool(true))
             && (request.contains_key("cwd") || request.get("global") == Some(&Value::Bool(true)) || matches!(request.get("ssh_host"), Some(Value::String(_)))))
         && (op != "session.create" || !request.contains_key("ssh_host") || request.get("kind").and_then(Value::as_str) == Some("local"))
+        && (op != "session.create"
+            || request.get("kind").and_then(Value::as_str) == Some("local")
+            || (!request.contains_key("pane_host") && !request.contains_key("vision") && !request.contains_key("enable_thinking") && !request.contains_key("response_format")))
+        && (op != "session.create" || request.get("pane_host").and_then(Value::as_str) != Some("ssh") || request.contains_key("ssh_host"))
+        && (op != "input" || !(request.contains_key("attachment") && request.contains_key("attachments")))
 }
 
 /// A text write has `text` and no `path`; a picture write has `path` and no `text`.
@@ -314,7 +323,7 @@ fn transfer_shape(request: &Map<String, Value>) -> bool {
 /// Shared non-streaming request dispatcher used by both the Unix socket (`via_http = false`) and `POST /v1` (`via_http = true`).
 /// Returns `None` only for socket-bound operations (`SOCKET_ONLY_OPS`) when `via_http` is `false`.
 pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<String, Value>, via_http: bool) -> Option<core::Reply> {
-    if via_http && (crate::admin::SOCKET_ONLY_OPS.contains(&op) || (op == "input" && request.contains_key("attachment"))) {
+    if via_http && (crate::admin::SOCKET_ONLY_OPS.contains(&op) || (op == "input" && (request.contains_key("attachment") || request.contains_key("attachments")))) {
         return Some(Err("bad_request"));
     }
     if let Some(reply) = lico_driver::ops_call(&(shared.clone() as lico_driver::Opaque), op, request) {
@@ -418,7 +427,14 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "snapshot" => core::snapshot(shared, session, generation),
         "input" => {
             crate::guard::note_input(session);
-            crate::pasted::with_cleanup(shared, request.get("attachment").and_then(Value::as_str), |attachment| crate::input::send(shared, session, Some(generation.unwrap_or(0)), text(request, "request_id"), text(request, "text"), crate::session::Origin::Person, attachment))
+            let attachments: Vec<String> = if let Some(arr) = request.get("attachments").and_then(Value::as_array) {
+                arr.iter().filter_map(Value::as_str).map(str::to_string).collect()
+            } else {
+                request.get("attachment").and_then(Value::as_str).map(str::to_string).into_iter().collect()
+            };
+            crate::pasted::with_cleanup_many(&shared.cfg.handoff_dir, &attachments, |atts| {
+                crate::input::send_with_attachments(shared, session, Some(generation.unwrap_or(0)), text(request, "request_id"), text(request, "text"), crate::session::Origin::Person, atts)
+            })
         }
         "transfer.send" if text(request, "kind") == "conversation" => crate::transfer::hand_over(shared, text(request, "from"), text(request, "to")),
         "transfer.send" => crate::transfer::send(shared, request.get("from").and_then(Value::as_str), text(request, "to"), text(request, "kind"), text(request, "text"), crate::transfer::By::Person),
@@ -701,5 +717,11 @@ mod tests {
         for extra in [json!({"name": "x"}), json!({"path": "/x"}), json!({"attachment": A}), json!({"session": "s"})] {
             assert!(!crate::ipc::valid_request("picture.slot", &request("picture.slot", extra.clone())), "{extra}");
         }
+        let multi = json!({"session": "s", "generation": 1, "request_id": "r", "text": "t", "attachments": [A, A]});
+        assert!(crate::ipc::valid_request("input", &request("input", multi)));
+        let too_many = json!({"session": "s", "generation": 1, "request_id": "r", "text": "t", "attachments": [A, A, A, A, A]});
+        assert!(!crate::ipc::valid_request("input", &request("input", too_many)));
+        let both = json!({"session": "s", "generation": 1, "request_id": "r", "text": "t", "attachment": A, "attachments": [A]});
+        assert!(!crate::ipc::valid_request("input", &request("input", both)));
     }
 }

@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.0,
-    "peak_mib": 3.6,
+    "compile_s": 0.5,
+    "peak_mib": 3.4,
     "wall_s": 2.23
   },
-  "date": "2026-12-14",
-  "hash": "1f813c3769505dea913f804fb468ba13830ee8598bdfc6170a05127e60c4b1ac",
+  "date": "2026-12-15",
+  "hash": "c569dc02c785aeb501079098b8004b698eb6d2a1a8a731ec4b9f0854ef006a3b",
   "inputs": {
     "dependencies": [
       {
@@ -18,7 +18,7 @@
         "name": "lico-llm-fake (dev)"
       },
       {
-        "hash": "7f33fdf2cfb851354ac994db1bce8cc54a9178598cfff20e40b704a2fa18c47a",
+        "hash": "9493dcb743cc8255db225d71b29e33a6f4124602239e36beac44694936b686a0",
         "name": "lico-llm-wire (dev)"
       }
     ],
@@ -46,7 +46,7 @@
       ],
       [
         "tests/cross.rs",
-        "caf5376b315070b22fd8ff8e66bcd0c6d9e07552808b2843bd53b8e665840712"
+        "d818dcc85a27ede69a27887a69bb442bd4d621b6958380db0f3625185b699ebf"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",

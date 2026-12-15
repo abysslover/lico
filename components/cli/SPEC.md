@@ -1,6 +1,6 @@
-# lico-cli 0.0.1: the specification
+# lico-cli 0.0.2: the specification
 
-**Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
+**Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
 The code was extracted from `src/host/hostd/src/` without changing behaviour.
 
@@ -27,6 +27,7 @@ The code was extracted from `src/host/hostd/src/` without changing behaviour.
 | `mcp_stdio` | `run(args)` — bounded loopback JSON-RPC stdio-to-HTTP relay for `lico mcp-stdio FILE`. |
 | `real_screen_cli` | `parse_request(args)`, `cli(args, socket)`. |
 | `sandbox_cli` | `request_with_stdin(args, cwd, read_stdin)`. |
+| `session_cli` | `wants_help`, `create_request`, `parse_history`, `run_history`, `parse_send`, `run_send`, `TurnWaiter`, `validate_png_bytes`, `decode_rec_text`. |
 | `settings_cli` | `request(args, flag)`. |
 | `terminal_cli` | `request(args, cwd)`, `plain_text(args, reply)`. |
 
@@ -47,7 +48,7 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 
 ## Versioning
 
-`0.0.1` (`Cargo.toml` and `RECEIPT.json`).
+`0.0.2` (`Cargo.toml` and `RECEIPT.json`).
 
 ## Tests
 

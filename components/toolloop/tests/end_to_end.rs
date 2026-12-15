@@ -18,7 +18,7 @@ struct HttpModel {
 
 impl ModelPort for HttpModel {
     fn turn(&mut self, messages: &[wire::Message], tools: &[wire::ToolDef], sink: &mut dyn FnMut(wire::Event) -> bool) -> Result<(), ModelError> {
-        let request = wire::Request { model: "fake", messages, tools, stream: true, context_tokens: None, max_output_tokens: None, include_usage: true };
+        let request = wire::Request { model: "fake", messages, tools, stream: true, context_tokens: None, max_output_tokens: None, include_usage: true, reasoning_effort: None, enable_thinking: None, response_format: None };
         let encoded = wire::encode(self.api, &request).map_err(|e| ModelError::Other(format!("{e:?}")))?;
         let mut decoder = wire::Decoder::new(self.api, wire::Framing::Stream);
         let mut body = Vec::new();

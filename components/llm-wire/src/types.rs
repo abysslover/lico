@@ -19,11 +19,19 @@ pub struct ToolCall {
     pub arguments: Value,
 }
 
+/// An inline image attached to a user turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImagePart {
+    pub mime: String,
+    pub data: String,
+}
+
 /// One message of the conversation.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
     System(String),
     User(String),
+    UserParts { text: String, images: Vec<ImagePart> },
     /// What the model said, and the calls it made in that answer (empty for a plain answer).
     Assistant { text: String, calls: Vec<ToolCall> },
     /// The result of a call: `call_id` is the id of the call it answers, `name` the tool.
@@ -51,6 +59,12 @@ pub struct Request<'a> {
     pub max_output_tokens: Option<u32>,
     /// OpenAI only: `stream_options: {include_usage: true}` on a streamed request.
     pub include_usage: bool,
+    /// OpenAI only: `reasoning_effort` (`"none"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`).
+    pub reasoning_effort: Option<&'a str>,
+    /// OpenAI `chat_template_kwargs.enable_thinking` or Ollama `think`.
+    pub enable_thinking: Option<bool>,
+    /// `"json_object"` or `"text"`.
+    pub response_format: Option<&'a str>,
 }
 
 /// An encoded request: the path to `POST` it to and the JSON body.

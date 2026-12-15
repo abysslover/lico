@@ -6,7 +6,7 @@ use crate::types::{Api, EncodeError, Encoded, Message, Request, ToolCall, ToolDe
 
 pub const CONTENT_TYPE: &str = "application/json";
 /// The largest body `encode` gives; a conversation that does not fit is the caller's to shorten.
-pub const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_REQUEST_BYTES: usize = 16 * 1024 * 1024;
 
 const OPENAI_PATH: &str = "/v1/chat/completions";
 const OLLAMA_PATH: &str = "/api/chat";
@@ -39,6 +39,21 @@ pub fn encode(api: Api, request: &Request) -> Result<Encoded, EncodeError> {
             if let Some(n) = request.max_output_tokens {
                 body.insert("max_tokens".into(), json!(n));
             }
+            if let Some(effort) = request.reasoning_effort.filter(|e| !e.is_empty()) {
+                body.insert("reasoning_effort".into(), json!(effort));
+            }
+            if let Some(think) = request.enable_thinking {
+                body.insert("chat_template_kwargs".into(), json!({"enable_thinking": think}));
+            }
+            match request.response_format {
+                Some("json_object") => {
+                    body.insert("response_format".into(), json!({"type": "json_object"}));
+                }
+                Some("text") => {
+                    body.insert("response_format".into(), json!({"type": "text"}));
+                }
+                _ => {}
+            }
         }
         Api::Ollama => {
             let mut options = Map::new();
@@ -50,6 +65,12 @@ pub fn encode(api: Api, request: &Request) -> Result<Encoded, EncodeError> {
             }
             if !options.is_empty() {
                 body.insert("options".into(), Value::Object(options));
+            }
+            if let Some(think) = request.enable_thinking {
+                body.insert("think".into(), json!(think));
+            }
+            if request.response_format == Some("json_object") {
+                body.insert("format".into(), json!("json"));
             }
         }
     }
@@ -68,6 +89,23 @@ fn message(api: Api, m: &Message) -> Value {
     match m {
         Message::System(text) => json!({"role": "system", "content": text}),
         Message::User(text) => json!({"role": "user", "content": text}),
+        Message::UserParts { text, images } if images.is_empty() => json!({"role": "user", "content": text}),
+        Message::UserParts { text, images } => match api {
+            Api::OpenAi => {
+                let mut parts = Vec::with_capacity(images.len() + usize::from(!text.is_empty()));
+                if !text.is_empty() {
+                    parts.push(json!({"type": "text", "text": text}));
+                }
+                for img in images {
+                    parts.push(json!({"type": "image_url", "image_url": {"url": format!("data:{};base64,{}", img.mime, img.data)}}));
+                }
+                json!({"role": "user", "content": parts})
+            }
+            Api::Ollama => {
+                let raw: Vec<&str> = images.iter().map(|img| img.data.as_str()).collect();
+                json!({"role": "user", "content": text, "images": raw})
+            }
+        },
         Message::Assistant { text, calls } if calls.is_empty() => json!({"role": "assistant", "content": text}),
         Message::Assistant { text, calls } => match api {
             Api::OpenAi => json!({

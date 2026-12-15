@@ -76,10 +76,24 @@ fn attach(shared: &Shared, id: &str, refuse: &'static str) -> Arc<Mutex<Vec<Stri
 
 #[test]
 fn only_a_provider_session_that_has_not_ended_has_the_two_operations() {
-    for provider in ["", "local", "synthetic"] {
+    for provider in ["", "synthetic"] {
         let (shared, id, _) = world("kinds", Box::leak(provider.to_string().into_boxed_str()), Offered::default());
         assert_eq!(choices(&shared, &id).unwrap_err(), "option_unavailable", "{provider:?}");
     }
+    let (shared, id, generation) = world("local_effort", "local", Offered::default());
+    {
+        let found = find(&shared, &id).unwrap();
+        let mut s = found.lock().unwrap();
+        s.model = Some("qwen".into());
+        s.settings.model = Some("qwen".into());
+    }
+    let log = attach(&shared, &id, "unknown");
+    let ch = choices(&shared, &id).unwrap();
+    assert_eq!((ch["provider"].as_str(), ch["model"].as_str(), ch["efforts"].clone()), (Some("local"), Some("qwen"), json!(["none", "low", "medium", "high", "xhigh"])));
+    assert_eq!(choose(&shared, &id, generation, Some("other"), None).unwrap_err(), "option_unavailable");
+    let switched = choose(&shared, &id, generation, None, Some("low")).unwrap();
+    assert_eq!(switched["effort"], json!("low"));
+    assert_eq!(*log.lock().unwrap(), vec!["effort=low"]);
     assert_eq!(choices(&world("none", "codex", Offered::default()).0, "s00000000").unwrap_err(), "unknown_session");
     let (shared, id, generation) = world("exited", "codex", codex_offer());
     find(&shared, &id).unwrap().lock().unwrap().state = State::Exited;

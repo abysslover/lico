@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.88 — 2026-12-15 (`M29-P12`)
+
+- **Local LLM vision/multimodal support, CLI `--image` / `--wait`, SSH/pane host separation, inference controls, CLI fixes, and prebuild RSS fix.**
+  - **Multimodal Stack (`lico-llm-wire 0.1.2`, `lico-convo 0.1.1`, `lico-toolloop 0.1.2`, `lico-local 0.0.7`):** added `Message::UserParts`, `ImagePart`, OpenAI `image_url` + Ollama `images`, lazy `/v1/models` and `/api/show` capability probing, `16 MiB` request cap, compact disk summaries (`[N image(s) attached]`), `ToolOutcome::DoneWithImages`, vision-gated `capture`/`computer` exposure, `Surface::turn_start()`, and inference parameters (`reasoning_effort`, `chat_template_kwargs.enable_thinking`/`think`, `response_format`/`format`, auto `enable_thinking: false` when `effort == "none"`).
+  - **Driver, Multi-Attachment Input, and Persistence (`lico-driver 0.0.4`, `lico-host-fs 0.0.4`, `lico-screen 0.0.3`, `lico-screen-tools 0.0.2`, `lico-calls 0.0.3`, `hostd`):** added `PaneHost` (`auto|local|ssh`), `InputImage`, `with_cleanup_many`, `echo_many`, socket-only `attachments` (`1..=4` PNGs) in `send_with_attachments`, `session.choices`/`session.choose` support for `local`, and `v1.py` status schema alignment.
+  - **CLI & Suite Fixes (`lico-cli 0.0.2`, `src/lico_measure/suite.py`, `tests/test_build_commit.py`):** added socketless `--help`/`-h`/`help`, strict `session create` flags (`--llm-ssh-host`, `--pane-host`, `--vision`/`--no-vision`, `--effort`, `--thinking`/`--no-thinking`, `--response-format`), `history ID [BEFORE|latest [LIMIT]]`, and `session send --image ... --wait` structured JSON output; split `ensure_cargo_test_build()` per crate so concurrent workers do zero Cargo recompilation (`peak 1128.9 MiB <= 1536 MiB`).
+
 ## 0.9.87 — 2026-12-15 (`M29-P11`)
 
 - **Build/link unification, test-selection blast-radius reduction, Rust/Xvfb/Python runtime speedups, and `--workers 5` default (`peak <= 1536 MiB`).**

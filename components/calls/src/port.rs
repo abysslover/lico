@@ -13,6 +13,16 @@ pub trait CallsHost: Send + Sync {
     fn claude_home(&self, shared: &Shared, account: Option<&str>) -> Option<PathBuf>;
     fn pasted_take(&self, shared: &Shared, attachment: Option<&str>, supported: bool) -> Result<Option<Picture>, &'static str>;
     fn pasted_echo(&self, text: &str, picture: Option<&Picture>) -> String;
+    fn pasted_echo_many(&self, text: &str, pictures: &[Picture]) -> String {
+        match pictures {
+            [] => text.to_string(),
+            [one] => self.pasted_echo(text, Some(one)),
+            many => {
+                let total: u64 = many.iter().map(|p| p.size).sum();
+                format!("[{} pictures, {} KiB] {text}", many.len(), ((total + 512) / 1024).max(1))
+            }
+        }
+    }
 }
 
 struct DefaultHost;

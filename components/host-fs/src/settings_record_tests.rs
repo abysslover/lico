@@ -86,4 +86,20 @@ fn the_worktree_and_the_local_target_of_a_record_round_trip_and_a_half_given_one
     assert_eq!(Value::Object(settings_record_fields(&read_remote)), remote);
     assert_eq!(said(&local(json!({"local_ssh_host": "-bad"}))), invalid("local ssh host"));
     assert_eq!(said(&local(json!({"local_ssh_host": 42}))), invalid("local ssh host"));
+
+    let rich = local(json!({
+        "local_ssh_host": "gpu-box",
+        "local_pane_host": "local",
+        "local_vision": true,
+        "local_thinking": false,
+        "local_response_format": "json_object",
+        "chosen_effort": "low"
+    }));
+    let read_rich = settings_from_record(&rich, "s1").unwrap();
+    let rt = read_rich.target.as_ref().unwrap();
+    assert_eq!((rt.pane_host, rt.vision, rt.enable_thinking, rt.response_format.as_deref(), rt.effort.as_deref()), (lico_driver::PaneHost::Local, Some(true), Some(false), Some("json_object"), Some("low")));
+    assert_eq!(Value::Object(settings_record_fields(&read_rich)), rich);
+    assert_eq!(said(&local(json!({"local_pane_host": "bad"}))), invalid("local pane host"));
+    assert_eq!(said(&local(json!({"local_response_format": "xml"}))), invalid("local response format"));
+    assert_eq!(said(&local(json!({"local_vision": "yes"}))), invalid("local_vision"));
 }

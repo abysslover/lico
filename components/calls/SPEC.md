@@ -1,4 +1,4 @@
-# lico-calls 0.0.2: the specification
+# lico-calls 0.0.3: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -9,7 +9,7 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 ### `port`
 | Name | Meaning |
 |---|---|
-| `CallsHost` | Host-implemented trait supplying `on_approval_needed`, `rename_session`, `claude_home`, `pasted_take`, and `pasted_echo` without depending on `lico-host`. |
+| `CallsHost` | Host-implemented trait supplying `on_approval_needed`, `rename_session`, `claude_home`, `pasted_take`, `pasted_echo`, and `pasted_echo_many` without depending on `lico-host`. |
 | `register_host` | Registers the host's `CallsHost` implementation once at startup. |
 
 ### Modules
@@ -23,7 +23,7 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 | `call_room` | `MAX_CALL_ROUNDS`, `CallEntry`, `CallRoom`, `of`, `call_id7`, `strip_call_done`, `strip_call_done_display_line`, `status_json`, `op_list`, `op_get`, `dispatch_op`, `sync_labels`, `check_or_advance_burst`, `is_owner_authorized`, `peek_pair_call_id`, `record_session_transfer`, `record_peer_reply`, `settle_call_idle`, `connect_inline_mention`, `dispatch_leading_mentions`, `append_call_summary_card` |
 | `calls` | `send`, `perform_send`, `before_peer_deliver`, `format_explicit_peer_reply`, `after_peer_deliver`, `dispatch_assistant_mentions`, `deliver_peer_reply`, `flush_deferred` |
 | `pending` | `PER_SESSION`, `TOTAL_TEXT`, `MAX_KEPT`, `PAGE`, `held_text`, `now`, `Request`, `Asked`, `kept`, `ask`, `answer`, `text_page`, `notify`, `sweep`, `sweep_all`, `annotate` |
-| `input` | `send`, `status`, `approval_answer`, `send_pending_notice` |
+| `input` | `send`, `send_with_attachments`, `status`, `approval_answer`, `send_pending_notice` |
 | `history` | `DEFAULT`, `MOST`, `BYTES`, `history`, `perform` |
 | `continuation` | `HEAD_RESERVE`, `Head`, `Times`, `Built`, `Verdict`, `build`, `read` |
 
@@ -36,11 +36,11 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 
 ## Dependencies
 
-`lico-claude-record`, `lico-core`, `lico-host-guard`, `lico-text`, `lico-util`, `serde_json`, `std`. Zero dependency on `lico-host`.
+`lico-claude-record`, `lico-core`, `lico-driver`, `lico-host-guard`, `lico-text`, `lico-util`, `serde_json`, `std`. Zero dependency on `lico-host`.
 
 ## Versioning
 
-`0.0.2` (`Cargo.toml` and `RECEIPT.json`).
+`0.0.3` (`Cargo.toml` and `RECEIPT.json`).
 
 ## Tests
 

@@ -54,11 +54,14 @@ fn lists(s: &Session, outside: &Outside) -> Vec<Model> {
     }
 }
 
+const LOCAL_EFFORTS: [&str; 5] = ["none", "low", "medium", "high", "xhigh"];
+
 /// What the session runs on now, as an id of the list: Claude's chosen alias (or the program's own choice), the others the program's word.
 fn current(s: &Session) -> (Option<String>, Option<String>) {
     match s.provider {
         "claude" => (Some(s.settings.model.clone().unwrap_or_else(|| offered::DEFAULT.to_string())), s.settings.effort.clone()),
         "codex" => (s.offered.model.clone().or_else(|| s.model.clone()), s.offered.effort.clone()),
+        "local" => (s.model.clone().or_else(|| s.settings.model.clone()), s.settings.effort.clone()),
         _ => (s.offered.model.clone(), s.offered.effort.clone()),
     }
 }
@@ -66,7 +69,11 @@ fn current(s: &Session) -> (Option<String>, Option<String>) {
 fn body(s: &Session, models: &[Model], ready: bool, source: &str) -> Reply {
     let (model, effort) = current(s);
     let busy = s.state == State::Running && (s.busy || !s.approvals.is_empty());
-    let efforts = offered::union(models);
+    let efforts: Vec<String> = if s.provider == "local" {
+        LOCAL_EFFORTS.iter().map(|e| (*e).to_string()).collect()
+    } else {
+        offered::union(models)
+    };
     let listed: Vec<Value> = models.iter().map(|m| json!({"id": m.id, "name": m.name, "efforts": m.efforts})).collect();
     Ok(obj(json!({
         "session": s.id, "generation": s.generation, "provider": s.provider, "ready": ready, "source": source, "busy": busy,
@@ -74,10 +81,9 @@ fn body(s: &Session, models: &[Model], ready: bool, source: &str) -> Reply {
     })))
 }
 
-/// A session that has these two operations: a provider session of Claude, Codex or agy, that has not ended. (A local session and a terminal have none: the model of a local session is the
-/// server's, and a terminal is a real program.)
+/// A session that has these two operations: a provider session of Claude, Codex, agy, or a live/disconnected `local` session that accepts effort switches.
 fn eligible(s: &Session) -> Result<(), &'static str> {
-    if !matches!(s.provider, "claude" | "codex" | "agy") {
+    if !matches!(s.provider, "claude" | "codex" | "agy" | "local") {
         return Err("option_unavailable");
     }
     if s.state == State::Exited {
@@ -110,6 +116,9 @@ pub fn choices(shared: &Shared, session: &str) -> Reply {
     let outside = outside(shared, &found, &crate::offered_probe::models);
     let s = found.lock().unwrap();
     eligible(&s)?;
+    if s.provider == "local" {
+        return body(&s, &[], true, "program");
+    }
     let models = lists(&s, &outside);
     let ready = s.provider == "claude" || s.offered.ready || !outside.asked.is_empty();
     body(&s, &models, ready, source(&s, &outside))
@@ -165,7 +174,17 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
             return Err("busy");
         }
         let (now, _) = current(&s);
-        offered::check(s.provider == "claude", &lists(&s, &outside), now.as_deref(), model, effort)?;
+        if s.provider == "local" {
+            if model.is_some() {
+                return Err("option_unavailable");
+            }
+            let Some(e) = effort else { return Err("bad_request"); };
+            if !LOCAL_EFFORTS.contains(&e) {
+                return Err("option_unavailable");
+            }
+        } else {
+            offered::check(s.provider == "claude", &lists(&s, &outside), now.as_deref(), model, effort)?;
+        }
         let connected = s.state == State::Running;
         if !connected && s.provider == "agy" {
             return Err("session_disconnected"); // a program that is not running has no setting to change, and the next one starts with its own
@@ -201,6 +220,21 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
             }
             if let Some(e) = effort {
                 s.offered.effort = Some(e.to_string());
+                done.push(format!("[effort: {e}]"));
+            }
+        }
+        "local" => {
+            if let Some(e) = effort {
+                let mut s = found.lock().unwrap();
+                if connected {
+                    if let Some(link) = s.driver.as_mut() {
+                        link.choose("", "effort", e)?;
+                    }
+                }
+                s.settings.effort = Some(e.to_string());
+                if let Some(t) = s.settings.target.as_mut() {
+                    t.effort = Some(e.to_string());
+                }
                 done.push(format!("[effort: {e}]"));
             }
         }

@@ -5,23 +5,23 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.9,
-    "peak_mib": 14.8,
-    "wall_s": 0.99
+    "compile_s": 0.8,
+    "peak_mib": 50.6,
+    "wall_s": 1.92
   },
-  "date": "2026-12-14",
-  "hash": "7f33fdf2cfb851354ac994db1bce8cc54a9178598cfff20e40b704a2fa18c47a",
+  "date": "2026-12-15",
+  "hash": "9493dcb743cc8255db225d71b29e33a6f4124602239e36beac44694936b686a0",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "507080028b95367db21ce5d060360d0a577e25d2eeaeaf30e27bbba38e07540b"
+        "cf6f281af665dd122463fe5dc1d7b4d9f193ca3f4c632133061b050b052c194b"
       ],
       [
         "SPEC.md",
-        "ff8efaec29d6c5283a3bff7028a45bdf76b345d667086629067f7c456635ea80"
+        "6207034147fa103ae49c6486a9bd5d9a1b61b3a5165eb47154896778db0f933b"
       ],
       [
         "src/decode.rs",
@@ -29,7 +29,7 @@
       ],
       [
         "src/encode.rs",
-        "dcd50bd2cbeaafcddf268be537873d82f696268c13c43a2337ed694a3d8a81f2"
+        "158eab4cde921f68a0c725ec9c8515b1b1098a5f1de591a1c14e0216eb7a1814"
       ],
       [
         "src/failure.rs",
@@ -37,23 +37,23 @@
       ],
       [
         "src/lib.rs",
-        "9856d006ec857f135d335f15c45e17b89ba458ff2e08631de552048e7f0d9a96"
+        "08d5273cee435ee532666ae391cbc28def23d742f52fe6e1b6abb08422a7dabc"
       ],
       [
         "src/show.rs",
-        "60bd5fbccde0c4d5862327c3e386b475d7fe589862fe286bdbc039debe3f3802"
+        "cbc3c42b8e0156524d92345c637d90cee0bbd0bb5160d04f910a117eb883e2ed"
       ],
       [
         "src/types.rs",
-        "d0f5fa1ead0ea48c421e2603a9778002a1a083665e3c4c6fd2e4414b20466ffd"
+        "dda4c089956038cfdcb73b2cd7ee674c19885c53c2a00edab8900271fa6eccfa"
       ],
       [
         "tests/contract.rs",
-        "efed4a6fb3b5436c6513d1b63d537a8df1e955805947fc16da6ec8c10754334a"
+        "05f0acb3df306d6e587f6ebf7c47f00acc1c79101703ebe68523e95971b50b7c"
       ],
       [
         "tests/reply.rs",
-        "93e12d35993044c7edbd087b5e1069325356ce1f19c86d8c2d1ed20666ebcd6f"
+        "bb49929dc70448197ff4e88718aa7c09d34ea02fb45ecab333211b808027f989"
       ],
       [
         "tests/samples/ollama_error.ndjson",
@@ -108,11 +108,11 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 32,
+    "count": 33,
     "failed": 0,
     "ignored": 0,
-    "passed": 32
+    "passed": 33
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.1.1"
+  "version": "0.1.2"
 }

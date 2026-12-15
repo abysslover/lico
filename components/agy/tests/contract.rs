@@ -305,7 +305,7 @@ fn a_start_the_host_refuses_makes_no_process_and_one_the_session_does_not_take_e
     assert_eq!(Arc::strong_count(&purged), 1);
     assert_eq!(Agy::new("/no/such/program".into(), Vec::new()).start(seen(Ok(begin(&work)), Policy::Ask(1))).err(), Some("busy"), "a program that cannot start");
 
-    let target = Target { addr: "127.0.0.1:1".parse().unwrap(), api: Api::OpenAi, model: "m".into(), context_tokens: 0, ssh_host: None };
+    let target = Target::simple("127.0.0.1:1".parse().unwrap(), Api::OpenAi, "m");
     let agy = Agy::new("agy".into(), Vec::new());
     assert_eq!((agy.accepts(None), agy.accepts(Some(&target))), (Ok(()), Err("option_unavailable")), "the model is the program's own");
 }

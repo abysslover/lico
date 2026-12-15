@@ -1,6 +1,6 @@
 [package]
 name = "lico-llm-wire"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "The wire formats of two chat APIs (OpenAI-compatible and Ollama) as pure functions: request bodies, streamed replies, failures."
 publish = false

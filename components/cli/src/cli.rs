@@ -30,8 +30,10 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                  [--cwd DIR] [--worktree BRANCH] [--name TEXT] [--model NAME] [--effort LEVEL] [--resume ID | --resume-latest]\n\
                  (--resume-latest: continue the latest chat of --cwd for the account, or make a new session and say so; the reply says which)\n\
                  (DIR: the folder it runs in; none = a scratch workspace; --worktree creates a new git worktree and branch)\n\
-  session create --kind local --endpoint ADDRESS:PORT --api openai|ollama --model NAME [--ssh-host HOST] [--context TOKENS] [--name TEXT]\n\
-                 (a model server on this machine or tunneled via --ssh-host; loopback address only; no account, no folder; local keys via `lico local-key`)\n\
+  session create --kind local --endpoint ADDRESS:PORT --api openai|ollama --model NAME [--ssh-host HOST | --llm-ssh-host HOST]\n\
+                 [--pane-host auto|local|ssh] [--vision | --no-vision] [--effort LEVEL] [--thinking on|off | --no-thinking]\n\
+                 [--response-format text|json_object] [--context TOKENS] [--name TEXT]\n\
+                 (a model server on this machine or tunneled via --ssh-host/--llm-ssh-host; --llm-ssh-host defaults --pane-host to local; loopback address only; no account, no folder; local keys via `lico local-key`)\n\
   local-key set ADDRESS:PORT     store the key of a model server in the OS keyring (the key on standard input)\n\
   local-key clear ADDRESS:PORT   remove it\n\
   chat latest [--cwd DIR] [--ssh-host HOST] [--account ID]   the latest chat of a folder and account that has a saved transcript (the first item of `chat list --recorded`)\n\
@@ -70,7 +72,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   host stop [--force]            end the host of this socket (refused while sessions or a sign-in exist, unless forced)\n\
   archive [--once | --every SECONDS] [--dry-run] | --status | --set-dir PATH\n\
                  keep Lico's own copy of every conversation of Claude, Codex and agy in a folder you name (counts and sizes only are printed; once a folder is set the host runs it every half hour; `lico archive` alone prints its own usage)\n\
-  history ID BEFORE [LIMIT]      older records of a session\n\
+  history ID [BEFORE|latest [LIMIT]]   older records of a session (omitting BEFORE or passing latest reads the newest records)\n\
   search QUERY [--session ID] [--limit N]   search conversation text across one session or all sessions\n\
   files [DIR] [--hidden|-a] | files --read FILE   list a working directory (hidden off by default) or read up to 64 KiB of a regular file\n\
   ssh hosts | ssh check HOST     list SSH hosts from ~/.ssh/config or probe connectivity and installed claude/codex\n\
@@ -84,11 +86,13 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session delete ID [--keep-worktree|--remove-worktree] [--force-dirty]\n\
                                  delete a session: its process, log and workspace (a folder you chose is never touched; `purge` is the same)\n\
   session send ID --conversation --from ID2   hand the whole conversation of Claude session ID2 to ID, as a file in its folder (the host reads the program's record)
-  session send ID TEXT|- [--from ID2 | --request-id RID]
-                                 send input (- reads it from standard input; at most 64 KiB, newlines and tabs allowed);
-                                 the request id is printed first, so after a timeout the
-                                 same command with --request-id RID cannot send the text twice;
-                                 with --from ID2 it is that session's text to ID: the host adds the header
+  session send ID TEXT|- [--from ID2 | --request-id RID] [--image FILE]... [--wait [--timeout S]]\n\
+                                 send input (- reads it from standard input; at most 64 KiB, newlines and tabs allowed);\n\
+                                 --image attaches 1..=4 PNG files (`local` and `claude` single-image); --wait waits for the turn\n\
+                                 and prints one JSON object with the reconstructed `answer` and host `notes`;\n\
+                                 the request id is printed first, so after a timeout the\n\
+                                 same command with --request-id RID cannot send the text twice;\n\
+                                 with --from ID2 it is that session's text to ID: the host adds the header\n\
                                  [from session 'NAME' (ID7) | HH:MM | message | SIZE] and saves a long text as a file
   input status ID RID            state of an earlier request id\n\
   session watch ID [--after N] [--seconds S]\n\
@@ -163,6 +167,12 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
         }
         _ => std::env::var("LICO_SOCKET").ok().filter(|s| !s.is_empty()).or_else(|| std::env::var("XDG_RUNTIME_DIR").ok().map(|d| format!("{d}/lico/host.sock"))).unwrap_or_default(),
     };
+    if matches!(args.first().map(String::as_str), Some("--help" | "-h" | "help"))
+        || ((matches!(args.first().map(String::as_str), Some("session" | "history"))) && crate::session_cli::wants_help(&args))
+    {
+        println!("{USAGE}");
+        return;
+    }
     if args.first().map(String::as_str) == Some("capture") {
         // the screen is read by this process, not by the host: no socket is needed
         lico_screen::capture::command(&args[1..]);
@@ -194,49 +204,9 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
         ["session", "list"] => {
             expect_ok(call(&mut connect(&socket), json!({"op": "session.list"})));
         }
-        ["session", "create", ..] => {
-            let mut request = json!({"op": "session.create", "kind": flag(&args, "--kind").or_else(|| flag(&args, "--provider")).unwrap_or_else(|| "synthetic".to_string())});
-            if let Some(account) = flag(&args, "--account") {
-                request["account"] = json!(account);
-            }
-            if let Some(mode) = flag(&args, "--mode") {
-                request["mode"] = json!(mode);
-            }
-            for key in ["rate", "history"] {
-                if let Some(v) = flag(&args, &format!("--{key}")) {
-                    request[key] = json!(v.parse::<i64>().unwrap_or_else(|_| die(1, USAGE)));
-                }
-            }
-            for key in ["name", "model", "effort"] {
-                if let Some(v) = flag(&args, &format!("--{key}")) {
-                    request[key] = json!(v);
-                }
-            }
-            if let Some(folder) = flag(&args, "--cwd") {
-                if folder == "~" || folder.starts_with("~/") || folder.starts_with('/') {
-                    request["cwd"] = json!(folder);
-                } else {
-                    let absolute = std::env::current_dir().map(|here| here.join(&folder)).unwrap_or_else(|_| folder.clone().into());
-                    request["cwd"] = json!(absolute.to_string_lossy());
-                }
-            }
-            if let Some(branch) = flag(&args, "--worktree") {
-                request["worktree_branch"] = json!(branch);
-            }
-            for (option, key) in [("--endpoint", "endpoint"), ("--api", "api"), ("--ssh-host", "ssh_host")] {
-                if let Some(v) = flag(&args, option) {
-                    request[key] = json!(v);
-                }
-            }
-            if let Some(v) = flag(&args, "--context") {
-                request["context_tokens"] = json!(v.parse::<i64>().unwrap_or_else(|_| die(1, USAGE)));
-            }
-            if let Some(rid) = flag(&args, "--resume") {
-                request["resume_id"] = json!(rid);
-            }
-            if args.iter().any(|a| a == "--resume-latest") {
-                request["resume_latest"] = json!(true);
-            }
+        ["session", "create", rest @ ..] => {
+            let cwd = std::env::current_dir().unwrap_or_default();
+            let request = crate::session_cli::create_request(rest, &cwd).unwrap_or_else(|_| die(1, USAGE));
             expect_ok(call(&mut connect(&socket), request));
         }
         ["chat", rest @ ..] => {
@@ -401,10 +371,8 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
         ["account", "remove", id, choice] => {
             expect_ok(call(&mut connect(&socket), json!({"op": "account.remove", "account": id, "sessions": choice})));
         }
-        ["history", id, before, ..] => {
-            let limit: i64 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(100);
-            let before: i64 = before.parse().unwrap_or_else(|_| die(1, USAGE));
-            expect_ok(call(&mut connect(&socket), json!({"op": "history", "session": id, "before": before, "limit": limit})));
+        ["history", rest @ ..] => {
+            crate::session_cli::run_history(&socket, rest, USAGE);
         }
         ["search", query, ..] => {
             let mut request = json!({"op": "session.search", "query": query});
@@ -518,32 +486,8 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
         ["input", "status", id, rid] => {
             expect_ok(call(&mut connect(&socket), json!({"op": "input.status", "session": id, "request_id": rid})));
         }
-        ["session", "send", id, ..] if args.iter().any(|a| a == "--conversation") => {
-            // the whole conversation of the session named by --from, read by the host from the program's own record: no text, and a file in the receiver's folder
-            let from = flag(&args, "--from").unwrap_or_else(|| die(1, "--conversation needs --from ID2, the session whose conversation it is"));
-            let reply = call(&mut connect(&socket), json!({"op": "transfer.send", "from": from, "to": id, "kind": "conversation"}));
-            if reply["ok"] != json!(1) {
-                eprintln!("{}", reply["error"].as_str().unwrap_or("refused"));
-            }
-            expect_ok(reply);
-        }
-        ["session", "send", id, text, ..] if args.iter().any(|a| a == "--from") => {
-            // one session's text to another: the host writes the header and decides inline or file; no generation, no request id to keep
-            let from = flag(&args, "--from").unwrap_or_else(|| die(1, "--from needs the id of the sending session"));
-            let text = if *text == "-" { text_from_stdin() } else { with_lf(text) };
-            let reply = call(&mut connect(&socket), json!({"op": "transfer.send", "from": from, "to": id, "kind": "text", "text": text}));
-            if reply["ok"] != json!(1) {
-                eprintln!("{}", reply["error"].as_str().unwrap_or("refused"));
-            }
-            expect_ok(reply);
-        }
-        ["session", "send", id, text, ..] => {
-            let mut conn = connect(&socket);
-            let generation = session_generation(&mut conn, id);
-            let request_id = flag(&args, "--request-id").unwrap_or_else(|| format!("cli-{}", random_token()));
-            eprintln!("request id {request_id}");
-            let text = if *text == "-" { text_from_stdin() } else { text.to_string() };
-            expect_ok(call(&mut conn, json!({"op": "input", "session": id, "generation": generation, "request_id": request_id, "text": text})));
+        ["session", "send", rest @ ..] => {
+            crate::session_cli::run_send(&socket, rest, USAGE, text_from_stdin, random_token);
         }
         ["session", "watch", id, ..] => {
             let mut conn = connect(&socket);

@@ -194,4 +194,25 @@ fn the_transcript_word_rounds_to_the_nearest_kib_and_never_shows_zero() {
     assert_eq!(of(1068), "[picture 1 KiB] hello");
     assert_eq!(of(1536), "[picture 2 KiB] hello");
     assert_eq!(of(250_880), "[picture 245 KiB] hello");
+    assert_eq!(echo_many("hi", &[]), "hi");
+    assert_eq!(echo_many("hi", &[Picture { size: 1536, base64: String::new() }]), "[picture 2 KiB] hi");
+    assert_eq!(
+        echo_many("hi", &[Picture { size: 1024, base64: String::new() }, Picture { size: 2048, base64: String::new() }]),
+        "[2 pictures, 3 KiB] hi"
+    );
+}
+
+#[test]
+fn with_cleanup_many_removes_all_named_attachments() {
+    let w = Scratch::new("pasted_cleanup_many");
+    let h = w.0.join("handoff");
+    let p1 = put(&h, A, &header(4, 4));
+    let p2 = put(&h, B, &header(4, 4));
+    let names = vec![A.to_string(), B.to_string()];
+    let res: Result<(), &'static str> = with_cleanup_many(&h, &names, |got| {
+        assert_eq!(got.len(), 2);
+        Err("done")
+    });
+    assert_eq!(res.unwrap_err(), "done");
+    assert!(!p1.exists() && !p2.exists());
 }

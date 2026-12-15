@@ -1,4 +1,4 @@
-# lico-screen-tools 0.0.1: the specification
+# lico-screen-tools 0.0.2: the specification
 
 **Purpose.** Provide host-side screen tools (`screentools`: `capture`, `clipboard_read`, `clipboard_write`; `computer`: X11/XTEST `virtual` and time-bounded `real` control), the isolated helper job runner (`helper`), real-screen grants (`computer::real`), virtual display session checks (`vdisplay`), the clipboard write relay (`clipwrite`), pasted picture adapters (`pasted`), `xjob` dispatch (`xjob`), and test-only resource gates (`testgate`), decoupled from `lico-host` via `ScreenToolsHost`.
 
@@ -7,7 +7,7 @@
 | Module / Type | Key Exports |
 |---|---|
 | `ScreenToolsHost`, `ApprovalRequest`, `Asked`, `Answer`, `Block` | Port trait and DTOs separating screen tools from `lico-host` session approvals, notices, clipboard relay, and display memory telemetry. |
-| `pasted` | `base64`, `prepare`, `valid_name`, `slot`, `with_cleanup`, `take`, `echo` |
+| `pasted` | `base64`, `prepare`, `valid_name`, `slot`, `with_cleanup`, `with_cleanup_many`, `take`, `echo`, `echo_many` |
 | `testgate` (`cfg(any(test, feature = "testing"))`) | `Gate`, `Pass`, `X_SERVERS`, `FONT_SYSTEMS` |
 | `helper` | `STDERR_KEPT`, `JobLimits`, `JobError`, `run_job` |
 | `vdisplay` | `ensure_for_session`, `stop`, `stop_all`, `sweep_idle`, `ProcMemory`, `ensure`, `info`, `status_op`, `stop_op`, `cli` |
@@ -29,7 +29,7 @@
 
 ## Versioning
 
-`0.0.1` (`Cargo.toml` and `RECEIPT.json`).
+`0.0.2` (`Cargo.toml` and `RECEIPT.json`).
 
 ## Tests
 

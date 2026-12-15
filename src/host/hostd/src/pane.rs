@@ -441,11 +441,20 @@ fn read(shared: &Arc<Shared>, tab: &str) -> Result<Answer, String> {
 fn caller_terminal_defaults(shared: &Shared, caller: &str) -> Map<String, Value> {
     let mut fields = Map::new();
     let Some(found) = crate::core::find(shared, caller) else { return fields };
-    let (target_host, account_id, cwd) = {
+    let (target_host, pane_host, account_id, cwd) = {
         let s = found.lock().unwrap();
-        (s.settings.target.as_ref().and_then(|t| t.ssh_host.clone()), s.account.clone(), s.settings.cwd.clone())
+        (
+            s.settings.target.as_ref().and_then(|t| t.ssh_host.clone()),
+            s.settings.target.as_ref().map(|t| t.pane_host).unwrap_or_default(),
+            s.account.clone(),
+            s.settings.cwd.clone(),
+        )
     };
-    let ssh_host = target_host.or_else(|| account_id.as_deref().and_then(|id| crate::accounts::of(shared).lock().unwrap().ssh_host(id)));
+    let ssh_host = if pane_host == lico_driver::PaneHost::Local {
+        None
+    } else {
+        target_host.or_else(|| account_id.as_deref().and_then(|id| crate::accounts::of(shared).lock().unwrap().ssh_host(id)))
+    };
     if let Some(host) = ssh_host {
         fields.insert("ssh_host".into(), json!(host));
         fields.insert("cwd".into(), json!(cwd.unwrap_or_else(|| "~".into())));

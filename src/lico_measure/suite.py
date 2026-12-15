@@ -174,18 +174,18 @@ def ensure_build(files):
 
 
 def ensure_cargo_test_build():
-    """Compile `cargo test --profile gate -p lico-host -p lico-gui --lib --no-run` before worker threads start so rustc memory never overlaps GUI workers."""
+    """Compile split unit-test crates (`lico-host`, `lico-gui`) separately with `--profile gate --lib --no-run` before worker threads start so feature unification matches `cargo_job` and rustc never overlaps GUI workers."""
     env = dict(os.environ, CARGO_HOME=str(REPO / "private" / "cargo-home"), CARGO_TARGET_DIR=str(receipts.build_root() / "host_hostd"),
                CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS=GATE_COMPILE_JOBS)
     env["RUSTFLAGS"] = _lld_rustflags(env.get("RUSTFLAGS", ""))
     began = time.monotonic()
-    done = subprocess.run(["cargo", "test", "--profile", "gate", "-p", "lico-host", "-p", "lico-gui", "--lib", "--no-run", "--locked", "--offline"],
-                          cwd=REPO, env=env, capture_output=True, text=True)
-    seconds = time.monotonic() - began
-    if done.returncode:
-        raise SystemExit(f"the cargo test build failed:\n{done.stderr[-3000:]}")
-    refuse_warnings(done, "the build of the unit tests")
-    return seconds
+    for pkg in ("lico-host", "lico-gui"):
+        done = subprocess.run(["cargo", "test", "--profile", "gate", "-p", pkg, "--lib", "--no-run", "--locked", "--offline"],
+                              cwd=REPO, env=env, capture_output=True, text=True)
+        if done.returncode:
+            raise SystemExit(f"the cargo test build ({pkg}) failed:\n{done.stderr[-3000:]}")
+        refuse_warnings(done, f"the build of the unit tests ({pkg})")
+    return time.monotonic() - began
 
 
 # --- one job --------------------------------------------------------------------------------------------------

@@ -398,7 +398,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             let mut map = body_map(request).map_err(bad)?;
             map.insert("op".into(), json!("input"));
             map.insert("session".into(), json!(id));
-            if !valid_request("input", &map) || map.contains_key("attachment") { // a picture goes by the socket only (S05a): this route never reads a file
+            if !valid_request("input", &map) || map.contains_key("attachment") || map.contains_key("attachments") { // a picture goes by the socket only (S05a): this route never reads a file
                 return Err(bad("bad_request"));
             }
             crate::input::send(shared, id, Some(int(&map, "generation").unwrap_or(0)), crate::wire::text(&map, "request_id"), crate::wire::text(&map, "text"), crate::session::Origin::Person, None)

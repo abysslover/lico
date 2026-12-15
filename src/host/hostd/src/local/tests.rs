@@ -37,7 +37,7 @@ fn world(name: &str) -> World {
 }
 
 fn settings(addr: SocketAddr, api: lico_driver::Api, context: u32) -> Settings {
-    Settings { model: Some("fake".into()), target: Some(Target { addr, api, model: "fake".into(), context_tokens: context, ssh_host: None }), ..Settings::default() }
+    Settings { model: Some("fake".into()), target: Some(Target { context_tokens: context, ..Target::simple(addr, api, "fake") }), ..Settings::default() }
 }
 
 fn create(w: &World, addr: SocketAddr, api: lico_driver::Api, context: u32) -> (String, i64) {
@@ -246,9 +246,9 @@ fn the_driver_takes_a_session_only_with_a_target_that_has_a_model_and_a_tool_ans
     let create_with = |settings: Settings| crate::new_session::session_create(&w.shared, w.kind, 0, 0, 4096, None, "auto", settings);
     assert_eq!(create_with(Settings::default()).unwrap_err(), "bad_request", "no target chosen");
     let addr: SocketAddr = "127.0.0.1:9".parse().unwrap();
-    assert_eq!(create_with(Settings { model: Some(String::new()), target: Some(Target { addr, api: lico_driver::Api::OpenAi, model: String::new(), context_tokens: 0, ssh_host: None }), ..Settings::default() }).unwrap_err(), "bad_request", "a target with no model, though the model chosen is the same empty one");
+    assert_eq!(create_with(Settings { model: Some(String::new()), target: Some(Target::simple(addr, lico_driver::Api::OpenAi, "")), ..Settings::default() }).unwrap_err(), "bad_request", "a target with no model, though the model chosen is the same empty one");
     assert!(matches!(hosttools::answer(crate::mcp::Answer::Text("said".into())), Answer::Text(t) if t == "said"));
-    assert!(matches!(hosttools::answer(crate::mcp::Answer::Blocks(Vec::new())), Answer::Blocks));
+    assert!(matches!(hosttools::answer(crate::mcp::Answer::Blocks(Vec::new())), Answer::Blocks(b) if b.is_empty()));
 }
 
 /// Waits until the log of a session says `needle`, at most 10 seconds.
@@ -379,7 +379,7 @@ fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects
         "auto",
         Settings {
             model: Some("fake".into()),
-            target: Some(Target { addr: fake.addr(), api: lico_driver::Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("offline-box".into()) }),
+            target: Some(Target { ssh_host: Some("offline-box".into()), ..Target::simple(fake.addr(), lico_driver::Api::OpenAi, "fake") }),
             ..Settings::default()
         },
     );
@@ -397,7 +397,7 @@ fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects
         "auto",
         Settings {
             model: Some("fake".into()),
-            target: Some(Target { addr: fake.addr(), api: lico_driver::Api::OpenAi, model: "fake".into(), context_tokens: 0, ssh_host: Some("gpu-box".into()) }),
+            target: Some(Target { ssh_host: Some("gpu-box".into()), ..Target::simple(fake.addr(), lico_driver::Api::OpenAi, "fake") }),
             ..Settings::default()
         },
     )
@@ -448,7 +448,7 @@ fn local_session_rejects_vision_tools_and_grounds_explicit_cwd_in_system_prompt(
 
     // capture / computer must refuse directly without queueing an approval card.
     for tool in ["capture", "computer"] {
-        let Err(err) = hosttools::call(&w.shared, &id, tool, &Map::new()) else { panic!("expected refusal for {tool}") };
+        let Err(err) = hosttools::call(&w.shared, &id, tool, &Map::new(), false) else { panic!("expected refusal for {tool}") };
         assert!(err.contains("text-only"), "{tool}: {err}");
     }
     assert!(crate::core::find(&w.shared, &id).unwrap().lock().unwrap().approvals.is_empty());
@@ -465,4 +465,86 @@ fn local_session_rejects_vision_tools_and_grounds_explicit_cwd_in_system_prompt(
     let body: Value = serde_json::from_slice(&chat_reqs(&fake)[0].body).unwrap();
     let system = body["messages"][0]["content"].as_str().unwrap();
     assert!(system.contains(&canonical) && system.contains("cannot see images or screenshots"), "{system}");
+}
+
+#[test]
+fn vision_local_session_accepts_multiple_pasted_images_and_inference_controls() {
+    let w = world("vision_multi");
+    let models_json = json!({
+        "object": "list",
+        "data": [{
+            "id": "fake",
+            "capabilities": {
+                "vision": true,
+                "structures": true,
+                "input_types": ["text", "image"],
+                "limits": {"context_window": 262144, "tools": true, "max_images_per_request": 4},
+                "reasoning": {"supported_efforts": ["xhigh", "high", "low", "none"]}
+            }
+        }]
+    })
+    .to_string();
+    let fake = Fake::start(
+        Script::new()
+            .on("GET", "/v1/models", Behaviour::Answer(Reply::json(200, &models_json)))
+            .on("POST", CHAT, sse(&[text("{\"pass\":true}"), Piece::Finish("stop".into()), Piece::End])),
+    )
+    .unwrap();
+    let mut cfg = settings(fake.addr(), lico_driver::Api::OpenAi, 0);
+    cfg.effort = Some("low".into());
+    if let Some(t) = cfg.target.as_mut() {
+        t.effort = Some("low".into());
+        t.enable_thinking = Some(true);
+        t.response_format = Some("json_object".into());
+    }
+    let created = crate::new_session::session_create(&w.shared, w.kind, 0, 0, 4096, None, "auto", cfg).unwrap();
+    let id = created["session"].as_str().unwrap().to_string();
+    let generation = created["generation"].as_i64().unwrap();
+
+    // Minimal valid 1x1 PNG (67 bytes).
+    let png = [
+        0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A,
+        0, 0, 0, 13, b'I', b'H', b'D', b'R',
+        0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0x90, 0x77, 0x53, 0xDE,
+        0, 0, 0, 12, b'I', b'D', b'A', b'T', 0x08, 0xD7, 0x63, 0xF8, 0xFF, 0xFF, 0xFF, 0x00, 0x05, 0xFE, 0x02, 0xFE, 0xA3, 0x6C, 0x18, 0x1B,
+        0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82,
+    ];
+    let s1 = crate::pasted::slot(&w.shared).unwrap();
+    let s2 = crate::pasted::slot(&w.shared).unwrap();
+    let (n1, p1) = (s1["name"].as_str().unwrap().to_string(), s1["path"].as_str().unwrap().to_string());
+    let (n2, p2) = (s2["name"].as_str().unwrap().to_string(), s2["path"].as_str().unwrap().to_string());
+    std::fs::write(&p1, &png).unwrap();
+    std::fs::write(&p2, &png).unwrap();
+
+    let req = json!({
+        "op": "input",
+        "session": id,
+        "generation": generation,
+        "request_id": "vis-1",
+        "text": "check shots",
+        "attachments": [n1, n2]
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    assert!(crate::ipc::valid_request("input", &req));
+    let dispatched = crate::ipc::dispatch_request(&w.shared, "input", &req, false).unwrap().unwrap();
+    assert_eq!(dispatched.get("state"), Some(&json!("accepted")));
+    assert!(!std::path::Path::new(&p1).exists() && !std::path::Path::new(&p2).exists(), "pasted slots must be cleaned up");
+    wait_idle(&w, &id);
+
+    let sent_body: Value = serde_json::from_slice(&chat_reqs(&fake)[0].body).unwrap();
+    assert!(sent_body["messages"][0]["content"].as_str().unwrap().contains("inspect images attached"));
+    assert_eq!(sent_body["reasoning_effort"], json!("low"));
+    assert_eq!(sent_body["chat_template_kwargs"], json!({"enable_thinking": true}));
+    assert_eq!(sent_body["response_format"], json!({"type": "json_object"}));
+    let parts = sent_body["messages"][1]["content"].as_array().unwrap();
+    assert_eq!(parts.len(), 3);
+    assert!(parts[1]["image_url"]["url"].as_str().unwrap().starts_with("data:image/png;base64,"));
+    assert!(parts[2]["image_url"]["url"].as_str().unwrap().starts_with("data:image/png;base64,"));
+    assert!(matches!(&record(&w, &id)[0], Message::User(t) if t.starts_with("[2 image(s) attached]\ncheck shots")));
+
+    // capture/computer must be offered when vision is true
+    let defs = hosttools::tool_defs(&w.shared, &id, true);
+    assert!(defs.iter().any(|t| t.name == "capture") && defs.iter().any(|t| t.name == "computer"));
 }

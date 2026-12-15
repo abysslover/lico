@@ -12,4 +12,4 @@ pub use decode::{Decoder, MAX_CALLS, MAX_CALL_ARGUMENT_BYTES, MAX_LINE_BYTES, MA
 pub use encode::{encode, CONTENT_TYPE, MAX_REQUEST_BYTES};
 pub use failure::classify;
 pub use show::{read_openai_models, read_show, show_request, Show};
-pub use types::{Api, Done, EncodeError, Encoded, Event, Failure, FailureKind, Framing, Message, Request, StopReason, StreamError, ToolCall, ToolDef, Usage};
+pub use types::{Api, Done, EncodeError, Encoded, Event, Failure, FailureKind, Framing, ImagePart, Message, Request, StopReason, StreamError, ToolCall, ToolDef, Usage};

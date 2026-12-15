@@ -48,6 +48,18 @@ pub fn settings_record_fields(settings: &Settings) -> Map<String, Value> {
         if let Some(host) = &t.ssh_host {
             fields.insert("local_ssh_host".to_string(), json!(host));
         }
+        if t.pane_host != lico_driver::PaneHost::Auto {
+            fields.insert("local_pane_host".to_string(), json!(t.pane_host.word()));
+        }
+        if let Some(vision) = t.vision {
+            fields.insert("local_vision".to_string(), json!(vision));
+        }
+        if let Some(thinking) = t.enable_thinking {
+            fields.insert("local_thinking".to_string(), json!(thinking));
+        }
+        if let Some(fmt) = &t.response_format {
+            fields.insert("local_response_format".to_string(), json!(fmt));
+        }
     }
     fields
 }
@@ -86,6 +98,7 @@ pub fn settings_from_record(value: &Value, session: &str) -> Result<Settings, St
         _ => text("name", name_shape)?,
     };
     let model = text("chosen_model", valid_model)?;
+    let effort = text("chosen_effort", valid_effort)?;
     let target = match value.get("local_endpoint") {
         None | Some(Value::Null) => None,
         Some(Value::String(endpoint)) => {
@@ -97,11 +110,41 @@ pub fn settings_from_record(value: &Value, session: &str) -> Result<Settings, St
                 Some(Value::String(host)) if valid_ssh_host(host) => Some(host.clone()),
                 Some(_) => return Err(bad("local ssh host")),
             };
-            Some(lico_driver::Target { addr, api, model: model.clone().ok_or_else(|| bad("model"))?, context_tokens, ssh_host })
+            let pane_host = match value.get("local_pane_host") {
+                None | Some(Value::Null) => lico_driver::PaneHost::Auto,
+                Some(Value::String(s)) => lico_driver::parse_pane_host(s).ok_or_else(|| bad("local pane host"))?,
+                Some(_) => return Err(bad("local pane host")),
+            };
+            let opt_bool = |key: &str| -> Result<Option<bool>, String> {
+                match value.get(key) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::Bool(b)) => Ok(Some(*b)),
+                    Some(_) => Err(bad(key)),
+                }
+            };
+            let vision = opt_bool("local_vision")?;
+            let enable_thinking = opt_bool("local_thinking")?;
+            let response_format = match value.get("local_response_format") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) => Some(lico_driver::parse_response_format(s).ok_or_else(|| bad("local response format"))?.to_string()),
+                Some(_) => return Err(bad("local response format")),
+            };
+            Some(lico_driver::Target {
+                addr,
+                api,
+                model: model.clone().ok_or_else(|| bad("model"))?,
+                context_tokens,
+                ssh_host,
+                pane_host,
+                vision,
+                effort: effort.clone(),
+                enable_thinking,
+                response_format,
+            })
         }
         Some(_) => return Err(bad("local endpoint")),
     };
-    Ok(Settings { target, cwd, name, model, effort: text("chosen_effort", valid_effort)?, worktree_repo, worktree_branch, resume_id: None, resume_latest: false, without_program: false })
+    Ok(Settings { target, cwd, name, model, effort, worktree_repo, worktree_branch, resume_id: None, resume_latest: false, without_program: false })
 }
 
 #[cfg(test)]

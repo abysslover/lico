@@ -1,4 +1,4 @@
-# lico-convo 0.1.0 — specification
+# lico-convo 0.1.1 — specification
 
 Approved by the owner on 2026-11-17 (M16-P05, shown on the screen before anything was built; questions Q1 to Q4 answered yes). `tests/` states each line as a test. Marks: **SEEN IN CODE**, **KNOWN FROM DOCUMENTATION**, **PROPOSED**.
 
@@ -14,7 +14,7 @@ Approved by the owner on 2026-11-17 (M16-P05, shown on the screen before anythin
 |---|---|---|
 | Purpose | The conversation record of one local session on disk, and the choice of how much of it fits a context window. Nothing else: no network, no model, no tools. | PROPOSED |
 | Dependencies | `lico-llm-wire` (the types `Message` and `ToolCall`), `serde_json =1.0.154` (the program's pin), `std`. Layer 1 (above `llm-wire`). | SEEN IN CODE (pin) / PROPOSED |
-| Version | `0.1.0` | PROPOSED |
+| Version | `0.1.1` | PROPOSED |
 | Open | `Convo::open(path) -> Result<(Convo, Opened), Error>`; `Opened { loaded, repaired_bytes, created }`: creates the directory (`0700`) and the file (`0600`) when missing, reads every line, repairs a torn last line | PROPOSED |
 | Read, append | `messages() -> &[Message]`; `append(&Message) -> Result<(), Error>`: one line, written in one `write_all` and synced; `System` messages are refused (the system prompt is built for each request, never stored) | PROPOSED |
 | Line format | `{"v":1,"t":"user","text":..}`, `{"v":1,"t":"assistant","text":..,"calls":[{"id","name","arguments"}]}`, `{"v":1,"t":"tool","call_id","name","content"}`; no other key is ever written | PROPOSED |

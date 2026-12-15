@@ -8,14 +8,14 @@ mod model;
 mod tests;
 
 use lico_convo::Convo;
-use lico_driver::{Link, Target};
+use lico_driver::{InputImage, Link, Target};
 use lico_llm_http as http;
-use lico_llm_wire::{Message, StopReason, StreamError, ToolCall, ToolDef};
+use lico_llm_wire::{ImagePart, Message, StopReason, StreamError, ToolCall, ToolDef};
 use lico_toolloop::{run_turn, Config, Env, Failed, LimitKind, Limits, ModelError, Out, Outcome, Ports, RecordPort, ToolOutcome, ToolPort, TurnEnd};
 use serde_json::{json, Map, Value};
 use std::net::SocketAddr;
 use std::sync::mpsc::{self, Receiver, SyncSender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 const QUEUE: usize = 16;
@@ -74,25 +74,34 @@ pub struct Begin {
     pub cwd: Option<String>,
 }
 
+/// One block of a tool's answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AnswerBlock {
+    Text(String),
+    Image { mime: String, data: String },
+}
+
 /// What a tool of the host answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {
     Text(String),
-    /// A picture or another kind of block: a local session reads text only.
-    Blocks,
+    Blocks(Vec<AnswerBlock>),
 }
 
 /// What a local session needs of the host that runs it, for one session. The host implements it; the crate calls it from the thread that runs the session's turns.
 pub trait Surface: Send + Sync + 'static {
     /// Starts: the target the person chose (the host also names the model in the session's status) and where the record is kept; an `Err` is the answer of the start.
     fn begin(&self) -> Result<Begin, &'static str>;
+    /// Called at the start of each worker turn so queued inputs keep busy state accurate.
+    fn turn_start(&self) {}
     /// A line of the host for the window (`[...]`); nothing when the session is gone.
     fn note(&self, text: &str);
     /// A line the model said.
     fn agent_line(&self, line: &str);
-    /// The tools the host offers now, as definitions for a model.
-    fn tools(&self) -> Vec<ToolDef>;
+    /// The tools the host offers now, as definitions for a model (`vision`: true when the model accepts screenshots).
+    fn tools(&self, vision: bool) -> Vec<ToolDef>;
     /// Runs a tool of the host for the model. `Err` is a refusal in words the model reads.
-    fn call(&self, name: &str, arguments: &Map<String, Value>) -> Result<Answer, String>;
+    fn call(&self, name: &str, arguments: &Map<String, Value>, vision: bool) -> Result<Answer, String>;
     /// The end of a turn: the plain lines for the window, and everything the host does when a turn ends. `ok` is true for a finished or waiting turn, false for every other end.
     fn finish(&self, ok: bool, lines: &[String]);
 }
@@ -129,28 +138,46 @@ impl Local {
         if opened.repaired_bytes > 0 {
             surface.note(&format!("[the last, unfinished message of the record ({} bytes) was cut off]", opened.repaired_bytes));
         }
+        let opts = Arc::new(Mutex::new(model::RuntimeOpts {
+            effort: target.effort.clone(),
+            enable_thinking: target.enable_thinking,
+            response_format: target.response_format.clone(),
+        }));
+        let vision_override = target.vision;
         let cancel = http::Cancel::new();
         let (tx, rx) = mpsc::sync_channel::<Job>(QUEUE);
-        let model = model::HostModel::new(target, connect_addr, cwd, self.keys.clone(), cancel.clone(), surface.clone());
+        let model = model::HostModel::new(target, connect_addr, cwd, self.keys.clone(), cancel.clone(), surface.clone(), opts.clone());
         let worker = Worker { surface, convo, model, cancel: cancel.clone() };
         std::thread::Builder::new().name("local-session".into()).spawn(move || worker.run(rx)).map_err(|_| "busy")?;
-        Ok(Box::new(Handle { tx: Some(tx), cancel, path }))
+        Ok(Box::new(Handle { tx: Some(tx), cancel, path, vision_override, opts }))
     }
 }
 
 struct Job {
     text: String,
+    images: Vec<InputImage>,
 }
 
 struct Handle {
     tx: Option<SyncSender<Job>>,
     cancel: http::Cancel,
     path: std::path::PathBuf,
+    vision_override: Option<bool>,
+    opts: Arc<Mutex<model::RuntimeOpts>>,
 }
 
 impl Link for Handle {
-    fn send_input(&mut self, _request_id: &str, text: &str) -> Result<(), &'static str> {
-        match self.tx.as_ref().ok_or("session_disconnected")?.try_send(Job { text: text.to_string() }) {
+    fn send_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str> {
+        self.send_input_with_images(request_id, text, Vec::new())
+    }
+    fn takes_images(&self) -> bool {
+        self.vision_override != Some(false)
+    }
+    fn send_input_with_images(&mut self, _request_id: &str, text: &str, images: Vec<InputImage>) -> Result<(), &'static str> {
+        if !images.is_empty() && !self.takes_images() {
+            return Err("attachment_unsupported");
+        }
+        match self.tx.as_ref().ok_or("session_disconnected")?.try_send(Job { text: text.to_string(), images }) {
             Ok(()) => Ok(()),
             Err(mpsc::TrySendError::Full(_)) => Err("busy"),
             Err(mpsc::TrySendError::Disconnected(_)) => Err("session_disconnected"),
@@ -162,6 +189,13 @@ impl Link for Handle {
     }
     fn purge(&mut self) {
         let _ = std::fs::remove_file(&self.path);
+    }
+    fn choose(&mut self, _token: &str, what: &str, value: &str) -> Result<(), &'static str> {
+        if what == "effort" && !value.is_empty() && value.len() <= 16 && value.bytes().all(|b| b.is_ascii_lowercase()) {
+            self.opts.lock().unwrap().effort = Some(value.to_string());
+            return Ok(());
+        }
+        Err("option_unavailable")
     }
 }
 
@@ -208,17 +242,41 @@ impl RecordPort for Record<'_> {
 /// session's row and answers that it is pending, which ends the turn (the decision comes back as a message).
 struct Tools {
     surface: Arc<dyn Surface>,
+    vision: bool,
+    max_images: usize,
 }
 
 impl ToolPort for Tools {
     fn call(&mut self, call: &ToolCall) -> ToolOutcome {
         let Some(arguments) = call.arguments.as_object() else { return ToolOutcome::Refused("error: the arguments must be a JSON object".into()) };
-        match self.surface.call(&call.name, arguments) {
+        match self.surface.call(&call.name, arguments, self.vision) {
             Ok(Answer::Text(text)) => {
                 let pending = serde_json::from_str::<Value>(&text).ok().is_some_and(|v| v["status"] == json!("pending"));
                 if pending { ToolOutcome::Waiting(text) } else { ToolOutcome::Done(text) }
             }
-            Ok(Answer::Blocks) => ToolOutcome::Refused("error: this tool returned an image or non-text block, which this text-only Local LLM session cannot see; do NOT describe or guess any screen, image, or path from it".into()),
+            Ok(Answer::Blocks(_)) if !self.vision => {
+                ToolOutcome::Refused("error: this tool returned an image or non-text block, which this text-only Local LLM session cannot see; do NOT describe or guess any screen, image, or path from it".into())
+            }
+            Ok(Answer::Blocks(blocks)) => {
+                let mut texts = Vec::new();
+                let mut images = Vec::new();
+                for b in blocks {
+                    match b {
+                        AnswerBlock::Text(t) => texts.push(t),
+                        AnswerBlock::Image { mime, data } => {
+                            if images.len() < self.max_images {
+                                images.push(ImagePart { mime, data });
+                            }
+                        }
+                    }
+                }
+                let text = texts.join("\n");
+                if images.is_empty() {
+                    ToolOutcome::Done(text)
+                } else {
+                    ToolOutcome::DoneWithImages { text, images }
+                }
+            }
             Err(error) => ToolOutcome::Refused(error),
         }
     }
@@ -235,16 +293,44 @@ impl Worker {
     }
 
     fn turn(&mut self, job: Job) {
-        let config = Config { tools: self.surface.tools(), limits: Limits::default() };
+        self.surface.turn_start();
+        self.model.ensure_prepared();
+        let vision = self.model.vision_capable();
+        let max_images = self.model.max_images();
+        if !job.images.is_empty() {
+            if !vision {
+                self.surface.finish(false, &[
+                    "[turn failed]".into(),
+                    "[error] the model server does not report vision support; recreate with --vision to override".into(),
+                ]);
+                return;
+            }
+            if job.images.len() > max_images {
+                self.surface.finish(false, &[
+                    "[turn failed]".into(),
+                    format!("[error] too many images attached ({}); this model allows at most {max_images}", job.images.len()),
+                ]);
+                return;
+            }
+        }
+        let input = if job.images.is_empty() {
+            Message::User(job.text)
+        } else {
+            Message::UserParts {
+                text: job.text,
+                images: job.images.into_iter().map(|i| ImagePart { mime: i.mime, data: i.data }).collect(),
+            }
+        };
+        let config = Config { tools: self.surface.tools(vision), limits: Limits::default() };
         let mut history = self.convo.messages().to_vec();
-        let mut tools = Tools { surface: self.surface.clone() };
+        let mut tools = Tools { surface: self.surface.clone(), vision, max_images };
         let clock = Clock { cancel: &self.cancel, started: Instant::now() };
         let mut pending = String::new();
         let surface = self.surface.clone();
         let end = {
             let mut record = Record(&mut self.convo);
             let mut ports = Ports { model: &mut self.model, tools: &mut tools, record: &mut record, env: &clock };
-            run_turn(&mut ports, &mut history, Message::User(job.text), &config, &mut |out| match out {
+            run_turn(&mut ports, &mut history, input, &config, &mut |out| match out {
                 Out::Text(piece) => {
                     pending.push_str(&piece);
                     while let Some(at) = pending.find('\n') {

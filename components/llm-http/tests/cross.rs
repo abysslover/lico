@@ -30,7 +30,7 @@ struct Outcome {
 /// Encode with the wire crate, POST with this client, feed every piece that arrives to the wire decoder.
 fn ask(addr: SocketAddr, api: wire::Api, framing: wire::Framing, cancel: &Cancel) -> Outcome {
     let (m, t) = (messages(), tools());
-    let encoded = wire::encode(api, &wire::Request { model: "fake", messages: &m, tools: &t, stream: framing == wire::Framing::Stream, context_tokens: Some(4096), max_output_tokens: None, include_usage: true }).unwrap();
+    let encoded = wire::encode(api, &wire::Request { model: "fake", messages: &m, tools: &t, stream: framing == wire::Framing::Stream, context_tokens: Some(4096), max_output_tokens: None, include_usage: true, reasoning_effort: None, enable_thinking: None, response_format: None }).unwrap();
     let mut decoder = wire::Decoder::new(api, framing);
     let (mut events, mut body) = (Vec::new(), Vec::new());
     let req = Request { addr, method: Method::Post, path: encoded.path, headers: &[("Content-Type", wire::CONTENT_TYPE)], body: &encoded.body };
@@ -245,6 +245,6 @@ fn the_ollama_facts_request_and_reply_work_end_to_end() {
         Flow::Continue
     })
     .unwrap();
-    assert_eq!(wire::read_show(&got), wire::Show { context_tokens: Some(8192), tools: Some(true) });
+    assert_eq!(wire::read_show(&got), wire::Show { context_tokens: Some(8192), tools: Some(true), vision: Some(false), ..wire::Show::default() });
     assert_eq!(serde_json::from_slice::<Value>(&f.requests()[0].body).unwrap(), json!({"model": "llama3"}));
 }

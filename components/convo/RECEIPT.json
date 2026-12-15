@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.9,
-    "peak_mib": 21.8,
-    "wall_s": 0.34
+    "compile_s": 0.6,
+    "peak_mib": 22.7,
+    "wall_s": 1.71
   },
-  "date": "2026-12-14",
-  "hash": "6708594b56526daab310d5f8fac20b09c556f88075fe1f27b5d928038040fc2d",
+  "date": "2026-12-15",
+  "hash": "7728748c8aac7beed1c4f812c206188b2fe06662967e8bb88ef59841f7670bb1",
   "inputs": {
     "dependencies": [
       {
-        "hash": "7f33fdf2cfb851354ac994db1bce8cc54a9178598cfff20e40b704a2fa18c47a",
+        "hash": "9493dcb743cc8255db225d71b29e33a6f4124602239e36beac44694936b686a0",
         "name": "lico-llm-wire"
       }
     ],
@@ -22,30 +22,30 @@
     "files": [
       [
         "Cargo.toml",
-        "f6b246f9e6413ae148d67a51a3dfef496ea836941f89187fa9e6a85c239634da"
+        "ba597355a340cf5662ee0a3493d2e6be069fd342ac7227ea6a04b60c9b9bb58e"
       ],
       [
         "SPEC.md",
-        "28505f247ceea16c644fb3609821fdcc02f585256a62134c0abd633240527233"
+        "d3f24fe7deb2d074cc7ba8227e1b02cced542c82439661908a97361394bca881"
       ],
       [
         "src/lib.rs",
-        "29849ac7d8ab7222730c99fcec16c2b3bae4adc55746546d3510a734b44405e6"
+        "f91e3029f188c1d95312945977044f0acdadcae8b989ca4b53bbce43baac6766"
       ],
       [
         "tests/contract.rs",
-        "6e3ca8aee8537ae527c909695e8e5ed81cb2ca235de3e8ae76bf391b5c8a9e9f"
+        "77ecf5a9b1df791764bcbf93b92175ea5b3826f1c688fa57b79be58fd8160903"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 15,
+    "count": 16,
     "failed": 0,
     "ignored": 0,
-    "passed": 15
+    "passed": 16
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.1.0"
+  "version": "0.1.1"
 }
