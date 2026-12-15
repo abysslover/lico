@@ -188,16 +188,16 @@ fn the_file_is_removed_after_every_answer_and_a_link_only_as_a_link() {
 
 #[test]
 fn the_transcript_word_rounds_to_the_nearest_kib_and_never_shows_zero() {
-    let of = |size: u64| echo("hello", Some(&Picture { size, base64: String::new() }));
+    let of = |size: u64| echo("hello", Some(&Picture { mime: "image/png", size, base64: String::new() }));
     assert_eq!(echo("hello", None), "hello");
     assert_eq!(of(8), "[picture 1 KiB] hello");
     assert_eq!(of(1068), "[picture 1 KiB] hello");
     assert_eq!(of(1536), "[picture 2 KiB] hello");
     assert_eq!(of(250_880), "[picture 245 KiB] hello");
     assert_eq!(echo_many("hi", &[]), "hi");
-    assert_eq!(echo_many("hi", &[Picture { size: 1536, base64: String::new() }]), "[picture 2 KiB] hi");
+    assert_eq!(echo_many("hi", &[Picture { mime: "image/png", size: 1536, base64: String::new() }]), "[picture 2 KiB] hi");
     assert_eq!(
-        echo_many("hi", &[Picture { size: 1024, base64: String::new() }, Picture { size: 2048, base64: String::new() }]),
+        echo_many("hi", &[Picture { mime: "image/png", size: 1024, base64: String::new() }, Picture { mime: "image/png", size: 2048, base64: String::new() }]),
         "[2 pictures, 3 KiB] hi"
     );
 }
@@ -215,4 +215,17 @@ fn with_cleanup_many_removes_all_named_attachments() {
     });
     assert_eq!(res.unwrap_err(), "done");
     assert!(!p1.exists() && !p2.exists());
+}
+
+#[test]
+fn the_kind_of_a_picture_is_what_its_header_says_and_not_the_name_of_its_place() {
+    let dir = Scratch::new("pasted_kind");
+    let h = dir.0.join("handoff");
+    let jpeg = [&[0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, 0, 30, 0, 40][..], &[0; 20]].concat();
+    for (bytes, mime) in [(jpeg, "image/jpeg"), (b"GIF89a\x28\x00\x1e\x00rest".to_vec(), "image/gif")] {
+        let place = slot(&h).unwrap();
+        std::fs::write(place["path"].as_str().unwrap(), &bytes).unwrap();
+        let got = take(&h, place["name"].as_str(), true).unwrap().unwrap();
+        assert_eq!((got.mime, got.size), (mime, bytes.len() as u64));
+    }
 }

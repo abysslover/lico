@@ -514,7 +514,7 @@ fn vision_local_session_accepts_multiple_pasted_images_and_inference_controls() 
     let (n1, p1) = (s1["name"].as_str().unwrap().to_string(), s1["path"].as_str().unwrap().to_string());
     let (n2, p2) = (s2["name"].as_str().unwrap().to_string(), s2["path"].as_str().unwrap().to_string());
     std::fs::write(&p1, &png).unwrap();
-    std::fs::write(&p2, &png).unwrap();
+    std::fs::write(&p2, b"\xff\xd8\xff\xe0\x00\x04\x00\x00\xff\xc0\x00\x11\x08\x00\x01\x00\x01\x03").unwrap(); // a 1x1 JPEG as far as its header goes
 
     let req = json!({
         "op": "input",
@@ -541,7 +541,7 @@ fn vision_local_session_accepts_multiple_pasted_images_and_inference_controls() 
     let parts = sent_body["messages"][1]["content"].as_array().unwrap();
     assert_eq!(parts.len(), 3);
     assert!(parts[1]["image_url"]["url"].as_str().unwrap().starts_with("data:image/png;base64,"));
-    assert!(parts[2]["image_url"]["url"].as_str().unwrap().starts_with("data:image/png;base64,"));
+    assert!(parts[2]["image_url"]["url"].as_str().unwrap().starts_with("data:image/jpeg;base64,"), "each picture goes as the kind its header says");
     assert!(matches!(&record(&w, &id)[0], Message::User(t) if t.starts_with("[2 image(s) attached]\ncheck shots")));
 
     // capture/computer must be offered when vision is true

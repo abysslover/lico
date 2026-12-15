@@ -1,6 +1,6 @@
 # M29 - Remote Local LLM Over SSH Tunnel And MIT Sandbox Runner
 
-- Status: implemented locally through M29-P13 (2026-12-15; P01..P04 published on `main` at `2748997`; holding P05..P13 push and merge for owner approval)
+- Status: implemented locally through M29-P14 (2026-12-15; P01..P04 published on `main` at `2748997`; holding P05..P14 push and merge for owner approval)
 - Version: 1.0.1
 - Project: Lico
 - Updated: 2026-12-15
@@ -43,6 +43,7 @@ Let a person use a Local LLM server running on an SSH host directly from Lico (G
 | M29-P11 | Build/link unification (`host_hostd` + `rust-lld` + `--profile gate`), test-selection blast-radius reduction (`tests/*_helpers.py`, AST receipts, `#[cfg(test)]` & component scoping, `scan_index`), `lico-gui` / `lico-screen 0.0.2` / `lico-png 1.0.1` / `Xvfb` / `p02.py` / slow-test speedups, and `--workers 5` default ([report](../../../reports/202612/20261215/20261215_10_M29-P11_build_test_speed_and_resources_report.md)) | `0.9.87` | done (local) |
 | M29-P12 | Local LLM vision/multimodal support & capability probing (`lico-llm-wire 0.1.2`, `lico-convo 0.1.1`, `lico-toolloop 0.1.2`, `lico-local 0.0.7`), CLI `--image` + `--wait` (`lico-cli 0.0.2`, `lico-calls 0.0.3`, `lico-screen 0.0.3`), `--llm-ssh-host` / `--pane-host` separation (`lico-driver 0.0.4`, `lico-host-fs 0.0.4`), inference controls (`--effort`/`--thinking`/`--response-format`), CLI `--help`/`history latest`/live `turn_start` fixes, and `suite.py` separate `ensure_cargo_test_build` RSS fix ([report](../../../reports/202612/20261215/20261215_11_M29-P12_local_llm_vision_qa_and_cli_fixes_report.md)) | `0.9.88` | done (local) |
 | M29-P13 | Start cost and memory of the tests (`lico-core` and `lico-gui-primitives` optimized in the test profiles, regular faces for the `lico-gui` unit tests, memory sampler, selection cache, `summary.json` of every suite run) and the shared-file race of the `agy` simulator ([report](../../../reports/202612/20261215/20261215_12_M29-P13_gate_start_cost_and_test_resources_report.md)) | `0.9.89` | done (local) |
+| M29-P14 | Pictures, files and text dragged from another program onto the chat (own XDND receiver in `lico-screen 0.0.4`, the kind of a picture by its header in `lico-host-fs 0.0.5`, blue frame, one rule for the chats that take pictures; X11) ([report](../../../reports/202612/20261215/20261215_13_M29-P14_drag_and_drop_into_the_chat_report.md)) | `0.9.90` | done (local) |
 
 ## Gate record
 

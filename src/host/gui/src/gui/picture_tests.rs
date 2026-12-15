@@ -248,7 +248,7 @@ fn a_session_that_is_not_claude_takes_no_picture_and_says_so() {
     app.session = "s-codex".into();
     paste(&mut app, 1000);
     assert!(!app.ed.pictures.has("s-codex") && app.ed.pictures.held() == 0);
-    assert_eq!(note(&app).as_deref(), Some("Pictures can be pasted into Claude sessions only."));
+    assert_eq!(note(&app).as_deref(), Some("This chat does not take pictures."));
     app.session = "no-such-row".into(); // a synthetic or unknown row has no provider that is Claude
     paste(&mut app, 1000);
     assert_eq!(app.ed.pictures.held(), 0);
@@ -451,7 +451,7 @@ fn a_refused_input_gives_text_and_chip_back_with_the_sentence_for_its_word() {
     for (word, sentence) in [
         ("attachment_gone", "The picture file vanished; paste it again."),
         ("attachment_too_large", "The picture is over 3 MiB."),
-        ("bad_image", "That is not a usable PNG picture."),
+        ("bad_image", "That is not a usable picture."),
         ("attachment_unsupported", "This session cannot take pictures."),
         ("session_disconnected", "Not sent: that session was closed meanwhile; press Enter again to reconnect it and send. The text is back in the box."),
     ] {
@@ -519,7 +519,7 @@ fn screen_capture_to_input_checks_session_provider_and_places_or_refuses_chip() 
     let (mut app, _host) = window();
     assert_eq!(app.capture_input_reason(), None);
     app.session = "s-codex".into();
-    assert_eq!(app.capture_input_reason(), Some("only Claude sessions take pictures"));
+    assert_eq!(app.capture_input_reason(), Some("this chat does not take pictures"));
     app.session.clear();
     assert_eq!(app.capture_input_reason(), Some("no session is open"));
 

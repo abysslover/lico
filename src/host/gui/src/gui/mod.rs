@@ -19,7 +19,7 @@ mod mention_popup;
 mod menu; mod pane_cue; mod scroll_rows; #[cfg(test)] mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
 mod panel;
 mod signin_ui; // a lost login: the key on the cards, the sign-in screen it opens and the way back (`M25-P23b`)
-mod picture;
+mod picture; mod drop_ui; // a pasted picture; what is dragged onto the window (`M29-P14`)
 mod realbar;
 #[cfg(test)]
 mod scroll_oracle;
@@ -79,6 +79,7 @@ enum Ev {
     Cmd(String),
     Tick, Fast, // once a second in the first view: ask the host for the sessions again; Fast: a frame showed lines whose times are not known, ask for them at once (`M25-P33`)
     Paste(picture::Pasted), // the answer to a paste key: the selection's text or a picture, or why there is none
+    Drag(lico_screen::clipboard::drag::Signal), // something is dragged over the window, or was let go on it
     Async(panel::AsyncDone), // non-blocking host RPC result (e.g. SSH remote files, login status check, session start)
     Host(update::Update), // the worker that brings the host to this build reports
     SockEnded(u64), // the reader of the host connection with this serial ended: the host is gone, or was replaced
@@ -597,6 +598,7 @@ impl ApplicationHandler<Ev> for App {
             self.load_fonts();
             self.ui.surface = self.context.as_ref().and_then(|c| Surface::new(c, window.clone()).ok());
         }
+        if self.ui.enabled { self.ui.drag.listen(&window, self.ui.proxy.as_ref()); }
         self.window = Some(window);
         if self.ui.enabled {
             self.send("{\"op\":\"status\"}");
@@ -662,6 +664,7 @@ impl ApplicationHandler<Ev> for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         event_loop.set_control_flow(ControlFlow::Wait);
+        self.take_dropped_files();
         if self.quit {
             if self.ui.enabled { self.flush_workspace_state(); }
             event_loop.exit();
@@ -693,6 +696,7 @@ impl ApplicationHandler<Ev> for App {
             Ev::Cmd(line) => self.handle_command(&line, event_loop),
             Ev::Tick => self.ui_tick(), Ev::Fast => self.times_fast(), Ev::Theme(dark) => self.on_system_theme(dark),
             Ev::Paste(answer) => self.on_paste_answer(answer),
+            Ev::Drag(signal) => self.on_drag(signal),
             Ev::Async(done) => self.on_async_done(done),
             Ev::Host(update::Update::Line(line)) => {
                 self.ui.host_notice = Some(line);

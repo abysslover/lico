@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.2,
-    "peak_mib": 8.2,
-    "wall_s": 0.52
+    "compile_s": 1.6,
+    "peak_mib": 9.0,
+    "wall_s": 0.19
   },
   "date": "2026-12-15",
-  "hash": "dd864f269b6e6794c6d41824d41b41af6a3dab714125f8e8894c313d9cbba50a",
+  "hash": "e1a1ad9912772f6c0dcb5201e3ecb1d67210755ebaa13ef85a55e16a1262eba6",
   "inputs": {
     "dependencies": [
       {
-        "hash": "c65b92e055a2a1e4072b4b916d07cf41493e20587a0521f71a485c12e97fcc12",
+        "hash": "f813b593297ed0bd4b7003e69097454ef43260dc1506709f097603b065914c5a",
         "name": "lico-core"
       },
       {
@@ -40,11 +40,11 @@
     "files": [
       [
         "Cargo.toml",
-        "7d3a0845b502c0f8828a7511756e491faff37a886e413958398847567485f2d5"
+        "55a369f24eccfe3c6d486f07c5699837996174aa116846b4494b89b763e407f9"
       ],
       [
         "SPEC.md",
-        "e28bc9fe25fc23cf08aa1e68e11028dac319c157730e3bfdc62daf92d4752ada"
+        "fbdbd2b3929ffd0ae33e11fb14491f4699725d9e63f390daddc4712ef24b4178"
       ],
       [
         "src/capture_files.rs",
@@ -88,7 +88,15 @@
       ],
       [
         "src/lib.rs",
-        "285d3a292a83c7d5889148e416ba972eab32a5f9088f1d1c9932e63c13ed2bbe"
+        "fdb1a4a068aa6b86cb229310c37f750a56d2d566e69b8bc7648c7cdc56b27d87"
+      ],
+      [
+        "src/picture_head.rs",
+        "2ef60450174ef5781e1f14917edd8f7a7cb7eaf5f3eb98efaf3b1772ac93061b"
+      ],
+      [
+        "src/picture_head_tests.rs",
+        "728eab718e51f0a28c3198a51c03cf98786b82bf08a24630efddcfe8835456c7"
       ],
       [
         "src/png_head.rs",
@@ -131,11 +139,11 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 57,
+    "count": 60,
     "failed": 0,
     "ignored": 0,
-    "passed": 57
+    "passed": 60
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.4"
+  "version": "0.0.5"
 }

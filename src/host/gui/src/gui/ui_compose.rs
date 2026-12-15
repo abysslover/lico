@@ -338,8 +338,9 @@ impl App {
         self.draw_llm_find(&mut buf, width, height, top, chat_top, hint_y);
         self.draw_sandbox_modal(&mut buf, (width, height), [top, chat_top, hint_y]);
         self.draw_top_bars(&mut buf, width, height, list_w as f32, menu_h, bar_h, menu_open, menu_sel, &menu_entries, &tool_entries);
+        let framed = self.draw_drop_frame(&mut buf, width, height, [list_w as f32, top + tab_h, width as f32, if show_telem { telem_y_f } else { hint_y_f }], s);
         let painted = Instant::now();
-        self.ui.composed = Some(frame);
+        self.ui.composed = (!framed).then_some(frame); // the frame of a drag lies over the lines: the next picture is a full repaint
         Some((laid_out, painted))
     }
 }

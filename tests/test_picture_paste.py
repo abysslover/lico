@@ -15,6 +15,7 @@ from pathlib import Path
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
+from lico_measure.xpixel import PixelReader
 
 from tests.adapter_helpers import new_claude, records, sent_users, status_of, user_text
 from tests.test_clipboard_read import forged_head, make_png
@@ -24,6 +25,8 @@ from tests.adapter_helpers import codex_args
 from tests.gui_helpers import row_centre
 
 MIB3 = 3 * 1024 * 1024
+FRAME = 0x56B4FF  # the frame round the chat while something is held over it
+SCREENS = Path(os.environ["LICO_P03_SCREENS"]) if os.environ.get("LICO_P03_SCREENS") else None
 
 
 class Owners:
@@ -244,7 +247,7 @@ def test_a_picture_that_cannot_be_taken_gives_its_sentence_and_no_chip_and_the_l
             w.click(*row_centre(w, synthetic))
             assert w.ui()["selected"] == synthetic
             press_paste(w)
-            assert shown(w, "Pictures can be pasted into Claude sessions only.") and editor(w)["picture"] is None
+            assert shown(w, "This chat does not take pictures.") and editor(w)["picture"] is None
             # the third session cannot add a picture while the other two hold 6 MiB; a replacement of one of the two is judged without the old one
             w.click(*row_centre(w, ids["c"]))
             owners.png(make_png(40, 30)[0])
@@ -319,3 +322,112 @@ def test_a_slot_the_host_refuses_and_an_input_it_refuses_give_the_text_and_the_c
             assert state["note"] == "Not sent: the session changed meanwhile; look at it and send again. The text is back in the box.", state["note"]
             assert state["text"] == "kept text" and state["picture"] is not None, state
             assert len(picture_sent(received)) == sent_before and os.listdir(pasted_dir(w)) == []
+
+
+# A window of another program (GTK, as the file manager is) whose label can be dragged: each argument is TYPE=FILE, the form it offers and the bytes it hands over.
+DRAG_SOURCE = """
+import sys, gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+forms = dict(a.split("=", 1) for a in sys.argv[1:])
+w = Gtk.Window(type=Gtk.WindowType.POPUP)
+box = Gtk.EventBox()
+box.add(Gtk.Label(label="drag me"))
+w.add(box)
+w.resize(120, 120)
+box.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [Gtk.TargetEntry.new(t, 0, i) for i, t in enumerate(forms)], Gdk.DragAction.COPY)
+box.connect("drag-data-get", lambda _w, _c, sel, _i, _t: sel.set(sel.get_target(), 8, open(forms[sel.get_target().name()], "rb").read()))
+box.connect("drag-failed", lambda *_: print("refused", flush=True))
+box.connect("drag-end", lambda *_: print("end", flush=True))
+w.connect("map-event", lambda *_: print("shown", flush=True))
+w.move(0, 0)
+w.show_all()
+Gtk.main()
+"""
+
+
+def drag_onto(w, forms, to=(700, 400), takes=True, held=None):
+    """Drags the label of the other program to `to` and lets go there once the window has seen it (faster than that no hand is, and the source has no answer yet); `takes`:
+    whether the window has a chat for it; `held` is called while it is held. What the source was told: ["end"], or ["refused", "end"]."""
+    files = []
+    for n, (kind, data) in enumerate(forms.items()):
+        file = Path(w.directory) / f"dragged_{n}"
+        file.write_bytes(data)
+        files.append(f"{kind}={file}")
+    env = {"DISPLAY": w.xvfb.display, "PATH": "/usr/bin:/bin", "GDK_BACKEND": "x11", "NO_AT_BRIDGE": "1", "HOME": w.env["HOME"]}
+    source = subprocess.Popen(["/usr/bin/python3", "-c", DRAG_SOURCE, *files], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    try:
+        assert source.stdout.readline() == "shown\n", "the drag source needs python3-gi and GTK 3"
+        def pointer(*words):
+            subprocess.run(["xdotool", *map(str, words)], env=w.env, check=True)
+
+        pointer("mousemove", 40, 40, "mousedown", 1)
+        for step in range(1, 7):
+            pointer("mousemove", 40 + 10 * step, 40 + 5 * step)
+        pointer("mousemove", *to)
+        pointer("mousemove", to[0] + 5, to[1] + 5)
+        wait_for(lambda: w.ui()["drag"] == {"over": True, "takes": takes} or None)
+        if held:
+            held()
+        pointer("mouseup", 1)
+        said = []
+        while not said or said[-1] != "end":
+            said.append(source.stdout.readline().strip())
+        return said
+    finally:
+        source.kill()
+        source.wait()
+
+
+def test_a_picture_dragged_onto_the_chat_becomes_the_chip_other_files_their_paths_and_a_place_that_is_no_chat_refuses():
+    ids = {}
+    with private_dir() as directory:
+        args, received = claude_args(directory)
+        photo = Path(directory) / "my photo.jpg"
+        jpeg = b"\xff\xd8\xff\xe0\x00\x04\x00\x00\xff\xc0\x00\x11\x08" + (90).to_bytes(2, "big") + (160).to_bytes(2, "big") + os.urandom(150_000)
+        photo.write_bytes(jpeg)
+        uri = f"file://{directory}/my%20photo.jpg\r\n".encode()
+        with ProductWindow(host_binary=LICO, host_args=args, before_window=sessions_two(ids, synthetic=True)) as w:
+            wait_for(lambda: len(w.ui()["rows"]) == 4 or None)
+            # no chat is open: the source is refused, and no frame was shown
+            assert drag_onto(w, {"text/uri-list": uri}, takes=False) == ["refused", "end"]
+            # a file that is a picture: the frame while it is held, then the chip; Enter sends it as the kind it is
+            w.click(*row_centre(w, ids["a"]))
+            fast_type(w, "what is this?")
+
+            def held():
+                wait_for(lambda: PixelReader(w.xvfb.display).pixel(1198, 400) == FRAME or None)
+                if SCREENS:
+                    SCREENS.mkdir(parents=True, exist_ok=True)
+                    w.png(SCREENS / "drag_over_chat.png")
+
+            assert drag_onto(w, {"text/uri-list": uri}, held=held) == ["end"]
+            state = wait_for(lambda: editor(w) if editor(w)["picture"] else None)
+            assert state["chip"] == "[picture 147 KiB, 160x90] - Esc removes it" and state["text"] == "what is this?", state
+            assert w.ui()["drag"]["over"] is False
+            w.key("Return")
+            message = wait_for(lambda: picture_sent(received) or None)[0]["message"]["content"]
+            assert message[0]["source"]["media_type"] == "image/jpeg" and base64.b64decode(message[0]["source"]["data"], validate=True) == jpeg
+            assert message[1]["text"] == "what is this?"
+            # a picture of a web page, with the forms Chrome offers: its bytes have no name and no kind, and they arrive in pieces
+            png = forged_head(40, 30) + os.urandom(2_000_000)
+            web = {"text/x-moz-url": b"x", "text/plain": b"http://x.test/a.png", "text/html": b"<img>", "application/octet-stream": png}
+            assert drag_onto(w, web) == ["end"]
+            assert wait_for(lambda: editor(w)["picture"]) == {"bytes": len(png), "width": 40, "height": 30}
+            w.key("Escape")
+            # two files: their paths, quoted, at the cursor; nothing is sent
+            sent = len(sent_users(received))
+            assert drag_onto(w, {"text/uri-list": uri + b"file:///etc/hostname\r\n"}) == ["end"]
+            assert wait_for(lambda: editor(w)["text"] or None) == f"'{photo}' /etc/hostname "
+            assert editor(w)["picture"] is None and len(sent_users(received)) == sent
+            # a GTK 4 program (the file manager of GNOME) forgets the proxy at its second movement and speaks to the window itself; without the proxy's name every program does
+            subprocess.run(["xprop", "-id", w.window_id(), "-remove", "XdndProxy"], env=w.env, check=True)
+            assert drag_onto(w, {"text/uri-list": uri}, held=held) == ["end"]
+            assert wait_for(lambda: editor(w)["picture"]) == {"bytes": len(jpeg), "width": 160, "height": 90}
+            w.key("Escape")
+            assert drag_onto(w, {"text/uri-list": uri + b"file:///etc/hostname\r\n"}) == ["end"]
+            assert wait_for(lambda: editor(w)["text"].count("hostname") == 2 and editor(w)["text"]) == f"'{photo}' /etc/hostname " * 2
+            # a Codex chat takes no picture as a chip: the file is named instead
+            w.click(*row_centre(w, ids["s"]))
+            assert drag_onto(w, {"text/uri-list": uri}) == ["end"]
+            assert wait_for(lambda: editor(w)["text"] or None) == f"'{photo}' " and editor(w)["picture"] is None

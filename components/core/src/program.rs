@@ -7,8 +7,9 @@ use crate::session::Session;
 use lico_driver::Opaque;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
-/// A picture that is ready to send: its size on disk and its base64 text.
+/// A picture that is ready to send: its kind (`image/png`, `image/jpeg`, `image/webp` or `image/gif`), its size on disk and its base64 text.
 pub struct Picture {
+    pub mime: &'static str,
     pub size: u64,
     pub base64: String,
 }

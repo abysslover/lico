@@ -134,7 +134,7 @@ pub fn send_input(s: &mut Session, request_id: &str, text: &str, picture: Option
     // the picture's text is MOVED into the message by assignment: `json!` would copy a 4 MiB string (and a content vector) at each nesting
     let mut content = Vec::with_capacity(2);
     if let Some(p) = picture {
-        let mut image = json!({"type": "image", "source": {"type": "base64", "media_type": "image/png"}});
+        let mut image = json!({"type": "image", "source": {"type": "base64", "media_type": p.mime}});
         image["source"]["data"] = Value::String(p.base64);
         content.push(image);
     }

@@ -1,4 +1,4 @@
-# lico-screen-tools 0.0.2: the specification
+# lico-screen-tools 0.0.3: the specification
 
 **Purpose.** Provide host-side screen tools (`screentools`: `capture`, `clipboard_read`, `clipboard_write`; `computer`: X11/XTEST `virtual` and time-bounded `real` control), the isolated helper job runner (`helper`), real-screen grants (`computer::real`), virtual display session checks (`vdisplay`), the clipboard write relay (`clipwrite`), pasted picture adapters (`pasted`), `xjob` dispatch (`xjob`), and test-only resource gates (`testgate`), decoupled from `lico-host` via `ScreenToolsHost`.
 

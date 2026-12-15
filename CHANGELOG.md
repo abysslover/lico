@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.90 — 2026-12-15 (`M29-P14`)
+
+- **Pictures, files and text can be dragged from another program onto the chat (X11).** The owner's chat order of 2026-12-15.
+  - A picture becomes the chip of `Ctrl+V` in a Claude chat or a chat of a local model; other files, and every file in a Codex or agy chat, go into the input box as quoted paths; text goes in as text. Nothing is sent before Enter. A blue frame round the chat shows that the drop will be taken; every other place of the window refuses it.
+  - `lico-screen 0.0.4`: `clipboard::drag`, an own receiver of the XDND protocol behind an `XdndProxy` window. `winit` takes only lists of `file://` addresses, and Chrome offers a dragged picture as nameless bytes. GTK 4 programs (the file manager of GNOME) leave a proxy after the first movement, so their files are taken from `winit`.
+  - `lico-host-fs 0.0.5`: `picture_head`, the kind and size of a PNG, JPEG, GIF or WebP by its header. `lico-core 0.0.6`, `lico-calls 0.0.4`, `lico-screen-tools 0.0.3`, `hostd`: a picture is sent as the kind it is (it was always called `image/png`).
+  - Paste, screen capture and drop now share one rule for the chats that take a picture, so `Ctrl+V` of a picture works in a chat of a local model too (it was refused: `Pictures can be pasted into Claude sessions only.`).
+  - `lico-terminal` (test only): the test of the shell's variables waited for the end of the shell and not for its output, which may come after it.
+
 ## 0.9.89 — 2026-12-15 (`M29-P13`)
 
 - **Lower start cost and memory of the tests, and a race in the `agy` simulator. No product behaviour changes.**

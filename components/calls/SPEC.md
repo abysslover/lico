@@ -1,4 +1,4 @@
-# lico-calls 0.0.3: the specification
+# lico-calls 0.0.4: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 

@@ -120,6 +120,7 @@ pub struct UiState {
     pub window_span: (usize, usize),
     pub proxy: Option<winit::event_loop::EventLoopProxy<super::Ev>>, // for the answer of a paste, which is fetched off the event loop
     pub paste_pending: bool,
+    pub drag: super::drop_ui::Dragging,
     pub numbered: Vec<String>, // the sessions in the order of the list: Alt+1..9 pick by this number
     pub host_notice: Option<String>, // the host runs another build than this window (or was replaced): one line, always shown
     pub flash: Option<String>, // a one-line notice outside the panels, until the next key
@@ -345,6 +346,10 @@ impl App {
     // ------------------------------------------------------------------ events
     pub(crate) fn ui_window_event(&mut self, event: &WindowEvent) -> bool {
         match event {
+            WindowEvent::HoveredFile(_) | WindowEvent::HoveredFileCancelled | WindowEvent::DroppedFile(_) => {
+                self.on_file_event(event);
+                return true;
+            }
             WindowEvent::Resized(_) => {
                 self.ui.composed = None;
                 self.ui.list_sig.clear();
@@ -601,6 +606,7 @@ impl App {
             "start_screen": if self.ui.panel.is_none() && self.session.is_empty() && !self.active_call_open() { self.start_lines().join("\n") } else { String::new() },
             "layout": layout,
         });
+        dump["drag"] = self.ui.drag.json();
         dump["screen"] = json!(self.screen_dump()); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["continue"] = self.continue_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["sandbox"] = self.sandbox_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
         println!("{dump}");
         let _ = std::io::stdout().flush();

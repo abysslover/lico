@@ -1,6 +1,6 @@
 [package]
 name = "lico-screen"
-version = "0.0.3"
+version = "0.0.4"
 edition = "2021"
 description = "Screen capture, X11 clipboard read/write CLI, pasted picture slots, virtual Xvfb displays, and xjob dispatch."
 publish = false

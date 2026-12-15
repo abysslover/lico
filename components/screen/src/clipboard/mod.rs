@@ -12,6 +12,7 @@
 //! picture over `png_head::MAX_SIDE` pixels on a side: refused, never cut), `unsupported_format` (the owner lists targets but none the wanted kind can
 //! use), `bad_image` (the bytes are not a PNG), `no_display`, `x_error`.
 
+pub mod drag;
 pub mod job;
 pub mod write;
 #[cfg(test)]
@@ -200,6 +201,8 @@ struct Session {
     selection: Atom,
     property: Atom,
     incr: Atom,
+    /// The time the request carries: a drop says its own, a paste has none (`CURRENT_TIME`).
+    time: u32,
     start: Instant,
     deadline: Instant,
 }
@@ -223,7 +226,7 @@ impl Session {
 
     /// Asks the owner to convert the selection to `target` into our property; `false` when the owner refuses.
     fn ask(&self, target: Atom) -> Result<bool, ClipError> {
-        self.conn.convert_selection(self.win, self.selection, target, self.property, x11rb::CURRENT_TIME).map_err(xe)?;
+        self.conn.convert_selection(self.win, self.selection, target, self.property, self.time).map_err(xe)?;
         self.conn.flush().map_err(xe)?;
         loop {
             if let Event::SelectionNotify(e) = self.event()? {
@@ -321,7 +324,7 @@ pub fn read_selection(display: Option<&str>, selection: Selection, want: Want, l
     // the property changes of our own window are the cue of every chunk of an incremental transfer
     let aux = CreateWindowAux::new().event_mask(EventMask::PROPERTY_CHANGE);
     conn.create_window(0, win, root, 0, 0, 1, 1, 0, WindowClass::INPUT_ONLY, 0, &aux).map_err(xe)?;
-    let mut session = Session { conn, win, selection: 0, property: 0, incr: 0, start, deadline };
+    let mut session = Session { conn, win, selection: 0, property: 0, incr: 0, time: x11rb::CURRENT_TIME, start, deadline };
     session.selection = session.atom(selection.atom_name())?;
     session.property = session.atom(b"LICO_CLIP")?;
     session.incr = session.atom(b"INCR")?;

@@ -1,6 +1,6 @@
 [package]
 name = "lico-screen-tools"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 description = "Host screen tools (capture, clipboard_read, clipboard_write, computer), helper job runner, real-screen grants, virtual display adapter, clipboard write relay, pasted picture adapter, and xjob dispatch."
 publish = false

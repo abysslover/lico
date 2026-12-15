@@ -1,6 +1,6 @@
-# lico-host-fs 0.0.4: the specification
+# lico-host-fs 0.0.5: the specification
 
-**Purpose.** Encapsulate host-side filesystem primitives and persistence modules: safe descriptor-checked file I/O (`safe_open`), zero-decode PNG header parsing (`png_head`), protected host-state folder validation (`folder_check`), atomic owner-only `settings.json` management (`host_settings`), `sessions.json` settings serialization (`settings_record`), bounded capture temp directory/file lifecycle (`capture_files`), isolated git worktree session management (`worktree`), and on-demand bounded directory/file preview (`fsview`).
+**Purpose.** Encapsulate host-side filesystem primitives and persistence modules: safe descriptor-checked file I/O (`safe_open`), zero-decode PNG header parsing (`png_head`), the kind and size of a PNG, JPEG, GIF or WebP picture by its header (`picture_head`), protected host-state folder validation (`folder_check`), atomic owner-only `settings.json` management (`host_settings`), `sessions.json` settings serialization (`settings_record`), bounded capture temp directory/file lifecycle (`capture_files`), isolated git worktree session management (`worktree`), and on-demand bounded directory/file preview (`fsview`).
 
 ## Modules and Public API
 
@@ -8,6 +8,7 @@
 |---|---|
 | `safe_open` | `MAX_IMAGE_FILE`, `Fault`, `Opened`, `open_regular`, `write_slot`, `read_checked` |
 | `png_head` | `MAX_SIDE`, `PngFault`, `png_size` |
+| `picture_head` | `Head`, `picture_head` |
 | `folder_check` | `check_folder` |
 | `host_settings` | `Patch`, `PanesState`, `status_json`, `update_settings`, `update_settings_at`, `set_settings`, `set_clipboard_write`, `settings_path`, `read_object`, `chat_verbosity_value`, and typed accessors/validators |
 | `settings_record` | `valid_model`, `valid_effort`, `valid_ssh_host`, `settings_record_fields`, `settings_from_record` |
@@ -18,6 +19,7 @@
 ## Invariants
 
 - **No symlink traversal on sensitive opens.** `safe_open` and `host_settings` open with `O_NOFOLLOW` / `O_NONBLOCK` and verify `fstat` ownership and size before reading or writing.
+- **A picture is what its header says.** `picture_head` never looks at a name, decodes nothing, reads no byte past the end of what it is given, and refuses a side of 0 or over `png_head::MAX_SIDE`.
 - **Protected state roots.** `folder_check` resolves canonical paths and rejects host state directories (`registry_dir`, `log_dir`, `accounts_dir`, `cred_dir`, `workspace_root`, `handoff_dir`).
 - **Worktree safety.** `worktree` never runs `git reset --hard`, never pushes, refuses dirty removal unless `force_dirty` is set, and keeps branches intact on worktree removal.
 
@@ -27,4 +29,4 @@
 
 ## Tests
 
-Unit tests across all 8 modules plus `tests/contract.rs` covering public contracts across `safe_open`, `png_head`, `folder_check`, `host_settings`, `settings_record`, `capture_files`, `worktree`, and `fsview`.
+Unit tests across all 9 modules plus `tests/contract.rs` covering public contracts across `safe_open`, `png_head`, `folder_check`, `host_settings`, `settings_record`, `capture_files`, `worktree`, and `fsview`.

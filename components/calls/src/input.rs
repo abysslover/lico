@@ -61,7 +61,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             let shown = host.pasted_echo_many(text, &pictures);
             let images = pictures
                 .into_iter()
-                .map(|p| lico_driver::InputImage { mime: "image/png".into(), data: p.base64, size: p.size })
+                .map(|p| lico_driver::InputImage { mime: p.mime.into(), data: p.base64, size: p.size })
                 .collect();
             s.driver.as_mut().unwrap().send_input_with_images(request_id, send_text, images)?;
             s.set_busy(true);

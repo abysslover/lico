@@ -4,6 +4,7 @@ pub mod capture_files;
 pub mod folder_check;
 pub mod fsview;
 pub mod host_settings;
+pub mod picture_head;
 pub mod png_head;
 pub mod safe_open;
 pub mod settings_record;

@@ -531,7 +531,7 @@ fn the_shell_has_the_terminal_variables_and_the_socket_and_none_of_the_hosts_oth
     let rig = Rig::new();
     // `cargo test` gives its own process the CARGO_* names; the host of this rig was given none of them, so the shell must have none (the shell starts from nothing but what the host has)
     let tab = rig.open("printf 'T=%s C=%s F=%s S=%s X=%s K=%s\\n' \"$TERM\" \"$COLORTERM\" \"$FOO\" \"$LICO_SOCKET\" \"${LICO_SECRET-gone}\" \"$(env | grep -c '^CARGO_')\"; exit 0");
-    let w = rig.until(&tab, "the end", |w| w["running"] == json!(false));
+    let w = rig.until(&tab, "the end and its output", |w| w["running"] == json!(false) && written(w).contains("T=")); // the end may be told before the output
     let text = screen(&w);
     assert!(text.contains("T=xterm-256color C=truecolor F= S=/the/socket X=gone K=0"), "FOO was a variable of the host, not on the short list: {text}");
 }

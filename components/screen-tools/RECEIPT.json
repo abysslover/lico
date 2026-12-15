@@ -5,28 +5,28 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.0,
-    "peak_mib": 8.0,
-    "wall_s": 3.01
+    "compile_s": 1.8,
+    "peak_mib": 8.2,
+    "wall_s": 3.03
   },
   "date": "2026-12-15",
-  "hash": "6d0c22620995d0cb6c8c6a8d6f3c8bc1148935dd32605e3e0dd6fcda2c03c3fb",
+  "hash": "ca9ba1c7784f0ff2621ebfe86069fc5e8cc1ca63d64676693fa48cf5c27a2730",
   "inputs": {
     "dependencies": [
       {
-        "hash": "c65b92e055a2a1e4072b4b916d07cf41493e20587a0521f71a485c12e97fcc12",
+        "hash": "f813b593297ed0bd4b7003e69097454ef43260dc1506709f097603b065914c5a",
         "name": "lico-core"
       },
       {
-        "hash": "dd864f269b6e6794c6d41824d41b41af6a3dab714125f8e8894c313d9cbba50a",
+        "hash": "e1a1ad9912772f6c0dcb5201e3ecb1d67210755ebaa13ef85a55e16a1262eba6",
         "name": "lico-host-fs"
       },
       {
-        "hash": "dd8200c62c7f068b5421dd4ce8fc4f2b17c1be713273f61f75a96ef49ca97040",
+        "hash": "76dcb029c2e292c771c97d32072dc15be1ec37c08344032d3063b918007e2770",
         "name": "lico-host-guard"
       },
       {
-        "hash": "2ec4a6bfedea3cfb83b995dcb0321be4ff62c8c2b662647759b6adba1863bcce",
+        "hash": "8e41fef0c29626a22af89f20af0c4872821cd2265a34aba705cedd38b5cc92b2",
         "name": "lico-screen"
       },
       {
@@ -46,11 +46,11 @@
     "files": [
       [
         "Cargo.toml",
-        "2585abe91e5f85545429736b01fdcc1d736f63d87258be7edc965f099a044e49"
+        "4c255e36ca1edf6d741ec8efa8ee93ff20dae40eda4a0247e437a827fb554661"
       ],
       [
         "SPEC.md",
-        "bc01cc37b311b7474a9bd2862f7b6f723d26fcc8e888e259ea41e2902ed3e5bb"
+        "13d9026d535d873cd63e387d8af579338e8c4129c227c5959242f5bb42bf5f64"
       ],
       [
         "src/clipwrite/mod.rs",
@@ -86,7 +86,7 @@
       ],
       [
         "src/pasted.rs",
-        "8ccb4d6ece993cf9434479c2ccc79d305da232bcdc89b0dbf18f3064d2afe6b2"
+        "c0cca5cfdbfd2a07502293d8387a8fa5bf7ffc5687989666d58d0e045ef1cdf1"
       ],
       [
         "src/screentools/mod.rs",
@@ -131,5 +131,5 @@
     "passed": 49
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.2"
+  "version": "0.0.3"
 }

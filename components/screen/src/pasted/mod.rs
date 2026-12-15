@@ -18,7 +18,7 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 use lico_host_fs::capture_files::{clear, ensure_dir, remove_entry};
-use lico_host_fs::png_head::png_size;
+use lico_host_fs::picture_head::picture_head;
 use lico_host_fs::safe_open::{open_regular, read_checked, Fault, MAX_IMAGE_FILE};
 use lico_util::flags::O_NOFOLLOW;
 
@@ -123,16 +123,17 @@ pub fn with_cleanup<R>(handoff_dir: &Path, attachment: Option<&str>, run: impl F
     result
 }
 
-/// A validated PNG picture ready to attach to a provider input.
+/// A validated picture ready to attach to a provider input; `mime` is what its own header says, whatever the name of the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Picture {
+    pub mime: &'static str,
     pub size: u64,
     pub base64: String,
 }
 
 /// The picture named by `attachment` (None when the input has none). The kind of the session is judged FIRST (`supported`: only a Claude session takes one;
 /// no guess at the shape of a Codex item), then the file is opened without following a link and judged on the descriptor (a regular file of the user, 8
-/// bytes to 3 MiB), read, and its PNG header checked (sides 1 to 8000). Errors: `attachment_unsupported`, `attachment_gone`, `attachment_too_large`, `bad_image`.
+/// bytes to 3 MiB), read, and its header checked (PNG, JPEG, WebP or GIF, sides 1 to 8000). Errors: `attachment_unsupported`, `attachment_gone`, `attachment_too_large`, `bad_image`.
 pub fn take(handoff_dir: &Path, attachment: Option<&str>, supported: bool) -> Result<Option<Picture>, &'static str> {
     let Some(name) = attachment else { return Ok(None) };
     if !supported {
@@ -141,8 +142,8 @@ pub fn take(handoff_dir: &Path, attachment: Option<&str>, supported: bool) -> Re
     let path = pasted_dir(handoff_dir).join(name);
     let opened = open_regular(&path, MIN_FILE, MAX_IMAGE_FILE).map_err(fault_word)?;
     let bytes = read_checked(opened, MAX_IMAGE_FILE).map_err(fault_word)?;
-    png_size(&bytes).map_err(|_| "bad_image")?;
-    Ok(Some(Picture { size: bytes.len() as u64, base64: base64::encode(&bytes) }))
+    let mime = picture_head(&bytes).map_err(|_| "bad_image")?.mime;
+    Ok(Some(Picture { mime, size: bytes.len() as u64, base64: base64::encode(&bytes) }))
 }
 
 fn fault_word(fault: Fault) -> &'static str {
