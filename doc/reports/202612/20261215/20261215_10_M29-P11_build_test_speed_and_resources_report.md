@@ -18,7 +18,7 @@
 
 1. **Build & Target Unification (`suite.py`, `hostd/build.rs`, `screen_tools_host_tests.rs`, `tools/xtask`):**
    - Narrowed `RELEASE_SENSITIVE_TESTS` to `tests/test_host_core.py` (preserving `release` for `--full`, `acceptance`, and `test_host_core.py`, while ordinary runs use `gate`).
-   - Unified `CARGO_TARGET_DIR` to `host_hostd` with matching bundled `rust-lld` `RUSTFLAGS` across `ensure_build`, `ensure_cargo_test_build`, `cargo_job`, and `xtask`; passed `--profile gate` in `xtask` (`runner.rs`) and `cargo_job`; split unit test runs into `cargo_host` (`lico-host`) and `cargo_gui` (`lico-gui`) with `TEST_THREADS = "6"`.
+   - Unified `CARGO_TARGET_DIR` to `host_hostd` with matching bundled `rust-lld` `RUSTFLAGS` across `ensure_build`, `ensure_cargo_test_build`, `cargo_job`, and `xtask`; passed `--profile gate` in `xtask` (`runner.rs`) and `cargo_job`; split unit test runs into `cargo_host` (`lico-host`) and `cargo_gui` (`lico-gui`) with `TEST_THREADS = "4"`.
    - Merged `ensure_build` into a single `cargo build ... -p lico -p lico-host -p lico-fake-engine --bins`, filtered `source_hash()` and `hostd/build.rs` `rerun-if-changed` to Rust/Cargo/license/notice inputs (ignoring `RECEIPT.json`, `*.md`, and `components/*/tests/`), and updated `tests/test_build_commit.py` and `tests/test_receipt_at_once.py`.
 2. **Test-Selection & Receipt Graph Narrowing (`testmap.py`, `receipts.py`, `testmap.toml`, `snap.py`, `tests/*_helpers.py`):**
    - Extracted shared helpers out of `16` `test_*.py` hubs into `tests/adapter_helpers.py`, `tests/account_helpers.py`, `tests/gui_helpers.py`, `tests/http_helpers.py`, `tests/domain_helpers.py`, and `src/lico_measure/snap.py`.
@@ -37,7 +37,7 @@
 | `gui/scroll_oracle.rs` (`#[cfg(test)]`) edit | `96` py / `30` cargo | `4` guards / `30` cargo | Separated `#[cfg(test)]` modules |
 | `host_settings/theme_tests.rs` edit | `94` py / `20` cargo / `4` comp | `4` guards / `0` cargo / `1` comp | Component test scoping |
 | `host_settings/mod.rs` edit | `94` py / `20` cargo / `4` comp | `61` py / `<= 10` cargo / `4` comp | Submodule consumer scoping |
-| `cargo test -p lico-gui --lib` (`710` tests) | `42.90 s` | `18.09 s` | `FontSystem` pool + `clip` stall (`-57.8%`) |
+| `cargo test -p lico-gui --lib` (`710` tests, final `TEST_THREADS=4`) | `42.90 s` / `561 MiB` | `53.59 s` / `275.8 MiB` | `FontSystem` DB cache + bounded gate (`pre-cap` pool hit `18.09 s` at `1,173 MiB`; capped to keep suite peak `<= 1,536 MiB`) |
 | `cargo xtask test lico-screen` (`49` tests) | `21.97 s` (`179.2 MiB`) | `17.99 s` (`215.3 MiB`) | Within `256 MiB, 30 s` budget (`compile 2.3 s`) |
 | `cargo xtask test lico-png` (`25` tests) | — | `4.95 s` (`105.2 MiB`) | `CRC_TABLE` + `5552`-byte `slow_adler` (`compile 0.7 s`) |
 | `tests/test_selection.py` (`55` tests) | `188.91 s` (`5..7` over budget) | `48.8 s` (`0` over budget) | `scan_index` in `testmap.py` (`3.9x`) |
@@ -49,7 +49,6 @@
 | `24`-file heavy batch (`205` tests): `--workers 4` | `145.6 s`, `874.8 MiB` | — | Baseline worker count |
 | `24`-file heavy batch (`205` tests): `--workers 5` (chosen default) | — | `113.1 s`, `1011.0 MiB` | `-32.5 s` vs `w=4`; `389 MiB` below `1400 MiB` |
 | `24`-file heavy batch (`205` tests): `--workers 6` | — | `77.8 s`, `1381.2 MiB` | Too close to `1400 MiB` when `cargo` runs concurrently |
-| `cargo test -p lico-gui --lib` (`FontSystem` pool capped, `TEST_THREADS=4`) | `42.90 s` / `1,173 MiB` | `53.59 s` / `275.8 MiB` | `4.2x` RSS cut keeps suite peak at `1135.0 MiB` |
 | Full `--changed --receipts` (`202` files, `5` workers, incl. `release` build) | `252.0 s` + `106.6 s` build | `36.7 s` + `8.8 s` build; `284.0 s`, `1135.0 MiB` peak | `979` passed + `test_llm_discover_speed.py` (`2.8 s`, `210` skipped), `0` over budget |
 
 ## Verification

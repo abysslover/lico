@@ -15,7 +15,7 @@
 ## Deliverables
 
 1. **Build & Target Unification (`suite.py`, `hostd/build.rs`, `screen_tools_host_tests.rs`, `tools/xtask`, `test_build_commit.py`, `test_receipt_at_once.py`):**
-   - Trim `RELEASE_SENSITIVE_TESTS` to `tests/test_host_core.py`, unify `CARGO_TARGET_DIR` (`host_hostd`) + `rust-lld` `RUSTFLAGS` + `--profile gate` across `suite.py` and `xtask`, split cargo unit test jobs (`cargo_host`, `cargo_gui`) with `TEST_THREADS = "6"`, merge `ensure_build`, and scope `hostd/build.rs` `rerun-if-changed` to `Cargo.toml` and `src/` only.
+   - Trim `RELEASE_SENSITIVE_TESTS` to `tests/test_host_core.py`, unify `CARGO_TARGET_DIR` (`host_hostd`) + `rust-lld` `RUSTFLAGS` + `--profile gate` across `suite.py` and `xtask`, split cargo unit test jobs (`cargo_host`, `cargo_gui`) with `TEST_THREADS = "4"`, merge `ensure_build`, and scope `hostd/build.rs` `rerun-if-changed` to `Cargo.toml` and `src/` only.
 2. **Test-Selection & Receipt Graph Narrowing (`testmap.py`, `receipts.py`, `testmap.toml`, `snap.py`, `tests/*_helpers.py`, `test_selection.py`):**
    - Extract shared helpers to non-`test_*` modules (`adapter_helpers.py`, `account_helpers.py`, `gui_helpers.py`, `http_helpers.py`, `domain_helpers.py`, `snap.py`), add AST-normalized receipts (`ast_digest` / `_py_ast_unchanged`), split `#[cfg(test)]` Rust modules and inline test blocks from production dependency edges, scope component `*_tests.rs` / `tests/` / `*.md` and module-level `component_users`, and add `scan_index` for `test_selection.py`.
 3. **Rust, `lico-screen`, Xvfb, and Python Speedups (`0.9.87`, `lico-png 1.0.1`, `lico-screen 0.0.2`):**
