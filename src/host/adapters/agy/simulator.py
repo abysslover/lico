@@ -31,6 +31,7 @@ With `--mark-home` it writes the file `$HOME/.gemini/antigravity-cli/started` wh
 """
 
 import argparse
+import fcntl
 import json
 import os
 import queue
@@ -172,9 +173,8 @@ class Sim:
         self.relays = {}  # the servers that were started, by session and name: the first prompt that asks for a tool starts its server
         self.calls = 0
         self.out = sys.stdout
-        if received and os.path.exists(received + ".sessions"):
-            with open(received + ".sessions", encoding="utf-8") as f:
-                self.sessions = json.load(f)
+        if received:
+            self.sessions = self.kept()
 
     # --- plumbing ---
     def log(self, line):
@@ -191,10 +191,25 @@ class Sim:
             with open(self.received + ".mcp", "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
-    def save(self):
+    def kept(self):
+        """The conversations of every process that logs to the same file."""
+        try:
+            with open(self.received + ".sessions", encoding="utf-8") as f:
+                return json.load(f)
+        except FileNotFoundError:
+            return {}
+
+    def save(self, sid):
+        """Keeps what one conversation said. The sessions of a host are processes that share the file: each changes its own conversation only, and the file is replaced whole, so that a
+        process that starts meanwhile never reads half of it (it ended there, and its session said `[provider disconnected]`, M29-P13)."""
         if self.received:
-            with open(self.received + ".sessions", "w", encoding="utf-8") as f:
-                json.dump(self.sessions, f)
+            with open(self.received, "a", encoding="utf-8") as turn:
+                fcntl.flock(turn, fcntl.LOCK_EX)
+                sessions = {**self.kept(), sid: self.sessions[sid]}
+                fresh = f"{self.received}.sessions.{os.getpid()}"
+                with open(fresh, "w", encoding="utf-8") as f:
+                    json.dump(sessions, f)
+                os.replace(fresh, self.received + ".sessions")
 
     def reader(self):
         for line in sys.stdin:
@@ -271,7 +286,7 @@ class Sim:
             self.sessions[sid] = []
             self.config[sid] = ("gemini-4-neon", "high")
             self.servers[sid] = params.get("mcpServers") or []
-            self.save()
+            self.save(sid)
             self.send({"id": ident, "result": {"sessionId": sid, "models": MODELS, "modes": MODES, "configOptions": self.options(sid)}})
             self.update(sid, {"sessionUpdate": "available_commands_update", "availableCommands": [{"name": "plan", "description": "Plan carefully before executing a task."}]})
             self.update(sid, {"sessionUpdate": "usage_update", "used": 0, "size": 1048576})
@@ -354,7 +369,7 @@ class Sim:
             said.append("echo: " + text)
         if said:
             self.sessions[sid].append({"role": "agent", "text": "".join(said)})
-        self.save()
+        self.save(sid)
         self.send({"id": ident, "result": {"stopReason": stop}})
 
     def use_tool(self, sid, text):

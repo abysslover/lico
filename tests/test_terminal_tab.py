@@ -53,7 +53,8 @@ def open_by_menu(w: ProductWindow) -> dict:
 
 
 def run(w: ProductWindow, line: str, expect: str, timeout: float = 10.0) -> str:
-    """Types a command line and waits until the screen says `expect`; returns the screen."""
+    """Types a command line and waits until the screen says `expect`, which must not be in the command line itself (it is on the screen before its output); returns the screen."""
+    assert expect not in line + "\n", "the command line itself would be taken for its output"
     w.type_text(line)
     w.key("Return")
     return wait_for(lambda: (s := text(w)) and expect in s and s, timeout)
@@ -176,7 +177,7 @@ def test_a_selection_is_copied_with_ctrl_shift_c_a_paste_is_typed_and_the_histor
         root = Path(directory)
         with ProductWindow(**rig(root)) as w:
             open_by_menu(w)
-            screen = run(w, "echo alpha beta gamma", "alpha beta gamma\n")
+            screen = run(w, "echo alpha beta gamma", "\nalpha beta gamma\n")
             row = next(i for i, line in enumerate(screen.splitlines()) if line.strip() == "alpha beta gamma")
             col = screen.splitlines()[row].index("alpha")
             # drag over `alpha beta`: the selection is highlighted (the window's dump says its anchor and focus) and Ctrl+Shift+C puts the selected text on the clipboard
@@ -205,7 +206,7 @@ def test_a_selection_is_copied_with_ctrl_shift_c_a_paste_is_typed_and_the_histor
             wait_for(lambda: text(w).rstrip().splitlines()[-2:-1] == ["pasted"] or "pasted\nlico$" in text(w))
 
             # the history: two hundred lines are more than the grid; Shift+PgUp moves back, the status row says how far, typing comes back to the bottom
-            run(w, "seq 1 200", "200\n")
+            run(w, "seq 1 200", "199\n200\n")
             bottom = term(w)
             assert bottom["tabs"][0]["scroll"] == 0 and (bottom["tabs"][0]["total"] or 0) > bottom["grid"][1]
             w.key("shift+Prior")
@@ -229,7 +230,7 @@ def test_a_terminal_tab_closes_by_its_cross_by_ctrl_shift_w_and_by_the_end_of_it
         with ProductWindow(**rig(root)) as w:
             conn = Conn(w.socket)
             open_by_menu(w)
-            run(w, "echo first-tab", "first-tab\n")
+            run(w, "echo first-tab", "\nfirst-tab\n")
             # a second tab from the picture: both are in the row, the new one is shown, and the first one keeps its screen on the host
             terminal_from_the_icon(w)
             two = wait_for(lambda: (t := term(w)) and t["active"] == "t2" and "lico$" in "\n".join(t["lines"] or []) and t)

@@ -22,20 +22,23 @@ PAGE = os.sysconf("SC_PAGE_SIZE")
 INTERVAL = 0.1
 
 
-def scan():
-    """pid -> (ppid, start, rss pages, comm) for every process; a process that vanishes while it is read is skipped."""
+def listed():
+    """The pid of every process of the machine."""
+    return {int(name) for name in os.listdir("/proc") if name.isdigit()}
+
+
+def scan(pids):
+    """pid -> (ppid, start, rss pages, comm) for these processes; a process that vanishes while it is read is skipped."""
     found = {}
-    for name in os.listdir("/proc"):
-        if not name.isdigit():
-            continue
+    for pid in pids:
         try:
-            with open(f"/proc/{name}/stat", "rb") as handle:
+            with open(f"/proc/{pid}/stat", "rb", buffering=0) as handle:
                 data = handle.read()
         except OSError:
             continue
         close = data.rfind(b")")
-        rest = data[close + 2:].split()
-        found[int(name)] = (int(rest[1]), int(rest[19]), int(rest[21]), data[data.find(b"(") + 1:close].decode("utf-8", "replace"))
+        rest = data[close + 2:].split(None, 22)
+        found[pid] = (int(rest[1]), int(rest[19]), int(rest[21]), data[data.find(b"(") + 1:close].decode("utf-8", "replace"))
     return found
 
 
@@ -53,10 +56,12 @@ def kind(pid, comm):
 
 class Tree:
     """The processes below one root, sampled."""
+    listed, scan = staticmethod(listed), staticmethod(scan)      # where it reads the machine: a test has a tree of a made-up one beside the real sampler of its own run
 
     def __init__(self, root):
         self.root = root
         self.known = {root: None}          # pid -> start time, for the pids already counted
+        self.outside = frozenset()         # pids judged not to be of the tree: not read again while they live
         self.kinds = {}                    # (pid, start) -> kind, read once
         self.lock = threading.Lock()
         self.window_peak = 0               # bytes, since the last reset
@@ -66,8 +71,25 @@ class Tree:
         self.run_peak_split = {}           # child of the root -> bytes of its own subtree, at the run's peak (who held it)
         self.where = ""
 
+    def strangers(self, found, counted):
+        """The processes just read that are not of the tree and never can be: every parent up to one already judged (or to none) was seen and is not counted.
+        A process whose parent was not seen is left open: the list of /proc is not read at one moment, so a child may be in it before its parent is."""
+        judged = {}
+        for pid in found:
+            line = []
+            while pid not in judged and pid in found and pid not in counted:
+                judged[pid] = False                          # a loop in what was read (a pid used again meanwhile) ends here, open
+                line.append(pid)
+                pid = found[pid][0]
+            away = pid == 0 or pid in self.outside or judged.get(pid, False)
+            judged.update(dict.fromkeys(line, away))
+        return {pid for pid, away in judged.items() if away}
+
     def sample(self):
-        found = scan()
+        """Reads the processes of the tree and the ones born since the last sample. The whole of /proc took 27 ms of processor time with 870 processes,
+        ten times a second, in the suite and again in each of its pytest jobs (M29-P13)."""
+        alive = self.listed()
+        found = self.scan(alive - self.outside)
         with self.lock:
             counted = {self.root} | {pid for pid, start in self.known.items() if pid in found and (start is None or found[pid][1] == start)}
             grew = True
@@ -87,6 +109,7 @@ class Tree:
                 if pid != self.root:
                     self.window_kinds.add(self.kinds[(pid, start)])
             self.known = {pid: start for pid, start in self.known.items() if pid in counted}
+            self.outside = frozenset((self.outside & alive) | self.strangers(found, counted))
             self.window_peak = max(self.window_peak, total)
             if total > self.run_peak:
                 self.run_peak, self.run_peak_at = total, self.where

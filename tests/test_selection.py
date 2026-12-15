@@ -35,6 +35,13 @@ TREE = {
 EVERY = sorted(f for f in TREE if f.startswith("tests/test_"))
 
 
+def small_file(folder, text):
+    """A test file with a pytest root of its own: without one pytest lists every folder above it (6 s a job under a temporary folder of 39,310 entries, M29-P13)."""
+    (folder / "pytest.ini").write_text("[pytest]\n")
+    (folder / "test_small.py").write_text(text)
+    return folder / "test_small.py"
+
+
 @pytest.fixture()
 def tree(tmp_path):
     for name, text in TREE.items():
@@ -528,8 +535,7 @@ def test_a_run_measures_with_one_tree_and_one_sampler_started_before_the_build(t
         return "build: skipped (test)", 0.0
     for obj, attr, val in ((suite, "Tree", Spy), (suite, "INTERVAL", 0.05), (suite, "ensure_build", fake_build), (suite, "LOGS", tmp_path / "logs"), (receipts, "DIRECTORY", tmp_path / "receipts")):
         monkeypatch.setattr(obj, attr, val)
-    small = tmp_path / "test_small.py"
-    small.write_text("import time\n\ndef test_small():\n    time.sleep(0.4)\n")
+    small = small_file(tmp_path, "import time\n\ndef test_small():\n    time.sleep(0.4)\n")
     asked = argparse.Namespace(changed=None, paths=[str(small)], receipts=False, cold=False, workers=1, ledger=None)
     assert suite.run(asked) == 0
     assert len(trees) == 1 and at_build == [1], (len(trees), at_build)                              # one tree, there before the build
@@ -544,8 +550,7 @@ def test_a_run_a_guard_refuses_leaves_no_receipt_so_the_next_run_runs_the_file_a
     # the receipt used to be written before the guards were judged: an exit 3 (budget, cold-run limit, memory bound) was followed by a run that skipped the file and passed
     for obj, attr, val in ((suite, "ensure_build", lambda files: ("build: skipped (test)", 0.0)), (suite, "LOGS", tmp_path / "logs"), (receipts, "DIRECTORY", tmp_path / "receipts"), (testmap, "changed", lambda base=None, root=None: [])):
         monkeypatch.setattr(obj, attr, val)
-    small = tmp_path / "test_small.py"
-    small.write_text("def test_small():\n    assert True\n")
+    small = small_file(tmp_path, "def test_small():\n    assert True\n")
     asked = argparse.Namespace(changed=None, paths=[str(small)], receipts=True, cold=False, workers=1, ledger=None)
     table = suite.budget()
     monkeypatch.setattr(suite, "budget", lambda root=None: dict(table, peak_rss_mib=1))                   # every run is over a 1 MiB bound
@@ -730,8 +735,7 @@ def test_build_peak_uses_its_own_bound_and_domain_receipt_ignores_unrelated_comp
     monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
     monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
     monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: [])
-    small = tmp_path / "test_small.py"
-    small.write_text("def test_ok():\n    assert True\n")
+    small = small_file(tmp_path, "def test_ok():\n    assert True\n")
     class FakeTree(suite.Tree):
         def sample(self):
             self.run_peak = max(self.run_peak, 2000 * 2 ** 20 if self.where == "the build" else 64 * 2 ** 20)

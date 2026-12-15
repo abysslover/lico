@@ -120,6 +120,7 @@ def test_waits():
 
 
 def test_term_ends_pytest_the_way_ctrl_c_does_so_a_rig_is_closed(tmp_path):
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")      # a root of its own: pytest does not list the folders above it
     (tmp_path / "test_in_a_rig.py").write_text(IN_A_RIG)
     env = dict(os.environ, PYTHONPATH=str(REPO / "src"), MARK=str(tmp_path))
     proc = subprocess.Popen([sys.executable, "-m", "pytest", "-p", "lico_measure.ledger", "-p", "no:cacheprovider", "-q", "test_in_a_rig.py"],
@@ -152,6 +153,7 @@ def test_waits():
 
 
 def test_term_while_a_product_window_is_up_leaves_no_host_no_display_and_no_runtime_folder(tmp_path):
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")      # a root of its own: pytest does not list the folders above it
     (tmp_path / "test_in_a_window.py").write_text(IN_A_WINDOW)
     env = dict(os.environ, PYTHONPATH=str(REPO / "src"))
     proc = subprocess.Popen([sys.executable, "-m", "pytest", "-p", "lico_measure.ledger", "-p", "no:cacheprovider", "-q", "test_in_a_window.py"],

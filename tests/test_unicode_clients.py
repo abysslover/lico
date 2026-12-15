@@ -7,6 +7,7 @@ import time
 
 import pytest
 
+from lico_measure import keyboard
 from lico_measure.ime import InputMethod, _focus
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import Client, Xvfb, private_dir
@@ -133,7 +134,7 @@ def test_unicode_and_korean_round_trip_through_input_method_and_agent(name):
             time.sleep(0.6)
             env = dict(os.environ, DISPLAY=xvfb.display)
             # mixed scripts typed directly (the input method is still in Latin mode), then Korean through it
-            subprocess.run(["xdotool", "type", "--delay", "40", mixed], env=env, check=True)
+            keyboard.type_text(env, mixed, 40)
             time.sleep(0.5)
             subprocess.run(["xdotool", "key", "shift+space"], env=env, check=True)        # Latin to Hangul
             time.sleep(0.5)

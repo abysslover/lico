@@ -9,6 +9,17 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.89 — 2026-12-15 (`M29-P13`)
+
+- **Lower start cost and memory of the tests, and a race in the `agy` simulator. No product behaviour changes.**
+  - `Cargo.toml`: `lico-core` and `lico-gui-primitives` are optimized in the dev and gate profiles, and the gate build leaves out the debug lines of outside libraries (`lico` `122.0 -> 76.4 MB`; a product window settles in `0.46-0.63 s` in place of `1.54-1.84 s` on a loaded machine).
+  - `lico-gui` unit tests use only the regular installed faces (`289-295 -> 137-152 MiB`, `32 -> 14-17 s` at 4 threads) and now run at 8 threads; a test compares their drawing with that of all installed faces.
+  - `ledger.py` reads a process outside the measured tree once; `testmap.py` caches cleaned sources (1,802 selections identical); small pytest files of the suite's own tests have a root.
+  - `cargo xtask stale` / `verify` hash each component once (`12.8 -> 1.6 s`, the hashes are the same).
+  - `lico_measure/keyboard.py`: characters outside the keyboard get a key of their own before a test types them; a late window used to lose them (0 of 6 texts arrived whole, now 6 of 6). `test_terminal_tab` no longer takes a typed command for its output.
+  - Every suite run leaves `private/suite/<stamp>/summary.json`.
+  - `simulator.py` (test double) merges conversations under a lock and replaces its file whole: a session that started while another wrote it ended with `[provider disconnected]`.
+
 ## 0.9.88 — 2026-12-15 (`M29-P12`)
 
 - **Local LLM vision/multimodal support, CLI `--image` / `--wait`, SSH/pane host separation, inference controls, CLI fixes, and prebuild RSS fix.**

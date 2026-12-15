@@ -3,6 +3,7 @@ started from nothing. The rule "a run a guard refuses leaves nothing the next ru
 and puts back what was there before it. What is tried here is `suite.run` with small programs for test files; no test of the product is run."""
 
 import argparse
+import json
 import sys
 import time
 
@@ -19,6 +20,7 @@ def bench(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(suite, "ensure_build", lambda files: ("build: skipped (test)", 0.0))
     monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
     monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")      # the small test files have a root of their own: without it pytest lists every folder above them (6 s a job under a temporary folder of 39,310 entries)
     monkeypatch.setenv("LICO_JOB_TMP", str(tmp_path / "jobs"))
     monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: [])      # a run with receipts asks what the working tree changed: here nothing, whatever the real tree holds
 
@@ -70,6 +72,25 @@ def test_a_file_with_a_test_over_its_budget_gets_no_receipt_even_for_a_moment(be
     assert bench.run(slow, after, tight=True) == (3, []), "the file passed (the second file saw no receipt of it) and the guard refused the run"
     assert not receipts.path_of(slow).exists() and not receipts.path_of(after).exists(), "and the receipt the second file got when it passed was taken back"
     assert bench.run(slow) == (0, []), "nothing was left to skip: the file runs again, and within the usual budget it passes"
+
+
+def test_every_run_leaves_a_summary_of_what_it_took_what_was_slow_and_why_it_was_refused(bench, tmp_path):
+    first, slow = bench.file("test_first.py", PASSES), bench.file("test_slow.py", SLOW)
+    broken = bench.file("test_broken.py", "def test_broken():\n    assert False\n")
+
+    def said():
+        found = sorted((tmp_path / "logs").glob("*/summary.json"), key=lambda path: path.stat().st_mtime_ns)
+        return json.loads(found[-1].read_text())
+
+    assert bench.run(first, slow, tight=True) == (3, [])
+    told = said()
+    assert told["exit_code"] == 3 and len(told["guards"]) == 1 and "over their budget" in told["guards"][0] and told["workers"] == 1 and told["tests"] == 2
+    assert [row["nodeid"].split("::")[1] for row in told["slowest_tests"]] == ["test_slow", "test_small"] and told["slowest_tests"][0]["wall_s"] >= 1.5
+    assert told["total_s"] >= 1.5 and told["peak_rss_mib"] > 0 and len(told["load_1min"]) == 2 and told["skipped_by_receipt"] == 0
+    assert bench.run(first) == (0, [])
+    assert bench.run(first, broken) == (1, [first])
+    told = said()
+    assert told["exit_code"] == 1 and told["skipped_by_receipt"] == 1 and told["guards"] == [] and [(job["name"], job["passed"]) for job in told["jobs"]] == [(broken, False)]
 
 
 def test_a_run_that_is_already_over_the_memory_bound_gives_no_receipt_even_for_a_moment(bench):

@@ -6,11 +6,15 @@ and the empty space, what the menu holds, a click on a line, the keys, a click a
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import tarfile
 import zipfile
 from pathlib import Path
 
+import pytest
+
+from lico_measure import keyboard
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
@@ -532,3 +536,29 @@ def test_a_second_archive_waits_for_the_first_and_the_other_lines_do_not():
             assert flash_of(w, "Compressed:") == "Compressed: heavy.zip"
             assert menu(w)["archive_busy"] is False and not (project / "note.txt.zip").exists(), "only the first was made"
             assert sorted(p.name for p in project.iterdir() if p.name.endswith(".zip")) == ["heavy.zip"]
+
+
+# --- what a test types (M29-P13): the new names above are typed in Korean, and a late window lost them ------------------
+
+
+def test_a_window_that_reads_the_keys_late_gets_every_character_of_every_script_also_when_the_keys_are_given_again():
+    """The window is stopped while the text is typed, so it reads every key after the last one was pressed: the hardest case of a busy machine, without one. `xdotool type` alone gives one key
+    the meaning of each character in turn, and such a window got an empty line for the first of these texts."""
+    with ProductWindow() as w:
+        for text in ("é漢字שלום", "메모 안녕", "café èêë абвгд", "plain ascii"):
+            w.key("ctrl+u")
+            wait_for(lambda: w.ui()["input"] == "")
+            w.proc.send_signal(signal.SIGSTOP)
+            try:
+                keyboard.type_text(w.env, text, 2)
+            finally:
+                w.proc.send_signal(signal.SIGCONT)
+            wait_for(lambda: len(w.ui()["input"]) >= len(text))
+            assert w.ui()["input"] == text
+
+
+def test_a_text_with_more_characters_than_the_display_has_keys_to_give_is_refused_before_anything_is_typed():
+    with ProductWindow() as w:
+        with pytest.raises(ValueError, match="type the text in parts"):
+            keyboard.type_text(w.env, "".join(chr(0xAC00 + n) for n in range(200)), 2)
+        assert w.ui()["input"] == ""

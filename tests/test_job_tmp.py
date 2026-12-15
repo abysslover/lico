@@ -96,6 +96,7 @@ def test_a_run_makes_the_folders_of_its_jobs_where_it_was_told_says_so_and_stops
     root = tmp_path / "fast" / "jobs"
     monkeypatch.setenv("LICO_JOB_TMP", str(root))
     monkeypatch.setenv("TMPDIR", str(tmp_path / "elsewhere"))
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")      # a root of its own: pytest does not list the folders above it
     small = tmp_path / "test_small.py"
     small.write_text(f"ROOT = {str(root)!r}\n" + PROBE)
     asked = argparse.Namespace(changed=None, paths=[str(small)], receipts=False, cold=False, workers=1, ledger=None)

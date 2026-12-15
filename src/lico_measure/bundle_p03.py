@@ -13,6 +13,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from . import keyboard
 from .bundle import CRITERIA, LABELS, _cell, _find, _shot
 from .ime import InputMethod, _focus
 from .p02 import ProtoConn
@@ -64,7 +65,7 @@ def screens(out: Path) -> dict:
                 _focus(xvfb.display)
                 time.sleep(0.6)
                 env = dict(os.environ, DISPLAY=xvfb.display)
-                subprocess.run(["xdotool", "type", "--delay", "40", MIXED], env=env, check=True)
+                keyboard.type_text(env, MIXED, 40)
                 time.sleep(0.4)
                 subprocess.run(["xdotool", "key", "shift+space"], env=env, check=True)
                 time.sleep(0.4)

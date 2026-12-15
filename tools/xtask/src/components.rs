@@ -220,10 +220,14 @@ fn lock_digest(root: &Path, crates: &[String]) -> String {
 
 pub fn hash(root: &Path, name: &str, toolchain: &str) -> Result<Hashed, String> {
     let all = discover(root)?;
-    hash_in(root, &all, name, toolchain, &mut Vec::new())
+    hash_in(root, &all, name, toolchain, &mut Vec::new(), &mut BTreeMap::new())
 }
 
-fn hash_in(root: &Path, all: &[Component], name: &str, toolchain: &str, stack: &mut Vec<String>) -> Result<Hashed, String> {
+/// `done` holds the components hashed before: a component is read once, however many others depend on it.
+fn hash_in(root: &Path, all: &[Component], name: &str, toolchain: &str, stack: &mut Vec<String>, done: &mut BTreeMap<String, Hashed>) -> Result<Hashed, String> {
+    if let Some(h) = done.get(name) {
+        return Ok(h.clone());
+    }
     if stack.iter().any(|s| s == name) {
         return Err(format!("cycle among components: {} -> {name}", stack.join(" -> ")));
     }
@@ -240,12 +244,12 @@ fn hash_in(root: &Path, all: &[Component], name: &str, toolchain: &str, stack: &
     let mut listed = c.depends.clone();
     listed.sort();
     for d in &listed {
-        deps.push((d.clone(), hash_in(root, all, d, toolchain, stack)?.hash));
+        deps.push((d.clone(), hash_in(root, all, d, toolchain, stack, done)?.hash));
     }
     let mut dev: Vec<&String> = c.dev_deps.iter().filter(|d| !c.depends.contains(d) && all.iter().any(|a| &a.name == *d)).collect();
     dev.sort();
     for d in dev {
-        deps.push((format!("{d} (dev)"), hash_in(root, all, d, toolchain, stack)?.hash));
+        deps.push((format!("{d} (dev)"), hash_in(root, all, d, toolchain, stack, done)?.hash));
     }
     stack.pop();
     let lock = lock_digest(root, &c.crates);
@@ -258,7 +262,9 @@ fn hash_in(root: &Path, all: &[Component], name: &str, toolchain: &str, stack: &
         text.push_str(&format!("{d} {h}\n"));
     }
     text.push_str(&format!("lock\n{lock}\ntoolchain\n{toolchain}\n"));
-    Ok(Hashed { hash: sha256::hex(text.as_bytes()), files, deps, lock })
+    let hashed = Hashed { hash: sha256::hex(text.as_bytes()), files, deps, lock };
+    done.insert(name.to_string(), hashed.clone());
+    Ok(hashed)
 }
 
 fn today() -> String {
@@ -279,7 +285,7 @@ fn today() -> String {
 pub fn record(root: &Path, name: &str, toolchain: &str, run: &runner::Run) -> Result<(), String> {
     let all = discover(root)?;
     let c = all.iter().find(|c| c.name == name).ok_or_else(|| format!("no component named {name}"))?;
-    let h = hash_in(root, &all, name, toolchain, &mut Vec::new())?;
+    let h = hash_in(root, &all, name, toolchain, &mut Vec::new(), &mut BTreeMap::new())?;
     let receipt = json!({
         "component": c.name,
         "version": c.version,
@@ -305,6 +311,7 @@ pub fn record(root: &Path, name: &str, toolchain: &str, run: &runner::Run) -> Re
 pub fn verify_stale(root: &Path, toolchain: &str) -> Result<Vec<(String, Vec<String>)>, String> {
     let all = discover(root)?;
     let mut stale = Vec::new();
+    let mut done = BTreeMap::new();
     for c in &all {
         let mut problems = Vec::new();
         let Ok(text) = std::fs::read_to_string(c.dir.join("RECEIPT.json")) else {
@@ -315,7 +322,7 @@ pub fn verify_stale(root: &Path, toolchain: &str) -> Result<Vec<(String, Vec<Str
             stale.push((c.name.clone(), vec![format!("{}: the receipt cannot be read", c.name)]));
             continue;
         };
-        let now = match hash_in(root, &all, &c.name, toolchain, &mut Vec::new()) {
+        let now = match hash_in(root, &all, &c.name, toolchain, &mut Vec::new(), &mut done) {
             Ok(h) => h,
             Err(e) => {
                 stale.push((c.name.clone(), vec![e]));

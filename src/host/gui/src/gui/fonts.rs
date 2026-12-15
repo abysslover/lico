@@ -86,20 +86,48 @@ fn rename_duplicate_faces(db: &mut fontdb::Database) {
     }
 }
 
+/// The font lists the tests share: every installed face, or the ones a search by the regular look can need. One scan of the machine serves all tests.
 #[cfg(test)]
-fn cached_db(plain: bool) -> &'static (String, fontdb::Database) {
+#[derive(Clone, Copy)]
+enum Installed {
+    Every,
+    /// The monospace faces, and of the others the upright regular ones. The search looks at every face when a character is in none of the first ones, and it
+    /// opens every file whose weight is not the asked one to see whether the weight can be set: the other weights of the CJK families were 235 of 271 MiB.
+    /// `the_faces_of_the_tests_draw_what_all_the_installed_faces_draw` compares the two.
+    Regular,
+}
+
+#[cfg(test)]
+fn cached_db(installed: Installed, plain: bool) -> &'static (String, fontdb::Database) {
     use std::sync::OnceLock;
-    static PLAIN_DB: OnceLock<(String, fontdb::Database)> = OnceLock::new();
-    static RENAMED_DB: OnceLock<(String, fontdb::Database)> = OnceLock::new();
-    let base = PLAIN_DB.get_or_init(|| FontSystem::new().into_locale_and_db());
-    if plain {
-        return base;
-    }
-    RENAMED_DB.get_or_init(|| {
-        let (locale, mut db) = base.clone();
-        rename_duplicate_faces(&mut db);
-        (locale, db)
+    type Cached = OnceLock<(String, fontdb::Database)>;
+    static EVERY: [Cached; 2] = [OnceLock::new(), OnceLock::new()];
+    static REGULAR: [Cached; 2] = [OnceLock::new(), OnceLock::new()];
+    let cell = match installed {
+        Installed::Every => &EVERY,
+        Installed::Regular => &REGULAR,
+    };
+    cell[usize::from(plain)].get_or_init(|| match (installed, plain) {
+        (Installed::Every, true) => FontSystem::new().into_locale_and_db(),
+        (Installed::Regular, true) => {
+            let (locale, mut db) = cached_db(Installed::Every, true).clone();
+            let normal = |f: &fontdb::FaceInfo| (f.weight, f.style, f.stretch) == (Weight::NORMAL, Style::Normal, Stretch::Normal);
+            let others: Vec<fontdb::ID> = db.faces().filter(|f| !f.monospaced && !normal(f)).map(|f| f.id).collect();
+            others.into_iter().for_each(|id| db.remove_face(id));
+            (locale, db)
+        }
+        (_, false) => {
+            let (locale, mut db) = cached_db(installed, true).clone();
+            rename_duplicate_faces(&mut db);
+            (locale, db)
+        }
     })
+}
+
+#[cfg(test)]
+fn system_of(installed: Installed, plain: bool) -> FontSystem {
+    let (locale, db) = cached_db(installed, plain);
+    FontSystem::new_with_locale_and_db(locale.clone(), db.clone())
 }
 
 /// The font list of the installed fonts, with faces that share family, weight, style and stretch given distinct family names
@@ -107,8 +135,7 @@ fn cached_db(plain: bool) -> &'static (String, fontdb::Database) {
 pub fn system(plain: bool) -> FontSystem {
     #[cfg(test)]
     {
-        let (locale, db) = cached_db(plain);
-        FontSystem::new_with_locale_and_db(locale.clone(), db.clone())
+        system_of(Installed::Regular, plain)
     }
     #[cfg(not(test))]
     {
@@ -320,8 +347,12 @@ mod tests {
 
     impl Pair {
         fn new() -> Self {
+            Pair::of(Installed::Regular, Installed::Regular)
+        }
+
+        fn of(fast: Installed, plain: Installed) -> Self {
             let pass = PAIR_GATE.enter();
-            Pair { fast: Some(system(false)), plain: Some(system(true)), faces: Faces::new(false), plain_faces: Faces::new(true), swash: SwashCache::new(), plain_swash: SwashCache::new(), _pass: pass }
+            Pair { fast: Some(system_of(fast, false)), plain: Some(system_of(plain, true)), faces: Faces::new(false), plain_faces: Faces::new(true), swash: SwashCache::new(), plain_swash: SwashCache::new(), _pass: pass }
         }
 
         fn prepare_fast(&mut self) {
@@ -431,6 +462,25 @@ mod tests {
         assert!(routed.is_empty(), "whitelisted lines were given to the exact path: {routed:?}");
         assert!(pair.faces.probes > 50, "the lines must reach the lookup of characters ({} probes)", pair.faces.probes);
         assert!(fonts >= 3 || pair.faces.named.len() >= 3, "the corpus must use several faces, or comparing proves nothing");
+    }
+
+    /// Characters that no monospace face of the machine holds (extension-B ideographs on the fast path, a hieroglyph on the exact one): only with these does it
+    /// show whether the list of the tests kept the other faces.
+    const NOT_MONOSPACE: &[&str] = &["\u{24E3B}", "a \u{28D8A} b", "\u{13000} x"];
+
+    #[test]
+    fn the_faces_of_the_tests_draw_what_all_the_installed_faces_draw() {
+        // both ways round, so that each path of one list is met by the old search of the other
+        for (fast, plain) in [(Installed::Regular, Installed::Every), (Installed::Every, Installed::Regular)] {
+            let mut pair = Pair::of(fast, plain);
+            let wrong: Vec<String> = WHITELISTED.iter().chain(EXACT).chain(NOT_MONOSPACE).filter_map(|text| pair.differs(text)).collect();
+            assert!(wrong.is_empty(), "{} lines differ between the faces of the tests and all the installed ones, the first: {}", wrong.len(), wrong[0]);
+            let found = pair.face_of_fast('\u{24E3B}');
+            assert!(found != 0 && found != UNKNOWN, "no face of this machine draws the ideograph, so comparing proves nothing about the faces that are not monospace");
+            let name = &pair.faces.named[found as usize - 1].0;
+            let monospaced = pair.fast.as_ref().expect("fast").db().faces().any(|f| f.families[0].0 == *name && f.monospaced);
+            assert!(!monospaced, "the ideograph is drawn by the monospace face {name}: the corpus needs another character");
+        }
     }
 
     /// The colours a line was drawn with, the alpha of the blit left out.

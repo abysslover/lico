@@ -233,7 +233,8 @@ def test_suite_unifies_target_dir_rustflags_source_hash_and_split_cargo_jobs(tmp
     assert xtask_j.extra_env["CARGO_TARGET_DIR"] == unified_target
     assert suite._xtask_env()["CARGO_TARGET_DIR"] == unified_target
     assert host_job.extra_env["RUSTFLAGS"] == xtask_j.extra_env["RUSTFLAGS"] == suite._xtask_env()["RUSTFLAGS"]
-    assert suite.TEST_THREADS == "4"
+    assert host_job.extra_env["RUST_TEST_THREADS"] == "4" and gui_job.extra_env["RUST_TEST_THREADS"] == "8"
+    assert suite.cargo_job([], tmp_path).extra_env["RUST_TEST_THREADS"] == "4", "both packages in one job: the smaller number"
 
     # Regression check: ensure_cargo_test_build compiles lico-host and lico-gui in separate invocations matching cargo_job.
     calls = []

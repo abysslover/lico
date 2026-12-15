@@ -36,7 +36,10 @@ REPO = testmap.REPO
 LOGS = REPO / "private" / "suite"
 COMPILE_JOBS = "2"        # rustc at opt-level 2 on the text libraries takes over a GiB each: a rebuild of the dependencies on all cores broke the memory bound
 GATE_COMPILE_JOBS = "4"   # gate builds workspace crates at opt-level 0 (measured cold peak 1973.7 MiB <= 3072 MiB)
-TEST_THREADS = "4"        # the unit tests of the program run at most this many at a time (keeps concurrent FontSystem peak RSS and CPU contention low)
+# How many unit tests run at a time, by package (M29-P13): with the small face database of its tests the window's 711 tests hold 190-205 MiB at 8 threads
+# (289-295 MiB at 4 before it) and take 10-14 s in place of 14-17 s; the host's tests wait on processes and gain little from more.
+TEST_THREADS = {"lico-host": "4", "lico-gui": "8"}
+SLOWEST = 10              # how many tests the summary of a run names
 RELEASE_SENSITIVE_TESTS = frozenset({
     "tests/test_host_core.py",
 })
@@ -220,7 +223,7 @@ def cargo_job(filters, out, package=None):
     job.extra_env = {"CARGO_NET_OFFLINE": "true", "CARGO_HOME": str(REPO / "private" / "cargo-home"),
                      "CARGO_TARGET_DIR": str(receipts.build_root() / "host_hostd"), "CARGO_BUILD_JOBS": GATE_COMPILE_JOBS,
                      "RUSTFLAGS": _lld_rustflags(os.environ.get("RUSTFLAGS", "")), "LICO_BUILD_PROFILE": profile,
-                     "LICO_BIN": str(receipts.build_root() / "host_hostd" / profile / "lico"), "RUST_TEST_THREADS": TEST_THREADS}      # the real program, for the unit tests that start it (helper::tests)
+                     "LICO_BIN": str(receipts.build_root() / "host_hostd" / profile / "lico"), "RUST_TEST_THREADS": TEST_THREADS.get(package, "4")}      # the real program, for the unit tests that start it (helper::tests)
     job.argv = ["cargo", "test", *pkg_args, "--lib", "--profile", "gate", *(["--", *filters] if filters else [])]      # cargo takes one filter; libtest takes any number after --
     return job
 
@@ -370,6 +373,15 @@ def passed(job, acceptance_only):
     if job.rc == 0 and selected_nothing(job):
         return False
     return job.rc == 0 or (job.rc == 5 and job.ledger is not None and job.name in acceptance_only)
+
+
+def summary(document, jobs, acceptance_only, broken, code, load):
+    """What a run leaves behind in `private/suite/<stamp>/summary.json`, whether or not it was asked for a ledger: how long, how much memory, what was skipped, what was slow, what
+    failed. The load of the machine is in it because the same suite takes twice as long beside other work (M29-P13)."""
+    short = {key: value for key, value in document.items() if key != "tests"}
+    return {**short, "exit_code": code, "guards": broken, "load_1min": load, "tests": len(document["tests"]),
+            "jobs": [{"name": job.name, "seconds": round(job.seconds, 1), "passed": passed(job, acceptance_only)} for job in sorted(jobs, key=lambda job: -job.seconds)],
+            "slowest_tests": [{key: row.get(key) for key in ("nodeid", "wall_s", "peak_rss_mib", "outcome")} for row in document["tests"][:SLOWEST]]}
 
 
 # --- run ------------------------------------------------------------------------------------------------------
@@ -532,6 +544,7 @@ def run(args):
         workers = max(1, min(args.workers, len(jobs)))
         for n in range(workers):
             slots.put(n + 1)
+        load = [round(os.getloadavg()[0], 1)]
         began = time.monotonic()                                 # the cold-run limit counts from here: the tests, not the build
         build_peak = tree.run_peak                               # the build (rustc and the linker, 1.2 GiB) is alone: the peak of the tests is judged from here
         tree.run_peak, tree.run_peak_at, tree.run_peak_split = 0, "", {}
@@ -642,9 +655,9 @@ def run(args):
             print(f"over budget: {seconds:.1f} s > {limit} s  {nodeid}")
         for line in broken:
             print("GUARD:", line)
-        if failing:
-            return 1
-        return 3 if broken else 0
+        code = 1 if failing else 3 if broken else 0
+        (out / "summary.json").write_text(json.dumps(summary(document, finished, acceptance_only, broken, code, load + [round(os.getloadavg()[0], 1)]), indent=1) + "\n")
+        return code
     finally:
         if prev_profile is None:
             os.environ.pop("LICO_BUILD_PROFILE", None)

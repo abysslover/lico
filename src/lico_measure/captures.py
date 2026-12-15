@@ -17,6 +17,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import keyboard
 from .p02 import LICO, ProtoConn
 from .rig import REPO, Xvfb, acquire_xvfb, machine_memory_file, open_answers, private_dir, release_xvfb, short_base
 from .xpixel import PixelReader
@@ -231,8 +232,7 @@ class ProductWindow:
 
     def type_text(self, text: str) -> None:
         since = self.frames()
-        delay = "40" if self.ime else "5"
-        subprocess.run(["xdotool", "type", "--delay", delay, text], env=self.env, check=True)
+        keyboard.type_text(self.env, text, 40 if self.ime else 5)
         self.settle(since, 0.9 if self.ime else 0.20)
 
     def hold(self, key: str, seconds: float) -> None:

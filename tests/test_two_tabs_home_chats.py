@@ -73,6 +73,8 @@ def test_two_tabs_a_home_pill_and_one_list_of_every_session_whose_cards_name_the
             assert there["chats_total"] == 3 and there["chats_scope"] == "all", there
             w.click(*_centre(w.ui()["sidebar"]["chats_entries"][-1]["rect"]))  # cl-alpha, the oldest, last in the list
             wait_for(lambda: (x := w.ui()["sidebar"]) and x["cwd"] == str(proj_a) and x["global_scope"] is False and x)
+            # a card that was clicked goes to the top when the next list comes: a place read before that is the place of another card after it (M29-P13)
+            wait_for(lambda: [e["provider_session"] for e in w.ui()["sidebar"]["chats_entries"]] == ["cl-alpha", "cl-beta", "cl-home"])
             home_card = next(e for e in w.ui()["sidebar"]["chats_entries"] if e["provider_session"] == "cl-home")
             w.click(*_centre(home_card["rect"]))
             home = wait_for(lambda: (x := w.ui()["sidebar"]) and x["global_scope"] is True and x["global_highlighted"] is True and x)

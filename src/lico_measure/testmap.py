@@ -43,6 +43,7 @@ class Selection:
         return sorted(every_file) if self.everything else sorted(self.files & set(every_file))
 
 
+@functools.lru_cache(maxsize=4096)      # by the text itself, never by the file: the selection asks for the same sources once for each component (M29-P13)
 def _clean_rs(text):
     return re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
 
@@ -311,7 +312,7 @@ def crate_names(text):
     """(the top-level modules a Rust source names through `crate::`, what it names in a shape this scan cannot read).
     Read: `crate::name::...` and a group `crate::{a, b::{c, d}, e as f}` in any layout. Comments are not code. Anything else after
     `crate::` (a glob, a path that continues on no name) is returned as unreadable, never skipped."""
-    text = re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
+    text = _clean_rs(text)
     names, unreadable = set(), []
     for match in re.finditer(r"\bcrate::", text):
         rest = text[match.end():]
@@ -378,6 +379,7 @@ def _py_ast_unchanged(path, base, root):
         return False
 
 
+@functools.lru_cache(maxsize=4096)
 def _strip_inline_cfg_tests(text):
     """Strip inline `#[cfg(test)] ... mod <ident> { ... }` blocks from comment-cleaned Rust source."""
     out, i, n, pat = [], 0, len(text), re.compile(r"#\[cfg\(test\)\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{")
@@ -475,7 +477,7 @@ def root_reexports(files, root=REPO):
     `lico_core` is in the root alone: without this a change of that component would select the tests of no module that uses it."""
     if HOST_ROOT not in files:
         return {}
-    text = re.sub(r"//[^\n]*|/\*.*?\*/", " ", (Path(root) / HOST_ROOT).read_text(errors="replace"), flags=re.S)
+    text = _clean_rs((Path(root) / HOST_ROOT).read_text(errors="replace"))
     found = {}
     for match in re.finditer(r"\bpub\s+use\s+(\w+)::", text):
         crate, rest = match.group(1), text[match.end():]
@@ -543,8 +545,10 @@ def component_consumers(files, package, root=REPO, submods=None, include_tests=T
         if not mod or f.startswith(HOSTD + "bin/") or f in cfg_test:
             continue
         text = (Path(root) / f).read_text(errors="replace")
+        if crate not in text:
+            continue
         if not include_tests:
-            text = _strip_inline_cfg_tests(re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.S))
+            text = _strip_inline_cfg_tests(_clean_rs(text))
         if pat.search(text):
             out.add(mod)
     return out
@@ -562,7 +566,7 @@ def component_users(files, package, names, reexports, root=REPO, submods=None, i
         if "unified" in users:
             root_pat = rf"\b(?:{'|'.join(re.escape(w) for w in sorted(wanted))})\b" if wanted else rf"\b{re.escape(crate)}\b"
             def _direct_root_hit(path):
-                text = re.sub(r"//[^\n]*|/\*.*?\*/", " ", (Path(root) / path).read_text(errors="replace"), flags=re.S)
+                text = _clean_rs((Path(root) / path).read_text(errors="replace"))
                 if path == HOST_ROOT:
                     text = re.sub(rf"\bpub\s+use\s+{re.escape(crate)}::[^;]*;", " ", text)
                 return bool(re.search(root_pat, text))

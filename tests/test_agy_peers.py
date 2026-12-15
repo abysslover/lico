@@ -6,10 +6,14 @@ tells it to begin a paragraph with the name, and `dispatch_assistant_mentions` s
 M25-P09 (the owner's words of 2026-11-26): handing over an `agy` conversation tells the receiver the conversation's number, not its text.
 """
 
+import json
+import subprocess
+import sys
+
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 
-from tests.test_agy_session import agy_host, folder_in, new_agy, records, say, sent
+from tests.test_agy_session import SIM, agy_host, folder_in, new_agy, records, say, sent
 from tests.adapter_helpers import wait_for
 from tests.account_helpers import registered
 
@@ -96,3 +100,24 @@ def test_handing_over_an_agy_conversation_gives_the_receiver_its_number_and_neve
             assert conn.call(op="transfer.send", to=ann, kind="conversation", **{"from": bee})["ok"] == 1
         finally:
             host.stop()
+
+
+TALKS = """import importlib.util, sys
+spec = importlib.util.spec_from_file_location("simulator", sys.argv[1])
+simulator = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(simulator)
+for turn in range(150):
+    one = simulator.Sim(sys.argv[2], None)      # a process that starts reads what is kept while the others write it
+    one.sessions[sys.argv[3]] = [{"role": "user", "text": "x" * 4000}] * (turn % 7 + 1)
+    one.save(sys.argv[3])
+"""
+
+
+def test_the_sessions_of_one_host_share_the_simulators_file_and_none_reads_half_of_it_or_loses_the_conversation_of_another(tmp_path):
+    received, names = tmp_path / "received.txt", ["ann", "bee", "cat", "dan"]
+    running = [subprocess.Popen([sys.executable, "-c", TALKS, str(SIM), str(received), name], stderr=subprocess.PIPE, text=True) for name in names]
+    ends = [(proc.communicate(timeout=60)[1][-300:], proc.returncode) for proc in running]
+    assert ends == [("", 0)] * len(names), ends
+    kept = json.loads((tmp_path / "received.txt.sessions").read_text())
+    assert {name: len(said) for name, said in kept.items()} == {name: 149 % 7 + 1 for name in names}
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["received.txt", "received.txt.sessions"]

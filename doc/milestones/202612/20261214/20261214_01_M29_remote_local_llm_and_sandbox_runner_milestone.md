@@ -1,6 +1,6 @@
 # M29 - Remote Local LLM Over SSH Tunnel And MIT Sandbox Runner
 
-- Status: implemented locally through M29-P12 (2026-12-15; P01..P04 published on `main` at `2748997`; holding P05..P12 push and merge for owner approval)
+- Status: implemented locally through M29-P13 (2026-12-15; P01..P04 published on `main` at `2748997`; holding P05..P13 push and merge for owner approval)
 - Version: 1.0.1
 - Project: Lico
 - Updated: 2026-12-15
@@ -42,6 +42,7 @@ Let a person use a Local LLM server running on an SSH host directly from Lico (G
 | M29-P10 | Default expanded chat-only (`fold_answers: false`, `lico-host-fs 0.0.3`), toolbar `fold_answers` toggle beside `chat_verbosity` (`lico-gui-primitives 0.0.3`), and hiding `[waiting for the person]` control marker (`lico-gui-transcript 0.0.4`) ([report](../../../reports/202612/20261215/20261215_09_M29-P10_fold_answers_toolbar_and_waiting_note_report.md)) | `0.9.86` | done (local) |
 | M29-P11 | Build/link unification (`host_hostd` + `rust-lld` + `--profile gate`), test-selection blast-radius reduction (`tests/*_helpers.py`, AST receipts, `#[cfg(test)]` & component scoping, `scan_index`), `lico-gui` / `lico-screen 0.0.2` / `lico-png 1.0.1` / `Xvfb` / `p02.py` / slow-test speedups, and `--workers 5` default ([report](../../../reports/202612/20261215/20261215_10_M29-P11_build_test_speed_and_resources_report.md)) | `0.9.87` | done (local) |
 | M29-P12 | Local LLM vision/multimodal support & capability probing (`lico-llm-wire 0.1.2`, `lico-convo 0.1.1`, `lico-toolloop 0.1.2`, `lico-local 0.0.7`), CLI `--image` + `--wait` (`lico-cli 0.0.2`, `lico-calls 0.0.3`, `lico-screen 0.0.3`), `--llm-ssh-host` / `--pane-host` separation (`lico-driver 0.0.4`, `lico-host-fs 0.0.4`), inference controls (`--effort`/`--thinking`/`--response-format`), CLI `--help`/`history latest`/live `turn_start` fixes, and `suite.py` separate `ensure_cargo_test_build` RSS fix ([report](../../../reports/202612/20261215/20261215_11_M29-P12_local_llm_vision_qa_and_cli_fixes_report.md)) | `0.9.88` | done (local) |
+| M29-P13 | Start cost and memory of the tests (`lico-core` and `lico-gui-primitives` optimized in the test profiles, regular faces for the `lico-gui` unit tests, memory sampler, selection cache, `summary.json` of every suite run) and the shared-file race of the `agy` simulator ([report](../../../reports/202612/20261215/20261215_12_M29-P13_gate_start_cost_and_test_resources_report.md)) | `0.9.89` | done (local) |
 
 ## Gate record
 
