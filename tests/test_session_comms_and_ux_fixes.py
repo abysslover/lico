@@ -256,7 +256,7 @@ def test_toolbar_send_to_session_copy_button_and_selection_invariants():
                 # M22-P04: the toolbar is three icons; `Send to session` is an entry of the Session menu
                 send0 = menu_entry(w, 1, "Send to session")
                 assert send0["enabled"] is False and send0["reason"] == "nothing to send: type in the input box or select lines"
-                assert [b["id"] for b in ui0["toolbar"]["buttons"]] == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "chat_verbosity", "theme"]
+                assert [b["id"] for b in ui0["toolbar"]["buttons"]] == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "fold_answers", "chat_verbosity", "theme"]
                 assert reader.selection_owner("CLIPBOARD") == 0 and reader.selection_owner("PRIMARY") == 0
 
                 # Toggle `chat_verbosity` to `detail` if needed so `payload_lines` shows the command pill too (giving >= 5 lines for multi-line drag selection).

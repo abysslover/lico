@@ -93,6 +93,7 @@ pub fn classify(text: &str) -> LineKind {
                     | "provider disconnected"
                     | "turn started"
                     | "turn completed"
+                    | "waiting for the person"
                     | "exit 0"
                     | "account changed"
                     | "peer turn started"

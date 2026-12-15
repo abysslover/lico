@@ -17,15 +17,20 @@ pub type Entry = (usize, i64, String, u16);
 /// The most blocks kept folded: past it the set starts again (as the set of the opened cards does).
 pub const MAX_FOLDED: usize = 512;
 
-/// What the click needs to remember, and the blocks that are the other way round than they began.
-#[derive(Default)]
+/// What the click needs to remember, and the blocks that are the other way round than they began (`start_open` defaults to `true` since M29-P10).
 pub struct State {
     /// `(session, seq of the first line)` of every block the person turned over (folded one that began open, opened one that began folded).
     pub folded: HashSet<(String, i64)>,
-    /// The setting `fold_answers` is off: every block begins open. Off by default of the type, so that the default is the owner's: answers and peers begin folded.
+    /// The setting `fold_answers` is off (`false`, default): every block begins open. Turned `false` only when `fold_answers` is `true`.
     pub start_open: bool,
     /// The selection as it was when the button went down (a press puts the pressed line in its place, so that a drag can start there); the first or the second click is told by it.
     pub before: Option<(usize, usize)>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self { folded: HashSet::new(), start_open: true, before: None }
+    }
 }
 
 impl State {

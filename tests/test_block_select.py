@@ -71,7 +71,7 @@ def test_a_click_selects_a_whole_block_a_second_one_folds_it_and_a_third_opens_i
 
 
 def test_the_conversation_begins_with_the_answer_folded_and_the_setting_turns_that_off():
-    """M25-P09 (the owner's words of 2026-11-26): only what the person wrote begins open; the setting `fold_answers` (More > Settings) turns it off."""
+    """M29-P10: default view starts expanded chat-only; the toolbar `fold_answers` icon and `settings.set` toggle folded <-> expanded."""
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
         log_dir = root / "logs"
@@ -86,27 +86,52 @@ def test_the_conversation_begins_with_the_answer_folded_and_the_setting_turns_th
             wait_for(lambda: status_of(conn, sid)["activity"] == "idle" and "[turn completed]" in records(log_dir, sid))
             made.update(sid=sid, gen=gen)
 
-        with ProductWindow(host_binary=LICO, host_args=[*args, "--log-dir", str(log_dir)], before_window=setup, answers_folded=True) as w:
+        with ProductWindow(host_binary=LICO, host_args=[*args, "--log-dir", str(log_dir)], before_window=setup) as w:
             w.proc.stdin.write("load\n")
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
             tab0 = u0["tabs"]["items"][0]
             w.click(*w.tab_body(tab0["session"]))
-            u = wait_for(lambda: (u := w.ui())["selected"] == made["sid"] and len(u["shown_lines"]) >= 4 and u)
-            assert u["shown_lines"] == [*QUESTION.split("\n"), PILL], u["shown_lines"]      # what the person wrote is open, the answer is one line
-            assert u["blocks"]["start_open"] is False and u["settings"].get("fold_answers", True) is True
+            u = wait_for(lambda: (u := w.ui())["selected"] == made["sid"] and len(u["shown_lines"]) >= 6 and u)
+            conn = Conn(w.socket)
+            assert u["shown_lines"] == [*QUESTION.split("\n"), *REPLY.split("\n")], u["shown_lines"]
+            assert u["blocks"]["start_open"] is True and conn.call(op="status")["settings"].get("fold_answers", False) is False
+            assert u["settings"].get("chat_verbosity", "chat") == "chat"
 
-            # a click on the folded line selects it, and what it holds is the whole answer
+            # the toolbar icon sits directly left of chat_verbosity and starts expanded (`unfold`, unlit), then toggles folded -> expanded
+            fbtn = next(b for b in u["toolbar"]["buttons"] if b["id"] == "fold_answers")
+            vbtn = next(b for b in u["toolbar"]["buttons"] if b["id"] == "chat_verbosity")
+            assert fbtn["icon"] == "unfold" and fbtn["active"] is False and fbtn["rect"][2] < vbtn["rect"][0]
+            w.click((fbtn["rect"][0] + fbtn["rect"][2]) / 2.0, (fbtn["rect"][1] + fbtn["rect"][3]) / 2.0)
+            u = wait_for(
+                lambda: (now := w.ui())
+                and now["blocks"]["start_open"] is False
+                and now["shown_lines"][3:] == [PILL]
+                and now
+            )
+            fbtn_fold = next(b for b in u["toolbar"]["buttons"] if b["id"] == "fold_answers")
+            assert fbtn_fold["icon"] == "fold" and fbtn_fold["active"] is True
+            assert conn.call(op="status")["settings"].get("fold_answers") is True
+
+            # a click on the folded line selects the whole answer without copying
             y0, y1, _raw = u["layout"]["lines"][3]
             w.click(u["layout"]["list_w"] + 300, (y0 + y1) / 2.0)
             u = wait_for(lambda: (now := w.ui()) and now["selection"] == REPLY and now)
             assert u["shown_lines"][3:] == [PILL] and u["copied"] == 0
 
-            # the setting off: every block begins open (the host keeps it; the window follows the status)
-            conn = Conn(w.socket)
-            assert conn.call(op="settings.set", fold_answers=False)["settings"]["fold_answers"] is False
-            u = wait_for(lambda: (now := w.ui()) and now["blocks"]["start_open"] is True and now)
-            assert u["shown_lines"] == [*QUESTION.split("\n"), *REPLY.split("\n")], u["shown_lines"]
-            assert conn.call(op="settings.set", fold_answers=True)["settings"].get("fold_answers", True) is True
-            wait_for(lambda: (now := w.ui()) and now["blocks"]["start_open"] is False and now["shown_lines"][3:] == [PILL])
+            # clicking fold_answers again returns to default expanded view
+            fbtn_fold = next(b for b in u["toolbar"]["buttons"] if b["id"] == "fold_answers")
+            w.click((fbtn_fold["rect"][0] + fbtn_fold["rect"][2]) / 2.0, (fbtn_fold["rect"][1] + fbtn_fold["rect"][3]) / 2.0)
+            wait_for(
+                lambda: (now := w.ui())
+                and now["blocks"]["start_open"] is True
+                and now["shown_lines"] == [*QUESTION.split("\n"), *REPLY.split("\n")]
+            )
+            assert conn.call(op="status")["settings"].get("fold_answers", False) is False
+
+            # settings.set parity keeps both directions intact
+            assert conn.call(op="settings.set", fold_answers=True)["settings"]["fold_answers"] is True
+            u = wait_for(lambda: (now := w.ui()) and now["blocks"]["start_open"] is False and now["shown_lines"][3:] == [PILL] and now)
+            assert conn.call(op="settings.set", fold_answers=False)["settings"].get("fold_answers", False) is False
+            wait_for(lambda: (now := w.ui()) and now["blocks"]["start_open"] is True and now["shown_lines"] == [*QUESTION.split("\n"), *REPLY.split("\n")])
 

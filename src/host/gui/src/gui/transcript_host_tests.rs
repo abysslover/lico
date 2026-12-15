@@ -253,34 +253,35 @@ mod block_fold_click {
         let label = |a: &App| a.menu_entries(4).into_iter().find(|e| e.cmd == Cmd::ToggleFoldAnswers).map(|e| e.label);
         assert_eq!((place_of(Cmd::ToggleFoldAnswers), group_of(Cmd::ToggleFoldAnswers)), (Place::Hide, Some("Settings")), "More > Settings, with the other settings");
         a.ui.block_fold = State::default();
-        assert_eq!(label(&a).as_deref(), Some("Start answers folded: on"), "on is the default");
+        assert_eq!(label(&a).as_deref(), Some("Start answers folded: off"), "off (expanded) is the default");
         a.toggle_fold_answers();
-        assert!(!a.ui.block_fold.start_open && a.ui.flash.as_deref() == Some("Could not change the setting."), "no host answered: nothing changed");
+        assert!(a.ui.block_fold.start_open && a.ui.flash.as_deref() == Some("Could not change the setting."), "no host answered: nothing changed");
         let dir = lico_host::handoff::Scratch::new("foldset");
-        let (path, host) = crate::gui::panel::sendto::tests::fake_host(&dir, vec![json!({"ok": 1, "settings": {"fold_answers": false}}), json!({"ok": 1, "settings": {}})]);
+        let (path, host) = crate::gui::panel::sendto::tests::fake_host(&dir, vec![json!({"ok": 1, "settings": {"fold_answers": true}}), json!({"ok": 1, "settings": {}})]);
         a.socket = path;
         a.ui.block_fold.folded.insert(("s1".into(), 3));
         a.toggle_fold_answers();
-        assert!(a.ui.block_fold.start_open && a.ui.block_fold.folded.is_empty(), "off: every block begins open, and what was turned over is not");
+        assert!(!a.ui.block_fold.start_open && a.ui.block_fold.folded.is_empty(), "on: answers begin folded, and what was turned over is not");
+        assert_eq!(label(&a).as_deref(), Some("Start answers folded: on"));
+        assert_eq!(a.ui.flash.as_deref(), Some("The answers of agents and peers begin folded: click one to open it."));
+        a.toggle_fold_answers();
+        assert!(a.ui.block_fold.start_open);
         assert_eq!(label(&a).as_deref(), Some("Start answers folded: off"));
         assert_eq!(a.ui.flash.as_deref(), Some("Every block of a conversation begins open."));
-        a.toggle_fold_answers();
-        assert!(!a.ui.block_fold.start_open);
-        assert_eq!(a.ui.flash.as_deref(), Some("The answers of agents and peers begin folded: click one to open it."));
-        assert_eq!(host.join().unwrap(), [json!({"op": "settings.set", "fold_answers": false}), json!({"op": "settings.set", "fold_answers": true})], "from on the next is off, from off the next is on");
+        assert_eq!(host.join().unwrap(), [json!({"op": "settings.set", "fold_answers": true}), json!({"op": "settings.set", "fold_answers": false})], "from off the next is on, from on the next is off");
     }
 
     #[test]
     fn the_window_knows_the_setting_from_the_hosts_settings_and_it_is_on_unless_the_host_says_false() {
         let mut a = app(1.0, false);
         a.ui.block_fold = State::default();
-        a.sync_settings(&json!({"fold_answers": false}));
-        assert!(a.ui.block_fold.start_open);
         a.sync_settings(&json!({"fold_answers": true}));
         assert!(!a.ui.block_fold.start_open);
         a.sync_settings(&json!({"fold_answers": false}));
+        assert!(a.ui.block_fold.start_open);
+        a.sync_settings(&json!({"fold_answers": true}));
         a.sync_settings(&json!({}));
-        assert!(!a.ui.block_fold.start_open, "a host that does not say is on: the default (and an older host has no such setting)");
+        assert!(a.ui.block_fold.start_open, "a host that does not say is off (expanded): the default");
     }
 
     #[test]
@@ -288,16 +289,18 @@ mod block_fold_click {
         let mut a = app(1.0, false);
         assert!(!a.ui.chat_detail, "chat only is the default");
         let btns = a.toolbar_entries();
-        assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "chat_verbosity", "theme"]);
+        assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "fold_answers", "chat_verbosity", "theme"]);
+        let fold = &btns[btns.len() - 3];
         let verb = &btns[btns.len() - 2];
         let thm = &btns[btns.len() - 1];
-        assert!(verb.at_right && thm.at_right && verb.icon == Some(crate::gui::ui::icons::Icon::ChatOnly));
+        assert!(fold.at_right && verb.at_right && thm.at_right && verb.icon == Some(crate::gui::ui::icons::Icon::ChatOnly));
 
         let mut buf = vec![0u32; 1280 * 720];
         assert!(a.compose(&mut buf, 1280, 720, 0).is_some());
+        let fold_r = a.ui.toolbar_geom.rect_of("fold_answers").unwrap();
         let verb_r = a.ui.toolbar_geom.rect_of("chat_verbosity").unwrap();
         let theme_r = a.ui.toolbar_geom.rect_of("theme").unwrap();
-        assert!(verb_r[2] < theme_r[0], "chat_verbosity must sit to the left of theme: {verb_r:?} vs {theme_r:?}");
+        assert!(fold_r[2] < verb_r[0] && verb_r[2] < theme_r[0], "fold_answers, chat_verbosity, theme order left to right: {fold_r:?} {verb_r:?} {theme_r:?}");
 
         a.ui.block_fold.set_start_open(true);
         for (seq, line) in [
@@ -305,12 +308,13 @@ mod block_fold_click {
             (2, "[tool pane] done (type)"),
             (3, "> args: {\"action\":\"type\"}"),
             (4, "> result: {\"ok\":true}"),
-            (5, "Checked."),
+            (5, "[waiting for the person]"),
+            (6, "Checked."),
         ] {
             a.push_line(seq, line.to_string());
         }
         assert_eq!(a.shown_lines_dump(), [">> pwd?", "Checked."]);
-        assert!(a.open_block_lines(0, 5).iter().all(|l| !l.contains("[tool pane]")));
+        assert!(a.open_block_lines(0, 6).iter().all(|l| !l.contains("[tool pane]")));
 
         let dir = lico_host::handoff::Scratch::new("verbosity");
         let (path, host) = crate::gui::panel::sendto::tests::fake_host(&dir, vec![json!({"ok": 1, "settings": {"chat_verbosity": "detail"}}), json!({"ok": 1, "settings": {}})]);
@@ -318,11 +322,42 @@ mod block_fold_click {
         a.toolbar_click("chat_verbosity");
         assert!(a.ui.chat_detail);
         assert_eq!(a.toolbar_entries()[btns.len() - 2].icon, Some(crate::gui::ui::icons::Icon::ChatDetail));
-        assert!(a.shown_lines_dump().iter().any(|l| l.contains("[tool pane] done (type)")));
+        let detail_lines = a.shown_lines_dump();
+        assert!(detail_lines.iter().any(|l| l.contains("[tool pane] done (type)")));
+        assert!(!detail_lines.iter().any(|l| l == "[waiting for the person]"));
         a.toolbar_click("chat_verbosity");
         assert!(!a.ui.chat_detail);
         assert_eq!(a.shown_lines_dump(), [">> pwd?", "Checked."]);
         assert_eq!(host.join().unwrap(), [json!({"op": "settings.set", "chat_verbosity": "detail"}), json!({"op": "settings.set", "chat_verbosity": "chat"})]);
+    }
+
+    #[test]
+    fn fold_answers_toolbar_icon_toggles_folded_and_expanded_beside_verbosity() {
+        use crate::gui::ui::icons::Icon;
+        let mut a = app(1.0, false);
+        a.ui.block_fold = State::default();
+        assert!(a.ui.block_fold.start_open, "answers begin expanded by default");
+        let btn = a.toolbar_entries().into_iter().find(|b| b.id == "fold_answers").unwrap();
+        assert_eq!((btn.icon, btn.active, btn.label.as_str()), (Some(Icon::Unfold), false, "Answers: expanded (all open)"));
+
+        for (seq, line) in [(1, ">> q"), (2, "First reply line"), (3, "Second reply line")] {
+            a.push_line(seq, line.to_string());
+        }
+        assert_eq!(a.shown_lines_dump(), [">> q", "First reply line", "Second reply line"]);
+
+        let dir = lico_host::handoff::Scratch::new("foldbar");
+        let (path, host) = crate::gui::panel::sendto::tests::fake_host(&dir, vec![json!({"ok": 1, "settings": {"fold_answers": true}}), json!({"ok": 1, "settings": {}})]);
+        a.socket = path;
+        a.toolbar_click("fold_answers");
+        assert!(!a.ui.block_fold.start_open);
+        let btn_fold = a.toolbar_entries().into_iter().find(|b| b.id == "fold_answers").unwrap();
+        assert_eq!((btn_fold.icon, btn_fold.active, btn_fold.label.as_str()), (Some(Icon::Fold), true, "Answers: folded (click to open)"));
+        assert_eq!(a.shown_lines_dump(), [">> q", "▸ First reply line  / 2 lines"]);
+
+        a.toolbar_click("fold_answers");
+        assert!(a.ui.block_fold.start_open);
+        assert_eq!(a.shown_lines_dump(), [">> q", "First reply line", "Second reply line"]);
+        assert_eq!(host.join().unwrap(), [json!({"op": "settings.set", "fold_answers": true}), json!({"op": "settings.set", "fold_answers": false})]);
     }
 }
 

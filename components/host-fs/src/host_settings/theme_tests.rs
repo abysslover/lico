@@ -110,3 +110,20 @@ fn chat_verbosity_defaults_to_chat_persists_detail_and_clears_back_to_default() 
     assert_eq!(chat_verbosity_value(&file), "chat");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn fold_answers_defaults_to_false_persists_true_and_clears_back_to_default() {
+    use super::fold_answers_enabled;
+    let (root, handoff, file) = state();
+    assert!(!fold_answers_enabled(&file));
+    assert!(status_json(&handoff).get("fold_answers").is_none());
+
+    let rep = update_settings(&handoff, Patch { fold_answers: Some(true), ..Default::default() }).unwrap();
+    assert_eq!(rep["settings"]["fold_answers"], json!(true));
+    assert!(fold_answers_enabled(&file));
+
+    let back = update_settings(&handoff, Patch { fold_answers: Some(false), ..Default::default() }).unwrap();
+    assert!(back["settings"].get("fold_answers").is_none());
+    assert!(!fold_answers_enabled(&file));
+    let _ = std::fs::remove_dir_all(&root);
+}

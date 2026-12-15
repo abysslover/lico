@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.9,
+    "compile_s": 2.0,
     "peak_mib": 0.0,
-    "wall_s": 0.02
+    "wall_s": 0.01
   },
-  "date": "2026-12-14",
-  "hash": "d79c59598931ab5e6ef4a6035a856d4cc86164ba63369e3ba486a18dad53c453",
+  "date": "2026-12-15",
+  "hash": "9194a023fbbd99fed14e31cc2fd76c86eae6af80b317799cc9fa48e46fd13851",
   "inputs": {
     "dependencies": [
       {
-        "hash": "d551003e2647981f8962cda5f8d15af45b9f8ab6bd90a22020e66a04ef8e89ce",
+        "hash": "cc07b1071c6e36a220d42175155f2356e3b9fc67f0333e5484f8041d83c06120",
         "name": "lico-gui-primitives"
       },
       {

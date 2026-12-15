@@ -181,12 +181,12 @@ mod pure {
     #[test]
     fn the_setting_changing_takes_what_the_person_turned_over_away_and_the_same_word_changes_nothing() {
         let mut state = State::default();
-        assert!(!state.start_open, "the default is the owner's: the answers begin folded");
+        assert!(state.start_open, "the default is expanded: answers begin open");
         state.folded.insert(("s1".into(), 4));
         state.before = Some((1, 2));
-        assert!(!state.set_start_open(false) && state.folded.len() == 1 && state.before.is_some(), "the same word: nothing changes");
-        assert!(state.set_start_open(true) && state.start_open && state.folded.is_empty() && state.before.is_none(), "a key means the other way round than it began, and the beginning has changed");
-        assert!(!state.set_start_open(true));
+        assert!(!state.set_start_open(true) && state.folded.len() == 1 && state.before.is_some(), "the same word: nothing changes");
+        assert!(state.set_start_open(false) && !state.start_open && state.folded.is_empty() && state.before.is_none(), "a key means the other way round than it began, and the beginning has changed");
+        assert!(!state.set_start_open(false));
     }
 }
 
@@ -214,7 +214,7 @@ mod look {
         state.folded.insert(("s1".into(), 4));
         state.folded.insert(("s1".into(), 9));
         state.folded.insert(("s2".into(), 4));
-        assert_eq!(state.json("s1", Some((2, 5))), serde_json::json!({"folded": 2, "start_open": false, "sel": [2, 5]}));
-        assert_eq!(state.json("s3", None), serde_json::json!({"folded": 0, "start_open": false, "sel": null}));
+        assert_eq!(state.json("s1", Some((2, 5))), serde_json::json!({"folded": 2, "start_open": true, "sel": [2, 5]}));
+        assert_eq!(state.json("s3", None), serde_json::json!({"folded": 0, "start_open": true, "sel": null}));
     }
 }

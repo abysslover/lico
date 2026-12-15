@@ -35,10 +35,10 @@ def test_the_toolbar_is_in_the_owners_order_with_the_theme_alone_at_the_right():
     with usual_umask(), private_dir() as directory:
         with ProductWindow(host_binary=LICO, host_args=program_args(directory)) as w:
             bar = buttons(w)
-            assert [b["id"] for b in bar] == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "chat_verbosity", "theme"], [b["id"] for b in bar]
+            assert [b["id"] for b in bar] == ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "fold_answers", "chat_verbosity", "theme"], [b["id"] for b in bar]
             gap = lambda a, b: bar[b]["rect"][0] - bar[a]["rect"][2]
             assert gap(1, 2) < gap(0, 1) and gap(2, 3) > gap(1, 2) and gap(3, 4) < gap(2, 3) and gap(4, 5) < gap(5, 6), "the icons are grouped: account, Bot and new session, search/browser/terminal, Dashboard"
-            assert bar[-2]["rect"][0] > 1000 and bar[-1]["rect"][0] > bar[-2]["rect"][2] and bar[-3]["rect"][2] < 700, "chat_verbosity and theme sit together at the right edge"
+            assert bar[-3]["rect"][0] > 950 and bar[-2]["rect"][0] > bar[-3]["rect"][2] and bar[-1]["rect"][0] > bar[-2]["rect"][2] and bar[-4]["rect"][2] < 700, "fold_answers, chat_verbosity and theme sit together at the right edge"
             shot(w, "project_1_toolbar.png")
 
 

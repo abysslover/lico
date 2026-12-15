@@ -94,12 +94,12 @@ fn blocks_tool_fold_and_block_fold_preserve_first_line_identity() {
     assert_ne!(cards[1].3 & ROLE_BOX, 0);
 
     let mut state = BlockFoldState::default();
-    assert!(!state.start_open);
+    assert!(state.start_open);
+    assert!(state.set_start_open(false));
     let folded = apply_block_fold(cards, &state.folded, "s1", state.start_open);
     assert_eq!(folded[2].2, pill("line 1", 2));
     assert_ne!(folded[2].3 & ROLE_BLOCK_FOLDED, 0);
-    assert!(state.set_start_open(true));
-    assert_eq!(state.json("s1", Some((0, 1)))["start_open"], true);
+    assert_eq!(state.json("s1", Some((0, 1)))["start_open"], false);
 }
 
 #[test]

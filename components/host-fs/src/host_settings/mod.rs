@@ -6,7 +6,7 @@
 //! - `clipboard_write` (M02-P04, S04b; SF-06): whether an AGENT may be offered `clipboard_write`; fails CLOSED (default `false`).
 //! - `notifications` (M02-P06, S02; NT-02): whether `lico-host` runs `notify-send` when a background session finishes or asks for approval; default `true`,
 //!   switched off when `settings.json` is a valid owner-only file with `"notifications": false`.
-//! - `fold_answers` (M25-P09): whether the conversation begins with the answers of the agents and of peer sessions folded to one line each (only what the person wrote is open); default `true`.
+//! - `fold_answers` (M25-P09, default `false` since M29-P10): whether the conversation begins with the answers of the agents and of peer sessions folded to one line each (default `false` opens all answers; `true` folds them).
 //! - `group_by` (M03-P02): how `lico gui` groups sessions in the sidebar (`"account"` default, or `"workspace"` rolling worktrees up under their repo).
 //! - `font_px` (M03-P02): logical text size in `lico gui` (`12..=20`, default `14`).
 //! - `last_cwd`, `last_view`, `last_session` (M05-P01): last working directory and workspace view (`"start"` | `"files"` | `"session"`) restored across `lico gui` restarts.
@@ -187,9 +187,9 @@ pub fn read_object(path: &Path) -> Option<Map<String, Value>> {
     }
 }
 
-/// Whether the conversation of `lico gui` begins with the answers folded (`M25-P09`). Default `true`; `false` when set to boolean `false` in a valid file.
+/// Whether the conversation of `lico gui` begins with the answers folded (`M25-P09`, default `false` since `M29-P10`). Default `false`; `true` when set to boolean `true` in a valid file.
 pub fn fold_answers_enabled(path: &Path) -> bool {
-    read_object(path).map_or(true, |map| map.get("fold_answers") != Some(&Value::Bool(false)))
+    read_object(path).is_some_and(|map| map.get("fold_answers") == Some(&Value::Bool(true)))
 }
 
 /// Whether the agent tool `clipboard_write` may be offered, judged now from the file at `path`. Any doubt is `false`.
@@ -358,8 +358,8 @@ pub fn status_json(handoff_dir: &Path) -> Value {
     if show_hidden_enabled(&path) {
         out["show_hidden"] = Value::Bool(true);
     }
-    if !fold_answers_enabled(&path) {
-        out["fold_answers"] = Value::Bool(false); // only when it is not the default, so that what an older window reads does not change
+    if fold_answers_enabled(&path) {
+        out["fold_answers"] = Value::Bool(true); // only when it is not the default (`false`)
     }
     let theme = theme_value(&path);
     if theme != "dark" {
@@ -516,7 +516,11 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         map.insert("notifications".into(), Value::Bool(enabled));
     }
     if let Some(fold) = patch.fold_answers {
-        map.insert("fold_answers".into(), Value::Bool(fold));
+        if fold {
+            map.insert("fold_answers".into(), Value::Bool(true));
+        } else {
+            map.remove("fold_answers");
+        }
     }
     for (key, word) in [("native_claude", patch.native_claude), ("native_codex", patch.native_codex)] {
         match word {

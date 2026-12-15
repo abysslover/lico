@@ -73,7 +73,7 @@ class ProductWindow:
         # path_prefix: a directory put first on PATH of the host and the window (a stand-in for a provider program);
         # before_window(self): called once the first host is up and before the window starts; env_extra: more environment for both;
         # host_args: more arguments for the first host; answers_folded: keep the window's default (M25-P09: the answers of agents and peers begin folded) -- the tests of the other
-        # features read the answers, so without it the run starts with the setting `fold_answers` off
+        # features read the answers, so without `answers_folded=True` the host already starts expanded by default (`fold_answers: false`)
         self.answers_folded = answers_folded
         self.host_binary, self.host_sessions, self.old_host = host_binary, host_sessions, None
         self.path_prefix, self.before_window, self.env_extra, self.host_args = path_prefix, before_window, env_extra or {}, host_args or []
@@ -105,14 +105,10 @@ class ProductWindow:
             self.env["PATH"] = f"{self.path_prefix}:{self.env['PATH']}"
         self.socket = str(self.runtime / "lico" / "host.sock")
         self.old_pid = None
-        if not self.answers_folded:
-            self._answers_open()          # before a host of another build starts: a host reads its settings file once, when it starts
         if self.host_binary:              # a host started from another build, at the socket the window will look for
             self.start_host()
         if self.before_window:
             self.before_window(self)
-        if not self.answers_folded:
-            self._answers_open()
         self.method = None
         if self.ime:                      # a private ibus with the Hangul engine, bound to this display
             from .ime import InputMethod

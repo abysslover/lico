@@ -310,6 +310,19 @@ fn the_moon_is_a_crescent_the_sun_a_disc_with_eight_rays_and_the_auto_picture_a_
 }
 
 #[test]
+fn fold_has_top_and_bottom_bars_while_unfold_has_center_bar() {
+    let (fold, _) = canvas_n(Icon::Fold, 128);
+    let (unfold, _) = canvas_n(Icon::Unfold, 128);
+    let row = |buf: &[u32], y: usize| (0..128).filter(|&x| buf[y * 128 + x] == INK).count();
+    let mid = 64;
+    assert_ne!(fold, unfold);
+    assert!(row(&fold, mid) < row(&unfold, mid), "unfold draws a horizontal center bar across the middle");
+    let fold_px = inked_n(&fold, 128);
+    let (top, bot) = (fold_px.iter().map(|p| p.1).min().unwrap(), fold_px.iter().map(|p| p.1).max().unwrap());
+    assert!(row(&fold, top) > 30 && row(&fold, bot) > 30, "fold draws top and bottom horizontal bars");
+}
+
+#[test]
 fn a_rectangle_too_small_to_hold_an_icon_gets_none() {
     for icon in Icon::ALL {
         let mut buf = vec![BG; 64 * 64];

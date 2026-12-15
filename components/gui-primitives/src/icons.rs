@@ -50,6 +50,10 @@ pub enum Icon {
     ChatOnly,
     /// Speech bubble with interior detail lines for detailed transcript mode (`M29-P08`).
     ChatDetail,
+    /// Top/bottom bars with inward chevrons for folded answers (default, `M29-P10`).
+    Fold,
+    /// Center bar with outward chevrons for expanded answers (`M29-P10`).
+    Unfold,
 }
 
 impl Icon {
@@ -85,6 +89,8 @@ impl Icon {
             Icon::Dashboard => "dashboard",
             Icon::ChatOnly => "chat_only",
             Icon::ChatDetail => "chat_detail",
+            Icon::Fold => "fold",
+            Icon::Unfold => "unfold",
         }
     }
 
@@ -98,7 +104,7 @@ impl Icon {
         }
     }
 
-    pub const ALL: [Icon; 29] = [Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail];
+    pub const ALL: [Icon; 31] = [Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::Fold, Icon::Unfold];
 }
 
 type Put<'a> = dyn FnMut(f32, f32, f32, f32, u32) + 'a;
@@ -143,6 +149,35 @@ fn draw_chat_bubble(put: &mut Put, x0: f32, y0: f32, x1: f32, y1: f32, side: f32
             put(ix0, l1, ix1, l1 + lt, ink);
             put(ix0, l2, (ix0 + (ix1 - ix0) * 0.72).round().max(ix0 + lt), l2 + lt, ink);
         }
+    }
+}
+
+fn draw_fold_toggle(put: &mut Put, x0: f32, y0: f32, x1: f32, y1: f32, cx: f32, cy: f32, side: f32, ink: u32, expanded: bool) {
+    let bar = (side * 0.10).round().max(2.0);
+    let tc = (side * 0.11).round().max(2.0);
+    let reach = side * 0.28;
+    if !expanded {
+        put(x0, y0, x1, y0 + bar, ink);
+        put(x0, y1 - bar, x1, y1, ink);
+        let top_y = y0 + side * 0.24;
+        let top_tip = cy - side * 0.08;
+        stroke(put, (cx - reach, top_y), (cx, top_tip), tc, ink);
+        stroke(put, (cx, top_tip), (cx + reach, top_y), tc, ink);
+        let bot_y = y1 - side * 0.24;
+        let bot_tip = cy + side * 0.08;
+        stroke(put, (cx - reach, bot_y), (cx, bot_tip), tc, ink);
+        stroke(put, (cx, bot_tip), (cx + reach, bot_y), tc, ink);
+    } else {
+        let my = (cy - bar * 0.5).round();
+        put(x0, my, x1, my + bar, ink);
+        let up_base = cy - side * 0.18;
+        let up_tip = y0 + tc * 0.5;
+        stroke(put, (cx - reach, up_base), (cx, up_tip), tc, ink);
+        stroke(put, (cx, up_tip), (cx + reach, up_base), tc, ink);
+        let dn_base = cy + side * 0.18;
+        let dn_tip = y1 - tc * 0.5;
+        stroke(put, (cx - reach, dn_base), (cx, dn_tip), tc, ink);
+        stroke(put, (cx, dn_tip), (cx + reach, dn_base), tc, ink);
     }
 }
 
@@ -455,6 +490,8 @@ pub fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: Rect, i
         }
         Icon::ChatOnly => draw_chat_bubble(&mut put, x0, y0, x1, y1, side, ink, ground, false),
         Icon::ChatDetail => draw_chat_bubble(&mut put, x0, y0, x1, y1, side, ink, ground, true),
+        Icon::Fold => draw_fold_toggle(&mut put, x0, y0, x1, y1, cx, cy, side, ink, false),
+        Icon::Unfold => draw_fold_toggle(&mut put, x0, y0, x1, y1, cx, cy, side, ink, true),
     }
 }
 

@@ -202,6 +202,15 @@ impl App {
         if self.can_copy() {
             out.push(ToolBtn { label: "Copy".into(), id: "copy", cmd: Cmd::Copy, active: false, reason: None, icon: None, gap_before: false, at_right: false });
         }
+        let mut fold_btn = icon_btn(
+            if self.ui.block_fold.start_open { "Answers: expanded (all open)" } else { "Answers: folded (click to open)" },
+            "fold_answers",
+            Cmd::ToggleFoldAnswers,
+            if self.ui.block_fold.start_open { Icon::Unfold } else { Icon::Fold },
+        );
+        fold_btn.active = !self.ui.block_fold.start_open;
+        fold_btn.at_right = true;
+        out.push(fold_btn);
         let mut verbosity = icon_btn(
             if self.ui.chat_detail { "Chat view: detail (tools shown)" } else { "Chat view: chat only (tools hidden)" },
             "chat_verbosity",
@@ -237,6 +246,7 @@ impl App {
                     | Cmd::BotHere
                     | Cmd::Dashboard
                     | Cmd::Accounts
+                    | Cmd::ToggleFoldAnswers
                     | Cmd::ToggleChatVerbosity
                     | Cmd::CycleTheme
                     | Cmd::Words
@@ -387,7 +397,7 @@ impl App {
         let right_sum = |gap: f32| -> f32 { tool_entries.iter().zip(&widths).filter(|(b, _)| b.at_right).map(|(_, w)| *w + gap * s).sum() };
         let right_count = tool_entries.iter().filter(|b| b.at_right).count();
         let right_w = right_sum(gap);
-        // the panel's own buttons come before the right-edge controls (`chat_verbosity` and `theme`): when the row is narrow, right-edge controls yield cleanly (`chat_verbosity` stays reachable from `More > Show`) so no Files button is pushed out (`M27-P04`)
+        // the panel's own buttons come before the right-edge controls (`fold_answers`, `chat_verbosity`, and `theme`): when the row is narrow, right-edge controls yield cleanly (`fold_answers` stays in `More > Settings` and `chat_verbosity` in `More > Show`) so no Files button is pushed out (`M27-P04`)
         let left_w = used(pad, gap, group_gap) - right_w;
         let theme_out = texts > 0 && left_w + right_w + group_gap.min(right_sep) > edge - tx;
         if theme_out && left_w > edge - tx {

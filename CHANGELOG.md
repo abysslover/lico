@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.86 — 2026-12-15 (`M29-P10`)
+
+- **Default expanded chat-only view (`fold_answers: false`, `chat_verbosity: "chat"`), `fold_answers` toolbar toggle, and hiding `[waiting for the person]` control markers.**
+  - `components/host-fs` (`0.0.3`): changed `fold_answers` default to `false` (omitted from disk/status when `false`; `true` when toggled on).
+  - `components/gui-primitives` (`0.0.3`): added `Icon::Fold` (`"fold"`) and `Icon::Unfold` (`"unfold"`), bringing `Icon::ALL` to `31` icons.
+  - `components/gui-transcript` (`0.0.4`): defaulted `block_fold::State::start_open` to `true` (all answers expanded by default) and classified `[waiting for the person]` as `LineKind::ControlEvent` so normal chat transcripts hide the internal turn-waiting marker while keeping `.seg` logs, `Show internal events`, and `detail`-mode `[tool ...] waiting for the person` cards intact.
+  - `lico-gui`: added the `fold_answers` toggle icon immediately left of `chat_verbosity` at the right edge of the toolbar (`fold_answers`, `chat_verbosity`, `theme`), synced with `settings.set` `fold_answers` (`"unfold"` default expanded <-> `"fold"` folded).
+
 ## 0.9.85 — 2026-12-15 (`M29-P09`)
 
 - **Local LLM working-directory grounding, vision-tool hallucination prevention, and SSH-aware `pane open terminal`.**

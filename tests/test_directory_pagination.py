@@ -68,13 +68,14 @@ def test_large_directory_pagination_toolbar_keys_wheel_and_top_row_visibility():
                 lambda: (u := w.ui())["panel"] is not None
                 and u["panel"]["files"] is not None
                 and u["panel"]["files"]["entry_count"] == 560
-                and all(b["rect"] for b in u["toolbar"]["buttons"] if b["id"] not in ("chat_verbosity", "theme"))  # M27-P04 + M29-P08: right-edge icons give way before Files buttons
+                and all(b["rect"] for b in u["toolbar"]["buttons"] if b["id"] not in ("fold_answers", "chat_verbosity", "theme"))  # M27-P04 + M29-P08 + M29-P10: right-edge icons give way before Files buttons
                 and u
             )
             f1 = u1["panel"]["files"]
-            # M27-P04 + M29-P08: at this size the Files screen's own buttons come before the right-edge icons, which yield (theme stays reachable in View menu)
+            # M27-P04 + M29-P08 + M29-P10: at this size the Files screen's own buttons come before the right-edge icons, which yield (theme stays reachable in View menu)
             assert next(b for b in u1["toolbar"]["buttons"] if b["id"] == "theme")["rect"] is None, u1["toolbar"]["buttons"]
             assert next(b for b in u1["toolbar"]["buttons"] if b["id"] == "chat_verbosity")["rect"] is None, u1["toolbar"]["buttons"]
+            assert next(b for b in u1["toolbar"]["buttons"] if b["id"] == "fold_answers")["rect"] is None, u1["toolbar"]["buttons"]
             # M24-P09: at this text size the doubled icons and the Files screen's six words do not fit one row, so the icons give way (square, never under the old side) before any button is pushed out
             title = u1["menu"]["titles"][0]["rect"]
             scale = (title[3] - title[1]) / (u1["settings"]["font_px"] + 10)  # M24-P11g: the menu bar is (line + 6) x scale, the height of the left column's tabs (it was line + 4)

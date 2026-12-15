@@ -213,12 +213,14 @@ fn files_toolbar_keeps_theme_at_14px_and_fits_all_panel_buttons_at_20px() {
         assert!(app.ui.toolbar_geom.rect_of(btn.id).is_some(), "14px missing {}", btn.id);
     }
     let acc_14 = app.ui.toolbar_geom.rect_of("accounts").unwrap();
-    assert!(acc_14[3] - acc_14[1] >= 34.0, "{acc_14:?}");
+    // 10 icons (including 3 right-edge icons) + 6 text buttons compress `icon_fit` to 33.0 px at 1200x800 (above 25.0 px at 20px)
+    assert!(acc_14[3] - acc_14[1] >= 33.0, "{acc_14:?}");
 
     app.apply_font_px(20);
     assert!(app.compose(&mut buf, 1200, 800, 0).is_some());
     assert_eq!(app.ui.toolbar_geom.rect_of("theme"), None, "20px drops right-edge icons first");
     assert_eq!(app.ui.toolbar_geom.rect_of("chat_verbosity"), None, "20px drops chat_verbosity with theme");
+    assert_eq!(app.ui.toolbar_geom.rect_of("fold_answers"), None, "20px drops fold_answers with theme");
     for btn in app.toolbar_entries().into_iter().filter(|b| !b.at_right) {
         let r = app.ui.toolbar_geom.rect_of(btn.id).unwrap_or_else(|| panic!("20px missing {}", btn.id));
         assert!(r[2] <= 1200.0, "{} exceeded 1200: {r:?}", btn.id);

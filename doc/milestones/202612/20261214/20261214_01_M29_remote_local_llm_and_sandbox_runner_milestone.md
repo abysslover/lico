@@ -1,6 +1,6 @@
 # M29 - Remote Local LLM Over SSH Tunnel And MIT Sandbox Runner
 
-- Status: implemented locally through M29-P09 (2026-12-15; P01..P04 published on `main` at `2748997`; holding P05..P09 push and merge for owner approval)
+- Status: implemented locally through M29-P10 (2026-12-15; P01..P04 published on `main` at `2748997`; holding P05..P10 push and merge for owner approval)
 - Version: 1.0.1
 - Project: Lico
 - Updated: 2026-12-15
@@ -39,6 +39,7 @@ Let a person use a Local LLM server running on an SSH host directly from Lico (G
 | M29-P07 | Local LLM `[tool <name>] ...` transcript folding & badge styling (`lico-gui-transcript 0.0.2`), `"tool "` stem reservation (`lico-text 0.0.2`), continuation alignment (`lico-calls 0.0.2`), and pre-tool buffer flush (`lico-local 0.0.4`) | `0.9.83` | done (`b62f790`, local) |
 | M29-P08 | Expandable Local LLM tool arguments/results (`lico-toolloop 0.1.1`, `lico-local 0.0.5`, `lico-gui-transcript 0.0.3`) and `chat_verbosity` toggle icon left of `Theme` (`lico-gui-primitives 0.0.2`, `lico-host-fs 0.0.2`, `"chat"` default vs `"detail"`) | `0.9.84` | done (local) |
 | M29-P09 | Local LLM `ssh_host`/`cwd` context grounding (`lico-driver 0.0.3`, `lico-local 0.0.6`), blocking text-only vision hallucination (`capture`/`computer` + `Answer::Blocks`), and SSH-aware `pane open terminal` | `0.9.85` | done (local) |
+| M29-P10 | Default expanded chat-only (`fold_answers: false`, `lico-host-fs 0.0.3`), toolbar `fold_answers` toggle beside `chat_verbosity` (`lico-gui-primitives 0.0.3`), and hiding `[waiting for the person]` control marker (`lico-gui-transcript 0.0.4`) ([report](../../../reports/202612/20261215/20261215_09_M29-P10_fold_answers_toolbar_and_waiting_note_report.md)) | `0.9.86` | done (local) |
 
 ## Gate record
 

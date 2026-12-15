@@ -37,6 +37,7 @@ def open_long(directory, count):
     put_store(directory, long_turns(count))
     Path(directory, "agy_received.txt.sessions").write_text(json.dumps({CONVERSATION: EARLIER}), encoding="utf-8")
     host, log, received = agy_host(directory)
+    assert Conn(host.socket).call(op="settings.set", fold_answers=True)["ok"] == 1
     made = Conn(host.socket).call(op="session.create", kind="agy", cwd=str(folder), resume_id=CONVERSATION)
     assert made["ok"] == 1, made
     wait_for(lambda: resumes(received) == [("session/resume", CONVERSATION)])

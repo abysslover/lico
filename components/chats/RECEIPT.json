@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 5.5,
-    "peak_mib": 63.2,
-    "wall_s": 1.4
+    "compile_s": 8.8,
+    "peak_mib": 81.7,
+    "wall_s": 1.64
   },
-  "date": "2026-12-14",
-  "hash": "6f95bf556d3d26a0a2e02e84175d2ddb5eb8046fcd75a24d41bc9fe68748af6b",
+  "date": "2026-12-15",
+  "hash": "a8c3161ec739254262890c4c7668af6f26236434beae66029d99a717e68a195d",
   "inputs": {
     "dependencies": [
       {
@@ -26,7 +26,7 @@
         "name": "lico-core"
       },
       {
-        "hash": "4dcb97cd45e22ed8c2c32ce68a009d2f4cef639245ba91facf6c8a72f1ca837c",
+        "hash": "349caf32dba75dea6a250988bea7eebcd847186fd217361a9247440cba6a4962",
         "name": "lico-host-fs"
       },
       {

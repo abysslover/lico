@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.2: the specification
+# lico-gui-primitives 0.0.3: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -11,7 +11,7 @@
 | `theme` | `Choice` (`Dark`, `Light`, `System`), `Mode` (`Dark`, `Light`), `resolve`, `tone_with`, `set_mode`, `mode`, `Scope`, `scoped`, `tone`, `tone_ink`, `parse_system` |
 | `scroll` | `Cause` (18 variants, `Cause::ALL`, `Cause::name`), `Extent`, `Key`, `LineRec`, `Overlay`, `Composed`, `Now`, `Shift`, `decide` |
 | `controls` | `Rect`, `Action`, `Hit`, `Controls` (`begin`, `label_buffer`, `glyph_spans`, `width`, `text`, `button`, `row`, `target`, `hit_at`), `fill`, `wrap_cols` |
-| `icons` | `Icon` (29 variants, `Icon::ALL`, `Icon::name`, `Icon::of_agent`), `draw` |
+| `icons` | `Icon` (31 variants, `Icon::ALL`, `Icon::name`, `Icon::of_agent`), `draw` |
 
 ## Invariants
 
@@ -29,5 +29,5 @@
 - 31 unit tests moved from `src/host/gui/src/gui/`:
   - `theme_tests.rs` (12): choice cycling, word parsing, system theme parsing/resolution, lightness mirroring involution, alpha preservation, thread-local isolation, `Scope` restoration, and `tone_ink`.
   - `scroll.rs` (5): upward shift geometry, bottom-only additions, all 17 non-shift `Cause` branches, dropped-line overhang bounds, and prompt/header overhang clamping.
-  - `icons_tests.rs` (15): bounds clipping, visual/name uniqueness across all 29 icons, bar counts/holes on `Level`, speech bubble interior detail comparison, centering, piece counts, `of_agent`, and too-small rectangles.
+  - `icons_tests.rs` (16): bounds clipping, visual/name uniqueness across all 31 icons, bar counts/holes on `Level`, speech bubble interior detail comparison, fold/unfold bars, centering, piece counts, `of_agent`, and too-small rectangles.
 - Contract tests (`tests/contract.rs`): root constants and `wide()`, `pixels::blend`/`rect`/`keep_rows`/`blit_with`/`line_extent`, `controls::Controls` caching/hit-testing/`wrap_cols`, `theme`, `scroll`, and `icons`.

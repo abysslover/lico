@@ -1,4 +1,4 @@
-# lico-gui-transcript 0.0.3: the specification
+# lico-gui-transcript 0.0.4: the specification
 
 **Purpose.** Provide the pure transcript model (`transcript`, `header`), conversation block boundaries and timestamp formatting (`blocks`), collapsible tool/command card folding (`tool_fold`), conversation block folding state (`block_fold`), and timestamp query cache and gutter painting (`times`), with zero dependency on `lico-gui`, `lico-host`, or window/event-loop state.
 
@@ -37,7 +37,7 @@ The code was extracted from `src/host/gui/src/gui/` (`blocks.rs`, `blocks_tests.
 ### `block_fold`
 | Name | Meaning |
 |---|---|
-| `MAX_FOLDED` (512), `Entry`, `State` (`folded`, `start_open`, `before`) | Tracks blocks turned over from their initial state (`User` open, `Peer`/`Response` folded when `!start_open`). |
+| `MAX_FOLDED` (512), `Entry`, `State` (`folded`, `start_open`, `before`) | Tracks blocks turned over from their initial state (`start_open` defaults to `true`, so answers start open unless `fold_answers` is enabled). |
 | `foldable`, `pill`, `begins_folded`, `apply` | Folds eligible multi-line or overlong blocks into one summary row keeping the first line's raw index, `seq`, and role colour. |
 
 ### `times`
@@ -63,7 +63,7 @@ All pure computations are total or return `Option`/`bool`; malformed `stamps` re
 
 ## Versioning
 
-`0.0.3` (`Cargo.toml` and `RECEIPT.json`).
+`0.0.4` (`Cargo.toml` and `RECEIPT.json`).
 
 ## Tests
 

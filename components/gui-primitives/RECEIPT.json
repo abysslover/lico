@@ -5,23 +5,23 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.4,
+    "compile_s": 6.5,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
-  "date": "2026-12-14",
-  "hash": "d551003e2647981f8962cda5f8d15af45b9f8ab6bd90a22020e66a04ef8e89ce",
+  "date": "2026-12-15",
+  "hash": "cc07b1071c6e36a220d42175155f2356e3b9fc67f0333e5484f8041d83c06120",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "288d35394a53ce1339457a7859fdbd35eae5cd3d5ba39a12e7b8b9935053fc14"
+        "0fbb6ac04e1ed7cc7943925ad3941eec22d3f6da830c20876b5c6e2c7794c943"
       ],
       [
         "SPEC.md",
-        "c19c88c8c9f46569fa08f7bda9f4dba414c51625ed0f1e3a31a4406a242e25a2"
+        "700625a6466527191d34344578e561b90639d40ce3aa4ee42beebb41875091bb"
       ],
       [
         "src/controls.rs",
@@ -29,11 +29,11 @@
       ],
       [
         "src/icons.rs",
-        "7074877cb7b8685f1f15283e6fe7faa405f6758b6cac8543520c5b2796bc8380"
+        "5e63f3774e369f547dfd9f2a15b86cdaa6e4f94af65e98ebb658b198ca66b628"
       ],
       [
         "src/icons_tests.rs",
-        "af3017d8f1c7a7c7feddcdd7392d6afed034e8652059d8ef460f91d094c842a5"
+        "7e2cf25f982031810dbb9d3fb89a22051174706684abad205ca9250ce39999a1"
       ],
       [
         "src/lib.rs",
@@ -57,18 +57,18 @@
       ],
       [
         "tests/contract.rs",
-        "8748aa175a2132c9f8ec6b8b3f889a5aba3b77bbd4389dd48573e08afb6cbecb"
+        "3e7729edccdee0e4c000cbd824eb5c2f3f8d6d085cfbdf83b1f8cb0a92ea744b"
       ]
     ],
     "lock": "d7efd0a7a7eb25218a7ce848b1eb6928465a7569604a6f4a3189e9480e0adf8c",
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 36,
+    "count": 37,
     "failed": 0,
     "ignored": 0,
-    "passed": 36
+    "passed": 37
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.2"
+  "version": "0.0.3"
 }

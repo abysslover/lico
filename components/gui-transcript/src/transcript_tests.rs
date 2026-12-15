@@ -10,6 +10,7 @@ fn internal_control_events_are_classified_for_hiding_while_errors_tools_forged_l
         "[provider disconnected]",
         "[turn started]",
         "[turn completed]",
+        "[waiting for the person]",
         "[exit 0]",
         "[account changed]",
         "[continued yes]",
@@ -292,4 +293,23 @@ fn filter_chat_only_drops_all_tool_command_patch_and_pane_cards_while_keeping_co
             "final answer",
         ]
     );
+}
+
+#[test]
+fn waiting_for_the_person_hides_in_normal_view_while_events_and_tool_cards_keep_it() {
+    let raw: VecDeque<(i64, String)> = [
+        ">> check dir",
+        "[tool capture] waiting for the person",
+        "[waiting for the person]",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, s)| (i as i64, s.to_string()))
+    .collect();
+
+    assert_eq!(classify("[tool capture] waiting for the person"), LineKind::Tool);
+    let normal: Vec<String> = compute_visible_transcript(&raw, raw.len(), false).into_iter().map(|(_, _, t, _)| t).collect();
+    assert_eq!(normal, vec![">> check dir", "[tool capture] waiting for the person"]);
+    let with_events: Vec<String> = compute_visible_transcript(&raw, raw.len(), true).into_iter().map(|(_, _, t, _)| t).collect();
+    assert_eq!(with_events, vec![">> check dir", "[tool capture] waiting for the person", "[waiting for the person]"]);
 }
