@@ -9,11 +9,11 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 
 from tests.gui_helpers import menu_reveal
-from tests.test_claude_adapter import new_claude, records
-from tests.test_codex_adapter import wait_for
-from tests.test_new_session_screen import claude_args
-from tests.test_recovery import registered
-from tests.test_session_actions_window import panel, row_centre
+from tests.adapter_helpers import new_claude, records
+from tests.adapter_helpers import wait_for
+from tests.adapter_helpers import claude_args
+from tests.account_helpers import registered
+from tests.gui_helpers import panel, row_centre
 
 DRAFT = "please check the login test"
 

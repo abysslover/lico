@@ -12,11 +12,11 @@ from lico_measure.p02 import ProtoConn as Conn, cli
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 
-from tests.test_continue import three_programs
+from tests.domain_helpers import three_programs
 from tests.test_continue_records import jsonl, write
 from tests.test_pinned_bot import ADDRESS, folders, pin
 from tests.test_pin_session import new
-from tests.test_tool_connection import config_of, rpc
+from tests.domain_helpers import config_of, rpc
 
 IN_ID = "7c1d2e3f-0000-4000-8000-0000000000a1"
 DEEP_ID = "7c1d2e3f-0000-4000-8000-0000000000a2"

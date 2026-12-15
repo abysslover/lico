@@ -12,15 +12,19 @@ import queue
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
 
 from .p02 import LICO, ProtoConn
-from .rig import REPO, Xvfb, machine_memory_file, open_answers, private_dir, short_base
+from .rig import REPO, Xvfb, acquire_xvfb, machine_memory_file, open_answers, private_dir, release_xvfb, short_base
+from .xpixel import PixelReader
 
 TEXT_X = 334          # the main area starts right of the session list (LIST_W 330 in gui/ui.rs)
 GRAY_THRESHOLD = 140  # text is light on a near-black background
+_POLL_DELAYS = (0.005, 0.01, 0.02, 0.03)
+_ORIG_XVFB = Xvfb
 
 
 def settled_account(ui, socket: str, upto: float = 10.0) -> dict:
@@ -33,6 +37,7 @@ def settled_account(ui, socket: str, upto: float = 10.0) -> dict:
     conn = ProtoConn(socket, timeout=10)
     try:
         end = time.monotonic() + upto
+        step = 0
         while True:
             said = {s["session"]: (s.get("state", ""), s.get("activity", ""), max(s.get("last_active_at", 0), s.get("state_at", 0)))
                     for s in conn.call(op="status")["sessions"] if isinstance(s.get("provider"), str)}
@@ -44,7 +49,8 @@ def settled_account(ui, socket: str, upto: float = 10.0) -> dict:
             if time.monotonic() >= end:
                 raise TimeoutError(f"the window did not draw what the host says: lists {frame['listings']}, a frame wanted for {frame['listing_wanted']}, drawn after {frame['listing_drawn']}, "
                                    f"differing {sorted(k for k in set(rows) | set(said) if rows.get(k) != said.get(k))}")
-            time.sleep(0.03)
+            time.sleep(_POLL_DELAYS[min(step, len(_POLL_DELAYS) - 1)])
+            step += 1
     finally:
         conn.close()
 
@@ -52,13 +58,15 @@ def settled_account(ui, socket: str, upto: float = 10.0) -> dict:
 def settled_tab(ui, socket: str, session: str, upto: float = 10.0) -> dict:
     """The tab of a session in the settled account of a window, waited for when it is not there yet."""
     end = time.monotonic() + upto
+    step = 0
     while True:
         found = [t for t in settled_account(ui, socket, upto)["tabs"]["items"] if t["session"] == session]
         if found:
             return found[0]
         if time.monotonic() >= end:
             raise TimeoutError(f"the settled window has no tab of {session}")
-        time.sleep(0.03)
+        time.sleep(_POLL_DELAYS[min(step, len(_POLL_DELAYS) - 1)])
+        step += 1
 
 
 def body_of(tab: dict) -> tuple[float, float]:
@@ -69,7 +77,7 @@ def body_of(tab: dict) -> tuple[float, float]:
 class ProductWindow:
     def __init__(self, stdin_open: bool = True, ime: bool = False, host_binary: Path | None = None, host_sessions: int = 0,
                  path_prefix: str | None = None, before_window=None, env_extra: dict | None = None, host_args: list | None = None,
-                 answers_folded: bool = False) -> None:
+                 answers_folded: bool = False, geometry: str = "1200x800x24") -> None:
         # path_prefix: a directory put first on PATH of the host and the window (a stand-in for a provider program);
         # before_window(self): called once the first host is up and before the window starts; env_extra: more environment for both;
         # host_args: more arguments for the first host; answers_folded: keep the window's default (M25-P09: the answers of agents and peers begin folded) -- the tests of the other
@@ -79,20 +87,27 @@ class ProductWindow:
         self.path_prefix, self.before_window, self.env_extra, self.host_args = path_prefix, before_window, env_extra or {}, host_args or []
         self.stdin_open = stdin_open
         self.ime = ime
+        self.geometry = geometry
+        self._xvfb_pooled = False
+        self._xvfb_released = False
+        self._pixel_reader: PixelReader | None = None
         self._dir = self.xvfb = self.runtime = self.socket = self.method = self.proc = None   # what __enter__ has started so far: __exit__ ends that and nothing else
 
     def __enter__(self) -> "ProductWindow":
         try:
             self._start()
         except BaseException:             # a `with` does not call __exit__ when __enter__ raises: what was started is stopped here
-            self.__exit__()
+            self.__exit__(*sys.exc_info())
             raise
         return self
 
     def _start(self) -> None:
         self._dir = private_dir()
         self.directory = self._dir.__enter__()
-        self.xvfb = Xvfb()
+        if not self.ime and self.geometry == "1200x800x24" and Xvfb is _ORIG_XVFB:
+            self.xvfb, self._xvfb_pooled = acquire_xvfb(self.geometry)
+        else:
+            self.xvfb, self._xvfb_pooled = Xvfb() if Xvfb is not _ORIG_XVFB else Xvfb(self.geometry), False
         self.runtime = short_base("rt") / Path(self.directory).name[-6:]   # a short path: a socket's path has a length limit
         self.runtime.mkdir(mode=0o700, parents=True, exist_ok=True)
         for name in ("home", "state"):
@@ -291,8 +306,9 @@ class ProductWindow:
         return body_of(self.tab(session, upto))
 
     def gray(self) -> tuple[bytes, int, int]:
-        out = subprocess.run(["import", "-window", "root", "-depth", "8", "gray:-"], env=self.env, capture_output=True, check=True).stdout
-        return out, 1200, 800
+        if self._pixel_reader is None:
+            self._pixel_reader = PixelReader(self.xvfb.display)
+        return self._pixel_reader.root_gray()
 
     def png(self, path: Path) -> None:
         subprocess.run(["import", "-window", "root", str(path)], env=self.env, check=True)
@@ -344,10 +360,14 @@ class ProductWindow:
                 pass
         if self.old_host and self.old_host.poll() is None:
             self.old_host.terminate()          # the one this window started, by its handle
+        if self._pixel_reader:
+            self._pixel_reader.close()
+            self._pixel_reader = None
         if self.method:
             self.method.stop()
-        if self.xvfb:
-            self.xvfb.stop()
+        if self.xvfb and not self._xvfb_released:
+            self._xvfb_released = True
+            release_xvfb(self.xvfb, self._xvfb_pooled, discard=bool(exc and exc[0] is not None))
         if self.runtime:
             shutil.rmtree(self.runtime, ignore_errors=True)
         if self._dir:

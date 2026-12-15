@@ -7,9 +7,9 @@ from lico_measure.rig import Client, Xvfb, private_dir
 
 from tests.account_helpers import account
 from tests.gui_helpers import menu_reveal, reveal
-from tests.test_claude_adapter import claude_host, new_claude, status_of
-from tests.test_codex_adapter import wait_for
-from tests.test_first_view import responses, ui, xdo
+from tests.adapter_helpers import claude_host, new_claude, status_of
+from tests.adapter_helpers import wait_for
+from tests.gui_helpers import responses, ui, xdo
 from lico_measure.ime import _focus
 
 
@@ -140,7 +140,7 @@ def test_with_sessions_the_menu_has_no_session_rows_and_the_alt_numbers_switch_t
 
 
 def click_at(display, x, y):
-    from tests.test_first_view import click
+    from tests.gui_helpers import click
     click(display, x, y)
     time.sleep(0.5)
 

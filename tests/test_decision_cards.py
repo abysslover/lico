@@ -17,9 +17,9 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 
 from tests.test_board_cli import ENV, lico, ok, repo_named
-from tests.test_claude_adapter import claude_host, lines_of, new_claude, records, status_of
-from tests.test_codex_adapter import wait_for
-from tests.test_tool_connection import config_of, rpc
+from tests.adapter_helpers import claude_host, lines_of, new_claude, records, status_of
+from tests.adapter_helpers import wait_for
+from tests.domain_helpers import config_of, rpc
 
 
 def tool(directory, sid, **arguments):
@@ -96,7 +96,7 @@ def test_an_answer_reaches_the_asker_in_seconds_and_its_acknowledgements_are_on_
     assert json.loads(tool(directory, sid, action="ack", card=str(number))[0])["delivery"] == "seen"
     delivery = get(host, work, number)["delivery"]
     assert delivery["state"] == "seen" and delivery["ack_ms"] >= 0, delivery
-    time.sleep(2.5)
+    time.sleep(1.2)
     heads = [r for r in records(log, sid) if r.startswith(">> [from lico") and f"| decision {number}]" in r]
     assert len(heads) == 1 and get(host, work, number)["delivery"]["told"] == 1, ("an acknowledged answer is not told again", heads)
     assert json.loads(tool(directory, sid, action="ack", card=str(number), kind="done")[0])["delivery"] == "done"
@@ -132,7 +132,7 @@ def test_a_card_with_no_live_asker_waits_and_the_answer_and_the_wait_survive_the
         after = get(host2, work, 1)
         assert after["state"] == "answered" and after["answer"]["option"] == "yes", after
         assert after["delivery"]["state"] == "waiting" and after["delivery"]["told"] == 0, after
-        time.sleep(2.5)
+        time.sleep(1.2)
         assert get(host2, work, 1)["delivery"]["told"] == 0, "nobody was told: nobody was there"
     finally:
         host2.stop()
@@ -237,7 +237,7 @@ def test_an_answer_is_told_once_a_change_as_one_line_without_the_card_an_untold_
     # a change the person did not want told: recorded, never told
     quiet = conn.call(op="decision.change", dir=str(work), card=number, option="C", tell=False, via="window")
     assert quiet["ok"] == 1 and quiet["changed_untold"] is True and quiet["delivery"]["change_due"] is False, quiet
-    time.sleep(2.5)
+    time.sleep(1.2)
     assert len(heads_of(log, sid, number)) == 2 and get(host, work, number)["delivery"]["told"] == 2, "an unticked change tells nothing"
 
     # the asker takes the card back: it is open, nobody is told, and an idle session is not woken by the new answer
@@ -249,7 +249,7 @@ def test_an_answer_is_told_once_a_change_as_one_line_without_the_card_an_untold_
     assert after["state"] == "open" and after["answer"] is None and after["amend_note"] == "I read the old tests" and len(after["earlier"]) == 3, after
     conn.call(op="decision.answer", dir=str(work), card=number, option="A", note="now with the right tests", via="window")
     assert get(host, work, number)["delivery"]["change_due"] is True
-    time.sleep(2.5)
+    time.sleep(1.2)
     assert len(heads_of(log, sid, number)) == 2 and not any("amend" in r.lower() for r in heads_of(log, sid, number)), "neither the amend nor the new answer woke the idle session"
 
     # the next turn that runs carries the one line: was B (what it was told), now A

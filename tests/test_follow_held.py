@@ -21,9 +21,9 @@ from tests.account_helpers import account
 from tests.test_agy_resume import CONVERSATION, EARLIER, opened
 from tests.test_agy_session import agy_host, folder_in, status_of
 from tests.test_agy_store_resume import put_store, turns
-from tests.test_chats_pagination_and_resume import _records
+from tests.domain_helpers import _records
 from tests.test_chats_resume_latest import _claude_lines, _host, _text
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_seeded_times import at, epoch, secs_of
 
 FAST = {"LICO_FOLLOW_EVERY_MS": "250", "LICO_HELD_KEEP_MS": "250"}   # the host looks every quarter of a second, not every two or three (the knobs only ever shorten)

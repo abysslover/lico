@@ -8,8 +8,8 @@ from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import Client, Xvfb, private_dir
 
 from tests.test_agy_store_scroll import opened_session
-from tests.test_first_view import click, start_client, ui, xdo
-from tests.test_codex_adapter import wait_for
+from tests.gui_helpers import click, start_client, ui, xdo
+from tests.adapter_helpers import wait_for
 
 
 def test_the_wheel_takes_the_window_up_through_the_store_to_the_first_saying_with_the_times_of_those_lines_and_the_place_is_kept():

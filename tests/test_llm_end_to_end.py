@@ -16,9 +16,9 @@ from lico_measure.p02 import LICO, ProtoConn as Conn, cli
 from lico_measure.rig import private_dir
 from tests.gui_helpers import menu_reveal
 from tests.llm_fixtures import FakeServer, keyed_server, normalised, ollama_tags, openai_models, write_proc
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_llm_discover_ssh import _calls, _rig, _tables
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import claude_args
 
 ALLOWED = {"/v1/models", "/api/tags"}
 

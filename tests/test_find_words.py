@@ -9,7 +9,7 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 
 from tests.test_bot_librarian import IN_ID, OUT_ID, PRIVATE_NOTE, SECRET_ID, record
-from tests.test_continue import three_programs
+from tests.domain_helpers import three_programs
 from tests.test_pinned_bot import folders
 
 GHOST_ID = "7c1d2e3f-0000-4000-8000-00000000ffff"
@@ -107,7 +107,7 @@ def test_the_command_line_prints_the_text_and_ends_with_0_and_a_refusal_is_print
 
 def test_the_tool_bot_of_a_program_does_not_offer_the_search_of_the_whole_machine():
     from tests.test_pinned_bot import pin
-    from tests.test_tool_connection import config_of, rpc
+    from tests.domain_helpers import config_of, rpc
 
     with private_dir() as directory:
         host, log = three_programs(directory)

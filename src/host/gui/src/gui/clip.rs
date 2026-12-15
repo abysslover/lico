@@ -168,8 +168,13 @@ impl Transfer {
         Step::Chunk(from..to)
     }
 
+    #[cfg(test)]
     pub(super) fn stalled(&self, now: Instant) -> bool {
-        now.duration_since(self.last) >= STALL
+        self.stalled_after(now, STALL)
+    }
+
+    pub(super) fn stalled_after(&self, now: Instant, limit: Duration) -> bool {
+        now.duration_since(self.last) >= limit
     }
 }
 
@@ -234,6 +239,10 @@ fn serve(display: Option<&str>, rx: mpsc::Receiver<Job>, report: &dyn Fn(String)
 /// `serve`, with `between` called after the window asked the server for the selection and before it asks who owns it (the tests make another client take
 /// the selection exactly there: the race the check of ownership is for).
 fn serve_with(display: Option<&str>, rx: mpsc::Receiver<Job>, report: &dyn Fn(String), between: &dyn Fn()) {
+    serve_with_stall(display, rx, report, between, STALL);
+}
+
+fn serve_with_stall(display: Option<&str>, rx: mpsc::Receiver<Job>, report: &dyn Fn(String), between: &dyn Fn(), stall: Duration) {
     use x11rb::connection::{Connection, RequestConnection};
     use x11rb::protocol::xproto::{AtomEnum, ChangeWindowAttributesAux, ConnectionExt, CreateWindowAux, EventMask, PropMode, Property, SelectionNotifyEvent, WindowClass, SELECTION_NOTIFY_EVENT};
     use x11rb::protocol::Event;
@@ -377,7 +386,7 @@ fn serve_with(display: Option<&str>, rx: mpsc::Receiver<Job>, report: &dyn Fn(St
         let now = Instant::now();
         let mut at = 0;
         while at < transfers.len() {
-            if transfers[at].stalled(now) {
+            if transfers[at].stalled_after(now, stall) {
                 release(&conn, &transfers.remove(at)); // dropped; whatever it holds of the value is freed
             } else {
                 at += 1;

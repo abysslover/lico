@@ -9,22 +9,39 @@ use std::process::Command;
 
 // ---- reader 1: the test's own decoder --------------------------------------------------------------------------------------
 
+const CRC_TABLE: [u32; 256] = {
+    let mut t = [0u32; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut c = i as u32;
+        let mut b = 0;
+        while b < 8 {
+            c = if c & 1 == 1 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 };
+            b += 1;
+        }
+        t[i] = c;
+        i += 1;
+    }
+    t
+};
+
 pub fn slow_crc(data: &[u8]) -> u32 {
     let mut c = 0xFFFF_FFFFu32;
     for &b in data {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = if c & 1 == 1 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 };
-        }
+        c = CRC_TABLE[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8);
     }
     !c
 }
 
 pub fn slow_adler(data: &[u8]) -> u32 {
     let (mut a, mut b) = (1u32, 0u32);
-    for &x in data {
-        a = (a + x as u32) % 65521;
-        b = (b + a) % 65521;
+    for chunk in data.chunks(5552) {
+        for &x in chunk {
+            a += x as u32;
+            b += a;
+        }
+        a %= 65521;
+        b %= 65521;
     }
     (b << 16) | a
 }
@@ -235,20 +252,45 @@ pub fn read_png(d: &[u8]) -> Result<Decoded, String> {
     let mut pix = vec![0u8; h as usize * rl];
     let mut filters = [0usize; 5];
     for y in 0..h as usize {
-        let ft = raw[y * (rl + 1)] as usize;
+        let row_in = &raw[y * (rl + 1)..(y + 1) * (rl + 1)];
+        let ft = row_in[0] as usize;
         *filters.get_mut(ft).ok_or("filter type over 4")? += 1;
-        for i in 0..rl {
-            let x = raw[y * (rl + 1) + 1 + i];
-            let a = if i >= 3 { pix[y * rl + i - 3] } else { 0 };
-            let b = if y > 0 { pix[(y - 1) * rl + i] } else { 0 };
-            let c = if y > 0 && i >= 3 { pix[(y - 1) * rl + i - 3] } else { 0 };
-            pix[y * rl + i] = x.wrapping_add(match ft {
-                0 => 0,
-                1 => a,
-                2 => b,
-                3 => ((a as u16 + b as u16) / 2) as u8,
-                _ => paeth_spec(a, b, c),
-            });
+        let data = &row_in[1..];
+        let (prev, cur) = if y > 0 {
+            let (before, rest) = pix.split_at_mut(y * rl);
+            (&before[(y - 1) * rl..], &mut rest[..rl])
+        } else {
+            (&[][..], &mut pix[..rl])
+        };
+        match ft {
+            0 => cur.copy_from_slice(data),
+            1 => {
+                for i in 0..rl {
+                    let a = if i >= 3 { cur[i - 3] } else { 0 };
+                    cur[i] = data[i].wrapping_add(a);
+                }
+            }
+            2 => {
+                for i in 0..rl {
+                    let b = if y > 0 { prev[i] } else { 0 };
+                    cur[i] = data[i].wrapping_add(b);
+                }
+            }
+            3 => {
+                for i in 0..rl {
+                    let a = if i >= 3 { cur[i - 3] } else { 0 };
+                    let b = if y > 0 { prev[i] } else { 0 };
+                    cur[i] = data[i].wrapping_add(((a as u16 + b as u16) / 2) as u8);
+                }
+            }
+            _ => {
+                for i in 0..rl {
+                    let a = if i >= 3 { cur[i - 3] } else { 0 };
+                    let b = if y > 0 { prev[i] } else { 0 };
+                    let c = if y > 0 && i >= 3 { prev[i - 3] } else { 0 };
+                    cur[i] = data[i].wrapping_add(paeth_spec(a, b, c));
+                }
+            }
         }
     }
     Ok(Decoded { w, h, pix, filters, idat_chunks: sizes.len(), biggest_idat: sizes.iter().copied().max().unwrap_or(0) })

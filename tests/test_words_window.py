@@ -14,8 +14,8 @@ from lico_measure.p02 import LICO
 from lico_measure.rig import private_dir
 from tests.gui_helpers import centre
 from tests.test_bot_librarian import IN_ID, OUT_ID
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_continue import program_args
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.domain_helpers import program_args
 from tests.test_find_words import a_world
 
 SCREENS = Path(os.environ["LICO_M25_SCREENS"]) if os.environ.get("LICO_M25_SCREENS") else None

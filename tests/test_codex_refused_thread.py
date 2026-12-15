@@ -13,12 +13,12 @@ from lico_measure.p02 import ProtoConn as Conn, start
 from lico_measure.rig import private_dir
 
 from tests.account_helpers import account
-from tests.test_accounts import status_of
+from tests.account_helpers import status_of
 from tests.test_chats_compressed_codex import PACKED, put, record
-from tests.test_chats_pagination_and_resume import _records
-from tests.test_codex_adapter import sent as codex_sent, usual_umask, wait_for
+from tests.domain_helpers import _records
+from tests.adapter_helpers import sent as codex_sent, usual_umask, wait_for
 from tests.test_continue_records import zstd_frames
-from tests.test_reconnect_window import codex_args
+from tests.adapter_helpers import codex_args
 
 WORDS = "Codex would not continue this conversation"
 

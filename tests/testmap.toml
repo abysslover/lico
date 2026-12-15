@@ -543,12 +543,43 @@ reason = "a line of agent text and the record it becomes: the reference mapping 
 
 [[sources]]
 glob = "src/host/adapters/codex/**"
-tests = ["tests/test_codex_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py", "tests/test_continue_records.py"]
+tests = [
+    "tests/test_accounts.py", "tests/test_admin_controls.py", "tests/test_agy_bot_tool.py",
+    "tests/test_agy_place_note.py", "tests/test_bot_hist_index.py", "tests/test_bot_index.py",
+    "tests/test_bot_librarian.py", "tests/test_bot_memory.py", "tests/test_bot_move.py",
+    "tests/test_bot_slash.py", "tests/test_bot_switch_window.py", "tests/test_bots_tab_window.py",
+    "tests/test_call_rooms_and_mentions.py", "tests/test_chat_index.py", "tests/test_chats_of_all_sessions.py",
+    "tests/test_chats_pagination_and_resume.py", "tests/test_chats_resume_latest.py", "tests/test_claude_adapter.py",
+    "tests/test_codex_adapter.py", "tests/test_codex_refused_thread.py", "tests/test_collapsible_tools_and_create_tab.py",
+    "tests/test_continue.py", "tests/test_continue_records.py", "tests/test_continue_window.py",
+    "tests/test_dashboard_window.py", "tests/test_find_words.py", "tests/test_folders.py",
+    "tests/test_forged_leads.py", "tests/test_host_replacement.py", "tests/test_input_echo.py",
+    "tests/test_login_window.py", "tests/test_model_effort_window.py", "tests/test_native_account.py",
+    "tests/test_native_first_run.py", "tests/test_path_status_bar.py", "tests/test_peer_reply_copy_and_dir_nav.py",
+    "tests/test_permission_mode.py", "tests/test_picture_input.py", "tests/test_picture_paste.py",
+    "tests/test_pin_codex_agy.py", "tests/test_pin_session.py", "tests/test_pinned_bot.py",
+    "tests/test_provider_isolation.py", "tests/test_quota_display.py", "tests/test_reconnect_window.py",
+    "tests/test_recovery.py", "tests/test_session_choices.py", "tests/test_session_comms_and_ux_fixes.py",
+    "tests/test_session_tabs_and_telemetry.py", "tests/test_ssh_sessions_and_files.py", "tests/test_stamps.py",
+    "tests/test_text_rules.py", "tests/test_tool_create.py", "tests/test_transfer.py",
+    "tests/test_unicode_clients.py", "tests/test_words_window.py",
+]
 reason = "the simulator of the Codex app server and its capabilities, started by path"
 
 [[sources]]
 glob = "src/host/adapters/agy/**"
-tests = ["tests/test_agy_adapter.py", "tests/test_agy_session.py", "tests/test_agy_resume.py", "tests/test_agy_peers.py", "tests/test_agy_accounts.py", "tests/test_agy_account_window.py", "tests/test_login_screen.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py", "tests/test_continue_records.py"]
+tests = [
+    "tests/test_agy_adapter.py", "tests/test_agy_session.py", "tests/test_agy_resume.py",
+    "tests/test_agy_peers.py", "tests/test_agy_accounts.py", "tests/test_agy_account_window.py",
+    "tests/test_agy_bot_tool.py", "tests/test_agy_place_note.py", "tests/test_bot_hist_index.py",
+    "tests/test_bot_index.py", "tests/test_bot_librarian.py", "tests/test_bot_memory.py",
+    "tests/test_bot_move.py", "tests/test_bot_slash.py", "tests/test_bot_switch_window.py",
+    "tests/test_bots_tab_window.py", "tests/test_dashboard_window.py", "tests/test_find_words.py",
+    "tests/test_login_screen.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py",
+    "tests/test_continue.py", "tests/test_continue_window.py", "tests/test_continue_records.py",
+    "tests/test_pin_codex_agy.py", "tests/test_pin_session.py", "tests/test_pinned_bot.py",
+    "tests/test_words_window.py",
+]
 reason = "the simulator of agy acp and its capabilities, started or read by path"
 
 [[sources]]
@@ -579,7 +610,45 @@ reason = "the sequences of an ACP conversation and the records they become: the 
 
 [[sources]]
 glob = "src/host/adapters/claude/**"
-tests = ["tests/test_claude_adapter.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py", "tests/test_continue.py", "tests/test_continue_window.py", "tests/test_continue_records.py"]
+tests = [
+    "tests/test_account_lifecycle.py", "tests/test_activity.py", "tests/test_admin_controls.py",
+    "tests/test_agent_tools.py", "tests/test_agy_bot_tool.py", "tests/test_agy_chats.py",
+    "tests/test_agy_place_note.py", "tests/test_block_select.py", "tests/test_bot_hist_index.py",
+    "tests/test_bot_index.py", "tests/test_bot_librarian.py", "tests/test_bot_memory.py",
+    "tests/test_bot_move.py", "tests/test_bot_slash.py", "tests/test_bot_switch_window.py",
+    "tests/test_bots_tab_window.py", "tests/test_call_rooms_and_mentions.py", "tests/test_card_window.py",
+    "tests/test_chat_card_state.py", "tests/test_chat_index.py", "tests/test_chat_list_polish.py",
+    "tests/test_chats_end_to_end.py", "tests/test_chats_of_all_sessions.py", "tests/test_chats_only_what_was_said.py",
+    "tests/test_chats_pagination_and_resume.py", "tests/test_chats_resume_latest.py", "tests/test_chats_subagent_cards_window.py",
+    "tests/test_claude_adapter.py", "tests/test_collapsible_tools_and_create_tab.py", "tests/test_computer_use.py",
+    "tests/test_continue.py", "tests/test_continue_records.py", "tests/test_continue_window.py",
+    "tests/test_conversation.py", "tests/test_conversation_view.py", "tests/test_dashboard_window.py",
+    "tests/test_decision_cards.py", "tests/test_directory_pagination.py", "tests/test_editor_selection.py",
+    "tests/test_everyday_comfort.py", "tests/test_file_link_window.py", "tests/test_find_words.py",
+    "tests/test_first_view.py", "tests/test_folders.py", "tests/test_follow_held_window.py",
+    "tests/test_forged_leads.py", "tests/test_icon_toolbar_wizard.py", "tests/test_input_box.py",
+    "tests/test_input_echo.py", "tests/test_left_directory_sidebar.py", "tests/test_llm_dialog_follow_up.py",
+    "tests/test_llm_end_to_end.py", "tests/test_llm_end_to_end_m13.py", "tests/test_llm_window.py",
+    "tests/test_local_ssh_window.py", "tests/test_lost_login_window.py", "tests/test_m02_milestone_review.py",
+    "tests/test_maximized_start.py", "tests/test_memory_guard_window.py", "tests/test_menu_bar.py",
+    "tests/test_menu_tree.py", "tests/test_model_effort_window.py", "tests/test_native_account.py",
+    "tests/test_native_end_to_end.py", "tests/test_native_first_run.py", "tests/test_navigation.py",
+    "tests/test_new_session_screen.py", "tests/test_pane_tool.py", "tests/test_path_status_bar.py",
+    "tests/test_peer_reply_copy_and_dir_nav.py", "tests/test_permission_mode.py", "tests/test_picture_input.py",
+    "tests/test_picture_paste.py", "tests/test_pin_codex_agy.py", "tests/test_pin_session.py",
+    "tests/test_pinned_bot.py", "tests/test_quota_display.py", "tests/test_reconnect_window.py",
+    "tests/test_remembered_pages.py", "tests/test_running_elsewhere.py", "tests/test_running_elsewhere_window.py",
+    "tests/test_sandbox_window.py", "tests/test_seeded_times_window.py", "tests/test_send_to_session_window.py",
+    "tests/test_session_actions_window.py", "tests/test_session_choices.py", "tests/test_session_comms_and_ux_fixes.py",
+    "tests/test_session_lifecycle.py", "tests/test_session_memory.py", "tests/test_session_tabs_and_telemetry.py",
+    "tests/test_signed_in_key_window.py", "tests/test_signin_state.py", "tests/test_ssh_sessions_and_files.py",
+    "tests/test_stamps_window.py", "tests/test_status_at_bottom_window.py", "tests/test_tab_place.py",
+    "tests/test_terminal_tab.py", "tests/test_tool_connection.py", "tests/test_tool_send.py",
+    "tests/test_toolbar_and_nav.py", "tests/test_toolbar_icons_and_bottom_rows.py", "tests/test_top_rows_window.py",
+    "tests/test_transfer.py", "tests/test_two_tabs_home_chats.py", "tests/test_window_stdout.py",
+    "tests/test_words_window.py", "tests/test_workspace_files.py", "tests/test_workspace_navigator.py",
+    "tests/test_workspace_restore.py",
+]
 reason = "the simulator of the Claude stream and its capabilities, started by path"
 
 [[sources]]

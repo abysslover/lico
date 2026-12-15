@@ -11,8 +11,8 @@ from lico_measure.p02 import ProtoConn as Conn, cli, start
 from lico_measure.rig import private_dir
 
 from tests.test_bot_librarian import find
-from tests.test_codex_adapter import usual_umask
-from tests.test_continue import program_args
+from tests.adapter_helpers import usual_umask
+from tests.domain_helpers import program_args
 from tests.test_pinned_bot import entry, folders, pin, say
 
 PRIVATE_NOTE = "hunter2-is-not-for-a-reader"

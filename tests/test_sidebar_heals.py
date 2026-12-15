@@ -15,7 +15,7 @@ from pathlib import Path
 
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 
 
 def test_the_left_column_whose_first_listing_found_no_host_asks_again_and_fills_in_when_the_host_is_there():

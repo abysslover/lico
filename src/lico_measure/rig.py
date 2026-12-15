@@ -81,6 +81,70 @@ class Xvfb:
         self.proc.wait()
 
 
+_POOL_LOCK = threading.Lock()
+_POOLED_XVFB: Xvfb | None = None
+_POOLED_BUSY = False
+_POOL_ATEXIT = False
+
+
+def _stop_pooled_xvfb() -> None:
+    global _POOLED_XVFB, _POOLED_BUSY
+    with _POOL_LOCK:
+        xvfb = _POOLED_XVFB
+        _POOLED_XVFB = None
+        _POOLED_BUSY = False
+    if xvfb is not None:
+        xvfb.stop()
+
+
+def acquire_xvfb(geometry: str = "1200x800x24") -> tuple[Xvfb, bool]:
+    """Borrow the worker-local reusable Xvfb for standard 1200x800x24 runs, or start a dedicated one."""
+    global _POOLED_XVFB, _POOLED_BUSY, _POOL_ATEXIT
+    if geometry != "1200x800x24":
+        return Xvfb(geometry), False
+    with _POOL_LOCK:
+        if _POOLED_BUSY:
+            return Xvfb(geometry), False
+        if _POOLED_XVFB is not None and _POOLED_XVFB.proc.poll() is None:
+            _POOLED_BUSY = True
+            return _POOLED_XVFB, True
+        xvfb = Xvfb(geometry)
+        _POOLED_XVFB = xvfb
+        _POOLED_BUSY = True
+        if not _POOL_ATEXIT:
+            atexit.register(_stop_pooled_xvfb)
+            _POOL_ATEXIT = True
+        return xvfb, True
+
+
+def release_xvfb(xvfb: Xvfb, pooled: bool, discard: bool = False) -> None:
+    """Return a pooled Xvfb after cleaning X11 state, or stop it when unpooled/discarded."""
+    global _POOLED_XVFB, _POOLED_BUSY
+    if not pooled:
+        xvfb.stop()
+        return
+    if discard or xvfb.proc.poll() is not None:
+        with _POOL_LOCK:
+            if _POOLED_XVFB is xvfb:
+                _POOLED_XVFB = None
+                _POOLED_BUSY = False
+        xvfb.stop()
+        return
+    try:
+        from .xpixel import cleanup_display
+
+        cleanup_display(xvfb.display)
+    except Exception:
+        with _POOL_LOCK:
+            if _POOLED_XVFB is xvfb:
+                _POOLED_XVFB = None
+                _POOLED_BUSY = False
+        xvfb.stop()
+        return
+    with _POOL_LOCK:
+        _POOLED_BUSY = False
+
+
 HOST_BUILD = {"hostd": f"host_hostd/{build_profile()}/lico-host"}
 
 

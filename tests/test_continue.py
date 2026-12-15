@@ -13,59 +13,19 @@ from pathlib import Path
 from lico_measure.p02 import HOSTD_DIR, ProtoConn as Conn, cli, read_log, start
 from lico_measure.rig import REPO, private_dir
 
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_control_parity import _http
-
-ADAPTERS = REPO / "src" / "host" / "adapters"
-PAIRS = [("claude", "codex"), ("claude", "agy"), ("codex", "claude"), ("codex", "agy"), ("agy", "claude"), ("agy", "codex")]
-
-
-def program_args(directory, reads="yes"):
-    """The arguments that make a host (the test host or the window's own) run the doubles as its `claude`, `codex` and `agy`; `reads` is what they do with a file a first input names."""
-    arguments = []
-    for name, fixture in (("claude", REPO / "tests" / "fixtures" / "claude_stream" / "turn_with_permission.json"), ("codex", None), ("agy", REPO / "tests" / "fixtures" / "agy_acp" / "turn_with_permission.json")):
-        arguments += [f"--{name}", sys.executable, f"--{name}-arg", "-I", f"--{name}-arg", str(ADAPTERS / name / "simulator.py"), f"--{name}-arg", "--received", f"--{name}-arg", str(Path(directory) / f"{name}_received.txt")]
-        if fixture:
-            arguments += [f"--{name}-arg", "--fixture", f"--{name}-arg", str(fixture)]
-        arguments += [f"--{name}-arg", "--reads", f"--{name}-arg", reads]
-    return arguments + ["--cred-bin", str(HOSTD_DIR / "lico-cred"), "--cred-dir", str(Path(directory) / "credentials")]
-
-
-def three_programs(directory, reads="yes", extra=()):
-    """A host whose `claude`, `codex` and `agy` are the three doubles."""
-    with usual_umask():
-        host, log = start(directory, extra=program_args(directory, reads) + list(extra), sessions=0, producing=0, history=0, retain=100000)
-    return host, log
-
-
-def lines(log, sid):
-    return [payload.decode(errors="replace") for _, payload in read_log(log, sid)]
-
-
-def person_says(conn, sid, generation, text):
-    reply = conn.call(op="input", session=sid, generation=generation, request_id="r-" + text[:8].replace(" ", "-"), text=text)
-    assert reply["ok"] == 1, reply
-    return reply
-
-
-def session_with_a_turn(conn, log, folder, kind, name):
-    """A session of `kind` that has had one turn: the person said `fix the build` and the double echoed it."""
-    made = conn.call(op="session.create", kind=kind, cwd=str(folder), name=name)
-    assert made["ok"] == 1, made
-    sid = made["session"]
-    person_says(conn, sid, made["generation"], "fix the build")
-    wait_for(lambda: any("echo: fix the build" in line for line in lines(log, sid)), timeout=20)
-    return sid
-
-
-def provider_of(conn, sid):
-    return [s for s in conn.call(op="status")["sessions"] if s["session"] == sid][0]
-
-
-def verdict(log, sid, timeout=20):
-    """`yes` or `no`: the line the host wrote into the new session's record once it had seen the first answer."""
-    wait_for(lambda: any(line.startswith("[continued ") for line in lines(log, sid)), timeout=timeout)
-    return [line for line in lines(log, sid) if line.startswith("[continued ")]
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.domain_helpers import (
+    ADAPTERS,
+    PAIRS,
+    lines,
+    person_says,
+    program_args,
+    provider_of,
+    session_with_a_turn,
+    three_programs,
+    verdict,
+)
+from tests.http_helpers import _http
 
 
 def test_all_six_ordered_pairs_make_a_new_session_with_the_name_the_folder_the_file_and_a_yes():

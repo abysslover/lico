@@ -5,9 +5,9 @@ import lico_measure.rig as rig
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import Xvfb, private_dir
 
-from tests.test_claude_adapter import claude_host, new_claude, sent_users, user_text
-from tests.test_codex_adapter import wait_for
-from tests.test_first_view import click, start_client, ui, window_id, xdo
+from tests.adapter_helpers import claude_host, new_claude, sent_users, user_text
+from tests.adapter_helpers import wait_for
+from tests.gui_helpers import click, start_client, ui, window_id, xdo
 from tests.test_paste_open import own
 
 LINES = 40

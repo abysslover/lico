@@ -16,8 +16,8 @@ from lico_measure.rig import finished_lines, private_dir
 from lico_measure.sweep import end_all
 from lico_protocol import v1
 
-from tests.test_claude_adapter import argv_of, claude_host, new_claude, records, sent_users, status_of, user_text
-from tests.test_codex_adapter import codex_host, new_session, sent, wait_for
+from tests.adapter_helpers import argv_of, claude_host, new_claude, records, sent_users, status_of, user_text
+from tests.adapter_helpers import codex_host, new_session, sent, wait_for
 
 HEADER = re.compile(r"\[from session '([^']*)' \((s[0-9a-f]{6})\) \| (\d\d):(\d\d) \| (message|selection) \| (\d+ B|\d+\.\d (?:KiB|MiB))(?:, (\d+) lines?)?\]")
 PERSON = re.compile(r"\[from the person \| (\d\d):(\d\d) \| (message|selection) \| (\d+ B|\d+\.\d (?:KiB|MiB))(?:, (\d+) lines?)?\]")

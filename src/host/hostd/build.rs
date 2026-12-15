@@ -15,7 +15,21 @@ fn main() {
         println!("cargo:rerun-if-changed={path}");
     }
     if let Some(components) = components_dir(&dir) {
-        println!("cargo:rerun-if-changed={}", components.display()); // the components are in the program too: a change in one of them is a change of the program
+        if let Ok(entries) = std::fs::read_dir(&components) {
+            let mut dirs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+            dirs.sort();
+            for comp in dirs {
+                // Watch each component's manifest and source tree only; RECEIPT.json, *.md, and tests/ do not affect the binary.
+                let manifest = comp.join("Cargo.toml");
+                if manifest.is_file() {
+                    println!("cargo:rerun-if-changed={}", manifest.display());
+                }
+                let src = comp.join("src");
+                if src.is_dir() {
+                    println!("cargo:rerun-if-changed={}", src.display());
+                }
+            }
+        }
     }
     watch_the_checkout(&dir);
     let given = std::env::var("LICO_COMMIT").unwrap_or_default();

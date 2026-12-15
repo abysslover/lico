@@ -15,8 +15,8 @@ from lico_measure.p02 import LICO, ProtoConn as Conn, cli, start
 from lico_measure.rig import files_under, private_dir
 from lico_protocol import v1
 from tests.gui_helpers import open_form
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_control_parity import _http
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.http_helpers import _http
 
 REMOTE_URL = "https://auth.example.invalid/remote?state=REMOTESTATE5"
 

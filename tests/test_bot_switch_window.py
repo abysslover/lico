@@ -12,8 +12,8 @@ from pathlib import Path
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_continue import program_args
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.domain_helpers import program_args
 from tests.test_pin_session import note_of, settled, start_after, starts
 
 SCREENS = Path(os.environ["LICO_M25_SCREENS"]) if os.environ.get("LICO_M25_SCREENS") else None

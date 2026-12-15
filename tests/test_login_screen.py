@@ -17,8 +17,8 @@ from tests.gui_helpers import centre
 from tests.test_agy_accounts import FAKE as FAKE_AGY, URL as URL_AGY
 from tests.test_agy_session import simulator_args
 from tests.test_agy_tile import fake_agy
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_login import FAKE as FAKE_CODEX, URL as URL_CODEX
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import FAKE as FAKE_CODEX, URL as URL_CODEX
 from tests.test_terminal_tab import rig
 
 CODE = "CANARYCODE9"
@@ -102,7 +102,7 @@ def test_a_sign_in_that_failed_shows_a_cross_and_a_picture_to_try_again_that_sta
             w.type_text("WRONGCODE")
             wait_for(lambda: screen(w)["field"]["stars"] == len("WRONGCODE"))
             w.click(*centre(screen(w)["buttons"]["send"]))
-            failed = wait_for(lambda: (s := screen(w)) and s["retry"] and s)
+            failed = wait_for(lambda: (s := screen(w)) and s["retry"] and s["retry_rect"] and s)
             assert [s["progress"] for s in failed["steps"]] == ["failed", "todo", "todo"] and failed["steps"][0]["icon"] == "browser"
             assert failed["address"] is None and failed["field"] is None and failed["retry_rect"]
             assert "did not work" in failed["note"] and "Again" in failed["note"]

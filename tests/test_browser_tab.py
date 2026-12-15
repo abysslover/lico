@@ -12,7 +12,7 @@ from pathlib import Path
 
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import HOSTD_DIR, LICO, ProtoConn as Conn
-from tests.test_codex_adapter import wait_for
+from tests.adapter_helpers import wait_for
 
 SCREENS = Path(os.environ.get("LICO_P07_SCREENS", "")) if os.environ.get("LICO_P07_SCREENS") else None
 
@@ -137,8 +137,7 @@ def test_a_new_tab_asks_for_an_address_then_the_page_is_painted_and_the_address_
         w.key("ctrl+u")  # clears the input line
         w.type_text("ftp://x.test/")
         w.key("Return")
-        time.sleep(1.0)
-        u = w.ui()
+        u = wait_for(lambda: (u := w.ui()) and "only http and https" in (u["header"] or "") and u)
         assert "only http and https" in (u["header"] or ""), (u["header"], u["input"], u["browser"]["header"])
         # a prompt for another tab hides this one: the host stops its screencast
         click_new_tab(w)
@@ -274,9 +273,9 @@ def test_korean_composes_in_the_address_row_and_nothing_reaches_a_page():
         conn = Conn(w.socket)
         click_new_tab(w)
         wait_for(lambda: browser(w)["prompt"] is not None and browser(w)["shown"])
-        time.sleep(0.5)
+        time.sleep(0.45)
         w.key("shift+space")                                   # the engine starts in Latin mode: its trigger key switches to Hangul
-        time.sleep(0.3)
+        time.sleep(0.25)
         w.key("--delay", "60", *SENTENCE_KEYS)
         u = wait_for(lambda: (u := w.ui()) and "안녕하세요" in u["input"] and u)
         assert SENTENCE_TEXT.strip() in u["input"], u["input"]
@@ -321,12 +320,12 @@ def test_the_persons_input_reaches_the_page_and_lico_s_own_keys_do_not():
         # Lico's own keys are never sent: back, reload, the address row's key
         w.key("alt+Left")
         w.key("F5")
-        time.sleep(0.5)
+        w.settle(w.frames(), 0.2)
         w.key("ctrl+l")
         wait_for(lambda: not browser(w)["page_focus"])
         w.type_text("zz")                                       # the address row has the keys now
         wait_for(lambda: "zz" in w.ui()["input"])
-        time.sleep(0.4)
+        w.settle(w.frames(), 0.15)
         later = [(m, p) for m, p in input_log(w)[before:] if m == "Input.dispatchKeyEvent" or m == "Input.insertText"]
         assert later == [], f"nothing of Lico's own keys or of the address row reached the page: {later}"
         # a click on the page gives it the keys again
@@ -345,7 +344,6 @@ def test_the_bottom_row_says_where_typing_goes_a_click_leaves_no_ring_and_the_po
         wait_for(lambda: browser(w)["page_focus"])
         assert "typing goes to the page (Ctrl+L: address)" in browser(w)["header"], browser(w)["header"]
         w.click(*page_point(w, 120, 90))
-        time.sleep(0.4)
         b = browser(w)
         assert "mark" not in b and "mark_pixel" not in b, "the click ring is gone"
         shot(w, "11_click_no_ring_and_typing_hint.png")
@@ -380,7 +378,6 @@ def test_the_buttons_of_the_bar_go_back_forward_and_reload_and_the_field_takes_t
         b = wait_for(lambda: (b := browser(w)) and b["bar"] and b)
         w.click(*centre_of(b["bar"]["back"]))                    # no tab yet: nothing happens, nothing breaks
         w.click(*centre_of(b["bar"]["reload"]))
-        time.sleep(0.3)
         assert conn.call(op="browser.list")["tabs"] == [] and browser(w)["prompt"] is False
         w.type_text("https://pages.test/start")
         w.key("Return")
@@ -488,9 +485,9 @@ def test_korean_committed_in_a_page_reaches_it_as_text_and_the_address_row_keeps
         wait_for(lambda: "pages.test/start" in w.ui()["input"])
         w.click(*page_point(w, 60, 60))
         wait_for(lambda: browser(w)["page_focus"])
-        time.sleep(0.5)
+        time.sleep(0.45)
         w.key("shift+space")                                   # the engine starts in Latin mode: its trigger key switches to Hangul
-        time.sleep(0.3)
+        time.sleep(0.25)
         w.key("--delay", "60", *SENTENCE_KEYS[:6])             # a half composed word: M17-P11: the header shows it (the address row's brackets stay empty while the page has the keys: the picture 12)
         h = wait_for(lambda: (h := browser(w)["header"]) and "composing: " in h and h)
         assert h.split("composing: ")[1].split(" |")[0].strip() != "", h

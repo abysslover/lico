@@ -8,7 +8,7 @@ import time
 from lico_measure.rig import Xvfb, private_dir
 
 from tests.test_agy_scroll_rows_window import open_long, settled
-from tests.test_first_view import start_client, ui, window_id, xdo
+from tests.gui_helpers import start_client, ui, window_id, xdo
 
 FLING_NOTCHES = 150   # three rows each: about 450 rows, far past the first 2,000 lines the first request covers
 LIMIT = 0.8           # seconds after the screen stopped; the old order needed 1.4, one request needs a few hundredths

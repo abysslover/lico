@@ -16,10 +16,10 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
-from tests.test_claude_adapter import FIXTURE as CLAUDE_FIXTURE, SIM as CLAUDE_SIM, records, status_of
-from tests.test_codex_adapter import FIXTURE as CODEX_FIXTURE, SIM as CODEX_SIM, usual_umask, wait_for
-from tests.test_first_view import PixelReader
-from tests.test_tool_connection import World, rpc
+from tests.adapter_helpers import CLAUDE_FIXTURE, CLAUDE_SIM, records, status_of
+from tests.adapter_helpers import CODEX_FIXTURE, CODEX_SIM, usual_umask, wait_for
+from tests.gui_helpers import PixelReader
+from tests.domain_helpers import World, rpc
 from tests.test_tool_send import call as mcp_call, host_of
 
 

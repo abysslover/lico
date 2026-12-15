@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.1,
-    "peak_mib": 94.8,
-    "wall_s": 4.17
+    "compile_s": 0.7,
+    "peak_mib": 105.2,
+    "wall_s": 4.95
   },
-  "date": "2026-11-14",
-  "hash": "97178ae5033001963ad80409e7871b9ec8294b8636ab832baaf44f48e6e982d2",
+  "date": "2026-12-15",
+  "hash": "ddf44481e08ef749e1fc62a09085adf81e5cc46297f8a457e90bb0f84f8bc3e8",
   "inputs": {
     "dependencies": [],
     "externals": [
@@ -21,7 +21,7 @@
     "files": [
       [
         "Cargo.toml",
-        "663f35704a5bf00fbfc0075f051168d82a9b51727ebeb47b1bd7143f3aa09ac9"
+        "c6a720b20b94dca6b831b117d520ca09ded16b7916e5ae73259a9a61aa18713b"
       ],
       [
         "SPEC.md",
@@ -33,7 +33,7 @@
       ],
       [
         "src/testing.rs",
-        "c7f643aef41184a3b9dcb8b90f927ae5af401893716ebe9bbb39a1edf0305d38"
+        "e65fcd0d3776986495dcbb1bac3acc37168c49cfb35f63ea6430dfe7a7d4b779"
       ],
       [
         "src/tests.rs",
@@ -54,5 +54,5 @@
     "passed": 25
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }

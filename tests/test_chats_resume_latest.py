@@ -12,12 +12,12 @@ from lico_measure.p02 import ProtoConn as Conn, cli, start
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.account_helpers import account
-from tests.test_chats_pagination_and_resume import _records, _seed_claude_jsonl, _seed_codex_jsonl
-from tests.test_claude_adapter import argv_of
-from tests.test_codex_adapter import sent as codex_sent, usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
-from tests.test_reconnect_window import codex_args
-from tests.test_ssh_sessions_and_files import _make_remote_workbench_rig
+from tests.domain_helpers import _records, _seed_claude_jsonl, _seed_codex_jsonl
+from tests.adapter_helpers import argv_of
+from tests.adapter_helpers import sent as codex_sent, usual_umask, wait_for
+from tests.adapter_helpers import claude_args
+from tests.adapter_helpers import codex_args
+from tests.domain_helpers import _make_remote_workbench_rig
 
 CODEX_A = "019a1111-2222-7000-8000-0000000000a1"
 CODEX_B = "019a1111-2222-7000-8000-0000000000b2"
@@ -208,8 +208,8 @@ def test_resume_latest_on_a_remote_account_uses_the_remote_chats():
 
 
 def test_the_tool_create_with_resume_continues_the_latest_chat_of_the_callers_folder_and_says_what_it_did():
-    from tests.test_claude_adapter import records, status_of
-    from tests.test_tool_connection import World
+    from tests.adapter_helpers import records, status_of
+    from tests.domain_helpers import World
     from tests.test_tool_create import call, program_of, rows, wants
     from tests.test_tool_send import decide, host_of
 

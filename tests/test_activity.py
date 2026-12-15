@@ -7,10 +7,10 @@ from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import Xvfb, private_dir
 from lico_protocol import v1
 
-from tests.test_claude_adapter import claude_host, new_claude, records, status_of
-from tests.test_codex_adapter import wait_for
-from tests.test_first_view import ui
-from tests.test_frame_cost import client_on, differing_rows, pixels, show
+from tests.adapter_helpers import claude_host, new_claude, records, status_of
+from tests.adapter_helpers import wait_for
+from tests.gui_helpers import ui
+from tests.gui_helpers import client_on, differing_rows, pixels, show
 
 
 def begin(conn, sid, generation, text, rid="t"):
@@ -50,7 +50,7 @@ def test_a_provider_that_says_nothing_for_the_stall_time_is_reported_as_stalled_
         try:
             conn = Conn(host.socket)
             sid, generation = new_claude(conn)
-            begin(conn, sid, generation, "slow:26")                                # a line every 100 ms for 2.6 seconds
+            begin(conn, sid, generation, "slow:32")                                # a line every 100 ms for 3.2 seconds
             wait_for(lambda: status_of(conn, sid).get("activity") == "working")
             end = time.monotonic() + 2.2
             while time.monotonic() < end:

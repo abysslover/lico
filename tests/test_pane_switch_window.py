@@ -11,10 +11,10 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.gui_helpers import menu_click
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_icon_toolbar_wizard import _ready, _rig
 from tests.test_terminal_tab import terminal_from_the_icon
-from tests.test_tool_connection import config_of, rpc
+from tests.domain_helpers import config_of, rpc
 
 CUE = "(Ctrl+Alt+Esc stops agents)"
 

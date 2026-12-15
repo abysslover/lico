@@ -6,17 +6,8 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 
-from tests.test_claude_adapter import new_claude, status_of
-from tests.test_codex_adapter import wait_for
-from tests.test_new_session_screen import claude_args
-
-
-def panel(w):
-    return w.ui()["panel"]
-
-
-def row_centre(w, sid):
-    return w.tab_body(sid)
+from tests.adapter_helpers import claude_args, new_claude, status_of, wait_for
+from tests.gui_helpers import panel, row_centre
 
 
 def test_a_working_session_is_closed_resumed_renamed_and_deleted_from_the_window_and_the_chosen_folder_stays():

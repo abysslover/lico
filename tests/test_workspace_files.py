@@ -18,10 +18,10 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.account_helpers import account
 from tests.gui_helpers import menu_click
-from tests.test_claude_adapter import status_of
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_control_parity import _http
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import status_of
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.http_helpers import _http
+from tests.adapter_helpers import claude_args
 
 
 def _centre(rect: list[float]) -> tuple[float, float]:
@@ -305,4 +305,4 @@ def test_gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here():
             )
             new_sid = u_created["selected"]
             assert status_of(conn, new_sid)["cwd"] == str(sub.resolve())
-            assert u_created["header"].endswith("/alpha/sub"), u_created["header"]
+            wait_for(lambda: w.ui()["header"].endswith("/alpha/sub"))

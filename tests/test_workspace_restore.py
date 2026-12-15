@@ -15,9 +15,9 @@ from lico_measure.p02 import LICO, ProtoConn as Conn, cli, start
 from lico_measure.rig import Xvfb, private_dir, short_base
 from lico_protocol import v1
 from tests.account_helpers import account
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_control_parity import _http
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.http_helpers import _http
+from tests.adapter_helpers import claude_args
 
 
 class _GuiInstance:

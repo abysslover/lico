@@ -9,9 +9,9 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 
 from tests.test_activity import begin
-from tests.test_claude_adapter import claude_host, new_claude, records, status_of
-from tests.test_codex_adapter import wait_for
-from tests.test_recovery import registered
+from tests.adapter_helpers import claude_host, new_claude, records, status_of
+from tests.adapter_helpers import wait_for
+from tests.account_helpers import registered
 
 
 def working_in(directory, conn, name):

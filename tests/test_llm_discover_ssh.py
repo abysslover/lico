@@ -15,7 +15,7 @@ from lico_measure.p02 import ProtoConn as Conn, cli, start
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.llm_fixtures import FakeServer, normalised, ollama_tags, openai_models, write_proc
-from tests.test_codex_adapter import usual_umask
+from tests.adapter_helpers import usual_umask
 
 
 def _rig(root: Path) -> tuple[Path, Path]:

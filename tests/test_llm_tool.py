@@ -11,9 +11,9 @@ import pytest
 
 from lico_measure.rig import private_dir
 from tests.llm_fixtures import FakeServer, openai_models, write_proc
-from tests.test_claude_adapter import status_of
-from tests.test_codex_adapter import wait_for
-from tests.test_tool_connection import World
+from tests.adapter_helpers import status_of
+from tests.adapter_helpers import wait_for
+from tests.domain_helpers import World
 from tests.test_tool_create import call
 from tests.test_tool_send import decide, host_of, received_with
 

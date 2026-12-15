@@ -15,8 +15,8 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 
 from tests.test_clipboard_read import make_png
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_continue import lines, program_args
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.domain_helpers import lines, program_args
 from tests.test_pin_session import new
 from tests.test_picture_input import fill, slot
 from tests.test_pinned_bot import entry, folders, pin
@@ -63,7 +63,7 @@ def dropped(directory):
 
 def test_a_command_in_a_folder_of_a_bot_asks_it_for_its_note_once_in_the_spacing_and_the_input_is_left_as_it_was():
     with private_dir() as directory:
-        host, log = slash_host(directory, spacing_ms=8000, patience_ms=5000)
+        host, log = slash_host(directory, spacing_ms=3000, patience_ms=2000)
         try:
             conn = Conn(host.socket)
             a, b = folders(directory, "alpha", "beta")
@@ -92,25 +92,25 @@ def test_a_command_in_a_folder_of_a_bot_asks_it_for_its_note_once_in_the_spacing
 
             # a second ask at once is told how long to wait, by the operation and by the command line
             again = refresh(conn, made["address"])
-            assert again["asked"] is False and 1 <= again["wait"] <= 8 and again["bot"] == made["bot"], again
+            assert again["asked"] is False and 1 <= again["wait"] <= 3 and again["bot"] == made["bot"], again
             printed = cli(host, "bot", "refresh", made["address"])
             said = json.loads(printed.stdout)
-            assert printed.returncode == 0 and said["asked"] is False and 1 <= said["wait"] <= 8, (printed.stdout, printed.stderr)
+            assert printed.returncode == 0 and said["asked"] is False and 1 <= said["wait"] <= 3, (printed.stdout, printed.stderr)
 
             # after the spacing a command in a folder inside the Bot's folder asks it, with the words that name the command, the session, the program and the folder
-            time.sleep(max(0.0, 8.4 - (time.monotonic() - first_at)))
+            time.sleep(max(0.0, 3.2 - (time.monotonic() - first_at)))
             says(conn, log, inside, "/compact now")
             got = wait_for(lambda: len(asks(log, bot)) == 2 and asks(log, bot), timeout=20)
             for needed in (f">> The person ran /compact in session {inside} (claude, folder {sub}).", "action memory", "action remember", "do nothing else"):
                 assert needed in got[1], (needed, got[1])
             assert any(re.fullmatch(r"echo: \[from lico \| \d\d:\d\d \| note update\]", line) for line in lines(log, bot)), "the program got the ask as a notice of the host"
 
-            # a second command at once makes no second ask (two beats of the host are enough to have sent it) and the Bot is told to wait
+            # a second command at once makes no second ask (a beat of the host is enough to have sent it) and the Bot is told to wait
             says(conn, log, inside, "/clear")
-            time.sleep(2.5)
+            time.sleep(1.2)
             assert len(asks(log, bot)) == 2, asks(log, bot)
             late = refresh(conn, made["address"])
-            assert late["asked"] is False and 1 <= late["wait"] <= 8, late
+            assert late["asked"] is False and 1 <= late["wait"] <= 3, late
             assert dropped(directory) == []
         finally:
             host.stop()
@@ -157,7 +157,7 @@ def test_every_bot_whose_folder_holds_the_session_is_asked_and_a_bot_the_person_
             assert conn.call(op="bot.refresh")["error"] == "bad_request"
 
             # nothing else was sent: the Bots that were not asked have no note update, and no ask was dropped
-            time.sleep(2.5)
+            time.sleep(1.2)
             assert [len(asks(log, x["session"])) for x in (outer, inner, apart, closed)] == [1, 1, 1, 0]
             assert dropped(directory) == []
         finally:
@@ -166,7 +166,7 @@ def test_every_bot_whose_folder_holds_the_session_is_asked_and_a_bot_the_person_
 
 def test_an_ask_waits_for_a_busy_bot_and_is_dropped_when_it_is_not_idle_in_time_and_the_turn_is_given_back():
     with private_dir() as directory:
-        host, log = slash_host(directory, spacing_ms=60000, patience_ms=5000)
+        host, log = slash_host(directory, spacing_ms=60000, patience_ms=2200)
         try:
             conn = Conn(host.socket)
             p, q = folders(directory, "papa", "quebec")
@@ -190,7 +190,7 @@ def test_an_ask_waits_for_a_busy_bot_and_is_dropped_when_it_is_not_idle_in_time_
             assert dropped(directory)[0].endswith(f"bot={held['bot']} cause=the program was not idle in time"), dropped(directory)
             Path(directory, "claude_received.txt.end").write_text("")
             wait_for(lambda: entry(conn, held["session"]).get("activity") == "idle", timeout=20)
-            time.sleep(2.5)
+            time.sleep(1.2)
             assert asks(log, held["session"]) == [], "a dropped ask is never sent later"
             assert refresh(conn, held["address"])["asked"] is True, "the turn was given back, so the person's own ask is made now"
             wait_for(lambda: len(asks(log, held["session"])) == 1, timeout=20)

@@ -16,9 +16,9 @@ from lico_measure.sweep import end_all
 from lico_protocol import v1
 
 from tests.account_helpers import account as make_account
-from tests.test_claude_adapter import claude_host, new_claude, records, sent_users, user_text
-from tests.test_codex_adapter import wait_for
-from tests.test_recovery import registered
+from tests.adapter_helpers import claude_host, new_claude, records, sent_users, user_text
+from tests.adapter_helpers import wait_for
+from tests.account_helpers import registered
 from tests.test_transfer import World as TransferWorld
 
 VERSIONS = ("2.1.310", "2.1.311")      # the program versions whose record the reader knows (lico_claude_record::READ_VERSIONS)

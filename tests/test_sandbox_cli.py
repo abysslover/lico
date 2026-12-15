@@ -10,7 +10,7 @@ import subprocess
 from lico_measure.p02 import LICO, ProtoConn as Conn, cli, start
 from lico_measure.rig import private_dir
 
-from tests.test_codex_adapter import usual_umask
+from tests.adapter_helpers import usual_umask
 from tests.test_host_control import _http
 
 

@@ -12,9 +12,9 @@ from lico_measure.p02 import LICO
 from lico_measure.rig import private_dir
 
 from tests.test_clipboard_read import make_png
-from tests.test_codex_adapter import wait_for
+from tests.adapter_helpers import wait_for
 from tests.test_picture_paste import Owners, claude_args, editor, sessions_two, shown
-from tests.test_session_actions_window import row_centre
+from tests.gui_helpers import row_centre
 
 
 def box_point(w, dx=0.0, dy=0.0):

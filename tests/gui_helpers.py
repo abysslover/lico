@@ -1,16 +1,123 @@
-"""Shared non-test GUI helpers for menu and panel tests (kept separate from leaf test files)."""
+"""Shared non-test GUI helpers for menu, window, client, and frame tests."""
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
 import time
 
-from lico_measure.ime import _focus
+from lico_measure.captures import TEXT_X
+from lico_measure.ime import _focus, _focus_when_mapped
 from lico_measure.rig import Client
-from tests.test_codex_adapter import wait_for
-from tests.test_first_view import click, ui, xdo
-
+from lico_measure.xpixel import PixelReader
+from tests.adapter_helpers import lines_of, wait_for
 
 MORE = 4  # the menu `More` (M24-P04): File 0, Session 1, View 2, Help 3, More 4
+
+
+def ui(client, until=None, timeout=15.0):
+    """The client's own model of what it shows (asked for until it satisfies `until`)."""
+    end = time.monotonic() + timeout
+    while True:
+        client.send("ui")
+        state = client.expect("ui")
+        if until is None or until(state):
+            return state
+        assert time.monotonic() < end, [(r["session"][:5], r["label"], r["state_text"], r["approvals"]) for r in state["rows"]]
+        time.sleep(0.04)
+
+
+def window_id(display):
+    env = dict(os.environ, DISPLAY=display)
+    return subprocess.run(["xdotool", "search", "--name", "Lico candidate"], env=env, capture_output=True, text=True).stdout.split()[-1]
+
+
+def xdo(display, *args):
+    subprocess.run(["xdotool", *args], env=dict(os.environ, DISPLAY=display), check=True)
+
+
+def click(display, x, y, button=1, repeat=1):
+    """One xdotool call whatever the count."""
+    xdo(display, "mousemove", "--window", window_id(display), str(int(x)), str(int(y)), "click", *(["--repeat", str(repeat), "--delay", "30"] if repeat > 1 else []), str(button))
+
+
+def responses(received):
+    out = []
+    for line in lines_of(received):
+        if line.startswith("{") and json.loads(line).get("type") == "control_response":
+            out.append(json.loads(line)["response"])
+    return out
+
+
+def start_client(host, display):
+    client = Client("a2", host.socket, display, extra_args=["--ui"], extra_env={"LICO_NO_AUTO_OPEN": "1"})
+    ui(client, lambda u: u["frame"]["frames"] >= 1)
+    _focus_when_mapped(display)
+    time.sleep(0.05)
+    return client
+
+
+def panel(w):
+    return w.ui()["panel"]
+
+
+def row_centre(w, sid):
+    return w.tab_body(sid)
+
+
+def settle_frames(client, quiet=0.08, limit=3.0):
+    end, last, since = time.monotonic() + limit, None, time.monotonic()
+    while time.monotonic() < end:
+        frames = ui(client)["frame"]["frames"]
+        if frames != last:
+            last, since = frames, time.monotonic()
+        elif time.monotonic() - since >= quiet:
+            return
+        time.sleep(0.02)
+
+
+def client_on(host, display, *args):
+    client = Client("a2", host.socket, display, extra_args=["--ui", *args], extra_env={"LICO_NO_AUTO_OPEN": "1"})
+    ui(client, lambda u: u["frame"]["frames"] >= 1)
+    _focus_when_mapped(display)
+    settle_frames(client, quiet=0.05)
+    return client
+
+
+def show(client, sid, at_least):
+    before = ui(client)["frame"]["frames"]
+    client.send(f"show {sid}")
+    client.expect("state", "subscribed")
+    end = time.monotonic() + 15
+    while True:
+        client.send("lines")
+        if len(client.expect("lines")["lines"]) >= at_least:
+            break
+        assert time.monotonic() < end
+        time.sleep(0.04)
+    if at_least > 0:
+        ui(client, lambda u: u["frame"]["frames"] > before and u["frame"]["lines_shaped"] > 0)
+    settle_frames(client, quiet=0.08)
+
+
+def pixels(display):
+    env = dict(os.environ, DISPLAY=display)
+    return subprocess.run(["import", "-window", "root", "-depth", "8", "rgb:-"], env=env, capture_output=True, check=True).stdout
+
+
+def without_total_line(shot, width=1200 * 3, list_w=TEXT_X - 4, lines=3, line_height=18):
+    """The picture with the corner under the session list blanked."""
+    pic = bytearray(shot)
+    rows = len(pic) // width
+    for y in range(rows - lines * line_height, rows):
+        pic[y * width:y * width + list_w * 3] = bytes(list_w * 3)
+    return bytes(pic)
+
+
+def differing_rows(a, b, width=1200 * 3):
+    a, b = without_total_line(a, width), without_total_line(b, width)
+    return sorted({i // width for i in range(len(a)) if a[i] != b[i]})
 
 
 def centre(rect):
@@ -41,13 +148,12 @@ def menu_client(host, display, extra_args=None):
 
 
 def reveal(read, press, matches):
-    """M22-P04a: the menus are trees. `read()` returns the open, drawn dropdown (its `menu` state, every row with a box) or None; `press(rect)` clicks a box. Returns the visible entry whose label
-    `matches` (a predicate); an entry in a closed group is shown first by a click on the group's heading."""
+    """M22-P04a: the menus are trees."""
     def found():
         m = read()
         return m and next((i for i in m["items"] if i["kind"] == "entry" and matches(i["label"])), None)
 
-    wait_for(read)  # the dropdown is open and drawn
+    wait_for(read)
     row = found()
     if row is not None:
         return row
@@ -66,7 +172,6 @@ def menu_reveal(w, index, matches):
     try:
         return reveal(read, lambda rect: w.click(*centre(rect)), matches)
     except StopIteration:
-        # M24-P04: what was hidden from the four menus is on `More`: the entry is looked for there (the menu that was open is closed, `More` is opened)
         w.key("Escape")
         wait_for(lambda: w.ui()["menu"]["open"] is None)
         w.click(*centre(w.ui()["menu"]["titles"][MORE]["rect"]))
@@ -79,7 +184,7 @@ def menu_reveal(w, index, matches):
 
 
 def client_reveal(client, display, index, text):
-    """`reveal` for a window that a `Client` drives (its `ui` states, xdotool clicks): the visible entry of the open menu `index` whose label contains `text`."""
+    """`reveal` for a window that a `Client` drives."""
     def read():
         m = ui(client)["menu"]
         return m if m["open"] == index and m["items"] and all(b["rect"] for b in m["items"]) else None
@@ -87,7 +192,6 @@ def client_reveal(client, display, index, text):
     try:
         return reveal(read, lambda rect: click_at(display, *centre(rect)), lambda label: text in label)
     except StopIteration:
-        # M24-P04: the entry is on `More` (the fifth menu) when it was hidden from the four
         xdo(display, "key", "Escape")
         wait_for(lambda: ui(client)["menu"]["open"] is None)
         click_at(display, *centre(ui(client)["menu"]["titles"][MORE]["rect"]))
@@ -100,10 +204,9 @@ def client_reveal(client, display, index, text):
 
 
 def menu_entry(w, index, prefix, keep_open=False):
-    """M22-P04: the toolbar is three icons; what its text buttons did is in the menus. Opens menu `index` (File 0, Session 1, View 2, Help 3, More 4) of a `ProductWindow` and returns the entry whose
-    label starts with `prefix` (in a group that is closed, after opening the group); the menu is closed again unless `keep_open`."""
+    """Opens menu `index` of a `ProductWindow` and returns the entry whose label starts with `prefix`."""
     entry = None
-    for menu in dict.fromkeys([index, MORE]):  # M24-P04: what was hidden from the four menus is on `More`: an entry that is not on menu `index` is looked for there
+    for menu in dict.fromkeys([index, MORE]):
         w.click(*centre(w.ui()["menu"]["titles"][menu]["rect"]))
         try:
             entry = menu_reveal(w, menu, lambda label: label.startswith(prefix))
@@ -125,14 +228,13 @@ def menu_click(w, index, prefix):
 
 
 def open_form(w):
-    """M22-P04b: Ctrl+N and the plus of the toolbar open the new-session wizard (three icons first); the one-page form, every row on one screen, is Ctrl+Shift+O (M24-P04: the menu line is gone)
-    Returns its panel once it is open."""
-    w.key("ctrl+shift+o")  # M24-P04: the line File > New session options... is gone from the menu; its key stays
+    """Opens the one-page new-session form and returns its panel once open."""
+    w.key("ctrl+shift+o")
     return wait_for(lambda: (p := w.ui()["panel"]) and p["form"] is not None and p["form"]["wizard"] is None and p)
 
 
 def menu_click_when_enabled(w, index, prefix, timeout=10.0):
-    """Clicks the menu entry that starts with `prefix` as soon as it can act (a greyed entry only says why); raises when it never can."""
+    """Clicks the menu entry that starts with `prefix` as soon as it can act."""
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         entry = menu_entry(w, index, prefix, keep_open=True)

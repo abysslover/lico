@@ -22,9 +22,9 @@ from lico_measure.p02 import ProtoConn
 from lico_measure.sweep import end_all
 from lico_protocol import v1
 
-from tests.test_claude_adapter import FIXTURE, SIM, records, sent_users, status_of, user_text
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_tool_connection import World, another_secret, raw, rpc
+from tests.adapter_helpers import CLAUDE_FIXTURE as FIXTURE, CLAUDE_SIM as SIM, records, sent_users, status_of, user_text
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.domain_helpers import World, another_secret, raw, rpc
 from tests.test_transfer import check_lookalikes, lookalike_text
 
 HEADER = r">> \[from session '{name}' \({id7}\) \| \d\d:\d\d \| message \| {size}\]"

@@ -6,9 +6,9 @@ import time
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import Xvfb, private_dir
 
-from tests.test_claude_adapter import argv_of, claude_host, lines_of, new_claude, records, status_of
-from tests.test_codex_adapter import codex_host, sent, wait_for
-from tests.test_first_view import responses, start_client, ui, xdo
+from tests.adapter_helpers import argv_of, claude_host, lines_of, new_claude, records, status_of
+from tests.adapter_helpers import codex_host, sent, wait_for
+from tests.gui_helpers import responses, start_client, ui, xdo
 
 
 def test_a_new_session_skips_permissions_by_default_asks_the_window_for_the_rest_and_ask_mode_is_one_choice_away():
@@ -116,7 +116,7 @@ def bright_columns(png_path, x_from, x_to, y_from=0, y_to=None, threshold=140):
 
 
 def window_shot(display, directory, name):
-    from tests.test_first_view import window_id
+    from tests.gui_helpers import window_id
     path = f"{directory}/{name}.png"
     subprocess.run(["import", "-window", window_id(display), path], env={"DISPLAY": display, "PATH": "/usr/bin:/bin"}, check=True)
     return path
@@ -124,7 +124,7 @@ def window_shot(display, directory, name):
 
 def test_no_glyph_is_cut_at_the_right_edge_of_the_output_or_the_left_edge_of_the_list():
     import lico_measure.rig as rig
-    from tests.test_first_view import window_id
+    from tests.gui_helpers import window_id
     from tests.test_login_window import panel_host
     from tests.account_helpers import account
 

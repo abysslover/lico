@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import html
 import json
-import subprocess
 import time
 from pathlib import Path
 
@@ -18,6 +17,7 @@ from .experiments import Rig
 from .hostile import run_hostile_cases
 from .report import SCHEMA
 from .rig import REPO, Host, private_dir
+from .snap import _shot
 
 CRITERIA = [
     ("PERF-01", "gui_idle_rss_mib", "GUI idle RSS (process tree), one visible session"),
@@ -45,10 +45,6 @@ LABELS = {
     "c": "C: Qt 5 Widgets", "c2": "C2: Qt, XCB GL integration off", "d": "D: WebKitGTK 4.1",
 }
 SHOT_CANDIDATES = ("a", "a2", "b", "c", "d")
-
-
-def _shot(display: str, path: Path) -> None:
-    subprocess.run(["import", "-display", display, "-window", "root", str(path)], check=True)
 
 
 def take_screenshots(out: Path) -> dict[str, dict[str, str]]:

@@ -16,9 +16,9 @@ import pytest
 
 from lico_measure.p02 import HOSTD_DIR, ProtoConn as Conn, read_log, start  # noqa: F401
 from lico_measure.rig import private_dir
-from tests.test_claude_adapter import (CAPABILITIES, FIXTURE, SIM, new_claude, records, sent_users, status_of, user_text, usual_umask)  # noqa: F401
+from tests.adapter_helpers import CLAUDE_CAPABILITIES as CAPABILITIES, CLAUDE_FIXTURE as FIXTURE, CLAUDE_SIM as SIM, new_claude, records, sent_users, status_of, user_text, usual_umask  # noqa: F401
 from tests.test_clipboard_read import forged_head, make_png
-from tests.test_codex_adapter import codex_host, new_session, sent, wait_for
+from tests.adapter_helpers import codex_host, new_session, sent, wait_for
 from tests.test_host_control import _http
 
 MIB3 = 3 * 1024 * 1024

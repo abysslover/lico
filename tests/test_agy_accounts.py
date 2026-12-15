@@ -15,8 +15,8 @@ from lico_measure.rig import REPO, files_under, private_dir
 
 from tests.account_helpers import account
 from tests.test_agy_session import KEPT, folder_in, lines_of, new_agy, simulator_args, started_as, status_of
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_recovery import hard_stop, registered
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.account_helpers import hard_stop, registered
 
 FAKE = REPO / "tests" / "fixtures" / "login" / "fake_agy_login.py"
 URL = "https://accounts.example.invalid/o/oauth2/auth?state=CANARYURLSTATE7"

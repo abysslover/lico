@@ -66,14 +66,7 @@ fn words(text: &str) -> Vec<(usize, usize)> {
     out
 }
 
-/// The font list of the installed fonts, with faces that share family, weight, style and stretch given distinct family names
-/// (otherwise a name does not pick one face: three "Unifont Sample" faces, one of them with the emoji).
-pub fn system(plain: bool) -> FontSystem {
-    let fs = FontSystem::new(); // scans the installed fonts
-    if plain {
-        return fs;
-    }
-    let (locale, mut db) = fs.into_locale_and_db();
+fn rename_duplicate_faces(db: &mut fontdb::Database) {
     let mut seen: HashMap<(String, u16, u8, u16), u32> = HashMap::new();
     let mut renamed = Vec::new();
     for f in db.faces() {
@@ -91,7 +84,42 @@ pub fn system(plain: bool) -> FontSystem {
         }
         db.push_face_info(info);
     }
-    FontSystem::new_with_locale_and_db(locale, db)
+}
+
+#[cfg(test)]
+fn cached_db(plain: bool) -> &'static (String, fontdb::Database) {
+    use std::sync::OnceLock;
+    static PLAIN_DB: OnceLock<(String, fontdb::Database)> = OnceLock::new();
+    static RENAMED_DB: OnceLock<(String, fontdb::Database)> = OnceLock::new();
+    let base = PLAIN_DB.get_or_init(|| FontSystem::new().into_locale_and_db());
+    if plain {
+        return base;
+    }
+    RENAMED_DB.get_or_init(|| {
+        let (locale, mut db) = base.clone();
+        rename_duplicate_faces(&mut db);
+        (locale, db)
+    })
+}
+
+/// The font list of the installed fonts, with faces that share family, weight, style and stretch given distinct family names
+/// (otherwise a name does not pick one face: three "Unifont Sample" faces, one of them with the emoji).
+pub fn system(plain: bool) -> FontSystem {
+    #[cfg(test)]
+    {
+        let (locale, db) = cached_db(plain);
+        FontSystem::new_with_locale_and_db(locale.clone(), db.clone())
+    }
+    #[cfg(not(test))]
+    {
+        let fs = FontSystem::new(); // scans the installed fonts
+        if plain {
+            return fs;
+        }
+        let (locale, mut db) = fs.into_locale_and_db();
+        rename_duplicate_faces(&mut db);
+        FontSystem::new_with_locale_and_db(locale, db)
+    }
 }
 
 /// Characters whose face and shape do not depend on their neighbours: Latin, Greek, Cyrillic, punctuation, symbols, kana, ideographs, Hangul syllables,
@@ -260,14 +288,16 @@ mod tests {
 
     /// The fast fonts and the old search side by side, the way the measurement client has them with and without `--plain-fonts`.
     struct Pair {
-        fast: FontSystem,
-        plain: FontSystem,
+        fast: Option<FontSystem>,
+        plain: Option<FontSystem>,
         faces: Faces,
         plain_faces: Faces,
         swash: SwashCache,
         plain_swash: SwashCache,
         _pass: lico_host::testgate::Pass,
     }
+
+    static PAIR_GATE: lico_host::testgate::Gate = lico_host::testgate::Gate::new(1);
 
     fn draw(fs: &mut FontSystem, swash: &mut SwashCache, faces: &mut Faces, text: &str) -> Drawn {
         let mut buffer = Buffer::new(fs, Metrics::new(15.0, 18.0));
@@ -290,14 +320,22 @@ mod tests {
 
     impl Pair {
         fn new() -> Self {
-            let pass = lico_host::testgate::FONT_SYSTEMS.enter(); // a font database is about 130 MiB, two for a pair: one pair at a time
-            Pair { fast: system(false), plain: system(true), faces: Faces::new(false), plain_faces: Faces::new(true), swash: SwashCache::new(), plain_swash: SwashCache::new(), _pass: pass }
+            let pass = PAIR_GATE.enter();
+            Pair { fast: Some(system(false)), plain: Some(system(true)), faces: Faces::new(false), plain_faces: Faces::new(true), swash: SwashCache::new(), plain_swash: SwashCache::new(), _pass: pass }
+        }
+
+        fn prepare_fast(&mut self) {
+            self.faces.prepare(self.fast.as_mut().expect("fast"));
+        }
+
+        fn face_of_fast(&mut self, c: char) -> u16 {
+            self.faces.face_of(self.fast.as_mut().expect("fast"), c)
         }
 
         /// None when the two draw the same, else what differs.
         fn differs(&mut self, text: &str) -> Option<String> {
-            let a = draw(&mut self.fast, &mut self.swash, &mut self.faces, text);
-            let b = draw(&mut self.plain, &mut self.plain_swash, &mut self.plain_faces, text);
+            let a = draw(self.fast.as_mut().expect("fast"), &mut self.swash, &mut self.faces, text);
+            let b = draw(self.plain.as_mut().expect("plain"), &mut self.plain_swash, &mut self.plain_faces, text);
             if a.glyphs != b.glyphs || a.rects != b.rects {
                 let first = a.glyphs.iter().zip(&b.glyphs).position(|(x, y)| x != y);
                 return Some(format!("{:?}: {} glyphs against {}, first difference at {:?}, {} rects against {}", text.escape_unicode().to_string(), a.glyphs.len(), b.glyphs.len(), first, a.rects.len(), b.rects.len()));
@@ -306,7 +344,7 @@ mod tests {
         }
 
         fn fonts_of(&mut self, text: &str) -> usize {
-            draw(&mut self.fast, &mut self.swash, &mut self.faces, text).fonts
+            draw(self.fast.as_mut().expect("fast"), &mut self.swash, &mut self.faces, text).fonts
         }
     }
 
@@ -405,7 +443,7 @@ mod tests {
         use super::super::panel::sendto::{DIM, NAME};
         let (dim, name, ink) = (DIM.0 & 0x00FF_FFFF, NAME.0 & 0x00FF_FFFF, 0x00E0_E0E0);
         let mut pair = Pair::new();
-        for (fs, swash, faces) in [(&mut pair.fast, &mut pair.swash, &mut pair.faces), (&mut pair.plain, &mut pair.plain_swash, &mut pair.plain_faces)] {
+        for (fs, swash, faces) in [(pair.fast.as_mut().unwrap(), &mut pair.swash, &mut pair.faces), (pair.plain.as_mut().unwrap(), &mut pair.plain_swash, &mut pair.plain_faces)] {
             let mut ink_of = |text: &str| inks(&draw(fs, swash, faces, text));
             assert_eq!(ink_of(">> [from session 'api-server' (s012345) | 14:02 | message | 27 B]"), HashSet::from([dim, name]), "the record dimmed, the name lit");
             assert_eq!(ink_of(">> [from the person | 14:02 | message | 27 B]"), HashSet::from([dim]), "the person has no name to light");
@@ -418,7 +456,7 @@ mod tests {
     fn random_pairs_and_triples_of_whitelisted_characters_are_drawn_as_the_old_search_draws_them() {
         let mut pair = Pair::new();
         let mut seed = Seed(0x9E37_79B9_7F4A_7C15);
-        pair.faces.prepare(&mut pair.fast);
+        pair.prepare_fast();
         // characters of every range that some face draws, a handful per range, so each range is met with its neighbours
         let mut pool: Vec<char> = Vec::new();
         for &(low, high) in INDEPENDENT.iter() {
@@ -428,7 +466,7 @@ mod tests {
                     break;
                 }
                 let c = char::from_u32(low + (seed.next() % (high - low + 1) as u64) as u32).expect("a scalar value");
-                if pair.faces.face_of(&mut pair.fast, c) != UNKNOWN {
+                if pair.face_of_fast(c) != UNKNOWN {
                     pool.push(c);
                     kept += 1;
                 }
@@ -470,7 +508,7 @@ mod tests {
     fn a_character_that_does_not_check_out_sends_its_word_to_the_old_search_and_nothing_else() {
         // a character whose face the name does not pick (or that no face draws) is UNKNOWN in the memo; here three are made so, whatever the fonts of this machine
         let mut pair = Pair::new();
-        pair.faces.prepare(&mut pair.fast);
+        pair.prepare_fast();
         let unknown = ['é', '한', '✓'];
         for c in unknown {
             pair.faces.by_char.insert(c, UNKNOWN);
@@ -579,7 +617,7 @@ mod tests {
         // each sampled character with a base of another script, a symbol of another face and a Katakana letter, in the five forms that move a cut around it:
         // before, after, with a space between, with a no-break space either way
         let mut pair = Pair::new();
-        pair.faces.prepare(&mut pair.fast);
+        pair.prepare_fast();
         let mut seed = Seed(0x1357_9BDF_2468_ACE0);
         let mut pool: Vec<char> = vec!['\u{FF9E}', '\u{FF9F}', '\u{268}', '\u{1E2D}', '\u{28D8A}', '\u{FF76}', '\u{30AB}', '\u{1F6E5}'];
         for &(low, high) in INDEPENDENT.iter() {

@@ -10,7 +10,7 @@ from lico_measure.rig import private_dir
 from tests import agy_store_db as db
 from tests.test_agy_session import agy_host, folder_in, lines_of, records
 from tests.test_agy_resume import CONVERSATION, EARLIER, opened
-from tests.test_codex_adapter import wait_for
+from tests.adapter_helpers import wait_for
 
 import json
 

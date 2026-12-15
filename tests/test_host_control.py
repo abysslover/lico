@@ -11,7 +11,7 @@ from lico_protocol import v1
 
 from lico_measure.p02 import AGENT, LICO, ProtoConn as Conn, cli, echoes, read_log, start  # noqa: F401
 
-from tests.test_codex_adapter import wait_for
+from tests.adapter_helpers import wait_for
 from tests.test_folders import long_text
 
 

@@ -1,6 +1,6 @@
 [package]
 name = "lico-png"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "A PNG writer: 8-bit RGB, no interlace, row by row to any Write, memory by width only."
 publish = false

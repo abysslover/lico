@@ -16,12 +16,12 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 
-from tests.test_claude_adapter import new_claude, records, sent_users, status_of, user_text
+from tests.adapter_helpers import new_claude, records, sent_users, status_of, user_text
 from tests.test_clipboard_read import forged_head, make_png
-from tests.test_codex_adapter import wait_for
-from tests.test_new_session_screen import claude_args as claude_only
-from tests.test_reconnect_window import codex_args
-from tests.test_session_actions_window import row_centre
+from tests.adapter_helpers import wait_for
+from tests.adapter_helpers import claude_args as claude_only
+from tests.adapter_helpers import codex_args
+from tests.gui_helpers import row_centre
 
 MIB3 = 3 * 1024 * 1024
 

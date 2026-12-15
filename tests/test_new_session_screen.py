@@ -10,15 +10,7 @@ from lico_measure.rig import private_dir
 
 from tests.account_helpers import account
 from tests.gui_helpers import open_form
-from tests.test_claude_adapter import FIXTURE, SIM, argv_of, lines_of
-from tests.test_codex_adapter import wait_for
-
-
-def claude_args(directory):
-    received = Path(directory) / "claude_received.txt"
-    args = ["--claude", sys.executable, "--claude-arg", "-I", "--claude-arg", str(SIM), "--claude-arg", "--received", "--claude-arg", str(received),
-            "--claude-arg", "--fixture", "--claude-arg", str(FIXTURE), "--cred-bin", str(HOSTD_DIR / "lico-cred"), "--cred-dir", str(Path(directory) / "credentials")]
-    return args, received
+from tests.adapter_helpers import CLAUDE_FIXTURE as FIXTURE, CLAUDE_SIM as SIM, argv_of, claude_args, lines_of, wait_for
 
 
 def screen(w):

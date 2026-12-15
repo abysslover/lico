@@ -9,11 +9,11 @@ from lico_measure.captures import GRAY_THRESHOLD, ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 
-from tests.test_claude_adapter import new_claude, records
-from tests.test_codex_adapter import wait_for
-from tests.test_new_session_screen import claude_args
-from tests.test_session_actions_window import panel, row_centre
-from tests.test_tool_connection import config_of, rpc
+from tests.adapter_helpers import new_claude, records
+from tests.adapter_helpers import wait_for
+from tests.adapter_helpers import claude_args
+from tests.gui_helpers import panel, row_centre
+from tests.domain_helpers import config_of, rpc
 
 HEADER = re.compile(r">> \[from session 'writer' \(s[0-9a-f]{6}\) \| \d\d:\d\d \| message \| [^\]]+\]")
 PAGE = 16 * 1024

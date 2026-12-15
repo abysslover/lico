@@ -13,7 +13,7 @@ from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.gui_helpers import centre
 from tests.test_agy_session import sent, simulator_args, started_as
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_terminal_tab import rig, shot
 
 A = "11111111-aaaa-4bbb-8ccc-000000000001"
@@ -45,9 +45,9 @@ def test_the_agy_conversations_join_the_list_of_this_machine_when_the_window_ask
     from lico_measure.p02 import start
     from lico_protocol import v1
     from tests.account_helpers import account
-    from tests.test_chats_pagination_and_resume import _seed_claude_jsonl
-    from tests.test_claude_adapter import argv_of  # noqa: F401  (the rig's helper module)
-    from tests.test_new_session_screen import claude_args
+    from tests.domain_helpers import _seed_claude_jsonl
+    from tests.adapter_helpers import argv_of  # noqa: F401  (the rig's helper module)
+    from tests.adapter_helpers import claude_args
 
     with usual_umask(), private_dir() as directory:
         root = Path(directory)

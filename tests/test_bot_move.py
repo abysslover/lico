@@ -14,11 +14,11 @@ from lico_protocol import v1
 
 from tests.test_bot_index import a_world as files_world, fresh, index_host, paths
 from tests.test_bot_librarian import DEEP_ID, IN_ID, OUT_ID, a_world, call_tool, find, record, session
-from tests.test_codex_adapter import wait_for
-from tests.test_continue import lines, three_programs
+from tests.adapter_helpers import wait_for
+from tests.domain_helpers import lines, three_programs
 from tests.test_pin_session import settled, start_after, starts
 from tests.test_pinned_bot import bot_host, entry, folders, lose_program, pin, say
-from tests.test_tool_connection import config_of
+from tests.domain_helpers import config_of
 
 NEW_ID = "7c1d2e3f-0000-4000-8000-0000000000e1"
 NOTE = "2026-12-08 decided: the ferry timetable is in the blue binder.\n"
@@ -124,7 +124,7 @@ def test_what_cannot_be_moved_is_refused_and_nothing_is_changed_the_record_the_s
 def test_a_bot_whose_folder_is_gone_is_not_brought_back_and_a_move_says_where_it_is_now_and_brings_it_back():
     with private_dir() as directory:
         (a,) = folders(directory, "alpha")
-        host, log = bot_host(directory, retry_ms=10000)
+        host, log = bot_host(directory, retry_ms=3000)
         try:
             conn = Conn(host.socket)
             made = pin(conn, a)
@@ -138,7 +138,7 @@ def test_a_bot_whose_folder_is_gone_is_not_brought_back_and_a_move_says_where_it
             lose_program(conn, sid)
             wait_for(lambda: entry(conn, sid)["state"] == "disconnected", timeout=15)
             assert (entry(conn, sid)["bot_dir_missing"], listed(conn, made["bot"])["dir_missing"], find(conn, made["address"], "ferry")["error"]) == (True, True, "folder_missing")
-            time.sleep(3)
+            time.sleep(1.2)
             assert entry(conn, sid)["state"] == "disconnected", "its program would run in nothing: the host does not try"
             count = len(starts(directory))
             done = move(conn, made["address"], there)
@@ -167,7 +167,7 @@ def test_a_bot_the_person_closed_stays_closed_by_a_move_and_the_tool_of_a_bot_ha
             assert listed(conn, made["bot"])["dir"] == str(a.resolve())
             assert conn.call(op="session.close", session=sid, generation=entry(conn, sid)["generation"])["ok"] == 1
             assert move(conn, made["address"], b)["ok"] == 1
-            time.sleep(3)  # the host looks every second here
+            time.sleep(1.2)  # the host looks every second here
             assert (entry(conn, sid)["state"], listed(conn, made["bot"])["paused"], entry(conn, sid)["cwd"]) == ("disconnected", True, str(b.resolve())), entry(conn, sid)
             assert conn.call(op="session.resume", session=sid, generation=entry(conn, sid)["generation"])["ok"] == 1
             assert wait_for(lambda: entry(conn, sid)["state"] == "running", timeout=15)

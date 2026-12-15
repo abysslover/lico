@@ -103,11 +103,11 @@ def test_the_receipt_of_the_unit_tests_is_theirs_and_not_that_of_a_job_that_ende
     monkeypatch.setattr(testmap, "changed", lambda base=None: ["a_changed_file"])
     monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(cargo={"some::"}, components={"lico-some"}))
     monkeypatch.setattr(suite, "ensure_cargo_test_build", lambda: 0.0)
-    monkeypatch.setattr(suite, "cargo_job", lambda filters, out: job("cargo test", "import time; time.sleep(1.0); raise SystemExit(1)", out))
+    monkeypatch.setattr(suite, "cargo_job", lambda filters, out, package=None: job("cargo test", "import time; time.sleep(1.0); raise SystemExit(1)", out))
     monkeypatch.setattr(suite, "component_job", lambda name, out: job(f"component {name}", "pass", out))
     monkeypatch.setattr(suite, "verify_job", lambda out: job("verify", "pass", out))
     asked = argparse.Namespace(changed="", paths=[], receipts=True, cold=False, workers=3, ledger=None)
     began = time.monotonic()
     assert suite.run(asked) == 1, "the unit tests failed"
     assert time.monotonic() - began < 30
-    assert not receipts.path_of("cargo").exists() and "cargo" in receipts.failed(), "no receipt for unit tests that failed, whatever ended before them"
+    assert not receipts.path_of("cargo_host").exists() and "cargo_host" in receipts.failed(), "no receipt for unit tests that failed, whatever ended before them"

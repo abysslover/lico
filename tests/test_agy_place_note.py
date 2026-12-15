@@ -14,8 +14,8 @@ from tests import agy_store_db as db
 from tests.test_agy_resume import CONVERSATION, EARLIER, opened
 from tests.test_agy_session import agy_host, folder_in, records
 from tests.test_agy_store_resume import open_it, put_store
-from tests.test_codex_adapter import wait_for
-from tests.test_continue import lines, three_programs
+from tests.adapter_helpers import wait_for
+from tests.domain_helpers import lines, three_programs
 from tests.test_pin_codex_agy import agy_starts, idle
 from tests.test_pin_session import new, pin_session, unpin
 from tests.test_pinned_bot import entry, folders, pin, say

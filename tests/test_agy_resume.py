@@ -13,8 +13,8 @@ from lico_measure.rig import private_dir
 
 from tests.test_agy_chats import prompt, write_history
 from tests.test_agy_session import agy_host, folder_in, lines_of, new_agy, records, refused, say, sent, started_as, status_of
-from tests.test_codex_adapter import wait_for
-from tests.test_recovery import hard_stop, registered
+from tests.adapter_helpers import wait_for
+from tests.account_helpers import hard_stop, registered
 
 CONVERSATION = "3f2a9c1e-7b4d-4e55-9a60-1d2c3b4a5f66"
 OTHER = "8c1d0e47-2a9b-4f63-b5d8-0e7f6a5b4c33"

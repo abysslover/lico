@@ -7,7 +7,7 @@ from pathlib import Path
 from lico_measure.p02 import ProtoConn as Conn, read_log, start
 from lico_measure.rig import REPO, private_dir
 
-from tests.test_codex_adapter import FIXTURE, SIM, codex_host, new_session, texts, wait_for
+from tests.adapter_helpers import CODEX_FIXTURE as FIXTURE, CODEX_SIM as SIM, codex_host, new_session, texts, wait_for
 
 CANARY = "LICO_SYNTH_CANARY_isolation_0000000000000000"
 

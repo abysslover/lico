@@ -15,10 +15,10 @@ from lico_measure.p02 import ProtoConn as Conn, start
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.account_helpers import account
-from tests.test_chats_pagination_and_resume import _seed_claude_jsonl, _seed_codex_jsonl
-from tests.test_codex_adapter import usual_umask
-from tests.test_new_session_screen import claude_args
-from tests.test_reconnect_window import codex_args
+from tests.domain_helpers import _seed_claude_jsonl, _seed_codex_jsonl
+from tests.adapter_helpers import usual_umask
+from tests.adapter_helpers import claude_args
+from tests.adapter_helpers import codex_args
 
 CODEX_A = "019a1111-2222-7000-8000-0000000000a1"
 CODEX_B = "019a1111-2222-7000-8000-0000000000b2"

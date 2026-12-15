@@ -15,9 +15,9 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 
 from tests.account_helpers import account
-from tests.test_chats_pagination_and_resume import _records
+from tests.domain_helpers import _records
 from tests.test_chats_resume_latest import _host
-from tests.test_codex_adapter import sent as codex_sent, usual_umask, wait_for
+from tests.adapter_helpers import sent as codex_sent, usual_umask, wait_for
 from tests.test_continue_records import write, zstd_frames
 
 PACKED = "019a2222-3333-7000-8000-000000000001"

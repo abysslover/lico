@@ -9,9 +9,9 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
-from tests.test_claude_adapter import new_claude, records, status_of
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import new_claude, records, status_of
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import claude_args
 
 
 def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_it():

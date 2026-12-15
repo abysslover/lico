@@ -11,7 +11,7 @@ from pathlib import Path
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.test_agy_chats import A, write_history, prompt
-from tests.test_codex_adapter import usual_umask
+from tests.adapter_helpers import usual_umask
 
 WAKE_UP = "You have 1 orchestration message. Run `orca orchestration check --terminal term_1`."
 COMMAND = "<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args></command-args>"
@@ -37,7 +37,7 @@ def test_a_card_and_its_count_show_what_the_person_said_and_not_a_command_markup
     from lico_measure.p02 import start
     from lico_protocol import v1
     from tests.account_helpers import account
-    from tests.test_new_session_screen import claude_args
+    from tests.adapter_helpers import claude_args
 
     with usual_umask(), private_dir() as directory:
         root = Path(directory)

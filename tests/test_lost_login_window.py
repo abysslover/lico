@@ -14,10 +14,10 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
 from tests.gui_helpers import centre
-from tests.test_chats_pagination_and_resume import _seed_claude_jsonl
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_login import FAKE
-from tests.test_new_session_screen import claude_args
+from tests.domain_helpers import _seed_claude_jsonl
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import FAKE
+from tests.adapter_helpers import claude_args
 from tests.test_terminal_tab import shot
 
 CODE = "CANARYCODE9"

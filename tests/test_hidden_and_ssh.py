@@ -16,8 +16,8 @@ from lico_measure.p02 import LICO, ProtoConn as Conn, cli, start
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.gui_helpers import menu_reveal
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_control_parity import _http
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.http_helpers import _http
 
 
 def _centre(rect: list[float]) -> tuple[float, float]:

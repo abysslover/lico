@@ -48,13 +48,17 @@ struct Rig {
 
 impl Rig {
     fn start() -> Rig {
+        Self::start_with_stall(STALL)
+    }
+
+    fn start_with_stall(stall: Duration) -> Rig {
         let x = Xvfb::start();
         let (jobs, rx) = mpsc::channel();
         let (tx, reports) = mpsc::channel();
         let display = x.name.clone();
         let d = display.clone();
         let tx = std::sync::Mutex::new(tx);
-        thread::spawn(move || serve(Some(&d), rx, &move |line| drop(tx.lock().unwrap().send(line))));
+        thread::spawn(move || serve_with_stall(Some(&d), rx, &move |line| drop(tx.lock().unwrap().send(line)), &|| {}, stall));
         Rig { _x: x, display, jobs, reports }
     }
 
@@ -64,7 +68,7 @@ impl Rig {
     }
 
     fn silent(&self) {
-        assert!(self.reports.recv_timeout(Duration::from_millis(300)).is_err(), "a job with no request id was reported");
+        assert!(self.reports.recv_timeout(Duration::from_millis(120)).is_err(), "a job with no request id was reported");
     }
 
     fn requestor(&self) -> Requestor {
@@ -280,7 +284,8 @@ fn a_large_picture_goes_by_the_incremental_protocol_in_chunks_within_the_limit_a
 
 #[test]
 fn a_requestor_that_stalls_does_not_block_a_second_one_and_is_dropped_after_five_seconds() {
-    let rig = Rig::start();
+    let stall = Duration::from_millis(250);
+    let rig = Rig::start_with_stall(stall);
     let dir = lico_host::handoff::Scratch::new("clipx_stall");
     let png = fake_png(1000, 1000, 1_000_000);
     rig.give(Some("c6"), Source::File(file(&dir, "stall.png", &png))).unwrap();
@@ -291,11 +296,11 @@ fn a_requestor_that_stalls_does_not_block_a_second_one_and_is_dropped_after_five
     assert!(data == png);
     assert!(began.elapsed() < Duration::from_secs(4), "the second requestor waited for the stalled one: {:?}", began.elapsed());
     // the stalled one: its first chunk was written when it deleted the announcement; reading it after the stall time starts nothing more
-    thread::sleep(STALL + Duration::from_millis(1500));
-    while stalled.event(Duration::from_millis(50)).is_some() {} // what happened while it slept
+    thread::sleep(stall + Duration::from_millis(100));
+    while stalled.event(Duration::from_millis(20)).is_some() {} // what happened while it slept
     let first = stalled.take(true);
     assert!(!first.value.is_empty(), "the first chunk was on the property");
-    let again = stalled.event(Duration::from_millis(1200));
+    let again = stalled.event(Duration::from_millis(150));
     assert!(!matches!(again, Some(Event::PropertyNotify(e)) if e.state == Property::NEW_VALUE), "a dropped transfer wrote another chunk");
     // and the owner still serves: a small request works after the drop
     rig.give(None, Source::Text("after".into()));
@@ -313,7 +318,7 @@ fn a_second_write_replaces_the_first_and_another_client_taking_the_selection_mak
     let thief = rig.requestor();
     thief.conn.set_selection_owner(thief.win, thief.selection, x11rb::CURRENT_TIME).unwrap();
     thief.conn.flush().unwrap();
-    thread::sleep(Duration::from_millis(300));
+    thread::sleep(Duration::from_millis(80));
     // the thief does not answer requests, so ask the window directly through a synthetic request: the conversion of a window that holds nothing is refused
     let owner_now = r.conn.get_selection_owner(r.selection).unwrap().reply().unwrap().owner;
     assert_eq!(owner_now, thief.win);

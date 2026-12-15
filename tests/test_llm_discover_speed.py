@@ -11,7 +11,7 @@ from pathlib import Path
 from lico_measure.p02 import ProtoConn as Conn, start
 from lico_measure.rig import private_dir
 from tests.llm_fixtures import FakeServer, keyed_server, ollama_tags, openai_models, write_proc
-from tests.test_codex_adapter import usual_umask
+from tests.adapter_helpers import usual_umask
 from tests.test_llm_discover import _assert_polite
 from tests.test_llm_discover_ssh import _host, _tables
 

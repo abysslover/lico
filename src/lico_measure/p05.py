@@ -40,7 +40,7 @@ def inventory() -> dict:
 
 def recovery(sessions: int = SESSIONS, inputs: int = INPUTS) -> dict:
     """Sessions with history, the host killed without warning, restarted: what comes back, how fast, and at what memory."""
-    from tests.test_codex_adapter import FIXTURE, SIM
+    from tests.adapter_helpers import CODEX_FIXTURE as FIXTURE, CODEX_SIM as SIM
 
     from .p02 import read_log
 
@@ -87,7 +87,7 @@ def recovery(sessions: int = SESSIONS, inputs: int = INPUTS) -> dict:
 
 def login_memory() -> dict:
     """The host's own memory before and during a sign-in (a test double for the provider's login command; the login process is counted apart)."""
-    from tests.test_login import FAKE
+    from tests.adapter_helpers import FAKE
 
     out: dict = {"provider": "test double of a login command (no real provider)"}
     with private_dir() as directory:

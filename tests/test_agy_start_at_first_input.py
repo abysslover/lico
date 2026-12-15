@@ -16,7 +16,7 @@ from lico_protocol import v1
 from tests.test_agy_resume import CONVERSATION, EARLIER, opened
 from tests.test_agy_session import agy_host, folder_in, records, say, started_as, status_of
 from tests.test_agy_store_resume import put_store, turns
-from tests.test_codex_adapter import wait_for
+from tests.adapter_helpers import wait_for
 from tests.test_read_only_held import hold, release
 
 

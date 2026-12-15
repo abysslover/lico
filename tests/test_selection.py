@@ -15,8 +15,7 @@ from lico_measure import receipts, rig, suite, testmap
 HOSTD = "src/host/hostd/src/"
 GUI = "src/host/gui/src/gui/"       # the window crate (M26-P03): its module is still called gui
 TMAP = {
-    "areas": {"tests/test_window.py": ["gui", "host"], "tests/test_host.py": ["host"], "tests/test_cred.py": ["cred"], "tests/test_logic.py": [],
-              "tests/test_user.py": []},
+    "areas": {"tests/test_window.py": ["gui", "host"], "tests/test_host.py": ["host"], "tests/test_cred.py": ["cred"], "tests/test_logic.py": [], "tests/test_user.py": []},
     "rust": {"modules": {"core": ["host"], "gui": ["gui"], "keyring": ["cred"], "unified": ["*"]}, "everything": ["src/host/hostd/Cargo.lock"]},
     "acceptance": {"triggers": ["src/host/hostd/Cargo.lock", "tests/test_window.py"]},
     "sources": [{"glob": "src/adapters/**", "tests": ["tests/test_host.py"], "reason": "started by path"},
@@ -24,28 +23,14 @@ TMAP = {
     "inert": [{"glob": "**/*.md", "reason": "documents"}],
 }
 TREE = {
-    "tests/test_window.py": "from lico_measure import tool\n",
-    "tests/test_host.py": "from tests.test_logic import helper\nFIXTURE = 'turn.json'\n",
-    "tests/test_cred.py": "x = 1\n",
-    "tests/test_logic.py": "from lico_measure import pure\ndef helper(): pass\n",
-    "tests/test_user.py": "from tests.test_host import FIXTURE\n",
-    "tests/fixtures/turn.json": "{}\n",
-    "tests/fixtures/orphan.json": "{}\n",
-    "src/lico_measure/__init__.py": "",
-    "src/lico_measure/tool.py": "from . import base\n",
-    "src/lico_measure/base.py": "",
-    "src/lico_measure/pure.py": "",
-    "src/lico_measure/unused.py": "",
-    "src/adapters/sim.py": "",
-    "tests/tables/names.json": "[]\n",
-    HOSTD + "unified.rs": "mod core;\nmod gui;\nmod keyring;\n",
-    HOSTD + "core.rs": "use crate::keyring_free;\n",
-    HOSTD + "gui/mod.rs": "mod ui;\nuse crate::core::Thing;\n",
-    HOSTD + "gui/ui.rs": "use super::*;\n",
-    HOSTD + "keyring.rs": "fn k() {}\n",
-    "src/host/hostd/Cargo.lock": "",
-    "README.md": "x\n",
-    "notes.txt": "x\n",
+    "tests/test_window.py": "from lico_measure import tool\n", "tests/test_host.py": "from tests.test_logic import helper\nFIXTURE = 'turn.json'\n",
+    "tests/test_cred.py": "x = 1\n", "tests/test_logic.py": "from lico_measure import pure\ndef helper(): pass\n",
+    "tests/test_user.py": "from tests.test_host import FIXTURE\n", "tests/fixtures/turn.json": "{}\n", "tests/fixtures/orphan.json": "{}\n",
+    "src/lico_measure/__init__.py": "", "src/lico_measure/tool.py": "from . import base\n", "src/lico_measure/base.py": "",
+    "src/lico_measure/pure.py": "", "src/lico_measure/unused.py": "", "src/adapters/sim.py": "", "tests/tables/names.json": "[]\n",
+    HOSTD + "unified.rs": "mod core;\nmod gui;\nmod keyring;\n", HOSTD + "core.rs": "use crate::keyring_free;\n",
+    HOSTD + "gui/mod.rs": "mod ui;\nuse crate::core::Thing;\n", HOSTD + "gui/ui.rs": "use super::*;\n",
+    HOSTD + "keyring.rs": "fn k() {}\n", "src/host/hostd/Cargo.lock": "", "README.md": "x\n", "notes.txt": "x\n",
 }
 EVERY = sorted(f for f in TREE if f.startswith("tests/test_"))
 
@@ -218,10 +203,11 @@ def test_changed_reads_staged_unstaged_new_and_committed_files_since_the_base(tm
 REAL = testmap.load_map()
 REAL_FILES = testmap.tracked()
 REAL_TESTS = sorted(f for f in REAL_FILES if f.startswith("tests/test_") and f.count("/") == 1 and f.endswith(".py"))
+REAL_INDEX = testmap.scan_index(REAL_FILES, testmap.REPO)
 
 
 def real(*paths):
-    result = testmap.select(list(paths), tmap=REAL, files=REAL_FILES)
+    result = testmap.select(list(paths), tmap=REAL, files=REAL_FILES, _index=REAL_INDEX)
     return result, result.tests(REAL_TESTS)
 
 
@@ -317,7 +303,7 @@ LEGACY_FILES = ["tests/test_korean_ime.py", "tests/test_view_lifecycle.py", "tes
 def test_the_cargo_job_hands_several_module_filters_to_the_test_binary_not_to_cargo(tmp_path):
     # `cargo test a:: b::` is refused ("unexpected argument"); libtest takes any number of filters after `--` (a core.rs change found this)
     argv = suite.cargo_job(["core::", "gui::", "session::"], tmp_path).argv
-    packages = ["cargo", "test", "-p", "lico-host", "-p", "lico-gui", "--lib"]                      # the library and the window crate, one run (M26-P03)
+    packages = ["cargo", "test", "-p", "lico-host", "-p", "lico-gui", "--lib", "--profile", "gate"]   # the library and the window crate, one run (M26-P03)
     assert argv[:len(packages)] == packages and argv[len(packages):] == ["--", "core::", "gui::", "session::"]
     assert suite.cargo_job([], tmp_path).argv == packages                                          # no filter: every unit test
     print("cargo argv for a core.rs change:", " ".join(argv))
@@ -403,8 +389,9 @@ def test_in_the_real_tree_a_change_of_any_component_that_the_program_uses_select
     users = {package: testmap.component_users(files, package, names, reexports) for package, _ in testmap.component_packages(files).values()}
     empty = sorted((package, sorted(found)) for package, found in users.items() if found and not found & with_tests)
     assert not empty, f"a change of these components asks for unit tests that do not exist: {empty}"
-    kernel = testmap.select(["components/core/src/session.rs"], files=files).cargo
+    kernel = testmap.select(["components/core/src/lib.rs"], files=files).cargo
     assert len({c.removesuffix("::") for c in kernel} & with_tests) >= 30, sorted(kernel)
+    assert testmap.select(["components/core/src/session.rs"], files=files).cargo < kernel
     print(f"{len(testmap.component_packages(files))} components: every one that the program names selects unit tests that exist; the kernel selects {len(kernel)} modules")
 
 
@@ -423,7 +410,7 @@ def test_a_receipt_names_what_the_result_depends_on_and_nothing_else(tree):
     (tree / "tests/fixtures/turn.json").write_text("{ }\n")
     assert receipt_key(tree, "tests/test_host.py", {"lico": "aaa"}) != old                           # a fixture it names
     old = receipt_key(tree, "tests/test_host.py", {"lico": "aaa"})
-    (tree / "tests/test_logic.py").write_text(TREE["tests/test_logic.py"] + "# edited\n")
+    (tree / "tests/test_logic.py").write_text(TREE["tests/test_logic.py"] + "\ny = 1\n")
     assert receipt_key(tree, "tests/test_host.py", {"lico": "aaa"}) != old                           # a test file it imports
     old = receipt_key(tree, "tests/test_logic.py", {"lico": "aaa"})
     (tree / "src/lico_measure/pure.py").write_text("x = 1\n")
@@ -533,20 +520,14 @@ def test_a_run_measures_with_one_tree_and_one_sampler_started_before_the_build(t
             super().__init__(root)
             self.samples = 0
             trees.append(self)
-
         def sample(self):
             self.samples += 1
             return super().sample()
-
     def fake_build(files):
         at_build.append(len(trees))
         return "build: skipped (test)", 0.0
-
-    monkeypatch.setattr(suite, "Tree", Spy)
-    monkeypatch.setattr(suite, "INTERVAL", 0.05)
-    monkeypatch.setattr(suite, "ensure_build", fake_build)
-    monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
-    monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
+    for obj, attr, val in ((suite, "Tree", Spy), (suite, "INTERVAL", 0.05), (suite, "ensure_build", fake_build), (suite, "LOGS", tmp_path / "logs"), (receipts, "DIRECTORY", tmp_path / "receipts")):
+        monkeypatch.setattr(obj, attr, val)
     small = tmp_path / "test_small.py"
     small.write_text("import time\n\ndef test_small():\n    time.sleep(0.4)\n")
     asked = argparse.Namespace(changed=None, paths=[str(small)], receipts=False, cold=False, workers=1, ledger=None)
@@ -561,13 +542,11 @@ def test_a_run_measures_with_one_tree_and_one_sampler_started_before_the_build(t
 
 def test_a_run_a_guard_refuses_leaves_no_receipt_so_the_next_run_runs_the_file_again(tmp_path, monkeypatch, capsys):
     # the receipt used to be written before the guards were judged: an exit 3 (budget, cold-run limit, memory bound) was followed by a run that skipped the file and passed
-    monkeypatch.setattr(suite, "ensure_build", lambda files: ("build: skipped (test)", 0.0))
-    monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
-    monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
+    for obj, attr, val in ((suite, "ensure_build", lambda files: ("build: skipped (test)", 0.0)), (suite, "LOGS", tmp_path / "logs"), (receipts, "DIRECTORY", tmp_path / "receipts"), (testmap, "changed", lambda base=None, root=None: [])):
+        monkeypatch.setattr(obj, attr, val)
     small = tmp_path / "test_small.py"
     small.write_text("def test_small():\n    assert True\n")
     asked = argparse.Namespace(changed=None, paths=[str(small)], receipts=True, cold=False, workers=1, ledger=None)
-    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: [])      # a run with receipts asks what the working tree changed: here nothing, whatever the real tree holds
     table = suite.budget()
     monkeypatch.setattr(suite, "budget", lambda root=None: dict(table, peak_rss_mib=1))                   # every run is over a 1 MiB bound
     skipping = lambda: [l for l in capsys.readouterr().out.splitlines() if l.startswith("skipped (receipt) ")]
@@ -679,17 +658,14 @@ def test_domain_narrowing_keeps_component_and_gui_submodule_fanout_small():
     result, tests = real(GUI + "sandbox_ui.rs")
     assert result.cargo == {"gui::sandbox_ui::"} and not result.components
     assert len(tests) <= 10 and "tests/test_sandbox_window.py" in tests, tests
-    assert testmap.select([GUI + "login_cards_tests.rs"], tmap=REAL, files=REAL_FILES).cargo == {"gui::ui::toolbar::login_cards::tests::"}
-    assert testmap.select([HOSTD + "ipc/bots_spec_tests.rs"], tmap=REAL, files=REAL_FILES).cargo == {"ipc::bots_read::spec_tests::"}
-    assert testmap.select([HOSTD + "ipc/bots_chats_plan_tests.rs"], tmap=REAL, files=REAL_FILES).cargo == {"ipc::bots_chats::tests::plan::"}
+    assert testmap.select([GUI + "login_cards_tests.rs"], tmap=REAL, files=REAL_FILES, _index=REAL_INDEX).cargo == {"gui::ui::toolbar::login_cards::tests::"}
+    assert testmap.select([HOSTD + "ipc/bots_spec_tests.rs"], tmap=REAL, files=REAL_FILES, _index=REAL_INDEX).cargo == {"ipc::bots_read::spec_tests::"}
+    assert testmap.select([HOSTD + "ipc/bots_chats_plan_tests.rs"], tmap=REAL, files=REAL_FILES, _index=REAL_INDEX).cargo == {"ipc::bots_chats::tests::plan::"}
     ratchets = [
-        ("components/ssh/src/ssh.rs", 60),
-        (HOSTD + "folders.rs", 123),
-        (GUI + "pathbar.rs", 15),
-        (GUI + "toolbar.rs", 56),
-        ("components/local/src/model.rs", 15),
-        ("components/terminal/src/ops.rs", 10),
-        ("components/core/src/session.rs", 170),
+        ("components/ssh/src/ssh.rs", 57), (HOSTD + "folders.rs", 105), (GUI + "pathbar.rs", 11), (GUI + "toolbar.rs", 56),
+        ("components/local/src/model.rs", 13), ("components/terminal/src/ops.rs", 8), ("components/core/src/session.rs", 158),
+        ("components/host-fs/src/host_settings/mod.rs", 61), ("components/host-fs/src/host_settings/theme_tests.rs", 4),
+        (GUI + "scroll_oracle.rs", 4), ("tests/test_first_view.py", 5), ("tests/test_codex_adapter.py", 5),
     ]
     failures = [(p, len(real(p)[1]), cap) for p, cap in ratchets if len(real(p)[1]) > cap]
     assert not failures, f"fan-out exceeds downward ratchet: {failures}"
@@ -702,11 +678,7 @@ def test_version_only_manifest_changes_avoid_full_selection_while_external_or_pr
         "Cargo.lock": 'version = 4\n[[package]]\nname = "lico"\nversion = "0.9.76"\n[[package]]\nname = "serde_json"\nversion = "1.0.1"\nsource = "registry"\nchecksum = "aaa"\n',
         "src/host/lico/Cargo.toml": '[package]\nname = "lico"\nversion = "0.9.76"\n[dependencies]\nlico-host = { path = "../hostd" }\n',
         "components/a/Cargo.toml": '[package]\nname = "lico-a"\nversion = "0.0.1"\n',
-        "tests/test_version_rules.py": "def test_v(): pass\n",
-        "tests/test_control_parity.py": "def test_c(): pass\n",
-        "tests/test_identity.py": "def test_i(): pass\n",
-        "tests/test_single_executable.py": "def test_s(): pass\n",
-        "tests/test_unrelated.py": "def test_u(): pass\n",
+        **{f"tests/test_{k}.py": f"def test_{k[0]}(): pass\n" for k in ("version_rules", "control_parity", "identity", "single_executable", "unrelated")},
     }.items():
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(body)
@@ -746,8 +718,7 @@ def test_suite_skips_clean_components_caches_xtask_verify_and_separates_build_pe
     monkeypatch.setattr(suite, "budget", lambda root=None: dict(table, peak_rss_mib=1536, build_peak_rss_mib=3072))
     asked = argparse.Namespace(changed="", paths=[], receipts=True, cold=False, workers=2, ledger=None)
     assert suite.run(asked) == 0
-    out1 = capsys.readouterr().out
-    assert "skipped (component receipt) clean-c" in out1 and ran == ["xtask", "comp:stale-c", "verify"]
+    assert "skipped (component receipt) clean-c" in capsys.readouterr().out and ran == ["xtask", "comp:stale-c", "verify"]
     ran.clear()
     assert suite.run(asked) == 0
     out2 = capsys.readouterr().out
@@ -765,18 +736,12 @@ def test_build_peak_uses_its_own_bound_and_domain_receipt_ignores_unrelated_comp
         def sample(self):
             self.run_peak = max(self.run_peak, 2000 * 2 ** 20 if self.where == "the build" else 64 * 2 ** 20)
     monkeypatch.setattr(suite, "Tree", FakeTree)
-    asked = argparse.Namespace(changed=None, paths=[str(small)], receipts=True, cold=False, workers=1, ledger=None)
-    assert suite.run(asked) == 0 and receipts.path_of(str(small)).exists()
-    files = list(REAL_FILES)
-    graph = testmap.python_graph(files)
-    hashes = {}
+    assert suite.run(argparse.Namespace(changed=None, paths=[str(small)], receipts=True, cold=False, workers=1, ledger=None)) == 0 and receipts.path_of(str(small)).exists()
+    files, graph, hashes = list(REAL_FILES), REAL_INDEX[0], {}
     k0 = receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes, {"host_hostd/release/lico": "h1"})
-    k1 = receipts.key("tests/test_sandbox_window.py", graph, REAL, files, dict(hashes), {"host_hostd/release/lico": "h2"})
-    assert k0 == k1, "domain test key ignores unrelated binary rebuilds"
-    hashes_png = {**hashes, "components/png/src/lib.rs": "changed_png"}
-    assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes_png, {}) == k0
-    hashes_sbx = {**hashes, "components/sandbox-runner/src/lib.rs": "changed_sbx"}
-    assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes_sbx, {}) != k0
+    assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, dict(hashes), {"host_hostd/release/lico": "h2"}) == k0
+    assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, {**hashes, "components/png/src/lib.rs": "x"}, {}) == k0
+    assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, {**hashes, "components/sandbox-runner/src/lib.rs": "x"}, {}) != k0
     hashes_spine = {**hashes, "src/host/gui/src/gui/events.rs": "changed_spine"}
     assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes_spine, {}) != k0
     assert receipts.key("tests/test_menu_bar.py", graph, REAL, files, dict(hashes_spine), {}) != receipts.key("tests/test_menu_bar.py", graph, REAL, files, dict(hashes), {})
@@ -790,3 +755,41 @@ def test_build_peak_uses_its_own_bound_and_domain_receipt_ignores_unrelated_comp
     assert list(receipts.binaries()) == ["host_hostd/release/lico"]
     monkeypatch.setenv("LICO_BUILD_PROFILE", "gate")
     assert list(receipts.binaries()) == ["host_hostd/gate/lico"]
+
+
+def test_rank1_helpers_and_snap_eliminate_cross_imports_and_bundle_hub():
+    graph = REAL_INDEX[0]
+    for h in ("tests/adapter_helpers.py", "tests/account_helpers.py", "tests/gui_helpers.py", "tests/http_helpers.py", "tests/domain_helpers.py"):
+        assert not [e for e in graph[h] if e.startswith("tests/test_")], (h, graph[h])
+    for hub in ("tests/test_codex_adapter.py", "tests/test_claude_adapter.py", "tests/test_first_view.py", "tests/test_accounts.py", "tests/test_credential_store.py", "tests/test_control_parity.py"):
+        assert not [k for k, v in graph.items() if hub in v], hub
+    assert "src/lico_measure/bundle.py" not in graph["src/lico_measure/p02.py"] and "tests/test_login.py" not in graph["src/lico_measure/p05.py"] and "tests/test_codex_adapter.py" not in graph["src/lico_measure/p05.py"]
+
+def test_rank2_ast_normalized_receipts_and_comment_only_py_diffs(tmp_path):
+    git(tmp_path, "init", "-q")
+    for p, b in {"src/mod.py": "X = 1\n", "tests/test_a.py": "from mod import X\n", "tests/test_g.py": "pass\n", "pyproject.toml": ""}.items():
+        (tmp_path / p).parent.mkdir(parents=True, exist_ok=True); (tmp_path / p).write_text(b)
+    git(tmp_path, "add", "."); git(tmp_path, "commit", "-q", "-m", "base")
+    files, tmap = ["src/mod.py", "tests/test_a.py", "tests/test_g.py", "pyproject.toml"], {"areas": {"tests/test_a.py": [], "tests/test_g.py": []}, "always": {"tests": ["tests/test_g.py"]}}
+    graph = testmap.python_graph(files, tmp_path)
+    k_a, k_g = receipts.key("tests/test_a.py", graph, tmap, files, {}, {}, tmp_path), receipts.key("tests/test_g.py", graph, tmap, files, {}, {}, tmp_path)
+    (tmp_path / "src/mod.py").write_text("# comment\nX = 1\n")
+    assert receipts.key("tests/test_a.py", graph, tmap, files, {}, {}, tmp_path) == k_a and receipts.key("tests/test_g.py", graph, tmap, files, {}, {}, tmp_path) != k_g
+    assert testmap.select(["src/mod.py"], tmap=tmap, files=files, root=tmp_path).tests(files) == ["tests/test_g.py"]
+    (tmp_path / "src/mod.py").write_text("X = 2\n")
+    assert receipts.key("tests/test_a.py", graph, tmap, files, {}, {}, tmp_path) != k_a
+    assert testmap.select(["src/mod.py"], tmap=tmap, files=files, root=tmp_path).tests(files) == ["tests/test_a.py", "tests/test_g.py"]
+    (tmp_path / "src/mod.py").write_text("def broken(:\n")
+    assert receipts.ast_digest(tmp_path / "src/mod.py") == receipts.digest(tmp_path / "src/mod.py")
+
+def test_rank3_and_rank4_cfg_test_and_component_scoping():
+    assert "gui_scroll_oracle" not in REAL_INDEX[3].get("gui_account_cards", set())
+    guards = {"tests/test_no_hidden_characters.py", "tests/test_size_ratchet.py", "tests/test_tab_press_rule.py", "tests/test_version_rules.py"}
+    for cfg in (GUI + "scroll_oracle.rs", GUI + "toprows_tests.rs", HOSTD + "agy/tests.rs"):
+        res, tests = real(cfg); assert set(tests) == guards and res.cargo, (cfg, tests, res.cargo)
+    dom_files, _ = receipts._domain_rust_files(["gui_transcript"], REAL, REAL_FILES, testmap.REPO, {})
+    assert not any(f.endswith(("_tests.rs", "_oracle.rs", ".md")) or "/tests/" in f or f == HOSTD + "test_shared.rs" for f in dom_files)
+    t_res, t_tests = real("components/host-fs/src/host_settings/theme_tests.rs")
+    assert t_res.components == {"lico-host-fs"} and not t_res.cargo and set(t_tests) == guards
+    hs_res, _ = real("components/host-fs/src/host_settings/mod.rs")
+    assert len(hs_res.cargo) <= 10 and hs_res.cargo < real("components/host-fs/src/lib.rs")[0].cargo

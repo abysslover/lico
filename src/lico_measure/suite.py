@@ -5,7 +5,7 @@
     pri-heavy --label lico --cap 5G --wait 3600 -- python -m lico_measure.suite acceptance
 
 `run` builds the product once (not when the hash of its sources is the one the binary was built from), pre-builds the Rust unit
-test binary when cargo tests are selected, and then runs the test files on up to 4 workers, a file at a time, the longest first.
+test binary when cargo tests are selected, and then runs the test files on up to 5 workers, a file at a time, the longest first.
 Each worker has its own client home; every test already has its own socket, run directory and display. The summary names the tests
 over their budget (tests/budget.toml); a run that goes over a budget, over the cold-run limit or over the memory bound exits 3, a
 run with a failing test exits 1.
@@ -36,16 +36,9 @@ REPO = testmap.REPO
 LOGS = REPO / "private" / "suite"
 COMPILE_JOBS = "2"        # rustc at opt-level 2 on the text libraries takes over a GiB each: a rebuild of the dependencies on all cores broke the memory bound
 GATE_COMPILE_JOBS = "4"   # gate builds workspace crates at opt-level 0 (measured cold peak 1973.7 MiB <= 3072 MiB)
-TEST_THREADS = "4"        # the unit tests of the program run at most this many at a time (the default is one a core, 24 here): measured 2026-11-19, the run held 875 MiB with 24 and 569 MiB with 4, 17 s and 39 s
+TEST_THREADS = "4"        # the unit tests of the program run at most this many at a time (keeps concurrent FontSystem peak RSS and CPU contention low)
 RELEASE_SENSITIVE_TESTS = frozenset({
-    "tests/test_single_executable.py",
-    "tests/test_frame_cost.py",
-    "tests/test_first_view.py",
     "tests/test_host_core.py",
-    "tests/test_host_resources.py",
-    "tests/test_m02_milestone_review.py",
-    "tests/test_client_integration.py",
-    "tests/test_install_seam_absent.py",
 })
 
 
@@ -123,10 +116,20 @@ def over_budget(rows, table):
 
 # --- build once -----------------------------------------------------------------------------------------------
 
+def _is_build_input(path):
+    if path in ("LICENSE", "Cargo.toml", "Cargo.lock"):
+        return True
+    if not path.startswith(("src/host/hostd/", "src/host/gui/", "src/host/lico/", "components/", "tools/fake-engine/")):
+        return False
+    if path.startswith("components/") and path.split("/")[2:3] == ["tests"]:
+        return False
+    return path.endswith(".rs") or Path(path).name in ("Cargo.toml", "NOTICES.txt", "build-release.sh")
+
+
 def source_hash(files):
-    """A hash of everything the product binary is built from: the crate, the components it uses (not their receipts), the license text compiled in."""
+    """A hash of everything the product binary is built from: the crate, the components it uses (not their receipts/docs/tests), the license text compiled in."""
     hasher = hashlib.sha256()
-    for path in sorted(f for f in files if f.startswith(("src/host/hostd/", "src/host/gui/", "src/host/lico/", "components/")) and not f.endswith("/RECEIPT.json") or f in ("LICENSE", "Cargo.toml", "Cargo.lock")):
+    for path in sorted(f for f in files if _is_build_input(f)):
         hasher.update(f"{path} {receipts.digest(REPO / path)}\n".encode())
     return hasher.hexdigest()
 
@@ -155,32 +158,28 @@ def ensure_build(files):
         return f"build ({profile}): skipped (the sources hash to the one the binary was built from)", 0.0
     jobs = GATE_COMPILE_JOBS if profile == "gate" else COMPILE_JOBS
     env = dict(os.environ, CARGO_HOME=str(REPO / "private" / "cargo-home"), CARGO_TARGET_DIR=str(out), CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS=jobs)
-    if profile == "gate":
-        env["RUSTFLAGS"] = _lld_rustflags(env.get("RUSTFLAGS", ""))
+    env["RUSTFLAGS"] = _lld_rustflags(env.get("RUSTFLAGS", ""))
     profile_args = ["--release"] if profile == "release" else ["--profile", "gate"]
     began = time.monotonic()
-    done = subprocess.run(["cargo", "build", *profile_args, "--locked", "--offline", "-p", "lico", "-p", "lico-host", "--bins"],
+    # Build lico, lico-host (lico-synth-agent), and the browser-engine test double (M17-P07) in one cargo invocation.
+    done = subprocess.run(["cargo", "build", *profile_args, "--locked", "--offline", "-p", "lico", "-p", "lico-host", "-p", "lico-fake-engine", "--bins"],
                           cwd=REPO, env=env, capture_output=True, text=True)
-    if not done.returncode:
-        refuse_warnings(done, "the build of the program")
-        # the test double of the browser engine (M17-P07): the window tests of the browser tab run it in place of the real engine
-        done = subprocess.run(["cargo", "build", *profile_args, "--locked", "--offline", "--manifest-path", "tools/fake-engine/Cargo.toml"], cwd=REPO, env=env, capture_output=True, text=True)
     seconds = time.monotonic() - began
     if done.returncode:
         raise SystemExit(f"the build failed:\n{done.stderr[-3000:]}")
-    refuse_warnings(done, "the build of the test double of the browser engine")
+    refuse_warnings(done, "the build of the program")
     _ensure_role_links(profile_dir)
     stamp.write_text(json.dumps({"tree": current, "lico": receipts.digest(binary)}) + "\n")
     return f"build ({profile}): {seconds:.1f} s", seconds
 
 
 def ensure_cargo_test_build():
-    """Compile `cargo test -p lico-host -p lico-gui --lib --no-run` before worker threads start so rustc memory never overlaps GUI workers."""
-    env = dict(os.environ, CARGO_HOME=str(REPO / "private" / "cargo-home"), CARGO_TARGET_DIR=str(receipts.build_root() / "host_hostd_test"),
+    """Compile `cargo test --profile gate -p lico-host -p lico-gui --lib --no-run` before worker threads start so rustc memory never overlaps GUI workers."""
+    env = dict(os.environ, CARGO_HOME=str(REPO / "private" / "cargo-home"), CARGO_TARGET_DIR=str(receipts.build_root() / "host_hostd"),
                CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS=GATE_COMPILE_JOBS)
     env["RUSTFLAGS"] = _lld_rustflags(env.get("RUSTFLAGS", ""))
     began = time.monotonic()
-    done = subprocess.run(["cargo", "test", "-p", "lico-host", "-p", "lico-gui", "--lib", "--no-run", "--locked", "--offline"],
+    done = subprocess.run(["cargo", "test", "--profile", "gate", "-p", "lico-host", "-p", "lico-gui", "--lib", "--no-run", "--locked", "--offline"],
                           cwd=REPO, env=env, capture_output=True, text=True)
     seconds = time.monotonic() - began
     if done.returncode:
@@ -210,25 +209,27 @@ def pytest_job(test_file, out):
     return job
 
 
-def cargo_job(filters, out):
-    """The Rust unit tests: one run of the test binary, its own target directory (the tests build in the dev profile)."""
+def cargo_job(filters, out, package=None):
+    """A Rust unit-test job: either a single package (`lico-host` or `lico-gui`), or both when `package` is omitted."""
     profile = build_profile()
-    job = Job("cargo test -p lico-host -p lico-gui" + "".join(f" {f}" for f in filters), None, REPO, {})
-    job.log = out / "cargo.log"
+    pkgs = [package] if package else ["lico-host", "lico-gui"]
+    pkg_args = [arg for p in pkgs for arg in ("-p", p)]
+    job = Job(f"cargo test {' '.join(pkg_args)}" + "".join(f" {f}" for f in filters), None, REPO, {})
+    suffix = "cargo" if package is None else f"cargo_{package.removeprefix('lico-')}"
+    job.log = out / f"{suffix}.log"
     job.extra_env = {"CARGO_NET_OFFLINE": "true", "CARGO_HOME": str(REPO / "private" / "cargo-home"),
-                     "CARGO_TARGET_DIR": str(receipts.build_root() / "host_hostd_test"), "CARGO_BUILD_JOBS": GATE_COMPILE_JOBS,
+                     "CARGO_TARGET_DIR": str(receipts.build_root() / "host_hostd"), "CARGO_BUILD_JOBS": GATE_COMPILE_JOBS,
                      "RUSTFLAGS": _lld_rustflags(os.environ.get("RUSTFLAGS", "")), "LICO_BUILD_PROFILE": profile,
                      "LICO_BIN": str(receipts.build_root() / "host_hostd" / profile / "lico"), "RUST_TEST_THREADS": TEST_THREADS}      # the real program, for the unit tests that start it (helper::tests)
-    job.argv = ["cargo", "test", "-p", "lico-host", "-p", "lico-gui", "--lib", *(["--", *filters] if filters else [])]      # cargo takes one filter; libtest takes any number after --
+    job.argv = ["cargo", "test", *pkg_args, "--lib", "--profile", "gate", *(["--", *filters] if filters else [])]      # cargo takes one filter; libtest takes any number after --
     return job
 
 
 def xtask_job(out):
-    """The tools' own tests (`tools/xtask`, M15-P02): a package of the workspace with a target directory of its own."""
+    """The tools' own tests (`tools/xtask`, M15-P02): a package of the workspace sharing the unified target directory."""
     job = Job("cargo test -p lico-xtask", None, REPO, {})
     job.log = out / "xtask.log"
-    job.extra_env = {"CARGO_NET_OFFLINE": "true", "CARGO_HOME": str(REPO / "private" / "cargo-home"), "CARGO_TARGET_DIR": str(receipts.build_root() / "xtask_test"),
-                     "CARGO_BUILD_JOBS": COMPILE_JOBS}
+    job.extra_env = _xtask_env()
     job.argv = ["cargo", "test", "--offline", "-p", "lico-xtask"]
     return job
 
@@ -236,7 +237,8 @@ def xtask_job(out):
 def _xtask_env():
     local_home = REPO / "private" / "cargo-home"
     cargo_home = str(local_home) if local_home.exists() else os.environ.get("CARGO_HOME", str(local_home))
-    return {"CARGO_NET_OFFLINE": "true", "CARGO_HOME": cargo_home, "CARGO_TARGET_DIR": str(receipts.build_root() / "xtask_test"), "CARGO_BUILD_JOBS": COMPILE_JOBS}
+    return {"CARGO_NET_OFFLINE": "true", "CARGO_HOME": cargo_home, "CARGO_TARGET_DIR": str(receipts.build_root() / "host_hostd"),
+            "CARGO_BUILD_JOBS": COMPILE_JOBS, "RUSTFLAGS": _lld_rustflags(os.environ.get("RUSTFLAGS", ""))}
 
 
 def component_job(name, out):
@@ -355,7 +357,7 @@ def selected_nothing(job):
     """A run of the unit tests with module filters in which no test ran proves nothing: the filters name a module that is not there any more (it became a component, was renamed) or a typo.
     Cargo says `ok` for it, so the log is read: tests ran, or the job failed."""
     argv = job.argv or []
-    if job.ledger is not None or argv[:6] != ["cargo", "test", "-p", "lico-host", "-p", "lico-gui"] or "--" not in argv or not job.log or not Path(job.log).exists():
+    if job.ledger is not None or argv[:2] != ["cargo", "test"] or "-p" not in argv or "--lib" not in argv or "--" not in argv or not job.log or not Path(job.log).exists():
         return False
     text = Path(job.log).read_text(errors="replace")
     return "test result:" in text and sum(int(n) for n in re.findall(r"(\d+) passed", text)) == 0
@@ -449,20 +451,34 @@ def run(args):
         out.mkdir(parents=True, exist_ok=True)
         estimate = receipts.durations()
         jobs.extend(pytest_job(f, out) for f in sorted(todo, key=lambda f: -estimate.get(f, 10.0)))
-        cargo_key = hashlib.sha256((source_hash(files) + repr(cargo_filters)).encode()).hexdigest()
-        run_cargo = cargo_filters is None or bool(cargo_filters)
-        cargo_skipped, unit_tests = False, None
-        if run_cargo:
-            if use_receipt and receipts.valid("cargo", cargo_key):
-                cargo_skipped = True
-                print("skipped (receipt) cargo test -p lico-host -p lico-gui", flush=True)
+        tree_digest = source_hash(files)
+        cargo_specs = []
+        if cargo_filters is None:
+            cargo_specs = [("cargo_host", "lico-host", []), ("cargo_gui", "lico-gui", [])]
+        elif cargo_filters:
+            host_filters = [f for f in cargo_filters if not f.startswith("gui::")]
+            gui_filters = [f for f in cargo_filters if f.startswith("gui::")]
+            if host_filters:
+                cargo_specs.append(("cargo_host", "lico-host", host_filters))
+            if gui_filters:
+                cargo_specs.append(("cargo_gui", "lico-gui", gui_filters))
+        cargo_skipped, cargo_receipts, pending_cargo = 0, {}, []
+        for rname, pkg, sub_filters in cargo_specs:
+            rkey = hashlib.sha256((tree_digest + repr(sub_filters)).encode()).hexdigest()
+            if use_receipt and receipts.valid(rname, rkey):
+                cargo_skipped += 1
+                print(f"skipped (receipt) cargo test -p {pkg} --lib", flush=True)
             else:
-                test_build_s = ensure_cargo_test_build()
-                build_s += test_build_s
-                if test_build_s >= 0.5:
-                    build_line = f"{build_line} (+ {test_build_s:.1f} s test build)"
-                unit_tests = cargo_job([] if cargo_filters is None else cargo_filters, out)
-                jobs.insert(0, unit_tests)
+                pending_cargo.append((rname, pkg, sub_filters, rkey))
+        if pending_cargo:
+            test_build_s = ensure_cargo_test_build()
+            build_s += test_build_s
+            if test_build_s >= 0.5:
+                build_line = f"{build_line} (+ {test_build_s:.1f} s test build)"
+            for idx, (rname, pkg, sub_filters, rkey) in enumerate(pending_cargo):
+                unit_job = cargo_job(sub_filters, out, package=pkg)
+                cargo_receipts[id(unit_job)] = (rname, rkey)
+                jobs.insert(idx, unit_job)
         run_xtask = (args.changed is None and not args.paths) or (selection is not None and selection.xtask)
         xtask_key = _xtask_inputs_hash(files, include_component_sources=False) if run_xtask else None
         xtask_unit, xtask_skipped = None, False
@@ -472,7 +488,7 @@ def run(args):
                 print("skipped (receipt) cargo test -p lico-xtask", flush=True)
             else:
                 xtask_unit = xtask_job(out)
-                jobs.insert(1 if jobs and jobs[0].name.startswith("cargo") else 0, xtask_unit)
+                jobs.insert(len(pending_cargo), xtask_unit)
         names = sorted(selection.components) if selection is not None else []
         if full:
             names = sorted(name for name, _ in testmap.component_packages(testmap.tracked()).values())
@@ -494,7 +510,7 @@ def run(args):
             else:
                 verify_unit = verify_job(out)
                 jobs.append(verify_unit)
-        total_skipped = len(skipped) + int(cargo_skipped) + int(xtask_skipped) + int(verify_skipped) + len(component_skipped)
+        total_skipped = len(skipped) + cargo_skipped + int(xtask_skipped) + int(verify_skipped) + len(component_skipped)
         if not jobs:
             stop.set()
             print(f"nothing to run: {len(skipped)} file(s) skipped by receipt" + (f" (+ {total_skipped - len(skipped)} rust/verify skipped)" if total_skipped > len(skipped) else ""))
@@ -526,8 +542,8 @@ def run(args):
             """(the name of the receipt of a job, its key): a test file has one, the unit tests, xtask, and verify have one, component runs use RECEIPT.json."""
             if job.ledger:
                 return job.name, keys[job.name]
-            if job is unit_tests:
-                return "cargo", cargo_key
+            if id(job) in cargo_receipts:
+                return cargo_receipts[id(job)]
             if job is xtask_unit:
                 return "xtask", xtask_key
             if job is verify_unit:
@@ -670,12 +686,12 @@ def select(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m lico_measure.suite", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    runner = sub.add_parser("run", help="build once, run the tests on up to 4 workers")
+    runner = sub.add_parser("run", help="build once, run the tests on up to 5 workers")
     runner.add_argument("paths", nargs="*", help="test files; none: the whole suite")
     runner.add_argument("--changed", nargs="?", const="", default=None, metavar="BASE", help="only what the changes since BASE (default HEAD: staged, unstaged, new) need")
     runner.add_argument("--receipts", action="store_true", help="skip a test file whose receipt is current (it says: skipped (receipt))")
     runner.add_argument("--cold", action="store_true", help="ignore receipts")
-    runner.add_argument("--workers", type=int, default=4)
+    runner.add_argument("--workers", type=int, default=5)
     runner.add_argument("--ledger", help="write the per-test time and peak memory of the run to this file")
     chooser = sub.add_parser("select", help="print the tests a change needs")
     chooser.add_argument("--changed", nargs="?", const="", default="", metavar="BASE")

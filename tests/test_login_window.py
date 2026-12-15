@@ -7,9 +7,9 @@ from lico_measure.rig import Xvfb, private_dir
 from lico_measure.xpixel import PixelReader
 
 from tests.account_helpers import account
-from tests.test_codex_adapter import FIXTURE, SIM, wait_for
-from tests.test_first_view import start_client, ui, xdo
-from tests.test_login import FAKE, URL, home_of
+from tests.adapter_helpers import CODEX_FIXTURE as FIXTURE, CODEX_SIM as SIM, wait_for
+from tests.gui_helpers import start_client, ui, xdo
+from tests.adapter_helpers import FAKE, URL, home_of
 
 
 def step_title(panel):

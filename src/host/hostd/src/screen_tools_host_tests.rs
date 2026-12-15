@@ -80,7 +80,7 @@ fn screen_tools_host_adapter_wires_approvals_and_grants() {
     assert_eq!(w.with(one, |s| s.pending.grants.len()), 1);
 }
 
-// ---- Real `lico` helper `/proc` property test (requires `LICO_BIN` or `private/build/host_hostd/release/lico`) ----
+// ---- Real `lico` helper `/proc` property test (requires `LICO_BIN` or `private/build/host_hostd/{release,gate}/lico`) ----
 
 const FAKE_SCRIPT: &str = r#"#!/bin/sh
 [ "$1" = xjob ] || { echo "not xjob" >&2; exit 9; }
@@ -134,14 +134,24 @@ impl Drop for Fake {
 
 fn lico_bin() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let path = match std::env::var_os("LICO_BIN") {
+    let build_root = std::env::var_os("LICO_BUILD_ROOT").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| root.join("private/build"));
+    let path = match std::env::var_os("LICO_BIN").filter(|v| !v.is_empty()) {
         Some(p) => {
             let pb = PathBuf::from(p);
             if pb.is_relative() && !pb.is_file() { root.join(pb) } else { pb }
         }
-        None => root.join("private/build/host_hostd/release/lico"),
+        None => {
+            let hostd_dir = build_root.join("host_hostd");
+            match std::env::var("LICO_BUILD_PROFILE").ok().filter(|p| !p.is_empty()).as_deref() {
+                Some(profile) => hostd_dir.join(profile).join("lico"),
+                None => {
+                    let release = hostd_dir.join("release/lico");
+                    if release.is_file() { release } else { hostd_dir.join("gate/lico") }
+                }
+            }
+        }
     };
-    assert!(path.is_file(), "the real program is needed (build it: the suite does, or `cargo build --release --bins`); set LICO_BIN to it; not found: {}", path.display());
+    assert!(path.is_file(), "the real program is needed (build it: the suite does, or `cargo build --profile gate --bins`); set LICO_BIN to it; not found: {}", path.display());
     path
 }
 

@@ -9,8 +9,8 @@ from pathlib import Path
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO
 from lico_measure.rig import private_dir
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import claude_args
 
 
 def _centre(rect):

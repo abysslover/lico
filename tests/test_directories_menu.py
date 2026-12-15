@@ -15,7 +15,7 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.gui_helpers import centre
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_terminal_tab import rig
 
 LINES = ["Open terminal", "New folder", "Rename", "Delete", "Extract", "Compress"]
@@ -515,8 +515,8 @@ def test_a_second_archive_waits_for_the_first_and_the_other_lines_do_not():
         project = project_tree(root)
         (project / "heavy").mkdir()
         with open(project / "heavy" / "random.bin", "wb") as out:
-            for _ in range(240):
-                out.write(os.urandom(1 << 20))                                   # about four seconds of zip on this machine
+            for _ in range(96):
+                out.write(os.urandom(1 << 20))                                   # long enough for zip to stay busy while the menu is opened
         with ProductWindow(**rig(root, before_window=keep_folder(project))) as w:
             side = start(w, project)
             m = open_menu_on(w, centre(row(side, "heavy")["rect"]))

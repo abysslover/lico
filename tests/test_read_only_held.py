@@ -13,8 +13,8 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 
 from tests.test_agy_session import agy_host, answer, approvals_of, folder_in, new_agy, refused, say, status_of
-from tests.test_codex_adapter import wait_for
-from tests.test_recovery import registered
+from tests.adapter_helpers import wait_for
+from tests.account_helpers import registered
 
 OTHER = "8c1d0e47-2a9b-4f63-b5d8-0e7f6a5b4c33"
 

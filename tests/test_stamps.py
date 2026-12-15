@@ -11,9 +11,9 @@ from pathlib import Path
 
 from lico_measure.p02 import ProtoConn as Conn, start
 from lico_measure.rig import private_dir
-from tests.test_accounts import account
-from tests.test_codex_adapter import FIXTURE, SIM, codex_host, texts, usual_umask, wait_for
-from tests.test_recovery import hard_stop, registered, sessions
+from tests.account_helpers import account
+from tests.adapter_helpers import CODEX_FIXTURE as FIXTURE, CODEX_SIM as SIM, codex_host, texts, usual_umask, wait_for
+from tests.account_helpers import hard_stop, registered, sessions
 
 
 def say(conn, sid, generation, k, text):
@@ -241,7 +241,7 @@ def test_the_runs_of_what_the_log_dropped_are_dropped_with_it_and_the_run_that_c
             sid, generation = made["session"], made["generation"]
             for k in range(16):
                 say(conn, sid, generation, k, f"turn {k}")
-                time.sleep(0.35)
+                time.sleep(0.22)
             oldest = conn.call(op="history", session=sid, before=1, limit=1)["oldest"]
             assert oldest > 0, "the log dropped its first segment"
             runs = runs_of(conn, sid, 0, 100000)["stamps"]

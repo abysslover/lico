@@ -13,12 +13,12 @@ from lico_measure.p02 import ProtoConn as Conn, cli, start
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.account_helpers import account
-from tests.test_accounts import environ_of, status_of
-from tests.test_chats_pagination_and_resume import _seed_claude_jsonl, _seed_codex_jsonl
-from tests.test_claude_adapter import argv_of
-from tests.test_codex_adapter import sent as codex_sent, usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
-from tests.test_reconnect_window import codex_args
+from tests.account_helpers import environ_of, status_of
+from tests.domain_helpers import _seed_claude_jsonl, _seed_codex_jsonl
+from tests.adapter_helpers import argv_of
+from tests.adapter_helpers import sent as codex_sent, usual_umask, wait_for
+from tests.adapter_helpers import claude_args
+from tests.adapter_helpers import codex_args
 
 CODEX_NEW = "019a3333-4444-7000-8000-0000000000c3"
 
@@ -212,8 +212,8 @@ def test_the_choice_is_set_over_the_command_line_and_the_default_home_files_are_
 
 
 def test_the_tool_create_keeps_a_native_caller_native_and_an_agent_may_ask_for_native_only_when_it_is_on():
-    from tests.test_claude_adapter import status_of as claude_status
-    from tests.test_tool_connection import World
+    from tests.adapter_helpers import status_of as claude_status
+    from tests.domain_helpers import World
     from tests.test_tool_create import call, rows, wants
     from tests.test_tool_send import decide, host_of
 

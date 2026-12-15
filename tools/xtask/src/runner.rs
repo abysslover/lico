@@ -83,11 +83,23 @@ pub(crate) fn measured(mut command: Command) -> Result<(String, f64, f64), Strin
     Ok((text, wall, peak.load(Ordering::SeqCst) as f64 / 1_048_576.0))
 }
 
+fn has_gate_profile(root: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(root.join("Cargo.toml")) else {
+        return false;
+    };
+    crate::toml::parse(&text).ok().is_some_and(|v| v.get("profile").and_then(|p| p.get("gate")).is_some())
+}
+
 /// Compiles the tests of `component` (its own target directory `target`) and runs each test binary alone.
 pub fn run(root: &Path, component: &Component, target: &Path) -> Result<Run, String> {
     let compile_start = Instant::now();
-    let built = Command::new("cargo")
-        .args(["test", "--offline", "--no-run", "--message-format=json", "-p", &component.name, "--target-dir"])
+    let mut cmd = Command::new("cargo");
+    cmd.args(["test", "--offline", "--no-run", "--message-format=json"]);
+    if has_gate_profile(root) {
+        cmd.args(["--profile", "gate"]);
+    }
+    let built = cmd
+        .args(["-p", &component.name, "--target-dir"])
         .arg(target)
         .current_dir(root)
         .env("CARGO_NET_OFFLINE", "true")

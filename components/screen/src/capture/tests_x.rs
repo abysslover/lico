@@ -167,6 +167,15 @@ struct Shot {
     agent: Option<Vec<u8>>,
 }
 
+struct PendingSquare {
+    name: &'static str,
+    shot: Shot,
+    want: Vec<u8>,
+    rect: (usize, usize, usize, usize),
+    shrunk: bool,
+    spots: [(usize, usize); 5],
+}
+
 impl Fixture {
     fn opts(&self) -> Options {
         Options { display: Some(self.display.clone()), ..Options::default() }
@@ -211,13 +220,12 @@ fn sample_points(w: usize, h: usize) -> Vec<(usize, usize)> {
     v
 }
 
-/// The full file against the pixels the screen shows, through both readers; the agent copy through both readers and the reference.
-fn verify(f: &Fixture, label: &str, shot: &Shot, want: &[u8], (w, h): (usize, usize), offset: (i64, i64)) {
+/// Checks answer metadata, permissions, and agent sizing/fields without decoding PNG bytes.
+fn verify_meta(f: &Fixture, label: &str, shot: &Shot, (w, h): (usize, usize), offset: (i64, i64)) -> (u32, u32) {
     let a = &shot.answer;
     assert_eq!((a.width as usize, a.height as usize, a.offset), (w, h, offset), "{label}: the answer");
     assert_eq!(a.bytes as usize, shot.png.len(), "{label}: bytes");
     assert!(Path::new(&a.path).is_absolute(), "{label}");
-    both_readers(&shot.png, w as u32, h as u32, want, label);
     assert_eq!(mode_of(Path::new(&a.path)), 0o600, "{label}: the mode of the file");
     let j = a.to_json();
     assert_eq!(j["ok"], json!(1));
@@ -239,41 +247,46 @@ fn verify(f: &Fixture, label: &str, shot: &Shot, want: &[u8], (w, h): (usize, us
             assert_eq!(mode_of(Path::new(path)), 0o600, "{label}: the mode of the agent file");
             assert!((scale - aw.max(ah) as f64 / w.max(h) as f64).abs() < 1e-12 && *scale < 1.0, "{label}: scale");
             assert_eq!(j["agent"]["scale"].as_f64(), Some(*scale));
-            // reader 1 and the outside programs agree on the agent copy, and it is the shrink of the pattern (sample points by the reference)
-            let dec = read_png(png).unwrap_or_else(|e| panic!("{label}: agent: {e}"));
-            assert_eq!((dec.w, dec.h), (aw, ah));
-            let (ok, size, pixels, said) = outside(png, aw, ah);
-            assert!(ok && size == format!("{aw} {ah}") && pixels == dec.pix, "{label}: agent copy through the outside readers: {said}");
-            for (x, y, rgb) in reference(want, w, h, aw as usize, ah as usize, &sample_points(aw as usize, ah as usize)) {
-                let at = (y * aw as usize + x) * 3;
-                assert_eq!(&dec.pix[at..at + 3], &rgb, "{label}: agent pixel {x},{y}");
-            }
         }
         (other, _) => panic!("{label}: unexpected agent {other:?}"),
     }
     f.no_leftovers(label);
+    (aw, ah)
 }
 
-fn screen_scenario(f: &Fixture, p: &mut Painter, label: &str, pix: &[u8]) -> Shot {
+/// The full file against the pixels the screen shows, through both readers; the agent copy through both readers and the reference.
+fn verify(f: &Fixture, label: &str, shot: &Shot, want: &[u8], (w, h): (usize, usize), offset: (i64, i64)) {
+    both_readers(&shot.png, w as u32, h as u32, want, label);
+    let (aw, ah) = verify_meta(f, label, shot, (w, h), offset);
+    if let (Agent::File { .. }, Some(png)) = (&shot.answer.agent, &shot.agent) {
+        // reader 1 and the outside programs agree on the agent copy, and it is the shrink of the pattern (sample points by the reference)
+        let dec = read_png(png).unwrap_or_else(|e| panic!("{label}: agent: {e}"));
+        assert_eq!((dec.w, dec.h), (aw, ah));
+        let (ok, size, pixels, said) = outside(png, aw, ah);
+        assert!(ok && size == format!("{aw} {ah}") && pixels == dec.pix, "{label}: agent copy through the outside readers: {said}");
+        for (x, y, rgb) in reference(want, w, h, aw as usize, ah as usize, &sample_points(aw as usize, ah as usize)) {
+            let at = (y * aw as usize + x) * 3;
+            assert_eq!(&dec.pix[at..at + 3], &rgb, "{label}: agent pixel {x},{y}");
+        }
+    }
+}
+
+fn capture_screen(f: &Fixture, p: &mut Painter, label: &str, pix: &[u8]) -> (Shot, f64) {
     p.paint_screen(pix);
     assert!(import_root(&f.display) == pix, "{label}: ImageMagick does not read the pattern the painter drew (the painter is wrong)");
     let t = std::time::Instant::now();
     let shot = f.shot(Kind::Screen, &f.opts());
     let took = t.elapsed();
-    verify(f, label, &shot, pix, (SW, SH), (0, 0));
     let a = &shot.answer;
     let (ours, theirs) = (shot.png.len(), import_root_png_size(&f.display));
+    let r = ours as f64 / theirs as f64;
     eprintln!(
         "capture: {label}: full {} bytes (import -window root {} bytes, ratio {:.3}), agent {} bytes, {:?} for capture and both files",
-        ours, theirs, ours as f64 / theirs as f64, shot.agent.as_ref().map_or(0, Vec::len), took
+        ours, theirs, r, shot.agent.as_ref().map_or(0, Vec::len), took
     );
     assert_eq!(a.width, 1920);
     assert!(matches!(&a.agent, Agent::File { width: 1568, height: 882, .. }), "{label}: {:?}", a.agent);
-    shot
-}
-
-fn ratio(f: &Fixture, shot: &Shot) -> f64 {
-    shot.png.len() as f64 / import_root_png_size(&f.display) as f64
+    (shot, r)
 }
 
 /// 62 lines of source code in DejaVu Sans Mono 14 pt on white, drawn by ImageMagick: a real render, not a synthetic pattern.
@@ -289,11 +302,12 @@ fn source_render() -> Vec<u8> {
     out.stdout
 }
 
-fn squares_scenario(f: &Fixture, p: &mut Painter) {
+fn squares_capture(f: &Fixture, p: &mut Painter) -> Vec<PendingSquare> {
     // the click rule: the screen point of a click at (cx, cy) on the agent copy is offset + (cx, cy) / scale
     p.destroy_windows();
     p.paint_screen(&vec![0u8; SW * SH * 3]);
     let red: Vec<u8> = (0..64).flat_map(|_| [255u8, 0, 0]).collect();
+    let mut out = Vec::new();
     for (name, (rx, ry, rw, rh), shrunk) in [("shrunk region", (100usize, 40usize, 1700usize, 400usize), true), ("unshrunk region", (50, 60, 800, 600), false)] {
         let spots = [(10, 10), (rw - 18, 10), (10, rh - 18), (rw - 18, rh - 18), ((rw - 8) / 2, (rh - 8) / 2)];
         for (sx, sy) in spots {
@@ -301,6 +315,13 @@ fn squares_scenario(f: &Fixture, p: &mut Painter) {
         }
         let shot = f.shot(Kind::Region { x: rx as i64, y: ry as i64, w: rw as i64, h: rh as i64 }, &f.opts());
         let want = crop(&p.model, rx, ry, rw, rh);
+        out.push(PendingSquare { name, shot, want, rect: (rx, ry, rw, rh), shrunk, spots });
+    }
+    out
+}
+
+fn squares_verify(f: &Fixture, items: Vec<PendingSquare>) {
+    for PendingSquare { name, shot, want, rect: (rx, ry, rw, rh), shrunk, spots } in items {
         verify(f, name, &shot, &want, (rw, rh), (rx as i64, ry as i64));
         let j = shot.answer.to_json();
         let (scale, ox, oy) = (j["agent"]["scale"].as_f64().unwrap(), j["offset"]["x"].as_f64().unwrap(), j["offset"]["y"].as_f64().unwrap());
@@ -310,7 +331,7 @@ fn squares_scenario(f: &Fixture, p: &mut Painter) {
                 let d = read_png(png).unwrap();
                 (d.pix, d.w as usize, d.h as usize)
             }
-            None => (want.clone(), rw, rh),
+            None => (want, rw, rh),
         };
         // the centre of the red in each quarter (and the middle), in agent pixel edges
         let windows = [(0, 0, aw / 4, ah / 4), (3 * aw / 4, 0, aw, ah / 4), (0, 3 * ah / 4, aw / 4, ah), (3 * aw / 4, 3 * ah / 4, aw, ah), (3 * aw / 8, 3 * ah / 8, 5 * aw / 8, 5 * ah / 8)];
@@ -374,7 +395,8 @@ fn bands_scenario(f: &Fixture, p: &Painter) {
         let opts = Options { band_bytes: rows * 301 * 4, ..f.opts() };
         let s = f.shot(kind.clone(), &opts);
         assert_eq!(s.png, base.png, "{rows} rows a band");
-        verify(f, &format!("bands of {rows}"), &s, &want, (301, 197), (33, 41));
+        assert_eq!(s.agent, base.agent, "{rows} rows a band agent");
+        verify_meta(f, &format!("bands of {rows}"), &s, (301, 197), (33, 41));
     }
     // a band smaller than a row is one row
     let s = f.shot(kind, &Options { band_bytes: 1, ..f.opts() });
@@ -495,28 +517,43 @@ fn start() -> (Xvfb, Painter, Fixture) {
 
 #[test]
 fn the_text_screen_and_the_noise_screen_on_a_real_x_server() {
-    let (_server, mut p, f) = start();
-    let text =screen_scenario(&f, &mut p, "text-like screen", &text_like(SW, SH));
-    assert!(ratio(&f, &text) <= RATIO_TEXT_SCREEN, "text-like ratio {}", ratio(&f, &text));
-    let noisy = screen_scenario(&f, &mut p, "noise screen", &noise(SW, SH, 99));
+    let (server, mut p, f) = start();
+    let text_pix = text_like(SW, SH);
+    let (text, text_ratio) = capture_screen(&f, &mut p, "text-like screen", &text_pix);
+    assert!(text_ratio <= RATIO_TEXT_SCREEN, "text-like ratio {text_ratio}");
+    verify(&f, "text-like screen", &text, &text_pix, (SW, SH), (0, 0));
+    drop(text);
+    drop(text_pix);
+
+    let noise_pix = noise(SW, SH, 99);
+    let (noisy, noise_ratio) = capture_screen(&f, &mut p, "noise screen", &noise_pix);
     let noise_agent = noisy.answer.agent.clone();
-    assert!(ratio(&f, &noisy) <= 1.001 + 64.0 / noisy.png.len() as f64, "noise ratio {}", ratio(&f, &noisy));
+    assert!(noise_ratio <= 1.001 + 64.0 / noisy.png.len() as f64, "noise ratio {noise_ratio}");
     // the worst case: noise at 1920 x 1080, shrunk to 1568 x 882, is under the real limit and is delivered
     assert!(matches!(noise_agent, Agent::File { bytes, .. } if fits(bytes, AGENT_LIMIT)), "{noise_agent:?}");
     too_large_scenario(&f);
+    drop(p);
+    drop(server);
+    verify(&f, "noise screen", &noisy, &noise_pix, (SW, SH), (0, 0));
 }
 
 #[test]
 fn a_real_render_regions_bands_windows_failures_and_the_click_rule_on_a_real_x_server() {
-    let (_server, mut p, f) = start();
-    let render = screen_scenario(&f, &mut p, "source code render", &source_render());
-    let r = ratio(&f, &render);
+    let source_pix = source_render();
+    let (server, mut p, f) = start();
+    let (render, r) = capture_screen(&f, &mut p, "source code render", &source_pix);
     assert!(r <= RATIO_RENDER, "a real render costs {r:.3} times import");
+    verify(&f, "source code render", &render, &source_pix, (SW, SH), (0, 0));
+    drop(render);
+    drop(source_pix);
     region_scenario(&f, &p);
     bands_scenario(&f, &p);
     windows_scenario(&f, &mut p);
     failure_scenario(&f, &p);
-    squares_scenario(&f, &mut p);
+    let squares = squares_capture(&f, &mut p);
+    drop(p);
+    drop(server);
+    squares_verify(&f, squares);
 }
 
 /// The ceiling for a real render against `import -window root` (the stop level of the lead is 3; mail 119 point 0).

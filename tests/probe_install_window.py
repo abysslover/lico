@@ -21,7 +21,7 @@ from pathlib import Path
 import lico_measure.captures as captures
 from lico_measure.captures import ProductWindow
 from tests.test_browser_tab import browser, open_tab, painted
-from tests.test_codex_adapter import wait_for
+from tests.adapter_helpers import wait_for
 
 SEAM_BIN = os.environ["LICO_SEAM_BIN"]
 captures.LICO = Path(SEAM_BIN)   # the window process too is the seam build (the default is the plain build in private/build/host_hostd)

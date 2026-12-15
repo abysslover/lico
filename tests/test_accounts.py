@@ -7,29 +7,8 @@ from lico_measure.keyring_rig import PrivateKeyring
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 
-from tests.test_codex_adapter import codex_host, texts, wait_for
-from tests.test_credential_store import cred
-
-
-def value(log, sid, name, after=0):
-    lines = [t for t in texts(log, sid) if t.startswith(name + " ")]
-    return lines[-1][len(name) + 1:] if len(lines) > after else None
-
-
-def account(conn, label, provider="codex"):
-    made = conn.call(op="account.create", provider=provider, label=label)
-    assert made["ok"] == 1, made
-    assert re.fullmatch(r"a[0-9a-f]{12}", made["account"])
-    return made["account"]
-
-
-def status_of(conn, sid):
-    return [s for s in conn.call(op="status")["sessions"] if s["session"] == sid][0]
-
-
-def environ_of(host, conn, sid):
-    pid = [a["pid"] for a in conn.call(op="resources")["agents"] if a["session"] == sid][0]
-    return dict(item.split("=", 1) for item in Path(f"/proc/{pid}/environ").read_bytes().decode().split("\0") if "=" in item)
+from tests.adapter_helpers import codex_host, texts, wait_for
+from tests.account_helpers import account, cred, environ_of, status_of, value
 
 
 def test_two_accounts_of_one_provider_share_no_slot_file_or_process_state():

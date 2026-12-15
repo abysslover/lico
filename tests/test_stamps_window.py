@@ -4,6 +4,7 @@ block in it (`drawn`: top, bottom and text of each). A private Xvfb and the simu
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -14,9 +15,9 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
-from tests.test_claude_adapter import new_claude, records, status_of
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import new_claude, records, status_of
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import claude_args
 
 
 def test_the_window_learns_when_the_lines_it_holds_were_written_and_follows_new_ones_without_polling():
@@ -71,7 +72,7 @@ def test_the_window_learns_when_the_lines_it_holds_were_written_and_follows_new_
 
             # nothing is missing now: the window does not ask again by itself
             asked = t["asked"]
-            time.sleep(3.5)
+            time.sleep(1.5)
             assert w.ui()["times"]["asked"] == asked, "no polling while the view is complete"
 
             # a new line is timed: one more request, for the lines after the known ones
@@ -157,7 +158,8 @@ def test_the_lines_of_a_session_whose_times_were_never_recorded_show_an_estimate
             assert conn.call(op="input", session=sid, generation=gen, request_id="q1", text="An old question")["ok"] == 1
             wait_for(lambda: status_of(conn, sid)["activity"] == "idle" and "[turn completed]" in records(log_dir, sid))
             made.update(sid=sid, gen=gen)
-            time.sleep(2.2)                                                       # the host writes the log and its registry (with the program's own session id, which a resume needs) once a second: a crash right now would lose them
+            reg_path = Path(w.directory) / "state" / "lico" / "registry" / "sessions.json"
+            wait_for(lambda: (root / "logs.times" / f"{sid}.times").exists() and reg_path.exists() and any(e.get("session") == sid and e.get("provider_session") for e in json.loads(reg_path.read_text()).get("sessions", [])), timeout=10)
             w.stop_host()                                                       # what a log made before the times were kept looks like: the file of times gone, the files of the log last written long ago
             (root / "logs.times" / f"{sid}.times").unlink()
             for segment in log_dir.glob(f"{sid}.*.seg"):

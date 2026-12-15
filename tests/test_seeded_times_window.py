@@ -15,8 +15,8 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
 from tests.test_chats_resume_latest import _claude_lines, _text
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import claude_args
 
 
 def test_the_gutter_of_a_resumed_conversation_shows_the_times_it_was_said_and_not_the_time_of_opening():

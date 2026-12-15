@@ -13,10 +13,10 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, cli
 from lico_measure.rig import private_dir
 from tests.llm_fixtures import FakeServer, keyed_server, ollama_tags, openai_models, write_proc
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_llm_dialog_follow_up import _done, _find, _key, _open, _start
 from tests.test_llm_discover_ssh import _calls, _rig, _tables
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import claude_args
 
 ALLOWED = {"/v1/models", "/api/tags"}
 

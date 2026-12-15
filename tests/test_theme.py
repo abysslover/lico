@@ -9,7 +9,7 @@ from pathlib import Path
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 
 FAKE = """#!/bin/sh
 # the desktop's two keys, as `gsettings get org.gnome.desktop.interface KEY` says them; what it says is the first line of the file named by FAKE_DESKTOP

@@ -15,7 +15,7 @@ from pathlib import Path
 from lico_measure.p02 import LICO, ProtoConn as Conn, start
 from lico_measure.rig import private_dir
 
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_host_control import _http
 
 ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": "/CANARY-no-home"}

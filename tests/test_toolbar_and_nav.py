@@ -14,9 +14,9 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.account_helpers import account
 from tests.gui_helpers import menu_click, menu_entry
-from tests.test_claude_adapter import new_claude, status_of
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import new_claude, status_of
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import claude_args
 
 
 def _centre(rect: list[float]) -> tuple[float, float]:

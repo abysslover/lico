@@ -23,17 +23,17 @@ from lico_measure.rig import Xvfb, private_dir
 
 from tests.gui_helpers import menu_reveal
 from tests.test_capture_cli import read_png
-from tests.test_claude_adapter import FIXTURE, SIM, records, status_of
+from tests.adapter_helpers import CLAUDE_FIXTURE as FIXTURE, CLAUDE_SIM as SIM, records, status_of
 from tests.test_clipboard_read import make_png
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.sweep import end_all
 from tests.test_card_window import ready
-from tests.test_claude_adapter import new_claude
-from tests.test_new_session_screen import claude_args
-from tests.test_session_actions_window import row_centre
-from tests.test_tool_connection import World, config_of, rpc
+from tests.adapter_helpers import new_claude
+from tests.adapter_helpers import claude_args
+from tests.gui_helpers import row_centre
+from tests.domain_helpers import World, config_of, rpc
 
 W, H = 1700, 120
 COLOUR = "#336699"

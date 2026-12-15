@@ -14,9 +14,9 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.gui_helpers import centre, menu_reveal
 from tests.test_agy_session import folder_in, new_agy, simulator_args
-from tests.test_claude_adapter import new_claude
-from tests.test_codex_adapter import FIXTURE as CODEX_FIXTURE, SIM as CODEX_SIM, usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import new_claude
+from tests.adapter_helpers import CODEX_FIXTURE, CODEX_SIM, usual_umask, wait_for
+from tests.adapter_helpers import claude_args
 from tests.test_session_choices import config_requests, control_requests
 from tests.test_terminal_tab import open_by_menu, rig, run
 

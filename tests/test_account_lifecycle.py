@@ -8,9 +8,9 @@ from lico_measure.rig import private_dir
 from lico_protocol.claude_mapping import map_stream
 
 from tests.account_helpers import account, add_credential
-from tests.test_claude_adapter import argv_of, claude_host, lines_of, new_claude, records, status_of
-from tests.test_codex_adapter import wait_for
-from tests.test_credential_store import cred
+from tests.adapter_helpers import argv_of, claude_host, lines_of, new_claude, records, status_of
+from tests.adapter_helpers import wait_for
+from tests.account_helpers import cred
 
 
 def test_account_failure_never_switches_account_or_paid_mode():
@@ -120,7 +120,7 @@ def test_removal_names_affected_sessions_and_leaves_other_accounts_histories_and
             removed = conn.call(op="account.remove", account=a, sessions="detach")
             assert removed["ok"] == 1 and removed["metadata_removed"] is True and removed["credential"] == "removed"
             assert removed["remote_revocation"] == "not_performed" and removed["home"] == "kept" and sorted(removed["affected"]) == sorted([s_a1, s_a2])
-            from tests.test_credential_store import cred
+            from tests.account_helpers import cred
             data = Path(directory) / "credentials"
             assert cred(keyring.env, data, "helper", "--ref", refs["a"]).returncode == 4                      # a's key is gone
             assert cred(keyring.env, data, "helper", "--ref", refs["b"]).stdout.strip() == "canary-key-b-8e20"  # b's and c's are not

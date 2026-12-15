@@ -9,8 +9,8 @@ import pytest
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 
-from tests.test_claude_adapter import claude_host, new_claude, records
-from tests.test_codex_adapter import codex_host, new_session, texts, wait_for
+from tests.adapter_helpers import claude_host, new_claude, records
+from tests.adapter_helpers import codex_host, new_session, texts, wait_for
 
 TAG = "[agent] "
 # tests/fixtures/provider_text.json: a line of agent text and the record it becomes. The same table is read by a unit test of leads.rs and by the test of the

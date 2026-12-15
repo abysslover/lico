@@ -14,10 +14,10 @@ from lico_protocol import v1
 
 from tests.test_agy_session import agy_host, folder_in, new_agy, records as agy_records, say, status_of as agy_status
 from tests.test_agy_session import lines_of as agy_lines
-from tests.test_claude_adapter import argv_of, claude_host, new_claude, records as claude_records, status_of as claude_status
-from tests.test_claude_adapter import lines_of as claude_lines
-from tests.test_codex_adapter import codex_host, sent as codex_sent, wait_for
-from tests.test_recovery import hard_stop, registered
+from tests.adapter_helpers import argv_of, claude_host, new_claude, records as claude_records, status_of as claude_status
+from tests.adapter_helpers import lines_of as claude_lines
+from tests.adapter_helpers import codex_host, sent as codex_sent, wait_for
+from tests.account_helpers import hard_stop, registered
 
 
 def control_requests(received):

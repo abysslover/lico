@@ -12,10 +12,10 @@ from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 
-from tests.test_codex_adapter import wait_for
-from tests.test_continue import lines, three_programs
+from tests.adapter_helpers import wait_for
+from tests.domain_helpers import lines, three_programs
 from tests.test_pinned_bot import entry, folders, say
-from tests.test_tool_connection import World, rpc
+from tests.domain_helpers import World, rpc
 
 
 def starts(directory):

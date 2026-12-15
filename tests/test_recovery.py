@@ -10,28 +10,8 @@ from pathlib import Path
 from lico_measure.p02 import HOSTD, ProtoConn as Conn, read_log
 
 from lico_measure.rig import private_dir
-from tests.test_accounts import account, status_of as _unused  # noqa: F401  (account helper)
-from tests.test_codex_adapter import codex_host, sent, texts, wait_for
-
-
-def sessions(conn):
-    return {s["session"]: s for s in conn.call(op="status")["sessions"]}
-
-
-def registry_file(directory):
-    return Path(directory) / "registry" / "sessions.json"
-
-
-def registered(directory):
-    try:
-        return {e["session"]: e for e in json.loads(registry_file(directory).read_text())["sessions"]}
-    except (OSError, ValueError, KeyError):
-        return {}
-
-
-def hard_stop(host):
-    host.proc.send_signal(signal.SIGKILL)       # no goodbye: what a crash or a power cut leaves behind
-    host.proc.wait()
+from tests.account_helpers import account, hard_stop, registered, registry_file, sessions, status_of as _unused  # noqa: F401  (account helper)
+from tests.adapter_helpers import codex_host, sent, texts, wait_for
 
 
 def test_host_restart_recovers_sessions_as_disconnected_with_bindings_and_history():

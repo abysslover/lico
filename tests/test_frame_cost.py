@@ -12,49 +12,9 @@ from lico_measure.p02 import start
 from lico_measure.report import build_measurement
 from lico_measure.rig import Client, Xvfb, open_answers, private_dir
 
-from tests.test_first_view import click, ui, xdo
+from tests.gui_helpers import click, client_on, differing_rows, pixels, settle_frames, show, ui, without_total_line, xdo
 
 SCOPE = {"candidate": "a2", "workload": "noisy", "process_scope": "gui tree", "interval_s": 60}
-
-
-def settle_frames(client, quiet=0.08, limit=3.0):
-    end, last, since = time.monotonic() + limit, None, time.monotonic()
-    while time.monotonic() < end:
-        frames = ui(client)["frame"]["frames"]
-        if frames != last:
-            last, since = frames, time.monotonic()
-        elif time.monotonic() - since >= quiet:
-            return
-        time.sleep(0.02)
-
-
-def client_on(host, display, *args):
-    client = Client("a2", host.socket, display, extra_args=["--ui", *args], extra_env={"LICO_NO_AUTO_OPEN": "1"})
-    ui(client, lambda u: u["frame"]["frames"] >= 1)
-    _focus_when_mapped(display)                      # no window manager here: the keyboard goes where the focus is put
-    settle_frames(client, quiet=0.05)
-    return client
-
-
-def show(client, sid, at_least):
-    before = ui(client)["frame"]["frames"]
-    client.send(f"show {sid}")
-    client.expect("state", "subscribed")
-    end = time.monotonic() + 15
-    while True:
-        client.send("lines")
-        if len(client.expect("lines")["lines"]) >= at_least:
-            break
-        assert time.monotonic() < end
-        time.sleep(0.04)
-    if at_least > 0:
-        ui(client, lambda u: u["frame"]["frames"] > before and u["frame"]["lines_shaped"] > 0)
-    settle_frames(client, quiet=0.08)                # the frame that carries them
-
-
-def pixels(display):
-    env = dict(os.environ, DISPLAY=display)
-    return subprocess.run(["import", "-window", "root", "-depth", "8", "rgb:-"], env=env, capture_output=True, check=True).stdout
 
 
 def test_an_unchanged_frame_shapes_no_line_and_probes_no_character():
@@ -125,21 +85,6 @@ def test_lines_in_several_scripts_look_the_same_with_and_without_the_font_shortc
             if host:
                 host.stop()
             xvfb.stop()
-
-
-def without_total_line(shot, width=1200 * 3, list_w=TEXT_X - 4, lines=3, line_height=18):
-    """The picture with the corner under the session list blanked: the last three lines there are the window's memory total, the hint and (M14) the path bar. The total
-    carries the window's own memory in whole MiB, which two windows (or one window a few seconds later) can show a MiB apart: not a drawing difference."""
-    pic = bytearray(shot)
-    rows = len(pic) // width
-    for y in range(rows - lines * line_height, rows):
-        pic[y * width:y * width + list_w * 3] = bytes(list_w * 3)
-    return bytes(pic)
-
-
-def differing_rows(a, b, width=1200 * 3):
-    a, b = without_total_line(a, width), without_total_line(b, width)
-    return sorted({i // width for i in range(len(a)) if a[i] != b[i]})
 
 
 def test_the_picture_comparison_leaves_out_the_corner_with_the_memory_total_and_nothing_else():

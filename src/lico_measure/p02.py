@@ -122,6 +122,19 @@ def _mib(kb: float) -> float:
     return kb / 1024.0
 
 
+def _wait_until(check, timeout: float = 10.0, message: str = "condition not reached"):
+    end = time.monotonic() + timeout
+    delays = (0.005, 0.01, 0.02, 0.05)
+    step = 0
+    while time.monotonic() < end:
+        value = check()
+        if value:
+            return value
+        time.sleep(delays[min(step, len(delays) - 1)])
+        step += 1
+    raise TimeoutError(message)
+
+
 # ------------------------------------------------------------------ scenarios
 def gui_kill(name: str) -> dict:
     """A GUI killed with SIGKILL while the host works; then a new GUI attaches."""
@@ -138,11 +151,18 @@ def gui_kill(name: str) -> dict:
             clients.append(first)
             first.send(f"show {sid}")
             first.expect("state", "subscribed")
-            time.sleep(2.0)
-            attached = conn.call(op="resources")
+            attached = _wait_until(
+                lambda: (r := conn.call(op="resources")) and r["views"] == 1 and r["subscribers"] == 1 and first.state().get("view_resident") and r,
+                timeout=10.0,
+                message="first view did not attach",
+            )
             before = conn.call(op="status")["sessions"][0]["seq"]
             first.kill()
-            time.sleep(5.0)
+            _wait_until(
+                lambda: conn.call(op="resources")["views"] == 0 and conn.call(op="status")["sessions"][0]["seq"] - before >= 420,
+                timeout=10.0,
+                message="killed view did not detach and produce records",
+            )
             detached = conn.call(op="resources")
             after = conn.call(op="status")["sessions"][0]["seq"]
             seqs = [s for s, _ in read_log(log, sid)]
@@ -155,8 +175,15 @@ def gui_kill(name: str) -> dict:
             clients.append(second)
             second.send(f"show {sid}")
             second.expect("state", "subscribed")
-            time.sleep(1.5)
-            state = second.state()
+            state = _wait_until(
+                lambda: (st := second.state())
+                and st.get("view_resident")
+                and conn.call(op="resources")["views"] == 1
+                and st["cursor"] >= conn.call(op="status")["sessions"][0]["seq"] - 3
+                and st,
+                timeout=10.0,
+                message="restarted view did not become resident",
+            )
             current = conn.call(op="status")["sessions"][0]["seq"]
             return {
                 "views_attached": attached["views"], "subscribers_attached": attached["subscribers"],
@@ -194,27 +221,27 @@ def view_switch(name: str) -> dict:
             client = Client(name, host.socket, xvfb.display, extra_env=method.client_env)
             client.send(f"show {s1}")
             client.expect("state", "subscribed")
-            time.sleep(1.0)
+            _wait_until(lambda: client.state().get("view_resident"), timeout=10.0, message="first view not resident")
             _focus_when_mapped(xvfb.display)
-            time.sleep(0.5)
+            time.sleep(0.15)
             keys(xvfb.display, "shift+space")
-            time.sleep(0.5)
+            time.sleep(0.15)
             keys(xvfb.display, "d", "k", "s", "s", "u", "d")      # 안 committed, 녕 composing
-            time.sleep(0.5)
+            time.sleep(0.2)
             client.send(f"show {s2}")                              # the switch, mid-composition
             client.expect("state", "subscribed")
-            time.sleep(0.8)
+            time.sleep(0.15)
             _focus_when_mapped(xvfb.display)
-            time.sleep(0.8)
+            time.sleep(0.15)
             keys(xvfb.display, "g", "k", "Return")                 # 하, sent from the second session
-            time.sleep(1.0)
+            _wait_until(lambda: echoes(log, s2) == ["하"], timeout=10.0, message="second session echo missing")
             client.send(f"show {s1}")
             client.expect("state", "subscribed")
-            time.sleep(0.8)
+            time.sleep(0.15)
             _focus_when_mapped(xvfb.display)
-            time.sleep(0.8)
+            time.sleep(0.15)
             keys(xvfb.display, "Return")                           # sends the restored draft of the first
-            time.sleep(1.5)
+            _wait_until(lambda: echoes(log, s1) == ["안녕"], timeout=10.0, message="first session echo missing")
             return {"first_session_inputs": echoes(log, s1), "second_session_inputs": echoes(log, s2),
                     "expected_first": ["안녕"], "expected_second": ["하"]}
         finally:
@@ -464,7 +491,7 @@ def input_states_demo() -> dict:
 
 def gui_kill_shots(name: str, out: Path) -> dict[str, str]:
     """Screens of a GUI before it is killed, with nothing shown, and after its replacement attaches."""
-    from .bundle import _shot
+    from .snap import _shot
 
     out.mkdir(parents=True, exist_ok=True)
     shots: dict[str, str] = {}

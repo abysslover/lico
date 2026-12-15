@@ -12,8 +12,8 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
 from tests.test_chats_subagents import GONE, HELPER_A, HELPER_B, LONG, MAIN, ORPHAN_1, ORPHAN_2, codex_record
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import claude_args
 from tests.test_running_elsewhere_window import _centre
 
 

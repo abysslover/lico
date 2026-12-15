@@ -8,6 +8,7 @@ result can depend on, and of nothing else:
   pyproject.toml (the pytest options) and the Python version
 A file that failed has no receipt and is also written to failed.json, which no key can override: it runs again. `--cold` ignores
 receipts altogether (and still writes the ones it earns)."""
+import ast
 import hashlib
 import json
 import os
@@ -42,6 +43,19 @@ def digest(path):
     except OSError:
         return "absent"
     return hasher.hexdigest()
+
+
+def ast_digest(path):
+    """AST-normalized sha256 for `.py` files (ignores comments/whitespace), falling back to raw bytes on SyntaxError."""
+    try:
+        raw = Path(path).read_bytes()
+    except OSError:
+        return "absent"
+    try:
+        tree = ast.parse(raw.decode("utf-8"), filename=str(path))
+    except (UnicodeDecodeError, SyntaxError):
+        return hashlib.sha256(raw).hexdigest()
+    return hashlib.sha256(ast.dump(tree, include_attributes=False).encode("utf-8")).hexdigest()
 
 
 def binaries():
@@ -84,12 +98,13 @@ def _domain_context(files, root, hashes):
     if ctx_key in hashes:
         return hashes[ctx_key]
     packages = testmap.component_packages(files, root)
-    names, reexports = testmap.rust_names(files, root), testmap.root_reexports(files, root)
+    names, reexports = testmap.rust_names(files, root, include_tests=False), testmap.root_reexports(files, root)
+    cfg_test = testmap.cfg_test_files(files, root)
     comp_users = {
-        comp_dir: testmap.component_users(files, pkg_name, names, reexports, root)
+        comp_dir: testmap.component_users(files, pkg_name, names, reexports, root, include_tests=False)
         for comp_dir, (pkg_name, _) in packages.items()
     }
-    ctx = (packages, comp_users, _ext_lock_hash(root))
+    ctx = (packages, comp_users, _ext_lock_hash(root), cfg_test)
     hashes[ctx_key] = ctx
     return ctx
 
@@ -99,12 +114,13 @@ def _domain_rust_files(mine, tmap, files, root, hashes, closure=()):
     module_areas = tmap.get("rust", {}).get("modules", {})
     mine_set = set(mine)
     domain_mods = {m for m, ma in module_areas.items() if (set(ma) & mine_set) and m != "unified"}
-    # `#[cfg(test)]` modules are not compiled into the binary that Python integration tests run.
+    packages, comp_users, ext_lock, cfg_test = _domain_context(files, root, hashes)
+    # `#[cfg(test)]` and `_oracle` modules are not compiled into the binary that Python integration tests run.
     domain_only_mods = {
         m for m in domain_mods
-        if not (set(module_areas.get(m, [])) & BROAD_AREAS) and not m.endswith("_tests") and m != "test_shared"
+        if not (set(module_areas.get(m, [])) & BROAD_AREAS)
+        and not m.endswith(("_tests", "_oracle")) and m != "test_shared"
     }
-    packages, comp_users, ext_lock = _domain_context(files, root, hashes)
     comp_dirs = {d for d, users in comp_users.items() if users & domain_only_mods}
     todo = list(comp_dirs)
     while todo:
@@ -118,11 +134,15 @@ def _domain_rust_files(mine, tmap, files, root, hashes, closure=()):
     gui_spine_set = set(GUI_SPINE_FILES) if wants_gui_spine else set()
     rust_files = set()
     for f in files:
+        if f in cfg_test:
+            continue
+        if f.startswith("components/") and (f.endswith(("/RECEIPT.json", ".md", "_tests.rs", "/tests.rs", "/test_support.rs")) or "/target/" in f or "/tests/" in f):
+            continue
         if f.startswith("src/host/lico/") or f.startswith("components/core/src/") or f in CORE_SPINE_FILES or f in gui_spine_set:
             rust_files.add(f)
-        elif f.startswith(comp_prefixes) and not f.endswith("/RECEIPT.json") and "/target/" not in f:
+        elif f.startswith(comp_prefixes):
             rust_files.add(f)
-        elif (mod := testmap.rust_module(f)) is not None and mod in domain_mods:
+        elif (mod := testmap.rust_module(f)) is not None and mod in domain_mods and not mod.endswith(("_tests", "_oracle")) and mod != "test_shared":
             rust_files.add(f)
     return rust_files, ext_lock
 
@@ -142,16 +162,18 @@ def key(test_file, graph, tmap, files, hashes, binary_hashes, root=testmap.REPO)
     """The hash of what `test_file`'s result depends on. `hashes` caches the sha256 of the files read, by path."""
     closure = reach(graph, test_file)
     texts = " ".join((Path(root) / f).read_text(errors="replace") for f in sorted(closure))
-    read = set(closure)
-    read |= {f for f in files if f.startswith("tests/fixtures/") and Path(f).name in texts}
+    always_tests = set(tmap.get("always", {}).get("tests", []))
+    everywhere_tests = set(tmap.get("everywhere", {}).get("tests", []))
+    text_inspector = test_file in (always_tests | everywhere_tests)
+    raw_read = {f for f in files if f.startswith("tests/fixtures/") and Path(f).name in texts}
     for entry in tmap.get("sources", []):
         if set(entry["tests"]) & closure:
-            read |= {f for f in files if testmap.glob_match(f, entry["glob"])}
-    if test_file in tmap.get("always", {}).get("tests", []):
-        read |= {f for f in files if f.endswith((".rs", ".py", ".toml")) and f.startswith(("src/", "tests/"))}      # it reads the whole tree
-    if test_file in tmap.get("everywhere", {}).get("tests", []):
-        read |= set(files)                                                                  # it reads every tracked file, a document too
-    read.add("pyproject.toml")
+            raw_read |= {f for f in files if testmap.glob_match(f, entry["glob"])}
+    if test_file in always_tests:
+        raw_read |= {f for f in files if f.endswith((".rs", ".py", ".toml")) and f.startswith(("src/", "tests/"))}      # it reads the whole tree
+    if test_file in everywhere_tests:
+        raw_read |= set(files)                                                                  # it reads every tracked file, a document too
+    raw_read.add("pyproject.toml")
     parts = [f"python {sys.version_info[:3]}"]
     if test_file in tmap.get("tree", {}).get("tests", []):
         parts.append("tree " + hashlib.sha256("\n".join(sorted(files)).encode()).hexdigest())      # it reads which files exist: one more or fewer is another key
@@ -159,12 +181,24 @@ def key(test_file, graph, tmap, files, hashes, binary_hashes, root=testmap.REPO)
     use_binary = _uses_binary_key(test_file, mine, tmap)
     if mine and not use_binary:
         domain_files, ext_lock = _domain_rust_files(mine, tmap, files, root, hashes, closure)
-        read |= domain_files
+        raw_read |= domain_files
         parts.append(f"ext_lock {ext_lock}")
-    for f in sorted(read):
-        if f not in hashes:
-            hashes[f] = digest(Path(root) / f)
-        parts.append(f"{f} {hashes[f]}")
+    if text_inspector:
+        raw_read |= set(closure)
+        ast_read = set()
+    else:
+        ast_read = {f for f in closure if f.endswith(".py") and f not in raw_read}
+        raw_read |= set(closure) - ast_read
+    for f in sorted(ast_read | raw_read):
+        if f in ast_read:
+            ck = ("ast", f)
+            if ck not in hashes:
+                hashes[ck] = ast_digest(Path(root) / f)
+            parts.append(f"{f} {hashes[ck]}")
+        else:
+            if f not in hashes:
+                hashes[f] = digest(Path(root) / f)
+            parts.append(f"{f} {hashes[f]}")
     if use_binary:                                           # broad spine tests hash the built executables
         parts += [f"binary {name} {value}" for name, value in sorted(binary_hashes.items())]
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()

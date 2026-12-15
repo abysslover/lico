@@ -20,7 +20,7 @@ import lico_measure.captures as captures
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO
 from tests.test_browser_tab import browser, centre, open_tab, painted, shot
-from tests.test_codex_adapter import wait_for
+from tests.adapter_helpers import wait_for
 
 PAGE = "<html><head><meta charset='utf-8'><title>한글 시험 페이지</title></head><body style='font-size:28px'><h1>안녕하세요 Lico</h1><p>브라우저 탭의 한글 글꼴 시험입니다.</p><p>The page is a fixture of the test.</p></body></html>".encode()
 

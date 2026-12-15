@@ -15,11 +15,11 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
-from tests.test_chats_pagination_and_resume import _seed_claude_jsonl
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
+from tests.domain_helpers import _seed_claude_jsonl
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import claude_args
 from tests.test_running_elsewhere_window import _centre
-from tests.test_ssh_sessions_and_files import _make_remote_workbench_rig
+from tests.domain_helpers import _make_remote_workbench_rig
 
 DEEP = "한글로-아주-긴-디렉터리-이름-하나/두번째-긴-디렉터리-이름-둘/세번째-긴-디렉터리-이름-셋"
 

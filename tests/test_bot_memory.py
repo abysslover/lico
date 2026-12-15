@@ -12,10 +12,10 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 
 from tests.test_bot_librarian import call_tool
-from tests.test_continue import three_programs
+from tests.domain_helpers import three_programs
 from tests.test_pin_session import new, note_of, settled, starts
 from tests.test_pinned_bot import folders, pin, say
-from tests.test_tool_connection import config_of, rpc
+from tests.domain_helpers import config_of, rpc
 
 FIRST = "2026-12-02 decided: the Bot only reads and keeps this note.\n2026-12-02 done: the search, where it is written: the plan of the librarian.\n"
 SECOND = FIRST + "2026-12-02 open: the listener of slash commands.\n"

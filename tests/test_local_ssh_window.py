@@ -14,10 +14,10 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.gui_helpers import menu_reveal
 from tests.llm_fixtures import FakeServer, openai_models
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_icon_toolbar_wizard import _boxes, _button, _ready, _step, centre, step_title
 from tests.test_llm_discover_ssh import _tables
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import claude_args
 
 
 def _twenty_host_rig(root: Path, target_alias: str = "host-13") -> tuple[Path, Path]:

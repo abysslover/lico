@@ -13,8 +13,8 @@ from tests import agy_store_db as db
 from tests.test_agy_resume import CONVERSATION, EARLIER, opened as resumes
 from tests.test_agy_session import agy_host, folder_in
 from tests.test_agy_store_resume import put_store
-from tests.test_codex_adapter import wait_for
-from tests.test_first_view import click, start_client, ui, xdo
+from tests.adapter_helpers import wait_for
+from tests.gui_helpers import click, start_client, ui, xdo
 
 FOLDED = "▸"
 ANSWER_LINES = 16

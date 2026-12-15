@@ -11,7 +11,7 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.gui_helpers import centre
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_icon_toolbar_wizard import _button, _panel, _ready, _rig
 
 SCREENS = Path(os.environ["LICO_M24_SCREENS"]) if os.environ.get("LICO_M24_SCREENS") else None

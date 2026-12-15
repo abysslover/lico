@@ -5,10 +5,10 @@ from lico_measure.p02 import ProtoConn as Conn, cli, read_log, start
 from lico_measure.rig import files_under, private_dir
 from lico_protocol import v1
 
-from tests.test_claude_adapter import claude_host, new_claude, sent_users, status_of, user_text
-from tests.test_codex_adapter import codex_host, new_session, wait_for
+from tests.adapter_helpers import claude_host, new_claude, sent_users, status_of, user_text
+from tests.adapter_helpers import codex_host, new_session, wait_for
 from tests.test_folders import long_text
-from tests.test_recovery import hard_stop
+from tests.account_helpers import hard_stop
 
 FOLD_LINES, FOLD_BYTES = 12, 2048          # the host's ECHO_LINES and ECHO_BYTES
 

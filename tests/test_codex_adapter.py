@@ -12,43 +12,18 @@ from lico_measure.p02 import ProtoConn as Conn, read_log, start
 from lico_measure.p03 import _provider_messages
 from lico_measure.providers import RECORDED_SCHEMA, message_errors
 from lico_measure.rig import REPO, files_under, finished_lines, private_dir
-
-SIM = REPO / "src" / "host" / "adapters" / "codex" / "simulator.py"
-FIXTURE = REPO / "tests" / "fixtures" / "codex_app_server" / "turn_with_approval.json"
-
-
-@contextlib.contextmanager
-def usual_umask():
-    """The host is started with the umask most people have, whatever the shell the tests run from: under 077 a folder or file the host made with a mode that is too
-    wide would come out private all the same, and a test of its mode could not fail."""
-    before = os.umask(0o022)
-    try:
-        yield
-    finally:
-        os.umask(before)
-
-
-def codex_host(directory, sim_args=()):
-    received = os.path.join(directory, "received.jsonl")
-    extra = ["--codex", sys.executable, "--codex-arg", "-I", "--codex-arg", str(SIM), "--codex-arg", "--received",
-             "--codex-arg", received, "--codex-arg", "--fixture", "--codex-arg", str(FIXTURE)]
-    for arg in sim_args:
-        extra += ["--codex-arg", str(arg)]
-    with usual_umask():
-        host, log = start(directory, extra=extra, sessions=0, producing=0, history=0)
-    return host, log, Path(received)
-
-
-def new_session(host):
-    conn = Conn(host.socket)
-    made = conn.call(op="session.create", kind="codex")
-    assert made["ok"] == 1, made
-    return conn, made["session"], made["generation"]
-
-
-def sent(received):
-    """Every message the provider received from the host, parsed."""
-    return [json.loads(line) for line in finished_lines(received) if line.strip().startswith("{")]
+from tests.adapter_helpers import (
+    CODEX_FIXTURE as FIXTURE,
+    CODEX_SIM as SIM,
+    agent_pid,
+    codex_host,
+    let_the_old_helper_write,
+    new_session,
+    sent,
+    texts,
+    usual_umask,
+    wait_for,
+)
 
 
 def test_a_file_that_is_being_written_is_read_up_to_its_last_finished_line_even_when_it_ends_inside_a_character(tmp_path):
@@ -78,20 +53,6 @@ def test_a_folder_the_host_is_writing_into_is_read_file_by_file_and_a_file_that_
     (tmp_path / "a").write_bytes(b"aaa")
     (tmp_path / "sub" / "b").write_bytes(b"bbb")
     assert files_under(tmp_path) == []
-
-
-def texts(log, sid):
-    return [p.decode() for _, p in read_log(log, sid)]
-
-
-def wait_for(check, timeout=10.0):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        value = check()
-        if value:
-            return value
-        time.sleep(0.05)
-    raise AssertionError("condition not reached")
 
 
 def test_input_becomes_exactly_one_turn_and_an_ambiguous_one_is_never_resent():
@@ -359,19 +320,6 @@ def test_the_reader_of_a_closed_provider_cannot_tear_down_the_session_that_was_r
             wait_for(lambda: "echo: after" in texts(log, sid))
         finally:
             host.stop()
-
-
-def agent_pid(conn, sid):
-    return {a["session"]: a["pid"] for a in conn.call(op="resources")["agents"]}[sid]
-
-
-def let_the_old_helper_write(received, old_pid):
-    """V1: lets the helper that `linger:300:inject` left behind write its forged lines and returns when the host has read them. The waits are on events,
-    not on a clock: the helper creates `<received>.injected` after it has written, and the old provider's process (a zombie once it was killed) is reaped by
-    its reader only after the reader has read the pipe to its end, so a check made after both cannot run before the reader has seen the lines."""
-    Path(f"{received}.go").touch()
-    wait_for(lambda: Path(f"{received}.injected").exists())
-    wait_for(lambda: not Path(f"/proc/{old_pid}").exists())
 
 
 def test_a_helper_that_outlives_a_closed_provider_writes_nothing_into_the_closed_session():

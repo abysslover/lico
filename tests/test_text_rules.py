@@ -9,7 +9,7 @@ from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 
-from tests.test_codex_adapter import codex_host
+from tests.adapter_helpers import codex_host
 
 TABLE = json.loads((Path(__file__).parent / "fixtures" / "text_rules.json").read_text(encoding="utf-8"))
 SESSION = "s0123456789abcdef"

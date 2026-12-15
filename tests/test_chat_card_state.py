@@ -14,10 +14,10 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
 from tests.test_activity import begin
-from tests.test_claude_adapter import status_of
-from tests.test_chats_pagination_and_resume import _records
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import status_of
+from tests.domain_helpers import _records
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import claude_args
 from tests.test_running_elsewhere_window import _centre
 
 SCREENS = Path(os.environ["LICO_M22_SCREENS"]) if os.environ.get("LICO_M22_SCREENS") else None

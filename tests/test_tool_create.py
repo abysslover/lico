@@ -16,9 +16,9 @@ from lico_measure.sweep import end_all
 from lico_protocol import v1
 
 from tests.account_helpers import account
-from tests.test_claude_adapter import lines_of, records, status_of
-from tests.test_codex_adapter import FIXTURE as CODEX_FIXTURE, SIM as CODEX_SIM, wait_for
-from tests.test_tool_connection import World, rpc
+from tests.adapter_helpers import lines_of, records, status_of
+from tests.adapter_helpers import CODEX_FIXTURE, CODEX_SIM, wait_for
+from tests.domain_helpers import World, rpc
 from tests.test_transfer import check_lookalikes, lookalike_text
 from tests.test_tool_send import CLEAN, DIRTY, HEADER, NOTICE, PLAIN_HEADER, decide, host_of, notices, received_with
 

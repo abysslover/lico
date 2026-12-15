@@ -10,8 +10,8 @@ from lico_measure.rig import private_dir
 from tests.test_agy_session import agy_host, folder_in, new_agy, records
 from tests.test_agy_resume import CONVERSATION, EARLIER, opened
 from tests.test_agy_store_resume import put_store, turns
-from tests.test_codex_adapter import wait_for
-from tests.test_recovery import hard_stop, registered
+from tests.adapter_helpers import wait_for
+from tests.account_helpers import hard_stop, registered
 
 import json
 import re

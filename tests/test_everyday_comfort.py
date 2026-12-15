@@ -14,9 +14,9 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.gui_helpers import menu_reveal, open_form
 from tests.account_helpers import account
-from tests.test_claude_adapter import FIXTURE, SIM, lines_of, new_claude, status_of
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import CLAUDE_FIXTURE as FIXTURE, CLAUDE_SIM as SIM, lines_of, new_claude, status_of
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import claude_args
 
 
 

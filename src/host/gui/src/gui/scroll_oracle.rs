@@ -13,6 +13,8 @@ use super::{fonts, App, View, BACKGROUND, FONT_PX, LINE_HEIGHT};
 
 const GARBAGE: u32 = 0xFF12_3456;
 
+static FS_GATE: lico_host::testgate::Gate = lico_host::testgate::Gate::new(2);
+
 pub(super) fn app(scale: f32, no_scroll_step: bool) -> App {
     let (sock, peer) = UnixStream::pair().expect("a socket pair");
     std::mem::forget(peer); // the window may write to the host; nobody reads
@@ -91,11 +93,13 @@ struct Pair {
     seq: i64,
     shifts: usize,
     steps: usize,
+    _pass: lico_host::testgate::Pass,
 }
 
 impl Pair {
     fn new(size: (usize, usize), scale: f32) -> Pair {
-        Pair { on: Side::new(size, scale, false), off: Side::new(size, scale, true), seq: 0, shifts: 0, steps: 0 }
+        let pass = FS_GATE.enter();
+        Pair { on: Side::new(size, scale, false), off: Side::new(size, scale, true), seq: 0, shifts: 0, steps: 0, _pass: pass }
     }
 
     fn both(&mut self, f: impl Fn(&mut App)) {
@@ -422,7 +426,7 @@ fn script(scale: f32) {
     let target = if scale == 2.0 { 1.0 } else { 2.0 };
     p.both(|app| {
         app.ui.scale = target;
-        let mut fs = fonts::system(false);
+        let mut fs = app.font_system.take().unwrap_or_else(|| fonts::system(false));
         let buffer = Buffer::new(&mut fs, Metrics::new(FONT_PX * target, LINE_HEIGHT as f32 * target));
         let view = app.view.as_mut().unwrap();
         view.buffer = buffer;

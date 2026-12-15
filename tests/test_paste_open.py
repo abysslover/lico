@@ -11,9 +11,9 @@ from lico_measure.rig import Client, Xvfb, private_dir
 
 from tests.account_helpers import account
 from tests.gui_helpers import open_form
-from tests.test_codex_adapter import wait_for
-from tests.test_first_view import ui, xdo
-from tests.test_login import URL, home_of
+from tests.adapter_helpers import wait_for
+from tests.gui_helpers import ui, xdo
+from tests.adapter_helpers import URL, home_of
 from tests.test_login_window import panel_host, panel_of
 
 

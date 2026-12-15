@@ -16,9 +16,9 @@ from lico_measure.rig import private_dir
 from lico_measure.sweep import end_all
 from lico_protocol import v1
 
-from tests.test_claude_adapter import argv_of, records, status_of
-from tests.test_codex_adapter import wait_for
-from tests.test_tool_connection import World, rpc
+from tests.adapter_helpers import argv_of, records, status_of
+from tests.adapter_helpers import wait_for
+from tests.domain_helpers import World, rpc
 from tests.test_tool_send import NOTICE, decide, host_of, notices, received_with
 
 PART = 32 * 1024

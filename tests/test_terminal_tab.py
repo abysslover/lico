@@ -15,7 +15,7 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.gui_helpers import centre
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 
 SCREENS = Path(os.environ["LICO_P03_SCREENS"]) if os.environ.get("LICO_P03_SCREENS") else None
 
@@ -128,7 +128,7 @@ def test_the_session_menu_opens_a_terminal_whose_shell_answers_what_is_typed_and
             # the keys of the shell are the shell's: Ctrl+C ends what runs, and what the person did not type never reaches it
             w.type_text("sleep 30")
             w.key("Return")
-            time.sleep(0.4)
+            wait_for(lambda: "sleep 30" in text(w))
             w.key("ctrl+c")
             wait_for(lambda: text(w).rstrip().endswith("lico$"))
             assert wait_for(lambda: term(w)["queued"] == 0 and not term(w)["inflight"] and term(w)), "nothing waits to be sent"
@@ -413,7 +413,7 @@ def test_a_terminal_starts_in_the_folder_on_the_left_also_when_a_session_is_in_f
     the folder on the left decides now, and the session's own folder is used only when the left shows none of this machine's."""
     from tests.account_helpers import account
     from tests.gui_helpers import open_form
-    from tests.test_new_session_screen import claude_args
+    from tests.adapter_helpers import claude_args
 
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
@@ -451,7 +451,7 @@ def test_a_terminal_starts_in_the_folder_the_left_lists_also_when_the_scope_is_h
     goes on listing a folder; that folder is the work directory (the owner's word), and the rule used to skip it for the last folder kept. M27-P04: the Home row is gone, so the scope is made Home
     by selecting the tab of a session that has no folder (a double of Claude in the Bots place)."""
     from tests.account_helpers import account
-    from tests.test_new_session_screen import claude_args
+    from tests.adapter_helpers import claude_args
 
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
@@ -485,10 +485,10 @@ def test_korean_composes_in_the_terminal_and_the_shell_gets_the_committed_text_o
         root = Path(directory)
         with ProductWindow(**rig(root), ime=True) as w:
             open_by_menu(w)
-            time.sleep(0.5)
+            time.sleep(0.45)
             w.type_text("echo ")
             w.key("shift+space")                                # the engine starts in Latin mode: its trigger key switches to Hangul
-            time.sleep(0.3)
+            time.sleep(0.25)
             w.key("--delay", "60", *SENTENCE_KEYS)
             wait_for(lambda: any("안녕하세요" in line and line.startswith("lico$ echo") for line in text(w).splitlines()))
             shot(w, "11_korean_composition.png")

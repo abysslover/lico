@@ -12,59 +12,25 @@ from lico_measure.p02 import HOSTD_DIR, ProtoConn as Conn, read_log, start
 from lico_measure.rig import REPO, files_under, private_dir
 from lico_protocol.claude_mapping import map_stream
 
-from tests.test_codex_adapter import agent_pid, finished_lines, let_the_old_helper_write, usual_umask, wait_for
-from tests.test_credential_store import cred
-
-SIM = REPO / "src" / "host" / "adapters" / "claude" / "simulator.py"
-FIXTURE = REPO / "tests" / "fixtures" / "claude_stream" / "turn_with_permission.json"
-CAPABILITIES = REPO / "src" / "host" / "adapters" / "claude" / "capabilities.json"
-
-
-def claude_host(directory, env_overrides=None):
-    received = Path(directory) / "claude_received.txt"
-    extra = ["--claude", sys.executable, "--claude-arg", "-I", "--claude-arg", str(SIM), "--claude-arg", "--received", "--claude-arg", str(received),
-             "--claude-arg", "--fixture", "--claude-arg", str(FIXTURE), "--cred-bin", str(HOSTD_DIR / "lico-cred"), "--cred-dir", str(Path(directory) / "credentials")]
-    with usual_umask():
-        host, log = start(directory, extra=extra, sessions=0, producing=0, history=0, retain=100000, env_overrides=env_overrides)
-    return host, log, received
-
-
-def lines_of(received):
-    """The lines the provider has finished writing: a long one is half there for a moment, and is not yet a line (and the half may end inside a character)."""
-    return finished_lines(received)
-
-
-def argv_of(received):
-    return [json.loads(l[5:]) for l in lines_of(received) if l.startswith("ARGV ")]
-
-
-def sent_users(received):
-    """The user messages the provider received from the host, parsed."""
-    out = []
-    for line in lines_of(received):
-        if line.startswith("{"):
-            message = json.loads(line)
-            if message.get("type") == "user":
-                out.append(message)
-    return out
-
-
-def user_text(message):
-    return "".join(b.get("text", "") for b in message["message"]["content"])
-
-
-def records(log, sid):
-    return [p.decode() for _, p in read_log(log, sid)]
-
-
-def status_of(conn, sid):
-    return [s for s in conn.call(op="status")["sessions"] if s["session"] == sid][0]
-
-
-def new_claude(conn, **extra):
-    made = conn.call(op="session.create", kind="claude", **extra)
-    assert made["ok"] == 1, made
-    return made["session"], made["generation"]
+from tests.adapter_helpers import (
+    CLAUDE_CAPABILITIES as CAPABILITIES,
+    CLAUDE_FIXTURE as FIXTURE,
+    CLAUDE_SIM as SIM,
+    agent_pid,
+    argv_of,
+    claude_host,
+    finished_lines,
+    let_the_old_helper_write,
+    lines_of,
+    new_claude,
+    records,
+    sent_users,
+    status_of,
+    user_text,
+    usual_umask,
+    wait_for,
+)
+from tests.account_helpers import cred
 
 
 def test_claude_adapter_pins_the_version_and_marks_unverified_and_maps_fixtures_in_order():
@@ -224,8 +190,8 @@ def test_claude_adapter_survives_malformed_oversize_and_hostile_provider_message
 
 
 def test_runtime_reuse_never_merges_accounts_or_tool_contexts():
-    from tests.test_accounts import account, environ_of
-    from tests.test_codex_adapter import codex_host, sent
+    from tests.account_helpers import account, environ_of
+    from tests.adapter_helpers import codex_host, sent
 
     with private_dir() as directory:
         host, log, received = claude_host(directory)

@@ -12,8 +12,8 @@ from pathlib import Path
 from lico_protocol import v1
 from lico_measure.rig import private_dir
 from tests.test_chat_index import _all, _host, _ids
-from tests.test_chats_pagination_and_resume import _seed_claude_jsonl
-from tests.test_codex_adapter import usual_umask
+from tests.domain_helpers import _seed_claude_jsonl
+from tests.adapter_helpers import usual_umask
 
 MAIN = "019a1111-2222-7000-8000-00000000a001"
 HELPER_A = "019a1111-2222-7000-8000-00000000a002"      # a helper of MAIN, in another folder

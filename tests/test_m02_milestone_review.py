@@ -9,12 +9,12 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
-from tests.test_claude_adapter import new_claude, records, status_of
-from tests.test_codex_adapter import wait_for
+from tests.adapter_helpers import new_claude, records, status_of
+from tests.adapter_helpers import wait_for
 from tests.test_everyday_comfort import fast_key, init_git_repo, reload_status
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import claude_args
 from tests.test_picture_paste import Owners
-from tests.test_session_actions_window import row_centre
+from tests.gui_helpers import row_centre
 
 
 def rss_anon_kib(pid: int) -> int:

@@ -12,9 +12,9 @@ from lico_measure.rig import Xvfb, private_dir
 from lico_protocol import v1
 
 from tests.account_helpers import account
-from tests.test_claude_adapter import FIXTURE, SIM, argv_of, claude_host, new_claude, records, status_of
-from tests.test_codex_adapter import codex_host, sent, usual_umask, wait_for
-from tests.test_first_view import ui, xdo
+from tests.adapter_helpers import CLAUDE_FIXTURE as FIXTURE, CLAUDE_SIM as SIM, argv_of, claude_host, new_claude, records, status_of
+from tests.adapter_helpers import codex_host, sent, usual_umask, wait_for
+from tests.gui_helpers import ui, xdo
 from tests.test_host_control import _http
 from tests.gui_helpers import centre, click_at, client_reveal, drawn, item, menu_client
 

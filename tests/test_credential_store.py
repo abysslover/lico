@@ -6,18 +6,7 @@ from pathlib import Path
 from lico_measure.keyring_rig import PrivateKeyring
 from lico_measure.p02 import HOSTD_DIR
 from lico_measure.rig import files_under, private_dir
-
-CRED = HOSTD_DIR / "lico-cred"
-CANARY = "canary-key-7f3e9a41c0d25b86"
-
-
-def cred(env, data_dir, *args, stdin=None):
-    return subprocess.run([str(CRED), "--data-dir", str(data_dir), *args], env=env, input=stdin, capture_output=True, text=True, timeout=30)
-
-
-def tree_files(*roots):
-    """Every file below the roots with what it holds; a keyring daemon writes into one of them while it is looked at."""
-    return files_under(*roots)
+from tests.account_helpers import CANARY, CRED, cred, tree_files
 
 
 def test_secret_values_stay_in_the_keyring_and_every_other_sink_holds_none():

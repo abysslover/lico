@@ -17,9 +17,9 @@ from lico_measure.rig import private_dir
 
 from tests.account_helpers import account
 from tests.test_agy_store_scroll import BASE, opened_session, stamps_of
-from tests.test_chats_pagination_and_resume import _records
+from tests.domain_helpers import _records
 from tests.test_chats_resume_latest import _claude_lines, _host, _text
-from tests.test_codex_adapter import usual_umask, wait_for
+from tests.adapter_helpers import usual_umask, wait_for
 
 def at(day, minute, second=0):
     return f"2026-09-{day:02d}T10:{minute:02d}:{second:02d}.250Z"

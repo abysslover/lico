@@ -13,8 +13,8 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.gui_helpers import centre, menu_reveal
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_continue import program_args
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.domain_helpers import program_args
 
 SCREENS = Path(os.environ["LICO_M25_SCREENS"]) if os.environ.get("LICO_M25_SCREENS") else None
 

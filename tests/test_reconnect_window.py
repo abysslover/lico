@@ -11,20 +11,24 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 
-from tests.test_claude_adapter import argv_of, new_claude, records, sent_users, status_of, user_text
-from tests.test_codex_adapter import FIXTURE as CODEX_FIXTURE, SIM as CODEX_SIM, sent, wait_for
-from tests.test_new_session_screen import claude_args
-from tests.test_session_actions_window import row_centre
+from tests.adapter_helpers import (
+    CODEX_FIXTURE,
+    CODEX_SIM,
+    argv_of,
+    claude_args,
+    codex_args,
+    new_claude,
+    records,
+    sent,
+    sent_users,
+    status_of,
+    user_text,
+    wait_for,
+)
+from tests.gui_helpers import row_centre
 
 HINT = "Disconnected: Enter reconnects and sends, Ctrl+R reconnects"
 ENDED_NOTE = "Not sent: the session could not be reconnected: the host could not take it just now. The text is back in the box."
-
-
-def codex_args(directory):
-    received = Path(directory) / "codex_received.jsonl"
-    args = ["--codex", sys.executable, "--codex-arg", "-I", "--codex-arg", str(CODEX_SIM), "--codex-arg", "--received", "--codex-arg", str(received),
-            "--codex-arg", "--fixture", "--codex-arg", str(CODEX_FIXTURE)]
-    return args, received
 
 
 def make_codex(conn):

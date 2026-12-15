@@ -14,63 +14,8 @@ from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import files_under, private_dir
 from lico_measure.sweep import end_all
 
-from tests.test_claude_adapter import argv_of, claude_host, lines_of, new_claude, records, status_of
-from tests.test_codex_adapter import let_the_old_helper_write, wait_for
-
-VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"]
-
-
-def raw(port, method="POST", path="/mcp", headers=None, body=b"", declared=None, host=None):
-    """One HTTP request with full control of the head; (status, headers in lower case, body bytes). `declared` is a Content-Length that the body does not match."""
-    sock = socket.create_connection(("127.0.0.1", port), timeout=10)
-    given = {"Host": host or f"127.0.0.1:{port}", "Connection": "close", **(headers or {})}
-    if body or declared is not None:
-        given["Content-Length"] = str(len(body) if declared is None else declared)
-    sock.sendall((f"{method} {path} HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in given.items()) + "\r\n").encode() + body)
-    data = b""
-    try:
-        while chunk := sock.recv(65536):
-            data += chunk
-    except OSError:
-        pass
-    sock.close()
-    head, _, payload = data.partition(b"\r\n\r\n")
-    lines = head.decode().split("\r\n")
-    status = int(lines[0].split(" ")[1]) if lines[0].startswith("HTTP/") else 0
-    return status, {k.lower(): v for k, v in (line.split(": ", 1) for line in lines[1:] if ": " in line)}, payload
-
-
-def rpc(config, method, params=None, number=1, **more):
-    message = {"jsonrpc": "2.0", "method": method, **({"params": params} if params is not None else {}), **({"id": number} if number is not None else {})}
-    status, headers, payload = raw(config["port"], headers={"Authorization": config["authorization"], "Content-Type": "application/json"}, body=json.dumps(message).encode(), **more)
-    return status, (json.loads(payload) if payload.startswith(b"{") else None)
-
-
-def config_of(directory, sid):
-    """What the program reads from `--mcp-config`: port, the Authorization header and the file."""
-    path = Path(directory) / "tools" / f"{sid}.mcp.json"
-    server = json.loads(path.read_text())["mcpServers"]["lico"]
-    return {"path": path, "port": int(server["url"].split(":")[2].split("/")[0]), "authorization": server["headers"]["Authorization"], "server": server}
-
-
-def listening_ports(pid):
-    """The TCP ports a process listens on, found from its descriptors."""
-    inodes = set()
-    for fd in Path(f"/proc/{pid}/fd").iterdir():
-        target = os.readlink(fd) if fd.is_symlink() else ""
-        if target.startswith("socket:["):
-            inodes.add(target[8:-1])
-    ports = set()
-    for line in Path("/proc/net/tcp").read_text().splitlines()[1:]:
-        fields = line.split()
-        if fields[3] == "0A" and fields[9] in inodes:
-            ports.add(int(fields[1].split(":")[1], 16))
-    return ports
-
-
-def another_secret(header):
-    """The same header with another secret, by construction: the last hex digit is changed (a secret that already ended in `0000` was a run of 1 in 65536)."""
-    return header[:-1] + ("1" if header[-1] == "0" else "0")
+from tests.adapter_helpers import argv_of, claude_host, let_the_old_helper_write, lines_of, new_claude, records, status_of, wait_for
+from tests.domain_helpers import VERSIONS, World, another_secret, config_of, listening_ports, raw, refusal_lines, rpc
 
 
 def test_another_secret_differs_from_the_header_in_its_last_digit_and_in_nothing_else_for_every_digit():
@@ -78,39 +23,6 @@ def test_another_secret_differs_from_the_header_in_its_last_digit_and_in_nothing
         header = f"Bearer {'k' * 32}.{'5' * 63}{digit}"
         other = another_secret(header)
         assert other != header and len(other) == len(header) and other[:-1] == header[:-1], digit
-
-
-def refusal_lines(world):
-    """The lines the host wrote for the requests its tool listener refused: `lico-host: tool refused 401 reason=...`."""
-    return [line for line in (Path(world.directory) / "host.err").read_text(errors="replace").splitlines() if "lico-host: tool refused " in line]
-
-
-class World:
-    def __init__(self, directory, host, log, received):
-        self.directory, self.host, self.log, self.received = directory, host, log, received
-        self.conn = Conn(host.socket)
-
-    def session(self, **extra):
-        sid, generation = new_claude(self.conn, **extra)
-        return sid, generation
-
-    def session_in_a_folder(self, **extra):
-        """A session in a folder: the tool `bot` is for a session in the Bots place and a pinned Bot only (M25-P37), so the ordinary list of tools is the list of this one."""
-        work = Path(self.directory) / "work"
-        work.mkdir(exist_ok=True)
-        return self.session(cwd=str(work), **extra)
-
-    def config(self, sid):
-        return config_of(self.directory, sid)
-
-    def pid(self, sid):
-        return {a["session"]: a["pid"] for a in self.conn.call(op="resources")["agents"]}[sid]
-
-    def first_turn(self, sid, generation):
-        """A close or a resume needs the provider's own session id, which the program sends with its first turn."""
-        reply = self.conn.call(op="input", session=sid, generation=generation, request_id="first", text="hi")
-        assert reply["ok"] == 1, reply
-        wait_for(lambda: "[turn completed]" in records(self.log, sid))
 
 
 @pytest.fixture(scope="module")

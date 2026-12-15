@@ -8,9 +8,9 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 
 from tests.test_activity import begin
-from tests.test_claude_adapter import new_claude, status_of
-from tests.test_codex_adapter import wait_for
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import new_claude, status_of
+from tests.adapter_helpers import wait_for
+from tests.adapter_helpers import claude_args
 
 OWN, CHILD, GRANDCHILD = 60, 40, 20                  # MiB the agent, its child and its grandchild touch and keep
 HELD_KB = (OWN + CHILD + GRANDCHILD) << 10

@@ -10,7 +10,7 @@ from pathlib import Path
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import MACHINE_AVAILABLE_KB, MACHINE_TOTAL_KB, Host, HostConn, private_dir
-from tests.test_codex_adapter import wait_for
+from tests.adapter_helpers import wait_for
 
 USUAL = {"available_kb": MACHINE_AVAILABLE_KB, "total_kb": MACHINE_TOTAL_KB}
 

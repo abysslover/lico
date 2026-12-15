@@ -10,9 +10,9 @@ from lico_measure.rig import Xvfb, open_answers, private_dir
 
 from tests.account_helpers import account
 from tests.gui_helpers import centre, click_at, client_reveal, drawn, item, menu_client
-from tests.test_claude_adapter import claude_host, new_claude
-from tests.test_codex_adapter import wait_for
-from tests.test_first_view import ui, window_id, xdo
+from tests.adapter_helpers import claude_host, new_claude
+from tests.adapter_helpers import wait_for
+from tests.gui_helpers import ui, window_id, xdo
 
 
 def _clipboard_utf8(display: str) -> str:

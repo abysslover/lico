@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 21.1,
-    "peak_mib": 9.2,
-    "wall_s": 1.37
+    "compile_s": 4.5,
+    "peak_mib": 10.9,
+    "wall_s": 0.58
   },
   "date": "2026-12-15",
-  "hash": "d0e3228757788c54c26276f740590f21b8e66d2ef2238b9c0786ba8c180c5162",
+  "hash": "6630552193006f02034dfa1785036041fa021be85988321ae29a8c9f65d212bd",
   "inputs": {
     "dependencies": [
       {
@@ -34,7 +34,7 @@
         "name": "lico-util"
       },
       {
-        "hash": "a8c3161ec739254262890c4c7668af6f26236434beae66029d99a717e68a195d",
+        "hash": "1bad27e61906ec091e46c8674a27f746283913539cf146053ef9e80477783157",
         "name": "lico-chats (dev)"
       }
     ],

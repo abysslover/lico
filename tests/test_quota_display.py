@@ -16,11 +16,11 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from lico_protocol.v1 import validate_response
 from tests.account_helpers import account
-from tests.test_claude_adapter import status_of
+from tests.adapter_helpers import status_of
 from tests.gui_helpers import menu_click
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
-from tests.test_reconnect_window import codex_args
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import claude_args
+from tests.adapter_helpers import codex_args
 
 
 def test_claude_and_codex_weekly_quota_telemetry_and_gui_context_display():

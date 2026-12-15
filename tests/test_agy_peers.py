@@ -10,8 +10,8 @@ from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 
 from tests.test_agy_session import agy_host, folder_in, new_agy, records, say, sent
-from tests.test_codex_adapter import wait_for
-from tests.test_recovery import registered
+from tests.adapter_helpers import wait_for
+from tests.account_helpers import registered
 
 
 def named(conn, folder, name):

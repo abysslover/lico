@@ -11,8 +11,8 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.gui_helpers import menu_reveal
 from tests.llm_fixtures import FakeServer, ollama_tags, openai_models, write_proc
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_new_session_screen import claude_args
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.adapter_helpers import claude_args
 
 
 def _centre(rect: list[float]) -> tuple[float, float]:

@@ -7,9 +7,9 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 
-from tests.test_claude_adapter import argv_of, claude_host, lines_of, new_claude, sent_users, status_of, user_text
-from tests.test_codex_adapter import codex_host, new_session, sent, wait_for
-from tests.test_recovery import hard_stop, registered
+from tests.adapter_helpers import argv_of, claude_host, lines_of, new_claude, sent_users, status_of, user_text
+from tests.adapter_helpers import codex_host, new_session, sent, wait_for
+from tests.account_helpers import hard_stop, registered
 
 
 def long_text(size):

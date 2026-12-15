@@ -10,7 +10,7 @@ from pathlib import Path
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from tests.test_browser_tab import browser, centre, fake_engine, go_to, open_tab, painted
-from tests.test_codex_adapter import wait_for
+from tests.adapter_helpers import wait_for
 
 
 def pages_file(w: ProductWindow) -> Path:
@@ -120,10 +120,10 @@ def test_session_chats_with_pages_lists_the_remembered_pages_among_the_chats_and
     from lico_measure.rig import private_dir
     from lico_protocol import v1
     from tests.account_helpers import account
-    from tests.test_chats_pagination_and_resume import _seed_claude_jsonl
-    from tests.test_claude_adapter import argv_of  # noqa: F401  (the rig's helper module)
-    from tests.test_codex_adapter import usual_umask
-    from tests.test_new_session_screen import claude_args
+    from tests.domain_helpers import _seed_claude_jsonl
+    from tests.adapter_helpers import argv_of  # noqa: F401  (the rig's helper module)
+    from tests.adapter_helpers import usual_umask
+    from tests.adapter_helpers import claude_args
 
     with usual_umask(), private_dir() as directory:
         root = Path(directory)

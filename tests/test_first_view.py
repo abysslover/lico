@@ -10,50 +10,8 @@ from lico_measure.rig import Client, Xvfb, open_answers, private_dir
 from lico_measure.xpixel import PixelReader
 
 from tests.account_helpers import account
-from tests.test_claude_adapter import claude_host, lines_of, new_claude, records, status_of
-from tests.test_codex_adapter import wait_for
-
-
-def ui(client, until=None, timeout=15.0):
-    """The client's own model of what it shows (asked for until it satisfies `until`)."""
-    end = time.monotonic() + timeout
-    while True:
-        client.send("ui")
-        state = client.expect("ui")
-        if until is None or until(state):
-            return state
-        assert time.monotonic() < end, [(r['session'][:5], r['label'], r['state_text'], r['approvals']) for r in state['rows']]
-        time.sleep(0.04)
-
-
-def window_id(display):
-    env = dict(os.environ, DISPLAY=display)
-    return subprocess.run(["xdotool", "search", "--name", "Lico candidate"], env=env, capture_output=True, text=True).stdout.split()[-1]
-
-
-def xdo(display, *args):
-    subprocess.run(["xdotool", *args], env=dict(os.environ, DISPLAY=display), check=True)
-
-
-def click(display, x, y, button=1, repeat=1):
-    """One xdotool call whatever the count: a process per notch made the wheel tests grow with the load of the machine (170 spawns for 85 notches)."""
-    xdo(display, "mousemove", "--window", window_id(display), str(int(x)), str(int(y)), "click", *(["--repeat", str(repeat), "--delay", "30"] if repeat > 1 else []), str(button))
-
-
-def responses(received):
-    out = []
-    for line in lines_of(received):
-        if line.startswith("{") and json.loads(line).get("type") == "control_response":
-            out.append(json.loads(line)["response"])
-    return out
-
-
-def start_client(host, display):
-    client = Client("a2", host.socket, display, extra_args=["--ui"], extra_env={"LICO_NO_AUTO_OPEN": "1"})   # no browser in these tests
-    ui(client, lambda u: u["frame"]["frames"] >= 1)
-    _focus_when_mapped(display)                      # no window manager here: the keyboard goes where the focus is put
-    time.sleep(0.05)
-    return client
+from tests.adapter_helpers import claude_host, lines_of, new_claude, records, status_of, wait_for
+from tests.gui_helpers import click, responses, start_client, ui, window_id, xdo
 
 
 def test_session_list_shows_state_account_and_a_pending_approval_while_the_session_is_hidden():

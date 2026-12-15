@@ -17,12 +17,12 @@ from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import files_under, private_dir
 
 from tests.test_agy_place_note import prompts
-from tests.test_codex_adapter import wait_for
-from tests.test_continue import lines, three_programs
+from tests.adapter_helpers import wait_for
+from tests.domain_helpers import lines, three_programs
 from tests.test_pin_codex_agy import agy_starts, idle
 from tests.test_pin_session import new
 from tests.test_pinned_bot import entry, folders, pin
-from tests.test_tool_connection import config_of, rpc
+from tests.domain_helpers import config_of, rpc
 
 TOOL = "mcp_lico_bot"
 REQUESTS = itertools.count(1)  # a request id is plain letters, digits and dashes: the words of a prompt that asks for a tool are not one

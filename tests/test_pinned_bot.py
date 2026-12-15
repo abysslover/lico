@@ -14,8 +14,9 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 
 from tests.test_activity import begin
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_continue import lines, person_says, program_args, three_programs
+from tests.account_helpers import registered
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.domain_helpers import lines, person_says, program_args, three_programs
 
 ADDRESS = re.compile(r"lico://bot/[0-9a-f]{12}")
 
@@ -104,7 +105,7 @@ def test_a_pin_makes_one_bot_for_a_folder_with_an_address_of_its_own_and_a_secon
             host.stop()
 
 
-def bot_host(directory, retry_ms=6000):
+def bot_host(directory, retry_ms=2500):
     """A host with the doubles as its programs and the pace of the keep-alive shortened: it looks every second and the first wait is `retry_ms` (5 seconds and 30 seconds as the host runs, and the numbers
     of the waits are pinned by the unit tests of `bots.rs`)."""
     with usual_umask():
@@ -128,9 +129,9 @@ def test_a_lost_program_is_brought_back_and_a_second_loss_waits_before_the_next_
             lose_program(conn, sid)  # the host brings it back, a new generation, with nobody asking
             back = wait_for(lambda: (s := entry(conn, sid)) and s["state"] == "running" and s["generation"] > first and s, timeout=15)
             assert back["bot"] == bot["bot"]
-            # lost again at once: the wait for the second try is 6 seconds here (30 as the host runs), so a program that cannot stay up is not tried in a loop, and it is tried when the wait is over
+            # lost again at once: the wait for the second try is 2.5 seconds here (30 as the host runs), so a program that cannot stay up is not tried in a loop, and it is tried when the wait is over
             lose_program(conn, sid)
-            time.sleep(3)
+            time.sleep(1.2)
             assert entry(conn, sid)["state"] == "disconnected", "a second loss within the wait is not made good at once"
             wait_for(lambda: (s := entry(conn, sid)) and s["state"] == "running" and s["generation"] > back["generation"] and s, timeout=15)
         finally:
@@ -152,7 +153,7 @@ def test_a_restart_of_the_host_brings_a_bot_back_and_leaves_alone_what_the_perso
                 closed = conn.call(op="session.close", session=sid, generation=entry(conn, sid)["generation"])
                 assert closed["ok"] == 1, (sid, closed, entry(conn, sid))
             assert [x["paused"] for x in conn.call(op="bot.list")["bots"]] == [False, True]
-            time.sleep(1.5)  # the host writes its registry (the id of each conversation) within a second of a change: a restart before that would find a session with nothing to resume
+            wait_for(lambda: all(registered(directory).get(s, {}).get("provider_session") for s in (bots["a"]["session"], bots["b"]["session"], ordinary)), timeout=10)  # the host writes its registry (the id of each conversation) within a second of a change
         finally:
             host.stop()
         # a new host on the same folder: the record is there, A runs again without being asked, B (closed by the person) and the ordinary session stay as they were
@@ -161,7 +162,7 @@ def test_a_restart_of_the_host_brings_a_bot_back_and_leaves_alone_what_the_perso
             conn = Conn(host.socket)
             wait_for(lambda: entry(conn, bots["a"]["session"])["state"] == "running", timeout=15)
             assert entry(conn, bots["a"]["session"])["bot"] == bots["a"]["bot"]
-            time.sleep(3)  # the host looks every second here: long enough to see that it leaves B alone
+            time.sleep(1.2)  # the host looks every second here: long enough to see that it leaves B alone
             assert (entry(conn, bots["b"]["session"])["state"], entry(conn, ordinary)["state"]) == ("disconnected", "disconnected")
         finally:
             host.stop()
@@ -178,7 +179,7 @@ def test_a_bot_the_person_brought_back_is_kept_alive_again_and_a_deleted_one_is_
             say(conn, log, sid, "hello")
             assert conn.call(op="session.close", session=sid, generation=entry(conn, sid)["generation"])["ok"] == 1
             assert [x["paused"] for x in conn.call(op="bot.list")["bots"]] == [False, True]
-            time.sleep(2)
+            time.sleep(1.2)
             assert entry(conn, sid)["state"] == "disconnected", "closed by the person: the host leaves it"
             # the person brings it back: it is a Bot kept alive again, so the loss of its program is made good too
             back = conn.call(op="session.resume", session=sid, generation=entry(conn, sid)["generation"])
@@ -197,7 +198,7 @@ def test_a_bot_the_person_brought_back_is_kept_alive_again_and_a_deleted_one_is_
 def test_a_folder_that_is_gone_leaves_the_bot_and_its_address_and_says_so_and_the_host_does_not_resume_it():
     with private_dir() as directory:
         (a,) = folders(directory, "alpha")
-        host, log = bot_host(directory, retry_ms=10000)
+        host, log = bot_host(directory, retry_ms=3000)
         try:
             conn = Conn(host.socket)
             made = pin(conn, a)
@@ -211,7 +212,7 @@ def test_a_folder_that_is_gone_leaves_the_bot_and_its_address_and_says_so_and_th
             assert (seen["bot"], seen["bot_dir_missing"]) == (made["bot"], True), seen
             listed = conn.call(op="bot.list")["bots"][0]
             assert (listed["bot"], listed["dir"], listed["dir_missing"], listed["paused"]) == (made["bot"], str(a.resolve()), True, False), listed
-            time.sleep(3)
+            time.sleep(1.2)
             assert entry(conn, made["session"])["state"] == "disconnected", "its program would run in nothing: the host does not try"
             # the folder is back: no try was counted while it was gone, so the Bot is brought back at the next look (a try counted would make it wait 10 seconds, here; 30 as the host runs)
             (Path(directory) / "moved").rename(a)
@@ -228,7 +229,7 @@ def test_the_guard_closes_an_ordinary_red_session_and_leaves_a_pinned_bot_alone(
         setting.write_text('{"warn_mb": 40, "limit_mb": 60, "auto_close": true}')
         setting.chmod(0o600)
         with usual_umask():
-            host, log = start(directory, extra=program_args(directory), sessions=0, producing=0, history=0, retain=100000, env_overrides={"LICO_GUARD_TYPING_QUIET_MS": "1000"})
+            host, log = start(directory, extra=program_args(directory), sessions=0, producing=0, history=0, retain=100000, env_overrides={"LICO_GUARD_TYPING_QUIET_MS": "1000", "LICO_MEMORY_EVERY_MS": "250"})
         try:
             conn = Conn(host.socket)
             bot = pin(conn, a)
@@ -242,7 +243,7 @@ def test_the_guard_closes_an_ordinary_red_session_and_leaves_a_pinned_bot_alone(
             for _ in range(8):
                 seen = entry(conn, bot["session"])
                 assert (seen["state"], seen["generation"]) == ("running", before[bot["session"]]) and "closed_by" not in seen, seen
-                time.sleep(1)
+                time.sleep(0.25)
         finally:
             host.stop()
 

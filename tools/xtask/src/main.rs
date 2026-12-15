@@ -119,7 +119,7 @@ fn main() -> ExitCode {
                 eprintln!("no component named {name}");
                 return ExitCode::FAILURE;
             };
-            let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target")).join("components");
+            let target = std::env::var_os("CARGO_TARGET_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| root.join("target").join("components"));
             match runner::run(&root, c, &target) {
                 Ok(run) => {
                     println!("{name}: {} passed, {} failed, {} ignored; tests {:.2} s, peak {:.1} MiB (budget {} MiB, {} s); compile {:.1} s", run.passed, run.failed, run.ignored, run.wall_s, run.peak_mib, c.budget_mib, c.budget_s, run.compile_s);

@@ -15,8 +15,8 @@ from lico_measure.p02 import cli
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import REPO, private_dir
 
-from tests.test_continue import lines, provider_of, three_programs, verdict
-from tests.test_control_parity import _http
+from tests.domain_helpers import lines, provider_of, three_programs, verdict
+from tests.http_helpers import _http
 
 CLAUDE_ID = "4e1b7d2a-0000-4000-8000-00000000c1a0"
 CODEX_ID = "5f2c8e3b-0000-4000-8000-00000000c0de"

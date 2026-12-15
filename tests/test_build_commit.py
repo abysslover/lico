@@ -94,7 +94,10 @@ def test_a_change_in_a_component_is_a_change_of_the_program_and_the_receipt_of_o
         pkg = top / "pkg"
         want = git(top, "rev-parse", "--short=7", "HEAD")
         assert run(script, pkg)["commit"] == want
-        assert any((pkg / p).resolve() == (top / "components").resolve() for p in run(script, pkg)["rerun"]), "cargo must look at the components again when one changes"
+        rerun = {(pkg / p).resolve() for p in run(script, pkg)["rerun"]}
+        assert (top / "components" / "c" / "src").resolve() in rerun, "cargo must look at a component's src again when one changes"
+        assert (top / "components").resolve() not in rerun, "watching components/ root would rebuild on RECEIPT.json or SPEC.md"
+        assert (top / "components" / "c" / "RECEIPT.json").resolve() not in rerun
         (top / "components" / "c" / "RECEIPT.json").write_text('{"recorded": 1}\n')
         assert run(script, pkg)["commit"] == want                                  # the record of a test run is not the program
         (top / "components" / "c" / "src" / "lib.rs").write_text("pub fn f() { }\n")
@@ -102,6 +105,8 @@ def test_a_change_in_a_component_is_a_change_of_the_program_and_the_receipt_of_o
         git(top, "checkout", "--", "components/c/src/lib.rs")
         (top / "components" / "c" / "src" / "new.rs").write_text("\n")            # a new file of a component is a change too
         assert run(script, pkg)["commit"] == f"{want}-dirty"
+        (top / "components" / "c" / "Cargo.toml").write_text('[package]\nname = "c"\n')
+        assert (top / "components" / "c" / "Cargo.toml").resolve() in {(pkg / p).resolve() for p in run(script, pkg)["rerun"]}
 
 
 def test_a_checkout_that_cannot_say_what_changed_is_not_called_clean(script):
@@ -171,19 +176,13 @@ def test_every_path_cargo_is_told_to_watch_exists_in_the_real_package(script):
 
 
 RELEASE_SENSITIVE_TESTS = (
-    "tests/test_single_executable.py",
-    "tests/test_frame_cost.py",
-    "tests/test_first_view.py",
     "tests/test_host_core.py",
-    "tests/test_host_resources.py",
-    "tests/test_m02_milestone_review.py",
-    "tests/test_client_integration.py",
-    "tests/test_install_seam_absent.py",
 )
 
 
 def test_suite_select_build_profile_uses_gate_for_ordinary_changed_runs_and_release_only_when_needed():
     assert suite.select_build_profile(["tests/test_menu_bar.py", "tests/test_recovery.py"]) == "gate"
+    assert suite.select_build_profile(["tests/test_first_view.py", "tests/test_single_executable.py"]) == "gate"
     assert suite.select_build_profile([]) == "gate"
     assert suite.select_build_profile(["tests/test_menu_bar.py"], full=True) == "release"
     assert suite.select_build_profile(["tests/test_menu_bar.py"], acceptance=True) == "release"
@@ -201,3 +200,37 @@ def test_cargo_toml_defines_gate_profile_for_fast_workspace_builds():
     assert gate.get("incremental") is True
     assert gate.get("codegen-units") == 16
     assert gate.get("package", {}).get("*", {}).get("opt-level") == 2
+
+
+def test_suite_unifies_target_dir_rustflags_source_hash_and_split_cargo_jobs(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(suite.receipts, "digest", lambda path: seen.append(str(path)) or "d")
+    monkeypatch.setattr(suite.receipts, "build_root", lambda: tmp_path / "build")
+    monkeypatch.setenv("LICO_BUILD_PROFILE", "gate")
+    suite.source_hash([
+        "components/png/src/lib.rs", "components/png/Cargo.toml", "components/png/SPEC.md",
+        "components/png/RECEIPT.json", "components/png/tests/contract.rs",
+        "src/host/hostd/NOTICES.txt", "src/host/hostd/build-release.sh", "tools/fake-engine/src/main.rs",
+    ])
+    hashed = {p.split("17_lico/")[-1] if "17_lico/" in p else p for p in seen}
+    assert any(p.endswith("components/png/src/lib.rs") for p in hashed)
+    assert any(p.endswith("components/png/Cargo.toml") for p in hashed)
+    assert any(p.endswith("src/host/hostd/NOTICES.txt") for p in hashed)
+    assert any(p.endswith("src/host/hostd/build-release.sh") for p in hashed)
+    assert any(p.endswith("tools/fake-engine/src/main.rs") for p in hashed)
+    assert not any(p.endswith("SPEC.md") or p.endswith("RECEIPT.json") or "/tests/" in p for p in hashed)
+
+    host_job = suite.cargo_job(["core::"], tmp_path, package="lico-host")
+    gui_job = suite.cargo_job(["gui::"], tmp_path, package="lico-gui")
+    assert host_job.argv == ["cargo", "test", "-p", "lico-host", "--lib", "--profile", "gate", "--", "core::"]
+    assert gui_job.argv == ["cargo", "test", "-p", "lico-gui", "--lib", "--profile", "gate", "--", "gui::"]
+    host_job.log.write_text("test result: ok. 0 passed; 0 failed\n")
+    assert suite.selected_nothing(host_job)
+    unified_target = str(tmp_path / "build" / "host_hostd")
+    xtask_j = suite.xtask_job(tmp_path)
+    assert host_job.extra_env["CARGO_TARGET_DIR"] == unified_target
+    assert gui_job.extra_env["CARGO_TARGET_DIR"] == unified_target
+    assert xtask_j.extra_env["CARGO_TARGET_DIR"] == unified_target
+    assert suite._xtask_env()["CARGO_TARGET_DIR"] == unified_target
+    assert host_job.extra_env["RUSTFLAGS"] == xtask_j.extra_env["RUSTFLAGS"] == suite._xtask_env()["RUSTFLAGS"]
+    assert suite.TEST_THREADS == "4"

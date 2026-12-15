@@ -13,7 +13,7 @@ from pathlib import Path
 from lico_measure.p02 import HOSTD_DIR, ProtoConn as Conn, read_log, start
 from lico_measure.rig import REPO, private_dir
 
-from tests.test_codex_adapter import agent_pid, usual_umask, wait_for
+from tests.adapter_helpers import agent_pid, usual_umask, wait_for
 
 SIM = REPO / "src" / "host" / "adapters" / "agy" / "simulator.py"
 FIXTURE = REPO / "tests" / "fixtures" / "agy_acp" / "turn_with_permission.json"

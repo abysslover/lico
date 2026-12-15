@@ -18,145 +18,16 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn, cli, read_log, start
 from lico_measure.rig import REPO, finished_lines, private_dir
 from lico_protocol import v1
-from tests.test_codex_adapter import usual_umask, wait_for
-from tests.test_control_parity import _http
-
-CLAUDE_SIM = REPO / "src" / "host" / "adapters" / "claude" / "simulator.py"
-CLAUDE_FIXTURE = REPO / "tests" / "fixtures" / "claude_stream" / "turn_with_permission.json"
-CODEX_SIM = REPO / "src" / "host" / "adapters" / "codex" / "simulator.py"
-CODEX_FIXTURE = REPO / "tests" / "fixtures" / "codex_app_server" / "turn_with_approval.json"
-
-
-def _make_remote_workbench_rig(root: Path) -> tuple[Path, Path, Path]:
-    """Creates a synthetic ssh_config (`gpu-box`, `build-srv`), remote project files, and
-    remote `~/.local/bin/{claude,codex}` wrappers backed by the protocol simulators."""
-    ssh_dir = root / "ssh_cfg"
-    ssh_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    ssh_cfg = ssh_dir / "config"
-    ssh_cfg.write_text(
-        "Host gpu-box\n"
-        "  HostName 10.20.0.11\n"
-        "  User researcher\n"
-        "\n"
-        "Host build-srv\n"
-        "  HostName 10.20.0.12\n"
-        "  User builder\n"
-        "\n"
-        "Host offline-box\n"
-        "  HostName 10.20.0.98\n"
-        "  User ghost\n"
-        "\n"
-        "Host hang-box\n"
-        "  HostName 10.20.0.99\n"
-        "  User slow\n",
-        encoding="utf-8",
-    )
-    os.chmod(ssh_cfg, 0o600)
-
-    remote_root = root / "remote_hosts"
-    uhome = remote_root / "gpu-box" / "user_home"
-    bin_dir = uhome / ".local" / "bin"
-    bin_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    (remote_root / "build-srv" / "user_home" / ".local" / "bin").mkdir(mode=0o700, parents=True, exist_ok=True)
-
-    # Remote project folder on gpu-box with text, HTML, hidden dotfile, subdir, symlink, and git repo
-    exp_dir = uhome / "projects" / "experiment"
-    (exp_dir / "sub").mkdir(mode=0o755, parents=True, exist_ok=True)
-    (exp_dir / "README.md").write_text("# Remote GPU Experiment\nReady on gpu-box.\n", encoding="utf-8")
-    (exp_dir / "report.html").write_text("<!doctype html><html><body>Remote Report</body></html>\n", encoding="utf-8")
-    (exp_dir / ".env.local").write_text("GPU_SLOT=0\n", encoding="utf-8")
-    (exp_dir / "sub" / "notes.txt").write_text("sub-note\n", encoding="utf-8")
-    os.symlink("/etc/hosts", exp_dir / "escape_link")
-    subprocess.run(["git", "init", "-q"], cwd=str(exp_dir), check=True)
-
-    # Protected remote Lico state directory
-    state_lico = uhome / ".local" / "state" / "lico"
-    state_lico.mkdir(mode=0o700, parents=True, exist_ok=True)
-    (state_lico / "secret.txt").write_text("do-not-read\n", encoding="utf-8")
-
-    claude_wrapper = bin_dir / "claude"
-    claude_wrapper.write_text(
-        f"#!{sys.executable}\n"
-        "import json, os, sys\n"
-        "from pathlib import Path\n"
-        f"uhome = Path({str(uhome)!r})\n"
-        "args = sys.argv[1:]\n"
-        "with open(uhome / 'claude_runs.jsonl', 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(json.dumps({\n"
-        "        'argv': args,\n"
-        "        'cwd': os.getcwd(),\n"
-        "        'home': os.environ.get('HOME', ''),\n"
-        "        'cfg': os.environ.get('CLAUDE_CONFIG_DIR', ''),\n"
-        "        'env_keys': sorted(os.environ.keys()),\n"
-        "    }) + '\\n')\n"
-        f"os.execv({sys.executable!r}, [{sys.executable!r}, '-I', {str(CLAUDE_SIM)!r},\n"
-        "    '--received', str(uhome / 'claude_received.txt'),\n"
-        f"    '--fixture', {str(CLAUDE_FIXTURE)!r}, *args])\n",
-        encoding="utf-8",
-    )
-    os.chmod(claude_wrapper, 0o700)
-
-    codex_wrapper = bin_dir / "codex"
-    codex_wrapper.write_text(
-        f"#!{sys.executable}\n"
-        "import json, os, sys\n"
-        "from pathlib import Path\n"
-        f"uhome = Path({str(uhome)!r})\n"
-        "args = sys.argv[1:]\n"
-        "assert args == ['app-server'], f'expected app-server, got {args!r}'\n"
-        "with open(uhome / 'codex_runs.jsonl', 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(json.dumps({\n"
-        "        'argv': args,\n"
-        "        'cwd': os.getcwd(),\n"
-        "        'home': os.environ.get('HOME', ''),\n"
-        "        'cfg': os.environ.get('CODEX_HOME', ''),\n"
-        "        'env_keys': sorted(os.environ.keys()),\n"
-        "    }) + '\\n')\n"
-        f"os.execv({sys.executable!r}, [{sys.executable!r}, '-I', {str(CODEX_SIM)!r},\n"
-        "    '--received', str(uhome / 'codex_received.jsonl'),\n"
-        f"    '--fixture', {str(CODEX_FIXTURE)!r}])\n",
-        encoding="utf-8",
-    )
-    os.chmod(codex_wrapper, 0o700)
-
-    mock_ssh = root / "mock_ssh.py"
-    mock_ssh.write_text(
-        f"#!{sys.executable}\n"
-        "import os, sys, time\n"
-        "from pathlib import Path\n"
-        "args = sys.argv[1:]\n"
-        "assert '-o' in args and 'BatchMode=yes' in args, args\n"
-        "sep = args.index('--')\n"
-        "host = args[sep + 1]\n"
-        "remote_cmd = args[sep + 2]\n"
-        f"root_dir = Path({str(root)!r})\n"
-        "with open(root_dir / 'ssh_calls.log', 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(host + '\\n')\n"
-        "if host == 'hang-box':\n"
-        "    (root_dir / 'hang_started.txt').write_text('started\\n', encoding='utf-8')\n"
-        "    time.sleep(1.8)\n"
-        "    sys.stderr.write('ssh: connect to host 10.20.0.99 port 22: Operation timed out\\n')\n"
-        "    sys.exit(255)\n"
-        f"rroot = Path({str(remote_root)!r})\n"
-        "uhome = rroot / host / 'user_home'\n"
-        "if not uhome.is_dir():\n"
-        "    sys.stderr.write(f'ssh: Could not resolve hostname {host}\\n')\n"
-        "    sys.exit(255)\n"
-        "os.chdir(str(uhome))\n"
-        "env = {'HOME': str(uhome), 'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'}\n"
-        "os.execve('/bin/sh', ['/bin/sh', '-c', remote_cmd], env)\n",
-        encoding="utf-8",
-    )
-    os.chmod(mock_ssh, 0o700)
-    return ssh_cfg, mock_ssh, remote_root
-
-
-def _records(log_dir: Path, sid: str) -> list[str]:
-    return [p.decode("utf-8", errors="replace") for _, p in read_log(log_dir, sid)]
-
-
-def _status_of(conn: Conn, sid: str) -> dict:
-    return [s for s in conn.call(op="status")["sessions"] if s["session"] == sid][0]
+from tests.adapter_helpers import (
+    CLAUDE_FIXTURE,
+    CLAUDE_SIM,
+    CODEX_FIXTURE,
+    CODEX_SIM,
+    usual_umask,
+    wait_for,
+)
+from tests.domain_helpers import _make_remote_workbench_rig, _records, _status_of
+from tests.http_helpers import _http
 
 
 def test_remote_files_parity_and_safety_across_socket_cli_and_http():

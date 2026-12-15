@@ -5,9 +5,9 @@ from lico_measure.p02 import ProtoConn as Conn, start
 from lico_measure.rig import REPO, Xvfb, private_dir
 
 from tests.account_helpers import account
-from tests.test_codex_adapter import wait_for
-from tests.test_first_view import ui, xdo
-from tests.test_login import home_of
+from tests.adapter_helpers import wait_for
+from tests.gui_helpers import ui, xdo
+from tests.adapter_helpers import home_of
 from tests.test_paste_open import opened, own, sign_in_panel, window
 from tests.test_login_window import panel_of
 

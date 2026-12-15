@@ -9,10 +9,10 @@ from lico_measure.rig import Xvfb, private_dir
 
 from tests.gui_helpers import menu_client
 from tests.test_agy_session import agy_host, folder_in, new_agy, say
-from tests.test_codex_adapter import wait_for
-from tests.test_first_view import ui, xdo
+from tests.adapter_helpers import wait_for
+from tests.gui_helpers import ui, xdo
 from tests.test_read_only_held import hold, release
-from tests.test_recovery import registered
+from tests.account_helpers import registered
 
 
 def test_the_window_of_a_held_conversation_is_read_only_and_the_box_comes_back_when_the_holder_is_gone():
