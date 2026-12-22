@@ -13,7 +13,7 @@
    - Wired `strip_call_done` into `calls::send_with` (via `CALL_DONE_FLAG` -> `after_peer_deliver` -> `call_room::record_session_transfer`), `calls::deliver_peer_reply`, `gui/call_view.rs`, and `gui/transcript.rs` (`!show_events`), settling Call Room auto-rounds (`room.active = false`) while keeping user-visible messages completely free of control markers.
 2. **Default-Collapsed Clickable Tool / Command / Patch Cards & Distinct Indigo-Violet Palette**:
    - Added `src/host/hostd/src/gui/tool_fold.rs` and integrated it with `transcript.rs`, `ui.rs`, and `clip.rs`.
-   - Contiguous `[tool]`, `$`, and `[patch]` `ROLE_BOX` invocations in session chat views fold by default (`!show_events`) into 1-line clickable pills (`▸ [tool] ... · N lines`, with `error` badge when failed).
+   - Contiguous `[tool]`, `$`, and `[patch]` `ROLE_BOX` invocations in session chat views fold by default (`!show_events`) into 1-line clickable pills (`▸ [tool] ... / N lines`, with `error` badge when failed).
    - Stationary mouse clicks (`!moved && !shift`) toggle `(session_id, head_seq)` in `UiState::expanded_tools`, expanding to `▾ ...` + full body and collapsing back on click while preserving mouse drag-selection and auto-copy.
    - Styled collapsed pills (`TOOL_FOLD_BG = 0xFF16_1426`, `TOOL_FOLD_INK`), expanded headers (`TOOL_HEAD_BG = 0xFF1D_1934`, `TOOL_HEAD_RAIL = 0xFF9B_8AFB`, `TOOL_HEAD_INK`), and expanded bodies (`CMD_BG = 0xFF12_1020`, `CMD_BORDER = 0xFF2E_2852`, `CMD_RAIL = 0xFF7C_6CF6`, cool periwinkle ink) to stand clearly apart from normal conversation prose.
 

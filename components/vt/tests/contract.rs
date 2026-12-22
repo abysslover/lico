@@ -269,7 +269,7 @@ fn the_selection_may_reach_into_the_scrollback_and_is_clamped() {
 
 #[test]
 fn the_width_of_a_character() {
-    for c in ['a', 'Z', ' ', 'é', 'ｱ', '─', '┌', '·'] {
+    for c in ['a', 'Z', ' ', 'é', 'ｱ', '─', '┌', '•'] {
         assert_eq!(char_width(c), 1, "{c}");
     }
     for c in ['한', '글', 'あ', 'ア', '漢', 'Ａ', '😀', '🚀', '가', 'ㄱ', '、'] {

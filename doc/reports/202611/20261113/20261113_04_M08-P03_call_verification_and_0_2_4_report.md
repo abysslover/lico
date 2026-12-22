@@ -43,7 +43,7 @@ reproducibility, and installs the standalone `0.2.4` executable:
      with recent caller context (`<= 8` turns / `16 KiB`) + Call Room transcript
      inside an `OWNER-AUTHORIZED` envelope, automatic `[peer reply]` delivery,
      `0600` `calls.json` persistence, stationary click on caller `[⇄ call ...]`
-     jump cards opening top-bar `⇄ Pri-Lico·Pri-Avatar` tabs, `[ Calls ]`
+     jump cards opening top-bar `⇄ Pri-Lico/Pri-Avatar` tabs, `[ Calls ]`
      sidebar navigation, Call Room drag-selection auto-copy to `CLIPBOARD`, live
      human `call.say`, `Hang up` pausing, CLI `lico call ...` & loopback HTTP
      `/v1/calls...` parity, MCP `initialize` host-trust instructions, 4-round

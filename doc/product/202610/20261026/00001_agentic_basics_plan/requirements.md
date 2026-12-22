@@ -2,7 +2,7 @@
 
 Status: 1.6.7 (1.6.6 plus full-milestone P07 verification marking WK, SX, MI-01..06, IN, SC, AC, SF, MB and TST measured; MI-07 stays proposed), 1.0.0 approved by the owner at G1 on 2026-10-26. Each item has a **check** and the **phase** it belongs to; the status changes in these tables as phases proceed.
 
-Related documents: [planning](planning.md) · [screens](screens.md) · [test plan](test_plan.md) · [changes](changes.md).
+Related documents: [planning](planning.md) / [screens](screens.md) / [test plan](test_plan.md) / [changes](changes.md).
 
 ## How to read
 

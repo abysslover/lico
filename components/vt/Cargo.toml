@@ -1,6 +1,6 @@
 [package]
 name = "lico-vt"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "The emulator of a terminal and the encoding of its input: the bytes a program writes become a grid of styled cells with a scrollback, a cursor, a title and modes; keys, a paste and the mouse become the bytes the program expects. No process, no pty, no file, no clock, no unsafe."
 publish = false

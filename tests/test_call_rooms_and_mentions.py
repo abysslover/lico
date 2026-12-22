@@ -1,4 +1,4 @@
-"""M08: persistent Call Rooms (`⇄ A · B`), `@AgentName` shared-context mentions,
+"""M08: persistent Call Rooms (`⇄ A / B`), `@AgentName` shared-context mentions,
 host-verified `OWNER-AUTHORIZED` call envelopes, bounded 4-round-trip collaboration,
 the mark `⇄` on the tab of each session in a room (the left-sidebar Calls tab is gone, `M22-P03`), top-bar Call Room tabs, live `call.say` & `Hang up`,
 clickable jump cards, and CLI / IPC / loopback HTTP parity (`0.2.4`)."""
@@ -178,7 +178,7 @@ def test_mention_popup_shared_context_call_room_tab_sidebar_say_copy_and_hangup(
                 assert any(r["call_id"] == call_id and r["owner_authorized"] is True for r in calls_disk["calls"])
 
                 # 4. Verify `Pri-Lico` displays both the `[⇄ call ...]` jump card and `[peer reply ... | call cXXXXXX]`
-                #    card, and stationary-clicking the `[⇄ call ...]` line opens the top-bar `⇄ Pri-Lico·Pri-Avatar`
+                #    card, and stationary-clicking the `[⇄ call ...]` line opens the top-bar `⇄ Pri-Lico/Pri-Avatar`
                 #    Call Room tab!
                 u_after_mention = wait_for(
                     lambda: (u := w.ui())

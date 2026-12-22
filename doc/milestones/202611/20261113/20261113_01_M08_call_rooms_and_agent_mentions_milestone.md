@@ -14,7 +14,7 @@ Elevate Lico's inter-session communication (`0.2.3` -> `0.2.4`) from raw one-sho
 `mcp__lico__send` transfers into a first-class **"Phone Call / Shared Call Room" +
 `@AgentName` mention architecture** across `Claude` and `Codex` sessions while
 preserving Lico's single-executable design and `< 50.0 MiB` idle GUI RSS budget:
-(1) persistent per-pair **Call Rooms (`⇄ A · B`)** with chronological speaker
+(1) persistent per-pair **Call Rooms (`⇄ A / B`)** with chronological speaker
 transcripts, host-verified `OWNER-AUTHORIZED` call envelopes (so receiving
 `Claude` and `Codex` models recognize human-authorized peer collaboration and
 know their normal assistant replies are automatically routed back to the Call
@@ -25,7 +25,7 @@ session connection on agent-initiated sends, bounded multi-turn exchanges (up to
 4 automatic round-trips per burst with early stop on task completion), and full
 CLI + IPC + loopback HTTP parity (`M08-P01`);
 (2) a dedicated **`[ Calls ]` tab** in the left sidebar alongside `[ Directories ]`
-and `[ Past ]`, **top tab bar Call Room tabs (`⇄ Pri-Lico·Pri-Avatar`)** with live
+and `[ Past ]`, **top tab bar Call Room tabs (`⇄ Pri-Lico/Pri-Avatar`)** with live
 human chat intervention (`call.say`) and `[ Hang up ]` (`Ctrl+K`), `@AgentName`
 autocomplete popup in the prompt editor, and clickable Call Room jump cards in
 session transcripts (`M08-P02`); and
@@ -45,7 +45,7 @@ installation to `~/bin/lico` (`M08-P03`).
    and full `call.list` / `call.get` / `call.start` / `call.say` / `call.hangup` /
    `call.close` parity across IPC, CLI (`lico call ...`), and loopback HTTP
    (`/v1/calls...`) are implemented and green. (`M08-P01`)
-2. Left sidebar `[ Dir | Past | Calls ]` tab, top tab bar `⇄ A·B` Call Room tabs
+2. Left sidebar `[ Dir | Past | Calls ]` tab, top tab bar `⇄ A/B` Call Room tabs
    with chronological speaker-badged cards + `[ Hang up ]` + live human input
    (`call.say`) + universal selection/copy, `@AgentName` autocomplete popup in
    the prompt editor, and clickable caller `[⇄ call ...]` jump cards in session
@@ -78,7 +78,7 @@ or hang up the call directly.
 | ID | Phase | Plan | Report | Inspection | PR | Status |
 |---|---|---|---|---|---|---|
 | M08-P01 | Persistent Call Rooms, `@AgentName` shared-context protocol, host-verified `OWNER-AUTHORIZED` envelope, bounded 4-round-trip engine, and CLI/IPC/HTTP parity | [Plan](../../../plans/202611/20261113/20261113_02_M08-P01_call_rooms_and_mention_protocol_plan.md) | [Report](../../../reports/202611/20261113/20261113_02_M08-P01_call_rooms_and_mention_protocol_report.md) | — | — | done (merged 2026-11-13) |
-| M08-P02 | Left sidebar `[ Calls ]` tab, top-bar `⇄ A·B` Call Room tabs with live human intervention & `Hang up`, `@mention` autocomplete popup, and clickable jump cards | [Plan](../../../plans/202611/20261113/20261113_03_M08-P02_call_room_tabs_and_mention_ui_plan.md) | [Report](../../../reports/202611/20261113/20261113_03_M08-P02_call_room_tabs_and_mention_ui_report.md) | — | — | done (merged 2026-11-13) |
+| M08-P02 | Left sidebar `[ Calls ]` tab, top-bar `⇄ A/B` Call Room tabs with live human intervention & `Hang up`, `@mention` autocomplete popup, and clickable jump cards | [Plan](../../../plans/202611/20261113/20261113_03_M08-P02_call_room_tabs_and_mention_ui_plan.md) | [Report](../../../reports/202611/20261113/20261113_03_M08-P02_call_room_tabs_and_mention_ui_report.md) | — | — | done (merged 2026-11-13) |
 | M08-P03 | End-to-end Call Room & `@mention` verification, resource budgets, Xvfb inspection bundle, and `lico 0.2.4` release | [Plan](../../../plans/202611/20261113/20261113_04_M08-P03_call_verification_and_0_2_4_plan.md) | [Report](../../../reports/202611/20261113/20261113_04_M08-P03_call_verification_and_0_2_4_report.md) | `202611/20261113/00003_M08-P03_call_rooms_and_mentions/` | — | done (merged 2026-11-13) |
 | M08-P04 | Unified `/rename` command across providers, `mcp__lico__rename` self-rename tool, and agent-to-agent `@SessionName` addressing | [Plan](../../../plans/202611/20261113/20261113_05_M08-P04_unified_rename_and_agent_mentions_plan.md) | [Report](../../../reports/202611/20261113/20261113_05_M08-P04_unified_rename_and_agent_mentions_report.md) | — | — | done (merged 2026-11-13) |
 

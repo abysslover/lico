@@ -189,7 +189,7 @@ fn local_named_tool_lines_form_foldable_cards_separate_from_assistant_replies_an
     let folded = crate::tool_fold::apply(vis.clone(), &HashSet::new(), "s1");
     assert_eq!(folded[2].2, "\u{25b8} [tool pane] done");
     assert_eq!(folded[2].3, STYLE_TOOL_FOLD | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT | ROLE_TOOL_FOLDED);
-    assert_eq!(folded[3].2, "\u{25b8} [tool alpha] refused  \u{00b7} error");
+    assert_eq!(folded[3].2, "\u{25b8} [tool alpha] refused  / error");
     assert_eq!(folded[3].3, STYLE_EXIT_ERR | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT | ROLE_TOOL_FOLDED | ROLE_ERR_ROW);
 
     let base = AttrsList::new(&cosmic_text::Attrs::new());
@@ -232,9 +232,9 @@ fn local_named_tool_cards_group_args_and_results_fold_into_one_pill_and_expand_w
 
     let folded = crate::tool_fold::apply(vis.clone(), &HashSet::new(), "s1");
     assert_eq!(folded.len(), 4);
-    assert_eq!(folded[1].2, "\u{25b8} [tool pane] done (type)  \u{00b7} 3 lines");
+    assert_eq!(folded[1].2, "\u{25b8} [tool pane] done (type)  / 3 lines");
     assert_eq!(folded[1].3, STYLE_TOOL_FOLD | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT | ROLE_TOOL_FOLDED);
-    assert_eq!(folded[2].2, "\u{25b8} [tool pane] refused (open)  \u{00b7} error (3 lines)");
+    assert_eq!(folded[2].2, "\u{25b8} [tool pane] refused (open)  / error (3 lines)");
     assert_eq!(folded[2].3, STYLE_EXIT_ERR | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT | ROLE_TOOL_FOLDED | ROLE_ERR_ROW);
 
     let expanded_set: HashSet<(String, i64)> = [("s1".to_string(), vis[1].1), ("s1".to_string(), vis[4].1)].into_iter().collect();

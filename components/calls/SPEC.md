@@ -1,4 +1,4 @@
-# lico-calls 0.0.5: the specification
+# lico-calls 0.0.6: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -40,7 +40,7 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 
 ## Versioning
 
-`0.0.5` (`Cargo.toml` and `RECEIPT.json`). 0.0.5 (M29-P20): an input or a leading mention of the person in a session whose tab was dismissed makes it a tab again through `lico_core::core::open_tab`, so the session stands last in the list.
+`0.0.6` (`Cargo.toml` and `RECEIPT.json`). 0.0.6 (M29-P21): the title of a Call Room and the note of a connection join their parts with a slash (`A / B`, `connected @B / owner-authorized`); the middle dot is written nowhere. 0.0.5 (M29-P20): an input or a leading mention of the person in a session whose tab was dismissed makes it a tab again through `lico_core::core::open_tab`, so the session stands last in the list.
 
 ## Tests
 

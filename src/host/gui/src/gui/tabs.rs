@@ -1,7 +1,7 @@
 //! Multi-session horizontal tab bar at the top of the right main pane (`M07-P01`).
 //!
 //! Displays open sessions in `self.ui.numbered` order (`Alt+1..9`, `Ctrl+Tab`), marks `Global`
-//! general sessions (`G · ...`), active/working turns (`●`), pending approvals (`!`), unread
+//! general sessions (`G / ...`), active/working turns (`●`), pending approvals (`!`), unread
 //! background turns (`•`), and closed sessions (`○`), and provides per-tab close (`×`), overflow
 //! scroll (`<` / `>`), `+` (`Ctrl+N`), and `+G` (`Ctrl+Shift+N` new Global session) buttons.
 
@@ -119,7 +119,7 @@ impl App {
         } else {
             ""
         };
-        format!("{prefix}\u{00b7}{title}{badge}")
+        format!("{prefix}/{title}{badge}")
     }
 
     pub(crate) fn tabs_json(&self) -> Value {
@@ -240,7 +240,7 @@ impl App {
                         })
                     })
                     .unwrap_or_else(|| (cid.clone(), false, false, "idle".into(), 0));
-                let compact = raw_title.replace(" \u{00b7} ", "\u{00b7}");
+                let compact = raw_title.replace(" / ", "/");
                 let badge = if paused {
                     " [paused]"
                 } else if active {
@@ -544,12 +544,12 @@ mod tests {
         let a = app(1.0, false);
         let row = |provider: &str| Row { session: "s".into(), provider: provider.into(), name: "n".into(), cwd: "/w".into(), state: "running".into(), ..Default::default() };
         let captions: Vec<String> = ["claude", "codex", "local"].iter().map(|k| a.tab_caption(&row(k))).collect();
-        assert!(captions[0].starts_with("C\u{b7}") && captions[1].starts_with("X\u{b7}") && captions[2].starts_with("L\u{b7}"), "{captions:?}");
+        assert!(captions[0].starts_with("C/") && captions[1].starts_with("X/") && captions[2].starts_with("L/"), "{captions:?}");
         let no_folder = Row { cwd: String::new(), ..row("local") }; // a local session has no folder, and is still not a Global general session
-        assert!(a.tab_caption(&no_folder).starts_with("L\u{b7}"), "{}", a.tab_caption(&no_folder));
+        assert!(a.tab_caption(&no_folder).starts_with("L/"), "{}", a.tab_caption(&no_folder));
         let bot = Row { cwd: String::new(), ..row("claude") }; // M25-P18: a Bot session (no folder) is B, not H
-        assert!(a.tab_caption(&bot).starts_with("B\u{b7}"), "{}", a.tab_caption(&bot));
+        assert!(a.tab_caption(&bot).starts_with("B/"), "{}", a.tab_caption(&bot));
         let pinned = Row { bot: "0123456789ab".into(), ..row("claude") }; // M25-P37b: a Bot pinned in its folder is still a B, the slide switch says it is on
-        assert!(a.tab_caption(&pinned).starts_with("B\u{b7}"), "{}", a.tab_caption(&pinned));
+        assert!(a.tab_caption(&pinned).starts_with("B/"), "{}", a.tab_caption(&pinned));
     }
 }

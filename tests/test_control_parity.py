@@ -31,7 +31,7 @@ def test_capabilities_matches_across_socket_cli_and_http():
             assert v1.validate_response("capabilities", sock_cap) == []
             assert sock_cap["id"] == "cap-sock"
             assert sock_cap["protocol"] == 1
-            assert sock_cap["version"] == "0.9.96"
+            assert sock_cap["version"] == "0.9.97"
             assert "capabilities" in sock_cap["ops"]
             assert "account.rename" in sock_cap["ops"]
             assert "session.mode" in sock_cap["ops"]
@@ -289,7 +289,7 @@ def test_call_room_parity_across_socket_cli_and_http():
             assert status == 200 and started is not None
             assert v1.validate_response("call.start", started) == []
             cid = started["call"]["call_id"]
-            assert started["call"]["title"] == "Pri-Lico · Pri-Avatar"
+            assert started["call"]["title"] == "Pri-Lico / Pri-Avatar"
 
             cli_list = cli(host, "call", "list")
             assert cli_list.returncode == 0, cli_list.stderr

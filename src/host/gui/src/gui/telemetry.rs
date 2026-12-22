@@ -1,7 +1,7 @@
 //! Color-coded bottom session telemetry strip and multi-account status summary (`M07-P01`).
 //!
 //! Renders a single compact telemetry row directly beneath the session prompt (`> `):
-//!   `Model (Effort)  |  Tok: in:... out:...  |  5h:XX% (reset) · Wk:YY% (reset)  |  Working Directory / Global`
+//!   `Model (Effort)  |  Tok: in:... out:...  |  5h:XX% (reset) / Wk:YY% (reset)  |  Working Directory / Global`
 //! without allocating any extra rendering surface or polling providers.
 
 use cosmic_text::{Color, SwashCache};
@@ -321,7 +321,7 @@ impl App {
         if let Some(w) = w_pct {
             qparts.push(format!("Wk:{w}%{}", fmt_reset(now, w_res)));
         }
-        let quota_text = if qparts.is_empty() { "Wk:--".to_string() } else { qparts.join(" \u{00b7} ") };
+        let quota_text = if qparts.is_empty() { "Wk:--".to_string() } else { qparts.join(" / ") };
         let min_pct = match (w_pct, s_pct) {
             (Some(w), Some(s)) => Some(w.min(s)),
             (Some(w), None) => Some(w),
@@ -488,7 +488,7 @@ impl App {
         if parts.is_empty() {
             return;
         }
-        let summary = parts.join("  \u{00b7}  ");
+        let summary = parts.join("  /  ");
         let s = self.ui.scale.max(1.0);
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);

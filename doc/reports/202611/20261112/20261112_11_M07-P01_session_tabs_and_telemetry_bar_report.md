@@ -13,7 +13,7 @@
 `M07-P01` delivers the right-hand primary chat workbench improvements of Milestone
 `M07`: `lico gui` opens maximized on the active monitor by default (`--windowed`
 or `LICO_WINDOWED=1` opt-out), folderless scratch sessions are elevated to a
-first-class `Global` general scope (`G·<title>` tab badge, `+G` tab-bar button,
+first-class `Global` general scope (`G/<title>` tab badge, `+G` tab-bar button,
 `Ctrl+Shift+N`, and `Session > New Global session`), open sessions sit in a
 horizontal multi-session tab bar above the conversation view (`[+]` / `[+G]`,
 overflow `< >`, `×` close, and status badges), and a color-coded per-session
@@ -28,7 +28,7 @@ alongside a compact multi-account quota summary in the bottom status bar.
    - Exposed `effort`, `is_global`, `tokens` (`{"input", "output"}` when observed), and `account_usage` reset timestamps across `status`, `session.list`, `session.show`, HTTP `/v1/sessions`, and `src/lico_protocol/v1.py`.
 2. **S03 — Maximized launch, `Global` general sessions, multi-session top tab bar, and color-coded bottom telemetry strip (`src/host/hostd/src/gui/{mod.rs,tabs.rs,telemetry.rs,controls.rs,row.rs,attn.rs,menu.rs,toolbar.rs,newsession.rs,panel.rs,confirm.rs,transcript.rs,scroll_oracle.rs,ui.rs}`)**:
    - Requested `WindowAttributes::with_maximized(true)` and `window.set_maximized(true)` on initial `lico gui` launch unless `--windowed` or `LICO_WINDOWED=1` is passed (`layout.maximized_requested` in UI dump).
-   - Added `gui/tabs.rs` rendering a `26`-px horizontal multi-session tab bar (`G·`, `C·`, `X·` badges, activity/attention dots, `×` close button, `< >` horizontal tab scrolling, `[+]` new session, and `[+G]` new Global session) that switches sessions even while modal panels are open.
+   - Added `gui/tabs.rs` rendering a `26`-px horizontal multi-session tab bar (`G/`, `C/`, `X/` badges, activity/attention dots, `×` close button, `< >` horizontal tab scrolling, `[+]` new session, and `[+G]` new Global session) that switches sessions even while modal panels are open.
    - Added `gui/telemetry.rs` rendering a `22`-px color-coded telemetry strip directly below the prompt input (`Model (Effort)` | `Tok: in / out` in `k`/`M` notation | green/amber/crimson `5h` & `Wk` quota with reset countdown | clickable `cwd` or `Global (general)`) plus multi-account quota summary in the bottom status bar and crisp tool-call badge tinting in `transcript.rs`, while shrinking `gui/ui.rs` from `1,115` to `1,079` lines (`<= 1,120` ratchet).
 3. **S04 — Integration test, testmap registration, and visual inspection bundle (`tests/test_session_tabs_and_telemetry.py`, `tests/testmap.toml`)**:
    - Added `tests/test_session_tabs_and_telemetry.py` pinning maximized launch metadata, `+G` Global general session creation, live Claude (`k`-scale) and Codex (`M`-scale + crimson critical quota) telemetry updates, panel-dismissing tab clicks, clickable telemetry `cwd_rect`, and tab `×` close.

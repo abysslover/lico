@@ -9,6 +9,16 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.97 — 2026-12-22 (`M29-P21`)
+
+- **No middle dot anywhere.** The owner's answer to the card OD-236: the middle dot (U+00B7) that older code still drew is replaced by a slash in every place, and a rule test refuses the character from now on.
+  - The title of a tab reads `C/name`, `X/name`, `L/name`, `B/name`, the tab of a Call Room `⇄ A/B`.
+  - The lines that joined their parts with the dot join them with ` / `: the Chats card and the bottom row, the telemetry and quota words, the Call Room lines, the list after the at sign, the folded line of a tool call, the titles of the approval window and of the Local LLM search. The hint of the mention list says `Tab or click to insert`.
+  - A terminal program that asks for the centred dot of the DEC graphics set gets the bullet U+2022.
+  - The rule: `tests/test_no_hidden_characters.py` refuses the character, written or spelled as an escape, in every tracked text file, with no allowlist, on every commit. 169 places in 57 files were changed by one script, the older documents among them.
+  - Kept conversations are not rewritten.
+  - Components: `lico-calls 0.0.6`, `lico-gui-transcript 0.0.5`, `lico-vt 0.1.1`.
+
 ## 0.9.96 — 2026-12-22 (`M29-P20`)
 
 - **A tab that is opened again stands last.** The owner's answer to the card OD-235: a tab that was closed and is opened again is the last tab, as a new tab is. Until now it came back to its old place in the middle of the strip and every tab after it moved one place to the right, so `Alt+1..9` reached another tab than before. Now opening a tab never moves another tab; only closing one brings the tabs after it one place nearer.
@@ -929,7 +939,7 @@ The twelve phases counted as `0.9.2` to `0.9.13` (newest first, as written):
 - **Milestone**: [M08 Persistent Call Rooms, `@AgentName` shared-context mentions, and bounded multi-turn agent collaboration](doc/milestones/202611/20261113/20261113_01_M08_call_rooms_and_agent_mentions_milestone.md) (`milestone/M08-call-rooms-and-agent-mentions`, [M08-P04 report](doc/reports/202611/20261113/20261113_05_M08-P04_unified_rename_and_agent_mentions_report.md))
 - **Measured resources**: idle window `24.68..24.95` / `35.86..36.31 MiB`, `10 -> 100` hidden growth `+0.28 MiB`
 - **Highlights**:
-  - Persistent per-pair Call Rooms (`⇄ A · B` stored in `0600` `calls.json`), left-sidebar `[ Calls ]` tab, top-bar Call Room tabs with live human intervention (`call.say`), and clickable transcript jump cards.
+  - Persistent per-pair Call Rooms (`⇄ A / B` stored in `0600` `calls.json`), left-sidebar `[ Calls ]` tab, top-bar Call Room tabs with live human intervention (`call.say`), and clickable transcript jump cards.
   - `@AgentName` and `@all` prompt autocomplete and shared-context mentions attaching up to 8 recent turns (`<= 16 KiB`) plus Call Room history inside host-verified `OWNER-AUTHORIZED` envelopes.
   - Unified `/rename` command across providers, `mcp__lico__rename` self-rename tool, and agent-to-agent `@SessionName` addressing.
   - Bounded 4-round-trip exchanges with `[call done]` early stop, live `Hang up`, and `lico call` CLI + `/v1/calls` HTTP parity.

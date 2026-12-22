@@ -88,7 +88,7 @@ def test_an_open_chat_is_a_green_disc_a_closed_one_a_ring_and_the_card_has_a_pic
         assert all(r[0] <= p[0] and p[2] <= r[2] and r[1] <= p[1] and p[3] <= r[3] for p in (ic, ti, tm, fo, gl)), card
         # a click on a card still switches to its open tab and says nothing about words that are gone
         text = " ".join(str(v) for v in (card["title_shown"], card["folder_shown"], card["age"]))
-        assert not re.search(r"\[(open|closed|ended|elsewhere)\]|written|[CX]·", text), text
+        assert not re.search(r"\[(open|closed|ended|elsewhere)\]|written|(^| )[CX]/", text), text
         shot(w, "1_green_disc_and_ring.png")
     run(0, check)
 

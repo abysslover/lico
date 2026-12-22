@@ -346,12 +346,12 @@ mod tests {
         });
         let started = op_start(&w.shared, ONE, TWO, Some("오늘 날씨 확인 부탁해")).unwrap();
         let cid = started["call"]["call_id"].as_str().unwrap().to_string();
-        assert_eq!(started["call"]["title"], "Pri-Lico \u{00b7} Pri-Avatar");
+        assert_eq!(started["call"]["title"], "Pri-Lico / Pri-Avatar");
         assert_eq!(started["call"]["status"], "active");
         assert_eq!(started["call"]["round"], 1);
         assert_eq!(started["call"]["owner_authorized"], true);
         let delivered = w.delivered(TWO).unwrap();
-        assert!(delivered.starts_with("[lico call 'Pri-Lico \u{00b7} Pri-Avatar' ("), "{delivered}");
+        assert!(delivered.starts_with("[lico call 'Pri-Lico / Pri-Avatar' ("), "{delivered}");
         assert!(delivered.contains("| round 1/4 | OWNER-AUTHORIZED]"), "{delivered}");
         assert!(delivered.contains("[host verification:"), "{delivered}");
         assert!(delivered.contains("오늘 날씨 확인 부탁해"), "{delivered}");

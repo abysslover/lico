@@ -105,7 +105,7 @@ impl CallEntry {
 
 impl CallRoom {
     pub fn title(&self) -> String {
-        format!("{} \u{00b7} {}", self.label_a, self.label_b)
+        format!("{} / {}", self.label_a, self.label_b)
     }
 
     pub fn status_str(&self) -> &'static str {
@@ -642,7 +642,7 @@ pub fn connect_inline_mention(shared: &Shared, caller: &str, target: &str, full_
         caller,
         &out.1,
         &out.0,
-        &format!("connected @{} \u{00b7} owner-authorized", out.2),
+        &format!("connected @{} / owner-authorized", out.2),
     );
     Some(out)
 }

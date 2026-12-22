@@ -15,7 +15,7 @@
 
 ## The places that shorten a path (listed before the change, all keep their short form)
 
-`sidebar_render.rs:441` and `sidebar_chats.rs:543` (the directory line, `tail_path`); `newchat_draw.rs:77` (`New chat · place`); `telemetry.rs:327-359` (the strip's directory, `middle_elide`, with `ssh:HOST:` and the branch). Row and card lines clip names, not paths; the Files panel title shows only `[ssh:HOST]`. The bar is where the whole path is read.
+`sidebar_render.rs:441` and `sidebar_chats.rs:543` (the directory line, `tail_path`); `newchat_draw.rs:77` (`New chat / place`); `telemetry.rs:327-359` (the strip's directory, `middle_elide`, with `ssh:HOST:` and the branch). Row and card lines clip names, not paths; the Files panel title shows only `[ssh:HOST]`. The bar is where the whole path is read.
 
 ## Evidence (as measured)
 

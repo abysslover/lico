@@ -109,7 +109,7 @@ pub(crate) fn caption(tab: &BTab) -> String {
     }
     let loading = if tab.row["loading"] == json!(true) { " \u{25cf}" } else { "" };
     let note = if tab.row["notice"].is_string() { " !" } else { "" };
-    format!("{}{cut}{loading}{note}", if tab.local { "\u{1f310}\u{b7}L " } else { "\u{1f310} " })
+    format!("{}{cut}{loading}{note}", if tab.local { "\u{1f310}/L " } else { "\u{1f310} " })
 }
 
 /// Reads one reply line with no time limit (a watch waits for a change), freeing as it goes: the text is turned into bytes and dropped, the JSON is dropped before the bytes

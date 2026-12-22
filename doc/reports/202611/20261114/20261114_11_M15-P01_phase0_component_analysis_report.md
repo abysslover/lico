@@ -43,7 +43,7 @@ Every figure is marked **MEASURED** (a tool run on this machine says so), **COMP
 | `png` | A PNG writer of our own: 8-bit RGB, no interlace, written row by row to any `Write`. | 3 | 1361 | 0 | 1/2 | 0 | no | 21 |
 | `llm` | Finding Local LLM servers on this machine (`M12`): which listening TCP sockets answer like an OpenAI-compatibl | 7 | 1352 | 1 | 5/0 | 6 | yes | 18 |
 | `provider_record` | The whole conversation of a Claude Code session, read from the program's own record (S05). | 2 | 1167 | 1 | 11/0 | 4 | yes | 40 |
-| `call_room` | Persistent inter-session Call Rooms (`M08-P01`): canonical per-pair rooms (`⇄ A · B`), | 2 | 1120 | 1 | 7/1 | 9 | yes | 2 |
+| `call_room` | Persistent inter-session Call Rooms (`M08-P01`): canonical per-pair rooms (`⇄ A / B`), | 2 | 1120 | 1 | 7/1 | 9 | yes | 2 |
 | `create` | The tool `create` (`S04c`, extended in `M09-P02`): an agent asks to open a new `Claude` or `Codex` session tab | 2 | 1117 | 1 | 2/0 | 10 | yes | 30 |
 | `calls` | The calls of an agent that act, on the tool connection: `send` (S03b, with the person's approval from S04); `c | 2 | 1076 | 1 | 13/2 | 16 | yes | 19 |
 | `core` | Host operations shared by the local IPC and the optional loopback HTTP listener. | 2 | 1051 | 1 | 41/14 | 25 | yes | 3 |

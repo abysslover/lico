@@ -9,11 +9,11 @@
 ## Goal
 
 Build the host engine and full protocol surface for persistent inter-session
-**Call Rooms (`⇄ A · B`)** and **`@AgentName` mentions**:
+**Call Rooms (`⇄ A / B`)** and **`@AgentName` mentions**:
 1. **`src/host/hostd/src/call_room.rs`**:
    - Bounded persistent `CallStore` stored at `registry/calls.json` (`0600`
      atomic write, up to 64 rooms, up to 200 chronological `CallEntry` items per
-     room) with canonical pair reuse (`⇄ <LabelA> · <LabelB>`) and live label
+     room) with canonical pair reuse (`⇄ <LabelA> / <LabelB>`) and live label
      refresh when sessions are renamed.
    - Records every `@AgentName` call, `call.start`, `call.say`, `mcp__lico__send`
      session transfer, and `[peer reply]` into the pair's Call Room.

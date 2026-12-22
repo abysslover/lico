@@ -1,4 +1,4 @@
-//! Top-bar Call Room tabs (`⇄ <Label A>·<Label B>`), chronological right-pane Call Room view,
+//! Top-bar Call Room tabs (`⇄ <Label A>/<Label B>`), chronological right-pane Call Room view,
 //! live human intervention (`call.say`), `[ Hang up ]` (`call.hangup`), and clickable `[⇄ call ...]`
 //! / `[peer reply ... | call cXXXXXX ...]` transcript jump cards (`M08-P02`).
 
@@ -84,7 +84,7 @@ fn parse_call_detail(v: &Value) -> Option<CallDetail> {
     let title = c["title"]
         .as_str()
         .map(str::to_string)
-        .unwrap_or_else(|| format!("{label_a} \u{00b7} {label_b}"));
+        .unwrap_or_else(|| format!("{label_a} / {label_b}"));
     let entries = c["entries"]
         .as_array()
         .into_iter()
@@ -131,7 +131,7 @@ fn format_call_lines(detail: &CallDetail) -> VecDeque<(i64, String)> {
     };
     let auth_tag = if detail.owner_authorized { "owner-authorized" } else { "pending-auth" };
     push(format!(
-        "[tool] \u{21c4} Call Room '{}' ({}) \u{00b7} {} ({}) \u{2194} {} ({}) \u{00b7} {auth_tag} \u{00b7} max {} auto rounds",
+        "[tool] \u{21c4} Call Room '{}' ({}) / {} ({}) \u{2194} {} ({}) / {auth_tag} / max {} auto rounds",
         detail.title,
         &detail.call_id[..detail.call_id.len().min(7)],
         detail.label_a,
@@ -160,7 +160,7 @@ fn format_call_lines(detail: &CallDetail) -> VecDeque<(i64, String)> {
                 let (clean_body, _) = lico_host::call_room::strip_call_done(&entry.text);
                 let sid7 = transfer::id7(&entry.sender_id);
                 let sz = lico_util::size::size_text(clean_body.len());
-                let speaker = format!("{} \u{00b7} {prov}", entry.sender_label.replace('\'', ""));
+                let speaker = format!("{} / {prov}", entry.sender_label.replace('\'', ""));
                 if entry.kind == "peer_reply" {
                     let r_sfx = if entry.round > 0 {
                         format!(" | round {}/{}", entry.round, detail.max_rounds)
@@ -403,7 +403,7 @@ impl App {
                 "idle".to_string()
             };
             Some(format!(
-                "\u{21c4} Call Room: {} ({}) \u{00b7} {} ({}) | {state_txt}",
+                "\u{21c4} Call Room: {} ({}) / {} ({}) | {state_txt}",
                 det.label_a, det.provider_a, det.label_b, det.provider_b
             ))
         } else if let Some(sum) = self.ui.sidebar.calls.summaries.iter().find(|s| &s.call_id == cid) {
@@ -445,7 +445,7 @@ impl App {
         if busy_parts.is_empty() {
             None
         } else {
-            Some(format!("\u{2026} {}", busy_parts.join(" \u{00b7} ")))
+            Some(format!("\u{2026} {}", busy_parts.join(" / ")))
         }
     }
 

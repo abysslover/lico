@@ -13,7 +13,7 @@ Allow any session (`Claude` or `Codex`) to open a new `Claude` or `Codex` conver
    - `kind`: optional `"claude"` or `"codex"` (case-insensitive; defaults to caller's provider `s.provider`, or `"claude"` when unset). Any other value/type returns `bad_request`.
    - `prompt`: optional string (`<= 100 KiB`). When omitted or `""`, opens an idle ready session tab without sending an initial prompt (and leaves `finished_seq = 0` so peer calls work immediately). When provided, cleans and validates non-empty drawable text as before and delivers it as a chain step.
    - `name`: optional plain string (`<= 36` characters).
-   - `scope`: optional `"folder"` (default: caller's `worktree_repo.or(cwd)`) or `"global"` (`cwd: None`, opening a Global `G·` tab). Arbitrary `cwd` paths from the agent remain ignored for workspace confinement.
+   - `scope`: optional `"folder"` (default: caller's `worktree_repo.or(cwd)`) or `"global"` (`cwd: None`, opening a Global `G/` tab). Arbitrary `cwd` paths from the agent remain ignored for workspace confinement.
    - Cross-provider account & model resolution:
      - Same provider (`target_kind == caller_provider`): inherits caller's `account`, `model`, and `effort`.
      - Cross provider (`target_kind != caller_provider`): sets `model = None, effort = None` (provider default) and resolves `account` from `shared.accounts` (`default_for(target_kind)` matching caller's SSH locality first, else first matching account for `target_kind`, else `None`).

@@ -275,7 +275,7 @@ pub fn dispatch_assistant_mentions(shared: &Shared, from_id: &str, exclude_peer:
                     let from_lbl = core::find(shared, from_id)
                         .map(|f| transfer::session_label(&f.lock().unwrap()))
                         .unwrap_or_else(|| transfer::id7(from_id).to_string());
-                    let title = format!("{from_lbl} \u{00b7} {tname}");
+                    let title = format!("{from_lbl} / {tname}");
                     crate::call_room::append_call_summary_card(
                         shared,
                         from_id,

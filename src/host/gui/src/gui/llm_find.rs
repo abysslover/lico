@@ -571,7 +571,7 @@ impl App {
         controls.target([x0, y0, x1, y1], Action::ModalBackdrop);
         let (ink, muted, accent) = (Color::rgb(0xEE, 0xF2, 0xF8), Color::rgb(0x98, 0xAC, 0xC2), Color::rgb(0x6E, 0xE8, 0xC0));
         let clip = (x1 - pad) as i32;
-        let title = format!("Local LLM servers  \u{00b7}  {}  \u{00b7}  {}", if ssh { "ssh host" } else { "this machine" }, if all_users { "all users' ports" } else { "your own processes' ports" });
+        let title = format!("Local LLM servers  /  {}  /  {}", if ssh { "ssh host" } else { "this machine" }, if all_users { "all users' ports" } else { "your own processes' ports" });
         controls.text(fs, swash, buf, width, height, x0 + pad, (y0 + ((header_h - lh) * 0.5).floor()).max(y0), clip, &title, accent);
         let mut y = (y0 + header_h + gap).floor();
         let on = Color::rgb(0xF4, 0xF7, 0xFB);

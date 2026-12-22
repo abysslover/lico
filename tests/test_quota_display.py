@@ -128,8 +128,8 @@ def test_claude_and_codex_weekly_quota_telemetry_and_gui_context_display():
             menu_click(w, 0, "Accounts")
             ui_accts = wait_for(lambda: (u := w.ui()) and u["panel"] and u["panel"]["title"] == "Accounts" and u)
             body = "\n".join(ui_accts["panel"]["body"])
-            assert "7d 68% left · 5h 91% left" in body, body
-            assert "7d LOW 14% left · 5h 80% left" in body, body
+            assert "7d 68% left / 5h 91% left" in body, body
+            assert "7d LOW 14% left / 5h 80% left" in body, body
 
             # Enter Account 1 actions view and verify quota line appears there too.
             subprocess.run(["xdotool", "key", "1"], env=w.env, check=True)

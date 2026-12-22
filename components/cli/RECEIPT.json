@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 4.3,
-    "peak_mib": 4.3,
-    "wall_s": 0.11
+    "compile_s": 1.4,
+    "peak_mib": 4.1,
+    "wall_s": 0.1
   },
   "date": "2026-12-22",
-  "hash": "cf2785f70f0608f68ec30cb2359b18c27407fa8e9e1d054ebbe8b48c19e926f2",
+  "hash": "048a8ccb1c23cf95b0fab8c4e8959582f1c8b49b9278692bb714cbd204e92866",
   "inputs": {
     "dependencies": [
       {
@@ -34,7 +34,7 @@
         "name": "lico-screen"
       },
       {
-        "hash": "0b65188db9d6d98b7ff59650277087ad236c508f992bfab23a71f6248ab6ce33",
+        "hash": "b3218aaac0dc6da873555295b28b397bb53aabf622de12929a07ed7664887844",
         "name": "lico-terminal (dev)"
       },
       {

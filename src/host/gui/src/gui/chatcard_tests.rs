@@ -118,21 +118,21 @@ fn the_hint_names_the_title_the_time_the_state_in_words_the_folder_who_and_the_i
     it.cwd = Some("/work/api".into());
     it.account_label = Some("ClaudeWork".into());
     let open = row("running", 350);
-    assert_eq!(hint_of(&it, State::Open(Fine), Some(&open), NOW, 200), "Fix the flaky test \u{00b7} 10m ago \u{00b7} open, 350 MiB \u{00b7} work/api \u{00b7} ClaudeWork \u{00b7} #cl-nativ");
+    assert_eq!(hint_of(&it, State::Open(Fine), Some(&open), NOW, 200), "Fix the flaky test / 10m ago / open, 350 MiB / work/api / ClaudeWork / #cl-nativ");
     assert!(hint_of(&it, State::Open(Orange), Some(&open), NOW, 200).contains("open, 350 MiB, memory high"));
     assert!(hint_of(&it, State::Open(Red), Some(&open), NOW, 200).contains("open, 350 MiB, memory over the limit"));
-    assert!(hint_of(&it, State::Open(Fine), None, NOW, 200).contains("\u{00b7} open \u{00b7}"), "no figure: no figure");
+    assert!(hint_of(&it, State::Open(Fine), None, NOW, 200).contains("/ open /"), "no figure: no figure");
     assert!(hint_of(&it, State::Closed, None, NOW, 200).contains("tab closed"));
-    assert!(hint_of(&it, State::Ended, None, NOW, 200).contains("\u{00b7} ended \u{00b7}"));
+    assert!(hint_of(&it, State::Ended, None, NOW, 200).contains("/ ended /"));
     it.account_label = Some("Native (~/.claude)".into());
     let plain = hint_of(&it, State::None, None, NOW, 200);
-    assert_eq!(plain, "Fix the flaky test \u{00b7} 10m ago \u{00b7} work/api \u{00b7} #cl-nativ", "the default home says nothing, a chat that is not open has no state word");
+    assert_eq!(plain, "Fix the flaky test / 10m ago / work/api / #cl-nativ", "the default home says nothing, a chat that is not open has no state word");
     it.running_elsewhere = true;
     assert!(hint_of(&it, State::None, None, NOW, 200).contains("written by another program"), "the explanation that the card no longer shows");
     it.title = "A very long title that goes on and on and on and on and on and on and on and on".into();
     let cut = hint_of(&it, State::None, None, NOW, 100);
     assert!(cut.chars().count() <= 100 && cut.ends_with("#cl-nativ") && cut.contains('\u{2026}'), "the title gives way, the rest stays: {cut}");
-    assert_eq!(hint_of(&chat("x", NOW), State::None, None, NOW, 200), "t \u{00b7} just now \u{00b7} #x");
+    assert_eq!(hint_of(&chat("x", NOW), State::None, None, NOW, 200), "t / just now / #x");
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn a_remembered_page_has_the_browsers_picture_no_folder_and_says_its_address_on_
     assert_eq!(folder_line(&chat("cl-1", NOW), 30), "", "a chat with no folder has an empty second line, as before");
     // the hint row: title, time, the whole address; no id and no folder
     let hint = hint_of(&page, State::None, None, NOW, 200);
-    assert_eq!(hint, format!("Installing on Linux \u{00b7} {} \u{00b7} {}", age_words(NOW, NOW - 2 * HOUR), page.provider_session), "{hint}");
+    assert_eq!(hint, format!("Installing on Linux / {} / {}", age_words(NOW, NOW - 2 * HOUR), page.provider_session), "{hint}");
     let short = hint_of(&page, State::None, None, NOW, 60);
     assert!(short.chars().count() <= 60 && short.starts_with("Installing"), "{short}");
 }
@@ -281,7 +281,7 @@ fn a_conversation_of_agy_has_its_own_picture_and_colour_the_folder_no_state_and_
     assert!(folder_line(&c, 40).ends_with("api/v2"), "{:?}", folder_line(&c, 40));
     assert_eq!(state_of(&c, None, NOW), State::None, "a conversation of agy is no session of Lico's: no state picture");
     let hint = hint_of(&c, State::None, None, NOW, 200);
-    assert_eq!(hint, format!("t \u{00b7} {} \u{00b7} api/v2 \u{00b7} #11111111", age_words(NOW, NOW - 2 * HOUR)), "{hint}");
+    assert_eq!(hint, format!("t / {} / api/v2 / #11111111", age_words(NOW, NOW - 2 * HOUR)), "{hint}");
 }
 
 #[test]

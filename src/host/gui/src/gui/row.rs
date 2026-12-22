@@ -94,7 +94,7 @@ pub fn format_quota_detail(weekly: Option<u8>, short: Option<u8>) -> String {
     if let Some(s) = short {
         parts.push(format!("5h {s}% left"));
     }
-    parts.join(" · ")
+    parts.join(" / ")
 }
 
 pub fn format_quota_list_tag(weekly: Option<u8>, short: Option<u8>) -> String {
@@ -437,7 +437,7 @@ mod tests {
         assert_eq!(format_quota_badge(Some(14), Some(80)), "7d LOW 14% left");
         assert_eq!(format_quota_badge(Some(3), None), "7d CRITICAL 3% left");
         assert_eq!(format_quota_badge(None, Some(85)), "5h 85% left");
-        assert_eq!(format_quota_detail(Some(68), Some(91)), "7d 68% left · 5h 91% left");
+        assert_eq!(format_quota_detail(Some(68), Some(91)), "7d 68% left / 5h 91% left");
 
         let mut r = Row::of_status(&serde_json::json!({
             "session": "s1", "provider": "claude", "account": "a1", "model": "sonnet",

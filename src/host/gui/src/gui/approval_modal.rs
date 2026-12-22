@@ -137,7 +137,7 @@ impl App {
             }
         };
         let bg_note = if row.session != self.session { " [background tab]" } else { "" };
-        let title_str = format!("Approval Required  ·  {} ({}){}", sess_title, row.provider, bg_note);
+        let title_str = format!("Approval Required  /  {} ({}){}", sess_title, row.provider, bg_note);
         let policy_str = if ours && !no_keep {
             "Allow keeps this permission active for the rest of this session.  (Y / N)"
         } else if ours {

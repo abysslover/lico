@@ -47,7 +47,7 @@ fn parse_call_summaries(value: &Value) -> Vec<CallSummaryItem> {
             let title = it["title"]
                 .as_str()
                 .map(str::to_string)
-                .unwrap_or_else(|| format!("{label_a} \u{00b7} {label_b}"));
+                .unwrap_or_else(|| format!("{label_a} / {label_b}"));
             Some(CallSummaryItem {
                 call_id,
                 title,
@@ -100,7 +100,7 @@ mod tests {
 
     fn room(id: &str, a: &str, b: &str, active: bool, updated_at: u64) -> CallSummaryItem {
         CallSummaryItem {
-            call_id: id.into(), title: format!("{a} \u{00b7} {b}"), session_a: a.into(), session_b: b.into(), provider_a: "claude".into(), provider_b: "codex".into(),
+            call_id: id.into(), title: format!("{a} / {b}"), session_a: a.into(), session_b: b.into(), provider_a: "claude".into(), provider_b: "codex".into(),
             label_a: a.into(), label_b: b.into(), status: "idle".into(), active, paused: false, owner_authorized: true, round: 0, max_rounds: 4, entry_count: 0, updated_at,
             last_speaker: String::new(), last_preview: String::new(),
         }

@@ -7,13 +7,13 @@
 
 ## What the "before" showed
 
-I cannot see the owner's screen, so the "before" was rendered from a fixture (private Xvfb, synthetic homes: three chats of the default home, two of an account, one that another program writes, one open tab). At the sidebar's width (about 38 columns) the old card was `claude · Native (~/.claude) · #cl-… ` on the second line: the id and the account word pushed the age off the card, so on every `Native` row the "how long ago" was cut away (it showed only where the account name was short), and `[elsewhere]` on the first line left a live chat only `Refactor the billing …` (22 columns) of its title.
+I cannot see the owner's screen, so the "before" was rendered from a fixture (private Xvfb, synthetic homes: three chats of the default home, two of an account, one that another program writes, one open tab). At the sidebar's width (about 38 columns) the old card was `claude / Native (~/.claude) / #cl-… ` on the second line: the id and the account word pushed the age off the card, so on every `Native` row the "how long ago" was cut away (it showed only where the account name was short), and `[elsewhere]` on the first line left a live chat only `Refactor the billing …` (22 columns) of its title.
 
 ## What changed (`gui/sidebar_chats.rs`)
 
-- **The second line says when the chat was written first**, in the short words of the list: `10m ago`, `3h ago`, `2d ago`, `just now`; then the account or ssh host, then the short id. The provider word is dropped (the `C·` / `X·` badge says it).
+- **The second line says when the chat was written first**, in the short words of the list: `10m ago`, `3h ago`, `2d ago`, `just now`; then the account or ssh host, then the short id. The provider word is dropped (the `C/` / `X/` badge says it).
 - **`Native` is not repeated**: the provider's own default home says nothing on a row; another account (`ClaudeWork`) or an ssh host is named. Nothing of this is stored or changes in the host; the JSON `account_label` still carries `Native (~/.claude)`.
-- **A chat that another program writes** keeps the first line for its title (`Refactor the billing exporter so …`, 34 columns instead of 22) and its mark moves to the second line with the age: `[elsewhere] written 1m ago · Claud…` (the account is clipped first when the line is long). `[open]`, `[closed]`, `[ended]` stay on the first line. The running-elsewhere rule itself, the order of the marks and what a click does are untouched.
+- **A chat that another program writes** keeps the first line for its title (`Refactor the billing exporter so …`, 34 columns instead of 22) and its mark moves to the second line with the age: `[elsewhere] written 1m ago / Claud…` (the account is clipped first when the line is long). `[open]`, `[closed]`, `[ended]` stay on the first line. The running-elsewhere rule itself, the order of the marks and what a click does are untouched.
 - The window JSON of a chat entry has `pill`, `pill_line`, `sub` (the second line, whole) and `title_shown` (as drawn).
 
 ## Why not the group heading of the plan

@@ -2,7 +2,7 @@
 
 Status: 1.6.7 (1.6.6 plus the state row and measured memory figures of P07 and the G4 move of local `main`), 1.0.0 approved by the owner at G1 on 2026-10-26 (scope, order and the phase plans, G2). All seven phases P01 to P07 are built, reported and merged on local `main` on the owner's G4 (2026-10-27 and 2026-11-11), with their inspection (G3) pending. Numbers in this document are **design targets** unless they are marked *measured*.
 
-Related documents: [requirements](requirements.md) · [screens](screens.md) · [test plan](test_plan.md) · [changes](changes.md) · [milestone M02](../../../../milestones/202610/20261026/20261026_01_M02_agentic_coding_basics_milestone.md).
+Related documents: [requirements](requirements.md) / [screens](screens.md) / [test plan](test_plan.md) / [changes](changes.md) / [milestone M02](../../../../milestones/202610/20261026/20261026_01_M02_agentic_coding_basics_milestone.md).
 
 ## At a glance
 

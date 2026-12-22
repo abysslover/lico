@@ -123,7 +123,7 @@ impl App {
                         list.push(MentionCandidate {
                             insert_token: tok,
                             display: format!("@{lbl}"),
-                            subtitle: format!("{prov} \u{00b7} {state}"),
+                            subtitle: format!("{prov} / {state}"),
                             session: Some(sid.clone()),
                         });
                     }
@@ -165,7 +165,7 @@ impl App {
                     list.push(MentionCandidate {
                         insert_token: tok.clone(),
                         display: format!("{tok}  ({display_name})"),
-                        subtitle: format!("{} \u{00b7} {act} \u{00b7} {}", r.provider, &r.session[..r.session.len().min(7)]),
+                        subtitle: format!("{} / {act} / {}", r.provider, &r.session[..r.session.len().min(7)]),
                         session: Some(r.session.clone()),
                     });
                 }
@@ -301,7 +301,7 @@ impl App {
             x0 + 8.0 * s,
             y0 + s,
             (x0 + pop_w - 4.0 * s) as i32,
-            &clip_cols("Mention agent (@)  \u{00b7}  Tab / click to insert  \u{00b7}  Esc hide", max_cols),
+            &clip_cols("Mention agent (@)  /  Tab or click to insert  /  Esc hide", max_cols),
             teal,
         );
 

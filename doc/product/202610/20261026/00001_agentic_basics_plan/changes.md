@@ -2,7 +2,7 @@
 
 Status: 1.6.5 (1.6.4 plus the P05 completion line and local `main` G4 move), 1.0.0 approved by the owner at G1 on 2026-10-26. One line is added when the owner decides something and at the end of every phase. The newest is at the top.
 
-Related documents: [planning](planning.md) · [requirements](requirements.md) · [screens](screens.md) · [test plan](test_plan.md).
+Related documents: [planning](planning.md) / [requirements](requirements.md) / [screens](screens.md) / [test plan](test_plan.md).
 
 **Version labels.** Version numbers are major.minor.patch (the owner's instruction of 2026-10-26: a small edit raises the patch number). The earlier two-part labels were renamed that day and no content changed: v0.1 is 0.1.0, the three rows that read "v0.1 + ..." are 0.1.1 to 0.1.3, v1.0 is 1.0.0, "v1.0 + ledger" is 1.0.1, and v1.1 to v1.4 are 1.1.0 to 1.4.0. The current version is 1.6.5.
 

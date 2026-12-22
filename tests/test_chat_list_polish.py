@@ -80,4 +80,4 @@ def test_the_list_says_when_each_chat_was_written_shows_a_live_chats_title_and_n
             assert re.search(r"\b[12]m ago\b", hint) and "written by another program" in hint and "ClaudeWork" in hint and "#cl-live" in hint, hint
             w.move(*_centre(here["rect"]))
             hint = wait_for(lambda: (h := w.ui()["hint"]) and "open" in h and h)
-            assert " \u00b7 open" in hint, hint
+            assert " / open" in hint, hint

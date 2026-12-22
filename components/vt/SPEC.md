@@ -1,4 +1,6 @@
-# lico-vt 0.1.0 — specification
+# lico-vt 0.1.1 — specification
+
+0.1.1 (M29-P21): the last character of the DEC special graphics set (`~`, the centred dot) is drawn as the bullet U+2022, since the project writes the middle dot U+00B7 nowhere; nothing of the contract changes.
 
 0.1.0 (M23-P01): the emulator of a terminal and the encoding of its input, written for the terminal tab of the window (M23); approved by the lead under the owner's chat of 2026-11-18 ("choose Terminal in New session is the next step"). Marks: **KNOWN FROM DOCUMENTATION** (ECMA-48, the DEC VT100 to VT220 manuals, and the xterm control-sequence list; the places where this component follows xterm are named), **MEASURED** (nothing yet: the measures of what real programs send are taken in P02 and P03 and added here in a later version).
 

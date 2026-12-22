@@ -30,12 +30,12 @@ pub fn format_folded_pill(head_text: &str, span_len: usize, has_err: bool) -> St
     let head = clip_chars(head_text.trim(), PILL_HEAD_CHARS);
     if has_err {
         if span_len > 1 {
-            format!("\u{25b8} {head}  \u{00b7} error ({span_len} lines)")
+            format!("\u{25b8} {head}  / error ({span_len} lines)")
         } else {
-            format!("\u{25b8} {head}  \u{00b7} error")
+            format!("\u{25b8} {head}  / error")
         }
     } else if span_len > 1 {
-        format!("\u{25b8} {head}  \u{00b7} {span_len} lines")
+        format!("\u{25b8} {head}  / {span_len} lines")
     } else {
         format!("\u{25b8} {head}")
     }
@@ -148,9 +148,9 @@ mod tests {
             texts,
             vec![
                 ">> 안녕하세요",
-                "\u{25b8} [tool] mcp__lico__send  \u{00b7} 3 lines",
+                "\u{25b8} [tool] mcp__lico__send  / 3 lines",
                 "응답을 기다리는 중입니다.",
-                "\u{25b8} $ cargo test -q  \u{00b7} error (3 lines)",
+                "\u{25b8} $ cargo test -q  / error (3 lines)",
                 "\u{25b8} [patch] 2 change(s)",
             ]
         );
@@ -171,7 +171,7 @@ mod tests {
                 "> [to sf87442] 날씨 알려줘",
                 "> {\"sent\":true}",
                 "응답을 기다리는 중입니다.",
-                "\u{25b8} $ cargo test -q  \u{00b7} error (3 lines)",
+                "\u{25b8} $ cargo test -q  / error (3 lines)",
                 "\u{25b8} [patch] 2 change(s)",
             ]
         );
@@ -219,10 +219,10 @@ mod tests {
             texts,
             vec![
                 ">> 너는 Bot 공간에 있나?",
-                "\u{25b8} [tool] ToolSearch  \u{00b7} 2 lines",
-                "\u{25b8} [tool] mcp__lico__sessions  \u{00b7} 2 lines",
-                "\u{25b8} $ ls -la ~/state | head -5  \u{00b7} 3 lines",
-                "\u{25b8} $ cd ~/state; python3 -c 'print(1)'  \u{00b7} 4 lines",
+                "\u{25b8} [tool] ToolSearch  / 2 lines",
+                "\u{25b8} [tool] mcp__lico__sessions  / 2 lines",
+                "\u{25b8} $ ls -la ~/state | head -5  / 3 lines",
+                "\u{25b8} $ cd ~/state; python3 -c 'print(1)'  / 4 lines",
                 "아니요, 이 세션이 Bot 공간에 있다는 근거가 없어요.",
                 "",
                 "- 이 세션은 scratch 입니다.",
@@ -242,6 +242,6 @@ mod tests {
         assert_eq!(role("두 파일이 다르다는 뜻입니다.") & ROLE_BOX, 0);
         let folded = apply(base, &HashSet::new(), "s1");
         let texts: Vec<&str> = folded.iter().map(|e| e.2.as_str()).collect();
-        assert_eq!(texts, vec!["\u{25b8} $ echo hi  \u{00b7} 2 lines", "\u{25b8} $ diff a b  \u{00b7} error (5 lines)", "두 파일이 다르다는 뜻입니다."]);
+        assert_eq!(texts, vec!["\u{25b8} $ echo hi  / 2 lines", "\u{25b8} $ diff a b  / error (5 lines)", "두 파일이 다르다는 뜻입니다."]);
     }
 }

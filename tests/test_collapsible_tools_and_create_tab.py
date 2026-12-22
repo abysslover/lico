@@ -106,7 +106,7 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
                 weather_201 = (
                     "오늘 서울 날씨(2026년 11월 13일, 한국시간): 조회 시점 현재 서울 흐림, 약 12°C입니다. "
                     "오늘 낮 예보는 약 14~17°C, 밤에는 약 10~11°C이며 대체로 흐리겠습니다. "
-                    "출처: 날씨 조회 도구(web weather)의 서울 실시간·시간별 예보. "
+                    "출처: 날씨 조회 도구(web weather)의 서울 실시간/시간별 예보. "
                     "조회 결과에 원문 URL이 제공되지 않아 출처 링크는 첨부할 수 없습니다. [call done]"
                 )
                 assert len(weather_201) == 201  # clips at 200 chars (`LINE_CHARS`) to trailing `[call done`

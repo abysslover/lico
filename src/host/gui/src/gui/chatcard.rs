@@ -203,12 +203,12 @@ pub(super) fn title_lines(title: &str, cols1: usize, cols2: usize) -> (String, S
 /// giving way first.
 pub(super) fn hint_of(it: &ChatEntry, state: State, row: Option<&Row>, now: u64, cols: usize) -> String {
     let rest = if it.provider == "browser" {
-        format!("{} \u{00b7} {}", age_words(now, it.updated_at), it.provider_session) // a remembered page: the whole address, and a click opens it
+        format!("{} / {}", age_words(now, it.updated_at), it.provider_session) // a remembered page: the whole address, and a click opens it
     } else {
         session_rest(it, state, row, now)
     };
     let room = cols.saturating_sub(rest.chars().count() + 3).max(12);
-    format!("{} \u{00b7} {rest}", clip_cols(&it.title, room)).chars().take(cols).collect()
+    format!("{} / {rest}", clip_cols(&it.title, room)).chars().take(cols).collect()
 }
 
 /// The hint row of a session after its title: the time, the state in words with its memory figure, the folder, who, the id.
@@ -238,7 +238,7 @@ fn session_rest(it: &ChatEntry, state: State, row: Option<&Row>, now: u64) -> St
     rest.extend(folder_of(it));
     rest.extend(who_of(it).map(str::to_string));
     rest.push(format!("#{}", &it.provider_session[..it.provider_session.len().min(8)]));
-    rest.join(" \u{00b7} ")
+    rest.join(" / ")
 }
 
 /// Where the parts of a card are.

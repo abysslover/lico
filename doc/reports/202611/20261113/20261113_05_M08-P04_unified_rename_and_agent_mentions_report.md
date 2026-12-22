@@ -20,7 +20,7 @@ by the owner on `lico 0.2.4`:
      prompt (`F2`).
    - Host `input` (`Origin::Person`) routes `/rename <Name>` identically for
      CLI, IPC, and loopback HTTP callers, and `folders::rename` invokes
-     `call_room::sync_labels` so open Call Room titles (`⇄ A · B`) update
+     `call_room::sync_labels` so open Call Room titles (`⇄ A / B`) update
      immediately whenever a participant renames.
 2. **`mcp__lico__rename` self-rename tool (`src/host/hostd/src/mcp.rs`, `src/host/hostd/src/tools.rs`)**:
    - Exposed `rename(name)` on Lico's loopback MCP server for both `Claude` and
