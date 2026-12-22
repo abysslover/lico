@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.99 — 2026-12-22 (`M29-P23`)
+
+- **The window opens in one folder.** The owner's report of 2026-12-22: his window opened with a conversation of one folder in front while the left side listed another, a press on the other tab took the first away, and the same came back after every closing.
+  - The folder the left side listed last decides. The conversation that was in front comes back when it is of that folder; otherwise the conversation of that folder that spoke last is in front, and a folder with no conversation opens with none. The left side keeps its place and its way back and forward.
+  - A conversation over ssh is now remembered as the one in front. The window had sent its folder with it, the host takes only a folder of this machine and refused both, so the next window opened with an older conversation of this machine.
+
 ## 0.9.98 — 2026-12-22 (`M29-P22`)
 
 - **A picture at the front of every tab.** The owner's words of 2026-12-22: each tab shows a small picture of the agent of its session at its very front, the terminal and the browser tabs likewise.

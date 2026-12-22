@@ -125,3 +125,40 @@ fn a_new_terminal_or_browser_tab_is_told_the_folder_of_the_left_side_and_a_termi
     a.forget_terminal_workspaces();
     assert!(a.ui.folder_tabs.terminals.is_empty(), "the window has none of these terminals: their folders are forgotten");
 }
+
+/// `M29-P23`: the conversation a window opens with is one of the folder the left side lists.
+#[test]
+fn the_window_opens_with_the_conversation_that_was_in_front_when_it_is_of_the_folder_and_else_with_the_one_of_the_folder_that_spoke_last() {
+    let tabs = [("a", Some("/one"), 9), ("b1", Some("/two"), 5), ("b2", Some("/two"), 3), ("none", Some(""), 7)];
+    assert_eq!(front_at_start(Some("/two"), "b2", &tabs).as_deref(), Some("b2"), "the one that was in front is of the folder: it comes back, whoever spoke later");
+    assert_eq!(front_at_start(Some("/two"), "none", &tabs).as_deref(), Some("none"), "a conversation of no folder is of every folder");
+    assert_eq!(front_at_start(Some("/two"), "a", &tabs).as_deref(), Some("b1"), "the one that was in front is of another folder: the one of this folder that spoke last");
+    assert_eq!(front_at_start(Some("/two"), "gone", &tabs).as_deref(), Some("b1"), "its tab is no longer open");
+    assert_eq!(front_at_start(Some("/three"), "a", &tabs), None, "a folder with no conversation of its own opens with none in front, not with one of no folder");
+    assert_eq!(front_at_start(None, "a", &tabs).as_deref(), Some("a"), "a host that names no folders: the window opens as it always did");
+    assert_eq!(front_at_start(None, "gone", &tabs), None);
+}
+
+#[test]
+fn the_conversation_waits_for_the_answer_of_the_left_side_and_a_person_who_went_somewhere_meanwhile_is_left_there() {
+    let mut a = app(1.0, false);
+    a.session.clear(); // a window that has just started: no conversation is in front
+    a.ui.rows = vec![row("one", Some("/one")), row("two", Some("/two"))];
+    assert!(!a.front_waits_for_the_side("one") && a.ui.folder_tabs.front_wanted.is_none(), "a left side with no place of its own goes to the folder of the conversation, as it always did");
+    a.ui.sidebar.nav.history.push(Default::default());
+    assert!(a.front_waits_for_the_side("one"));
+    a.workspace_follow();
+    assert!(a.session.is_empty() && a.ui.folder_tabs.front_wanted.is_some(), "the left side has not answered: nothing is in front yet");
+    a.ui.sidebar.loading = Some("/two".into());
+    a.ui.sidebar.load_count = 1;
+    a.workspace_follow();
+    assert!(a.session.is_empty() && a.ui.folder_tabs.front_wanted.is_some(), "a listing is still on its way");
+    (a.ui.sidebar.loading, a.ui.sidebar.workspace) = (None, Some("/two".into()));
+    a.workspace_follow();
+    let shown = a.pending_show.take().map(|(id, _)| id); // no window in this test: the conversation that goes to the front is the one kept for it
+    assert_eq!((shown.as_deref(), a.ui.folder_tabs.front_wanted.as_deref()), (Some("two"), None), "the conversation of the folder the left side lists, not the one that was in front");
+    assert!(a.front_waits_for_the_side("one"));
+    a.session = "two".into(); // the person pressed a tab before the left side answered
+    a.workspace_follow();
+    assert_eq!((a.session.as_str(), a.pending_show.is_some(), a.ui.folder_tabs.front_wanted.as_deref()), ("two", false, None));
+}

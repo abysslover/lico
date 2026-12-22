@@ -10,6 +10,11 @@
 //!
 //! What a hidden tab would have told is not lost: when a conversation of another folder waits for the person (an approval, or an answer that has not been read), a small box at the
 //! right end of the strip says how many do, and a press on it goes to the first of them, which takes the left side to its folder.
+//!
+//! The window opens in one folder (`M29-P23`, the owner's words of 2026-12-22: only one folder can be chosen at the start, and a conversation of another one that stays there from
+//! before is not understood). The left side comes back at the place it listed last; the conversation that was in front comes back with it when it is of that folder, and otherwise
+//! the conversation of that folder that spoke last does, or none when the folder has none. The window waits for the answer of the left side before it puts one in front, so no
+//! conversation of another folder is shown for a moment either.
 
 use std::collections::HashMap;
 
@@ -24,6 +29,8 @@ pub struct FolderTabs {
     pub seen: Option<String>,
     /// The folder of each terminal, as the host said it.
     pub terminals: HashMap<String, String>,
+    /// The conversation that was in front when the window was closed, kept until the left side has said which folder it lists (`M29-P23`).
+    pub front_wanted: Option<String>,
 }
 
 /// The conversations of other folders that wait for the person: how many, whether one of them asks for an approval, and the first, where a press goes.
@@ -41,6 +48,15 @@ pub(crate) fn here(now: Option<&str>, of: Option<&str>, front: bool) -> bool {
         (Some(now), Some(of)) => of.is_empty() || now == of,
         _ => true,
     }
+}
+
+/// The conversation the window opens with while the left side lists the folder `now`: the one that was in front (`wanted`) when it is of that folder or of none, else the one
+/// of that folder that spoke last, else none. `tabs` are the open ones: the session, its folder and when it last spoke.
+pub(crate) fn front_at_start(now: Option<&str>, wanted: &str, tabs: &[(&str, Option<&str>, u64)]) -> Option<String> {
+    if tabs.iter().any(|t| t.0 == wanted && here(now, t.1, false)) {
+        return Some(wanted.to_string());
+    }
+    tabs.iter().filter(|t| now.is_some() && t.1 == now).max_by_key(|t| t.2).map(|t| t.0.to_string())
 }
 
 /// What the box of the conversations elsewhere reads: the mark their tabs would carry and how many there are.
@@ -63,8 +79,38 @@ impl App {
         here(now, row.workspace.as_deref(), row.session == self.session)
     }
 
+    /// The start of the window with a conversation that was in front: true when the left side comes back at a place of its own, so the conversation waits for its answer.
+    pub(crate) fn front_waits_for_the_side(&mut self, session: &str) -> bool {
+        let waits = self.tabs_shown() && self.sidebar_shown() && !self.ui.sidebar.nav.history.is_empty();
+        self.ui.folder_tabs.front_wanted = waits.then(|| session.to_string());
+        waits
+    }
+
+    /// Before a frame is drawn: once the left side has answered, the conversation of its folder comes to the front (`front_at_start`); the left side stays at its place. A person
+    /// who went somewhere meanwhile is left there.
+    pub(crate) fn front_follows_the_side(&mut self) {
+        let Some(wanted) = self.ui.folder_tabs.front_wanted.clone() else { return };
+        if !self.session.is_empty() || self.pending_show.is_some() || self.active_call_open() || self.ui.panel.is_some() {
+            self.ui.folder_tabs.front_wanted = None;
+            return;
+        }
+        let side = &self.ui.sidebar;
+        if side.loading.is_some() || (side.load_count == 0 && side.error.is_none()) {
+            return;
+        }
+        self.ui.folder_tabs.front_wanted = None;
+        let now = self.workspace_now();
+        let tabs: Vec<(&str, Option<&str>, u64)> = self.ui.rows.iter().filter(|r| !r.tab_closed).map(|r| (r.session.as_str(), r.workspace.as_deref(), r.last_active_at)).collect();
+        if let Some(front) = front_at_start(now.as_deref(), &wanted, &tabs) {
+            self.ui.sidebar.nav.suppress_session_sync = true;
+            self.switch_to(&front);
+            self.ui.sidebar.nav.suppress_session_sync = false;
+        }
+    }
+
     /// Before a frame is drawn: when the left side has gone to another folder, the strip is made again for it and starts at its first tab; a tab that was being dragged is let go.
     pub(crate) fn workspace_follow(&mut self) {
+        self.front_follows_the_side();
         let now = self.workspace_now();
         if now != self.ui.folder_tabs.seen {
             self.ui.folder_tabs.seen = now;
@@ -117,7 +163,7 @@ impl App {
     /// What the state of the window says of the folder of the strip and of the conversations elsewhere.
     pub(crate) fn folder_tabs_json(&self, rect: Option<[f32; 4]>) -> Value {
         let elsewhere = self.tabs_elsewhere().map(|e| json!({"count": e.count, "asks": e.asks, "session": e.session, "label": caption(&e), "rect": rect}));
-        json!({"workspace": self.workspace_now(), "elsewhere": elsewhere})
+        json!({"workspace": self.workspace_now(), "elsewhere": elsewhere, "front_waits": self.ui.folder_tabs.front_wanted.is_some()})
     }
 }
 

@@ -178,8 +178,11 @@ impl App {
         }
     }
 
+    /// The conversation in front is remembered by itself, and then its folder (`M29-P23`): a folder the host does not take loses the folder alone. A folder of another computer
+    /// is no folder of this one and is not sent: the host refused it together with the conversation, so a conversation over ssh was never the one a window opened with.
     pub(crate) fn remember_session_view(&mut self, id: &str) {
-        let cwd = self.ui.rows.iter().find(|r| r.session == id).and_then(|r| {
+        self.persist_workspace(None, Some("session"), Some(id));
+        let cwd = self.ui.rows.iter().find(|r| r.session == id && r.ssh_host.is_empty()).and_then(|r| {
             if !r.worktree_repo.is_empty() {
                 Some(r.worktree_repo.clone())
             } else if !r.cwd.is_empty() {
@@ -188,7 +191,9 @@ impl App {
                 None
             }
         });
-        self.persist_workspace(cwd.as_deref(), Some("session"), Some(id));
+        if let Some(cwd) = cwd {
+            self.persist_workspace(Some(&cwd), None, None);
+        }
     }
 
     pub(crate) fn remember_start_view(&mut self) {
@@ -240,10 +245,9 @@ impl App {
             "session" => {
                 let sid = self.ui.saved_session.clone();
                 if !sid.is_empty() && self.ui.rows.iter().any(|r| r.session == sid && (!self.tabs_shown() || !r.tab_closed)) {
-                    let keep_nav = !self.ui.sidebar.nav.history.is_empty();
-                    self.ui.sidebar.nav.suppress_session_sync = keep_nav;
-                    self.switch_to(&sid);
-                    self.ui.sidebar.nav.suppress_session_sync = false;
+                    if !self.front_waits_for_the_side(&sid) { // M29-P23: a left side that comes back at its own place decides which conversation is in front
+                        self.switch_to(&sid);
+                    }
                 } else if !self.ui.saved_cwd.is_empty() && !self.sidebar_shown() {
                     let dir = self.ui.saved_cwd.clone();
                     self.files_open_at(&dir);

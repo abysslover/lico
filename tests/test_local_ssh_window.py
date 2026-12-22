@@ -17,7 +17,8 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.domain_helpers import _make_remote_workbench_rig
-from tests.gui_helpers import menu_reveal, row_centre
+from tests.gui_helpers import last_in, menu_reveal, row_centre
+from tests.test_workspace_restore import _GuiInstance
 from tests.llm_fixtures import FakeServer, openai_models
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_icon_toolbar_wizard import _boxes, _button, _ready, _step, centre, step_title
@@ -447,3 +448,49 @@ def test_files_dropped_onto_a_chat_of_another_computer_are_copied_there_and_thei
             home.rename(home.with_name("gone"))
             assert drag_onto(w, {"text/uri-list": uris}) == ["end"]
             assert wait_for(lambda: editor(w)["note"]) == "Not copied: gpu-box did not answer." and editor(w)["text"] == ""
+
+
+def test_a_conversation_of_another_computer_is_remembered_as_the_one_in_front_and_the_window_opens_with_it_again():
+    """M29-P23, the owner's report of 2026-12-22: after a press on the tab of a chat over ssh the window was closed, and the next one opened with an older conversation of this
+    machine again. The window had sent the folder of the other computer with the conversation, the host took neither (that folder is none of this machine), so the chat over
+    ssh was never the remembered one."""
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        ssh_cfg, mock_ssh, _remote_root = _make_remote_workbench_rig(root)
+        near_folder = root / "near"
+        near_folder.mkdir()
+        c_args, _received = claude_args(root)
+        ids = {}
+
+        def setup(win):
+            c = Conn(win.socket)
+            for name, host, folder in (("near", {}, str(near_folder)), ("far", {"ssh_host": "gpu-box"}, "~/projects/experiment")):
+                made = c.call(op="session.create", kind="claude", account=c.call(op="account.create", provider="claude", label=name, **host)["account"], cwd=folder)
+                assert made["ok"] == 1, made
+                ids[name] = made["session"]
+
+        with ProductWindow(host_binary=LICO, host_args=[*c_args, "--ssh", str(mock_ssh), "--ssh-config", str(ssh_cfg)], before_window=last_in(near_folder, then=setup), env_extra={"LICO_NO_AUTO_OPEN": "1"}) as w:
+            conn, near, far = Conn(w.socket), ids["near"], ids["far"]
+            # the conversation of this machine is in front first, so the host remembers it and its folder
+            w.click(*row_centre(w, near))
+            wait_for(lambda: conn.call(op="status")["settings"].get("last_session") == near)
+            # the person picks the other computer on the left and presses the tab of its conversation
+            w.click(*centre(wait_for(lambda: w.ui()["sidebar"]["host_rect"])))
+            popup = wait_for(lambda: (s := w.ui()["sidebar"]) and s["host_popup_open"] and s["host_items"] and s)
+            w.click(*centre(next(i for i in popup["host_items"] if i["host"] == "gpu-box")["rect"]))
+            wait_for(lambda: (u := w.ui()) and u["sidebar"]["ssh_host"] == "gpu-box" and u["sidebar"]["loading"] is None and u["tabs"]["folder"]["workspace"] == "gpu-box:" and u)
+            w.click(*row_centre(w, far))
+            wait_for(lambda: w.ui()["selected"] == far)
+            kept = wait_for(lambda: (s := conn.call(op="status")["settings"]) and s.get("last_session") == far and s)
+            assert (kept["last_view"], kept["last_cwd"]) == ("session", str(near_folder.resolve())), "the folder of this machine stays the remembered one: a folder of another computer is none of it"
+            assert [t["session"] for t in w.settled()["tabs"]["items"]] == [far]
+            # the window is closed and opened again: the same conversation, the same computer on the left, the same one tab
+            w.proc.terminate()
+            w.proc.wait(timeout=5)
+            again = _GuiInstance(w.env)
+            try:
+                u = wait_for(lambda: (u := again.ui()) and u["sidebar"]["loading"] is None and u["tabs"]["folder"]["workspace"] and not u["tabs"]["folder"]["front_waits"] and u["frame"]["frames"] >= 2 and u)
+                assert (u["selected"], [t["session"] for t in u["tabs"]["items"]], u["sidebar"]["ssh_host"], u["tabs"]["folder"]["workspace"]) == (far, [far], "gpu-box", "gpu-box:")
+                again.keep("start_2_the_chat_of_another_computer_again.png")
+            finally:
+                again.close()
