@@ -5,7 +5,7 @@ use lico_convo::Convo;
 use lico_driver::{Api, InputImage, Link, PaneHost, Target};
 use lico_llm_fake::*;
 use lico_llm_wire::{Message, ToolDef};
-use lico_local::{Answer, AnswerBlock, Begin, Keys, Local, Surface};
+use lico_local::{Answer, AnswerBlock, Begin, Keys, Local, RecordAt, Surface};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
@@ -48,7 +48,7 @@ struct Rig {
 
 impl Surface for Rig {
     fn begin(&self) -> Result<Begin, &'static str> {
-        Ok(Begin { target: self.target.clone(), connect_addr: self.connect_addr, record: self.record.clone(), cwd: self.cwd.clone() })
+        Ok(Begin { target: self.target.clone(), connect_addr: self.connect_addr, record: RecordAt::File(self.record.clone()), cwd: self.cwd.clone() })
     }
     fn note(&self, text: &str) {
         let mut said = self.said.lock().unwrap();

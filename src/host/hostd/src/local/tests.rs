@@ -323,6 +323,10 @@ fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects
         "host = args[args.index('--') + 1]",
         "if host == 'offline-box':",
         "    sys.exit(255)",
+        "if '-L' not in args:", // not the tunnel: what the other computer is asked to run, in a home of its own
+        &format!("    os.environ['HOME'] = {:?}", dir.join("far_home")),
+        "    os.environ.pop('XDG_STATE_HOME', None)",
+        "    os.execvp('sh', ['sh', '-c', args[-1]])",
         "_, lport, _, rport = args[args.index('-L') + 1].split(':')",
         "srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)",
         "srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)",
@@ -407,6 +411,12 @@ fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects
     say(&w, &id, gen1, "r1", "check sessions");
     wait_idle(&w, &id);
     assert!(has(&log(&w, &id), "saw sessions over tunnel"), "{:?}", log(&w, &id));
+    // the work is done on that computer, so the record of the conversation is in its home, closed to everybody else, and not on this computer (M30-P01)
+    let there = dir.join("far_home/.local/state/lico/kept/local").join(format!("{id}.jsonl"));
+    let kept_there = || std::fs::read_to_string(&there).unwrap();
+    assert!(kept_there().contains("check sessions") && kept_there().contains("saw sessions over tunnel"), "{}", kept_there());
+    assert_eq!(std::fs::metadata(&there).unwrap().permissions().mode() & 0o777, 0o600);
+    assert!(!shared.cfg.registry_dir.join("local").join(format!("{id}.jsonl")).exists());
 
     let pids_1: Vec<String> = std::fs::read_to_string(&pid_log).unwrap().lines().map(str::to_string).collect();
     assert_eq!(pids_1.len(), 1);
@@ -425,11 +435,21 @@ fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects
     say(&w, &id, gen2, "r2", "after resume");
     wait_idle(&w, &id);
     assert!(has(&log(&w, &id), "resumed ok"), "{:?}", log(&w, &id));
+    // the conversation goes on from the record there: the model is given what was said before the close
+    let asked: Value = serde_json::from_slice(&chat_reqs(&fake).last().unwrap().body).unwrap();
+    assert!(asked["messages"].to_string().contains("check sessions") && asked["messages"].to_string().contains("after resume"), "{asked}");
+    assert!(kept_there().contains("after resume") && kept_there().contains("resumed ok"), "{}", kept_there());
 
     let pids_2: Vec<String> = std::fs::read_to_string(&pid_log).unwrap().lines().map(str::to_string).collect();
     assert_eq!(pids_2.len(), 2);
     assert_ne!(pids_2[0], pids_2[1]);
     crate::core::session_purge(&shared, &id, gen2).unwrap();
+    // a deleted session leaves no record on the other computer; the removal waits there for the session's own connection to let go
+    let gone = Instant::now() + Duration::from_secs(10);
+    while there.exists() {
+        assert!(Instant::now() < gone, "the record of the deleted session is still on the other computer");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

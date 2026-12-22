@@ -68,15 +68,23 @@ pub(crate) type Feed = Box<dyn FnOnce(std::process::ChildStdin) + Send>;
 
 /// `run_ssh_bounded` with something on standard input; a command that was stopped at its deadline is `remote_timeout`.
 pub(crate) fn run_ssh_fed(shared: &Shared, host: &str, inner: &str, feed: Option<Feed>, max_out: usize, timeout_secs: u64) -> Result<(bool, String), &'static str> {
+    run_made(made(shared, host, inner, feed.is_some(), timeout_secs)?, feed, max_out, timeout_secs)
+}
+
+/// The command of a bounded run, made with the host's settings; `run_made` runs it, on whatever thread.
+pub(crate) fn made(shared: &Shared, host: &str, inner: &str, fed: bool, timeout_secs: u64) -> Result<Command, &'static str> {
     let connect_secs = timeout_secs.clamp(1, 3);
     let mut cmd = ssh_base_command(shared, host, connect_secs)?;
     sanitize_ssh_env(&mut cmd);
     cmd.arg(format!("sh -c {}", shell_quote(inner)))
-        .stdin(if feed.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdin(if fed { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
+    Ok(cmd)
+}
 
+pub(crate) fn run_made(mut cmd: Command, feed: Option<Feed>, max_out: usize, timeout_secs: u64) -> Result<(bool, String), &'static str> {
     let mut child = cmd.spawn().map_err(|_| "ssh_unreachable")?;
     if let (Some(feed), Some(pipe)) = (feed, child.stdin.take()) {
         std::thread::spawn(move || feed(pipe));

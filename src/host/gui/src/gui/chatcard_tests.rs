@@ -219,7 +219,7 @@ fn the_three_pictures_are_a_disc_a_ring_and_a_square_in_their_colours_and_stay_i
 #[test]
 fn the_provider_is_a_picture_of_the_wizard_and_has_no_letter() {
     assert_eq!([icon_of("claude"), icon_of("codex"), icon_of("local"), icon_of("other")], [Icon::Claude, Icon::Codex, Icon::Local, Icon::Codex]);
-    assert!(icon_ink("claude") != icon_ink("codex") && icon_ink("codex") != icon_ink("local"));
+    assert!(icon_argb("claude") != icon_argb("codex") && icon_argb("codex") != icon_argb("local"));
 }
 
 #[test]
@@ -255,7 +255,7 @@ fn a_remembered_page_has_the_browsers_picture_no_folder_and_says_its_address_on_
     page.provider = "browser".into();
     page.title = "Installing on Linux".into();
     assert_eq!(icon_of("browser"), Icon::Browser);
-    assert_ne!(icon_ink("browser"), icon_ink("claude"), "the picture's colour is its own");
+    assert_ne!(icon_argb("browser"), icon_argb("claude"), "the picture's colour is its own");
     assert_eq!(folder_of(&page), None, "a page has no folder");
     assert_eq!(state_of(&page, None, NOW), State::None, "a page is not a session: no state picture");
     // the card's second line is the address, `https://` dropped and cut in the middle as the bar cuts it
@@ -275,7 +275,7 @@ fn a_conversation_of_agy_has_its_own_picture_and_colour_the_folder_no_state_and_
     (c.provider, c.cwd) = ("agy".into(), Some("/work/api/v2".into()));
     assert_eq!(icon_of("agy"), Icon::Agy);
     for other in ["claude", "local", "browser", "codex"] {
-        assert_ne!(icon_ink("agy"), icon_ink(other), "its colour is its own, not {other}'s");
+        assert_ne!(icon_argb("agy"), icon_argb(other), "its colour is its own, not {other}'s");
     }
     assert_eq!(folder_of(&c).as_deref(), Some("api/v2"));
     assert!(folder_line(&c, 40).ends_with("api/v2"), "{:?}", folder_line(&c, 40));

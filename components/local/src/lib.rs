@@ -66,11 +66,19 @@ pub trait Keys: Send + Sync {
     fn get(&self, addr: SocketAddr) -> Option<String>;
 }
 
-/// What the host gives a session that starts: the model server the person chose, an optional loopback tunnel address to connect to instead of `target.addr`, the file of the conversation record, and an optional context working directory (`cwd`).
+/// Where the conversation record of a session is kept.
+pub enum RecordAt {
+    /// A file of this computer: the component opens it, and `purge` removes it.
+    File(std::path::PathBuf),
+    /// A place the host opened (the record of a session that works on another computer is kept in the home of that computer); the host removes it.
+    Place(Box<dyn lico_convo::Store>),
+}
+
+/// What the host gives a session that starts: the model server the person chose, an optional loopback tunnel address to connect to instead of `target.addr`, where the conversation record is kept, and an optional context working directory (`cwd`).
 pub struct Begin {
     pub target: Target,
     pub connect_addr: Option<SocketAddr>,
-    pub record: std::path::PathBuf,
+    pub record: RecordAt,
     pub cwd: Option<String>,
 }
 
@@ -126,9 +134,13 @@ impl Local {
 
     /// Starts the session's work (also after a restart or a resume): opens the record, starts the thread that runs the turns and returns the handle the host keeps.
     pub fn start(&self, surface: Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str> {
-        let Begin { target, connect_addr, record: path, cwd } = surface.begin()?;
+        let Begin { target, connect_addr, record, cwd } = surface.begin()?;
         let connect_addr = connect_addr.unwrap_or(target.addr);
-        let (convo, opened) = match Convo::open(&path) {
+        let (path, found) = match record {
+            RecordAt::File(path) => (Some(path.clone()), Convo::open(&path)),
+            RecordAt::Place(store) => (None, Convo::open_in(store)),
+        };
+        let (convo, opened) = match found {
             Ok(done) => done,
             Err(e) => {
                 surface.note(&format!("[the conversation record cannot be opened: {}]", describe(&e)));
@@ -161,7 +173,8 @@ struct Job {
 struct Handle {
     tx: Option<SyncSender<Job>>,
     cancel: http::Cancel,
-    path: std::path::PathBuf,
+    /// The record when it is a file of this computer.
+    path: Option<std::path::PathBuf>,
     vision_override: Option<bool>,
     opts: Arc<Mutex<model::RuntimeOpts>>,
 }
@@ -188,7 +201,9 @@ impl Link for Handle {
         self.tx = None; // the worker ends after the turn it is in (which the cancel ends) and does not wait for more
     }
     fn purge(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        if let Some(path) = &self.path {
+            let _ = std::fs::remove_file(path);
+        }
     }
     fn choose(&mut self, _token: &str, what: &str, value: &str) -> Result<(), &'static str> {
         if what == "effort" && !value.is_empty() && value.len() <= 16 && value.bytes().all(|b| b.is_ascii_lowercase()) {
@@ -205,6 +220,10 @@ fn describe(e: &lico_convo::Error) -> String {
         lico_convo::Error::NotOwnerOnly => "the file can be read by others".into(),
         lico_convo::Error::NotARegularFile => "it is not a regular file".into(),
         lico_convo::Error::Full => "it is full".into(),
+        lico_convo::Error::Held => "another Lico has this conversation open, or the connection to it was just lost (try again in a minute)".into(),
+        lico_convo::Error::Away => "the computer it is kept on does not answer".into(),
+        lico_convo::Error::Changed => "another Lico wrote to it since (close this conversation and open it again)".into(),
+        lico_convo::Error::NoRoom => "the disk it is kept on is full".into(),
         other => format!("{other:?}"),
     }
 }

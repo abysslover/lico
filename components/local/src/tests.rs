@@ -83,6 +83,10 @@ fn a_record_that_cannot_be_opened_is_described_in_words_the_person_can_act_on() 
     assert_eq!(describe(&Error::NotOwnerOnly), "the file can be read by others");
     assert_eq!(describe(&Error::NotARegularFile), "it is not a regular file");
     assert_eq!(describe(&Error::Full), "it is full");
+    assert_eq!(describe(&Error::Held), "another Lico has this conversation open, or the connection to it was just lost (try again in a minute)");
+    assert_eq!(describe(&Error::Away), "the computer it is kept on does not answer");
+    assert_eq!(describe(&Error::Changed), "another Lico wrote to it since (close this conversation and open it again)");
+    assert_eq!(describe(&Error::NoRoom), "the disk it is kept on is full");
     assert_eq!(describe(&Error::TooLarge), "TooLarge", "what has no words of its own is its name");
 }
 

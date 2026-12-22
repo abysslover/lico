@@ -1,7 +1,7 @@
 # M30 - A Conversation Lives Where The Work Was Done
 
-- Status: in progress (M30-P01)
-- Version: 1.0.0
+- Status: in progress (M30-P01 done, `0.10.0`; M30-P02 next)
+- Version: 1.0.1
 - Project: Lico
 - Updated: 2026-12-23
 - Follows: M29-P23 (`30f8433`, `lico 0.9.99`)
@@ -53,7 +53,7 @@ So a connection per written line would cost a third of a second each time, and a
 
 | Phase | Scope | Target version | Status |
 |---|---|---|---|
-| M30-P01 | The record there: the held connection with its lock (`lico-ssh`), the record component takes a place that is not a file of this computer (`lico-convo`, `lico-local`), the host gives it, the move of a record of an earlier version, the removal when a session is deleted | `0.10.0` | in progress |
+| M30-P01 | The record there: the held connection with its lock (`lico-ssh`), the record component takes a place that is not a file of this computer (`lico-convo`, `lico-local`), the host gives it, the move of a record of an earlier version, the removal when a session is deleted | `0.10.0` | done ([report](../../../reports/202612/20261223/20261223_03_M30-P01_remote_record_report.md)) |
 | M30-P02 | The list: the chats kept on a computer are cards when the person is connected to it; a card opens the chat again with the lines of its record | `0.10.1` | not started |
 | M30-P03 | The word search reads the chats kept on the computer the person is connected to | `0.10.2` | not started |
 | M30-P04 | The manual, what `lico archive` says of these records, the close of the milestone | `0.10.3` | not started |
@@ -62,3 +62,4 @@ So a connection per written line would cost a third of a second each time, and a
 
 - 2026-12-23: the version goes from `0.9.99` to `0.10.0` by the carry of the version rule (the patch has filled to 99); it is no minor raise by choice.
 - 2026-12-23: the costs the owner accepted with answer A are kept in view by the plans: nothing of a chat kept elsewhere can be read while that computer is off; the text lies on a computer whose administrator can read it; the record folder and its files are open to their owner only.
+- 2026-12-23: M30-P01 is done (`0.10.0`). Beyond its plan it got two things that the work showed to be needed: a connection that was lost is made again at the next line (and the session refuses to write when the record was changed meanwhile), and the removal of a record waits up to 30 s for the lock of the session that is just ending. What it leaves for P02: a record whose computer does not answer at the moment its session is deleted stays there, and nothing lists it yet.

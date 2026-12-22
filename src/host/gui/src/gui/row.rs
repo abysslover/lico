@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use super::super::{clean, editor};
+use super::icons::Icon;
 
 #[path = "memrow.rs"]
 pub(crate) mod memrow;
@@ -103,6 +104,28 @@ pub fn format_quota_list_tag(weekly: Option<u8>, short: Option<u8>) -> String {
         (Some(w), _) => format!("  7d {w}%"),
         (None, Some(s)) => format!("  5h {s}%"),
         (None, None) => String::new(),
+    }
+}
+
+/// The picture of a program: the ones of the New session wizard. The card of Chats and the tab of the strip draw the same one (`M29-P22`).
+pub(crate) fn icon_of(provider: &str) -> Icon {
+    match provider {
+        "claude" => Icon::Claude,
+        "local" => Icon::Local,
+        "browser" => Icon::Browser,
+        "agy" => Icon::Agy,
+        _ => Icon::Codex,
+    }
+}
+
+/// The colour of that picture, as the number a pixel holds.
+pub(crate) fn icon_argb(provider: &str) -> u32 {
+    match provider {
+        "claude" => 0xFFF2_AA6B,
+        "local" => 0xFFA8_B8CC,
+        "browser" => 0xFF7F_B4F2,
+        "agy" => 0xFFB8_A2F2,
+        _ => 0xFF7A_E0B8,
     }
 }
 

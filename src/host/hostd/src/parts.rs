@@ -240,7 +240,19 @@ impl Part for MentionRoute {
     }
 }
 
-/// The parts in the order the kernel called them before.
+/// The record of a conversation whose work is on another computer is kept there (M30-P01), and goes when its session is deleted.
+struct KeptRecord;
+impl Part for KeptRecord {
+    fn check_removal(&self, _: &Shared, s: &Session, _: Option<&str>, _: bool) -> Result<bool, &'static str> {
+        crate::local::kept_there::leaving(s); // where the record is: the session itself is gone when `removed` is said
+        Ok(false)
+    }
+    fn removed(&self, shared: &Shared, session: &str, _: bool) {
+        crate::local::kept_there::left(shared, session);
+    }
+}
+
+/// The parts in the order the kernel called them before; `KeptRecord` is the last, so it hears of a removal only when no part refused it.
 pub fn all() -> Vec<Arc<dyn Part>> {
     vec![
         Arc::new(Folders),
@@ -264,6 +276,7 @@ pub fn all() -> Vec<Arc<dyn Part>> {
         Arc::new(Calls),
         Arc::new(Input),
         Arc::new(MentionRoute),
+        Arc::new(KeptRecord),
     ]
 }
 

@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.9,
+    "compile_s": 0.5,
     "peak_mib": 3.2,
-    "wall_s": 0.28
+    "wall_s": 0.23
   },
-  "date": "2026-12-15",
-  "hash": "cc257eed06da6df801889dc03cb70a3af8b3d6b7d62f661b929fbee3f3d4dc76",
+  "date": "2026-12-22",
+  "hash": "c2b5ad1d31ddb7979ac5c79591d259c4467743e4e64a43b5e39f95a65ddc7dc3",
   "inputs": {
     "dependencies": [
       {
@@ -18,7 +18,7 @@
         "name": "lico-llm-wire"
       },
       {
-        "hash": "7728748c8aac7beed1c4f812c206188b2fe06662967e8bb88ef59841f7670bb1",
+        "hash": "42234b17eb0750bdd92a40ac4b749111bd2ea4af67c160f38dfa735dc5b7547f",
         "name": "lico-convo (dev)"
       },
       {

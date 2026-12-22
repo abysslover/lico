@@ -9,6 +9,21 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.0 — 2026-12-23 (`M30-P01`)
+
+The version goes from `0.9.99` to `0.10.0` by the carry of the version rule (the patch had filled to 99). It is no minor raise by choice.
+
+- **A Local LLM chat over ssh is kept on that computer.** The owner's words of 2026-12-22 and his answer A to the card OD-239: a conversation lives in the home of the computer where the work was done. Claude and Codex over ssh already did; the record of a Local LLM chat over ssh was a file of this computer.
+  - The record is now `<state>/lico/kept/local/<session>.jsonl` in the home of the other computer (`XDG_STATE_HOME` there, else `~/.local/state`); the folder is open to its owner only (`0700`) and so is the file (`0600`). The record is no longer written into the state folder of this computer.
+  - It is written through one connection that the host holds while the session runs. Its far end is a short `python3` script that Lico sends each time; it holds a lock on the file, so two computers cannot write one conversation at once. The second is told in a whole sentence and its session does not start.
+  - A record that an earlier version kept on this computer is moved at the next start of its session: copied, the SHA-256 of the file there compared with the one here, and only then removed here. The conversation says in one line that it was moved. A copy that fails changes nothing here and leaves nothing there.
+  - Deleting the session removes the record there. A connection that was lost is made again at the next line; when another program wrote to the record meanwhile, the session says so and writes nothing.
+  - A folder or a file there that is open to others, a link, or a file of another user is refused and never repaired silently. The other computer needs `python3`; without it the session says so.
+  - What stays on this computer: what the window remembers, the host's list of its sessions, every key, and the host's own log of the lines a window showed. That log is kept for every kind of session and holds the words of the chat as the window showed them, so the text is not gone from this computer yet; whether it should follow the conversation is asked of the owner by a card.
+- **Measured on the real shared server** (2026-12-23, a scratch record, nothing left there): a new record held in 0.29 s; a line of 200 bytes written and synced in 0.3 ms (median of 20), 8 KiB in 0.6 ms, 1 MiB in 12.9 ms; a second holder refused in 0.28 s. With the real program and the model server that runs there: a session made in 0.47 s, the question asked after a close and a resume answered with the word of the first turn, and the record gone 0.59 s after the session was deleted.
+- **A limit that M29-P22 had passed is back in its bound.** A change of the toolbar selected 65 test files where the bound is 56: the tab strip had taken the picture of a program from the module of the chat card. The picture and its colour now come from the module of a session row that both already use; the bound was not raised and the count is 56 again.
+- **Components**: `lico-ssh` `0.0.4` (the module `ssh_record`), `lico-convo` `0.1.2` (the trait `Store`, `Convo::open_in`, the errors `Held`, `Away`, `Changed`, `NoRoom`), `lico-local` `0.0.8` (`RecordAt`). The protocol has one new error word, `record_held`.
+
 ## 0.9.99 — 2026-12-22 (`M29-P23`)
 
 - **The window opens in one folder.** The owner's report of 2026-12-22: his window opened with a conversation of one folder in front while the left side listed another, a press on the other tab took the first away, and the same came back after every closing.

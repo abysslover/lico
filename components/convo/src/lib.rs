@@ -1,6 +1,9 @@
 //! The conversation record of one local session (see `SPEC.md`): an owner-only file of JSON lines, one per message, appended as the conversation goes, with a torn last
 //! line repaired on open; and `fit`, which chooses how much of the conversation fits a context window, by whole turns. The record holds what the person typed, what the
 //! model answered (its text and its tool calls) and the results of those calls, and nothing else: no key, no server response, no reasoning text, no system prompt.
+//!
+//! The bytes are kept in a `Store`. The file of this computer is one (`Convo::open`, with every check of the file); the host may give another (`Convo::open_in`): the record
+//! of a session that works on another computer is kept in the home of that computer (M30-P01). The lines, the limits and the repair are the same code for both.
 
 use lico_llm_wire::{Message, ToolCall};
 use serde_json::{json, Map, Value};
@@ -29,6 +32,24 @@ pub enum Error {
     TooLarge,
     /// The file is at `MAX_FILE_BYTES`.
     Full,
+    /// Another program has the record open (a store that is not a file of this computer says so).
+    Held,
+    /// The place the record is kept in does not answer.
+    Away,
+    /// The record in its place is not as this conversation left it: another program wrote it since.
+    Changed,
+    /// The place the record is kept in has no room for more.
+    NoRoom,
+}
+
+/// Where the bytes of a record are kept.
+pub trait Store: Send {
+    /// Every byte the record holds now, and whether this opening made it. A record over `MAX_FILE_BYTES` is `Full`.
+    fn load(&mut self) -> Result<(Vec<u8>, bool), Error>;
+    /// Cuts the record to `len` bytes.
+    fn cut(&mut self, len: u64) -> Result<(), Error>;
+    /// Adds the bytes at the end; they are kept (written and synced) when this answers `Ok`.
+    fn add(&mut self, bytes: &[u8]) -> Result<(), Error>;
 }
 
 impl From<std::io::Error> for Error {
@@ -48,9 +69,62 @@ pub struct Opened {
 }
 
 pub struct Convo {
-    file: File,
+    store: Box<dyn Store>,
     messages: Vec<Message>,
     bytes: u64,
+}
+
+/// The file of this computer: checked when it is opened (`on_disk`), then read, cut and added to as a `Store`.
+struct OnDisk {
+    file: File,
+    created: bool,
+}
+
+impl Store for OnDisk {
+    fn load(&mut self) -> Result<(Vec<u8>, bool), Error> {
+        let len = self.file.metadata()?.len();
+        if len > MAX_FILE_BYTES {
+            return Err(Error::Full);
+        }
+        let mut raw = Vec::with_capacity(len as usize);
+        self.file.read_to_end(&mut raw)?;
+        Ok((raw, self.created))
+    }
+
+    fn cut(&mut self, len: u64) -> Result<(), Error> {
+        Ok(self.file.set_len(len)?)
+    }
+
+    fn add(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        Ok(self.file.write_all(bytes).and_then(|()| self.file.sync_data())?)
+    }
+}
+
+/// Opens the file, creating the directory (`0700`) and the file (`0600`) when they are missing; a link, another kind of file and a file open to others are refused.
+fn on_disk(path: &Path) -> Result<OnDisk, Error> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    }
+    let created = match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if !meta.file_type().is_file() {
+                return Err(Error::NotARegularFile);
+            }
+            if meta.permissions().mode() & 0o077 != 0 {
+                return Err(Error::NotOwnerOnly);
+            }
+            false
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Err(e) => return Err(e.into()),
+    };
+    let file = OpenOptions::new().read(true).append(true).create(true).mode(0o600).open(path)?;
+    // the file that was opened is the file that was checked (not a link put there in between)
+    let (opened, checked) = (file.metadata()?, std::fs::symlink_metadata(path)?);
+    if !opened.file_type().is_file() || !checked.file_type().is_file() || (opened.dev(), opened.ino()) != (checked.dev(), checked.ino()) {
+        return Err(Error::NotARegularFile);
+    }
+    Ok(OnDisk { file, created })
 }
 
 fn stored_user_text(text: &str, image_count: usize) -> String {
@@ -113,33 +187,15 @@ fn call_of(v: &Value) -> Option<ToolCall> {
 impl Convo {
     /// Opens the record, creating the directory (`0700`) and the file (`0600`) when they are missing, and repairs a torn last line.
     pub fn open(path: &Path) -> Result<(Convo, Opened), Error> {
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-        }
-        let created = match std::fs::symlink_metadata(path) {
-            Ok(meta) => {
-                if !meta.file_type().is_file() {
-                    return Err(Error::NotARegularFile);
-                }
-                if meta.permissions().mode() & 0o077 != 0 {
-                    return Err(Error::NotOwnerOnly);
-                }
-                false
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
-            Err(e) => return Err(e.into()),
-        };
-        let mut file = OpenOptions::new().read(true).append(true).create(true).mode(0o600).open(path)?;
-        // the file that was opened is the file that was checked (not a link put there in between)
-        let (opened, checked) = (file.metadata()?, std::fs::symlink_metadata(path)?);
-        if !opened.file_type().is_file() || !checked.file_type().is_file() || (opened.dev(), opened.ino()) != (checked.dev(), checked.ino()) {
-            return Err(Error::NotARegularFile);
-        }
-        if opened.len() > MAX_FILE_BYTES {
+        Convo::open_in(Box::new(on_disk(path)?))
+    }
+
+    /// Opens a record that is kept in `store`, and repairs a torn last line there.
+    pub fn open_in(mut store: Box<dyn Store>) -> Result<(Convo, Opened), Error> {
+        let (raw, created) = store.load()?;
+        if raw.len() as u64 > MAX_FILE_BYTES {
             return Err(Error::Full);
         }
-        let mut raw = Vec::with_capacity(opened.len() as usize);
-        file.read_to_end(&mut raw)?;
         let (mut messages, mut good_len, mut repaired) = (Vec::new(), 0usize, 0u64);
         let mut rest: &[u8] = &raw;
         let mut number = 0usize;
@@ -158,26 +214,26 @@ impl Convo {
                 (Some(m), false) => {
                     // a whole message that only lacks its newline: kept, and the newline is added
                     messages.push(m);
-                    file.write_all(b"\n")?;
+                    store.add(b"\n")?;
                     good_len += line.len() + 1;
                 }
                 (None, false) => {
                     repaired = line.len() as u64;
-                    file.set_len(good_len as u64)?;
+                    store.cut(good_len as u64)?;
                 }
                 (None, true) => return Err(Error::Corrupt { line: number }),
             }
             rest = next;
         }
         let loaded = messages.len();
-        Ok((Convo { file, messages, bytes: good_len as u64 }, Opened { loaded, repaired_bytes: repaired, created }))
+        Ok((Convo { store, messages, bytes: good_len as u64 }, Opened { loaded, repaired_bytes: repaired, created }))
     }
 
     pub fn messages(&self) -> &[Message] {
         &self.messages
     }
 
-    /// Writes the message as one line (one `write_all`, then synced) and keeps it. Nothing is written for a refused message.
+    /// Writes the message as one line (one `add` of the store: for a file one `write_all`, then synced) and keeps it. Nothing is written for a refused message.
     pub fn append(&mut self, m: &Message) -> Result<(), Error> {
         let mut line = line_of(m)?;
         if line.len() + 1 > MAX_LINE_BYTES {
@@ -187,10 +243,9 @@ impl Convo {
         if self.bytes + line.len() as u64 > MAX_FILE_BYTES {
             return Err(Error::Full);
         }
-        let written = self.file.write_all(line.as_bytes()).and_then(|()| self.file.sync_data());
-        if let Err(e) = written {
-            let _ = self.file.set_len(self.bytes);
-            return Err(e.into());
+        if let Err(e) = self.store.add(line.as_bytes()) {
+            let _ = self.store.cut(self.bytes);
+            return Err(e);
         }
         self.bytes += line.len() as u64;
         let kept = match m {

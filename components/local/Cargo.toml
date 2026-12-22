@@ -1,6 +1,6 @@
 [package]
 name = "lico-local"
-version = "0.0.7"
+version = "0.0.8"
 edition = "2021"
 description = "A model server on this machine as a session of its own: the conversation asked over loopback, kept in an owner-only record that survives a stop and a resume, the tool loop with its limits, the window fitted by whole turns, the key sent only when the server asks, and the port (Surface) through which the host takes what the session says."
 publish = false

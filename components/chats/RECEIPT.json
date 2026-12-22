@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.6,
-    "peak_mib": 74.0,
-    "wall_s": 0.94
+    "compile_s": 2.1,
+    "peak_mib": 78.3,
+    "wall_s": 0.92
   },
   "date": "2026-12-22",
-  "hash": "a58ba03de8189684f75c6c9160a37fd7cb09f06943d97610bbbb03988a7702a0",
+  "hash": "933c0c15bab8550df338db0aa9edcb1dba34a7ff9e585e070af0e10571fd7ce8",
   "inputs": {
     "dependencies": [
       {
@@ -46,7 +46,7 @@
         "name": "lico-sayings"
       },
       {
-        "hash": "92dcfd386d98896d4ab8d3757fdff83cc1acb7e0630a5c59bc590b523c9d3931",
+        "hash": "38096b83fe03bbdf5e8b9e882aef2d82fd8229a38e61bed85ab0796e7baf5f50",
         "name": "lico-ssh"
       },
       {

@@ -4,6 +4,7 @@
 //! cycle names it.
 
 pub(crate) mod hosttools;
+pub(crate) mod kept_there;
 mod keys;
 mod tunnel;
 
@@ -11,7 +12,7 @@ pub use keys::Keyring;
 
 use lico_driver::{Driver, InputImage, Link, Opaque, Target};
 use lico_llm_wire::ToolDef;
-use lico_local::{Answer, Begin, Keys, Local, Surface};
+use lico_local::{Answer, Begin, Keys, Local, RecordAt, Surface};
 use serde_json::{Map, Value};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -114,10 +115,31 @@ impl Driver for Port {
             let remote_addr = target.as_ref().map(|t| t.addr).ok_or("bad_request")?;
             let tun = tunnel::Tunnel::open(&shared, ssh_host, remote_addr)?;
             let tunnel_addr = Some(tun.local_addr());
-            let inner = self.local.start(Arc::new(HostSurface { shared, session, id, tunnel_addr }))?;
+            // the work is done on that computer, so the record of the conversation is kept in its home (M30-P01)
+            let kept_there::Opened { kept, fresh, notes } = kept_there::open(&shared, ssh_host, &id).map_err(|code| {
+                let (line, word) = kept_there::refusal(ssh_host, code);
+                line.iter().for_each(|line| note(&session, line));
+                word
+            })?;
+            notes.iter().for_each(|line| note(&session, line));
+            let surface = HostSurface { shared: shared.clone(), session, id: id.clone(), tunnel_addr, record: Mutex::new(Some(RecordAt::Place(Box::new(kept)))) };
+            let inner = self.local.start(Arc::new(surface)).inspect_err(|_| {
+                if fresh {
+                    kept_there::discard(&shared, ssh_host, &id);
+                }
+            })?;
             return Ok(Box::new(TunneledLink { inner, tunnel: Mutex::new(Some(tun)) }));
         }
-        self.local.start(Arc::new(HostSurface { shared, session, id, tunnel_addr: None }))
+        let record = Mutex::new(Some(RecordAt::File(shared.cfg.registry_dir.join("local").join(format!("{id}.jsonl")))));
+        self.local.start(Arc::new(HostSurface { shared, session, id, tunnel_addr: None, record }))
+    }
+}
+
+/// A line of the host for the window (`[...]`), cleaned.
+fn note(session: &Mutex<Session>, text: &str) {
+    let mut s = session.lock().unwrap();
+    if !s.purged {
+        crate::program::of_kind("codex").note(&mut s, text);
     }
 }
 
@@ -180,6 +202,8 @@ struct HostSurface {
     session: Arc<Mutex<Session>>,
     id: String,
     tunnel_addr: Option<SocketAddr>,
+    /// Where the record is kept, until the component takes it: a file of this computer, or the place in the home of the computer the work is done on.
+    record: Mutex<Option<RecordAt>>,
 }
 
 impl Surface for HostSurface {
@@ -190,12 +214,8 @@ impl Surface for HostSurface {
             s.model = Some(target.model.clone()); // what the status and the window header name
             (target, s.settings.cwd.clone())
         };
-        Ok(Begin {
-            target,
-            connect_addr: self.tunnel_addr,
-            record: self.shared.cfg.registry_dir.join("local").join(format!("{}.jsonl", self.id)),
-            cwd,
-        })
+        let record = self.record.lock().unwrap().take().ok_or("busy")?;
+        Ok(Begin { target, connect_addr: self.tunnel_addr, record, cwd })
     }
 
     fn turn_start(&self) {
@@ -205,12 +225,8 @@ impl Surface for HostSurface {
         }
     }
 
-    /// A line of the host for the window (`[...]`), cleaned.
     fn note(&self, text: &str) {
-        let mut s = self.session.lock().unwrap();
-        if !s.purged {
-            crate::program::of_kind("codex").note(&mut s, text);
-        }
+        note(&self.session, text);
     }
 
     /// A line of what the model said, as every adapter records agent text.

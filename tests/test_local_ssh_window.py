@@ -8,6 +8,7 @@ import json
 import os
 import stat
 import struct
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -494,3 +495,93 @@ def test_a_conversation_of_another_computer_is_remembered_as_the_one_in_front_an
                 again.keep("start_2_the_chat_of_another_computer_again.png")
             finally:
                 again.close()
+
+
+def test_a_conversation_over_ssh_is_kept_in_the_home_of_that_computer_and_an_earlier_record_of_this_one_is_moved_there():
+    """M30-P01, the owner's words of 2026-12-22 and his answer A: the work of a Local LLM chat over ssh is done on the other computer, so its record lives in the home of
+    that computer and not in the state folder of this one. A record that an earlier Lico kept here is moved there at the next start, the conversation goes on after the host
+    was started again, a second Lico that opens the same conversation is refused in words while the first has it, and a deleted session leaves no record there. `ssh` is the
+    stand-in that runs what it is asked in a folder of this machine."""
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        server = _dual_chat_server(("remote-llama",), "Remote SSH reply OK")
+        second = None
+        try:
+            cfg, mock = _dual_ssh_rig(root)
+            kept_there = root / "remote_hosts" / "gpu-box" / "user_home" / ".local" / "state" / "lico" / "kept" / "local"
+            c_args, _ = claude_args(root)
+            host_args = [*c_args, "--ssh", str(mock), "--ssh-config", str(cfg)]
+            made: dict[str, object] = {}
+
+            def turn(conn, sid, generation, request_id, text, replies):
+                assert conn.call(op="input", session=sid, generation=generation, request_id=request_id, text=text)["ok"] == 1
+                wait_for(lambda: len(server.bodies) == replies and next(s for s in conn.call(op="status")["sessions"] if s["session"] == sid)["activity"] == "idle")
+
+            def setup(win):
+                conn = Conn(win.socket)
+                new = conn.call(op="session.create", kind="local", endpoint=f"127.0.0.1:{server.port}", api="openai", model="remote-llama", ssh_host="gpu-box")
+                assert new["ok"] == 1, new
+                sid = new["session"]
+                turn(conn, sid, new["generation"], "r1", "remember the number 42", 1)
+                there, here = kept_there / f"{sid}.jsonl", Path(win.directory) / "state" / "lico" / "registry" / "local" / f"{sid}.jsonl"
+                said = wait_for(lambda: there.exists() and "Remote SSH reply OK" in (text := there.read_text()) and text)
+                assert "remember the number 42" in said and not here.exists(), "the record is on the other computer and not on this one"
+                assert (stat.S_IMODE(there.stat().st_mode), stat.S_IMODE(kept_there.stat().st_mode)) == (0o600, 0o700), "closed to everybody but its owner"
+                # the host ends the way a crash does, and the record is put where the Lico before this one kept it: on this computer, with nothing on the other
+                win.stop_host()
+                here.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                here.write_bytes(there.read_bytes())
+                here.chmod(0o600)
+                there.unlink()
+                made.update(sid=sid, there=there, here=here, earlier=here.read_bytes())
+                win.start_host()
+
+            with ProductWindow(host_binary=LICO, host_args=host_args, before_window=setup, env_extra={"LANG": "C.UTF-8"}) as w:
+                conn, sid, there, here = Conn(w.socket), str(made["sid"]), made["there"], made["here"]
+
+                def state(c=conn):
+                    return next(s for s in c.call(op="status")["sessions"] if s["session"] == sid)
+
+                if state()["state"] == "disconnected":
+                    assert conn.call(op="session.resume", session=sid, generation=state()["generation"])["ok"] == 1
+                wait_for(lambda: state()["state"] == "running")
+                # the start moved the earlier record: every byte is there, and only then it was removed here
+                assert there.read_bytes() == made["earlier"] and not here.exists()
+                w.click(*row_centre(w, sid))
+                wait_for(lambda: (u := w.ui())["selected"] == sid and any("was moved to gpu-box, where its work is done" in line for line in u["shown_lines"]))
+                # the conversation goes on with what was said before the host was started again
+                w.type_text("which number was it")
+                w.key("Return")
+                wait_for(lambda: len(server.bodies) == 2 and sum("Remote SSH reply OK" in line for line in w.ui()["shown_lines"]) >= 1 and state()["activity"] == "idle")
+                asked = json.dumps(server.bodies[1]["messages"])
+                assert "remember the number 42" in asked and "which number was it" in asked, asked
+                wait_for(lambda: "which number was it" in there.read_text())
+                w.settled()
+                if SCREENS:
+                    SCREENS.mkdir(parents=True, exist_ok=True)
+                    w.png(SCREENS / "record_kept_there_the_conversation_goes_on.png")
+
+                # a second Lico (its own state folder, the same session in it) opens the same conversation while this one has it: refused, in words
+                state2, runtime2 = root / "state2", Path(w.runtime) / "second"
+                (state2 / "registry").mkdir(mode=0o700, parents=True)
+                runtime2.mkdir(mode=0o700)
+                (state2 / "registry" / "sessions.json").write_bytes((Path(w.directory) / "state" / "lico" / "registry" / "sessions.json").read_bytes())
+                socket2 = str(runtime2 / "host.sock")
+                second = subprocess.Popen([str(LICO), "host", "--socket", socket2, "--state-dir", str(state2), "--sessions", "0", "--producing", "0", *host_args],
+                                          env=w.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                json.loads(second.stdout.readline())
+                conn2 = Conn(socket2)
+                refused = conn2.call(op="session.resume", session=sid, generation=state(conn2)["generation"])
+                assert (refused["ok"], refused["error"]) == (0, "record_held"), refused
+                lines2 = [line[1] for line in conn2.call(op="history", session=sid, before=state(conn2)["seq"] + 1, limit=50)["lines"]]
+                assert any("cannot be opened: another Lico has this conversation open" in line for line in lines2), lines2
+                assert "which number was it" in there.read_text(), "the record of the first is not touched"
+
+                # the session is deleted: its record on the other computer goes with it
+                assert conn.call(op="session.purge", session=sid, generation=state()["generation"])["ok"] == 1
+                wait_for(lambda: not there.exists())
+        finally:
+            if second is not None:
+                second.kill()
+                second.wait()
+            server.close()

@@ -347,6 +347,109 @@ fn user_parts_stores_compact_summary_without_base64_and_estimates_image_tokens()
     assert_eq!(fit(&parts_turns, newest_cost).start, 2, "UserParts is treated as a turn boundary");
 }
 
+// ---- a record in a place that is no file of this computer ----------------------------------------------------------------------------
+
+/// A place in memory, as the host gives one for a record kept elsewhere; `fail_adds` makes it write half of what is added and then say the place is away.
+#[derive(Clone, Default)]
+struct Place {
+    bytes: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    fail_adds: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    refuse: Option<Error>,
+}
+
+impl Place {
+    fn holding(bytes: &[u8]) -> Place {
+        let place = Place::default();
+        *place.bytes.lock().unwrap() = bytes.to_vec();
+        place
+    }
+    fn now(&self) -> Vec<u8> {
+        self.bytes.lock().unwrap().clone()
+    }
+    fn open(&self) -> Result<(Convo, Opened), Error> {
+        Convo::open_in(Box::new(self.clone()))
+    }
+}
+
+impl Store for Place {
+    fn load(&mut self) -> Result<(Vec<u8>, bool), Error> {
+        match &self.refuse {
+            Some(e) => Err(e.clone()),
+            None => Ok((self.now(), self.now().is_empty())),
+        }
+    }
+    fn cut(&mut self, len: u64) -> Result<(), Error> {
+        self.bytes.lock().unwrap().truncate(len as usize);
+        Ok(())
+    }
+    fn add(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        if self.fail_adds.load(std::sync::atomic::Ordering::SeqCst) {
+            self.bytes.lock().unwrap().extend_from_slice(&bytes[..bytes.len() / 2]);
+            return Err(Error::Away);
+        }
+        self.bytes.lock().unwrap().extend_from_slice(bytes);
+        Ok(())
+    }
+}
+
+#[test]
+fn a_record_in_a_place_holds_the_same_bytes_as_the_file_and_is_read_and_repaired_the_same() {
+    let dir = scratch("place");
+    let path = dir.join("a.jsonl");
+    let place = Place::default();
+    {
+        let (mut on_disk, _) = Convo::open(&path).unwrap();
+        let (mut there, opened) = place.open().unwrap();
+        assert_eq!(opened, Opened { loaded: 0, repaired_bytes: 0, created: true });
+        for m in sample().into_iter().take(3) {
+            on_disk.append(&m).unwrap();
+            there.append(&m).unwrap();
+        }
+        assert_eq!(there.messages(), &sample()[..3]);
+    }
+    let full = fs::read(&path).unwrap();
+    assert_eq!(place.now(), full, "byte for byte what the file holds");
+    let (c, opened) = place.open().unwrap();
+    assert_eq!((opened, c.messages()), (Opened { loaded: 3, repaired_bytes: 0, created: false }, &sample()[..3]));
+    let last_start = full[..full.len() - 1].iter().rposition(|b| *b == b'\n').unwrap() + 1;
+    for cut in last_start..full.len() {
+        let torn = Place::holding(&full[..cut]);
+        let (mut c, opened) = torn.open().unwrap();
+        if cut == full.len() - 1 {
+            assert_eq!((opened.loaded, opened.repaired_bytes, torn.now()), (3, 0, full.clone()), "a whole message that only lacks its newline gets it");
+        } else {
+            assert_eq!((opened.loaded, opened.repaired_bytes, torn.now()), (2, (cut - last_start) as u64, full[..last_start].to_vec()), "cut at {cut}");
+        }
+        c.append(&user("after the repair")).unwrap();
+        let (again, reopened) = torn.open().unwrap();
+        assert_eq!((reopened.loaded, reopened.repaired_bytes, again.messages().last()), (opened.loaded + 1, 0, Some(&user("after the repair"))));
+    }
+    let mut damaged = full.clone();
+    damaged.splice(0..0, b"not a message\n".iter().copied());
+    assert!(matches!(Place::holding(&damaged).open(), Err(Error::Corrupt { line: 1 })));
+    assert_eq!(Place::holding(&damaged).now(), damaged, "a damaged record is left as it is");
+    assert!(matches!(Place::holding(&vec![b'x'; MAX_FILE_BYTES as usize + 1]).open(), Err(Error::Full)));
+}
+
+#[test]
+fn a_place_that_fails_an_add_leaves_the_record_as_it_was_and_its_refusals_are_said_as_they_are() {
+    let place = Place::default();
+    let (mut c, _) = place.open().unwrap();
+    c.append(&user("kept")).unwrap();
+    let before = place.now();
+    place.fail_adds.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(c.append(&user("lost on the way")).unwrap_err(), Error::Away);
+    assert_eq!((place.now(), c.messages()), (before.clone(), &[user("kept")][..]), "the half that arrived is cut off again");
+    place.fail_adds.store(false, std::sync::atomic::Ordering::SeqCst);
+    c.append(&user("the next one")).unwrap();
+    let (c, opened) = place.open().unwrap();
+    assert_eq!((opened.loaded, c.messages().len()), (2, 2));
+    for refusal in [Error::Held, Error::Away, Error::Changed, Error::NoRoom, Error::NotOwnerOnly] {
+        let closed = Place { refuse: Some(refusal.clone()), ..Place::default() };
+        assert_eq!(closed.open().map(|_| ()).unwrap_err(), refusal);
+    }
+}
+
 // ---- the public names, the limits and what the crate does not use ----------------------------------------------------------------------
 
 #[test]
@@ -355,12 +458,12 @@ fn the_public_names_are_exactly_these_and_the_limits_have_their_values() {
     let mut found: Vec<String> = Vec::new();
     for line in source.lines() {
         if line.starts_with("pub ") {
-            let rest = line.trim_start_matches("pub ").trim_start_matches("const ").trim_start_matches("fn ").trim_start_matches("struct ").trim_start_matches("enum ");
+            let rest = line.trim_start_matches("pub ").trim_start_matches("const ").trim_start_matches("fn ").trim_start_matches("struct ").trim_start_matches("enum ").trim_start_matches("trait ");
             found.push(rest.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap().to_string());
         }
     }
     found.sort();
-    let mut expected: Vec<String> = ["MAX_LINE_BYTES", "MAX_FILE_BYTES", "Error", "Opened", "Convo", "Fitted", "estimate_tokens", "fit"].iter().map(|s| s.to_string()).collect();
+    let mut expected: Vec<String> = ["MAX_LINE_BYTES", "MAX_FILE_BYTES", "Error", "Store", "Opened", "Convo", "Fitted", "estimate_tokens", "fit"].iter().map(|s| s.to_string()).collect();
     expected.sort();
     assert_eq!(found, expected);
     assert_eq!(MAX_LINE_BYTES, 1024 * 1024);

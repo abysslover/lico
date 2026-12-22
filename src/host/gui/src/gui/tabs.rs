@@ -109,7 +109,7 @@ impl App {
         if row.provider != "local" && (row.is_global() || !row.bot.is_empty()) {
             return (Icon::Bot, 0xFF4E_D4B8);
         }
-        (super::super::chatcard::icon_of(&row.provider), super::super::chatcard::icon_argb(&row.provider))
+        (super::icon_of(&row.provider), super::icon_argb(&row.provider))
     }
 
     fn tab_caption(&self, row: &Row) -> String {

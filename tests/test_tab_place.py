@@ -109,7 +109,8 @@ def test_a_tab_dragged_into_a_gap_stands_there_for_the_window_and_the_host_and_t
 
             # 1. the last tab is dragged into the gap between the first two: the bar stands in that gap, and after the release the tab does
             x, y = gap_before(b)
-            tabs = held(c, x, y)
+            held(c, x, y)
+            tabs = wait_for(lambda: (t := w.ui()["tabs"]) and t["drag"] and t["drag"]["mark_x"] is not None and t)  # the bar is placed by the frame that draws it, a moment after the drag knows where it lands
             edge = {t["session"]: t["rect"] for t in tabs["items"]}
             assert tabs["drag"]["session"] == c and tabs["drag"]["lands"] and tabs["drag"]["before"] == b
             assert edge[a][2] <= tabs["drag"]["mark_x"] <= edge[b][0], "the bar is in the gap between the two tabs"

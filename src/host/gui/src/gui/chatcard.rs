@@ -11,7 +11,7 @@ use super::sidebar::BOTS_PATH;
 use super::sidebar_chats::ChatEntry;
 use super::sidebar_render::{clip_cols, tail_path};
 use super::ui::icons::{self, Icon};
-use super::ui::{memrow, Row};
+use super::ui::{icon_argb, icon_of, memrow, Row};
 use super::App;
 
 const GREEN: Color = Color::rgb(0x68, 0xE0, 0xA8);
@@ -340,32 +340,6 @@ pub(super) fn draw_glyph(buf: &mut [u32], width: usize, height: usize, state: St
     }
 }
 
-/// The provider's picture: the ones of the New session wizard.
-pub(super) fn icon_of(provider: &str) -> Icon {
-    match provider {
-        "claude" => Icon::Claude,
-        "local" => Icon::Local,
-        "browser" => Icon::Browser,
-        "agy" => Icon::Agy,
-        _ => Icon::Codex,
-    }
-}
-
-/// The colour of a program's picture as a number (the tab of the strip draws the same picture, `M29-P22`).
-pub(super) fn icon_argb(provider: &str) -> u32 {
-    argb(icon_ink(provider))
-}
-
-fn icon_ink(provider: &str) -> Color {
-    match provider {
-        "claude" => Color::rgb(0xF2, 0xAA, 0x6B),
-        "local" => Color::rgb(0xA8, 0xB8, 0xCC),
-        "browser" => Color::rgb(0x7F, 0xB4, 0xF2),
-        "agy" => Color::rgb(0xB8, 0xA2, 0xF2),
-        _ => Color::rgb(0x7A, 0xE0, 0xB8),
-    }
-}
-
 /// What was drawn for a card: what the window state and the tests read.
 #[derive(Clone, Default)]
 pub(super) struct Shown {
@@ -414,7 +388,7 @@ pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mu
     let lay = if count.is_empty() { layout(r, s, lh, time_w) } else { counted(layout(r, s, lh, time_w), controls.width(fs, &count), s) };
     let lay = if lost { keyed(lay, r, s) } else { lay };
     let ink = Color::rgb(0xEA, 0xF0, 0xF7);
-    icons::draw(buf, width, height, icon_of(&it.provider), lay.icon, argb(icon_ink(&it.provider)), ground);
+    icons::draw(buf, width, height, icon_of(&it.provider), lay.icon, icon_argb(&it.provider), ground);
     let cols = |r: Rect| ((r[2] - r[0]).max(24.0) / col_w) as usize;
     let (title_shown, title_line2) = title_lines(&it.title, cols(lay.title), cols(lay.folder));
     controls.text(fs, swash, buf, width, height, lay.title[0], lay.title[1], lay.title[2] as i32, &title_shown, if it.deleted { GREY } else { ink });

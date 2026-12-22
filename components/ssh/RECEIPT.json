@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.9,
-    "peak_mib": 20.7,
-    "wall_s": 2.51
+    "compile_s": 1.2,
+    "peak_mib": 81.0,
+    "wall_s": 5.69
   },
   "date": "2026-12-22",
-  "hash": "92dcfd386d98896d4ab8d3757fdff83cc1acb7e0630a5c59bc590b523c9d3931",
+  "hash": "38096b83fe03bbdf5e8b9e882aef2d82fd8229a38e61bed85ab0796e7baf5f50",
   "inputs": {
     "dependencies": [
       {
@@ -29,15 +29,15 @@
     "files": [
       [
         "Cargo.toml",
-        "082f84e7b21f8344bda10cc395545e83dbec5f11b804e6f389cbb31065f8a17e"
+        "ef6b43c9bb84258248390fbd15e5a02e0e96aef60910535a490bdfddc18096bf"
       ],
       [
         "SPEC.md",
-        "cceda8bb05d3218e8f0e0879158043b80983c7505a9f9617d2bd1cfa751b9043"
+        "760ae6efbc9af25503098d4c866983c9bb17ce31b16c575f811a80ebec0f811d"
       ],
       [
         "src/lib.rs",
-        "15742e66ecdbac9621c6ba1b4b7105b8a67adad6139435a43fa17a46be37139e"
+        "696eefce335717fb4b9cef708b83cce9d712b7f4c4695859bddc95d7f844abec"
       ],
       [
         "src/llm/classify.rs",
@@ -80,8 +80,16 @@
         "1436eda0417dc0c22bd11b46b6bd523db3c9fb544eb0f48f7ac7d6892d40995d"
       ],
       [
+        "src/ssh_record.rs",
+        "0752555c94aeeb6f03779e169aacd542949879e382fa84c5263faa935b7d4b9b"
+      ],
+      [
+        "src/ssh_record_tests.rs",
+        "bbf767564a7337d1028a400dc711f9545ebf16be26a54ce22cb30f4956bfb161"
+      ],
+      [
         "src/ssh_remote.rs",
-        "a9576d866112604d4fb34e43659d805b2d56a9458aa9d5624b2ed63f562c3497"
+        "339df7e39060f85ac2e14dad9a534f800f9751cef4045b373212219457720965"
       ],
       [
         "src/ssh_remote_tests.rs",
@@ -96,11 +104,11 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 33,
+    "count": 39,
     "failed": 0,
     "ignored": 0,
-    "passed": 33
+    "passed": 39
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.3"
+  "version": "0.0.4"
 }

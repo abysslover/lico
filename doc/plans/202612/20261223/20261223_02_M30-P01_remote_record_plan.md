@@ -1,7 +1,7 @@
 # M30-P01 Plan: The record of a Local LLM chat over ssh is kept on that computer
 
-- Status: in_progress
-- Version: 1.0.0
+- Status: done
+- Version: 1.0.1
 - Branch: `phase/M30-P01-remote-record`
 - Base: `main` (`30f8433`, `lico 0.9.99`)
 - Target release: `0.10.0` (the carry of the patch at 99)
@@ -44,6 +44,14 @@ A Local LLM session over ssh reaches a model server of another computer through 
 | The same against the real shared server: a record written through the held connection, read back, removed (a scratch name, nothing left there) | real measure, kept in the scratch folder of this phase |
 | The limits of the suite hold | `suite run --changed --receipts` |
 
+## What the work changed in this plan (1.0.1)
+
+- Four new errors of the record, not two: `Changed` (another program wrote to the record while the connection was lost) and `NoRoom` (the disk there is full) beside `Held` and `Away`.
+- A connection that was lost is made again once at the next line. The length of the record must be the one this side knows; a last line that this side cannot know to be written is cut and written again; any other length ends the session's writing with `Changed`.
+- The removal of a record waits for the lock (30 s when a session is deleted), because the far end of the session that is just ending lets go a moment later.
+- The request that is not answered within 10 s: the far end is also asked a word every 20 s so that a connection that died is noticed, and it leaves by itself after 75 s of silence, which frees the lock.
+- The record of a place in the component `lico-local` is tested in a file of its own (`tests/record_place.rs`), the contract file being near the size limit.
+
 ## Manual inspection
 
 What the owner can look at: a Local LLM chat on the other computer after this version, the file under `~/.local/state/lico/kept/local/` there, and no file for it under `registry/local/` here. The pictures of the window test are kept in the scratch folder of this phase.
@@ -51,8 +59,10 @@ What the owner can look at: a Local LLM chat on the other computer after this ve
 ## Progress
 
 - [x] S0 the measure of the other computer (read only) and the choice of the held connection with a lock
-- [ ] S1 `lico-ssh`: the held record and its far end
-- [ ] S2 `lico-convo`: the place; `lico-local`: the record in a place
-- [ ] S3 the host: the place for a session over ssh, the move of an earlier record, the removal
-- [ ] S4 the tests with a real host and window, the red runs, the real measure
-- [ ] S5 version, documents, receipts, gate, report
+- [x] S1 `lico-ssh`: the held record and its far end
+- [x] S2 `lico-convo`: the place; `lico-local`: the record in a place
+- [x] S3 the host: the place for a session over ssh, the move of an earlier record, the removal
+- [x] S4 the tests with a real host and window, the red runs, the real measure
+- [x] S5 version, documents, receipts, gate, report
+
+Report: [20261223_03_M30-P01_remote_record_report.md](../../../reports/202612/20261223/20261223_03_M30-P01_remote_record_report.md)

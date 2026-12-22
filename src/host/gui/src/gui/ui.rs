@@ -29,7 +29,7 @@ mod compose;
 pub(crate) mod row;
 #[path = "reconnect.rs"]
 pub(super) mod reconnect;
-pub(crate) use row::{clock_text, memrow, Row};
+pub(crate) use row::{clock_text, icon_argb, icon_of, memrow, Row};
 #[path = "clip.rs"]
 pub(super) mod clip;
 #[path = "search.rs"]
