@@ -3,6 +3,9 @@
 //! leaves the machine). A hit is two lines (the program, how long ago and the title; the folder), three when a saying holds the words (the saying under the folder). A click, or Enter on the hit
 //! the arrows are on, opens the conversation as a click on a card of Chats does (`chats_activate`); the pages are asked for one at a time (Page Down and `More`, Page Up and `Back`). Nothing here
 //! reads a program's files, and what a hit says was cleaned by the host.
+//!
+//! `M30-P03`: while the left side shows a folder of another computer, the words are asked of that computer (`find.words` with `ssh_host`): the Local LLM chats kept there are searched there, and the
+//! screen says where it looked. A hit of that computer opens as the card of such a chat does (`M30-P02`).
 
 use serde_json::{json, Value};
 use winit::event::KeyEvent;
@@ -37,6 +40,8 @@ pub struct Hit {
     pub session: Option<String>,
     /// The saying that holds the words, when the title and the folder do not.
     pub said: Option<String>,
+    /// The computer the conversation is kept on, when it is not this one (`M30-P03`).
+    pub ssh_host: Option<String>,
 }
 
 /// What the screen holds: the page on the screen, how to get to the next and the earlier ones, and where the keys are.
@@ -61,6 +66,8 @@ pub struct Words {
     pub unindexed: bool,
     /// What went wrong, in words (nothing was searched then).
     pub failure: Option<String>,
+    /// The other computer whose kept chats the screen searches (`M30-P03`): the one of the left side when the screen was opened or the words were asked; none for this machine.
+    pub there: Option<String>,
 }
 
 /// What a line of the screen stands for, for a click.
@@ -79,6 +86,10 @@ pub(crate) fn refusal(code: &str) -> String {
         "busy" => "The host is busy with other searches; try again.".into(),
         "record_not_found" => "That page is gone; ask again.".into(),
         "host_unreachable" | "host_timeout" => "The host did not answer in time.".into(),
+        "ssh_unreachable" => "That computer cannot be reached now.".into(),
+        "remote_python_missing" => "That computer has no python3, which the search there needs.".into(),
+        "record_refused" => "The folder of the chats on that computer is open to other people, so it is not read.".into(),
+        "remote_failed" => "That computer could not search its chats.".into(),
         other => format!("not searched ({other})"),
     }
 }
@@ -87,7 +98,16 @@ fn program_word(program: &str) -> &str {
     match program {
         "claude" => "Claude",
         "codex" => "Codex",
+        "local" => "Local LLM",
         other => other,
+    }
+}
+
+/// The word of the program in the narrow first cell of a drawn line: "Local LLM" does not fit there and would be cut in the middle of a word.
+fn program_cell(program: &str) -> &str {
+    match program {
+        "local" => "Local",
+        other => program_word(other),
     }
 }
 
@@ -119,6 +139,7 @@ impl Hit {
             account: text("account"),
             session: text("session"),
             said: text("said").filter(|s| !s.is_empty()).map(|s| shown(&s)),
+            ssh_host: text("ssh_host").filter(|h| !h.is_empty()),
         })
     }
 
@@ -132,7 +153,7 @@ impl Hit {
             provider_session: id,
             account: self.account.clone(),
             account_label: None,
-            ssh_host: None,
+            ssh_host: self.ssh_host.clone(),
             cwd,
             global: false,
             title: self.title.clone(),
@@ -158,15 +179,21 @@ impl Words {
             rows.push((why.clone(), Row::Nothing));
         } else if self.trail.is_empty() {
             rows.push(("Type the words you look for, then press Enter.".into(), Row::Nothing));
-            rows.push(("It looks in every conversation on this machine, in every folder: in its title, its folder and what was said.".into(), Row::Nothing));
+            rows.push((
+                match &self.there {
+                    Some(host) => format!("It looks in the Local LLM chats kept on {host}, in every folder there: in the title, the folder and what was said."),
+                    None => "It looks in every conversation on this machine, in every folder: in its title, its folder and what was said.".into(),
+                },
+                Row::Nothing,
+            ));
         } else if self.hits.is_empty() && self.cut && self.next.is_none() && self.unindexed {
             rows.push((format!("Nothing found for \"{}\" yet.", self.asked), Row::Nothing));
         } else if self.hits.is_empty() && self.cut && self.next.is_none() {
             rows.push((format!("Nothing found for \"{}\", but the host could not read everything in time: ask again in a minute.", self.asked), Row::Nothing));
         } else if self.hits.is_empty() && self.cut && self.next.is_some() {
-            rows.push((format!("Nothing so far has all of \"{}\".", self.asked), Row::Nothing));
+            rows.push((format!("Nothing so far has all of \"{}\"{}.", self.asked, self.place()), Row::Nothing));
         } else if self.hits.is_empty() {
-            rows.push((format!("Nothing has all of \"{}\".", self.asked), Row::Nothing));
+            rows.push((format!("Nothing has all of \"{}\"{}.", self.asked, self.place()), Row::Nothing));
         } else {
             let page = self.trail.len();
             let first = if page > 1 { format!("Page {page}   ") } else { String::new() };
@@ -177,7 +204,7 @@ impl Words {
                 (true, false) => "left",
                 (true, true) => "more so far",
             };
-            rows.push((format!("{first}\"{}\"   {} {word}", self.asked, self.matched), Row::Nothing));
+            rows.push((format!("{first}\"{}\"   {} {word}{}", self.asked, self.matched, self.place()), Row::Nothing));
         }
         if self.cut && self.next.is_some() {
             rows.push(("The host stopped reading here: More goes on from where it stopped.".into(), Row::Nothing));
@@ -212,6 +239,11 @@ impl Words {
 }
 
 impl Words {
+    /// Where the page on the screen was looked for, as the end of a line: nothing for this machine.
+    fn place(&self) -> String {
+        self.there.as_ref().map(|host| format!(" in the chats kept on {host}")).unwrap_or_default()
+    }
+
     /// How each line of `rows` is drawn over its text (the same length): a hit's first line is a row of the board, the folder and the saying under it are dim lines, the pages are buttons.
     pub(crate) fn looks(&self, now: u64) -> Vec<Look> {
         let mut seen: Vec<(usize, u8)> = Vec::new(); // how many lines of each hit were met
@@ -223,7 +255,7 @@ impl Words {
                     seen.push((i, 0));
                     let Some(hit) = self.hits.get(i) else { return Look::Plain };
                     if met == 0 {
-                        Look::Row { mark: Mark::Neutral, cells: vec![program_word(&hit.program).to_string(), hit.title.clone(), age_label(now, hit.at)], open: false, focused: self.focus == Some(i) }
+                        Look::Row { mark: Mark::Neutral, cells: vec![program_cell(&hit.program).to_string(), hit.title.clone(), age_label(now, hit.at)], open: false, focused: self.focus == Some(i) }
                     } else {
                         Look::Said(text.trim_start().to_string())
                     }
@@ -257,8 +289,9 @@ impl App {
             return;
         }
         self.panel_open(Step::Words);
+        let there = self.ui.sidebar.ssh_host.clone();
         if let Some(p) = self.ui.panel.as_mut() {
-            p.words = Some(Words::default());
+            p.words = Some(Words { there, ..Words::default() });
         }
     }
 
@@ -267,17 +300,24 @@ impl App {
         ("Search words".into(), w.rows(self.clock_now()).into_iter().map(|r| r.0).collect())
     }
 
-    /// Enter on the input line: a new search for the words typed (the first page).
+    /// Enter on the input line: a new search for the words typed (the first page), on the computer the left side shows now.
     pub(crate) fn words_ask(&mut self, text: &str) {
+        let there = self.ui.sidebar.ssh_host.clone();
+        if let Some(w) = self.words_mut() {
+            w.there = there;
+        }
         self.words_page(text.to_string(), vec![None]);
     }
 
-    /// Asks the page that starts at the last place of `trail` for `query`.
+    /// Asks the page that starts at the last place of `trail` for `query`, of the computer the search on the screen is of (a page goes on where its search began, whatever the left side shows by then).
     fn words_page(&mut self, query: String, trail: Vec<Option<String>>) {
         let has_proxy = self.ui.proxy.is_some();
         let mut request = json!({"op": "find.words", "query": query, "limit": PAGE});
         if let Some(Some(after)) = trail.last() {
             request["after"] = json!(after);
+        }
+        if let Some(host) = self.words_ref().and_then(|w| w.there.clone()) {
+            request["ssh_host"] = json!(host);
         }
         let Some(w) = self.words_mut() else { return };
         (w.focus, w.failure, w.asked, w.trail) = (None, None, query, trail);
@@ -392,8 +432,8 @@ impl App {
     /// The screen in the window's dump: what was asked, the hits by name and where the keys are.
     pub(crate) fn words_json(&self) -> Value {
         let Some(w) = self.words_ref() else { return Value::Null };
-        let hits: Vec<Value> = w.hits.iter().map(|h| json!({"handle": h.handle, "program": h.program, "title": h.title, "folder": h.folder, "said": h.said, "open": h.session})).collect();
-        json!({"asked": w.asked, "page": w.trail.len(), "matched": w.matched, "hits": hits, "next": w.next, "focus": w.focus, "pending": w.pending != 0, "cut": w.cut, "unindexed": w.unindexed, "failure": w.failure})
+        let hits: Vec<Value> = w.hits.iter().map(|h| json!({"handle": h.handle, "program": h.program, "title": h.title, "folder": h.folder, "said": h.said, "open": h.session, "ssh_host": h.ssh_host})).collect();
+        json!({"there": w.there, "asked": w.asked, "page": w.trail.len(), "matched": w.matched, "hits": hits, "next": w.next, "focus": w.focus, "pending": w.pending != 0, "cut": w.cut, "unindexed": w.unindexed, "failure": w.failure})
     }
 }
 

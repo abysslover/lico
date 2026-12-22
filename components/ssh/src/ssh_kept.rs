@@ -121,7 +121,11 @@ pub struct Listed {
 }
 
 fn one(line: &str) -> Option<Kept> {
-    let v: Value = serde_json::from_str(line).ok()?;
+    kept_of(&serde_json::from_str(line).ok()?)
+}
+
+/// A record as the far end names it (the search of `ssh_kept_find` names its hits the same way): none when its name is no name of a record.
+pub(crate) fn kept_of(v: &Value) -> Option<Kept> {
     let name = v.get("name")?.as_str().filter(|n| valid_record_name(n))?.to_string();
     let first: String = v.get("first").and_then(Value::as_str).unwrap_or("").chars().take(FIRST_MAX).collect();
     Some(Kept { name, bytes: v.get("bytes")?.as_u64()?, changed_at: v.get("at")?.as_u64()?, about: v.get("about").and_then(Value::as_object).cloned(), first })

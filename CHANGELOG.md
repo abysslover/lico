@@ -9,6 +9,18 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.2 — 2026-12-23 (`M30-P03`)
+
+- **The words of a chat kept on another computer are searched there.** A Local LLM chat over ssh has no record on this computer (since `0.10.0`) and no line of it is kept here (since `0.10.1`), so the word search of this machine could not find a word of it. Now, while the left side shows a folder of another computer, the magnifier looks in the Local LLM chats kept in the home of that computer, in every folder there, and the screen says so ("It looks in the Local LLM chats kept on ..."). A hit shows the title, the folder there and the saying that holds the words; Enter or a click opens it from its record there, as the card of such a chat does, or comes back to its tab when it is open. A page goes on where its search began, whatever the left side shows by then.
+  - The search runs on that computer (`lico-ssh`, `ssh_kept_find`): one bounded call over `ssh` that takes no lock and changes nothing. A chat is a hit when its title and folder together hold every word, or one saying of the person or of the model does; lines of tools are not searched. Only the note of a hit and the sayings that hold the words come back, never the conversation.
+  - **The words never appear on a command line**: they go to that computer on the standard input of the call, so another user of a shared computer cannot read them in the list of processes.
+  - What comes back is judged again on this computer by the judge of its own search: the values of secrets are hidden first, a chat whose words were only in a hidden value is no hit, and a hit never shows such a value.
+  - One call reads there for at most 3 seconds and 64 MiB, then says where it stopped; "More" goes on from there and no chat is passed over. There is no index on the other computer: the records are read at each search.
+  - `find.words` takes `ssh_host`; the answer and each hit name that computer, and a hit has the program `local`. `lico find WORDS --ssh-host HOST` asks the same from the command line. A computer that cannot be reached, has no `python3`, or keeps its records open to other users says so in a sentence.
+  - Not searched there: the conversations of Claude and Codex on that computer (the Chats tab lists them), and the two computers are not searched together in one list.
+- **Measured on the real shared server** (2026-12-23, two hosts of their own as two computers would be, nothing left there): a chat made by the first host was found by the second, which never saw it, by words of the person, by the word the model answered and by a word of its folder, in 0.29 to 0.32 s a call; `lico find --ssh-host` in 0.31 s; opened by the name of the hit and deleted. With 303 records made there for the measure (88.1 MiB, the three newest about 30 MiB each), a word only the oldest record holds was reached in 2 pages and 1.13 s together: the first page stopped at the 64 MiB bound after 2 records (0.65 s), the second read the other 301 (0.48 s).
+- **Components**: `lico-ssh` `0.0.6` (`ssh_kept_find`), `lico-chats` `0.0.3` (`chats::kept::found`), `lico-cli` `0.0.5` (`find --ssh-host`).
+
 ## 0.10.1 — 2026-12-23 (`M30-P02`)
 
 - **The Local LLM chats kept on a computer are cards, and a card opens the chat again.** The second phase of the owner's answer A to the card OD-239. Since `0.10.0` the record of such a chat is a file in the home of the other computer, but no list named it and a second computer could not open it.

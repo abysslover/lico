@@ -288,6 +288,8 @@ ipc_decision_tick = ["board"]
 ipc_decisions = ["board"]
 ipc_find_words = ["search"]
 ipc_find_words_tests = ["search"]
+ipc_find_words_there = ["search"]
+ipc_find_words_there_tests = ["search"]
 lead_table_tests = ["host_session"]
 lifecycle = ["host_session", "host_held"]
 driver_hubs_tests = ["host_session"]
@@ -534,6 +536,11 @@ reason = "what a name, a folder path and an input text may hold: the protocol ru
 glob = "components/claude-record/fixtures/*"
 tests = ["tests/test_conversation.py"]
 reason = "records of the real program, scrubbed: the unit tests and the contract test of the component `lico-claude-record` take them (include_str!), the hand-over through the protocol library in test_conversation"
+
+[[sources]]
+glob = "components/ssh/src/ssh_kept_find*.rs"
+tests = ["tests/test_words_window.py"]
+reason = "the word search of the chats kept on another computer (M30-P03): its test with a real window is in the file of the word search window, which the area ssh does not hold. The host asks it through ssh_port, so that a change of another part of the component does not select every search test"
 
 [[sources]]
 glob = "components/text/src/marks/table.rs"

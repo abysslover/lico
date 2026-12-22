@@ -587,3 +587,57 @@ fn every_line_has_a_look_and_a_hit_is_a_row_with_its_folder_and_saying_dim_under
     assert!(matches!(&looks[4], Look::Row { focused: true, .. }), "the hit the arrows are on is the ringed row");
     assert!(matches!(&looks[2], Look::Said(f) if f == "/work/one") && matches!(&looks[3], Look::Said(s) if s == "\"alpha said\""));
 }
+
+// another computer (M30-P03)
+
+fn kept_hit() -> Value {
+    let mut found = hit_json("local:s00000000000000aa", "Numbers", Some("/srv/work"), Some("person: the kiwi number"));
+    found["ssh_host"] = json!("gpu-box");
+    found
+}
+
+#[test]
+fn with_a_folder_of_another_computer_on_the_left_the_words_are_asked_of_that_computer_and_the_screen_says_where() {
+    let dir = Scratch::new("words-there");
+    let (socket, host) = fake_host(&dir, vec![page(vec![kept_hit()], 2, Some("local:s00000000000000aa")), page(vec![], 0, None)]);
+    let mut a = app(1.0, false);
+    (a.socket, a.ui.fixed_now, a.ui.sidebar.ssh_host) = (socket, Some(NOW), Some("gpu-box".into()));
+    a.words_toggle();
+    assert!(body(&a).iter().any(|l| l.contains("the Local LLM chats kept on gpu-box")) && !body(&a).iter().any(|l| l.contains("on this machine")), "{:?}", body(&a));
+    a.words_ask("kiwi");
+    let lines = body(&a);
+    assert!(lines.iter().any(|l| l.contains("\"kiwi\"   2 found so far in the chats kept on gpu-box")) && lines.iter().any(|l| l.contains("Local LLM  Numbers")), "{lines:?}");
+    let drawn = words(&a).looks(NOW);
+    assert!(drawn.iter().any(|l| matches!(l, Look::Row { cells, .. } if cells[0] == "Local" && cells[1] == "Numbers")), "the narrow first cell of the drawn line holds a whole word");
+    let e = words(&a).hits[0].entry();
+    assert_eq!((e.provider.as_str(), e.provider_session.as_str(), e.ssh_host.as_deref(), e.cwd.as_deref()), ("local", "s00000000000000aa", Some("gpu-box"), Some("/srv/work")), "what the card of such a chat is opened by");
+    assert_eq!(a.words_json()["there"], json!("gpu-box"));
+    a.ui.sidebar.ssh_host = None; // the left side goes elsewhere: a page goes on where its search began
+    assert!(a.words_press(&Key::Named(NamedKey::PageDown), false));
+    let asked = host.join().unwrap();
+    assert_eq!(asked, [json!({"op": "find.words", "query": "kiwi", "limit": 6, "ssh_host": "gpu-box"}), json!({"op": "find.words", "query": "kiwi", "limit": 6, "after": "local:s00000000000000aa", "ssh_host": "gpu-box"})]);
+    assert!(body(&a).iter().any(|l| l.contains("Nothing has all of \"kiwi\" in the chats kept on gpu-box.")), "{:?}", body(&a));
+}
+
+#[test]
+fn a_new_search_is_of_the_computer_the_left_side_shows_then_and_a_computer_that_cannot_search_says_why() {
+    let dir = Scratch::new("words-there-refused");
+    let (socket, host) = fake_host(&dir, vec![json!({"ok": 0, "error": "ssh_unreachable"}), page(vec![], 0, None)]);
+    let mut a = app(1.0, false);
+    (a.socket, a.ui.fixed_now, a.ui.sidebar.ssh_host) = (socket, Some(NOW), Some("gpu-box".into()));
+    a.words_toggle();
+    a.words_ask("kiwi");
+    assert_eq!(words(&a).failure.as_deref(), Some("That computer cannot be reached now."));
+    a.ui.sidebar.ssh_host = None;
+    a.words_ask("kiwi");
+    assert_eq!(host.join().unwrap()[1], json!({"op": "find.words", "query": "kiwi", "limit": 6}), "this machine again: no computer is named");
+    assert_eq!((words(&a).there.clone(), words(&a).failure.clone()), (None, None));
+    assert!(body(&a).iter().any(|l| l == "Nothing has all of \"kiwi\"."), "{:?}", body(&a));
+    // a page that the bound of one call ended before a hit: the place is said there too, and More goes on
+    let early = Words { there: Some("gpu-box".into()), asked: "kiwi".into(), trail: vec![None], cut: true, next: Some("local:s00000000000000aa".into()), ..Default::default() };
+    let rows: Vec<String> = early.rows(NOW).into_iter().map(|r| r.0).collect();
+    assert!(rows.iter().any(|l| l == "Nothing so far has all of \"kiwi\" in the chats kept on gpu-box.") && rows.iter().any(|l| l.contains("More >")), "{rows:?}");
+    for code in ["remote_python_missing", "record_refused", "remote_failed"] {
+        assert!(refusal(code).starts_with("Th") && !refusal(code).contains(code), "{code}: a sentence, not the word of the host");
+    }
+}

@@ -106,6 +106,9 @@ fn find_in(shared: &Arc<Shared>, items: &[ChatItem], terms: &Terms, limit: Optio
     answer(terms, &out, next_after(&out, items, from))
 }
 
+#[path = "find_words_there.rs"]
+pub(super) mod there; // the same words in the chats kept on another computer (M30-P03)
+
 #[cfg(test)]
 #[path = "find_words_tests.rs"]
 mod tests;

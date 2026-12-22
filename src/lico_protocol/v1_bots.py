@@ -7,6 +7,8 @@ from __future__ import annotations
 from .v1_base import BOOL, COMMON_REPLY_OPTIONAL, INT, MAX_PATH, STR, _COMMON_REQ, _OK, _V, _obj
 
 HISTORY = {"type": ["object", "null"], "required": {"state": {"type": STR, "enum": ["none", "building", "fresh", "partial"]}, "covered": {"type": INT, "minimum": 0}, "uncovered": {"type": INT, "minimum": 0}, "unread": {"type": INT, "minimum": 0}, "unusable": {"type": INT, "minimum": 0}, "late": {"type": INT, "minimum": 0}, "failed": {"type": [STR, "null"], "max_length": 32}}, "optional": {}}  # how the index of the conversations stood: `bot.find` and `find.words` say it the same way
+# another computer of the person, by the name of the person's ssh configuration (`find.words` there, M30-P03)
+_SSH_HOST = {"type": STR, "min_length": 1, "max_length": 128, "charset": "model"}
 
 BOT_INVENTORY = {
     "bot.pin": {"state": "host", "mutates": True},
@@ -49,9 +51,9 @@ BOT_REPLIES = {
     # the word search of the window (M25-P28e): the conversations of this machine whose title, folder or one saying holds every word; `hits` newest first, `matched` how many held them in the part of the list looked at, `looked` how many were looked at,
     # `next` the name to send as `after` for the page that follows (null: no more), `cut` what ended the search early, `history` how the index stood (as in `bot.find`)
     "find.words": _obj({"v": _V, "ok": _OK, "words": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 64}}, "cut": {"type": "array", "items": {"type": STR}}, "text": {"type": STR},
-                        "hits": {"type": "array", "items": {"type": "object", "required": {"handle": {"type": STR, "max_length": 160}, "program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "at": {"type": INT, "minimum": 0}, "title": {"type": STR, "max_length": 200},
-                                                                                        "folder": {"type": [STR, "null"], "max_length": MAX_PATH}, "account": {"type": [STR, "null"], "max_length": 64}, "session": {"type": [STR, "null"], "max_length": 64}, "said": {"type": [STR, "null"], "max_length": 400}}, "optional": {}}},
-                        "matched": {"type": INT, "minimum": 0}, "looked": {"type": INT, "minimum": 0}, "next": {"type": [STR, "null"], "max_length": 160}, "history": HISTORY}, COMMON_REPLY_OPTIONAL),
+                        "hits": {"type": "array", "items": {"type": "object", "required": {"handle": {"type": STR, "max_length": 160}, "program": {"type": STR, "enum": ["claude", "codex", "agy", "local"]}, "at": {"type": INT, "minimum": 0}, "title": {"type": STR, "max_length": 200},
+                                                                                        "folder": {"type": [STR, "null"], "max_length": MAX_PATH}, "account": {"type": [STR, "null"], "max_length": 64}, "session": {"type": [STR, "null"], "max_length": 64}, "said": {"type": [STR, "null"], "max_length": 400}}, "optional": {"ssh_host": _SSH_HOST}}},
+                        "matched": {"type": INT, "minimum": 0}, "looked": {"type": INT, "minimum": 0}, "next": {"type": [STR, "null"], "max_length": 160}, "history": HISTORY}, {**COMMON_REPLY_OPTIONAL, "ssh_host": _SSH_HOST}),
 }
 
 BOT_REQUESTS = {
@@ -71,7 +73,7 @@ BOT_REQUESTS = {
     "bot.memory": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 40}}, {**_COMMON_REQ, "previous": {"type": BOOL}}),
     "bot.refresh": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 40}}, _COMMON_REQ),
     # the word search (M25-P28e): `query` is one to eight words (at most 64 characters each, 200 in all), `limit` how many hits to show, `after` the name a reply gave as `next`
-    "find.words": _obj({"query": {"type": STR, "min_length": 1, "max_length": 200}}, {**_COMMON_REQ, "limit": {"type": INT, "minimum": 1, "maximum": 30}, "after": {"type": STR, "min_length": 1, "max_length": 160}}),
+    "find.words": _obj({"query": {"type": STR, "min_length": 1, "max_length": 200}}, {**_COMMON_REQ, "limit": {"type": INT, "minimum": 1, "maximum": 30}, "after": {"type": STR, "min_length": 1, "max_length": 160}, "ssh_host": _SSH_HOST}),
 }
 
 

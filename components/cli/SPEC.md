@@ -1,4 +1,4 @@
-# lico-cli 0.0.4: the specification
+# lico-cli 0.0.5: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -22,7 +22,7 @@ The code was extracted from `src/host/hostd/src/` without changing behaviour.
 | `choices_cli` | `request(verb, session, args, generation)`. |
 | `continue_cli` | `request(session, args)`. |
 | `decision_cli` | `request`, `answer_target`, `typed_card`, `answer_request`. |
-| `find_cli` | `request(args)`. |
+| `find_cli` | `request(args)`: `find WORDS [--limit N] [--after NAME] [--ssh-host HOST]`; with `--ssh-host` the words are searched in the Local LLM chats kept on that computer (M30-P03). |
 | `login_cli` | `NO_CODE`, `code_of`, `end_earlier`, `read_code`. |
 | `mcp_stdio` | `run(args)` — bounded loopback JSON-RPC stdio-to-HTTP relay for `lico mcp-stdio FILE`. |
 | `real_screen_cli` | `parse_request(args)`, `cli(args, socket)`. |
@@ -48,7 +48,7 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 
 ## Versioning
 
-`0.0.4` (`Cargo.toml` and `RECEIPT.json`): `cli::USAGE` says how a Local LLM chat kept on another computer is listed (`chat list --ssh-host HOST --cwd DIR`) and opened by its name (`session create --kind local --ssh-host HOST --resume NAME`) (M30-P02). 0.0.3: `session place ID [BEFORE]` added to the commands and to `cli::USAGE` (M29-P18).
+`0.0.5` (`Cargo.toml` and `RECEIPT.json`): `find` takes `--ssh-host HOST`, once (M30-P03). 0.0.4: `cli::USAGE` says how a Local LLM chat kept on another computer is listed (`chat list --ssh-host HOST --cwd DIR`) and opened by its name (`session create --kind local --ssh-host HOST --resume NAME`) (M30-P02). 0.0.3: `session place ID [BEFORE]` added to the commands and to `cli::USAGE` (M29-P18).
 
 ## Tests
 

@@ -59,6 +59,25 @@ pub(super) fn items(shared: &Shared, host: &str, cwd: &str, sessions: &[Arc<Mute
     }
 }
 
+/// The folder a kept chat was held in, as its note says it: a path of that computer or one from the home sign, and the home there when the note names none (or
+/// something that is no path).
+fn folder_of(kept: &Kept) -> String {
+    let noted = kept.about.as_ref().and_then(|a| a.get("cwd")).and_then(|c| c.as_str());
+    noted.filter(|c| lico_util::shape::valid_path_shape(c) && (*c == "~" || c.starts_with("~/") || c.starts_with('/'))).unwrap_or("~").to_string()
+}
+
+/// Records of `host` that something else named (the word search there, M30-P03) as items of a list: each in the folder its note names, the title as the list
+/// of its folder gives it, a session of this host that holds it named as open.
+pub fn found(shared: &Shared, host: &str, kept: Vec<Kept>) -> Vec<ChatItem> {
+    let sessions = shared.sessions.read().unwrap().clone();
+    kept.into_iter()
+        .map(|k| {
+            let cwd = folder_of(&k);
+            item(k, host, &cwd, &sessions)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "kept_tests.rs"]
 mod tests;

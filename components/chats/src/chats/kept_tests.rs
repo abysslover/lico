@@ -75,3 +75,39 @@ fn a_kept_chat_is_an_item_of_its_folder_with_the_title_of_its_note_or_its_first_
     std::fs::set_permissions(home.join(".local/state/lico/kept/local"), std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(items(&shared, "far", folder, &[]).0.is_empty());
 }
+
+#[test]
+fn a_record_something_else_named_is_an_item_in_the_folder_its_note_says_and_in_the_home_when_the_note_says_none_or_no_path() {
+    let scratch = Scratch::new("chats_kept_found");
+    let shared = shared_with_ssh(&scratch.0);
+    let noted = |name: &str, about: Option<&str>| Kept {
+        name: name.into(),
+        bytes: 10,
+        changed_at: 1_700_000_000,
+        about: about.map(|a| serde_json::from_str(a).unwrap()),
+        first: "the first words".into(),
+    };
+    let kept = vec![
+        noted("s00000000000000aa", Some("{\"cwd\":\"/srv/work\",\"title\":\"The plan\"}")),
+        noted("s00000000000000bb", Some("{\"cwd\":\"~/notes\"}")),
+        noted("s00000000000000cc", Some("{\"cwd\":\"work/here\"}")),
+        noted("s00000000000000dd", Some("{\"cwd\":\"/srv/a\\nb\"}")),
+        noted("s00000000000000ee", Some("{\"cwd\":7}")),
+        noted("s00000000000000ff", None),
+    ];
+    let items = found(&shared, "far", kept);
+    let said: Vec<(&str, &str, &str)> = items.iter().map(|it| (it.provider_session.as_str(), it.cwd.as_deref().unwrap(), it.title.as_str())).collect();
+    assert_eq!(
+        said,
+        vec![
+            ("s00000000000000aa", "/srv/work", "The plan"),
+            ("s00000000000000bb", "~/notes", "the first words"),
+            ("s00000000000000cc", "~", "the first words"),
+            ("s00000000000000dd", "~", "the first words"),
+            ("s00000000000000ee", "~", "the first words"),
+            ("s00000000000000ff", "~", "the first words"),
+        ],
+        "the order is kept: the search there gave the newest first"
+    );
+    assert!(items.iter().all(|it| it.provider == "local" && it.ssh_host.as_deref() == Some("far") && it.open_session.is_none() && it.updated_at == 1_700_000_000));
+}

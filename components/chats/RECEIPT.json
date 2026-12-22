@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.5,
-    "peak_mib": 69.8,
-    "wall_s": 1.19
+    "compile_s": 2.3,
+    "peak_mib": 77.5,
+    "wall_s": 1.42
   },
   "date": "2026-12-22",
-  "hash": "a4bccff518674371def32e1e7cf9d4451d2a2561b2b0c3e1651a306e4bc48619",
+  "hash": "8b2f94c52ce1dc86f5861a9673ef284fa91209f4baf7c01214f884fd601b63d2",
   "inputs": {
     "dependencies": [
       {
@@ -46,7 +46,7 @@
         "name": "lico-sayings"
       },
       {
-        "hash": "0c50bef9b17cd7db75828765c9a61e8f422e86fa4a31820cddffaa19af40353b",
+        "hash": "32beaca46604074cd781dc35bee2e8a4e7edb1e99983f3ae2bb01c3709cd1f9e",
         "name": "lico-ssh"
       },
       {
@@ -70,11 +70,11 @@
     "files": [
       [
         "Cargo.toml",
-        "e171c364a089362307230c95439cced6b87a413c0d7ec55d20f7b69decda5f3e"
+        "293c114b1471c7444448a2ef0b8b134927e661671e404e5ee141bface497fd00"
       ],
       [
         "SPEC.md",
-        "a1e701b9417fea468b9dd4e0523b9ee4469bdcfa4b836471b0226f6d2efa446f"
+        "736d6d56158862cd173f9f6166ce40584db67f97be7385e3da5f21e049226165"
       ],
       [
         "src/chats/agy.rs",
@@ -94,11 +94,11 @@
       ],
       [
         "src/chats/kept.rs",
-        "1d182bac3479a4debc9e4dc85d7cafe449b9bf8882a190931e311a346c05c5cf"
+        "ad61cf9a9ba36ca46745e37da0439f0c23e42144a94e59658cf90566583959f0"
       ],
       [
         "src/chats/kept_tests.rs",
-        "08be2c10c41c7522cd5e824c2e5649309bd82d2eaa9f8155651c65630aa3c46f"
+        "e48bada7d9221ae4a8280af2a1494e55b68b6fbcb0415dc8054ea6cd15b21300"
       ],
       [
         "src/chats/kin.rs",
@@ -181,11 +181,11 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 70,
+    "count": 71,
     "failed": 0,
     "ignored": 0,
-    "passed": 70
+    "passed": 71
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.2"
+  "version": "0.0.3"
 }

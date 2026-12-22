@@ -136,6 +136,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("find.words", "query") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= lico_search::bot_find::MAX_QUERY),
             ("find.words", "limit") => in_range(value, 1, lico_search::bot_find::MAX_LIMIT as i64),
             ("find.words", "after") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= 160),
+            ("find.words", "ssh_host") => matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
             ("bot.session", "chat") => valid_str(value, 160),
             ("bot.session", "before") => in_range(value, 0, i64::MAX),
             ("bot.session", "bytes") => in_range(value, 1, bots_read::PAGE_MAX as i64),
@@ -408,7 +409,10 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "bot.move" => bots_ops::move_bot(shared, text(request, "bot"), text(request, "dir")),
         "bot.list" => bots_ops::list(shared),
         "bot.find" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::find(shared, &bot, text(request, "query"), request.get("kind").and_then(Value::as_str), int(request, "limit").map(|n| n as usize))),
-        "find.words" => find_words::find(shared, text(request, "query"), int(request, "limit").map(|n| n as usize), request.get("after").and_then(Value::as_str)),
+        "find.words" => match (request.get("ssh_host").and_then(Value::as_str), int(request, "limit").map(|n| n as usize), request.get("after").and_then(Value::as_str)) {
+            (Some(host), limit, after) => find_words::there::find(shared, host, text(request, "query"), limit, after), // the chats kept on that computer (M30-P03)
+            (None, limit, after) => find_words::find(shared, text(request, "query"), limit, after),
+        },
         "bot.memory" => bots_ops::memory(shared, text(request, "bot"), request.get("previous").and_then(Value::as_bool).unwrap_or(false)),
         "bot.refresh" => bots_refresh::refresh(shared, text(request, "bot")),
         "bot.session" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::session(shared, &bot, text(request, "chat"), int(request, "before"), int(request, "bytes").map(|n| n as usize))),

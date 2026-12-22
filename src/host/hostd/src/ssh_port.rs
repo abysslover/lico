@@ -4,6 +4,10 @@
 
 pub(crate) use lico_ssh::ssh::{ssh_check, ssh_hosts, valid_ssh_host};
 pub(crate) use lico_ssh::ssh_remote::{folder_git, folder_list, folder_read};
+pub(crate) use lico_ssh::ssh_kept_find; // the word search of the chats kept there (`ipc/find_words_there.rs`, M30-P03)
+pub(crate) use lico_ssh::ssh_record::valid_record_name;
+#[cfg(test)]
+pub(crate) use lico_ssh::testing::stand_in;
 
 pub(crate) struct RemoteHostPort;
 
