@@ -153,6 +153,46 @@ def test_a_tab_dragged_into_a_gap_stands_there_for_the_window_and_the_host_and_t
             assert order(w.settled()) == [bot, a, c, b] and hosts() == [a, c, b] and w.ui()["sidebar"]["dirmenu"]["flash"] is None, "no refusal was shown"
 
 
+def test_a_tab_that_is_closed_and_opened_again_is_the_last_tab_and_no_other_tab_moves():
+    """M29-P20 (the owner's answer to the card OD-235): a tab that was dismissed with its cross and is opened again from its card in Chats stands last, as a new tab does. The two
+    tabs that stayed do not move when it comes back, the host's list is in the same order, and the order is the same after the next list from the host."""
+    with usual_umask(), private_dir() as directory:
+        made: dict = {}
+
+        def first(w):
+            conn = Conn(w.socket)
+            work = Path(w.directory) / "work" / "repo"
+            for name in ("one", "two", "three"):
+                made[name] = new_claude(conn, name=name, cwd=str(work))
+            begin(conn, *made["one"], "lines:2", rid="said")           # it has a conversation: the cross dismisses its tab and deletes nothing
+            wait_for(lambda: status_of(conn, made["one"][0]).get("activity") == "idle" and status_of(conn, made["one"][0])["seq"] > 2)
+
+        with ProductWindow(host_binary=LICO, host_args=claude_args(directory)[0], before_window=last_in(lambda w: repo_named(w.directory, "repo"), first)) as w:
+            conn = Conn(w.socket, timeout=30)
+            one, two, three = (made[name][0] for name in ("one", "two", "three"))
+            hosts = lambda: [s["session"] for s in conn.call(op="status")["sessions"]]
+            assert order(w.settled()) == [one, two, three] == hosts()
+            keep(w, "reopened_1_three_tabs.png")
+            # 1. the cross of the first tab: the tab is gone, the two after it come one place nearer, and the host keeps the session at its place of the list
+            w.click(*centre(w.tab(one)["close_rect"]))
+            wait_for(lambda: status_of(conn, one).get("tab_closed") is True and status_of(conn, one)["state"] == "disconnected")
+            wait_for(lambda: order(w.settled()) == [two, three])
+            assert hosts() == [one, two, three]
+            places = {s: w.tab(s)["rect"] for s in (two, three)}
+            keep(w, "reopened_2_the_first_tab_closed.png")
+            # 2. its card in Chats: the tab comes back as the last one, in front; the two others stand where they stood
+            w.click(*centre(w.ui()["sidebar"]["chats_tab_rect"]))
+            card = wait_for(lambda: (s := w.ui()["sidebar"]) and s["chats_loading"] is False and next((e for e in s["chats_entries"] if e["open_session"] == one and e["rect"]), None))
+            assert card["state"] == "closed", card
+            w.click(*centre(card["rect"]))
+            wait_for(lambda: w.ui()["selected"] == one and status_of(conn, one)["state"] == "running" and "tab_closed" not in status_of(conn, one))
+            back = wait_for(lambda: (a := w.settled()) and order(a) == [two, three, one] and a)
+            assert hosts() == [two, three, one], "the host's list is in the order of the tabs"
+            assert {s: w.tab(s)["rect"] for s in (two, three)} == places, "no other tab moved when the tab came back"
+            assert back["tabs"]["items"][-1]["session"] == one
+            keep(w, "reopened_3_back_as_the_last_tab.png")
+
+
 class ScriptedWindow(ProductWindow):
     """A window that is not started: its accounts are the ones a test gives it, one for each time it is asked."""
 

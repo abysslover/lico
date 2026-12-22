@@ -71,6 +71,17 @@ fn words(code: &str) -> String {
 }
 
 impl App {
+    /// The person opens a tab that was dismissed: it is a tab again and stands last, as a new tab does, so that no other tab moves (M29-P20, the owner's answer to OD-235). The host
+    /// puts the session at the same place of its list when it hears of it; a tab that is open stays where it is, and so does a line of the list when no tabs are shown.
+    pub(crate) fn tab_opened_again(&mut self, session: &str) {
+        let Some(at) = self.ui.rows.iter().position(|r| r.session == session && r.tab_closed) else { return };
+        self.ui.rows[at].tab_closed = false;
+        if self.tabs_shown() {
+            let row = self.ui.rows.remove(at);
+            self.ui.rows.push(row);
+        }
+    }
+
     /// A press on the tab of `session`: the drag is armed, unless the tab is a pinned Bot's or the only one.
     pub(crate) fn tab_drag_arm(&mut self, session: &str, x: f32, y: f32) {
         let pinned = self.ui.rows.iter().any(|r| r.session == session && bot_switch::is_pinned(r));

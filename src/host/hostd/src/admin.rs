@@ -368,11 +368,8 @@ pub fn session_rebind(shared: &Arc<Shared>, session: &str, generation: i64, acco
         s.set_state(State::Disconnected);
         return Err(code);
     }
+    crate::core::open_tab(shared, &found);
     let mut s = found.lock().unwrap();
-    if s.tab_closed {
-        s.tab_closed = false;
-        crate::flags::mark_dirty();
-    }
     crate::program::of_kind(s.provider).note(&mut s, "[account changed]");
     Ok(obj(json!({"session": s.id, "generation": s.generation})))
 }

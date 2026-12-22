@@ -65,6 +65,12 @@ def test_host_restart_recovers_sessions_as_disconnected_with_bindings_and_histor
             seqs = [s for s, _ in read_log(log, sid)]
             assert seqs == list(range(len(seqs)))
             assert sessions(conn)[sid]["state"] == "running" and sessions(conn)[sid]["account"] == a
+            # a person closes a tab and opens it again (M29-P20, the owner's answer to OD-235): a dismissed tab keeps its place in the list, and when it comes back it is the last one, said and written
+            assert conn.call(op="session.close", session=sid, generation=resumed["generation"], hide_tab=True)["ok"] == 1
+            assert list(sessions(conn)) == [sid, first] and sessions(conn)[sid]["tab_closed"] is True
+            assert conn.call(op="session.resume", session=sid, generation=sessions(conn)[sid]["generation"])["ok"] == 1
+            assert list(sessions(conn)) == [first, sid] and "tab_closed" not in sessions(conn)[sid]
+            wait_for(lambda: list(registered(directory)) == [first, sid] and "tab_closed" not in registered(directory)[sid])
         finally:
             host.stop()
 

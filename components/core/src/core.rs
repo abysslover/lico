@@ -215,6 +215,20 @@ pub fn find(shared: &Shared, wanted: &str) -> Option<Arc<Mutex<Session>>> {
     shared.sessions.read().unwrap().iter().find(|s| s.lock().unwrap().id == wanted).cloned()
 }
 
+/// Opens the tab of a session again (M29-P20, the owner's answer to the card OD-235): the tab is no longer dismissed and the session stands last in the list, as a new tab does, so
+/// that no other tab moves when one comes back. A session whose tab is open is left where it is. Called with no session locked: the list is locked first and then the session, the
+/// order of locks of `find`.
+pub fn open_tab(shared: &Shared, session: &Arc<Mutex<Session>>) {
+    let mut list = shared.sessions.write().unwrap();
+    if !std::mem::take(&mut session.lock().unwrap().tab_closed) { return; }
+    if let Some(from) = list.iter().position(|s| Arc::ptr_eq(s, session)) {
+        let opened = list.remove(from);
+        list.push(opened);
+    }
+    drop(list);
+    crate::flags::mark_dirty(); // the registry is written in the order of the list
+}
+
 /// A target of another execution generation is stale: nothing is dispatched to it.
 pub fn check_generation(s: &Session, generation: Option<i64>) -> Result<(), &'static str> {
     match generation {
@@ -462,8 +476,8 @@ pub fn session_resume(shared: &Arc<Shared>, session: &str, generation: i64) -> R
         found.lock().unwrap().generation -= 1;
         return Err(code);
     }
-    let mut s = found.lock().unwrap();
-    if s.tab_closed { s.tab_closed = false; crate::flags::mark_dirty(); }
+    open_tab(shared, &found);
+    let s = found.lock().unwrap();
     Ok(obj(json!({"session": s.id, "generation": s.generation})))
 }
 

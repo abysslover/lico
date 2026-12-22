@@ -97,11 +97,8 @@ pub fn route_person_input(shared: &Shared, input: &PersonInput<'_>) -> PersonRou
             s.record_input(request_id, text, Origin::Person, now_secs());
             let _ = s.peer_turn.turn_fifo.pop_back();
             s.advance_input(request_id, InputState::Observed);
-            if s.tab_closed {
-                s.tab_closed = false;
-                lico_core::flags::mark_dirty();
-            }
         }
+        lico_core::core::open_tab(shared, &found); // the person wrote into a tab that was dismissed: it is a tab again, the last one (M29-P20)
         match crate::call_room::dispatch_leading_mentions(shared, session, &targets, &clean_body, &context_bundle) {
             Ok(_calls) => {
                 return PersonRoute::Handled(Ok(obj(json!({

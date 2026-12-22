@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.96 — 2026-12-22 (`M29-P20`)
+
+- **A tab that is opened again stands last.** The owner's answer to the card OD-235: a tab that was closed and is opened again is the last tab, as a new tab is. Until now it came back to its old place in the middle of the strip and every tab after it moved one place to the right, so `Alt+1..9` reached another tab than before. Now opening a tab never moves another tab; only closing one brings the tabs after it one place nearer.
+  - The host puts the session last in its list whenever a dismissed tab becomes a tab again: a resume, its card in Chats, a change of its account, or the person writing into it. The order is written, so a restart keeps it.
+  - The window shows the tab at the last place at once, before the host answers, and a dismissed conversation that is only looked at is drawn there too, so nothing moves when the host hears of it.
+  - A pinned Bot stays the first tab. A tab that was never closed is not moved by any of this.
+  - Components: `lico-core 0.0.9` (`core::open_tab`), `lico-calls 0.0.5`.
+
 ## 0.9.95 — 2026-12-22 (`M29-P19`)
 
 - **The strip shows the tabs of the folder on the left.** The owner's words of 2026-12-22: once the folder is decided, the sessions that belong to it are to be shown, the browser tabs and the terminals among them, and none of another work place. Until now every open conversation, terminal and browser page of the host stood in one row, whatever folder the person worked in.

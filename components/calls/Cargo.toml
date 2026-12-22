@@ -1,6 +1,6 @@
 [package]
 name = "lico-calls"
-version = "0.0.4"
+version = "0.0.5"
 edition = "2021"
 description = "Session transfers, handoff formatting, agent send/history tools, pending human approvals, session input and mention routing, persistent call rooms, and continuation records, without host state ownership."
 publish = false

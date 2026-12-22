@@ -127,11 +127,8 @@ fn holder_of(shared: &Shared, kind: &str, conversation: &str) -> Option<(String,
 fn reopen(shared: &Arc<Shared>, session: &str, state: &str, start: bool) -> Result<Option<serde_json::Map<String, Value>>, &'static str> {
     let found = find(shared, session).ok_or("unknown_session")?;
     if state == "running" || (state == "disconnected" && !start) {
-        let mut s = found.lock().unwrap();
-        if s.tab_closed {
-            s.tab_closed = false;
-            crate::flags::mark_dirty();
-        }
+        crate::core::open_tab(shared, &found);
+        let s = found.lock().unwrap();
         return Ok(Some(obj(json!({"session": s.id, "generation": s.generation}))));
     }
     if state == "disconnected" {

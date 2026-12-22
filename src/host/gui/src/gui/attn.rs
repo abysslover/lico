@@ -380,8 +380,10 @@ impl App {
         // stand in the order of the host's list, which is the order in which they were opened. Nothing that a session says or does moves its tab, and the groups and
         // the lines of the list keep that order too.
         let mut numbered = super::super::bot_switch::pinned_first(self.ui.rows.iter().filter(|r| shown(r, &self.session)));
-        let others: Vec<String> = self.ui.rows.iter().filter(|r| shown(r, &self.session) && !numbered.contains(&r.session)).map(|r| r.session.clone()).collect();
-        numbered.extend(others);
+        // A tab that comes back is the last one (M29-P20, the owner's answer to OD-235). The host puts it there when it hears of it; a dismissed tab that is only looked at (it is in
+        // front and the host was told nothing yet) is drawn there already, so that nothing moves when the host hears.
+        let (open, back): (Vec<&Row>, Vec<&Row>) = self.ui.rows.iter().filter(|r| shown(r, &self.session) && !numbered.contains(&r.session)).partition(|r| show_all || !r.tab_closed);
+        numbered.extend(open.into_iter().chain(back).map(|r| r.session.clone()));
         let number_of = |row: &Row| numbered.iter().position(|id| *id == row.session).map_or(0, |at| at + 1);
         if self.ui.group_by_workspace {
             let mut roots: Vec<String> = Vec::new();
@@ -572,9 +574,28 @@ mod tests {
         a.ui.rows[1].tab_closed = true;
         a.refresh_list();
         assert_eq!(a.ui.numbered, vec!["s_closed", "s_new"], "the ones after a closed tab come one place nearer");
-        a.ui.rows[1].tab_closed = false;
+        a.session = "s_old".into(); // the person looks at the dismissed one: the host was told nothing yet and still says it is dismissed, at its old place of the list
         a.refresh_list();
-        assert_eq!(a.ui.numbered, vec!["s_closed", "s_old", "s_new"], "a tab that is opened again comes back to its own place");
+        assert_eq!(a.ui.numbered, vec!["s_closed", "s_new", "s_old"], "a dismissed tab that is looked at is drawn last: no other tab moves for it (M29-P20)");
+        let back = a.ui.rows.remove(1); // the host heard: the tab is open and the session is the last of its list
+        a.ui.rows.push(Row { tab_closed: false, ..back });
+        a.refresh_list();
+        assert_eq!(a.ui.numbered, vec!["s_closed", "s_new", "s_old"], "and it stands where it was drawn when the host says it is open again");
+        a.session.clear();
+        a.ui.rows[0].tab_closed = true;
+        a.tab_opened_again("s_closed");
+        a.refresh_list();
+        assert_eq!(a.ui.numbered, vec!["s_new", "s_old", "s_closed"], "the person opens a dismissed tab: the last place at once, before the host answers");
+        a.tab_opened_again("s_new");
+        a.refresh_list();
+        assert_eq!(a.ui.numbered, vec!["s_new", "s_old", "s_closed"], "a tab that is open stays where it is");
+        (a.ui.workbench, a.ui.menu) = (false, false); // no tabs are shown: the lines of the list keep the order of the host
+        assert!(!a.tabs_shown());
+        a.ui.rows[0].tab_closed = true;
+        a.tab_opened_again("s_new");
+        a.refresh_list();
+        assert_eq!(a.ui.numbered, vec!["s_new", "s_old", "s_closed"], "a line of the list does not move when it is chosen");
+        assert!(!a.ui.rows[0].tab_closed);
     }
     #[test]
     fn pinned_bots_are_the_first_tabs_newest_pin_first_and_the_numbers_of_the_list_follow_the_tabs() {

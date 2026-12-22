@@ -97,10 +97,11 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             _ => return Err("session_exited"),
         }
     }
-    if origin == Origin::Person && s.tab_closed { s.tab_closed = false; lico_core::flags::mark_dirty(); }
+    let comes_back = origin == Origin::Person && s.tab_closed;
     let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
     let reply = obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false}));
     drop(s);
+    if comes_back { lico_core::core::open_tab(shared, &found); } // the person wrote into a tab that was dismissed: it is a tab again, the last one (M29-P20)
     if origin == Origin::Person && !has_attachment { lico_core::hooks::input_sent(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
     Ok(reply)
 }

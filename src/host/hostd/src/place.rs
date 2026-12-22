@@ -63,6 +63,24 @@ mod tests {
     }
 
     #[test]
+    fn a_tab_that_is_opened_again_stands_last_and_an_open_tab_stays_where_it_is() {
+        let w = world(&[ONE, TWO, THREE]);
+        [ONE, TWO, THREE].iter().for_each(|id| w.with(id, |s| s.provider = "claude"));
+        let first = crate::core::find(&w.shared, ONE).unwrap();
+        crate::core::open_tab(&w.shared, &first);
+        assert_eq!(order(&w.shared), [ONE, TWO, THREE], "its tab is open: nothing moves");
+        first.lock().unwrap().tab_closed = true;
+        assert_eq!(order(&w.shared), [ONE, TWO, THREE], "a dismissed tab keeps its place in the list");
+        crate::core::open_tab(&w.shared, &first);
+        assert_eq!(order(&w.shared), [TWO, THREE, ONE], "opened again: the last place, as a new tab (M29-P20)");
+        assert!(!first.lock().unwrap().tab_closed);
+        crate::registry::save(&w.shared);
+        assert_eq!(written(&w.shared), [TWO, THREE, ONE], "the registry is written in that order");
+        crate::core::open_tab(&w.shared, &first);
+        assert_eq!(order(&w.shared), [TWO, THREE, ONE]);
+    }
+
+    #[test]
     fn a_place_that_changes_nothing_is_answered_and_an_unknown_or_deleted_session_is_refused() {
         let w = world(&[ONE, TWO, THREE]);
         assert_eq!(place(&w.shared, TWO, Some(TWO)).unwrap()["place"], 1, "before itself");

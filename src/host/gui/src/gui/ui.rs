@@ -498,9 +498,7 @@ impl App {
     /// Go to a session: its view is attached, the one before is detached (its draft stays with it).
     pub(crate) fn switch_to(&mut self, id: &str) {
         self.park_active_call_draft();
-        if let Some(r) = self.ui.rows.iter_mut().find(|r| r.session == id) {
-            r.tab_closed = false;
-        }
+        self.tab_opened_again(id);
         self.ui.scroll = 0;
         self.ui.sel = None;
         self.ui.behind = false;
