@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.3 — 2026-12-23 (`M30-P04`)
+
+- **The archive says what it does not copy, and what it keeps of a chat that moved.** The last phase of the owner's answer A to the card OD-239. The archive (`lico archive`) copies files of this computer and never deletes what it kept. The three phases before moved the record of a Local LLM chat over ssh to the computer where its work is done and left no line of it here, but the archive was not looked at, and nothing said what follows for it.
+  - `lico archive --status` always says `not copied: a Local LLM chat over ssh (it is kept on its own computer)`: a person who set an archive so that nothing is lost is told which conversations are outside it.
+  - A chat of an earlier version was copied while its record was a file of this computer. When the record moves, the archive counts the file as gone and keeps its copy, so words of that chat stay in the archive folder. The status counts these copies: `lico: Local LLM chats no longer on this computer: N (deleted, or kept on their own computer); the copies made before stay here`. A count, never a name or a word.
+  - Nothing is removed and a pass does what it did. Whether such copies stay is the owner's to say (the card OD-241).
+- **The milestone M30 is closed**: a conversation lives in the home of the computer where the work was done (`0.10.0` the record there, `0.10.1` found and opened again from any computer of the person, `0.10.2` its words searched there, `0.10.3` the archive and the manual).
+- **Components**: `lico-archive` `0.0.2` (the two lines of the status).
+
 ## 0.10.2 — 2026-12-23 (`M30-P03`)
 
 - **The words of a chat kept on another computer are searched there.** A Local LLM chat over ssh has no record on this computer (since `0.10.0`) and no line of it is kept here (since `0.10.1`), so the word search of this machine could not find a word of it. Now, while the left side shows a folder of another computer, the magnifier looks in the Local LLM chats kept in the home of that computer, in every folder there, and the screen says so ("It looks in the Local LLM chats kept on ..."). A hit shows the title, the folder there and the saying that holds the words; Enter or a click opens it from its record there, as the card of such a chat does, or comes back to its tab when it is open. A page goes on where its search began, whatever the left side shows by then.

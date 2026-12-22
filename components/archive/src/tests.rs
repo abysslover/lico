@@ -497,6 +497,37 @@ fn what_the_manifest_says_is_told_as_counts_and_sizes_only() {
 }
 
 #[test]
+fn the_status_counts_the_chat_records_that_left_this_computer_and_says_what_is_never_copied() {
+    let t = tree();
+    let state = ".local/state/lico";
+    for name in ["skiwi7", "squince8"] {
+        put(&source(&t, &format!("{state}/registry/local/{name}.jsonl")), b"{\"v\":1,\"t\":\"user\",\"text\":\"plum\"}\n");
+    }
+    put(&source(&t, &format!("{state}/registry/sessions.json")), b"{\"sessions\":[]}\n");
+    put(&source(&t, &format!("{state}/lico-log/skiwi7.jsonl")), b"a shown line\n");
+    put(&source(&t, &format!("{state}/registry/local/skiwi7.about")), b"a note\n");
+    put(&source(&t, ".claude/projects/registry/local/skiwi7.jsonl"), b"{\"a\":3}\n");
+    run_pass(&t);
+    let said = |lines: &[String]| lines.iter().filter(|l| l.contains("no longer on this computer")).cloned().collect::<Vec<_>>();
+    let lines = status_lines(&t.arch.0);
+    assert!(said(&lines).is_empty(), "every record is still here: {lines:?}");
+    assert!(lines.iter().any(|l| l == "not copied: a Local LLM chat over ssh (it is kept on its own computer)"), "{lines:?}");
+
+    // The chat moves to its computer (or is deleted): its record and its log of shown lines leave this computer. Files that are no record of a chat leave too: a note beside the record, the
+    // list of sessions, and a file of Claude whose path only looks like the place of a record.
+    for gone in ["registry/local/skiwi7.jsonl", "registry/local/skiwi7.about", "lico-log/skiwi7.jsonl", "registry/sessions.json"] {
+        fs::remove_file(source(&t, &format!("{state}/{gone}"))).unwrap();
+    }
+    fs::remove_file(source(&t, ".claude/projects/registry/local/skiwi7.jsonl")).unwrap();
+    run_pass(&t);
+    let lines = status_lines(&t.arch.0);
+    assert_eq!(said(&lines), ["lico: Local LLM chats no longer on this computer: 1 (deleted, or kept on their own computer); the copies made before stay here"], "only the record counts: {lines:?}");
+    assert!(lines.iter().find(|l| l.starts_with("lico:")).unwrap().contains("4 gone from the source"), "{lines:?}");
+    assert_eq!(fs::read(archived(&t, "lico", "main/registry/local/skiwi7.jsonl")).unwrap(), b"{\"v\":1,\"t\":\"user\",\"text\":\"plum\"}\n", "the copy stays");
+    assert!(lines.iter().all(|l| !l.contains("skiwi7") && !l.contains("plum")), "no name and no word is told: {lines:?}");
+}
+
+#[test]
 fn a_pass_the_host_starts_is_this_program_once_and_in_a_capped_scope_only_when_there_can_be_one() {
     let exe = Path::new("/the/lico");
     let words = |c: &std::process::Command| std::iter::once(c.get_program()).chain(c.get_args()).map(|a| a.to_string_lossy().to_string()).collect::<Vec<_>>();

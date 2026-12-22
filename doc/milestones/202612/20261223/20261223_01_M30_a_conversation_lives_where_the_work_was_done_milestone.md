@@ -1,7 +1,7 @@
 # M30 - A Conversation Lives Where The Work Was Done
 
-- Status: in progress (M30-P01 done and published, `0.10.0`, pull request #42; M30-P02 done and published, `0.10.1`, pull request #43; M30-P03 done, `0.10.2`; M30-P04 next)
-- Version: 1.0.4
+- Status: done (2026-12-23; M30-P01 `0.10.0` pull request #42, M30-P02 `0.10.1` pull request #43, M30-P03 `0.10.2` pull request #44, M30-P04 `0.10.3`; the owner's own look at it (G3) and the card OD-241 are open)
+- Version: 1.0.5
 - Project: Lico
 - Updated: 2026-12-23
 - Follows: M29-P23 (`30f8433`, `lico 0.9.99`)
@@ -56,7 +56,7 @@ So a connection per written line would cost a third of a second each time, and a
 | M30-P01 | The record there: the held connection with its lock (`lico-ssh`), the record component takes a place that is not a file of this computer (`lico-convo`, `lico-local`), the host gives it, the move of a record of an earlier version, the removal when a session is deleted | `0.10.0` | done ([report](../../../reports/202612/20261223/20261223_03_M30-P01_remote_record_report.md)) |
 | M30-P02 | The list: the chats kept on a computer are cards when the person is connected to it; a card opens the chat again with the lines of its record | `0.10.1` | done ([report](../../../reports/202612/20261223/20261223_05_M30-P02_chats_kept_there_report.md)) |
 | M30-P03 | The word search reads the chats kept on the computer the person is connected to | `0.10.2` | done ([report](../../../reports/202612/20261223/20261223_07_M30-P03_words_kept_there_report.md)) |
-| M30-P04 | The manual, what `lico archive` says of these records, the close of the milestone | `0.10.3` | not started |
+| M30-P04 | The manual, what `lico archive` says of these records, the close of the milestone | `0.10.3` | done ([report](../../../reports/202612/20261223/20261223_09_M30-P04_close_report.md)) |
 
 ## Notes
 
@@ -67,3 +67,28 @@ So a connection per written line would cost a third of a second each time, and a
 - 2026-12-23: the owner answered the card OD-240 with B: no log of shown lines is kept on this computer for a Local LLM chat over ssh, and a log already kept here is removed after the lines were shown from the record once. It became step S7 of M30-P02. How "shown from the record once" was built: the log an earlier version kept is removed at the first start that read the record there with the conversation in it (its lines are on the screen at that moment and stay there from memory), and never while that computer does not answer or while the record there is not the conversation of this computer.
 - 2026-12-23: M30-P02 is done (`0.10.1`). Beyond its plan: each line of the record says when it was said (the times of a conversation shown again come from the record, so a record written by `0.10.1` is not opened by `0.10.0`); a session is told the name of its own record after its first start, so that a record deleted from elsewhere is said to be gone; two causes of tests that failed now and then were found and repaired (an interrupted read taken for a closed connection, a stand-in program started while it was still open for writing). What it leaves: after a restart of the host the tab shows one line until the conversation goes on (reading the record when the tab is opened would show it at once and costs a connection per tab); deleting a chat that was opened from a second computer deletes it for the first too.
 - 2026-12-23: M30-P03 is done (`0.10.2`). The word search of the chats kept on another computer runs there, as the owner said ("managed by searching there after connecting"): the window searches the computer the left side is on, the words go on the standard input of the call and never on a command line, and what comes back is judged again here with the values of secrets hidden. What it leaves: there is no index there (the records are read at each search, 3 s and 64 MiB a call, then "More"); the Claude and Codex conversations of that computer are listed in Chats but their words are not searched; the two computers are not searched in one list.
+- 2026-12-23: M30-P04 is done (`0.10.3`) and closes the milestone. Found while preparing it: the archive (`lico archive`) had copied the record of such a chat while it was a file of this computer, and keeps that copy after the move, because it never deletes what it kept. The phase removes nothing; the status of the archive says what it does not copy and counts the copies that stay. Whether they stay is the card OD-241.
+
+## When done
+
+Closed on 2026-12-23 with `lico 0.10.3`. Each point of "Done when", and where it was shown:
+
+| Point | Shown by |
+|---|---|
+| 1. The record is a file in the home of that computer, written line by line, and no copy of it is in the state folder here | M30-P01: the tests of `lico-ssh` `ssh_record` and of the host, and the real measure on the real shared server (the file there with `0700`/`0600`, nothing here). Since M30-P02 the log of shown lines of such a chat is not a file here either (the owner's answer B to the card OD-240) |
+| 2. A record of an earlier version is moved: copied, compared by SHA-256, then removed here | M30-P01: the tests of the move (a copy that fails changes nothing here and leaves nothing there) and the real measure |
+| 3. Two computers cannot write one record at once | M30-P01: the lock held by the far end, the second refused in plain words; M30-P02 real measure: an open while the first held it was refused (`record_held`) |
+| 4. The chats kept on a computer are listed when the person is connected to it, and one can be opened from another computer | M30-P02: cards of the Chats tab, `lico chat list --ssh-host`, `lico session create --kind local --ssh-host HOST --resume NAME`; real measure with two hosts of their own as two computers |
+| 5. The word search finds words in the chats kept on the computer the person is connected to | M30-P03: the magnifier and `lico find WORDS --ssh-host HOST`; real measure 0.29 to 0.32 s a call |
+| 6. The limits hold | the gate of each phase (no file over 800 lines, the budget of the suite unchanged, every receipt matches, the scans of the publication routine) |
+
+What did not get done, said as it is:
+
+- **The owner has not looked at it yet (G3).** His running host and window are of an earlier version. After he starts the new one, each of his three Local LLM chats over ssh moves its record to its computer at its first start.
+- **The archive keeps what it copied before the move** (found in M30-P04). Words of those three chats, as they were at the last pass before the move, stay in the archive folder; nothing removes them. The card OD-241 asks whether they stay (recommended) or go.
+- **After a restart of the host the tab of such a chat holds one line** until the conversation goes on (typing, or Ctrl+R); the lines of tool calls and the notices that are not part of the conversation are not shown again.
+- **Nothing of such a chat can be read while that computer is off**, and its administrator can read the text there: the costs the owner accepted with answer A.
+- **Not searched by words there**: the Claude and Codex conversations of that computer. The two computers are not searched in one list, and there is no index there (3 s or 64 MiB a call, then "More").
+- **Deleting a chat that was opened from a second computer deletes it for the first too.** A record whose computer does not answer at the moment its session is deleted stays there (it is listed as a card, and can be deleted from there).
+- **One rare failure of a test of `ssh_record`** (the first line added to a silent far end, 2 in some 300 runs) stays open: its cause was not found. What interrupts a timed read on this machine was not identified either; the read of the model server takes it up again now, and some 30 other timed reads of the tree were not looked at.
+- **The suite uses a stand-in for `ssh`.** The real computer was measured by the real measures of the phases, which are kept in their scratch folders and are not run by the suite.

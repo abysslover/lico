@@ -159,6 +159,16 @@ fn report_lines(report: &Report, dry_run: bool) -> Vec<String> {
     lines
 }
 
+/// What the status says of the one kind of conversation the archive cannot hold (M30): a Local LLM chat over ssh is kept in the home of the computer where its work is done, so no file of this
+/// computer is its record and no pass finds one.
+const NOT_COPIED: &str = "not copied: a Local LLM chat over ssh (it is kept on its own computer)";
+
+/// Whether a path of the manifest is the record of a Local LLM chat: Lico's own, `<home>/registry/local/<session>.jsonl`, and not an old copy kept beside a newer one. Such a record leaves this
+/// computer when its chat is deleted, and since `0.10.0` when its chat is one over ssh (the record moves to that computer); the copy the archive made before stays, as every copy does.
+fn chat_record(agent: &str, path: &str) -> bool {
+    agent == "lico" && path.contains("/registry/local/") && path.ends_with(".jsonl")
+}
+
 /// What the manifest says, per program: how many paths, how big, the oldest and newest time, how many are gone from the source, how many old copies are kept beside newer ones.
 fn status_lines(dir: &Path) -> Vec<String> {
     let state = manifest::load(dir);
@@ -191,6 +201,11 @@ fn status_lines(dir: &Path) -> Vec<String> {
         .iter()
         .map(|(agent, r)| format!("{agent}: {} files, {}, {} gone from the source, {} old copies kept, first kept {}, last change {}", r.files, bytes_text(r.bytes), r.gone, r.prev, day_text(r.oldest.unwrap_or(0)), day_text(r.newest)))
         .collect();
+    let left = state.iter().filter(|((agent, path), e)| chat_record(agent, path) && e.event == "gone").count();
+    if left > 0 {
+        lines.push(format!("lico: Local LLM chats no longer on this computer: {left} (deleted, or kept on their own computer); the copies made before stay here"));
+    }
+    lines.push(NOT_COPIED.to_string());
     if let Some(said) = std::fs::read_to_string(dir.join(LAST_PASS)).ok().filter(|t| t.len() < 16 * 1024) {
         lines.extend(said.lines().map(|l| format!("last pass: {l}")));
     }

@@ -1,6 +1,6 @@
 [package]
 name = "lico-archive"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 description = "Lico's own byte-exact copy of the conversations Claude Code, Codex and agy keep, made by one steady, paced and bounded pass that never writes to a source and never deletes what it has kept, with the command `lico archive`, its schedule and the SHA-256 it fingerprints with."
 publish = false

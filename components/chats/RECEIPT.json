@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.3,
-    "peak_mib": 77.5,
-    "wall_s": 1.42
+    "compile_s": 1.5,
+    "peak_mib": 79.2,
+    "wall_s": 0.93
   },
   "date": "2026-12-22",
-  "hash": "8b2f94c52ce1dc86f5861a9673ef284fa91209f4baf7c01214f884fd601b63d2",
+  "hash": "5faf730c698875055953ae99d7329ce1243d3af2037de720d16d5270eb86337d",
   "inputs": {
     "dependencies": [
       {
@@ -62,7 +62,7 @@
         "name": "lico-zstd"
       },
       {
-        "hash": "8fbb0dee429a369fe5ead1c093d2a01eaf67afcf60c4da545605064328751a29",
+        "hash": "1a7ce67756e629cf07af10f579189a61a4a3f6edf88d4d87ab3b8369f8607f05",
         "name": "lico-archive (dev)"
       }
     ],

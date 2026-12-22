@@ -1,4 +1,4 @@
-# lico-archive 0.0.1: the specification
+# lico-archive 0.0.2: the specification
 
 **Purpose.** Keep Lico's own byte-exact copy of every conversation the programs (Claude Code, Codex, agy) keep, in a folder the person names, so that what a program removes by its own policy, without asking, is not lost. The copy is made by one steady pass that is paced and bounded, never writes to a source and never deletes what it has kept; and the pass says, in counts and sizes only, what it did. It owns the command `lico archive` and the schedule that runs it from the host; it reads no conversation, only copies the files.
 
@@ -25,6 +25,7 @@ The public names are exactly these three.
 - **I7** What a pass says is counts and sizes only: no name and no word of a conversation.
 - **I8** A dry run (`--dry-run`) writes nothing into the archive folder and nothing to a source; it says what it would copy.
 - **I9** The schedule starts a child process of the program itself and holds nothing of the copying in the host's memory; a pass that dies takes nothing with it.
+- **I10** The status (`--status`) says what the archive cannot hold and what it keeps of it (M30: a Local LLM chat over ssh is kept in the home of the computer where its work is done). Always: `not copied: a Local LLM chat over ssh (it is kept on its own computer)`. And when the manifest names records of Local LLM chats (`<home>/registry/local/<session>.jsonl` of Lico's own record) that are gone from this computer, because the chat was deleted or its record moved to its computer: how many, and that the copies made before stay (I3 holds for them as for every copy). Only the manifest is read for it, and the line is a count (I7).
 
 ## Errors
 
@@ -36,8 +37,10 @@ None cross the boundary as a type: `run` answers with an exit code and the messa
 
 ## Versioning
 
-A change of the manifest format, of what a pass may touch, of the exit codes or flags of `run`, or of the command line of the schedule's child is a new version. The host and the executable pin `=0.0.1` (the path dependency and the receipt).
+A change of the manifest format, of what a pass may touch, of the exit codes or flags of `run`, or of the command line of the schedule's child is a new version. The host and the executable hold it by the path dependency and the receipt.
+
+`0.0.2` (M30-P04): the status says two more lines (invariant I10). Nothing a pass does, no flag and no exit code changed.
 
 ## Tests
 
-Unit tests (`src/tests.rs`, 27, moved whole with the code: the rules of a pass, the manifest, the SHA-256, the walk of the folders, the schedule's command) and the contract (`tests/contract.rs`, 7, the public names only, in a private home of invented files and with the environment set to it under one lock): a copy is byte-exact and a second run takes only what grew; a source is never written and what was kept stays when the source is gone; a link is left out and said; what a pass says is counts and sizes only; a pass that would leave the disk too full stops and exits 0; the command without a folder, with a bad flag or with a relative folder; the SHA-256 vectors in any pieces. The real executable is checked from outside by `tests/test_archive_cli.py` (a private home, no host and no window).
+Unit tests (`src/tests.rs`, 28: the 27 moved whole with the code (the rules of a pass, the manifest, the SHA-256, the walk of the folders, the schedule's command) and the two lines of the status of I10) and the contract (`tests/contract.rs`, 7, the public names only, in a private home of invented files and with the environment set to it under one lock): a copy is byte-exact and a second run takes only what grew; a source is never written and what was kept stays when the source is gone; a link is left out and said; what a pass says is counts and sizes only; a pass that would leave the disk too full stops and exits 0; the command without a folder, with a bad flag or with a relative folder; the SHA-256 vectors in any pieces. The real executable is checked from outside by `tests/test_archive_cli.py` (a private home, no host and no window).
