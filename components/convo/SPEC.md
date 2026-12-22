@@ -1,4 +1,4 @@
-# lico-convo 0.1.2 — specification
+# lico-convo 0.1.3 — specification
 
 Approved by the owner on 2026-11-17 (M16-P05, shown on the screen before anything was built; questions Q1 to Q4 answered yes). `tests/` states each line as a test. Marks: **SEEN IN CODE**, **KNOWN FROM DOCUMENTATION**, **PROPOSED**.
 
@@ -14,11 +14,11 @@ Approved by the owner on 2026-11-17 (M16-P05, shown on the screen before anythin
 |---|---|---|
 | Purpose | The conversation record of one local session on disk, and the choice of how much of it fits a context window. Nothing else: no network, no model, no tools. | PROPOSED |
 | Dependencies | `lico-llm-wire` (the types `Message` and `ToolCall`), `serde_json =1.0.154` (the program's pin), `std`. Layer 1 (above `llm-wire`). | SEEN IN CODE (pin) / PROPOSED |
-| Version | `0.1.2` | PROPOSED |
+| Version | `0.1.3` | PROPOSED |
 | Open | `Convo::open(path) -> Result<(Convo, Opened), Error>`; `Opened { loaded, repaired_bytes, created }`: creates the directory (`0700`) and the file (`0600`) when missing, reads every line, repairs a torn last line | PROPOSED |
 | A place that is not a file | `trait Store: Send { load() -> Result<(Vec<u8>, bool), Error>; cut(len: u64); add(bytes) }` and `Convo::open_in(Box<dyn Store>)`: the same record, read, repaired and appended the same way, in a place the caller opened (M30-P01: the host keeps the record of a conversation that works on another computer in the home of that computer). `Convo::open(path)` is `open_in` with the file of this computer. An `add` that fails leaves the record as it was (the place is asked to cut back) | SEEN IN CODE |
 | Read, append | `messages() -> &[Message]`; `append(&Message) -> Result<(), Error>`: one line, written in one `write_all` and synced; `System` messages are refused (the system prompt is built for each request, never stored) | PROPOSED |
-| Line format | `{"v":1,"t":"user","text":..}`, `{"v":1,"t":"assistant","text":..,"calls":[{"id","name","arguments"}]}`, `{"v":1,"t":"tool","call_id","name","content"}`; no other key is ever written | PROPOSED |
+| Line format | `{"v":1,"t":"user","text":..}`, `{"v":1,"t":"assistant","text":..,"calls":[{"id","name","arguments"}]}`, `{"v":1,"t":"tool","call_id","name","content"}`; a line may also say when it was said, `"at": <seconds since 1970>` (0.1.3, M30-P02: `append_at(&Message, Option<u64>)` writes it, `append` writes none, `times() -> &[Option<u64>]` gives it back beside `messages()`; a value that is no whole number of seconds is `Corrupt`); no other key is ever written. A line with `at` is refused by a reader before 0.1.3 | PROPOSED |
 | Errors | `Error { Io(kind), Corrupt { line }, NotOwnerOnly, NotARegularFile, SystemNotStored, TooLarge, Full, Held, Away, Changed, NoRoom }` (the last four are said only by a place that is not a file of this computer: another program has the record, the place does not answer, the record is not as this conversation left it, the place has no room): a symlink or a non-regular file, or a file readable by group or others, is refused; a line over 1 MiB is `TooLarge`; a file over 8 MiB is `Full` (the adapter says "start a new conversation"; what is sent is fitted separately) | PROPOSED |
 | Fit | `estimate_tokens(&Message) -> u32` (bytes over 3.5, rounded up, plus 4 per message) and `fit(messages, budget_tokens) -> Fitted { start, dropped_turns, tokens, too_big }`: the newest turns whose estimates sum to at most `budget` (the caller subtracts the system prompt, the tool definitions and the room for the answer); whole turns only, oldest dropped first; the newest turn is always kept, and `too_big` says it alone is over | PROPOSED (report 119: the estimate and the default 8,192) |
 | Limits | `MAX_LINE_BYTES` 1 MiB, `MAX_FILE_BYTES` 8 MiB: the whole conversation is held in memory, so this is the memory bound of one session | PROPOSED |

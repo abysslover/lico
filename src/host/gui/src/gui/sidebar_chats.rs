@@ -80,7 +80,10 @@ pub(super) fn chats_error_text(code: &str) -> String {
     match code {
         "chat_running_elsewhere" => "That chat is running in another terminal; it cannot be resumed from here. Use the + button for a new session.".into(),
         "unknown_op" => "This host is another build than this window and does not know chats; run `lico host stop`, then reopen the window.".into(),
-        other => other.to_string(),
+        "record_not_found" => "That conversation is no longer on that computer.".into(),
+        "record_format" => "That conversation has no note of its server and model on that computer, so it cannot be opened from here.".into(),
+        "ssh_unreachable" => "That computer cannot be reached now.".into(),
+        other => super::local_rows::record_refusal(other).map_or_else(|| other.to_string(), str::to_string),
     }
 }
 
@@ -300,6 +303,9 @@ impl App {
             "mode": "auto", // every program starts in `auto`, `agy` too (`M25-P09`, the owner's words of 2026-11-26): the host answers its requests with the one-shot yes and says so; the program's own skip flag is not passed
             "resume_id": entry.provider_session,
         });
+        if entry.provider == "local" {
+            req = kept_there_request(&entry); // a Local LLM chat kept on another computer (`M30-P02`): no account and no mode, the computer is named and its note says the rest
+        }
         if let Some(ref acc) = entry.account {
             req["account"] = json!(acc);
         }
@@ -310,7 +316,7 @@ impl App {
         if let Some(ref c) = created_cwd {
             req["cwd"] = json!(c);
         }
-        self.ui.flash = Some(format!("Resuming {} session...", entry.provider));
+        self.ui.flash = Some(if entry.provider == "local" { "Opening the conversation kept on that computer...".into() } else { format!("Resuming {} session...", entry.provider) });
         self.dirty = true;
 
         let local_created_cwd = if entry.ssh_host.is_some() { None } else { created_cwd };
@@ -636,6 +642,15 @@ fn resume_folder(entry: &ChatEntry) -> Option<String> {
     if entry.global || gone { None } else { entry.cwd.clone() }
 }
 
+/// The request that opens a Local LLM chat kept on another computer: its record by its name and the computer, nothing of the server (the host reads the note there).
+fn kept_there_request(entry: &ChatEntry) -> Value {
+    let mut request = json!({"op": "session.create", "kind": "local", "resume_id": entry.provider_session});
+    if let Some(host) = &entry.ssh_host {
+        request["ssh_host"] = json!(host);
+    }
+    request
+}
+
 /// The place an ssh host's list is of: the Bots address, the host's home (`~`) or its folder (M25-P18: the Bots address was `lico://home`).
 fn ssh_place(global_scope: bool, cwd: &str) -> String {
     if global_scope { BOTS_PATH.to_string() } else if cwd.is_empty() { "~".to_string() } else { cwd.to_string() }
@@ -680,5 +695,15 @@ mod tests {
         let text = chats_error_text("unknown_op");
         assert!(text.contains("another build") && text.contains("lico host stop"), "{text}");
         assert_eq!(chats_error_text("folder_missing"), "folder_missing");
+    }
+
+    #[test]
+    fn a_local_llm_chat_kept_on_another_computer_is_asked_for_by_its_record_and_that_computer_and_its_refusals_are_said_in_words() {
+        let entry = parse_chat_items(&json!({"items": [{"provider": "local", "provider_session": "s-0123456789abcdef", "ssh_host": "far", "cwd": "/srv/x", "title": "t"}]})).remove(0);
+        assert_eq!(kept_there_request(&entry), json!({"op": "session.create", "kind": "local", "resume_id": "s-0123456789abcdef", "ssh_host": "far"}), "no server, no model, no mode: the note there says them");
+        for code in ["record_not_found", "record_format", "record_held", "record_unreadable", "ssh_unreachable", "remote_python_missing"] {
+            let words = chats_error_text(code);
+            assert!(words.ends_with('.') && words.len() > 30 && !words.contains(code), "{code}: {words}");
+        }
     }
 }

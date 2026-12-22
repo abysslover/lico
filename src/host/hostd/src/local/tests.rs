@@ -307,12 +307,10 @@ fn the_key_command_refuses_a_bad_endpoint_and_a_bad_command_before_it_touches_th
     }
 }
 
-#[test]
-fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects_unreachable() {
-    use std::os::unix::fs::PermissionsExt;
-    crate::seed_for_tests();
-    let dir = std::env::temp_dir().join(format!("lico_local_tun_{}", lico_util::random::random_hex(6)));
-    let mut cfg = crate::test_shared::config(&dir);
+/// A stand-in for `ssh` in `dir`: the tunnel (`-L`) is a forwarder on loopback whose process number is added to the file that is returned with it, anything else is run
+/// here in a home of its own (`far_home`), and the computer `offline-box` does not answer.
+fn far_ssh(dir: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    std::fs::create_dir_all(dir).unwrap();
     let mock_ssh = dir.join("mock_ssh.py");
     let pid_log = dir.join("pids.log");
     let script = [
@@ -354,8 +352,17 @@ fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects
         "    threading.Thread(target=pipe, args=(c, u), daemon=True).start()",
         "    threading.Thread(target=pipe, args=(u, c), daemon=True).start()",
     ].join("\n") + "\n";
-    std::fs::write(&mock_ssh, script).unwrap();
-    std::fs::set_permissions(&mock_ssh, std::fs::Permissions::from_mode(0o700)).unwrap();
+    lico_ssh::testing::stand_in(&mock_ssh, &script);
+    (mock_ssh, pid_log)
+}
+
+#[test]
+fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects_unreachable() {
+    use std::os::unix::fs::PermissionsExt;
+    crate::seed_for_tests();
+    let dir = std::env::temp_dir().join(format!("lico_local_tun_{}", lico_util::random::random_hex(6)));
+    let mut cfg = crate::test_shared::config(&dir);
+    let (mock_ssh, pid_log) = far_ssh(&dir);
     cfg.ssh_bin = mock_ssh;
     let shared = Arc::new(crate::test_shared::shared_with(cfg));
     let kind: &'static str = Box::leak(format!("local-tun-{}", lico_util::random::random_hex(4)).into_boxed_str());
@@ -568,3 +575,9 @@ fn vision_local_session_accepts_multiple_pasted_images_and_inference_controls() 
     let defs = hosttools::tool_defs(&w.shared, &id, true);
     assert!(defs.iter().any(|t| t.name == "capture") && defs.iter().any(|t| t.name == "computer"));
 }
+
+#[path = "kept_open_tests.rs"]
+mod kept_open;
+
+#[path = "kept_lines_tests.rs"]
+mod kept_lines;

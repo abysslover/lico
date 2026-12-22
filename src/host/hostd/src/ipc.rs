@@ -275,9 +275,9 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         && !(op == "session.chats"
             && request.get("all") == Some(&Value::Bool(true))
             && (request.contains_key("cwd") || request.get("global") == Some(&Value::Bool(true)) || matches!(request.get("ssh_host"), Some(Value::String(_)))))
-        && (op != "session.create" || !request.contains_key("ssh_host") || request.get("kind").and_then(Value::as_str) == Some("local"))
+        && (op != "session.create" || !request.contains_key("ssh_host") || request.get("kind").and_then(Value::as_str).is_some_and(crate::local::is_kind))
         && (op != "session.create"
-            || request.get("kind").and_then(Value::as_str) == Some("local")
+            || request.get("kind").and_then(Value::as_str).is_some_and(crate::local::is_kind)
             || (!request.contains_key("pane_host") && !request.contains_key("vision") && !request.contains_key("enable_thinking") && !request.contains_key("response_format")))
         && (op != "session.create" || request.get("pane_host").and_then(Value::as_str) != Some("ssh") || request.contains_key("ssh_host"))
         && (op != "input" || !(request.contains_key("attachment") && request.contains_key("attachments")))
@@ -385,16 +385,18 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             }
             r
         }
-        "session.create" => crate::new_session::session_create(
-            shared,
-            text(request, "kind"),
-            int(request, "rate").unwrap_or(0) as u64,
-            int(request, "history").unwrap_or(0) as u64,
-            int(request, "payload").unwrap_or(shared.cfg.payload as i64) as usize,
-            request.get("account").and_then(Value::as_str),
-            text(request, "mode"),
-            crate::folders::settings_of_request(request),
-        ),
+        "session.create" => crate::local::kept_there::completed(shared, request).and_then(|request| {
+            crate::new_session::session_create(
+                shared,
+                text(&request, "kind"),
+                int(&request, "rate").unwrap_or(0) as u64,
+                int(&request, "history").unwrap_or(0) as u64,
+                int(&request, "payload").unwrap_or(shared.cfg.payload as i64) as usize,
+                request.get("account").and_then(Value::as_str),
+                text(&request, "mode"),
+                crate::folders::settings_of_request(&request),
+            )
+        }),
         "session.rename" => crate::folders::rename(shared, session, text(request, "name")),
         "session.place" => crate::place::place(shared, session, request.get("before").and_then(Value::as_str)),
         "session.mode" => crate::admin::session_mode(shared, session, generation.unwrap_or(0), text(request, "mode")),

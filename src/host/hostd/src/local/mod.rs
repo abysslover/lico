@@ -11,7 +11,7 @@ mod tunnel;
 pub use keys::Keyring;
 
 use lico_driver::{Driver, InputImage, Link, Opaque, Target};
-use lico_llm_wire::ToolDef;
+use lico_llm_wire::{Message, ToolDef};
 use lico_local::{Answer, Begin, Keys, Local, RecordAt, Surface};
 use serde_json::{Map, Value};
 use std::net::SocketAddr;
@@ -68,6 +68,11 @@ pub fn key_command(args: &[String]) -> i32 {
 
 const MAX_RECORD: usize = 4096;
 
+/// A session kind of this driver: `local`, or the name a test registers its own under (`local-...`, so that tests do not share one). No other kind is registered in a host.
+pub(crate) fn is_kind(kind: &str) -> bool {
+    kind == "local" || kind.starts_with("local-")
+}
+
 /// Registers the session kind `local` with the host, with the keys in the person's keyring (called once, from the root, like the terminal's and the browser's operations).
 pub fn register() {
     lico_driver::register(Arc::new(Port::new(Arc::new(Keyring))));
@@ -107,31 +112,52 @@ impl Driver for Port {
     fn start(&self, shared: &Opaque, session: &Opaque) -> Result<Box<dyn Link>, &'static str> {
         let shared: Arc<Shared> = shared.clone().downcast().map_err(|_| "bad_request")?;
         let session: Arc<Mutex<Session>> = session.clone().downcast().map_err(|_| "bad_request")?;
-        let (id, target) = {
+        let (id, target, given, about) = {
             let s = session.lock().unwrap();
-            (s.id.clone(), s.settings.target.clone())
+            let title = s.settings.name.as_deref().or(s.auto_title.as_deref());
+            let about = s.settings.target.as_ref().map(|t| kept_there::about(t, title, s.settings.cwd.as_deref()));
+            (s.id.clone(), s.settings.target.clone(), s.codex_thread.clone(), about.unwrap_or_default())
         };
         if let Some(ssh_host) = target.as_ref().and_then(|t| t.ssh_host.as_deref()) {
             let remote_addr = target.as_ref().map(|t| t.addr).ok_or("bad_request")?;
             let tun = tunnel::Tunnel::open(&shared, ssh_host, remote_addr)?;
             let tunnel_addr = Some(tun.local_addr());
-            // the work is done on that computer, so the record of the conversation is kept in its home (M30-P01)
-            let kept_there::Opened { kept, fresh, notes } = kept_there::open(&shared, ssh_host, &id).map_err(|code| {
+            // the work is done on that computer, so the record of the conversation is kept in its home (M30-P01): the one the session was given by its name, or its own
+            let name = given.clone().unwrap_or_else(|| id.clone());
+            let kept_there::Opened { kept, fresh, notes, left_here } = kept_there::open(&shared, ssh_host, &name, given.is_some(), &about).map_err(|code| {
                 let (line, word) = kept_there::refusal(ssh_host, code);
                 line.iter().for_each(|line| note(&session, line));
                 word
             })?;
+            let show_earlier = {
+                let mut s = session.lock().unwrap();
+                if s.last_seq() < 0 {
+                    // nothing was shown yet: no line of this conversation is written to a file of this computer, and what the record holds is shown when it
+                    // holds something (M30-P02): the session was opened from its card, or the host ended before it could write down that the record is there
+                    s.lines_in_memory();
+                    s.unshown = true;
+                }
+                s.unshown.then(|| name.clone())
+            };
             notes.iter().for_each(|line| note(&session, line));
-            let surface = HostSurface { shared: shared.clone(), session, id: id.clone(), tunnel_addr, record: Mutex::new(Some(RecordAt::Place(Box::new(kept)))) };
+            let record = Mutex::new(Some(RecordAt::Place(Box::new(kept))));
+            let surface = HostSurface { shared: shared.clone(), session: session.clone(), id: id.clone(), tunnel_addr, record, show_earlier, forget_log: !left_here };
             let inner = self.local.start(Arc::new(surface)).inspect_err(|_| {
                 if fresh {
-                    kept_there::discard(&shared, ssh_host, &id);
+                    kept_there::discard(&shared, ssh_host, &name);
                 }
             })?;
+            let mut told = session.lock().unwrap();
+            told.unshown = false; // what the record held is on the screen, or it held nothing
+            if told.codex_thread.is_none() {
+                told.codex_thread = Some(name); // the record is there from now on: a later start that does not find it says so, and makes no empty one
+                crate::flags::mark_dirty(); // and the registry keeps the name across a restart of the host
+            }
+            drop(told);
             return Ok(Box::new(TunneledLink { inner, tunnel: Mutex::new(Some(tun)) }));
         }
         let record = Mutex::new(Some(RecordAt::File(shared.cfg.registry_dir.join("local").join(format!("{id}.jsonl")))));
-        self.local.start(Arc::new(HostSurface { shared, session, id, tunnel_addr: None, record }))
+        self.local.start(Arc::new(HostSurface { shared, session, id, tunnel_addr: None, record, show_earlier: None, forget_log: false }))
     }
 }
 
@@ -204,6 +230,11 @@ struct HostSurface {
     tunnel_addr: Option<SocketAddr>,
     /// Where the record is kept, until the component takes it: a file of this computer, or the place in the home of the computer the work is done on.
     record: Mutex<Option<RecordAt>>,
+    /// The name of the record whose sayings this start shows: a session whose conversation is kept on another computer and is not on the screen (it was opened from
+    /// its card, or the host was started again since it was shown).
+    show_earlier: Option<String>,
+    /// The record is kept on another computer, and a log an earlier Lico kept of the conversation on this computer goes once the record was read with it.
+    forget_log: bool,
 }
 
 impl Surface for HostSurface {
@@ -216,6 +247,32 @@ impl Surface for HostSurface {
         };
         let record = self.record.lock().unwrap().take().ok_or("busy")?;
         Ok(Begin { target, connect_addr: self.tunnel_addr, record, cwd })
+    }
+
+    /// What the record on another computer held is shown in a tab that does not show it yet: everything the person and the model said, each with the time the record
+    /// says of it (a line of an earlier Lico says none and takes its neighbour's, `chats::show_whole`). No other place keeps the conversation, so nothing is left out.
+    /// In a tab that shows it already (a log an earlier Lico kept on this computer), that log goes from the files of this computer: the record there holds the
+    /// conversation, and the lines stay on the screen from memory.
+    fn earlier(&self, messages: &[Message], times: &[Option<u64>]) {
+        let mut s = self.session.lock().unwrap();
+        if s.purged {
+            return;
+        }
+        if let Some(name) = self.show_earlier.as_ref().filter(|_| s.unshown) {
+            let turns: Vec<(bool, String, Option<u64>)> = messages
+                .iter()
+                .zip(times.iter().copied().chain(std::iter::repeat(None)))
+                .filter_map(|(m, at)| match m {
+                    Message::User(text) | Message::UserParts { text, .. } => Some((true, text.clone(), at)),
+                    Message::Assistant { text, .. } if !text.trim().is_empty() => Some((false, text.clone(), at)),
+                    _ => None,
+                })
+                .collect();
+            crate::chats::show_whole(&mut s, name, &turns);
+            s.unshown = false;
+        } else if self.forget_log && !s.keeps_lines_in_memory() {
+            s.lines_in_memory();
+        }
     }
 
     fn turn_start(&self) {

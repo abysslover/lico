@@ -344,8 +344,12 @@ fn filled(turns: &[Turn]) -> Vec<Option<u64>> {
 
 /// The lines of the log for one thing said, as the session records them: a person's words marked `>> `, the program's as the agents' record keeps them; at most `MAX_LINES_PER_TURN` lines.
 pub(crate) fn turn_lines(is_user: bool, text: &str) -> Vec<String> {
+    lines_of(is_user, text, MAX_LINES_PER_TURN)
+}
+
+fn lines_of(is_user: bool, text: &str, most: usize) -> Vec<String> {
     text.lines()
-        .take(MAX_LINES_PER_TURN)
+        .take(most)
         .enumerate()
         .map(|(idx, raw_line)| {
             if is_user {
@@ -356,6 +360,31 @@ pub(crate) fn turn_lines(is_user: bool, text: &str) -> Vec<String> {
             }
         })
         .collect()
+}
+
+/// Writes the last sayings of the conversation `conversation`, which is brought back, into the log of `s` as the session would have recorded them (at most `MAX_SEED_TURNS`), and
+/// titles the session by the first words the person said when it has no title. A saying is: the person said it, its text, and when (none: the time of a neighbour, or now).
+pub fn show_turns(s: &mut Session, conversation: &str, turns: &[(bool, String, Option<u64>)]) {
+    show(s, conversation, &turns[turns.len().saturating_sub(MAX_SEED_TURNS)..], MAX_LINES_PER_TURN);
+}
+
+/// The same with every saying and every line of it: a session whose lines are kept in no file of this computer shows its record again whole, since nothing else of
+/// the conversation can be shown here (`M30-P02`).
+pub fn show_whole(s: &mut Session, conversation: &str, turns: &[(bool, String, Option<u64>)]) {
+    show(s, conversation, turns, usize::MAX);
+}
+
+fn show(s: &mut Session, conversation: &str, turns: &[(bool, String, Option<u64>)], most_lines: usize) {
+    if s.auto_title.is_none() {
+        s.auto_title = turns.iter().filter(|(u, _, _)| *u).find_map(|(_, first_user, _)| derive_auto_title(first_user));
+    }
+    let times = filled(turns);
+    s.append_at(format!("[provider reconnected] resumed {conversation}").into_bytes(), times.first().copied().flatten()); // before the first saying, so the times go forward
+    for ((is_user, text, _), at) in turns.iter().zip(times) {
+        for line in lines_of(*is_user, text, most_lines) {
+            s.append_at(line.into_bytes(), at); // the time it was said, not the time of opening (`M25-P31`)
+        }
+    }
 }
 
 /// Pre-seeds recent sanitized user and assistant lines from `resume_id`'s `.jsonl` transcript into `s`
@@ -400,17 +429,7 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
         }
     };
 
-    if s.auto_title.is_none() {
-        s.auto_title = turns.iter().filter(|(u, _, _)| *u).find_map(|(_, first_user, _)| derive_auto_title(first_user));
-    }
-    let start_idx = turns.len().saturating_sub(MAX_SEED_TURNS);
-    let times = filled(&turns[start_idx..]);
-    s.append_at(format!("[provider reconnected] resumed {resume_id}").into_bytes(), times.first().copied().flatten()); // before the first saying, so the times go forward
-    for ((is_user, text, _), at) in turns[start_idx..].iter().zip(times) {
-        for line in turn_lines(*is_user, text) {
-            s.append_at(line.into_bytes(), at); // the time it was said, not the time of opening (`M25-P31`)
-        }
-    }
+    show_turns(s, resume_id, &turns);
     if s.provider == "agy" {
         lico_agy_store::cursor::write(&s.log_view().dir, &s.id, above); // where the page above the tail starts, for the scroll up
     }
@@ -425,6 +444,37 @@ mod tests {
     use super::*;
 
     const PACKED_ID: &str = "0f3a9c52-1111-4222-8333-444455556666";
+
+    /// The lines `s` holds, each with the time it was written as of.
+    fn lines_of_session(s: &Session) -> Vec<(String, u64)> {
+        let times = s.stamps(0, s.last_seq() + 1).runs;
+        let at = |seq: i64| times.iter().rev().find(|run| run.0 <= seq).map_or(0, |run| run.1);
+        s.log_view().read(0, i64::MAX, usize::MAX).unwrap().into_iter().map(|(seq, bytes)| (String::from_utf8(bytes).unwrap(), at(seq))).collect()
+    }
+
+    #[test]
+    fn a_conversation_brought_back_shows_its_last_sayings_cut_short_and_one_kept_nowhere_else_is_shown_whole() {
+        let dir = std::env::temp_dir().join(format!("lico_show_whole_{}", lico_util::random::random_hex(6)));
+        let long: String = (0..40).map(|n| format!("line {n}\n")).collect();
+        let turns: Vec<Turn> = (0..60u64).map(|n| (n % 2 == 0, if n == 59 { long.clone() } else { format!("saying {n}") }, (n % 3 != 1).then_some(1_600_000_000 + n * 60))).collect();
+
+        let mut cut = Session::new("s1".into(), false, &dir, 0, 100);
+        cut.lines_in_memory();
+        show_turns(&mut cut, "c1", &turns);
+        let shown = lines_of_session(&cut);
+        assert_eq!(shown.len(), 1 + (MAX_SEED_TURNS - 1) + MAX_LINES_PER_TURN, "the last 24 sayings, the long one cut at 16 lines");
+        assert_eq!((shown[0].0.as_str(), shown[1].0.as_str()), ("[provider reconnected] resumed c1", ">> saying 36"));
+
+        let mut whole = Session::new("s2".into(), false, &dir, 0, 100);
+        whole.lines_in_memory();
+        show_whole(&mut whole, "c1", &turns);
+        let shown = lines_of_session(&whole);
+        assert_eq!(shown.len(), 1 + 59 + 40, "every saying and every line of the long one");
+        assert_eq!((shown[1].clone(), shown[2].clone()), ((">> saying 0".to_string(), 1_600_000_000), ("saying 1".to_string(), 1_600_000_000)), "a saying without a time takes the time of the one before it");
+        assert_eq!(shown[3], (">> saying 2".to_string(), 1_600_000_120));
+        assert_eq!((shown[60].0.as_str(), shown[99].0.as_str(), shown[99].1), ("line 0", "line 39", 1_600_000_000 + 59 * 60));
+        assert_eq!(whole.auto_title.as_deref(), Some("saying 0"));
+    }
 
     #[test]
     fn the_numbers_of_a_step_of_agy_hold_the_lines_the_seeding_keeps_of_a_saying() {

@@ -34,11 +34,14 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                  [--pane-host auto|local|ssh] [--vision | --no-vision] [--effort LEVEL] [--thinking on|off | --no-thinking]\n\
                  [--response-format text|json_object] [--context TOKENS] [--name TEXT]\n\
                  (a model server on this machine or tunneled via --ssh-host/--llm-ssh-host; --llm-ssh-host defaults --pane-host to local; loopback address only; no account, no folder; local keys via `lico local-key`)\n\
+  session create --kind local --ssh-host HOST --resume NAME\n\
+                 (open a Local LLM chat kept on HOST, by the name `chat list --ssh-host HOST --cwd DIR` gives it; its server and model are read from the note kept there)\n\
   local-key set ADDRESS:PORT     store the key of a model server in the OS keyring (the key on standard input)\n\
   local-key clear ADDRESS:PORT   remove it\n\
   chat latest [--cwd DIR] [--ssh-host HOST] [--account ID]   the latest chat of a folder and account that has a saved transcript (the first item of `chat list --recorded`)\n\
   chat [list] [--cwd DIR | --global | --all] [--ssh-host HOST] [--account ID] [--query TEXT] [--recorded] [--others] [--offset N] [--limit N]\n\
-                 list the Claude and Codex chats (earlier conversations) with full offset/limit pagination; --all: every folder and Anon in one list, newest first (this machine only)\n\
+                 list the Claude and Codex chats (earlier conversations) with full offset/limit pagination; --all: every folder and Anon in one list, newest first (this machine only);\n\
+                 a folder of --ssh-host also lists the Local LLM chats kept on that computer\n\
   llm discover [--ssh-host HOST] [--all-users]\n\
                  find OpenAI-compatible and Ollama servers on the listening ports of this machine (or an ssh host): read-only, on demand\n\
   browser open URL [--local] | list | close ID | shot ID FILE | go ID ADDRESS | nav ID back|forward|reload | type ID TEXT\n\

@@ -1,7 +1,7 @@
 # M30 - A Conversation Lives Where The Work Was Done
 
-- Status: in progress (M30-P01 done and published, `0.10.0`, pull request #42; M30-P02 in progress)
-- Version: 1.0.2
+- Status: in progress (M30-P01 done and published, `0.10.0`, pull request #42; M30-P02 done, `0.10.1`; M30-P03 next)
+- Version: 1.0.3
 - Project: Lico
 - Updated: 2026-12-23
 - Follows: M29-P23 (`30f8433`, `lico 0.9.99`)
@@ -40,7 +40,7 @@ So a connection per written line would cost a third of a second each time, and a
 ## What stays on this computer, in every phase
 
 - What the window remembers: which conversation was in front and the folders visited (session numbers and paths, no conversation text).
-- The host's list of its sessions (number, title, computer, folder, model) and its own log of the lines a window showed, for every kind of session. A Claude or Codex session over ssh has both today as well. Whether that log of lines should also follow the conversation is a question of its own for the owner, asked by a card when M30-P01 is done.
+- The host's list of its sessions (number, title, computer, folder, model). Its own log of the lines a window showed stays for every session of this computer and for Claude and Codex sessions over ssh; for a Local LLM chat over ssh it is kept in memory only since M30-P02 (the owner's answer B to the card OD-240), so no file of this computer holds a line of such a chat.
 - Any key. A Local LLM server over ssh is used without a key (M29); nothing of a keyring is written there.
 
 ## Out of scope
@@ -54,7 +54,7 @@ So a connection per written line would cost a third of a second each time, and a
 | Phase | Scope | Target version | Status |
 |---|---|---|---|
 | M30-P01 | The record there: the held connection with its lock (`lico-ssh`), the record component takes a place that is not a file of this computer (`lico-convo`, `lico-local`), the host gives it, the move of a record of an earlier version, the removal when a session is deleted | `0.10.0` | done ([report](../../../reports/202612/20261223/20261223_03_M30-P01_remote_record_report.md)) |
-| M30-P02 | The list: the chats kept on a computer are cards when the person is connected to it; a card opens the chat again with the lines of its record | `0.10.1` | in progress ([plan](../../../plans/202612/20261223/20261223_04_M30-P02_chats_kept_there_plan.md)) |
+| M30-P02 | The list: the chats kept on a computer are cards when the person is connected to it; a card opens the chat again with the lines of its record | `0.10.1` | done ([report](../../../reports/202612/20261223/20261223_05_M30-P02_chats_kept_there_report.md)) |
 | M30-P03 | The word search reads the chats kept on the computer the person is connected to | `0.10.2` | not started |
 | M30-P04 | The manual, what `lico archive` says of these records, the close of the milestone | `0.10.3` | not started |
 
@@ -64,3 +64,5 @@ So a connection per written line would cost a third of a second each time, and a
 - 2026-12-23: the costs the owner accepted with answer A are kept in view by the plans: nothing of a chat kept elsewhere can be read while that computer is off; the text lies on a computer whose administrator can read it; the record folder and its files are open to their owner only.
 - 2026-12-23: M30-P01 is done (`0.10.0`). Beyond its plan it got two things that the work showed to be needed: a connection that was lost is made again at the next line (and the session refuses to write when the record was changed meanwhile), and the removal of a record waits up to 30 s for the lock of the session that is just ending. What it leaves for P02: a record whose computer does not answer at the moment its session is deleted stays there, and nothing lists it yet.
 - 2026-12-23: the question of the host's log of shown lines is the card OD-240 (posted after M30-P01 was published). M30-P02 does not wait for it.
+- 2026-12-23: the owner answered the card OD-240 with B: no log of shown lines is kept on this computer for a Local LLM chat over ssh, and a log already kept here is removed after the lines were shown from the record once. It became step S7 of M30-P02. How "shown from the record once" was built: the log an earlier version kept is removed at the first start that read the record there with the conversation in it (its lines are on the screen at that moment and stay there from memory), and never while that computer does not answer or while the record there is not the conversation of this computer.
+- 2026-12-23: M30-P02 is done (`0.10.1`). Beyond its plan: each line of the record says when it was said (the times of a conversation shown again come from the record, so a record written by `0.10.1` is not opened by `0.10.0`); a session is told the name of its own record after its first start, so that a record deleted from elsewhere is said to be gone; two causes of tests that failed now and then were found and repaired (an interrupted read taken for a closed connection, a stand-in program started while it was still open for writing). What it leaves: after a restart of the host the tab shows one line until the conversation goes on (reading the record when the tab is opened would show it at once and costs a connection per tab); deleting a chat that was opened from a second computer deletes it for the first too.

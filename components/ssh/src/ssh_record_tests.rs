@@ -10,37 +10,36 @@ use std::time::Instant;
 const TOP: u64 = 4096;
 const QUICK: Timing = Timing { start_secs: 5, answer_secs: 5, word_secs: 20, quiet_secs: 75 };
 
-struct Far {
-    dir: PathBuf,
-    shared: Arc<Shared>,
+pub(crate) struct Far {
+    pub(crate) dir: PathBuf,
+    pub(crate) shared: Arc<Shared>,
 }
 
 impl Far {
     /// `first`: what the other computer does before it runs the command.
-    fn new(first: &str) -> Far {
+    pub(crate) fn new(first: &str) -> Far {
         let dir = std::env::temp_dir().join(format!("lico_ssh_record_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let ssh = dir.join("ssh.sh");
-        std::fs::write(&ssh, format!("#!/bin/sh\nfor last; do :; done\nexport HOME={}\nunset XDG_STATE_HOME\n{first}\nexec sh -c \"$last\"\n", dir.join("home").display())).unwrap();
-        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o700)).unwrap();
+        crate::testing::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\nexport HOME={}\nunset XDG_STATE_HOME\n{first}\nexec sh -c \"$last\"\n", dir.join("home").display()));
         let shared = test_shared(&dir.join("state"), ssh);
         Far { dir, shared }
     }
 
-    fn folder(&self) -> PathBuf {
+    pub(crate) fn folder(&self) -> PathBuf {
         self.dir.join("home/.local/state/lico/kept/local")
     }
 
-    fn record(&self, name: &str) -> PathBuf {
+    pub(crate) fn record(&self, name: &str) -> PathBuf {
         self.folder().join(format!("{name}.jsonl"))
     }
 
-    fn hold(&self, name: &str) -> Result<Found, &'static str> {
+    pub(crate) fn hold(&self, name: &str) -> Result<Found, &'static str> {
         hold_within(&self.shared, "far", "local", name, TOP, QUICK)
     }
 
     /// The folder as an earlier session left it, with a record of the given mode.
-    fn with_record(&self, name: &str, bytes: &[u8], mode: u32) {
+    pub(crate) fn with_record(&self, name: &str, bytes: &[u8], mode: u32) {
         std::fs::create_dir_all(self.folder()).unwrap();
         for dir in [self.folder(), self.folder().parent().unwrap().to_path_buf()] {
             std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -161,7 +160,9 @@ fn a_computer_that_does_not_answer_has_no_python_or_goes_silent_is_said_so_withi
     assert!(began.elapsed().as_secs() < 8, "{:?}", began.elapsed());
     let far = Far::new("echo 'a word of a login script'; echo another");
     let mut held = hold_within(&far.shared, "far", "local", "a", TOP, Timing { answer_secs: 1, ..QUICK }).unwrap().held;
-    held.add(b"kept\n").unwrap();
+    // (this add failed twice in some 300 runs of all the tests of the crate, and never alone: the time tells an answer that did not come from a far end that ended)
+    let began = Instant::now();
+    held.add(b"kept\n").unwrap_or_else(|code| panic!("the first add: {code} after {:?}", began.elapsed()));
     unsafe {
         kill(-(held.child.id() as i32), 19); // the far end stops in its tracks, as behind a network that went away
     }
@@ -194,4 +195,22 @@ fn a_far_end_that_hears_nothing_lets_go_of_the_lock_and_one_that_hears_the_word_
 /// True while the record is held by somebody.
 fn refused_or_free(far: &Far, name: &str) -> bool {
     matches!(far.hold(name).map(|_| ()), Err("record_held"))
+}
+
+#[test]
+fn a_record_asked_for_by_its_name_is_held_only_when_it_is_there_and_nothing_is_made_for_one_that_is_not() {
+    let far = Far::new("");
+    assert_eq!(refused(hold_existing(&far.shared, "far", "local", "gone", TOP)), "record_not_found");
+    assert!(!far.folder().exists(), "not even the folder is made for a record that is not there");
+    far.with_record("kept", b"x\n", 0o600);
+    assert_eq!(refused(hold_existing(&far.shared, "far", "local", "gone", TOP)), "record_not_found");
+    assert_eq!(std::fs::read_dir(far.folder()).unwrap().count(), 1, "nothing was made beside the record that is there");
+    let Found { mut held, bytes, created } = hold_existing(&far.shared, "far", "local", "kept", TOP).unwrap();
+    assert_eq!((bytes.as_slice(), created), (&b"x\n"[..], false));
+    held.add(b"y\n").unwrap();
+    assert_eq!(refused(hold_existing(&far.shared, "far", "local", "kept", TOP)), "record_held", "held as any other holder holds it");
+    drop(held);
+    assert_eq!(std::fs::read(far.record("kept")).unwrap(), b"x\ny\n");
+    far.with_record("open", b"x\n", 0o644);
+    assert_eq!(refused(hold_existing(&far.shared, "far", "local", "open", TOP)), "record_refused");
 }

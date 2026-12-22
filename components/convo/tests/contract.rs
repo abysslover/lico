@@ -453,6 +453,36 @@ fn a_place_that_fails_an_add_leaves_the_record_as_it_was_and_its_refusals_are_sa
 // ---- the public names, the limits and what the crate does not use ----------------------------------------------------------------------
 
 #[test]
+fn a_line_may_say_when_it_was_said_and_a_record_without_times_is_read_as_before() {
+    let dir = scratch("times");
+    let path = dir.join("a.jsonl");
+    let (mut c, _) = Convo::open(&path).unwrap();
+    c.append(&user("said with no time")).unwrap();
+    c.append_at(&user("said at a time"), Some(1_766_000_000)).unwrap();
+    c.append_at(&answer("answered", vec![call("c1", "sessions", json!({}))]), Some(1_766_000_007)).unwrap();
+    c.append_at(&tool("c1", "sessions", "[]"), Some(1_766_000_008)).unwrap();
+    c.append_at(&answer("no time again", vec![]), None).unwrap();
+    let times = [None, Some(1_766_000_000), Some(1_766_000_007), Some(1_766_000_008), None];
+    assert_eq!(c.times(), times);
+    drop(c);
+    let written = fs::read_to_string(&path).unwrap();
+    let lines: Vec<&str> = written.lines().collect();
+    assert_eq!(lines[0], r#"{"t":"user","text":"said with no time","v":1}"#, "a line with no time is the line it always was");
+    assert_eq!(lines[1], r#"{"at":1766000000,"t":"user","text":"said at a time","v":1}"#);
+    assert_eq!(serde_json::from_str::<Value>(lines[3]).unwrap().as_object().unwrap().keys().cloned().collect::<Vec<_>>(), ["at", "call_id", "content", "name", "t", "v"]);
+    let (c, opened) = Convo::open(&path).unwrap();
+    assert_eq!((opened.loaded, c.times(), c.messages().len()), (5, &times[..], 5), "the times are read back beside the messages");
+    assert_eq!(c.messages()[1], user("said at a time"), "the time is no part of the message a model is sent");
+
+    for (name, at) in [("a word", r#""noon""#), ("a negative number", "-1"), ("a fraction", "1.5"), ("nothing", "null")] {
+        let p = dir.join(format!("{}.jsonl", name.replace(' ', "_")));
+        fs::write(&p, format!("{{\"at\":{at},\"t\":\"user\",\"text\":\"x\",\"v\":1}}\n")).unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(matches!(Convo::open(&p), Err(Error::Corrupt { line: 1 })), "a time that is {name} is not a time");
+    }
+}
+
+#[test]
 fn the_public_names_are_exactly_these_and_the_limits_have_their_values() {
     let source = include_str!("../src/lib.rs");
     let mut found: Vec<String> = Vec::new();

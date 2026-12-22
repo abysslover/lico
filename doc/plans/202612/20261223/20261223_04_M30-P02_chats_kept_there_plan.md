@@ -1,11 +1,11 @@
 # M30-P02 Plan: The chats kept on a computer are cards, and a card opens the chat again
 
-- Status: in_progress
-- Version: 1.0.0
+- Status: done
+- Version: 1.0.1
 - Branch: `phase/M30-P02-chats-kept-there`
 - Base: `main` (`d106329`, `lico 0.10.0`)
 - Target release: `0.10.1`
-- Approved: OD-239 = A (2026-12-23), the milestone M30; this is its second phase
+- Approved: OD-239 = A (2026-12-23), the milestone M30; this is its second phase. Step S7: OD-240 = B (2026-12-23)
 
 ## Problem
 
@@ -53,9 +53,30 @@ What the owner can look at after this version: the Chats tab while the left side
 ## Progress
 
 - [x] S0 the reading of the list, the card and the seeding code; the design above
-- [ ] S1 `lico-ssh`: the note, the list
-- [ ] S2 `lico-chats`: the kept chats in the list of another computer; the protocol
-- [ ] S3 `lico-local`: `earlier`; the host: open from a record, the lines, the refusal
-- [ ] S4 the window and the command line
-- [ ] S5 tests with a real host and window, red runs, the real measure
-- [ ] S6 version, documents, receipts, gate, report
+- [x] S1 `lico-ssh`: the note, the list
+- [x] S2 `lico-chats`: the kept chats in the list of another computer; the protocol
+- [x] S3 `lico-local`: `earlier`; the host: open from a record, the lines, the refusal
+- [x] S4 the window and the command line
+- [x] S5 tests with a real host and window, red runs, the real measure
+- [x] S7 (the owner's answer B to the card OD-240) no file of this computer holds a line of such a chat: the lines in memory, the conversation shown again from the record with its times, the log of an earlier version removed
+- [x] S6 version, documents, receipts, gate, report
+
+## Step S7: the owner's answer B to the card OD-240
+
+His answer of 2026-12-23: for a Local LLM chat over ssh no log of shown lines is kept on this computer; when the chat is opened its lines are made from the record on the other computer; the log already kept here for such a chat is removed after the lines were shown from the record once. Claude and Codex sessions over ssh keep their log here.
+
+1. **`lico-core` 0.0.10.** The log of a session can be kept in memory (`Session::lines_in_memory`): what it had in files is read into memory, every file of it is removed with its times file, and nothing is written from then on. Readers (history, times, search, the window) are answered the same way. Bounded: 16 MiB for one session, the oldest lines go first.
+2. **`lico-convo` 0.1.3, `lico-local` 0.0.9.** A line of the record may say when it was said (`"at"`); a record in a place is written with it, and `Surface::earlier` is given the times.
+3. **`lico-chats` 0.0.2.** `show_whole`: every saying and every line of a conversation that no file of this computer keeps.
+4. **The host.** A start over ssh keeps the lines in memory from its first line. After a restart of the host the tab says where the conversation is; the next start shows it whole from the record, with its times. A log an earlier version kept goes at the first start that read the record there with the conversation in it, and stays while that computer does not answer or the record there is another conversation.
+
+Checked by: `components/core/src/log_tests.rs`, `components/convo/tests/contract.rs`, `components/local/tests/record_place.rs`, `components/chats/src/chats/seed.rs`, `src/host/hostd/src/local/kept_lines_tests.rs`, `tests/test_local_ssh_window.py` (pictures kept), nine red runs, and the real measure.
+
+## What the work changed
+
+- The list is a module of its own, `lico_ssh::ssh_kept` (`list`, `one_of`), not `ssh_record::list`; the answer of one list is bounded at 2 MiB, not 512 KiB (500 records with a note of 2 KiB each do not fit into 512 KiB).
+- The command line opens a chat with `--resume NAME` (the option the other kinds already have), not `--resume-id`.
+- A session that made its own record is told the name of that record after its first start, and later starts open it without making one: a record deleted from elsewhere is `record_not_found` and not an empty new conversation.
+- The lines of a record opened from its card were first shown as the last turns only; with S7 no other place keeps them, so the whole conversation is shown.
+- Step S7 was added by the owner's answer to the card OD-240.
+- Two causes of tests that failed now and then were found on the way and repaired (the report says how).

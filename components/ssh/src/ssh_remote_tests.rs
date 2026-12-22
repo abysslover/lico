@@ -1,5 +1,4 @@
 use super::*;
-use std::os::unix::fs::PermissionsExt;
 
 #[test]
 fn shell_quote_and_remote_validators_reject_unsafe_inputs() {
@@ -162,7 +161,7 @@ fn folder_list_and_read_apply_host_port_classification() {
     let dir = std::env::temp_dir().join(format!("lico_ssh_fs_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&dir).unwrap();
     let mock_ssh = dir.join("mock_ssh.sh");
-    std::fs::write(
+    crate::testing::stand_in(
         &mock_ssh,
         "#!/bin/sh\n\
          cmd=\"\"\n\
@@ -173,9 +172,7 @@ fn folder_list_and_read_apply_host_port_classification() {
            *)\n\
              printf 'LICO_JSON={\"path\":\"/work/a.txt\",\"cwd\":\"/work\",\"size\":5,\"hex\":\"68656c6c6f\"}\\n' ;;\n\
          esac\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&mock_ssh, std::fs::Permissions::from_mode(0o700)).unwrap();
+    );
     let shared = test_shared(&dir.join("state"), mock_ssh);
     let port = TestPort;
 

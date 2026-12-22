@@ -113,7 +113,9 @@ fn holder_of(shared: &Shared, kind: &str, conversation: &str) -> Option<(String,
     let sessions = shared.sessions.read().unwrap();
     sessions.iter().find_map(|found| {
         let s = found.lock().unwrap();
-        let held = s.provider == kind && !s.purged && s.codex_thread.as_deref() == Some(conversation);
+        // the conversation it was given or told, or (a session that works on another computer and was not started since M30-P02) the record under its own number
+        let own = s.codex_thread.is_none() && s.id == conversation && s.settings.target.as_ref().is_some_and(|t| t.ssh_host.is_some());
+        let held = s.provider == kind && !s.purged && (s.codex_thread.as_deref() == Some(conversation) || own);
         match s.state {
             State::Running if held => Some((s.id.clone(), "running")),
             State::Disconnected if held => Some((s.id.clone(), "disconnected")),
@@ -205,9 +207,11 @@ fn resolve_account(shared: &Shared, kind: &str, requested: Option<&str>, own_con
 fn prepare_driver_kind(shared: &Shared, driver: &dyn lico_driver::Driver, mut chosen: Settings) -> Result<Settings, &'static str> {
     let in_folder = driver.takes_folder();
     let allows_cwd = in_folder || driver.accepts_cwd();
+    // a conversation brought back by its name: one of a program in a folder, or one that is kept on another computer, where its work was done (M30-P02)
+    let kept_elsewhere = chosen.target.as_ref().is_some_and(|t| t.ssh_host.is_some());
     if chosen.worktree_branch.is_some()
-        || (chosen.effort.is_some() && driver.kind() != "local" && !driver.kind().starts_with("local-"))
-        || if in_folder { chosen.model.is_some() || chosen.target.is_some() } else { chosen.resume_id.is_some() }
+        || (chosen.effort.is_some() && !crate::local::is_kind(driver.kind()))
+        || if in_folder { chosen.model.is_some() || chosen.target.is_some() } else { chosen.resume_id.is_some() && !kept_elsewhere }
         || (!allows_cwd && chosen.cwd.is_some())
     {
         return Err("option_unavailable");

@@ -71,6 +71,8 @@ pub struct Opened {
 pub struct Convo {
     store: Box<dyn Store>,
     messages: Vec<Message>,
+    /// When each message was said (unix seconds), for the lines that say it (`at`).
+    times: Vec<Option<u64>>,
     bytes: u64,
 }
 
@@ -137,8 +139,8 @@ fn stored_user_text(text: &str, image_count: usize) -> String {
     }
 }
 
-fn line_of(m: &Message) -> Result<String, Error> {
-    let v = match m {
+fn line_of(m: &Message, at: Option<u64>) -> Result<String, Error> {
+    let mut v = match m {
         Message::System(_) => return Err(Error::SystemNotStored),
         Message::User(text) => json!({"v": 1, "t": "user", "text": text}),
         Message::UserParts { text, images } => json!({"v": 1, "t": "user", "text": stored_user_text(text, images.len())}),
@@ -149,19 +151,27 @@ fn line_of(m: &Message) -> Result<String, Error> {
         }),
         Message::Tool { call_id, name, content } => json!({"v": 1, "t": "tool", "call_id": call_id, "name": name, "content": content}),
     };
+    if let Some(at) = at {
+        v["at"] = json!(at);
+    }
     Ok(v.to_string())
 }
 
-/// One line of the file as a message; `None` for anything that is not exactly one of the three shapes.
-fn message_of(line: &str) -> Option<Message> {
+/// One line of the file as a message and when it was said; `None` for anything that is not exactly one of the three shapes (each with or without the time `at`,
+/// whole seconds).
+fn message_of(line: &str) -> Option<(Message, Option<u64>)> {
     let v: Value = serde_json::from_str(line).ok()?;
     let o = v.as_object()?;
     if o.get("v")? != &json!(1) {
         return None;
     }
-    let only = |allowed: &[&str]| o.keys().all(|k| allowed.contains(&k.as_str()));
+    let at = match o.get("at") {
+        None => None,
+        Some(at) => Some(at.as_u64()?),
+    };
+    let only = |allowed: &[&str]| o.keys().all(|k| k == "at" || allowed.contains(&k.as_str()));
     let text = |k: &str| o.get(k)?.as_str().map(str::to_string);
-    match o.get("t")?.as_str()? {
+    let message = match o.get("t")?.as_str()? {
         "user" if only(&["v", "t", "text"]) => Some(Message::User(text("text")?)),
         "assistant" if only(&["v", "t", "text", "calls"]) => {
             let calls = match o.get("calls") {
@@ -173,7 +183,8 @@ fn message_of(line: &str) -> Option<Message> {
         }
         "tool" if only(&["v", "t", "call_id", "name", "content"]) => Some(Message::Tool { call_id: text("call_id")?, name: text("name")?, content: text("content")? }),
         _ => None,
-    }
+    }?;
+    Some((message, at))
 }
 
 fn call_of(v: &Value) -> Option<ToolCall> {
@@ -196,7 +207,7 @@ impl Convo {
         if raw.len() as u64 > MAX_FILE_BYTES {
             return Err(Error::Full);
         }
-        let (mut messages, mut good_len, mut repaired) = (Vec::new(), 0usize, 0u64);
+        let (mut messages, mut times, mut good_len, mut repaired) = (Vec::new(), Vec::new(), 0usize, 0u64);
         let mut rest: &[u8] = &raw;
         let mut number = 0usize;
         while !rest.is_empty() {
@@ -207,13 +218,15 @@ impl Convo {
             };
             let parsed = std::str::from_utf8(line).ok().filter(|_| line.len() <= MAX_LINE_BYTES).and_then(message_of);
             match (parsed, complete) {
-                (Some(m), true) => {
+                (Some((m, at)), true) => {
                     messages.push(m);
+                    times.push(at);
                     good_len += line.len() + 1;
                 }
-                (Some(m), false) => {
+                (Some((m, at)), false) => {
                     // a whole message that only lacks its newline: kept, and the newline is added
                     messages.push(m);
+                    times.push(at);
                     store.add(b"\n")?;
                     good_len += line.len() + 1;
                 }
@@ -226,16 +239,27 @@ impl Convo {
             rest = next;
         }
         let loaded = messages.len();
-        Ok((Convo { store, messages, bytes: good_len as u64 }, Opened { loaded, repaired_bytes: repaired, created }))
+        Ok((Convo { store, messages, times, bytes: good_len as u64 }, Opened { loaded, repaired_bytes: repaired, created }))
     }
 
     pub fn messages(&self) -> &[Message] {
         &self.messages
     }
 
+    /// When each of `messages()` was said (unix seconds): `None` for a line that does not say it.
+    pub fn times(&self) -> &[Option<u64>] {
+        &self.times
+    }
+
     /// Writes the message as one line (one `add` of the store: for a file one `write_all`, then synced) and keeps it. Nothing is written for a refused message.
     pub fn append(&mut self, m: &Message) -> Result<(), Error> {
-        let mut line = line_of(m)?;
+        self.append_at(m, None)
+    }
+
+    /// The same, and the line says when the message was said (`at`, unix seconds): a record that is the only place the conversation is kept in is shown again with
+    /// its times (M30-P02). A line with a time is not read by a Lico before 0.10.1.
+    pub fn append_at(&mut self, m: &Message, at: Option<u64>) -> Result<(), Error> {
+        let mut line = line_of(m, at)?;
         if line.len() + 1 > MAX_LINE_BYTES {
             return Err(Error::TooLarge);
         }
@@ -253,6 +277,7 @@ impl Convo {
             other => other.clone(),
         };
         self.messages.push(kept);
+        self.times.push(at);
         Ok(())
     }
 }

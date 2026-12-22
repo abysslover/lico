@@ -1,6 +1,7 @@
 //! The durable log of a session (`M25-P19`, step 0): with `retain == 0` every record is kept and no segment is dropped; with a number the oldest whole segments go (the rule the tests of the host rely on).
 
 use super::*;
+use std::path::PathBuf;
 
 fn scratch(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("lico_log_{tag}_{}", lico_util::random::random_hex(6)));

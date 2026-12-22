@@ -424,7 +424,7 @@ REPLIES = {
         "limit": {"type": INT, "minimum": 1, "maximum": 100},
         "has_more": {"type": BOOL},
         "items": {"type": "array", "items": _obj({
-            "provider": {"type": STR, "enum": ["codex", "claude", "browser", "agy"]},
+            "provider": {"type": STR, "enum": ["codex", "claude", "browser", "agy", "local"]},
             "provider_session": {"type": STR, "min_length": 1, "max_length": 2048},
             "account": {"type": [STR, "null"], "max_length": 64},
             "account_label": {"type": [STR, "null"], "max_length": 40},

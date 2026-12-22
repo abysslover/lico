@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::ssh_remote::tests::test_shared;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -17,8 +17,7 @@ impl Far {
         let dir = std::env::temp_dir().join(format!("lico_ssh_put_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(dir.join("tmp")).unwrap();
         let ssh = dir.join("ssh.sh");
-        std::fs::write(&ssh, format!("#!/bin/sh\nfor last; do :; done\nexport TMPDIR={}\n{first}\nexec sh -c \"$last\"\n", dir.join("tmp").display())).unwrap();
-        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o700)).unwrap();
+        crate::testing::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\nexport TMPDIR={}\n{first}\nexec sh -c \"$last\"\n", dir.join("tmp").display()));
         let shared = test_shared(&dir.join("state"), ssh);
         Far { dir, shared }
     }

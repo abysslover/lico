@@ -181,6 +181,7 @@ fn a_message_streams_the_answer_line_by_line_to_the_host_and_both_sides_into_the
     assert_eq!(rig.agent(), ["Hello there", "second line"], "a line is given when its end arrives, the last one when the answer ends");
     assert_eq!(rig.said.lock().unwrap().finished, [(true, vec!["[turn completed]".to_string()])]);
     assert_eq!(rig.record(), vec![Message::User("hi lico".into()), Message::Assistant { text: "Hello there\nsecond line".into(), calls: vec![] }]);
+    assert!(!std::fs::read_to_string(&rig.record).unwrap().contains("\"at\""), "a record in a file of this computer says no times: the log beside it keeps them");
     let sent = body(&fake, 0);
     assert_eq!(sent["messages"][0]["role"], "system");
     let sys = sent["messages"][0]["content"].as_str().unwrap();

@@ -8,6 +8,9 @@
 //! A connection that was cut without a word (a computer that slept or lost its network) must not hold the lock for hours, so this side says a short word every
 //! `Timing::word_secs` while it holds the record, and the far end leaves after `Timing::quiet_secs` without any. Whatever is said to the far end is written by a
 //! thread of its own, so a connection that takes nothing more stops no caller: the answer does not come in time, and the connection is ended.
+//!
+//! Beside a record lies a small note (`<name>.about`, M30-P02) that the holder writes whole: what a list of the records there tells of each (`ssh_kept`). The
+//! removal of a record takes its note with it.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::process::CommandExt;
@@ -38,6 +41,8 @@ pub struct Timing {
 }
 
 pub const TIMING: Timing = Timing { start_secs: 15, answer_secs: 10, word_secs: 20, quiet_secs: 75 };
+/// The most bytes of the note beside a record (the far end has the same number).
+pub const NOTE_MAX: usize = 2048;
 /// What is read past before the far end's first line (a login script there may print something).
 const NOISE_MAX: usize = 64 * 1024;
 
@@ -92,15 +97,25 @@ if what == 'remove':
         if os.path.lexists(path):
             fd, _ = opened(0, int(sys.argv[4]))
             os.unlink(path)
+        for beside in ('.about', '.about.new'):
+            try:
+                os.unlink(path[:-6] + beside)
+            except FileNotFoundError:
+                pass
         say('ok')
     except OSError as e:
         leave(code_of(e))
     sys.exit(0)
 top, quiet = int(sys.argv[4]), int(sys.argv[5])
 try:
-    os.makedirs(folder, mode=0o700, exist_ok=True)
     made = not os.path.lexists(path)
-    fd, size = opened(os.O_CREAT)
+    if what == 'open':
+        if made:
+            leave('record_not_found')
+        fd, size = opened(0)
+    else:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        fd, size = opened(os.O_CREAT)
     if size > top:
         leave('record_full')
     held = b''
@@ -110,6 +125,8 @@ try:
             break
         held += part
     size = len(held)
+except FileNotFoundError:
+    leave('record_not_found')
 except OSError as e:
     leave(code_of(e))
 say('ok %d %d' % (made, size))
@@ -117,6 +134,7 @@ out.write(held)
 out.flush()
 del held
 buf = b''
+note_top = 2048
 def more():
     global buf
     if not select.select([0], [], [], quiet)[0]:
@@ -168,6 +186,23 @@ while True:
             os.fsync(fd)
             size = int(ask[1])
             say('ok')
+        elif len(ask) == 2 and ask[0] == 'n' and ask[1].isdigit() and int(ask[1]) <= note_top:
+            data = body(int(ask[1]))
+            side = path[:-6] + '.about'
+            try:
+                os.unlink(side + '.new')
+            except FileNotFoundError:
+                pass
+            nfd = os.open(side + '.new', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+            try:
+                done = 0
+                while done < len(data):
+                    done += os.write(nfd, data[done:])
+                os.fsync(nfd)
+            finally:
+                os.close(nfd)
+            os.rename(side + '.new', side)
+            say('ok')
         elif ask == ['h']:
             sum, at = hashlib.sha256(), 0
             while at < size:
@@ -199,6 +234,7 @@ fn refusal(code: &str) -> &'static str {
         "record_refused" => "record_refused",
         "record_held" => "record_held",
         "record_full" => "record_full",
+        "record_not_found" => "record_not_found",
         "remote_full" => "remote_full",
         _ => "remote_failed",
     }
@@ -291,13 +327,22 @@ pub fn hold(shared: &Shared, host: &str, kind: &str, name: &str, top: u64) -> Re
     hold_within(shared, host, kind, name, top, TIMING)
 }
 
+/// Holds the record only when it is there: one that is not is `record_not_found`, and nothing is made (M30-P02: a conversation opened by its name).
+pub fn hold_existing(shared: &Shared, host: &str, kind: &str, name: &str, top: u64) -> Result<Found, &'static str> {
+    held_as("open", shared, host, kind, name, top, TIMING)
+}
+
 pub fn hold_within(shared: &Shared, host: &str, kind: &str, name: &str, top: u64, timing: Timing) -> Result<Found, &'static str> {
+    held_as("hold", shared, host, kind, name, top, timing)
+}
+
+fn held_as(verb: &str, shared: &Shared, host: &str, kind: &str, name: &str, top: u64, timing: Timing) -> Result<Found, &'static str> {
     if !valid_record_name(kind) || !valid_record_name(name) {
         return Err("bad_request");
     }
     let mut cmd: Command = ssh_base_command(shared, host, timing.start_secs.clamp(1, 5))?;
     sanitize_ssh_env(&mut cmd);
-    cmd.arg(format!("sh -c {}", shell_quote(&shell_line(&format!("hold {kind} {name} {top} {}", timing.quiet_secs)))))
+    cmd.arg(format!("sh -c {}", shell_quote(&shell_line(&format!("{verb} {kind} {name} {top} {}", timing.quiet_secs)))))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -358,6 +403,16 @@ impl Held {
     /// Cuts the record to `len` bytes.
     pub fn cut(&mut self, len: u64) -> Result<(), &'static str> {
         self.ask(format!("c {len}\n").into_bytes()).map(|_| ())
+    }
+
+    /// Writes the note beside the record (`<name>.about`, owner-only, at most `NOTE_MAX` bytes), whole: what `ssh_kept::list` tells of a record that nobody holds.
+    pub fn note(&mut self, bytes: &[u8]) -> Result<(), &'static str> {
+        if bytes.len() > NOTE_MAX {
+            return Err("too_large");
+        }
+        let mut request = format!("n {}\n", bytes.len()).into_bytes();
+        request.extend_from_slice(bytes);
+        self.ask(request).map(|_| ())
     }
 
     /// The SHA-256 of the record as it is on the disk there, in lower-case hex.
@@ -431,4 +486,4 @@ pub fn remove(shared: &Shared, host: &str, kind: &str, name: &str, wait_secs: u6
 
 #[cfg(test)]
 #[path = "ssh_record_tests.rs"]
-mod tests;
+pub(crate) mod tests;

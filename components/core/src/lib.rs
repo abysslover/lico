@@ -8,6 +8,7 @@ pub mod flags;
 pub mod grants;
 pub mod hooks;
 pub mod kept;
+pub mod log;
 pub mod peer_turn;
 pub mod pending_state;
 pub mod program;

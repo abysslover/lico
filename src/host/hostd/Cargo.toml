@@ -1,6 +1,6 @@
 [package]
 name = "lico-host"
-version = "0.10.0"
+version = "0.10.1"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -82,4 +82,5 @@ lico-calls = { path = "../../../components/calls", features = ["testing"] }
 lico-host-guard = { path = "../../../components/host-guard", features = ["testing"] }
 lico-screen = { path = "../../../components/screen", features = ["testing"] }
 lico-screen-tools = { path = "../../../components/screen-tools", features = ["testing"] }
+lico-ssh = { path = "../../../components/ssh", features = ["testing"] }
 lico-llm-fake = { path = "../../../components/llm-fake" }

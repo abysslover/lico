@@ -567,7 +567,6 @@ pub fn ssh_check_within(shared: &Shared, host: &str, timeout: Duration) -> Reply
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     fn dummy_shared_with_ssh(root: &Path, ssh_bin: PathBuf, ssh_config: Option<PathBuf>) -> Shared {
         use std::collections::HashMap;
@@ -696,7 +695,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lico-ssh-chk-{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
         let mock_ssh = dir.join("mock_ssh.sh");
-        std::fs::write(
+        crate::testing::stand_in(
             &mock_ssh,
             "#!/bin/sh\n\
              host=\"\"\n\
@@ -716,9 +715,7 @@ mod tests {
                  echo 'ssh: connect to host offline-box port 22: Connection refused' >&2\n\
                  exit 255 ;;\n\
              esac\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&mock_ssh, std::fs::Permissions::from_mode(0o700)).unwrap();
+        );
 
         let shared = dummy_shared_with_ssh(&dir.join("state"), mock_ssh, None);
         assert_eq!(ssh_check(&shared, "-bad"), Err("bad_request"));

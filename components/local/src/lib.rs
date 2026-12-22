@@ -16,7 +16,7 @@ use serde_json::{json, Map, Value};
 use std::net::SocketAddr;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const QUEUE: usize = 16;
 const MAX_TOOL_DETAIL_BYTES: usize = 2048;
@@ -100,6 +100,9 @@ pub enum Answer {
 pub trait Surface: Send + Sync + 'static {
     /// Starts: the target the person chose (the host also names the model in the session's status) and where the record is kept; an `Err` is the answer of the start.
     fn begin(&self) -> Result<Begin, &'static str>;
+    /// What the record held when the session started, told once at a start that found something in it (M30-P02): a session opened from a record shows it.
+    /// `times` says when each message was said (unix seconds), for the ones the record says it of.
+    fn earlier(&self, _messages: &[Message], _times: &[Option<u64>]) {}
     /// Called at the start of each worker turn so queued inputs keep busy state accurate.
     fn turn_start(&self) {}
     /// A line of the host for the window (`[...]`); nothing when the session is gone.
@@ -136,6 +139,8 @@ impl Local {
     pub fn start(&self, surface: Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str> {
         let Begin { target, connect_addr, record, cwd } = surface.begin()?;
         let connect_addr = connect_addr.unwrap_or(target.addr);
+        // a record in a place of the host is the only place the conversation is kept in, so each line says when it was said; the file of this computer has the log beside it
+        let timed = matches!(record, RecordAt::Place(_));
         let (path, found) = match record {
             RecordAt::File(path) => (Some(path.clone()), Convo::open(&path)),
             RecordAt::Place(store) => (None, Convo::open_in(store)),
@@ -150,6 +155,9 @@ impl Local {
         if opened.repaired_bytes > 0 {
             surface.note(&format!("[the last, unfinished message of the record ({} bytes) was cut off]", opened.repaired_bytes));
         }
+        if opened.loaded > 0 {
+            surface.earlier(convo.messages(), convo.times());
+        }
         let opts = Arc::new(Mutex::new(model::RuntimeOpts {
             effort: target.effort.clone(),
             enable_thinking: target.enable_thinking,
@@ -159,7 +167,7 @@ impl Local {
         let cancel = http::Cancel::new();
         let (tx, rx) = mpsc::sync_channel::<Job>(QUEUE);
         let model = model::HostModel::new(target, connect_addr, cwd, self.keys.clone(), cancel.clone(), surface.clone(), opts.clone());
-        let worker = Worker { surface, convo, model, cancel: cancel.clone() };
+        let worker = Worker { surface, convo, timed, model, cancel: cancel.clone() };
         std::thread::Builder::new().name("local-session".into()).spawn(move || worker.run(rx)).map_err(|_| "busy")?;
         Ok(Box::new(Handle { tx: Some(tx), cancel, path, vision_override, opts }))
     }
@@ -231,6 +239,8 @@ fn describe(e: &lico_convo::Error) -> String {
 struct Worker {
     surface: Arc<dyn Surface>,
     convo: Convo,
+    /// The lines of the record say when they were said.
+    timed: bool,
     model: model::HostModel,
     cancel: http::Cancel,
 }
@@ -249,11 +259,12 @@ impl Env for Clock<'_> {
     }
 }
 
-struct Record<'a>(&'a mut Convo);
+struct Record<'a>(&'a mut Convo, bool);
 
 impl RecordPort for Record<'_> {
     fn append(&mut self, m: &Message) -> Result<(), String> {
-        self.0.append(m).map_err(|e| describe(&e))
+        let at = self.1.then(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs()));
+        self.0.append_at(m, at).map_err(|e| describe(&e))
     }
 }
 
@@ -347,7 +358,7 @@ impl Worker {
         let mut pending = String::new();
         let surface = self.surface.clone();
         let end = {
-            let mut record = Record(&mut self.convo);
+            let mut record = Record(&mut self.convo, self.timed);
             let mut ports = Ports { model: &mut self.model, tools: &mut tools, record: &mut record, env: &clock };
             run_turn(&mut ports, &mut history, input, &config, &mut |out| match out {
                 Out::Text(piece) => {

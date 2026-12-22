@@ -1,6 +1,6 @@
 [package]
 name = "lico-chats"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 description = "Chat indexing, live external-process detection, transcript seeding/following, readback, native home entries, and provider record checking, without host state ownership."
 publish = false
@@ -28,6 +28,7 @@ lico-agy-store = { path = "../agy-store", features = ["testing"] }
 lico-archive = { path = "../archive" }
 lico-host-guard = { path = "../host-guard", features = ["testing"] }
 lico-records = { path = "../records", features = ["testing"] }
+lico-ssh = { path = "../ssh", features = ["testing"] }
 lico-zstd = { path = "../zstd", features = ["testing"] }
 
 [package.metadata.lico]

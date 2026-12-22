@@ -1,6 +1,6 @@
 [package]
 name = "lico-convo"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 description = "The conversation record of one local session (an owner-only JSONL file) and the choice of how much of it fits a context window."
 publish = false

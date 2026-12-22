@@ -143,6 +143,7 @@ pub fn recover(shared: &Arc<Shared>) -> Result<usize, String> {
         if entry.account_removed {
             session.account_issue = Some("account_removed".to_string());
         }
+        crate::local::kept_there::recovered(&mut session, report.torn_bytes == 0 && report.segments_set_aside == 0);
         if report.torn_bytes > 0 || report.segments_set_aside > 0 {
             session.append(format!("[log recovered: {} byte(s) of a damaged tail and {} segment(s) set aside]", report.torn_bytes, report.segments_set_aside).into_bytes());
         }

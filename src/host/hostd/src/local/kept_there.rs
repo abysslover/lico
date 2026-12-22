@@ -8,11 +8,24 @@
 //! A connection that ended is made again at the next thing to write, once. The record must then be as this conversation left it (the same length; a line whose
 //! answer never came is cut off again), or nothing more is written to it: another Lico wrote it since.
 //!
+//! Beside the record the host keeps a small note (`<name>.about`, written at each start): the title, the model server of that computer, the model and the folder, and no
+//! other word of the conversation. With it a conversation is opened again by its name alone (M30-P02): from its card in the Chats tab, by a Lico that has no session of
+//! it. Such a session holds the record under the name it was given, never makes one, and shows what the record held. A session that made its own record is told its
+//! name too once it is there, so that a record deleted from elsewhere is said to be gone and the conversation does not silently begin again empty.
+//!
+//! No file of this computer holds a line of such a conversation (the owner's answer of 2026-12-23): the lines its tab shows are kept in the memory of the host
+//! (`Session::lines_in_memory`), and after a restart of the host the next start shows the conversation again from the record there, whole and with the time of each
+//! saying. A log that an earlier Lico kept of it on this computer goes at the first start that read the record there with the conversation in it; its lines stay on
+//! the screen from memory.
+//!
 //! When a session is deleted its record there goes too, on a thread of its own: nobody waits for another computer to answer. A computer that cannot be reached
 //! then keeps the record, and the host says so in its own log.
 
 use lico_convo::{Error, Store, MAX_FILE_BYTES};
-use lico_ssh::ssh_record::{self, Found, Held};
+use lico_driver::Target;
+use lico_ssh::ssh_record::{self, Found, Held, NOTE_MAX};
+use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -27,6 +40,8 @@ const PIECE: usize = 256 * 1024;
 const REMOVAL_WAIT_SECS: u64 = 30;
 /// The same wait when a start that made the record did not become a session.
 const DISCARD_WAIT_SECS: u64 = 5;
+/// The most characters of the title in the note beside a record.
+const TITLE_MAX: usize = 200;
 
 /// The record there, held for one session.
 pub(super) struct Kept {
@@ -50,16 +65,29 @@ pub(super) struct Opened {
     pub fresh: bool,
     /// What the person is told, when something was done besides opening the record.
     pub notes: Vec<String>,
+    /// An earlier record of this conversation on this computer was left as it is (it cannot be read, or it is not the one kept there): the lines this computer
+    /// keeps of the conversation stay too.
+    pub left_here: bool,
 }
 
-/// Holds the record of the session `id` in the home of `host`, and brings an earlier record of it from this computer there.
-pub(super) fn open(shared: &Arc<Shared>, host: &str, id: &str) -> Result<Opened, &'static str> {
-    let Found { mut held, mut bytes, created } = ssh_record::hold(shared, host, KIND, id, MAX_FILE_BYTES)?;
+/// Holds the record `name` in the home of `host` and writes the note `about` beside it. A session's own record (`existing` false, the name is the session's number) is
+/// made when it is not there, and an earlier record of it on this computer is brought there; a record a session was given by its name (`existing`) must be there.
+pub(super) fn open(shared: &Arc<Shared>, host: &str, name: &str, existing: bool, about: &[u8]) -> Result<Opened, &'static str> {
+    if existing {
+        let Found { mut held, bytes, .. } = ssh_record::hold_existing(shared, host, KIND, name, MAX_FILE_BYTES)?;
+        told(&mut held, about, name, host);
+        let len = bytes.len() as u64;
+        return Ok(Opened { kept: Kept { shared: shared.clone(), host: host.to_string(), name: name.to_string(), held: Some(held), first: Some((bytes, false)), len, doubt: None }, fresh: false, notes: Vec::new(), left_here: false });
+    }
+    let (id, Found { mut held, mut bytes, created }) = (name, ssh_record::hold(shared, host, KIND, name, MAX_FILE_BYTES)?);
     let here = shared.cfg.registry_dir.join(KIND).join(format!("{id}.jsonl"));
-    let (mut fresh, mut notes) = (created, Vec::new());
+    let (mut fresh, mut notes, mut left_here) = (created, Vec::new(), false);
     match earlier(&here) {
         Earlier::None => {}
-        Earlier::Unreadable => notes.push(format!("[an earlier record of this conversation on this computer cannot be read, and was left as it is; the conversation is kept on {host}]")),
+        Earlier::Unreadable => {
+            left_here = true;
+            notes.push(format!("[an earlier record of this conversation on this computer cannot be read, and was left as it is; the conversation is kept on {host}]"));
+        }
         // nothing in it, or the other computer holds all of it already (a move that was stopped before its last step)
         Earlier::Bytes(old) if bytes.starts_with(&old) => forget(&here),
         Earlier::Bytes(old) if old.starts_with(&bytes) => {
@@ -75,11 +103,96 @@ pub(super) fn open(shared: &Arc<Shared>, host: &str, id: &str) -> Result<Opened,
             notes.push(format!("[the record of this conversation was moved to {host}, where its work is done]"));
             (bytes, fresh) = (old, false);
         }
-        Earlier::Bytes(_) => notes.push(format!("[an earlier record of this conversation on this computer is not the one kept on {host}, and was left as it is]")),
+        Earlier::Bytes(_) => {
+            left_here = true;
+            notes.push(format!("[an earlier record of this conversation on this computer is not the one kept on {host}, and was left as it is]"));
+        }
     }
+    told(&mut held, about, id, host);
     let len = bytes.len() as u64;
     let kept = Kept { shared: shared.clone(), host: host.to_string(), name: id.to_string(), held: Some(held), first: Some((bytes, fresh)), len, doubt: None };
-    Ok(Opened { kept, fresh, notes })
+    Ok(Opened { kept, fresh, notes, left_here })
+}
+
+/// A session found after a restart of the host. When its conversation is kept on another computer and no file of this computer holds a line of it, its lines are kept
+/// in memory from now on, and the tab says where the conversation is until a start shows it again from the record there. A log that an earlier Lico kept (`clean`
+/// false: or what a restart set aside of one) stays until a start read the record.
+pub(crate) fn recovered(s: &mut Session, clean: bool) {
+    let Some(host) = s.settings.target.as_ref().and_then(|t| t.ssh_host.clone()).filter(|_| super::is_kind(s.provider)) else { return };
+    if !clean || s.last_seq() >= 0 {
+        return;
+    }
+    s.lines_in_memory();
+    s.unshown = true;
+    if s.codex_thread.is_some() || s.auto_title.is_some() {
+        crate::program::of_kind("codex").note(s, &format!("[this conversation is kept on {host}: what was said is shown again when it goes on (type, or press Ctrl+R)]"));
+    }
+}
+
+/// The note is written beside the held record. One that cannot be written is said in the host's own log and stops nothing: the record is what is kept.
+fn told(held: &mut Held, about: &[u8], name: &str, host: &str) {
+    if let Err(code) = held.note(about) {
+        eprintln!("lico-host: the note beside the record of {name} on {host} was not written: {code}");
+    }
+}
+
+/// The note beside a record: what a Lico needs to open the conversation again (the model server of that computer, the model, the folder), and its title. No other word
+/// of the conversation, and no key. A note that would be too long is written without its title.
+pub(super) fn about(target: &Target, title: Option<&str>, cwd: Option<&str>) -> Vec<u8> {
+    let mut note = json!({"v": 1, "endpoint": target.addr.to_string(), "api": target.api.word(), "model": target.model});
+    let more = [
+        ("context_tokens", (target.context_tokens > 0).then(|| Value::from(target.context_tokens))),
+        ("cwd", cwd.map(Value::from)),
+        ("vision", target.vision.map(Value::from)),
+        ("effort", target.effort.clone().map(Value::from)),
+        ("enable_thinking", target.enable_thinking.map(Value::from)),
+        ("response_format", target.response_format.clone().map(Value::from)),
+    ];
+    for (key, value) in more {
+        if let Some(value) = value {
+            note[key] = value;
+        }
+    }
+    let plain = note.to_string().into_bytes();
+    if let Some(title) = title.map(str::trim).filter(|t| !t.is_empty()) {
+        note["title"] = json!(title.chars().take(TITLE_MAX).collect::<String>());
+        let titled = note.to_string().into_bytes();
+        if titled.len() <= NOTE_MAX {
+            return titled;
+        }
+    }
+    plain
+}
+
+/// A `session.create` that names a conversation kept on another computer (`ssh_host`, `resume_id`) and no model server: the request, completed with what the note beside
+/// the record there says (the model server, the model, the folder, the title), where the request does not say it itself. Every other request is returned as it is.
+/// What the note says is trusted no more than a request: the completed request must be one the host takes, or the record is of a `record_format` this Lico cannot
+/// open by its name alone. A record that is not there is `record_not_found`.
+pub(crate) fn completed<'a>(shared: &Shared, request: &'a Map<String, Value>) -> Result<Cow<'a, Map<String, Value>>, &'static str> {
+    let word = |key: &str| request.get(key).and_then(Value::as_str).filter(|v| !v.is_empty());
+    let (Some(_), Some(host), Some(name), false) = (word("kind").filter(|k| super::is_kind(k)), word("ssh_host"), word("resume_id"), request.contains_key("endpoint")) else {
+        return Ok(Cow::Borrowed(request));
+    };
+    if !crate::settings_record::valid_ssh_host(host) {
+        return Err("bad_request");
+    }
+    let kept = lico_ssh::ssh_kept::one_of(shared, host, KIND, name).map_err(|code| refusal(host, code).1)?.ok_or("record_not_found")?;
+    let about = kept.about.unwrap_or_default();
+    let mut whole = request.clone();
+    for (key, said) in [("endpoint", "endpoint"), ("api", "api"), ("model", "model"), ("context_tokens", "context_tokens"), ("vision", "vision"), ("effort", "effort"), ("enable_thinking", "enable_thinking"), ("response_format", "response_format"), ("cwd", "cwd"), ("name", "title")] {
+        // a title that is no name a session may have is left out: the conversation is opened without it
+        let said = about.get(said).filter(|v| !v.is_null() && (key != "name" || v.as_str().is_some_and(crate::wire::valid_name)));
+        if let (false, Some(value)) = (whole.contains_key(key), said) {
+            whole.insert(key.to_string(), value.clone());
+        }
+    }
+    let mut checked = whole.clone();
+    checked.insert("op".into(), json!("session.create"));
+    let names_a_model = crate::folders::settings_of_request(&whole).target.is_some();
+    if !names_a_model || !crate::ipc::valid_request("session.create", &checked) {
+        return Err("record_format");
+    }
+    Ok(Cow::Owned(whole))
 }
 
 enum Earlier {
@@ -130,6 +243,7 @@ pub(super) fn refusal(host: &str, code: &'static str) -> (Option<String>, &'stat
         "record_refused" => ("the folder or the file is open to others, or is not a plain file", "record_unreadable"),
         "record_held" => ("another Lico has this conversation open, or the connection to it was just lost (try again in a minute)", code),
         "record_full" => ("it is full", "too_large"),
+        "record_not_found" => return (Some(format!("[the conversation kept on {host} is no longer there: it was deleted from another Lico, or that computer keeps its files in another place now]")), code),
         "remote_full" => ("the disk there is full", code),
         "remote_failed" => ("that computer could not open it", code),
         _ => return (None, code),
@@ -203,33 +317,38 @@ impl Store for Kept {
     }
 }
 
-/// The sessions that are asked to go and whose record is on another computer: the session and the computer (from `leaving` to `left`).
-static LEAVING: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+/// The sessions that are asked to go and whose record is on another computer: the session, the computer and the name of the record (from `leaving` to `left`).
+static LEAVING: Mutex<Vec<(String, String, String)>> = Mutex::new(Vec::new());
+
+/// The name of the record of a session that works on another computer: the one it was given or told (`provider_session`), else its own number.
+pub(super) fn record_name(s: &Session) -> String {
+    s.codex_thread.clone().unwrap_or_else(|| s.id.clone())
+}
 
 /// A session is about to be closed or deleted: where its record is, when that is another computer.
 pub(crate) fn leaving(s: &Session) {
     let host = s.settings.target.as_ref().and_then(|t| t.ssh_host.clone());
     let mut all = LEAVING.lock().unwrap();
-    all.retain(|(id, _)| *id != s.id);
+    all.retain(|(id, _, _)| *id != s.id);
     if let Some(host) = host {
-        all.push((s.id.clone(), host));
+        all.push((s.id.clone(), host, record_name(s)));
     }
 }
 
 /// The session was deleted: its record on the other computer goes too. The removal waits there until the session's own connection lets go of the record.
 pub(crate) fn left(shared: &Shared, session: &str) {
-    let host = {
+    let found = {
         let mut all = LEAVING.lock().unwrap();
-        all.iter().position(|(id, _)| id == session).map(|at| all.swap_remove(at).1)
+        all.iter().position(|(id, _, _)| id == session).map(|at| all.swap_remove(at))
     };
-    let Some(host) = host else { return };
-    let told = |code: &str| eprintln!("lico-host: the record of {session} on {host} was not removed: {code}");
-    match ssh_record::removal(shared, &host, KIND, session, REMOVAL_WAIT_SECS) {
+    let Some((_, host, name)) = found else { return };
+    let told = |code: &str| eprintln!("lico-host: the record {name} of {session} on {host} was not removed: {code}");
+    match ssh_record::removal(shared, &host, KIND, &name, REMOVAL_WAIT_SECS) {
         Ok(removal) => {
-            let (session, host) = (session.to_string(), host.clone());
+            let (session, host, name) = (session.to_string(), host.clone(), name.clone());
             let run = move || {
                 if let Err(code) = removal.run() {
-                    eprintln!("lico-host: the record of {session} on {host} was not removed: {code}");
+                    eprintln!("lico-host: the record {name} of {session} on {host} was not removed: {code}");
                 }
             };
             if std::thread::Builder::new().name("kept-record-removal".into()).spawn(run).is_err() {

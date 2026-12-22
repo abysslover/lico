@@ -15,6 +15,7 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_millis(1500);
 pub const BODY_CAP: usize = 64 * 1024;
 const HEAD_CAP: usize = 16 * 1024;
 
+#[derive(Debug)]
 pub enum Contact {
     /// The server sent something before it was asked: not HTTP, and it is sent nothing.
     Speaks,
@@ -47,13 +48,29 @@ pub fn first_contact(addr: SocketAddr, deadline: Instant) -> Contact {
         Err(e) if e.kind() == ErrorKind::TimedOut || e.kind() == ErrorKind::WouldBlock => return Contact::Failed("timeout"),
         Err(_) => return Contact::Failed("refused"),
     };
-    let _ = stream.set_read_timeout(Some(QUIET_WAIT.min(left(deadline).max(Duration::from_millis(1)))));
+    let quiet_until = Instant::now() + QUIET_WAIT.min(left(deadline).max(Duration::from_millis(1)));
     let mut one = [0u8; 1];
-    match (&stream).read(&mut one) {
+    match read_until(&stream, &mut one, quiet_until) {
         Ok(0) => Contact::Closed,
         Ok(_) => Contact::Speaks,
         Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => Contact::Quiet(stream),
         Err(_) => Contact::Closed,
+    }
+}
+
+/// One read that ends at `until` at the latest. A read that a signal interrupted says nothing of the other end (a socket with a time limit is not read again by the
+/// system: a process that was stopped and went on, or frozen and thawed, gets `Interrupted`), so it is read again for the time that is left.
+fn read_until(mut stream: &TcpStream, buf: &mut [u8], until: Instant) -> std::io::Result<usize> {
+    loop {
+        let wait = left(until);
+        if wait.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        let _ = stream.set_read_timeout(Some(wait));
+        match stream.read(buf) {
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            other => return other,
+        }
     }
 }
 
@@ -83,12 +100,7 @@ pub fn get(mut stream: TcpStream, addr: SocketAddr, path: &str, deadline: Instan
         if buf.len() >= 5 && !buf.starts_with(b"HTTP/") {
             return Err(Fault::NotHttp);
         }
-        let wait = left(end);
-        if wait.is_zero() {
-            break;
-        }
-        let _ = stream.set_read_timeout(Some(wait));
-        match stream.read(&mut chunk) {
+        match read_until(&stream, &mut chunk, end) {
             Ok(0) => break,
             Ok(n) => {
                 buf.extend_from_slice(&chunk[..n]);
@@ -136,10 +148,13 @@ mod tests {
             s.set_read_timeout(Some(Duration::from_millis(600))).unwrap();
             let mut got = Vec::new();
             let mut buf = [0u8; 4096];
-            while let Ok(n) = s.read(&mut buf) {
-                if n == 0 {
-                    break;
-                }
+            loop {
+                let n = match s.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => n,
+                    Err(e) if e.kind() == ErrorKind::Interrupted => continue, // a signal: the question is still to come
+                    Err(_) => break,
+                };
                 got.extend_from_slice(&buf[..n]);
                 if got.windows(4).any(|w| w == b"\r\n\r\n") {
                     break;
@@ -167,7 +182,10 @@ mod tests {
         assert!(matches!(first_contact(addr, deadline), Contact::Speaks));
         assert!(banner.join().unwrap().is_empty(), "it was sent nothing");
         let (addr, quiet) = serve(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nhi", false);
-        let Contact::Quiet(stream) = first_contact(addr, deadline) else { panic!("a quiet server") };
+        let stream = match first_contact(addr, deadline) {
+            Contact::Quiet(stream) => stream,
+            other => panic!("a quiet server, and it was read as {other:?}"),
+        };
         let answer = get(stream, addr, "/v1/models", deadline).ok().unwrap();
         assert_eq!((answer.status, answer.body.as_slice(), answer.truncated), (200, &b"hi"[..], false));
         let seen = String::from_utf8(quiet.join().unwrap()).unwrap();
@@ -176,7 +194,8 @@ mod tests {
 
     #[test]
     fn a_refused_port_a_closed_connection_and_a_server_that_never_answers_end_inside_their_bounds() {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let t_start = Instant::now();
+        let deadline = t_start + Duration::from_secs(5);
         let dead = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap(); // the listener is gone
         assert!(matches!(first_contact(dead, deadline), Contact::Failed("refused")));
         let closer = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -190,7 +209,10 @@ mod tests {
             let (_s, _) = listener.accept().unwrap();
             thread::sleep(Duration::from_millis(2500));
         });
-        let Contact::Quiet(stream) = first_contact(addr, deadline) else { panic!("quiet") };
+        let stream = match first_contact(addr, deadline) {
+            Contact::Quiet(stream) => stream,
+            other => panic!("a server that holds the connection is quiet, and it was read as {other:?} {:?} after the start", t_start.elapsed()),
+        };
         let t0 = Instant::now();
         assert!(matches!(get(stream, addr, "/x", deadline), Err(Fault::Timeout)));
         assert!(t0.elapsed() < Duration::from_millis(2200), "bounded by the request timeout, not by the server");

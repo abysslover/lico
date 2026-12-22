@@ -6,6 +6,7 @@ mod agy;
 pub mod agy_history;
 pub mod follow;
 mod index;
+pub mod kept;
 mod kin;
 mod latest;
 mod live;
@@ -19,7 +20,7 @@ type Scanned = (String, String, String, u64, PathBuf, kin::Kin);
 pub use index::{count_of, list_size, prewarm};
 pub use latest::latest_chat;
 pub use others::{others, sentence};
-pub use seed::seed_resumed_transcript;
+pub use seed::{seed_resumed_transcript, show_turns, show_whole};
 
 use std::collections::HashMap;
 use std::os::unix::fs::OpenOptionsExt;
@@ -317,6 +318,12 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
         for item in remote_items {
             let key = (item.provider.clone(), item.account.clone().unwrap_or_default(), item.provider_session.clone());
             merged.insert(key, item);
+        }
+        if let (Some(folder), None) = (canon_cwd.as_deref(), account_filter) {
+            // the Local LLM chats kept in the home of that computer (`kept.rs`, M30-P02): of a folder only, and of no account
+            let (kept_items, more) = kept::items(shared, host, folder, &sessions_list);
+            truncated |= more;
+            merged.extend(kept_items.into_iter().map(|it| ((it.provider.clone(), String::new(), it.provider_session.clone()), it)));
         }
     } else {
         canon_cwd = match cwd_raw {

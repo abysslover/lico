@@ -1,4 +1,4 @@
-# lico-chats 0.0.1: the specification
+# lico-chats 0.0.2: the specification
 
 **Purpose.** Discover and index Claude, Codex, and agy chats across local and SSH accounts or native provider homes, seed and follow resumed transcripts, serve session history/stamps readback, expose native account entries, and run provider record checks without depending on `lico-host`.
 
@@ -31,6 +31,8 @@ The code was extracted from `src/host/hostd/src/` (`claude_home.rs`, `native.rs`
 | `chats::{collect, session_chats, live_reason_of, latest_chat, others, sentence}` | Full-pagination chat discovery (`session.chats`), live-process gating (`live`), latest-chat lookup, and cross-account hint formatting. |
 | `chats::{prewarm, count_of, list_size, set_scan_max}` | Incremental mtime/size-keyed per-home chat index and background warm-up. |
 | `chats::{seed_resumed_transcript, follow, agy_history}` | Resumed transcript tail seeding, live external-process tail following, and negative-sequence `agy` store scrollback. |
+| `chats::{show_turns, show_whole}` | Writes sayings into the log of a session as lines of the person and of the program, each with its time. `show_turns` is the end of a conversation another place also keeps (the last 24 sayings, 16 lines each). `show_whole` is every saying and every line: for a conversation that no file of this computer keeps (M30-P02), so nothing is left out; a saying without a time takes its neighbour's. |
+| `chats::kept` (`KIND`) | The Local LLM chats kept in the home of another computer (M30-P02), added to the list of a folder there by `session.chats` (provider `local`, the name of the record as the provider session, the title of its note or else the first words, the session of this Lico that has it open). Asked of that computer by `lico_ssh::ssh_kept::list`; a computer that does not answer adds nothing to the list. |
 
 ## Invariants
 
@@ -48,8 +50,8 @@ Operations return `Result<_, &'static str>` (`"bad_request"`, `"unknown_account"
 
 ## Versioning
 
-`0.0.1` (`Cargo.toml` and `RECEIPT.json`). Breaking changes to public signatures or `AccountsPort` require a version bump.
+`0.0.2` (`Cargo.toml` and `RECEIPT.json`): `chats::kept` and `show_whole` added, and the list of a folder of another computer also names the Local LLM chats kept there (M30-P02). Breaking changes to public signatures or `AccountsPort` require a version bump.
 
 ## Tests
 
-66 moved unit tests across `claude_home`, `native`, `native_entries_tests`, `records::tests`, `chats::{mod, agy, index, kin_tests, latest, live, others, seed, turns}` plus public contract tests in `tests/contract.rs`.
+68 unit tests across `claude_home`, `native`, `native_entries_tests`, `records::tests`, `chats::{mod, agy, index, kept_tests, kin_tests, latest, live, others, seed, turns}` plus public contract tests in `tests/contract.rs`. `kept_tests` lists the records of a stand-in for `ssh` (`lico_ssh::testing::stand_in`).

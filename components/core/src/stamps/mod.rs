@@ -237,6 +237,16 @@ impl Book {
         self.purged = true;
     }
 
+    /// The lines are kept in no file from now on (`Log::to_memory`): the file of their times goes too, and the runs go on in memory.
+    pub fn forget_file(&mut self) {
+        self.file = None;
+        if let Some(path) = self.path.take() {
+            let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_file(path.with_extension("times.tmp"));
+        }
+        self.on_disk = 0;
+    }
+
     fn fail(&mut self, error: &std::io::Error) {
         if !self.broken {
             eprintln!("lico-host: the times of session {} cannot be kept in a file ({:?}); they stay in memory", self.id, error.kind());
