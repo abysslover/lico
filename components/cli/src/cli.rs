@@ -55,6 +55,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                  the cards agents ask the person: `answer` and `change` work at a terminal only and have you type the card number again; OPTION is one of the card's option ids or `other` with a note; `change` tells the session as one line unless `--no-tell`\n\
   session options                models and efforts the installed Claude Code offers, and the recent folders\n\
   session rename ID [NAME]       give a session a name (no name = take it away)\n\
+  session place ID [BEFORE]      put the tab of a session before the tab of BEFORE (no BEFORE = last)\n\
   session close ID [--keep-worktree|--remove-worktree] [--force-dirty]\n\
                                  end a session's process and keep it, disconnected (`session resume` brings it back)\n\
   session resume ID              bring a disconnected session back (a new generation)\n\
@@ -282,6 +283,11 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
         }
         ["session", "rename", id, rest @ ..] if rest.len() <= 1 => {
             expect_ok(call(&mut connect(&socket), json!({"op": "session.rename", "session": id, "name": rest.first().copied().unwrap_or("")})));
+        }
+        ["session", "place", id, rest @ ..] if rest.len() <= 1 => {
+            let mut request = json!({"op": "session.place", "session": id});
+            if let Some(before) = rest.first() { request["before"] = json!(before); }
+            expect_ok(call(&mut connect(&socket), request));
         }
         ["session", "resume", id] => {
             let mut conn = connect(&socket);

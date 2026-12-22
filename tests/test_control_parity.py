@@ -31,7 +31,7 @@ def test_capabilities_matches_across_socket_cli_and_http():
             assert v1.validate_response("capabilities", sock_cap) == []
             assert sock_cap["id"] == "cap-sock"
             assert sock_cap["protocol"] == 1
-            assert sock_cap["version"] == "0.9.93"
+            assert sock_cap["version"] == "0.9.94"
             assert "capabilities" in sock_cap["ops"]
             assert "account.rename" in sock_cap["ops"]
             assert "session.mode" in sock_cap["ops"]
@@ -179,6 +179,8 @@ def test_loopback_http_parity_for_accounts_sessions_history_search_and_post_v1()
             status, s_ren = _http(port, "POST", "/v1", token, {"op": "session.rename", "session": sid, "name": "parity session"})
             assert status == 200 and s_ren is not None
             assert v1.validate_response("session.rename", s_ren) == []
+            status, s_place = _http(port, "POST", "/v1", token, {"op": "session.place", "session": sid})             # a tab is moved over HTTP as over the socket (M29-P18)
+            assert status == 200 and v1.validate_response("session.place", s_place) == [] and s_place == conn.call(op="session.place", session=sid)
 
             status, inp = _http(
                 port,

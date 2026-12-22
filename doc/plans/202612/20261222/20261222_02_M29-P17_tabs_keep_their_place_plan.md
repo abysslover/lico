@@ -1,7 +1,7 @@
 # M29-P17 Plan: A tab keeps its place
 
-- Status: done
-- Version: 1.0.1
+- Status: done (published 2026-12-22 as pull request #35; `main` at `93f1973`)
+- Version: 1.0.2
 - Branch: `phase/M29-P17-tabs-keep-their-place`
 - Base: `main` (`a59c5ad`, `lico 0.9.92`)
 - Target release: `0.9.93`

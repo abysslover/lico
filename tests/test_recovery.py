@@ -37,13 +37,18 @@ def test_host_restart_recovers_sessions_as_disconnected_with_bindings_and_histor
             before = read_log(log, sid)
             last_seq = before[-1][0]
             assert not any(gone["session"] in p.name for p in (Path(directory) / "log").glob("*.seg"))
+            # a person moves a tab (`session.place`, M29-P18): no `before` is the last place, `before` the place of that session; the host says and writes the new order
+            assert conn.call(op="session.place", session=first)["place"] == 1 and list(sessions(conn)) == [sid, first] == list(registered(directory))
+            assert conn.call(op="session.place", session=first, before=first)["place"] == 1 and list(sessions(conn)) == [sid, first]            # before itself: where it is
+            for unknown in ({"session": gone["session"]}, {"session": first, "before": gone["session"]}, {"session": first, "before": "s" + "0" * 16}):
+                assert conn.call(op="session.place", **unknown)["error"] == "unknown_session" and list(sessions(conn)) == [sid, first]         # a deleted session is no tab and no place
         finally:
             hard_stop(host)
         host, log, received = codex_host(directory)
         try:
             conn = Conn(host.socket)
             found = sessions(conn)
-            assert list(found) == [first, sid]                                  # the purged session did not come back, nor did anything else, and the order of opening is kept
+            assert list(found) == [sid, first]                                  # the purged session did not come back, nor did anything else, and the order the person left is kept
             entry = found[sid]
             assert entry["state"] == "disconnected" and entry["generation"] == generation and entry["account"] == a
             assert entry["state_at"] > 0 and entry["seq"] == last_seq and "approvals" not in entry

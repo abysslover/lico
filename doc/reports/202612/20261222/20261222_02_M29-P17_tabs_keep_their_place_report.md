@@ -1,7 +1,7 @@
 # M29-P17 Report: A tab keeps its place
 
-- Status: done
-- Version: 1.0.0
+- Status: done (published 2026-12-22 as pull request #35; `main` at `93f1973`)
+- Version: 1.0.1
 - Plan: [20261222_02_M29-P17_tabs_keep_their_place_plan.md](../../../plans/202612/20261222/20261222_02_M29-P17_tabs_keep_their_place_plan.md) (1.0.1)
 - Milestone: [M29](../../../milestones/202612/20261214/20261214_01_M29_remote_local_llm_and_sandbox_runner_milestone.md)
 - Branch: `phase/M29-P17-tabs-keep-their-place`
@@ -71,7 +71,7 @@ Pictures of a real window on a private display, before and after the last of two
 - The limit of 180 s is for a cold run of the whole suite. These runs were of the changed files, so that limit was not judged; the acceptance run on clean clones is made before the merge.
 - Not tried on the owner's desktop. The window was tried on a private display only.
 - The order of the cards in `Chats`, of the names after `@` and of the Bots on the left still follows the activity: they are lists to choose from, not tabs.
-- The title of a tab still carries a middle dot between the letter of its kind and its name (`tabs.rs`, older than this phase, not changed here). The owner's rule forbids that character in new or changed code; the file is changed in the next phase and the character goes then.
+- The title of a tab still carries a middle dot between the letter of its kind and its name (`tabs.rs`, older than this phase, not changed here). The owner's rule forbids that character in new or changed code. Corrected in 1.0.1: it does not go in the next phase. The character stands in 63 places of older code (the titles of tabs and cards, the lines of the lists, the Call Rooms, their tests); taking it out changes what every tab and card shows and is proposed as a phase of its own.
 
 ## Open
 

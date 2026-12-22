@@ -37,6 +37,8 @@ pub struct TabsGeom {
     pub items: Vec<TabItemGeom>,
     pub prev_rect: Option<[f32; 4]>,
     pub next_rect: Option<[f32; 4]>,
+    /// `M29-P18`: the x of the bar that shows where a dragged tab would land.
+    pub drag_mark: Option<f32>,
 }
 
 pub fn height_px(shown: bool, scale: f32, line_h: f32) -> f32 {
@@ -165,6 +167,7 @@ impl App {
             "total": self.ui.numbered.len(),
             "items": items,
             "call_items": call_items,
+            "drag": super::tab_drag::state(self.ui.tab_drag.as_ref(), self.ui.tabs_geom.drag_mark),
             "prev_rect": self.ui.tabs_geom.prev_rect,
             "next_rect": self.ui.tabs_geom.next_rect,
         })
@@ -396,6 +399,10 @@ impl App {
                     close_rect: crect,
                 });
                 tx = rx1 + 3.0 * s;
+            }
+            self.ui.tabs_geom.drag_mark = super::tab_drag::mark_x(self.ui.tab_drag.as_ref(), &self.ui.tabs_geom.items, 3.0 * s);
+            if let Some(x) = self.ui.tabs_geom.drag_mark {
+                controls::fill(buf, width, height, [x - super::tab_drag::MARK_HALF * s, by0, x + super::tab_drag::MARK_HALF * s, y1 - 1.0], super::tab_drag::MARK);
             }
             for (cidx, (cid, cap, active, selected, status, round)) in call_entries.iter().enumerate() {
                 let cw = call_widths[cidx];

@@ -7,6 +7,7 @@ after the last list that left one to draw (the window counts them: `frame.listin
 from __future__ import annotations
 
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -20,6 +21,8 @@ from tests.test_activity import begin
 from tests.adapter_helpers import new_claude, status_of
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.adapter_helpers import claude_args
+from tests.domain_helpers import program_args
+from tests.test_board_cli import repo_named
 
 
 SCREENS = Path(os.environ["LICO_P03_SCREENS"]) if os.environ.get("LICO_P03_SCREENS") else None   # pictures of the window kept for the owner when it is set
@@ -65,6 +68,81 @@ def test_a_session_that_speaks_keeps_its_tab_where_it_is_and_a_press_at_the_sett
             for session in (other, last, other):
                 w.click(*w.tab_body(session))
                 wait_for(lambda: w.ui()["selected"] == session)
+
+
+def test_a_tab_dragged_into_a_gap_stands_there_for_the_window_and_the_host_and_the_pinned_bot_stays_the_first():
+    """M29-P18: the person moves a tab by dragging it. The bar in the gap says where it would land; the release asks the host (`session.place`), so the order is the
+    host's and another window or a restart shows the same. A pinned Bot's tab is not dragged and nothing lands before it; a release far from the strip and Esc move nothing."""
+    with usual_umask(), private_dir() as directory:
+        with ProductWindow(host_binary=LICO, host_args=program_args(directory)) as w:
+            conn = Conn(w.socket, timeout=30)
+            pinned = conn.call(op="bot.pin", dir=str(repo_named(w.directory, "repo")), kind="claude")
+            assert pinned["ok"] == 1, pinned
+            bot = pinned["session"]
+            a, b, c = (new_claude(conn, name=name)[0] for name in ("one", "two", "three"))
+            wait_for(lambda: order(w.settled()) == [bot, a, b, c])
+            wid = w.window_id()
+            hosts = lambda: [s["session"] for s in conn.call(op="status")["sessions"] if s["session"] != bot]
+
+            def pointer(*words):
+                subprocess.run(["xdotool", *map(str, words)], env=w.env, check=True)
+
+            def held(session, x, y):
+                """The tab of `session` is pressed, held and brought to (x, y) in the window in a few moves; what the window says of the drag there."""
+                x0, y0 = w.tab_body(session)
+                pointer("mousemove", "--window", wid, int(x0), int(y0), "mousedown", 1)
+                for step in range(1, 5):
+                    pointer("mousemove", "--window", wid, int(x0 + (x - x0) * step / 4), int(y0 + (y - y0) * step / 4))
+                return wait_for(lambda: (u := w.ui()) and u["selected"] == session and u["tabs"]["drag"] is not None and u["tabs"])
+
+            def gap_before(session):
+                rect = w.tab(session)["rect"]
+                return rect[0] + 4.0, (rect[1] + rect[3]) / 2.0
+
+            # 1. the last tab is dragged into the gap between the first two: the bar stands in that gap, and after the release the tab does
+            x, y = gap_before(b)
+            tabs = held(c, x, y)
+            edge = {t["session"]: t["rect"] for t in tabs["items"]}
+            assert tabs["drag"]["session"] == c and tabs["drag"]["lands"] and tabs["drag"]["before"] == b
+            assert edge[a][2] <= tabs["drag"]["mark_x"] <= edge[b][0], "the bar is in the gap between the two tabs"
+            assert order(w.settled()) == [bot, a, b, c] and hosts() == [a, b, c], "nothing has moved while the button is held"
+            keep(w, "tab_drag_1_the_bar_in_the_gap.png")
+            pointer("mouseup", 1)
+            wait_for(lambda: order(w.settled()) == [bot, a, c, b] and w.ui()["tabs"]["drag"] is None)
+            assert hosts() == [a, c, b], "the host's list has the new order: it is the one every window and a restart show"
+            keep(w, "tab_drag_2_the_tab_at_its_new_place.png")
+            # 2. over the pinned Bot nothing lands before it: the tab becomes the first after the pinned one
+            x, y = w.tab_body(bot)
+            tabs = held(b, x, y)
+            assert tabs["drag"]["lands"] and tabs["drag"]["before"] == a, "the first place after the pinned Bot"
+            pointer("mouseup", 1)
+            wait_for(lambda: order(w.settled()) == [bot, b, a, c])
+            assert hosts() == [b, a, c]
+            # 3. past the last tab is the last place
+            rect = w.tab(c)["rect"]
+            tabs = held(b, rect[2] + 40.0, (rect[1] + rect[3]) / 2.0)
+            assert tabs["drag"]["lands"] and tabs["drag"]["before"] is None
+            pointer("mouseup", 1)
+            wait_for(lambda: order(w.settled()) == [bot, a, c, b])
+            assert hosts() == [a, c, b]
+            # 4. a release far below the strip, Esc, a plain click and a pull at the pinned tab move nothing
+            x, y = gap_before(a)
+            tabs = held(b, x, y + 300.0)
+            assert tabs["drag"] == {"session": b, "lands": False, "before": None, "mark_x": None}
+            pointer("mouseup", 1)
+            wait_for(lambda: w.ui()["tabs"]["drag"] is None)
+            assert held(b, x, y)["drag"]["before"] == a
+            w.key("Escape")
+            assert w.ui()["tabs"]["drag"] is None, "Esc lets the tab go where it was"
+            pointer("mouseup", 1)
+            x0, y0 = w.tab_body(bot)
+            pointer("mousemove", "--window", wid, int(x0), int(y0), "mousedown", 1, "mousemove", "--window", wid, int(x), int(y + 2), "mousemove", "--window", wid, int(x + 3), int(y))
+            wait_for(lambda: w.ui()["selected"] == bot)
+            assert w.ui()["tabs"]["drag"] is None, "a pinned Bot's tab is not dragged"
+            pointer("mouseup", 1)
+            w.click(*w.tab_body(c))
+            wait_for(lambda: w.ui()["selected"] == c)
+            assert order(w.settled()) == [bot, a, c, b] and hosts() == [a, c, b] and w.ui()["sidebar"]["dirmenu"]["flash"] is None, "no refusal was shown"
 
 
 class ScriptedWindow(ProductWindow):

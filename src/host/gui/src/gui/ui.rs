@@ -36,6 +36,8 @@ pub(super) mod clip;
 mod search;
 #[path = "tabs.rs"]
 mod tabs;
+#[path = "tab_drag.rs"]
+pub(crate) mod tab_drag; // a tab is moved by dragging it (`M29-P18`)
 #[path = "telemetry.rs"]
 mod telemetry;
 #[path = "toolbar.rs"]
@@ -111,7 +113,7 @@ pub struct UiState {
     pub menu_sel: usize,
     pub menu_geom: MenuGeom,
     pub toolbar_geom: toolbar::ToolbarGeom,
-    pub tab_scroll: usize, pub tab_ensure_visible: bool, pub tabs_geom: tabs::TabsGeom, pub telemetry_geom: telemetry::TelemetryGeom, pub sidebar: super::sidebar::SidebarState, pub calls: super::call_view::CallViewState, pub mention: super::mention_popup::MentionPopupState, pub sandbox: Option<super::sandbox_ui::SandboxUi>, pub expanded_tools: std::collections::HashSet<(String, i64)>, pub block_fold: super::block_fold::State, pub theme: super::theme_host::State, pub links: filelink::State,
+    pub tab_scroll: usize, pub tab_ensure_visible: bool, pub tab_drag: Option<tab_drag::TabDrag>, pub tabs_geom: tabs::TabsGeom, pub telemetry_geom: telemetry::TelemetryGeom, pub sidebar: super::sidebar::SidebarState, pub calls: super::call_view::CallViewState, pub mention: super::mention_popup::MentionPopupState, pub sandbox: Option<super::sandbox_ui::SandboxUi>, pub expanded_tools: std::collections::HashSet<(String, i64)>, pub block_fold: super::block_fold::State, pub theme: super::theme_host::State, pub links: filelink::State,
     pub ticks: u64,
     pub copied: u64,
     pub clip_tx: Option<mpsc::Sender<clip::Job>>,
@@ -366,6 +368,7 @@ impl App {
                 self.dirty = true;
                 false // the window's own handling still runs
             }
+            WindowEvent::Focused(false) => { self.dirty |= self.ui.tab_drag.take().is_some_and(|d| d.moving); false } // the release of a held tab may go to the window that took the focus: the drag ends here
             WindowEvent::ModifiersChanged(m) => {
                 self.ui.mods = m.state();
                 true
@@ -373,6 +376,7 @@ impl App {
             WindowEvent::CursorMoved { position, .. } => {
                 self.ui.mouse = (position.x, position.y);
                 self.browser_move(); self.terminal_drag();
+                self.dirty |= self.tab_drag_move();
                 self.browser_pointer();
                 self.dirty |= self.hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved();
                 if self.ed_mouse_drag(position.x as f32, position.y as f32) {
@@ -403,7 +407,8 @@ impl App {
                             Some(ref a) if self.bot_switch_click(a) || self.llm_click(a) || self.sandbox_click(a) || self.path_click(a) || self.window_btn_click(a) || self.sidebar_click(a) || self.wizard_click(a) || self.account_click(a) || self.signin_click(a) || self.choices_click(a) || self.board_click(a) => {}
                             Some(Action::Menu(m)) => self.menu_open_at(m),
                             Some(Action::Toolbar(id)) => self.toolbar_click(id),
-                            Some(Action::Session(id) | Action::Tab(id)) => self.row_click(id),
+                            Some(Action::Tab(id)) => { self.tab_drag_arm(&id, x, y); self.row_click(id) }
+                            Some(Action::Session(id)) => self.row_click(id),
                             Some(Action::CloseTab(id)) => self.close_tab_by_id(id),
                             Some(Action::CallTab(cid)) => self.open_call_tab(&cid),
                             Some(Action::CloseCallTab(cid)) => self.close_call_tab(&cid),
@@ -427,8 +432,9 @@ impl App {
                         }
                     }
                     self.dirty = true;
-                } else if !self.browser_mouse_button(false) && !self.terminal_mouse_button(false) {
-                    self.main_mouse_release();
+                } else {
+                    self.tab_drag_drop();
+                    if !self.browser_mouse_button(false) && !self.terminal_mouse_button(false) { self.main_mouse_release(); }
                 }
                 true
             }
@@ -444,7 +450,7 @@ impl App {
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 (self.ui.flash, self.ui.clicked) = (None, None);
-                if self.chatmenu_key(event) || self.sandbox_key(event) || self.browser_hotkey(event) || self.terminal_hotkey(event) || self.llm_key(event) || self.real_screen_hotkey(event) || self.menu_key(event) || self.sidebar_key(event) || self.panel_key(event) || self.search_key(event) || self.paste_key(event) || self.approval_key(event) || self.call_hotkey(event) || self.mention_key(event) || self.edit_key(event) || self.nav_key(event) {
+                if self.tab_drag_key(event) || self.chatmenu_key(event) || self.sandbox_key(event) || self.browser_hotkey(event) || self.terminal_hotkey(event) || self.llm_key(event) || self.real_screen_hotkey(event) || self.menu_key(event) || self.sidebar_key(event) || self.panel_key(event) || self.search_key(event) || self.paste_key(event) || self.approval_key(event) || self.call_hotkey(event) || self.mention_key(event) || self.edit_key(event) || self.nav_key(event) {
                     return true;
                 }
                 let ctrl = self.ui.mods.control_key() && !self.ui.mods.alt_key();

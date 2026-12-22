@@ -9,6 +9,16 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.94 — 2026-12-22 (`M29-P18`)
+
+- **A tab is moved by dragging it.** Press a tab, pull it along the strip and let go: a bright bar stands in the gap where the tab will land, and after the release the tab stands there. The second half of the owner's answer of 2026-12-12 to the card OD-227 (the place of a tab is fixed, and the person may move it by drag and drop).
+  - The host keeps the order. The window asks the host to move the session in its list (`session.place`), so a second window shows the same order and a restart of the host keeps it (`sessions.json` is written in that order).
+  - A pinned Bot stays where the pin puts it: its tab is not dragged, and a tab let go over the pinned ones becomes the first after them.
+  - Nothing moves by accident: a press without a pull is a click as before (the drag begins after 6 points), a release in one of the tab's own two gaps changes nothing and shows no bar, and `Esc`, a release far above or below the strip, or the window losing the focus leaves every tab where it was.
+  - On a strip too long for the window, holding the tab over one of the two arrows moves the strip one tab at a time.
+  - `lico session place ID [BEFORE]` does the same from the command line (without `BEFORE`: the last place), and `POST /v1` with `{"op": "session.place"}` over HTTP. An unknown or deleted session is refused with `unknown_session`. The operation is not one of the agents' tools.
+  - The `Keys` help names the gesture. Components: `lico-core 0.0.8` (the name of the operation), `lico-cli 0.0.3` (the command).
+
 ## 0.9.93 — 2026-12-22 (`M29-P17`)
 
 - **A tab keeps its place.** The tabs stand in the order in which their sessions were opened, which is the order of the host's own list and survives a restart of the host. Until now the session that spoke last went to the front and the running ones stood ahead of the ended ones, so a tab moved under the pointer whenever any session answered, and `Alt+1..9` reached another tab from one minute to the next. Now nothing a session says or does moves its tab, a session that ends keeps its place, and a tab that is closed and opened again comes back to its own place. Only a pinned Bot goes to the front (the newest pin first, as since 0.9.22). The list of the sessions (shown when the tab strip is not) keeps the same order, and so do its headings. The owner's answer of 2026-12-12 to the card OD-227; moving a tab by dragging it is the next phase.

@@ -41,6 +41,7 @@ pub mod browser;
 mod browser_cli;
 pub mod codex;
 mod pane;
+mod place;
 mod create;
 mod file_place;
 pub mod folders;

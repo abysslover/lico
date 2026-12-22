@@ -1,4 +1,4 @@
-# lico-core 0.0.7: the specification
+# lico-core 0.0.8: the specification
 
 **Purpose.** Hold the kernel of the host: the shared state and the operations on it (status, snapshot, input, create, close, delete, resume, stop, views), the session with its record, states, approvals and subscriptions, the two ports the host owns with their registries (`Program` for the provider programs, `Part` for the parts that take a share in the life of a session), the safe cell `Slot` in which each module of the host keeps its own value in the shared state, and the plain-data leaves the kernel is made of. It owns no provider, account, tool, window, sign-in, clipboard or call room: the host adds those through the two ports and the slots.
 
@@ -37,7 +37,7 @@ The operations answer with the v1 words of the host (`unknown_session`, `session
 
 ## Versioning
 
-A change of the signature or the answer of an operation, of a trait method of `Program` or `Part`, of a word of an error or a state, of a cap or of the order the parts are asked is a new version. Adding a name is a patch (0.0.2, M28-P10-S1: `wire::valid_session_id`, the shape of a session id, which lived in the host's registry and was named by four modules for it; 0.0.3, M28-P10-S9: `Session::waits_for_person` on `approvals` and `pending_state::starts_later`, moved from `pending::waits` and `screentools::is_tool` to cut `transfer -> pending` and `pending -> screentools`; 0.0.4, M29-P03: `sandbox.*` ops added to `core::OPS`; 0.0.5, M28-P11: `Part` hooks and argument structs for folder delete/rename, `perform` dispatch, `tool_works`, `pending_notice`, `route_person_input`, and transfer peer hooks). The host pins `0.0.5`. The registries are the only global state; the seam for tests is the feature `testing`.
+A change of the signature or the answer of an operation, of a trait method of `Program` or `Part`, of a word of an error or a state, of a cap or of the order the parts are asked is a new version. Adding a name is a patch (0.0.2, M28-P10-S1: `wire::valid_session_id`, the shape of a session id, which lived in the host's registry and was named by four modules for it; 0.0.3, M28-P10-S9: `Session::waits_for_person` on `approvals` and `pending_state::starts_later`, moved from `pending::waits` and `screentools::is_tool` to cut `transfer -> pending` and `pending -> screentools`; 0.0.4, M29-P03: `sandbox.*` ops added to `core::OPS`; 0.0.5, M28-P11: `Part` hooks and argument structs for folder delete/rename, `perform` dispatch, `tool_works`, `pending_notice`, `route_person_input`, and transfer peer hooks; 0.0.8, M29-P18: `session.place`, which moves a session in the list and so its tab, added to `core::OPS`). The host pins `0.0.5`. The registries are the only global state; the seam for tests is the feature `testing`.
 
 ## Pattern
 

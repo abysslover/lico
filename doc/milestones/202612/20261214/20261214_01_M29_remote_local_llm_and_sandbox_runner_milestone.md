@@ -1,7 +1,7 @@
 # M29 - Remote Local LLM Over SSH Tunnel And MIT Sandbox Runner
 
-- Status: implemented through M29-P17 (2026-12-22; P01..P16 published on `main` at `a59c5ad`, pull request #34 of 2026-12-22; each later phase is published by the publication routine when it is done, by the owner's word of 2026-12-22)
-- Version: 1.0.2
+- Status: implemented through M29-P18 (2026-12-22; P01..P16 published on `main` at `a59c5ad`, pull request #34 of 2026-12-22, P17 at `93f1973`, pull request #35 of 2026-12-22; each later phase is published by the publication routine when it is done, by the owner's word of 2026-12-22)
+- Version: 1.0.3
 - Project: Lico
 - Updated: 2026-12-22
 - Follows: M28-P10 (`3b4ade1`, `lico 0.9.72`)
@@ -46,10 +46,12 @@ Let a person use a Local LLM server running on an SSH host directly from Lico (G
 | M29-P14 | Pictures, files and text dragged from another program onto the chat (own XDND receiver in `lico-screen 0.0.4`, the kind of a picture by its header in `lico-host-fs 0.0.5`, blue frame, one rule for the chats that take pictures; X11) ([report](../../../reports/202612/20261215/20261215_13_M29-P14_drag_and_drop_into_the_chat_report.md)) | `0.9.90` | done (on `main`, pull request #34) |
 | M29-P15 | Files dropped onto a chat that works on another computer are copied there over ssh (`files.place`, `ssh_put` in `lico-ssh 0.0.3`) and a dropped picture over 3 MiB is made smaller (`fit` in `lico-screen 0.0.5`) ([report](../../../reports/202612/20261215/20261215_14_M29-P15_drop_for_ssh_and_large_pictures_report.md)) | `0.9.91` | done (on `main`, pull request #34) |
 | M29-P16 | A pasted picture over 3 MiB is made smaller like a dropped one (`clipboard::read_picture` in `lico-screen 0.0.6`), a copy refused for its size is taken to its end so that the other program keeps answering, and a change of the ssh component selects the ssh tests (the host's one door to it is `ssh_port`; fan-out 57 -> 45) ([report](../../../reports/202612/20261222/20261222_01_M29-P16_paste_large_pictures_and_ssh_selection_report.md)) | `0.9.92` | done (on `main`, pull request #34) |
-| M29-P17 | A tab keeps its place: the tabs stand in the order in which their sessions were opened (the order of the host's list), nothing a session says or does moves one, only a pinned Bot goes to the front; the owner's answer to the card OD-227 ([report](../../../reports/202612/20261222/20261222_02_M29-P17_tabs_keep_their_place_report.md)) | `0.9.93` | done |
+| M29-P17 | A tab keeps its place: the tabs stand in the order in which their sessions were opened (the order of the host's list), nothing a session says or does moves one, only a pinned Bot goes to the front; the owner's answer to the card OD-227 ([report](../../../reports/202612/20261222/20261222_02_M29-P17_tabs_keep_their_place_report.md)) | `0.9.93` | done (on `main`, pull request #35) |
+| M29-P18 | A tab is moved by dragging it: a bar in the gap shows where it lands, the host keeps the order (`session.place`, `lico session place ID [BEFORE]`; `lico-core 0.0.8`, `lico-cli 0.0.3`), a pinned Bot is not dragged and nothing lands before one; the second half of the owner's answer to the card OD-227 ([report](../../../reports/202612/20261222/20261222_03_M29-P18_drag_a_tab_report.md)) | `0.9.94` | done |
 
 ## Gate record
 
 - 2026-12-14: Owner approved A1 (host-managed SSH loopback tunnel + `openai` priority + `/v1/models` context auto-detection), A2 (2-track M29: Remote Local LLM + MIT generic Sandbox Runner), and A3 (G1/G2 approved, `phase/M29-` prefix added to local `public_guard.py`, stop before push/PR/merge).
 - 2026-12-22: The owner said in the chat to push and merge without waiting for an approval and to go on. P05..P16 (18 commits on `2748997`) were published as pull request #34 after the author, message and added-line scans and the clean-clone acceptance run; `main` is at `a59c5ad`. No tag.
 - 2026-12-22: M29-P17 follows the owner's answer of 2026-12-12 to the card OD-227 (the place of a tab is fixed in the order of opening, only the pin of a Bot goes to the front, dragging a tab if possible). The dragging is the next phase.
+- 2026-12-22: M29-P17 was published as pull request #35 after the same scans and the clean-clone acceptance run (1 passed, 138.0 s); `main` is at `93f1973`. No tag. M29-P18 is the dragging, which closes the card OD-227; the card OD-235 (where a tab that is opened again stands) is open.

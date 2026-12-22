@@ -1,4 +1,4 @@
-# lico-cli 0.0.2: the specification
+# lico-cli 0.0.3: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -48,7 +48,7 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 
 ## Versioning
 
-`0.0.2` (`Cargo.toml` and `RECEIPT.json`).
+`0.0.3` (`Cargo.toml` and `RECEIPT.json`): `session place ID [BEFORE]` added to the commands and to `cli::USAGE` (M29-P18).
 
 ## Tests
 

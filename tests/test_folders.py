@@ -180,6 +180,10 @@ def test_the_command_line_makes_a_session_in_a_folder_renames_it_and_sends_a_lon
             assert json.loads(run("session", "rename", sid, "second").stdout)["name"] == "second"
             assert json.loads(run("session", "rename", sid).stdout)["name"] is None
             assert json.loads(run("session", "options").stdout)["recent"] == [str(base / "project")]
+            other = json.loads(run("session", "create", "--kind", "claude", "--cwd", "project", "--name", "other", cwd=base).stdout)["session"]
+            assert json.loads(run("session", "place", other, sid).stdout)["place"] == 0 and [s["session"] for s in conn.call(op="status")["sessions"]] == [other, sid]   # the tab of a session is put before another's
+            assert json.loads(run("session", "place", other).stdout)["place"] == 1 and [s["session"] for s in conn.call(op="status")["sessions"]] == [sid, other]        # no other session: the last place
+            assert run("session", "place", other, "s" + "0" * 16).returncode == 2 and run("session", "place").returncode == 1
             # 64 KiB through standard input arrives whole; 200 KiB is refused with the reason and nothing is sent
             text = long_text(v1.MAX_INPUT_TEXT)
             assert run("session", "send", sid, "-", input=text).returncode == 0

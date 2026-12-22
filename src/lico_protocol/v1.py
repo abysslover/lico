@@ -67,6 +67,7 @@ INVENTORY = {
     "host.stop": {"state": "host", "mutates": True},
     "session.options": {"state": "host", "mutates": False},
     "session.rename": {"state": "host", "mutates": True},
+    "session.place": {"state": "host", "mutates": True},
     "session.close": {"state": "host", "mutates": True},
     "transfer.send": {"state": "host", "mutates": True},
     "settings.set": {"state": "host", "mutates": True},
@@ -271,6 +272,7 @@ REPLIES = {
                                                   "turns": {"type": [INT, "null"], "minimum": 0},
                                                   "updated_at": {"type": INT, "minimum": 0}})}),
     "session.rename": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "name": {"type": [STR, "null"], "max_length": MAX_NAME}}, COMMON_REPLY_OPTIONAL),
+    "session.place": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "place": {"type": INT, "minimum": 0}}, COMMON_REPLY_OPTIONAL),
     "session.options": _obj({"v": _V, "ok": _OK, "models": {"type": "array", "items": {"type": STR}}, "efforts": {"type": "array", "items": {"type": STR}},
                              "issue": {"type": [STR, "null"]}, "recent": {"type": "array", "items": {"type": STR, "max_length": MAX_PATH}}},
                             {**COMMON_REPLY_OPTIONAL, "last": {"type": "object", "required": {}, "optional": {   # how the last session was started; an older host has none
@@ -492,6 +494,7 @@ REQUESTS = {
                             "resume_latest": {"type": BOOL},
                             "start": {"type": BOOL}}),
     "session.rename": _obj({"session": {"type": STR, "max_length": 64}, "name": {"type": STR, "max_length": MAX_NAME, "no_control": True, "no_hidden": True, "no_blank": "trimmed"}}, _COMMON_REQ),
+    "session.place": _obj({"session": {"type": STR, "max_length": 64}}, {**_COMMON_REQ, "before": {"type": STR, "max_length": 64}}),
     "session.options": _obj({}, _COMMON_REQ),
     "session.choices": _obj({"session": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.choose": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},
