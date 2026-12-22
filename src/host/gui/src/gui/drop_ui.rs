@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use lico_screen::clipboard::drag::{files, listen, Dropped, Image, Shows, Signal, FILES_MAX};
+use lico_screen::clipboard::drag::{files, listen, Dropped, Shows, Signal, FILES_MAX};
 use lico_screen::clipboard::{ClipError, ReadLimits};
 use lico_screen::fit::SOURCE_MAX;
 use serde_json::{json, Value};
@@ -24,7 +24,6 @@ use winit::window::Window;
 
 use super::editor::PASTE_FETCH;
 use super::jobs::AsyncJob;
-use super::picture::Picture;
 use super::{controls, App, Ev};
 
 /// The whole read of what was let go, from the request to the last chunk.
@@ -34,7 +33,6 @@ const FRAME: u32 = 0xFF56_B4FF; // the blue of the shown tab
 /// The host gives a copy 120 s; its answer comes a little later at the most.
 const COPY_WAIT: u64 = 125;
 
-const SMALLER: &str = "The picture was made smaller to fit.";
 const AS_PATH: &str = "That picture is too large to attach, so its path was put in.";
 const ODD_NAME: &str = "The name of that file cannot be typed here.";
 const TOO_LARGE: &str = "Not taken: it is too large.";
@@ -151,8 +149,8 @@ impl App {
                 self.box_paste(Ok(text));
                 None
             }
-            Ok(Dropped::Picture(image)) => self.drop_picture(image),
-            Ok(Dropped::Files { shows: Shows::Picture(image), .. }) if self.chat_takes_pictures() => self.drop_picture(image),
+            Ok(Dropped::Picture(image)) => self.put_image(image),
+            Ok(Dropped::Files { shows: Shows::Picture(image), .. }) if self.chat_takes_pictures() => self.put_image(image),
             Ok(Dropped::Files { paths, shows }) => self.drop_paths(&paths, (shows == Shows::TooLarge && self.chat_takes_pictures()).then_some(AS_PATH)),
         };
         if let Some(line) = said {
@@ -181,11 +179,6 @@ impl App {
         let paths = std::mem::take(&mut self.ui.drag.let_go);
         let Some(proxy) = self.ui.proxy.clone() else { return };
         std::thread::spawn(move || proxy.send_event(Ev::Drag(Signal::Let(Ok(files(paths))))).is_ok());
-    }
-
-    fn drop_picture(&mut self, image: Image) -> Option<&'static str> {
-        let smaller = image.smaller.then_some(SMALLER);
-        self.put_chip(Picture { bytes: image.bytes, width: image.width, height: image.height }).or(smaller)
     }
 
     /// The paths go into the box, for a chat that works on another computer once the files are there. `after` is said when they are in.

@@ -1,4 +1,9 @@
-//! Host-owned `lico_ssh::policy::HostPort` adapter for remote SSH helpers.
+//! The host's door to the ssh component: the `lico_ssh::policy::HostPort` adapter of the remote helpers, and what the socket and the HTTP surface ask of
+//! another computer. The two surfaces name the component nowhere else, so a change of it selects the tests of the area `ssh` (the sessions, accounts and
+//! folders over ssh) and not the tests of every operation of the surfaces (M29-P16).
+
+pub(crate) use lico_ssh::ssh::{ssh_check, ssh_hosts, valid_ssh_host};
+pub(crate) use lico_ssh::ssh_remote::{folder_git, folder_list, folder_read};
 
 pub(crate) struct RemoteHostPort;
 

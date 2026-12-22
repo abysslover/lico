@@ -6,6 +6,7 @@ use std::os::unix::ffi::OsStringExt as _;
 use super::super::scroll_oracle::app;
 use super::super::ui::Row;
 use super::*;
+use lico_screen::fit::Image;
 
 fn window(provider: &str) -> App {
     let mut a = app(1.0, false);
@@ -130,7 +131,8 @@ fn a_copy_that_failed_says_why_and_puts_nothing_in_the_box() {
 fn a_picture_that_was_over_the_limit_says_what_became_of_it() {
     let mut a = window("local");
     let_go(&mut a, files(&["/tmp/big.png"], Some(Image { smaller: true, ..image(900) })));
-    assert_eq!((note(&a).as_deref(), a.ed.pictures.has("s"), a.ed.text()), (Some(SMALLER), true, ""));
+    assert_eq!((note(&a), a.ed.text()), (None, ""));
+    assert!(a.ed.pictures.chip_line("s").is_some_and(|line| line.contains(", made smaller] - Esc removes it")), "{:?}", a.ed.pictures.chip_line("s"));
     let_go(&mut a, Dropped::Files { paths: vec!["/tmp/big.webp".into()], shows: Shows::TooLarge });
     assert_eq!((note(&a).as_deref(), a.ed.text()), (Some(AS_PATH), "/tmp/big.webp "));
     let mut codex = window("codex");

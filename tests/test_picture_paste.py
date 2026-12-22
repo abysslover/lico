@@ -229,8 +229,22 @@ def test_a_picture_that_cannot_be_taken_gives_its_sentence_and_no_chip_and_the_l
                 assert shown(w, sentence), editor(w)["note"]
                 assert editor(w)["picture"] is None and editor(w)["chip"] is None
 
-            refused(forged_head(40, 30) + os.urandom(MIB3 + 1 - len(forged_head(40, 30))), "Paste refused: the picture is over 3 MiB or 8000 pixels on a side.")
-            refused(forged_head(9000, 30) + os.urandom(1200), "Paste refused: the picture is over 3 MiB or 8000 pixels on a side.")
+            # over the limits a picture is made smaller (M29-P16); these two have a header and no pixels, so nothing can be made of them
+            refused(forged_head(40, 30) + os.urandom(MIB3 + 1 - len(forged_head(40, 30))), "Paste refused: the picture is too large to make smaller.")
+            refused(forged_head(9000, 30) + os.urandom(1200), "Paste refused: the picture is too large to make smaller.")
+            # a real picture over 3 MiB, and one over 8000 pixels on a side: a smaller copy is the chip, and the line says so
+            for big, size in ((make_png(1300, 1000, noise=True)[0], (1024, 788)), (make_png(9000, 12)[0], (1568, 2))):
+                assert len(big) > MIB3 or size[0] == 1568
+                owners.png(big)
+                press_paste(w)
+                state = wait_for(lambda: editor(w) if editor(w)["picture"] else None)
+                assert (state["picture"]["width"], state["picture"]["height"]) == size and state["picture"]["bytes"] <= MIB3, state
+                assert state["chip"] == f"[picture {(state['picture']['bytes'] + 512) // 1024} KiB, {size[0]}x{size[1]}, made smaller] - Esc removes it" and state["note"] is None, state
+                if SCREENS:
+                    SCREENS.mkdir(parents=True, exist_ok=True)
+                    w.png(SCREENS / f"pasted_smaller_{size[0]}.png")
+                w.key("Escape")
+                wait_for(lambda: editor(w)["picture"] is None or None)
             refused(b"\xff\xd8\xff\xe0" + os.urandom(100), "Nothing to paste: only text and PNG pictures can be pasted.", target="image/jpeg")
             owners.nothing()
             press_paste(w)

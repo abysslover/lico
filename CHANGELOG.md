@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.92 — 2026-12-22 (`M29-P16`)
+
+- **A pasted picture over 3 MiB or 8000 pixels a side is made smaller instead of being refused**, like a dropped one since 0.9.91 (PNG on the clipboard, up to 32 MiB and 25 million pixels). The line of the chip under the box says so and stays while the chip does (`[picture 2603 KiB, 1024x1024, made smaller] - Esc removes it`); in 0.9.91 a sentence of its own stood in the place of that line after a drop and hid the chip until the next key. A larger one is refused with `Paste refused: the picture is too large to make smaller.` `lico-screen 0.0.6`: `clipboard::read_picture`.
+  - Measured with `xclip` as the other program on a private display: a 2304x2304 picture of 29,438,143 bytes becomes a 1024x1024 chip of 2,665,171 bytes in 1.14 to 1.16 s; an 11520x2160 picture becomes 1568x294 in 0.98 to 1.01 s.
+- **After a copy that was refused for its size, the other program keeps answering.** The reader stopped in the middle of the pieces, and `xclip` then answered nothing more until its content was replaced: every later paste ran into its 2 s deadline. The reader now takes the rest without keeping it (a 125 MB picture: refused in 0.06 to 0.07 s, and the next read answers).
+- **A change of the ssh component selects the ssh tests.** The socket and the HTTP surface reach the component through the host's `ssh_port` only, so a change of `components/ssh/src/ssh.rs` or `ssh_remote.rs` now runs `tests/test_hidden_and_ssh.py`, `tests/test_ssh_accounts.py` and `tests/test_ssh_sessions_and_files.py` (they were not selected before) and no longer the 15 test files of the surfaces that never use ssh: 57 -> 45 files.
+
 ## 0.9.91 — 2026-12-15 (`M29-P15`)
 
 - **Files dropped onto a chat that works on another computer (ssh) are copied there, and the paths of the copies go into its input box.** Before, the chat answered `This session runs on another computer and cannot open that file.` (the owner's trial of 0.9.90).

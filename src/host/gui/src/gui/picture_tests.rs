@@ -19,7 +19,7 @@ const MIB: usize = 1024 * 1024;
 const NAME: &str = "0123456789abcdef0123456789abcdef.png";
 
 fn pic(bytes: usize) -> Picture {
-    Picture { bytes: vec![7; bytes], width: 64, height: 48 }
+    Picture { bytes: vec![7; bytes], width: 64, height: 48, smaller: false }
 }
 
 fn row(id: &str, provider: &str, state: &str, generation: i64) -> Row {
@@ -50,8 +50,8 @@ fn note(app: &App) -> Option<String> {
     app.ed.dump(&app.session)["note"].as_str().map(String::from)
 }
 
-fn png_read(bytes: usize, w: u32, h: u32) -> Result<Read, ClipError> {
-    Ok(Read { clip: Clip::Png { bytes: vec![9; bytes], width: w, height: h }, incr_chunks: 0 })
+fn png_read(bytes: usize, w: u32, h: u32) -> Result<Image, ClipError> {
+    Ok(Image { bytes: vec![9; bytes], width: w, height: h, smaller: false })
 }
 
 fn paste(app: &mut App, bytes: usize) {
@@ -87,7 +87,7 @@ fn slot_ok(id: &str, path: &Path) -> String {
 #[test]
 fn the_chip_line_names_the_size_the_way_the_host_rounds_it_and_the_dump_has_the_size_and_never_the_pixels() {
     let mut store = Pictures::default();
-    store.put("s", Picture { bytes: vec![1; 245 * 1024], width: 64, height: 48 });
+    store.put("s", Picture { bytes: vec![1; 245 * 1024], width: 64, height: 48, smaller: false });
     assert_eq!(store.chip_line("s").as_deref(), Some("[picture 245 KiB, 64x48] - Esc removes it"));
     let (picture, chip) = store.dump("s");
     assert_eq!(picture, json!({"bytes": 245 * 1024, "width": 64, "height": 48}));
@@ -184,7 +184,7 @@ fn the_paste_function_asks_the_text_first_and_a_picture_only_when_there_is_no_te
     {
         let _owner = Owner::start(d, "CLIPBOARD", serve(vec![("image/png", png.clone())]));
         let read = picture(ask(d, true)).expect("the picture");
-        assert_eq!(read.clip, Clip::Png { bytes: png.clone(), width: 64, height: 48 });
+        assert_eq!(read, Image { bytes: png.clone(), width: 64, height: 48, smaller: false }, "a picture that fits arrives byte for byte");
         assert_eq!(text(ask(d, false)), Err("empty"), "no picture is asked for where the caller did not allow it (a panel, PRIMARY)");
     }
     {
@@ -199,6 +199,7 @@ fn the_paste_function_asks_the_text_first_and_a_picture_only_when_there_is_no_te
         picture(ask(d, true)).map(|_| ()).map_err(|e| e.reason)
     };
     assert_eq!(refused(fake_png(64, 48, 3 * MIB)), Ok(()), "exactly 3 MiB is taken");
+    // over the limits the picture is read all the same (M29-P16) and made smaller; these two have a header and no pixels, so nothing can be made of them
     assert_eq!(refused(fake_png(64, 48, 3 * MIB + 1)), Err("too_large"));
     assert_eq!(refused(fake_png(9000, 48, 3000)), Err("too_large"), "9000 pixels wide");
     assert_eq!(refused(b"not a picture at all, just words and words and words".to_vec()), Err("bad_image"));
@@ -214,7 +215,7 @@ fn every_refusal_of_the_reader_has_its_sentence() {
         ("no_display", NOTHING),
         ("x_error", NOTHING),
         ("timeout", "Paste: the owner of the selection did not answer."),
-        ("too_large", "Paste refused: the picture is over 3 MiB or 8000 pixels on a side."),
+        ("too_large", "Paste refused: the picture is too large to make smaller."),
         ("bad_image", "Paste refused: that is not a usable PNG picture."),
         ("unsupported_format", "Nothing to paste: only text and PNG pictures can be pasted."),
     ] {
@@ -224,6 +225,22 @@ fn every_refusal_of_the_reader_has_its_sentence() {
         assert_eq!(note(&app).as_deref(), Some(sentence), "{reason}");
         assert!(!app.ed.pictures.has("s-claude") && !app.ui.paste_pending);
     }
+}
+
+#[test]
+fn a_pasted_picture_that_was_made_smaller_is_the_chip_and_the_line_says_so() {
+    let (mut app, _host) = window();
+    app.ui.paste_pending = true;
+    app.ed.say(TOO_LARGE); // what an earlier paste said
+    app.on_paste_answer(Pasted::Picture(Ok(Image { bytes: vec![9; 900], width: 1568, height: 1045, smaller: true })));
+    // no sentence takes the place of the chip's line: the line itself says it, and stays while the chip does
+    assert_eq!((note(&app), app.ed.pictures.chip_line("s-claude").as_deref()), (None, Some("[picture 1 KiB, 1568x1045, made smaller] - Esc removes it")));
+    assert_eq!(app.chip_prompt(80, 3).note.as_deref(), Some("[picture 1 KiB, 1568x1045, made smaller] - Esc removes it"));
+    // a chat that takes no pictures says that, not that the picture is smaller
+    app.session = "s-codex".into();
+    app.ui.paste_pending = true;
+    app.on_paste_answer(Pasted::Picture(Ok(Image { bytes: vec![9; 900], width: 1568, height: 1045, smaller: true })));
+    assert_eq!((note(&app).as_deref(), app.ed.pictures.has("s-codex")), (Some(NO_PICTURES), false));
 }
 
 // ------------------------------------------------------------------------------------------------------------------------ the chip
@@ -319,7 +336,7 @@ fn the_slot_answer_writes_the_picture_and_sends_the_input_with_the_name_not_the_
     let (mut app, mut host) = window();
     let dir = Scratch::new("picture_flow");
     let path = place(&dir);
-    app.ed.pictures.put("s-claude", Picture { bytes: (0..=255u8).cycle().take(5000).collect(), width: 64, height: 48 });
+    app.ed.pictures.put("s-claude", Picture { bytes: (0..=255u8).cycle().take(5000).collect(), width: 64, height: 48, smaller: false });
     type_and_enter(&mut app, "look \"here\"");
     let id = slot_id(&asked(&mut host));
     assert!(app.on_picture_reply(&slot_ok(&id, &path)));

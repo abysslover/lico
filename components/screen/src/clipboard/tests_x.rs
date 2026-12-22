@@ -213,6 +213,51 @@ fn xclip_serves_a_two_megabyte_picture_by_incr_and_every_byte_arrives() {
     assert!(got.incr_chunks >= 2, "a picture over the maximum request size comes in chunks, got {}", got.incr_chunks);
     assert_eq!(got.clip, Clip::Png { bytes: png.clone(), width: 900, height: 800 });
     assert_eq!(why(read(&x.name, Selection::Clipboard, Want::Image, &limits(1 << 16, png.len() - 1, 3000))), "too_large", "one byte under the size");
+    assert_eq!(why(read(&x.name, Selection::Clipboard, Want::Image, &limits(1 << 16, png.len() / 2, 3000))), "too_large", "refused in the middle of the chunks");
+    // the refused transfer was taken to its end: xclip answers the next request (left in the middle of it, it answered none any more)
+    let again = read(&x.name, Selection::Clipboard, Want::Image, &limits(1 << 16, 3 << 20, 3000)).expect("the owner still answers after a refusal");
+    assert_eq!(again.clip, Clip::Png { bytes: png.clone(), width: 900, height: 800 });
     let _ = owner.kill();
     let _ = owner.wait();
+}
+
+fn real_png(rgb: &[u8], w: u32, h: u32) -> Vec<u8> {
+    let mut png = lico_png::PngEncoder::new(Vec::new(), w, h).unwrap();
+    rgb.chunks_exact(w as usize * 3).for_each(|row| png.push_row(row).unwrap());
+    png.finish().unwrap()
+}
+
+/// The picture a chat is given by Ctrl+V (M29-P16): what the plain reader refuses as too large arrives here, made smaller.
+#[test]
+fn the_picture_for_a_chat_comes_smaller_when_it_is_over_the_limits() {
+    let x = Xvfb::start();
+    let d = x.name.as_str();
+    let wide = limits(0, crate::fit::SOURCE_MAX, 3000);
+    let mine = |s: Serve| Owner::start(d, "CLIPBOARD", s);
+    assert_eq!(read_picture(Some(d), &wide).unwrap_err().reason, "empty", "no owner");
+    {
+        let png = fake_png(64, 48, 3000);
+        let _c = mine(serve(vec![("image/png", png.clone())]));
+        assert_eq!(read_picture(Some(d), &wide), Ok(Image { bytes: png, width: 64, height: 48, smaller: false }), "one that fits arrives byte for byte");
+    }
+    {
+        let big = real_png(&lico_png::testing::noise(1100, 1100, 3), 1100, 1100);
+        assert!(big.len() > 3 << 20, "{}", big.len());
+        let _c = mine(serve(vec![("image/png", big.clone())]));
+        assert_eq!(why(read(d, Selection::Clipboard, Want::Image, &plain())), "too_large", "the plain reader keeps its limit");
+        let made = read_picture(Some(d), &wide).unwrap();
+        assert!(made.smaller && made.width < 1100 && made.width == made.height && made.bytes.len() <= 3 << 20, "{} {}", made.width, made.bytes.len());
+        assert_eq!(lico_host_fs::png_head::png_size(&made.bytes), Ok((made.width, made.height)), "a PNG the host takes");
+        assert_eq!(read_picture(Some(d), &limits(0, big.len() - 1, 3000)).unwrap_err().reason, "too_large", "over what is read at all: refused, never cut");
+    }
+    {
+        let mut s = serve(vec![("image/png", real_png(&vec![90; 9000 * 10 * 3], 9000, 10))]);
+        s.list = false; // an owner that does not list its targets
+        let _c = mine(s);
+        assert_eq!(read_picture(Some(d), &wide).map(|i| (i.width, i.height, i.smaller)), Ok((1568, 2, true)), "9000 pixels wide");
+    }
+    for (offered, reason) in [(("image/jpeg", vec![0xFF, 0xD8, 0xFF, 1, 2, 3]), "unsupported_format"), (("image/png", vec![b'x'; 5000]), "bad_image")] {
+        let _c = mine(serve(vec![offered]));
+        assert_eq!(read_picture(Some(d), &wide).unwrap_err().reason, reason);
+    }
 }

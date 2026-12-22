@@ -429,7 +429,7 @@ def test_files_dropped_onto_a_chat_of_another_computer_are_copied_there_and_thei
             assert drag_onto(w, {"text/uri-list": f"file://{root / 'big.png'}\r\n".encode()}) == ["end"]
             chip = wait_for(lambda: editor(w)["picture"])
             assert (chip["width"], chip["height"]) == (1024, 788) and chip["bytes"] <= 3 * 1024 * 1024, chip
-            assert editor(w)["note"] == "The picture was made smaller to fit." and editor(w)["text"] == text
+            assert editor(w)["chip"] == f"[picture {(chip['bytes'] + 512) // 1024} KiB, 1024x788, made smaller] - Esc removes it" and editor(w)["note"] is None and editor(w)["text"] == text
             w.key("Return")
             sent = wait_for(lambda: picture_sent(remote_root / "gpu-box" / "user_home" / "claude_received.txt") or None)[0]["message"]["content"]
             png = base64.b64decode(sent[0]["source"]["data"], validate=True)

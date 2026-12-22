@@ -143,7 +143,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create", "endpoint") => matches!(value, Value::String(s) if lico_driver::parse_endpoint(s).is_some()),
             ("session.create", "api") => matches!(value, Value::String(s) if lico_driver::parse_api(s).is_some()),
             ("session.create", "context_tokens") => in_range(value, 512, 1_048_576),
-            ("session.create", "ssh_host") => matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s)),
+            ("session.create", "ssh_host") => matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
             ("session.create", "pane_host") => value.as_str().is_some_and(|s| lico_driver::parse_pane_host(s).is_some()),
             ("session.create", "vision" | "enable_thinking") => value.is_boolean(),
             ("session.create", "response_format") => value.as_str().is_some_and(|s| lico_driver::parse_response_format(s).is_some()),
@@ -156,7 +156,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("account.login.input", "code") => matches!(value, Value::String(s) if !s.is_empty() && s.len() <= 4096 && !s.chars().any(char::is_control)),
             ("account.remove", "sessions") => matches!(value.as_str(), Some("detach" | "end")),
             ("account.create", "provider") => matches!(value.as_str(), Some("codex" | "claude" | "agy")),
-            ("account.create", "ssh_host") => matches!(value, Value::Null) || matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s)),
+            ("account.create", "ssh_host") => matches!(value, Value::Null) || matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
             ("account.create" | "account.rename", "label") => valid_label(value),
             ("history", "before") => in_range(value, i64::MIN, i64::MAX), // below zero: a line of an agy conversation's own store (`M25-P26`)
             ("stamps", "from" | "until") => in_range(value, i64::MIN, i64::MAX),
@@ -216,16 +216,16 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("files.place", "session") => valid_str(value, 64),
             ("files.place", "paths") => crate::file_place::valid_paths(value),
             ("folder.git" | "folder.list" | "folder.read", "ssh_host") => {
-                matches!(value, Value::Null) || matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s))
+                matches!(value, Value::Null) || matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s))
             }
-            ("llm.discover", "ssh_host") => matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s)),
+            ("llm.discover", "ssh_host") => matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
             ("llm.discover", "all_users") => value.is_boolean(),
-            ("ssh.check", "host") => matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s)),
+            ("ssh.check", "host") => matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
             ("session.search", "query") => crate::search::valid_query(value),
             ("session.search", "limit") => in_range(value, 1, crate::search::MAX_LIMIT as i64),
             ("session.chats", "cwd") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
             ("session.chats", "global" | "all") => value.is_boolean(),
-            ("session.chats", "ssh_host") => matches!(value, Value::Null) || matches!(value, Value::String(s) if crate::ssh::valid_ssh_host(s)),
+            ("session.chats", "ssh_host") => matches!(value, Value::Null) || matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
             ("session.chats", "account") => valid_request_id(value),
             ("session.chats", "query") => crate::chats::valid_query(value),
             ("session.chats", "recorded" | "others" | "pages" | "agy") => value.is_boolean(),
@@ -452,23 +452,23 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             reply
         }
         "folder.git" => match request.get("ssh_host").and_then(Value::as_str) {
-            Some(host) => crate::ssh_remote::folder_git(shared, host, text(request, "cwd")),
+            Some(host) => crate::ssh_port::folder_git(shared, host, text(request, "cwd")),
             None => crate::worktree::folder_git_op(shared, text(request, "cwd")),
         },
         "folder.list" => {
             let show_hidden = request.get("show_hidden").and_then(Value::as_bool).unwrap_or(false);
             match request.get("ssh_host").and_then(Value::as_str) {
-                Some(host) => crate::ssh_remote::folder_list(shared, host, text(request, "cwd"), show_hidden, &crate::ssh_port::RemoteHostPort),
+                Some(host) => crate::ssh_port::folder_list(shared, host, text(request, "cwd"), show_hidden, &crate::ssh_port::RemoteHostPort),
                 None => crate::fsview::folder_list(shared, text(request, "cwd"), show_hidden),
             }
         }
         "folder.read" => match request.get("ssh_host").and_then(Value::as_str) {
-            Some(host) => crate::ssh_remote::folder_read(shared, host, text(request, "path"), &crate::ssh_port::RemoteHostPort),
+            Some(host) => crate::ssh_port::folder_read(shared, host, text(request, "path"), &crate::ssh_port::RemoteHostPort),
             None => crate::fsview::folder_read(shared, text(request, "path")),
         },
         "files.place" => crate::file_place::place(shared, session, &request["paths"]),
-        "ssh.hosts" => crate::ssh::ssh_hosts(shared),
-        "ssh.check" => crate::ssh::ssh_check(shared, text(request, "host")),
+        "ssh.hosts" => crate::ssh_port::ssh_hosts(shared),
+        "ssh.check" => crate::ssh_port::ssh_check(shared, text(request, "host")),
         "llm.discover" => crate::llm::discover(shared, request),
         "session.search" => crate::search::search_op(shared, text(request, "query"), request.get("session").and_then(Value::as_str), int(request, "limit").unwrap_or(crate::search::DEFAULT_LIMIT as i64) as usize),
         "session.chats" => crate::chats::session_chats(shared, request, &crate::chats_port::HostAccountsPort),

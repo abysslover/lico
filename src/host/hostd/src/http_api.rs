@@ -305,13 +305,13 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
                 return Err(bad("bad_request"));
             }
             match ssh_host {
-                Some(h) => crate::ssh_remote::folder_list(shared, h, cwd, show_hidden, &crate::ssh_port::RemoteHostPort),
+                Some(h) => crate::ssh_port::folder_list(shared, h, cwd, show_hidden, &crate::ssh_port::RemoteHostPort),
                 None => crate::fsview::folder_list(shared, cwd, show_hidden),
             }
         }
         ["v1", "ssh", "hosts"] => {
             allowed(method == "GET")?;
-            crate::ssh::ssh_hosts(shared)
+            crate::ssh_port::ssh_hosts(shared)
         }
         ["v1", "calls"] => match method {
             "GET" => {
@@ -371,7 +371,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             if !valid_request("ssh.check", &map) {
                 return Err(bad("bad_request"));
             }
-            crate::ssh::ssh_check(shared, crate::wire::text(&map, "host"))
+            crate::ssh_port::ssh_check(shared, crate::wire::text(&map, "host"))
         }
         ["v1", "files", "read"] => {
             allowed(method == "GET")?;
@@ -389,7 +389,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
                 return Err(bad("bad_request"));
             }
             match ssh_host {
-                Some(h) => crate::ssh_remote::folder_read(shared, h, path, &crate::ssh_port::RemoteHostPort),
+                Some(h) => crate::ssh_port::folder_read(shared, h, path, &crate::ssh_port::RemoteHostPort),
                 None => crate::fsview::folder_read(shared, path),
             }
         }

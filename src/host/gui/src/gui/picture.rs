@@ -1,7 +1,7 @@
 //! The window side of a pasted picture (plan M02-P04, S05b, deviation D12; the host side is `lico_host::pasted`, S05a).
 //!
 //! Ctrl+V in the input box of a session asks for the TEXT of the CLIPBOARD first (as it always did); only when there is none it asks for a PNG picture
-//! (at most 3 MiB, sides 1..8000, 2 s). A picture becomes a CHIP of the open session, and only a Claude or a local model session takes one. One chip per session, shown on
+//! (2 s). One over 3 MiB or 8000 pixels on a side is made smaller on the paste thread, as a dropped one is (M29-P16). A picture becomes a CHIP of the open session, and only a Claude or a local model session takes one. One chip per session, shown on
 //! the line under the box; Escape removes it; Enter with text sends it:
 //!
 //! 1. the chip moves to the pictures "on their way" and the window asks `picture.slot` (id `slot-<pid>-<n>`); the text waits in `pending_inputs` under that id;
@@ -22,11 +22,10 @@ use super::editor::Prompt;
 use super::ui::clip::fetch_selection;
 use super::ui::reconnect::input_note;
 use super::{emit_ime, jstr, App};
-use lico_screen::clipboard::{read_selection, Clip, ClipError, Read, ReadLimits, Selection, Want};
+use lico_screen::clipboard::{read_picture, read_selection, ClipError, ReadLimits, Selection, Want};
+use lico_screen::fit::{Image, SOURCE_MAX};
 use lico_host_fs::safe_open;
 
-/// The largest picture the window takes from the clipboard (the host takes the same).
-pub(crate) const IMAGE_MAX: usize = 3 * 1024 * 1024;
 /// The most bytes of pictures the window holds in all: the chips of all sessions and the pictures on their way.
 pub(crate) const MEMORY_MAX: usize = 6 * 1024 * 1024;
 /// The whole read of a picture, from the connection to the last chunk.
@@ -35,7 +34,7 @@ const READ_TIME: Duration = Duration::from_secs(2);
 const NO_PICTURES: &str = "This chat does not take pictures.";
 const REPLACED: &str = "The picture was replaced.";
 const ANOTHER_WAITS: &str = "Send or remove the waiting picture of another session first.";
-const TOO_LARGE: &str = "Paste refused: the picture is over 3 MiB or 8000 pixels on a side.";
+const TOO_LARGE: &str = "Paste refused: the picture is too large to make smaller.";
 const BAD_IMAGE: &str = "Paste refused: that is not a usable PNG picture.";
 const FORMAT: &str = "Nothing to paste: only text and PNG pictures can be pasted.";
 const TIMEOUT: &str = "Paste: the owner of the selection did not answer.";
@@ -51,14 +50,14 @@ const NEWER: &str = "A newer picture was pasted meanwhile, so this one was dropp
 /// What the paste thread found: the text of the selection, (only in the box of a session, only from the CLIPBOARD, only when there was no text) a picture, or a screen capture.
 pub(crate) enum Pasted {
     Text(Result<String, &'static str>),
-    Picture(Result<Read, ClipError>),
+    Picture(Result<Image, ClipError>),
     Captured(Result<Picture, &'static str>),
 }
 
 /// The paste thread's work on `display` (`None`: `$DISPLAY`): the text of `selection` first, exactly as before; ONLY when that answers `empty` and `image` is
-/// set, the CLIPBOARD is asked for a PNG. So a copy that carries a text and a picture pastes as TEXT, and Shift+Insert (PRIMARY) never asks for a picture.
+/// set, the CLIPBOARD is asked for a PNG, which comes made to fit. So a copy that carries a text and a picture pastes as TEXT, and Shift+Insert (PRIMARY) never asks for a picture.
 pub(super) fn fetch_pasted(display: Option<&str>, selection: &[u8], limit: usize, image: bool) -> Pasted {
-    let limits = ReadLimits { text_max: 0, image_max: IMAGE_MAX, deadline: READ_TIME };
+    let limits = ReadLimits { text_max: 0, image_max: SOURCE_MAX, deadline: READ_TIME };
     // Some owners (xclip) answer a request for text with whatever they hold, whatever their list of targets says. So when a picture is allowed the list is
     // looked at first: an owner that lists targets and no text offers no text, and the text is not asked for at all.
     let lists_no_text = image && matches!(read_selection(display, Selection::Clipboard, Want::Text, &limits), Err(e) if e.reason == "unsupported_format");
@@ -68,14 +67,15 @@ pub(super) fn fetch_pasted(display: Option<&str>, selection: &[u8], limit: usize
             return Pasted::Text(text);
         }
     }
-    Pasted::Picture(read_selection(display, Selection::Clipboard, Want::Image, &limits))
+    Pasted::Picture(read_picture(display, &limits))
 }
 
-/// A picture exactly as read (no copy is kept besides the one on its way).
+/// A picture exactly as read (no copy is kept besides the one on its way), or the smaller copy that was made of one over the limits (`smaller`).
 pub(crate) struct Picture {
     pub bytes: Vec<u8>,
     pub width: u32,
     pub height: u32,
+    pub smaller: bool,
 }
 
 /// What `put` did.
@@ -186,7 +186,8 @@ impl Pictures {
     /// The line under the box while the session has a chip.
     pub(crate) fn chip_line(&self, session: &str) -> Option<String> {
         let p = self.chips.get(session)?;
-        Some(format!("[picture {} KiB, {}x{}] - Esc removes it", Self::kib(p.bytes.len()), p.width, p.height))
+        let smaller = if p.smaller { ", made smaller" } else { "" };
+        Some(format!("[picture {} KiB, {}x{}{smaller}] - Esc removes it", Self::kib(p.bytes.len()), p.width, p.height))
     }
 
     /// `picture` (the size, never the pixels) and `chip` (the line) of the dump.
@@ -247,7 +248,7 @@ impl App {
         self.ui.paste_pending = true;
         std::thread::spawn(move || {
             let result = lico_screen::capture::screen_png(None)
-                .map(|(bytes, width, height)| Picture { bytes, width, height })
+                .map(|(bytes, width, height)| Picture { bytes, width, height, smaller: false })
                 .map_err(|e| if e.reason == "too_large" { "Capture refused: the screen picture is over 3 MiB." } else { "Could not capture the screen." });
             let _ = proxy.send_event(super::Ev::Paste(Pasted::Captured(result)));
         });
@@ -279,25 +280,33 @@ impl App {
             return Some(NO_PICTURES);
         }
         match self.ed.pictures.put(&self.session, picture) {
-            Put::Added => None,
+            Put::Added => {
+                drop(self.ed.take_note()); // the line of the new chip is shown, not what an earlier paste said (a refusal would hide the chip until the next key)
+                None
+            }
             Put::Replaced => Some(REPLACED),
             Put::Full => Some(ANOTHER_WAITS),
         }
+    }
+
+    /// A picture made to fit becomes the chip; that it is a smaller copy is in the line of the chip itself, which stays as long as the chip does
+    /// (a sentence of its own would stand in the place of that line and hide the chip until the next key).
+    pub(crate) fn put_image(&mut self, image: Image) -> Option<&'static str> {
+        self.put_chip(Picture { bytes: image.bytes, width: image.width, height: image.height, smaller: image.smaller })
     }
 
     fn row_of(&self, session: &str) -> Option<&super::ui::Row> {
         self.ui.rows.iter().find(|r| r.session == session)
     }
 
-    fn on_picture_paste(&mut self, result: Result<Read, ClipError>) {
+    fn on_picture_paste(&mut self, result: Result<Image, ClipError>) {
         self.ui.paste_pending = false;
         if !self.paste_allowed() || self.ui.panel.is_some() {
             return; // the person moved on while the owner was answering
         }
         let said = match result {
             Err(error) => Some(refusal(&error)),
-            Ok(Read { clip: Clip::Png { bytes, width, height }, .. }) => self.put_chip(Picture { bytes, width, height }),
-            Ok(_) => Some(NOTHING), // a text cannot come from a read that asked for a picture
+            Ok(image) => self.put_image(image),
         };
         if let Some(line) = said {
             self.ed.say(line);

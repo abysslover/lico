@@ -4,9 +4,13 @@
 //! helper window of its own, asks the owner for `TARGETS` first, converts the one target the wanted kind can use (text: `UTF8_STRING`, and
 //! `STRING` as `gui/clip.rs` does; image: `image/png` only) and reads the property. A property over the server's maximum request size arrives
 //! by the incremental protocol (INCR): the property is deleted to get the next chunk, a chunk of size 0 ends it, the total is counted against
-//! the limit as it arrives, and ONE deadline covers the whole read (connect, TARGETS and every chunk). It keeps no global state, so the window
+//! the limit as it arrives, and ONE deadline covers the whole read (connect, TARGETS and every chunk). What is over the limit is refused, and the rest of
+//! that transfer is taken unread, so that the owner is not left in the middle of it. It keeps no global state, so the window
 //! (S05) and the job (`job.rs`, S04a; S07 through `helper::run_job`) call it alike. The job is `lico clipboard read` and, hidden, the job
 //! `clipboard_read` of the helper process.
+//!
+//! `read_picture` is the picture a chat is given (M29-P16): the same read of `image/png`, up to the size a dropped picture may have, and then `fit`, so a picture over
+//! the limits arrives smaller where `read_selection` refuses it.
 //!
 //! Failures have a machine-readable reason: `empty` (no owner, no data, or the owner refuses), `timeout`, `too_large` (over the limit, or a
 //! picture over `png_head::MAX_SIDE` pixels on a side: refused, never cut), `unsupported_format` (the owner lists targets but none the wanted kind can
@@ -24,6 +28,7 @@ mod tests_x;
 #[cfg(any(test, feature = "testing"))]
 pub mod x_support;
 
+use crate::fit::{fit, Image};
 use lico_host_fs::png_head::{png_size, PngFault};
 use std::os::unix::io::AsRawFd;
 use std::time::{Duration, Instant};
@@ -264,13 +269,37 @@ impl Session {
                     if reply.value.is_empty() && reply.bytes_after == 0 {
                         return Ok(Taken { value: got.into_bytes(), chunks });
                     }
-                    if reply.bytes_after > 0 {
+                    if reply.bytes_after > 0 || got.push(&reply.value).is_err() {
+                        self.take_the_rest();
                         return Err(ClipError::new("too_large", format!("more than {max} bytes")));
                     }
-                    got.push(&reply.value)?;
                     chunks += 1;
                 }
                 _ => {}
+            }
+        }
+    }
+
+    /// A transfer in chunks that is over the limit is taken to its end and thrown away, chunk by chunk and unread, within the deadline of the read. An owner that
+    /// is left in the middle of its transfer may answer nobody any more (measured with xclip: every later paste ran into its deadline).
+    fn take_the_rest(&self) {
+        loop {
+            // the cue of the next chunk; a property that is not there is deleted without an event
+            if self.conn.delete_property(self.win, self.property).is_err() || self.conn.flush().is_err() {
+                return;
+            }
+            loop {
+                match self.event() {
+                    Ok(Event::PropertyNotify(e)) if e.window == self.win && e.atom == self.property && e.state == Property::NEW_VALUE => break,
+                    Ok(_) => {}
+                    Err(_) => return, // the deadline, or the server
+                }
+            }
+            // length 0: the size of the chunk is told and none of it is copied
+            let Some(chunk) = self.conn.get_property(false, self.win, self.property, AtomEnum::ANY, 0, 0).ok().and_then(|cookie| cookie.reply().ok()) else { return };
+            if chunk.type_ != x11rb::NONE && chunk.bytes_after == 0 {
+                let _ = self.conn.delete_property(self.win, self.property).map(|_| self.conn.flush()); // the empty chunk: the end
+                return;
             }
         }
     }
@@ -314,8 +343,8 @@ impl Session {
     }
 }
 
-/// Reads what the owner of `selection` holds, as `want` says. `display` is the display name (`None`: `$DISPLAY`).
-pub fn read_selection(display: Option<&str>, selection: Selection, want: Want, limits: &ReadLimits) -> Result<Read, ClipError> {
+/// A connection of its own with a helper window, the atoms of a read, and the word that `selection` has an owner. The deadline of the whole read begins here.
+fn open(display: Option<&str>, selection: Selection, limits: &ReadLimits) -> Result<(Session, Atoms), ClipError> {
     let start = Instant::now();
     let deadline = start + limits.deadline;
     let (conn, num) = x11rb::connect(display).map_err(|e| ClipError::new("no_display", e.to_string()))?;
@@ -333,6 +362,12 @@ pub fn read_selection(display: Option<&str>, selection: Selection, want: Want, l
     if owner == x11rb::NONE {
         return Err(ClipError::new("empty", format!("nobody owns the {} selection", selection.name())));
     }
+    Ok((session, atoms))
+}
+
+/// Reads what the owner of `selection` holds, as `want` says. `display` is the display name (`None`: `$DISPLAY`).
+pub fn read_selection(display: Option<&str>, selection: Selection, want: Want, limits: &ReadLimits) -> Result<Read, ClipError> {
+    let (session, atoms) = open(display, selection, limits)?;
     match session.targets()? {
         Some(offered) if !offered.is_empty() => {
             let pick = pick(want, &offered, &atoms)?;
@@ -354,4 +389,19 @@ pub fn read_selection(display: Option<&str>, selection: Selection, want: Want, l
             Err(ClipError::new("empty", "the owner does not list its targets and refuses every form asked for"))
         }
     }
+}
+
+/// The picture of the CLIPBOARD for a chat (M29-P16): the PNG its owner holds, read up to `limits.image_max` and made to fit as a dropped one is (`fit`). One over
+/// 3 MiB or 8000 pixels on a side comes back smaller, so the pixels of the whole picture are held meanwhile: never the work of a window's own thread.
+pub fn read_picture(display: Option<&str>, limits: &ReadLimits) -> Result<Image, ClipError> {
+    let (session, atoms) = open(display, Selection::Clipboard, limits)?;
+    match session.targets()? {
+        Some(offered) if offered.is_empty() => return Err(ClipError::new("empty", "the owner offers no targets")),
+        Some(offered) => drop(pick(Want::Image, &offered, &atoms)?),
+        None => {} // an owner that does not list its targets is asked all the same
+    }
+    if !session.ask(atoms.png)? {
+        return Err(ClipError::new("empty", "the owner refused the picture"));
+    }
+    fit(session.take(limits.image_max)?.value)
 }

@@ -667,13 +667,13 @@ def test_domain_narrowing_keeps_component_and_gui_submodule_fanout_small():
     assert testmap.select([HOSTD + "ipc/bots_spec_tests.rs"], tmap=REAL, files=REAL_FILES, _index=REAL_INDEX).cargo == {"ipc::bots_read::spec_tests::"}
     assert testmap.select([HOSTD + "ipc/bots_chats_plan_tests.rs"], tmap=REAL, files=REAL_FILES, _index=REAL_INDEX).cargo == {"ipc::bots_chats::tests::plan::"}
     ratchets = [
-        ("components/ssh/src/ssh.rs", 57), (HOSTD + "folders.rs", 105), (GUI + "pathbar.rs", 11), (GUI + "toolbar.rs", 56),
+        ("components/ssh/src/ssh.rs", 45), ("components/ssh/src/ssh_remote.rs", 45), (HOSTD + "folders.rs", 105), (GUI + "pathbar.rs", 11), (GUI + "toolbar.rs", 56),
         ("components/local/src/model.rs", 13), ("components/terminal/src/ops.rs", 8), ("components/core/src/session.rs", 158),
         ("components/host-fs/src/host_settings/mod.rs", 61), ("components/host-fs/src/host_settings/theme_tests.rs", 4),
         (GUI + "scroll_oracle.rs", 4), ("tests/test_first_view.py", 5), ("tests/test_codex_adapter.py", 5),
     ]
     failures = [(p, len(real(p)[1]), cap) for p, cap in ratchets if len(real(p)[1]) > cap]
-    assert not failures, f"fan-out exceeds downward ratchet: {failures}"
+    assert not failures and all({"tests/test_hidden_and_ssh.py", "tests/test_ssh_accounts.py", "tests/test_ssh_sessions_and_files.py"} <= set(real("components/ssh/src/" + name)[1]) for name in ("ssh.rs", "ssh_remote.rs", "policy.rs")), f"fan-out exceeds downward ratchet, or a change of the ssh component does not select the ssh tests (M29-P16): {failures}"
 
 
 def test_version_only_manifest_changes_avoid_full_selection_while_external_or_profile_edits_widen(tmp_path):
