@@ -16,7 +16,7 @@ from lico_protocol import codex_mapping, v1
 from tests.account_helpers import account
 from tests.adapter_helpers import CLAUDE_FIXTURE, CLAUDE_SIM, records, status_of
 from tests.adapter_helpers import CODEX_FIXTURE, CODEX_SIM, sent as codex_sent, usual_umask, wait_for
-from tests.gui_helpers import menu_click, menu_entry
+from tests.gui_helpers import last_in, menu_click, menu_entry
 from tests.gui_helpers import PixelReader
 
 
@@ -317,7 +317,7 @@ def test_claude_get_usage_quota_and_symlink_dir_and_file_navigation():
         # Configure Claude simulator with plan `get_usage` rate limits: 18.0% 7d used -> 82% left, 4.0% 5h used -> 96% left
         extra += ["--claude-arg", "--usage", "--claude-arg", "18.0:4.0"]
 
-        with ProductWindow(host_binary=LICO, host_args=extra, host_sessions=0) as w:
+        with ProductWindow(host_binary=LICO, host_args=extra, host_sessions=0, before_window=last_in(work)) as w:  # M29-P19: the window of a person who works in `home_view`
             conn = Conn(w.socket)
             c_acc = account(conn, "ClaudePlan", "claude")
             created = conn.call(op="session.create", kind="claude", account=c_acc, cwd=str(work), name="claude_main")

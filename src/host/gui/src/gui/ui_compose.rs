@@ -8,6 +8,7 @@ impl App {
     /// was done and the painting; none when nothing could be drawn. The scroll step (see scroll.rs) lives here.
     pub(crate) fn compose(&mut self, buf: &mut [u32], width: usize, height: usize, age: u8) -> Option<(Instant, Instant)> {
         let mut buf = buf; let _theme = super::super::theme::scoped(self.ui.theme.mode()); // M24-P11d: every colour of this frame goes through the theme
+        self.workspace_follow(); // M29-P19: the strip is the one of the folder the left side shows now
         if self.page_active() {
             self.ui.composed = None; // the page is painted over the frame: every frame is a full repaint
         }

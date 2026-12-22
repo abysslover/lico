@@ -479,6 +479,9 @@ pub(crate) fn pane(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, V
                 if op == "terminal.open" && fields.is_empty() {
                     fields = caller_terminal_defaults(shared, caller);
                 }
+                if let Some(said) = Some(op).filter(|op| matches!(*op, "terminal.open" | "browser.open")).and_then(|_| crate::workspace::of_session(shared, caller)) {
+                    fields.insert("workspace".into(), json!(said)); // the tab an agent opens is a tab of the agent's folder (M29-P19)
+                }
                 last = call(shared, op, fields)?;
                 if op == "browser.input" && last.get("sent") == Some(&json!(false)) {
                     return Err("not_shown: the tab took no input: the person's window is not showing it (or its address bar has the focus)".into());

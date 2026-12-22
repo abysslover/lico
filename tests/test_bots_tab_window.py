@@ -12,7 +12,7 @@ from pathlib import Path
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
-from tests.gui_helpers import centre
+from tests.gui_helpers import centre, last_in
 from tests.test_board_cli import repo_named
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.domain_helpers import program_args
@@ -44,8 +44,8 @@ def test_the_toolbar_is_in_the_owners_order_with_the_theme_alone_at_the_right():
 
 def test_the_bots_tab_lists_the_bot_of_the_folder_and_ends_with_the_line_of_a_global_bot_and_the_robot_follows_the_folder():
     with usual_umask(), private_dir() as directory:
-        with ProductWindow(host_binary=LICO, host_args=program_args(directory)) as w:
-            work = repo_named(w.directory, "repo")
+        with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=last_in(lambda w: repo_named(w.directory, "repo"))) as w:  # M29-P19: the window of a person who works in the project
+            work = Path(w.directory) / "work" / "repo"
             conn = Conn(w.socket)
             made = conn.call(op="session.create", kind="claude", cwd=str(work))
             assert made["ok"] == 1, made

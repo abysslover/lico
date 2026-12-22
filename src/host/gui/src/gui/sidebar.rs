@@ -67,7 +67,7 @@ pub struct SidebarState {
     pub host_popup_open: bool,
     pub host_popup_sel: usize,
     pub host_popup_top: usize,
-    pub cwd: String,
+    pub cwd: String, pub workspace: Option<String>, // the folder shown, and the word the host has for it (the folder whose tabs the strip shows, `M29-P19`)
     pub parent: Option<String>,
     pub entries: Vec<FileItem>,
     pub truncated: bool,
@@ -459,7 +459,7 @@ impl App {
             return;
         }
 
-        self.ui.sidebar.cwd = reply["cwd"].as_str().unwrap_or(&dir).to_string();
+        (self.ui.sidebar.cwd, self.ui.sidebar.workspace) = (reply["cwd"].as_str().unwrap_or(&dir).to_string(), reply["workspace"].as_str().map(str::to_string));
         self.ui.sidebar.parent = reply["parent"].as_str().map(str::to_string);
         self.ui.sidebar.entries = parse_entries(&reply);
         self.ui.sidebar.truncated = reply["truncated"] == json!(true);

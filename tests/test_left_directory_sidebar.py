@@ -16,6 +16,7 @@ from lico_measure.rig import private_dir
 from tests.account_helpers import account
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.adapter_helpers import claude_args
+from tests.gui_helpers import last_in, walk
 
 
 def _centre(rect: list[float]) -> tuple[float, float]:
@@ -73,7 +74,7 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             host_binary=LICO,
             host_args=[*args, "--log-dir", str(log_dir)],
             env_extra={"LICO_OPEN_CMD": str(opener), "LANG": "C.UTF-8"},
-            before_window=setup,
+            before_window=last_in(proj_a, setup),  # M29-P19: the window of a person who works in `proj-alpha`
         ) as w:
             s_a, s_b, s_g = made["s_a"], made["s_b"], made["s_g"]
             w.proc.stdin.write("load\n")
@@ -83,7 +84,7 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             u0 = wait_for(
                 lambda: (u := w.ui())
                 and u["sidebar"]["shown"] is True
-                and len(u["tabs"]["items"]) == 3
+                and [t["session"] for t in u["tabs"]["items"]] == [s_a, s_g]  # M29-P19: the tab of this folder and the one of no folder; BetaChat is of another folder
                 and u
             )
             assert u0["sidebar"]["collapsed"] is False
@@ -92,7 +93,7 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             assert u0["sidebar"]["chats_tab_rect"] is not None
             assert u0["layout"]["list_w"] >= 330
 
-            # 2. Selecting AlphaChat highlights proj_a; switching to BetaChat auto-syncs & highlights proj_b
+            # 2. Selecting AlphaChat highlights proj_a; the left side goes to proj_b, where the tab of BetaChat is, and selecting it highlights proj_b
             tab_a = next(t for t in u0["tabs"]["items"] if t["session"] == s_a)
             w.click(*w.tab_body(tab_a["session"]))
             ua = wait_for(
@@ -106,8 +107,9 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             assert ua["sidebar"]["global_highlighted"] is False
             assert [e["name"] for e in ua["sidebar"]["entries"]] == ["alpha_readme.md"]
 
-            tab_b = next(t for t in ua["tabs"]["items"] if t["session"] == s_b)
-            w.click(*w.tab_body(tab_b["session"]))
+            walk(w, "..", proj_b.name)
+            wait_for(lambda: [t["session"] for t in w.ui()["tabs"]["items"]] == [s_a, s_b, s_g])  # the tab in front keeps its place in the strip of the other folder
+            w.click(*w.tab_body(s_b))
             ub = wait_for(
                 lambda: (u := w.ui())
                 and u["selected"] == s_b
@@ -117,6 +119,7 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             )
             assert ub["sidebar"]["active_cwd_highlighted"] is True
             assert ub["sidebar"]["total_pages"] >= 2
+            assert [t["session"] for t in ub["tabs"]["items"]] == [s_b, s_g], "AlphaChat is no longer in front, so its tab went with its folder"
 
             # 3. Switching to a Bots session (one with no folder) turns the global scope on (M27-P04: there is no Bots pill any more) while keeping proj_b browsable
             tab_g = next(t for t in ub["tabs"]["items"] if t["session"] == s_g)
@@ -138,7 +141,8 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             ub_p1 = wait_for(lambda: (u := w.ui()) and u["sidebar"]["page"] == 1 and u)
 
             # 5. Navigate into `nested/` -> `active_cwd_highlighted` turns False and `can_jump_active` turns True. M27-P04: the `-> active` button and the highlighted folder line are gone
-            #    (`jump_active_rect` and `active_dir_rect` are None); the way back is to select the session again, which syncs the left side to its folder
+            #    (`jump_active_rect` and `active_dir_rect` are None). M29-P19: the strip is of the folder on the left, so in `nested` (a folder of its own, no repository above it) the tab of
+            #    BetaChat stays only while it is in front; the way back is the line of the folder above
             nested_entry = next(e for e in ub_p1["sidebar"]["entries"] if e["name"] == "nested")
             w.click(*_centre(nested_entry["rect"]))
             u_nested = wait_for(
@@ -150,11 +154,12 @@ def test_left_two_tab_directory_sidebar_highlight_filter_preview_and_collapse():
             assert u_nested["sidebar"]["active_cwd_highlighted"] is False
             assert u_nested["sidebar"]["can_jump_active"] is True
             assert u_nested["sidebar"]["jump_active_rect"] is None and u_nested["sidebar"]["active_dir_rect"] is None and u_nested["sidebar"]["global_rect"] is None
-            tab_a2 = next(t for t in u_nested["tabs"]["items"] if t["session"] == s_a)
-            w.click(*w.tab_body(tab_a2["session"]))
-            wait_for(lambda: (u := w.ui()) and u["selected"] == s_a and u["sidebar"]["cwd"] == str(proj_a.resolve()) and u)
-            tab_b3 = next(t for t in w.ui()["tabs"]["items"] if t["session"] == s_b)
-            w.click(*w.tab_body(tab_b3["session"]))
+            assert [t["session"] for t in u_nested["tabs"]["items"]] == [s_b, s_g]
+            w.click(*w.tab_body(s_g))
+            wait_for(lambda: (u := w.ui()) and u["selected"] == s_g and [t["session"] for t in u["tabs"]["items"]] == [s_g] and u)
+            walk(w, "..")
+            wait_for(lambda: [t["session"] for t in w.ui()["tabs"]["items"]] == [s_b, s_g])
+            w.click(*w.tab_body(s_b))
             ub_back = wait_for(
                 lambda: (u := w.ui())
                 and u["selected"] == s_b

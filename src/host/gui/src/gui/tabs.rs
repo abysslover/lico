@@ -39,6 +39,8 @@ pub struct TabsGeom {
     pub next_rect: Option<[f32; 4]>,
     /// `M29-P18`: the x of the bar that shows where a dragged tab would land.
     pub drag_mark: Option<f32>,
+    /// `M29-P19`: the box of the conversations of other folders that wait for the person, when it is drawn.
+    pub elsewhere_rect: Option<[f32; 4]>,
 }
 
 pub fn height_px(shown: bool, scale: f32, line_h: f32) -> f32 {
@@ -168,6 +170,7 @@ impl App {
             "items": items,
             "call_items": call_items,
             "drag": super::tab_drag::state(self.ui.tab_drag.as_ref(), self.ui.tabs_geom.drag_mark),
+            "folder": self.folder_tabs_json(self.ui.tabs_geom.elsewhere_rect),
             "prev_rect": self.ui.tabs_geom.prev_rect,
             "next_rect": self.ui.tabs_geom.next_rect,
         })
@@ -255,6 +258,7 @@ impl App {
         let strip = self.terminal_strip();
         let terminal_entries: Vec<(String, String, bool)> = strip.iter().map(|(id, cap, shown, _)| (id.clone(), cap.clone(), *shown)).collect();
         let terminal_pictures: Vec<Option<super::icons::Icon>> = strip.iter().map(|e| e.3).collect();
+        let elsewhere = self.tabs_elsewhere();
         let ensure = std::mem::take(&mut self.ui.tab_ensure_visible);
         let active_idx = entries.iter().position(|e| e.3);
 
@@ -275,6 +279,15 @@ impl App {
         // `M22-P04`: the row holds tabs only; a new session, a Bot session and a browser tab are the buttons of the toolbar and the entries of the Session menu.
         let nav_w = controls.width(fs, "<") + 10.0 * s;
         let mut tabs_limit_x = x_right - 6.0 * s;
+        // `M29-P19`: the conversations of other folders that wait for the person have one box at the right end, in the colours their tabs would have; a press goes to the first of them
+        if let Some(e) = &elsewhere {
+            let label = super::folder_tabs::caption(e);
+            let r = [tabs_limit_x - controls.width(fs, &label) - 12.0 * s, by0, tabs_limit_x, by1];
+            let (fill, colour) = if e.asks { (0xFF28_2218, Color::rgb(0xF6, 0xBD, 0x58)) } else { (0xFF1A_2838, Color::rgb(0x80, 0xCB, 0xFF)) };
+            controls.button(fs, swash, buf, width, height, r, &label, fill, colour, Action::Tab(e.session.clone()));
+            tabs_limit_x = r[0] - 6.0 * s;
+            self.ui.tabs_geom.elsewhere_rect = Some(r);
+        }
 
         let close_w = controls.width(fs, "\u{00d7}") + 8.0 * s;
         // the mark of a session that is in a room sits after its caption: `<caption> ⇄`

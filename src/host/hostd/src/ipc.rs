@@ -460,10 +460,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         },
         "folder.list" => {
             let show_hidden = request.get("show_hidden").and_then(Value::as_bool).unwrap_or(false);
-            match request.get("ssh_host").and_then(Value::as_str) {
-                Some(host) => crate::ssh_port::folder_list(shared, host, text(request, "cwd"), show_hidden, &crate::ssh_port::RemoteHostPort),
-                None => crate::fsview::folder_list(shared, text(request, "cwd"), show_hidden),
-            }
+            crate::workspace::folder_list(shared, request.get("ssh_host").and_then(Value::as_str), text(request, "cwd"), show_hidden) // with the folder whose tabs the window shows (M29-P19)
         }
         "folder.read" => match request.get("ssh_host").and_then(Value::as_str) {
             Some(host) => crate::ssh_port::folder_read(shared, host, text(request, "path"), &crate::ssh_port::RemoteHostPort),

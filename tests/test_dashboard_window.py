@@ -13,7 +13,7 @@ from pathlib import Path
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
-from tests.gui_helpers import centre
+from tests.gui_helpers import centre, last_in
 from tests.test_board_cli import repo_named
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.domain_helpers import program_args
@@ -45,9 +45,12 @@ def click_line(w: ProductWindow, text: str) -> None:
     w.click(u["layout"]["list_w"] + 200, (y0 + y1) / 2)
 
 
+IN_THE_PROJECT = last_in(lambda w: repo_named(w.directory, "repo"))  # M29-P19: the window of a person who works in the project, so the tab of its session is in the strip
+
+
 def a_project(w: ProductWindow) -> tuple[Path, str]:
     """A folder with a Claude session in it that asks two cards through its tool; the session's row is the open one in the window."""
-    work = repo_named(w.directory, "repo")
+    work = Path(w.directory) / "work" / "repo"
     conn = Conn(w.socket)
     made = conn.call(op="session.create", kind="claude", cwd=str(work))
     assert made["ok"] == 1, made
@@ -88,7 +91,7 @@ def card_of(w: ProductWindow, work: Path, number: int) -> dict:
 
 def test_the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card_and_a_change_keeps_the_revision():
     with usual_umask(), private_dir() as directory:
-        with ProductWindow(host_binary=LICO, host_args=program_args(directory)) as w:
+        with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=IN_THE_PROJECT) as w:
             work, sid = a_project(w)
             opened = open_dashboard(w)
             assert opened["title"] == f"Dashboard  {work}", opened["title"]
@@ -135,8 +138,8 @@ def test_the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card
 
 def test_the_dashboard_of_a_folder_without_cards_says_so_and_a_global_view_offers_no_dashboard():
     with usual_umask(), private_dir() as directory:
-        with ProductWindow(host_binary=LICO, host_args=program_args(directory)) as w:
-            work = repo_named(w.directory, "repo")
+        with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=IN_THE_PROJECT) as w:
+            work = Path(w.directory) / "work" / "repo"
             made = Conn(w.socket).call(op="session.create", kind="claude", cwd=str(work))
             assert made["ok"] == 1, made
             u = wait_for(lambda: (u := w.ui()) and u["tabs"]["items"] and u)
@@ -150,7 +153,7 @@ def test_the_dashboard_of_a_folder_without_cards_says_so_and_a_global_view_offer
 
 def test_the_tabs_are_boxes_inside_the_window_and_an_answer_made_elsewhere_reaches_the_open_screen_without_a_touch():
     with usual_umask(), private_dir() as directory:
-        with ProductWindow(host_binary=LICO, host_args=program_args(directory)) as w:
+        with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=IN_THE_PROJECT) as w:
             work, sid = a_project(w)
             open_dashboard(w)
             shown = wait_for(lambda: (d := dashboard(w)) and d["open"] == 2 and d["watching"] and d)

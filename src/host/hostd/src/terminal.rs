@@ -41,5 +41,5 @@ impl Ops for Port {
 
 /// Registers the terminal's operations with the host (called once, from the root).
 pub fn register() {
-    lico_driver::register_ops(Arc::new(Port::new()));
+    lico_driver::register_ops(crate::workspace::Tagged::around(Arc::new(Port::new()))); // each terminal with its workspace (M29-P19)
 }

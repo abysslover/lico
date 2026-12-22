@@ -237,7 +237,7 @@ impl App {
     }
 
     fn browser_call(&mut self, request: Value, seconds: u64, job: BrowserJob) {
-        let _ = self.spawn_host_call(request, seconds, move |_| AsyncJob::Browser(job));
+        let _ = self.spawn_host_call(self.with_workspace(request), seconds, move |_| AsyncJob::Browser(job)); // a new tab is of the folder of the left side (M29-P19)
     }
 
     pub(crate) fn browser_list(&mut self) {

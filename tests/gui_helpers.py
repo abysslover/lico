@@ -245,3 +245,36 @@ def menu_click_when_enabled(w, index, prefix, timeout=10.0):
         wait_for(lambda: w.ui()["menu"]["open"] is None)
         time.sleep(0.1)
     raise AssertionError(f"the menu entry {prefix!r} never became enabled")
+
+
+def last_in(folder, then=None, **more):
+    """M29-P19: the strip shows the tabs of the folder on the left, so a test whose sessions are in `folder` starts its window where a person who works there left it (the host keeps that as
+    `last_cwd`). `folder` may be a function of the window, for a folder made beside the host's own; `then` is what else is done before the window starts."""
+    from pathlib import Path
+
+    from lico_measure.p02 import ProtoConn
+
+    def before(w):
+        place = Path(folder(w) if callable(folder) else folder)
+        place.mkdir(parents=True, exist_ok=True)
+        said = ProtoConn(w.socket).call(op="settings.set", last_cwd=str(place), last_view="start", **more)
+        assert said["ok"] == 1, said
+        if then:
+            then(w)
+
+    return before
+
+
+def side(w, folder=None):
+    """The left side once it has listed `folder` (any folder when none is named)."""
+    return wait_for(lambda: (s := w.ui()["sidebar"]) and s["loading"] is None and (folder is None or s["cwd"] == str(folder)) and s)
+
+
+def walk(w, *names):
+    """The person goes about in Directories: `..` is the line of the folder above, any other name a folder of the list. A touch on a line lists that folder."""
+    for name in names:
+        was = side(w)
+        rect = was["parent_rect"] if name == ".." else wait_for(lambda: next((e["rect"] for e in w.ui()["sidebar"]["entries"] if e["name"] == name and e["rect"]), None))
+        w.click(*centre(rect))
+        wait_for(lambda: (s := w.ui()["sidebar"]) and s["loading"] is None and s["cwd"] != was["cwd"] and s)
+    return side(w)

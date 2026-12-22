@@ -8,11 +8,13 @@ use super::App;
 pub(crate) const PROMPT_TAB: &str = "new";
 
 impl App {
-    /// The browser tabs of the strip as `(id, caption, selected, local)`: the host's tabs, then the prompt's own tab while an address is waited for.
+    /// The browser tabs of the strip as `(id, caption, selected, local)`: the host's tabs of the folder shown, then the prompt's own tab while an address is waited for.
     pub(crate) fn browser_strip_entries(&self) -> Vec<(String, String, bool, bool)> {
         let shown = self.browser_active();
         let active = self.ui.browser.active.as_deref();
-        let mut entries: Vec<_> = self.ui.browser.tabs.iter().map(|t| (t.id.clone(), super::browser_view::caption(t), shown && active == Some(t.id.as_str()), t.local)).collect();
+        let folder = self.workspace_now(); // M29-P19: the tabs of the folder of the left side, and the tab in front
+        let here = |t: &&super::browser_view::BTab| super::ui::folder_tabs::here(folder.as_deref(), t.row["workspace"].as_str(), shown && active == Some(t.id.as_str()));
+        let mut entries: Vec<_> = self.ui.browser.tabs.iter().filter(here).map(|t| (t.id.clone(), super::browser_view::caption(t), shown && active == Some(t.id.as_str()), t.local)).collect();
         if let Some(local) = self.ui.browser.prompt {
             entries.push((PROMPT_TAB.to_string(), format!("\u{1f310}{} New tab", if local { "/L" } else { "" }), shown && active.is_none(), local));
         }

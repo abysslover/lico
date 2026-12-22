@@ -78,6 +78,7 @@ pub mod terminal;
 mod terminal_hubs_tests;
 mod tools;
 mod tools_sessions;
+mod workspace;
 
 /// Registers the two programs a provider session runs (`claude`, `codex`) in the port the host owns (`program`); the executable calls it first, as for `browser::register`.
 pub fn register_programs() {

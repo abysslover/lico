@@ -40,6 +40,7 @@ pub struct Row {
     pub last_event_at: u64, // when the provider last said anything
     pub stalled: bool,      // the host's own judgement: working, nothing to answer, and silent for its stall time
     pub cwd: String,        // the folder the person chose, empty for a scratch workspace
+    pub workspace: Option<String>, // the folder whose tabs the session is shown among, as the host says it (none: an older host, M29-P19)
     pub name: String,       // the name the person gave it, or empty
     pub auto_title: String, // derived from the first user prompt when unnamed, or empty
     pub last_active_at: u64, // last input, provider output, or state transition timestamp
@@ -158,7 +159,7 @@ impl Row {
             approvals, asks, makes, reads, real_screens, screen_tools,
             virtual_display: clean(&text("virtual_display")), issue: text("account_issue"), mode: text("mode"),
             busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
-            cwd: clean(&text("cwd")), name: clean(&text("name")), auto_title: clean(&text("auto_title")), last_active_at,
+            workspace: entry["workspace"].as_str().map(str::to_string), cwd: clean(&text("cwd")), name: clean(&text("name")), auto_title: clean(&text("auto_title")), last_active_at,
             finished_seq: entry["finished_seq"].as_i64().filter(|&n| n >= 0),
             worktree_branch: clean(entry["worktree"]["branch"].as_str().unwrap_or("")),
             worktree_repo: clean(entry["worktree"]["repo"].as_str().unwrap_or("")),

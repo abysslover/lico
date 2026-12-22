@@ -409,8 +409,15 @@ def test_files_dropped_onto_a_chat_of_another_computer_are_copied_there_and_thei
             for wrong in ([], ["notes.txt"], [str(notes)] * 33):
                 assert conn.call(op="files.place", session=far, paths=wrong)["error"] == "bad_request", len(wrong)
             assert conn.call(op="files.place", session=far, paths=[directory])["error"] == "file_not_regular"
-            # the drop
+            # M29-P19: the strip shows the tabs of the place on the left, and another computer is one place whatever folder of it is listed: the person picks that computer and its conversation is there
             wait_for(lambda: w.ui()["rows"] or None)
+            assert far not in [t["session"] for t in w.settled()["tabs"]["items"]], "a conversation of another computer is no tab among the folders of this one"
+            w.click(*centre(wait_for(lambda: w.ui()["sidebar"]["host_rect"])))
+            popup = wait_for(lambda: (s := w.ui()["sidebar"]) and s["host_popup_open"] and s["host_items"] and s)
+            w.click(*centre(next(i for i in popup["host_items"] if i["host"] == "gpu-box")["rect"]))
+            there = wait_for(lambda: (u := w.ui()) and u["sidebar"]["ssh_host"] == "gpu-box" and u["sidebar"]["loading"] is None and u["tabs"]["folder"]["workspace"] == "gpu-box:" and u)
+            assert there["sidebar"]["cwd"] != "~/projects/experiment", "the left side lists the home of that computer, not the folder of the conversation"
+            # the drop
             w.click(*row_centre(w, far))
             wait_for(lambda: w.ui()["drag"]["takes"] or None)
             assert drag_onto(w, {"text/uri-list": uris}) == ["end"]

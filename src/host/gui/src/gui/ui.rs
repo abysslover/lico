@@ -38,6 +38,8 @@ mod search;
 mod tabs;
 #[path = "tab_drag.rs"]
 pub(crate) mod tab_drag; // a tab is moved by dragging it (`M29-P18`)
+#[path = "folder_tabs.rs"]
+pub(crate) mod folder_tabs; // the strip shows the tabs of the folder of the left side (`M29-P19`)
 #[path = "telemetry.rs"]
 mod telemetry;
 #[path = "toolbar.rs"]
@@ -113,7 +115,7 @@ pub struct UiState {
     pub menu_sel: usize,
     pub menu_geom: MenuGeom,
     pub toolbar_geom: toolbar::ToolbarGeom,
-    pub tab_scroll: usize, pub tab_ensure_visible: bool, pub tab_drag: Option<tab_drag::TabDrag>, pub tabs_geom: tabs::TabsGeom, pub telemetry_geom: telemetry::TelemetryGeom, pub sidebar: super::sidebar::SidebarState, pub calls: super::call_view::CallViewState, pub mention: super::mention_popup::MentionPopupState, pub sandbox: Option<super::sandbox_ui::SandboxUi>, pub expanded_tools: std::collections::HashSet<(String, i64)>, pub block_fold: super::block_fold::State, pub theme: super::theme_host::State, pub links: filelink::State,
+    pub tab_scroll: usize, pub tab_ensure_visible: bool, pub tab_drag: Option<tab_drag::TabDrag>, pub folder_tabs: folder_tabs::FolderTabs, pub tabs_geom: tabs::TabsGeom, pub telemetry_geom: telemetry::TelemetryGeom, pub sidebar: super::sidebar::SidebarState, pub calls: super::call_view::CallViewState, pub mention: super::mention_popup::MentionPopupState, pub sandbox: Option<super::sandbox_ui::SandboxUi>, pub expanded_tools: std::collections::HashSet<(String, i64)>, pub block_fold: super::block_fold::State, pub theme: super::theme_host::State, pub links: filelink::State,
     pub ticks: u64,
     pub copied: u64,
     pub clip_tx: Option<mpsc::Sender<clip::Job>>,
@@ -175,7 +177,11 @@ impl App {
             }
         }
         // a stable order: sessions keep the host's order, groups appear in the order of their first session
+        let stood = self.selected_row().map(|_| self.active_session_scope());
         self.ui.rows = rows;
+        if stood.is_some_and(|was| self.selected_row().is_some() && was != self.active_session_scope()) {
+            self.sidebar_sync_to_active_session(); // the conversation in front was moved (pinned in a folder, let go, its folder renamed): the left side and the address follow it
+        }
         self.ui.stats.listings += 1;
         self.ui.mem.read(&value);
         self.sync_settings(&value["settings"]);

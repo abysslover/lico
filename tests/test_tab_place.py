@@ -3,7 +3,12 @@
 The tabs stand in the order in which their sessions were opened and nothing a session says moves one (M29-P17; until then the order followed the last
 activity). A place still changes when a tab is opened, closed or pinned, and the window learns of that by the next list of the sessions it takes from
 the host; a test that read a place before that list pressed another tab after it. `ProductWindow.settled` gives the window's account once every session it lists is as the host says at that moment and its last frame was drawn
-after the last list that left one to draw (the window counts them: `frame.listings`, `frame.listing_wanted`, `frame.listing_drawn`); `tab` and `tab_body` read a place from that account."""
+after the last list that left one to draw (the window counts them: `frame.listings`, `frame.listing_wanted`, `frame.listing_drawn`); `tab` and `tab_body` read a place from that account.
+
+M29-P19: the strip shows the tabs of the folder the left side lists (the owner's words of 2026-12-22: once the folder is decided, the sessions that belong to it are shown, the browser tabs
+and the terminals among them, and none of another folder). The last test is a real window with the doubles of the programs, the fake engine of the browser tests and `/bin/sh` as the
+shell: two projects with their conversations, a terminal and a browser tab; the strip of each project; the tab in front that stays; the tab of no folder that is in both; and the box that
+says a conversation of the other project waits, with the press that goes there."""
 from __future__ import annotations
 
 import os
@@ -22,7 +27,10 @@ from tests.adapter_helpers import new_claude, status_of
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.adapter_helpers import claude_args
 from tests.domain_helpers import program_args
+from tests.gui_helpers import centre, last_in, side, walk
 from tests.test_board_cli import repo_named
+from tests.test_browser_tab import browser, fake_engine, open_tab
+from tests.test_terminal_tab import rig, term, terminal_from_the_icon
 
 
 SCREENS = Path(os.environ["LICO_P03_SCREENS"]) if os.environ.get("LICO_P03_SCREENS") else None   # pictures of the window kept for the owner when it is set
@@ -74,9 +82,9 @@ def test_a_tab_dragged_into_a_gap_stands_there_for_the_window_and_the_host_and_t
     """M29-P18: the person moves a tab by dragging it. The bar in the gap says where it would land; the release asks the host (`session.place`), so the order is the
     host's and another window or a restart shows the same. A pinned Bot's tab is not dragged and nothing lands before it; a release far from the strip and Esc move nothing."""
     with usual_umask(), private_dir() as directory:
-        with ProductWindow(host_binary=LICO, host_args=program_args(directory)) as w:
+        with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=last_in(lambda w: repo_named(w.directory, "repo"))) as w:  # the window of a person who works in the Bot's folder
             conn = Conn(w.socket, timeout=30)
-            pinned = conn.call(op="bot.pin", dir=str(repo_named(w.directory, "repo")), kind="claude")
+            pinned = conn.call(op="bot.pin", dir=str(Path(w.directory) / "work" / "repo"), kind="claude")
             assert pinned["ok"] == 1, pinned
             bot = pinned["session"]
             a, b, c = (new_claude(conn, name=name)[0] for name in ("one", "two", "three"))
@@ -193,3 +201,77 @@ def test_the_settled_account_is_the_first_one_whose_rows_are_what_the_host_says_
         ScriptedWindow([good]).tab("s9", upto=0.0)
     Host.last_active_at, Host.state_at = 2, 7       # a state that changed after the last activity: the window keeps the later of the two as the time of the row, and so does the comparison
     assert ScriptedWindow([stale, good]).settled() is good
+
+
+def drawn_terminals(w: ProductWindow) -> list[str]:
+    return [t["id"] for t in term(w)["tabs"] if t["rect"]]
+
+
+def test_the_strip_shows_the_tabs_of_the_folder_on_the_left_and_a_box_says_what_waits_elsewhere():
+    with usual_umask(), private_dir() as directory:
+        made: dict = {}
+
+        def before(w: ProductWindow) -> None:
+            fake_engine(w)
+            base = Path(w.directory).resolve()
+            made["one"], made["two"] = repo_named(str(base), "one"), repo_named(str(base), "two")
+            (made["one"] / "src").mkdir()
+            conn = Conn(w.socket)
+            made["a1"] = new_claude(conn, name="a1", cwd=str(made["one"]))
+            made["a2"] = new_claude(conn, name="a2", cwd=str(made["one"] / "src"))          # a folder inside the project is the same project
+            made["b1"] = new_claude(conn, name="b1", cwd=str(made["two"]))
+            made["bot"] = new_claude(conn, name="bot")                             # a session of no folder
+            far = conn.call(op="terminal.open", cwd=str(made["two"]), shell="/bin/sh", workspace=str(made["two"]))   # a terminal someone opened in the other project
+            assert far["ok"] == 1, far
+            made["far"] = far["tab"]
+            assert conn.call(op="settings.set", last_cwd=str(made["one"]), last_view="start")["ok"] == 1              # the window was last in the first project
+
+        with ProductWindow(**rig(Path(directory), host_args=program_args(directory), before_window=before)) as w:
+            conn = Conn(w.socket, timeout=30)
+            one, two = made["one"], made["two"]
+            a1, a2, b1, bot = (made[k][0] for k in ("a1", "a2", "b1", "bot"))
+            side(w, one)
+            first = wait_for(lambda: (u := w.settled()) and u["tabs"]["folder"]["workspace"] == str(one) and u)
+            assert order(first) == [a1, a2, bot], "the conversations of this project and the one of no folder; the one of the other project is no tab here"
+            assert first["tabs"]["folder"]["elsewhere"] is None, "nothing waits elsewhere: no box"
+            assert wait_for(lambda: term(w)["listed"]) and drawn_terminals(w) == [], "the terminal of the other project is no tab here"
+            keep(w, "folder_tabs_1_first_project.png")
+
+            # a terminal and a browser tab opened here belong here, also for the host
+            w.click(*w.tab_body(a1))
+            wait_for(lambda: w.tab(a1)["selected"])
+            terminal_from_the_icon(w)
+            mine = wait_for(lambda: next((t["id"] for t in term(w)["tabs"] if t["id"] != made["far"]), None))
+            assert wait_for(lambda: drawn_terminals(w) == [mine] and drawn_terminals(w))
+            assert {t["tab"]: t["workspace"] for t in conn.call(op="terminal.list")["terminals"]} == {made["far"]: str(two), mine: str(one)}
+            page = open_tab(w, "https://pages.test/start")
+            assert [e["id"] for e in browser(w)["strip"]] == [page]
+            assert [(t["tab"], t["workspace"]) for t in conn.call(op="browser.list")["tabs"]] == [(page, str(one))]
+            keep(w, "folder_tabs_2_terminal_and_page.png")
+
+            # the left side goes to the other project: up one folder, then into it
+            walk(w, "..", "two")
+            side(w, two)
+            second = wait_for(lambda: (u := w.settled()) and u["tabs"]["folder"]["workspace"] == str(two) and u)
+            assert order(second) == [b1, bot], "the strip is of the other project now; the tab of no folder is in both"
+            assert [e["id"] for e in browser(w)["strip"]] == [page] and browser(w)["shown"], "the page in front keeps its tab, whatever folder it is of"
+            assert drawn_terminals(w) == [made["far"]], "the terminal of this project is here and the one of the first project is not"
+            w.click(*w.tab_body(b1))
+            wait_for(lambda: w.tab(b1)["selected"] and browser(w)["strip"] == [])
+            assert drawn_terminals(w) == [made["far"]] and order(w.settled()) == [b1, bot]
+            keep(w, "folder_tabs_3_second_project.png")
+
+            # a conversation of the first project finishes an answer nobody has seen: one box says so, and a press goes to it and takes the left side to its folder
+            assert conn.call(op="input", session=a2, generation=made["a2"][1], request_id="r-a2", text="hello")["ok"] == 1
+            wait_for(lambda: (e := status_of(conn, a2)) and e.get("activity") == "idle" and e.get("finished_seq") is not None, timeout=30)
+            box = wait_for(lambda: (f := w.settled()["tabs"]["folder"]["elsewhere"]) and f["rect"] and f)
+            assert (box["count"], box["asks"], box["session"], box["label"]) == (1, False, a2, "\u2022 1"), box
+            assert all(t["rect"][2] <= box["rect"][0] for t in w.settled()["tabs"]["items"]), "the box stands right of the tabs"
+            keep(w, "folder_tabs_4_waits_elsewhere.png")
+            w.click(*centre(box["rect"]))
+            side(w, one / "src")
+            back = wait_for(lambda: (u := w.settled()) and u["tabs"]["folder"]["workspace"] == str(one) and u)
+            assert order(back) == [a1, a2, bot] and w.tab(a2)["selected"], "the conversation that waited is in front, among the tabs of its project"
+            assert back["tabs"]["folder"]["elsewhere"] is None and [e["id"] for e in browser(w)["strip"]] == [page]
+            assert drawn_terminals(w) == [mine], "the terminal and the page of the first project are tabs again"
+            keep(w, "folder_tabs_5_back_in_the_first.png")

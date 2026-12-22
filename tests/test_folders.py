@@ -1,4 +1,7 @@
-"""P02 host side: a long multi-line input, and sessions that run in a folder the user picked."""
+"""P02 host side: a long multi-line input, and sessions that run in a folder the user picked.
+
+M29-P19: the host says the folder a tab belongs to in one word, `workspace` (the root of the project for a folder under a repository, the folder itself otherwise, nothing for a session in
+no folder); the last test asks a real host for that word in every place it says it: the line of a session, the answer of `folder.list`, the line of a terminal."""
 import json
 import subprocess
 from pathlib import Path
@@ -198,5 +201,48 @@ def test_the_command_line_makes_a_session_in_a_folder_renames_it_and_sends_a_lon
             assert len(crlf) > v1.MAX_INPUT_TEXT and run("session", "send", sid, "-", input=crlf, text=False).returncode == 0
             wait_for(lambda: len(sent_users(received)) == 3)
             assert [user_text(m) for m in sent_users(received)][1:] == ["one\ntwo\nthree\n", long_text(v1.MAX_INPUT_TEXT)]
+        finally:
+            host.stop()
+
+
+def test_the_host_says_the_folder_of_a_session_of_a_listed_folder_and_of_a_terminal_in_one_word():
+    with private_dir() as directory:
+        host, _log, _received = claude_host(directory)
+        try:
+            conn = Conn(host.socket)
+            project = Path(directory).resolve() / "work" / "one"
+            deep = project / "src" / "deep"
+            deep.mkdir(parents=True)
+            (project / ".git").mkdir()
+            plain = Path(directory).resolve() / "plain"
+            (plain / "sub").mkdir(parents=True)
+            in_project, _ = new_claude(conn, name="in the project", cwd=str(deep))
+            in_plain, _ = new_claude(conn, name="in a plain folder", cwd=str(plain / "sub"))
+            nowhere, _ = new_claude(conn, name="in no folder")
+            said = conn.call(op="status")
+            assert v1.validate_response("status", said) == []
+            words = {s["session"]: s["workspace"] for s in said["sessions"] if s["session"] in (in_project, in_plain, nowhere)}
+            assert words == {in_project: str(project), in_plain: str(plain / "sub"), nowhere: ""}, "the root of the project, the folder itself where there is no repository, nothing for no folder"
+
+            listed = conn.call(op="folder.list", cwd=str(deep))
+            assert v1.validate_response("folder.list", listed) == [] and listed["workspace"] == str(project), listed["workspace"]
+            assert conn.call(op="folder.list", cwd=str(plain / "sub"))["workspace"] == str(plain / "sub")
+            (plain / ".git").mkdir()                                  # the plain folder becomes a repository while the host runs
+            assert status_of(conn, in_plain)["workspace"] == str(plain / "sub"), "a session line reads no disk: it says what the host found"
+            assert conn.call(op="folder.list", cwd=str(plain / "sub"))["workspace"] == str(plain), "a folder is looked at again each time the person lists it"
+            assert status_of(conn, in_plain)["workspace"] == str(plain), "and the session of that folder follows"
+
+            # a terminal has no folder of its own to tell it by (its shell goes where the person takes it): the one that opens it says where it stood, and the host keeps that
+            here = conn.call(op="terminal.open", cwd=str(deep), shell="/bin/sh", workspace=str(project))
+            other = conn.call(op="terminal.open", cwd=str(deep), shell="/bin/sh")
+            assert here["ok"] == 1 and other["ok"] == 1 and (here["workspace"], other["workspace"]) == (str(project), ""), (here, other)
+            assert {t["tab"]: t["workspace"] for t in conn.call(op="terminal.list")["terminals"]} == {here["tab"]: str(project), other["tab"]: ""}
+            for bad in ({"workspace": 7}, {"workspace": "a\nb"}, {"workspace": "x" * 5000}):
+                refused = conn.call(op="terminal.open", cwd=str(deep), shell="/bin/sh", **bad)
+                assert refused["ok"] == 0 and refused["error"] == "bad_request", (bad, refused)
+            assert conn.call(op="terminal.list", workspace=str(project))["ok"] == 0, "only an open takes the word"
+            assert conn.call(op="terminal.close", tab=here["tab"])["ok"] == 1
+            assert {t["tab"]: t["workspace"] for t in conn.call(op="terminal.list")["terminals"]} == {other["tab"]: ""}
+            assert conn.call(op="terminal.close", tab=other["tab"])["ok"] == 1
         finally:
             host.stop()

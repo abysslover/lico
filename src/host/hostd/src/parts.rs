@@ -127,6 +127,14 @@ impl Part for AccountOfSession {
     }
 }
 
+/// The folder whose tabs a session is shown among (`workspace`, M29-P19): said last, of the folder and the machine the line already has.
+struct Workspace;
+impl Part for Workspace {
+    fn entry_late(&self, _: &Shared, entry: &mut Value, _: &Session) {
+        crate::workspace::annotate(entry);
+    }
+}
+
 /// What is said of the host as a whole: the sign-ins that run, the call rooms, the memory of the host, the clipboard settings, the real screen, the cues of the panes; and the registry
 /// of sessions that it writes.
 struct HostWhole;
@@ -245,6 +253,7 @@ pub fn all() -> Vec<Arc<dyn Part>> {
         Arc::new(Ipc),
         Arc::new(Requests),
         Arc::new(AccountOfSession),
+        Arc::new(Workspace),
         Arc::new(HostWhole),
         Arc::new(Computer),
         Arc::new(CallRoom),

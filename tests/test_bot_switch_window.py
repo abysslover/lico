@@ -14,6 +14,7 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.domain_helpers import program_args
+from tests.gui_helpers import last_in, walk
 from tests.test_pin_session import note_of, settled, start_after, starts
 
 SCREENS = Path(os.environ["LICO_M25_SCREENS"]) if os.environ.get("LICO_M25_SCREENS") else None
@@ -100,8 +101,8 @@ def test_a_slide_pins_the_session_in_the_folder_on_the_left_first_in_the_row_and
         a.mkdir()
         b.mkdir()
         made: dict = {}
-        with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=sessions_of({"api": a, "web": b, "alpha": None, "beta": None}, made)) as w:
-            ready(w, 4)
+        with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=last_in(a, sessions_of({"api": a, "web": b, "alpha": None, "beta": None}, made))) as w:
+            ready(w, 3)  # M29-P19: the tabs of the folder on the left (`api`) and the two of no folder; the tab of `web` is drawn when the left side goes there
             conn = Conn(w.socket)
             open_tab(w, made["api"])
             wait_for(lambda: w.ui()["sidebar"]["cwd"] == str(a.resolve()))  # the left side shows the folder of the session in front
@@ -112,7 +113,7 @@ def test_a_slide_pins_the_session_in_the_folder_on_the_left_first_in_the_row_and
             moved = start_after(directory, count)
             assert (moved["cwd"], "--resume" in moved["argv"], "pinned Bot" in note_of(moved)) == (str(a.resolve()), True, True), moved
             wait_for(lambda: order(w)[0] == made["alpha"] and tab(w, made["alpha"])["pinned"] is True, timeout=30)
-            assert [t["pinned"] for t in w.ui()["tabs"]["items"]] == [True, False, False, False], "only the Bot is on, and it is the first tab"
+            assert [t["pinned"] for t in w.ui()["tabs"]["items"]] == [True, False, False], "only the Bot is on, and it is the first tab"
             assert next(r for r in w.ui()["rows"] if r["session"] == made["alpha"])["bot"] == seen["bot"]
             shot(w, "switch_2_pinned.png")
             # the folder of the Bot is the address of its tab
@@ -125,10 +126,11 @@ def test_a_slide_pins_the_session_in_the_folder_on_the_left_first_in_the_row_and
             assert "\n" not in line and tab(w, made["beta"])["pinned"] is False and order(w)[0] == made["alpha"]
             assert len(starts(directory)) == count, "no program was stopped for a refusal"
             # a Bot in another folder: the newest pin is the first tab
-            open_tab(w, made["web"])
-            wait_for(lambda: w.ui()["sidebar"]["cwd"] == str(b.resolve()))
+            walk(w, "..", "web")  # the person goes to the other folder on the left: its tab is drawn now, and the Bot in front keeps its own
+            wait_for(lambda: w.ui()["sidebar"]["cwd"] == str(b.resolve()) and order(w) == [made["alpha"], made["web"], made["beta"]])
             slide(w, made["beta"])
             wait_for(lambda: order(w)[:2] == [made["beta"], made["alpha"]], timeout=30)
+            assert entry(conn, made["beta"])["cwd"] == str(b.resolve()), "pinned in the folder the left side went to"
             assert [t["pinned"] for t in w.ui()["tabs"]["items"]][:2] == [True, True]
             shot(w, "switch_3_two_pinned.png")
             # letting go: the session goes back to the Bots place and is no longer among the first tabs
@@ -136,8 +138,7 @@ def test_a_slide_pins_the_session_in_the_folder_on_the_left_first_in_the_row_and
             wait_for(lambda: (e := entry(conn, made["alpha"])) and not e.get("bot") and e.get("cwd") in (None, "") and e, timeout=30)
             wait_for(lambda: tab(w, made["alpha"])["pinned"] is False and order(w)[0] == made["beta"] and made["alpha"] not in order(w)[:1], timeout=30)
             assert tab(w, made["alpha"])["switch_rect"] is not None, "back in the Bots place it has its switch, off"
-            open_tab(w, made["alpha"])
-            wait_for(lambda: w.ui()["path_bar"]["text"] == "lico://bots")
+            wait_for(lambda: tab(w, made["alpha"])["selected"] and w.ui()["path_bar"]["text"] == "lico://bots")  # M29-P19: it was in front all along, and its address follows it without a second press
             shot(w, "switch_4_let_go.png")
             # the light theme is the same switch in the other colours (the screens are looked at by the owner)
             wait_for(lambda: any(b["id"] == "theme" and b["rect"] for b in w.ui()["toolbar"]["buttons"]))

@@ -374,7 +374,8 @@ impl App {
         let place_before = self.ui.numbered.iter().position(|id| *id == self.session);
         self.ui.numbered.clear();
         let show_all = !self.tabs_shown();
-        let shown = |r: &Row, cur: &str| show_all || !r.tab_closed || r.session == cur;
+        let folder = self.workspace_now(); // M29-P19: the strip holds the tabs of the folder of the left side, and the tab in front
+        let shown = |r: &Row, cur: &str| (show_all || !r.tab_closed || r.session == cur) && self.row_is_here(r, folder.as_deref());
         // The place of a tab is fixed (M29-P17, the owner's answer to OD-227): the pinned Bots are the first tabs, the newest pin first (`M25-P37b`), and the others
         // stand in the order of the host's list, which is the order in which they were opened. Nothing that a session says or does moves its tab, and the groups and
         // the lines of the list keep that order too.
@@ -419,7 +420,8 @@ impl App {
         }
         self.ui.numbered = numbered;
         self.keep_the_active_tab_in_view(place_before);
-        let sig: String = items.iter().map(|i| match i { ListItem::Heading(t) => t.clone(), ListItem::Row(_, t, c) => memrow::sig(t, c) }).collect::<Vec<_>>().join("\n");
+        let away = self.tabs_elsewhere().map(|e| format!("{} {}", super::folder_tabs::caption(&e), e.session)).unwrap_or_default(); // the box of the strip is drawn again when what it says changes (M29-P19)
+        let sig: String = items.iter().map(|i| match i { ListItem::Heading(t) => t.clone(), ListItem::Row(_, t, c) => memrow::sig(t, c) }).chain([away]).collect::<Vec<_>>().join("\n");
         if sig != self.ui.list_sig {
             self.ui.list_sig = sig;
             self.dirty = true;

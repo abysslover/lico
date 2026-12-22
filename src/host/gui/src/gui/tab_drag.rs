@@ -74,7 +74,8 @@ impl App {
     /// A press on the tab of `session`: the drag is armed, unless the tab is a pinned Bot's or the only one.
     pub(crate) fn tab_drag_arm(&mut self, session: &str, x: f32, y: f32) {
         let pinned = self.ui.rows.iter().any(|r| r.session == session && bot_switch::is_pinned(r));
-        self.ui.tab_drag = (!pinned && self.ui.numbered.len() > 1).then(|| TabDrag { session: session.into(), from: (x, y), moving: false, landing: None, stepped: None });
+        let drawn = self.ui.tabs_geom.items.iter().any(|t| t.session == session); // the box of the conversations elsewhere names a session that has no tab here (M29-P19)
+        self.ui.tab_drag = (!pinned && drawn && self.ui.numbered.len() > 1).then(|| TabDrag { session: session.into(), from: (x, y), moving: false, landing: None, stepped: None });
     }
 
     /// The pointer moved: true when the picture changed.

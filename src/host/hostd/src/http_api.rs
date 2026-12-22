@@ -304,10 +304,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             if !valid_request("folder.list", &req) {
                 return Err(bad("bad_request"));
             }
-            match ssh_host {
-                Some(h) => crate::ssh_port::folder_list(shared, h, cwd, show_hidden, &crate::ssh_port::RemoteHostPort),
-                None => crate::fsview::folder_list(shared, cwd, show_hidden),
-            }
+            crate::workspace::folder_list(shared, ssh_host, cwd, show_hidden)
         }
         ["v1", "ssh", "hosts"] => {
             allowed(method == "GET")?;

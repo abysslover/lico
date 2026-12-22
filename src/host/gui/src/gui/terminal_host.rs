@@ -50,7 +50,7 @@ impl TermHost for App {
     fn term_mut(&mut self) -> &mut TermState { &mut self.ui.terminal }
     fn socket(&self) -> &str { &self.socket }
     fn spawn_call(&mut self, request: Value, timeout_s: u64, job: TermJob) {
-        let _ = self.spawn_host_call(request, timeout_s, move |_| AsyncJob::Terminal(job));
+        let _ = self.spawn_host_call(self.with_workspace(request), timeout_s, move |_| AsyncJob::Terminal(job)); // a new terminal is of the folder of the left side (M29-P19)
     }
     fn spawn_watch(&mut self, request: Value, tab: String, gen: u64) {
         let (socket, proxy) = (self.socket.clone(), self.ui.proxy.clone());
@@ -123,7 +123,11 @@ impl App {
     pub(crate) fn terminal_start_dir(&self) -> Option<String> { view::start_dir(&self.terminal_start_context()) }
     pub(crate) fn terminal_activate(&mut self, id: &str) { view::activate(self, id); }
     pub(crate) fn terminal_close_ui(&mut self, id: &str) { view::close_ui(self, id); }
-    pub(crate) fn on_terminal_async(&mut self, job: TermJob, reply: Value) { view::on_async(self, job, reply); }
+    pub(crate) fn on_terminal_async(&mut self, job: TermJob, reply: Value) {
+        self.note_terminal_workspaces(&reply);
+        view::on_async(self, job, reply);
+        self.forget_terminal_workspaces();
+    }
     pub(crate) fn terminal_after_paint(&mut self) { view::after_paint(self); }
 
     pub(crate) fn terminal_hotkey(&mut self, event: &KeyEvent) -> bool {
@@ -154,7 +158,8 @@ impl App {
     pub(crate) fn terminal_header(&self) -> Option<String> { paint::header(self) }
     pub(crate) fn terminal_status_row(&self) -> String { paint::status_row(self) }
     pub(crate) fn terminal_hint_items(&self) -> Vec<&'static str> { paint::hint_items() }
-    pub(crate) fn terminal_strip(&self) -> Vec<(String, String, bool, Option<Icon>)> { paint::strip(self) }
+    /// The terminals of the strip: those of the folder shown, and the one in front (`M29-P19`).
+    pub(crate) fn terminal_strip(&self) -> Vec<(String, String, bool, Option<Icon>)> { paint::strip(self).into_iter().filter(|(id, _, front, _)| self.terminal_is_here(id, *front)).collect() }
 
     pub(crate) fn terminal_paint(&mut self, buf: &mut [u32], width: usize, height: usize, place: (f32, f32, f32)) {
         let s = self.ui.scale.max(1.0);

@@ -61,11 +61,12 @@ def settled_tab(ui, socket: str, session: str, upto: float = 10.0) -> dict:
     end = time.monotonic() + upto
     step = 0
     while True:
-        found = [t for t in settled_account(ui, socket, upto)["tabs"]["items"] if t["session"] == session]
+        account = settled_account(ui, socket, upto)
+        found = [t for t in account["tabs"]["items"] if t["session"] == session]
         if found:
             return found[0]
         if time.monotonic() >= end:
-            raise TimeoutError(f"the settled window has no tab of {session}")
+            raise TimeoutError(f"the settled window has no tab of {session}; the strip shows the tabs of {account['tabs'].get('folder', {}).get('workspace')!r}")
         time.sleep(_POLL_DELAYS[min(step, len(_POLL_DELAYS) - 1)])
         step += 1
 

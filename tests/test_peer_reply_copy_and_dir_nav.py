@@ -17,7 +17,7 @@ from tests.account_helpers import account
 from tests.adapter_helpers import CLAUDE_FIXTURE, CLAUDE_SIM, records, status_of
 from tests.adapter_helpers import CODEX_FIXTURE, CODEX_SIM, usual_umask, wait_for
 from tests.gui_helpers import PixelReader
-from tests.gui_helpers import menu_click, menu_click_when_enabled
+from tests.gui_helpers import last_in, menu_click, menu_click_when_enabled
 
 
 def _centre(rect: list[float]) -> tuple[float, float]:
@@ -238,7 +238,7 @@ def test_mouse_drag_auto_copies_and_all_right_pane_panels_are_copyable_while_kee
         (work / "guide.md").write_text("Alpha preview line 1\nBeta preview line 2\nGamma preview line 3\n", encoding="utf-8")
         host_args = _dual_args(root, state_dir)
 
-        with ProductWindow(host_binary=LICO, host_args=host_args, host_sessions=0) as w:
+        with ProductWindow(host_binary=LICO, host_args=host_args, host_sessions=0, before_window=last_in(work)) as w:  # M29-P19: the window of a person who works in `proj`
             reader = PixelReader(w.xvfb.display)
             try:
                 conn = Conn(w.socket)
@@ -413,7 +413,7 @@ def test_directory_sidebar_history_back_forward_and_bookmarks_persist_across_gui
 
         host_args = _dual_args(root, state_dir)
 
-        with ProductWindow(host_binary=LICO, host_args=host_args, host_sessions=0) as w:
+        with ProductWindow(host_binary=LICO, host_args=host_args, host_sessions=0, before_window=last_in(ws_dir)) as w:  # M29-P19: the window of a person who works in `ws`
             conn = Conn(w.socket)
             acc = account(conn, "NavAcc", "claude")
             s_ws = conn.call(op="session.create", kind="claude", account=acc, mode="auto", cwd=str(ws_dir), name="NavChat")["session"]

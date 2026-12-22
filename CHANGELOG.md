@@ -9,6 +9,19 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.95 — 2026-12-22 (`M29-P19`)
+
+- **The strip shows the tabs of the folder on the left.** The owner's words of 2026-12-22: once the folder is decided, the sessions that belong to it are to be shown, the browser tabs and the terminals among them, and none of another work place. Until now every open conversation, terminal and browser page of the host stood in one row, whatever folder the person worked in.
+  - The folder is the one the left side (Directories) lists. A folder under a git repository counts as its project (the root of the repository), so walking into a sub-folder keeps the same tabs; a folder under no repository is its own.
+  - A terminal and a browser page belong to the folder in which they were opened, wherever the shell goes afterwards. A terminal or page an agent opens with its tool `pane` belongs to the folder of that agent's session.
+  - Two kinds of tab are shown whatever the folder: the tab in front, so the conversation on the screen never loses its tab, and a tab of no folder (a conversation of the Bots place, a chat with a local model), which is the tab whose slide switch pins it into the folder on the left. Whether these should rather stand in a place of their own is the card OD-237.
+  - Going to a folder shows its tabs at once. A conversation that comes to the front from the Chats tab, the Bots tab or `Alt+1..9` takes the left side to its folder, as before, so its neighbours appear with it.
+  - Nothing waits unseen: when conversations of other folders wait for the person (an approval, or an answer nobody has read), a small box at the right end of the strip says how many, `! 2` for approvals and a dot with the number for answers, and a press on it goes to the first of them.
+  - Another computer is one place: while the left side lists a folder of an ssh host, the tabs of that host are shown, whatever folder of it is listed.
+  - No session is closed or stopped by this; a tab that is not shown is still open and is in the Chats tab.
+  - The host says the folder in one word, `workspace`: on every line of `status`, in the answer of `folder.list` (socket, `POST /v1` and `GET /v1/files`), and on every line of a terminal and of a browser tab; `terminal.open`, `browser.open` and `browser.reopen` take it from the one that opens the tab. A window on an older host that says no such word shows every tab, as before.
+- **The address follows a conversation that is moved while it is in front.** A Bot let go by its slide switch while its tab was in front kept the address of its old folder until the tab was pressed again; the left side and the address now follow at once.
+
 ## 0.9.94 — 2026-12-22 (`M29-P18`)
 
 - **A tab is moved by dragging it.** Press a tab, pull it along the strip and let go: a bright bar stands in the gap where the tab will land, and after the release the tab stands there. The second half of the owner's answer of 2026-12-12 to the card OD-227 (the place of a tab is fixed, and the person may move it by drag and drop).

@@ -15,7 +15,7 @@ from lico_measure.rig import private_dir
 from tests.account_helpers import account
 from tests.adapter_helpers import CLAUDE_FIXTURE, CLAUDE_SIM, records
 from tests.adapter_helpers import CODEX_FIXTURE, CODEX_SIM, usual_umask, wait_for
-from tests.gui_helpers import PixelReader
+from tests.gui_helpers import PixelReader, last_in
 
 
 def _centre(rect: list[float]) -> tuple[float, float]:
@@ -70,7 +70,7 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
         work.mkdir(mode=0o700, parents=True, exist_ok=True)
         host_args = _dual_args(root, state_dir)
 
-        with ProductWindow(host_binary=LICO, host_args=host_args, host_sessions=0) as w:
+        with ProductWindow(host_binary=LICO, host_args=host_args, host_sessions=0, before_window=last_in(work)) as w:  # M29-P19: the window of a person who works in `work`
             reader = PixelReader(w.xvfb.display)
             try:
                 conn = Conn(w.socket)

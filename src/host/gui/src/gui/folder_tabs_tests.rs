@@ -1,0 +1,127 @@
+//! `M29-P19`: which tabs the strip holds for the folder of the left side, what it does with a host that names no folders, and what it says of the conversations elsewhere.
+
+use super::*;
+use crate::gui::scroll_oracle::app;
+use crate::gui::ui::Row;
+
+fn row(id: &str, of: Option<&str>) -> Row {
+    Row { session: id.into(), provider: "claude".into(), state: "running".into(), cwd: of.unwrap_or("").into(), workspace: of.map(str::to_string), ..Default::default() }
+}
+
+/// A window whose left side shows the folder `side` (none: the host has not named it), with one session of `/one`, one of `/two` and one of no folder, and `front` in the pane.
+fn window(side: Option<&str>, front: &str) -> crate::gui::App {
+    let mut a = app(1.0, false);
+    a.ui.rows = vec![row("one", Some("/one")), row("two", Some("/two")), row("none", Some(""))];
+    (a.ui.sidebar.cwd, a.ui.sidebar.workspace) = (side.unwrap_or("/one").into(), side.map(str::to_string));
+    a.session = front.into();
+    a.workspace_follow();
+    a
+}
+
+#[test]
+fn a_tab_is_drawn_when_it_is_of_the_folder_shown_or_in_front_or_when_a_folder_is_not_known() {
+    assert!(here(Some("/one"), Some("/one"), false) && !here(Some("/one"), Some("/two"), false));
+    assert!(here(Some("/one"), Some("/two"), true), "the tab in front stays, whatever its folder");
+    assert!(here(None, Some("/two"), false) && here(Some("/one"), None, false), "a folder that is not known hides nothing");
+    assert!(here(Some("/one"), Some(""), false) && here(Some("/two"), Some(""), false), "a tab of no folder is of every folder");
+}
+
+#[test]
+fn the_strip_holds_the_sessions_of_the_folder_of_the_left_side_and_the_one_in_front() {
+    let mut a = window(Some("/one"), "one");
+    assert_eq!(a.ui.numbered, ["one", "none"], "the session of another folder is no tab here; the one of no folder is a tab of every folder");
+    a.session = "two".into();
+    a.refresh_list();
+    assert_eq!(a.ui.numbered, ["one", "two", "none"], "the conversation in front keeps its tab, at its place in the order of opening");
+    a.ui.sidebar.workspace = Some("/two".into()); // the left side went to the other folder
+    a.ui.tab_scroll = 1;
+    a.ui.tabs_geom.items = a.ui.numbered.iter().map(|id| crate::gui::ui::tabs::TabItemGeom { session: id.clone(), ..Default::default() }).collect();
+    a.tab_drag_arm("two", 0.0, 0.0);
+    assert!(a.ui.tab_drag.is_some());
+    a.tab_drag_arm("gone", 0.0, 0.0);
+    assert!(a.ui.tab_drag.is_none(), "a press on what is no tab of the strip (the box of the conversations elsewhere) holds nothing");
+    a.tab_drag_arm("two", 0.0, 0.0);
+    a.workspace_follow();
+    assert_eq!(a.ui.numbered, ["two", "none"]);
+    assert!(a.ui.tab_scroll == 0 && a.ui.tab_drag.is_none(), "the strip of another folder starts at its first tab and no tab is held");
+    a.ui.sidebar.global_scope = true; // a session of no folder came to the front: the left side still lists the folder, and the strip is still of it
+    a.session = "none".into();
+    a.workspace_follow();
+    assert_eq!(a.ui.numbered, ["two", "none"]);
+    assert_eq!(a.workspace_now().as_deref(), Some("/two"));
+}
+
+#[test]
+fn a_host_that_names_no_folders_and_a_window_with_no_strip_show_every_session() {
+    let mut a = window(None, "");
+    a.ui.rows.iter_mut().for_each(|r| r.workspace = None); // an older host: no line says a folder
+    a.refresh_list();
+    assert_eq!(a.workspace_now(), None);
+    assert_eq!(a.ui.numbered, ["one", "two", "none"]);
+    let mut listed = window(Some("/one"), "");
+    listed.ui.menu = false; // the window of the measures has no strip: it lists every session
+    listed.workspace_follow();
+    assert_eq!(listed.workspace_now(), None);
+    assert_eq!(listed.ui.numbered, ["one", "two", "none"]);
+    assert_eq!(listed.workspace_of_the_side().as_deref(), Some("/one"), "a tab it opens is still of the folder of the left side");
+}
+
+/// Found with the real window: the session that began to wait has no line in the strip, so nothing of the strip had changed and the box was not drawn until something else was.
+#[test]
+fn the_window_is_drawn_again_when_what_waits_elsewhere_changes() {
+    let mut a = window(Some("/one"), "one");
+    a.refresh_list();
+    a.dirty = false;
+    a.refresh_list();
+    assert!(!a.dirty, "nothing changed: nothing is drawn");
+    a.ui.rows[1].finished_seq = Some(4);
+    a.refresh_list();
+    assert!(a.dirty, "a conversation of another folder has an answer nobody saw: the box appears");
+    a.dirty = false;
+    a.ui.rows[1].approvals = vec![(7, "may I".into())];
+    a.refresh_list();
+    assert!(a.dirty, "it asks for an approval now: the box says so");
+}
+
+#[test]
+fn the_conversations_of_other_folders_that_wait_are_counted_and_the_approvals_come_first() {
+    let mut a = window(Some("/one"), "one");
+    assert_eq!(a.tabs_elsewhere(), None, "nothing waits elsewhere: no box");
+    a.ui.rows.push(row("three", Some("/three")));
+    a.ui.rows[1].finished_seq = Some(4); // the session of `/two` has finished a turn nobody has seen
+    a.ui.rows[2].finished_seq = Some(2); // so has the one of no folder: its tab is here and says so itself
+    a.ui.rows[3].finished_seq = Some(1);
+    let unread = a.tabs_elsewhere().unwrap();
+    assert_eq!((unread.count, unread.asks, unread.session.as_str()), (2, false, "two"));
+    assert_eq!(caption(&unread), "\u{2022} 2");
+    a.ui.rows[3].approvals = vec![(7, "may I".into())];
+    let asks = a.tabs_elsewhere().unwrap();
+    assert_eq!((asks.count, asks.asks, asks.session.as_str()), (1, true, "three"), "an approval holds a program up: it is counted alone and a press goes to it");
+    assert_eq!(caption(&asks), "! 1");
+    a.ui.rows[3].tab_closed = true;
+    assert_eq!(a.tabs_elsewhere().map(|e| e.session), Some("two".into()), "a closed tab asks nothing of the strip");
+    a.ui.rows[0].approvals = vec![(8, "here".into())];
+    a.ui.rows[1].finished_seq = None;
+    assert_eq!(a.tabs_elsewhere(), None, "what waits in the folder shown has its own tab");
+    assert_eq!(a.folder_tabs_json(None)["workspace"], json!("/one"));
+}
+
+#[test]
+fn a_new_terminal_or_browser_tab_is_told_the_folder_of_the_left_side_and_a_terminal_is_shown_by_what_the_host_said() {
+    let mut a = window(Some("/one"), "one");
+    assert_eq!(a.with_workspace(json!({"op": "terminal.open"}))["workspace"], json!("/one"));
+    assert_eq!(a.with_workspace(json!({"op": "browser.open", "url": "x"}))["workspace"], json!("/one"));
+    assert_eq!(a.with_workspace(json!({"op": "browser.reopen"}))["workspace"], json!("/one"));
+    assert!(a.with_workspace(json!({"op": "terminal.list"})).get("workspace").is_none(), "only an open says a folder");
+    a.ui.sidebar.workspace = None;
+    a.ui.rows.iter_mut().for_each(|r| r.workspace = None);
+    assert!(a.with_workspace(json!({"op": "terminal.open"})).get("workspace").is_none(), "an older host is sent no field it does not know");
+    a.ui.sidebar.workspace = Some("/one".into());
+    a.note_terminal_workspaces(&json!({"ok": 1, "tab": "t1", "workspace": "/one"}));
+    a.note_terminal_workspaces(&json!({"ok": 1, "terminals": [{"tab": "t2", "workspace": "/two"}, {"tab": "t3"}]}));
+    assert!(a.terminal_is_here("t1", false) && !a.terminal_is_here("t2", false));
+    assert!(a.terminal_is_here("t2", true), "the terminal in front stays");
+    assert!(a.terminal_is_here("t3", false), "a terminal the host said no folder of is shown everywhere");
+    a.forget_terminal_workspaces();
+    assert!(a.ui.folder_tabs.terminals.is_empty(), "the window has none of these terminals: their folders are forgotten");
+}

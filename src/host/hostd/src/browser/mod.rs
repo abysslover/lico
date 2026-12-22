@@ -24,5 +24,5 @@ impl lico_browser::Surface for HostSurface {
 
 /// Registers the browser's operations with the host (called once, from the root).
 pub fn register() {
-    lico_driver::register_ops(lico_browser::Browser::new(std::sync::Arc::new(HostSurface), env!("CARGO_PKG_VERSION")));
+    lico_driver::register_ops(crate::workspace::Tagged::around(lico_browser::Browser::new(std::sync::Arc::new(HostSurface), env!("CARGO_PKG_VERSION")))); // each tab with its workspace (M29-P19)
 }
