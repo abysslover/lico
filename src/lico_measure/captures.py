@@ -31,10 +31,10 @@ _ORIG_XVFB = Xvfb
 def settled_account(ui, socket: str, upto: float = 10.0) -> dict:
     """The account of a window (`ui()` asks it) once what it has drawn is what the host at `socket` says now: every session it lists has the state,
     the activity and the time of the last activity that the host says at that moment, and no frame is owed for a list it took (a list that changes
-    nothing leaves none). The place of a tab or of a row is read from this account and from no earlier one: the order of the tabs follows the
-    activity of the sessions, and the window learns of it by a list that comes when it comes, so a place read before that list is the place of
-    another tab after it (seen 8 times in 60 runs of one test, 2026-12-12). It holds while the host is quiet; a session that is still working can
-    move the tabs again."""
+    nothing leaves none). The place of a tab or of a row is read from this account and from no earlier one: a tab that is opened, closed or pinned
+    moves the ones after it, and the window learns of it by a list that comes when it comes, so a place read before that list is the place of
+    another tab after it (seen 8 times in 60 runs of one test, 2026-12-12, when the order still followed the activity). Since M29-P17 nothing a
+    session says moves a tab."""
     conn = ProtoConn(socket, timeout=10)
     try:
         end = time.monotonic() + upto

@@ -469,7 +469,8 @@ def test_gui_remote_files_host_switch_preview_html_notice_and_new_here_remote_se
 
             # 5. Start remote session (`Enter`), verify session header `ssh:gpu-box:...` and send prompt
             w.key("Return")
-            u_sess = wait_for(lambda: (u := w.ui())["panel"] is None and u["selected"] not in ("", None) and u)
+            # (the session is chosen before the window has taken the list that names it: until then the header says `not listed`, seen in 2 of 8 runs on 2026-12-22)
+            u_sess = wait_for(lambda: (u := w.ui())["panel"] is None and u["selected"] not in ("", None) and "not listed" not in u["header"] and u)
             assert f"ssh:gpu-box:{exp_dir}" in u_sess["header"], u_sess["header"]
 
             w.type_text("ping remote gui")

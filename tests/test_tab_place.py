@@ -1,12 +1,14 @@
 """The place of a tab is read from the settled window (M28-P09-S6f).
 
-The tabs are in the order of the sessions' last activity, and the window learns of an activity by the next list of the sessions it takes from the
-host. Between the activity and that list the window still shows the old order; a test that read a place then pressed another tab after the list
-came. `ProductWindow.settled` gives the window's account once every session it lists is as the host says at that moment and its last frame was drawn
+The tabs stand in the order in which their sessions were opened and nothing a session says moves one (M29-P17; until then the order followed the last
+activity). A place still changes when a tab is opened, closed or pinned, and the window learns of that by the next list of the sessions it takes from
+the host; a test that read a place before that list pressed another tab after it. `ProductWindow.settled` gives the window's account once every session it lists is as the host says at that moment and its last frame was drawn
 after the last list that left one to draw (the window counts them: `frame.listings`, `frame.listing_wanted`, `frame.listing_drawn`); `tab` and `tab_body` read a place from that account."""
 from __future__ import annotations
 
+import os
 import time
+from pathlib import Path
 
 import pytest
 
@@ -20,11 +22,20 @@ from tests.adapter_helpers import usual_umask, wait_for
 from tests.adapter_helpers import claude_args
 
 
+SCREENS = Path(os.environ["LICO_P03_SCREENS"]) if os.environ.get("LICO_P03_SCREENS") else None   # pictures of the window kept for the owner when it is set
+
+
+def keep(w, name: str) -> None:
+    if SCREENS:
+        SCREENS.mkdir(parents=True, exist_ok=True)
+        w.png(SCREENS / name)
+
+
 def order(account: dict) -> list[str]:
     return [t["session"] for t in account["tabs"]["items"]]
 
 
-def test_a_session_that_speaks_moves_the_tabs_and_a_press_at_the_settled_place_reaches_the_tab_it_names():
+def test_a_session_that_speaks_keeps_its_tab_where_it_is_and_a_press_at_the_settled_place_reaches_the_tab_it_names():
     with usual_umask(), private_dir() as directory:
         args, _ = claude_args(directory)
         made: dict = {}
@@ -38,16 +49,18 @@ def test_a_session_that_speaks_moves_the_tabs_and_a_press_at_the_settled_place_r
             conn = Conn(w.socket, timeout=30)
             before = w.settled()
             assert before["frame"]["listings"] >= 1 and before["frame"]["listing_drawn"] >= before["frame"]["listing_wanted"] >= 1
-            assert sorted(order(before)) == sorted([made["one"][0], made["two"][0]])
-            last = order(before)[-1]                                  # the tab at the end speaks: it becomes the first
+            assert order(before) == [made["one"][0], made["two"][0]], "the tabs stand in the order in which the sessions were opened"
+            last = order(before)[-1]                                  # the tab at the end speaks: it stays at the end
             other = order(before)[0]
+            keep(w, "tabs_before_the_last_one_speaks.png")
             generation = dict([made["one"], made["two"]])[last]
             newest = max(status_of(conn, s)["last_active_at"] for s in order(before))
             wait_for(lambda: int(time.time()) > newest)               # the time of an activity is in whole seconds: the next one must be a later second
             begin(conn, last, generation, "lines:2", rid="speak")
             wait_for(lambda: (s := status_of(conn, last)).get("activity") == "idle" and s["last_active_at"] > newest)
             after = w.settled()
-            assert order(after) == [last, other], "the session that spoke is the first tab in the account of the settled window"
+            assert order(after) == [other, last], "the session that spoke is still the last tab in the account of the settled window"
+            keep(w, "tabs_after_the_last_one_spoke.png")
             assert {r["session"]: r["last_active_at"] for r in after["rows"]} == {s: status_of(conn, s)["last_active_at"] for s in order(after)}
             for session in (other, last, other):
                 w.click(*w.tab_body(session))
@@ -100,5 +113,5 @@ def test_the_settled_account_is_the_first_one_whose_rows_are_what_the_host_says_
         ScriptedWindow([stale]).settled(upto=0.0)
     with pytest.raises(TimeoutError, match="no tab of s9"):
         ScriptedWindow([good]).tab("s9", upto=0.0)
-    Host.last_active_at, Host.state_at = 2, 7       # a state that changed after the last activity: the window orders by the later of the two, and so does the comparison
+    Host.last_active_at, Host.state_at = 2, 7       # a state that changed after the last activity: the window keeps the later of the two as the time of the row, and so does the comparison
     assert ScriptedWindow([stale, good]).settled() is good

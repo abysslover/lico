@@ -1,7 +1,7 @@
 # M29-P16 Report: A pasted picture over 3 MiB, and the ssh tests a change of ssh selects
 
-- Status: done (local; holding push and merge for owner approval)
-- Version: 1.0.0
+- Status: done (published 2026-12-22 as pull request #34; `main` at `a59c5ad`)
+- Version: 1.0.1
 - Plan: [20261222_01_M29-P16_paste_large_pictures_and_ssh_selection_plan.md](../../../plans/202612/20261222/20261222_01_M29-P16_paste_large_pictures_and_ssh_selection_plan.md) (1.0.1)
 - Milestone: [M29](../../../milestones/202612/20261214/20261214_01_M29_remote_local_llm_and_sandbox_runner_milestone.md)
 - Branch: `phase/M29-P16-paste-large-pictures-and-ssh-selection`
@@ -60,7 +60,7 @@ The window itself, with a private host and display (`tests/test_picture_paste.py
 |---|---|---|---|
 | `20261222-122719` (`suite run --changed --receipts`) | 734 tests, 143 files, 3 jobs held by a receipt | **734 passed, no limit broken** | 132.8 s, 1,032.7 MiB (build 1,303.1 MiB) |
 
-- The limit of 180 s is for a cold run of the whole suite. This run was not one, so the limit was not judged. An acceptance run is due before a merge (the version files changed).
+- The limit of 180 s is for a cold run of the whole suite. This run was not one, so the limit was not judged. The acceptance run before the merge was made on 2026-12-22 (`1 passed` in 164.22 s on two clean clones) and the phase was published as pull request #34.
 
 - Unit tests: `lico-screen` 61 passed (60 before; recorded in its receipt), `lico-gui` 722 passed, `lico-host` 400 passed (12 ignored, as before).
 - The tests of ssh and of the selection, 75 tests in 7 files, passed in 45.8 s; the window tests of paste and drop, 25 tests in 4 files, in 33.3 s.

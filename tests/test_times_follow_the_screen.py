@@ -18,6 +18,17 @@ def fling(display):
     xdo(display, "mousemove", "--window", window_id(display), "600", "300", "click", "--repeat", str(FLING_NOTCHES), "--delay", "2", "4")
 
 
+def fling_far(display, client, upto=10.0):
+    """The wheel is flung until the first line held is far above what the first request of the times covered. How far one fling goes is how many pages above arrive while the wheel turns,
+    which is the speed of the build and not what is tried here: 17 pages in the product build and 5 in the gate build (measured 2026-12-22, M29-P17), where one fling ended at line -1920,
+    the window asks for no page by itself above 1,200 lines held, and the test failed every time."""
+    end = time.monotonic() + upto
+    while True:
+        fling(display)
+        if ui(client)["first_seq"] < -3000 or time.monotonic() >= end:
+            return
+
+
 def test_the_times_of_a_screen_that_the_wheel_flung_far_from_what_was_known_are_asked_for_at_once_and_are_in_the_column_within_a_fraction_of_a_second():
     with private_dir() as directory:
         xvfb = Xvfb()
@@ -30,7 +41,7 @@ def test_the_times_of_a_screen_that_the_wheel_flung_far_from_what_was_known_are_
             first = settled(client, sid, lambda s: not s["unfilled"] and s["scroll"] == 0 and len(s["times"]["drawn"]) > 0)
             assert first["times"]["gutter"] > 0, "the window is wide enough for the column of times"
 
-            fling(xvfb.display)
+            fling_far(xvfb.display, client)
             top, stopped, shown = None, time.monotonic(), None
             end = time.monotonic() + 20
             while time.monotonic() < end:

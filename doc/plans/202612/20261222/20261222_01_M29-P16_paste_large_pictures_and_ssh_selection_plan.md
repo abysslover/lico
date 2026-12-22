@@ -1,7 +1,7 @@
 # M29-P16 Plan: A pasted picture over 3 MiB, and the ssh tests a change of ssh selects
 
-- Status: done (local; holding push and merge for owner approval)
-- Version: 1.0.1
+- Status: done (published 2026-12-22 as pull request #34; `main` at `a59c5ad`)
+- Version: 1.0.2
 - Branch: `phase/M29-P16-paste-large-pictures-and-ssh-selection`
 - Base: `phase/M29-P15` tip (`c0e231e4`, `lico 0.9.91`)
 - Target release: `0.9.92`

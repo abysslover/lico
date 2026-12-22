@@ -1,7 +1,7 @@
 """A test presses a session tab at the place the rig reads from the settled window (`ProductWindow.tab`, `tab_body`), never at a place it worked out itself.
 
-The order of the tabs follows the activity of the sessions, and the window learns of an activity by a list that comes when it comes: a place read
-before that list is the place of another tab after it. One test of the commit gate pressed the tab of another session that way 8 times in 60 runs
+The place of a tab changes when a tab is opened, closed or pinned (until M29-P17 also whenever a session spoke), and the window learns of that by
+a list that comes when it comes: a place read before that list is the place of another tab after it. One test of the commit gate pressed the tab of another session that way 8 times in 60 runs
 (2026-12-12, M28-P09). The two hand-written forms that were in 36 test files are refused here by their text. What a text rule cannot see (a place
 kept in a variable and pressed later) is not refused: the rig's two functions are the way."""
 import re

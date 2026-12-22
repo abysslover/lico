@@ -14,10 +14,6 @@ use lico_host_fs::host_settings::{DEFAULT_FONT_PX, MAX_FONT_PX, MIN_FONT_PX};
 use super::super::{App, FONT_PX};
 use super::{memrow, ListItem, Row};
 
-fn row_sort_key(row: &Row) -> (u8, std::cmp::Reverse<u64>) {
-    (u8::from(row.state != "running"), std::cmp::Reverse(row.last_active_at))
-}
-
 fn workspace_root(row: &Row) -> &str {
     let raw = if !row.worktree_repo.is_empty() { row.worktree_repo.as_str() } else { row.cwd.as_str() };
     let trimmed = raw.trim_end_matches('/');
@@ -350,8 +346,8 @@ impl App {
         items.push(ListItem::Row(row.session.clone(), format!("{marker}{digit} {short} {state}{approvals}{wt} {age}"), memrow::cell(row)));
     }
 
-    /// `M25-P41`: the order of the tabs follows the most recent activity, so the place of the active session moves while the offset of the strip is an index that does not. When its place changed
-    /// the strip goes back to it if it is now before the offset, and the next draw brings it into view if it is after; a person's own scroll is left alone while the place stays.
+    /// The place of the active session changes when a Bot is pinned or a tab before it goes (since M29-P17 not by what a session says), while the offset of the strip is an index that does not.
+    /// When its place changed the strip goes back to it if it is now before the offset, and the next draw brings it into view if it is after; a person's own scroll is left alone while the place stays.
     fn keep_the_active_tab_in_view(&mut self, place_before: Option<usize>) {
         let place = self.ui.numbered.iter().position(|id| *id == self.session);
         if place == place_before {
@@ -379,9 +375,13 @@ impl App {
         self.ui.numbered.clear();
         let show_all = !self.tabs_shown();
         let shown = |r: &Row, cur: &str| show_all || !r.tab_closed || r.session == cur;
-        // `M25-P37b`: the pinned Bots are the first tabs, the newest pin first, wherever the list puts them; the others follow in the list's order
-        let pinned = super::super::bot_switch::pinned_first(self.ui.rows.iter().filter(|r| shown(r, &self.session)));
-        let mut others: Vec<String> = Vec::new();
+        // The place of a tab is fixed (M29-P17, the owner's answer to OD-227): the pinned Bots are the first tabs, the newest pin first (`M25-P37b`), and the others
+        // stand in the order of the host's list, which is the order in which they were opened. Nothing that a session says or does moves its tab, and the groups and
+        // the lines of the list keep that order too.
+        let mut numbered = super::super::bot_switch::pinned_first(self.ui.rows.iter().filter(|r| shown(r, &self.session)));
+        let others: Vec<String> = self.ui.rows.iter().filter(|r| shown(r, &self.session) && !numbered.contains(&r.session)).map(|r| r.session.clone()).collect();
+        numbered.extend(others);
+        let number_of = |row: &Row| numbered.iter().position(|id| *id == row.session).map_or(0, |at| at + 1);
         if self.ui.group_by_workspace {
             let mut roots: Vec<String> = Vec::new();
             for row in self.ui.rows.iter().filter(|r| shown(r, &self.session)) {
@@ -390,22 +390,10 @@ impl App {
                     roots.push(root);
                 }
             }
-            roots.sort_by_key(|root| {
-                self.ui.rows.iter().filter(|r| shown(r, &self.session) && workspace_root(r) == root.as_str()).map(row_sort_key).min().unwrap_or((2, std::cmp::Reverse(0)))
-            });
             for root in &roots {
                 items.push(ListItem::Heading(workspace_heading(root, &roots)));
-                let mut group_rows: Vec<&Row> = self.ui.rows.iter().filter(|r| shown(r, &self.session) && workspace_root(r) == root.as_str()).collect();
-                group_rows.sort_by_key(|r| row_sort_key(r));
-                for row in group_rows {
-                    let n = match pinned.iter().position(|p| *p == row.session) {
-                        Some(i) => i + 1,
-                        None => {
-                            others.push(row.session.clone());
-                            pinned.len() + others.len()
-                        }
-                    };
-                    self.push_list_row(row, n, now, &mut items);
+                for row in self.ui.rows.iter().filter(|r| shown(r, &self.session) && workspace_root(r) == root.as_str()) {
+                    self.push_list_row(row, number_of(row), now, &mut items);
                 }
             }
         } else {
@@ -416,9 +404,6 @@ impl App {
                     groups.push(key);
                 }
             }
-            groups.sort_by_key(|(provider, account)| {
-                self.ui.rows.iter().filter(|r| shown(r, &self.session) && &r.provider == provider && &r.account == account).map(row_sort_key).min().unwrap_or((2, std::cmp::Reverse(0)))
-            });
             for (provider, account) in &groups {
                 let qtag = self.ui.quotas.get(account).map(|&(w, s)| super::row::format_quota_list_tag(w, s)).unwrap_or_default();
                 let named = self.ui.rows.iter().find(|r| &r.provider == provider && &r.account == account).map_or_else(|| self.label_of(account), |r| self.row_label(r));
@@ -427,21 +412,12 @@ impl App {
                     "agy" if account.is_empty() => "agy".to_string(), // no account of Lico's: the program signs in by itself (one that runs on an account of agy is headed like the others)
                     _ => format!("{provider} / {named}{qtag}"),
                 }));
-                let mut group_rows: Vec<&Row> = self.ui.rows.iter().filter(|r| shown(r, &self.session) && &r.provider == provider && &r.account == account).collect();
-                group_rows.sort_by_key(|r| row_sort_key(r));
-                for row in group_rows {
-                    let n = match pinned.iter().position(|p| *p == row.session) {
-                        Some(i) => i + 1,
-                        None => {
-                            others.push(row.session.clone());
-                            pinned.len() + others.len()
-                        }
-                    };
-                    self.push_list_row(row, n, now, &mut items);
+                for row in self.ui.rows.iter().filter(|r| shown(r, &self.session) && &r.provider == provider && &r.account == account) {
+                    self.push_list_row(row, number_of(row), now, &mut items);
                 }
             }
         }
-        self.ui.numbered = pinned.iter().cloned().chain(others).collect();
+        self.ui.numbered = numbered;
         self.keep_the_active_tab_in_view(place_before);
         let sig: String = items.iter().map(|i| match i { ListItem::Heading(t) => t.clone(), ListItem::Row(_, t, c) => memrow::sig(t, c) }).collect::<Vec<_>>().join("\n");
         if sig != self.ui.list_sig {
@@ -570,7 +546,7 @@ mod tests {
     }
 
     #[test]
-    fn active_sessions_sort_ahead_of_closed_ones_and_most_recent_activity_comes_first() {
+    fn the_tabs_stand_in_the_order_of_the_hosts_list_whatever_a_session_says_or_does() {
         let mut a = app(1.0, false);
         let mut closed_recent = sample_row("s_closed", "closed", None);
         closed_recent.state = "disconnected".into();
@@ -584,7 +560,19 @@ mod tests {
 
         a.ui.rows = vec![closed_recent, old_active, new_active];
         a.refresh_list();
-        assert_eq!(a.ui.numbered, vec!["s_new", "s_old", "s_closed"]);
+        assert_eq!(a.ui.numbered, vec!["s_closed", "s_old", "s_new"], "the order in which they were opened, not who spoke last and not who runs (M29-P17)");
+        a.ui.rows[1].last_active_at = 99_999; // the second one speaks, the third one ends
+        a.ui.rows[2].state = "disconnected".into();
+        a.refresh_list();
+        assert_eq!(a.ui.numbered, vec!["s_closed", "s_old", "s_new"], "no tab changes its place by itself");
+        (a.ui.workbench, a.ui.menu) = (true, true); // the tabs are shown: a closed tab is none of them
+        assert!(a.tabs_shown());
+        a.ui.rows[1].tab_closed = true;
+        a.refresh_list();
+        assert_eq!(a.ui.numbered, vec!["s_closed", "s_new"], "the ones after a closed tab come one place nearer");
+        a.ui.rows[1].tab_closed = false;
+        a.refresh_list();
+        assert_eq!(a.ui.numbered, vec!["s_closed", "s_old", "s_new"], "a tab that is opened again comes back to its own place");
     }
     #[test]
     fn pinned_bots_are_the_first_tabs_newest_pin_first_and_the_numbers_of_the_list_follow_the_tabs() {
@@ -607,12 +595,12 @@ mod tests {
             a.ui.list_items.iter().find_map(|i| match i { ListItem::Row(s, text, _) if s == id => Some(text.trim_start_matches(|c: char| !c.is_ascii_digit()).chars().next().unwrap().to_string()), _ => None }).unwrap()
         };
         assert_eq!(["s_p2", "s_p1", "s_new", "s_old"].map(|id| digit_of(&a, id)), ["1", "2", "3", "4"], "Alt+1..9 and the digits of the list say what the tabs are");
-        a.ui.rows[2].bot.clear(); // let go: the tab keeps no place of its own, it goes where any session of its kind goes
+        a.ui.rows[2].bot.clear(); // let go: the tab goes back to its place in the order of opening
         a.refresh_list();
         assert_eq!(a.ui.numbered, vec!["s_p2", "s_new", "s_old", "s_p1"]);
     }
 
-    /// Three sessions in the order of the list (most recent first), `active` the one in the pane, and the strip scrolled to `scroll`.
+    /// Three sessions in the order of the list (the order of opening), `active` the one in the pane, and the strip scrolled to `scroll`.
     fn strip_of_three(active: &str, scroll: usize) -> super::super::super::App {
         let mut a = app(1.0, false);
         let mut rows = Vec::new();
@@ -631,10 +619,10 @@ mod tests {
 
     #[test]
     fn the_active_session_that_moves_to_the_front_pulls_the_strip_back_to_it() {
-        // M25-P41: the order follows the most recent activity, the offset is an index, so a session that speaks and moves to the front left the strip scrolled past it (the owner's first day in Lico)
+        // M25-P41: the offset of the strip is an index, so a session that moves to the front left the strip scrolled past it. Since M29-P17 only a pin moves a tab there.
         let mut a = strip_of_three("s_c", 2);
         assert_eq!(a.ui.numbered, vec!["s_a", "s_b", "s_c"]);
-        a.ui.rows[2].last_active_at = 9_000; // the active session speaks: it is now the first tab
+        (a.ui.rows[2].bot, a.ui.rows[2].bot_pinned_at) = ("aaaaaaaaaaaa".into(), 10); // the active session is pinned: it is now the first tab
         a.refresh_list();
         assert_eq!(a.ui.numbered, vec!["s_c", "s_a", "s_b"]);
         assert_eq!(a.ui.tab_scroll, 0, "the active tab is at the front and the strip must start at it");
@@ -643,7 +631,7 @@ mod tests {
     #[test]
     fn the_active_tab_that_moves_later_is_brought_into_view_by_the_next_draw() {
         let mut a = strip_of_three("s_a", 0);
-        a.ui.rows[1].last_active_at = 9_000; // another session speaks: the active one is now the second tab
+        (a.ui.rows[1].bot, a.ui.rows[1].bot_pinned_at) = ("bbbbbbbbbbbb".into(), 10); // another session is pinned: the active one is now the second tab
         a.refresh_list();
         assert_eq!(a.ui.numbered, vec!["s_b", "s_a", "s_c"]);
         assert!(a.ui.tab_ensure_visible, "the draw is told to bring the active tab into view");

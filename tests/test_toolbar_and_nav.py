@@ -81,16 +81,15 @@ def test_panel_session_clicks_auto_titles_active_recency_sorting_and_toolbar():
             st0 = conn.call(op="status")
             assert v1.validate_response("status", st0) == []
 
-            # Before first prompt, unnamed s_new falls back to folder basename 'alpha-proj', and running sessions precede closed
+            # Before first prompt, unnamed s_new falls back to folder basename 'alpha-proj', and the tabs stand in the order in which the sessions were opened (M29-P17)
             _reload(w)
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 3 and u)
             order0 = [t["session"] for t in u0["tabs"]["items"]]
-            assert order0[-1] == s_closed, order0  # running sessions always sort ahead of disconnected
-            assert set(order0[:2]) == {s_old, s_new}
+            assert order0 == [s_closed, s_old, s_new], order0  # a session that ended keeps its place: running ones no longer go ahead of it
             new_row0 = next(r for r in u0["rows"] if r["session"] == s_new)
             assert new_row0["display_name"] == "alpha-proj" and new_row0["auto_title"] is None
 
-            # Wait so Unix second advances, then send first prompt to unnamed s_new -> auto_title derived & s_new sorts #1!
+            # Wait so Unix second advances, then send first prompt to unnamed s_new -> auto_title derived & no tab moves
             time.sleep(1.1)
             assert conn.call(op="input", session=s_new, generation=1, request_id="p1", text="Fix sidebar click from About")["ok"] == 1
             wait_for(lambda: status_of(conn, s_new)["activity"] == "idle" and status_of(conn, s_new)["seq"] >= 2)
@@ -101,7 +100,7 @@ def test_panel_session_clicks_auto_titles_active_recency_sorting_and_toolbar():
                 and u
             )
             order1 = [t["session"] for t in u1["tabs"]["items"]]
-            assert order1 == [s_new, s_old, s_closed], order1
+            assert order1 == order0, order1
             assert "Fix side\u2026" in u1["list_text"] and s_new[:7] not in u1["list_text"], u1["list_text"]
 
             # 1. Open Help > About Lico via menu click, then click s_new in left sidebar -> About closes & s_new opens immediately!
@@ -117,13 +116,15 @@ def test_panel_session_clicks_auto_titles_active_recency_sorting_and_toolbar():
             assert "Fix sidebar click from About" in u_entered["header"], u_entered["header"]
             assert "dir: " in u_entered["header"] and u_entered["header"].endswith("/alpha-proj"), u_entered["header"]
 
-            # 2. Open Help > Keyboard shortcuts (Alt+H, Return), press Ctrl+Tab -> panel closes and switches to s_old!
+            # 2. Open Help > Keyboard shortcuts (Alt+H, Return), press Ctrl+Tab -> panel closes and the next tab opens: after the last tab (s_new) that is the first one, then s_old
             _fast_key(w, "alt+h")
             wait_for(lambda: w.ui()["menu"]["open"] == 3)
             _fast_key(w, "Return")
             wait_for(lambda: (p := w.ui()["panel"]) is not None and p["title"] == "Keys")
             _fast_key(w, "ctrl+Tab")
-            wait_for(lambda: (u := w.ui())["panel"] is None and u["selected"] == s_old)
+            wait_for(lambda: (u := w.ui())["panel"] is None and u["selected"] == s_closed)
+            _fast_key(w, "ctrl+Tab")
+            wait_for(lambda: w.ui()["selected"] == s_old)
 
             # 3. Draft preservation when clicking a session row while Rename is open
             _fast_type(w, "keep-old-draft")
@@ -139,13 +140,15 @@ def test_panel_session_clicks_auto_titles_active_recency_sorting_and_toolbar():
             assert u_back["input"] == "keep-old-draft"
             assert next(r for r in u_back["rows"] if r["session"] == s_old)["display_name"] == "older-task"
 
-            # 4. Activity recency re-ordering: send prompt to s_old -> s_old jumps to #1 ahead of s_new, closed stays #3!
+            # 4. The place of a tab is fixed (M29-P17): a prompt to s_old is a later activity than any other, and no tab moves
             time.sleep(1.1)
             assert conn.call(op="input", session=s_old, generation=1, request_id="p2", text="Bump older task")["ok"] == 1
             wait_for(lambda: status_of(conn, s_old)["activity"] == "idle" and status_of(conn, s_old)["seq"] >= 2)
+            newest = max(status_of(conn, s)["last_active_at"] for s in order0)
+            assert status_of(conn, s_old)["last_active_at"] == newest > status_of(conn, s_new)["last_active_at"]
             _reload(w)
-            u_reordered = wait_for(lambda: (u := w.ui()) and [t["session"] for t in u["tabs"]["items"]][0] == s_old and u)
-            assert [t["session"] for t in u_reordered["tabs"]["items"]] == [s_old, s_new, s_closed]
+            u_reordered = w.settled()
+            assert [t["session"] for t in u_reordered["tabs"]["items"]] == order0
 
             # 5. Toolbar geometry & direct mouse click actions
             tb = u_reordered["toolbar"]

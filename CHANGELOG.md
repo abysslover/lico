@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.93 — 2026-12-22 (`M29-P17`)
+
+- **A tab keeps its place.** The tabs stand in the order in which their sessions were opened, which is the order of the host's own list and survives a restart of the host. Until now the session that spoke last went to the front and the running ones stood ahead of the ended ones, so a tab moved under the pointer whenever any session answered, and `Alt+1..9` reached another tab from one minute to the next. Now nothing a session says or does moves its tab, a session that ends keeps its place, and a tab that is closed and opened again comes back to its own place. Only a pinned Bot goes to the front (the newest pin first, as since 0.9.22). The list of the sessions (shown when the tab strip is not) keeps the same order, and so do its headings. The owner's answer of 2026-12-12 to the card OD-227; moving a tab by dragging it is the next phase.
+  - `Ctrl+Tab` after the last tab goes on to the first one, as before; what "the next tab" is no longer changes while you read.
+
 ## 0.9.92 — 2026-12-22 (`M29-P16`)
 
 - **A pasted picture over 3 MiB or 8000 pixels a side is made smaller instead of being refused**, like a dropped one since 0.9.91 (PNG on the clipboard, up to 32 MiB and 25 million pixels). The line of the chip under the box says so and stays while the chip does (`[picture 2603 KiB, 1024x1024, made smaller] - Esc removes it`); in 0.9.91 a sentence of its own stood in the place of that line after a drop and hid the chip until the next key. A larger one is refused with `Paste refused: the picture is too large to make smaller.` `lico-screen 0.0.6`: `clipboard::read_picture`.

@@ -20,6 +20,7 @@ def test_host_restart_recovers_sessions_as_disconnected_with_bindings_and_histor
         try:
             conn = Conn(host.socket)
             a = account(conn, "Work")
+            first = conn.call(op="session.create", kind="codex", account=a)["session"]   # opened first and never spoken to: the last activity is not its
             kept = conn.call(op="session.create", kind="codex", account=a)
             gone = conn.call(op="session.create", kind="codex", account=a)
             sid, generation = kept["session"], kept["generation"]
@@ -30,6 +31,7 @@ def test_host_restart_recovers_sessions_as_disconnected_with_bindings_and_histor
                 wait_for(lambda: f"echo: hello 한글 {k}" in texts(log, sid) and "busy_since" not in sessions(conn)[sid])
             assert conn.call(op="session.purge", session=gone["session"], generation=gone["generation"])["ok"] == 1
             wait_for(lambda: sid in registered(directory) and registered(directory)[sid].get("provider_session") and gone["session"] not in registered(directory))
+            assert list(sessions(conn)) == [first, sid] and list(registered(directory)) == [first, sid]   # the order in which they were opened, said and written (the tabs stand in it, M29-P17)
             # the turn is closed and the last line the host holds is on disk: the log is read, and the host killed, only after that
             wait_for(lambda: "busy_since" not in sessions(conn)[sid] and sessions(conn)[sid]["seq"] == read_log(log, sid)[-1][0])
             before = read_log(log, sid)
@@ -41,7 +43,7 @@ def test_host_restart_recovers_sessions_as_disconnected_with_bindings_and_histor
         try:
             conn = Conn(host.socket)
             found = sessions(conn)
-            assert set(found) == {sid}                                          # the purged session did not come back, nor did anything else
+            assert list(found) == [first, sid]                                  # the purged session did not come back, nor did anything else, and the order of opening is kept
             entry = found[sid]
             assert entry["state"] == "disconnected" and entry["generation"] == generation and entry["account"] == a
             assert entry["state_at"] > 0 and entry["seq"] == last_seq and "approvals" not in entry
