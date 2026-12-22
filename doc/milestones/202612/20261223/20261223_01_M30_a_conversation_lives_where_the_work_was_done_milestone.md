@@ -1,0 +1,64 @@
+# M30 - A Conversation Lives Where The Work Was Done
+
+- Status: in progress (M30-P01)
+- Version: 1.0.0
+- Project: Lico
+- Updated: 2026-12-23
+- Follows: M29-P23 (`30f8433`, `lico 0.9.99`)
+- Approved: the owner's answer A to the card OD-239 (2026-12-23), after his words of 2026-12-22: data of a session reached over ssh belongs in a path on that computer and is managed by searching there after connecting; data is kept in the home nearest to where the work was done
+- Next gate: G3 (owner inspection); G4 is done phase by phase with the publication routine
+
+## Goal
+
+One answer to the question "where is this conversation kept": in the home of the computer where the work was done. A Claude or Codex conversation over ssh already follows it (the program writes its own record there, and Lico lists it over ssh). A Local LLM chat over ssh is the exception today: the model server keeps no conversation, so the host on this computer writes the record into its own state folder. This milestone moves that record to the other computer and lets the list and the word search read it there.
+
+## Why now
+
+The owner asked where a conversation over ssh is remembered (2026-12-22) and judged the place on this computer wrong for a session that works elsewhere. What was read from his running host that day: 20 sessions, 3 of them over ssh, all 3 Local LLM chats; their three records are small (9 KiB together), so the move is cheap now and grows dearer with every chat.
+
+## What was measured before the plan (2026-12-23, read only, nothing written there)
+
+| Question | Answer | Kept in |
+|---|---|---|
+| A new connection that runs one command | 0.27 to 0.32 s (5 runs) | scratch `measure_ssh_1.log` |
+| One line over a connection that is held | median 0.2 ms for 200 bytes, 0.4 ms for 8 KiB, 9.7 ms for 1 MiB (20 round trips each) | scratch `measure_held_1.log` |
+| The file system of the home there | a local one (`ext4`) | `measure_ssh_1.log` |
+| Can a file lock be held there, and is a second holder refused | yes, and yes (`EWOULDBLOCK`) | `measure_ssh_1.log` |
+| `python3` there | 3.10 | `measure_ssh_1.log` |
+
+So a connection per written line would cost a third of a second each time, and a held one costs nothing that a person notices. The record is written through ONE held connection per session, and the program at its far end holds the lock on the file for as long as the session runs.
+
+## Done when
+
+1. The record of a Local LLM chat over ssh is a file in the home of that computer (`<state>/lico/kept/local/<session>.jsonl`, folder `0700`, file `0600`), written line by line as the conversation goes, and no copy of it is in the state folder of this computer.
+2. A record that an earlier version kept on this computer is moved there at the next start of its session: copied, compared by its SHA-256, and only then removed here.
+3. Two computers cannot write one record at once: the second is refused in plain words and its session does not start.
+4. The chats kept on a computer are listed when the person is connected to it, and one of them can be opened again from another computer of the same person.
+5. The word search finds words in the chats kept on the computer the person is connected to.
+6. The limits hold: no file over 800 lines, the suite budget unchanged, component receipts match, no private path or name in a public file.
+
+## What stays on this computer, in every phase
+
+- What the window remembers: which conversation was in front and the folders visited (session numbers and paths, no conversation text).
+- The host's list of its sessions (number, title, computer, folder, model) and its own log of the lines a window showed, for every kind of session. A Claude or Codex session over ssh has both today as well. Whether that log of lines should also follow the conversation is a question of its own for the owner, asked by a card when M30-P01 is done.
+- Any key. A Local LLM server over ssh is used without a key (M29); nothing of a keyring is written there.
+
+## Out of scope
+
+- A Lico program installed on the other computer (the remote host of M18). The far end of the held connection is a short `python3` script that Lico sends each time.
+- Where Claude and Codex write their conversations.
+- `lico archive` copying the records of another computer to this one (it would put the text back here).
+
+## Phases
+
+| Phase | Scope | Target version | Status |
+|---|---|---|---|
+| M30-P01 | The record there: the held connection with its lock (`lico-ssh`), the record component takes a place that is not a file of this computer (`lico-convo`, `lico-local`), the host gives it, the move of a record of an earlier version, the removal when a session is deleted | `0.10.0` | in progress |
+| M30-P02 | The list: the chats kept on a computer are cards when the person is connected to it; a card opens the chat again with the lines of its record | `0.10.1` | not started |
+| M30-P03 | The word search reads the chats kept on the computer the person is connected to | `0.10.2` | not started |
+| M30-P04 | The manual, what `lico archive` says of these records, the close of the milestone | `0.10.3` | not started |
+
+## Notes
+
+- 2026-12-23: the version goes from `0.9.99` to `0.10.0` by the carry of the version rule (the patch has filled to 99); it is no minor raise by choice.
+- 2026-12-23: the costs the owner accepted with answer A are kept in view by the plans: nothing of a chat kept elsewhere can be read while that computer is off; the text lies on a computer whose administrator can read it; the record folder and its files are open to their owner only.
