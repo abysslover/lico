@@ -31,18 +31,15 @@ pub fn tab_agent(term: &TermState, id: &str) -> Option<&'static str> {
     term.tabs.iter().find(|t| t.id == id)?.screen.agent
 }
 
-/// The tabs of the strip (`M23-P04a`): the id, the caption, whether it is the one shown, and the picture of the agent that runs in it; with a picture the caption lacks the text
-/// `>_` that says terminal (the picture is said in its place).
-pub fn strip(host: &impl TermHost) -> Vec<(String, String, bool, Option<Icon>)> {
+/// The picture of the tab `id` (`M29-P22`): the one of the agent that runs in it (`M23-P04a`), else the one of a terminal.
+pub fn tab_picture(term: &TermState, id: &str) -> Icon {
+    tab_agent(term, id).and_then(Icon::of_agent).unwrap_or(Icon::Terminal)
+}
+
+/// The tabs of the strip: the id, the caption, whether it is the one shown, and its picture.
+pub fn strip(host: &impl TermHost) -> Vec<(String, String, bool, Icon)> {
     let term = host.term();
-    tab_entries(host)
-        .into_iter()
-        .map(|(id, caption, shown)| {
-            let picture = tab_agent(term, &id).and_then(Icon::of_agent);
-            let caption = if picture.is_some() { screen::without_prompt(&caption).to_string() } else { caption };
-            (id, caption, shown, picture)
-        })
-        .collect()
+    tab_entries(host).into_iter().map(|(id, caption, shown)| { let picture = tab_picture(term, &id); (id, caption, shown, picture) }).collect()
 }
 
 /// The tabs of the row: the id, the caption, whether it is the one shown.
@@ -140,7 +137,7 @@ pub fn to_json(host: &impl TermHost) -> Value {
     let tabs: Vec<Value> = t.tabs.iter().map(|x| {
         let mut row = json!({
             "rect": t.tab_geom.iter().find(|g| g.0 == x.id).map(|g| g.1), "close_rect": t.tab_geom.iter().find(|g| g.0 == x.id).map(|g| g.2),
-            "agent": x.screen.agent, "picture_rect": t.tab_geom.iter().find(|g| g.0 == x.id).and_then(|g| g.3),
+            "agent": x.screen.agent, "picture": tab_picture(t, &x.id).name(), "picture_rect": t.tab_geom.iter().find(|g| g.0 == x.id).and_then(|g| g.3),
             "id": x.id, "cwd": x.cwd, "caption": screen::caption(if x.screen.title.is_empty() { &x.title } else { &x.screen.title }, &screen::ssh_caption_place(x.ssh_host.as_deref(), &x.cwd), &x.id), "seq": x.seq, "gen": x.gen, "watching": x.watching,
             "scroll": x.scroll, "size": [x.size.0, x.size.1], "cols": x.screen.cols, "rows": x.screen.rows, "title": x.screen.title, "running": x.screen.running, "exit": x.screen.exit,
             "cursor": x.screen.cursor.map(|(r, c)| json!([r, c])), "top": x.screen.top, "total": x.screen.total, "painted": x.painted,

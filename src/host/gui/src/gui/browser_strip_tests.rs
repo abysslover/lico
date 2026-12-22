@@ -20,10 +20,11 @@ fn the_browser_icon_shows_a_tab_at_once_and_it_is_the_one_in_front() {
     app.browser_prompt(false);
     let entries = app.browser_strip_entries();
     assert_eq!(entries.len(), 1, "{entries:?}");
-    assert_eq!((entries[0].0.as_str(), entries[0].1.as_str(), entries[0].2, entries[0].3), (PROMPT_TAB, "\u{1f310} New tab", true, false));
+    assert_eq!((entries[0].0.as_str(), entries[0].1.as_str(), entries[0].2, entries[0].3), (PROMPT_TAB, "New tab", true, false));
     app.ui.browser.prompt = None;
     app.browser_prompt(true);
-    assert_eq!(app.browser_strip_entries()[0].1, "\u{1f310}/L New tab", "a local tab says so");
+    let local = app.browser_strip_entries();
+    assert_eq!((local[0].1.as_str(), local[0].3), ("New tab", true), "a local tab says so by the colour of its picture, not by a letter (M29-P22)");
 }
 
 #[test]

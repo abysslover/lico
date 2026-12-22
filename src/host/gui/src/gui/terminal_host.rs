@@ -159,7 +159,7 @@ impl App {
     pub(crate) fn terminal_status_row(&self) -> String { paint::status_row(self) }
     pub(crate) fn terminal_hint_items(&self) -> Vec<&'static str> { paint::hint_items() }
     /// The terminals of the strip: those of the folder shown, and the one in front (`M29-P19`).
-    pub(crate) fn terminal_strip(&self) -> Vec<(String, String, bool, Option<Icon>)> { paint::strip(self).into_iter().filter(|(id, _, front, _)| self.terminal_is_here(id, *front)).collect() }
+    pub(crate) fn terminal_strip(&self) -> Vec<(String, String, bool, Icon)> { paint::strip(self).into_iter().filter(|(id, _, front, _)| self.terminal_is_here(id, *front)).collect() }
 
     pub(crate) fn terminal_paint(&mut self, buf: &mut [u32], width: usize, height: usize, place: (f32, f32, f32)) {
         let s = self.ui.scale.max(1.0);

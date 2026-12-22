@@ -1,4 +1,4 @@
-# lico-gui-terminal 0.0.1: the specification
+# lico-gui-terminal 0.0.2: the specification
 
 **Purpose.** Provide the GUI terminal tab component: wire screen parser, colour/attribute styling, grid/cell/selection geometry (`screen`), shell vs Lico key routing (`keys`), local `agy` binary discovery (`agy`), terminal tab state machine, blocking watch helper, and host port trait (`view`, `TermHost`), and software pixel grid painting (`paint`), with zero dependency on `lico-gui`, `lico-host`, or `winit`.
 
@@ -16,7 +16,7 @@ The code was extracted from `src/host/gui/src/gui/terminal/` (`mod.rs`, `agy.rs`
 | `Run`, `Wire`, `Screen`, `Screen::parse`, `Screen::plain_lines` | Bounded wire screen snapshot parser and mode converter. |
 | `Span`, `Piece`, `spans`, `pieces`, `char_at` | Display-column span, narrow/wide glyph piece splitting, and column lookup. |
 | `grid_of`, `cell_at`, `cell_near`, `Sel` | Grid sizing, pointer hit-testing, and absolute-line selection spans. |
-| `caption`, `without_prompt`, `agent_word`, `ssh_place`, `ssh_caption_place`, `header`, `status_row` | Tab captions, foreground agent tags, SSH place labels, header, and bottom status row. |
+| `caption`, `agent_word`, `ssh_place`, `ssh_caption_place`, `header`, `status_row` | Tab captions, foreground agent tags, SSH place labels, header, and bottom status row. |
 
 ### `keys`
 | Name | Meaning |
@@ -36,7 +36,7 @@ The code was extracted from `src/host/gui/src/gui/terminal/` (`mod.rs`, `agy.rs`
 | `TermHost` | Port trait (`term`, `term_mut`, `socket`, `spawn_call`, `spawn_watch`, `copy_text`, `start_paste`, `set_flash`, `set_dirty`, `obscured`, `overlay_open`, `preedit`, `on_activate`, `on_drop`, `with_pane_cue`). |
 | `call_watch(socket, request) -> Value` | Self-contained blocking Unix-socket single-line JSON watch RPC helper. |
 | `start_dir`, `start_target` | Resolves `(ssh_host, cwd)` for opening local or remote SSH terminals. |
-| `paint::paint`, `paint::header`, `paint::status_row`, `paint::hint_items`, `paint::tab_agent`, `paint::strip`, `paint::tab_entries`, `paint::to_json`, `paint::text_request` | Software pixel painting of the terminal grid/cursor/selection and tab strip/dump helpers. |
+| `paint::paint`, `paint::header`, `paint::status_row`, `paint::hint_items`, `paint::tab_agent`, `paint::tab_picture`, `paint::strip`, `paint::tab_entries`, `paint::to_json`, `paint::text_request` | Software pixel painting of the terminal grid/cursor/selection and tab strip/dump helpers. |
 
 ## Invariants
 
@@ -55,7 +55,7 @@ The code was extracted from `src/host/gui/src/gui/terminal/` (`mod.rs`, `agy.rs`
 
 ## Versioning
 
-`0.0.1` (`Cargo.toml` and `RECEIPT.json`). Patch bumps (`+1`) for internal fixes; minor/major only per workspace versioning rules.
+`0.0.2` (`Cargo.toml` and `RECEIPT.json`). 0.0.2 (M29-P22): every terminal tab has a picture (`paint::tab_picture`: the agent's that runs in it, else the terminal's; `paint::strip` gives it for every tab and the state says its name), and the caption of a tab is its name alone (`screen::caption` no longer begins with the text of a prompt; `screen::without_prompt` is gone). Patch bumps (`+1`) for internal fixes; minor/major only per workspace versioning rules.
 
 ## Tests
 

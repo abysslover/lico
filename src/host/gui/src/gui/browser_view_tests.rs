@@ -12,11 +12,11 @@ fn tab(row: Value, local: bool) -> BTab {
 
 #[test]
 fn a_caption_is_the_title_or_the_host_marks_the_local_tab_loading_and_notices_and_is_short() {
-    assert_eq!(caption(&tab(json!({"title": "A page", "url": "https://a.test/x"}), false)), "\u{1f310} A page");
-    assert_eq!(caption(&tab(json!({"title": "", "url": "https://a.test/x"}), false)), "\u{1f310} a.test/x");
+    assert_eq!(caption(&tab(json!({"title": "A page", "url": "https://a.test/x"}), false)), "A page");
+    assert_eq!(caption(&tab(json!({"title": "", "url": "https://a.test/x"}), false)), "a.test/x");
     assert!(caption(&tab(json!({"title": "T", "loading": true}), false)).ends_with(" \u{25cf}"));
     assert!(caption(&tab(json!({"title": "T", "notice": "n"}), false)).ends_with(" !"));
-    assert!(caption(&tab(json!({"title": "T"}), true)).contains("/L "), "a local tab is marked");
+    assert_eq!(caption(&tab(json!({"title": "T"}), true)), "T", "a local tab has the same caption: the strip draws its picture in another colour (M29-P22)");
     let long = caption(&tab(json!({"title": "x".repeat(80)}), false));
     assert!(long.chars().count() <= 26 && long.contains('\u{2026}'), "{long}");
     assert!(caption(&tab(json!({}), false)).contains("b1"), "no title and no address: the tab's id");

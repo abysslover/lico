@@ -140,7 +140,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             s_global = ug["selected"]
             assert s_global not in (s_claude, s_codex)
             global_tab = next(t for t in ug["tabs"]["items"] if t["session"] == s_global)
-            assert global_tab["global"] is True and global_tab["label"].startswith("B/")
+            assert global_tab["global"] is True and global_tab["picture"] == "bot"
             assert ug["telemetry"]["cwd_text"] == "" and ug["telemetry"]["cwd_rect"] is None  # M27-P04: the strip shows no folder and no place word for a session on this machine
             assert ug["telemetry"]["tokens_text"] == "Tok: in:-- out:--"
 

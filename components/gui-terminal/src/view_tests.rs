@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use super::keys::{Held, Lico, Logical, NamedKey};
 use super::paint::{header, status_row, strip, tab_agent, tab_entries, text_request, to_json};
-use super::screen::{self, Screen, Sel};
+use super::screen::{Screen, Sel};
 use super::view::{self, ScrollDelta, StartContext, TTab, TermHost, TermJob, TermState};
 
 #[derive(Default)]
@@ -130,7 +130,7 @@ fn an_opened_terminal_is_shown_with_its_header_and_the_row_of_keys() {
     assert!(h.contains("terminal") && h.contains("/work/one") && h.contains("not fenced"), "{h}");
     assert!(status_row(&a).contains("Ctrl+Shift+C copy") && status_row(&a).contains("Ctrl+Shift+W close") && status_row(&a).chars().count() < 100, "{}", status_row(&a));
     assert!(tab(&a).gen >= 1 && tab(&a).rearm && !tab(&a).watching, "the shown tab is to ask for its screen after the next paint");
-    assert_eq!(tab_entries(&a), [("t1".to_string(), ">_ one".to_string(), true)]);
+    assert_eq!(tab_entries(&a), [("t1".to_string(), "one".to_string(), true)]);
 }
 
 #[test]
@@ -534,13 +534,12 @@ fn a_tab_has_the_agent_the_list_and_then_the_latest_watch_told_and_a_plain_tab_k
     claude["agent"] = json!("claude");
     watch(&mut a, gen, claude);
     assert_eq!(tab_agent(&a.term, "t1"), Some("claude"));
-    assert_eq!(strip(&a)[..2], [("t1".to_string(), "one".to_string(), true, Some(Icon::Claude)), ("t2".to_string(), ">_ two".to_string(), false, None)], "the picture takes the place of the text that says terminal");
+    assert_eq!(strip(&a)[..2], [("t1".to_string(), "one".to_string(), true, Icon::Claude), ("t2".to_string(), "two".to_string(), false, Icon::Terminal)], "the picture of the agent in the first, of a terminal in the second: no text says terminal (M29-P22)");
     watch(&mut a, gen, screen("t1", 3, &["x"]));
     assert_eq!(tab_agent(&a.term, "t1"), None, "the program ended");
-    assert_eq!(tab_entries(&a)[0].1, ">_ one");
-    assert_eq!(strip(&a)[0], ("t1".to_string(), ">_ one".to_string(), true, None), "a plain terminal is as it was");
-    assert_eq!(screen::without_prompt(">_ one"), "one");
-    assert_eq!(screen::without_prompt("one"), "one", "a caption without it is left as it is");
+    assert_eq!(tab_entries(&a)[0].1, "one");
+    assert_eq!(strip(&a)[0], ("t1".to_string(), "one".to_string(), true, Icon::Terminal), "a plain terminal has the picture of a terminal again");
+    assert_eq!(to_json(&a)["tabs"][0]["picture"], "terminal", "and the state says the picture by its name");
 }
 
 #[test]

@@ -16,7 +16,7 @@ impl App {
         let here = |t: &&super::browser_view::BTab| super::ui::folder_tabs::here(folder.as_deref(), t.row["workspace"].as_str(), shown && active == Some(t.id.as_str()));
         let mut entries: Vec<_> = self.ui.browser.tabs.iter().filter(here).map(|t| (t.id.clone(), super::browser_view::caption(t), shown && active == Some(t.id.as_str()), t.local)).collect();
         if let Some(local) = self.ui.browser.prompt {
-            entries.push((PROMPT_TAB.to_string(), format!("\u{1f310}{} New tab", if local { "/L" } else { "" }), shown && active.is_none(), local));
+            entries.push((PROMPT_TAB.to_string(), "New tab".to_string(), shown && active.is_none(), local));
         }
         entries
     }

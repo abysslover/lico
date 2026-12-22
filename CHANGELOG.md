@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.9.98 — 2026-12-22 (`M29-P22`)
+
+- **A picture at the front of every tab.** The owner's words of 2026-12-22: each tab shows a small picture of the agent of its session at its very front, the terminal and the browser tabs likewise.
+  - A session tab begins with the picture of its program in the colour of its card in Chats (Claude, agy, Codex), the chip for a Local LLM session, the robot for a Bot session. The letter and the slash before the name are gone: the caption is the name.
+  - A terminal tab always has a picture: the agent's while one runs in it, else the terminal's. No text says terminal.
+  - A browser tab has the browser picture where a globe was written, orange for a tab of this machine alone.
+  - No favicon: the page would choose a picture the window had to decode and could imitate Lico's own pictures in the strip, so by the owner's word the browser picture stands there.
+  - Component: `lico-gui-terminal 0.0.2`.
+
 ## 0.9.97 — 2026-12-22 (`M29-P21`)
 
 - **No middle dot anywhere.** The owner's answer to the card OD-236: the middle dot (U+00B7) that older code still drew is replaced by a slash in every place, and a rule test refuses the character from now on.

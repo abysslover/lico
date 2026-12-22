@@ -318,15 +318,15 @@ fn the_columns_selected_on_a_line_depend_on_where_the_line_is_in_the_selection()
 
 #[test]
 fn the_caption_is_the_title_else_the_folders_name_else_the_id_and_is_short() {
-    assert_eq!(caption("vim notes.txt", "/work/a", "t1"), ">_ vim notes.txt");
-    assert_eq!(caption("", "/work/project", "t1"), ">_ project");
-    assert_eq!(caption("  ", "/work/project/", "t1"), ">_ project", "a trailing slash and a blank title");
-    assert_eq!(caption("", "/", "t4"), ">_ t4", "the root has no name: the id");
-    assert_eq!(caption("", "", "t2"), ">_ t2");
+    assert_eq!(caption("vim notes.txt", "/work/a", "t1"), "vim notes.txt");
+    assert_eq!(caption("", "/work/project", "t1"), "project");
+    assert_eq!(caption("  ", "/work/project/", "t1"), "project", "a trailing slash and a blank title");
+    assert_eq!(caption("", "/", "t4"), "t4", "the root has no name: the id");
+    assert_eq!(caption("", "", "t2"), "t2");
     let long = caption(&"x".repeat(60), "/a", "t1");
-    assert_eq!(long.chars().count(), 3 + 20 + 1);
+    assert_eq!(long.chars().count(), 20 + 1);
     assert!(long.ends_with('\u{2026}'));
-    assert_eq!(caption(&"y".repeat(20), "/a", "t1").chars().count(), 3 + 20, "exactly 20 is not cut");
+    assert_eq!(caption(&"y".repeat(20), "/a", "t1").chars().count(), 20, "exactly 20 is not cut");
 }
 
 #[test]

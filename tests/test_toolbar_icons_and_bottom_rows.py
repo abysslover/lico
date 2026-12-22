@@ -146,7 +146,7 @@ def test_a_home_session_has_the_caption_h_and_a_telemetry_strip_with_no_folder_a
             w.key("Return")  # Enter on the name row starts
             home = wait_for(lambda: (x := w.ui()) and x["panel"] is None and len(x["tabs"]["items"]) == 1 and x["telemetry"]["shown"] and x)
             tab = home["tabs"]["items"][0]
-            assert tab["global"] is True and tab["label"].startswith("B/"), tab["label"]
+            assert tab["global"] is True and tab["picture"] == "bot", tab["picture"]
             # M27-P04: the strip says no folder and no place word for a session on this machine (the path row says where the session is)
             assert home["telemetry"]["cwd_text"] == "" and home["telemetry"]["cwd_rect"] is None, home["telemetry"]
             assert "Home" not in home["path_bar"]["text"] and "Global" not in home["path_bar"]["text"] and home["path_bar"]["text"] != "", home["path_bar"]

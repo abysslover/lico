@@ -288,6 +288,17 @@ def test_the_strip_shows_the_tabs_of_the_folder_on_the_left_and_a_box_says_what_
             assert [e["id"] for e in browser(w)["strip"]] == [page]
             assert [(t["tab"], t["workspace"]) for t in conn.call(op="browser.list")["tabs"]] == [(page, str(one))]
             keep(w, "folder_tabs_2_terminal_and_page.png")
+            # M29-P22: every tab of the strip begins with the picture of its kind (the program, the robot of a Bot session, a terminal, a browser) and no letter says it
+            # the page is a tab for the window before the strip is drawn again: the frame that holds all five is waited for, and all five are read from it
+            drawn = wait_for(lambda: (u := w.settled()["tabs"]) and [e["id"] for e in u["browser_items"]] == [page] and drawn_terminals(w) == [mine] and u)
+            assert {t["session"]: (t["picture"], t["label"].split(" ")[0]) for t in drawn["items"]} == {a1: ("claude", "a1"), a2: ("claude", "a2"), bot: ("bot", "bot")}, drawn["items"]
+            pictures = [(t["rect"], t["picture_rect"]) for t in drawn["items"]]
+            pictures += [(e["rect"], e["picture_rect"]) for e in drawn["browser_items"] if (e["id"], e["picture"]) == (page, "browser")]
+            pictures += [(t["rect"], t["picture_rect"]) for t in term(w)["tabs"] if (t["id"], t["picture"]) == (mine, "terminal")]
+            assert len(pictures) == 5, (pictures, drawn["browser_items"], term(w)["tabs"])
+            for box, at in pictures:
+                left, top, right, bottom = (int(v) for v in at)
+                assert box[0] <= left and right <= box[2] and right - left >= 8 and w.bright(left, top, right, bottom, 120) > 8, (box, at, "the picture is drawn at the front of its tab")
 
             # the left side goes to the other project: up one folder, then into it
             walk(w, "..", "two")

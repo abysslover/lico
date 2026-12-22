@@ -78,7 +78,7 @@ def test_the_agy_picture_is_second_and_starts_a_session_that_asks_in_the_folder_
             assert os.path.realpath(first["cwd"]) == str(project), "the folder Directories is on, as the Terminal picture does"
             assert first["argv"][-2:] == ["acp", "--disable-telemetry"] and "--dangerously-skip-permissions" not in first["argv"]
             tab_of = wait_for(lambda: next((t for t in w.ui()["tabs"]["items"] if t["session"] == made["session"]), None))
-            assert tab_of["label"].startswith("A"), "the tab says it is agy's (not Codex's X): " + tab_of["label"]
+            assert tab_of["picture"] == "agy", "the tab says it is agy's (not Codex's) by its picture: " + tab_of["picture"]
             bar = wait_for(lambda: (t := w.ui()["telemetry"]) and t["shown"] and t["status_text"] and t)
             assert bar["status_text"].startswith("agy | ") and "account" not in bar["status_text"], "no account of Lico's is named: " + bar["status_text"]
             wait_for(lambda: w.ui()["telemetry"]["model_text"] == "gemini-4-neon-high")       # the model the program names on session/new (the simulator's) is the one the strip shows

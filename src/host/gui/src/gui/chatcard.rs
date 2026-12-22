@@ -351,6 +351,11 @@ pub(super) fn icon_of(provider: &str) -> Icon {
     }
 }
 
+/// The colour of a program's picture as a number (the tab of the strip draws the same picture, `M29-P22`).
+pub(super) fn icon_argb(provider: &str) -> u32 {
+    argb(icon_ink(provider))
+}
+
 fn icon_ink(provider: &str) -> Color {
     match provider {
         "claude" => Color::rgb(0xF2, 0xAA, 0x6B),

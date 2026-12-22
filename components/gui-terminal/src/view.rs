@@ -59,7 +59,7 @@ impl TTab {
     }
 }
 
-/// What the tab row drew for one terminal tab: its id, the tab's box, its close box and, when an agent runs in it, the picture's box.
+/// What the tab row drew for one terminal tab: its id, the tab's box, its close box and the picture's box (none for a tab that was not drawn).
 pub type TabGeom = (String, [f32; 4], [f32; 4], Option<[f32; 4]>);
 
 #[derive(Default)]

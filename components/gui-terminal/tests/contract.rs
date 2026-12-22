@@ -70,7 +70,7 @@ fn term_host_lifecycle_and_call_watch_contract() {
     let mut host = ContractHost::default();
     lico_gui_terminal::view::on_async(&mut host, TermJob::Open, json!({"ok": 1, "tab": "t1", "cwd": "/work/proj", "cols": 80, "rows": 24}));
     assert!(lico_gui_terminal::view::active(&host));
-    assert_eq!(paint::tab_entries(&host), vec![("t1".into(), ">_ proj".into(), true)]);
+    assert_eq!(paint::tab_entries(&host), vec![("t1".into(), "proj".into(), true)]);
     assert_eq!(text_request("t1", Sel { anchor: (4, 8), focus: (2, 1) }), json!({"op": "terminal.text", "tab": "t1", "from": [2, 1], "to": [4, 8]}));
 
     let missing = call_watch("/nonexistent/lico-gui-terminal.sock", json!({"op": "terminal.watch"}));

@@ -383,22 +383,14 @@ fn leaf(path: &str) -> &str {
     path.trim_end_matches('/').rsplit('/').next().unwrap_or("")
 }
 
-/// The caption of a terminal tab: its title, else the folder's last name, else its id; short.
+/// The caption of a terminal tab: its title, else the folder's last name, else its id; short. That it is a terminal is said by the picture of the tab (`M29-P22`), not by a text.
 pub fn caption(title: &str, cwd: &str, id: &str) -> String {
     let name = [title.trim(), leaf(cwd)].into_iter().find(|s| !s.is_empty()).unwrap_or(id);
     let mut cut: String = name.chars().take(20).collect();
     if name.chars().count() > 20 {
         cut.push('\u{2026}');
     }
-    format!("{PROMPT}{cut}")
-}
-
-/// The text a terminal's caption begins with.
-const PROMPT: &str = ">_ ";
-
-/// The caption without the text that says it is a terminal (the tab shows a picture in its place when an agent runs in it).
-pub fn without_prompt(caption: &str) -> &str {
-    caption.strip_prefix(PROMPT).unwrap_or(caption)
+    cut
 }
 
 /// The program the host named in the foreground: one of the three it ever names, else none (a word of another kind, or of a host that has no such word, is none).
