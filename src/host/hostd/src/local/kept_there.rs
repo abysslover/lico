@@ -25,7 +25,6 @@ use lico_convo::{Error, Store, MAX_FILE_BYTES};
 use lico_driver::Target;
 use lico_ssh::ssh_record::{self, Found, Held, NOTE_MAX};
 use serde_json::{json, Map, Value};
-use std::borrow::Cow;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -117,8 +116,8 @@ pub(super) fn open(shared: &Arc<Shared>, host: &str, name: &str, existing: bool,
 /// A session found after a restart of the host. When its conversation is kept on another computer and no file of this computer holds a line of it, its lines are kept
 /// in memory from now on, and the tab says where the conversation is until it is looked at (`looked_at`) or a start shows it from the record there. A log that an
 /// earlier Lico kept (`clean` false: or what a restart set aside of one) stays until a start read the record.
-pub(crate) fn recovered(s: &mut Session, clean: bool) {
-    let Some(host) = s.settings.target.as_ref().and_then(|t| t.ssh_host.clone()).filter(|_| super::is_kind(s.provider)) else { return };
+fn recovered(s: &mut Session, clean: bool) {
+    let Some(host) = s.settings.target.as_ref().and_then(|t| t.ssh_host.clone()).filter(|_| lico_driver::local_kind(s.provider)) else { return };
     if !clean || s.last_seq() >= 0 {
         return;
     }
@@ -152,11 +151,11 @@ impl Store for Read {
 /// fails says why once; the next look tries again and says nothing more, and typing or Ctrl+R shows the conversation as before. A session that was told no name of
 /// a record there and has none there is one of an earlier Lico: its record is still on this computer and is shown from here (the next start moves it), and when
 /// there is none here either the look says nothing, since the start makes the record.
-pub(crate) fn looked_at(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, s: &mut Session) {
+fn looked_at(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, s: &mut Session) {
     if !s.unshown || s.looked.busy || s.purged {
         return;
     }
-    let Some(host) = s.settings.target.as_ref().and_then(|t| t.ssh_host.clone()).filter(|_| super::is_kind(s.provider)) else { return };
+    let Some(host) = s.settings.target.as_ref().and_then(|t| t.ssh_host.clone()).filter(|_| lico_driver::local_kind(s.provider)) else { return };
     s.looked.busy = true;
     let (shared, session, told, name) = (shared.clone(), session.clone(), s.codex_thread.is_some(), s.codex_thread.clone().unwrap_or_else(|| s.id.clone()));
     let look = move || {
@@ -231,14 +230,18 @@ pub(super) fn about(target: &Target, title: Option<&str>, cwd: Option<&str>) -> 
 }
 
 /// A `session.create` that names a conversation kept on another computer (`ssh_host`, `resume_id`) and no model server: the request, completed with what the note beside
-/// the record there says (the model server, the model, the folder, the title), where the request does not say it itself. Every other request is returned as it is.
-/// What the note says is trusted no more than a request: the completed request must be one the host takes, or the record is of a `record_format` this Lico cannot
-/// open by its name alone. A record that is not there is `record_not_found`.
-pub(crate) fn completed<'a>(shared: &Shared, request: &'a Map<String, Value>) -> Result<Cow<'a, Map<String, Value>>, &'static str> {
+/// the record there says (the model server, the model, the folder, the title), where the request does not say it itself. Every other request is not this part's
+/// (`None`). What the note says is trusted no more than a request: the hub that asked checks the completed request as it checks any (`ipc::completed_create`), and
+/// one it does not take is a record of a `record_format` this Lico cannot open by its name alone. A record that is not there is `record_not_found`.
+fn completed(shared: &Shared, request: &Map<String, Value>) -> Option<Result<Map<String, Value>, &'static str>> {
     let word = |key: &str| request.get(key).and_then(Value::as_str).filter(|v| !v.is_empty());
-    let (Some(_), Some(host), Some(name), false) = (word("kind").filter(|k| super::is_kind(k)), word("ssh_host"), word("resume_id"), request.contains_key("endpoint")) else {
-        return Ok(Cow::Borrowed(request));
+    let (Some(_), Some(host), Some(name), false) = (word("kind").filter(|k| lico_driver::local_kind(k)), word("ssh_host"), word("resume_id"), request.contains_key("endpoint")) else {
+        return None;
     };
+    Some(completed_from(shared, request, host, name))
+}
+
+fn completed_from(shared: &Shared, request: &Map<String, Value>, host: &str, name: &str) -> Result<Map<String, Value>, &'static str> {
     if !crate::settings_record::valid_ssh_host(host) {
         return Err("bad_request");
     }
@@ -252,13 +255,7 @@ pub(crate) fn completed<'a>(shared: &Shared, request: &'a Map<String, Value>) ->
             whole.insert(key.to_string(), value.clone());
         }
     }
-    let mut checked = whole.clone();
-    checked.insert("op".into(), json!("session.create"));
-    let names_a_model = crate::folders::settings_of_request(&whole).target.is_some();
-    if !names_a_model || !crate::ipc::valid_request("session.create", &checked) {
-        return Err("record_format");
-    }
-    Ok(Cow::Owned(whole))
+    Ok(whole)
 }
 
 enum Earlier {
@@ -315,13 +312,6 @@ pub(super) fn refusal(host: &str, code: &'static str) -> (Option<String>, &'stat
         _ => return (None, code),
     };
     (Some(format!("[the conversation record on {host} cannot be opened: {why}]")), word)
-}
-
-/// A window attached a view of the session `id`: its tab is looked at.
-pub(crate) fn view_of(shared: &Arc<Shared>, id: &str) {
-    if let Some(session) = crate::core::find(shared, id) {
-        looked_at(shared, &session, &mut session.lock().unwrap());
-    }
 }
 
 /// What the other computer refused with, as the record's own errors.
@@ -399,7 +389,7 @@ pub(super) fn record_name(s: &Session) -> String {
 }
 
 /// A session is about to be closed or deleted: where its record is, when that is another computer.
-pub(crate) fn leaving(s: &Session) {
+fn leaving(s: &Session) {
     let host = s.settings.target.as_ref().and_then(|t| t.ssh_host.clone());
     let mut all = LEAVING.lock().unwrap();
     all.retain(|(id, _, _)| *id != s.id);
@@ -409,7 +399,7 @@ pub(crate) fn leaving(s: &Session) {
 }
 
 /// The session was deleted: its record on the other computer goes too. The removal waits there until the session's own connection lets go of the record.
-pub(crate) fn left(shared: &Shared, session: &str) {
+fn left(shared: &Shared, session: &str) {
     let found = {
         let mut all = LEAVING.lock().unwrap();
         all.iter().position(|(id, _, _)| id == session).map(|at| all.swap_remove(at))
@@ -429,6 +419,33 @@ pub(crate) fn left(shared: &Shared, session: &str) {
             }
         }
         Err(code) => told(code),
+    }
+}
+
+/// What the record kept on another computer takes of the life of a session, as a part of the host (`hooks`). The adapter registers it itself (`local::register`), so
+/// no module of the host names the adapter for it (M30-P08): the kernel and the hubs say what happened, and this part answers for the sessions that are its own.
+pub(super) struct KeptRecord;
+
+impl crate::hooks::Part for KeptRecord {
+    fn check_removal(&self, _: &Shared, s: &Session, _: Option<&str>, _: bool) -> Result<bool, &'static str> {
+        leaving(s); // where the record is: the session itself is gone when `removed` is said
+        Ok(false)
+    }
+
+    fn removed(&self, shared: &Shared, session: &str, _: bool) {
+        left(shared, session);
+    }
+
+    fn recovered(&self, s: &mut Session, clean: bool) {
+        recovered(s, clean);
+    }
+
+    fn looked_at(&self, shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, s: &mut Session) {
+        looked_at(shared, session, s);
+    }
+
+    fn complete_create(&self, shared: &Shared, request: &Map<String, Value>) -> Option<Result<Map<String, Value>, &'static str>> {
+        completed(shared, request)
     }
 }
 

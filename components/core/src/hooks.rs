@@ -2,11 +2,14 @@
 //! the session's own fields, what a line of the account list says, what is asked before a session is closed or deleted and what is done after, what is said when a program
 //! ends and when the host stops, and who may refuse an input. The trait is owned here and implemented in `parts.rs`; the executable registers the parts at the start
 //! (`lib.rs`: `register_parts`), in the order in which they were called before, so that nothing the kernel says changes. A part does nothing by default.
+//!
+//! An adapter that only the executable names (`local`) gives a part of its own when it is registered, after these (M30-P08): what is done when a session is found again
+//! after a restart, when its tab is looked at, and what a request to make a session is completed with. So no module of the host names an adapter for them.
 
 use crate::core::{Reply, Shared};
 use crate::session::{Origin, Session};
 use serde_json::{Map, Value};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 /// What an approved pending request asks to perform.
 pub struct PerformRequest<'a> {
@@ -121,6 +124,15 @@ pub trait Part: Send + Sync {
     fn folder_removed(&self, _shared: &Shared, _session: &str) {}
     /// A session was renamed; listeners that keep session labels update them.
     fn session_renamed(&self, _shared: &Shared, _session: &str) {}
+    /// A session was found again after a restart of the host, before anything is said in it (`clean`: nothing of its log on this computer was damaged or set aside).
+    fn recovered(&self, _s: &mut Session, _clean: bool) {}
+    /// The tab of a session is looked at (a window attached a view of it, or asked for its lines); `s` is `session`, locked by the caller.
+    fn looked_at(&self, _shared: &Arc<Shared>, _session: &Arc<Mutex<Session>>, _s: &mut Session) {}
+    /// A `session.create` that this part completes with what it knows of the conversation it names (`None`: not this part's request; `Err` answers the request).
+    /// What it gives is trusted no more than a request: the caller checks it again.
+    fn complete_create(&self, _shared: &Shared, _request: &Map<String, Value>) -> Option<Result<Map<String, Value>, &'static str>> {
+        None
+    }
     /// Dispatches an approved pending request (`calls::perform`); `None` when this part does not serve `req.tool`.
     fn perform(&self, _shared: &Arc<Shared>, _req: &PerformRequest<'_>) -> Option<Result<String, String>> {
         None
@@ -304,6 +316,21 @@ pub fn folder_removed(shared: &Shared, session: &str) {
 /// A session was renamed; parts that cache session labels refresh them.
 pub fn session_renamed(shared: &Shared, session: &str) {
     parts().iter().for_each(|p| p.session_renamed(shared, session));
+}
+
+/// A session was found again after a restart of the host.
+pub fn recovered(s: &mut Session, clean: bool) {
+    parts().iter().for_each(|p| p.recovered(s, clean));
+}
+
+/// The tab of a session is looked at.
+pub fn looked_at(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, s: &mut Session) {
+    parts().iter().for_each(|p| p.looked_at(shared, session, s));
+}
+
+/// What the first part that takes a `session.create` as its own completes it with.
+pub fn complete_create(shared: &Shared, request: &Map<String, Value>) -> Option<Result<Map<String, Value>, &'static str>> {
+    parts().iter().find_map(|p| p.complete_create(shared, request))
 }
 
 /// Dispatches an approved pending request to the first part that serves its tool.

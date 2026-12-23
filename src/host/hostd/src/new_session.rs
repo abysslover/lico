@@ -210,7 +210,7 @@ fn prepare_driver_kind(shared: &Shared, driver: &dyn lico_driver::Driver, mut ch
     // a conversation brought back by its name: one of a program in a folder, or one that is kept on another computer, where its work was done (M30-P02)
     let kept_elsewhere = chosen.target.as_ref().is_some_and(|t| t.ssh_host.is_some());
     if chosen.worktree_branch.is_some()
-        || (chosen.effort.is_some() && !crate::local::is_kind(driver.kind()))
+        || (chosen.effort.is_some() && !lico_driver::local_kind(driver.kind()))
         || if in_folder { chosen.model.is_some() || chosen.target.is_some() } else { chosen.resume_id.is_some() && !kept_elsewhere }
         || (!allows_cwd && chosen.cwd.is_some())
     {

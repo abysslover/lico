@@ -5,31 +5,31 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.0,
+    "compile_s": 0.6,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
-  "date": "2026-12-15",
-  "hash": "1573b489442d8a27961e6f6dcd40f1cf453f4d13db984cf4941ddafeec6f91c5",
+  "date": "2026-12-23",
+  "hash": "1f633a5a22b563cb0c32e34f9d2f2a18dbeed163caf6eb457cf8ab2b0b858083",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "252d20cd6fe507bc74920e2224eb8a633f9aafd096616a56260c9b02c12619b2"
+        "8c82187e8f3e7dbe9ae61da4f29a8a0aba6713f2b704b8ee3090b2a39fe00b9f"
       ],
       [
         "SPEC.md",
-        "3949dd5842137f5c31a2946e2a328667f9c6012222e8ab9f7115dcf5ac48554b"
+        "97c6a5d57df22c21de1fb4a008f23f340b4373b0eaf353ee6069b9c30ab7de4a"
       ],
       [
         "src/lib.rs",
-        "f473d4a165150fdf6d64b0845ecdf9a9ee971ed9f441c83f86bcda0883a425c0"
+        "96a3ba2a28f8251d59baa4299039869cba9bd6839241e278d39e228e85d80a81"
       ],
       [
         "src/tests.rs",
-        "2b15178d7cb0d73521c82243f16126f4b686d54e6ec19b0fc1d35ad9b576be37"
+        "e7859cd30369f896a4832cd499b8e9655394a4747ef5a3d6117c6c237541fbfb"
       ],
       [
         "tests/drivers.rs",
@@ -52,11 +52,11 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 16,
+    "count": 17,
     "failed": 0,
     "ignored": 0,
-    "passed": 16
+    "passed": 17
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.4"
+  "version": "0.0.5"
 }

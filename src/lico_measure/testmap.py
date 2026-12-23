@@ -22,9 +22,10 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .pygraph import importers, python_graph      # the Python import graph, a module of its own since M30-P08
+
 REPO = Path(__file__).resolve().parents[2]
 HOSTD = "src/host/hostd/src/"
-IMPORT_ROOTS = ("src/", "")         # PYTHONPATH=src:. - `lico_measure.x` lives under src/, `tests.x` under the root
 
 
 @dataclass
@@ -86,76 +87,6 @@ def changed(base=None, root=REPO):
     return sorted(names | set(git(root, "ls-files", "--others", "--exclude-standard").splitlines()))
 
 
-# --- Python imports -------------------------------------------------------------------------------------------
-
-def _candidates(parts):
-    for prefix in IMPORT_ROOTS:
-        yield prefix + "/".join(parts) + ".py"
-        yield prefix + "/".join(parts) + "/__init__.py"
-
-
-@functools.lru_cache(maxsize=4096)
-def _import_parts(path, text):
-    """The dotted names a Python source imports, as lists of parts (`import a.b` is `["a", "b"]`; `from . import x` is made absolute from `path`), or None when the text does not parse.
-    Parsing is what costs (about 1.8 s for the 520 Python files of this tree), and the answer depends on the text and the path only, so it is kept by both: a file that changed is another key."""
-    try:
-        tree = ast.parse(text, filename=path)
-    except SyntaxError:
-        return None
-    package = path.rsplit("/", 1)[0].removeprefix("src/").split("/") if "/" in path else []
-    wanted = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            wanted += [alias.name.split(".") for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            module = node.module.split(".") if node.module else []
-            if node.level:
-                module = package[:len(package) - node.level + 1] + module
-            wanted.append(module)
-            wanted += [module + [alias.name] for alias in node.names]
-    return tuple(tuple(parts) for parts in wanted)
-
-
-def python_graph(files, root=REPO):
-    """file -> the tracked Python files it imports (a module, or a name taken from a package)."""
-    known = set(files)
-    graph = {}
-    for path in files:
-        if not path.endswith(".py") or not (path.startswith("src/") or path.startswith("tests/")):
-            continue
-        try:
-            text = (Path(root) / path).read_text()
-        except (OSError, UnicodeDecodeError):
-            graph[path] = set()
-            continue
-        wanted = _import_parts(path, text)
-        if wanted is None:
-            graph[path] = set()
-            continue
-        edges = set()
-        for parts in wanted:
-            for n in range(1, len(parts) + 1):               # `import a.b.c` runs a, a.b and a.b.c
-                edges |= {c for c in _candidates(parts[:n]) if c in known}
-        edges.discard(path)
-        graph[path] = edges
-    return graph
-
-
-def importers(graph, start):
-    """Every file that imports one of `start`, however indirectly (start included)."""
-    reverse = {}
-    for path, edges in graph.items():
-        for edge in edges:
-            reverse.setdefault(edge, set()).add(path)
-    found, todo = set(start), list(start)
-    while todo:
-        for path in reverse.get(todo.pop(), ()):
-            if path not in found:
-                found.add(path)
-                todo.append(path)
-    return found
-
-
 # --- Rust modules ---------------------------------------------------------------------------------------------
 
 GUI_SRC = "src/host/gui/src/"           # the window crate (`lico-gui`): spine files stay `gui`, submodules split as `gui_<submod>`
@@ -164,6 +95,9 @@ GUI_SPINE = {"mod", "ui", "ui_compose", "ui_pixels", "events", "wire", "update"}
 GUI_HUBS = {"gui_panel", "gui_jobs", "gui_controls", "gui_scroll_oracle", "gui_sidebar", "gui_sidebar_render", "gui_toolbar", "gui_menu", "gui_editor", "gui_transcript", "gui_confirm"}
 MAIN_SRC = "src/host/lico/src/main.rs"  # the executable (`lico`): the root that names the roles, so a change in it selects all, as `unified.rs` did
 HOST_ROOT = HOSTD + "lib.rs"            # the library root (`lico-host`): the list of modules and which are pub, the same
+# What the rules of `tools/xtask/tests/tools.rs` read: the host's modules (their graph), the kernel (the shared state and the parts) and the two modules whose state is
+# a slot of it. A change of one of them makes those rules due (M30-P08: they were red from M30-P01 on and were not run, since only a change of the tools selected them).
+XTASK_READS = (HOSTD, "components/core/src/", "components/screen-tools/src/clipwrite/mod.rs", "components/calls/src/call_room/mod.rs")
 CARGO_MANIFESTS = {"Cargo.toml", "Cargo.lock", "src/host/hostd/Cargo.toml", "src/host/gui/Cargo.toml", "src/host/lico/Cargo.toml"}
 VERSION_ONLY_TESTS = {"tests/test_version_rules.py", "tests/test_control_parity.py", "tests/test_identity.py", "tests/test_single_executable.py"}
 
@@ -684,6 +618,8 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
         result.reasons.append((path, why))
 
     for path in paths:
+        if path.endswith(".rs") and path.startswith(XTASK_READS):
+            result.xtask = True                             # a cycle of the host's modules is found by the change that makes it
         if any(glob_match(path, pattern) for pattern in tmap.get("acceptance", {}).get("triggers", [])):
             result.acceptance.append(path)
         inert = next((entry for entry in tmap.get("inert", []) if glob_match(path, entry["glob"])), None)

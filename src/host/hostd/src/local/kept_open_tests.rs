@@ -16,7 +16,7 @@ fn host(dir: &Path, name: &str, ssh: &Path, kind: &'static str) -> World {
 fn asked(w: &World, more: Value) -> Result<serde_json::Map<String, Value>, &'static str> {
     let mut request = json!({"op": "session.create", "kind": w.kind, "ssh_host": HOST}).as_object().unwrap().clone();
     request.extend(more.as_object().unwrap().clone());
-    let whole = kept_there::completed(&w.shared, &request)?;
+    let whole = crate::ipc::completed_create(&w.shared, &request)?;
     crate::new_session::session_create(&w.shared, w.kind, 0, 0, 4096, None, "auto", crate::folders::settings_of_request(&whole))
 }
 

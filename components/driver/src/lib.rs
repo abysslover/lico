@@ -147,6 +147,12 @@ pub trait Driver: Send + Sync {
     fn start(&self, shared: &Opaque, session: &Opaque) -> Result<Box<dyn Link>, &'static str>;
 }
 
+/// Whether `kind` is one the driver of a model server is registered under: `local`, or the name a test registers its own under (`local-...`, so that tests do not share
+/// one). No other kind takes a `Target`, on this computer or on another one. The hubs ask this of the port and never of the adapter (M30-P08).
+pub fn local_kind(kind: &str) -> bool {
+    kind == "local" || kind.starts_with("local-")
+}
+
 /// `ADDRESS:PORT` with a loopback address (`127.0.0.1`, `[::1]`) and a port from 1 to 65535: nothing else is an endpoint of a local session.
 pub fn parse_endpoint(text: &str) -> Option<SocketAddr> {
     if text.len() > 64 || !text.is_ascii() {

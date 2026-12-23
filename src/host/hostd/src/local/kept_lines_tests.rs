@@ -294,7 +294,7 @@ fn a_host_that_ended_before_it_wrote_the_title_or_the_name_of_the_record_shows_t
 /// The tab of the session is looked at, as a window that shows it does, and the look has ended.
 fn looked_at(w: &World, id: &str) -> lico_core::session::Looked {
     let found = crate::core::find(&w.shared, id).unwrap();
-    kept_there::looked_at(&w.shared, &found, &mut found.lock().unwrap());
+    crate::hooks::looked_at(&w.shared, &found, &mut found.lock().unwrap());
     let end = Instant::now() + Duration::from_secs(10);
     loop {
         let looked = found.lock().unwrap().looked;
@@ -349,7 +349,7 @@ fn a_tab_looked_at_after_the_host_was_started_again_shows_the_conversation_from_
     {
         let found = crate::core::find(&two.shared, &a).unwrap();
         let mut s = found.lock().unwrap();
-        kept_there::looked_at(&two.shared, &found, &mut s);
+        crate::hooks::looked_at(&two.shared, &found, &mut s);
         assert!(!s.looked.busy, "a look was begun for a conversation that is on the screen");
     }
     looked_at(&two, &a);

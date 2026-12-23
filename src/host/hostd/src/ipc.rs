@@ -2,6 +2,7 @@
 //! request, records and notices as events on the same connection.
 
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::Ordering;
@@ -276,9 +277,9 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         && !(op == "session.chats"
             && request.get("all") == Some(&Value::Bool(true))
             && (request.contains_key("cwd") || request.get("global") == Some(&Value::Bool(true)) || matches!(request.get("ssh_host"), Some(Value::String(_)))))
-        && (op != "session.create" || !request.contains_key("ssh_host") || request.get("kind").and_then(Value::as_str).is_some_and(crate::local::is_kind))
+        && (op != "session.create" || !request.contains_key("ssh_host") || request.get("kind").and_then(Value::as_str).is_some_and(lico_driver::local_kind))
         && (op != "session.create"
-            || request.get("kind").and_then(Value::as_str).is_some_and(crate::local::is_kind)
+            || request.get("kind").and_then(Value::as_str).is_some_and(lico_driver::local_kind)
             || (!request.contains_key("pane_host") && !request.contains_key("vision") && !request.contains_key("enable_thinking") && !request.contains_key("response_format")))
         && (op != "session.create" || request.get("pane_host").and_then(Value::as_str) != Some("ssh") || request.contains_key("ssh_host"))
         && (op != "input" || !(request.contains_key("attachment") && request.contains_key("attachments")))
@@ -323,6 +324,26 @@ fn transfer_shape(request: &Map<String, Value>) -> bool {
         request.contains_key("from") && !request.contains_key("text")
     } else {
         request.contains_key("text")
+    }
+}
+
+/// A `session.create` as a part completed it: a conversation kept on another computer, named, is completed with what the note beside its record says (M30-P02).
+/// Every other request is returned as it is. What a part gives is trusted no more than a request: it must name a model server and be a request the host takes, or
+/// the record is of a `record_format` this Lico cannot open by its name alone. Both doors use this one function.
+pub(crate) fn completed_create<'a>(shared: &Shared, request: &'a Map<String, Value>) -> Result<Cow<'a, Map<String, Value>>, &'static str> {
+    let Some(whole) = crate::hooks::complete_create(shared, request).transpose()? else { return Ok(Cow::Borrowed(request)) };
+    let mut checked = whole.clone();
+    checked.insert("op".into(), json!("session.create"));
+    if crate::folders::settings_of_request(&whole).target.is_none() || !valid_request("session.create", &checked) {
+        return Err("record_format");
+    }
+    Ok(Cow::Owned(whole))
+}
+
+/// A window attached a view of the session `id`: its tab is looked at.
+pub(crate) fn view_of(shared: &Arc<Shared>, id: &str) {
+    if let Some(session) = core::find(shared, id) {
+        crate::hooks::looked_at(shared, &session, &mut session.lock().unwrap());
     }
 }
 
@@ -386,7 +407,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             }
             r
         }
-        "session.create" => crate::local::kept_there::completed(shared, request).and_then(|request| {
+        "session.create" => completed_create(shared, request).and_then(|request| {
             crate::new_session::session_create(
                 shared,
                 text(&request, "kind"),
@@ -515,7 +536,7 @@ fn handle(shared: &Arc<Shared>, sub: &Arc<Sub>, raw: &[u8]) {
                     if text(&request, "kind") == "gui" {
                         crate::clipwrite::mark_gui(shared, body.get("view").and_then(Value::as_str).unwrap_or_default());
                     }
-                    crate::local::kept_there::view_of(shared, text(&request, "session"));
+                    view_of(shared, text(&request, "session"));
                     return; // the reply was queued under the session lock
                 }
                 Err(code) => Err(code),
@@ -546,7 +567,7 @@ fn stream_op(shared: &Arc<Shared>, sub: &Arc<Sub>, request: &Map<String, Value>,
         sub.clear_overflow(&guard.id);
         return reply(json!({"session": guard.id, "seq": guard.last_seq()}));
     }
-    crate::local::kept_there::looked_at(shared, &session, &mut guard); // lines that are on another computer are read there while the tab is shown (M30-P06)
+    crate::hooks::looked_at(shared, &session, &mut guard); // lines that are on another computer are read there while the tab is shown (M30-P06)
     let after = int(request, "after").unwrap_or(-1);
     let want_snapshot = request.get("snapshot").and_then(Value::as_bool) == Some(true);
     let (oldest, last) = (guard.oldest(), guard.last_seq());

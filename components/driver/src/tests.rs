@@ -61,6 +61,15 @@ fn an_endpoint_is_a_loopback_address_with_a_port_and_nothing_else() {
     assert_eq!((Api::OpenAi.word(), Api::Ollama.word()), ("openai", "ollama"));
 }
 
+/// The hubs ask the port which kinds are the model server driver's (M30-P08): they named the adapter for it, and a cycle of nine modules came of that.
+#[test]
+fn the_kinds_of_the_model_server_driver_are_local_and_the_names_a_test_registers_its_own_under() {
+    assert!(local_kind("local") && local_kind("local-two-1a2b") && local_kind("local-"));
+    for other in ["", "locale", "Local", " local", "nonlocal", "agy", "claude", "codex", "terminal", "browser"] {
+        assert!(!local_kind(other), "{other:?} is no kind of the model server driver");
+    }
+}
+
 /// The port names nothing of the program, so it can sit below the hubs and the adapters can sit above them. In the host this was a scan of the module's own source for paths into
 /// other modules; in a crate the manifest is the fence (a use of another crate of the program needs a dependency line), so the test reads the manifest: the only crate the port takes is `serde_json`.
 #[test]

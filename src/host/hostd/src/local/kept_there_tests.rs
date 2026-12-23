@@ -249,7 +249,7 @@ fn a_creation_that_names_a_kept_conversation_is_completed_from_its_note_and_what
         request.extend(more.as_object().unwrap().clone());
         request
     };
-    let done = |request: &Map<String, Value>| completed(&far.shared, request).map(|whole| Value::Object(whole.into_owned()));
+    let done = |request: &Map<String, Value>| crate::ipc::completed_create(&far.shared, request).map(|whole| Value::Object(whole.into_owned()));
     let note = |text: &str| {
         std::fs::write(far.there("s7").with_extension("about"), text).unwrap();
         std::fs::set_permissions(far.there("s7").with_extension("about"), std::fs::Permissions::from_mode(0o600)).unwrap();

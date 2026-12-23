@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.6 — 2026-12-23 (`M30-P08`)
+
+- **The modules of the host name each other one way again.** The owner asked for a mid-check: the tests grow, is the work going against the modular structure? Measured, the answer was yes, in one place. M30-P01 and M30-P02 let the registry of sessions, the two doors of the host, the maker of sessions and the list of the parts call the adapter of the Local LLM by name, for the record that is kept on another computer, and the adapter named two of them back: one cycle of nine modules where there had been none since M28. Nothing a person sees changes in this version.
+  - The kernel says what happened and the adapter answers: a session was found again after a restart, the tab of a session is looked at, a request to make a session may be completed by the part that knows the conversation it names. The adapter gives its own part when the executable registers it. No module of the host names the adapter, and the adapter names neither door.
+  - The check of what the note beside a record on another computer may put into a request stays where requests are checked: one function that both doors use.
+  - Measured: cycles 1 (of 9 modules) to 0; source files of the host program whose change selects more than 100 files of the test suite, 32 of 60 to 7 of 60, as at the end of M29.
+- **The rule that says so is run.** The rules of the module graph were there (the biggest cycle is zero, nobody names the adapter, the socket door is named by three modules) and five of them were red from M30-P01 on. They were selected only by a change of the tools themselves, so six phases passed their gates without them. A change of what the rules read (the host's modules, the kernel) now selects them, about four seconds. The report of the mid-check said no test pinned the cycles; that was wrong.
+- Components: `lico-core` 0.0.12 (three events of the parts), `lico-driver` 0.0.5 (`local_kind`). The Python import graph of the test selection is a module of its own (`lico_measure.pygraph`), since the selection module was at its limit of 800 lines.
+
 ## 0.10.5 — 2026-12-23 (`M30-P06`)
 
 - **A chat kept on another computer is shown when its tab is opened.** A limit that the close of M30 wrote down: after the host was started again, the tab of a Local LLM chat over ssh showed one line (where the conversation is), and the conversation came back only after the person typed the next words or pressed Ctrl+R. A person who opened the tab to read what was said saw nothing of it.

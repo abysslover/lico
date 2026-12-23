@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.0,
-    "peak_mib": 45.0,
+    "compile_s": 2.7,
+    "peak_mib": 42.7,
     "wall_s": 1.57
   },
   "date": "2026-12-23",
-  "hash": "84f2dd654cbaf5845cb1cae09adca1a15d448a4821db7b3410ae4bd37953aaaa",
+  "hash": "362eb1d99945079be2c7dfa4678e64b205efb455625f1452452ad92cec18d5c9",
   "inputs": {
     "dependencies": [
       {
@@ -22,7 +22,7 @@
         "name": "lico-bots"
       },
       {
-        "hash": "1573b489442d8a27961e6f6dcd40f1cf453f4d13db984cf4941ddafeec6f91c5",
+        "hash": "1f633a5a22b563cb0c32e34f9d2f2a18dbeed163caf6eb457cf8ab2b0b858083",
         "name": "lico-driver"
       },
       {
@@ -50,11 +50,11 @@
     "files": [
       [
         "Cargo.toml",
-        "a8e4761abb7ef50c7a28b6e3a67ad88834bd393bb438784d60620697977767e1"
+        "7da469149f43316957654aff8929e42e5825ae957285c380ef1a5cb193668e3b"
       ],
       [
         "SPEC.md",
-        "b06860763f65b9166079dca5c4d73a53659186f0d24958f3bde5d1c8cf1dafd2"
+        "1e8e18b1ff37f128cf0839520b648311707605f8b95898f4f2a252ad7302df76"
       ],
       [
         "src/approvals.rs",
@@ -86,7 +86,7 @@
       ],
       [
         "src/hooks.rs",
-        "d38e2753cdd51a8013c4a0c114b9e62e361a5785aeb0807d819096327d131245"
+        "70e16adb9aaaf0ad33df0e097036b06ac8900e666e25d1ad4a541ef8f3a0ceeb"
       ],
       [
         "src/kept.rs",
@@ -171,5 +171,5 @@
     "passed": 87
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.11"
+  "version": "0.0.12"
 }

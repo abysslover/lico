@@ -1,7 +1,7 @@
 # M30 - A Conversation Lives Where The Work Was Done
 
 - Status: in_progress (closed on 2026-12-23 with `lico 0.10.3`, pull requests #42 to #45; opened again the same day by the owner's word for what it left undone: the phases from M30-P05 on)
-- Version: 1.1.1
+- Version: 1.1.2
 - Project: Lico
 - Updated: 2026-12-23
 - Follows: M29-P23 (`30f8433`, `lico 0.9.99`)
@@ -66,9 +66,10 @@ The owner's word of 2026-12-23, on reading the close: go on as recommended (the 
 |---|---|---|---|
 | M30-P05 | The window writes its state line when it says something new, not after every answer of the host (the owner's report) | `0.10.4` | done ([report](../../../reports/202612/20261223/20261223_11_M30-P05_state_line_report.md)) |
 | M30-P06 | After a restart of the host the tab of a chat kept on another computer shows its lines without the person typing first | `0.10.5` | done ([report](../../../reports/202612/20261223/20261223_13_M30-P06_shown_when_looked_at_report.md)) |
-| M30-P07 | The test of the record that fails now and then, and the reads with a time limit that an interruption can cut short | `0.10.6` | planned |
-| M30-P08 | The word search on the other computer: what it does not read today | `0.10.7` | planned |
-| M30-P09 | What a person is told before a chat that another computer also opened is deleted | `0.10.8` | planned |
+| M30-P07 | The test of the record that fails now and then, and the reads with a time limit that an interruption can cut short | `0.10.7` | work finished, not published: its gate ran the whole suite and found the cycle below, so it follows M30-P08 |
+| M30-P08 | The modules of the host program name each other one way again, and the rule that says so is run when what it reads changes (the owner's mid-check of 2026-12-23: M30-P02 made a cycle of nine modules) | `0.10.6` | done ([report](../../../reports/202612/20261223/20261223_17_M30-P08_one_way_host_report.md)) |
+| M30-P09 | The word search on the other computer: what it does not read today | `0.10.8` | planned |
+| M30-P10 | What a person is told before a chat that another computer also opened is deleted | `0.10.9` | planned |
 
 ## Notes
 
@@ -82,6 +83,8 @@ The owner's word of 2026-12-23, on reading the close: go on as recommended (the 
 - 2026-12-23: M30-P04 is done (`0.10.3`) and closes the milestone. Found while preparing it: the archive (`lico archive`) had copied the record of such a chat while it was a file of this computer, and keeps that copy after the move, because it never deletes what it kept. The phase removes nothing; the status of the archive says what it does not copy and counts the copies that stay. Whether they stay is the card OD-241.
 - 2026-12-23: the owner read the close and said to go on as recommended, to improve what was not done and the limits, and to improve one more thing he saw: the lines `lico gui` leaves keep coming though they say nothing new. The card OD-241 is decided A by that word (nothing is removed from the archive). The milestone is open again for the phases from M30-P05 on; "When done" below is the close of the first four phases and gets a second part when these are done.
 - 2026-12-23: M30-P05 is done (`0.10.4`). What repeated was one line of the window's own state, written after every answer of the host, once a second: 29 of the 32 lines of 30 quiet seconds. It is written now when it says something new, or when a command asked for it.
+- 2026-12-23: the owner asked for a mid-check: the tests grow, does the work go against the modular structure? Measured: the tests grew by 73 since the end of M29 (4,379 to 4,452, 1.7%), which is not the trouble; what a change makes run again is. M30-P01 and M30-P02 let the hubs of the host call the adapter `local` by name for the record kept on another computer, and the adapter named `ipc` and `folders` back: one cycle of nine modules where there was none, and 32 of the 60 source files of the host program selected more than 100 files of the suite (7 of 58 at the end of M29). Of the six gates of M30 until then, three ran 800 tests or more (P02 852, P03 889, P06 804) and one 642 (P01); the two others 85 and 169. The first report of the mid-check said nothing held the count of cycles. That was wrong: the rules are in the tools' own tests and five were red from M30-P01 on, but only a change of the tools selected them.
+- 2026-12-23: M30-P08 is done (`0.10.6`) and was put before M30-P07, whose gate ran the whole suite (it renames a test file) and so met the red rules; M30-P07 is finished and follows as `0.10.7`. The kernel has three more events for its parts, the adapter gives its own part, the check of a completed request is one function of `ipc` for both doors, and the port says which kinds are the model server driver's. Cycles 1 to 0; files of the host program that select more than 100 suite files, 32 of 60 to 7 of 60. A change of what the rules of the graph read now selects them. What stays as it was at the end of M29: five components whose change selects more than 100 suite files (`screen-tools`, `creds`, `chats`, `core`, `calls`), and the code of the record kept on another computer is in the host program, not in a component of its own.
 
 ## When done
 

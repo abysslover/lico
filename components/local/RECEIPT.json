@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.8,
-    "peak_mib": 7.8,
+    "compile_s": 2.7,
+    "peak_mib": 8.6,
     "wall_s": 0.39
   },
-  "date": "2026-12-22",
-  "hash": "326a93b625d31005c09bf2845fc445a64eef59ef54c5de3748e0eb424ad3b870",
+  "date": "2026-12-23",
+  "hash": "aabb225fb6b6fa71d7addaf668114c1c3147968f0e567d89336e19fcbd1e4ccd",
   "inputs": {
     "dependencies": [
       {
@@ -18,7 +18,7 @@
         "name": "lico-convo"
       },
       {
-        "hash": "1573b489442d8a27961e6f6dcd40f1cf453f4d13db984cf4941ddafeec6f91c5",
+        "hash": "1f633a5a22b563cb0c32e34f9d2f2a18dbeed163caf6eb457cf8ab2b0b858083",
         "name": "lico-driver"
       },
       {

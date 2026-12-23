@@ -393,3 +393,48 @@ fn the_status_hooks_are_asked_of_every_part_in_order_and_their_answers_are_added
     assert!(!w.with(ONE, |s| waits(s)), "with the registered parts a session that asked for nothing does not wait");
     with_parts(Vec::new(), || assert_eq!(running_logins(&w.shared), 0, "no part, no sign-in"));
 }
+
+/// The three things an adapter takes a share in without a module of the host naming it (M30-P08): a session found again after a restart and a tab that is looked at
+/// are told to every part, in order; a `session.create` is completed by the first part that takes it as its own, and by none when no part does.
+#[test]
+fn a_session_found_again_and_a_tab_looked_at_are_told_to_every_part_and_the_first_part_that_takes_a_create_completes_it() {
+    struct Told(&'static str, Log, Option<Result<&'static str, &'static str>>);
+    impl Part for Told {
+        fn recovered(&self, s: &mut Session, clean: bool) {
+            self.1.lock().unwrap().push(format!("{} recovered {} {clean}", self.0, s.id));
+        }
+        fn looked_at(&self, _: &Arc<Shared>, session: &Arc<Mutex<Session>>, s: &mut Session) {
+            assert!(session.try_lock().is_err(), "the caller holds the session it gives");
+            self.1.lock().unwrap().push(format!("{} looked_at {}", self.0, s.id));
+        }
+        fn complete_create(&self, _: &Shared, request: &Map<String, Value>) -> Option<Result<Map<String, Value>, &'static str>> {
+            self.2.map(|answer| answer.map(|model| request.clone().into_iter().chain([("model".to_string(), json!(model))]).collect()))
+        }
+    }
+    let w = world(&[ONE]);
+    let l = log();
+    let part = |name, answer| Arc::new(Told(name, l.clone(), answer)) as Arc<dyn Part>;
+    let found = core::find(&w.shared, ONE).unwrap();
+    let request = json!({"kind": "local", "resume_id": "s7"}).as_object().unwrap().clone();
+    with_parts(vec![part("a", None), part("b", Some(Ok("of-b"))), part("c", Some(Err("of_c")))], || {
+        let mut s = found.lock().unwrap();
+        recovered(&mut s, true);
+        recovered(&mut s, false);
+        looked_at(&w.shared, &found, &mut s);
+        let whole = complete_create(&w.shared, &request).expect("a part took it").expect("and completed it");
+        assert_eq!(Value::Object(whole), json!({"kind": "local", "resume_id": "s7", "model": "of-b"}), "the first part that takes the request, and no part after it");
+    });
+    assert_eq!(said(&l), [format!("a recovered {ONE} true"), format!("b recovered {ONE} true"), format!("c recovered {ONE} true"), format!("a recovered {ONE} false"), format!("b recovered {ONE} false"), format!("c recovered {ONE} false"), format!("a looked_at {ONE}"), format!("b looked_at {ONE}"), format!("c looked_at {ONE}")]);
+    assert_eq!(with_parts(vec![part("c", Some(Err("of_c"))), part("b", Some(Ok("of-b")))], || complete_create(&w.shared, &request)), Some(Err("of_c")), "a refusal is an answer too");
+    assert_eq!(with_parts(vec![part("a", None)], || complete_create(&w.shared, &request)), None, "no part took it: the request is as the person made it");
+    struct Silent;
+    impl Part for Silent {}
+    let before = said(&l).len();
+    with_parts(vec![Arc::new(Silent) as Arc<dyn Part>], || {
+        let mut s = found.lock().unwrap();
+        recovered(&mut s, true);
+        looked_at(&w.shared, &found, &mut s);
+        assert_eq!(complete_create(&w.shared, &request), None);
+    });
+    assert_eq!(said(&l).len(), before, "a part that gives nothing is asked and changes nothing");
+}

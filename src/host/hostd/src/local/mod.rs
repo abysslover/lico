@@ -4,7 +4,7 @@
 //! cycle names it.
 
 pub(crate) mod hosttools;
-pub(crate) mod kept_there;
+mod kept_there;
 mod keys;
 mod tunnel;
 
@@ -68,14 +68,17 @@ pub fn key_command(args: &[String]) -> i32 {
 
 const MAX_RECORD: usize = 4096;
 
-/// A session kind of this driver: `local`, or the name a test registers its own under (`local-...`, so that tests do not share one). No other kind is registered in a host.
-pub(crate) fn is_kind(kind: &str) -> bool {
-    kind == "local" || kind.starts_with("local-")
-}
-
 /// Registers the session kind `local` with the host, with the keys in the person's keyring (called once, from the root, like the terminal's and the browser's operations).
 pub fn register() {
     lico_driver::register(Arc::new(Port::new(Arc::new(Keyring))));
+    part_once();
+}
+
+/// The part of the record kept on another computer (`kept_there::KeptRecord`), given to the host once: by the executable, after the host's own parts, or by the first
+/// test that makes a driver of a kind of its own. No module of the host names this adapter for it.
+fn part_once() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| crate::hooks::register(Arc::new(kept_there::KeptRecord)));
 }
 
 /// The component `lico-local` on the driver port: the two downcasts of the host's handles, and the surface of the session.
@@ -92,6 +95,7 @@ impl Port {
     /// A driver of another kind name (a test registers its own, so that tests do not share one).
     #[cfg(test)]
     fn with_kind(keys: Arc<dyn Keys>, kind: &'static str) -> Port {
+        part_once();
         Port { local: Local::new(keys), kind }
     }
 }

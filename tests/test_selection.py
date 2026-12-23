@@ -598,6 +598,7 @@ def test_the_hash_the_binary_is_built_from_covers_the_components_but_not_their_r
 def test_a_change_inside_a_component_selects_its_own_tests_and_those_of_its_consumers_only():
     result, _ = real("components/png/src/lib.rs")
     assert result.components == {"lico-png", "lico-browser", "lico-screen"} and not result.everything and not result.xtask, "the component and those that depend on it (browser and screen write PNGs with it)"
+    assert real("src/host/hostd/src/registry.rs")[0].xtask and real("components/core/src/hooks.rs")[0].xtask and not real("src/host/gui/src/gui/mod.rs")[0].xtask, "the rules of the module graph are due for a change of what they read (M30-P08: a cycle of nine modules went unseen for six phases)"
     assert result.cargo == set(), "png_head and capture moved to components lico-host-fs and lico-screen"
     assert real("components/png/SPEC.md")[0].components == {"lico-png", "lico-browser", "lico-screen"}, "its specification is one of its inputs"
     assert real("components/png/tests/contract.rs")[0].components == {"lico-png", "lico-browser", "lico-screen"}
