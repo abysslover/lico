@@ -29,13 +29,30 @@ fn note(far: &Far, name: &str, text: &str) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
 }
 
+/// The place a page starts after the record `name`.
+fn place(name: &str) -> String {
+    format!("local:{name}")
+}
+
+/// A search of the kept records alone, the page after the record `after`.
 fn asked(far: &Far, words: &[&str], limit: usize, after: Option<&str>) -> Result<Search, &'static str> {
     let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
-    find(&far.shared, "far", "local", &words, limit, after)
+    find(&far.shared, "far", "local", &Ask { words: &words, accounts: &[], limit, after: after.map(place).as_deref() })
+}
+
+fn within(far: &Far, words: &[String], after: Option<&str>, bounds: Bounds) -> Search {
+    find_within(&far.shared, "far", "local", &Ask { words, accounts: &[], limit: 5, after: after.map(place).as_deref() }, bounds).unwrap()
+}
+
+fn kept(found: &Found) -> &Kept {
+    match &found.source {
+        Source::Kept(kept) => kept,
+        Source::Theirs(theirs) => panic!("a conversation of {} where a kept record was expected", theirs.program),
+    }
 }
 
 fn names(search: &Search) -> Vec<&str> {
-    search.found.iter().map(|f| f.kept.name.as_str()).collect()
+    search.found.iter().map(|f| kept(f).name.as_str()).collect()
 }
 
 #[test]
@@ -49,8 +66,8 @@ fn a_word_is_found_in_what_the_person_or_the_model_said_and_every_word_must_be_i
     let found = asked(&far, &["kiwi"], 5, None).unwrap();
     assert_eq!((names(&found), found.looked, found.matched, found.cut, found.more), (vec![A], 1, 1, None, false));
     let hit = &found.found[0];
-    assert_eq!((hit.by_head, hit.kept.bytes, &hit.kept.about, hit.kept.first.as_str()), (false, lines.len() as u64, &None, "Remember the number 42"));
-    assert_eq!(hit.said, vec![Said { user: true, text: "and the WORD Kiwi".into(), cut_before: false, whole: true }], "the letters of the saying are as they were said");
+    assert_eq!((hit.key.as_str(), hit.by_head, kept(hit).bytes, &kept(hit).about, kept(hit).first.as_str()), (place(A).as_str(), false, lines.len() as u64, &None, "Remember the number 42"));
+    assert_eq!(hit.said, vec![Said { user: true, text: "and the WORD Kiwi".into(), cut_before: false, whole: true, start: String::new() }], "the letters of the saying are as they were said");
     let two = asked(&far, &["42", "remember"], 5, None).unwrap();
     assert_eq!(two.found[0].said.iter().map(|s| (s.user, s.text.as_str())).collect::<Vec<_>>(), vec![(false, "I will remember 42."), (true, "Remember the number 42")], "the newest first");
     assert_eq!(names(&asked(&far, &["marmalade"], 5, None).unwrap()), Vec::<&str>::new(), "a line of a tool is no saying");
@@ -68,7 +85,7 @@ fn the_title_and_the_folder_find_a_chat_and_so_do_korean_words_and_letters_of_an
     note(&far, A, r#"{"cwd":"/srv/work","title":"Numbers"}"#);
     let by_note = asked(&far, &["numbers", "srv"], 5, None).unwrap();
     assert_eq!((names(&by_note), by_note.found[0].by_head, by_note.found[0].said.len()), (vec![A], true, 0), "a word of the title and one of the folder together");
-    assert_eq!(by_note.found[0].kept.about.as_ref().and_then(|a| a.get("title")).and_then(Value::as_str), Some("Numbers"));
+    assert_eq!(kept(&by_note.found[0]).about.as_ref().and_then(|a| a.get("title")).and_then(Value::as_str), Some("Numbers"));
     assert_eq!(names(&asked(&far, &["first", "words"], 5, None).unwrap()), vec![A], "the saying holds them, whatever the title is");
     let korean = asked(&far, &["\u{c11c}\u{c6b8}"], 5, None).unwrap();
     assert_eq!((names(&korean), korean.found[0].by_head), (vec![B], true), "with no note the first words are the title");
@@ -85,11 +102,11 @@ fn the_newest_come_first_and_a_page_goes_on_after_the_last_one_named() {
         record(&far, name, &[("user", "an apple a day")], at);
     }
     let first = asked(&far, &["apple"], 1, None).unwrap();
-    assert_eq!((names(&first), first.looked, first.matched, first.last.as_deref(), first.more), (vec![A], 3, 3, Some(C), false), "one in full, all three counted");
+    assert_eq!((names(&first), first.looked, first.matched, first.last.clone(), first.more), (vec![A], 3, 3, Some(place(C)), false), "one in full, all three counted");
     let second = asked(&far, &["apple"], 1, Some(A)).unwrap();
     assert_eq!((names(&second), second.looked, second.matched), (vec![B], 2, 2));
     let end = asked(&far, &["apple"], 1, Some(C)).unwrap();
-    assert_eq!((names(&end), end.looked, end.matched, end.last.as_deref(), end.more), (Vec::<&str>::new(), 0, 0, None, false));
+    assert_eq!((names(&end), end.looked, end.matched, end.last.clone(), end.more), (Vec::<&str>::new(), 0, 0, Some(place(C)), false), "the place asked for is the place still");
     assert_eq!(asked(&far, &["apple"], 1, Some("s0000000000000gone")), Err("record_not_found"), "the page is gone");
     for (words, limit, after) in [(&[][..], 1, None), (&[""][..], 1, None), (&["a"][..], 0, None), (&["a"][..], HITS_MAX + 1, None), (&["a"][..], 1, Some("../x"))] {
         assert_eq!(asked(&far, words, limit, after), Err("bad_request"), "{words:?} {limit} {after:?}: refused here, nothing is asked");
@@ -106,14 +123,17 @@ fn the_budget_and_the_time_end_a_page_where_the_next_one_goes_on_and_no_record_i
     record(&far, C, &[("user", "an apple too")], 1_700_000_100);
     let words = vec!["apple".to_string()];
     let small = Bounds { secs: 5, budget: 1000 };
-    let first = find_within(&far.shared, "far", "local", &words, 5, None, small).unwrap();
-    assert_eq!((names(&first), first.looked, first.cut, first.last.as_deref(), first.more), (vec![A], 1, Some("budget"), Some(A), true), "the long record would take the call over its budget");
-    let second = find_within(&far.shared, "far", "local", &words, 5, Some(A), small).unwrap();
-    assert_eq!((names(&second), second.looked, second.cut, second.last.as_deref(), second.more), (vec![B], 1, Some("budget"), Some(B), true), "the first record of a page is read whatever its size");
-    let third = find_within(&far.shared, "far", "local", &words, 5, Some(B), small).unwrap();
+    let first = within(&far, &words, None, small);
+    assert_eq!((names(&first), first.looked, first.cut, first.last.clone(), first.more), (vec![A], 1, Some("budget"), Some(place(A)), true), "the long record would take the call over its budget");
+    let second = within(&far, &words, Some(A), small);
+    assert_eq!((names(&second), second.looked, second.cut, second.last.clone(), second.more), (vec![B], 1, Some("budget"), Some(place(B)), true), "the first record of a page is read whatever its size");
+    let third = within(&far, &words, Some(B), small);
     assert_eq!((names(&third), third.cut, third.more), (vec![C], None, false));
-    let late = find_within(&far.shared, "far", "local", &words, 5, None, Bounds { secs: 0, budget: READ_BUDGET }).unwrap();
+    let none = Bounds { secs: 0, budget: READ_BUDGET };
+    let late = within(&far, &words, None, none);
     assert_eq!((names(&late), late.looked, late.matched, late.cut, late.last.as_deref(), late.more), (Vec::<&str>::new(), 0, 0, Some("time"), None, true), "no time: nothing is said to have been looked at");
+    let later = within(&far, &words, Some(A), none);
+    assert_eq!((later.looked, later.cut, later.last.clone(), later.more), (0, Some("time"), Some(place(A)), true), "no time on a later page: it starts where it was asked to start, and can be asked again");
 }
 
 #[test]

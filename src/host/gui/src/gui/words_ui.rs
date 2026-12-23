@@ -4,8 +4,9 @@
 //! the arrows are on, opens the conversation as a click on a card of Chats does (`chats_activate`); the pages are asked for one at a time (Page Down and `More`, Page Up and `Back`). Nothing here
 //! reads a program's files, and what a hit says was cleaned by the host.
 //!
-//! `M30-P03`: while the left side shows a folder of another computer, the words are asked of that computer (`find.words` with `ssh_host`): the Local LLM chats kept there are searched there, and the
-//! screen says where it looked. A hit of that computer opens as the card of such a chat does (`M30-P02`).
+//! `M30-P03`: while the left side shows a folder of another computer, the words are asked of that computer (`find.words` with `ssh_host`): the chats kept there are searched there (the Local LLM
+//! chats; since `M30-P09` the Claude and Codex conversations of the person's accounts there too), and the screen says where it looked. A hit of that computer opens as the
+//! card of such a chat does (`M30-P02`): a hit of Claude or Codex carries its account.
 
 use serde_json::{json, Value};
 use winit::event::KeyEvent;
@@ -181,7 +182,7 @@ impl Words {
             rows.push(("Type the words you look for, then press Enter.".into(), Row::Nothing));
             rows.push((
                 match &self.there {
-                    Some(host) => format!("It looks in the Local LLM chats kept on {host}, in every folder there: in the title, the folder and what was said."),
+                    Some(host) => format!("It looks in the chats kept on {host} (Local LLM, Claude, Codex), in every folder there: in the title, the folder and what was said."),
                     None => "It looks in every conversation on this machine, in every folder: in its title, its folder and what was said.".into(),
                 },
                 Row::Nothing,

@@ -1,7 +1,7 @@
 //! `lico find WORDS [--limit N] [--after NAME] [--ssh-host HOST]` (`M25-P28e`): the command line of the operation `find.words` (`ipc/find_words.rs`), the word search of the window: the conversations of this
 //! machine whose title, folder or one saying holds every word. It builds the request from the arguments; `cli.rs` sends it over the socket and prints the text of the answer as `lico bot find` does
-//! (`bot_cli::finish`), and the host checks every value. `--after` is the name the last answer gave for the page that follows. With `--ssh-host` the words are searched in the Local LLM chats kept on that
-//! computer (`M30-P03`): the search runs there.
+//! (`bot_cli::finish`), and the host checks every value. `--after` is the place the last answer gave for the page that follows. With `--ssh-host` the words are searched in the chats kept on that
+//! computer (`M30-P03`; since `M30-P09` the Claude and Codex conversations of the person's accounts there too): the search runs there.
 
 use serde_json::{json, Value};
 

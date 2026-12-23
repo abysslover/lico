@@ -603,7 +603,7 @@ fn with_a_folder_of_another_computer_on_the_left_the_words_are_asked_of_that_com
     let mut a = app(1.0, false);
     (a.socket, a.ui.fixed_now, a.ui.sidebar.ssh_host) = (socket, Some(NOW), Some("gpu-box".into()));
     a.words_toggle();
-    assert!(body(&a).iter().any(|l| l.contains("the Local LLM chats kept on gpu-box")) && !body(&a).iter().any(|l| l.contains("on this machine")), "{:?}", body(&a));
+    assert!(body(&a).iter().any(|l| l.contains("the chats kept on gpu-box (Local LLM, Claude, Codex)")) && !body(&a).iter().any(|l| l.contains("on this machine")), "{:?}", body(&a));
     a.words_ask("kiwi");
     let lines = body(&a);
     assert!(lines.iter().any(|l| l.contains("\"kiwi\"   2 found so far in the chats kept on gpu-box")) && lines.iter().any(|l| l.contains("Local LLM  Numbers")), "{lines:?}");
@@ -611,6 +611,10 @@ fn with_a_folder_of_another_computer_on_the_left_the_words_are_asked_of_that_com
     assert!(drawn.iter().any(|l| matches!(l, Look::Row { cells, .. } if cells[0] == "Local" && cells[1] == "Numbers")), "the narrow first cell of the drawn line holds a whole word");
     let e = words(&a).hits[0].entry();
     assert_eq!((e.provider.as_str(), e.provider_session.as_str(), e.ssh_host.as_deref(), e.cwd.as_deref()), ("local", "s00000000000000aa", Some("gpu-box"), Some("/srv/work")), "what the card of such a chat is opened by");
+    // a conversation Claude Code wrote there (M30-P09): the hit carries the account it is held under, and opens as the card of the Chats tab does
+    let theirs = json!({"handle": "claude:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee@acc-far", "program": "claude", "at": NOW - 60, "title": "Release plan", "folder": "/srv/work", "account": "acc-far", "session": null, "said": "agent: The mango is ripe.", "ssh_host": "gpu-box"});
+    let e = Hit::from_json(&theirs).unwrap().entry();
+    assert_eq!((e.provider.as_str(), e.provider_session.as_str(), e.account.as_deref(), e.ssh_host.as_deref(), e.cwd.as_deref(), e.open_session), ("claude", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", Some("acc-far"), Some("gpu-box"), Some("/srv/work"), None));
     assert_eq!(a.words_json()["there"], json!("gpu-box"));
     a.ui.sidebar.ssh_host = None; // the left side goes elsewhere: a page goes on where its search began
     assert!(a.words_press(&Key::Named(NamedKey::PageDown), false));

@@ -1,4 +1,4 @@
-# lico-sayings 0.0.1: the specification
+# lico-sayings 0.0.2: the specification
 
 **Purpose.** Decide, for a record of Claude Code or Codex, what a saying is: whose it is, what it says and when it was said; leave out what a program wrote for the person (the markup of a slash command and its output, a background task's notice, a teammate's relay, Orca's wake-up sentence typed into a terminal, and the prompts Codex writes for itself); and collect the sayings of a stream of lines with a byte bound that counts what it dropped. It reads one parsed line at a time and owns no file, session, account, socket or policy. It is written for the readers of the Chats list, the opening of a tab, the follower, the hand-over and the adapters of the records, which all ask the same question and must not give different answers.
 
@@ -10,6 +10,7 @@ The code is the three places of the host that held it (`injected.rs`; `claude_ms
 |---|---|
 | `injected::orchestration_wakeup(text)` | Orca's wake-up sentence: `You have`, a number, ` orchestration message` (or `messages`), and whatever follows. Told by its shape, not by one wording; leading white space is allowed. |
 | `injected::person_text(text) -> Option<String>` | The words of a user record that stand for the person, or `None`: program markup (`<local-command-`, `<task-notification>`, `<teammate-message`) and the wake-up sentence are not words; a command with words after its name is the line the person typed (`/orchestration fix the bug`); a command without words (`/model`) is a control and says nothing; any other text is returned as it is, not trimmed. |
+| `injected::written_by_a_program(text) -> bool` | Whether a user record was written by a program whatever follows its beginning: the wake-up sentence, or program markup. The beginning of the record is enough, so a reader that holds only a part of a long record (the word search on another computer, M30-P09) can ask it. A command is not such a record: it may hold words of the person. |
 | `injected::not_a_title_line(line) -> bool` | A line that can never be the title of a chat: a slash command, a line the host wrote (`[from session ...]`, `[a long line ...]`), program markup, the wake-up sentence. |
 | `claude_msg_text(line, is_user) -> Option<String>` | The words of a Claude Code `user` or `assistant` line. A sidechain line (`isSidechain` true) and a meta line (`isMeta` true) say nothing; string content or the joined `text` blocks (a user line whose blocks are only tool results or pictures says nothing). Only a user line goes through `person_text`; an agent's answer is kept as it is. |
 | `codex_msg_text(line) -> Option<(bool, String)>` | Whether (`true` = the person) and what a Codex `response_item` message of role `user` or `assistant` says: the text of `input_text`, `output_text` and `text` blocks (or a string content), joined with line feeds, with the text Codex wrote for itself left out of the person's side. Another role, another payload type and another line type say nothing. |
@@ -35,7 +36,7 @@ The public names are exactly these.
 
 ## Versioning
 
-A change of what counts as a saying, of what is left out, or of what `Turn` holds is a new version. The host pins `=0.0.1` (the path dependency and the receipt). Adding a program to read is a new version and a new `provider` name.
+A change of what counts as a saying, of what is left out, or of what `Turn` holds is a new version. The host pins `=0.0.2` (the path dependency and the receipt). 0.0.2 (M30-P09): `injected::written_by_a_program` gives the rule of the start of a text by itself, for a text whose beginning is all that is at hand; what counts as a saying did not change. Adding a program to read is a new version and a new `provider` name.
 
 ## Tests
 

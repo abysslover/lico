@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.6,
-    "peak_mib": 56.5,
-    "wall_s": 0.47
+    "compile_s": 0.8,
+    "peak_mib": 57.7,
+    "wall_s": 0.57
   },
-  "date": "2026-12-14",
-  "hash": "6f55c8a811e55eaa0712a110b9f8762fa8adb0b253c5c3f503d55126bde89730",
+  "date": "2026-12-23",
+  "hash": "e09afa2958d4101015f9f647a3b87b6d5cac29b7cd5b828def99ffb8bc7ddb4e",
   "inputs": {
     "dependencies": [
       {
@@ -22,7 +22,7 @@
         "name": "lico-claude-record"
       },
       {
-        "hash": "0d204001ed331aacb0b102a81cc762d7ba04775d5a36efc3919cabd38022bb11",
+        "hash": "78ff565cc9a4e46b7a894b9b4b76f304a0a21a5150249fc3785ce33c796b5f56",
         "name": "lico-sayings"
       },
       {

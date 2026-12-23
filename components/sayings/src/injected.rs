@@ -26,11 +26,18 @@ fn between<'a>(text: &'a str, open: &str, close: &str) -> Option<&'a str> {
     Some(&text[from..from + len])
 }
 
+/// Whether a user record was written by a program whatever follows its beginning: Orca's wake-up sentence, or the markup of a program. The beginning of the
+/// record is enough to say so, which is what a reader has that got only a part of a long record (the word search on another computer).
+pub fn written_by_a_program(text: &str) -> bool {
+    let head = text.trim_start();
+    orchestration_wakeup(head) || MARKUP.iter().any(|m| head.starts_with(m))
+}
+
 /// The words of a user record that stand for the person, or `None` when there are none: markup and the wake-up sentence are not words, a command with words after
 /// its name is the line the person typed (`/orchestration fix the bug`), a command without words (`/model`) is a control and says nothing. Any other text is kept as it is.
 pub fn person_text(text: &str) -> Option<String> {
     let head = text.trim_start();
-    if orchestration_wakeup(head) || MARKUP.iter().any(|m| head.starts_with(m)) {
+    if written_by_a_program(head) {
         return None;
     }
     if command_markup(head) {
@@ -87,6 +94,9 @@ mod tests {
             assert_eq!(person_text(markup), None, "{markup}");
         }
         assert_eq!(person_text("You have 1 orchestration message. Run `orca orchestration check`."), None);
+        let long = format!("<local-command-stdout>{}", "a line of output\n".repeat(40));
+        assert!(written_by_a_program(&long[..60]) && written_by_a_program("  You have 2 orchestration messages") && written_by_a_program("<task-notification>"), "the beginning is enough");
+        assert!(!written_by_a_program("<command-name>/orchestration</command-name>") && !written_by_a_program("the output was <local-command-stdout>"), "a command may hold words of the person, and markup later in a text is the person's text");
         for said in ["a question", "  indented words", "You have 3 apples", "about <command-name> in general", "<b>bold</b>", "<task-notifications are fine to discuss"] {
             assert_eq!(person_text(said).as_deref(), Some(said), "{said}: the text is returned as it is, not trimmed");
         }

@@ -21,6 +21,8 @@ from tests.domain_helpers import program_args
 from tests.ssh_rig_helpers import chat_of_a_first_lico, dual_chat_server, dual_ssh_rig
 from tests.test_find_words import a_world
 
+THERE_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"  # a conversation Claude wrote on the other computer
+THERE_SAID = (("user", "where is the boat"), ("assistant", "the keeper of the lighthouse left at dawn"))
 SCREENS = Path(os.environ["LICO_M25_SCREENS"]) if os.environ.get("LICO_M25_SCREENS") else None
 
 
@@ -114,7 +116,7 @@ def test_a_hit_opens_as_a_card_of_chats_does_by_the_arrows_and_enter_or_by_a_cli
 
 
 def test_the_magnifier_looks_in_the_chats_kept_on_the_computer_of_the_left_side_and_a_hit_opens_from_its_record():
-    """M30-P03: when the left side is on another computer, the magnifier looks in the Local LLM chats kept in the home of that computer (the host asks it over ssh, `find.words` with
+    """M30-P03: when the left side is on another computer, the magnifier looks in the chats kept in the home of that computer (the host asks it over ssh, `find.words` with
     `ssh_host`), says so on the screen, and a hit opens from its record there as a card of Chats does. The chat is made by a first Lico with a state folder of its own (as on another
     computer of the person), so the Lico of the window holds no line of it. `ssh` is the stand-in that runs what it is asked in a folder of this machine and the model is a double."""
     with usual_umask(), private_dir() as directory:
@@ -144,7 +146,7 @@ def test_the_magnifier_looks_in_the_chats_kept_on_the_computer_of_the_left_side_
                 w.click(*centre(next(i for i in popup["host_items"] if i["host"] == "gpu-box")["rect"]))
                 wait_for(lambda: (s := w.ui()["sidebar"]) and s["ssh_host"] == "gpu-box" and s["loading"] is None and s)
                 opened = open_screen(w)
-                assert shown(w)["there"] == "gpu-box" and any("the Local LLM chats kept on gpu-box" in line for line in opened["body"]), opened["body"]
+                assert shown(w)["there"] == "gpu-box" and "the chats kept on gpu-box (Local LLM, Claude, Codex)" in " ".join(opened["body"]), opened["body"]
                 shot(w, "words_there_1_the_screen_says_where_it_looks.png")
                 # two words of what the model said: the chat, its folder there and the saying, and no session of this Lico holds it yet
                 found = search(w, "reply ssh")
@@ -170,6 +172,20 @@ def test_the_magnifier_looks_in_the_chats_kept_on_the_computer_of_the_left_side_
                 nothing = search(w, "reply lighthouse")
                 assert nothing["hits"] == [] and any("Nothing has all of" in line and "in the chats kept on gpu-box" in line for line in w.ui()["panel"]["body"]), w.ui()["panel"]["body"]
                 shot(w, "words_there_3_nothing_found_there.png")
+                # M30-P09: a conversation Claude wrote there under an account of that computer is found the same way, with its program and its account; one of an account Lico does not know is not read
+                account = json.loads(cli(w, "account", "create", "--provider", "claude", "--label", "Cluster", "--ssh-host", "gpu-box").stdout)["account"]
+                for owner in (account, "a-stranger"):
+                    record = far_home / ".local/state/lico/accounts" / owner / "claude/projects/-srv-work" / f"{THERE_ID}.jsonl"
+                    record.parent.mkdir(parents=True)
+                    record.write_text("".join(json.dumps({"type": kind, "cwd": "/srv/work", "message": {"role": kind, "content": text}}) + "\n" for kind, text in THERE_SAID))
+                theirs = search(w, "lighthouse keeper")
+                hit = theirs["hits"][0]
+                assert (len(theirs["hits"]), theirs["matched"], hit["handle"], hit["program"], hit["ssh_host"], hit["folder"]) == (1, 1, f"claude:{THERE_ID}@{account}", "claude", "gpu-box", "/srv/work"), theirs
+                answer = conn.call(op="find.words", query="lighthouse keeper", ssh_host="gpu-box")
+                assert v1.validate_response("find.words", answer) == [] and [(h["handle"], h["account"]) for h in answer["hits"]] == [(hit["handle"], account)], (v1.validate_response("find.words", answer), answer)
+                body = w.ui()["panel"]["body"]
+                assert "the keeper of the lighthouse left at dawn" in hit["said"] and any("Claude" in line and "where is the boat" in line for line in body) and any("/srv/work" in line for line in body), (hit, body)
+                shot(w, "words_there_5_a_conversation_of_claude_found_there.png")
                 # Down and Enter on the hit: the screen closes and the chat opens from its record there, with what was said, and no turn is asked of the model
                 search(w, "reply ssh")
                 w.key("Down", "Return")

@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.1,
+    "compile_s": 0.4,
     "peak_mib": 0.0,
-    "wall_s": 0.01
+    "wall_s": 0.0
   },
-  "date": "2026-12-12",
-  "hash": "0d204001ed331aacb0b102a81cc762d7ba04775d5a36efc3919cabd38022bb11",
+  "date": "2026-12-23",
+  "hash": "78ff565cc9a4e46b7a894b9b4b76f304a0a21a5150249fc3785ce33c796b5f56",
   "inputs": {
     "dependencies": [
       {
@@ -22,15 +22,15 @@
     "files": [
       [
         "Cargo.toml",
-        "fd0c4f05c7b99929742b56d35d169b39b8c48e4adc0caeeb528693e26f28fbb1"
+        "7bfe68eb279455e938a6ee120481c174914c75e433bfc1ffbe8ead267637c128"
       ],
       [
         "SPEC.md",
-        "d5d400d9bb5df40ab7c863114af607d429e77007ff9488fcc4541b05e4df85b6"
+        "b55ce85da7b2d055a70f77d4341bc98e0b17dc3babeaa98cd9053589bc3a28a3"
       ],
       [
         "src/injected.rs",
-        "90487c755b09bc96add42513078e0f614681923f625844ff2fcdffdd6375f233"
+        "acc846c6dda4c009c1ec2b02f22c1dac25534853d633ae60e32f84c0a067df48"
       ],
       [
         "src/lib.rs",
@@ -59,5 +59,5 @@
     "passed": 17
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.1"
+  "version": "0.0.2"
 }

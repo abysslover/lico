@@ -63,8 +63,9 @@ full IDE, an embedded browser runtime, or an autonomous cloud scheduler.
   32 MiB, so a saying anywhere in a record of a gigabyte is found. A call ends
   at 8 seconds and says what it left out (`spec/bot-index.md`). While the left side
   shows a folder of another computer, the same icon (and `lico find WORDS
-  --ssh-host HOST`) searches the Local LLM chats kept on that computer, there:
-  the words go inside the ssh connection, never on a command line.
+  --ssh-host HOST`) searches the conversations kept on that computer, there:
+  the Local LLM chats and the Claude and Codex conversations of your accounts
+  on it. The words go inside the ssh connection, never on a command line.
 - **Official authentication and strict account isolation.** Lico uses official
   provider sign-in flows only and stores application-owned secrets exclusively in
   the OS keyring (failing closed when unavailable, with no plaintext fallback).

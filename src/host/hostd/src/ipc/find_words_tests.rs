@@ -102,7 +102,14 @@ fn a_search_that_ran_out_of_time_says_so_and_a_page_that_follows_starts_after_th
     let items = five();
     let reply = find_in(&world(&[]).shared, &items, &Terms::parse("needle").unwrap(), None, None, Instant::now()).unwrap();
     assert_eq!((reply["cut"].clone(), reply["looked"].clone(), reply["next"].clone()), (json!(["chats: time"]), json!(0), Value::Null), "a call that looked at nothing names no place to go on from");
-    assert!(reply["text"].as_str().unwrap().contains("limits: chats: time"), "{}", reply["text"]);
+    assert!(reply["text"].as_str().unwrap().contains("limits: chats: time") && !reply["text"].as_str().unwrap().contains("next page"), "{}", reply["text"]);
+    let (mut text, terms) = (String::new(), Terms::parse("needle").unwrap());
+    next_line(&mut text, None);
+    assert_eq!(text, "", "no line when no page follows");
+    let mut ended = Chats::default();
+    ended.cut = Some("time");
+    let said = answer(&terms, &ended, Some("claude:c3".into())).unwrap();
+    assert!(said["text"].as_str().unwrap().ends_with("limits: chats: time\nnext page: --after claude:c3\n"), "the command line prints the text, so the text names the place the page that follows starts after: {}", said["text"]);
     let cut = |matched, looked, hits: usize| {
         let hit = |n: usize| bots_read::ChatHit { handle: handle_of(&items[n]), at: T0, title: String::new(), folder: None, account: None, open: None, said: None };
         let mut out = Chats::default();

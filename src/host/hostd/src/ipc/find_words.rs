@@ -49,6 +49,14 @@ fn hits_json(out: &Chats) -> Vec<Value> {
         .collect()
 }
 
+/// The last line of the text when a page follows: what to add to the command to ask it (`lico find` prints the text, and a person at a terminal has no other
+/// way to learn the place when the page ended at the time with no hit).
+pub(super) fn next_line(text: &mut String, next: Option<&str>) {
+    if let Some(place) = next {
+        text.push_str(&format!("next page: --after {place}\n"));
+    }
+}
+
 /// The answer of the call, from what a search found (`out`) and the name of the page that follows (`next`).
 fn answer(terms: &Terms, out: &Chats, next: Option<String>) -> Reply {
     let (mut text, mut cut) = (format!("find: {}\n", terms.words().join(" ")), Vec::new());
@@ -59,6 +67,7 @@ fn answer(terms: &Terms, out: &Chats, next: Option<String>) -> Reply {
     if !cut.is_empty() {
         text.push_str(&format!("limits: {}\n", cut.join("; ")));
     }
+    next_line(&mut text, next.as_deref());
     Ok(obj(json!({
         "words": terms.words(), "cut": cut, "text": text, "hits": hits_json(out), "matched": out.matched, "looked": out.looked, "next": next, "history": history_json(out.history.as_ref()),
     })))

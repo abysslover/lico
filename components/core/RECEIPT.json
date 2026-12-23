@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.7,
-    "peak_mib": 42.7,
+    "compile_s": 2.6,
+    "peak_mib": 49.0,
     "wall_s": 1.57
   },
   "date": "2026-12-23",
-  "hash": "362eb1d99945079be2c7dfa4678e64b205efb455625f1452452ad92cec18d5c9",
+  "hash": "90f3c154db95111635ce83b1dd4e7d6eff9670168e4f40fb7dc30b3607dc63dd",
   "inputs": {
     "dependencies": [
       {
@@ -34,7 +34,7 @@
         "name": "lico-procs"
       },
       {
-        "hash": "0d204001ed331aacb0b102a81cc762d7ba04775d5a36efc3919cabd38022bb11",
+        "hash": "78ff565cc9a4e46b7a894b9b4b76f304a0a21a5150249fc3785ce33c796b5f56",
         "name": "lico-sayings"
       },
       {
