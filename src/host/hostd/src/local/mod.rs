@@ -137,7 +137,7 @@ impl Driver for Port {
                     s.lines_in_memory();
                     s.unshown = true;
                 }
-                s.unshown.then(|| name.clone())
+                (s.unshown || s.looked.shown.is_some()).then(|| name.clone())
             };
             notes.iter().for_each(|line| note(&session, line));
             let record = Mutex::new(Some(RecordAt::Place(Box::new(kept))));
@@ -159,6 +159,19 @@ impl Driver for Port {
         let record = Mutex::new(Some(RecordAt::File(shared.cfg.registry_dir.join("local").join(format!("{id}.jsonl")))));
         self.local.start(Arc::new(HostSurface { shared, session, id, tunnel_addr: None, record, show_earlier: None, forget_log: false }))
     }
+}
+
+/// What the person and the model said, of the messages of a record, each with the time the record says of it: what a tab shows of an earlier conversation.
+fn turns_of(messages: &[Message], times: &[Option<u64>]) -> Vec<(bool, String, Option<u64>)> {
+    messages
+        .iter()
+        .zip(times.iter().copied().chain(std::iter::repeat(None)))
+        .filter_map(|(m, at)| match m {
+            Message::User(text) | Message::UserParts { text, .. } => Some((true, text.clone(), at)),
+            Message::Assistant { text, .. } if !text.trim().is_empty() => Some((false, text.clone(), at)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// A line of the host for the window (`[...]`), cleaned.
@@ -258,19 +271,20 @@ impl Surface for HostSurface {
         if s.purged {
             return;
         }
+        let looked = s.looked.shown.take();
         if let Some(name) = self.show_earlier.as_ref().filter(|_| s.unshown) {
-            let turns: Vec<(bool, String, Option<u64>)> = messages
-                .iter()
-                .zip(times.iter().copied().chain(std::iter::repeat(None)))
-                .filter_map(|(m, at)| match m {
-                    Message::User(text) | Message::UserParts { text, .. } => Some((true, text.clone(), at)),
-                    Message::Assistant { text, .. } if !text.trim().is_empty() => Some((false, text.clone(), at)),
-                    _ => None,
-                })
-                .collect();
-            crate::chats::show_whole(&mut s, name, &turns);
+            crate::chats::show_whole(&mut s, name, &turns_of(messages, times));
             s.unshown = false;
-        } else if self.forget_log && !s.keeps_lines_in_memory() {
+            return;
+        }
+        // a look showed the first of it without holding the record (`kept_there::looked_at`): what was said since, from another computer, is shown now
+        if let (Some(name), Some(shown)) = (self.show_earlier.as_ref(), looked.filter(|shown| *shown < messages.len())) {
+            let rest = turns_of(&messages[shown..], times.get(shown..).unwrap_or_default());
+            if !rest.is_empty() {
+                crate::chats::show_whole(&mut s, name, &rest);
+            }
+        }
+        if self.forget_log && !s.keeps_lines_in_memory() {
             s.lines_in_memory();
         }
     }

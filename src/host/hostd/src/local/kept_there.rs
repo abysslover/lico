@@ -115,8 +115,8 @@ pub(super) fn open(shared: &Arc<Shared>, host: &str, name: &str, existing: bool,
 }
 
 /// A session found after a restart of the host. When its conversation is kept on another computer and no file of this computer holds a line of it, its lines are kept
-/// in memory from now on, and the tab says where the conversation is until a start shows it again from the record there. A log that an earlier Lico kept (`clean`
-/// false: or what a restart set aside of one) stays until a start read the record.
+/// in memory from now on, and the tab says where the conversation is until it is looked at (`looked_at`) or a start shows it from the record there. A log that an
+/// earlier Lico kept (`clean` false: or what a restart set aside of one) stays until a start read the record.
 pub(crate) fn recovered(s: &mut Session, clean: bool) {
     let Some(host) = s.settings.target.as_ref().and_then(|t| t.ssh_host.clone()).filter(|_| super::is_kind(s.provider)) else { return };
     if !clean || s.last_seq() >= 0 {
@@ -125,7 +125,73 @@ pub(crate) fn recovered(s: &mut Session, clean: bool) {
     s.lines_in_memory();
     s.unshown = true;
     if s.codex_thread.is_some() || s.auto_title.is_some() {
-        crate::program::of_kind("codex").note(s, &format!("[this conversation is kept on {host}: what was said is shown again when it goes on (type, or press Ctrl+R)]"));
+        crate::program::of_kind("codex").note(s, &format!("[this conversation is kept on {host}: what was said is read from there when this tab is opened]"));
+    }
+}
+
+/// What a look read, as a place of the record component: read once; the cut of an unfinished end (its holder may be writing it) happens to the copy in memory.
+struct Read(Option<Vec<u8>>);
+
+impl Store for Read {
+    fn load(&mut self) -> Result<(Vec<u8>, bool), Error> {
+        Ok((self.0.take().unwrap_or_default(), false))
+    }
+
+    fn cut(&mut self, _len: u64) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn add(&mut self, _bytes: &[u8]) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+/// The tab of `session` is looked at (M30-P06). When its conversation is kept on another computer and is not on the screen (the host was started again since), the
+/// record is read there on a thread of its own and shown, whole and with its times, before the person types anything. The record is not held for it: the
+/// conversation can be opened from another computer meanwhile, and a start that later finds more in the record shows the rest. One look at a time. A look that
+/// fails says why once; the next look tries again and says nothing more, and typing or Ctrl+R shows the conversation as before. A session that was told no name of
+/// a record there and has none there is one of an earlier Lico: its record is still on this computer and is shown from here (the next start moves it), and when
+/// there is none here either the look says nothing, since the start makes the record.
+pub(crate) fn looked_at(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, s: &mut Session) {
+    if !s.unshown || s.looked.busy || s.purged {
+        return;
+    }
+    let Some(host) = s.settings.target.as_ref().and_then(|t| t.ssh_host.clone()).filter(|_| super::is_kind(s.provider)) else { return };
+    s.looked.busy = true;
+    let (shared, session, told, name) = (shared.clone(), session.clone(), s.codex_thread.is_some(), s.codex_thread.clone().unwrap_or_else(|| s.id.clone()));
+    let look = move || {
+        let bytes = match ssh_record::look(&shared, &host, KIND, &name, MAX_FILE_BYTES) {
+            Err("record_not_found") if !told => match earlier(&shared.cfg.registry_dir.join(KIND).join(format!("{name}.jsonl"))) {
+                Earlier::Bytes(old) => Ok(Some(old)),
+                _ => Ok(None),
+            },
+            other => other.map(Some),
+        };
+        let read = bytes.and_then(|bytes| bytes.map(|bytes| lico_convo::Convo::open_in(Box::new(Read(Some(bytes)))).map_err(|_| "record_refused")).transpose());
+        let mut s = session.lock().unwrap();
+        s.looked.busy = false;
+        if s.purged || !s.unshown {
+            return; // a start showed the conversation meanwhile
+        }
+        match read {
+            Ok(None) => {}
+            Ok(Some((convo, _))) => {
+                let turns = super::turns_of(convo.messages(), convo.times());
+                if !turns.is_empty() {
+                    crate::chats::show_whole(&mut s, &name, &turns);
+                }
+                (s.unshown, s.looked.shown, s.looked.failed) = (false, Some(convo.messages().len()), false);
+            }
+            Err(code) if !s.looked.failed => {
+                s.looked.failed = true;
+                let line = refusal(&host, code).0.unwrap_or_else(|| format!("[{host} does not answer: what was said is shown when the conversation goes on (type, or press Ctrl+R)]"));
+                crate::program::of_kind("codex").note(&mut s, &line);
+            }
+            Err(_) => {}
+        }
+    };
+    if std::thread::Builder::new().name("kept-look".into()).spawn(look).is_err() {
+        s.looked.busy = false;
     }
 }
 
@@ -249,6 +315,13 @@ pub(super) fn refusal(host: &str, code: &'static str) -> (Option<String>, &'stat
         _ => return (None, code),
     };
     (Some(format!("[the conversation record on {host} cannot be opened: {why}]")), word)
+}
+
+/// A window attached a view of the session `id`: its tab is looked at.
+pub(crate) fn view_of(shared: &Arc<Shared>, id: &str) {
+    if let Some(session) = crate::core::find(shared, id) {
+        looked_at(shared, &session, &mut session.lock().unwrap());
+    }
 }
 
 /// What the other computer refused with, as the record's own errors.

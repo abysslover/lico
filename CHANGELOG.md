@@ -9,6 +9,16 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.5 — 2026-12-23 (`M30-P06`)
+
+- **A chat kept on another computer is shown when its tab is opened.** A limit that the close of M30 wrote down: after the host was started again, the tab of a Local LLM chat over ssh showed one line (where the conversation is), and the conversation came back only after the person typed the next words or pressed Ctrl+R. A person who opened the tab to read what was said saw nothing of it.
+  - The tab that is looked at shows the whole conversation, read from the record on the other computer, each saying with the time it was said. Nothing is typed for it, the session is not started and the model is asked nothing. Measured with a private host and the stand-in for `ssh`: the lines are there 0.2 to 0.3 s after the tab is asked for.
+  - The look takes no lock and makes and changes nothing there, so a second computer of the person can open the conversation while the first only shows it. When the conversation goes on, the start holds the record and reads it again: what another computer said since the look is shown then, and only that. Nothing is shown twice.
+  - A look that fails says why once (that computer does not answer; the record is no longer there). Opening the tab again tries again and says nothing more; typing or Ctrl+R works as before.
+  - A chat whose record an earlier version kept on this computer is shown from the record here; the look moves nothing, the next start moves it as before.
+  - A window asks for a tab with `view.attach` and a program that follows a session (`lico session watch`) with `subscribe`: both are a look.
+- **Components**: `lico-ssh` `0.0.7` (`ssh_record::look`), `lico-core` `0.0.11` (`session::Looked`).
+
 ## 0.10.4 — 2026-12-23 (`M30-P05`)
 
 - **The window writes its state line when it says something new, not after every answer of the host.** The owner's report of 2026-12-23: the terminal `lico gui` was started from kept getting lines that said nothing new. The window of a person asks the host for its state once a second, and one line of the window's own state (`{"ev":"state","why":"loaded",...}`) followed every answer. Measured before the change, in a window with one quiet conversation: 32 lines in 30 seconds, 29 of them the same line. After it: 4 lines, each different from the one before.

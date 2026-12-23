@@ -214,3 +214,43 @@ fn a_record_asked_for_by_its_name_is_held_only_when_it_is_there_and_nothing_is_m
     far.with_record("open", b"x\n", 0o644);
     assert_eq!(refused(hold_existing(&far.shared, "far", "local", "open", TOP)), "record_refused");
 }
+
+#[test]
+fn a_look_reads_the_record_while_another_holds_it_holds_nothing_itself_and_makes_nothing() {
+    let far = Far::new("");
+    let look = |name: &str| look(&far.shared, "far", "local", name, TOP);
+    // nothing is there: no folder is made for a look
+    assert_eq!(look("s0123456789abcdef"), Err("record_not_found"));
+    assert!(!far.dir.join("home/.local/state/lico").exists(), "a look makes nothing there");
+    let Found { mut held, .. } = far.hold("s0123456789abcdef").unwrap();
+    let first = "{\"v\":1,\"t\":\"user\",\"text\":\"what was said\"}\n";
+    held.add(first.as_bytes()).unwrap();
+    // while its holder has it: the look reads it, the holder writes on, and a second holder is still refused by the first, not by the look
+    assert_eq!(look("s0123456789abcdef").as_deref(), Ok(first.as_bytes()));
+    held.add(b"{\"v\":1,\"t\":\"assistant\",\"text\":\"an answer\"}\n").unwrap();
+    assert_eq!(look("s0123456789abcdef").map(|bytes| bytes.len()), Ok(first.len() + 43));
+    assert_eq!(refused(far.hold("s0123456789abcdef")), "record_held");
+    let before = std::fs::read(far.record("s0123456789abcdef")).unwrap();
+    drop(held);
+    // nobody holds it: a look right before does not keep the next holder out, not for a moment
+    let end = Instant::now() + Duration::from_secs(10);
+    while refused_or_free(&far, "s0123456789abcdef") {
+        assert!(Instant::now() < end, "the holder that let go still holds the record");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    for _ in 0..5 {
+        assert_eq!(look("s0123456789abcdef").as_deref(), Ok(before.as_slice()));
+        far.hold("s0123456789abcdef").map(|_| ()).expect("a look left the record held");
+        while refused_or_free(&far, "s0123456789abcdef") {
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    assert_eq!(std::fs::read(far.record("s0123456789abcdef")).unwrap(), before, "and it changed nothing");
+    // what a holder is refused, a look is refused too: a record open to others, one over the limit, a name that is a path
+    far.with_record("sopen", b"{}\n", 0o644);
+    far.with_record("sbig", &vec![b'x'; TOP as usize + 1], 0o600);
+    assert_eq!((look("sopen"), look("sbig"), look("../sopen")), (Err("record_refused"), Err("record_full"), Err("bad_request")));
+    std::os::unix::fs::symlink(far.record("s0123456789abcdef"), far.record("slink")).unwrap();
+    assert_eq!(look("slink"), Err("record_refused"));
+}

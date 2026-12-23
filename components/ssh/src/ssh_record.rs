@@ -63,12 +63,12 @@ folder = os.path.join(base, 'lico', 'kept', kind)
 path = os.path.join(folder, name + '.jsonl')
 def late(*_):
     leave('record_held')
-def opened(flags, wait=0):
+def opened(flags, wait=0, hold=True):
     seen = os.lstat(folder)
     if not stat.S_ISDIR(seen.st_mode) or seen.st_uid != os.geteuid() or seen.st_mode & 0o077:
         leave('record_refused')
     try:
-        fd = os.open(path, flags | os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        fd = os.open(path, flags | (os.O_RDWR | os.O_APPEND if hold else os.O_RDONLY) | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     except OSError as e:
         if e.errno == errno.ELOOP:
             leave('record_refused')
@@ -76,6 +76,8 @@ def opened(flags, wait=0):
     seen = os.fstat(fd)
     if not stat.S_ISREG(seen.st_mode) or seen.st_uid != os.geteuid() or seen.st_mode & 0o077 or seen.st_nlink != 1:
         leave('record_refused')
+    if not hold:
+        return fd, seen.st_size
     try:
         if wait:
             signal.signal(signal.SIGALRM, late)
@@ -109,10 +111,10 @@ if what == 'remove':
 top, quiet = int(sys.argv[4]), int(sys.argv[5])
 try:
     made = not os.path.lexists(path)
-    if what == 'open':
+    if what in ('open', 'look'):
         if made:
             leave('record_not_found')
-        fd, size = opened(0)
+        fd, size = opened(0, hold=what == 'open')
     else:
         os.makedirs(folder, mode=0o700, exist_ok=True)
         fd, size = opened(os.O_CREAT)
@@ -330,6 +332,12 @@ pub fn hold(shared: &Shared, host: &str, kind: &str, name: &str, top: u64) -> Re
 /// Holds the record only when it is there: one that is not is `record_not_found`, and nothing is made (M30-P02: a conversation opened by its name).
 pub fn hold_existing(shared: &Shared, host: &str, kind: &str, name: &str, top: u64) -> Result<Found, &'static str> {
     held_as("open", shared, host, kind, name, top, TIMING)
+}
+
+/// Reads the record as it is and holds nothing (M30-P06): no lock is taken, so whoever holds it writes on, nobody is kept from holding it, and nothing is made or
+/// changed there. What is read while its holder writes may end in half a line. One that is not there is `record_not_found`.
+pub fn look(shared: &Shared, host: &str, kind: &str, name: &str, top: u64) -> Result<Vec<u8>, &'static str> {
+    held_as("look", shared, host, kind, name, top, TIMING).map(|found| found.bytes)
 }
 
 pub fn hold_within(shared: &Shared, host: &str, kind: &str, name: &str, top: u64, timing: Timing) -> Result<Found, &'static str> {

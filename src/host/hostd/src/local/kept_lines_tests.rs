@@ -1,5 +1,6 @@
 //! The lines of a conversation kept on another computer (M30-P02, the owner's answer of 2026-12-23): no file of this computer holds one of them. A host that is
 //! started again shows the conversation from the record there, with the times the record says, and a log an earlier Lico kept goes once a start read the record.
+//! The tab of such a conversation shows it when it is looked at, before the person types, and the look holds nothing there (M30-P06).
 //! The far end is the stand-in for `ssh` of `tests.rs` and the model server is the fake one: nothing leaves this machine.
 
 use super::*;
@@ -139,7 +140,7 @@ fn no_file_of_this_computer_holds_a_line_of_it_and_a_host_started_again_shows_it
     // the host started again: the tab says where the conversation is, and nothing of it was read from this computer
     let (two, gen) = rig.again();
     let shown = log(&two, &a);
-    assert_eq!(shown, [format!("[this conversation is kept on {HOST}: what was said is shown again when it goes on (type, or press Ctrl+R)]")]);
+    assert_eq!(shown, [format!("[this conversation is kept on {HOST}: what was said is read from there when this tab is opened]")]);
     assert_eq!((line_files(&two, &a), in_memory(&two, &a)), (Vec::<String>::new(), (true, true)));
     {
         let found = crate::core::find(&two.shared, &a).unwrap();
@@ -287,5 +288,162 @@ fn a_host_that_ended_before_it_wrote_the_title_or_the_name_of_the_record_shows_t
     assert_eq!((count(&shown, ">> what is the first question"), count(&shown, "the first answer"), title(&three).as_deref()), (1, 1, Some("what is the first question")), "{shown:?}");
     let told = crate::core::find(&three.shared, &a).unwrap().lock().unwrap().codex_thread.clone();
     assert_eq!((told.as_deref(), line_files(&three, &a)), (Some(a.as_str()), Vec::<String>::new()), "and the session is told the name of its record again");
+    rig.end(&three, &a, gen);
+}
+
+/// The tab of the session is looked at, as a window that shows it does, and the look has ended.
+fn looked_at(w: &World, id: &str) -> lico_core::session::Looked {
+    let found = crate::core::find(&w.shared, id).unwrap();
+    kept_there::looked_at(&w.shared, &found, &mut found.lock().unwrap());
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        let looked = found.lock().unwrap().looked;
+        if !looked.busy {
+            return looked;
+        }
+        assert!(Instant::now() < end, "the look did not end");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Nobody holds the record of `name` on the other computer: it is held at once, and let go of.
+fn free(rig: &Rig, name: &str) -> bool {
+    lico_ssh::ssh_record::hold_existing(&rig.host().shared, HOST, "local", name, 1 << 20).is_ok()
+}
+
+/// One turn, the host ended, and the record there let go of: what the host started again finds.
+fn ended_after_one_turn(rig: &Rig) -> String {
+    let one = rig.host();
+    let (a, gen_a) = rig.one_turn(&one);
+    rig.end(&one, &a, gen_a);
+    let end = Instant::now() + Duration::from_secs(10);
+    while !free(rig, &a) {
+        assert!(Instant::now() < end, "the session that ended still holds its record");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    a
+}
+
+#[test]
+fn a_tab_looked_at_after_the_host_was_started_again_shows_the_conversation_from_the_record_there_and_holds_nothing() {
+    let rig = Rig::new("looked");
+    let a = ended_after_one_turn(&rig);
+    let before = std::fs::read(rig.record(&a)).unwrap();
+    let (two, gen) = rig.again();
+    assert_eq!((log(&two, &a).len(), in_memory(&two, &a)), (1, (true, true)), "before the tab is looked at it says where the conversation is");
+
+    // the tab is looked at: the conversation is on the screen, the question before the answer, and the person typed nothing
+    assert_eq!(looked_at(&two, &a), lico_core::session::Looked { busy: false, failed: false, shown: Some(2) });
+    let shown = log(&two, &a);
+    let at = |needle: &str| shown.iter().position(|l| l.contains(needle)).unwrap_or_else(|| panic!("{needle} is not in {shown:?}"));
+    assert!(at("is read from there when this tab is opened") < at(">> what is the first question") && at(">> what is the first question") < at("the first answer") && at("the first answer") < at("in two lines"), "{shown:?}");
+    assert_eq!((in_memory(&two, &a), line_files(&two, &a)), ((true, false), Vec::<String>::new()), "and no file of this computer holds a line of it");
+    {
+        let found = crate::core::find(&two.shared, &a).unwrap();
+        assert!(found.lock().unwrap().state == lico_core::session::State::Disconnected && chat_reqs(&rig.fake).len() == 1, "the session was not started for it, and the model was asked nothing");
+    }
+    // nothing is held and nothing was changed there: another computer can open the conversation now
+    assert!(free(&rig, &a), "the look left the record held");
+    assert_eq!(std::fs::read(rig.record(&a)).unwrap(), before);
+    // the tab is looked at again: the conversation is on the screen, so no look is begun (the other computer is not asked again), and nothing is shown a second time
+    {
+        let found = crate::core::find(&two.shared, &a).unwrap();
+        let mut s = found.lock().unwrap();
+        kept_there::looked_at(&two.shared, &found, &mut s);
+        assert!(!s.looked.busy, "a look was begun for a conversation that is on the screen");
+    }
+    looked_at(&two, &a);
+    assert_eq!(count(&log(&two, &a), ">> what is the first question"), 1);
+
+    // it goes on: nothing is shown twice, and the model is sent what was said before
+    let gen = resume(&two, &a, gen).unwrap();
+    say(&two, &a, gen, "r2", "and the second");
+    wait_idle(&two, &a);
+    let shown = log(&two, &a);
+    assert_eq!((count(&shown, ">> what is the first question"), count(&shown, "in two lines"), count(&shown, "resumed "), count(&shown, "the second answer")), (1, 1, 1, 1), "{shown:?}");
+    let sent: Value = serde_json::from_slice(&chat_reqs(&rig.fake).last().unwrap().body).unwrap();
+    let words: Vec<&str> = sent["messages"].as_array().unwrap().iter().skip(1).map(|m| m["content"].as_str().unwrap()).collect();
+    assert_eq!(words, ["what is the first question", "the first answer\nin two lines", "and the second"]);
+    rig.end(&two, &a, gen);
+}
+
+#[test]
+fn what_another_computer_said_after_the_look_is_shown_when_the_conversation_goes_on_and_only_that() {
+    let rig = Rig::new("since");
+    let a = ended_after_one_turn(&rig);
+    let (two, gen) = rig.again();
+    assert_eq!(looked_at(&two, &a).shown, Some(2));
+    // another computer goes on with the conversation meanwhile: the look held nothing, so it could
+    let said: Vec<Value> = std::fs::read_to_string(rig.record(&a)).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    let more: Vec<String> = said.iter().zip(["asked from the other computer", "answered to the other computer"]).map(|(line, text)| { let mut line = line.clone(); line["text"] = json!(text); line.to_string() + "\n" }).collect();
+    let mut record = std::fs::OpenOptions::new().append(true).open(rig.record(&a)).unwrap();
+    std::io::Write::write_all(&mut record, more.concat().as_bytes()).unwrap();
+    drop(record);
+
+    let gen = resume(&two, &a, gen).unwrap();
+    let shown = log(&two, &a);
+    let at = |needle: &str| shown.iter().position(|l| l.contains(needle)).unwrap_or_else(|| panic!("{needle} is not in {shown:?}"));
+    assert!(at("in two lines") < at(">> asked from the other computer") && at(">> asked from the other computer") < at("answered to the other computer"), "{shown:?}");
+    assert_eq!((count(&shown, ">> what is the first question"), count(&shown, "in two lines"), count(&shown, "asked from the other computer"), count(&shown, "answered to the other computer")), (1, 1, 1, 1), "{shown:?}");
+    say(&two, &a, gen, "r2", "and the second");
+    wait_idle(&two, &a);
+    let sent: Value = serde_json::from_slice(&chat_reqs(&rig.fake).last().unwrap().body).unwrap();
+    let words: Vec<&str> = sent["messages"].as_array().unwrap().iter().skip(1).map(|m| m["content"].as_str().unwrap()).collect();
+    assert_eq!(words, ["what is the first question", "the first answer\nin two lines", "asked from the other computer", "answered to the other computer", "and the second"]);
+    rig.end(&two, &a, gen);
+}
+
+#[test]
+fn a_computer_that_does_not_answer_is_said_once_and_a_look_after_it_answers_again_shows_the_conversation() {
+    let rig = Rig::new("away");
+    let a = ended_after_one_turn(&rig);
+    // an `ssh` that reaches nothing while the file `off` is there
+    let (switch, off) = (rig.dir.join("switch_ssh"), rig.dir.join("off"));
+    lico_ssh::testing::stand_in(&switch, &format!("#!/bin/sh\n[ -e {off:?} ] && exit 255\nexec {:?} \"$@\"\n", rig.ssh));
+    std::fs::write(&off, b"").unwrap();
+    let two = host(&rig.dir.join("state"), &switch, rig.kind);
+    assert_eq!(crate::registry::recover(&two.shared), Ok(1));
+
+    let looked = looked_at(&two, &a);
+    assert_eq!((looked.failed, looked.shown, in_memory(&two, &a)), (true, None, (true, true)));
+    let shown = log(&two, &a);
+    assert_eq!((shown.len(), count(&shown, &format!("[{HOST} does not answer: what was said is shown when the conversation goes on (type, or press Ctrl+R)]"))), (2, 1), "{shown:?}");
+    looked_at(&two, &a);
+    assert_eq!(log(&two, &a), shown, "a second look that fails says nothing more");
+
+    std::fs::remove_file(&off).unwrap();
+    assert_eq!(looked_at(&two, &a), lico_core::session::Looked { busy: false, failed: false, shown: Some(2) });
+    let shown = log(&two, &a);
+    assert_eq!((count(&shown, ">> what is the first question"), count(&shown, "in two lines"), in_memory(&two, &a)), (1, 1, (true, false)), "{shown:?}");
+}
+
+#[test]
+fn a_look_says_that_a_record_is_no_longer_there_and_shows_the_record_an_earlier_lico_kept_here_without_moving_it() {
+    // the record the session was told by its name was deleted from another computer
+    let rig = Rig::new("gone");
+    let a = ended_after_one_turn(&rig);
+    let kept = std::fs::read(rig.record(&a)).unwrap();
+    std::fs::remove_file(rig.record(&a)).unwrap();
+    let (two, _) = rig.again();
+    assert!(looked_at(&two, &a).failed);
+    let shown = log(&two, &a);
+    assert_eq!((shown.len(), count(&shown, &format!("[the conversation kept on {HOST} is no longer there:")), rig.record(&a).exists()), (2, 1, false), "{shown:?}");
+    drop(two);
+
+    // a session of a Lico that told it no record name, whose record is still on this computer: the look shows it from here, and moves and makes nothing
+    let (three, gen) = rig.again();
+    crate::core::find(&three.shared, &a).unwrap().lock().unwrap().codex_thread = None;
+    let here = three.shared.cfg.registry_dir.join("local");
+    std::fs::create_dir_all(&here).unwrap();
+    std::fs::write(here.join(format!("{a}.jsonl")), &kept).unwrap();
+    assert_eq!(looked_at(&three, &a), lico_core::session::Looked { busy: false, failed: false, shown: Some(2) });
+    let shown = log(&three, &a);
+    assert_eq!((count(&shown, ">> what is the first question"), count(&shown, "in two lines"), count(&shown, "no longer there")), (1, 1, 0), "{shown:?}");
+    assert!(here.join(format!("{a}.jsonl")).exists() && !rig.record(&a).exists(), "the look moved nothing and made nothing");
+    // the start moves it, as before, and shows nothing a second time
+    let gen = resume(&three, &a, gen).unwrap();
+    let shown = log(&three, &a);
+    assert_eq!((count(&shown, ">> what is the first question"), count(&shown, &format!("was moved to {HOST}")), std::fs::read(rig.record(&a)).ok()), (1, 1, Some(kept)), "{shown:?}");
+    assert!(!here.join(format!("{a}.jsonl")).exists());
     rig.end(&three, &a, gen);
 }

@@ -378,7 +378,10 @@ def test_a_conversation_over_ssh_is_kept_in_the_home_of_that_computer_and_an_ear
     stand-in that runs what it is asked in a folder of this machine.
 
     The owner's answer B of 2026-12-23 (M30-P02): no file of this computer holds a line of such a chat either. After the host was started again its tab says where the
-    conversation is, and when it goes on what was said is shown again from the record there. A chat of this computer keeps its lines in a file here, as before."""
+    conversation is, and when it goes on what was said is shown again from the record there. A chat of this computer keeps its lines in a file here, as before.
+
+    M30-P06: the person does not have to go on with it to see it. The tab that is looked at shows what was said, read from the record there (or from the record an earlier
+    Lico kept here, which stays where it is until the conversation goes on), while the session is still not started and nothing was typed."""
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
         server = _dual_chat_server(("remote-llama",), "Remote SSH reply OK")
@@ -420,46 +423,62 @@ def test_a_conversation_over_ssh_is_kept_in_the_home_of_that_computer_and_an_ear
                 # the host ends the way a crash does, and the record is put where the Lico before this one kept it: on this computer, with nothing on the other,
                 # and a session that was never told the name of a record there (M30-P02 tells it after the first start)
                 # (the host has written the title of the tab by then, as a host that ran for more than a moment has)
+                # a second chat kept there, which stays as this Lico left it (M30-P06)
+                other = conn.call(op="session.create", kind="local", endpoint=f"127.0.0.1:{server.port}", api="openai", model="remote-llama", ssh_host="gpu-box")
+                assert other["ok"] == 1, other
+                turn(conn, other["session"], other["generation"], "r1", "remember the word tulip", 2)
+                wait_for(lambda: "Remote SSH reply OK" in (kept_there / f"{other['session']}.jsonl").read_text())
                 registry = Path(win.directory) / "state" / "lico" / "registry" / "sessions.json"
-                wait_for(lambda: registry.exists() and [e.get("auto_title") for e in json.loads(registry.read_text())["sessions"]] == ["remember the number 42"])
+                wait_for(lambda: registry.exists() and [e.get("auto_title") for e in json.loads(registry.read_text())["sessions"]] == ["remember the number 42", "remember the word tulip"])
                 win.stop_host()
                 was = json.loads(registry.read_text())
-                assert [e["provider_session"] for e in was["sessions"]] == [sid], "the session knows the record it made by its name"
+                assert [e["provider_session"] for e in was["sessions"]] == [sid, other["session"]], "each session knows the record it made by its name"
                 was["sessions"][0]["provider_session"] = None
                 registry.write_text(json.dumps(was))
                 here.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 here.write_bytes(there.read_bytes())
                 here.chmod(0o600)
                 there.unlink()
-                made.update(sid=sid, there=there, here=here, earlier=here.read_bytes())
+                made.update(sid=sid, there=there, here=here, earlier=here.read_bytes(), other=other["session"])
                 win.start_host()
 
             with ProductWindow(host_binary=LICO, host_args=host_args, before_window=setup, env_extra={"LANG": "C.UTF-8"}) as w:
                 conn, sid, there, here = Conn(w.socket), str(made["sid"]), made["there"], made["here"]
 
-                def state(c=conn):
-                    return next(s for s in c.call(op="status")["sessions"] if s["session"] == sid)
+                def state(c=conn, session=sid):
+                    return next(s for s in c.call(op="status")["sessions"] if s["session"] == session)
+
+                def told(session):
+                    return [line[1] for line in conn.call(op="history", session=session, before=state(session=session)["seq"] + 1, limit=50)["lines"]]
 
                 def shown(word):
                     return [line for line in w.ui()["shown_lines"] if word in line]
 
-                # the host was started again and no file here holds a line of the chat: its tab says where the conversation is, and shows no word of it yet
-                assert state()["state"] == "disconnected", state()
-                w.click(*row_centre(w, sid))
-                told = [line[1] for line in conn.call(op="history", session=sid, before=state()["seq"] + 1, limit=50)["lines"]]
-                assert told == ["[this conversation is kept on gpu-box: what was said is shown again when it goes on (type, or press Ctrl+R)]"], told
-                wait_for(lambda: w.ui()["selected"] == sid and shown("this conversation is kept on gpu-box"))
-                assert not shown("remember the number 42") and not shown("Remote SSH reply OK"), w.ui()["shown_lines"]
+                # the host was started again and no file here holds a line of either chat. The tab of the one kept there is looked at (M30-P06): what was said is
+                # on the screen, read from the record there, and the person typed nothing: the session is not started, and the record is as it was
+                other, kept = str(made["other"]), (kept_there / f"{made['other']}.jsonl").read_bytes()
+                assert (state()["state"], state(session=other)["state"]) == ("disconnected", "disconnected"), conn.call(op="status")["sessions"]
+                w.click(*row_centre(w, other))
+                wait_for(lambda: w.ui()["selected"] == other and shown("remember the word tulip") and shown("Remote SSH reply OK"))
+                lines = told(other)
+                assert lines[0] == "[this conversation is kept on gpu-box: what was said is read from there when this tab is opened]" and sum("remember the word tulip" in line for line in lines) == 1, lines
+                assert (state(session=other)["state"], (kept_there / f"{other}.jsonl").read_bytes(), line_files(Path(w.directory) / "state" / "lico", other)) == ("disconnected", kept, []), state(session=other)
+                assert len(server.bodies) == 2, "the model was asked nothing for it"
                 w.settled()
                 if SCREENS:
                     SCREENS.mkdir(parents=True, exist_ok=True)
-                    w.png(SCREENS / "record_kept_there_1_after_a_restart_the_tab_says_where_it_is.png")
-                # the person goes on with it (Ctrl+R): what was said is back on the screen from the record there, the question before the answer
+                    w.png(SCREENS / "record_kept_there_1_after_a_restart_the_tab_shows_what_was_said_there.png")
+                # the tab of the chat whose record an earlier Lico kept on this computer: shown too, from the record here, which is not moved by a look
+                w.click(*row_centre(w, sid))
+                wait_for(lambda: w.ui()["selected"] == sid and shown("remember the number 42") and shown("Remote SSH reply OK"))
+                assert (state()["state"], here.read_bytes(), there.exists()) == ("disconnected", made["earlier"], False), "a look moves nothing and makes nothing there"
+                # the person goes on with it (Ctrl+R): the session starts, and nothing is shown a second time
                 w.key("ctrl+r")
                 wait_for(lambda: state()["state"] == "running")
                 # the start moved the earlier record: every byte is there, and only then it was removed here
                 assert there.read_bytes() == made["earlier"] and not here.exists()
                 wait_for(lambda: shown("was moved to gpu-box, where its work is done") and shown("remember the number 42") and shown("Remote SSH reply OK"))
+                assert sum("remember the number 42" in line for line in told(sid)) == 1, told(sid)
                 lines = w.ui()["shown_lines"]
                 said, answered = (next(i for i, line in enumerate(lines) if word in line) for word in ("remember the number 42", "Remote SSH reply OK"))
                 assert said < answered, lines
@@ -467,8 +486,8 @@ def test_a_conversation_over_ssh_is_kept_in_the_home_of_that_computer_and_an_ear
                 # the conversation goes on with what was said before the host was started again
                 w.type_text("which number was it")
                 w.key("Return")
-                wait_for(lambda: len(server.bodies) == 2 and sum("Remote SSH reply OK" in line for line in w.ui()["shown_lines"]) >= 2 and state()["activity"] == "idle")
-                asked = json.dumps(server.bodies[1]["messages"])
+                wait_for(lambda: len(server.bodies) == 3 and sum("Remote SSH reply OK" in line for line in w.ui()["shown_lines"]) >= 2 and state()["activity"] == "idle")
+                asked = json.dumps(server.bodies[2]["messages"])
                 assert "remember the number 42" in asked and "which number was it" in asked, asked
                 wait_for(lambda: "which number was it" in there.read_text())
                 assert line_files(Path(w.directory) / "state" / "lico", sid) == []
@@ -491,6 +510,13 @@ def test_a_conversation_over_ssh_is_kept_in_the_home_of_that_computer_and_an_ear
                 lines2 = [line[1] for line in conn2.call(op="history", session=sid, before=state(conn2)["seq"] + 1, limit=50)["lines"]]
                 assert any("cannot be opened: another Lico has this conversation open" in line for line in lines2), lines2
                 assert "which number was it" in there.read_text(), "the record of the first is not touched"
+                # the other chat was only looked at by the first, which holds nothing of it. The second reads it too when a program follows its lines
+                # (`lico session watch` asks with `subscribe`), and then opens it
+                assert conn2.call(op="subscribe", session=other, after=-1)["ok"] == 1
+                wait_for(lambda: any("remember the word tulip" in line[1] for line in conn2.call(op="history", session=other, before=state(conn2, other)["seq"] + 1, limit=50)["lines"]))
+                opened = conn2.call(op="session.resume", session=other, generation=state(conn2, other)["generation"])
+                assert opened["ok"] == 1, opened
+                assert conn2.call(op="session.close", session=other, generation=opened["generation"])["ok"] == 1
 
                 # the session is deleted: its record on the other computer goes with it
                 assert conn.call(op="session.purge", session=sid, generation=state()["generation"])["ok"] == 1

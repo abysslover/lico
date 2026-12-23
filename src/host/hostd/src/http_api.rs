@@ -449,7 +449,7 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
             if !valid_request("view.attach", &map) {
                 return Err(bad("bad_request"));
             }
-            core::view_attach(shared, None, crate::wire::text(&map, "session"), int(&map, "generation"), int(&map, "after").unwrap_or(-1))
+            core::view_attach(shared, None, crate::wire::text(&map, "session"), int(&map, "generation"), int(&map, "after").unwrap_or(-1)).inspect(|_| crate::local::kept_there::view_of(shared, crate::wire::text(&map, "session")))
         }
         ["v1", "views", view] if id_ok(view) => {
             allowed(method == "DELETE")?;

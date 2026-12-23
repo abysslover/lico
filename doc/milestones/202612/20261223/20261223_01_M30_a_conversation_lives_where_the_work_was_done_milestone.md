@@ -1,7 +1,7 @@
 # M30 - A Conversation Lives Where The Work Was Done
 
 - Status: in_progress (closed on 2026-12-23 with `lico 0.10.3`, pull requests #42 to #45; opened again the same day by the owner's word for what it left undone: the phases from M30-P05 on)
-- Version: 1.1.0
+- Version: 1.1.1
 - Project: Lico
 - Updated: 2026-12-23
 - Follows: M29-P23 (`30f8433`, `lico 0.9.99`)
@@ -65,7 +65,7 @@ The owner's word of 2026-12-23, on reading the close: go on as recommended (the 
 | Phase | Scope | Target version | Status |
 |---|---|---|---|
 | M30-P05 | The window writes its state line when it says something new, not after every answer of the host (the owner's report) | `0.10.4` | done ([report](../../../reports/202612/20261223/20261223_11_M30-P05_state_line_report.md)) |
-| M30-P06 | After a restart of the host the tab of a chat kept on another computer shows its lines without the person typing first | `0.10.5` | planned |
+| M30-P06 | After a restart of the host the tab of a chat kept on another computer shows its lines without the person typing first | `0.10.5` | done ([report](../../../reports/202612/20261223/20261223_13_M30-P06_shown_when_looked_at_report.md)) |
 | M30-P07 | The test of the record that fails now and then, and the reads with a time limit that an interruption can cut short | `0.10.6` | planned |
 | M30-P08 | The word search on the other computer: what it does not read today | `0.10.7` | planned |
 | M30-P09 | What a person is told before a chat that another computer also opened is deleted | `0.10.8` | planned |

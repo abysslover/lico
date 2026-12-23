@@ -158,6 +158,17 @@ impl InputState {
     }
 }
 
+/// A conversation kept on another computer whose lines are not on the screen is read there when its tab is looked at, without holding the record (`M30-P06`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Looked {
+    /// A look is under way: a second one is not begun.
+    pub busy: bool,
+    /// A look that failed was said in the tab: a later one that fails again says nothing more.
+    pub failed: bool,
+    /// How many messages of the record a look put on the screen: a start that finds more shows the rest (another computer went on with the conversation since).
+    pub shown: Option<usize>,
+}
+
 pub struct Session {
     pub id: String,
     pub text_mode: bool, // records are UTF-8 lines (a provider session), not bytes to show as hex
@@ -204,6 +215,7 @@ pub struct Session {
     pub made_by: Option<String>, // the session whose agent asked for this one with `create` (S04c); in memory only, a restart of the host forgets it
     pub finished_seq: i64, // last sequence number at which a provider turn finished (`-1` until a turn finishes; `>> ` echo never updates it)
     pub unshown: bool, // the conversation is kept on another computer and its lines are not on the screen yet: the next start shows them from the record there (`M30-P02`); in memory only
+    pub looked: Looked, // the look at the record of such a conversation when its tab is looked at (`M30-P06`); in memory only
     pub tab_closed: bool, // dismissed from the workbench tab bar (`×`, `/exit`, `/quit`); conversation stays resumable in `Chats`
     pub peer_turn: crate::peer_turn::PeerTurn, // approved agent-to-agent (`mcp__lico__send`) reply routing state
     pub offered: lico_offered::Offered, // what the program offers for the model and the effort (M25-P14): Codex and agy fill it; Claude's lists come from its help
@@ -285,6 +297,7 @@ impl Session {
             made_by: None,
             finished_seq: -1,
             unshown: false,
+            looked: Looked::default(),
             tab_closed: false,
             peer_turn: Default::default(),
             offered: Default::default(),

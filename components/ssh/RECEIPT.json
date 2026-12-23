@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.2,
-    "peak_mib": 89.3,
-    "wall_s": 6.73
+    "compile_s": 1.1,
+    "peak_mib": 96.6,
+    "wall_s": 6.72
   },
-  "date": "2026-12-22",
-  "hash": "32beaca46604074cd781dc35bee2e8a4e7edb1e99983f3ae2bb01c3709cd1f9e",
+  "date": "2026-12-23",
+  "hash": "78338d00eaf7381d73c1fc2b4452ef394d0268d73762c747483e5dd190e7649c",
   "inputs": {
     "dependencies": [
       {
-        "hash": "e223f644e519e1b00e418c723ab2fd8c4f3f0fd9751f35173f95874f5b64e22a",
+        "hash": "84f2dd654cbaf5845cb1cae09adca1a15d448a4821db7b3410ae4bd37953aaaa",
         "name": "lico-core"
       },
       {
@@ -29,11 +29,11 @@
     "files": [
       [
         "Cargo.toml",
-        "d071cb4099f054986aee14a041514684018458cefae19b282efe8946c141441f"
+        "6c8a9672c1d13b4a4da704d67176b1a6040caa67373170bd7538d90626a1f5f1"
       ],
       [
         "SPEC.md",
-        "b2f96ff1efe71db10dd058c145386254bab4020d194c00420d532f15b505d8f8"
+        "cd1ab24666859639ad6ab6eebc03cabaf5880389974b46308dc5aa77a8b4cb35"
       ],
       [
         "src/lib.rs",
@@ -97,11 +97,11 @@
       ],
       [
         "src/ssh_record.rs",
-        "db5e61490289c7b45a1593bf05b3c41d4c7f001b7465a20165799d46bfdd19cb"
+        "c59dda92be10e2c485fc6d8fa50f085c533602ab4b411e5fffe1f0dc480c2daf"
       ],
       [
         "src/ssh_record_tests.rs",
-        "0782ed691e92e6f0d0ab34d64b1b6496c29a5581deef58ab46a69ef826b11600"
+        "19335a83beacf973c5cb909255bb5506943bbb582862b0f58ff2cf7eaaa0a56d"
       ],
       [
         "src/ssh_remote.rs",
@@ -128,11 +128,11 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 52,
+    "count": 53,
     "failed": 0,
     "ignored": 0,
-    "passed": 52
+    "passed": 53
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.6"
+  "version": "0.0.7"
 }

@@ -515,6 +515,7 @@ fn handle(shared: &Arc<Shared>, sub: &Arc<Sub>, raw: &[u8]) {
                     if text(&request, "kind") == "gui" {
                         crate::clipwrite::mark_gui(shared, body.get("view").and_then(Value::as_str).unwrap_or_default());
                     }
+                    crate::local::kept_there::view_of(shared, text(&request, "session"));
                     return; // the reply was queued under the session lock
                 }
                 Err(code) => Err(code),
@@ -545,6 +546,7 @@ fn stream_op(shared: &Arc<Shared>, sub: &Arc<Sub>, request: &Map<String, Value>,
         sub.clear_overflow(&guard.id);
         return reply(json!({"session": guard.id, "seq": guard.last_seq()}));
     }
+    crate::local::kept_there::looked_at(shared, &session, &mut guard); // lines that are on another computer are read there while the tab is shown (M30-P06)
     let after = int(request, "after").unwrap_or(-1);
     let want_snapshot = request.get("snapshot").and_then(Value::as_bool) == Some(true);
     let (oldest, last) = (guard.oldest(), guard.last_seq());
