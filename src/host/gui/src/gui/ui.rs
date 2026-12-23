@@ -116,7 +116,7 @@ pub struct UiState {
     pub menu_geom: MenuGeom,
     pub toolbar_geom: toolbar::ToolbarGeom,
     pub tab_scroll: usize, pub tab_ensure_visible: bool, pub tab_drag: Option<tab_drag::TabDrag>, pub folder_tabs: folder_tabs::FolderTabs, pub tabs_geom: tabs::TabsGeom, pub telemetry_geom: telemetry::TelemetryGeom, pub sidebar: super::sidebar::SidebarState, pub calls: super::call_view::CallViewState, pub mention: super::mention_popup::MentionPopupState, pub sandbox: Option<super::sandbox_ui::SandboxUi>, pub expanded_tools: std::collections::HashSet<(String, i64)>, pub block_fold: super::block_fold::State, pub theme: super::theme_host::State, pub links: filelink::State,
-    pub ticks: u64,
+    pub ticks: u64, pub said: super::state_line::Said, // the state line written last (`M30-P05`)
     pub copied: u64,
     pub clip_tx: Option<mpsc::Sender<clip::Job>>,
     pub header: String,
@@ -616,7 +616,7 @@ impl App {
             "start_screen": if self.ui.panel.is_none() && self.session.is_empty() && !self.active_call_open() { self.start_lines().join("\n") } else { String::new() },
             "layout": layout,
         });
-        dump["drag"] = self.ui.drag.json();
+        dump["drag"] = self.ui.drag.json(); dump["state_line"] = self.ui.said.json();
         dump["screen"] = json!(self.screen_dump()); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["continue"] = self.continue_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["sandbox"] = self.sandbox_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
         println!("{dump}");
         let _ = std::io::stdout().flush();

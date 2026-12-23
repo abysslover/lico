@@ -43,7 +43,7 @@ pub(crate) use lico_gui_transcript::{block_fold, blocks, times, tool_fold, trans
 mod transcript_host;
 mod ui;
 mod update;
-mod wire;
+mod wire; mod state_line;
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
@@ -212,16 +212,6 @@ impl App {
                 let _ = proxy.send_event(Ev::Host(update));
             });
         }
-    }
-
-    fn emit_state(&self, why: &str) {
-        println!(
-            "{{\"ev\":\"state\",\"why\":\"{}\",\"session\":\"{}\",\"view_resident\":{},\"line_buffer_lines\":{},\"cursor\":{},\"subscribed\":{},\"dups\":{},\"gaps\":{},\"resyncs\":{},\"known_sessions\":{}}}",
-            why, self.session, self.view.is_some(),
-            self.view.as_ref().map_or(0, |v| v.lines.len()),
-            self.cursor, self.subscribed, self.dups, self.gaps, self.resyncs, self.meta.len()
-        );
-        let _ = std::io::stdout().flush();
     }
 
     fn load_fonts(&mut self) {
@@ -508,10 +498,10 @@ impl App {
             Some("text") => emit_ime("text", self.ed.text()),
             Some("stress") => self.stress(),
             Some("hoststatus") => {
-                self.print_status = true;
+                self.print_status = true; self.ui.said.ask();
                 self.send("{\"op\":\"status\"}");
             }
-            Some("load") => self.send("{\"op\":\"status\"}"),
+            Some("load") => { self.ui.said.ask(); self.send("{\"op\":\"status\"}") }
             Some("clock") => self.card_clock(words.next(), words.next()), // tests only
             Some("quit") => {
                 if self.ui.enabled { self.flush_workspace_state(); }

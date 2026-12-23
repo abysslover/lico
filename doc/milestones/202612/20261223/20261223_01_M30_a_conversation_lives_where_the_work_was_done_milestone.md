@@ -1,7 +1,7 @@
 # M30 - A Conversation Lives Where The Work Was Done
 
-- Status: done (2026-12-23; M30-P01 `0.10.0` pull request #42, M30-P02 `0.10.1` pull request #43, M30-P03 `0.10.2` pull request #44, M30-P04 `0.10.3`; the owner's own look at it (G3) and the card OD-241 are open)
-- Version: 1.0.5
+- Status: in_progress (closed on 2026-12-23 with `lico 0.10.3`, pull requests #42 to #45; opened again the same day by the owner's word for what it left undone: the phases from M30-P05 on)
+- Version: 1.1.0
 - Project: Lico
 - Updated: 2026-12-23
 - Follows: M29-P23 (`30f8433`, `lico 0.9.99`)
@@ -58,6 +58,18 @@ So a connection per written line would cost a third of a second each time, and a
 | M30-P03 | The word search reads the chats kept on the computer the person is connected to | `0.10.2` | done ([report](../../../reports/202612/20261223/20261223_07_M30-P03_words_kept_there_report.md)) |
 | M30-P04 | The manual, what `lico archive` says of these records, the close of the milestone | `0.10.3` | done ([report](../../../reports/202612/20261223/20261223_09_M30-P04_close_report.md)) |
 
+## Phases after the close
+
+The owner's word of 2026-12-23, on reading the close: go on as recommended (the card OD-241 = A: the copies of the archive stay), improve what was not done and the limits, and stop the window writing log lines that say nothing new. One phase for each thing, in this order; a later phase gets its plan when its turn comes, and its scope is what its plan says.
+
+| Phase | Scope | Target version | Status |
+|---|---|---|---|
+| M30-P05 | The window writes its state line when it says something new, not after every answer of the host (the owner's report) | `0.10.4` | done ([report](../../../reports/202612/20261223/20261223_11_M30-P05_state_line_report.md)) |
+| M30-P06 | After a restart of the host the tab of a chat kept on another computer shows its lines without the person typing first | `0.10.5` | planned |
+| M30-P07 | The test of the record that fails now and then, and the reads with a time limit that an interruption can cut short | `0.10.6` | planned |
+| M30-P08 | The word search on the other computer: what it does not read today | `0.10.7` | planned |
+| M30-P09 | What a person is told before a chat that another computer also opened is deleted | `0.10.8` | planned |
+
 ## Notes
 
 - 2026-12-23: the version goes from `0.9.99` to `0.10.0` by the carry of the version rule (the patch has filled to 99); it is no minor raise by choice.
@@ -68,6 +80,8 @@ So a connection per written line would cost a third of a second each time, and a
 - 2026-12-23: M30-P02 is done (`0.10.1`). Beyond its plan: each line of the record says when it was said (the times of a conversation shown again come from the record, so a record written by `0.10.1` is not opened by `0.10.0`); a session is told the name of its own record after its first start, so that a record deleted from elsewhere is said to be gone; two causes of tests that failed now and then were found and repaired (an interrupted read taken for a closed connection, a stand-in program started while it was still open for writing). What it leaves: after a restart of the host the tab shows one line until the conversation goes on (reading the record when the tab is opened would show it at once and costs a connection per tab); deleting a chat that was opened from a second computer deletes it for the first too.
 - 2026-12-23: M30-P03 is done (`0.10.2`). The word search of the chats kept on another computer runs there, as the owner said ("managed by searching there after connecting"): the window searches the computer the left side is on, the words go on the standard input of the call and never on a command line, and what comes back is judged again here with the values of secrets hidden. What it leaves: there is no index there (the records are read at each search, 3 s and 64 MiB a call, then "More"); the Claude and Codex conversations of that computer are listed in Chats but their words are not searched; the two computers are not searched in one list.
 - 2026-12-23: M30-P04 is done (`0.10.3`) and closes the milestone. Found while preparing it: the archive (`lico archive`) had copied the record of such a chat while it was a file of this computer, and keeps that copy after the move, because it never deletes what it kept. The phase removes nothing; the status of the archive says what it does not copy and counts the copies that stay. Whether they stay is the card OD-241.
+- 2026-12-23: the owner read the close and said to go on as recommended, to improve what was not done and the limits, and to improve one more thing he saw: the lines `lico gui` leaves keep coming though they say nothing new. The card OD-241 is decided A by that word (nothing is removed from the archive). The milestone is open again for the phases from M30-P05 on; "When done" below is the close of the first four phases and gets a second part when these are done.
+- 2026-12-23: M30-P05 is done (`0.10.4`). What repeated was one line of the window's own state, written after every answer of the host, once a second: 29 of the 32 lines of 30 quiet seconds. It is written now when it says something new, or when a command asked for it.
 
 ## When done
 

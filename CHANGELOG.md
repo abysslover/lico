@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.4 — 2026-12-23 (`M30-P05`)
+
+- **The window writes its state line when it says something new, not after every answer of the host.** The owner's report of 2026-12-23: the terminal `lico gui` was started from kept getting lines that said nothing new. The window of a person asks the host for its state once a second, and one line of the window's own state (`{"ev":"state","why":"loaded",...}`) followed every answer. Measured before the change, in a window with one quiet conversation: 32 lines in 30 seconds, 29 of them the same line. After it: 4 lines, each different from the one before.
+  - The line after an answer of the host is written when it differs from the line written last. A line that answers a command on the window's input (`status`, `load`, `hoststatus`) or tells of an event (a conversation shown or hidden, a stream begun again) is written as before, so nothing that reads the window's output waits for a line that no longer comes.
+  - The window's own model (`ui`) counts the state lines it formed and the ones it wrote (`state_line`).
+- **The guide** no longer carries a version in its title (it said `0.9.26`); each of its points names the version it came with.
+- **After the close of M30**: the owner's word of 2026-12-23 opened the milestone again for what it left undone; this is the first of those phases.
+
 ## 0.10.3 — 2026-12-23 (`M30-P04`)
 
 - **The archive says what it does not copy, and what it keeps of a chat that moved.** The last phase of the owner's answer A to the card OD-239. The archive (`lico archive`) copies files of this computer and never deletes what it kept. The three phases before moved the record of a Local LLM chat over ssh to the computer where its work is done and left no line of it here, but the archive was not looked at, and nothing said what follows for it.
