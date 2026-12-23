@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.12 — 2026-12-23 (`M30-P13`)
+
+- **Nothing you see changes. A change inside a source file of a component that its own tests hold no longer runs the tests of the modules that use the component, and a tool says with numbers which files those are.**
+  - **The measure** (`python -m lico_measure.solid`): every small fault that can be made in a source file (a comparison swapped, `&&` for `||`, `true` for `false`, a negation dropped and the like) is made in a copy of the tree, one at a time, and the component's own tests are run. A file every such fault of which is noticed is solid and gets a record (`tests/solid.toml`). 50 of the 53 components could be measured: their own tests notice 6,148 of 8,790 faults (69.9 %), and 63 of 302 source files are solid. `lico-core`: 219 of 448 (48.9 %), 3 of 17 files; half of what it does is held only by the tests of the host that use it.
+  - **The selection**: a change inside a solid file selects the component's own tests and no test of its users, as long as the record is of the file and of the tests as they are, what the file promises is unchanged, no text or number in its bodies changed, and no test of the component was taken away. A change of `components/core/src/grants.rs` selected 158 files of the suite and selects 4; summed over the 63 solid files, 1,940 and 252. Every other change selects as before.
+  - **A changed source runs in a cage** (`src/lico_measure/cage.py`): it writes only under the build and scratch folders of the measure, a signal reaches only what was started inside, its home and temporary folders are empty folders of the scratch, and it ends with its time. The first surveys of this phase ran without one; a fault in a check made a test end the build that ran it, the surveys were stopped, the machine was looked over (nothing found damaged), and nothing ran again before the cage and its tests stood.
+  - Not done: the files that are not solid stay wide; making them solid is tests to write in the components. Three components cannot be measured in the cage (`lico-sandbox`, `lico-screen`, `lico-search`: their tests write under `/tmp` or `/dev/shm`).
+
 ## 0.10.11 — 2026-12-23 (`M30-P12`)
 
 - **Nothing you see changes. A change of a component's version line no longer runs most of the suite, and two tests that were red on `main` are repaired.**

@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .pygraph import importers, python_graph      # the Python import graph, a module of its own since M30-P08
+from .solid import solid_change
 from .manifests import component_manifest_change, entered, git_show, narrow_change, version_readers      # what of a manifest changed, a module of its own since M30-P12
 
 REPO = Path(__file__).resolve().parents[2]
@@ -595,6 +596,9 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
             elif path.endswith(".md") or path.startswith(f"components/{comp_dir}/tests/"):
                 result.components |= {name} | {packages[d][0] for d in dependents}
                 result.reasons.append((path, f"component {name} test/doc: component tests only"))
+            elif (kept := solid_change(path, files, base, root))[0]:
+                result.components |= {name} | {packages[d][0] for d in dependents}
+                result.reasons.append((path, f"component {name}, a solid file whose promises and tests are as they were: its own tests, and no test of those that use it"))
             else:
                 result.components |= {name} | {packages[d][0] for d in dependents}
                 submods = _component_submods(comp_dir, path, files, root)
@@ -603,7 +607,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
                 areas = set().union(*(set(module_areas.get(m, ["*"])) for m in prod_users)) if prod_users else set()
                 result.cargo |= {rust_filter(m, homes, g_homes, i_homes) for m in sorted(cargo_users)}
                 result.files |= {f for f in test_files if runs(f, areas)} if prod_users else set()
-                result.reasons.append((path, f"component {name}: its own tests; consumers {', '.join(sorted(cargo_users)) or 'none'}; their own tests only"))
+                result.reasons.append((path, f"component {name}: its own tests; consumers {', '.join(sorted(cargo_users)) or 'none'}; their own tests only" + (f"; not solid: {kept[1]}" if kept[1] else "")))
             if (source := next((entry for entry in tmap.get("sources", []) if glob_match(path, entry["glob"])), None)):
                 result.files |= importers(graph, set(source["tests"])) & set(test_files)
                 result.cargo |= set(source.get("cargo", []))

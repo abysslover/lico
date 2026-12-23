@@ -4,7 +4,7 @@ These are guards of every change: they read the whole tree, a file read each. Th
 is renamed selects the whole suite with no receipt honoured, and a name is not worth that run."""
 import re
 
-from lico_measure import testmap
+from lico_measure import solid, testmap
 
 # ---- the place of a session tab (M28-P09) ------------------------------------------------------------
 #
@@ -223,3 +223,17 @@ def test_the_rule_names_the_forms_of_a_program_a_test_wrote_itself_and_lets_the_
     modes = "fn f() {\n    std::fs::create_dir_all(&at).unwrap();\n    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)).unwrap();\n    std::fs::write(&note, text).unwrap();\n    std::fs::set_permissions(&note, std::fs::Permissions::from_mode(0o640)).unwrap();\n    std::fs::write(&other, text).unwrap();\n    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)).unwrap();\n    // std::fs::copy(a, b)\n}\n"
     far = written.replace("unwrap();\n    std::fs::set_permissions", "unwrap();\n" + "    let _ = 1;\n" * NEAR + "    std::fs::set_permissions")
     assert programs_written_by_a_test({"f_tests.rs": helper, "g_tests.rs": modes, "h_tests.rs": far}) == []
+
+
+# ---- a record of a solid file is of the tree as it is (M30-P13) -----------------------------------------
+#
+# `tests/solid.toml` says which source files of the components are held by the tests of their own component, and the selection leaves the tests of the
+# users of a component out of a change inside such a file. A record is the hash of the file and of the test code of its component when every small
+# change of the file was noticed. A commit that changes the file, or the tests of its component, and leaves the record as it was would keep a line
+# in the tree that says something nobody measured: the next change of the file would then have to find that out. So no commit holds such a record.
+# The rule's own test, on small trees, is in tests/test_selection_solid.py.
+#
+
+def test_every_record_of_a_solid_file_is_of_the_file_and_of_the_tests_as_they_are():
+    old = solid.stale(testmap.REPO)
+    assert old == [], "measure them again (`python -m lico_measure.solid again`), which takes away those that no longer hold: " + "; ".join(f"{path}: {why}" for path, why in old)

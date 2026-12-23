@@ -15,6 +15,7 @@
 #   [always]     guards that read the source and test files of the whole tree: they run for every change that is not inert
 #   [everywhere] guards that read the text of every tracked file: they run for every change, an inert one too, and their receipt names every file
 #   [tree]       tests that read WHICH files exist, not their text: their receipt names the list of the tracked files, and they run when a file leaves or enters the tree
+#   tests/solid.toml (not a table of this file): the sources of components that their own tests hold; a change inside one selects no test of those that use the component
 #   [[sources]]  files that tests read or start by path, not by import (`cargo = ["module::"]`: also read by that module's unit tests)
 #   [[inert]]    files no test reads (each says why)
 # A changed file that none of these explains selects EVERYTHING. A test file that is not listed under [areas] is assumed to
@@ -140,6 +141,8 @@
 "tests/test_rig_teardown.py" = ["gui_window"]
 "tests/test_selection.py" = []
 "tests/test_selection_manifests.py" = []
+"tests/test_cage.py" = []
+"tests/test_selection_solid.py" = []
 "tests/test_job_tmp.py" = []
 "tests/test_receipt_at_once.py" = []
 "tests/test_session_actions_window.py" = ["gui_cards"]
@@ -498,6 +501,11 @@ tests = ["tests/test_selection.py"]
 glob = "src/host/hostd/build.rs"
 tests = ["tests/test_build_commit.py"]
 reason = "the build script that bakes the commit in: the test compiles it alone and runs it in throw-away repositories"
+
+[[sources]]
+glob = "tests/solid.toml"
+tests = ["tests/test_selection_solid.py"]
+reason = "the records of the source files of components that their own tests hold (M30-P13): read by the selection for the file that changed, and looked over by this test; a record that is wrong selects nothing less, and the publication runs the changed records again"
 
 [[sources]]
 glob = "pyproject.toml"

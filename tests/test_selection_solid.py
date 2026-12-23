@@ -1,0 +1,392 @@
+"""A source file of a component that its own tests hold keeps the tests of those that use the component out of a change inside it
+(src/lico_measure/solid.py, asked by src/lico_measure/testmap.py) - on small git trees written for the purpose, and once with a real, tiny crate that
+cargo builds. Of the real tree only the records are read (tests/solid.toml)."""
+import re
+import subprocess
+
+import pytest
+
+from lico_measure import solid, testmap
+
+HOSTD = "src/host/hostd/src/"
+GUARD, HOST = "tests/test_guard.py", "tests/test_host.py"
+TMAP = {"areas": {GUARD: [], HOST: ["host"]}, "rust": {"modules": {"x": ["host"]}}, "always": {"tests": [GUARD]}, "inert": [{"glob": "**/*.md", "reason": "documents"}]}
+KEEP, KEEP_TESTS, CONTRACT = "components/a/src/keep.rs", "components/a/src/keep_tests.rs", "components/a/tests/contract.rs"
+KEEP_TEXT = """//! Keeps a count.
+pub const CAP: usize = 4;
+
+pub struct Keep { solid: usize }
+
+impl Keep {
+    pub fn add(&mut self, more: usize) -> bool {
+        if self.solid + more > CAP {
+            return false;
+        }
+        self.solid += more;
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_count_over_the_cap_is_refused() { assert!(!super::Keep { solid: 4 }.add(1)); }
+}
+"""
+TREE = {
+    "components/a/Cargo.toml": '[package]\nname = "lico-a"\nversion = "0.0.1"\n',
+    "components/a/src/lib.rs": "pub mod keep;\n#[cfg(test)]\nmod keep_tests;\n",
+    KEEP: KEEP_TEXT,
+    KEEP_TESTS: "#[test]\nfn the_cap_is_four() { assert_eq!(crate::keep::CAP, 4); }\n",
+    CONTRACT: "#[test]\nfn a_count_under_the_cap_is_taken() { assert!(lico_a::keep::Keep::new().add(1)); }\n",
+    "components/b/Cargo.toml": '[package]\nname = "lico-b"\nversion = "0.0.1"\n\n[dependencies]\nlico-a = { path = "../a" }\n',
+    "components/b/src/lib.rs": "pub fn g() { lico_a::keep::CAP; }\n",
+    HOSTD + "lib.rs": "pub mod x;\n", HOSTD + "x.rs": "use lico_a::keep::Keep;\n",
+    GUARD: "def test_it(): pass\n", HOST: "def test_it(): pass\n",
+}
+ALL_NOTICED = {"built": 5, "noticed": 5, "no_end": 0, "no_build": 0, "missed": []}
+
+
+def git(root, *args):
+    done = subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def write(root, files):
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
+def a_tree(tmp_path, measured=True):
+    """The small tree, committed; with `measured`, the record of the kept file as a measure would have written it, committed too."""
+    root = tmp_path / "tree"
+    root.mkdir(parents=True)
+    git(root, "init", "-q")
+    write(root, TREE)
+    if measured:
+        assert solid.record({KEEP: ALL_NOTICED}, root=root) == [KEEP]
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "the tree")
+    return root
+
+
+def asked(root, path=KEEP):
+    files = git(root, "ls-files", "-co", "--exclude-standard").splitlines()
+    got = testmap.select([path], TMAP, files, root)
+    return got, next(why for p, why in got.reasons if p == path)
+
+
+def test_what_a_source_promises_its_bodies_and_its_tests_are_told_apart():
+    text = '''use std::fmt; // a comment with a brace {
+pub struct S<'a> { name: &'a str, open: char, call: fn(u32) -> u32 }
+/* a block { comment /* nested } */ still */
+pub const OPEN: char = '{';
+pub trait T {
+    fn told(&self) -> String;
+    fn said(&self) -> String {
+        let brace = "} not the end {";
+        format!(r#"raw " }} "#)
+    }
+}
+impl S<'_> {
+    pub fn one_line(&self) -> usize { self.name.len() }
+    pub fn long(
+        &self,
+        more: usize,
+    ) -> usize {
+        self.name.len() + more
+    }
+}
+impl Made for fn() -> u8 {
+    const SIZE: usize = 1;
+}
+#[cfg(test)]
+use std::collections::HashMap;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn it_holds() { assert_eq!(1 + 1, 2); }
+}
+#[test]
+fn alone() {
+    assert!(true);
+}
+'''
+    got = solid.parts(text)
+    assert got["bodies"] == ['let brace = "} not the end {";', 'format!(r#"raw " }} "#)', "}", "self.name.len() + more", "}"]
+    assert got["tests"] == ["#[cfg(test)]", "use std::collections::HashMap;", "#[cfg(test)]", "mod tests {", "use super::*;", "#[test]", "fn it_holds() { assert_eq!(1 + 1, 2); }", "}",
+                            "#[test]", "fn alone() {", "assert!(true);", "}"]
+    assert got["promise"] == ["use std::fmt;", "pub struct S<'a> { name: &'a str, open: char, call: fn(u32) -> u32 }", "pub const OPEN: char = '{';", "pub trait T {",
+                              "fn told(&self) -> String;", "fn said(&self) -> String {", "}", "impl S<'_> {", "pub fn one_line(&self) -> usize { self.name.len() }",
+                              "pub fn long(", "&self,", "more: usize,", ") -> usize {", "}",
+                              "impl Made for fn() -> u8 {", "const SIZE: usize = 1;", "}"], "the type of a function pointer opens no body: what stands in that `impl` is promised"
+    assert solid.parts("#![cfg(test)]\nfn helper() -> bool { true }\n")["promise"] == []
+    try:
+        solid.parts("fn open() {\n")
+        raise AssertionError("a source whose braces do not balance was read")
+    except ValueError:
+        pass
+
+
+def test_the_texts_the_characters_and_the_numbers_of_the_bodies_are_counted_and_no_other():
+    text = '''pub const CAP: usize = 40;
+pub fn said(n: usize, pair: (u8, u8)) -> String { format!("one line {n} 7") }
+pub fn long(n: usize, pair: (u8, u8)) -> String {
+    // a comment with "a text", 'c' and 99
+    let wide = n + 12 + 0x1F + 1_000u64 as usize + pair.0 as usize; // 13
+    for _ in 0..5 {}
+    let half = 1.5e3 * 2.0;
+    let gap = " ";
+    let raw = r#"raw "text" 3"#;
+    let two = "first
+        second";
+    let c = ('x', '\\n', b'y');
+    format!("{wide} {gap}{raw}{two} {half} {c:?} v2")
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn it() { assert_eq!(super::long(1, (2, 3)).len(), 77, "seventy-seven"); }
+}
+'''
+    got = solid.values(text)
+    numbers = {k: v for k, v in got.items() if k[0].isdigit()}
+    assert numbers == {"12": 1, "0x1F": 1, "1_000u64": 1, "0": 1, "5": 1, "1.5e3": 1, "2.0": 1}, "no number of a promise, a comment, a text, a field of a pair or a name"
+    texts = sorted(k for k in got if k[0] in 'r"')
+    assert texts == ['" "', '"first\n        second"', '"{wide} {gap}{raw}{two} {half} {c:?} v2"', 'r#"raw "text" 3"#']
+    assert sorted(k for k in got if k[0] == "'") == ["'\\n'", "'x'", "'y'"] and sum(got.values()) == 7 + 4 + 3
+    for old, new in [('" "', '"  "'), ("0..5", "0..6"), ("'x'", "'z'"), ("second", "third"), ("2.0", "2.5"), ("0x1F", "0x2F"), ("{half}", "{half:.1}")]:
+        assert solid.values(text.replace(old, new)) != got, (old, new)
+    for old, new in [("= 40;", "= 41;"), ("and 99", "and 98"), ("pair.0", "pair.1"), ("3)).len(), 77", "4)).len(), 78"), ("let gap", "let gaps"), ("one line {n} 7", "one line {n} 8")]:
+        assert solid.values(text.replace(old, new)) == got, (old, new)
+
+
+def test_the_small_changes_leave_tests_comments_strings_and_declarations_alone():
+    got = [(no, kind, old, new) for no, kind, _, old, new in solid.changes(KEEP_TEXT)]
+    assert got == [(8, "gt", " > ", " <= "), (8, "plus", " + ", " - "), (9, "false", "false", "true"), (11, "plus_eq", " += ", " -= "), (12, "true", "true", "false")]
+    quiet = ('const A: bool = true;\nfn f() -> bool {\n    let said = "a == b && true"; // x != y\n    assert!(1 == 1);\n    said.len() == 0\n}\n'
+             "#[cfg(test)]\nmod tests {\n    fn helper() -> bool { 1 == 2 }\n}\n")
+    assert [(no, kind) for no, kind, *_ in solid.changes(quiet)] == [(5, "eq")]
+
+
+def test_a_change_inside_a_solid_file_selects_the_tests_of_its_component_and_no_test_of_those_that_use_it(tmp_path):
+    root = a_tree(tmp_path)
+    write(root, {KEEP: KEEP_TEXT.replace("self.solid += more;", "self.solid = self.solid + more;")})
+    got, why = asked(root)
+    assert "not solid: its record is of another content of the file" in why and HOST in got.files, "a file that changed has to earn its record again"
+    assert solid.stale(root) == [(KEEP, "the file changed since it was measured")]
+    assert solid.record({KEEP: ALL_NOTICED}, root=root) == [KEEP] and solid.stale(root) == []
+    got, why = asked(root)
+    assert got.files == {GUARD} and got.components == {"lico-a", "lico-b"} and not got.cargo, why
+    assert "a solid file" in why and "no test of those that use it" in why
+
+    bare = a_tree(tmp_path / "bare", measured=False)
+    write(bare, {KEEP: KEEP_TEXT.replace("self.solid += more;", "self.solid = self.solid + more;")})
+    got, why = asked(bare)
+    assert HOST in got.files and "solid" not in why, "a file with no record selects as it did"
+
+
+def test_a_solid_file_asks_those_that_use_it_when_its_promise_or_the_tests_of_its_component_changed(tmp_path):
+    body = KEEP_TEXT.replace("self.solid += more;", "self.solid = self.solid + more;")
+    cases = [
+        ("what it promises changed", {KEEP: body.replace("pub const CAP: usize = 4;", "pub const CAP: usize = 5;")}),
+        ("what it promises changed", {KEEP: body.replace("more: usize) -> bool", "more: usize, _why: &str) -> bool")}),
+        ("a text or a number in the bodies of its functions changed", {KEEP: body.replace("return false;", "return more == 0;")}),
+        ("a text or a number in the bodies of its functions changed", {KEEP: body.replace("return false;", 'return "no" == "yes";')}),
+        ("a text or a number in the bodies of its functions changed", {KEEP: body.replace("return false;", "return 'n' == 'y';")}),
+        ("a line of the tests of its component was taken away or changed", {KEEP: body, KEEP_TESTS: TREE[KEEP_TESTS].replace("4);", "5);")}),
+        ("a line of the tests of its component was taken away or changed", {KEEP: body, CONTRACT: "\n"}),
+        ("a line of the tests of its component was taken away or changed", {KEEP: body.replace("solid: 4 }.add(1)", "solid: 4 }.add(2)")}),
+    ]
+    for n, (said, files) in enumerate(cases):
+        root = a_tree(tmp_path / str(n))
+        write(root, files)
+        assert solid.record({KEEP: ALL_NOTICED}, root=root) == [KEEP]
+        got, why = asked(root)
+        assert f"not solid: {said}" in why and HOST in got.files, (said, why)
+
+    root = a_tree(tmp_path / "later")
+    write(root, {KEEP: body})
+    assert solid.record({KEEP: ALL_NOTICED}, root=root) == [KEEP]
+    write(root, {CONTRACT: TREE[CONTRACT] + "#[test]\nfn one_more() {}\n"})
+    got, why = asked(root)
+    assert "not solid: its record is of other tests of the component" in why and HOST in got.files, "tests that changed after the measure are not the tests that noticed"
+    assert solid.stale(root) == [(KEEP, "the tests of its component changed since it was measured")]
+    assert solid.record({KEEP: ALL_NOTICED}, root=root) == [KEEP]
+    got, why = asked(root)
+    assert got.files == {GUARD}, "a test that was added takes nothing away: " + why
+    write(root, {KEEP: body + "// a note\n"})
+    assert solid.record({KEEP: ALL_NOTICED}, root=root) == [KEEP]
+    assert asked(root)[0].files == {GUARD}, "a comment is no promise"
+
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "bodies and a test")
+    first = git(root, "rev-list", "--max-parents=0", "HEAD").strip()
+    write(root, {KEEP: body.replace("pub const CAP: usize = 4;", "pub const CAP: usize = 5;")})
+    assert solid.record({KEEP: ALL_NOTICED}, root=root) == [KEEP]
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "another cap")
+    write(root, {KEEP: body.replace("pub const CAP: usize = 4;", "pub const CAP: usize = 5;").replace("return false;", "return more > CAP;")})
+    assert solid.record({KEEP: ALL_NOTICED}, root=root) == [KEEP]
+    files = git(root, "ls-files", "-co", "--exclude-standard").splitlines()
+    assert testmap.select([KEEP], TMAP, files, root).files == {GUARD}, "against the commit before it, only a body changed"
+    assert HOST in testmap.select([KEEP], TMAP, files, root, base=first).files, "against the first commit, the cap changed too"
+
+    new = "components/a/src/fresh.rs"
+    write(root, {new: "pub fn f() -> bool {\n    true\n}\n"})
+    assert solid.record({new: ALL_NOTICED}, root=root) == [new]
+    got, why = asked(root, new)
+    assert "not solid: the file is new" in why and HOST in got.files
+
+
+def test_a_file_one_change_of_which_went_unnoticed_gets_no_record_and_loses_the_one_it_had(tmp_path):
+    root = a_tree(tmp_path)
+    missed = {"built": 5, "noticed": 4, "no_end": 0, "no_build": 0, "missed": [(8, "gt", "if self.solid + more > CAP {")]}
+    assert solid.record({KEEP: missed}, root=root) == [] and solid.records(root) == {}
+    nothing = {"built": 0, "noticed": 0, "no_end": 0, "no_build": 2, "missed": []}
+    assert solid.record({KEEP: nothing}, root=root) == [], "a file no change of which was built has shown nothing"
+    assert not solid.holds(nothing) and not solid.holds(missed) and solid.holds(ALL_NOTICED)
+    assert solid.record({KEEP: ALL_NOTICED}, root=root) == [KEEP] and solid.stale(root) == []
+    (root / KEEP).unlink()
+    assert solid.stale(root) == [(KEEP, "no source of a component is there")], "the record of a file that is gone is to be taken away"
+
+
+LIB = "components/tiny/src/lib.rs"
+NO_SPACE = "error: failed to write `target/x`\n\nCaused by:\n  No space left on device (os error 28)\n"
+
+
+def test_only_what_cargo_says_of_a_test_is_a_change_noticed_and_an_end_it_does_not_know_is_one_that_went_unnoticed(tmp_path, monkeypatch):
+    died = "error: test failed, to rerun pass `-p lico-tiny --lib`\n\nCaused by:\n  process didn't exit successfully: `tiny-0f` (signal: 6, SIGABRT: process abort signal)\n"
+    for code, out, end in [
+        (0, "test tests::a ... ok\n\ntest result: ok. 1 passed; 0 failed\n", ("survived", "")),
+        (101, "test tests::a ... FAILED\ntest tests::b ... ok\n\ntest result: FAILED. 1 passed; 1 failed\n\nerror: test failed, to rerun pass `--lib`\n", ("noticed", "tests::a")),
+        (101, "running 2 tests\n\nthread 'tests::a' has overflowed its stack\n" + died, ("noticed", "a test program died")),
+        (101, "error: doctest failed, to rerun pass `-p lico-tiny --doc`\n", ("noticed", "a test program died")),
+        (101, "running 2 tests\ntest tests::roomy ... memory allocation of 1073741824 bytes failed\ntest tests::strict ... " + died, ("noticed", "a test program died")),
+    ]:
+        assert solid._end(code, out) == end, out
+    assert solid._end(101, "error[E0308]: mismatched types\nerror: could not compile `lico-tiny` (lib test) due to 1 previous error\n")[0] == "no_build"
+    for out in [NO_SPACE, "error: package ID specification `lico-tiny` did not match any packages\n", ""]:
+        assert solid._end(101, out)[0] == "unknown", "a run that ended for a reason that is no test is never a change noticed"
+    assert solid._end(97, "cage: Landlock: Operation not permitted\n")[0] == "unknown", "a cage that could not be made says nothing of the tests"
+
+    root, text = tmp_path / "tree", "pub fn larger(a: i32, b: i32) -> bool {\n    a > b\n}\n"
+    a_crate(root, text)
+
+    def a_run(copy, place, package, limit, root):
+        return ("survived", "", 0.1) if (copy / LIB).read_text() == text else ("unknown", NO_SPACE, 0.1)
+    monkeypatch.setattr(solid, "_run_tests", a_run)
+    got = solid.measure([LIB], root=root, work=tmp_path / "work", workers=1)[LIB]
+    assert (got["built"], got["noticed"]) == (1, 0) and not solid.holds(got), got
+    assert got["missed"] == [(2, "gt", "a > b   [the run ended in a way the measure does not know: No space left on device (os error 28)]")]
+
+    for gone in ("prlimit", "setsid"):                           # without them a test program has no limit of memory and no group of its own
+        monkeypatch.setattr(solid.shutil, "which", lambda name, gone=gone: None if name == gone else "/usr/bin/" + name)
+        with pytest.raises(SystemExit, match="the measure needs"):
+            solid._caged_env(root, tmp_path / "scratch")
+
+
+def a_crate(root, text):
+    root.mkdir()
+    git(root, "init", "-q")
+    write(root, {"Cargo.toml": '[workspace]\nmembers = ["components/tiny"]\nresolver = "2"\n',
+                 "components/tiny/Cargo.toml": '[package]\nname = "lico-tiny"\nversion = "0.0.1"\nedition = "2021"\n', LIB: text,
+                 "Cargo.lock": '# This file is automatically @generated by Cargo.\n# It is not intended for manual editing.\nversion = 4\n\n[[package]]\nname = "lico-tiny"\nversion = "0.0.1"\n'})
+
+
+def test_a_change_that_makes_the_tests_run_without_end_is_stopped_counted_as_noticed_and_counted_apart(tmp_path, monkeypatch):
+    root = tmp_path / "tree"
+    a_crate(root, "pub fn halvings(from: u32) -> u32 {\n    let (mut n, mut steps) = (from, 0);\n    loop {\n        if n <= 1 {\n            break;\n        }\n"
+                  "        n /= 2;\n        steps += 1;\n    }\n    steps\n}\n\n"
+                  "#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn halves() { assert!(halvings(EIGHT.trim().parse().unwrap()) == 3 && halvings(1) == 0); }\n"
+                  '    const EIGHT: &str = include_str!("../../../tests/fixtures/eight.txt");\n}\n')
+    write(root, {"tests/fixtures/eight.txt": "8\n"})          # a source may read a fixture of the tree: the copy holds those too
+    monkeypatch.setattr(solid, "PATIENCE", (5.0, 2))
+    got = solid.measure([LIB], root=root, work=tmp_path / "work", workers=1)[LIB]
+    assert got["built"] == 3 and got["noticed"] == 3 and got["missed"] == [], f"`<=` to `>`, `break;` to `continue;` (a loop without end), `+=` to `-=`: {got}"
+    assert got["no_end"] >= 1, "the loop without end is counted among those noticed, and apart: a record earned by waiting is worth less"
+
+
+def test_what_a_changed_source_does_stays_in_the_cage(tmp_path, monkeypatch):
+    monkeypatch.setenv("LICO_NOT_FOR_THE_CAGE", "a key")
+    monkeypatch.setenv("DISPLAY", ":0")
+    root = tmp_path / "tree"
+    a_crate(root, "pub fn tidy(keep: bool, path: &str) -> bool {\n    if !keep {\n        return std::fs::remove_file(path).is_ok();\n    }\n    false\n}\n\n"
+                  'pub fn stop(mine: bool) -> bool {\n    if !mine {\n        return std::process::Command::new("sh").args(["-c", "kill -TERM 0"]).status().is_ok();\n    }\n    false\n}\n\n'
+                  "#[cfg(test)]\nmod tests {\n    #[test]\n    fn a_kept_file_stays() {\n"
+                  '        let guarded = concat!(env!("CARGO_MANIFEST_DIR"), "/guarded.txt");\n'
+                  "        assert!(!super::tidy(true, guarded));\n        assert!(std::path::Path::new(guarded).exists());\n    }\n"
+                  "    #[test]\n    fn nothing_is_stopped() { assert!(!super::stop(true)); }\n"
+                  "    #[test]\n    fn the_places_are_of_the_cage_and_empty() {\n        let of = |name: &str| std::env::var(name).unwrap_or_default();\n"
+                  '        assert!(of("HOME").ends_with("/scratch/home") && of("XDG_RUNTIME_DIR").ends_with("/scratch/run") && of("TMPDIR").ends_with("/scratch/tmp"));\n'
+                  '        assert!(of("LICO_NOT_FOR_THE_CAGE").is_empty() && of("DISPLAY").is_empty() && of("DBUS_SESSION_BUS_ADDRESS").is_empty());\n'
+                  '        assert!(!of("TMPDIR").contains("a_long_name"), "a socket of a test lives under this folder, and its whole name has 107 bytes at most");\n'
+                  '        let mark = std::path::Path::new(&of("TMPDIR")).join("mark");\n'
+                  '        assert!(!mark.exists(), "what an earlier run left is still there");\n        std::fs::write(&mark, "left").unwrap();\n    }\n'
+                  "    #[test]\n    fn a_hundred_threads_at_once_have_room() {\n        let gate = std::sync::Arc::new(std::sync::Barrier::new(100));\n"
+                  "        let all: Vec<_> = (0..100u8).map(|i| {\n            let gate = gate.clone();\n"
+                  "            std::thread::spawn(move || {\n                let held = vec![i; 4096];\n                gate.wait();\n                held.len()\n            })\n        }).collect();\n"
+                  "        assert!(all.into_iter().all(|thread| thread.join().unwrap() == 4096));\n    }\n}\n")
+    write(root, {"components/tiny/guarded.txt": "kept\n"})
+    (tmp_path / "work").mkdir()
+    (tmp_path / ("a_long_name_that_is_a_link_" * 3)).symlink_to(tmp_path / "work")
+    got = solid.measure([LIB], root=root, work=tmp_path / ("a_long_name_that_is_a_link_" * 3), workers=1)[LIB]
+    assert (tmp_path / "work" / "tree0" / "components/tiny/guarded.txt").read_text() == "kept\n", "the change that removes what it was told to keep removed it: nothing held it"
+    assert (got["built"], got["noticed"]) == (6, 3) and [m[:2] for m in got["missed"]] == [(2, "not"), (3, "ok"), (10, "ok")], (
+        f"with `if keep` the file is asked to be removed, the cage refuses, and the test sees a file that stayed; with `if mine` the test program "
+        f"signals its group, which is itself alone (the build goes on and says that a test program died): {got}")
+
+
+def test_the_measure_runs_the_tests_of_the_component_for_each_change_and_says_which_went_unnoticed(tmp_path, monkeypatch):
+    root = tmp_path / "tree"
+    lib = LIB
+    source = ("pub fn larger(a: i32, b: i32) -> bool {\n    a > b\n}\n\npub fn both(a: bool, b: bool) -> bool {\n    a && b\n}\n\n"
+              "pub fn next_even(from: i32) -> i32 {\n    let mut n = from;\n    loop {\n        n += 1;\n        if n % 2 == 1 { continue; }\n        break n;\n    }\n}\n\n"
+              "pub fn depth(n: u32) -> u32 {\n    if n == 0 { return 0; }\n    1 + depth(n - 1)\n}\n")
+    even = "assert!(next_even(1) == 2 && next_even(2) == 4); assert!(depth(3) == 3);"
+    roomy = "    #[test]\n    fn roomy() { let big: Vec<u8> = Vec::with_capacity(1 << 30); assert!(big.capacity() >= 1 << 30); }\n"
+    strict = f"#[cfg(test)]\nmod tests {{\n    use super::*;\n    #[test]\n    fn strict() {{ assert!(larger(2, 1) && !larger(1, 1)); assert!(both(true, true) && !both(true, false)); {even} }}\n{roomy}}}\n"
+    loose = f"#[cfg(test)]\nmod tests {{\n    use super::*;\n    #[test]\n    fn loose() {{ assert!(larger(2, 1) && !larger(1, 1)); assert!(both(true, true)); {even} }}\n}}\n"
+    a_crate(root, source + strict)
+    got = solid.measure([lib], root=root, work=tmp_path / "work", workers=1)
+    assert got[lib] == {"built": 7, "noticed": 7, "no_end": 0, "no_build": 1, "missed": []}, (
+        "eight changes; `break;` for `continue;` does not build, and a change that does not build shows nothing; "
+        "`depth(n + 1)` never comes back and the test program dies of it, which is a change noticed")
+    assert solid.record(got, root=root) == [lib] and solid.records(root)[lib]["changes"] == 7
+    assert (root / lib).read_text() == source + strict and (tmp_path / "work" / "tree0" / lib).read_text() == source + strict, "the change is made in a copy, and taken back there"
+
+    write(root, {lib: source + loose})
+    got = solid.measure([lib], root=root, work=tmp_path / "work", workers=1)
+    assert got[lib]["noticed"] == 6 and got[lib]["missed"] == [(6, "and", "a && b")], got
+    assert solid.record(got, root=root) == [] and solid.records(root) == {}, "the record it had is gone"
+
+    write(root, {lib: source + strict.replace("larger(2, 1)", "larger(1, 2)")})
+    try:
+        solid.measure([lib], root=root, work=tmp_path / "work", workers=1)
+        raise AssertionError("tests that fail as the tree is were taken for tests that notice")
+    except SystemExit as refused:
+        assert "do not pass as the tree is" in str(refused)
+
+    write(root, {lib: source + strict})
+    monkeypatch.setattr(solid, "MEMORY", 1 << 29)                # a test program may not ask for memory without end: `roomy` asks for more than this
+    try:
+        solid.measure([lib], root=root, work=tmp_path / "work", workers=1)
+        raise AssertionError("a test program asked for more memory than the measure gives, and got it")
+    except SystemExit as refused:
+        assert "do not pass as the tree is" in str(refused) and "a test program died" in str(refused)
+
+
+def test_the_records_of_the_tree_name_tracked_sources_of_components_once_and_in_order():
+    found = list(solid.records().values())
+    tracked = set(testmap.tracked())
+    names = [r["file"] for r in found]
+    assert names == sorted(set(names)), "one record a file, in order (the measure writes them so)"
+    assert len(names) == 63, ("the number of solid files is written here so that a record cannot come or go unseen: a file that was made solid raises "
+                              f"it, a file whose record was dropped lowers it, and either is said in the commit that changes this line (now {len(names)})")
+    for r in found:
+        assert r["file"] in tracked and solid.component_of(r["file"]) and not solid.TEST_FILE.search(r["file"]), r["file"]
+        assert re.fullmatch(r"[0-9a-f]{64}", r["source"]) and re.fullmatch(r"[0-9a-f]{64}", r["tests"]) and r["changes"] >= 1, r
