@@ -16,7 +16,7 @@ const KEPT: &str = "s00000000000000aa";
 fn stepped() -> Far {
     let far = Far::new(crate::testing::STEPPED_FIRST);
     std::fs::create_dir_all(far.dir.join("bin")).unwrap();
-    crate::testing::stand_in(&far.dir.join("bin/python3"), crate::testing::STEPPED_CLOCK);
+    lico_testkit::stand_in(&far.dir.join("bin/python3"), crate::testing::STEPPED_CLOCK);
     far
 }
 

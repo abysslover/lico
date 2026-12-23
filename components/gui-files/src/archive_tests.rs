@@ -414,7 +414,7 @@ fn a_tar_gz_a_tar_and_a_tar_xz_are_extracted_the_same_way() {
     made(&work, "tar", &["-cf", "plain.TAR", "photos"]);
     made(&work, "tar", &["-cJf", "packed.txz", "photos"]);
     for (archive, folder) in [("photos.tar.gz", "photos"), ("plain.TAR", "plain"), ("packed.txz", "packed")] {
-        std::fs::copy(work.join(archive), base.join(archive)).unwrap();
+        lico_testkit::copied(&work.join(archive), &base.join(archive));
         let into = extract_within(&base.join(archive), RUN_LIMIT).unwrap_or_else(|e| panic!("{archive}: {e}"));
         assert_eq!(into, base.join(folder), "{archive}");
         assert_eq!(tree(&into.join("photos")), tree(&work.join("photos")), "{archive}");
@@ -432,7 +432,7 @@ fn extract_from(archive: &str, args: &[&str], prepare: impl Fn(&Path)) -> (Resul
     std::fs::create_dir_all(&work).unwrap();
     prepare(&work);
     made(&work, "tar", args);
-    std::fs::copy(work.join(archive), base.join(archive)).unwrap();
+    lico_testkit::copied(&work.join(archive), &base.join(archive));
     let got = extract_within(&base.join(archive), RUN_LIMIT);
     (got, names(&base), outer)
 }

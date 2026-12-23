@@ -1,0 +1,18 @@
+[package]
+name = "lico-testkit"
+version = "0.0.1"
+edition = "2021"
+description = "For tests only: a stand-in program written, or a file copied, through a child process, so that a test can run it at once while other tests of the same process start programs."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+
+[package.metadata.lico]
+purpose = "For tests only: write a stand-in program, or copy a file, through a child process, so that the test process never has the file open for writing and a test can run it at once while other tests of the same process start programs. It owns no state and no policy, and no production code depends on it."
+spec = "SPEC.md"
+depends = []
+external = ["sh"]
+budget = { mib = 256, seconds = 30 }

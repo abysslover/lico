@@ -6,7 +6,6 @@ use super::ops::{self, Terminals};
 use super::pty;
 use lico_vt::{Attrs, Cell, Color};
 use serde_json::{json, Map, Value};
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
@@ -293,8 +292,7 @@ impl Rig {
         let mut n = self.scripts.lock().unwrap();
         *n += 1;
         let path = self.dir.join(format!("s{n}.sh"));
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        lico_testkit::stand_in(&path, &format!("#!/bin/sh\n{body}\n"));
         path.to_string_lossy().into_owned()
     }
 

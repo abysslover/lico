@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.2,
-    "peak_mib": 62.1,
-    "wall_s": 0.4
+    "compile_s": 0.3,
+    "peak_mib": 49.3,
+    "wall_s": 0.28
   },
   "date": "2026-12-23",
-  "hash": "43fd7a2306826ffe91e7214fdbc99334acbcbe50aeb3b8ceeb6a823a2cb2d5e3",
+  "hash": "17652a3ac69b8655cd063e58402e1c2bb2dd89e7c1707516d91a83ec303eafe4",
   "inputs": {
     "dependencies": [
       {
@@ -24,13 +24,17 @@
       {
         "hash": "78259a432420f84845861d77970dfddedde1b6b39bf1596645b8584e6b95b794",
         "name": "lico-proxy (dev)"
+      },
+      {
+        "hash": "caa90384a75a111b2c46446352e75ee365ff3d36f1f812fb3a982be27bc77797",
+        "name": "lico-testkit (dev)"
       }
     ],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "6c643ffd831b7a0f9214df3ed944a7cb1cd3bc17393922af77c31101983b44ae"
+        "85d44d3ca87e8f79d1a7719a10fbadd6a552f72662955974a569004f8fb4ecdf"
       ],
       [
         "SPEC.md",
@@ -50,7 +54,7 @@
       ],
       [
         "tests/contract.rs",
-        "76a6e4e9da558e6e16df5a70ffff6e4f3a05191db07e4279d7b30dc791b79e23"
+        "450e5af1de7fd6613538ae34f610170335d4ace8ffbca859d40eb1d0b5e43fb7"
       ],
       [
         "tests/engine_probe.rs",

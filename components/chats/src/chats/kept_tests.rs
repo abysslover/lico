@@ -14,7 +14,7 @@ fn shared_with_ssh(dir: &Path) -> Shared {
     std::fs::create_dir_all(dir.join("log")).unwrap();
     std::fs::create_dir_all(dir.join("home/work")).unwrap();
     let ssh = dir.join("ssh.sh");
-    lico_ssh::testing::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\nexport HOME={}\nunset XDG_STATE_HOME\nexec sh -c \"$last\"\n", dir.join("home").display()));
+    lico_testkit::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\nexport HOME={}\nunset XDG_STATE_HOME\nexec sh -c \"$last\"\n", dir.join("home").display()));
     Shared {
         cfg: Config {
             login_bin: None, login_args: Vec::new(), login_timeout: 60, log_dir: dir.join("log"), agent: PathBuf::new(),

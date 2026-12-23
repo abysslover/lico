@@ -53,13 +53,13 @@ impl Fake {
         let dir = base.join(format!("lico-helper-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
         fs::DirBuilder::new().mode(0o700).create(&dir).expect("private folder");
         let bin = dir.join("lico");
-        crate::test_support::stand_in(&bin, SCRIPT);
+        lico_testkit::stand_in(&bin, SCRIPT);
         Fake { dir, bin }
     }
     fn file(&self, name: &str) -> String {
         self.dir.join(name).to_string_lossy().into_owned()
     }
-    /// Runs the fake job. The fake program was written by a child (`test_support::stand_in`), so no thread of this test process ever held it open for
+    /// Runs the fake job. The fake program was written by a child (`lico_testkit::stand_in`), so no thread of this test process ever held it open for
     /// writing, and starting it is not refused with "Text file busy"; nothing is tried again here.
     fn run(&self, job: &str, args: &[&str], limits: &JobLimits) -> Result<Value, JobError> {
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();

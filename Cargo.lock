@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -675,6 +675,7 @@ dependencies = [
  "lico-driver",
  "lico-offered",
  "lico-procs",
+ "lico-testkit",
  "lico-text",
  "lico-util",
  "serde_json",
@@ -726,6 +727,7 @@ dependencies = [
  "lico-png",
  "lico-proxy",
  "lico-sandbox",
+ "lico-testkit",
  "lico-util",
  "serde_json",
 ]
@@ -784,6 +786,7 @@ dependencies = [
  "lico-records",
  "lico-sayings",
  "lico-ssh",
+ "lico-testkit",
  "lico-text",
  "lico-util",
  "lico-zstd",
@@ -880,7 +883,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -921,6 +924,7 @@ name = "lico-gui-files"
 version = "0.0.1"
 dependencies = [
  "lico-core",
+ "lico-testkit",
  "lico-util",
 ]
 
@@ -955,7 +959,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -992,6 +996,7 @@ dependencies = [
  "lico-search",
  "lico-ssh",
  "lico-terminal",
+ "lico-testkit",
  "lico-text",
  "lico-util",
  "lico-vt",
@@ -1092,6 +1097,9 @@ dependencies = [
 [[package]]
 name = "lico-procs"
 version = "0.0.1"
+dependencies = [
+ "lico-testkit",
+]
 
 [[package]]
 name = "lico-proxy"
@@ -1118,6 +1126,7 @@ dependencies = [
  "lico-cdp",
  "lico-png",
  "lico-proxy",
+ "lico-testkit",
  "serde_json",
 ]
 
@@ -1125,6 +1134,7 @@ dependencies = [
 name = "lico-sandbox-runner"
 version = "0.0.1"
 dependencies = [
+ "lico-testkit",
  "lico-util",
  "serde_json",
 ]
@@ -1159,6 +1169,7 @@ dependencies = [
  "lico-host-guard",
  "lico-screen",
  "lico-screen-tools",
+ "lico-testkit",
  "lico-text",
  "lico-util",
  "serde_json",
@@ -1171,13 +1182,15 @@ version = "0.0.1"
 dependencies = [
  "lico-fmindex",
  "lico-search",
+ "lico-testkit",
 ]
 
 [[package]]
 name = "lico-ssh"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "lico-core",
+ "lico-testkit",
  "lico-util",
  "serde_json",
 ]
@@ -1187,10 +1200,15 @@ name = "lico-terminal"
 version = "0.0.2"
 dependencies = [
  "lico-procs",
+ "lico-testkit",
  "lico-util",
  "lico-vt",
  "serde_json",
 ]
+
+[[package]]
+name = "lico-testkit"
+version = "0.0.1"
 
 [[package]]
 name = "lico-text"
@@ -1230,6 +1248,7 @@ dependencies = [
 name = "lico-xtask"
 version = "0.1.0"
 dependencies = [
+ "lico-testkit",
  "serde_json",
 ]
 

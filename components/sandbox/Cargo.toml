@@ -11,6 +11,7 @@ path = "src/lib.rs"
 [dependencies]
 
 [dev-dependencies]
+lico-testkit = { path = "../testkit" }
 # The ignored measurement test of the engine drives the confined engine with the CDP client; a normal run does not use it.
 lico-cdp = { path = "../cdp" }
 lico-png = { path = "../png" }

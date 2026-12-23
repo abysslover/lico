@@ -21,7 +21,7 @@ impl Far {
         let dir = std::env::temp_dir().join(format!("lico_ssh_record_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let ssh = dir.join("ssh.sh");
-        crate::testing::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\nexport HOME={}\nunset XDG_STATE_HOME\n{first}\nexec sh -c \"$last\"\n", dir.join("home").display()));
+        lico_testkit::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\nexport HOME={}\nunset XDG_STATE_HOME\n{first}\nexec sh -c \"$last\"\n", dir.join("home").display()));
         let shared = test_shared(&dir.join("state"), ssh);
         Far { dir, shared }
     }

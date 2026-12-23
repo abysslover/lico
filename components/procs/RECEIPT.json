@@ -5,14 +5,19 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.7,
+    "compile_s": 0.4,
     "peak_mib": 4.9,
-    "wall_s": 0.41
+    "wall_s": 0.42
   },
-  "date": "2026-12-11",
-  "hash": "5a57a84421f5f618191540a5411bb40edfcc1aa15ff775099bb6c2e400384dbd",
+  "date": "2026-12-23",
+  "hash": "df372be08590c8dc29d2cc4b0af591b191139fbc985b8be6bf8006df381e15dd",
   "inputs": {
-    "dependencies": [],
+    "dependencies": [
+      {
+        "hash": "caa90384a75a111b2c46446352e75ee365ff3d36f1f812fb3a982be27bc77797",
+        "name": "lico-testkit (dev)"
+      }
+    ],
     "externals": [
       "sh",
       "sleep"
@@ -20,7 +25,7 @@
     "files": [
       [
         "Cargo.toml",
-        "923f74bd7f5abf5222bb5894cbbc5212f452931c7e556d5ecf73cff06a1d3144"
+        "43bf9e36ae049e003f6902eedabcdba71084a3a23ef1e3d2163a5d47edc50819"
       ],
       [
         "SPEC.md",
@@ -32,7 +37,7 @@
       ],
       [
         "src/tests.rs",
-        "629a6350f753040625b117a6d8e9f1fee216521381b279362f3b780672f8e7e5"
+        "2d4c6a1b25a32f52c42f928e971c7f045215d293129b713d6d6989e92a1e3148"
       ],
       [
         "tests/common/mod.rs",

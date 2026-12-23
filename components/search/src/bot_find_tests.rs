@@ -3,7 +3,7 @@
 //! The folders are made under the temporary directory and the repositories are made by the real `git` (the search runs the real one). Nothing here names a folder of the owner.
 
 use super::*;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::symlink;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::SystemTime;
 
@@ -554,9 +554,8 @@ fn what_is_run_gets_an_environment_made_here_and_none_of_the_hosts() {
 
 /// A program for a repository to name in its own configuration: it leaves a mark beside itself when it runs.
 fn marking_program(dir: &Dir, name: &str) -> (PathBuf, PathBuf) {
-    dir.write(name, "#!/bin/sh\ntouch \"$0.ran\"\n");
     let program = dir.path().join(name);
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    lico_testkit::stand_in(&program, "#!/bin/sh\ntouch \"$0.ran\"\n");
     let mark = PathBuf::from(format!("{}.ran", program.display()));
     (program, mark)
 }

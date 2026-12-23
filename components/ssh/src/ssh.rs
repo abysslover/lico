@@ -695,7 +695,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lico-ssh-chk-{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
         let mock_ssh = dir.join("mock_ssh.sh");
-        crate::testing::stand_in(
+        lico_testkit::stand_in(
             &mock_ssh,
             "#!/bin/sh\n\
              host=\"\"\n\

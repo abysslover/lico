@@ -5,7 +5,6 @@
 use lico_agy::{Agy, Applied, Begin, Effect, Rec, Surface, Wire};
 use lico_driver::{Api, Target};
 use serde_json::{json, Value};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -104,8 +103,7 @@ fn program(dir: &Path, preamble: &str, arms: &str) -> PathBuf {
     let opened = json!({"jsonrpc": "2.0", "id": 2, "result": {"sessionId": "sess-1", "models": {"currentModelId": "gemini-4-neon-high", "availableModels": []}, "modes": {}}});
     let text = format!("#!/bin/sh\n{preamble}\nn=0\nwhile IFS= read -r line; do\n  n=$((n+1))\n  case $n in\n  1) {} ;;\n  2) {} ;;\n  {arms}\n  esac\ndone\n", say(init), say(opened));
     let path = dir.join("fake_agy.sh");
-    std::fs::write(&path, text).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    lico_testkit::stand_in(&path, &text);
     path
 }
 

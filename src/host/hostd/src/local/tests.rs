@@ -352,7 +352,7 @@ fn far_ssh(dir: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
         "    threading.Thread(target=pipe, args=(c, u), daemon=True).start()",
         "    threading.Thread(target=pipe, args=(u, c), daemon=True).start()",
     ].join("\n") + "\n";
-    lico_ssh::testing::stand_in(&mock_ssh, &script);
+    lico_testkit::stand_in(&mock_ssh, &script);
     (mock_ssh, pid_log)
 }
 

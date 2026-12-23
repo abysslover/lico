@@ -161,8 +161,7 @@ fn the_staging_folder_is_the_owners_alone_while_the_download_runs() {
     // a fetcher that records the mode of the folder it was told to write in, then fails: the folder is judged while it exists
     let record = home.join("mode.txt");
     let script = home.join("curl");
-    std::fs::write(&script, format!("#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --output ] && out=\"$2\"; shift; done\nstat -c %a \"$(dirname \"$out\")\" > '{}'\nexit 22\n", record.display())).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    lico_testkit::stand_in(&script, &format!("#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --output ] && out=\"$2\"; shift; done\nstat -c %a \"$(dirname \"$out\")\" > '{}'\nexit 22\n", record.display()));
     let mut src = source_for(&fake, "http://127.0.0.1:9/x");
     src.fetcher = Some(script);
     let before = unsafe { umask(0o022) };
@@ -192,8 +191,7 @@ fn a_full_disk_is_said_so_and_nothing_stays() {
     let at = where_in(&home);
     let fake = good("full_a");
     let script = home.join("fake_curl.sh");
-    std::fs::write(&script, "#!/bin/sh\nexit 23\n").unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    lico_testkit::stand_in(&script, "#!/bin/sh\nexit 23\n");
     let mut src = source_for(&fake, "http://127.0.0.1:9/x");
     src.fetcher = Some(script);
     assert_eq!(install(&at, &src).unwrap_err(), Failure::NoSpace);
@@ -238,8 +236,7 @@ fn a_size_over_the_cap_is_refused_even_when_curl_could_not_know_it_and_a_second_
     let blob = home.join("blob.tar.gz");
     std::fs::write(&blob, &fake.bytes).unwrap();
     let script = home.join("fake_curl.sh");
-    std::fs::write(&script, format!("#!/bin/sh\nwhile [ \"$1\" != \"--output\" ]; do shift; done\ncp {} \"$2\"\n", blob.display())).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    lico_testkit::stand_in(&script, &format!("#!/bin/sh\nwhile [ \"$1\" != \"--output\" ]; do shift; done\ncp {} \"$2\"\n", blob.display()));
     let mut src = source_for(&fake, "http://127.0.0.1:9/x");
     src.fetcher = Some(script.clone());
     src.max_archive = fake.bytes.len() as u64 - 1;

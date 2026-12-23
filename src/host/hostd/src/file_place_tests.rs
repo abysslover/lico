@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::test_shared::{config, shared_with, Scratch, World};
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::symlink;
 use std::sync::Arc;
 
 const AWAY: &str = "away";
@@ -15,8 +15,7 @@ fn world() -> World {
     let tmp = dir.0.join("tmp");
     std::fs::create_dir(&tmp).unwrap();
     let ssh = dir.0.join("ssh.sh");
-    std::fs::write(&ssh, format!("#!/bin/sh\nfor last; do :; done\nTMPDIR={} exec sh -c \"$last\"\n", tmp.display())).unwrap();
-    std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o700)).unwrap();
+    lico_testkit::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\nTMPDIR={} exec sh -c \"$last\"\n", tmp.display()));
     let mut cfg = config(&dir.0.join("state"));
     cfg.ssh_bin = ssh;
     let w = World::attach(Arc::new(shared_with(cfg)), dir, &[AWAY, HERE, PANE]);

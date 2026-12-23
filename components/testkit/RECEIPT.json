@@ -1,0 +1,52 @@
+{
+  "component": "lico-testkit",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 30
+    },
+    "compile_s": 0.3,
+    "peak_mib": 3.5,
+    "wall_s": 0.82
+  },
+  "date": "2026-12-23",
+  "hash": "caa90384a75a111b2c46446352e75ee365ff3d36f1f812fb3a982be27bc77797",
+  "inputs": {
+    "dependencies": [],
+    "externals": [
+      "sh"
+    ],
+    "files": [
+      [
+        "Cargo.toml",
+        "495965bfd962503aa701b3011f18608a010f6dd846ca25507671bd48d7815755"
+      ],
+      [
+        "SPEC.md",
+        "25254c046dc223a39af775d91057a6f711f7c5bc07d3b91ee6e7781c52462a2e"
+      ],
+      [
+        "src/lib.rs",
+        "0a3b85dcab506d3e2bafbdf48a11aedaa220ff4d7adb7434f21ecb420d767361"
+      ],
+      [
+        "src/tests.rs",
+        "882091937a011c8b9ae99d672ae93340ec2f3344220efb14164f693f5f7c9a22"
+      ],
+      [
+        "tests/contract.rs",
+        "63e66fb0cf5929572994cb53a279c8143bc183d5167b6ac657094dc5fd69c710"
+      ]
+    ],
+    "lock": "",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 5,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 5
+  },
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

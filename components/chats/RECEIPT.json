@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.0,
-    "peak_mib": 75.6,
-    "wall_s": 0.9
+    "compile_s": 1.2,
+    "peak_mib": 74.5,
+    "wall_s": 0.89
   },
   "date": "2026-12-23",
-  "hash": "88848966160c61e5c446dfd8254ee8eabad4129229ba9c3a4067d93c69829dc5",
+  "hash": "41af08627560b19a1363412126ac5d057d29d5fdc92523860dc736b777c96c5a",
   "inputs": {
     "dependencies": [
       {
@@ -22,15 +22,15 @@
         "name": "lico-claude-record"
       },
       {
-        "hash": "cfbfa7cc3805b9e613762327296df41c01fe28fbf987d560881bf4e5aec5463f",
+        "hash": "88885c3dd7ba22c1198f8cf7ea4479761e4ffa1f65464f0817e452726445686f",
         "name": "lico-core"
       },
       {
-        "hash": "a00f8f039acd8985c5b32480222568453524dffd219dc26cb34db469cd415c0f",
+        "hash": "7bf19acc8aa2cdf3c3c5bd85b35c6c55976a35e331eccd2f5ddae14d2a1af57d",
         "name": "lico-host-fs"
       },
       {
-        "hash": "b20a34da98d07f3b06cf425fa4c0a4c76657bc4d2f50ab377e16fb713ac27d73",
+        "hash": "1a93131e153ab8990176adecc768d5bc866a0a404851bed96afbb9b839c41d90",
         "name": "lico-host-guard"
       },
       {
@@ -46,7 +46,7 @@
         "name": "lico-sayings"
       },
       {
-        "hash": "4c0f010fddf48cdcbb77f1400119efe8e08cdaaa6fa76faa68886f31eb890f0e",
+        "hash": "34dc1f40b4060af5ee8d6595563d50771158e08320834ae3ce8201c40490b7de",
         "name": "lico-ssh"
       },
       {
@@ -64,21 +64,25 @@
       {
         "hash": "1a7ce67756e629cf07af10f579189a61a4a3f6edf88d4d87ab3b8369f8607f05",
         "name": "lico-archive (dev)"
+      },
+      {
+        "hash": "caa90384a75a111b2c46446352e75ee365ff3d36f1f812fb3a982be27bc77797",
+        "name": "lico-testkit (dev)"
       }
     ],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "293c114b1471c7444448a2ef0b8b134927e661671e404e5ee141bface497fd00"
+        "4c26acb85813acf22f05d23e940bbd9b153617409bb6f2bc4454c92a438001b7"
       ],
       [
         "SPEC.md",
-        "736d6d56158862cd173f9f6166ce40584db67f97be7385e3da5f21e049226165"
+        "11f8dacaddbb98d8acfdff984b3c880fadc045e497dc6283bf9f8cfbf9df6e9a"
       ],
       [
         "src/chats/agy.rs",
-        "0857b4bb6eecdb1c7f61c07d4e586a1732b3b8037ca0b74a2b077eb3d758e749"
+        "50053dbd9cc3b9a6175239d8e3a64e0ef5bde94b7a43b466f5d857994258f02f"
       ],
       [
         "src/chats/agy_history.rs",
@@ -98,7 +102,7 @@
       ],
       [
         "src/chats/kept_tests.rs",
-        "e48bada7d9221ae4a8280af2a1494e55b68b6fbcb0415dc8054ea6cd15b21300"
+        "9de620d5a026033db3dca069c72a8cc4c782c8cb2482b082c838ad12620f7f09"
       ],
       [
         "src/chats/kin.rs",

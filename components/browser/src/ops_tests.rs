@@ -126,8 +126,7 @@ fn an_engine_that_is_unsafe_or_not_the_release_or_whose_setting_is_damaged_is_an
         at.push(part);
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
-    std::fs::write(dir.join("moli"), b"not the release").unwrap();
-    std::fs::set_permissions(dir.join("moli"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    lico_testkit::stand_in(&dir.join("moli"), "not the release");
     assert_eq!(open(&browser), Err("engine_not_pinned"));
     // a directory that others can write
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();

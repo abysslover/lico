@@ -23,6 +23,7 @@ serde_json = { version = "=1.0.154", default-features = false, features = ["std"
 x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
 
 [dev-dependencies]
+lico-testkit = { path = "../testkit" }
 lico-core = { path = "../core", features = ["testing"] }
 lico-screen-tools = { path = ".", features = ["testing"] }
 

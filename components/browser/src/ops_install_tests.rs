@@ -38,8 +38,7 @@ fn done(b: &Arc<Browser>, shared: &Opaque, tab: &str) -> Value {
 
 fn script(dir: &Path, name: &str, body: &str) -> std::path::PathBuf {
     let p = dir.join(name);
-    std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o700)).unwrap();
+    lico_testkit::stand_in(&p, &format!("#!/bin/sh\n{body}\n"));
     p
 }
 
@@ -122,8 +121,7 @@ fn an_engine_that_is_already_there_costs_no_request_and_no_install() {
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
     // the file whose hash is the source's pin (a shell script is not an engine: what happens after the check is not this test's business)
-    std::fs::write(dir.join("moli"), b"#!/bin/sh\necho engine\n").unwrap();
-    std::fs::set_permissions(dir.join("moli"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    lico_testkit::stand_in(&dir.join("moli"), "#!/bin/sh\necho engine\n");
     let r = open(&browser, &shared);
     assert_eq!(server.hits.load(Ordering::SeqCst), 0, "no request to the release server");
     if let Ok(reply) = r {

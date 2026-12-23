@@ -161,7 +161,7 @@ fn folder_list_and_read_apply_host_port_classification() {
     let dir = std::env::temp_dir().join(format!("lico_ssh_fs_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&dir).unwrap();
     let mock_ssh = dir.join("mock_ssh.sh");
-    crate::testing::stand_in(
+    lico_testkit::stand_in(
         &mock_ssh,
         "#!/bin/sh\n\
          cmd=\"\"\n\

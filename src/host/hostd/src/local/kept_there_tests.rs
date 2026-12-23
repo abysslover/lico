@@ -21,7 +21,7 @@ impl Far {
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let ssh = dir.join("ssh.sh");
         let script = format!("#!/bin/sh\nfor last; do :; done\nexport HOME={}\nunset XDG_STATE_HOME\necho $$ >> {}\n{first}\nexec sh -c \"$last\"\n", dir.join("home").display(), dir.join("pids").display());
-        lico_ssh::testing::stand_in(&ssh, &script);
+        lico_testkit::stand_in(&ssh, &script);
         let mut cfg = crate::test_shared::config(&dir.join("state"));
         cfg.ssh_bin = ssh;
         std::fs::create_dir_all(cfg.registry_dir.join(KIND)).unwrap();

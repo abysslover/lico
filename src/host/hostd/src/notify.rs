@@ -114,7 +114,6 @@ fn run_once(bin: &OsString, body: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn notification_body_uses_only_sanitized_label_and_missing_or_disabled_helper_is_clean() {
@@ -138,8 +137,7 @@ mod tests {
         std::fs::create_dir_all(&handoff).unwrap();
         let out = dir.join("calls.txt");
         let bin = dir.join("mock_notify.sh");
-        std::fs::write(&bin, format!("#!/bin/sh\nprintf '%s|%s|%s\\n' \"$1\" \"$2\" \"$3\" >> '{}'\n", out.display())).unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+        lico_testkit::stand_in(&bin, &format!("#!/bin/sh\nprintf '%s|%s|%s\\n' \"$1\" \"$2\" \"$3\" >> '{}'\n", out.display()));
 
         assert!(notifications_enabled(&settings_path(&handoff)), "notifications default to on");
         run_once(&OsString::from(&bin), "'docs' needs approval");

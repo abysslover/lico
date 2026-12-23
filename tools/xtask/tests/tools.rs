@@ -338,9 +338,7 @@ fn the_list_of_system_tests_is_read_and_its_problems_are_named() {
 fn a_system_test_is_run_alone_with_its_time_and_memory_against_its_own_budget() {
     let dir = scratch("system");
     let script = dir.join("fake_test_binary");
-    fs::write(&script, "#!/bin/sh\ncase \"$*\" in *--exact*m::a*--ignored*|*--ignored*--exact*m::a*) ;; *) echo \"wrong arguments: $*\"; exit 2;; esac\nif [ \"$LICO_BIN\" != /the/binary ]; then echo no binary; exit 3; fi\nsleep \"$NAP\"\necho 'test result: ok. 1 passed; 0 failed; 1 ignored'\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    lico_testkit::stand_in(&script, "#!/bin/sh\ncase \"$*\" in *--exact*m::a*--ignored*|*--ignored*--exact*m::a*) ;; *) echo \"wrong arguments: $*\"; exit 2;; esac\nif [ \"$LICO_BIN\" != /the/binary ]; then echo no binary; exit 3; fi\nsleep \"$NAP\"\necho 'test result: ok. 1 passed; 0 failed; 1 ignored'\n");
     let entry = |seconds: u64| system::parse(&list_text("").replace("seconds = 60", &format!("seconds = {seconds}"))).unwrap().remove(0);
     let env = |nap: &str| vec![("LICO_BIN".to_string(), "/the/binary".to_string()), ("NAP".to_string(), nap.to_string())];
     let ok = system::run_one(&script, &entry(60), &env("0.3"), &dir);

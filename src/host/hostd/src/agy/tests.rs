@@ -305,7 +305,6 @@ fn the_end_of_the_process_disconnects_the_session_only_when_it_is_the_sessions_o
 
 /// A shell script that answers `initialize` (line 1) and `session/new` (line 2) and the first prompt (line 3) with one line of words and the end of the turn, and keeps what it was told first.
 fn program(dir: &std::path::Path) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
     let say = |m: Value| format!("printf '%s\\n' '{m}'");
     let init = json!({"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": false, "promptCapabilities": {"embeddedContext": true}, "sessionCapabilities": {"resume": {}}}, "agentInfo": {"name": "x", "version": "1"}}});
     let opened = json!({"jsonrpc": "2.0", "id": 2, "result": {"sessionId": "sess-1", "models": {"currentModelId": "gemini-4-neon-high", "availableModels": []}, "modes": {}}});
@@ -313,8 +312,7 @@ fn program(dir: &std::path::Path) -> PathBuf {
     let end = json!({"jsonrpc": "2.0", "id": 3, "result": {"stopReason": "end_turn"}});
     let text = format!("#!/bin/sh\nn=0\nwhile IFS= read -r line; do\n  n=$((n+1))\n  case $n in\n  1) printf '%s\\n' \"$line\" > init.log; {} ;;\n  2) {} ;;\n  3) {}; {} ;;\n  esac\ndone\n", say(init), say(opened), say(chunk), say(end));
     let path = dir.join("fake_agy.sh");
-    std::fs::write(&path, text).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    lico_testkit::stand_in(&path, &text);
     path
 }
 

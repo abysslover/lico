@@ -21,6 +21,9 @@ lico-text = { path = "../text" }
 lico-util = { path = "../util" }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 
+[dev-dependencies]
+lico-testkit = { path = "../testkit" }
+
 [package.metadata.lico]
 purpose = "Run agy acp as a session: start the program as the person with a minimal environment and never the flag that skips its permissions, speak the Agent Client Protocol to it in the order the protocol needs (nothing before initialize is answered, the conversation opened before the first prompt, one prompt in flight, a deadline for what must be answered), map what it says to plain transcript lines and approvals with a cap on every size, keep a queue of 16, answer an approval once and never wider than that one request, switch the model and the effort, and end the process group with the conversation. It owns no session, account, registry, notice or tool: whatever has to reach the host goes through the port Surface that the host implements for one session."
 spec = "SPEC.md"

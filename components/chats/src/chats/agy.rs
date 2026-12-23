@@ -295,7 +295,7 @@ mod tests {
         assert_eq!(load(home.path()).len(), 1, "read-only for the owner is fine");
         // a link to a good file
         let real = home.path().join("real.jsonl");
-        std::fs::copy(&file, &real).unwrap();
+        lico_testkit::copied(&file, &real);
         std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
         std::fs::remove_file(&file).unwrap();
         std::os::unix::fs::symlink(&real, &file).unwrap();

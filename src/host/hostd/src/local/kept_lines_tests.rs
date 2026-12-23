@@ -399,7 +399,7 @@ fn a_computer_that_does_not_answer_is_said_once_and_a_look_after_it_answers_agai
     let a = ended_after_one_turn(&rig);
     // an `ssh` that reaches nothing while the file `off` is there
     let (switch, off) = (rig.dir.join("switch_ssh"), rig.dir.join("off"));
-    lico_ssh::testing::stand_in(&switch, &format!("#!/bin/sh\n[ -e {off:?} ] && exit 255\nexec {:?} \"$@\"\n", rig.ssh));
+    lico_testkit::stand_in(&switch, &format!("#!/bin/sh\n[ -e {off:?} ] && exit 255\nexec {:?} \"$@\"\n", rig.ssh));
     std::fs::write(&off, b"").unwrap();
     let two = host(&rig.dir.join("state"), &switch, rig.kind);
     assert_eq!(crate::registry::recover(&two.shared), Ok(1));

@@ -123,3 +123,103 @@ def test_the_rule_names_the_two_forms_and_lets_a_read_that_names_the_interruptio
     assert reads(bare.replace("TcpStream", "File")) == [] and reads("use std::net::TcpStream;\nlet g = lock.read();\n// s.read(&mut buf)\n") == []
     assert reads("use std::net::TcpStream;\nfn f() {}\n\n#[cfg(test)]\nmod tests {\n    fn g(mut s: TcpStream) { s.read(&mut buf).unwrap(); }\n}\n") == []
     assert unnamed_interruptions({"components/x/tests/contract.rs": bare, "src/x_tests.rs": bare}) == []
+
+
+# ---- a program a test wrote itself (M30-P11) ---------------------------------------------------------
+#
+# A test does not write, or copy, a file itself that it then runs: the stand-in for a program is written by `lico_testkit::stand_in` and a copy of a
+# program is made by `lico_testkit::copied`, both through a child process (M30-P11).
+#
+# The tests of one Rust test binary run in threads, and many of them start programs. A file the process writes is open for writing, for a moment, also in
+# whatever another thread has just forked and not yet replaced by its program, and the system refuses to run a file that is open for writing anywhere:
+# "Text file busy". The test then reads a stand-in that did not start as a computer that does not answer, a tool that is missing, a turn that failed. It was
+# found three times in one day, each time in another component (2026-12-23: 3 of 60 runs of the tests of `lico-ssh`, one gate run with a test of the
+# clipboard picture, one gate run of M30-P07), and each time the helper was written again beside the tests. Measured with 8 other threads starting
+# programs: 240, 232 and 247 of 2,000 programs written by the process itself could not be run at once; 0 of 2,000 written through a child, three times.
+# So the forms are refused here by their text, in the test code of every Rust source:
+#
+# - a file is made runnable (`set_permissions` with a mode that lets its owner run it) within 8 lines after the same path was written (`fs::write`,
+#   `File::create`), or after a line that holds the first line of a script (`"#!/`) and is not the call of the helper;
+# - a file is opened to be written with such a mode (`OpenOptions` and `.mode(0o7..)` on one line);
+# - a file is copied by the process (`fs::copy`): a copy of a program is a program, and the text does not say what the file is.
+#
+# What a text rule cannot see is not refused: a file written in one function and made runnable in another, or more than 8 lines later; a write over a
+# program that is there already; a program whose mode comes from a variable. Not refused because nothing of it is wrong: the mode of a folder, the mode of
+# a file that is only read (a test of what a mode lets through), a mode given to a file the helper wrote, a script handed to `/bin/sh` as its argument,
+# and a file a child shell writes. The tests in Python are not looked at: a test process of the suite starts its programs from one thread.
+
+RUNNABLE = re.compile(r"set_permissions\(\s*(.+?),\s*(?:std::)?(?:fs::)?Permissions::from_mode\(0o[0-7]*[1357][0-7]{2}\)\)")  # the owner may run it
+WRITTEN = re.compile(r"\b(?:fs::write|File::create)\(\s*(.+)")
+SCRIPT = re.compile(r'"#!/')
+HELPER = re.compile(r"\bstand_in\(")
+OPENED_RUNNABLE = re.compile(r"\bOpenOptions\b.*\.mode\(0o[0-7]*[1357][0-7]{2}\)")
+COPIED = re.compile(r"\bfs::copy\(")
+NEAR = 8
+SUPPORT = ("test_support.rs", "testing.rs")                                           # written for tests only, whatever their folder
+
+
+def same_path(written: str, made: str) -> bool:
+    """Whether what was written (the rest of its line) is the path that is made runnable: `&p`, `p` and `p.clone()` are one path."""
+    written, made = written.strip().removeprefix("&"), made.strip().removeprefix("&").removesuffix(".clone()")
+    return any(written.startswith(made + end) for end in (",", ")", ".clone()"))
+
+
+def code_of_tests(path: str, text: str) -> list[tuple[int, str]]:
+    """The lines of a Rust source that are test code, with their numbers: all of a test file, the tests at the end of another."""
+    lines = list(enumerate(text.splitlines(), 1))
+    if is_test(path) or path.rsplit("/", 1)[-1] in SUPPORT:
+        return lines
+    cut = TEST_MODULE.search(text)
+    return lines[text[: cut.start()].count("\n"):] if cut else []
+
+
+def programs_written_by_a_test(files: dict[str, str]) -> list[str]:
+    found = []
+    for path, text in sorted(files.items()):
+        lines = code_of_tests(path, text)
+        for at, (n, line) in enumerate(lines):
+            if line.lstrip().startswith("//"):
+                continue
+            if COPIED.search(line):
+                found.append(f"{path}:{n} copies a file itself: a copy of a program is a program, use lico_testkit::copied")
+            if OPENED_RUNNABLE.search(line):
+                found.append(f"{path}:{n} opens a file to write it as a program: use lico_testkit::stand_in")
+            made = RUNNABLE.search(line)
+            if not made:
+                continue
+            for _, before in lines[max(0, at - NEAR): at]:
+                wrote = WRITTEN.search(before)
+                if (wrote and same_path(wrote.group(1), made.group(1))) or (SCRIPT.search(before) and not HELPER.search(before)):
+                    found.append(f"{path}:{n} makes a file it wrote itself a program: use lico_testkit::stand_in")
+                    break
+    return found
+
+
+def test_no_test_writes_or_copies_a_program_itself():
+    sources = {str(p.relative_to(testmap.REPO)): p.read_text(errors="replace") for root in ROOTS for p in sorted((testmap.REPO / root).rglob("*.rs"))}
+    looked_at = [path for path, text in sources.items() if code_of_tests(path, text)]
+    through_a_child = sum(text.count("lico_testkit::stand_in(") + text.count("lico_testkit::copied(") for text in sources.values())
+    assert len(looked_at) > 300 and through_a_child >= 40, f"the sources are read from the repository: {len(looked_at)} with test code, {through_a_child} programs through a child"
+    assert programs_written_by_a_test(sources) == []
+
+
+def test_the_rule_names_the_forms_of_a_program_a_test_wrote_itself_and_lets_the_helper_pass():
+    made = "{path}:{n} makes a file it wrote itself a program: use lico_testkit::stand_in"
+    written = 'fn f() {\n    std::fs::write(&p, "#!/bin/sh\\nexit 0\\n").unwrap();\n    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();\n}\n'
+    created = "fn f() {\n    let mut file = File::create(p.clone()).unwrap();\n    file.write_all(text).unwrap();\n    fs::set_permissions(p, fs::Permissions::from_mode(0o700)).unwrap();\n}\n"
+    by_a_helper = 'fn f() {\n    dir.write(name, "#!/bin/sh\\ntouch mark\\n");\n    let program = dir.path().join(name);\n    std::fs::set_permissions(&program, Permissions::from_mode(0o500)).unwrap();\n}\n'
+    opened = "fn f() {\n    let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&bin).unwrap();\n}\n"
+    copied = 'fn f() {\n    std::fs::copy("/usr/bin/true", &path).unwrap();\n}\n'
+    assert programs_written_by_a_test({"a_tests.rs": written}) == [made.format(path="a_tests.rs", n=3)]
+    assert programs_written_by_a_test({"x/tests/contract.rs": created}) == [made.format(path="x/tests/contract.rs", n=4)]
+    assert programs_written_by_a_test({"b_tests.rs": by_a_helper}) == [made.format(path="b_tests.rs", n=4)]
+    assert programs_written_by_a_test({"c_tests.rs": opened}) == ["c_tests.rs:2 opens a file to write it as a program: use lico_testkit::stand_in"]
+    assert programs_written_by_a_test({"test_support.rs": copied}) == ["test_support.rs:2 copies a file itself: a copy of a program is a program, use lico_testkit::copied"]
+    # the tests at the end of a source are test code, what is above them is not
+    assert programs_written_by_a_test({"d.rs": copied + "\n#[cfg(test)]\nmod tests {\n" + written + "}\n"}) == [made.format(path="d.rs", n=9)]
+    assert programs_written_by_a_test({"e.rs": written + copied + opened}) == []
+    # the helper, a mode given to what the helper wrote, the mode of a folder or of a file that is only read, another path, a comment, a write far above
+    helper = 'fn f() {\n    lico_testkit::stand_in(&p, "#!/bin/sh\\nexit 0\\n");\n    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();\n    lico_testkit::copied(&p, &q);\n}\n'
+    modes = "fn f() {\n    std::fs::create_dir_all(&at).unwrap();\n    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)).unwrap();\n    std::fs::write(&note, text).unwrap();\n    std::fs::set_permissions(&note, std::fs::Permissions::from_mode(0o640)).unwrap();\n    std::fs::write(&other, text).unwrap();\n    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)).unwrap();\n    // std::fs::copy(a, b)\n}\n"
+    far = written.replace("unwrap();\n    std::fs::set_permissions", "unwrap();\n" + "    let _ = 1;\n" * NEAR + "    std::fs::set_permissions")
+    assert programs_written_by_a_test({"f_tests.rs": helper, "g_tests.rs": modes, "h_tests.rs": far}) == []

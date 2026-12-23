@@ -132,7 +132,7 @@ fn watched_ssh(dir: &Path, ssh: &Path) -> (std::path::PathBuf, std::path::PathBu
         calls = calls.display(),
         ssh = ssh.display()
     );
-    lico_ssh::testing::stand_in(&watched, &script);
+    lico_testkit::stand_in(&watched, &script);
     (watched, calls, silent)
 }
 

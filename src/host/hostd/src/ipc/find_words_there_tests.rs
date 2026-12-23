@@ -28,7 +28,7 @@ fn far_with(ids: &[&str], first: &str) -> (World, PathBuf) {
     for folder in [kept.clone(), kept.parent().unwrap().to_path_buf()] {
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
-    lico_ssh::testing::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\ncase \" $* \" in *\" offline-box \"*) exit 255 ;; esac\nexport HOME={}\nunset XDG_STATE_HOME\n{first}\nexec sh -c \"$last\"\n", home.display()));
+    lico_testkit::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\ncase \" $* \" in *\" offline-box \"*) exit 255 ;; esac\nexport HOME={}\nunset XDG_STATE_HOME\n{first}\nexec sh -c \"$last\"\n", home.display()));
     let mut cfg = crate::test_shared::config(&dir.0.join("host"));
     cfg.ssh_bin = ssh;
     (World::attach(Arc::new(crate::test_shared::shared_with(cfg)), dir, ids), kept)
@@ -214,7 +214,7 @@ fn a_record_too_long_for_one_call_is_gone_on_with_by_the_page_that_follows() {
     let (w, kept) = far_with(&[], lico_ssh::testing::STEPPED_FIRST);
     let bin = kept.ancestors().nth(6).unwrap().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    lico_ssh::testing::stand_in(&bin.join("python3"), lico_ssh::testing::STEPPED_CLOCK);
+    lico_testkit::stand_in(&bin.join("python3"), lico_ssh::testing::STEPPED_CLOCK);
     let claude = account(&w, "claude", Some(HOST));
     let mut lines = vec![person("the start of a long talk")];
     lines.extend((1..200).map(|n| if n == 190 { person("the word is persimmon") } else { agent(&format!("filling {n}")) }));

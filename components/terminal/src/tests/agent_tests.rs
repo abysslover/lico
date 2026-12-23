@@ -56,8 +56,7 @@ fn a_name_that_is_not_exact_or_a_program_that_only_mentions_an_agent_is_no_agent
 fn the_agent_of_a_process_is_read_from_its_own_command_line_and_a_process_that_is_not_there_is_none() {
     let rig = Rig::new();
     let agy = rig.dir.join("agy");
-    std::fs::copy(std::env::var("PATH").unwrap().split(':').map(|d| PathBuf::from(d).join("sleep")).find(|p| p.is_file()).unwrap(), &agy).unwrap();
-    std::fs::set_permissions(&agy, std::fs::Permissions::from_mode(0o755)).unwrap();
+    lico_testkit::copied(&std::env::var("PATH").unwrap().split(':').map(|d| PathBuf::from(d).join("sleep")).find(|p| p.is_file()).unwrap(), &agy);
     let mut child = std::process::Command::new(&agy).arg("20").spawn().unwrap();
     let pid = child.id() as i32;
     // the command line of a process that has only just been started may still read empty (the arguments are placed after the spawn returns)

@@ -24,6 +24,7 @@ lico-zstd = { path = "../zstd" }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+lico-testkit = { path = "../testkit" }
 lico-agy-store = { path = "../agy-store", features = ["testing"] }
 lico-archive = { path = "../archive" }
 lico-host-guard = { path = "../host-guard", features = ["testing"] }

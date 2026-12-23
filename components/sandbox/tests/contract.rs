@@ -59,7 +59,7 @@ fn the_rights_a_kernel_handles_grow_with_its_abi() {
 fn a_directory_and_a_file_get_the_rights_that_fit_them() {
     let c = Confinement {
         read_exec: vec!["/usr".into()],
-        read: vec!["/data/notes.txt".into(), "/etc".into()],
+        read: vec!["/srv/notes.txt".into(), "/etc".into()],
         read_write: vec!["/scratch".into(), "/dev/null".into()],
         ..conf()
     };
@@ -67,7 +67,7 @@ fn a_directory_and_a_file_get_the_rights_that_fit_them() {
     let rule = |path: &str| p.paths.iter().find(|r| r.path == Path::new(path)).unwrap().access;
     assert_eq!(rule("/usr"), EXECUTE | READ_FILE | READ_DIR);
     assert_eq!(rule("/etc"), READ_FILE | READ_DIR);
-    assert_eq!(rule("/data/notes.txt"), READ_FILE, "a file cannot have a directory right: the kernel would refuse the rule");
+    assert_eq!(rule("/srv/notes.txt"), READ_FILE, "a file cannot have a directory right: the kernel would refuse the rule");
     let rw = rule("/scratch");
     assert_eq!(rw, handled_fs(4) & !EXECUTE, "a scratch directory: everything but execute");
     assert_eq!(rule("/dev/null"), WRITE_FILE | READ_FILE | TRUNCATE);
@@ -348,9 +348,9 @@ fn the_file_that_was_hashed_runs_even_when_the_path_is_replaced_after_the_hash()
     landlock();
     let dir = fresh("fd_swap");
     let path = dir.join("engine");
-    std::fs::copy("/usr/bin/true", &path).unwrap();
+    lico_testkit::copied(Path::new("/usr/bin/true"), &path);
     let opened = std::fs::File::open(&path).unwrap(); // the file that was checked and hashed
-    std::fs::copy("/usr/bin/false", dir.join("other")).unwrap();
+    lico_testkit::copied(Path::new("/usr/bin/false"), &dir.join("other"));
     std::fs::rename(dir.join("other"), &path).unwrap(); // another program takes the path after the hash
     let c = Confinement { read_exec: vec![dir.clone(), "/usr".into(), "/lib".into(), "/lib64".into()], read: vec!["/etc/ld.so.cache".into()], cwd: dir.clone(), ..Confinement::default() };
     let status = confine_fd(&opened, &c).unwrap().status().unwrap();

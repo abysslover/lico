@@ -4,7 +4,6 @@
 
 use lico_driver::Ops;
 use serde_json::{json, Map, Value};
-use std::os::unix::fs::PermissionsExt;
 
 fn req(v: Value) -> Map<String, Value> {
     v.as_object().cloned().unwrap()
@@ -33,8 +32,7 @@ fn the_socket_opens_a_terminal_and_the_http_door_never_does() {
     })
     .unwrap();
     let shell = work.join("s1.sh");
-    std::fs::write(&shell, "#!/bin/sh\necho from-the-host; exec sleep 30\n").unwrap();
-    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+    lico_testkit::stand_in(&shell, "#!/bin/sh\necho from-the-host; exec sleep 30\n");
     let shell = shell.to_string_lossy().into_owned();
     let open = json!({"op": "terminal.open", "cwd": work.to_string_lossy(), "shell": shell});
     assert!(crate::ipc::valid_request("terminal.open", &req(open.clone())));
@@ -84,8 +82,7 @@ fn the_port_serves_the_names_asks_the_validator_and_the_stop_of_the_host_ends_ev
     })
     .unwrap();
     let shell = work.join("s1.sh");
-    std::fs::write(&shell, "#!/bin/sh\nexec sleep 30\n").unwrap();
-    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+    lico_testkit::stand_in(&shell, "#!/bin/sh\nexec sleep 30\n");
     let shared: lico_driver::Opaque = crate::test_shared::shared(&dir);
     let open = json!({"op": "terminal.open", "cwd": work.to_string_lossy(), "shell": shell.to_string_lossy()});
     let tab = port.call(&shared, "terminal.open", &req(open)).unwrap()["tab"].as_str().unwrap().to_string();

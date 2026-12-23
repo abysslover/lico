@@ -9,6 +9,16 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.10 — 2026-12-23 (`M30-P11`)
+
+- **Nothing you see changes. The tests no longer fail now and then with a program that "is not there".** A test of Lico often stands in for a program (`ssh`, `curl`, `agy`, the engine of the browser tab) with a small script it writes itself. The tests of one test binary run in threads that start programs, and a file a process has just written is, for a moment, still open for writing in whatever another thread forked: the system refuses to run it ("Text file busy"), and the test read that as a computer that does not answer or a tool that is missing. It was found three times on 2026-12-23, each time in another place, and each time repaired only there.
+  - **One helper for every test**: the new component `lico-testkit` `0.0.1`, used by tests only (`[dev-dependencies]`, in no production build). `stand_in(path, text)` writes a stand-in program and `copied(from, to)` copies a file, both through a child process, so the test process never has the file open for writing.
+  - **Every place was turned**: 29 places in 20 files of test code that wrote or copied a program themselves, and the 14 calls of the two older copies of the helper, which are gone.
+  - **A rule keeps it so**: the guard `tests/test_tab_press_rule.py` refuses, in the test code of every Rust source, a file that is written and then made runnable, a file opened to be written with a runnable mode, and a file copied by the test itself. On the tree before this release it names the 29 places; now none.
+  - Measured with 8 other threads starting programs, 2,000 programs a run, three runs: written by the process itself, 240, 232 and 247 were refused; written through the helper, 0, 0 and 0. The helper costs about 2 ms a program.
+- **Limits**: the rule reads text. It does not see a file written in one function and made runnable in another or more than 8 lines later, a write over a program that is there already, or a mode that comes from a variable. The tests in Python are not looked at (a test process of the suite starts its programs from one thread).
+- **Components**: `lico-testkit` `0.0.1` (new, tests only), `lico-ssh` `0.0.10` (its `testing::stand_in` is gone: the tests take `lico_testkit::stand_in`).
+
 ## 0.10.9 — 2026-12-23 (`M30-P10`)
 
 - **You are told what a deletion reaches before a chat kept on another computer is deleted, and it is not deleted under another Lico.** A Local LLM chat over ssh is kept in the home of that computer (since `0.10.0`), so deleting its session removes it for every computer of yours that opened it. Nothing said so, and three things went wrong in silence: the question named no other computer; a chat that a second Lico had open went from this window at once while the removal gave up half a minute later with a line in the host's own output; and the same when that computer did not answer. The window said `Session deleted.` each time.

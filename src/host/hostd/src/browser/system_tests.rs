@@ -52,7 +52,7 @@ impl Rig {
             None if seam.is_some() => dir.join(".local/share/lico/browser").join(lico_engine::dir_name()).join("moli"),
             None => {
                 let fake = std::env::var("LICO_FAKE_ENGINE").unwrap_or_else(|_| panic!("LICO_FAKE_ENGINE must name the fake engine (cargo xtask system sets it); a system test never skips"));
-                std::fs::copy(&fake, engine.join("moli")).unwrap();
+                lico_testkit::copied(Path::new(&fake), &engine.join("moli"));
                 std::fs::set_permissions(engine.join("moli"), std::fs::Permissions::from_mode(0o700)).unwrap();
                 std::fs::write(state.join("browser.json"), json!({"engine_dir": engine.to_str().unwrap()}).to_string()).unwrap();
                 std::fs::set_permissions(state.join("browser.json"), std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -66,7 +66,7 @@ impl Rig {
                     std::fs::create_dir_all(&at).unwrap();
                     std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)).unwrap();
                 }
-                std::fs::copy(from.join("moli"), pinned.join("moli")).unwrap();
+                lico_testkit::copied(&from.join("moli"), &pinned.join("moli"));
                 std::fs::set_permissions(pinned.join("moli"), std::fs::Permissions::from_mode(0o700)).unwrap();
                 pinned.join("moli")
             }
@@ -538,7 +538,7 @@ fn browser_engine_installs_itself_when_a_tab_is_opened_and_runs() {
     let src = work.join("src");
     let root = src.join(lico_engine::ARCHIVE_ROOT);
     std::fs::create_dir_all(root.join("licenses")).unwrap();
-    std::fs::copy(std::env::var("LICO_FAKE_ENGINE").expect("LICO_FAKE_ENGINE"), root.join("moli")).unwrap();
+    lico_testkit::copied(Path::new(&std::env::var("LICO_FAKE_ENGINE").expect("LICO_FAKE_ENGINE")), &root.join("moli"));
     std::fs::write(root.join("README.md"), b"a readme\n").unwrap();
     std::fs::write(root.join("licenses/NOTICE.txt"), b"a notice\n").unwrap();
     let archive = work.join("a.tar.gz");

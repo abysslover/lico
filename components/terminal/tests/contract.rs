@@ -4,7 +4,6 @@
 
 use lico_terminal::{child_env, choose_shell, valid, valid_tab_id, Host, Terminals, DEFAULT_SIZE, MAX_INPUT, MAX_TERMINALS, NAMES};
 use serde_json::{json, Map, Value};
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Once};
@@ -56,8 +55,7 @@ impl World {
         let mut n = self.scripts.lock().unwrap();
         *n += 1;
         let path = self.dir.join(format!("s{n}.sh"));
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        lico_testkit::stand_in(&path, &format!("#!/bin/sh\n{body}\n"));
         path.to_string_lossy().into_owned()
     }
 

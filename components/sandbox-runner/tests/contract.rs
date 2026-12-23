@@ -14,11 +14,10 @@ fn public_contract_loads_config_and_executes_positional_subcommands() {
     let dir = scratch("e2e");
     let log = dir.join("calls.log");
     let runner = dir.join("fake-runner");
-    fs::write(&runner, format!(
+    lico_testkit::stand_in(&runner, &format!(
         "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\ncase \"$1\" in\n  list) printf 'JOB_ID TIER NET OUTBOX PATH\\nj1 hdd off 1 /tmp/j1\\n' ;;\n  inspect) printf '=== Job: j1 (/tmp/j1) ===\\n{{\"id\":\"j1\"}}\\n=== outbox/ ===\\na.txt\\n=== Egress Audit ===\\ntotal=2 allow=2 deny=0\\n' ;;\n  *) printf 'ok %s\\n' \"$1\" ;;\nesac\n",
         log.display()
-    )).unwrap();
-    fs::set_permissions(&runner, fs::Permissions::from_mode(0o700)).unwrap();
+    ));
     let cfg = dir.join(CONFIG_FILE);
     fs::write(&cfg, format!(r#"{{"profiles":[{{"id":"main","label":"Sandbox","runner":"{}","default_net":"off","default_job":"j1"}}]}}"#, runner.display())).unwrap();
     fs::set_permissions(&cfg, fs::Permissions::from_mode(0o600)).unwrap();

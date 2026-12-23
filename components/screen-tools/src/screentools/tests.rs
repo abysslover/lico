@@ -135,7 +135,7 @@ esac
         root = root.display(),
         head = PNG_HEAD
     );
-    crate::test_support::stand_in(&bin, &script);
+    lico_testkit::stand_in(&bin, &script);
     std::fs::create_dir_all(w.dir.0.join("handoff")).unwrap();
     capture_files::prepare(&w.shared.cfg.handoff_dir).unwrap();
     let host = TestHost {

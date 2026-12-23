@@ -27,6 +27,9 @@ lico-sandbox = { path = "../sandbox" }
 lico-util = { path = "../util" }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 
+[dev-dependencies]
+lico-testkit = { path = "../testkit" }
+
 [package.metadata.lico]
 purpose = "Run the browser tab: the operations browser.open, list, close, shot, the window operations and the reopen/forget of remembered pages, answering the driver port; start the engine only when a tab asks and end it with the last tab; install the pinned engine when it is absent (one file, hash-checked, never over a link); keep one model per tab, at most 8 tabs and two engines, the sandbox and the fetch guard always in front of the engine. It owns no session, account, hub or window: the host gives it the state directory and the version of the program through the port Surface."
 spec = "SPEC.md"

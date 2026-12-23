@@ -5,7 +5,7 @@ use lico_screen_tools::helper::{run_job, JobError, JobLimits};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -105,10 +105,7 @@ impl Fake {
         let dir = base.join(format!("lico-helper-real-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
         fs::DirBuilder::new().mode(0o700).create(&dir).expect("private folder");
         let bin = dir.join("lico");
-        let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&bin).unwrap();
-        std::io::Write::write_all(&mut f, FAKE_SCRIPT.as_bytes()).unwrap();
-        drop(f);
-        fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+        lico_testkit::stand_in(&bin, FAKE_SCRIPT);
         Fake { dir, bin }
     }
     fn file(&self, name: &str) -> String {

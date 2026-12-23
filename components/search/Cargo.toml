@@ -16,6 +16,7 @@ testing = []
 lico-fmindex = { path = "../fmindex" }
 
 [dev-dependencies]
+lico-testkit = { path = "../testkit" }
 lico-fmindex = { path = "../fmindex", features = ["testing"] }
 lico-search = { path = ".", features = ["testing"] }
 

@@ -73,8 +73,7 @@ fn run_op_executes_valid_profile_and_enforces_state_dir_guard() {
     fs::create_dir_all(&state).unwrap();
     fs::create_dir_all(&outside).unwrap();
     let runner = scratch.0.join("runner.sh");
-    fs::write(&runner, "#!/bin/sh\nprintf 'JOB_ID TIER NET OUTBOX PATH\\nj1 hdd off 0 /tmp/j1\\n'\n").unwrap();
-    fs::set_permissions(&runner, fs::Permissions::from_mode(0o700)).unwrap();
+    lico_testkit::stand_in(&runner, "#!/bin/sh\nprintf 'JOB_ID TIER NET OUTBOX PATH\\nj1 hdd off 0 /tmp/j1\\n'\n");
     let cfg = state.join("sandboxes.json");
     fs::write(&cfg, format!(r#"{{"profiles":[{{"id":"main","label":"Box","runner":"{}"}}]}}"#, runner.display())).unwrap();
     fs::set_permissions(&cfg, fs::Permissions::from_mode(0o600)).unwrap();
