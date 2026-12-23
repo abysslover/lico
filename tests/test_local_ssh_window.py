@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 from lico_measure.captures import ProductWindow
-from lico_measure.p02 import LICO, ProtoConn as Conn
+from lico_measure.p02 import LICO, ProtoConn as Conn, cli
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.domain_helpers import _make_remote_workbench_rig
@@ -26,6 +26,7 @@ from tests.test_llm_discover_ssh import _tables
 from tests.adapter_helpers import claude_args
 from tests.test_clipboard_read import make_png
 from tests.test_picture_paste import SCREENS, drag_onto, editor, picture_sent
+from tests.test_words_window import open_screen, search, shot, shown
 
 
 def _twenty_host_rig(root: Path, target_alias: str = "host-13") -> tuple[Path, Path]:
@@ -211,50 +212,6 @@ def test_twenty_ssh_hosts_dropdown_overflow_chip_keyboard_scan_and_sidebar_conte
                 assert "127.0.0.1:" in inherited["panel"]["form"]["servers"][0], inherited["panel"]["form"]
         finally:
             server.close()
-
-
-def test_ssh_sidebar_open_terminal_toolbar_and_dirmenu_connect_to_remote_dir():
-    with usual_umask(), private_dir() as directory:
-        root = Path(directory)
-        cfg, mock = _dual_ssh_rig(root)
-        remote_home = (root / "remote_hosts" / "gpu-box" / "user_home").resolve()
-        sub = remote_home / "sub"
-        sub.mkdir(parents=True, exist_ok=True)
-        c_args, _ = claude_args(root)
-        with ProductWindow(
-            host_binary=LICO,
-            host_args=[*c_args, "--ssh", str(mock), "--ssh-config", str(cfg), "--log-dir", str(root / "logs")],
-            env_extra={"LANG": "C.UTF-8"},
-        ) as w:
-            wait_for(lambda: (u := w.ui())["toolbar"]["shown"] and u["sidebar"]["shown"] and u["toolbar"]["buttons"][0]["rect"] and u)
-            w.click(*centre(w.ui()["sidebar"]["host_rect"]))
-            popup = wait_for(lambda: (s := w.ui()["sidebar"]) and s["host_popup_open"] and s["host_items"] and s)
-            item = next(i for i in popup["host_items"] if i["host"] == "gpu-box")
-            w.click(*centre(item["rect"]))
-            side = wait_for(lambda: (s := w.ui()["sidebar"]) and s["ssh_host"] == "gpu-box" and s["loading"] is None and s["entries"] and all(e["rect"] for e in s["entries"]) and s)
-            assert side["cwd"] == str(remote_home), side
-
-            # Toolbar Open terminal opens an interactive SSH PTY inside remote_home.
-            w.click(*centre(_button(w, "new_terminal")["rect"]))
-            t1 = wait_for(lambda: (u := w.ui())["terminal"]["shown"] and u["terminal"]["tabs"] and u["terminal"])
-            assert t1["tabs"][0]["ssh_host"] == "gpu-box" and t1["tabs"][0]["cwd"] == str(remote_home), t1["tabs"]
-            assert w.ui()["path_bar"]["text"] == f"ssh:gpu-box:{remote_home}"
-            w.type_text("pwd")
-            w.key("Return")
-            wait_for(lambda: any(str(remote_home) in l for l in (w.ui()["terminal"]["lines"] or [])))
-
-            # Right-click `sub` in remote Directories: Open terminal is enabled while file ops stay disabled.
-            sub_entry = next(e for e in w.ui()["sidebar"]["entries"] if e["name"] == "sub")
-            w.click(*centre(sub_entry["rect"]), button=3)
-            dm = wait_for(lambda: (m := w.ui()["sidebar"]["dirmenu"]) and m["open"] and all(i["rect"] for i in m["items"]) and m)
-            assert dm["items"][0]["label"] == "Open terminal" and dm["items"][0]["enabled"] is True, dm["items"]
-            assert all(i["enabled"] is False and i["reason"] == "this machine only" for i in dm["items"][1:]), dm["items"]
-            w.click(*centre(dm["items"][0]["rect"]))
-            t2 = wait_for(lambda: (t := w.ui()["terminal"]) and len(t["tabs"]) == 2 and t)
-            assert t2["tabs"][1]["ssh_host"] == "gpu-box" and t2["tabs"][1]["cwd"] == str(sub), t2["tabs"]
-            w.type_text("pwd")
-            w.key("Return")
-            wait_for(lambda: any(str(sub) in l for l in (w.ui()["terminal"]["lines"] or [])))
 
 
 def test_files_dropped_onto_a_chat_of_another_computer_are_copied_there_and_their_paths_go_into_its_box():
@@ -711,5 +668,102 @@ def test_a_chat_another_lico_has_open_is_not_deleted_and_the_question_says_where
                 assert all(v1.validate_response("session.purge", {**gone, "kept_there": bad}) for bad in ({"ssh_host": "gpu-box"}, {"ssh_host": "", "error": "x"}, {"ssh_host": "gpu-box", "error": "x", "path": "y"}, "gpu-box"))
                 away.rename(box)
                 assert there.read_bytes() == whole and (kept_there / f"{name}.about").exists(), "nothing was removed there behind what the person was told"
+        finally:
+            server.close()
+
+
+THERE_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"  # a conversation Claude wrote on the other computer
+THERE_SAID = (("user", "where is the boat"), ("assistant", "the keeper of the lighthouse left at dawn"))
+
+
+def test_the_magnifier_looks_in_the_chats_kept_on_the_computer_of_the_left_side_and_a_hit_opens_from_its_record():
+    """M30-P03: when the left side is on another computer, the magnifier looks in the chats kept in the home of that computer (the host asks it over ssh, `find.words` with
+    `ssh_host`), says so on the screen, and a hit opens from its record there as a card of Chats does. The chat is made by a first Lico with a state folder of its own (as on another
+    computer of the person), so the Lico of the window holds no line of it. `ssh` is the stand-in that runs what it is asked in a folder of this machine and the model is a double."""
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        server = _dual_chat_server(("remote-llama",), "Remote SSH reply OK")
+        try:
+            cfg, mock = _dual_ssh_rig(root)
+            far_home = (root / "remote_hosts" / "gpu-box" / "user_home").resolve()
+            c_args, _ = claude_args(root)
+            host_args = [*c_args, "--ssh", str(mock), "--ssh-config", str(cfg)]
+            made: dict[str, str] = {}
+
+            def setup(win):
+                made.update(sid=chat_of_a_first_lico(root, win, server.port, host_args, far_home))
+
+            with ProductWindow(host_binary=LICO, host_args=host_args, before_window=setup, env_extra={"LANG": "C.UTF-8"}) as w:
+                conn, name = Conn(w.socket), made["sid"]
+                # the left side is on this computer: the screen names no other computer, and the words of the chat kept there are not found here
+                here = open_screen(w)
+                assert shown(w)["there"] is None and not any("kept on" in line for line in here["body"]), here["body"]
+                assert search(w, "reply ssh")["hits"] == [], "a search of this computer does not reach the other"
+                w.key("Escape")
+                wait_for(lambda: w.ui()["panel"] is None)
+                # the person picks the other computer on the left, and the magnifier says where it looks now
+                w.click(*centre(wait_for(lambda: w.ui()["sidebar"]["host_rect"])))
+                popup = wait_for(lambda: (s := w.ui()["sidebar"]) and s["host_popup_open"] and s["host_items"] and s)
+                w.click(*centre(next(i for i in popup["host_items"] if i["host"] == "gpu-box")["rect"]))
+                wait_for(lambda: (s := w.ui()["sidebar"]) and s["ssh_host"] == "gpu-box" and s["loading"] is None and s)
+                opened = open_screen(w)
+                assert shown(w)["there"] == "gpu-box" and "the chats kept on gpu-box (Local LLM, Claude, Codex)" in " ".join(opened["body"]), opened["body"]
+                shot(w, "words_there_1_the_screen_says_where_it_looks.png")
+                # two words of what the model said: the chat, its folder there and the saying, and no session of this Lico holds it yet
+                found = search(w, "reply ssh")
+                hit = found["hits"][0]
+                assert (len(found["hits"]), found["matched"], hit["handle"], hit["program"], hit["ssh_host"], hit["open"]) == (1, 1, f"local:{name}", "local", "gpu-box", None), found
+                assert "Remote SSH reply OK" in hit["said"] and hit["folder"] == str(far_home) and "remember the number 42" in hit["title"], hit
+                body = w.ui()["panel"]["body"]
+                assert any("Local LLM" in line and "remember the number 42" in line for line in body) and any(str(far_home) in line for line in body), body
+                assert any("Remote SSH reply OK" in line for line in body) and any("in the chats kept on gpu-box" in line for line in body), body
+                shot(w, "words_there_2_a_chat_found_by_what_was_said.png")
+                # the question and the answer of the host are of the published protocol, and the command line asks the same
+                request = {"op": "find.words", "query": "reply ssh", "ssh_host": "gpu-box"}
+                answer = conn.call(**request)
+                assert v1.validate_request("find.words", request) == [] and v1.validate_response("find.words", answer) == [], (v1.validate_request("find.words", request), v1.validate_response("find.words", answer))
+                assert (answer["ssh_host"], [h["handle"] for h in answer["hits"]], answer["next"]) == ("gpu-box", [f"local:{name}"], None), answer
+                printed = cli(w, "find", "reply", "ssh", "--ssh-host", "gpu-box")
+                assert printed.returncode == 0 and f"local:{name}" in printed.stdout and "in the chats kept on gpu-box" in printed.stdout, (printed.stdout, printed.stderr)
+                refused = cli(w, "find", "reply", "--ssh-host", "no-such-box")
+                assert refused.returncode == 2 and json.loads(refused.stdout)["ok"] == 0, (refused.stdout, refused.stderr)
+                # by the title (the first words of the person), and words no chat there holds
+                titled = search(w, "number remember")
+                assert [h["handle"] for h in titled["hits"]] == [f"local:{name}"] and titled["hits"][0]["said"] is None, titled
+                nothing = search(w, "reply lighthouse")
+                assert nothing["hits"] == [] and any("Nothing has all of" in line and "in the chats kept on gpu-box" in line for line in w.ui()["panel"]["body"]), w.ui()["panel"]["body"]
+                shot(w, "words_there_3_nothing_found_there.png")
+                # M30-P09: a conversation Claude wrote there under an account of that computer is found the same way, with its program and its account; one of an account Lico does not know is not read
+                account = json.loads(cli(w, "account", "create", "--provider", "claude", "--label", "Cluster", "--ssh-host", "gpu-box").stdout)["account"]
+                for owner in (account, "a-stranger"):
+                    record = far_home / ".local/state/lico/accounts" / owner / "claude/projects/-srv-work" / f"{THERE_ID}.jsonl"
+                    record.parent.mkdir(parents=True)
+                    record.write_text("".join(json.dumps({"type": kind, "cwd": "/srv/work", "message": {"role": kind, "content": text}}) + "\n" for kind, text in THERE_SAID))
+                theirs = search(w, "lighthouse keeper")
+                hit = theirs["hits"][0]
+                assert (len(theirs["hits"]), theirs["matched"], hit["handle"], hit["program"], hit["ssh_host"], hit["folder"]) == (1, 1, f"claude:{THERE_ID}@{account}", "claude", "gpu-box", "/srv/work"), theirs
+                answer = conn.call(op="find.words", query="lighthouse keeper", ssh_host="gpu-box")
+                assert v1.validate_response("find.words", answer) == [] and [(h["handle"], h["account"]) for h in answer["hits"]] == [(hit["handle"], account)], (v1.validate_response("find.words", answer), answer)
+                body = w.ui()["panel"]["body"]
+                assert "the keeper of the lighthouse left at dawn" in hit["said"] and any("Claude" in line and "where is the boat" in line for line in body) and any("/srv/work" in line for line in body), (hit, body)
+                shot(w, "words_there_5_a_conversation_of_claude_found_there.png")
+                # Down and Enter on the hit: the screen closes and the chat opens from its record there, with what was said, and no turn is asked of the model
+                search(w, "reply ssh")
+                w.key("Down", "Return")
+                wait_for(lambda: w.ui()["panel"] is None)
+                sid = wait_for(lambda: (items := w.ui()["tabs"]["items"]) and items[0]["session"])
+                wait_for(lambda: (u := w.ui())["selected"] == sid and any("remember the number 42" in line for line in u["shown_lines"]) and any("Remote SSH reply OK" in line for line in u["shown_lines"]))
+                wait_for(lambda: next(s for s in conn.call(op="status")["sessions"] if s["session"] == sid)["state"] == "running")
+                registry = Path(w.directory) / "state" / "lico" / "registry" / "sessions.json"
+                assert wait_for(lambda: [e["provider_session"] for e in json.loads(registry.read_text())["sessions"]] == [name]), "a session of this Lico that holds the record of the other"
+                assert len(server.bodies) == 1, "opening a hit asks the model nothing"
+                shot(w, "words_there_4_the_hit_opened_from_its_record.png")
+                # a later search names the open session, and Enter comes back to its tab instead of opening the conversation twice
+                open_screen(w)
+                again = search(w, "reply ssh")
+                assert [(h["handle"], h["open"]) for h in again["hits"]] == [(f"local:{name}", sid)], again
+                w.key("Down", "Return")
+                wait_for(lambda: w.ui()["panel"] is None and w.ui()["selected"] == sid)
+                assert [t["session"] for t in w.settled()["tabs"]["items"]] == [sid]
         finally:
             server.close()

@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .pygraph import importers, python_graph      # the Python import graph, a module of its own since M30-P08
+from .manifests import component_manifest_change, entered, git_show, narrow_change, version_readers      # what of a manifest changed, a module of its own since M30-P12
 
 REPO = Path(__file__).resolve().parents[2]
 HOSTD = "src/host/hostd/src/"
@@ -304,7 +305,7 @@ def _ipc_refs(text, rpath, rpath_to_mod):
 
 def _py_ast_unchanged(path, base, root):
     """True when `path` is a `.py` file whose text differs from `base or HEAD` ONLY in comments/whitespace."""
-    if not path.endswith(".py") or (old_text := _git_show(root, base or "HEAD", path)) is None:
+    if not path.endswith(".py") or (old_text := git_show(root, base or "HEAD", path)) is None:
         return False
     try:
         new_text = (Path(root) / path).read_text(encoding="utf-8")
@@ -521,64 +522,12 @@ def rust_dependents(uses, module):
     return found
 
 
-def _git_show(root, rev, path):
-    done = subprocess.run(["git", "-C", str(root), "show", f"{rev}:{path}"], capture_output=True, text=True)
-    return done.stdout if done.returncode == 0 else None
-
-
-def _is_internal_lico_dep(name, spec):
-    return (name == "lico" or name.startswith("lico-")) and isinstance(spec, dict) and "path" in spec and "git" not in spec and "registry" not in spec
-
-
-def _strip_version(spec):
-    return {k: v for k, v in spec.items() if k != "version"} if isinstance(spec, dict) else spec
-
-
 def _classify_manifest_diff(path, base, root, files, names, reexports):
-    """Return ('version_only', caller_modules) when `path` differs from `base or HEAD` ONLY in
-    package/internal-path versions or workspace members; otherwise None (fall back to full build input)."""
-    old_text = _git_show(root, base or "HEAD", path)
-    try:
-        new_text = (Path(root) / path).read_text(errors="replace")
-        if old_text is None or old_text == new_text:
-            return None
-        old, new = tomllib.loads(old_text), tomllib.loads(new_text)
-    except (OSError, tomllib.TOMLDecodeError):
+    """('version_only', the modules that name an internal dependency that came or went) when a manifest of the binary differs from `base or HEAD` only as
+    `manifests.narrow_change` says; otherwise None (the build input of the whole binary)."""
+    changed_int = narrow_change(path, base, root)
+    if changed_int is None:
         return None
-    if path == "Cargo.toml":
-        ok = "workspace" in old and "workspace" in new and {k: v for k, v in old.items() if k != "workspace"} == {k: v for k, v in new.items() if k != "workspace"} and {k: v for k, v in old["workspace"].items() if k != "members"} == {k: v for k, v in new["workspace"].items() if k != "members"}
-        return ("version_only", set()) if ok else None
-    if path == "Cargo.lock":
-        if old.get("version") != new.get("version"):
-            return None
-        def split_lock(doc):
-            ext, intern = [], {}
-            for p in doc.get("package", []):
-                nm = p.get("name", "")
-                if "source" in p or "checksum" in p or (nm != "lico" and not nm.startswith("lico-")):
-                    ext.append((nm, p.get("version"), p.get("source"), p.get("checksum"), tuple(sorted(p.get("dependencies", [])))))
-                else:
-                    intern[nm] = sorted(d for d in p.get("dependencies", []) if not d.split(" ")[0].startswith("lico"))
-            return sorted(ext), intern
-        eo, io = split_lock(old)
-        en, in_ = split_lock(new)
-        return None if eo != en or any(io[k] != in_[k] for k in set(io) & set(in_)) else ("version_only", set())
-    dep_keys = ("dependencies", "dev-dependencies", "build-dependencies")
-    ignore = {"package", *dep_keys}
-    if {k: v for k, v in old.items() if k not in ignore} != {k: v for k, v in new.items() if k not in ignore} or {k: v for k, v in old.get("package", {}).items() if k != "version"} != {k: v for k, v in new.get("package", {}).items() if k != "version"}:
-        return None
-    changed_int = set()
-    for sec in dep_keys:
-        od, nd = old.get(sec, {}), new.get(sec, {})
-        for dep in set(od) | set(nd):
-            if dep in od and dep in nd:
-                both = _is_internal_lico_dep(dep, od[dep]) and _is_internal_lico_dep(dep, nd[dep])
-                if (_strip_version(od[dep]) != _strip_version(nd[dep])) if both else (od[dep] != nd[dep]):
-                    return None
-            elif _is_internal_lico_dep(dep, nd[dep] if dep in nd else od[dep]):
-                changed_int.add(dep)
-            else:
-                return None
     callers = {"unified"} if path == "src/host/lico/Cargo.toml" and changed_int else set()
     if path != "src/host/lico/Cargo.toml":
         for dep in changed_int:
@@ -617,6 +566,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
         result.cargo.add("")
         result.reasons.append((path, why))
 
+    paths, asked = list(paths), len(paths)                      # a version line adds the sources that read it; what was asked is `paths[:asked]`
     for path in paths:
         if path.endswith(".rs") and path.startswith(XTASK_READS):
             result.xtask = True                             # a cycle of the host's modules is found by the change that makes it
@@ -631,7 +581,15 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
             comp_dir = path.split("/")[1]
             name = packages[comp_dir][0]
             dependents = {d for d, (_, deps) in packages.items() if comp_dir in deps}
-            if path.endswith(("_tests.rs", "/tests.rs", "/test_support.rs")) or "/src/tests/" in path:
+            narrow = component_manifest_change(path, base, root) if path == f"components/{comp_dir}/Cargo.toml" else None
+            if narrow is not None:
+                read_by = [f for f in version_readers(comp_dir, files, root) if f not in paths] if "version" in narrow else []
+                paths += read_by
+                result.verify = True
+                result.components |= {name} | {packages[d][0] for d in dependents}
+                said = " and ".join(sorted({"version": "its version line", "dev": "the dependencies of its tests"}[w] for w in narrow))
+                result.reasons.append((path, f"component {name} manifest, only {said}: its own tests and the receipts" + (f"; the version is read by {', '.join(read_by)}" if read_by else "")))
+            elif path.endswith(("_tests.rs", "/tests.rs", "/test_support.rs")) or "/src/tests/" in path:
                 result.components.add(name)
                 result.reasons.append((path, f"component {name} unit test: its own tests only"))
             elif path.endswith(".md") or path.startswith(f"components/{comp_dir}/tests/"):
@@ -709,13 +667,16 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
             everything(path, "not in the map (default-deny)")
     if any(not r[1].startswith("inert") for r in result.reasons):
         result.files |= set(tmap.get("always", {}).get("tests", [])) & set(test_files)
-    if paths:
+    if asked:
         result.files |= set(tmap.get("everywhere", {}).get("tests", [])) & set(test_files)
-    if (gone_mod := [p for p in paths if not (Path(root) / p).exists()]):
-        readers = set(tmap.get("tree", {}).get("tests", [])) & set(test_files)
-        if readers:
-            result.files |= readers
-            result.reasons.append((sorted(gone_mod)[0], f"left the tree ({len(gone_mod)} file(s)): the tests that read which files exist"))
+    readers = set(tmap.get("tree", {}).get("tests", [])) & set(test_files)
+    if readers and (gone_mod := [p for p in paths[:asked] if not (Path(root) / p).exists()]):
+        result.files |= readers
+        result.reasons.append((sorted(gone_mod)[0], f"left the tree ({len(gone_mod)} file(s)): the tests that read which files exist"))
+    inert_paths = {p for p, why in result.reasons if why.startswith("inert")}
+    if readers and (came := entered([p for p in paths[:asked] if p not in inert_paths], base, root)):
+        result.files |= readers                             # a new component needs no line of the map, so no line of the map selected them (M30-P11 left one red)
+        result.reasons.append((sorted(came)[0], f"entered the tree ({len(came)} file(s)): the tests that read which files exist"))
     if result.everything:
         result.files |= set(test_files)
     return result

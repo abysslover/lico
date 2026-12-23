@@ -1,0 +1,183 @@
+"""What a change of a Cargo manifest selects, and what a file that enters the tree selects (src/lico_measure/manifests.py, asked by
+src/lico_measure/testmap.py) - on small git trees written for the purpose. No process of the product runs here, and of the real tree one line
+is read: the resolver of the workspace, on which the rule for the dependencies of a component's tests stands."""
+import subprocess
+import tomllib
+
+from lico_measure import manifests, testmap
+
+HOSTD = "src/host/hostd/src/"
+GUARD, HOST, OTHER, LISTED = "tests/test_guard.py", "tests/test_host.py", "tests/test_other.py", "tests/test_listed.py"
+TMAP = {
+    "areas": {GUARD: [], HOST: ["host"], OTHER: ["other"], LISTED: []},
+    "rust": {"modules": {"x": ["host"], "y": ["other"], "unified": ["*"]}},
+    "always": {"tests": [GUARD]},
+    "tree": {"tests": [LISTED]},
+    "inert": [{"glob": "**/*.md", "reason": "documents"}],
+}
+A, B, C = "components/a/Cargo.toml", "components/b/Cargo.toml", "components/c/Cargo.toml"
+TREE = {
+    A: '[package]\nname = "lico-a"\nversion = "0.0.1"\nedition = "2021"\n\n[dependencies]\n\n[package.metadata.lico]\npurpose = "a"\n',
+    "components/a/src/lib.rs": "pub fn f() {}\n",
+    B: '[package]\nname = "lico-b"\nversion = "0.0.1"\n\n[dependencies]\nlico-a = { path = "../a" }\n',
+    "components/b/src/lib.rs": "pub fn g() { lico_a::f() }\n",
+    C: '[package]\nname = "lico-c"\nversion = "0.0.1"\n',
+    "components/c/src/lib.rs": 'pub mod said;\n',
+    "components/c/src/said.rs": 'pub const VERSION: &str = env!("CARGO_PKG_VERSION");\n',
+    "components/t/Cargo.toml": '[package]\nname = "lico-t"\nversion = "0.0.1"\n',
+    "components/t/src/lib.rs": "pub fn stand_in() {}\n",
+    HOSTD + "lib.rs": "pub mod x;\npub mod y;\n", HOSTD + "x.rs": "use lico_a::f;\n", HOSTD + "y.rs": "use lico_c::said::VERSION;\n",
+    **{name: "def test_it(): pass\n" for name in (GUARD, HOST, OTHER, LISTED)},
+}
+EVERY = sorted(TMAP["areas"])
+
+
+def git(directory, *args):
+    return subprocess.run(["git", "-C", str(directory), "-c", "user.name=t", "-c", "user.email=t@t", *args], capture_output=True, text=True, check=True).stdout
+
+
+def a_tree(folder):
+    """The small tree, committed; its first commit."""
+    git(folder, "init", "-q")
+    for name, text in TREE.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text)
+    git(folder, "add", ".")
+    git(folder, "commit", "-q", "-m", "base")
+    return git(folder, "rev-parse", "HEAD").strip()
+
+
+def chosen(folder, *paths, base=None, more=()):
+    files = sorted({*TREE, *more})
+    result = testmap.select(list(paths), tmap=TMAP, files=files, root=folder, base=base)
+    return result, result.tests(EVERY)
+
+
+def why(result):
+    return " | ".join(reason for _, reason in result.reasons)
+
+
+def test_the_version_line_of_a_component_selects_its_own_tests_and_the_receipts_and_no_test_of_those_that_use_it(tmp_path):
+    base = a_tree(tmp_path)
+    wide, tests = chosen(tmp_path, "components/a/src/lib.rs")
+    assert (tests, wide.cargo, wide.components) == ([GUARD, HOST], {"x::"}, {"lico-a", "lico-b"}), "a source of the component: the tests of the module that uses it"
+    assert manifests.component_manifest_change(A, None, tmp_path) is None and chosen(tmp_path, A)[1] == [GUARD, HOST], "a manifest that is as it was is asked about as a source is"
+    (tmp_path / A).write_text(TREE[A].replace('version = "0.0.1"', 'version = "0.0.2"'))
+    assert manifests.component_manifest_change(A, None, tmp_path) == {"version"}
+    narrow, tests = chosen(tmp_path, A)
+    assert (tests, narrow.cargo, narrow.components, narrow.verify, narrow.everything) == ([GUARD], set(), {"lico-a", "lico-b"}, True, False), why(narrow)
+    assert "only its version line" in why(narrow) and "read by" not in why(narrow), why(narrow)
+    # committed after the base: the same answer against the base, and the manifest is as it was against the commit that holds it
+    git(tmp_path, "commit", "-q", "-am", "the version")
+    assert chosen(tmp_path, A, base=base)[1] == [GUARD] and manifests.component_manifest_change(A, base, tmp_path) == {"version"}
+    assert chosen(tmp_path, A)[1] == [GUARD, HOST]
+    print(f"a source of the component -> {[GUARD, HOST]}; its version line alone -> {tests}, the component's own tests and those of lico-b, the receipts verified")
+
+
+def test_the_version_line_of_a_component_that_reads_its_version_selects_what_the_source_that_reads_it_selects(tmp_path):
+    a_tree(tmp_path)
+    assert manifests.version_readers("c", sorted(TREE), tmp_path) == ["components/c/src/said.rs"] and manifests.version_readers("a", sorted(TREE), tmp_path) == []
+    source, of_source = chosen(tmp_path, "components/c/src/said.rs")
+    assert (of_source, source.cargo) == ([GUARD, OTHER], {"y::"})
+    (tmp_path / C).write_text(TREE[C].replace('version = "0.0.1"', 'version = "0.0.2"'))
+    result, tests = chosen(tmp_path, C)
+    assert (tests, result.cargo, result.components, result.verify) == (of_source, source.cargo, {"lico-c"}, True), why(result)
+    assert "the version is read by components/c/src/said.rs" in why(result), why(result)
+    both, tests = chosen(tmp_path, C, "components/c/src/said.rs")
+    assert tests == of_source and [where for where, _ in both.reasons].count("components/c/src/said.rs") == 1, "the source is asked about once when it changed too"
+
+
+def test_the_dependencies_of_the_tests_of_a_component_select_its_own_tests_and_any_other_line_of_its_manifest_selects_as_a_source_does(tmp_path):
+    a_tree(tmp_path)
+    with_dev = TREE[A].replace("[package.metadata.lico]", '[dev-dependencies]\nlico-t = { path = "../t" }\n\n[package.metadata.lico]')
+    (tmp_path / A).write_text(with_dev)
+    result, tests = chosen(tmp_path, A)
+    assert manifests.component_manifest_change(A, None, tmp_path) == {"dev"} and (tests, result.cargo, result.components, result.verify) == ([GUARD], set(), {"lico-a", "lico-b"}, True), why(result)
+    assert "only the dependencies of its tests" in why(result), why(result)
+    (tmp_path / A).write_text(with_dev.replace('version = "0.0.1"', 'version = "0.0.2"'))
+    result, tests = chosen(tmp_path, A)
+    assert manifests.component_manifest_change(A, None, tmp_path) == {"dev", "version"} and tests == [GUARD] and "only its version line and the dependencies of its tests" in why(result), why(result)
+    wide = {
+        "a dependency of the product": TREE[A].replace("[dependencies]\n", '[dependencies]\nlico-t = { path = "../t" }\n'),
+        "the edition": TREE[A].replace('edition = "2021"', 'edition = "2018"'),
+        "a feature": TREE[A] + "\n[features]\ntesting = []\n",
+        "what the component says of itself": TREE[A].replace('purpose = "a"', 'purpose = "b"'),
+        "the version and the edition": TREE[A].replace('version = "0.0.1"', 'version = "0.0.2"').replace('edition = "2021"', 'edition = "2018"'),
+        "the version and a dependency of the product": TREE[A].replace('version = "0.0.1"', 'version = "0.0.2"').replace("[dependencies]\n", '[dependencies]\nlico-t = { path = "../t" }\n'),
+        "a text that is no manifest": "[package\n",
+    }
+    for what, text in wide.items():
+        (tmp_path / A).write_text(text)
+        assert manifests.component_manifest_change(A, None, tmp_path) is None, what
+        if what != "a text that is no manifest":           # the index of the tree reads every manifest, so a broken one is not selected at all: it stops the build
+            assert chosen(tmp_path, A)[1] == [GUARD, HOST], what
+    (tmp_path / A).write_text(TREE[A])
+    new = "components/n/Cargo.toml"
+    (tmp_path / new).parent.mkdir(parents=True)
+    (tmp_path / new).write_text('[package]\nname = "lico-n"\nversion = "0.0.1"\n')
+    assert manifests.component_manifest_change(new, None, tmp_path) is None, "a manifest that is new is no version line"
+    print(f"the dependencies of the tests -> {[GUARD]}; {len(wide)} other changes of the manifest -> as a source of the component")
+
+
+def test_a_file_that_enters_the_tree_selects_the_tests_that_read_which_files_exist(tmp_path):
+    # M30-P11 added a component, and the test that pins the list of the components was not run: a file that left the tree selected it, one that entered did not
+    base = a_tree(tmp_path)
+    assert LISTED not in chosen(tmp_path, "components/a/src/lib.rs")[1], "a file that was there selects no reader of the tree"
+    new = "components/a/src/more.rs"
+    (tmp_path / new).write_text("pub fn more() {}\n")
+    result, tests = chosen(tmp_path, new, more=[new])
+    assert LISTED in tests and "entered the tree (1 file(s))" in why(result), why(result)
+    assert manifests.entered([new, "components/a/src/lib.rs", "components/a/src/never.rs"], None, tmp_path) == [new], "one that was there and one that does not exist did not enter"
+    note = "notes/a.md"
+    (tmp_path / note).parent.mkdir()
+    (tmp_path / note).write_text("x\n")
+    assert chosen(tmp_path, note, more=[note])[1] == [], "a file no test reads selects no reader of the tree when it enters"
+    # committed after the base: it entered against the base, and it is there against the commit that holds it
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "more")
+    assert LISTED in chosen(tmp_path, new, base=base, more=[new])[1] and LISTED not in chosen(tmp_path, new, more=[new])[1]
+    (tmp_path / new).unlink()
+    gone, tests = chosen(tmp_path, new, more=[new])
+    assert LISTED in tests and "left the tree" in why(gone) and "entered" not in why(gone), why(gone)
+    assert manifests.entered([], None, tmp_path) == [] and manifests.entered([new], "no-such-commit", tmp_path) == []
+
+
+def test_a_folder_that_is_no_repository_has_no_file_that_entered_and_no_version_line(tmp_path):
+    for name, text in TREE.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    git(tmp_path, "init", "-q")                              # a repository with no commit: nothing to compare with
+    assert manifests.entered(["components/a/src/lib.rs"], None, tmp_path) == [] and manifests.component_manifest_change(A, None, tmp_path) is None
+    assert chosen(tmp_path, A)[1] == [GUARD, HOST] and LISTED not in chosen(tmp_path, "components/a/src/lib.rs")[1]
+
+
+def test_the_workspace_keeps_the_dependencies_of_tests_out_of_the_other_builds():
+    # the rule for `[dev-dependencies]` stands on this: with the feature resolver 1 a feature a test dependency turns on is turned on in the product too
+    assert tomllib.loads((testmap.REPO / "Cargo.toml").read_text())["workspace"]["resolver"] == "2"
+
+
+def test_version_only_manifest_changes_avoid_full_selection_while_external_or_profile_edits_widen(tmp_path):
+    git(tmp_path, "init", "-q")
+    for rel, body in {
+        "Cargo.toml": '[workspace]\nmembers = ["components/a"]\n[profile.release]\nopt-level = 2\n',
+        "Cargo.lock": 'version = 4\n[[package]]\nname = "lico"\nversion = "0.9.76"\n[[package]]\nname = "serde_json"\nversion = "1.0.1"\nsource = "registry"\nchecksum = "aaa"\n',
+        "src/host/lico/Cargo.toml": '[package]\nname = "lico"\nversion = "0.9.76"\n[dependencies]\nlico-host = { path = "../hostd" }\n',
+        "components/a/Cargo.toml": '[package]\nname = "lico-a"\nversion = "0.0.1"\n',
+        **{f"tests/test_{k}.py": f"def test_{k[0]}(): pass\n" for k in ("version_rules", "control_parity", "identity", "single_executable", "unrelated")},
+    }.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(body)
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "base")
+    tmap = {"areas": {"tests/test_version_rules.py": [], "tests/test_control_parity.py": ["core_host"], "tests/test_identity.py": ["core_gui"], "tests/test_single_executable.py": ["core_gui"], "tests/test_unrelated.py": ["core_host"]},
+            "rust": {"modules": {}, "everything": ["Cargo.toml", "Cargo.lock", "src/host/lico/Cargo.toml"]}}
+    files = sorted(tmap["areas"]) + ["Cargo.toml", "Cargo.lock", "src/host/lico/Cargo.toml", "components/a/Cargo.toml"]
+    (tmp_path / "Cargo.toml").write_text('[workspace]\nmembers = ["components/a", "components/b"]\n[profile.release]\nopt-level = 2\n')
+    (tmp_path / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "lico"\nversion = "0.9.77"\n[[package]]\nname = "serde_json"\nversion = "1.0.1"\nsource = "registry"\nchecksum = "aaa"\n')
+    (tmp_path / "src/host/lico/Cargo.toml").write_text('[package]\nname = "lico"\nversion = "0.9.77"\n[dependencies]\nlico-host = { path = "../hostd" }\n')
+    res = testmap.select(["Cargo.toml", "Cargo.lock", "src/host/lico/Cargo.toml"], tmap=tmap, files=files, root=tmp_path)
+    assert res.verify and not res.components and not res.cargo and not res.xtask
+    assert "tests/test_unrelated.py" not in res.tests(list(tmap["areas"])) and "tests/test_version_rules.py" in res.tests(list(tmap["areas"]))
+    (tmp_path / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "lico"\nversion = "0.9.77"\n[[package]]\nname = "serde_json"\nversion = "1.0.2"\nsource = "registry"\nchecksum = "bbb"\n')
+    wide = testmap.select(["Cargo.lock"], tmap=tmap, files=files, root=tmp_path)
+    assert wide.components == {"lico-a"} and "" in wide.cargo and wide.xtask

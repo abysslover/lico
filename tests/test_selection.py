@@ -226,7 +226,7 @@ def test_every_test_file_is_listed_with_what_it_starts_and_every_rust_module_wit
     kinds = {
         "smoke", "gui_chrome", "gui_window", "gui_transcript", "gui_times", "gui_editor", "gui_sidebar", "gui_wizard", "gui_cards", "gui_held",
         "host_providers", "host_session", "host_held", "host_tools", "host_control",
-        "sandbox", "browser", "terminal", "board", "bots", "llm", "ssh", "ssh_files", "agy", "chats", "calls", "screen", "creds", "archive", "records", "search", "account", "cli", "synth", "*",
+        "sandbox", "browser", "terminal", "board", "bots", "llm", "ssh", "ssh_files", "agy", "chats", "calls", "screen", "creds", "archive", "records", "search", "search_there", "account", "cli", "synth", "*",
     }
     assert all(set(a) <= kinds for a in REAL["areas"].values()) and all(set(a) <= kinds for a in REAL["rust"]["modules"].values())
     for entry in REAL["sources"]:
@@ -623,7 +623,7 @@ def test_a_changed_receipt_asks_for_the_receipts_to_be_verified_and_runs_no_test
 
 
 def test_a_build_input_of_the_binary_runs_every_component_too():
-    expected = {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-sandbox-runner", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store", "lico-claude-record", "lico-sayings", "lico-records", "lico-procs", "lico-archive", "lico-driver", "lico-terminal", "lico-local", "lico-offered", "lico-agy", "lico-pages", "lico-browser", "lico-core", "lico-creds", "lico-host-fs", "lico-screen", "lico-host-guard", "lico-ssh", "lico-gui-primitives", "lico-gui-editor", "lico-gui-files", "lico-gui-terminal", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli", "lico-calls"}
+    expected = {"lico-png", "lico-convo", "lico-llm-fake", "lico-llm-http", "lico-llm-wire", "lico-toolloop", "lico-ws", "lico-cdp", "lico-engine", "lico-memguard", "lico-cdp-fake", "lico-sandbox", "lico-sandbox-runner", "lico-frame", "lico-browser-view", "lico-proxy", "lico-vt", "lico-fmindex", "lico-util", "lico-search", "lico-board", "lico-bots", "lico-zstd", "lico-text", "lico-agy-store", "lico-claude-record", "lico-sayings", "lico-records", "lico-procs", "lico-archive", "lico-driver", "lico-terminal", "lico-local", "lico-offered", "lico-agy", "lico-pages", "lico-browser", "lico-core", "lico-creds", "lico-host-fs", "lico-screen", "lico-host-guard", "lico-ssh", "lico-testkit", "lico-gui-primitives", "lico-gui-editor", "lico-gui-files", "lico-gui-terminal", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli", "lico-calls"}
     if testmap._classify_manifest_diff("Cargo.lock", None, testmap.REPO, REAL_FILES, {}, {}) is not None:
         res = real("Cargo.lock")[0]
         assert res.verify and res.components == set(), "version-only Cargo.lock diff stays narrow"
@@ -675,33 +675,6 @@ def test_domain_narrowing_keeps_component_and_gui_submodule_fanout_small():
     ]
     failures = [(p, len(real(p)[1]), cap) for p, cap in ratchets if len(real(p)[1]) > cap]
     assert not failures and all({"tests/test_hidden_and_ssh.py", "tests/test_ssh_accounts.py", "tests/test_ssh_sessions_and_files.py"} <= set(real("components/ssh/src/" + name)[1]) for name in ("ssh.rs", "ssh_remote.rs", "policy.rs")), f"fan-out exceeds downward ratchet, or a change of the ssh component does not select the ssh tests (M29-P16): {failures}"
-
-
-def test_version_only_manifest_changes_avoid_full_selection_while_external_or_profile_edits_widen(tmp_path):
-    git(tmp_path, "init", "-q")
-    for rel, body in {
-        "Cargo.toml": '[workspace]\nmembers = ["components/a"]\n[profile.release]\nopt-level = 2\n',
-        "Cargo.lock": 'version = 4\n[[package]]\nname = "lico"\nversion = "0.9.76"\n[[package]]\nname = "serde_json"\nversion = "1.0.1"\nsource = "registry"\nchecksum = "aaa"\n',
-        "src/host/lico/Cargo.toml": '[package]\nname = "lico"\nversion = "0.9.76"\n[dependencies]\nlico-host = { path = "../hostd" }\n',
-        "components/a/Cargo.toml": '[package]\nname = "lico-a"\nversion = "0.0.1"\n',
-        **{f"tests/test_{k}.py": f"def test_{k[0]}(): pass\n" for k in ("version_rules", "control_parity", "identity", "single_executable", "unrelated")},
-    }.items():
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text(body)
-    git(tmp_path, "add", ".")
-    git(tmp_path, "commit", "-q", "-m", "base")
-    tmap = {"areas": {"tests/test_version_rules.py": [], "tests/test_control_parity.py": ["core_host"], "tests/test_identity.py": ["core_gui"], "tests/test_single_executable.py": ["core_gui"], "tests/test_unrelated.py": ["core_host"]},
-            "rust": {"modules": {}, "everything": ["Cargo.toml", "Cargo.lock", "src/host/lico/Cargo.toml"]}}
-    files = sorted(tmap["areas"]) + ["Cargo.toml", "Cargo.lock", "src/host/lico/Cargo.toml", "components/a/Cargo.toml"]
-    (tmp_path / "Cargo.toml").write_text('[workspace]\nmembers = ["components/a", "components/b"]\n[profile.release]\nopt-level = 2\n')
-    (tmp_path / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "lico"\nversion = "0.9.77"\n[[package]]\nname = "serde_json"\nversion = "1.0.1"\nsource = "registry"\nchecksum = "aaa"\n')
-    (tmp_path / "src/host/lico/Cargo.toml").write_text('[package]\nname = "lico"\nversion = "0.9.77"\n[dependencies]\nlico-host = { path = "../hostd" }\n')
-    res = testmap.select(["Cargo.toml", "Cargo.lock", "src/host/lico/Cargo.toml"], tmap=tmap, files=files, root=tmp_path)
-    assert res.verify and not res.components and not res.cargo and not res.xtask
-    assert "tests/test_unrelated.py" not in res.tests(list(tmap["areas"])) and "tests/test_version_rules.py" in res.tests(list(tmap["areas"]))
-    (tmp_path / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "lico"\nversion = "0.9.77"\n[[package]]\nname = "serde_json"\nversion = "1.0.2"\nsource = "registry"\nchecksum = "bbb"\n')
-    wide = testmap.select(["Cargo.lock"], tmap=tmap, files=files, root=tmp_path)
-    assert wide.components == {"lico-a"} and "" in wide.cargo and wide.xtask
 
 
 def test_suite_skips_clean_components_caches_xtask_verify_and_separates_build_peak(tmp_path, monkeypatch, capsys):

@@ -1,7 +1,7 @@
 # M30-P11 Report: The stand-in programs of the tests are written through a child process, by rule
 
 - Status: done (2026-12-23, `lico 0.10.10`)
-- Version: 1.0.0
+- Version: 1.0.1
 - Plan: [M30-P11 plan](../../../plans/202612/20261223/20261223_22_M30-P11_stand_ins_written_through_a_child_plan.md) (1.1.0)
 - Branch: `phase/M30-P11-stand-ins-written-through-a-child`
 - Base: `main` (`29a8529`, `lico 0.10.9`)
@@ -59,6 +59,7 @@ New tests: 5 in Rust (the new component), 2 in Python (the rule, in a file that 
 1. **The helper's own unit test had no teeth.** It made a stand-in, then its copy, then ran both. The copy takes 2 ms, and by then a file the process wrote itself is no longer busy either: a helper put back to `fs::write` passed the test. The red run showed it. The test now runs each program right after it was made, and both broken helpers fail it. Without the red run the test would have stood as proof of something it did not show.
 2. **The rule's first form** named a function `test_code`, which the test runner took for a test, and did not see `File::create(p.clone())` (it looked for a comma after the path). Both were found by the first run of the rule's own test and repaired before anything was counted.
 3. **The milestone said "17 more test files to read".** Read with the rule, it was 29 places in 20 files, and one more copy of the helper than was known.
+4. **Added after the phase (M30-P12).** This phase left a test red on `main`: `tests/test_selection.py` pins the list of the components, the list lacked `lico-testkit`, and the gate above did not run that file (a file that entered the tree selected no test that reads which files exist). Found and repaired by M30-P12, with the rule. Also not said above: the fixture path of `components/sandbox/tests/contract.rs` was reworded in two places (same meaning) because the commit guard read the whole staged file.
 
 ## Limits
 

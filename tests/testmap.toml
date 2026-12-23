@@ -6,6 +6,7 @@
 #                smoke, gui_{chrome,window,transcript,times,editor,sidebar,wizard,cards,held},
 #                host_{providers,session,held,tools,control}, sandbox, browser, terminal, board,
 #                bots, llm, ssh, ssh_files (files dropped onto a chat of another computer), agy, chats, calls, screen, creds, archive, records, search,
+#                search_there (the word search of the conversations kept on another computer),
 #                account, cli, synth, *.
 #                Narrow domain tests carry only their domain tags so receipts stay scoped; broad
 #                spine tests carry smoke/host_control/gui_window/cli/synth.
@@ -13,7 +14,7 @@
 #                dependents (`crate::`, `super::`) are added from sources, so dependents' areas count too.
 #   [always]     guards that read the source and test files of the whole tree: they run for every change that is not inert
 #   [everywhere] guards that read the text of every tracked file: they run for every change, an inert one too, and their receipt names every file
-#   [tree]       tests that read WHICH files exist, not their text: their receipt names the list of the tracked files, and they run when a file leaves the tree
+#   [tree]       tests that read WHICH files exist, not their text: their receipt names the list of the tracked files, and they run when a file leaves or enters the tree
 #   [[sources]]  files that tests read or start by path, not by import (`cargo = ["module::"]`: also read by that module's unit tests)
 #   [[inert]]    files no test reads (each says why)
 # A changed file that none of these explains selects EVERYTHING. A test file that is not listed under [areas] is assumed to
@@ -138,6 +139,7 @@
 "tests/test_resource_scope.py" = []
 "tests/test_rig_teardown.py" = ["gui_window"]
 "tests/test_selection.py" = []
+"tests/test_selection_manifests.py" = []
 "tests/test_job_tmp.py" = []
 "tests/test_receipt_at_once.py" = []
 "tests/test_session_actions_window.py" = ["gui_cards"]
@@ -202,7 +204,7 @@
 "tests/test_llm_dialog_follow_up.py" = ["llm"]
 "tests/test_llm_tool.py" = ["llm"]
 "tests/test_llm_window.py" = ["llm"]
-"tests/test_local_ssh_window.py" = ["llm", "ssh", "screen", "ssh_files"]
+"tests/test_local_ssh_window.py" = ["llm", "ssh", "screen", "ssh_files", "search_there"]
 "tests/test_llm_end_to_end.py" = ["llm"]
 "tests/test_llm_end_to_end_m13.py" = ["llm"]
 "tests/test_native_account.py" = ["chats"]
@@ -288,8 +290,8 @@ ipc_decision_tick = ["board"]
 ipc_decisions = ["board"]
 ipc_find_words = ["search"]
 ipc_find_words_tests = ["search"]
-ipc_find_words_there = ["search"]
-ipc_find_words_there_tests = ["search"]
+ipc_find_words_there = ["search_there"]
+ipc_find_words_there_tests = ["search_there"]
 lead_table_tests = ["host_session"]
 lifecycle = ["host_session", "host_held"]
 driver_hubs_tests = ["host_session"]
@@ -438,7 +440,7 @@ gui_ui_tests = ["gui_chrome"]
 gui_update_tests = ["gui_window"]
 gui_windowstate = ["gui_window"]
 gui_wizard_cards = ["gui_wizard"]
-gui_words_ui = ["search"]
+gui_words_ui = ["search", "search_there"]
 gui_words_ui_tests = ["search"]
 
 [rust]
@@ -541,8 +543,8 @@ reason = "records of the real program, scrubbed: the unit tests and the contract
 
 [[sources]]
 glob = "components/ssh/src/ssh_kept_find*.rs"
-tests = ["tests/test_words_window.py"]
-reason = "the word search of the chats kept on another computer (M30-P03): its test with a real window is in the file of the word search window, which the area ssh does not hold. The host asks it through ssh_port, so that a change of another part of the component does not select every search test"
+tests = ["tests/test_local_ssh_window.py"]
+reason = "the word search of the conversations kept on another computer (M30-P03, M30-P09): its test with a real window is in the file of the ssh window, which a change of any part of the component runs, so the tests of the search of this computer are not run for it (M30-P12). The part that is no public module of the component is named here"
 
 [[sources]]
 glob = "components/text/src/marks/table.rs"

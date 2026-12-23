@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.11 — 2026-12-23 (`M30-P12`)
+
+- **Nothing you see changes. A change of a component's version line no longer runs most of the suite, and two tests that were red on `main` are repaired.**
+  - **The version line.** Every change of a component raises its version line, and the selection of tests took that line for a change of the whole component: the version line of `lico-cli` selected 192 of 209 files of the suite, the source that was changed 19. A manifest that differs only in its version line, or only in the dependencies of its tests, now selects the component's own tests, those of the components that depend on it and the verification of the receipts; when a source of the component reads its version (two do), what that source selects. Summed over the 53 components, a version line selected 2,273 files of the suite and selects 227. Any other line of a manifest selects as before.
+  - **Two tests were red on `main`, and no gate had run them.** The list of the components lacked `lico-testkit` (since `0.10.10`), and a change of the ssh component selected 47 files where its bound says 45 (since `0.10.8`). A file that enters the tree now selects the tests that read which files exist, as one that leaves it did; the list is completed; and the test of the word search on another computer lives with the other tests of what is kept there, so the bound holds at 45 without being raised.
+- **Limits**: a source file changed together with the version line selects what it selected before, so a phase that changes `lico-chats`, `lico-cli`, `lico-creds`, `lico-screen-tools` or `lico-core` still runs most of the suite. Every bound on the number of selected files stands at its value, so a new test file in a wide area cannot be added without breaking one.
+
 ## 0.10.10 — 2026-12-23 (`M30-P11`)
 
 - **Nothing you see changes. The tests no longer fail now and then with a program that "is not there".** A test of Lico often stands in for a program (`ssh`, `curl`, `agy`, the engine of the browser tab) with a small script it writes itself. The tests of one test binary run in threads that start programs, and a file a process has just written is, for a moment, still open for writing in whatever another thread forked: the system refuses to run it ("Text file busy"), and the test read that as a computer that does not answer or a tool that is missing. It was found three times on 2026-12-23, each time in another place, and each time repaired only there.

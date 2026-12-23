@@ -23,11 +23,14 @@ from tests.adapter_helpers import (
     CLAUDE_SIM,
     CODEX_FIXTURE,
     CODEX_SIM,
+    claude_args,
     usual_umask,
     wait_for,
 )
 from tests.domain_helpers import _make_remote_workbench_rig, _records, _status_of
 from tests.http_helpers import _http
+from tests.ssh_rig_helpers import dual_ssh_rig
+from tests.test_icon_toolbar_wizard import _button, centre
 
 
 def test_remote_files_parity_and_safety_across_socket_cli_and_http():
@@ -479,3 +482,47 @@ def test_gui_remote_files_host_switch_preview_html_notice_and_new_here_remote_se
 
             # Local `last_cwd` remains local_dir (not polluted by remote path)
             assert conn.call(op="status")["settings"]["last_cwd"] == str(local_dir.resolve())
+
+
+def test_ssh_sidebar_open_terminal_toolbar_and_dirmenu_connect_to_remote_dir():
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        cfg, mock = dual_ssh_rig(root)
+        remote_home = (root / "remote_hosts" / "gpu-box" / "user_home").resolve()
+        sub = remote_home / "sub"
+        sub.mkdir(parents=True, exist_ok=True)
+        c_args, _ = claude_args(root)
+        with ProductWindow(
+            host_binary=LICO,
+            host_args=[*c_args, "--ssh", str(mock), "--ssh-config", str(cfg), "--log-dir", str(root / "logs")],
+            env_extra={"LANG": "C.UTF-8"},
+        ) as w:
+            wait_for(lambda: (u := w.ui())["toolbar"]["shown"] and u["sidebar"]["shown"] and u["toolbar"]["buttons"][0]["rect"] and u)
+            w.click(*centre(w.ui()["sidebar"]["host_rect"]))
+            popup = wait_for(lambda: (s := w.ui()["sidebar"]) and s["host_popup_open"] and s["host_items"] and s)
+            item = next(i for i in popup["host_items"] if i["host"] == "gpu-box")
+            w.click(*centre(item["rect"]))
+            side = wait_for(lambda: (s := w.ui()["sidebar"]) and s["ssh_host"] == "gpu-box" and s["loading"] is None and s["entries"] and all(e["rect"] for e in s["entries"]) and s)
+            assert side["cwd"] == str(remote_home), side
+
+            # Toolbar Open terminal opens an interactive SSH PTY inside remote_home.
+            w.click(*centre(_button(w, "new_terminal")["rect"]))
+            t1 = wait_for(lambda: (u := w.ui())["terminal"]["shown"] and u["terminal"]["tabs"] and u["terminal"])
+            assert t1["tabs"][0]["ssh_host"] == "gpu-box" and t1["tabs"][0]["cwd"] == str(remote_home), t1["tabs"]
+            assert w.ui()["path_bar"]["text"] == f"ssh:gpu-box:{remote_home}"
+            w.type_text("pwd")
+            w.key("Return")
+            wait_for(lambda: any(str(remote_home) in l for l in (w.ui()["terminal"]["lines"] or [])))
+
+            # Right-click `sub` in remote Directories: Open terminal is enabled while file ops stay disabled.
+            sub_entry = next(e for e in w.ui()["sidebar"]["entries"] if e["name"] == "sub")
+            w.click(*centre(sub_entry["rect"]), button=3)
+            dm = wait_for(lambda: (m := w.ui()["sidebar"]["dirmenu"]) and m["open"] and all(i["rect"] for i in m["items"]) and m)
+            assert dm["items"][0]["label"] == "Open terminal" and dm["items"][0]["enabled"] is True, dm["items"]
+            assert all(i["enabled"] is False and i["reason"] == "this machine only" for i in dm["items"][1:]), dm["items"]
+            w.click(*centre(dm["items"][0]["rect"]))
+            t2 = wait_for(lambda: (t := w.ui()["terminal"]) and len(t["tabs"]) == 2 and t)
+            assert t2["tabs"][1]["ssh_host"] == "gpu-box" and t2["tabs"][1]["cwd"] == str(sub), t2["tabs"]
+            w.type_text("pwd")
+            w.key("Return")
+            wait_for(lambda: any(str(sub) in l for l in (w.ui()["terminal"]["lines"] or [])))
