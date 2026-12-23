@@ -18,8 +18,10 @@
 //! saying. A log that an earlier Lico kept of it on this computer goes at the first start that read the record there with the conversation in it; its lines stay on
 //! the screen from memory.
 //!
-//! When a session is deleted its record there goes too, on a thread of its own: nobody waits for another computer to answer. A computer that cannot be reached
-//! then keeps the record, and the host says so in its own log.
+//! When a session is deleted its record there goes too, for every Lico that opened the conversation, on a thread of its own. Before that, and only for a session that
+//! is not running here (one that runs holds its record itself), the other computer is asked whether a session of another Lico holds the record now (M30-P10): one
+//! that is held is not deleted (`record_held`, the session stays as it was), and when that computer cannot say within 5 s the session is deleted here, the answer
+//! of the deletion says that the record stays there (`kept_there`), and nothing is removed there after it.
 
 use lico_convo::{Error, Store, MAX_FILE_BYTES};
 use lico_driver::Target;
@@ -29,7 +31,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use crate::core::Shared;
-use crate::session::Session;
+use crate::session::{Session, State};
 
 /// The kind of the record: the folder `kept/local` there, as `registry/local` here.
 const KIND: &str = "local";
@@ -39,6 +41,10 @@ const PIECE: usize = 256 * 1024;
 const REMOVAL_WAIT_SECS: u64 = 30;
 /// The same wait when a start that made the record did not become a session.
 const DISCARD_WAIT_SECS: u64 = 5;
+/// What the question before a deletion waits for the other computer at the most (the window that asked for the deletion waits 8 s for the host), and how long of
+/// it for a holder to let go: a session of this computer that was closed a moment ago still holds its record until its connection has ended.
+const HELD_SECS: u64 = 5;
+const HELD_WAIT_SECS: u64 = 2;
 /// The most characters of the title in the note beside a record.
 const TITLE_MAX: usize = 200;
 
@@ -398,13 +404,45 @@ fn leaving(s: &Session) {
     }
 }
 
+/// The sessions whose record stays on its computer, as the answer of their deletion said: nothing is removed there after it.
+static STAYS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// A session is about to be deleted (no lock is held), and its record on another computer would go with it. One that is not running here is asked about there: a record
+/// that a session of another Lico holds now refuses the deletion, and a computer that cannot say is named in the answer, with the record left where it is.
+fn asked_before_purge(shared: &Shared, session: &Mutex<Session>) -> Result<Option<(&'static str, Value)>, &'static str> {
+    let (id, host, name) = {
+        let s = session.lock().unwrap();
+        STAYS.lock().unwrap().retain(|id| *id != s.id); // a deletion that was asked for before and did not happen said nothing that still holds
+        let Some(host) = s.settings.target.as_ref().and_then(|t| t.ssh_host.clone()) else { return Ok(None) };
+        if s.state == State::Running {
+            return Ok(None); // its own connection holds the record: no other can
+        }
+        (s.id.clone(), host, record_name(&s))
+    };
+    match ssh_record::held(shared, &host, KIND, &name, HELD_WAIT_SECS, HELD_SECS) {
+        Ok(false) | Err("record_not_found") => Ok(None),
+        Ok(true) => Err("record_held"),
+        Err(code) => {
+            STAYS.lock().unwrap().push(id);
+            Ok(Some(("kept_there", json!({"ssh_host": host, "error": code}))))
+        }
+    }
+}
+
 /// The session was deleted: its record on the other computer goes too. The removal waits there until the session's own connection lets go of the record.
 fn left(shared: &Shared, session: &str) {
     let found = {
         let mut all = LEAVING.lock().unwrap();
         all.iter().position(|(id, _, _)| id == session).map(|at| all.swap_remove(at))
     };
+    let stays = {
+        let mut all = STAYS.lock().unwrap();
+        all.iter().position(|id| id == session).map(|at| all.swap_remove(at)).is_some()
+    };
     let Some((_, host, name)) = found else { return };
+    if stays {
+        return; // the person was told that it stays there: it is not removed behind that word when the computer answers again
+    }
     let told = |code: &str| eprintln!("lico-host: the record {name} of {session} on {host} was not removed: {code}");
     match ssh_record::removal(shared, &host, KIND, &name, REMOVAL_WAIT_SECS) {
         Ok(removal) => {
@@ -430,6 +468,10 @@ impl crate::hooks::Part for KeptRecord {
     fn check_removal(&self, _: &Shared, s: &Session, _: Option<&str>, _: bool) -> Result<bool, &'static str> {
         leaving(s); // where the record is: the session itself is gone when `removed` is said
         Ok(false)
+    }
+
+    fn before_purge(&self, shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<Option<(&'static str, Value)>, &'static str> {
+        asked_before_purge(shared, session)
     }
 
     fn removed(&self, shared: &Shared, session: &str, _: bool) {

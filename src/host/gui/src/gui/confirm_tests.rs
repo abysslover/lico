@@ -206,3 +206,76 @@ fn clicking_a_row_while_about_or_rename_is_open_closes_the_panel_enters_that_ses
     assert!(app.ui.panel.is_none() && app.pending_show == Some(("session-s1".into(), None)));
     assert_eq!(app.ed.text(), "my draft", "{HALF} must never leak into drafts");
 }
+
+#[test]
+fn the_question_of_a_chat_kept_on_another_computer_names_it_and_whom_the_deletion_reaches_and_every_other_question_reads_as_before() {
+    let asked = |provider: &str, ssh_host: &str, activity: &str| {
+        let mut app = open("running", activity, "/srv/work");
+        (app.ui.rows[0].provider, app.ui.rows[0].ssh_host) = (provider.into(), ssh_host.into());
+        app.run_cmd(Cmd::Delete);
+        app.panel_view().unwrap().1
+    };
+    const END: [&str; 6] = ["The folder /srv/work is not touched.", "", "Y  delete it", "N  keep it", "", "Esc  back out"];
+    let with = |first: &[&str]| first.iter().chain(END.iter()).map(|l| l.to_string()).collect::<Vec<_>>();
+    // a Local LLM chat whose work is done on another computer: its record is in the home of that computer
+    let there = "Its conversation is kept on gpu-box. It is removed there, for every computer that opened it.";
+    assert_eq!(asked("local", "gpu-box", "idle"), with(&["Delete \"api\"? This cannot be undone.", "Its process, if any, is stopped first.", there]));
+    assert_eq!(asked("local", "gpu-box", "working"), with(&["Delete \"api\"? This cannot be undone.", "A turn is running: it is stopped first.", there]));
+    // a Local LLM chat of this computer, and a program over ssh that keeps its conversation itself: as before
+    let before = with(&["Delete \"api\"? This cannot be undone.", "Its process, if any, is stopped first. Its record is removed for good."]);
+    assert_eq!((asked("local", "", "idle"), asked("claude", "gpu-box", "idle"), asked("codex", "", "idle")), (before.clone(), before.clone(), before));
+    // the other questions of such a chat say nothing new
+    let mut app = open("running", "idle", "/srv/work");
+    (app.ui.rows[0].provider, app.ui.rows[0].ssh_host) = ("local".into(), "gpu-box".into());
+    app.run_cmd(Cmd::Rename);
+    assert!(app.panel_view().unwrap().1.iter().all(|l| !l.contains("gpu-box")) && app.ui.panel.as_ref().unwrap().ask.as_ref().unwrap().detail.is_empty());
+}
+
+#[test]
+fn a_refused_deletion_says_who_has_the_chat_open_and_a_deletion_whose_record_stays_says_where_and_why() {
+    assert_eq!(why("record_held"), "another Lico has this conversation open right now; close it there, or try again in a minute");
+    assert_eq!(deleted(&json!({"ok": 1, "session": "session-s0"})), "Session deleted.");
+    assert_eq!(deleted(&json!({"ok": 1, "session": "session-s0", "kept_there": {"ssh_host": "gpu-box", "error": "ssh_unreachable"}})), "Session deleted here. Its conversation stays on gpu-box: that computer did not answer.");
+    assert_eq!(deleted(&json!({"ok": 1, "session": "session-s0", "kept_there": {"ssh_host": "gpu-box", "error": "remote_python_missing"}})), "Session deleted here. Its conversation stays on gpu-box: that computer answered remote_python_missing.");
+    // the question stays open with the reason when the host refuses (here: no host answers at all)
+    let mut app = open("disconnected", "idle", "/srv/work");
+    (app.ui.rows[0].provider, app.ui.rows[0].ssh_host) = ("local".into(), "gpu-box".into());
+    app.run_cmd(Cmd::Delete);
+    app.confirm_key('y');
+    assert!(step(&app) == Some(Step::Confirm) && notice(&app).starts_with("Not done: ") && app.ui.rows.len() == 1, "{}", notice(&app));
+}
+
+#[test]
+fn after_a_deletion_the_card_of_a_removed_conversation_is_gone_and_the_card_of_one_that_stays_names_no_tab_with_no_list_asked_for() {
+    use super::super::super::sidebar_chats::ChatEntry;
+    let card = |name: &str, open: Option<&str>| ChatEntry {
+        provider: "local".into(),
+        provider_session: name.into(),
+        account: None,
+        account_label: None,
+        ssh_host: Some("gpu-box".into()),
+        cwd: None,
+        global: false,
+        title: name.into(),
+        updated_at: 0,
+        open_session: open.map(str::to_string),
+        open_state: open.map(|_| "disconnected".to_string()),
+        running_elsewhere: false,
+        subagents: 0,
+        deleted: false,
+    };
+    let mut app = open("disconnected", "idle", "/srv/work");
+    let shown = |app: &App| app.ui.sidebar.chats.items.iter().map(|it| (it.provider_session.clone(), it.open_session.clone(), it.open_state.clone())).collect::<Vec<_>>();
+    let open_in = |id: &str| Some(id.to_string());
+    app.ui.sidebar.chats.items = vec![card("one", Some("s1")), card("two", Some("s2")), card("three", None)];
+    app.ui.sidebar.chats.total = 3;
+    let asked = app.ui.sidebar.chats.load_count;
+    app.chats_forget("s1", false); // its conversation stays on its computer: the card stays and can be opened again
+    assert_eq!(shown(&app), [("one".into(), None, None), ("two".into(), open_in("s2"), Some("disconnected".into())), ("three".into(), None, None)]);
+    assert_eq!(app.ui.sidebar.chats.total, 3);
+    app.chats_forget("s2", true); // its conversation is removed there: there is nothing to open
+    assert_eq!(shown(&app), [("one".into(), None, None), ("three".into(), None, None)]);
+    assert_eq!((app.ui.sidebar.chats.total, app.ui.sidebar.chats.load_count, app.ui.sidebar.chats.loading), (2, asked, false));
+    app.chats_forget("s9", true); // a session of no card changes nothing
+    assert_eq!((shown(&app).len(), app.ui.sidebar.chats.total), (2, 2));
+}

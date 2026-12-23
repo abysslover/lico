@@ -108,6 +108,15 @@ if what == 'remove':
     except OSError as e:
         leave(code_of(e))
     sys.exit(0)
+if what == 'held':
+    try:
+        if not os.path.lexists(path):
+            leave('record_not_found')
+        opened(0, int(sys.argv[4]))
+        say('ok')
+    except OSError as e:
+        leave(code_of(e))
+    sys.exit(0)
 top, quiet = int(sys.argv[4]), int(sys.argv[5])
 try:
     made = not os.path.lexists(path)
@@ -475,15 +484,35 @@ pub fn removal(shared: &Shared, host: &str, kind: &str, name: &str, wait_secs: u
 
 impl Removal {
     pub fn run(self) -> Result<(), &'static str> {
-        let (_, said) = run_made(self.cmd, None, 4096, TIMING.answer_secs + self.wait_secs).map_err(|code| if code == "remote_timeout" { "ssh_unreachable" } else { code })?;
-        for line in said.lines() {
-            match line.strip_prefix("LICO_REC ").map(|rest| rest.split(' ').collect::<Vec<_>>()).as_deref() {
-                Some(["ok"]) => return Ok(()),
-                Some(["err", code]) => return Err(refusal(code)),
-                _ => {}
-            }
+        done(self.cmd, TIMING.answer_secs + self.wait_secs)
+    }
+}
+
+/// A command that the far end answers with one word, run within `secs`: `ok`, or what it refused with.
+fn done(cmd: Command, secs: u64) -> Result<(), &'static str> {
+    let (_, said) = run_made(cmd, None, 4096, secs).map_err(|code| if code == "remote_timeout" { "ssh_unreachable" } else { code })?;
+    for line in said.lines() {
+        match line.strip_prefix("LICO_REC ").map(|rest| rest.split(' ').collect::<Vec<_>>()).as_deref() {
+            Some(["ok"]) => return Ok(()),
+            Some(["err", code]) => return Err(refusal(code)),
+            _ => {}
         }
-        Err("remote_failed")
+    }
+    Err("remote_failed")
+}
+
+/// Whether another holds the record there now (0.0.9, M30-P10): `Ok(true)` when a session of some computer has it open. A holder is waited for, for `wait_secs` at the
+/// most and by the far system's own wait (a session of this computer that has just ended lets go within that time); with `0` it is said at once. Nothing is made,
+/// written or removed there, and the record is let go of before the answer comes. A record that is not there is `record_not_found`; the whole has `secs`.
+pub fn held(shared: &Shared, host: &str, kind: &str, name: &str, wait_secs: u64, secs: u64) -> Result<bool, &'static str> {
+    if !valid_record_name(kind) || !valid_record_name(name) {
+        return Err("bad_request");
+    }
+    let wait_secs = wait_secs.min(secs);
+    match done(made(shared, host, &shell_line(&format!("held {kind} {name} {wait_secs}")), false, secs)?, secs) {
+        Ok(()) => Ok(false),
+        Err("record_held") => Ok(true),
+        Err(code) => Err(code),
     }
 }
 

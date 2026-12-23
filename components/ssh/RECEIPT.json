@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.8,
-    "peak_mib": 221.3,
-    "wall_s": 6.74
+    "compile_s": 1.3,
+    "peak_mib": 140.6,
+    "wall_s": 6.77
   },
   "date": "2026-12-23",
-  "hash": "3c17c5cb82f98551083aef13924ec0eaa836e0f339abab653bf121f685d33c4a",
+  "hash": "4c0f010fddf48cdcbb77f1400119efe8e08cdaaa6fa76faa68886f31eb890f0e",
   "inputs": {
     "dependencies": [
       {
-        "hash": "90f3c154db95111635ce83b1dd4e7d6eff9670168e4f40fb7dc30b3607dc63dd",
+        "hash": "cfbfa7cc3805b9e613762327296df41c01fe28fbf987d560881bf4e5aec5463f",
         "name": "lico-core"
       },
       {
@@ -29,11 +29,11 @@
     "files": [
       [
         "Cargo.toml",
-        "51a89282a1772369cfc55133ff279e3d1c56e6b382521fc83b2c371640212e51"
+        "9f87dc839153c5bf82b8f223fc3f8ef14e8a9552be1054ac0fabc2087c54c8e1"
       ],
       [
         "SPEC.md",
-        "8acf4e90cf11c17eebab54f8f3f2772bfad6c667998505f658bdea6ab634248d"
+        "541b0364c6429cb530f0e10d701046cc71922f8dd4d2806eca147b587c3e89de"
       ],
       [
         "src/lib.rs",
@@ -105,11 +105,11 @@
       ],
       [
         "src/ssh_record.rs",
-        "c59dda92be10e2c485fc6d8fa50f085c533602ab4b411e5fffe1f0dc480c2daf"
+        "0256b8e113810db205032f59e661fe8fc38786f65541276a7a9b9410535f6aab"
       ],
       [
         "src/ssh_record_tests.rs",
-        "19335a83beacf973c5cb909255bb5506943bbb582862b0f58ff2cf7eaaa0a56d"
+        "e16a1146dae0ea2a474e1e4b32fd100fa3904e87a6655a41c9487c0c644789b2"
       ],
       [
         "src/ssh_remote.rs",
@@ -136,11 +136,11 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 60,
+    "count": 61,
     "failed": 0,
     "ignored": 0,
-    "passed": 60
+    "passed": 61
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.8"
+  "version": "0.0.9"
 }

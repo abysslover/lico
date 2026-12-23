@@ -254,3 +254,55 @@ fn a_look_reads_the_record_while_another_holds_it_holds_nothing_itself_and_makes
     std::os::unix::fs::symlink(far.record("s0123456789abcdef"), far.record("slink")).unwrap();
     assert_eq!(look("slink"), Err("record_refused"));
 }
+
+#[test]
+fn a_record_is_said_to_be_held_only_while_another_holds_it_and_asking_changes_nothing_and_keeps_nobody_out() {
+    const NAME: &str = "s0123456789abcdef";
+    let far = Far::new("");
+    let asked = |name: &str| held(&far.shared, "far", "local", name, 0, 5);
+    // nothing is there: no folder is made for the question
+    assert_eq!(asked(NAME), Err("record_not_found"));
+    assert!(!far.dir.join("home/.local/state/lico").exists(), "the question makes nothing there");
+    let Found { held: mut holder, .. } = far.hold(NAME).unwrap();
+    holder.add(b"{\"v\":1,\"t\":\"user\",\"text\":\"what was said\"}\n").unwrap();
+    assert_eq!(asked(NAME), Ok(true), "a session of another computer has it open");
+    let began = Instant::now();
+    assert_eq!(held(&far.shared, "far", "local", NAME, 1, 5), Ok(true));
+    assert!(began.elapsed().as_millis() >= 900, "a holder is waited for, for the second that was given: {:?}", began.elapsed());
+    holder.add(b"{\"v\":1,\"t\":\"assistant\",\"text\":\"an answer\"}\n").unwrap(); // the holder writes on: the question took nothing from it
+    let before = std::fs::read(far.record(NAME)).unwrap();
+    assert_eq!(before.iter().filter(|b| **b == b'\n').count(), 2);
+    let (shared, began) = (far.shared.clone(), Instant::now());
+    let waiting = std::thread::spawn(move || held(&shared, "far", "local", NAME, 60, 70));
+    std::thread::sleep(Duration::from_millis(300));
+    drop(holder);
+    assert_eq!(waiting.join().unwrap(), Ok(false), "the wait ends the moment the holder lets go");
+    assert!(began.elapsed().as_secs() < 30, "{:?}", began.elapsed());
+    let end = Instant::now() + Duration::from_secs(10);
+    let wait_until_free = || {
+        while asked(NAME) == Ok(true) {
+            assert!(Instant::now() < end, "the holder that let go still holds the record");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    wait_until_free();
+    // nobody holds it: the question right before does not keep the next holder out, not for a moment (it let go before its answer came)
+    for _ in 0..5 {
+        assert_eq!(asked(NAME), Ok(false));
+        far.hold(NAME).map(|_| ()).expect("the question left the record held");
+        wait_until_free();
+    }
+    assert_eq!(std::fs::read(far.record(NAME)).unwrap(), before, "and it changed nothing");
+    // what a holder is refused, the question is refused too; a name that is a path is refused before anything is asked
+    far.with_record("sopen", b"{}\n", 0o644);
+    std::os::unix::fs::symlink(far.record(NAME), far.record("slink")).unwrap();
+    assert_eq!((asked("sopen"), asked("slink"), asked("../sopen")), (Err("record_refused"), Err("record_refused"), Err("bad_request")));
+    // a computer that does not answer is said so within the time given, and one without python3 by its own word
+    assert_eq!(held(&Far::new("exit 255").shared, "far", "local", NAME, 0, 5), Err("ssh_unreachable"));
+    let bare = Far::new("mkdir -p \"$HOME/bin\"; ln -sf /bin/sh \"$HOME/bin/sh\"; PATH=\"$HOME/bin\"");
+    assert_eq!(held(&bare.shared, "far", "local", NAME, 0, 5), Err("remote_python_missing"));
+    let slow = Far::new("sleep 20");
+    let began = Instant::now();
+    assert_eq!(held(&slow.shared, "far", "local", NAME, 0, 1), Err("ssh_unreachable"));
+    assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
+}

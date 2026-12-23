@@ -423,10 +423,15 @@ pub fn session_purge(shared: &Arc<Shared>, session: &str, generation: i64) -> Re
 
 pub fn session_purge_with(shared: &Arc<Shared>, session: &str, generation: i64, worktree: Option<&str>, force_dirty: bool) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;
-    let (id, subs, scratch, repo, remove_wt) = {
-        let mut s = found.lock().unwrap();
+    let remove_wt = {
+        let s = found.lock().unwrap();
         check_generation(&s, Some(generation))?;
-        let remove_wt = crate::hooks::check_removal(shared, &s, worktree, force_dirty)?;
+        crate::hooks::check_removal(shared, &s, worktree, force_dirty)?
+    };
+    let said = crate::hooks::before_purge(shared, &found)?; // no lock is held: a part may ask another computer, and the status of the host goes on meanwhile
+    let (id, subs, scratch, repo) = {
+        let mut s = found.lock().unwrap();
+        check_generation(&s, Some(generation))?; // it was let go of meanwhile: a session that was brought back since is not the one that was asked about
         s.purged = true;
         s.set_state(State::Exited);
         s.input_tx = None;
@@ -440,7 +445,7 @@ pub fn session_purge_with(shared: &Arc<Shared>, session: &str, generation: i64, 
         s.stop_process();
         s.purge_log();
         let subs: Vec<Arc<Sub>> = s.subs.drain(..).collect();
-        (s.id.clone(), subs, s.settings.cwd.is_none(), s.settings.worktree_repo.clone(), remove_wt)
+        (s.id.clone(), subs, s.settings.cwd.is_none(), s.settings.worktree_repo.clone())
     };
     crate::hooks::program_ended(&id);
     for sub in subs {
@@ -454,7 +459,9 @@ pub fn session_purge_with(shared: &Arc<Shared>, session: &str, generation: i64, 
         crate::hooks::remove_checked(shared, repo.as_deref(), &id);
     }
     crate::hooks::save_registry(shared);
-    Ok(obj(json!({"session": id})))
+    let mut reply = obj(json!({"session": id}));
+    reply.extend(said.into_iter().map(|(key, value)| (key.to_string(), value)));
+    Ok(reply)
 }
 
 /// Bring a disconnected session back with a new provider process and a new generation.

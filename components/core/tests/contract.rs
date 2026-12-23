@@ -186,6 +186,86 @@ fn a_session_that_is_deleted_is_gone_from_the_host_and_the_registry_is_not_asked
     assert_eq!(core::session_list(&shared).unwrap()["sessions"].as_array().unwrap().len(), 0);
 }
 
+/// A part that is asked before a deletion: it refuses one session, says a key of another, refuses a third under the lock (so it must not be asked about that one),
+/// and sees a fourth brought back while it is asked (its generation moves on, as a resume does).
+struct Asker;
+
+const HELD_ELSEWHERE: &str = "s00000000000000a1";
+const STAYS_THERE: &str = "s00000000000000a2";
+const REFUSED_FIRST: &str = "s00000000000000a3";
+const BROUGHT_BACK: &str = "s00000000000000a4";
+static ASKED_UNLOCKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static ASKED_AFTER_A_REFUSAL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+impl Part for Asker {
+    fn check_removal(&self, _: &Shared, s: &Session, _: Option<&str>, _: bool) -> Result<bool, &'static str> {
+        if s.id == REFUSED_FIRST {
+            return Err("worktree_dirty");
+        }
+        Ok(false)
+    }
+    fn before_purge(&self, _: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<Option<(&'static str, Value)>, &'static str> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let Ok(mut s) = session.try_lock() else { return Err("asked_under_the_lock") };
+        match s.id.as_str() {
+            HELD_ELSEWHERE => {
+                ASKED_UNLOCKED.fetch_add(1, SeqCst);
+                Err("record_held")
+            }
+            STAYS_THERE => {
+                ASKED_UNLOCKED.fetch_add(1, SeqCst);
+                Ok(Some(("kept_there", json!({"ssh_host": "far", "error": "ssh_unreachable"}))))
+            }
+            REFUSED_FIRST => {
+                ASKED_AFTER_A_REFUSAL.fetch_add(1, SeqCst);
+                Ok(None)
+            }
+            BROUGHT_BACK => {
+                s.generation += 1;
+                Ok(None)
+            }
+            _ => Ok(None),
+        }
+    }
+}
+
+#[test]
+fn a_part_is_asked_before_a_deletion_with_no_lock_held_and_its_refusal_leaves_the_session_as_it_was() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let dir = scratch("before_purge");
+    let shared = shared(&dir);
+    hooks::register(Arc::new(Asker));
+    for id in [HELD_ELSEWHERE, STAYS_THERE, REFUSED_FIRST, BROUGHT_BACK] {
+        add(&shared, &dir, id);
+    }
+    let generation = |id: &str| core::find(&shared, id).unwrap().lock().unwrap().generation as i64;
+    // a refusal: the session is there, not marked as deleted, and its generation is the one it had
+    let before = generation(HELD_ELSEWHERE);
+    assert_eq!(core::session_purge(&shared, HELD_ELSEWHERE, before).unwrap_err(), "record_held");
+    assert_eq!(ASKED_UNLOCKED.load(SeqCst), 1, "it was asked, and the lock of the session was free while it was");
+    let kept = core::find(&shared, HELD_ELSEWHERE).expect("a session whose deletion was refused stays");
+    let purged = kept.lock().unwrap().purged;
+    assert!(!purged && generation(HELD_ELSEWHERE) == before);
+    assert_eq!(core::session_list(&shared).unwrap()["sessions"].as_array().unwrap().len(), 4);
+    // a key a part says is in the answer of the deletion, beside the session
+    let reply = core::session_purge(&shared, STAYS_THERE, generation(STAYS_THERE)).unwrap();
+    assert_eq!(reply["session"], STAYS_THERE);
+    assert_eq!(reply["kept_there"], json!({"ssh_host": "far", "error": "ssh_unreachable"}));
+    assert!(core::find(&shared, STAYS_THERE).is_none());
+    // a refusal under the lock comes first: nothing is asked of another computer for a deletion that is refused anyway
+    assert_eq!(core::session_purge(&shared, REFUSED_FIRST, generation(REFUSED_FIRST)).unwrap_err(), "worktree_dirty");
+    assert_eq!(ASKED_AFTER_A_REFUSAL.load(SeqCst), 0);
+    // a deletion asked for with a generation that is not the session's is refused before any part is asked
+    assert_eq!(core::session_purge(&shared, HELD_ELSEWHERE, before + 1).unwrap_err(), "stale_generation");
+    assert_eq!(ASKED_UNLOCKED.load(SeqCst), 2, "only the two deletions above asked");
+    // a session that was brought back while the parts were asked is not the one the deletion was asked for: it stays, with what it has now
+    let asked_with = generation(BROUGHT_BACK);
+    assert_eq!(core::session_purge(&shared, BROUGHT_BACK, asked_with).unwrap_err(), "stale_generation");
+    let back = core::find(&shared, BROUGHT_BACK).expect("a session that changed meanwhile stays");
+    let purged = back.lock().unwrap().purged;
+    assert!(!purged && generation(BROUGHT_BACK) == asked_with + 1);
+}
+
 /// Two parts that count what they are asked: the status line, the stall check, the stop of the host and the registry ask every part, and add what each says.
 struct Probe(&'static str, usize, bool);
 

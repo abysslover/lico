@@ -310,7 +310,9 @@ REPLIES = {
         "optional": {}}}}, COMMON_REPLY_OPTIONAL),
     "session.resume": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}},
                            COMMON_REPLY_OPTIONAL),
-    "session.purge": _obj({"v": _V, "ok": _OK, "session": {"type": STR}}, COMMON_REPLY_OPTIONAL),
+    "session.purge": _obj({"v": _V, "ok": _OK, "session": {"type": STR}},
+                          {**COMMON_REPLY_OPTIONAL, "kept_there": {"type": "object", "required": {   # the session is deleted here and its record stays on its computer, which could not be asked
+                              "ssh_host": {"type": STR, "min_length": 1, "max_length": 128, "charset": "model"}, "error": {"type": STR, "max_length": 64}}}}),
     "session.close": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}}, COMMON_REPLY_OPTIONAL),
     "session.rebind": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}},
                            COMMON_REPLY_OPTIONAL),

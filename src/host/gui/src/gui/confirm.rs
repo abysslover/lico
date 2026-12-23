@@ -46,8 +46,19 @@ pub struct Ask {
     pub dirty_confirm: bool,
     /// For `MemoryResume`: the largest process of the session in MB, as the question says it.
     pub mb: u64,
-    /// For `DeleteEntry`: what the row is (a folder with its items, a file with its size, a link), worked out once when the question was asked.
+    /// For `DeleteEntry`: what the row is (a folder with its items, a file with its size, a link), worked out once when the question was asked. For `Delete`: the
+    /// computer that keeps the conversation (a Local LLM chat whose work is done on another computer), empty when this computer keeps it.
     pub detail: String,
+}
+
+/// The line after a deletion. A conversation kept on another computer that could not be asked stays there, and the host says so (`kept_there`).
+fn deleted(reply: &serde_json::Value) -> String {
+    let there = &reply["kept_there"];
+    match (there["ssh_host"].as_str(), there["error"].as_str()) {
+        (Some(host), Some("ssh_unreachable")) => format!("Session deleted here. Its conversation stays on {host}: that computer did not answer."),
+        (Some(host), code) => format!("Session deleted here. Its conversation stays on {host}: that computer answered {}.", code.unwrap_or("nothing")),
+        _ => "Session deleted.".into(),
+    }
 }
 
 fn why(error: &str) -> String {
@@ -55,6 +66,7 @@ fn why(error: &str) -> String {
         "stale_generation" => "the session has changed since it was shown; try again".into(),
         "no_conversation_yet" => "this session has no conversation to come back to yet".into(),
         "session_exited" => "the session has ended".into(),
+        "record_held" => "another Lico has this conversation open right now; close it there, or try again in a minute".into(),
         "unknown_session" => "the host does not know it any more".into(),
         "host_unreachable" | "host_timeout" => "the host did not answer".into(),
         other => format!("the host answered {other}"),
@@ -145,7 +157,11 @@ impl App {
             worktree_exists: row.worktree_exists && act != Act::MemoryResume, // the question has one answer: the worktree is kept
             dirty_confirm: false,
             mb: row.max_rss_kb / 1024,
-            detail: if act == Act::Rename && !row.bot.is_empty() { "bot".to_string() } else { String::new() }, // a Bot session: the hint says an empty name goes back to Bot
+            detail: match act {
+                Act::Rename if !row.bot.is_empty() => "bot".to_string(), // a Bot session: the hint says an empty name goes back to Bot
+                Act::Delete if row.provider == "local" => row.ssh_host.clone(), // its record is in the home of that computer, for every Lico that opened it
+                _ => String::new(),
+            },
         };
         if matches!(act, Act::Close | Act::CloseTab) && !ask.working && !ask.worktree_exists {
             let prefix = if act == Act::CloseTab { "Close tab" } else { "Close session" };
@@ -204,6 +220,7 @@ impl App {
         }
         if ask.act == Act::Delete {
             self.session_gone(&ask.session);
+            self.chats_forget(&ask.session, !ask.detail.is_empty() && reply.get("kept_there").is_none());
         } else if ask.act == Act::CloseTab {
             self.dismiss_tab_after(&ask.session, purged_empty);
         }
@@ -222,7 +239,7 @@ impl App {
             (Act::MemoryResume, _) => String::new(),
             (Act::NewFolder | Act::RenameEntry | Act::DeleteEntry, _) => String::new(),
             (Act::Delete, Some("keep")) => "Session deleted (worktree kept).".into(),
-            (Act::Delete, _) => "Session deleted.".into(),
+            (Act::Delete, _) => deleted(&reply),
         })
     }
 
@@ -274,6 +291,20 @@ impl App {
         self.meta.retain(|m| m.id != id);
         self.ui.rows.retain(|r| r.session != id);
         self.ui.numbered.retain(|n| n != id);
+    }
+
+    /// The Chats tab after a deletion, with no new list asked for: the card of a conversation that is removed on its computer goes, and any other card of the
+    /// session names no tab any more (the conversation that stays there, or the one a program keeps in its own files, can be opened again).
+    pub(super) fn chats_forget(&mut self, id: &str, removed_there: bool) {
+        let chats = &mut self.ui.sidebar.chats;
+        let before = chats.items.len();
+        chats.items.retain(|it| !removed_there || it.open_session.as_deref() != Some(id));
+        chats.total = chats.total.saturating_sub(before - chats.items.len());
+        for it in chats.items.iter_mut().filter(|it| it.open_session.as_deref() == Some(id)) {
+            it.open_session = None;
+            it.open_state = None;
+        }
+        self.dirty = true;
     }
 
     /// Y in the confirmation: do what was asked.
@@ -432,7 +463,14 @@ impl App {
             Act::DeleteEntry => crate::gui::dirmenu::delete_entry_view(ask),
             Act::Delete => {
                 let running = if ask.working { "A turn is running: it is stopped first." } else { "Its process, if any, is stopped first." };
-                ("Delete session".into(), vec![format!("Delete {named}? This cannot be undone."), format!("{running} Its record is removed for good."), folder, String::new(), "Y  delete it".into(), "N  keep it".into()])
+                let mut lines = vec![format!("Delete {named}? This cannot be undone.")];
+                if ask.detail.is_empty() {
+                    lines.push(format!("{running} Its record is removed for good."));
+                } else {
+                    lines.extend([running.to_string(), format!("Its conversation is kept on {}. It is removed there, for every computer that opened it.", ask.detail)]);
+                }
+                lines.extend([folder, String::new(), "Y  delete it".into(), "N  keep it".into()]);
+                ("Delete session".into(), lines)
             }
         }
     }

@@ -80,6 +80,11 @@ pub trait Part: Send + Sync {
     fn check_removal(&self, _shared: &Shared, _s: &Session, _policy: Option<&str>, _force_dirty: bool) -> Result<bool, &'static str> {
         Ok(false)
     }
+    /// Asked before a session is deleted, after `check_removal` agreed and with no lock held (a part may ask another computer, within a few seconds): `Err` refuses the
+    /// deletion and the session stays as it was; `Ok(Some((key, value)))` is said in the answer of the deletion beside `session`.
+    fn before_purge(&self, _shared: &Arc<Shared>, _session: &Arc<Mutex<Session>>) -> Result<Option<(&'static str, Value)>, &'static str> {
+        Ok(None)
+    }
     /// The thing `check_removal` approved is removed (the session's own `repo` and `id`).
     fn remove_checked(&self, _shared: &Shared, _repo: Option<&str>, _id: &str) {}
     /// The program of a session ended (closed, deleted, a switch of mode): whatever it held ends now.
@@ -236,6 +241,15 @@ pub fn check_removal(shared: &Shared, s: &Session, policy: Option<&str>, force_d
         any |= p.check_removal(shared, s, policy, force_dirty)?;
     }
     Ok(any)
+}
+
+/// What the parts say before a session is deleted (no lock is held); the first refusal ends the question and the deletion.
+pub fn before_purge(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<Vec<(&'static str, Value)>, &'static str> {
+    let mut said = Vec::new();
+    for p in parts() {
+        said.extend(p.before_purge(shared, session)?);
+    }
+    Ok(said)
 }
 
 /// What the parts approved is removed.

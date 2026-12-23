@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import stat
@@ -16,7 +17,7 @@ from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.domain_helpers import _make_remote_workbench_rig
 from tests.ssh_rig_helpers import chat_of_a_first_lico, dual_chat_server as _dual_chat_server, dual_ssh_rig as _dual_ssh_rig, sse as _sse
-from tests.gui_helpers import last_in, menu_reveal, row_centre
+from tests.gui_helpers import last_in, menu_reveal, panel, row_centre
 from tests.test_workspace_restore import _GuiInstance
 from tests.llm_fixtures import FakeServer, openai_models
 from tests.adapter_helpers import usual_umask, wait_for
@@ -598,5 +599,117 @@ def test_a_local_llm_chat_another_lico_kept_on_that_computer_is_a_card_of_its_fo
                 wait_for(lambda: not there.exists())
                 gone = conn.call(op="session.create", kind="local", ssh_host="gpu-box", resume_id=name)
                 assert (gone["ok"], gone["error"]) == (0, "record_not_found") and conn.call(op="status")["sessions"] == [], gone
+        finally:
+            server.close()
+
+
+@contextlib.contextmanager
+def _the_first_lico_again(root: Path, win, host_args: list):
+    """The first Lico of `chat_of_a_first_lico`, started again on its own state folder: the other computer of the person, switched on again."""
+    socket1 = str(Path(win.runtime) / "first" / "again.sock")
+    first = subprocess.Popen([str(LICO), "host", "--socket", socket1, "--state-dir", str(root / "state1"), "--sessions", "0", "--producing", "0", *host_args],
+                             env=win.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    try:
+        json.loads(first.stdout.readline())
+        yield Conn(socket1)
+    finally:
+        first.terminate()
+        first.wait(timeout=10)
+
+
+def _card_opened(w, name: str) -> str:
+    """The person picks `gpu-box` on the left (when it is not picked yet) and clicks the card of the chat kept there: the session of this Lico that holds it."""
+    if w.ui()["sidebar"]["ssh_host"] != "gpu-box":
+        w.click(*centre(wait_for(lambda: w.ui()["sidebar"]["host_rect"])))
+        popup = wait_for(lambda: (s := w.ui()["sidebar"]) and s["host_popup_open"] and s["host_items"] and s)
+        w.click(*centre(next(i for i in popup["host_items"] if i["host"] == "gpu-box")["rect"]))
+    side = wait_for(lambda: (s := w.ui()["sidebar"]) and s["ssh_host"] == "gpu-box" and s["loading"] is None and not s["chats_loading"] and s)
+    w.click(*centre(side["chats_tab_rect"]))
+    card = wait_for(lambda: next((e for e in w.ui()["sidebar"]["chats_entries"] if e["provider_session"] == name and e["open_session"] is None and e["rect"]), None))
+    tabs_before = {t["session"] for t in w.ui()["tabs"]["items"]}  # a tab of a session deleted a moment ago may still be drawn
+    w.click(*centre(card["rect"]))
+    sid = wait_for(lambda: next((t["session"] for t in w.ui()["tabs"]["items"] if t["session"] not in tabs_before), None))
+    wait_for(lambda: (u := w.ui())["selected"] == sid and any("remember the number 42" in line for line in u["shown_lines"]))
+    return sid
+
+
+def test_a_chat_another_lico_has_open_is_not_deleted_and_the_question_says_where_it_is_kept():
+    """M30-P10: a Local LLM chat whose work is done on another computer is kept in the home of that computer, for every Lico of the person that opened it. The question
+    before its deletion says so. While another Lico has it open the deletion is refused and nothing changes; when that computer does not answer the session goes here and
+    the window says that the conversation stays there. The other Lico is a second host with a state folder of its own; `ssh` is the stand-in of this machine."""
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        server = _dual_chat_server(("remote-llama",), "Remote SSH reply OK")
+        try:
+            cfg, mock = _dual_ssh_rig(root)
+            box = root / "remote_hosts" / "gpu-box"
+            far_home = (box / "user_home").resolve()
+            kept_there = far_home / ".local" / "state" / "lico" / "kept" / "local"
+            c_args, _ = claude_args(root)
+            host_args = [*c_args, "--ssh", str(mock), "--ssh-config", str(cfg)]
+            made: dict[str, str] = {}
+
+            def setup(win):
+                made.update(sid=chat_of_a_first_lico(root, win, server.port, host_args, far_home))
+
+            with ProductWindow(host_binary=LICO, host_args=host_args, before_window=setup, env_extra={"LANG": "C.UTF-8"}) as w:
+                conn, name = Conn(w.socket), made["sid"]
+                there = kept_there / f"{name}.jsonl"
+
+                def state(sid):
+                    return next(s for s in conn.call(op="status")["sessions"] if s["session"] == sid)
+
+                def shot(file: str):
+                    if SCREENS:
+                        SCREENS.mkdir(parents=True, exist_ok=True)
+                        w.settled()
+                        w.png(SCREENS / file)
+
+                # the question says on which computer the conversation is, and that the deletion reaches every computer that opened it; N changes nothing
+                sid = _card_opened(w, name)
+                wait_for(lambda: state(sid)["state"] == "running")
+                w.key("ctrl+Delete")
+                asked = panel(w)
+                assert asked["title"] == "Delete session" and "Its conversation is kept on gpu-box. It is removed there, for every computer that opened it." in asked["body"], asked
+                shot("shared_delete_1_the_question_names_the_computer.png")
+                w.key("n")
+                assert panel(w) is None and state(sid)["state"] == "running" and there.exists()
+                # this Lico closes the chat and the other Lico of the person opens it: now it is open there
+                assert conn.call(op="session.close", session=sid, generation=state(sid)["generation"])["ok"] == 1
+                with _the_first_lico_again(root, w, host_args) as other:
+                    theirs = other.call(op="status")["sessions"][0]
+                    assert theirs["session"] == name, theirs
+                    resumed = wait_for(lambda: (r := other.call(op="session.resume", session=name, generation=theirs["generation"]))["ok"] == 1 and r)
+                    before = there.read_bytes()
+                    # Y: refused, in words; the tab, the session and the record are as they were, and the other writes on
+                    w.key("ctrl+Delete", "y")
+                    refused = wait_for(lambda: (q := panel(w)) and any(line.startswith("Not done: ") for line in q["body"]) and q)
+                    assert "Not done: another Lico has this conversation open right now; close it there, or try again in a minute." in refused["body"], refused
+                    shot("shared_delete_2_refused_while_another_lico_has_it_open.png")
+                    w.key("n")
+                    assert panel(w) is None and state(sid)["state"] == "disconnected" and w.ui()["selected"] == sid and there.read_bytes() == before
+                    assert other.call(op="input", session=name, generation=resumed["generation"], request_id="r2", text="still here")["ok"] == 1
+                    wait_for(lambda: "still here" in there.read_text() and there.read_text().count("Remote SSH reply OK") == 2)
+                # the other Lico has ended and that computer is switched off: the session goes here, and the window says that the conversation stays there
+                whole = there.read_bytes()
+                away = box.with_name("gpu-box.off")
+                box.rename(away)
+                w.key("ctrl+Delete", "y")
+                wait_for(lambda: panel(w) is None and conn.call(op="status")["sessions"] == [])
+                assert "Session deleted here. Its conversation stays on gpu-box: that computer did not answer." in w.ui()["header"], w.ui()["header"]
+                wait_for(lambda: [(e["provider_session"], e["open_session"]) for e in w.ui()["sidebar"]["chats_entries"]] == [(name, None)])  # its card stays, and names no tab
+                shot("shared_delete_3_deleted_here_and_said_to_stay_there.png")
+                away.rename(box)
+                # switched on again it is a card of its folder again, with every word: the person opens it, and can delete it from there
+                again = _card_opened(w, name)
+                assert again != sid and there.read_bytes() == whole
+                # the answer of the host for a computer that does not answer, in the words of the protocol
+                assert conn.call(op="session.close", session=again, generation=state(again)["generation"])["ok"] == 1
+                box.rename(away)
+                gone = conn.call(op="session.purge", session=again, generation=state(again)["generation"])
+                assert v1.validate_response("session.purge", gone) == [] and gone["kept_there"] == {"ssh_host": "gpu-box", "error": "ssh_unreachable"}, gone
+                assert all(v1.validate_response("session.purge", {**gone, "kept_there": bad}) for bad in ({"ssh_host": "gpu-box"}, {"ssh_host": "", "error": "x"}, {"ssh_host": "gpu-box", "error": "x", "path": "y"}, "gpu-box"))
+                away.rename(box)
+                assert there.read_bytes() == whole and (kept_there / f"{name}.about").exists(), "nothing was removed there behind what the person was told"
         finally:
             server.close()
