@@ -628,6 +628,7 @@ pub fn connection(stream: UnixStream, shared: Arc<Shared>) {
     };
     'read: loop {
         let n = match input.read(&mut chunk) {
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Ok(0) | Err(_) => break,
             Ok(n) => n,
         };

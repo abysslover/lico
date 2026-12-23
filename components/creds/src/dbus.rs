@@ -315,6 +315,25 @@ fn connect_address(address: &str) -> Option<UnixStream> {
     None
 }
 
+/// The bus's answer to the authentication: one line. A read that a signal interrupted says nothing of the bus (the connection has a time limit, and the system does
+/// not go on with such a read by itself: a process that was stopped and went on gets `Interrupted`, and so does a thread woken for the end of a child of the
+/// process), so it is read again; before 0.0.2 it was read as no bus at all.
+fn answer_line(from: &mut impl Read) -> Result<Vec<u8>, Error> {
+    let mut line = Vec::new();
+    let mut byte = [0u8; 1];
+    while !line.ends_with(b"\r\n") {
+        if line.len() > 256 {
+            return Err(Error::NoBus);
+        }
+        match from.read(&mut byte) {
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Ok(0) | Err(_) => return Err(Error::NoBus),
+            Ok(_) => line.push(byte[0]),
+        }
+    }
+    Ok(line)
+}
+
 impl Conn {
     /// Connect to the session bus named by `DBUS_SESSION_BUS_ADDRESS`, or else `$XDG_RUNTIME_DIR/bus`.
     pub fn session() -> Result<Conn, Error> {
@@ -335,14 +354,7 @@ impl Conn {
         let uid = unsafe { getuid() }.to_string();
         let hex: String = uid.bytes().map(|b| format!("{b:02x}")).collect();
         self.stream.write_all(format!("\0AUTH EXTERNAL {hex}\r\n").as_bytes()).map_err(|_| Error::NoBus)?;
-        let mut line = Vec::new();
-        let mut byte = [0u8; 1];
-        while !line.ends_with(b"\r\n") {
-            if line.len() > 256 || self.stream.read(&mut byte).map_err(|_| Error::NoBus)? == 0 {
-                return Err(Error::NoBus);
-            }
-            line.push(byte[0]);
-        }
+        let line = answer_line(&mut self.stream)?;
         if !line.starts_with(b"OK") {
             return Err(Error::Protocol("the bus refused the authentication"));
         }
@@ -456,5 +468,39 @@ struct RawMessage {
 pub fn wipe(buf: &mut [u8]) {
     for byte in buf.iter_mut() {
         unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A bus whose answer comes a byte at a time; `None` is a read that a signal interrupted.
+    struct Halting(Vec<Option<u8>>);
+
+    impl Read for Halting {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.0.is_empty() {
+                return Ok(0);
+            }
+            match self.0.remove(0) {
+                None => Err(std::io::ErrorKind::Interrupted.into()),
+                Some(byte) => {
+                    buf[0] = byte;
+                    Ok(1)
+                }
+            }
+        }
+    }
+
+    fn bus(parts: &[&[u8]]) -> Halting {
+        Halting(parts.iter().flat_map(|part| if part.is_empty() { vec![None] } else { part.iter().map(|b| Some(*b)).collect() }).collect())
+    }
+
+    #[test]
+    fn the_answer_of_the_bus_is_read_across_interrupted_reads_and_a_bus_that_ends_or_never_ends_its_line_is_no_bus() {
+        assert_eq!(answer_line(&mut bus(&[b"", b"OK 1234", b"", b"", b"abcd\r", b"", b"\n"])).unwrap(), b"OK 1234abcd\r\n");
+        assert!(matches!(answer_line(&mut bus(&[b"OK 12", b""])), Err(Error::NoBus)), "the bus went away in the middle of its line");
+        assert!(matches!(answer_line(&mut bus(&[&[b'x'; 300]])), Err(Error::NoBus)), "a line without an end");
     }
 }

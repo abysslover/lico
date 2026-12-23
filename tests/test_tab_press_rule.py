@@ -1,18 +1,25 @@
-"""A test presses a session tab at the place the rig reads from the settled window (`ProductWindow.tab`, `tab_body`), never at a place it worked out itself.
+"""Forms of source that are refused by their text: each was written more than once before it was a rule, and each rule tells its story below.
 
-The place of a tab changes when a tab is opened, closed or pinned (until M29-P17 also whenever a session spoke), and the window learns of that by
-a list that comes when it comes: a place read before that list is the place of another tab after it. One test of the commit gate pressed the tab of another session that way 8 times in 60 runs
-(2026-12-12, M28-P09). The two hand-written forms that were in 36 test files are refused here by their text. What a text rule cannot see (a place
-kept in a variable and pressed later) is not refused: the rig's two functions are the way."""
+These are guards of every change: they read the whole tree, a file read each. The file keeps the name of its first rule (the tab press): a test file that
+is renamed selects the whole suite with no receipt honoured, and a name is not worth that run."""
 import re
 
 from lico_measure import testmap
+
+# ---- the place of a session tab (M28-P09) ------------------------------------------------------------
+#
+# A test presses a session tab at the place the rig reads from the settled window (`ProductWindow.tab`, `tab_body`), never at a place it worked out itself.
+#
+# The place of a tab changes when a tab is opened, closed or pinned (until M29-P17 also whenever a session spoke), and the window learns of that by
+# a list that comes when it comes: a place read before that list is the place of another tab after it. One test of the commit gate pressed the tab of another session that way 8 times in 60 runs
+# (2026-12-12, M28-P09). The two hand-written forms that were in 36 test files are refused here by their text. What a text rule cannot see (a place
+# kept in a variable and pressed later) is not refused: the rig's two functions are the way.
 
 BODY_BY_HAND = re.compile(r'\["rect"\]\[0\] \+ \w+\["close_rect"\]\[0\]')        # the point between the left edge of a tab and its close button
 PRESS_FROM_A_LIST = re.compile(r'\.(click|move)\(.*\["tabs"\]\["items"\]')      # a press at a place taken from a list of tabs on the same line
 
 
-def problems(files: dict[str, str]) -> list[str]:
+def pressed_by_hand(files: dict[str, str]) -> list[str]:
     found = []
     for path, text in sorted(files.items()):
         for n, line in enumerate(text.splitlines(), 1):
@@ -26,12 +33,93 @@ def problems(files: dict[str, str]) -> list[str]:
 def test_no_test_works_out_the_place_of_a_session_tab_by_hand():
     tests = {str(p.relative_to(testmap.REPO)): p.read_text(errors="replace") for p in sorted((testmap.REPO / "tests").glob("*.py")) if p.name != "test_tab_press_rule.py"}
     assert len(tests) > 100, "the tests are read from the repository"
-    assert problems(tests) == []
+    assert pressed_by_hand(tests) == []
 
 
 def test_the_rule_names_the_two_forms_and_lets_the_rigs_functions_pass():
     by_hand = 'w.click((tab["rect"][0] + tab["close_rect"][0]) / 2.0, (tab["rect"][1] + tab["rect"][3]) / 2.0)\n'
     from_a_list = 'u = w.ui()\nw.click(*centre(next(t for t in u["tabs"]["items"] if t["session"] == sid)["rect"]))\n'
-    assert problems({"a.py": by_hand}) == ["a.py:1 works out the body of a tab by hand: use w.tab_body(session)"]
-    assert problems({"b.py": from_a_list}) == ["b.py:2 presses at a place it took from a list of tabs: use w.tab(session) or w.tab_body(session)"]
-    assert problems({"c.py": 'w.click(*w.tab_body(sid))\nw.click(*centre(w.tab(sid)["close_rect"]))\nassert len(w.ui()["tabs"]["items"]) == 2\n'}) == []
+    assert pressed_by_hand({"a.py": by_hand}) == ["a.py:1 works out the body of a tab by hand: use w.tab_body(session)"]
+    assert pressed_by_hand({"b.py": from_a_list}) == ["b.py:2 presses at a place it took from a list of tabs: use w.tab(session) or w.tab_body(session)"]
+    assert pressed_by_hand({"c.py": 'w.click(*w.tab_body(sid))\nw.click(*centre(w.tab(sid)["close_rect"]))\nassert len(w.ui()["tabs"]["items"]) == 2\n'}) == []
+
+
+# ---- an interrupted read of a socket (M30-P07) -------------------------------------------------------
+#
+# A read of a socket says, in its own `match`, what an interrupted read is (M30-P07).
+#
+# A socket read with a time limit is not taken up again by the system when the process was stopped and went on, or the computer slept and woke: the read
+# answers "interrupted", which says nothing of the other end. Read as any other error it was taken for a connection that ended, in four places that were
+# found one after another: the probe of a model server (M30-P02: 6 of 120 runs of its tests), then the fetch guard of the browser tab, the host's HTTP
+# reader and the bus of the keyring (M30-P07). So the form is refused here by its text: in a Rust source file that names a socket, every read is the
+# subject of a `match` whose arms name `Interrupted`.
+#
+# What a text rule cannot see is not refused: a socket read in a file that does not name the socket's type, and whether the arm does the right thing (the
+# tests beside each reader are for that). The readers of the standard library that read again by themselves (`read_exact`, `read_to_end`, `read_line`,
+# `read_until`) are not looked at, and neither is test code: no test is stopped while it reads, but the ones written for exactly that.
+
+ROOTS = ("components", "src/host", "tools")
+SOCKET = re.compile(r"\b(TcpStream|UnixStream)\b")
+READ = re.compile(r"\.read\(\s*[^)\s]")                                              # a read with something to read into (not the `read()` of a lock)
+MATCHED = re.compile(r"\bmatch\b.*\.read\(.*\{\s*$")                                  # the read is what a `match` looks at
+TEST_MODULE = re.compile(r"^#\[cfg\(test\)\]\n(pub(\(crate\))? )?mod \w+ \{", re.M)  # the tests at the end of a source file
+
+
+def is_test(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return "/tests/" in path or name.endswith("tests.rs") or name.startswith("tests_") or name.endswith("_oracle.rs")
+
+
+def block(lines: list[str], start: int) -> str:
+    """The lines from `start` to the one that closes what it opens."""
+    depth, taken = 0, []
+    for line in lines[start:]:
+        taken.append(line)
+        depth += line.count("{") - line.count("}")
+        if depth <= 0:
+            break
+    return "\n".join(taken)
+
+
+def reads(text: str) -> list[tuple[int, str]]:
+    """Every read of a source that names a socket: its line number and what is wrong with it ("" when nothing is)."""
+    cut = TEST_MODULE.search(text)
+    text = text[: cut.start()] if cut else text
+    if not SOCKET.search(text):
+        return []
+    lines, found = text.splitlines(), []
+    for n, line in enumerate(lines):
+        if not READ.search(line) or line.lstrip().startswith("//"):
+            continue
+        if not MATCHED.search(line):
+            found.append((n + 1, "reads a socket outside a `match`: an interrupted read is taken for whatever the other errors are taken for"))
+        elif "Interrupted" not in block(lines, n):
+            found.append((n + 1, "reads a socket in a `match` that does not name `Interrupted`: such a read says nothing of the other end, read again"))
+        else:
+            found.append((n + 1, ""))
+    return found
+
+
+def unnamed_interruptions(files: dict[str, str]) -> list[str]:
+    return [f"{path}:{n} {what}" for path, text in sorted(files.items()) if not is_test(path) for n, what in reads(text) if what]
+
+
+def test_every_read_of_a_socket_says_what_an_interrupted_read_is():
+    sources = {str(p.relative_to(testmap.REPO)): p.read_text(errors="replace") for root in ROOTS for p in sorted((testmap.REPO / root).rglob("*.rs"))}
+    product = {path: text for path, text in sources.items() if not is_test(path)}
+    looked_at = sum(len(reads(text)) for text in product.values())
+    assert len(product) > 300 and looked_at >= 15, f"the sources are read from the repository: {len(product)} files, {looked_at} reads of a socket"
+    assert unnamed_interruptions(sources) == []
+
+
+def test_the_rule_names_the_two_forms_and_lets_a_read_that_names_the_interruption_pass():
+    bare = "use std::net::TcpStream;\nfn f(mut s: TcpStream) {\n    let n = s.read(&mut buf).unwrap_or(0);\n}\n"
+    unnamed = "use std::os::unix::net::UnixStream;\nfn f(mut s: UnixStream) {\n    match s.read(&mut buf) {\n        Ok(0) | Err(_) => return,\n        Ok(n) => n,\n    };\n    // Interrupted\n}\n"
+    named = unnamed.replace("        Ok(0) | Err(_) => return,\n", "        Err(e) if e.kind() == ErrorKind::Interrupted => {}\n        Ok(0) | Err(_) => return,\n")
+    assert unnamed_interruptions({"a.rs": bare}) == ["a.rs:3 reads a socket outside a `match`: an interrupted read is taken for whatever the other errors are taken for"]
+    assert unnamed_interruptions({"b.rs": unnamed}) == ["b.rs:3 reads a socket in a `match` that does not name `Interrupted`: such a read says nothing of the other end, read again"]
+    assert unnamed_interruptions({"c.rs": named}) == [] and [n for n, _ in reads(named)] == [3]
+    # a file that names no socket, a lock, a comment, the tests at the end of a file and a test file are not looked at
+    assert reads(bare.replace("TcpStream", "File")) == [] and reads("use std::net::TcpStream;\nlet g = lock.read();\n// s.read(&mut buf)\n") == []
+    assert reads("use std::net::TcpStream;\nfn f() {}\n\n#[cfg(test)]\nmod tests {\n    fn g(mut s: TcpStream) { s.read(&mut buf).unwrap(); }\n}\n") == []
+    assert unnamed_interruptions({"components/x/tests/contract.rs": bare, "src/x_tests.rs": bare}) == []

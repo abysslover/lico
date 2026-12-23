@@ -1,4 +1,4 @@
-# lico-llm-fake 0.1.0 — specification
+# lico-llm-fake 0.1.1 — specification
 
 Draft written with the P04 plan (M16-P04); no separate owner stop (lead's mail 137). The marks: **KNOWN FROM DOCUMENTATION** (a shape of the OpenAI-compatible or Ollama API from their public documentation), **PROPOSED**. The fake is the **contract** of the wire formats until the owner allows a check against a real loopback server.
 
@@ -31,7 +31,8 @@ OpenAI: `data: {chunk}\n\n` events; `choices[0].delta` with `content`, `reasonin
 4. Recorded: every request that reaches a connection with a complete head is recorded, answered by a rule or not.
 5. Independent: it depends on `serde_json` only and shares no code with `lico-llm-wire`; the two read the same documentation separately.
 6. Honest ends: `Cut` never sends the end of the body, `Silent` never closes by itself.
+7. An interrupted read is not an end (0.1.1, M30-P07): the fake reads with a time limit, and the system does not go on with such a read by itself when the process was stopped and went on. The head and the body of a request are read again, and a `Hang` connection stays held. `tests/interrupted_read.rs` (a test program of its own) stops and continues the process while the fake reads.
 
 ## Versioning and budget
 
-`0.1.0` while the shapes have not met a real server; semantic after. Budget: the default 256 MiB and 30 s.
+`0.1.0` while the shapes have not met a real server; semantic after. `0.1.1` (M30-P07): invariant 7, no change of the API. Budget: the default 256 MiB and 30 s.

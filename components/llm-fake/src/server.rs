@@ -174,7 +174,7 @@ fn hold(stream: &mut TcpStream, s: &Shared) {
         match stream.read(&mut one) {
             Ok(0) => return,
             Ok(_) => {}
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {}
             Err(_) => return,
         }
     }
@@ -194,7 +194,7 @@ fn read_request(stream: &mut TcpStream, s: &Shared) -> Option<Seen> {
         match stream.read(&mut chunk) {
             Ok(0) => return None,
             Ok(n) => buf.extend_from_slice(&chunk[..n]),
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {}
             Err(_) => return None,
         }
     };
@@ -216,7 +216,7 @@ fn read_request(stream: &mut TcpStream, s: &Shared) -> Option<Seen> {
         match stream.read(&mut chunk) {
             Ok(0) => return None,
             Ok(n) => body.extend_from_slice(&chunk[..n]),
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {}
             Err(_) => return None,
         }
     }

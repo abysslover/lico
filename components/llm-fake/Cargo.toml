@@ -1,6 +1,6 @@
 [package]
 name = "lico-llm-fake"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "A scripted fake of a Local LLM server (OpenAI-compatible and Ollama replies, with failures) on an ephemeral loopback port, for tests."
 publish = false

@@ -3,7 +3,9 @@
 use lico_core::core::{Config, Shared};
 use lico_core::session::Session;
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
@@ -25,6 +27,17 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// Writes `text` as the executable file `path` (`0700`), through a child process.
+///
+/// The tests of this component run in threads that start programs. A file this process writes itself is, for a moment, also open for writing in whatever
+/// another thread has just forked and not yet replaced by its program, and starting the file in that moment is refused with "Text file busy". It was seen in a
+/// gate run of 2026-12-23 (one test of the clipboard picture). A file that only a child ever had open for writing cannot be caught that way.
+pub(crate) fn stand_in(path: &Path, text: &str) {
+    let mut child = Command::new("sh").arg("-c").arg("umask 077 && cat > \"$1\" && chmod 700 \"$1\"").arg("sh").arg(path).stdin(Stdio::piped()).spawn().expect("sh is there");
+    child.stdin.take().expect("its input").write_all(text.as_bytes()).expect("the stand-in is written");
+    assert!(child.wait().expect("sh ended").success(), "the stand-in {} was not written", path.display());
 }
 
 pub(crate) fn config(dir: &Path) -> Config {

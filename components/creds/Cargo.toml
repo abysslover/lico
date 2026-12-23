@@ -1,6 +1,6 @@
 [package]
 name = "lico-creds"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 description = "Secret Service D-Bus client, credential metadata store, and the lico-cred CLI command."
 publish = false

@@ -4,7 +4,7 @@
 
 use super::*;
 use std::fs;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 
 /// The fake `lico`: `$1` is `xjob`, `$2` says what to do, `$3` is a file the test names (pids go there).
@@ -53,25 +53,16 @@ impl Fake {
         let dir = base.join(format!("lico-helper-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
         fs::DirBuilder::new().mode(0o700).create(&dir).expect("private folder");
         let bin = dir.join("lico");
-        let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&bin).unwrap();
-        std::io::Write::write_all(&mut f, SCRIPT.as_bytes()).unwrap();
-        drop(f);
-        fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+        crate::test_support::stand_in(&bin, SCRIPT);
         Fake { dir, bin }
     }
     fn file(&self, name: &str) -> String {
         self.dir.join(name).to_string_lossy().into_owned()
     }
-    /// Runs the fake job. A freshly written program can be refused with "Text file busy" when another thread of this test process forks at the
-    /// same moment and its child still holds the write descriptor; only that is retried (a missing or refused program is the tests' business).
+    /// Runs the fake job. The fake program was written by a child (`test_support::stand_in`), so no thread of this test process ever held it open for
+    /// writing, and starting it is not refused with "Text file busy"; nothing is tried again here.
     fn run(&self, job: &str, args: &[&str], limits: &JobLimits) -> Result<Value, JobError> {
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-        for _ in 0..20 {
-            match run_job(&self.bin, job, &args, limits) {
-                Err(e) if e.reason == "spawn_failed" && e.detail.contains("busy") => std::thread::sleep(Duration::from_millis(25)),
-                other => return other,
-            }
-        }
         run_job(&self.bin, job, &args, limits)
     }
 }

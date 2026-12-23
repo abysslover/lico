@@ -3,7 +3,7 @@
 //! but the shape of a message, so the tools no longer sit under the top of the host.
 
 use serde_json::{json, Map, Value};
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -100,8 +100,11 @@ pub(crate) struct Head {
     started: Instant, // one deadline for the whole request, not one per read
 }
 
-/// Read the request head. Err carries the status to answer with.
-pub(crate) fn read_head(stream: &mut TcpStream) -> Result<Head, u16> {
+/// Read the request head. Err carries the status to answer with. A read that a signal interrupted says nothing of the client (the connection has a time limit, and the
+/// system does not go on with such a read by itself: a process that was stopped and went on gets `Interrupted`, and so does a thread that the kernel wakes for
+/// the end of a child while the thread that started the child has its signals blocked, as the C library has while it starts a child or a thread), so it is read
+/// again within the same deadline.
+pub(crate) fn read_head(stream: &mut impl Read) -> Result<Head, u16> {
     let started = Instant::now();
     let mut data: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 2048];
@@ -113,6 +116,7 @@ pub(crate) fn read_head(stream: &mut TcpStream) -> Result<Head, u16> {
             return Err(400);
         }
         match stream.read(&mut chunk) {
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
             Ok(0) | Err(_) => return Err(400),
             Ok(n) => data.extend_from_slice(&chunk[..n]),
         }
@@ -142,7 +146,7 @@ pub(crate) fn read_head(stream: &mut TcpStream) -> Result<Head, u16> {
 }
 
 /// Read the rest of a bounded body. Err carries the status to answer with.
-pub(crate) fn read_body(stream: &mut TcpStream, head: Head, max: usize) -> Result<Request, u16> {
+pub(crate) fn read_body(stream: &mut impl Read, head: Head, max: usize) -> Result<Request, u16> {
     let Head { mut request, length, started } = head;
     if length > max {
         return Err(413);
@@ -153,6 +157,7 @@ pub(crate) fn read_body(stream: &mut TcpStream, head: Head, max: usize) -> Resul
             return Err(400);
         }
         match stream.read(&mut chunk) {
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
             Ok(0) | Err(_) => return Err(400),
             Ok(n) => request.body.extend_from_slice(&chunk[..n]),
         }
@@ -165,10 +170,18 @@ pub(crate) fn read_body(stream: &mut TcpStream, head: Head, max: usize) -> Resul
 pub(crate) fn drain(stream: &mut TcpStream) {
     let _ = stream.shutdown(Shutdown::Write);
     let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+    read_past(stream);
+}
+
+/// Reads on until the other end is done, says nothing for the time limit of the connection, or 16 reads were made (an interrupted one counts, so this ends).
+fn read_past(stream: &mut impl Read) {
     let mut sink = [0u8; 4096];
-    let mut drained = 0;
-    while drained < 65536 && stream.read(&mut sink).map_or(false, |n| n > 0) {
-        drained += 4096;
+    for _ in 0..16 {
+        match stream.read(&mut sink) {
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
     }
 }
 
@@ -182,4 +195,51 @@ pub(crate) fn take(bucket: &Mutex<Bucket>, per_second: f64, burst: f64) -> bool 
     }
     b.tokens -= 1.0;
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A connection whose reads are interrupted between its parts, as those of a process that was stopped and went on: `None` is such a read.
+    struct Halting(Vec<Option<&'static [u8]>>);
+
+    impl Read for Halting {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.0.is_empty() {
+                return Ok(0);
+            }
+            match self.0.remove(0) {
+                None => Err(ErrorKind::Interrupted.into()),
+                Some(part) => {
+                    buf[..part.len()].copy_from_slice(part);
+                    Ok(part.len())
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_request_whose_reads_are_interrupted_is_read_whole_and_one_that_ends_early_is_still_refused() {
+        let mut stream = Halting(vec![None, Some(b"POST /v1/x?a=1 HTTP/1.1\r\nHost: 127."), None, None, Some(b"0.0.1:9\r\nContent-Length: 6\r\n\r\nab"), None, Some(b"cd"), None, Some(b"ef")]);
+        let head = read_head(&mut stream).ok().expect("the head, across the interruptions");
+        let request = read_body(&mut stream, head, 64).ok().expect("the body, across the interruptions");
+        assert_eq!((request.method.as_str(), request.path.as_str(), request.query.as_str(), request.body.as_slice()), ("POST", "/v1/x", "a=1", &b"abcdef"[..]));
+        assert_eq!(header(&request, "host"), Some("127.0.0.1:9"));
+        // an end is still an end, in the head and in the body
+        assert_eq!(read_head(&mut Halting(vec![Some(b"GET / HTTP/1.1\r\n"), None])).err(), Some(400));
+        let mut short = Halting(vec![Some(b"POST / HTTP/1.1\r\nContent-Length: 4\r\n\r\nab"), None]);
+        let head = read_head(&mut short).ok().expect("a whole head");
+        assert_eq!(read_body(&mut short, head, 64).err(), Some(400));
+    }
+
+    #[test]
+    fn what_a_refused_client_still_sends_is_read_past_an_interruption_and_the_reading_ends() {
+        let mut rest = Halting(vec![Some(b"x"), None, Some(b"y"), None]);
+        read_past(&mut rest);
+        assert!(rest.0.is_empty(), "everything the client sent was read, {} parts were left", rest.0.len());
+        let mut endless = Halting(vec![None; 40]);
+        read_past(&mut endless);
+        assert_eq!(endless.0.len(), 24, "16 reads at the most, whatever they say");
+    }
 }

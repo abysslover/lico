@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.4,
-    "peak_mib": 3.2,
-    "wall_s": 0.28
+    "compile_s": 0.5,
+    "peak_mib": 3.4,
+    "wall_s": 0.42
   },
-  "date": "2026-12-22",
-  "hash": "cef94a9fbb7ac45bb6e3230c09667a152228fd8314f117d73d2b451deda4c297",
+  "date": "2026-12-23",
+  "hash": "49caa29da6bb16edece65986daeafd083afab74b157b507c0d1d77abad7678a7",
   "inputs": {
     "dependencies": [
       {
@@ -22,11 +22,11 @@
         "name": "lico-convo (dev)"
       },
       {
-        "hash": "5f0a05ad6a6821c53216d5bb8c365fa9550648c586fc909d16e8e3b721532799",
+        "hash": "65f70199ad01703ca3815068c392539fa22b23becaadfcc75e9d9548be82caf0",
         "name": "lico-llm-fake (dev)"
       },
       {
-        "hash": "c569dc02c785aeb501079098b8004b698eb6d2a1a8a731ec4b9f0854ef006a3b",
+        "hash": "27e7c5d6dfef1a88cbd14fc08ae106785ce8a25ad1723896d7e0128c86df2f6e",
         "name": "lico-llm-http (dev)"
       }
     ],

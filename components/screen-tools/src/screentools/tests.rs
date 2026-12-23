@@ -135,8 +135,7 @@ esac
         root = root.display(),
         head = PNG_HEAD
     );
-    std::fs::write(&bin, script).unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::stand_in(&bin, &script);
     std::fs::create_dir_all(w.dir.0.join("handoff")).unwrap();
     capture_files::prepare(&w.shared.cfg.handoff_dir).unwrap();
     let host = TestHost {

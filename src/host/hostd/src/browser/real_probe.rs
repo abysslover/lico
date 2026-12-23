@@ -32,7 +32,12 @@ fn fixture() -> (u16, Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<(u128, String)>>>) 
             std::thread::spawn(move || {
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
                 let mut buf = [0u8; 4096];
-                let n = stream.read(&mut buf).unwrap_or(0);
+                let n = loop {
+                    match stream.read(&mut buf) {
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                        other => break other.unwrap_or(0),
+                    }
+                };
                 let head = String::from_utf8_lossy(&buf[..n]).to_string();
                 let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
                 stamped.lock().unwrap().push((std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0), path.clone()));

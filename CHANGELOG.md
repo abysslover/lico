@@ -9,6 +9,18 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.7 — 2026-12-23 (`M30-P07`)
+
+- **A read that the system interrupts is read again.** A read of a socket that has a time limit can be answered "interrupted" in place of bytes. Nothing has happened to the connection, but several places read it as the end or as an error. M30-P02 repaired one of them and could not say what interrupts; this release repairs the others, adds a rule so that a new one cannot be written, and names the cause.
+  - **What interrupts, found by measure**: not only a program that is stopped and continued (the computer sleeps and wakes, Ctrl+Z and `fg`), but **the end of a child process**. When a child ends while the thread that started it has its signals blocked (the C library blocks them while it starts a child or a thread), the kernel wakes another thread for it, and a read with a time limit in that thread ends as interrupted, although no handler runs. A program of its own shows it 20 times of 20, and 0 of 20 with the signal open. A host that starts and ends programs meets this in ordinary use.
+  - **The guard of the browser tab** (`lico-proxy`): a page that was loading was cut (`502`), an answer ended early or a tunnel was closed. All five reads go on now, with the time that is left of their limit.
+  - **The HTTP door of the host**: a request that arrived in parts was answered `400 bad_request`. Measured with a host of its own, a request sent in four parts and the host stopped and continued every 70 ms: `0.10.5` answered `400` five times of five, the repair `200` five times of five.
+  - **The keyring of the desktop** (`lico-creds`): the first words with the bus ended as "no keyring" although there is one.
+  - The time limits are the ones that were there: an end that sends nothing still ends at its limit, and nothing is connected again or sent twice.
+  - A rule of the guard tests reads every Rust source that names a TCP or Unix stream: a `.read(...)` that does not say what an interruption is fails it, with the file and the line.
+- **Tests**: the tests of `lico-screen-tools` write their stand-in programs through a child. One of them was refused with "Text file busy" once in a gate run (a thread that had just forked still held the file open for writing); the loop that tried such a start again is taken away. One test of the resume of an agy session waited for one thing and read another at once; it waits for both.
+- **Components**: `lico-proxy` `0.4.3`, `lico-creds` `0.0.2`, `lico-llm-fake` `0.1.1`.
+
 ## 0.10.6 — 2026-12-23 (`M30-P08`)
 
 - **The modules of the host name each other one way again.** The owner asked for a mid-check: the tests grow, is the work going against the modular structure? Measured, the answer was yes, in one place. M30-P01 and M30-P02 let the registry of sessions, the two doors of the host, the maker of sessions and the list of the parts call the adapter of the Local LLM by name, for the record that is kept on another computer, and the adapter named two of them back: one cycle of nine modules where there had been none since M28. Nothing a person sees changes in this version.

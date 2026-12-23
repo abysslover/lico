@@ -90,7 +90,7 @@ def test_a_conversation_named_by_its_id_opens_a_session_in_its_folder_and_one_se
             wait_for(lambda: status_of(conn, sid)["state"] == "disconnected")
             back = conn.call(op="session.create", kind="agy", cwd=str(folder), resume_id=CONVERSATION)
             assert back["ok"] == 1 and back["session"] == sid and back["generation"] == generation + 1 and back["already_open"] is True
-            wait_for(lambda: len(started_as(received)) == 3)
+            wait_for(lambda: len(started_as(received)) == 3 and len(opened(received)) == 3)      # the program writes how it was started before the host asks it for the conversation
             assert sorted(s["session"] for s in conn.call(op="status")["sessions"]) == sorted([sid, other["session"]]), "no third session appeared"
             assert opened(received) == [("session/resume", CONVERSATION), ("session/resume", OTHER), ("session/resume", CONVERSATION)]
         finally:

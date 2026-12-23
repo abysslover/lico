@@ -6,15 +6,15 @@
       "seconds": 30
     },
     "compile_s": 0.5,
-    "peak_mib": 3.4,
-    "wall_s": 2.23
+    "peak_mib": 3.8,
+    "wall_s": 2.22
   },
-  "date": "2026-12-15",
-  "hash": "c569dc02c785aeb501079098b8004b698eb6d2a1a8a731ec4b9f0854ef006a3b",
+  "date": "2026-12-23",
+  "hash": "27e7c5d6dfef1a88cbd14fc08ae106785ce8a25ad1723896d7e0128c86df2f6e",
   "inputs": {
     "dependencies": [
       {
-        "hash": "5f0a05ad6a6821c53216d5bb8c365fa9550648c586fc909d16e8e3b721532799",
+        "hash": "65f70199ad01703ca3815068c392539fa22b23becaadfcc75e9d9548be82caf0",
         "name": "lico-llm-fake (dev)"
       },
       {

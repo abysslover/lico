@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.10.6"
+version = "0.10.7"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -839,7 +839,7 @@ dependencies = [
 
 [[package]]
 name = "lico-creds"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serde_json",
 ]
@@ -880,7 +880,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.10.6"
+version = "0.10.7"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -955,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.10.6"
+version = "0.10.7"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -1027,7 +1027,7 @@ dependencies = [
 
 [[package]]
 name = "lico-llm-fake"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
 ]
@@ -1095,7 +1095,7 @@ version = "0.0.1"
 
 [[package]]
 name = "lico-proxy"
-version = "0.4.2"
+version = "0.4.3"
 
 [[package]]
 name = "lico-records"

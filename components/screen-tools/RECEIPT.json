@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.0,
-    "peak_mib": 8.6,
-    "wall_s": 3.01
+    "compile_s": 4.6,
+    "peak_mib": 8.9,
+    "wall_s": 3.14
   },
   "date": "2026-12-23",
-  "hash": "c50ed5344abceee86c37bb6c78fba05b2a67bb61f0e9be70cc4c2c1ab7429a85",
+  "hash": "5efb2898e6fbec3d91093bed5294aa18a1308f4c3e015166cb7d4dcc17ed69da",
   "inputs": {
     "dependencies": [
       {
@@ -78,7 +78,7 @@
       ],
       [
         "src/helper/tests.rs",
-        "842f6e25eb42ef1df2df6eb05b8201b8376b66e6d0923ae65e8dac212398c89b"
+        "27f7bac7009ee8d0fc329316f0ad69725d7f37af9c2569af71d4d748e37f8dc4"
       ],
       [
         "src/lib.rs",
@@ -94,7 +94,7 @@
       ],
       [
         "src/screentools/tests.rs",
-        "1070c224960f7c3738ec8458c67b1cd4766bc25944607f99808ef726cf6815cd"
+        "6dcc59c49a0d3919b363541271ac148d521f94b555cd7367174607045200b303"
       ],
       [
         "src/screentools/work.rs",
@@ -102,7 +102,7 @@
       ],
       [
         "src/test_support.rs",
-        "1c93c7bba313dd05daf95ebb0abfe16dbe3f59d1c7cc47542086f72c7f61218e"
+        "a34998de593d30a751bf4d67dcd9097fcede05dd06fe82300d47b2bd6a4940ef"
       ],
       [
         "src/testgate.rs",

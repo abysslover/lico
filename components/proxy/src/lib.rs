@@ -387,6 +387,7 @@ fn read_head(client: &mut TcpStream, sh: &Shared, deadline: Instant) -> Head {
         match client.read(&mut chunk) {
             Ok(0) => return Head::Closed,
             Ok(n) => data.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {} // nothing was said of the other end: the time that is left is read again
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => return if data.is_empty() { Head::Closed } else { Head::Refused(408) },
             Err(_) => return Head::Closed,
         }
@@ -417,6 +418,7 @@ fn pump(mut from: TcpStream, mut to: TcpStream, t: &Tunnel, sh: &Shared, idle: D
                     break;
                 }
             }
+            Err(e) if e.kind() == ErrorKind::Interrupted => {} // nothing was said of the other end: the time that is left is read again
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
                 if Instant::now() >= t.deadline || left <= idle {
                     break;
@@ -527,6 +529,7 @@ fn forward(mut client: TcpStream, mut upstream: TcpStream, req: &http::Request, 
         }
         let _ = client.set_read_timeout(Some(left.min(limits.idle)));
         match client.read(&mut buf) {
+            Err(e) if e.kind() == ErrorKind::Interrupted => {} // nothing was said of the other end: the time that is left is read again
             Ok(0) | Err(_) => {
                 let _ = upstream.shutdown(Shutdown::Both);
                 return;
@@ -557,6 +560,7 @@ fn forward(mut client: TcpStream, mut upstream: TcpStream, req: &http::Request, 
         }
         let _ = upstream.set_read_timeout(Some(left.min(limits.idle)));
         match upstream.read(&mut buf) {
+            Err(e) if e.kind() == ErrorKind::Interrupted => {} // nothing was said of the other end: the time that is left is read again
             Ok(0) | Err(_) => return refuse(sh, &mut client, 502, &req.host, req.port, true),
             Ok(n) => data.extend_from_slice(&buf[..n]),
         }
@@ -576,6 +580,7 @@ fn forward(mut client: TcpStream, mut upstream: TcpStream, req: &http::Request, 
         }
         let _ = upstream.set_read_timeout(Some(left.min(limits.idle)));
         match upstream.read(&mut buf) {
+            Err(e) if e.kind() == ErrorKind::Interrupted => {} // nothing was said of the other end: the time that is left is read again
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 moved += n as u64;
