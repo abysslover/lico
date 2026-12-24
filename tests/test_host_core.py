@@ -94,9 +94,12 @@ def test_output_persists_and_stays_sequenced_without_gui():
 
 
 def test_slow_subscriber_cannot_stall_host():
+    # The queue is the margin of both views: the stalled one is dropped when it is full, and so is the attentive one when this process is held up for as
+    # long as it takes to fill. 65,536 bytes were under 0.1 s of records, and 5 runs of 632 ended there in a silent timeout (measured, M30-P14); 3 MiB are
+    # about 1.5 s (1,525 records), so the stalled view is still dropped well inside the 4 s and the attentive one has that long.
     with private_dir() as directory:
         host, log = start(directory, sessions=1, producing=1, rate=1000, history=0, retain=100000,
-                          extra=["--queue-bytes", "65536"])
+                          extra=["--queue-bytes", "3145728"])
         try:
             sid = host.sessions[0]
             slow = Conn(host.socket)                      # subscribes and never reads again
@@ -109,6 +112,7 @@ def test_slow_subscriber_cannot_stall_host():
             seqs = []
             while time.monotonic() - started < 4.0:
                 message = fast.read()
+                assert message.get("ev") != "overflow", f"the attentive view itself was dropped as slow, after {len(seqs)} records: it did not read for as long as the queue holds"
                 if message.get("ev") == "rec":
                     seqs.append(message["seq"])
             elapsed = time.monotonic() - started

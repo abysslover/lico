@@ -140,3 +140,29 @@ fn the_recorded_runs_and_the_estimate_together_stay_inside_the_bound_of_a_reply(
     assert!(got.runs.len() + got.approx.len() <= MAX_REPLY, "the answer holds at most {MAX_REPLY} runs in all: {} + {}", got.runs.len(), got.approx.len());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_segment_that_holds_no_line_gives_no_run_and_the_one_after_it_begins_at_its_last_write() {
+    let got = estimate(&[seg(0, 100, Some(900), Some(1000)), seg(100, 0, Some(1000), Some(1500)), seg(100, 100, Some(1500), Some(2000))], None);
+    assert!(got.contains(&(100, 1500)), "the estimate goes on after the empty segment, from the last write of that one: {got:?}");
+    assert!(time_of(&got, 199).is_some_and(|t| t >= 1900) && time_of(&got, 99).is_some_and(|t| t <= 1000), "{got:?}");
+}
+
+#[test]
+fn only_the_files_that_hold_a_line_asked_for_and_the_one_before_the_first_are_asked_for_their_times() {
+    let dir = scratch("asked");
+    let list = [(0, 100), (100, 100), (200, 100), (300, 100), (400, 100)];
+    let named = files(&dir, &[(0, 1000), (100, 2000), (200, 3000), (300, 4000), (400, 5000)]);
+    let asked = std::cell::RefCell::new(Vec::new());
+    let path_of = |first: i64| {
+        asked.borrow_mut().push(first);
+        named(first)
+    };
+    let got = answer(&Stamps::new(), &list, &path_of, 230, 260);
+    assert!(time_of(&got.approx, 230).is_some_and(|t| (2000..=3000).contains(&t)), "{:?}", got.approx);
+    assert_eq!(*asked.borrow(), [100, 200], "a request for thirty lines of a long log reads two files, not every file of the log");
+    asked.borrow_mut().clear();
+    answer(&Stamps::new(), &list, &path_of, 100, 200);
+    assert_eq!(*asked.borrow(), [0, 100], "a request that ends where a segment begins does not read that segment");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

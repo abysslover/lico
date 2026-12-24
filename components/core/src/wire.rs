@@ -24,7 +24,12 @@ pub fn peer_is_owner(stream: &UnixStream) -> bool {
     let mut len = std::mem::size_of::<Ucred>() as u32;
     // SOL_SOCKET = 1, SO_PEERCRED = 17 on Linux
     let rc = unsafe { getsockopt(stream.as_raw_fd(), 1, 17, &mut cred, &mut len) };
-    rc == 0 && cred.uid == unsafe { getuid() }
+    same_owner(rc, cred.uid, unsafe { getuid() })
+}
+
+/// The peer is the owner only when the system answered the question (`rc` 0) and named the user of this process.
+fn same_owner(rc: i32, peer: u32, me: u32) -> bool {
+    rc == 0 && peer == me
 }
 
 pub fn int(map: &Map<String, Value>, key: &str) -> Option<i64> {
@@ -87,7 +92,7 @@ pub fn derive_auto_title(text: &str) -> Option<String> {
             continue;
         }
         let compact = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
-        if compact.is_empty() || shows_nothing(&compact) {
+        if shows_nothing(&compact) {
             continue;
         }
         let count = compact.chars().count();

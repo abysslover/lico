@@ -189,3 +189,7 @@ impl PeerTurn {
         self.sent_in_turn = false;
     }
 }
+
+#[cfg(test)]
+#[path = "peer_turn_tests.rs"]
+mod tests;

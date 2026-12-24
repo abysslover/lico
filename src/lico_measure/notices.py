@@ -97,4 +97,7 @@ def problems() -> list[str]:
             found.append(f"{name} {version}: license {info['license']!r} is not one the project accepts")
         if not info["texts"] and not info["authors"] and not info["repository"]:
             found.append(f"{name} {version}: ships no license text and names neither an author nor a repository")
+    if any(line.endswith("not listed in the notices") for line in found):
+        found.append("not listed means one of two things: a crate of the Linux build is new (write the notices again), or `cargo metadata` or `cargo fetch` "
+                     "without a platform filter unpacked the crates of other platforms into the registry (take those folders away, the packed crates stay)")
     return found

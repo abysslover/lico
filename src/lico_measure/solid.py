@@ -324,11 +324,23 @@ def _end(code, out):
     return "unknown", out[-600:]
 
 
+def _empty(folder):
+    """Takes `folder` away with all it holds, also what a test left without the right to read it or to write in it (a folder a test locked to see a
+    refusal). No link is followed, and what cannot be taken away is said, never passed over: the next run must begin with nothing of this one."""
+    for at, names, _ in os.walk(folder):
+        for name in names:
+            path = os.path.join(at, name)
+            if not os.path.islink(path):
+                os.chmod(path, 0o700)
+    if os.path.lexists(folder):
+        shutil.rmtree(folder)
+
+
 def _run_tests(tree, place, package, limit, root):
     """(the end as `_end` names it, or "no_end"; what was said; seconds) of the component's own tests in `tree`, built and run in the cage: nothing
     is written outside `place` (the build under `target`, and a `scratch` that is emptied before each run), and no signal leaves it."""
     target, scratch = place / "target", place / "scratch"
-    shutil.rmtree(scratch, ignore_errors=True)
+    _empty(scratch)
     for folder in (target, scratch / "home", scratch / "tmp", scratch / "run"):
         folder.mkdir(parents=True, exist_ok=True)
     profile = ["--profile", "gate"] if "[profile.gate]" in (tree / "Cargo.toml").read_text() else []
@@ -358,9 +370,17 @@ def _together(work, workers):
 
 def measure(paths, root=REPO, work=None, workers=4):
     """Runs the changes of each source file against the tests of its component. {path: {"built", "noticed", "missed": [(line, kind, text)], ...}}.
-    Raises SystemExit when the tests of a component fail before any change is made."""
+    Raises SystemExit when the tests of a component fail before any change is made. What the runs left in their scratch folders is taken away at the end."""
     root = Path(root)
     work = Path(work or Path(os.environ.get("LICO_BUILD_ROOT", root / "private" / "build")) / "solid").resolve()   # the short name: a socket of a test lives under it
+    try:
+        return _measure(paths, root, work, workers)
+    finally:
+        for place in work.glob("place*"):
+            _empty(place / "scratch")
+
+
+def _measure(paths, root, work, workers):
     listed = _listed(root)
     jobs = []
     for path in paths:
@@ -380,7 +400,10 @@ def measure(paths, root=REPO, work=None, workers=4):
         _together(first, workers)
         if any(f[0] != "survived" for f in firsts):
             raise SystemExit(f"{package}: its own tests do not pass as the tree is, so nothing can be said: {next(f for f in firsts if f[0] != 'survived')[1]}")
-        limits[comp_dir] = max(PATIENCE[0], PATIENCE[1] * _run_tests(trees[0], work / "place0", package, 1800, root)[2])
+        again = _run_tests(trees[0], work / "place0", package, 1800, root)        # built by now: how long the tests alone take
+        if again[0] != "survived":
+            raise SystemExit(f"{package}: its own tests passed once and not when they were run again, so nothing can be said: {again[1]}")
+        limits[comp_dir] = max(PATIENCE[0], PATIENCE[1] * again[2])
     results, lock, queue = {p: {"built": 0, "noticed": 0, "no_end": 0, "no_build": 0, "missed": []} for p in paths}, threading.Lock(), list(reversed(jobs))
 
     def worker(i):

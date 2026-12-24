@@ -1,9 +1,9 @@
 # M30 - A Conversation Lives Where The Work Was Done
 
-- Status: done (closed on 2026-12-23 with `lico 0.10.3`, pull requests #42 to #45; opened again the same day by the owner's word for what it left undone; closed again the same day with `lico 0.10.11`, after the phases M30-P05 to M30-P12; M30-P13 added the same day by the owner's word on the report of M30-P12, `lico 0.10.12`)
-- Version: 1.1.5
+- Status: done (closed on 2026-12-23 with `lico 0.10.3`, pull requests #42 to #45; opened again the same day by the owner's word for what it left undone; closed again the same day with `lico 0.10.11`, after the phases M30-P05 to M30-P12; M30-P13 added the same day by the owner's word on the report of M30-P12, `lico 0.10.12`; M30-P14 added on 2026-12-24 by the owner's word on the report of M30-P13, `lico 0.10.13`)
+- Version: 1.1.6
 - Project: Lico
-- Updated: 2026-12-23
+- Updated: 2026-12-24
 - Follows: M29-P23 (`30f8433`, `lico 0.9.99`)
 - Approved: the owner's answer A to the card OD-239 (2026-12-23), after his words of 2026-12-22: data of a session reached over ssh belongs in a path on that computer and is managed by searching there after connecting; data is kept in the home nearest to where the work was done
 - Next gate: G3 (owner inspection); G4 is done phase by phase with the publication routine
@@ -73,9 +73,11 @@ The owner's word of 2026-12-23, on reading the close: go on as recommended (the 
 | M30-P11 | Every stand-in program of a test is written through a child, and a rule refuses a test that writes one itself (found by the gate of M30-P07: "Text file busy" in a test of `lico-screen-tools`; read: 29 places in 20 files, and two copies of the helper) | `0.10.10` | done ([report](../../../reports/202612/20261223/20261223_23_M30-P11_stand_ins_written_through_a_child_report.md)) |
 | M30-P12 | A component's manifest whose only change is its version line selects the tests its sources select (found by M30-P09: the version line of `lico-cli` selects 192 files of the suite, its usage text 19); and the repair of two tests of the selection that were red on `main` | `0.10.11` | done ([report](../../../reports/202612/20261223/20261223_25_M30-P12_version_line_selects_what_its_sources_select_report.md)) |
 | M30-P13 | A change inside a source file of a component that its own tests hold runs no test of the modules that use the component: a measure of which files those are, a record that has to be earned, a rule of the selection, and a cage for every changed source (the owner's word on the report of M30-P12: when the contract is solid, a change of `lico-core` must not run most of the suite) | `0.10.12` | done ([report](../../../reports/202612/20261223/20261223_27_M30-P13_a_solid_file_keeps_its_users_out_report.md)) |
+| M30-P14 | The small files of the kernel are held by its own tests: eight more source files of `lico-core` are solid (the tests of their rules written in the component, four tests in the code that no input could reach taken away), and the measure empties its scratch truly (the owner's word on the report of M30-P13: go on with the next step) | `0.10.13` | done ([report](../../../reports/202612/20261224/20261224_02_M30-P14_the_small_files_of_core_are_solid_report.md)) |
 
 ## Notes
 
+- 2026-12-24: M30-P14 is done (`0.10.13`). Nothing a person sees changed. The own tests of `lico-core` notice 292 of 440 small faults (66.4 %; 219 of 448 before) and 11 of its 17 source files are solid (3 before): 35 tests were written in the component for rules that had none there (the log after a restart, the exchange between agents, the parts, the wire), and four tests in the code that no input could reach were taken away. A change inside each of the eight files selected 151 to 170 files of the suite and selects 4. The scratch folder of the measure is emptied truly (a folder a test locked stayed before; the report of M30-P13 had said otherwise). Not done: `core.rs` and `session.rs` (148 faults nobody in the component notices).
 - 2026-12-23: the version goes from `0.9.99` to `0.10.0` by the carry of the version rule (the patch has filled to 99); it is no minor raise by choice.
 - 2026-12-23: the costs the owner accepted with answer A are kept in view by the plans: nothing of a chat kept elsewhere can be read while that computer is off; the text lies on a computer whose administrator can read it; the record folder and its files are open to their owner only.
 - 2026-12-23: M30-P01 is done (`0.10.0`). Beyond its plan it got two things that the work showed to be needed: a connection that was lost is made again at the next line (and the session refuses to write when the record was changed meanwhile), and the removal of a record waits up to 30 s for the lock of the session that is just ending. What it leaves for P02: a record whose computer does not answer at the moment its session is deleted stays there, and nothing lists it yet.
@@ -152,3 +154,11 @@ Added on 2026-12-23 by the owner's word on the report of M30-P12, `lico 0.10.12`
 - **Most files are not solid.** 63 of 302 source files of the components. The wide run stays for the others, and it is right there: the tests of the users are their contract. The list of faults nobody noticed (2,642) is the list of tests to write, smallest files of `lico-core` first.
 - **Three components cannot be measured in the cage** (`lico-sandbox`, `lico-screen`, `lico-search`): their own tests write under `/tmp` or `/dev/shm`, which the cage refuses.
 - **The surveys before the cage were a mistake of the lead**, said in the report with what was looked over afterwards.
+
+## After the second close: M30-P14
+
+Added on 2026-12-24 by the owner's word on the report of M30-P13 (go on with the next step), `lico 0.10.13`. It makes eight of the fourteen files of `lico-core` that were not solid solid; what it did not do:
+
+- **`core.rs` and `session.rs`** hold 148 of the 148 faults of `lico-core` that its own tests do not notice. Their tests live with the host and need its modules through the two ports; moving them is the next phase, and until then a change of either file runs the tests of the 51 modules that name the kernel.
+- **The other components** are as M30-P13 measured them (60 of 285 source files solid outside `lico-core`); `lico-creds` (10 of 102 faults noticed) is the weakest.
+- **Three components still cannot be measured in the cage.**

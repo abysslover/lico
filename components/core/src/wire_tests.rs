@@ -116,3 +116,42 @@ fn an_auto_title_is_cut_after_forty_four_characters_with_an_ellipsis() {
     assert_eq!(cut.chars().count(), 44);
     assert_eq!(cut, format!("{}…", "a".repeat(43)));
 }
+
+#[test]
+fn the_peer_is_the_owner_only_when_the_system_answered_and_named_this_user() {
+    assert!(same_owner(0, 1000, 1000));
+    assert!(!same_owner(0, 1001, 1000), "another user of this computer is not the owner");
+    assert!(!same_owner(-1, 1000, 1000), "no answer is not a yes, whatever the field holds");
+    assert!(!same_owner(-1, u32::MAX, 1000));
+}
+
+#[test]
+fn a_long_line_that_shows_nothing_is_passed_over_and_the_line_after_it_gives_the_title() {
+    let blank = "\u{2800}".repeat(50);
+    assert!(shows_nothing(&blank) && name_shape(&blank[..3 * 44]), "the line is one a name may be made of, and it shows nothing");
+    assert_eq!(derive_auto_title(&format!("{blank}\nwhat the person asked")), Some("what the person asked".into()));
+    assert_eq!(derive_auto_title(&blank), None, "cut to 43 blanks and an ellipsis it would show three dots and nothing of the prompt");
+}
+
+/// A reader that says what it is told to, one step a call, and then that it has ended.
+struct Told(std::collections::VecDeque<Result<&'static [u8], std::io::ErrorKind>>);
+impl std::io::Read for Told {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self.0.pop_front() {
+            None => Ok(0),
+            Some(Ok(bytes)) => {
+                buf[..bytes.len()].copy_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            Some(Err(kind)) => Err(kind.into()),
+        }
+    }
+}
+
+#[test]
+fn a_read_that_was_interrupted_is_asked_again_and_any_other_failure_gives_the_hash_of_nothing() {
+    use std::io::ErrorKind::{Interrupted, PermissionDenied};
+    let whole = fnv1a("foobar".as_bytes()).0;
+    assert_eq!(fnv1a(Told([Ok(&b"foo"[..]), Err(Interrupted), Ok(&b"bar"[..])].into())).0, whole, "an interrupted read lost nothing and ended nothing");
+    assert_eq!(fnv1a(Told([Ok(&b"foo"[..]), Err(PermissionDenied), Ok(&b"bar"[..])].into())).0, FNV_BASIS, "a file that could not be read whole has no hash of a part of it");
+}

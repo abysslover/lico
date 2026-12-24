@@ -24,11 +24,8 @@ pub fn records_from(text: &str, session: bool) -> Vec<String> {
     let total = text.split_inclusive('\n').count();
     let mut out: Vec<String> = Vec::new();
     let (mut used, mut shown_len, mut cut) = (0, 0, None);
-    for (index, piece) in text.split_inclusive('\n').enumerate() {
+    for (index, piece) in text.split_inclusive('\n').enumerate().take(ECHO_LINES) {
         let line = piece.strip_suffix('\n').unwrap_or(piece);
-        if out.len() == ECHO_LINES {
-            break;
-        }
         if used + line.len() <= ECHO_BYTES {
             out.push(format!("{PREFIX}{}", if session && index > 0 { agent_line(line) } else { sanitize(line) }));
             used += line.len();

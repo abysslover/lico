@@ -388,3 +388,7 @@ pub fn after_peer_deliver(shared: &Shared, outcome: &AfterPeerDeliver<'_>) {
     parts().iter().for_each(|p| p.after_peer_deliver(shared, outcome));
 }
 
+
+#[cfg(test)]
+#[path = "hooks_tests.rs"]
+mod tests;

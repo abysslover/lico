@@ -247,10 +247,9 @@ impl Book {
         self.on_disk = 0;
     }
 
+    /// Said once: nothing is written to a file after it (`append` and `rewrite` do nothing for a book that is broken).
     fn fail(&mut self, error: &std::io::Error) {
-        if !self.broken {
-            eprintln!("lico-host: the times of session {} cannot be kept in a file ({:?}); they stay in memory", self.id, error.kind());
-        }
+        eprintln!("lico-host: the times of session {} cannot be kept in a file ({:?}); they stay in memory", self.id, error.kind());
         self.broken = true;
         self.file = None;
     }

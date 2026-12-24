@@ -326,7 +326,11 @@ def test_what_a_changed_source_does_stays_in_the_cage(tmp_path, monkeypatch):
                   '        assert!(of("LICO_NOT_FOR_THE_CAGE").is_empty() && of("DISPLAY").is_empty() && of("DBUS_SESSION_BUS_ADDRESS").is_empty());\n'
                   '        assert!(!of("TMPDIR").contains("a_long_name"), "a socket of a test lives under this folder, and its whole name has 107 bytes at most");\n'
                   '        let mark = std::path::Path::new(&of("TMPDIR")).join("mark");\n'
-                  '        assert!(!mark.exists(), "what an earlier run left is still there");\n        std::fs::write(&mark, "left").unwrap();\n    }\n'
+                  '        assert!(!mark.exists(), "what an earlier run left is still there");\n        std::fs::write(&mark, "left").unwrap();\n'
+                  '        let locked = std::path::Path::new(&of("TMPDIR")).join("locked");\n'
+                  '        assert!(!locked.exists(), "a folder an earlier run locked is still there");\n        std::fs::create_dir_all(locked.join("inner")).unwrap();\n'
+                  '        std::fs::write(locked.join("inner").join("kept"), "left").unwrap();\n'
+                  '        use std::os::unix::fs::PermissionsExt;\n        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0)).unwrap();\n    }\n'
                   "    #[test]\n    fn a_hundred_threads_at_once_have_room() {\n        let gate = std::sync::Arc::new(std::sync::Barrier::new(100));\n"
                   "        let all: Vec<_> = (0..100u8).map(|i| {\n            let gate = gate.clone();\n"
                   "            std::thread::spawn(move || {\n                let held = vec![i; 4096];\n                gate.wait();\n                held.len()\n            })\n        }).collect();\n"
@@ -336,9 +340,20 @@ def test_what_a_changed_source_does_stays_in_the_cage(tmp_path, monkeypatch):
     (tmp_path / ("a_long_name_that_is_a_link_" * 3)).symlink_to(tmp_path / "work")
     got = solid.measure([LIB], root=root, work=tmp_path / ("a_long_name_that_is_a_link_" * 3), workers=1)[LIB]
     assert (tmp_path / "work" / "tree0" / "components/tiny/guarded.txt").read_text() == "kept\n", "the change that removes what it was told to keep removed it: nothing held it"
+    assert not (tmp_path / "work" / "place0" / "scratch").exists(), "what the last run left (a folder it locked too) is taken away when the measure ends"
     assert (got["built"], got["noticed"]) == (6, 3) and [m[:2] for m in got["missed"]] == [(2, "not"), (3, "ok"), (10, "ok")], (
         f"with `if keep` the file is asked to be removed, the cage refuses, and the test sees a file that stayed; with `if mine` the test program "
         f"signals its group, which is itself alone (the build goes on and says that a test program died): {got}")
+
+
+def test_tests_that_pass_once_and_not_again_are_said_before_any_change_is_made(tmp_path):
+    root = tmp_path / "tree"
+    a_crate(root, "pub fn more(n: u32) -> u32 {\n    n + 1\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn once() {\n"
+                  '        let mark = std::env::current_exe().unwrap().with_file_name("mark_of_a_run");\n'
+                  '        assert!(super::more(1) == 2 && !mark.exists());\n        std::fs::write(mark, "ran").unwrap();\n    }\n}\n')
+    with pytest.raises(SystemExit, match="passed once and not when they were run again"):
+        solid.measure([LIB], root=root, work=tmp_path / "work", workers=1)
+    assert not (tmp_path / "work" / "place0" / "scratch").exists(), "a measure that says it cannot go on leaves nothing in its scratch folder either"
 
 
 def test_the_measure_runs_the_tests_of_the_component_for_each_change_and_says_which_went_unnoticed(tmp_path, monkeypatch):
@@ -385,7 +400,7 @@ def test_the_records_of_the_tree_name_tracked_sources_of_components_once_and_in_
     tracked = set(testmap.tracked())
     names = [r["file"] for r in found]
     assert names == sorted(set(names)), "one record a file, in order (the measure writes them so)"
-    assert len(names) == 63, ("the number of solid files is written here so that a record cannot come or go unseen: a file that was made solid raises "
+    assert len(names) == 71, ("the number of solid files is written here so that a record cannot come or go unseen: a file that was made solid raises "
                               f"it, a file whose record was dropped lowers it, and either is said in the commit that changes this line (now {len(names)})")
     for r in found:
         assert r["file"] in tracked and solid.component_of(r["file"]) and not solid.TEST_FILE.search(r["file"]), r["file"]

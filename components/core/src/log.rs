@@ -281,10 +281,10 @@ impl LogView {
     /// Records with `from <= seq < until`, at most `limit`, read from the segments.
     pub fn read(&self, from: i64, until: i64, limit: usize) -> std::io::Result<Vec<(i64, Vec<u8>)>> {
         let mut out = Vec::new();
-        for (index, (first, count)) in self.segments.iter().enumerate() {
+        for (index, (first, _)) in self.segments.iter().enumerate() {
             let next_first = self.segments.get(index + 1).map_or(i64::MAX, |s| s.0);
-            if next_first <= from || *first >= until || *count == 0 {
-                continue;
+            if next_first <= from || *first >= until {
+                continue; // no line asked for is in it: its file is not opened (it may be gone since the view was taken)
             }
             let data = match &self.memory {
                 Some(held) => held_bytes(held, *first),
@@ -318,15 +318,12 @@ impl LogView {
 
     /// Streams every record of this session one segment at a time, stopping early when `visit` returns `false`.
     pub fn scan_each(&self, mut visit: impl FnMut(i64, &[u8]) -> bool) -> std::io::Result<()> {
-        for (first, count) in &self.segments {
-            if *count == 0 {
-                continue;
-            }
+        for (first, _) in &self.segments {
             let data = match &self.memory {
                 Some(held) => held_bytes(held, *first),
                 None => {
                     let Ok(mut file) = File::open(Log::path(self, *first)) else {
-                        continue;
+                        continue; // let go since the view was taken
                     };
                     let mut data = Vec::new();
                     file.read_to_end(&mut data)?;
@@ -353,3 +350,7 @@ impl LogView {
 #[cfg(test)]
 #[path = "log_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "log_recover_tests.rs"]
+mod recover_tests;
