@@ -29,7 +29,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from . import receipts, testmap
+from . import pygraph, receipts, testmap
 from .ledger import INTERVAL, Tree
 
 REPO = testmap.REPO
@@ -407,6 +407,7 @@ def judged_selection(args, selection, files):
 
 def run(args):
     files = testmap.tracked()
+    tmap = testmap.load_map()
     every = sorted(f for f in files if re.fullmatch(r"tests/test_[^/]+\.py", f))
     selection, cargo_filters = None, []
     if args.changed is not None:
@@ -447,8 +448,8 @@ def run(args):
         build_line, build_s = ensure_build(files)
         print(build_line, flush=True)
 
-        graph = testmap.python_graph(files)
-        tmap, hashes, binary_hashes = testmap.load_map(), {}, receipts.binaries()
+        graph = pygraph.python_deps(wanted, files)
+        hashes, binary_hashes = receipts.git_index_digests(files), receipts.binaries()
         acceptance_only = set(tmap.get("acceptance", {}).get("only", []))
         keys = {f: receipts.key(f, graph, tmap, files, hashes, binary_hashes) for f in wanted}
         skipped = []
@@ -463,7 +464,6 @@ def run(args):
         out.mkdir(parents=True, exist_ok=True)
         estimate = receipts.durations()
         jobs.extend(pytest_job(f, out) for f in sorted(todo, key=lambda f: -estimate.get(f, 10.0)))
-        tree_digest = source_hash(files)
         cargo_specs = []
         if cargo_filters is None:
             cargo_specs = [("cargo_host", "lico-host", []), ("cargo_gui", "lico-gui", [])]
@@ -474,6 +474,7 @@ def run(args):
                 cargo_specs.append(("cargo_host", "lico-host", host_filters))
             if gui_filters:
                 cargo_specs.append(("cargo_gui", "lico-gui", gui_filters))
+        tree_digest = source_hash(files) if cargo_specs else ""
         cargo_skipped, cargo_receipts, pending_cargo = 0, {}, []
         for rname, pkg, sub_filters in cargo_specs:
             rkey = hashlib.sha256((tree_digest + repr(sub_filters)).encode()).hexdigest()

@@ -255,6 +255,37 @@ def stale(root=REPO, files=None):
     return out
 
 
+def _git_show_many(root, rev, paths):
+    """Read `{path: text_or_None}` from `rev` in a single `git cat-file --batch` call."""
+    if not paths:
+        return {}
+    req = "".join(f"{rev}:{p}\n" for p in paths).encode("utf-8")
+    try:
+        done = subprocess.run(["git", "-C", str(root), "cat-file", "--batch"], input=req, capture_output=True)
+    except OSError:
+        return {p: git_show(root, rev, p) for p in paths}
+    if done.returncode:
+        return {p: git_show(root, rev, p) for p in paths}
+    buf, pos, out = done.stdout, 0, {}
+    for p in paths:
+        nl = buf.find(b"\n", pos)
+        if nl < 0:
+            out[p] = None
+            continue
+        header = buf[pos:nl].decode("utf-8", errors="replace").split()
+        pos = nl + 1
+        if len(header) >= 2 and header[1] == "missing":
+            out[p] = None
+            continue
+        if len(header) >= 3 and header[1] == "blob":
+            size = int(header[2])
+            out[p] = buf[pos:pos + size].decode("utf-8", errors="replace")
+            pos += size + 1
+        else:
+            out[p] = None
+    return out
+
+
 def solid_change(path, files, base, root=REPO):
     """(True, "") when a change of this source of a component keeps its users out; (False, why) when it does not, `why` None for a file with no record."""
     comp_dir, record = component_of(path), records(root).get(path)
@@ -281,7 +312,9 @@ def solid_change(path, files, base, root=REPO):
     except ValueError as e:
         return False, str(e)
     sha = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "-q", rev + "^{commit}"], capture_output=True, text=True).stdout.strip()
-    was = _test_lines([f for f in (_tree_of(str(root), sha) or ()) if f.startswith(f"components/{comp_dir}/")], lambda p: git_show(root, rev, p))
+    old_paths = [f for f in (_tree_of(str(root), sha) or ()) if f.startswith(f"components/{comp_dir}/") and f.endswith(".rs")]
+    old_texts = _git_show_many(root, rev, old_paths)
+    was = _test_lines(old_paths, old_texts.get)
     if collections.Counter(was) - collections.Counter(mine):
         return False, "a line of the tests of its component was taken away or changed"
     return True, ""

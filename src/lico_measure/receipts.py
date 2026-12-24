@@ -12,6 +12,7 @@ import ast
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
 import tomllib
@@ -32,6 +33,38 @@ GUI_SPINE_FILES = (
 
 def build_root():
     return Path(os.environ.get("LICO_BUILD_ROOT", testmap.REPO / "private" / "build"))
+
+
+def git_index_digests(files, root=testmap.REPO):
+    """Return `{path: "git:<blob-sha1>"}` for regular tracked files whose working-tree bytes match the git index.
+
+    Uses `git ls-files -v -s -z` (only normal `H`, stage `0`, regular modes `100644`/`100755`) minus everything
+    reported by `git diff-files --name-only -z` (which runs git's own lstat + racy-clean content check).
+    Returns `{}` outside a git repo or on any git error so callers fall back to `digest()`."""
+    root_path = Path(root)
+    if not (root_path / ".git").exists():
+        return {}
+    try:
+        listed = subprocess.run(["git", "-C", str(root_path), "ls-files", "-v", "-s", "-z"], capture_output=True, stdin=subprocess.DEVNULL)
+        dirty_run = subprocess.run(["git", "-C", str(root_path), "diff-files", "--name-only", "-z"], capture_output=True, stdin=subprocess.DEVNULL)
+    except OSError:
+        return {}
+    if listed.returncode or dirty_run.returncode:
+        return {}
+    dirty = {entry.decode("utf-8", errors="surrogateescape") for entry in dirty_run.stdout.split(b"\0") if entry}
+    wanted = set(files)
+    out = {}
+    for raw in listed.stdout.split(b"\0"):
+        if not raw or b"\t" not in raw:
+            continue
+        meta_b, path_b = raw.split(b"\t", 1)
+        meta = meta_b.decode("ascii", errors="ignore").split()
+        if len(meta) != 4 or meta[0] != "H" or meta[3] != "0" or meta[1] not in ("100644", "100755"):
+            continue
+        path = path_b.decode("utf-8", errors="surrogateescape")
+        if path in wanted and path not in dirty:
+            out[path] = f"git:{meta[2]}"
+    return out
 
 
 def digest(path):

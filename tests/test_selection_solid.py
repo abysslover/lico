@@ -271,6 +271,16 @@ def test_a_file_one_change_of_which_went_unnoticed_gets_no_record_and_loses_the_
     assert solid.stale(root) == [(KEEP, "no source of a component is there")], "the record of a file that is gone is to be taken away"
 
 
+def test_git_show_many_matches_git_show_and_marks_missing_blobs(tmp_path):
+    root = a_tree(tmp_path)
+    asked_paths = [KEEP, KEEP_TESTS, CONTRACT, "components/a/src/does_not_exist.rs"]
+    batched = solid._git_show_many(root, "HEAD", asked_paths)
+    expected = {p: solid.git_show(root, "HEAD", p) for p in asked_paths}
+    assert batched == expected
+    assert batched["components/a/src/does_not_exist.rs"] is None
+    assert solid._git_show_many(root, "HEAD", []) == {}
+
+
 LIB = "components/tiny/src/lib.rs"
 NO_SPACE = "error: failed to write `target/x`\n\nCaused by:\n  No space left on device (os error 28)\n"
 
