@@ -2,17 +2,145 @@
 //!   graph  [--root FILE] [--json OUT] [--cut]   the module graph of the crate (default root: src/host/hostd/src/lib.rs)
 //!   check  [--root DIR]                         the manifests and the dependency graph of the components; non-zero when anything is wrong
 //!   test   NAME [--root DIR] [--record]         the isolated run of a component against its budget; --record writes its RECEIPT.json when it passes
+//!   test   --stale [--root DIR] [--record] [--jobs N]  batch-compile and run all stale components in one pass; --record writes each passing receipt
 //!   verify [--root DIR]                         every receipt against the inputs as they are now, naming what changed
 //!   stale  [--root DIR]                         list component package names whose receipt is missing or stale (one per line)
 //!   hash   NAME [--root DIR]                    the hash of a component's inputs
 //!   accept [--repo DIR] [--script PATH] [--artifact NAME] [--scratch DIR]   two clean clones build the same bytes
 
 use lico_xtask::{accept, components, graph, runner, system};
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
+}
+
+fn has_flag(args: &[String], flag: &str) -> bool {
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if matches!(a.as_str(), "--root" | "--jobs" | "-j" | "--json" | "--script" | "--artifact" | "--scratch") {
+            let _ = it.next();
+            continue;
+        }
+        if a == flag {
+            return true;
+        }
+    }
+    false
+}
+
+fn parse_jobs(args: &[String]) -> Result<Option<usize>, String> {
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if a == "--jobs" || a == "-j" {
+            let raw = it.next().ok_or_else(|| format!("{a} needs a positive integer"))?;
+            let n: usize = raw.parse().map_err(|_| format!("invalid {a} value: {raw}"))?;
+            if n == 0 {
+                return Err(format!("{a} must be at least 1"));
+            }
+            return Ok(Some(n));
+        }
+    }
+    Ok(None)
+}
+
+fn target_dir(root: &Path) -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| root.join("target").join("components"))
+}
+
+fn run_stale(root: &Path, record: bool, jobs: Option<usize>) -> ExitCode {
+    let tc = toolchain();
+    let all = match components::discover(root) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let lock = components::LockIndex::load(root);
+    let mut done = BTreeMap::new();
+    let stale = components::verify_stale_in(&all, &lock, &tc, &mut done);
+    if stale.is_empty() {
+        println!("no stale receipts");
+        return ExitCode::SUCCESS;
+    }
+    let mut selected: Vec<&components::Component> = Vec::new();
+    let mut failed = false;
+    for (name, reasons) in stale {
+        let Some(c) = all.iter().find(|c| c.name == name) else {
+            eprintln!("{}", reasons.join("\n"));
+            failed = true;
+            continue;
+        };
+        if let Err(e) = components::hash_cached(&all, &lock, &c.name, &tc, &mut done) {
+            eprintln!("{e}");
+            failed = true;
+            continue;
+        }
+        selected.push(c);
+    }
+    if selected.is_empty() {
+        return ExitCode::FAILURE;
+    }
+    // Schedule longest-running components first so slow suites do not trail at the end.
+    selected.sort_by(|a, b| {
+        components::last_wall_s(b)
+            .partial_cmp(&components::last_wall_s(a))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    let target = target_dir(root);
+    let (binaries, compile_s) = match runner::compile_many(root, &selected, &target) {
+        Ok(res) => res,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let workers = jobs.unwrap_or_else(|| runner::default_jobs(selected.len())).clamp(1, selected.len());
+    println!("compiled {} stale component(s) in {:.1} s (jobs={workers})", selected.len(), compile_s);
+    let outcomes = runner::run_compiled_many(&selected, &binaries, compile_s, workers);
+    let by_name: BTreeMap<&str, &components::Component> = selected.iter().map(|c| (c.name.as_str(), *c)).collect();
+    for out in outcomes {
+        let c = by_name[out.name.as_str()];
+        match out.result {
+            Ok(run) => {
+                println!("{}: {} passed, {} failed, {} ignored; tests {:.2} s, peak {:.1} MiB (budget {} MiB, {} s); compile {:.1} s", c.name, run.passed, run.failed, run.ignored, run.wall_s, run.peak_mib, c.budget_mib, c.budget_s, run.compile_s);
+                if !out.failure_text.is_empty() {
+                    eprintln!("{}", out.failure_text);
+                }
+                if let Some(why) = runner::over_budget(&run, c) {
+                    eprintln!("{why}");
+                    failed = true;
+                    continue;
+                }
+                if run.failed > 0 {
+                    failed = true;
+                    continue;
+                }
+                if record {
+                    let Some(h) = done.get(&c.name) else {
+                        eprintln!("{}: missing cached hash", c.name);
+                        failed = true;
+                        continue;
+                    };
+                    if let Err(e) = components::record_with_hash(c, h, &tc, &run) {
+                        eprintln!("{e}");
+                        failed = true;
+                        continue;
+                    }
+                    println!("{}: receipt written", c.name);
+                }
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                failed = true;
+            }
+        }
+    }
+    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 fn toolchain() -> String {
@@ -107,6 +235,16 @@ fn main() -> ExitCode {
             }
         }
         "test" => {
+            if has_flag(&args[1..], "--stale") {
+                let jobs = match parse_jobs(&args[1..]) {
+                    Ok(j) => j,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        return ExitCode::from(2);
+                    }
+                };
+                return run_stale(&root, has_flag(&args[1..], "--record"), jobs);
+            }
             let Some(name) = args.get(1) else { return ExitCode::from(2) };
             let all = match components::discover(&root) {
                 Ok(a) => a,
@@ -119,7 +257,7 @@ fn main() -> ExitCode {
                 eprintln!("no component named {name}");
                 return ExitCode::FAILURE;
             };
-            let target = std::env::var_os("CARGO_TARGET_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| root.join("target").join("components"));
+            let target = target_dir(&root);
             match runner::run(&root, c, &target) {
                 Ok(run) => {
                     println!("{name}: {} passed, {} failed, {} ignored; tests {:.2} s, peak {:.1} MiB (budget {} MiB, {} s); compile {:.1} s", run.passed, run.failed, run.ignored, run.wall_s, run.peak_mib, c.budget_mib, c.budget_s, run.compile_s);
@@ -130,7 +268,7 @@ fn main() -> ExitCode {
                     if run.failed > 0 {
                         return ExitCode::FAILURE;
                     }
-                    if args.iter().any(|a| a == "--record") {
+                    if has_flag(&args[1..], "--record") {
                         if let Err(e) = components::record(&root, name, &toolchain(), &run) {
                             eprintln!("{e}");
                             return ExitCode::FAILURE;

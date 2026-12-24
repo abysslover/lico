@@ -3,11 +3,11 @@
 
 use crate::components::Component;
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Default)]
@@ -20,67 +20,157 @@ pub struct Run {
     pub compile_s: f64,
 }
 
+#[derive(Debug)]
+pub struct BatchOutcome {
+    pub name: String,
+    pub result: Result<Run, String>,
+    pub failure_text: String,
+}
+
 fn page_size() -> u64 {
     Command::new("getconf").arg("PAGESIZE").output().ok().and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok()).unwrap_or(4096)
 }
 
-/// `pid -> (parent, resident bytes)` for every process that can be read.
-fn processes(page: u64) -> BTreeMap<u32, (u32, u64)> {
-    let mut out = BTreeMap::new();
-    let Ok(rd) = std::fs::read_dir("/proc") else { return out };
+/// Snapshot of `/proc`: (`pid -> resident bytes`, `ppid -> direct children`).
+fn snapshot_procs(page: u64) -> (HashMap<u32, u64>, HashMap<u32, Vec<u32>>) {
+    let mut rss = HashMap::new();
+    let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+    let Ok(rd) = std::fs::read_dir("/proc") else { return (rss, children) };
     for e in rd.flatten() {
         let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
         let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
         let Some(after) = stat.rfind(')').map(|i| &stat[i + 1..]) else { continue };
         let ppid = after.split_whitespace().nth(1).and_then(|f| f.parse::<u32>().ok()).unwrap_or(0);
-        let rss = std::fs::read_to_string(format!("/proc/{pid}/statm")).ok().and_then(|s| s.split_whitespace().nth(1).and_then(|f| f.parse::<u64>().ok())).unwrap_or(0);
-        out.insert(pid, (ppid, rss * page));
+        let bytes = std::fs::read_to_string(format!("/proc/{pid}/statm")).ok().and_then(|s| s.split_whitespace().nth(1).and_then(|f| f.parse::<u64>().ok())).unwrap_or(0) * page;
+        rss.insert(pid, bytes);
+        children.entry(ppid).or_default().push(pid);
     }
-    out
+    (rss, children)
 }
 
-/// The sum of the resident sets of `root` and what it started, now.
-fn tree_bytes(root: u32, page: u64, known: &mut BTreeSet<u32>) -> u64 {
-    let all = processes(page);
-    known.retain(|p| all.contains_key(p));
-    known.insert(root);
-    let mut grew = true;
-    while grew {
-        grew = false;
-        for (pid, (ppid, _)) in &all {
-            if !known.contains(pid) && known.contains(ppid) {
-                known.insert(*pid);
-                grew = true;
+/// Resident bytes summed over `root` and every descendant (including reparented orphans already seen in `known`).
+fn tree_rss_from_snapshot(root: u32, known: &mut BTreeSet<u32>, rss: &HashMap<u32, u64>, children: &HashMap<u32, Vec<u32>>) -> u64 {
+    known.retain(|p| rss.contains_key(p));
+    let mut stack: Vec<u32> = known.iter().copied().collect();
+    if known.insert(root) {
+        stack.push(root);
+    }
+    while let Some(pid) = stack.pop() {
+        if let Some(kids) = children.get(&pid) {
+            for &kid in kids {
+                if known.insert(kid) {
+                    stack.push(kid);
+                }
             }
         }
     }
-    known.iter().filter_map(|p| all.get(p)).map(|(_, rss)| *rss).sum()
+    known.iter().filter_map(|p| rss.get(p)).sum()
+}
+
+struct WatchEntry {
+    id: u64,
+    root: u32,
+    known: BTreeSet<u32>,
+    peak: Arc<AtomicU64>,
+}
+
+struct SamplerState {
+    stop: bool,
+    watches: Vec<WatchEntry>,
+}
+
+/// Shared `/proc` sampler: one scan every 40 ms tracks the peak process-tree RSS of any number of concurrent test binaries.
+struct Sampler {
+    shared: Arc<(Mutex<SamplerState>, Condvar)>,
+    next_id: AtomicU64,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+struct WatchGuard<'a> {
+    sampler: &'a Sampler,
+    id: u64,
+    peak: Arc<AtomicU64>,
+}
+
+impl Sampler {
+    fn start(page: u64) -> Self {
+        let shared = Arc::new((Mutex::new(SamplerState { stop: false, watches: Vec::new() }), Condvar::new()));
+        let worker = shared.clone();
+        let thread = std::thread::spawn(move || {
+            let (lock, cv) = &*worker;
+            loop {
+                let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+                while !state.stop && state.watches.is_empty() {
+                    state = cv.wait(state).unwrap_or_else(|e| e.into_inner());
+                }
+                if state.stop {
+                    break;
+                }
+                drop(state);
+                let (rss, children) = snapshot_procs(page);
+                let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+                for w in &mut state.watches {
+                    let bytes = tree_rss_from_snapshot(w.root, &mut w.known, &rss, &children);
+                    w.peak.fetch_max(bytes, Ordering::SeqCst);
+                }
+                if !state.stop {
+                    let _ = cv.wait_timeout(state, Duration::from_millis(40)).unwrap_or_else(|e| e.into_inner());
+                }
+            }
+        });
+        Self { shared, next_id: AtomicU64::new(1), thread: Some(thread) }
+    }
+
+    fn watch(&self, root: u32) -> WatchGuard<'_> {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let peak = Arc::new(AtomicU64::new(0));
+        let (lock, cv) = &*self.shared;
+        let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+        state.watches.push(WatchEntry { id, root, known: BTreeSet::new(), peak: peak.clone() });
+        cv.notify_all();
+        drop(state);
+        WatchGuard { sampler: self, id, peak }
+    }
+}
+
+impl Drop for Sampler {
+    fn drop(&mut self) {
+        let (lock, cv) = &*self.shared;
+        let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+        state.stop = true;
+        cv.notify_all();
+        drop(state);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+impl WatchGuard<'_> {
+    fn finish(self) -> f64 {
+        let (lock, _) = &*self.sampler.shared;
+        let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+        state.watches.retain(|w| w.id != self.id);
+        drop(state);
+        self.peak.load(Ordering::SeqCst) as f64 / 1_048_576.0
+    }
+}
+
+fn measured_with(mut command: Command, sampler: &Sampler) -> Result<(String, f64, f64), String> {
+    let start = Instant::now();
+    let child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let watch = sampler.watch(child.id());
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let wall = start.elapsed().as_secs_f64();
+    let peak = watch.finish();
+    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    Ok((text, wall, peak))
 }
 
 /// Runs `command` to its end and returns its stdout, the wall time and the peak of its process tree.
-pub(crate) fn measured(mut command: Command) -> Result<(String, f64, f64), String> {
-    let page = page_size();
-    let start = Instant::now();
-    let child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
-    let pid = child.id();
-    let stop = Arc::new(AtomicBool::new(false));
-    let peak = Arc::new(AtomicU64::new(0));
-    let sampler = {
-        let (stop, peak) = (stop.clone(), peak.clone());
-        std::thread::spawn(move || {
-            let mut known = BTreeSet::new();
-            while !stop.load(Ordering::SeqCst) {
-                peak.fetch_max(tree_bytes(pid, page, &mut known), Ordering::SeqCst);
-                std::thread::sleep(Duration::from_millis(40));
-            }
-        })
-    };
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    let wall = start.elapsed().as_secs_f64();
-    stop.store(true, Ordering::SeqCst);
-    let _ = sampler.join();
-    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
-    Ok((text, wall, peak.load(Ordering::SeqCst) as f64 / 1_048_576.0))
+pub(crate) fn measured(command: Command) -> Result<(String, f64, f64), String> {
+    let sampler = Sampler::start(page_size());
+    measured_with(command, &sampler)
 }
 
 fn has_gate_profile(root: &Path) -> bool {
@@ -90,16 +180,47 @@ fn has_gate_profile(root: &Path) -> bool {
     crate::toml::parse(&text).ok().is_some_and(|v| v.get("profile").and_then(|p| p.get("gate")).is_some())
 }
 
-/// Compiles the tests of `component` (its own target directory `target`) and runs each test binary alone.
-pub fn run(root: &Path, component: &Component, target: &Path) -> Result<Run, String> {
+fn norm_manifest(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Matches `cargo test --no-run --message-format=json` artifacts to `components` by exact manifest path (never substring matching on package id).
+pub fn match_test_binaries(stdout: &str, components: &[&Component]) -> BTreeMap<String, Vec<String>> {
+    let mut by_manifest: BTreeMap<PathBuf, &str> = BTreeMap::new();
+    for c in components {
+        by_manifest.insert(norm_manifest(&c.dir.join("Cargo.toml")), c.name.as_str());
+    }
+    let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for line in stdout.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        if v["reason"] != "compiler-artifact" || v["profile"]["test"] != true {
+            continue;
+        }
+        let Some(exe) = v["executable"].as_str() else { continue };
+        let Some(manifest) = v["manifest_path"].as_str() else { continue };
+        if let Some(&name) = by_manifest.get(&norm_manifest(Path::new(manifest))) {
+            out.entry(name.to_string()).or_default().push(exe.to_string());
+        }
+    }
+    out
+}
+
+/// Compiles the test binaries of all `components` in a single `cargo test --no-run` invocation.
+pub fn compile_many(root: &Path, components: &[&Component], target: &Path) -> Result<(BTreeMap<String, Vec<String>>, f64), String> {
+    if components.is_empty() {
+        return Ok((BTreeMap::new(), 0.0));
+    }
     let compile_start = Instant::now();
     let mut cmd = Command::new("cargo");
     cmd.args(["test", "--offline", "--no-run", "--message-format=json"]);
     if has_gate_profile(root) {
         cmd.args(["--profile", "gate"]);
     }
+    for c in components {
+        cmd.args(["-p", &c.name]);
+    }
     let built = cmd
-        .args(["-p", &component.name, "--target-dir"])
+        .arg("--target-dir")
         .arg(target)
         .current_dir(root)
         .env("CARGO_NET_OFFLINE", "true")
@@ -107,30 +228,31 @@ pub fn run(root: &Path, component: &Component, target: &Path) -> Result<Run, Str
         .map_err(|e| format!("cargo: {e}"))?;
     if !built.status.success() {
         let err = String::from_utf8_lossy(&built.stderr);
-        return Err(format!("{}: the tests do not compile:\n{}", component.name, err.lines().rev().take(20).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")));
+        let label = if components.len() == 1 { components[0].name.clone() } else { format!("{} components", components.len()) };
+        return Err(format!("{label}: the tests do not compile:\n{}", err.lines().rev().take(20).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")));
     }
     let compile_s = compile_start.elapsed().as_secs_f64();
-    let mut binaries = Vec::new();
-    for line in String::from_utf8_lossy(&built.stdout).lines() {
-        if let Ok(v) = serde_json::from_str::<Value>(line) {
-            if v["reason"] == "compiler-artifact" && v["profile"]["test"] == true {
-                if let Some(exe) = v["executable"].as_str() {
-                    if v["package_id"].as_str().is_some_and(|id| id.contains(&component.name)) {
-                        binaries.push(exe.to_string());
-                    }
-                }
-            }
-        }
-    }
+    let binaries = match_test_binaries(&String::from_utf8_lossy(&built.stdout), components);
+    Ok((binaries, compile_s))
+}
+
+fn run_one_compiled(component: &Component, binaries: &[String], compile_s: f64, sampler: &Sampler) -> (Result<Run, String>, String) {
     let mut run = Run { compile_s, ..Run::default() };
+    let mut failures = Vec::new();
     for exe in binaries {
-        let mut command = Command::new(&exe);
+        let mut command = Command::new(exe);
         command.current_dir(&component.dir).env("CARGO_MANIFEST_DIR", &component.dir).env("CARGO_PKG_NAME", &component.name);
-        let (text, wall, peak) = measured(command)?;
+        let (text, wall, peak) = match measured_with(command, sampler) {
+            Ok(v) => v,
+            Err(e) => return (Err(format!("{}: {e}", component.name)), failures.join("\n")),
+        };
         run.wall_s += wall;
         run.peak_mib = run.peak_mib.max(peak);
         if text.lines().any(|l| l.starts_with("test result: FAILED")) {
-            eprintln!("{}", failures_of(&text)); // a flake that cannot be repeated must still say which test it was
+            let f = failures_of(&text); // a flake that cannot be repeated must still say which test it was
+            if !f.is_empty() {
+                failures.push(f);
+            }
         }
         for line in text.lines().filter(|l| l.starts_with("test result:")) {
             let count = |word: &str| line.split(';').find(|p| p.trim_end().ends_with(word)).and_then(|p| p.split_whitespace().rev().nth(1).and_then(|n| n.parse::<u64>().ok())).unwrap_or(0);
@@ -139,7 +261,50 @@ pub fn run(root: &Path, component: &Component, target: &Path) -> Result<Run, Str
             run.ignored += count("ignored");
         }
     }
-    Ok(run)
+    (Ok(run), failures.join("\n"))
+}
+
+/// Default bounded worker count for parallel component test runs.
+pub fn default_jobs(count: usize) -> usize {
+    let cores = std::thread::available_parallelism().map(std::num::NonZeroUsize::get).unwrap_or(1);
+    count.clamp(1, (cores / 3).clamp(1, 4))
+}
+
+/// Runs pre-compiled test binaries for `components` in parallel (bounded by `jobs`), keeping each component's own binaries sequential.
+pub fn run_compiled_many(components: &[&Component], binaries: &BTreeMap<String, Vec<String>>, compile_s: f64, jobs: usize) -> Vec<BatchOutcome> {
+    if components.is_empty() {
+        return Vec::new();
+    }
+    let workers = jobs.clamp(1, components.len());
+    let next = AtomicUsize::new(0);
+    let results: Mutex<Vec<Option<BatchOutcome>>> = Mutex::new((0..components.len()).map(|_| None).collect());
+    let sampler = Sampler::start(page_size());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let idx = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(component) = components.get(idx) else { break };
+                    let exes = binaries.get(&component.name).map(Vec::as_slice).unwrap_or(&[]);
+                    let (result, failure_text) = run_one_compiled(component, exes, compile_s, &sampler);
+                    results.lock().unwrap_or_else(|e| e.into_inner())[idx] = Some(BatchOutcome { name: component.name.clone(), result, failure_text });
+                }
+            });
+        }
+    });
+    results.into_inner().unwrap_or_else(|e| e.into_inner()).into_iter().flatten().collect()
+}
+
+/// Compiles the tests of `component` (its own target directory `target`) and runs each test binary alone.
+pub fn run(root: &Path, component: &Component, target: &Path) -> Result<Run, String> {
+    let (binaries, compile_s) = compile_many(root, &[component], target)?;
+    let exes = binaries.get(&component.name).map(Vec::as_slice).unwrap_or(&[]);
+    let sampler = Sampler::start(page_size());
+    let (result, failure_text) = run_one_compiled(component, exes, compile_s, &sampler);
+    if !failure_text.is_empty() {
+        eprintln!("{failure_text}");
+    }
+    result
 }
 
 /// The lines of a test binary's output that say which tests failed and why (the `FAILED` lines, and each panic with the two lines after it), at most 40.

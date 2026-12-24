@@ -189,42 +189,71 @@ fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) {
     }
 }
 
-/// The lock file entries of the registry crates a component uses, with everything they use in turn: `name version checksum` lines, sorted, hashed.
-fn lock_digest(root: &Path, crates: &[String]) -> String {
-    let Ok(text) = std::fs::read_to_string(root.join("Cargo.lock")) else { return String::new() };
-    let Ok(v) = toml::parse(&text) else { return String::new() };
-    let packages = v["package"].as_array().cloned().unwrap_or_default();
-    let by_name: BTreeMap<String, Vec<&Value>> = packages.iter().fold(BTreeMap::new(), |mut m, p| {
-        m.entry(p["name"].as_str().unwrap_or("").to_string()).or_default().push(p);
-        m
-    });
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut todo: Vec<String> = crates.to_vec();
-    let mut lines = BTreeSet::new();
-    while let Some(n) = todo.pop() {
-        if !seen.insert(n.clone()) {
-            continue;
-        }
-        for p in by_name.get(&n).into_iter().flatten() {
-            lines.insert(format!("{} {} {}", n, p["version"].as_str().unwrap_or(""), p["checksum"].as_str().unwrap_or("")));
-            for d in strings(&p["dependencies"]) {
-                todo.push(d.split(' ').next().unwrap_or("").to_string());
+/// Parsed `Cargo.lock` index so hashing many components parses the lock file once instead of once per component.
+#[derive(Debug, Default)]
+pub struct LockIndex {
+    by_name: BTreeMap<String, Vec<(String, String, Vec<String>)>>,
+}
+
+impl LockIndex {
+    pub fn load(root: &Path) -> Self {
+        let Ok(text) = std::fs::read_to_string(root.join("Cargo.lock")) else {
+            return Self::default();
+        };
+        let Ok(v) = toml::parse(&text) else {
+            return Self::default();
+        };
+        let mut by_name: BTreeMap<String, Vec<(String, String, Vec<String>)>> = BTreeMap::new();
+        if let Some(packages) = v["package"].as_array() {
+            for p in packages {
+                let name = p["name"].as_str().unwrap_or("").to_string();
+                let version = p["version"].as_str().unwrap_or("").to_string();
+                let checksum = p["checksum"].as_str().unwrap_or("").to_string();
+                let deps = strings(&p["dependencies"]).into_iter().map(|d| d.split(' ').next().unwrap_or("").to_string()).collect();
+                by_name.entry(name).or_default().push((version, checksum, deps));
             }
         }
+        Self { by_name }
     }
-    if lines.is_empty() {
-        return String::new();
+
+    /// The lock file entries of the registry crates a component uses, with everything they use in turn: `name version checksum` lines, sorted, hashed.
+    pub fn digest(&self, crates: &[String]) -> String {
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut todo: Vec<String> = crates.to_vec();
+        let mut lines = BTreeSet::new();
+        while let Some(n) = todo.pop() {
+            if !seen.insert(n.clone()) {
+                continue;
+            }
+            if let Some(entries) = self.by_name.get(&n) {
+                for (version, checksum, deps) in entries {
+                    lines.insert(format!("{n} {version} {checksum}"));
+                    for d in deps {
+                        todo.push(d.clone());
+                    }
+                }
+            }
+        }
+        if lines.is_empty() {
+            return String::new();
+        }
+        sha256::hex(lines.into_iter().collect::<Vec<_>>().join("\n").as_bytes())
     }
-    sha256::hex(lines.into_iter().collect::<Vec<_>>().join("\n").as_bytes())
 }
 
 pub fn hash(root: &Path, name: &str, toolchain: &str) -> Result<Hashed, String> {
     let all = discover(root)?;
-    hash_in(root, &all, name, toolchain, &mut Vec::new(), &mut BTreeMap::new())
+    let lock = LockIndex::load(root);
+    hash_in(&all, &lock, name, toolchain, &mut Vec::new(), &mut BTreeMap::new())
+}
+
+/// Computes (or reuses from `done`) the input hash of `name` using a pre-loaded component list and lock index.
+pub fn hash_cached(all: &[Component], lock: &LockIndex, name: &str, toolchain: &str, done: &mut BTreeMap<String, Hashed>) -> Result<Hashed, String> {
+    hash_in(all, lock, name, toolchain, &mut Vec::new(), done)
 }
 
 /// `done` holds the components hashed before: a component is read once, however many others depend on it.
-fn hash_in(root: &Path, all: &[Component], name: &str, toolchain: &str, stack: &mut Vec<String>, done: &mut BTreeMap<String, Hashed>) -> Result<Hashed, String> {
+fn hash_in(all: &[Component], lock: &LockIndex, name: &str, toolchain: &str, stack: &mut Vec<String>, done: &mut BTreeMap<String, Hashed>) -> Result<Hashed, String> {
     if let Some(h) = done.get(name) {
         return Ok(h.clone());
     }
@@ -244,15 +273,15 @@ fn hash_in(root: &Path, all: &[Component], name: &str, toolchain: &str, stack: &
     let mut listed = c.depends.clone();
     listed.sort();
     for d in &listed {
-        deps.push((d.clone(), hash_in(root, all, d, toolchain, stack, done)?.hash));
+        deps.push((d.clone(), hash_in(all, lock, d, toolchain, stack, done)?.hash));
     }
     let mut dev: Vec<&String> = c.dev_deps.iter().filter(|d| !c.depends.contains(d) && all.iter().any(|a| &a.name == *d)).collect();
     dev.sort();
     for d in dev {
-        deps.push((format!("{d} (dev)"), hash_in(root, all, d, toolchain, stack, done)?.hash));
+        deps.push((format!("{d} (dev)"), hash_in(all, lock, d, toolchain, stack, done)?.hash));
     }
     stack.pop();
-    let lock = lock_digest(root, &c.crates);
+    let lock_hash = lock.digest(&c.crates);
     let mut text = String::from("files\n");
     for (p, h) in &files {
         text.push_str(&format!("{p} {h}\n"));
@@ -261,8 +290,8 @@ fn hash_in(root: &Path, all: &[Component], name: &str, toolchain: &str, stack: &
     for (d, h) in &deps {
         text.push_str(&format!("{d} {h}\n"));
     }
-    text.push_str(&format!("lock\n{lock}\ntoolchain\n{toolchain}\n"));
-    let hashed = Hashed { hash: sha256::hex(text.as_bytes()), files, deps, lock };
+    text.push_str(&format!("lock\n{lock_hash}\ntoolchain\n{toolchain}\n"));
+    let hashed = Hashed { hash: sha256::hex(text.as_bytes()), files, deps, lock: lock_hash };
     done.insert(name.to_string(), hashed.clone());
     Ok(hashed)
 }
@@ -281,11 +310,8 @@ fn today() -> String {
     format!("{:04}-{:02}-{:02}", if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-/// Writes `RECEIPT.json` next to the component: the hash of its inputs, what they were, the result and the cost of the run.
-pub fn record(root: &Path, name: &str, toolchain: &str, run: &runner::Run) -> Result<(), String> {
-    let all = discover(root)?;
-    let c = all.iter().find(|c| c.name == name).ok_or_else(|| format!("no component named {name}"))?;
-    let h = hash_in(root, &all, name, toolchain, &mut Vec::new(), &mut BTreeMap::new())?;
+/// Writes `RECEIPT.json` next to `c` using an already-computed `Hashed` input digest.
+pub fn record_with_hash(c: &Component, h: &Hashed, toolchain: &str, run: &runner::Run) -> Result<(), String> {
     let receipt = json!({
         "component": c.name,
         "version": c.version,
@@ -303,16 +329,33 @@ pub fn record(root: &Path, name: &str, toolchain: &str, run: &runner::Run) -> Re
         "date": today(),
     });
     let text = serde_json::to_string_pretty(&receipt).map_err(|e| e.to_string())? + "\n";
-    std::fs::write(c.dir.join("RECEIPT.json"), text).map_err(|e| format!("{name}: {e}"))
+    std::fs::write(c.dir.join("RECEIPT.json"), text).map_err(|e| format!("{}: {e}", c.name))
 }
 
-/// What no longer matches the receipts: for each stale component, its name and the inputs that changed.
-/// Returns `Err` only when component discovery itself fails.
-pub fn verify_stale(root: &Path, toolchain: &str) -> Result<Vec<(String, Vec<String>)>, String> {
+/// Writes `RECEIPT.json` next to the component: the hash of its inputs, what they were, the result and the cost of the run.
+pub fn record(root: &Path, name: &str, toolchain: &str, run: &runner::Run) -> Result<(), String> {
     let all = discover(root)?;
+    let c = all.iter().find(|c| c.name == name).ok_or_else(|| format!("no component named {name}"))?;
+    let lock = LockIndex::load(root);
+    let h = hash_in(&all, &lock, name, toolchain, &mut Vec::new(), &mut BTreeMap::new())?;
+    record_with_hash(c, &h, toolchain, run)
+}
+
+/// Last recorded wall time (`cost.wall_s`) of `c`, used to schedule the slowest stale components first; `0.0` when missing or unreadable.
+pub fn last_wall_s(c: &Component) -> f64 {
+    let Ok(text) = std::fs::read_to_string(c.dir.join("RECEIPT.json")) else {
+        return 0.0;
+    };
+    let Ok(v) = serde_json::from_str::<Value>(&text) else {
+        return 0.0;
+    };
+    v["cost"]["wall_s"].as_f64().filter(|w| w.is_finite() && *w > 0.0).unwrap_or(0.0)
+}
+
+/// Checks every component in `all` against its receipt using pre-loaded `lock` and memoized hash cache `done`.
+pub fn verify_stale_in(all: &[Component], lock: &LockIndex, toolchain: &str, done: &mut BTreeMap<String, Hashed>) -> Vec<(String, Vec<String>)> {
     let mut stale = Vec::new();
-    let mut done = BTreeMap::new();
-    for c in &all {
+    for c in all {
         let mut problems = Vec::new();
         let Ok(text) = std::fs::read_to_string(c.dir.join("RECEIPT.json")) else {
             stale.push((c.name.clone(), vec![format!("{}: no receipt", c.name)]));
@@ -322,7 +365,7 @@ pub fn verify_stale(root: &Path, toolchain: &str) -> Result<Vec<(String, Vec<Str
             stale.push((c.name.clone(), vec![format!("{}: the receipt cannot be read", c.name)]));
             continue;
         };
-        let now = match hash_in(root, &all, &c.name, toolchain, &mut Vec::new(), &mut done) {
+        let now = match hash_in(all, lock, &c.name, toolchain, &mut Vec::new(), done) {
             Ok(h) => h,
             Err(e) => {
                 stale.push((c.name.clone(), vec![e]));
@@ -372,7 +415,15 @@ pub fn verify_stale(root: &Path, toolchain: &str) -> Result<Vec<(String, Vec<Str
             stale.push((c.name.clone(), problems));
         }
     }
-    Ok(stale)
+    stale
+}
+
+/// What no longer matches the receipts: for each stale component, its name and the inputs that changed.
+/// Returns `Err` only when component discovery itself fails.
+pub fn verify_stale(root: &Path, toolchain: &str) -> Result<Vec<(String, Vec<String>)>, String> {
+    let all = discover(root)?;
+    let lock = LockIndex::load(root);
+    Ok(verify_stale_in(&all, &lock, toolchain, &mut BTreeMap::new()))
 }
 
 /// What no longer matches the receipts: for each component without a valid receipt, the input that changed.
