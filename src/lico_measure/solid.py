@@ -59,11 +59,20 @@ HEADER = """# The source files of components that are SOLID by the tests of thei
 """
 
 
+PLAIN = re.compile(r"""[^/"'br#]+""")                 # a comment begins with `/`, a text with `"`, `b`, `r` or `#`, a character with `'`
+TEXT_BEGINS = re.compile(r'(?:br|r|b)?(#*)"')
+CHARACTER = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^\\'\n])'")
+
+
 def blanked(text, strings=False):
     """The text with its comments blanked, and its strings and character literals too unless `strings`: same length, line ends kept."""
     out, i, n = [], 0, len(text)
     keep = lambda s: "".join(c if c == "\n" else " " for c in s)
     while i < n:
+        if (plain := PLAIN.match(text, i)):                 # nothing of what follows begins with one of these: they are most of a source, taken at once
+            out.append(plain.group(0))
+            i = plain.end()
+            continue
         c = text[i]
         if text.startswith("//", i):
             j = text.find("\n", i)
@@ -76,7 +85,7 @@ def blanked(text, strings=False):
                 depth += 1 if text.startswith("/*", j) else -1 if text.startswith("*/", j) else 0
                 j += step
             out.append(keep(text[i:j]))
-        elif (m := re.match(r'(?:br|r|b)?(#*)"', text[i:i + 40])) and not (c != '"' and i and (text[i - 1].isalnum() or text[i - 1] == "_")):
+        elif (m := TEXT_BEGINS.match(text, i, i + 40)) and not (c != '"' and i and (text[i - 1].isalnum() or text[i - 1] == "_")):
             j, end = i + len(m.group(0)), '"' + m.group(1)
             if "r" in m.group(0):
                 k = text.find(end, j)
@@ -86,7 +95,7 @@ def blanked(text, strings=False):
                     j += 2 if text[j] == "\\" else 1
                 j = min(j + 1, n)
             out.append(text[i:j] if strings else '"' + keep(text[i + 1:j - 1]) + '"' if j - i >= 2 else keep(text[i:j]))
-        elif c == "'" and (m := re.match(r"'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^\\'\n])'", text[i:i + 14])):
+        elif c == "'" and (m := CHARACTER.match(text, i, i + 14)):
             j = i + len(m.group(0))
             out.append(text[i:j] if strings else " " * (j - i))
         else:

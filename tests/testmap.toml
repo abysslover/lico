@@ -504,8 +504,8 @@ reason = "the build script that bakes the commit in: the test compiles it alone 
 
 [[sources]]
 glob = "tests/solid.toml"
-tests = ["tests/test_selection_solid.py"]
-reason = "the records of the source files of components that their own tests hold (M30-P13): read by the selection for the file that changed, and looked over by this test; a record that is wrong selects nothing less, and the publication runs the changed records again"
+tests = ["tests/test_tab_press_rule.py"]
+reason = "the records of the source files of components that their own tests hold (M30-P13): read by the selection for the file that changed, and looked over by this test (that none is stale, and which files they name); a record that is wrong selects nothing less. The tests of the tool (tests/test_selection_solid.py) make their own trees and read no record of this one (M30-P19)"
 
 [[sources]]
 glob = "pyproject.toml"

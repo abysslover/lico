@@ -1,7 +1,6 @@
 """A source file of a component that its own tests hold keeps the tests of those that use the component out of a change inside it
 (src/lico_measure/solid.py, asked by src/lico_measure/testmap.py) - on small git trees written for the purpose, and once with a real, tiny crate that
 cargo builds. Of the real tree only the records are read (tests/solid.toml)."""
-import re
 import subprocess
 
 import pytest
@@ -188,6 +187,23 @@ def test_a_change_inside_a_solid_file_selects_the_tests_of_its_component_and_no_
     write(bare, {KEEP: KEEP_TEXT.replace("self.solid += more;", "self.solid = self.solid + more;")})
     got, why = asked(bare)
     assert HOST in got.files and "solid" not in why, "a file with no record selects as it did"
+
+
+def test_the_lexer_blanks_comments_and_texts_and_keeps_the_place_of_every_character():
+    """What the measure reads of a source: its comments blanked, its texts and characters too unless they are asked for, every character at its place. It takes
+    the plain runs of a source at once (M30-P19: a commit's look at the records took 2.8 s of this lexer, a character at a time), so each form that ends
+    such a run is stated here: a comment, a text that begins with a letter or a mark, a character, and what only looks like one."""
+    cases = [
+        ('a // b"x" \'c\'\nd', 'a            \nd', 'a            \nd'),                                  # a comment to the end of its line, whatever stands in it
+        ('a /* b /* c */ "d" */ e', 'a                     e', 'a                     e'),                  # a comment inside a comment
+        ('let s = "a // b"; t', 'let s = "      "; t', 'let s = "a // b"; t'),                                # a text keeps its two ends
+        ('r#"a "b" // c"# + 1', '"             " + 1', 'r#"a "b" // c"# + 1'),                                # a raw text ends at its own end only
+        ("m('a', '\\n', b'x') + &'a str", "m(   ,     , b   ) + &'a str", "m('a', '\\n', b'x') + &'a str"),   # characters; a lifetime is not one
+        ('bar"x"', 'bar" "', 'bar"x"'),                                                                       # the last letter of a name begins no text
+        ('b"x\\"y" r"z\\" #', '"     " "   " #', 'b"x\\"y" r"z\\" #'),                                      # an escaped end; a raw text has no escape
+    ]
+    for text, bare, kept in cases:
+        assert solid.blanked(text) == bare and solid.blanked(text, strings=True) == kept and len(bare) == len(text), text
 
 
 def test_a_solid_file_asks_those_that_use_it_when_its_promise_or_the_tests_of_its_component_changed(tmp_path):
@@ -414,15 +430,3 @@ def test_the_tests_inside_the_library_run_first_and_the_rest_only_when_they_noti
     assert as_it_is == [False, False], f"unchanged, the tests are run whole and twice, the library's not first: {runs}"
     assert [lib for larger, both, lib in runs if larger != "a > b"] == [True], f"a change the library notices is built and run once: {runs}"
     assert [lib for larger, both, lib in runs if both != "a && b"] == [True, False], f"one it does not notice is given to the rest, which notices it: {runs}"
-
-
-def test_the_records_of_the_tree_name_tracked_sources_of_components_once_and_in_order():
-    found = list(solid.records().values())
-    tracked = set(testmap.tracked())
-    names = [r["file"] for r in found]
-    assert names == sorted(set(names)), "one record a file, in order (the measure writes them so)"
-    assert len(names) == 77, ("the number of solid files is written here so that a record cannot come or go unseen: a file that was made solid raises "
-                              f"it, a file whose record was dropped lowers it, and either is said in the commit that changes this line (now {len(names)})")
-    for r in found:
-        assert r["file"] in tracked and solid.component_of(r["file"]) and not solid.TEST_FILE.search(r["file"]), r["file"]
-        assert re.fullmatch(r"[0-9a-f]{64}", r["source"]) and re.fullmatch(r"[0-9a-f]{64}", r["tests"]) and r["changes"] >= 1, r

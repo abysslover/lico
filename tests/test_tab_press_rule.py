@@ -237,3 +237,18 @@ def test_the_rule_names_the_forms_of_a_program_a_test_wrote_itself_and_lets_the_
 def test_every_record_of_a_solid_file_is_of_the_file_and_of_the_tests_as_they_are():
     old = solid.stale(testmap.REPO)
     assert old == [], "measure them again (`python -m lico_measure.solid again`), which takes away those that no longer hold: " + "; ".join(f"{path}: {why}" for path, why in old)
+
+
+# The records of the tree are looked over here too (moved from tests/test_selection_solid.py in M30-P19): a change of the records runs this file, which takes
+# seconds, and not the tests of the tool, which build and run a made crate in the cage (20 s) and are due when the tool changes.
+
+def test_the_records_of_the_tree_name_tracked_sources_of_components_once_and_in_order():
+    found = list(solid.records().values())
+    tracked = set(testmap.tracked())
+    names = [r["file"] for r in found]
+    assert names == sorted(set(names)), "one record a file, in order (the measure writes them so)"
+    assert len(names) == 77, ("the number of solid files is written here so that a record cannot come or go unseen: a file that was made solid raises "
+                              f"it, a file whose record was dropped lowers it, and either is said in the commit that changes this line (now {len(names)})")
+    for r in found:
+        assert r["file"] in tracked and solid.component_of(r["file"]) and not solid.TEST_FILE.search(r["file"]), r["file"]
+        assert re.fullmatch(r"[0-9a-f]{64}", r["source"]) and re.fullmatch(r"[0-9a-f]{64}", r["tests"]) and r["changes"] >= 1, r
