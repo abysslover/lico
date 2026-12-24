@@ -69,3 +69,28 @@ fn what_a_reader_took_makes_room_again() {
     assert_eq!(reader(&sub).recv_timeout(SOON), Ok(Some(150)));
     assert!(!sub.offer("a", line(150)), "the queue is empty again");
 }
+
+#[test]
+fn a_replay_waits_five_seconds_for_room_and_only_as_long_as_there_is_none() {
+    assert_eq!(Sub::new(1000).room_wait, Duration::from_secs(5), "the queue of a connection");
+    const LONG: Duration = Duration::from_secs(10);
+    const SEEN: Duration = Duration::from_secs(5); // well under LONG: a wait that ended for its reason and not for its time
+    let sub = Sub::waiting(1000, LONG);
+    sub.push(line(499));
+    let from = Instant::now();
+    assert!(sub.wait_room() && from.elapsed() < SEEN, "under half of what it may hold there is room at once");
+    let sub = Sub::waiting(1000, Duration::from_millis(80));
+    sub.push(line(500));
+    let from = Instant::now();
+    assert!(!sub.wait_room() && from.elapsed() >= Duration::from_millis(80), "at half there is none, until the time is over: {:?}", from.elapsed());
+    let sub = Sub::waiting(1000, LONG);
+    sub.push(line(500));
+    let taking = sub.clone();
+    let taker = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(20));
+        taking.pop_wait()
+    });
+    let from = Instant::now();
+    assert!(sub.wait_room() && from.elapsed() < SEEN, "a reader that takes a line makes room, and the wait ends then");
+    assert!(taker.join().unwrap().is_some());
+}

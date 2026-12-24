@@ -231,9 +231,11 @@ fn a_reader_that_does_not_take_what_it_was_sent_is_told_to_begin_again_before_th
     let dir = scratch("replay_full");
     let shared = shared(&dir);
     let session = add(&shared, ID, 10, 4);
-    let full = Sub::new(1000);
+    let full = Sub::waiting(1000, Duration::from_millis(60)); // the rule of `Sub::new`, without its five seconds
     full.push(Arc::new(vec![b'x'; 600])); // more than half of what it may hold, and it takes nothing
+    let from = Instant::now();
     replay(&session, &full, ID, 2);
+    assert!(from.elapsed() >= Duration::from_millis(60), "the reader was waited for before it was given up: {:?}", from.elapsed());
     let got = full.drain();
     assert_eq!(got.len(), 2, "what waited, and one word: {got:?}");
     assert_eq!(serde_json::from_str::<Value>(&got[1]).unwrap(), json!({"v": 1, "ev": "overflow", "session": ID}));

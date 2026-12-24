@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.10.15"
+version = "0.10.16"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -827,7 +827,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "lico-agy-store",
  "lico-bots",
@@ -884,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.10.15"
+version = "0.10.16"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -960,7 +960,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.10.15"
+version = "0.10.16"
 dependencies = [
  "lico-agy",
  "lico-agy-store",

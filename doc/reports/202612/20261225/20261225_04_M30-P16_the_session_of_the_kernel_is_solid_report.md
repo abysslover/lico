@@ -1,9 +1,10 @@
 # M30-P16 Report: The session of the kernel is held by its own tests
 
 - Status: done (2026-12-25, `lico 0.10.15`)
-- Version: 1.0.0
+- Version: 1.0.1
 - Plan: [M30-P16 plan](../../../plans/202612/20261225/20261225_03_M30-P16_the_session_of_the_kernel_is_solid_plan.md) (1.0.0)
 - Branch: `phase/M30-P16-the-session-of-the-kernel-is-solid`
+- Published: 2026-12-25, pull request #57, `main` at `404982a0`
 - Verdict: pending (nothing of the window changed; the measure is the evidence)
 
 ## What a person sees

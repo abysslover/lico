@@ -336,9 +336,19 @@ def _empty(folder):
         shutil.rmtree(folder)
 
 
-def _run_tests(tree, place, package, limit, root):
+def _run_tests(tree, place, package, limit, root, first=()):
     """(the end as `_end` names it, or "no_end"; what was said; seconds) of the component's own tests in `tree`, built and run in the cage: nothing
-    is written outside `place` (the build under `target`, and a `scratch` that is emptied before each run), and no signal leaves it."""
+    is written outside `place` (the build under `target`, and a `scratch` that is emptied before each run), and no signal leaves it.
+    With `first` (what selects a part of the tests: `--lib`, the tests inside the library) that part is built and run first, and all of it only when
+    the part noticed nothing: a changed source that the first ones notice costs one build, not three. The tests as they are run whole, once."""
+    if first:
+        part = _cargo_test(tree, place, package, limit, root, first)
+        if part[0] in ("noticed", "no_end", "no_build"):
+            return part
+    return _cargo_test(tree, place, package, limit, root, ())
+
+
+def _cargo_test(tree, place, package, limit, root, only):
     target, scratch = place / "target", place / "scratch"
     _empty(scratch)
     for folder in (target, scratch / "home", scratch / "tmp", scratch / "run"):
@@ -346,7 +356,7 @@ def _run_tests(tree, place, package, limit, root):
     profile = ["--profile", "gate"] if "[profile.gate]" in (tree / "Cargo.toml").read_text() else []
     began = time.monotonic()
     proc = subprocess.Popen([sys.executable, "-B", str(Path(__file__).with_name("cage.py")), "--write", str(target), "--write", str(scratch), "--limit", str(limit), "--",
-                             "cargo", "test", "--offline", *profile, "-p", package, "--target-dir", str(target)], cwd=tree, env=_caged_env(root, scratch),
+                             "cargo", "test", "--offline", *profile, "-p", package, *only, "--target-dir", str(target)], cwd=tree, env=_caged_env(root, scratch),
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, text=True, errors="replace")
     try:
         out, _ = proc.communicate(timeout=limit + 120)
@@ -417,7 +427,7 @@ def _measure(paths, root, work, workers):
             target_file = trees[i] / path
             target_file.write_text("\n".join(lines))
             try:
-                result, said, _ = _run_tests(trees[i], work / f"place{i}", packages[component_of(path)], limits[component_of(path)], root)
+                result, said, _ = _run_tests(trees[i], work / f"place{i}", packages[component_of(path)], limits[component_of(path)], root, ("--lib",))
             finally:
                 target_file.write_text(text)
             with lock:

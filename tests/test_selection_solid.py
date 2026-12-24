@@ -277,7 +277,7 @@ def test_only_what_cargo_says_of_a_test_is_a_change_noticed_and_an_end_it_does_n
     root, text = tmp_path / "tree", "pub fn larger(a: i32, b: i32) -> bool {\n    a > b\n}\n"
     a_crate(root, text)
 
-    def a_run(copy, place, package, limit, root):
+    def a_run(copy, place, package, limit, root, *first):
         return ("survived", "", 0.1) if (copy / LIB).read_text() == text else ("unknown", NO_SPACE, 0.1)
     monkeypatch.setattr(solid, "_run_tests", a_run)
     got = solid.measure([LIB], root=root, work=tmp_path / "work", workers=1)[LIB]
@@ -393,6 +393,27 @@ def test_the_measure_runs_the_tests_of_the_component_for_each_change_and_says_wh
         raise AssertionError("a test program asked for more memory than the measure gives, and got it")
     except SystemExit as refused:
         assert "do not pass as the tree is" in str(refused) and "a test program died" in str(refused)
+
+
+def test_the_tests_inside_the_library_run_first_and_the_rest_only_when_they_noticed_nothing(tmp_path, monkeypatch):
+    root, runs = tmp_path / "copy", []
+    a_crate(root, "pub fn larger(a: i32, b: i32) -> bool {\n    a > b\n}\n\npub fn both(a: bool, b: bool) -> bool {\n    a && b\n}\n\n"
+                  "#[cfg(test)]\nmod tests {\n    #[test]\n    fn inside() { assert!(super::larger(2, 1) && !super::larger(1, 1)); }\n}\n")
+    write(root, {"components/tiny/tests/beside.rs": "#[test]\nfn beside() { assert!(lico_tiny::both(true, true) && !lico_tiny::both(true, false)); }\n"})
+    start = subprocess.Popen
+
+    def seen(argv, *more, **how):
+        if "cargo" in argv:
+            lines = (how["cwd"] / LIB).read_text().split("\n")
+            runs.append((lines[1].strip(), lines[5].strip(), "--lib" in argv))
+        return start(argv, *more, **how)
+    monkeypatch.setattr(solid.subprocess, "Popen", seen)
+    got = solid.measure([LIB], root=root, work=tmp_path / "work", workers=1)[LIB]
+    assert got == {"built": 2, "noticed": 2, "no_end": 0, "no_build": 0, "missed": []}, "`>` is held inside the library, `&&` only by the test beside it"
+    as_it_is = [lib for larger, both, lib in runs if (larger, both) == ("a > b", "a && b")]
+    assert as_it_is == [False, False], f"unchanged, the tests are run whole and twice, the library's not first: {runs}"
+    assert [lib for larger, both, lib in runs if larger != "a > b"] == [True], f"a change the library notices is built and run once: {runs}"
+    assert [lib for larger, both, lib in runs if both != "a && b"] == [True, False], f"one it does not notice is given to the rest, which notices it: {runs}"
 
 
 def test_the_records_of_the_tree_name_tracked_sources_of_components_once_and_in_order():

@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.16 — 2026-12-25 (`M30-P17`)
+
+- **Nothing you see changes. The work on the tests goes faster: a record of the measure is measured once and no longer a second time before the publication, the kernel's own tests take 2.7 s instead of 5.0 s, and the measure of the kernel takes 9 min 33 s instead of 15 min 30 s.**
+  - **The second measure before a publication is gone.** The check before the publication of `0.10.15` measured the 13 records of the kernel again, 25 minutes after the phase had measured them on the same tree with the same tests: 15 min 7 s. The check now asks that no record is stale, which every commit asks too, and measures nothing.
+  - **No test waits out a constant.** One test of the kernel waited the five seconds a replay waits for a reader that takes nothing. The wait is a value of the queue now: the test of the rule waits 60 ms, and another states that the wait of a queue as the host makes it is five seconds.
+  - **For a changed source the measure runs the tests inside the library first.** For each small change the tool built the library three times (its tests, the library for the tests beside it, the examples of its documents). It now runs the tests inside the library, and the rest only when those noticed nothing. What a change is counted as did not change.
+- **Limits**: a record that holds by chance is no longer found at the publication, only when its tests change again or when `verify` is run on a doubt. The three tests of the stop of the host still take 2.7 s: they wait the real times of the stop, which are what they test. The gate, the scans and the build from two clean clones before a publication are as they were.
+
 ## 0.10.15 — 2026-12-25 (`M30-P16`)
 
 - **Nothing you see changes. The session of the kernel (`session.rs` of `lico-core`: a session and the queue of a connection) is held by the kernel's own tests, so a change inside that file no longer runs the tests of the 51 modules of the host that use the kernel. Every source file of the kernel that has a rule to try is held now.**

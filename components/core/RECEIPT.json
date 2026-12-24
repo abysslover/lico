@@ -6,11 +6,11 @@
       "seconds": 30
     },
     "compile_s": 3.2,
-    "peak_mib": 94.1,
-    "wall_s": 5.06
+    "peak_mib": 99.2,
+    "wall_s": 2.77
   },
   "date": "2026-12-24",
-  "hash": "c716b28a8dab5004bd40a9730a840441aa505e21a82ec96987fa56070919e321",
+  "hash": "360ad49ff3962872edfa039f42db1a3e290e529e201fd2ea936936711fa6c1a5",
   "inputs": {
     "dependencies": [
       {
@@ -54,11 +54,11 @@
     "files": [
       [
         "Cargo.toml",
-        "09d0c79e3129aa4fb189d44c93cd8652bf91c414ab2617d9f0fa80a5e050b6bf"
+        "df2883822f0ab00c71ddeae9a6543936e1585fd468bb0c5f9c8277412cf2470d"
       ],
       [
         "SPEC.md",
-        "8927bbe2c3c526f3850415539641a27476da858307dcc5aedb2c13184a8dcd10"
+        "edfd933b2dd79929d93c85f289ed533777a87b756b8fdc0369431f5efe69a94e"
       ],
       [
         "src/approvals.rs",
@@ -94,7 +94,7 @@
       ],
       [
         "src/core/views_tests.rs",
-        "354123f4e33fc9c04559c90bbc3fd6d0b5a00f75a081158ad27a1853265b06c7"
+        "3a74c2cafe344cdad5aa0d4a5425d4c96c286ec3eb41c22a0c45ce2ca43352b4"
       ],
       [
         "src/echo.rs",
@@ -162,7 +162,7 @@
       ],
       [
         "src/session.rs",
-        "124716302d507c602552afde999099841828d3470dd275cf8e4cdd38735099dd"
+        "a4722694dd6d57856a2546e3c349e25d20df893758189835b85e265fda0345d0"
       ],
       [
         "src/session_log_tests.rs",
@@ -170,7 +170,7 @@
       ],
       [
         "src/session_queue_tests.rs",
-        "dba542cbf59a525893845994a4b4e8c3e68281134687abdd6f54a407978e44a7"
+        "14abf6678324f274c9915a706c98f104875ddad88915dc698b162caa30fbf499"
       ],
       [
         "src/session_rules_tests.rs",
@@ -213,11 +213,11 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 169,
+    "count": 170,
     "failed": 0,
     "ignored": 0,
-    "passed": 169
+    "passed": 170
   },
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.16"
+  "version": "0.0.17"
 }

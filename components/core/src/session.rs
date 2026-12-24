@@ -32,7 +32,11 @@ pub struct Sub {
     cap_bytes: usize,
     pub closed: AtomicBool,
     overflowed: Mutex<HashSet<String>>,
+    room_wait: Duration,
 }
+
+/// How long a replay waits for a reader that takes nothing before it tells it to begin again.
+const ROOM_WAIT: Duration = Duration::from_secs(5);
 
 pub fn encode(mut body: serde_json::Map<String, Value>) -> Arc<Vec<u8>> {
     let mut all = serde_json::Map::new();
@@ -45,12 +49,18 @@ pub fn encode(mut body: serde_json::Map<String, Value>) -> Arc<Vec<u8>> {
 
 impl Sub {
     pub fn new(cap_bytes: usize) -> Arc<Sub> {
+        Sub::waiting(cap_bytes, ROOM_WAIT)
+    }
+
+    /// A queue that waits `room_wait` for room: the rule is the one of `new`, only the time differs (a test of the rule does not wait five seconds).
+    pub(crate) fn waiting(cap_bytes: usize, room_wait: Duration) -> Arc<Sub> {
         Arc::new(Sub {
             queue: Mutex::new(Queue { lines: VecDeque::new(), bytes: 0 }),
             wake: Condvar::new(),
             cap_bytes,
             closed: AtomicBool::new(false),
             overflowed: Mutex::new(HashSet::new()),
+            room_wait,
         })
     }
 
@@ -116,7 +126,7 @@ impl Sub {
     /// Wait (bounded) until the queue is below half its cap; used by replay so that a
     /// long replay flows at the reader's pace instead of overflowing it.
     pub fn wait_room(&self) -> bool {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + self.room_wait;
         while Instant::now() < deadline {
             if self.queue.lock().unwrap().bytes < self.cap_bytes / 2 {
                 return true;
