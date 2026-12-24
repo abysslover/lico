@@ -512,9 +512,8 @@ pub fn view_attach(shared: &Shared, conn: Option<(&Arc<Sub>, &Option<Value>)>, s
     body.insert("snapshot".into(), Value::Object(s.snapshot()));
     body.insert("missed".into(), if valid { json!(last - after) } else { Value::Null });
     {
-        // a view that has no connection (the HTTP listener) expires if it is never detached
-        let mut views = shared.views.lock().unwrap();
-        views.retain(|_, v| v.conn.is_some() || v.created.elapsed() < Duration::from_secs(600));
+        let now = Instant::now();
+        shared.views.lock().unwrap().retain(|_, v| view_stays(v, now));
     }
     shared.views.lock().unwrap().insert(view, ViewEntry { session: s.id.clone(), conn: conn.map(|(sub, _)| sub.clone()), created: Instant::now(), gui_seq: None });
     if let Some((sub, rid)) = conn {
@@ -528,6 +527,11 @@ pub fn view_attach(shared: &Shared, conn: Option<(&Arc<Sub>, &Option<Value>)>, s
         s.add_sub(sub);
     }
     Ok(body)
+}
+
+/// A view that has no connection (the HTTP listener) expires if it is never detached: ten minutes after it was made. A view of a connection goes with its connection.
+fn view_stays(view: &ViewEntry, now: Instant) -> bool {
+    view.conn.is_some() || now.duration_since(view.created) < Duration::from_secs(600)
 }
 
 pub fn view_detach(shared: &Shared, view: &str) -> Reply {
@@ -668,3 +672,21 @@ pub fn replay(session: &Arc<Mutex<Session>>, sub: &Arc<Sub>, id: &str, mut curso
 #[cfg(test)]
 #[path = "core/tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "core/test_support.rs"]
+mod test_support;
+#[cfg(test)]
+#[path = "core/views_tests.rs"]
+mod views_tests;
+#[cfg(test)]
+#[path = "core/status_tests.rs"]
+mod status_tests;
+#[cfg(test)]
+#[path = "core/life_tests.rs"]
+mod life_tests;
+#[cfg(test)]
+#[path = "core/agent_tests.rs"]
+mod agent_tests;
+#[cfg(test)]
+#[path = "core/stop_tests.rs"]
+mod stop_tests;

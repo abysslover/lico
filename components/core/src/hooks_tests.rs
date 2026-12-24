@@ -78,3 +78,26 @@ fn a_tool_no_part_serves_is_offered_to_no_session_and_the_first_part_that_serves
     assert!(!offered(parts_of(vec![Arc::new(Serves("bot", false)), Arc::new(Serves("bot", true))]), "bot"), "the first part that serves the tool decides");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A part that says whether the agent of a session waits for the person, and whether the tool of its program works.
+struct Says(bool, bool);
+impl Part for Says {
+    fn waits(&self, _: &Session) -> bool {
+        self.0
+    }
+    fn tool_works(&self, _: &str) -> bool {
+        self.1
+    }
+}
+
+#[test]
+fn a_part_that_has_no_word_waits_for_no_person_and_says_of_no_tool_that_it_works() {
+    let dir = scratch("silent");
+    let s = Session::new("s0000000000000001".to_string(), false, &dir.join("log"), 100, 100);
+    let asked = |given: Vec<Arc<dyn Part>>| with_parts(given, || (waits(&s), tool_works("s0000000000000001")));
+    assert_eq!(asked(parts_of(vec![])), (false, false), "no part, no word");
+    assert_eq!(asked(parts_of(vec![Arc::new(Silent), Arc::new(Silent)])), (false, false), "a part that has no word says neither");
+    assert_eq!(asked(parts_of(vec![Arc::new(Silent), Arc::new(Says(true, false))])), (true, false), "one part that waits is enough, and it says nothing of the tool");
+    assert_eq!(asked(parts_of(vec![Arc::new(Says(false, true)), Arc::new(Silent)])), (false, true));
+    let _ = std::fs::remove_dir_all(&dir);
+}

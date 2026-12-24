@@ -1,7 +1,7 @@
 # M30 - A Conversation Lives Where The Work Was Done
 
-- Status: done (closed on 2026-12-23 with `lico 0.10.3`, pull requests #42 to #45; opened again the same day by the owner's word for what it left undone; closed again the same day with `lico 0.10.11`, after the phases M30-P05 to M30-P12; M30-P13 added the same day by the owner's word on the report of M30-P12, `lico 0.10.12`; M30-P14 added on 2026-12-24 by the owner's word on the report of M30-P13, `lico 0.10.13`)
-- Version: 1.1.6
+- Status: done (closed on 2026-12-23 with `lico 0.10.3`, pull requests #42 to #45; opened again the same day by the owner's word for what it left undone; closed again the same day with `lico 0.10.11`, after the phases M30-P05 to M30-P12; M30-P13 added the same day by the owner's word on the report of M30-P12, `lico 0.10.12`; M30-P14 added on 2026-12-24 by the owner's word on the report of M30-P13, `lico 0.10.13`; M30-P15 added on 2026-12-25 by the standing word to go on, `lico 0.10.14`)
+- Version: 1.1.7
 - Project: Lico
 - Updated: 2026-12-24
 - Follows: M29-P23 (`30f8433`, `lico 0.9.99`)
@@ -74,9 +74,11 @@ The owner's word of 2026-12-23, on reading the close: go on as recommended (the 
 | M30-P12 | A component's manifest whose only change is its version line selects the tests its sources select (found by M30-P09: the version line of `lico-cli` selects 192 files of the suite, its usage text 19); and the repair of two tests of the selection that were red on `main` | `0.10.11` | done ([report](../../../reports/202612/20261223/20261223_25_M30-P12_version_line_selects_what_its_sources_select_report.md)) |
 | M30-P13 | A change inside a source file of a component that its own tests hold runs no test of the modules that use the component: a measure of which files those are, a record that has to be earned, a rule of the selection, and a cage for every changed source (the owner's word on the report of M30-P12: when the contract is solid, a change of `lico-core` must not run most of the suite) | `0.10.12` | done ([report](../../../reports/202612/20261223/20261223_27_M30-P13_a_solid_file_keeps_its_users_out_report.md)) |
 | M30-P14 | The small files of the kernel are held by its own tests: eight more source files of `lico-core` are solid (the tests of their rules written in the component, four tests in the code that no input could reach taken away), and the measure empties its scratch truly (the owner's word on the report of M30-P13: go on with the next step) | `0.10.13` | done ([report](../../../reports/202612/20261224/20261224_02_M30-P14_the_small_files_of_core_are_solid_report.md)) |
+| M30-P15 | The operations of the kernel are held by its own tests: `core.rs` of `lico-core` is solid (30 tests in the component, on a state built by hand, with a stand-in for the agent and the stop in a process of its own), and a record of M30-P14 that held by chance is repaired (the standing word to go on, for the next step the report of M30-P14 named) | `0.10.14` | done ([report](../../../reports/202612/20261225/20261225_02_M30-P15_the_operations_of_the_kernel_are_solid_report.md)) |
 
 ## Notes
 
+- 2026-12-25: M30-P15 is done (`0.10.14`). Nothing a person sees changed. `core.rs` is solid (91 of 91 small faults noticed by the kernel's own tests, 11 before); the own tests of `lico-core` notice 393 of 440 (89.3 %) and 12 of its 17 source files are solid. A change inside `core.rs` selects 4 of the 212 files of the suite (151 before). Measuring the records of the kernel again found that the record of `hooks.rs` held by chance of the order of threads; it has a sure test now. Left: `session.rs` (47 faults).
 - 2026-12-24: M30-P14 is done (`0.10.13`). Nothing a person sees changed. The own tests of `lico-core` notice 292 of 440 small faults (66.4 %; 219 of 448 before) and 11 of its 17 source files are solid (3 before): 35 tests were written in the component for rules that had none there (the log after a restart, the exchange between agents, the parts, the wire), and four tests in the code that no input could reach were taken away. A change inside each of the eight files selected 151 to 170 files of the suite and selects 4. The scratch folder of the measure is emptied truly (a folder a test locked stayed before; the report of M30-P13 had said otherwise). Not done: `core.rs` and `session.rs` (148 faults nobody in the component notices).
 - 2026-12-23: the version goes from `0.9.99` to `0.10.0` by the carry of the version rule (the patch has filled to 99); it is no minor raise by choice.
 - 2026-12-23: the costs the owner accepted with answer A are kept in view by the plans: nothing of a chat kept elsewhere can be read while that computer is off; the text lies on a computer whose administrator can read it; the record folder and its files are open to their owner only.
@@ -162,3 +164,11 @@ Added on 2026-12-24 by the owner's word on the report of M30-P13 (go on with the
 - **`core.rs` and `session.rs`** hold 148 of the 148 faults of `lico-core` that its own tests do not notice. Their tests live with the host and need its modules through the two ports; moving them is the next phase, and until then a change of either file runs the tests of the 51 modules that name the kernel.
 - **The other components** are as M30-P13 measured them (60 of 285 source files solid outside `lico-core`); `lico-creds` (10 of 102 faults noticed) is the weakest.
 - **Three components still cannot be measured in the cage.**
+
+## After the second close: M30-P15
+
+Added on 2026-12-25 by the standing word to go on, for the next step the report of M30-P14 named, `lico 0.10.14`. It makes `core.rs` solid; what it did not do:
+
+- **`session.rs`** holds the 47 faults of `lico-core` that its own tests do not notice (68 before: the tests of the operations use it). Until it is solid, a change of it runs the tests of the 51 modules that name the kernel.
+- **A record can hold by chance.** The measure runs each fault once; the record of `hooks.rs` was found so. Each record is measured again when its tests change and when it is published, and not several times on purpose.
+- **The other components** are as M30-P13 measured them; `lico-creds` is the weakest.

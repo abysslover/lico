@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.14 — 2026-12-25 (`M30-P15`)
+
+- **Nothing you see changes. The operations of the kernel (`core.rs` of `lico-core`: the start of an agent, the status, the stop, a deletion, a return, the views, a page of lines) are held by the kernel's own tests, so a change inside that file no longer runs the tests of the 51 modules of the host that use the kernel.**
+  - **Before and after.** The kernel's own tests noticed 11 of 91 small faults made in `core.rs`; now 91 of 91. Over the kernel: 292 of 440 (66.4 %) and 11 of 17 source files solid before, 393 of 440 (89.3 %) and 12 of 17 now. A change inside `core.rs` selected 151 of the 212 files of the suite; it selects 4. What is left is `session.rs` (47 faults).
+  - **How.** Every operation was tested before, but only from outside, by tests that start a host and talk to it through its socket. 30 tests were written in the component, against the functions, on a state built by hand: the agent is a stand-in program, and the tests of the stop (which ends the process it runs in) run themselves again in a process of their own and judge what it printed.
+  - **A record of `0.10.13` that held by chance, repaired.** `hooks.rs` was measured solid twice in `0.10.13` and not when it was measured again here: two of its defaults were held only by assertions that see a fault or not by the order of the threads of the contract tests. A test that gives its parts to its own thread holds both now.
+- **Limits**: `session.rs` stays wide. Four of the 91 faults of `core.rs` are noticed by tests that then do not end; they are counted as noticed, and apart. The measure runs each fault once, so another record may hold by chance: each is measured again when its tests change and when it is published.
+
 ## 0.10.13 — 2026-12-24 (`M30-P14`)
 
 - **Nothing you see changes. Eight more source files of the kernel (`lico-core`) are held by the kernel's own tests, so a change inside them no longer runs the tests of the 51 modules of the host that use the kernel.**

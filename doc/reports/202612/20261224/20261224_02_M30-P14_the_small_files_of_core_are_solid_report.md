@@ -1,7 +1,8 @@
 # M30-P14 Report: The small files of the kernel are held by its own tests
 
 - Status: done (2026-12-24, `lico 0.10.13`)
-- Version: 1.0.0
+- Version: 1.0.1
+- Published: 2026-12-25, pull request #55, `main` at `a7efc05c`
 - Plan: [M30-P14 plan](../../../plans/202612/20261224/20261224_01_M30-P14_the_small_files_of_core_are_solid_plan.md) (1.0.0)
 - Branch: `phase/M30-P14-the-small-files-of-core-are-solid`
 - Verdict: pending (nothing of the window changed; the measure and the red runs are the evidence)
