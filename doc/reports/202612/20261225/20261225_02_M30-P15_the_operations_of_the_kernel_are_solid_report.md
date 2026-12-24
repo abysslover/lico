@@ -1,9 +1,10 @@
 # M30-P15 Report: The operations of the kernel are held by its own tests
 
 - Status: done (2026-12-25, `lico 0.10.14`)
-- Version: 1.0.0
+- Version: 1.0.1
 - Plan: [M30-P15 plan](../../../plans/202612/20261225/20261225_01_M30-P15_the_operations_of_the_kernel_are_solid_plan.md) (1.0.0)
 - Branch: `phase/M30-P15-the-operations-of-the-kernel-are-solid`
+- Published: 2026-12-25, pull request #56, `main` at `894ae7a6`
 - Verdict: pending (nothing of the window changed; the measure is the evidence)
 
 ## What a person sees

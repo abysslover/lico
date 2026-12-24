@@ -1,12 +1,25 @@
 use super::*;
 
-/// The flag is process-wide: the tests that take it (here and the one of the registry title in `session_log_tests`) go one after the other.
-pub(crate) static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// The registry flag is one for the whole process, and most tests of a session set it (a state that changes, a title, a tab opened again), each on a thread
+/// of its own. A test that reads the flag therefore runs itself again in a process of its own, where no other test runs: `alone` is true in that process
+/// (the test goes on), and in the first process it judges the other and is false (the test returns). `name` is the whole name of the test.
+pub(crate) fn alone(name: &str) -> bool {
+    const CHILD: &str = "LICO_CORE_FLAG_TEST_ALONE";
+    if std::env::var(CHILD).is_ok() {
+        return true;
+    }
+    let done = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", name, "--test-threads=1"]).env(CHILD, "1").output().unwrap();
+    let said = String::from_utf8_lossy(&done.stdout);
+    assert!(done.status.success() && said.contains("test result: ok. 1 passed"), "{name}, in a process of its own:\n{said}");
+    false
+}
 
-/// The registry flag is taken once per mark, and a second take finds it clear. (The flag is process-wide: this is the only test that takes it, the host's tick is not running.)
+/// The registry flag is taken once per mark, and a second take finds it clear.
 #[test]
 fn the_dirty_flag_is_taken_once_per_mark() {
-    let _one_at_a_time = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    if !alone("flags::tests::the_dirty_flag_is_taken_once_per_mark") {
+        return;
+    }
     let _ = take_dirty();
     assert!(!take_dirty());
     mark_dirty();

@@ -574,3 +574,5 @@ impl Session {
     }
 }
 #[cfg(test)] #[path = "session_log_tests.rs"] mod log_tests;
+#[cfg(test)] #[path = "session_queue_tests.rs"] mod queue_tests;
+#[cfg(test)] #[path = "session_rules_tests.rs"] mod rules_tests;

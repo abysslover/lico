@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.5,
-    "peak_mib": 116.8,
-    "wall_s": 6.8
+    "compile_s": 1.4,
+    "peak_mib": 116.1,
+    "wall_s": 6.78
   },
   "date": "2026-12-24",
-  "hash": "986389ea03480f4c0280dc8b046a3f67aae2fb5c06358a5fc944fd5cbb4c9a0d",
+  "hash": "b286171c5683a5b6f50c38f22ef560f62094219c1c7f0b115a3e41d0769e87ed",
   "inputs": {
     "dependencies": [
       {
-        "hash": "9728f54db977726e288dea9dbd5ffb40bfe029b567b80ba03e13f61fe7d68614",
+        "hash": "c716b28a8dab5004bd40a9730a840441aa505e21a82ec96987fa56070919e321",
         "name": "lico-core"
       },
       {

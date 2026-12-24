@@ -400,7 +400,7 @@ def test_the_records_of_the_tree_name_tracked_sources_of_components_once_and_in_
     tracked = set(testmap.tracked())
     names = [r["file"] for r in found]
     assert names == sorted(set(names)), "one record a file, in order (the measure writes them so)"
-    assert len(names) == 72, ("the number of solid files is written here so that a record cannot come or go unseen: a file that was made solid raises "
+    assert len(names) == 73, ("the number of solid files is written here so that a record cannot come or go unseen: a file that was made solid raises "
                               f"it, a file whose record was dropped lowers it, and either is said in the commit that changes this line (now {len(names)})")
     for r in found:
         assert r["file"] in tracked and solid.component_of(r["file"]) and not solid.TEST_FILE.search(r["file"]), r["file"]

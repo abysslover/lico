@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.15 — 2026-12-25 (`M30-P16`)
+
+- **Nothing you see changes. The session of the kernel (`session.rs` of `lico-core`: a session and the queue of a connection) is held by the kernel's own tests, so a change inside that file no longer runs the tests of the 51 modules of the host that use the kernel. Every source file of the kernel that has a rule to try is held now.**
+  - **Before and after.** The kernel's own tests noticed 32 of 79 small faults made in `session.rs`; now 79 of 79. Over the kernel: 393 of 440 (89.3 %) and 12 of 17 source files solid before, 440 of 440 and 13 of 17 now; the four other files hold no place the measure makes a change in. A change inside `session.rs` selected 158 of the 212 files of the suite; it selects 4.
+  - **How.** 16 tests in the component, each on sessions built by hand: the queue of a connection (a reader that waits, a connection that never reads, a line that does not fit), what counts as a conversation, a turn that opens and closes, what a restart restores, a record that failed, who said a line and what names the conversation, how far a text was forwarded, the states of an input, the bound of the questions that wait.
+  - **A test that could fail by the order of the threads, repaired.** The mark "the list of sessions changed" is one value for the whole process. Three tests set it and read it back, and a lock kept them apart from each other only: the tests that set the mark as a side effect on other threads (they came with `0.10.13`, `0.10.14` and this version) could turn it in between. `0.10.13` and `0.10.14` were published so. Each of the three now runs itself again in a process of its own and judges that. It was a failure of a test, never of the host.
+- **Limits**: one of the 79 faults of `session.rs` is noticed by a test that then does not end (nine in the kernel); they are counted as noticed, and apart. The measure runs each fault once, so a record may hold by chance: each is measured again when its tests change and when it is published. The other components are as `0.10.12` measured them.
+
 ## 0.10.14 — 2026-12-25 (`M30-P15`)
 
 - **Nothing you see changes. The operations of the kernel (`core.rs` of `lico-core`: the start of an agent, the status, the stop, a deletion, a return, the views, a page of lines) are held by the kernel's own tests, so a change inside that file no longer runs the tests of the 51 modules of the host that use the kernel.**

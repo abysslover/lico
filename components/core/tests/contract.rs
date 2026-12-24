@@ -71,6 +71,15 @@ fn the_names_and_texts_a_request_may_carry_are_judged_by_the_leaf_alone() {
 
 #[test]
 fn the_dirty_mark_is_taken_once_and_the_create_prompt_is_scoped_to_its_thread() {
+    // The flag is one for the whole process, and a deletion in another test of this file sets it: this test judges itself in a process of its own.
+    const ALONE: &str = "LICO_CORE_CONTRACT_FLAG_ALONE";
+    if std::env::var(ALONE).is_err() {
+        let name = "the_dirty_mark_is_taken_once_and_the_create_prompt_is_scoped_to_its_thread";
+        let done = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", name, "--test-threads=1"]).env(ALONE, "1").output().unwrap();
+        let said = String::from_utf8_lossy(&done.stdout);
+        assert!(done.status.success() && said.contains("test result: ok. 1 passed"), "in a process of its own:\n{said}");
+        return;
+    }
     flags::mark_dirty();
     assert!(flags::take_dirty() && !flags::take_dirty(), "taken once per mark");
     assert!(!flags::is_create_prompt());

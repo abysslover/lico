@@ -92,7 +92,9 @@ fn the_text_of_an_input_is_echoed_as_a_person_wrote_it_or_as_another_session_did
 /// A title the record gives to a session that the registry did not know a title for makes the registry dirty (it is written at the next tick); the same title as before does not.
 #[test]
 fn a_session_found_after_a_restart_marks_the_registry_dirty_only_when_its_title_changed() {
-    let _one_at_a_time = crate::flags::tests::SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    if !crate::flags::tests::alone("session::log_tests::a_session_found_after_a_restart_marks_the_registry_dirty_only_when_its_title_changed") {
+        return;
+    }
     let dir = scratch("title");
     let mut first = Session::new("s0000000000000031".to_string(), false, &dir, 100, 100);
     first.append(b">> a title from the record".to_vec());

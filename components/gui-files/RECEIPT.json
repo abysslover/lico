@@ -10,11 +10,11 @@
     "wall_s": 0.45
   },
   "date": "2026-12-24",
-  "hash": "5bb4bd4c9b829d18fa7c2cfb9d5e3ce55fbf9922fbd0df69762f98f930b809ff",
+  "hash": "d7269dde581c4e720c095618dd2641ed2d68cc8ead2525fc57e9de7fc3cf4c88",
   "inputs": {
     "dependencies": [
       {
-        "hash": "9728f54db977726e288dea9dbd5ffb40bfe029b567b80ba03e13f61fe7d68614",
+        "hash": "c716b28a8dab5004bd40a9730a840441aa505e21a82ec96987fa56070919e321",
         "name": "lico-core"
       },
       {
