@@ -1,7 +1,7 @@
 # M30 - A Conversation Lives Where The Work Was Done
 
 - Status: done (closed on 2026-12-23 with `lico 0.10.3`, pull requests #42 to #45; opened again the same day by the owner's word for what it left undone; closed again the same day with `lico 0.10.11`, after the phases M30-P05 to M30-P12; M30-P13 added the same day by the owner's word on the report of M30-P12, `lico 0.10.12`; M30-P14 added on 2026-12-24 by the owner's word on the report of M30-P13, `lico 0.10.13`; M30-P15 added on 2026-12-25 by the standing word to go on, `lico 0.10.14`; M30-P16 added the same day by the same word, `lico 0.10.15`; M30-P17 added the same day by the owner's word on the report of M30-P16, `lico 0.10.16`; M30-P18 added the same day by the same word, `lico 0.10.17`; M30-P19 added the same day by the owner's word on the report of M30-P18, `lico 0.10.18`; M30-P20 added the same day as the next step that M30-P19 named, `lico 0.10.19`; M30-P21 added the same day as the next step that M30-P20 named, `lico 0.10.20`)
-- Version: 1.1.13
+- Version: 1.1.14
 - Project: Lico
 - Updated: 2026-12-25
 - Follows: M29-P23 (`30f8433`, `lico 0.9.99`)
@@ -230,7 +230,7 @@ Added on 2026-12-25 as the next step that M30-P19 named, `lico 0.10.19`. What it
 
 ## After the second close: M30-P21
 
-Added on 2026-12-25 as the next step that M30-P20 named, `lico 0.10.20`. What it did not do:
+Added on 2026-12-25 as the next step that M30-P20 named, `lico 0.10.20`. The state of the work on how long a change takes to check, the strategy of M30-P13 to M30-P21 and the order of what follows are in the [handoff](../../../plans/202612/20261225/20261225_15_M30-P21_handoff_a_change_checked_in_seconds_plan.md), written on the owner's word of the same day. What the phase did not do:
 
 - **A change inside the largest file of the kernel is not inside ten seconds**: 155.5 s to the end of the gate. The kernel's own tests and the measure are 8.0 s together; the receipts of the twelve components the change makes stale are 105.0 s, recorded one after another. That is the next phase.
 - **The first measure of a file in a working tree is whole**: what a measure found is kept in private files of that tree (437 s once for the kernel).
