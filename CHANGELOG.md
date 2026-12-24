@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.20 — 2026-12-25 (`M30-P21`)
+
+- **Nothing you see changes. After one changed line, the measure of the largest file of the kernel takes 6.9 s, 106 s before; after a test that was added, the measure of the whole kernel takes 7.4 s, 418 s before.** What a measure found of each small fault is kept, and a fault is run again only when its own function changed.
+  - **What is kept, and when it is taken again** (`src/lico_measure/solid_kept.py`; private files under the build root): a fault that was noticed, or that does not build, is not run again while the function it stands in has the text it had to the character, the file promises what it promised, and the tests of the component hold every line they held. A fault that went unnoticed is never kept. The tests as they are still run once.
+  - **What this rests on**: a fault that is taken again is not asked whether the other functions of the file still lead the tests to it, as a record of a file was never asked that of the other files of its component. `measure --whole` and `verify` take nothing from the last measure and run every fault.
+  - **Checked against the whole measure**: for the changed line of the trial, the measure that ran one fault and took 99 and the measure that ran all hundred said the same (91 of 91 noticed, 9 that do not build).
+- **Limits**: a line inside the largest file of the kernel still takes 155 s from the edit to the end of the gate (223 s before): 105 s of it is the receipts of the twelve components the change makes stale, recorded one after another. The first measure of a file in a working tree is whole (437 s for the kernel). One character changed in a function costs every fault of that function. The five faults that hold the tests and the one test that failed once under load are as M30-P20 left them.
+
 ## 0.10.19 — 2026-12-25 (`M30-P20`)
 
 - **Nothing you see changes. The kernel's own tests take 0.4 s, 2.7 s before, and the measure of the largest file of the kernel takes 106 s, 198 s before.** The measure now says where its time goes, and that is how the rest was found.

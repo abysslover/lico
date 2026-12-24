@@ -1,7 +1,7 @@
 # M30-P21 Plan: What was measured is not measured again
 
-- Status: in_progress
-- Version: 1.0.0
+- Status: done (2026-12-25, `lico 0.10.20`)
+- Version: 1.0.1
 - Branch: `phase/M30-P21-what-was-measured-is-not-measured-again`
 - Base: `main` at `b9e80117` (`lico 0.10.19`)
 - Target release: `0.10.20`
