@@ -219,6 +219,9 @@ impl Reader<'_> {
                     items.push(self.value(sig, at)?);
                 }
                 *at += 1;
+                if items.is_empty() {
+                    return Err(Error::Protocol("empty struct")); // the wire has none, and an array of them would be read without end
+                }
                 Value::Struct(items)
             }
             '{' => {
@@ -277,20 +280,22 @@ pub struct Conn {
     serial: u32,
 }
 
+/// The text of an address with each `%` and two hex digits made the byte they name; anything else is itself.
 fn unescape(text: &str) -> String {
-    let bytes = text.as_bytes();
     let mut out = Vec::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Some(b) = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
-                out.push(b);
-                i += 3;
-                continue;
+    let mut rest = text.as_bytes();
+    while let Some((first, tail)) = rest.split_first() {
+        let named = if *first == b'%' { tail.get(..2).and_then(|hex| std::str::from_utf8(hex).ok()).and_then(|hex| u8::from_str_radix(hex, 16).ok()) } else { None };
+        match named {
+            Some(byte) => {
+                out.push(byte);
+                rest = &tail[2..];
+            }
+            None => {
+                out.push(*first);
+                rest = tail;
             }
         }
-        out.push(bytes[i]);
-        i += 1;
     }
     String::from_utf8_lossy(&out).to_string()
 }
@@ -315,6 +320,21 @@ fn connect_address(address: &str) -> Option<UnixStream> {
     None
 }
 
+/// The stream of the session bus: the address the environment names, or else the socket `bus` of the runtime folder. An empty value names nothing,
+/// and an address that leads nowhere is not replaced by the runtime folder.
+fn session_stream(address: Option<String>, runtime_dir: Option<String>) -> Option<UnixStream> {
+    match address {
+        Some(address) if !address.is_empty() => connect_address(&address),
+        _ => {
+            let dir = runtime_dir?;
+            if dir.is_empty() {
+                return None;
+            }
+            UnixStream::connect(format!("{dir}/bus")).ok()
+        }
+    }
+}
+
 /// The bus's answer to the authentication: one line. A read that a signal interrupted says nothing of the bus (the connection has a time limit, and the system does
 /// not go on with such a read by itself: a process that was stopped and went on gets `Interrupted`, and so does a thread woken for the end of a child of the
 /// process), so it is read again; before 0.0.2 it was read as no bus at all.
@@ -337,11 +357,11 @@ fn answer_line(from: &mut impl Read) -> Result<Vec<u8>, Error> {
 impl Conn {
     /// Connect to the session bus named by `DBUS_SESSION_BUS_ADDRESS`, or else `$XDG_RUNTIME_DIR/bus`.
     pub fn session() -> Result<Conn, Error> {
-        let stream = match std::env::var("DBUS_SESSION_BUS_ADDRESS") {
-            Ok(address) if !address.is_empty() => connect_address(&address),
-            _ => std::env::var("XDG_RUNTIME_DIR").ok().filter(|d| !d.is_empty()).and_then(|d| UnixStream::connect(format!("{d}/bus")).ok()),
-        }
-        .ok_or(Error::NoBus)?;
+        Conn::over(session_stream(std::env::var("DBUS_SESSION_BUS_ADDRESS").ok(), std::env::var("XDG_RUNTIME_DIR").ok()).ok_or(Error::NoBus)?)
+    }
+
+    /// The connection over a stream to a bus: its time limits, the authentication and the greeting.
+    pub(crate) fn over(stream: UnixStream) -> Result<Conn, Error> {
         stream.set_read_timeout(Some(Duration::from_secs(10))).map_err(|_| Error::NoBus)?;
         stream.set_write_timeout(Some(Duration::from_secs(10))).map_err(|_| Error::NoBus)?;
         let mut conn = Conn { stream, serial: 0 };
@@ -472,35 +492,5 @@ pub fn wipe(buf: &mut [u8]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A bus whose answer comes a byte at a time; `None` is a read that a signal interrupted.
-    struct Halting(Vec<Option<u8>>);
-
-    impl Read for Halting {
-        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-            if self.0.is_empty() {
-                return Ok(0);
-            }
-            match self.0.remove(0) {
-                None => Err(std::io::ErrorKind::Interrupted.into()),
-                Some(byte) => {
-                    buf[0] = byte;
-                    Ok(1)
-                }
-            }
-        }
-    }
-
-    fn bus(parts: &[&[u8]]) -> Halting {
-        Halting(parts.iter().flat_map(|part| if part.is_empty() { vec![None] } else { part.iter().map(|b| Some(*b)).collect() }).collect())
-    }
-
-    #[test]
-    fn the_answer_of_the_bus_is_read_across_interrupted_reads_and_a_bus_that_ends_or_never_ends_its_line_is_no_bus() {
-        assert_eq!(answer_line(&mut bus(&[b"", b"OK 1234", b"", b"", b"abcd\r", b"", b"\n"])).unwrap(), b"OK 1234abcd\r\n");
-        assert!(matches!(answer_line(&mut bus(&[b"OK 12", b""])), Err(Error::NoBus)), "the bus went away in the middle of its line");
-        assert!(matches!(answer_line(&mut bus(&[&[b'x'; 300]])), Err(Error::NoBus)), "a line without an end");
-    }
-}
+#[path = "dbus_tests.rs"]
+mod tests;

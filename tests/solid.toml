@@ -227,6 +227,30 @@ tests = "0d574fa7efac12dab59c3446d0c150f39f657297ee7d646365c55b5a9d2a9e3a"
 changes = 33
 
 [[solid]]
+file = "components/creds/src/credcmd.rs"
+source = "b8c1830e4d0470124bb18cc92d1be2d2227d8b694ebbe9cdf89b1ebf53050a74"
+tests = "9162bd754736ea0726389da87c94f437524228ad925038695b9bacb74adeabe9"
+changes = 18
+
+[[solid]]
+file = "components/creds/src/creds.rs"
+source = "4d8a125ca39e76e0bc1ddabe5fbac67df5a1faddbcd4c35c184b2913d717a82e"
+tests = "9162bd754736ea0726389da87c94f437524228ad925038695b9bacb74adeabe9"
+changes = 9
+
+[[solid]]
+file = "components/creds/src/dbus.rs"
+source = "36ab2c3a20897a5d15571b6ce121b51ac9ceea135591e8e94486b6f94b6cfcab"
+tests = "9162bd754736ea0726389da87c94f437524228ad925038695b9bacb74adeabe9"
+changes = 54
+
+[[solid]]
+file = "components/creds/src/keyring.rs"
+source = "fbf8ed63aeff7b254834a2da369b66d7668826d2c9c2bf8afb00ccfddec1012a"
+tests = "9162bd754736ea0726389da87c94f437524228ad925038695b9bacb74adeabe9"
+changes = 5
+
+[[solid]]
 file = "components/gui-primitives/src/theme.rs"
 source = "d91bc18b349e9566005c8d6426637db2c7319b1d7943ab045d986b7eea3d897f"
 tests = "095acaa9bd14210bf1828f2ac86c1e8e8f7d5d28dc60ce4a4999dd2e236252ee"

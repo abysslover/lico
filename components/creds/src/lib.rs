@@ -4,3 +4,5 @@ pub mod credcmd;
 pub mod creds;
 pub mod dbus;
 pub mod keyring;
+#[cfg(test)]
+mod test_support;

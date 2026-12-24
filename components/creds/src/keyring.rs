@@ -43,11 +43,11 @@ impl Error {
     }
 }
 
-fn remote(error: BusError, locked_hint: bool) -> Error {
+fn remote(error: BusError) -> Error {
     match error {
         BusError::NoBus => Error::NoBus,
         BusError::Remote(name) if name.ends_with("ServiceUnknown") || name.ends_with("NameHasNoOwner") => Error::NoService,
-        BusError::Remote(name) if name.ends_with("IsLocked") || locked_hint => Error::Locked,
+        BusError::Remote(name) if name.ends_with("IsLocked") => Error::Locked,
         BusError::Remote(name) => Error::Failed(name.chars().filter(|c| c.is_ascii_graphic()).take(80).collect()), // a peer's text is shown plain and short
         BusError::Protocol(why) => Error::Failed(why.into()),
     }
@@ -69,19 +69,23 @@ fn attributes(pairs: &[(&str, &str)]) -> Value {
 impl Store {
     /// Open a session with the default keyring; every way of not being able to is a distinct error.
     pub fn open() -> Result<Store, Error> {
-        let mut conn = Conn::session().map_err(|e| remote(e, false))?;
+        Store::over(Conn::session().map_err(remote)?)
+    }
+
+    /// The store over a connection to a bus: a session of the service, and its default keyring, which must be there and open.
+    fn over(mut conn: Conn) -> Result<Store, Error> {
         let opened = conn
             .call(SERVICE, ROOT, SERVICE_IFACE, "OpenSession", &[Value::Str("plain".into()), Value::Variant(Box::new(Value::Str(String::new())))])
-            .map_err(|e| remote(e, false))?;
+            .map_err(remote)?;
         let session = opened.get(1).and_then(Value::string).ok_or_else(|| Error::Failed("no session".into()))?.to_string();
-        let alias = conn.call(SERVICE, ROOT, SERVICE_IFACE, "ReadAlias", &[Value::Str("default".into())]).map_err(|e| remote(e, false))?;
+        let alias = conn.call(SERVICE, ROOT, SERVICE_IFACE, "ReadAlias", &[Value::Str("default".into())]).map_err(remote)?;
         let collection = alias.first().and_then(Value::string).unwrap_or("/").to_string();
         if collection == "/" {
             return Err(Error::NoDefault);
         }
         let locked = conn
             .call(SERVICE, &collection, "org.freedesktop.DBus.Properties", "Get", &[Value::Str(COLLECTION_IFACE.into()), Value::Str("Locked".into())])
-            .map_err(|e| remote(e, false))?;
+            .map_err(remote)?;
         if matches!(locked.first(), Some(Value::Variant(inner)) if **inner == Value::Bool(true)) {
             return Err(Error::Locked);
         }
@@ -89,7 +93,7 @@ impl Store {
     }
 
     fn find(&mut self, pairs: &[(&str, &str)]) -> Result<Option<String>, Error> {
-        let found = self.conn.call(SERVICE, &self.collection, COLLECTION_IFACE, "SearchItems", &[attributes(pairs)]).map_err(|e| remote(e, false))?;
+        let found = self.conn.call(SERVICE, &self.collection, COLLECTION_IFACE, "SearchItems", &[attributes(pairs)]).map_err(remote)?;
         Ok(found.first().and_then(Value::items).and_then(|items| items.first()).and_then(Value::string).map(str::to_string))
     }
 
@@ -107,7 +111,7 @@ impl Store {
         let created = self
             .conn
             .call(SERVICE, &self.collection, COLLECTION_IFACE, "CreateItem", &[properties, value, Value::Bool(true)])
-            .map_err(|e| remote(e, false))?;
+            .map_err(remote)?;
         match created.get(1).and_then(Value::string) {
             Some("/") => Ok(()),
             Some(_) => Err(Error::Locked), // the service wants a prompt: the keyring is not ready
@@ -118,13 +122,13 @@ impl Store {
     /// The secret stored under the attributes.
     pub fn get(&mut self, pairs: &[(&str, &str)]) -> Result<Vec<u8>, Error> {
         let item = self.find(pairs)?.ok_or(Error::NotFound)?;
-        let reply = self.conn.call(SERVICE, &item, ITEM_IFACE, "GetSecret", &[Value::Path(self.session.clone())]).map_err(|e| remote(e, false))?;
+        let reply = self.conn.call(SERVICE, &item, ITEM_IFACE, "GetSecret", &[Value::Path(self.session.clone())]).map_err(remote)?;
         reply.first().and_then(Value::items).and_then(|s| s.get(2)).and_then(Value::bytes).ok_or_else(|| Error::Failed("no secret".into()))
     }
 
     pub fn delete(&mut self, pairs: &[(&str, &str)]) -> Result<(), Error> {
         let item = self.find(pairs)?.ok_or(Error::NotFound)?;
-        let reply = self.conn.call(SERVICE, &item, ITEM_IFACE, "Delete", &[]).map_err(|e| remote(e, false))?;
+        let reply = self.conn.call(SERVICE, &item, ITEM_IFACE, "Delete", &[]).map_err(remote)?;
         match reply.first().and_then(Value::string) {
             Some("/") => Ok(()),
             _ => Err(Error::Locked),
@@ -136,3 +140,7 @@ pub fn wipe_secret(secret: &mut Vec<u8>) {
     wipe(secret);
     secret.clear();
 }
+
+#[cfg(test)]
+#[path = "keyring_tests.rs"]
+mod tests;

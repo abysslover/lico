@@ -9,6 +9,16 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.17 — 2026-12-25 (`M30-P18`)
+
+- **Nothing you see changes. The component of the keys (`lico-creds`: the wire to the keyring of the desktop, the keyring, the list of references, the command `lico cred`) is held by its own tests: they notice 86 of 86 small faults, 10 of 102 before. One defect was found on the way and repaired.**
+  - **31 more tests in `lico-creds`** (`0.0.3`; 33 unit tests now, 2 before), against a stand-in bus written by its own hand: the wire as bytes, the keyring call by call, and the command in a process of its own whose environment the test set. No test reaches a bus or a keyring of the machine, and no real secret is used.
+  - **Repaired: an answer that could be read without an end.** An answer naming an array of structures without a member, with a length that is not zero, was read for ever while each empty value was kept in memory. The reader refuses such a structure now, as the rule of the wire does. No service is known to send it; it was found by reading the reader, not by a failure.
+  - **The reading of an address is written without a place to count**, so that a small fault in it can no longer read the same bytes for ever. A parameter that was `false` at each of its eight calls is taken away.
+  - A change inside one of the four files no longer runs the tests of the host that use the keys.
+  - **A test of the suite that passed by the state of the tree is repaired.** `tests/test_selection.py` expected a change of `core.rs` to select the modules of the host. Since `0.10.14` that file has a record, and the test passed only on a tree whose kernel tests differed from the last commit, which the gate of each phase since saw; on the tree as committed it failed (`0.10.14` to `0.10.16`). It states both rules now, whatever the tree, and the check before a publication runs the guard tests on the committed tree.
+- **Limits**: the stand-in is not a real Secret Service, so what a real keyring answers is stated by no test here, as before. The branches that ask whether the input or the output is a terminal are not run. One of the 54 faults of the wire was noticed by a test that did not end and was stopped after 60 s; the tool does not say which.
+
 ## 0.10.16 — 2026-12-25 (`M30-P17`)
 
 - **Nothing you see changes. The work on the tests goes faster: a record of the measure is measured once and no longer a second time before the publication, the kernel's own tests take 2.7 s instead of 5.0 s, and the measure of the kernel takes 9 min 33 s instead of 15 min 30 s.**

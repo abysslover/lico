@@ -102,4 +102,16 @@ mod tests {
         assert_eq!(mode_of(&file(&by_add)), 0o600);
         std::fs::remove_dir_all(&base).unwrap();
     }
+
+    #[test]
+    fn the_lock_is_taken_on_its_file_as_it_stands() {
+        let dir = std::env::temp_dir().join(format!("lico-creds-lock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".credentials.lock"), "as it stands").unwrap();
+        add(&dir, "ref1", "claude", "a1", "api_key", "key ending 0001").unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join(".credentials.lock")).unwrap(), "as it stands", "taking the lock writes nothing");
+        assert_eq!(list(&dir).unwrap().len(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

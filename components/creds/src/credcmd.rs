@@ -187,3 +187,7 @@ pub fn run(args: Vec<String>) {
         _ => unreachable!(),
     }
 }
+
+#[cfg(test)]
+#[path = "credcmd_tests.rs"]
+mod tests;
