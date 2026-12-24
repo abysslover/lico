@@ -14,8 +14,10 @@ these, no more.
 
   python -m lico_measure.solid measure PATH... [--workers K]   run the changes of each file; record those that hold, say what was not noticed
                                        [--times]               also the seconds of each part of the measure and of its ten longest changes
+                                       [--whole]               run every change: take nothing from the last measure (`lico_measure.solid_kept`)
   python -m lico_measure.solid survey COMPONENT_DIR...         the same for every source of the components, as a table (nothing is recorded with --dry)
-  python -m lico_measure.solid verify [--since REV]            run the records again (all, or those whose line changed since REV): each must still hold
+  python -m lico_measure.solid verify [--since REV]            run the records again (all, or those whose line changed since REV), every change
+                                                               of each: each must still hold
   python -m lico_measure.solid again                           measure again the records that are not of the tree as it is (a changed file, changed tests)
   python -m lico_measure.solid list                            the records, and whether each is of the file and the tests as they are
 """
@@ -32,6 +34,7 @@ import time
 import tomllib
 from pathlib import Path
 
+from . import solid_kept
 from .cage import NO_END
 from .manifests import _tree_of, git_show
 
@@ -402,26 +405,56 @@ def _together(work, workers):
         thread.join()
 
 
-def measure(paths, root=REPO, work=None, workers=4, times=None):
+def measure(paths, root=REPO, work=None, workers=4, times=None, reuse=False):
     """Runs the changes of each source file against the tests of its component. {path: {"built", "noticed", "missed": [(line, kind, text)], ...}}.
     `waited` names the changes that were noticed only because the tests did not end: each of them costs the whole patience of the measure.
+    With `reuse` a change is not run when the last measure says how it ends and still says it of the tree as it is (`lico_measure.solid_kept`):
+    `kept` counts those. What this measure knows is kept for the next one, with `reuse` or without.
     Raises SystemExit when the tests of a component fail before any change is made. What the runs left in their scratch folders is taken away at the end.
     A dictionary given as `times` is filled with the seconds of each part (`copies`, `unchanged`, `changes`) and of each change (`each`)."""
     root = Path(root)
     work = Path(work or Path(os.environ.get("LICO_BUILD_ROOT", root / "private" / "build")) / "solid").resolve()   # the short name: a socket of a test lives under it
     try:
-        return _measure(paths, root, work, workers, {} if times is None else times)
+        return _measure(paths, root, work, workers, {} if times is None else times, reuse)
     finally:
         for place in work.glob("place*"):
             _empty(place / "scratch")
 
 
-def _measure(paths, root, work, workers, times):
+def _counted(got, text, no, kind, result, left=(), said=""):
+    """Counts how one change ended into what is said of its file."""
+    line = text.split("\n")[no - 1].strip()[:150]
+    if result == "no_end":
+        got["waited"].append((no, kind, line + (f"   [did not end: {', '.join(left)}]" if left else "")))
+    if result == "no_build":
+        got["no_build"] += 1
+        return
+    got["built"] += 1
+    got["noticed"] += result in ("noticed", "no_end")
+    got["no_end"] += result == "no_end"
+    if result in ("survived", "unknown"):
+        how = "" if result == "survived" else f"   [the run ended in a way the measure does not know: {(said.strip().splitlines() or [''])[-1].strip()[:100]}]"
+        got["missed"].append((no, kind, line + how))
+
+
+def _measure(paths, root, work, workers, times, reuse):
     listed, began = _listed(root), time.monotonic()
-    jobs = []
+    results = {p: {"built": 0, "noticed": 0, "no_end": 0, "no_build": 0, "kept": 0, "missed": [], "waited": []} for p in paths}
+    jobs, known, tests_of, tool = [], {}, {}, digest_of(repr((solid_kept.FORMAT, SWAPS, NOT_CHANGED.pattern, PATIENCE)))
     for path in paths:
-        text = (root / path).read_text()
-        jobs += [(path, text, change) for change in changes(text)]
+        text, comp_dir = (root / path).read_text(), component_of(path)
+        if comp_dir not in tests_of:
+            tests_of[comp_dir] = solid_kept.short(test_lines(comp_dir, listed, root))
+        found, promise = changes(text), digest_of(parts(text)["promise"])
+        before = solid_kept.read(work, path, promise, tests_of[comp_dir], tool) if reuse else {}
+        known[path] = (promise, {})
+        for change, name in zip(found, solid_kept.names(text, kinds(text), blanked(text, strings=True).split("\n"), found)):
+            if name in before:
+                _counted(results[path], text, change[0], change[1], *before[name])
+                results[path]["kept"] += 1
+                known[path][1][name] = before[name]
+            else:
+                jobs.append((path, text, change, name))
     workers = max(1, min(workers, len(jobs) or 1))
     packages, limits, ended = {}, {}, {}
     why = lambda run: "the tests did not end" if run[0] == "no_end" else run[1]
@@ -438,19 +471,21 @@ def _measure(paths, root, work, workers, times):
         _together(first, workers)
         if any(f[0] != "survived" for f in firsts):
             raise SystemExit(f"{package}: its own tests do not pass as the tree is, so nothing can be said: {why(next(f for f in firsts if f[0] != 'survived'))}")
+        if not any(component_of(job[0]) == comp_dir for job in jobs):
+            continue                                            # no change of it is run: the tests as they are pass, and that is all that is asked
         again = _run_tests(trees[0], work / "place0", package, 1800, root)        # built by now: how long the tests alone take
         if again[0] != "survived":
             raise SystemExit(f"{package}: its own tests passed once and not when they were run again, so nothing can be said: {why(again)}")
         limits[comp_dir], ended[comp_dir] = max(PATIENCE[0], PATIENCE[1] * again[2]), _reported(again[1])
     times["unchanged"], began, each = time.monotonic() - began, time.monotonic(), times.setdefault("each", [])
-    results, lock, queue = {p: {"built": 0, "noticed": 0, "no_end": 0, "no_build": 0, "missed": [], "waited": []} for p in paths}, threading.Lock(), list(reversed(jobs))
+    lock, queue = threading.Lock(), list(reversed(jobs))
 
     def worker(i):
         while True:
             with lock:
                 if not queue:
                     return
-                path, text, (no, kind, at, old, new) = queue.pop()
+                path, text, (no, kind, at, old, new), name = queue.pop()
             lines = text.split("\n")
             lines[no - 1] = lines[no - 1][:at] + new + lines[no - 1][at + len(old):]
             target_file = trees[i] / path
@@ -459,24 +494,18 @@ def _measure(paths, root, work, workers, times):
                 result, said, seconds = _run_tests(trees[i], work / f"place{i}", packages[component_of(path)], limits[component_of(path)], root, ("--lib",))
             finally:
                 target_file.write_text(text)
+            left = []
+            if result == "no_end":
+                left = sorted(t for program, tests in _reported(said).items() for t in ended[component_of(path)].get(program, set()) - tests)[:4]
             with lock:
-                got = results[path]
                 each.append((seconds, path, no, kind, result))
-                if result == "no_end":
-                    left = sorted(t for program, tests in _reported(said).items() for t in ended[component_of(path)].get(program, set()) - tests)
-                    got["waited"].append((no, kind, text.split("\n")[no - 1].strip()[:150] + (f"   [did not end: {', '.join(left[:4])}]" if left else "")))
-                if result == "no_build":
-                    got["no_build"] += 1
-                else:
-                    got["built"] += 1
-                    got["noticed"] += result in ("noticed", "no_end")
-                    got["no_end"] += result == "no_end"
-                    if result in ("survived", "unknown"):
-                        how = "" if result == "survived" else f"   [the run ended in a way the measure does not know: {(said.strip().splitlines() or [''])[-1].strip()[:100]}]"
-                        got["missed"].append((no, kind, text.split("\n")[no - 1].strip()[:150] + how))
+                _counted(results[path], text, no, kind, result, left, said)
+                known[path][1][name] = [result, left]
 
     _together(worker, workers)
-    times["changes"] = time.monotonic() - began
+    times["changes"], times["kept"] = time.monotonic() - began, sum(got["kept"] for got in results.values())
+    for path, (promise, ended_as) in known.items():
+        solid_kept.write(work, path, promise, tests_of[component_of(path)], tool, ended_as)
     for got in results.values():
         got["missed"].sort()
         got["waited"].sort()
@@ -520,13 +549,16 @@ def report(results, say=print):
         got = results[path]
         state = "SOLID" if holds(got) else "no change to try" if not got["built"] else "not solid"
         say(f"{state:17s} {got['noticed']:4d} of {got['built']:4d} changes noticed" + (f" ({got['no_end']} by tests that did not end)" if got["no_end"] else "")
-            + (f" ({got['no_build']} did not build)" if got["no_build"] else "") + f"  {path}")
+            + (f" ({got['no_build']} did not build)" if got["no_build"] else "") + (f" ({got['kept']} as the last measure found them)" if got.get("kept") else "")
+            + f"  {path}")
         for no, kind, text in got["missed"]:
             say(f"    not noticed: line {no} ({kind}): {text}")
         for no, kind, text in got.get("waited", ()):
             say(f"    noticed only by tests that did not end: line {no} ({kind}): {text}")
     built, noticed = sum(g["built"] for g in results.values()), sum(g["noticed"] for g in results.values())
-    say(f"{sum(holds(g) for g in results.values())} of {len(results)} file(s) solid; {noticed} of {built} changes noticed")
+    kept = sum(g.get("kept", 0) for g in results.values())
+    say(f"{sum(holds(g) for g in results.values())} of {len(results)} file(s) solid; {noticed} of {built} changes noticed"
+        + (f"; {built + sum(g['no_build'] for g in results.values()) - kept} run now, {kept} taken as the last measure found them" if kept else ""))
 
 
 def main(argv=None):
@@ -539,6 +571,7 @@ def main(argv=None):
         del args[at]
         return True if flag else args.pop(at)
     workers, since, dry, timed = int(opt("--workers", "4")), opt("--since"), opt("--dry", False, flag=True), opt("--times", False, flag=True)
+    whole = opt("--whole", False, flag=True)
     mode, rest = (args[0] if args else "list"), args[1:]
     found = records(REPO)
     if mode == "list":
@@ -573,11 +606,12 @@ def main(argv=None):
         print(__doc__)
         return 2
     times = {}
-    results = measure(paths, workers=workers, times=times)
+    results = measure(paths, workers=workers, times=times, reuse=not whole)
     report(results)
     if timed:
-        print(f"seconds: {times['copies']:.1f} the copies, {times['unchanged']:.1f} the tests as they are, {times['changes']:.1f} the changes ({len(times['each'])} on {workers} worker(s))")
-        took = sorted(e[0] for e in times["each"])
+        print(f"seconds: {times['copies']:.1f} the copies, {times['unchanged']:.1f} the tests as they are, {times['changes']:.1f} the changes "
+              f"({len(times['each'])} run on {min(workers, len(times['each']) or 1)} worker(s), {times['kept']} not run)")
+        took = sorted(e[0] for e in times["each"]) or [0.0]
         print(f"  a change: least {took[0]:.1f} s, middle {took[len(took) // 2]:.1f} s, most {took[-1]:.1f} s; all of them one after another {sum(took):.1f} s")
         for seconds, path, no, kind, result in sorted(times["each"], reverse=True)[:10]:
             print(f"  {seconds:6.1f} s  {result:8s}  {path}:{no} ({kind})")

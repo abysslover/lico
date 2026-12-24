@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from lico_measure import solid, testmap
+from lico_measure import solid, solid_kept, testmap
 
 HOSTD = "src/host/hostd/src/"
 GUARD, HOST = "tests/test_guard.py", "tests/test_host.py"
@@ -396,7 +396,7 @@ def test_the_measure_runs_the_tests_of_the_component_for_each_change_and_says_wh
     loose = f"#[cfg(test)]\nmod tests {{\n    use super::*;\n    #[test]\n    fn loose() {{ assert!(larger(2, 1) && !larger(1, 1)); assert!(both(true, true)); {even} }}\n}}\n"
     a_crate(root, source + strict)
     got = solid.measure([lib], root=root, work=tmp_path / "work", workers=1)
-    assert got[lib] == {"built": 7, "noticed": 7, "no_end": 0, "no_build": 1, "missed": [], "waited": []}, (
+    assert got[lib] == {"built": 7, "noticed": 7, "no_end": 0, "no_build": 1, "kept": 0, "missed": [], "waited": []}, (
         "eight changes; `break;` for `continue;` does not build, and a change that does not build shows nothing; "
         "`depth(n + 1)` never comes back and the test program dies of it, which is a change noticed")
     assert solid.record(got, root=root) == [lib] and solid.records(root)[lib]["changes"] == 7
@@ -404,7 +404,7 @@ def test_the_measure_runs_the_tests_of_the_component_for_each_change_and_says_wh
 
     write(root, {lib: source + loose})
     got = solid.measure([lib], root=root, work=tmp_path / "work", workers=1)
-    assert got[lib]["noticed"] == 6 and got[lib]["missed"] == [(6, "and", "a && b")], got
+    assert got[lib]["noticed"] == 6 and got[lib]["missed"] == [(6, "and", "a && b")] and got[lib]["kept"] == 0, f"asked for whole, a measure takes nothing from the one before: {got}"
     assert solid.record(got, root=root) == [] and solid.records(root) == {}, "the record it had is gone"
 
     write(root, {lib: source + strict.replace("larger(2, 1)", "larger(1, 2)")})
@@ -437,8 +437,97 @@ def test_the_tests_inside_the_library_run_first_and_the_rest_only_when_they_noti
         return start(argv, *more, **how)
     monkeypatch.setattr(solid.subprocess, "Popen", seen)
     got = solid.measure([LIB], root=root, work=tmp_path / "work", workers=1)[LIB]
-    assert got == {"built": 2, "noticed": 2, "no_end": 0, "no_build": 0, "missed": [], "waited": []}, "`>` is held inside the library, `&&` only by the test beside it"
+    assert got == {"built": 2, "noticed": 2, "no_end": 0, "no_build": 0, "kept": 0, "missed": [], "waited": []}, "`>` is held inside the library, `&&` only by the test beside it"
     as_it_is = [lib for larger, both, lib in runs if (larger, both) == ("a > b", "a && b")]
     assert as_it_is == [False, False], f"unchanged, the tests are run whole and twice, the library's not first: {runs}"
     assert [lib for larger, both, lib in runs if larger != "a > b"] == [True], f"a change the library notices is built and run once: {runs}"
     assert [lib for larger, both, lib in runs if both != "a && b"] == [True, False], f"one it does not notice is given to the rest, which notices it: {runs}"
+
+
+def test_what_a_measure_found_is_named_by_the_function_it_stands_in_and_taken_again_only_while_it_still_holds(tmp_path):
+    text = ("pub fn larger(a: i32, b: i32) -> bool {\n    a > b\n}\n\npub fn both(a: bool, b: bool) -> bool {\n    a && b\n}\n\npub fn one(a: i32) -> bool { a == 1 }\n\n"
+            "impl A {\n    fn is(&self) -> bool {\n        self.0 > 1\n    }\n}\n\nimpl B {\n    fn is(&self) -> bool {\n        self.0 > 1\n    }\n}\n")
+
+    def named(text):
+        found = solid.changes(text)
+        return dict(zip([(no, kind) for no, kind, *_ in found], solid_kept.names(text, solid.kinds(text), solid.blanked(text, strings=True).split("\n"), found)))
+    was = named(text)
+    assert set(was) == {(2, "gt"), (6, "and"), (9, "eq"), (13, "gt"), (19, "gt")} and len(set(was.values())) == 5, "the same function under two heads is two places"
+    now = named(text.replace("    a > b\n", "    let more = a;\n    more > b\n"))
+    assert now[(3, "gt")] != was[(2, "gt")], "a function that changed has no change that was measured"
+    assert [now[k] for k in ((7, "and"), (10, "eq"), (14, "gt"), (20, "gt"))] == [was[k] for k in ((6, "and"), (9, "eq"), (13, "gt"), (19, "gt"))], (
+        "the functions below it moved by a line and are what they were")
+    assert named(text.replace("    a && b\n", "    a && b // both\n"))[(6, "and")] != was[(6, "and")], "to the character: a comment inside a function makes it another text"
+    assert named(text.replace("pub fn one(a: i32) -> bool { a == 1 }\n\n", ""))[(11, "gt")] != was[(13, "gt")], "a line of the promise taken away before it: another place"
+    longer = "pub fn first(a: i32, b: i32) -> bool {\n    if a > b {\n        return true;\n    }\n    false\n}\n"
+    assert named(longer)[(2, "gt")] != named(longer.replace("    false\n", "    a == 0\n"))[(2, "gt")], (
+        "another line of its function changed, below it: the change is of another function now, and is measured again")
+
+    work, file = tmp_path / "work", "components/tiny/src/lib.rs"
+    tests = solid_kept.short(["t.rs: fn a() {", "t.rs: assert!(larger(2, 1));", "t.rs: }"])
+    found = {"n1": ["noticed", []], "n2": ["no_end", ["tests::halves"]], "n3": ["no_build", []]}
+    solid_kept.write(work, file, "promise", tests, "tool", {**found, "n4": ["survived", []], "n5": ["unknown", []]})
+    read = lambda promise="promise", tests=tests, tool="tool", file=file: solid_kept.read(work, file, promise, tests, tool)
+    assert read() == found, "what was noticed and what did not build is kept; a change that went unnoticed never is"
+    assert read(tests=tests + solid_kept.short(["t.rs: fn added() {}"])) == found, "tests were added: every test that noticed is still there"
+    assert read(tests=tests[:2]) == {} and read(tests=tests[:1] + solid_kept.short(["t.rs: assert!(true);"]) + tests[2:]) == {}, "a line of the tests taken away, or changed"
+    assert read(promise="another") == {} and read(tool="another") == {} and read(file="components/tiny/src/other.rs") == {}
+    kept = next((work / "kept").iterdir())
+    by_hand = solid_kept.json.loads(kept.read_text())
+    by_hand["ended"]["n6"] = ["survived", []]
+    kept.write_text(solid_kept.json.dumps(by_hand))
+    assert read() == found, "a line that says a change went unnoticed is not read as one that was noticed"
+    for broken in ("{", "[]", '{"format": 1}', solid_kept.json.dumps({**by_hand, "ended": {"n1": "noticed"}}), solid_kept.json.dumps({**by_hand, "tests": [["a"]]})):
+        kept.write_text(broken)
+        assert read() == {}, f"a file that cannot be read says nothing, and every change runs: {broken}"
+
+
+def test_a_change_inside_one_function_runs_the_changes_of_that_function_and_a_test_that_was_added_runs_none(tmp_path, monkeypatch):
+    root, runs = tmp_path / "tree", []
+    larger, both = "pub fn larger(a: i32, b: i32) -> bool {\n    a > b\n}\n\n", "pub fn both(a: bool, b: bool) -> bool {\n    a && b\n}\n\n"
+    holds = "#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn holds() { assert!(larger(2, 1) && !larger(1, 1)); assert!(both(true, true) && !both(true, false)); }\n}\n"
+    a_crate(root, larger + both + holds)
+    start = subprocess.Popen
+
+    def seen(argv, *more, **how):
+        runs.append("cargo") if "cargo" in argv else None
+        return start(argv, *more, **how)
+    monkeypatch.setattr(solid.subprocess, "Popen", seen)
+
+    def measured(**how):
+        del runs[:]
+        times = {}
+        got = solid.measure([LIB], root=root, work=tmp_path / "work", workers=1, times=times, **how)
+        return got, [(no, kind, result) for seconds, path, no, kind, result in times["each"]], len(runs)
+    got, each, ran = measured(reuse=True)
+    assert got[LIB] == {"built": 2, "noticed": 2, "no_end": 0, "no_build": 0, "kept": 0, "missed": [], "waited": []} and len(each) == 2, "nothing was measured before: both run"
+
+    write(root, {LIB: larger + both.replace("    a && b\n", "    let all = a && b;\n    all\n") + holds})
+    got, each, ran = measured(reuse=True)
+    assert got[LIB] == {"built": 2, "noticed": 2, "no_end": 0, "no_build": 0, "kept": 1, "missed": [], "waited": []}, f"`both` changed, `larger` is as it was measured: {got}"
+    assert each == [(6, "and", "noticed")] and ran == 3, f"the tests as they are twice, and the one change of the function that changed: {each}, {ran} runs"
+    said = []
+    solid.report(got, said.append)
+    assert said == [f"SOLID                2 of    2 changes noticed (1 as the last measure found them)  {LIB}",
+                    "1 of 1 file(s) solid; 2 of 2 changes noticed; 1 run now, 1 taken as the last measure found them"], said
+    assert solid.record(got, root=root) == [LIB] and solid.records(root)[LIB]["changes"] == 2, "the record counts every change, run now or before"
+
+    added = holds.replace("    #[test]\n", "    #[test]\n    fn added() { assert!(!larger(1, 2)); }\n    #[test]\n", 1)
+    write(root, {LIB: larger + both.replace("    a && b\n", "    let all = a && b;\n    all\n") + added})
+    got, each, ran = measured(reuse=True)
+    assert (got[LIB]["built"], got[LIB]["noticed"], got[LIB]["kept"]) == (2, 2, 2) and each == [] and ran == 1, (
+        f"a test was added and none taken away: no change runs, and the tests as they are run once, for they must pass: {got}, {each}, {ran} runs")
+    got, each, ran = measured()
+    assert (got[LIB]["built"], got[LIB]["noticed"], got[LIB]["kept"]) == (2, 2, 0) and len(each) == 2, f"asked for whole, every change runs: {got}"
+
+    write(root, {LIB: larger + both.replace("    a && b\n", "    let all = a && b;\n    all\n") + added.replace("fn added() { assert!(!larger(1, 2)); }", "fn added() { assert!(larger(1, 2)); }")})
+    with pytest.raises(SystemExit, match="do not pass as the tree is"):
+        measured(reuse=True)
+
+    loose = holds.replace(" && !both(true, false)", "")
+    write(root, {LIB: larger + both.replace("    a && b\n", "    let all = a && b;\n    all\n") + loose})
+    got, each, ran = measured(reuse=True)
+    assert got[LIB]["kept"] == 0 and len(each) == 2 and [m[:2] for m in got[LIB]["missed"]] == [(6, "and")], (
+        f"a line of the tests was changed: nothing is taken from the last measure, and the change the line held goes unnoticed: {got}")
+    got, each, ran = measured(reuse=True)
+    assert got[LIB]["kept"] == 1 and each == [(6, "and", "survived")] and not solid.holds(got[LIB]), f"a change that went unnoticed is run every time: {got}, {each}"

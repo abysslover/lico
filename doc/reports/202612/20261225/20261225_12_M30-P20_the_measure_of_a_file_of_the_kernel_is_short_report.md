@@ -1,10 +1,11 @@
 # M30-P20 Report: The measure of a file of the kernel is short
 
 - Status: done (2026-12-25, `lico 0.10.19`)
-- Version: 1.0.0
+- Version: 1.0.1
 - Plan: [M30-P20 plan](../../../plans/202612/20261225/20261225_11_M30-P20_the_measure_of_a_file_of_the_kernel_is_short_plan.md) (1.0.1)
 - Branch: `phase/M30-P20-the-measure-of-a-kernel-file-is-short`
 - Verdict: pending (nothing of the window changed; the logs of the measure and of the trial are the evidence)
+- Published: 2026-12-25, pull request #60, `main` at `b9e80117`
 
 ## What a person sees
 
