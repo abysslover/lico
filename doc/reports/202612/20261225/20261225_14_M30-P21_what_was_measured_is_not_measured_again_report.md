@@ -1,10 +1,11 @@
 # M30-P21 Report: What was measured is not measured again
 
 - Status: done (2026-12-25, `lico 0.10.20`)
-- Version: 1.0.0
+- Version: 1.0.1
 - Plan: [M30-P21 plan](../../../plans/202612/20261225/20261225_13_M30-P21_what_was_measured_is_not_measured_again_plan.md) (1.0.1)
 - Branch: `phase/M30-P21-what-was-measured-is-not-measured-again`
 - Verdict: pending (nothing of the window changed; the logs of the measure and of the trials are the evidence)
+- Published: 2026-12-25, pull request #61, `main` at `f82487f0`
 
 ## What a person sees
 
