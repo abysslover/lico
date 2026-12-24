@@ -1,7 +1,7 @@
 # M30-P20 Plan: The measure of a file of the kernel is short
 
-- Status: in_progress
-- Version: 1.0.0
+- Status: done (2026-12-25, `lico 0.10.19`)
+- Version: 1.0.1
 - Branch: `phase/M30-P20-the-measure-of-a-kernel-file-is-short`
 - Base: `main` at `48c19e23` (`lico 0.10.18`)
 - Target release: `0.10.19`

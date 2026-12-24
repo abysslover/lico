@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.19 — 2026-12-25 (`M30-P20`)
+
+- **Nothing you see changes. The kernel's own tests take 0.4 s, 2.7 s before, and the measure of the largest file of the kernel takes 106 s, 198 s before.** The measure now says where its time goes, and that is how the rest was found.
+  - **Two tests of the stop waited out the times of the host** (2.4 s and 1.2 s), in every run of the kernel's tests and under every small fault of every measure. The times of a stop are a private value now (`lico-core 0.0.18`): `host_stop` and its times are as they were, the tests name short ones, and one test states that the host is gone before the three seconds a window waits for it.
+  - **Four faults of `core.rs` held the tests for ever**, sixty seconds each in a measure. The calls a fault turns into a loop without end run on a thread of their own and are waited for a few seconds; a child process that asked for a stop and was refused ends at once.
+  - **The measure names what it waited for**: with `--times` the seconds of each part and of the longest changes, and for a change that was noticed only because the tests did not end, the tests that did not end.
+  - **The whole kernel measured again**: 440 of 440 small faults noticed, in 6 min 58 s (15 min 30 s).
+- **Limits**: a line inside the largest file of the kernel still takes 223 s from the edit to the end of the gate: 106 s of measure, and 85 s for the receipts of the twelve components the change makes stale, which the trial of the last phase did not count. More workers do not help: one fault costs 2.3 s alone and 9 s on twelve workers, the machine is full. Five faults of the kernel still hold the tests for the whole patience. One test this phase did not touch failed once in 320 runs under 64 copies at once; its cause is not found.
+
 ## 0.10.18 — 2026-12-25 (`M30-P19`)
 
 - **Nothing you see changes. A small change inside a source file that its own tests hold is checked in 16 s from the edit to the end of the gate, where it took about 43 s; the gate of it takes 6.2 s, 35.6 s before.** Measured with a real change of one line in `lico-creds`, step by step.

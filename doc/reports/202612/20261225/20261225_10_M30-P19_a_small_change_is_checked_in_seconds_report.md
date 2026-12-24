@@ -1,10 +1,11 @@
 # M30-P19 Report: A small change is checked in seconds
 
 - Status: done (2026-12-25, `lico 0.10.18`)
-- Version: 1.0.0
+- Version: 1.0.1
 - Plan: [M30-P19 plan](../../../plans/202612/20261225/20261225_09_M30-P19_a_small_change_is_checked_in_seconds_plan.md) (1.0.1)
 - Branch: `phase/M30-P19-a-change-in-ten-seconds`
 - Verdict: pending (nothing of the window changed; the trial logs are the evidence)
+- Published: 2026-12-25, pull request #59, `main` at `48c19e23`
 
 ## What a person sees
 
