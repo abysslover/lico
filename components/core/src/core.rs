@@ -312,6 +312,11 @@ pub fn build_id() -> &'static str {
 /// compare-and-stop: only a host of that build ends (`build_changed` otherwise), so a window that saw an old host cannot end the new one that another
 /// window started in its place. A second stop while one is under way is refused (`stopping`). The registry is written first.
 pub fn host_stop(shared: &Arc<Shared>, force: bool, build: Option<&str>) -> Reply {
+    stop_within(shared, force, build, STOP_TIMES)
+}
+
+/// `host_stop` with its times named: the rules of a stop are the same whatever the times are, and a test names short ones.
+fn stop_within(shared: &Arc<Shared>, force: bool, build: Option<&str>, times: StopTimes) -> Reply {
     static STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if build.map_or(false, |b| b != build_id()) {
         return Err("build_changed");
@@ -327,12 +332,12 @@ pub fn host_stop(shared: &Arc<Shared>, force: bool, build: Option<&str>) -> Repl
     // syncs a file, which can take seconds (a lock held by the log's fsync) or panic (a poisoned lock). It gets a budget of its own; a save that is
     // still running when the process ends changes nothing, the registry is renamed into place only at its end.
     let for_save = shared.clone();
-    within(STOP_SAVE_BUDGET, move || crate::hooks::save_registry(&for_save));
+    within(times.save, move || crate::hooks::save_registry(&for_save));
     let shared = shared.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(STOP_REPLY_DELAY); // the reply goes out first
+        std::thread::sleep(times.reply_delay); // the reply goes out first
         // a provider left behind goes on with its turn (claude does, after its input ends) and would meet the one that resumes the session
-        let until = Instant::now() + STOP_DEADLINE / 2;
+        let until = Instant::now() + times.deadline / 2;
         let sessions: Vec<_> = loop {
             match shared.sessions.try_read() {
                 Ok(list) => break list.clone(),
@@ -341,15 +346,15 @@ pub fn host_stop(shared: &Arc<Shared>, force: bool, build: Option<&str>) -> Repl
                 Err(std::sync::TryLockError::WouldBlock) => break Vec::new(),
             }
         };
-        end_providers(&sessions, STOP_DEADLINE / 2);
+        end_providers(&sessions, times.deadline / 2);
         lico_driver::stop_all(); // what an adapter runs (the browser engine) ends with the host
         crate::hooks::stopping();
         std::process::exit(0);
     });
     // Whatever the work above waits for (a session lock held for seconds, a lock that a panic poisoned), the process ends after at most this long
     // from the reply.
-    std::thread::spawn(|| {
-        std::thread::sleep(STOP_REPLY_DELAY + STOP_DEADLINE);
+    std::thread::spawn(move || {
+        std::thread::sleep(times.reply_delay + times.deadline);
         std::process::exit(0);
     });
     Ok(obj(json!({"stopping": true, "sessions": sessions})))
@@ -365,12 +370,17 @@ pub fn within(budget: Duration, work: impl FnOnce() + Send + 'static) -> bool {
     finished.recv_timeout(budget).unwrap_or(false)
 }
 
-/// How long the reply of host.stop waits for the registry to be written.
-const STOP_SAVE_BUDGET: Duration = Duration::from_millis(1500);
+/// The times of a stop: how long the reply of host.stop waits for the registry to be written (`save`), how long after the reply the work of the
+/// stop begins (`reply_delay`: the reply goes out first), and the longest the stop takes after that (`deadline`).
+#[derive(Clone, Copy)]
+struct StopTimes {
+    save: Duration,
+    reply_delay: Duration,
+    deadline: Duration,
+}
 
-const STOP_REPLY_DELAY: Duration = Duration::from_millis(300);
-/// The longest the stop takes after the reply, below the 3 s that a window waits for the old host to end.
-const STOP_DEADLINE: Duration = Duration::from_millis(2400);
+/// The times of `host_stop`: the process is gone below the 3 s that a window waits for the old host to end.
+const STOP_TIMES: StopTimes = StopTimes { save: Duration::from_millis(1500), reply_delay: Duration::from_millis(300), deadline: Duration::from_millis(2400) };
 
 pub fn session_one(shared: &Shared, session: &str) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;

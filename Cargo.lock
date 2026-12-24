@@ -827,7 +827,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "lico-agy-store",
  "lico-bots",

@@ -13,6 +13,7 @@ The small changes are swaps of a comparison, of `&&` and `||`, of `true` and `fa
 these, no more.
 
   python -m lico_measure.solid measure PATH... [--workers K]   run the changes of each file; record those that hold, say what was not noticed
+                                       [--times]               also the seconds of each part of the measure and of its ten longest changes
   python -m lico_measure.solid survey COMPONENT_DIR...         the same for every source of the components, as a table (nothing is recorded with --dry)
   python -m lico_measure.solid verify [--since REV]            run the records again (all, or those whose line changed since REV): each must still hold
   python -m lico_measure.solid again                           measure again the records that are not of the tree as it is (a changed file, changed tests)
@@ -345,9 +346,22 @@ def _empty(folder):
         shutil.rmtree(folder)
 
 
+def _reported(out):
+    """{a test program as cargo names it: the tests it said the end of} in what `cargo test` printed. A test that is not among them, in a program
+    that began, did not end."""
+    got, at = {}, None
+    for line in out.splitlines():
+        if (m := re.match(r"\s+(?:Running|Doc-tests) (.+?)(?: \(.*\))?$", line)):
+            at = got.setdefault(m.group(1), set())
+        elif at is not None and (m := re.match(r"test (.+?) \.\.\. \w", line)):
+            at.add(m.group(1))
+    return got
+
+
 def _run_tests(tree, place, package, limit, root, first=()):
     """(the end as `_end` names it, or "no_end"; what was said; seconds) of the component's own tests in `tree`, built and run in the cage: nothing
     is written outside `place` (the build under `target`, and a `scratch` that is emptied before each run), and no signal leaves it.
+    Of tests that passed, and of tests that did not end, what was said is all that `cargo test` printed: it names the tests that ended.
     With `first` (what selects a part of the tests: `--lib`, the tests inside the library) that part is built and run first, and all of it only when
     the part noticed nothing: a changed source that the first ones notice costs one build, not three. The tests as they are run whole, once."""
     if first:
@@ -375,8 +389,9 @@ def _cargo_test(tree, place, package, limit, root, only):
         return "unknown", "the cage did not end", time.monotonic() - began
     seconds = time.monotonic() - began
     if proc.returncode == NO_END:
-        return "no_end", "the tests did not end", seconds
-    return *_end(proc.returncode, out), seconds
+        return "no_end", out, seconds
+    end, said = _end(proc.returncode, out)
+    return end, out if end == "survived" else said, seconds
 
 
 def _together(work, workers):
@@ -387,43 +402,48 @@ def _together(work, workers):
         thread.join()
 
 
-def measure(paths, root=REPO, work=None, workers=4):
+def measure(paths, root=REPO, work=None, workers=4, times=None):
     """Runs the changes of each source file against the tests of its component. {path: {"built", "noticed", "missed": [(line, kind, text)], ...}}.
-    Raises SystemExit when the tests of a component fail before any change is made. What the runs left in their scratch folders is taken away at the end."""
+    `waited` names the changes that were noticed only because the tests did not end: each of them costs the whole patience of the measure.
+    Raises SystemExit when the tests of a component fail before any change is made. What the runs left in their scratch folders is taken away at the end.
+    A dictionary given as `times` is filled with the seconds of each part (`copies`, `unchanged`, `changes`) and of each change (`each`)."""
     root = Path(root)
     work = Path(work or Path(os.environ.get("LICO_BUILD_ROOT", root / "private" / "build")) / "solid").resolve()   # the short name: a socket of a test lives under it
     try:
-        return _measure(paths, root, work, workers)
+        return _measure(paths, root, work, workers, {} if times is None else times)
     finally:
         for place in work.glob("place*"):
             _empty(place / "scratch")
 
 
-def _measure(paths, root, work, workers):
-    listed = _listed(root)
+def _measure(paths, root, work, workers, times):
+    listed, began = _listed(root), time.monotonic()
     jobs = []
     for path in paths:
         text = (root / path).read_text()
         jobs += [(path, text, change) for change in changes(text)]
     workers = max(1, min(workers, len(jobs) or 1))
-    packages, limits = {}, {}
+    packages, limits, ended = {}, {}, {}
+    why = lambda run: "the tests did not end" if run[0] == "no_end" else run[1]
     for comp_dir in sorted({component_of(p) for p in paths}):
         packages[comp_dir] = tomllib.loads((root / "components" / comp_dir / "Cargo.toml").read_text())["package"]["name"]
     trees = [work / f"tree{i}" for i in range(workers)]
     for tree in trees:
         _mirror(root, tree, listed)
+    times["copies"], began = time.monotonic() - began, time.monotonic()
     for comp_dir, package in packages.items():                  # the tests as they are must pass, in every copy: that also builds each copy once
         firsts = [None] * workers
         def first(i, package=package):
             firsts[i] = _run_tests(trees[i], work / f"place{i}", package, 1800, root)
         _together(first, workers)
         if any(f[0] != "survived" for f in firsts):
-            raise SystemExit(f"{package}: its own tests do not pass as the tree is, so nothing can be said: {next(f for f in firsts if f[0] != 'survived')[1]}")
+            raise SystemExit(f"{package}: its own tests do not pass as the tree is, so nothing can be said: {why(next(f for f in firsts if f[0] != 'survived'))}")
         again = _run_tests(trees[0], work / "place0", package, 1800, root)        # built by now: how long the tests alone take
         if again[0] != "survived":
-            raise SystemExit(f"{package}: its own tests passed once and not when they were run again, so nothing can be said: {again[1]}")
-        limits[comp_dir] = max(PATIENCE[0], PATIENCE[1] * again[2])
-    results, lock, queue = {p: {"built": 0, "noticed": 0, "no_end": 0, "no_build": 0, "missed": []} for p in paths}, threading.Lock(), list(reversed(jobs))
+            raise SystemExit(f"{package}: its own tests passed once and not when they were run again, so nothing can be said: {why(again)}")
+        limits[comp_dir], ended[comp_dir] = max(PATIENCE[0], PATIENCE[1] * again[2]), _reported(again[1])
+    times["unchanged"], began, each = time.monotonic() - began, time.monotonic(), times.setdefault("each", [])
+    results, lock, queue = {p: {"built": 0, "noticed": 0, "no_end": 0, "no_build": 0, "missed": [], "waited": []} for p in paths}, threading.Lock(), list(reversed(jobs))
 
     def worker(i):
         while True:
@@ -436,11 +456,15 @@ def _measure(paths, root, work, workers):
             target_file = trees[i] / path
             target_file.write_text("\n".join(lines))
             try:
-                result, said, _ = _run_tests(trees[i], work / f"place{i}", packages[component_of(path)], limits[component_of(path)], root, ("--lib",))
+                result, said, seconds = _run_tests(trees[i], work / f"place{i}", packages[component_of(path)], limits[component_of(path)], root, ("--lib",))
             finally:
                 target_file.write_text(text)
             with lock:
                 got = results[path]
+                each.append((seconds, path, no, kind, result))
+                if result == "no_end":
+                    left = sorted(t for program, tests in _reported(said).items() for t in ended[component_of(path)].get(program, set()) - tests)
+                    got["waited"].append((no, kind, text.split("\n")[no - 1].strip()[:150] + (f"   [did not end: {', '.join(left[:4])}]" if left else "")))
                 if result == "no_build":
                     got["no_build"] += 1
                 else:
@@ -452,8 +476,10 @@ def _measure(paths, root, work, workers):
                         got["missed"].append((no, kind, text.split("\n")[no - 1].strip()[:150] + how))
 
     _together(worker, workers)
+    times["changes"] = time.monotonic() - began
     for got in results.values():
         got["missed"].sort()
+        got["waited"].sort()
     return results
 
 
@@ -497,6 +523,8 @@ def report(results, say=print):
             + (f" ({got['no_build']} did not build)" if got["no_build"] else "") + f"  {path}")
         for no, kind, text in got["missed"]:
             say(f"    not noticed: line {no} ({kind}): {text}")
+        for no, kind, text in got.get("waited", ()):
+            say(f"    noticed only by tests that did not end: line {no} ({kind}): {text}")
     built, noticed = sum(g["built"] for g in results.values()), sum(g["noticed"] for g in results.values())
     say(f"{sum(holds(g) for g in results.values())} of {len(results)} file(s) solid; {noticed} of {built} changes noticed")
 
@@ -510,7 +538,7 @@ def main(argv=None):
         at = args.index(name)
         del args[at]
         return True if flag else args.pop(at)
-    workers, since, dry = int(opt("--workers", "4")), opt("--since"), opt("--dry", False, flag=True)
+    workers, since, dry, timed = int(opt("--workers", "4")), opt("--since"), opt("--dry", False, flag=True), opt("--times", False, flag=True)
     mode, rest = (args[0] if args else "list"), args[1:]
     found = records(REPO)
     if mode == "list":
@@ -544,8 +572,15 @@ def main(argv=None):
     if mode not in ("measure", "survey") or not paths or any(component_of(p) is None for p in paths):
         print(__doc__)
         return 2
-    results = measure(paths, workers=workers)
+    times = {}
+    results = measure(paths, workers=workers, times=times)
     report(results)
+    if timed:
+        print(f"seconds: {times['copies']:.1f} the copies, {times['unchanged']:.1f} the tests as they are, {times['changes']:.1f} the changes ({len(times['each'])} on {workers} worker(s))")
+        took = sorted(e[0] for e in times["each"])
+        print(f"  a change: least {took[0]:.1f} s, middle {took[len(took) // 2]:.1f} s, most {took[-1]:.1f} s; all of them one after another {sum(took):.1f} s")
+        for seconds, path, no, kind, result in sorted(times["each"], reverse=True)[:10]:
+            print(f"  {seconds:6.1f} s  {result:8s}  {path}:{no} ({kind})")
     if not dry:
         record(results)
     return 0 if all(holds(g) or not g["built"] for g in results.values()) else 1

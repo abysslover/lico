@@ -250,7 +250,9 @@ fn a_replay_whose_lines_are_no_longer_in_the_record_tells_the_reader_to_begin_ag
     let session = add(&shared, ID, 10, 4);
     empty_the_record(&shared, ID);
     let sub = Sub::new(1 << 20);
-    replay(&session, &sub, ID, 2);
+    let (of, to) = (session.clone(), sub.clone());
+    // on a thread of its own: a replay that read nothing and went on reading would otherwise hold this test
+    assert!(within(Duration::from_secs(5), move || replay(&of, &to, ID, 2)), "the replay did not end in 5 s");
     let got = sent(&sub);
     assert_eq!((seqs(&got), overflows(&got), got.len()), (vec![], 1, 1));
     assert!(session.lock().unwrap().subs.is_empty());

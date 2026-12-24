@@ -65,7 +65,8 @@ fn the_stop_waits_for_a_session_lock_that_is_let_go_within_its_wait() {
     });
     now.1.recv().unwrap();
     let from = Instant::now();
-    end_providers(&[session], Duration::from_secs(10));
+    // on a thread of its own: a stop that never returned would otherwise hold this test
+    assert!(within(Duration::from_secs(5), move || end_providers(&[session], Duration::from_secs(10))), "the stop did not return in 5 s");
     assert!(stopped.load(Ordering::Relaxed), "the session was reached once its lock was let go");
     assert!(from.elapsed() >= Duration::from_millis(300) && from.elapsed() < Duration::from_secs(5), "it took {:?}", from.elapsed());
     let _ = std::fs::remove_dir_all(&dir);

@@ -40,9 +40,9 @@ fn the_stop_returns_and_ends_the_providers_whatever_state_a_session_lock_is_in()
     });
     held_now.1.recv().unwrap();
     let mut providers = [provider(), provider(), provider()]; // none is a session's own pid: only the list outside the locks can reach them
-    let from = Instant::now();
-    end_providers(&[held, poisoned, free], Duration::from_millis(500));
-    assert!(from.elapsed() < Duration::from_secs(3), "the stop took {:?}", from.elapsed());
+    let sessions = [held, poisoned, free];
+    // on a thread of its own: a stop that never returned would otherwise hold this test, and the test would say nothing
+    assert!(within(Duration::from_secs(3), move || end_providers(&sessions, Duration::from_millis(100))), "the stop did not return in 3 s");
     for provider in providers.iter_mut() {
         let until = Instant::now() + Duration::from_secs(2);
         while provider.try_wait().unwrap().is_none() {
@@ -59,8 +59,8 @@ fn within_returns_by_the_budget_whatever_the_work_does() {
     assert!(within(Duration::from_secs(2), || {}), "a quick job finishes inside the budget");
     assert!(from.elapsed() < Duration::from_millis(500));
     let from = Instant::now();
-    assert!(!within(Duration::from_millis(300), || thread::sleep(Duration::from_secs(3))), "a slow job is given up");
-    assert!(from.elapsed() >= Duration::from_millis(300) && from.elapsed() < Duration::from_millis(1500), "it took {:?}", from.elapsed());
+    assert!(!within(Duration::from_millis(100), || thread::sleep(Duration::from_secs(3))), "a slow job is given up");
+    assert!(from.elapsed() >= Duration::from_millis(100) && from.elapsed() < Duration::from_millis(1500), "it took {:?}", from.elapsed());
     let from = Instant::now();
     assert!(!within(Duration::from_secs(2), || panic!("the work panicked on purpose")), "a panic is not a finished job");
     assert!(from.elapsed() < Duration::from_millis(500), "a panic returns at once, it took {:?}", from.elapsed());
@@ -80,7 +80,7 @@ impl crate::hooks::Part for Marker {
 }
 
 /// The stop ends the process it runs in, so this test runs itself again in a child process (the first half) and the child (the second half) asks
-/// host_stop for a stop while one session lock is held for 8 s, then prints how long the reply took.
+/// for a stop (with short times) while one session lock is held for 8 s, then prints how long the reply took.
 #[test]
 fn the_stop_reply_does_not_wait_for_a_session_lock_that_is_held() {
     if std::env::var(CHILD).is_err() {
@@ -125,7 +125,15 @@ fn the_stop_reply_does_not_wait_for_a_session_lock_that_is_held() {
     });
     now.recv().unwrap();
     let from = Instant::now();
-    let reply = host_stop(&shared, true, None);
+    let reply = stop_within(&shared, true, None, super::test_support::SHORT_STOP);
     println!("REPLY ms={} ok={}", from.elapsed().as_millis(), reply.is_ok());
-    thread::sleep(Duration::from_secs(20)); // the stop ends this process long before
+    if reply.is_ok() {
+        thread::sleep(Duration::from_secs(8)); // the stop ends this process long before; a stop that was refused ends nothing, and is not waited for
+    }
+}
+
+#[test]
+fn the_host_is_gone_before_the_three_seconds_a_window_waits_for_it() {
+    assert!(STOP_TIMES.reply_delay + STOP_TIMES.deadline < Duration::from_secs(3));
+    assert!(STOP_TIMES.save + STOP_TIMES.reply_delay < Duration::from_secs(3), "the reply itself, when the registry is not written in its time");
 }

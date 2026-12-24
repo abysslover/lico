@@ -322,9 +322,21 @@ def test_a_change_that_makes_the_tests_run_without_end_is_stopped_counted_as_not
                   '    const EIGHT: &str = include_str!("../../../tests/fixtures/eight.txt");\n}\n')
     write(root, {"tests/fixtures/eight.txt": "8\n"})          # a source may read a fixture of the tree: the copy holds those too
     monkeypatch.setattr(solid, "PATIENCE", (5.0, 2))
-    got = solid.measure([LIB], root=root, work=tmp_path / "work", workers=1)[LIB]
+    times, said = {}, []
+    results = solid.measure([LIB], root=root, work=tmp_path / "work", workers=1, times=times)
+    got = results[LIB]
     assert got["built"] == 3 and got["noticed"] == 3 and got["missed"] == [], f"`<=` to `>`, `break;` to `continue;` (a loop without end), `+=` to `-=`: {got}"
     assert got["no_end"] >= 1, "the loop without end is counted among those noticed, and apart: a record earned by waiting is worth less"
+    assert (5, "break", "break;   [did not end: tests::halves]") in got["waited"] and len(got["waited"]) == got["no_end"], (
+        f"each change that was noticed only by waiting is named, with the tests that did not end: {got}")
+    solid.report(results, said.append)
+    assert "    noticed only by tests that did not end: line 5 (break): break;   [did not end: tests::halves]" in said, said
+    printed = ("     Running unittests src/lib.rs (target/gate/deps/lico_tiny-0f)\n\nrunning 3 tests\ntest tests::one ... ok\ntest tests::two ... FAILED\n"
+               "     Running tests/contract.rs (target/gate/deps/contract-4a)\n\nrunning 1 test\n   Doc-tests lico_tiny\ntest src/lib.rs - f (line 3) ... ok\n")
+    assert solid._reported(printed) == {"unittests src/lib.rs": {"tests::one", "tests::two"}, "tests/contract.rs": set(), "lico_tiny": {"src/lib.rs - f (line 3)"}}
+    waited = [seconds for seconds, path, no, kind, result in times["each"] if result == "no_end"]
+    assert len(times["each"]) == 3 and waited and min(waited) >= 5.0, f"the seconds of each change are kept, and the waiting is the patience: {times}"
+    assert times["changes"] >= sum(s for s, *_ in times["each"]) - 0.5 and times["unchanged"] > 0, "one worker: the changes take what each of them took"
 
 
 def test_what_a_changed_source_does_stays_in_the_cage(tmp_path, monkeypatch):
@@ -384,7 +396,7 @@ def test_the_measure_runs_the_tests_of_the_component_for_each_change_and_says_wh
     loose = f"#[cfg(test)]\nmod tests {{\n    use super::*;\n    #[test]\n    fn loose() {{ assert!(larger(2, 1) && !larger(1, 1)); assert!(both(true, true)); {even} }}\n}}\n"
     a_crate(root, source + strict)
     got = solid.measure([lib], root=root, work=tmp_path / "work", workers=1)
-    assert got[lib] == {"built": 7, "noticed": 7, "no_end": 0, "no_build": 1, "missed": []}, (
+    assert got[lib] == {"built": 7, "noticed": 7, "no_end": 0, "no_build": 1, "missed": [], "waited": []}, (
         "eight changes; `break;` for `continue;` does not build, and a change that does not build shows nothing; "
         "`depth(n + 1)` never comes back and the test program dies of it, which is a change noticed")
     assert solid.record(got, root=root) == [lib] and solid.records(root)[lib]["changes"] == 7
@@ -425,7 +437,7 @@ def test_the_tests_inside_the_library_run_first_and_the_rest_only_when_they_noti
         return start(argv, *more, **how)
     monkeypatch.setattr(solid.subprocess, "Popen", seen)
     got = solid.measure([LIB], root=root, work=tmp_path / "work", workers=1)[LIB]
-    assert got == {"built": 2, "noticed": 2, "no_end": 0, "no_build": 0, "missed": []}, "`>` is held inside the library, `&&` only by the test beside it"
+    assert got == {"built": 2, "noticed": 2, "no_end": 0, "no_build": 0, "missed": [], "waited": []}, "`>` is held inside the library, `&&` only by the test beside it"
     as_it_is = [lib for larger, both, lib in runs if (larger, both) == ("a > b", "a && b")]
     assert as_it_is == [False, False], f"unchanged, the tests are run whole and twice, the library's not first: {runs}"
     assert [lib for larger, both, lib in runs if larger != "a > b"] == [True], f"a change the library notices is built and run once: {runs}"

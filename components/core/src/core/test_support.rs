@@ -3,6 +3,10 @@
 use super::*;
 use std::path::Path;
 
+/// The times of a stop in a test: its rules are the same, and the process is gone a third of a second after the reply (the registry keeps the
+/// time it has for a stop of the host: a part that writes at once is not waited for).
+pub const SHORT_STOP: StopTimes = StopTimes { reply_delay: Duration::from_millis(20), deadline: Duration::from_millis(300), ..STOP_TIMES };
+
 pub fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("lico_core_ops_{name}_{}", random_hex(6)));
     std::fs::create_dir_all(dir.join("log")).unwrap();
