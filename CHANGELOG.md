@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.18 — 2026-12-25 (`M30-P19`)
+
+- **Nothing you see changes. A small change inside a source file that its own tests hold is checked in 16 s from the edit to the end of the gate, where it took about 43 s; the gate of it takes 6.2 s, 35.6 s before.** Measured with a real change of one line in `lico-creds`, step by step.
+  - **The build and the tests were never the slow part**: the component's own tests 0.4 s, the program built again 2.2 s (5.2 s and 2.6 s for the kernel).
+  - **A change of the records runs the tests of the records.** Measuring a file again writes its record, and that ran the tests of the tool (20.7 s of a made crate in the cage), which read no record of the tree.
+  - **The look at the records that every commit runs takes 0.46 s**, 2.78 s before: the lexer of the measure takes the plain runs of a source at once. It gives what it gave on every Rust source of the tree and on 20,000 made texts.
+- **Limits**: ten seconds are reached for the edit, not for every commit. The largest file of the kernel takes more than four minutes from the edit to the end of the gate: 198 s to measure its 91 small faults again, and 35 s for the own tests of the ten components that depend on the kernel. The version line of a phase and the build from two clean clones of a publication are as they were.
+
 ## 0.10.17 — 2026-12-25 (`M30-P18`)
 
 - **Nothing you see changes. The component of the keys (`lico-creds`: the wire to the keyring of the desktop, the keyring, the list of references, the command `lico cred`) is held by its own tests: they notice 86 of 86 small faults, 10 of 102 before. One defect was found on the way and repaired.**

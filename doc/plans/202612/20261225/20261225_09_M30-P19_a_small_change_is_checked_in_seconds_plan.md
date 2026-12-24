@@ -1,7 +1,7 @@
 # M30-P19 Plan: A small change is checked in seconds
 
-- Status: in_progress
-- Version: 1.0.0
+- Status: done (2026-12-25, `lico 0.10.18`)
+- Version: 1.0.1
 - Branch: `phase/M30-P19-a-change-in-ten-seconds`
 - Base: `main` at `03fb4331` (`lico 0.10.17`)
 - Target release: `0.10.18`

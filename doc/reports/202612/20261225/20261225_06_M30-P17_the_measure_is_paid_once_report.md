@@ -1,10 +1,11 @@
 # M30-P17 Report: The measure is paid once, and no test waits out a constant
 
 - Status: done (2026-12-25, `lico 0.10.16`)
-- Version: 1.0.0
+- Version: 1.0.1
 - Plan: [M30-P17 plan](../../../plans/202612/20261225/20261225_05_M30-P17_the_measure_is_paid_once_plan.md) (1.0.1)
 - Branch: `phase/M30-P17-the-measure-is-paid-once`
 - Verdict: pending (nothing of the window changed; the times are the evidence)
+- Published: 2026-12-25, pull request #58 (with the other of the two), `main` at `03fb4331`
 
 ## What a person sees
 

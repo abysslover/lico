@@ -1,10 +1,11 @@
 # M30-P18 Report: The keys are held by their own tests
 
 - Status: done (2026-12-25, `lico 0.10.17`)
-- Version: 1.0.0
+- Version: 1.0.1
 - Plan: [M30-P18 plan](../../../plans/202612/20261225/20261225_07_M30-P18_the_keys_are_held_by_their_own_tests_plan.md) (1.0.1)
 - Branch: `phase/M30-P18-the-keys-are-solid`
 - Verdict: pending (nothing of the window changed; the measure log is the evidence)
+- Published: 2026-12-25, pull request #58 (with the other of the two), `main` at `03fb4331`
 
 ## What a person sees
 
