@@ -54,6 +54,12 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
             return Err("chat_running_elsewhere");
         }
     }
+    // the same for a conversation of agy that no session of this host holds (M31-P02f): until then only the window refused it, from the mark on its card
+    if let (Some(sid), "agy", false) = (chosen.resume_id.as_deref(), kind, asked_latest) {
+        if holder_of(shared, kind, sid).is_none() && crate::chats::agy_live_reason_of(chosen.cwd.as_deref(), sid).is_some() {
+            return Err("chat_running_elsewhere");
+        }
+    }
     if let (Some(conversation), true) = (chosen.resume_id.as_deref(), driver_kind) {
         // a conversation of a program in a folder is held by one session at a time: a running one is shown again, a disconnected one is resumed in place
         if let Some((open, state)) = holder_of(shared, kind, conversation) {

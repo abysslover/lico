@@ -570,6 +570,16 @@ pub fn live_reason_of(shared: &Shared, account: Option<&str>, cwd: &str, ssh_hos
     Ok(found.first().and_then(|i| i.live))
 }
 
+/// Why the conversation `session` of agy is thought to be written by another program right now, if it is (`M31-P02f`): judged as its card in the list is (`live.rs`). One the
+/// file of the home does not list is judged in the folder `cwd` by the processes alone.
+pub fn agy_live_reason_of(cwd: Option<&str>, session: &str) -> Option<&'static str> {
+    let listed = agy::home().map(|home| agy::load(&home)).unwrap_or_default().into_iter().find(|c| c.id == session);
+    let unlisted = || agy::Conversation { id: session.to_string(), title: String::new(), cwd: cwd.map(str::to_string), updated: 0 };
+    let mut found = [agy::item(listed.unwrap_or_else(unlisted))];
+    live::mark(&mut found);
+    found[0].live
+}
+
 /// The accounts whose home on this machine keeps the conversation `session` of `provider` for the folder `cwd` (`M31-P02`): a creation that names a conversation and no
 /// account continues it in the home that keeps it. The home of the provider itself answers with its reserved id.
 pub fn homes_of(shared: &Shared, provider: &str, cwd: &str, session: &str, port: &dyn AccountsPort) -> Vec<String> {

@@ -1,4 +1,4 @@
-# lico-chats 0.0.8: the specification
+# lico-chats 0.0.9: the specification
 
 **Purpose.** Discover and index Claude, Codex, and agy chats across local and SSH accounts or native provider homes, seed and follow resumed transcripts, serve session history/stamps readback, expose native account entries, and run provider record checks without depending on `lico-host`.
 
@@ -28,7 +28,7 @@ The code was extracted from `src/host/hostd/src/` (`claude_home.rs`, `native.rs`
 ### `chats`
 | Name | Meaning |
 |---|---|
-| `chats::{collect, session_chats, live_reason_of, latest_chat, others, sentence}` | Full-pagination chat discovery (`session.chats`), live-process gating (`live`), latest-chat lookup, and cross-account hint formatting. |
+| `chats::{collect, session_chats, live_reason_of, agy_live_reason_of, latest_chat, others, sentence}` | Full-pagination chat discovery (`session.chats`), live-process gating (`live`), latest-chat lookup, and cross-account hint formatting. |
 | `chats::homes_of` | The accounts whose home on this machine keeps a conversation of a provider for a folder (M31-P02): a creation that names a conversation and no account continues it in the one home that keeps it; the home of the provider itself answers with its reserved id. |
 | `chats::model_of` | The model a Claude Code conversation last ran on (M31-P03), read from the end of its record on this machine in the home of the account: the `message.model` of the last answer of the conversation itself (not of a sub-agent kept in the same record, not a line the program made up) when it is a name that can be given to the program (letters, digits, `.`, `_`, `-`, at most 60, never one that reads as an option). None for another provider, a record that is not here or is not a plain file, and a record whose last 16 MiB name none. |
 | `chats::{prewarm, count_of, list_size, set_scan_max}` | Incremental mtime/size-keyed per-home chat index and background warm-up. |
@@ -53,7 +53,7 @@ Operations return `Result<_, &'static str>` (`"bad_request"`, `"unknown_account"
 
 ## Versioning
 
-`0.0.8` (`Cargo.toml` and `RECEIPT.json`): a conversation of agy is known to be kept on this machine by the file of the home that lists it (M31-P02e); no signature changed. 0.0.7: the processes of agy are looked at as those of the other two programs are (M31-P02d); no signature changed. 0.0.6: `chats::model_of` added (M31-P03). 0.0.5: a Claude process in a chat's folder that keeps its records in another home is asked which home, by two names of its environment (M31-P02a); no signature changed. 0.0.4: `chats::homes_of` added, and a chat written a moment ago is live only while a program can be its writer (M31-P02). 0.0.3: `chats::kept::found` added (M30-P03). 0.0.2: `chats::kept` and `show_whole` added, and the list of a folder of another computer also names the Local LLM chats kept there (M30-P02). Breaking changes to public signatures or `AccountsPort` require a version bump.
+`0.0.9` (`Cargo.toml` and `RECEIPT.json`): `chats::agy_live_reason_of` added, the rule for one conversation of agy (M31-P02f). 0.0.8: a conversation of agy is known to be kept on this machine by the file of the home that lists it (M31-P02e); no signature changed. 0.0.7: the processes of agy are looked at as those of the other two programs are (M31-P02d); no signature changed. 0.0.6: `chats::model_of` added (M31-P03). 0.0.5: a Claude process in a chat's folder that keeps its records in another home is asked which home, by two names of its environment (M31-P02a); no signature changed. 0.0.4: `chats::homes_of` added, and a chat written a moment ago is live only while a program can be its writer (M31-P02). 0.0.3: `chats::kept::found` added (M30-P03). 0.0.2: `chats::kept` and `show_whole` added, and the list of a folder of another computer also names the Local LLM chats kept there (M30-P02). Breaking changes to public signatures or `AccountsPort` require a version bump.
 
 ## Tests
 

@@ -25,11 +25,11 @@ from tests.adapter_helpers import usual_umask, wait_for
 from tests.adapter_helpers import claude_args
 
 
-def _fake_claude(root: Path) -> str:
-    """A program that /proc names `claude` (a script is named after its file) and that waits, a second at a time, for up to ten minutes; it ignores its arguments."""
+def _fake_claude(root: Path, name: str = "claude") -> str:
+    """A program that /proc names `claude`, or `name` (a script is named after its file), and that waits, a second at a time, for up to ten minutes; it ignores its arguments."""
     bindir = root / "fakebin"
     bindir.mkdir(exist_ok=True)
-    target = bindir / "claude"
+    target = bindir / name
     target.write_text("#!/bin/sh\ni=0\nwhile [ $i -lt 600 ]; do sleep 1; i=$((i+1)); done\n")
     target.chmod(0o755)
     return str(target)

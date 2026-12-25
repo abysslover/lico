@@ -9,6 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.40 — 2026-12-25 (`M31-P02f`)
+
+- **The host refuses a conversation of agy that another program holds.** Since `0.10.37` the window refused it from the mark on its card, but the host skipped the rule for agy: a creation from the command line (`lico session create --kind agy --resume ID`) or from the start command continued a conversation a terminal of agy still held. The host now asks the same rule and answers `chat_running_elsewhere`; nothing is started. `lico-chats 0.0.9` (`chats::agy_live_reason_of`).
+
 ## 0.10.39 — 2026-12-25 (`M31-P02e`)
 
 - **A conversation of agy whose terminal ended a moment ago opens at once.** It was refused for 180 seconds after its last line, the `/exit` of the terminal included, with the words that it runs in another terminal, although no process held it: a chat written a moment ago is free only when it is known to be kept on a disk of this machine, and that was asked of a transcript a conversation of agy does not carry in the list. It is now asked of the file of the home that lists the conversations of agy. `0.10.37` said this already worked; it did not. `lico-chats 0.0.8`.

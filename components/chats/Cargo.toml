@@ -1,6 +1,6 @@
 [package]
 name = "lico-chats"
-version = "0.0.8"
+version = "0.0.9"
 edition = "2021"
 description = "Chat indexing, live external-process detection, transcript seeding/following, readback, native home entries, and provider record checking, without host state ownership."
 publish = false

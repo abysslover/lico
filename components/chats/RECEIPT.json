@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.3,
-    "peak_mib": 82.7,
-    "wall_s": 1.06
+    "compile_s": 2.5,
+    "peak_mib": 62.2,
+    "wall_s": 0.94
   },
   "date": "2026-12-25",
-  "hash": "38f231ae3ef6559f0142461f3255c8735fdfee919bc4a1d32cd04edeb30905e5",
+  "hash": "e7df0f36796e0eca79d6db50c98f10842d7db188c9e72a9b9b55bcaabf09b47c",
   "inputs": {
     "dependencies": [
       {
@@ -74,11 +74,11 @@
     "files": [
       [
         "Cargo.toml",
-        "0fb75c4666fdf3d1da92d56363aee396d8228c5fcc2a2bf88c44cf4d81d2d131"
+        "e8a113f3b88d0e04c9905e433ef98a0f59ece86f9e86bb704f2d02f95def7c30"
       ],
       [
         "SPEC.md",
-        "430deb2d4fe5ced5a59ff32e34fbcbcf3ef5c152789056e7e951e92621c9f55a"
+        "a1f42646b69f3e8b7912a0752d90d0ff5a95af47559b1d928f48da892f14c25d"
       ],
       [
         "src/chats/agy.rs",
@@ -126,7 +126,7 @@
       ],
       [
         "src/chats/mod.rs",
-        "1126002ce6eb5fade9b9919890ea0e19f6f4ab4bfce81915a8520c337a775c20"
+        "bf9f48cf8093c1e2a42c4031df7b234b964a45e64aee40f48883df0204f2ec73"
       ],
       [
         "src/chats/model.rs",
@@ -198,7 +198,7 @@
     "ignored": 0,
     "passed": 79
   },
-  "surface_hash": "d7d3a77f23771bcdd1b1500a8faf973d5621ec52842f89848d49abeebd69d3be",
+  "surface_hash": "29d295cc36fbd37d74bb30069e736f4811ff023bff6d07d58f63def1b4878967",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.8"
+  "version": "0.0.9"
 }

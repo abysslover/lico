@@ -6,6 +6,7 @@ and never in a new conversation put in its place. What the real program does wit
 """
 
 import json
+import subprocess
 from pathlib import Path
 
 from lico_measure.p02 import ProtoConn as Conn
@@ -15,6 +16,7 @@ from tests.test_agy_chats import prompt, write_history
 from tests.test_agy_session import agy_host, folder_in, lines_of, new_agy, records, refused, say, sent, started_as, status_of
 from tests.adapter_helpers import wait_for
 from tests.account_helpers import hard_stop, registered
+from tests.test_running_elsewhere import _fake_claude
 
 CONVERSATION = "3f2a9c1e-7b4d-4e55-9a60-1d2c3b4a5f66"
 OTHER = "8c1d0e47-2a9b-4f63-b5d8-0e7f6a5b4c33"
@@ -68,8 +70,20 @@ def test_a_conversation_named_by_its_id_opens_a_session_in_its_folder_and_one_se
         host, log, received = agy_host(directory)
         try:
             conn = Conn(host.socket)
-            made = conn.call(op="session.create", kind="agy", cwd=str(folder), resume_id=CONVERSATION)
-            assert made["ok"] == 1 and "already_open" not in made, made
+
+            def create():
+                return conn.call(op="session.create", kind="agy", cwd=str(folder), resume_id=CONVERSATION)
+
+            # a terminal of agy that Lico did not start holds the conversation its command line names: the host refuses it (M31-P02f), and takes it once the terminal ended
+            terminal = subprocess.Popen([_fake_claude(Path(directory), "agy"), "--conversation", CONVERSATION], cwd=directory)
+            try:
+                held = create()
+            finally:
+                terminal.kill()
+                terminal.wait()
+            assert held.get("error") == "chat_running_elsewhere" and conn.call(op="status")["sessions"] == [], held
+            made = wait_for(lambda: (r := create()) and r["ok"] == 1 and r)  # the list of processes is kept for 2 s
+            assert "already_open" not in made, made
             sid, generation = made["session"], made["generation"]
             wait_for(lambda: opened(received) == [("session/resume", CONVERSATION)])
             say(conn, sid, generation, "a", "again")
