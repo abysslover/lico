@@ -1,7 +1,8 @@
 # M31-P07 Report: The two roles of agy's Orchestrator are chosen
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #74, main at 3cc2b159
+- Version: 1.0.1
 - Plan: [M31-P07 plan](../../../plans/202612/20261225/20261225_34_M31-P07_the_two_roles_of_agys_orchestrator_are_chosen_plan.md) (1.0.0)
 - Branch: `phase/M31-P07-the-two-roles-of-agys-orchestrator`
 - Verdict: pending (the inspection in the installed program needs a turn on the owner's account)
