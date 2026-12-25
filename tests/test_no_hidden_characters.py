@@ -36,28 +36,95 @@ def reason(c):
     return "default-ignorable" if any(low <= ord(c) <= high for low, high in IGNORABLE) else None
 
 
-def tracked_text(root):
-    if (root / ".git").exists():
-        names = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True).stdout.decode().split("\0")
-        paths = [Path(n) for n in names if n]
-    else:
-        paths = [p.relative_to(root) for p in root.rglob("*") if not any(part in SKIPPED or part.startswith("build") for part in p.relative_to(root).parts[:-1])]
-    for path in sorted(paths):
-        full = root / path
-        if full.is_symlink() or not full.is_file():
+def _decode_text(raw):
+    if b"\0" in raw:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _read_disk_text(full):
+    if full.is_symlink() or not full.is_file():
+        return None
+    return _decode_text(full.read_bytes())
+
+
+def _git_tracked_text(root):
+    ls = subprocess.run(["git", "-C", str(root), "ls-files", "-s", "-z"], capture_output=True, check=True).stdout
+    diff = subprocess.run(["git", "-C", str(root), "diff-files", "--name-only", "-z"], capture_output=True, check=True).stdout
+    dirty = {name.decode("utf-8") for name in diff.split(b"\0") if name}
+    entries = []
+    for raw_entry in ls.split(b"\0"):
+        if not raw_entry:
             continue
-        raw = full.read_bytes()
-        try:
-            text = raw.decode("utf-8") if b"\0" not in raw else None
-        except UnicodeDecodeError:
-            text = None
+        meta, raw_path = raw_entry.split(b"\t", 1)
+        mode, oid, stage = meta.decode("ascii").split(" ")
+        entries.append((raw_path.decode("utf-8"), mode, oid, stage))
+    clean_oids = list(dict.fromkeys(
+        oid for name, mode, oid, stage in entries
+        if name not in dirty and stage == "0" and mode in ("100644", "100755")
+    ))
+    blobs = {}
+    if clean_oids:
+        batch = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "--batch"],
+            input="".join(f"{oid}\n" for oid in clean_oids).encode("ascii"),
+            capture_output=True,
+            check=True,
+        ).stdout
+        pos = 0
+        for oid in clean_oids:
+            end = batch.index(b"\n", pos)
+            parts = batch[pos:end].decode("ascii").split(" ")
+            pos = end + 1
+            if len(parts) < 3:
+                continue
+            size = int(parts[2])
+            raw = batch[pos:pos + size]
+            pos += size + 1
+            if parts[1] == "blob":
+                blobs[oid] = _decode_text(raw)
+    for name, mode, oid, stage in sorted(entries, key=lambda item: Path(item[0])):
+        if name in dirty or stage != "0":
+            text = _read_disk_text(root / name)
+        elif mode in ("100644", "100755") and oid in blobs:
+            text = blobs[oid]
+        else:
+            continue
+        if text is not None:
+            yield str(Path(name)), text
+
+
+def _iter_tracked_text(root):
+    if (root / ".git").exists():
+        yield from _git_tracked_text(root)
+        return
+    paths = [p.relative_to(root) for p in root.rglob("*") if not any(part in SKIPPED or part.startswith("build") for part in p.relative_to(root).parts[:-1])]
+    for path in sorted(paths):
+        text = _read_disk_text(root / path)
         if text is not None:
             yield str(path), text
+
+
+_REPO_CACHE = None
+
+
+def tracked_text(root):
+    global _REPO_CACHE
+    if root == REPO:
+        if _REPO_CACHE is None:
+            _REPO_CACHE = tuple(_iter_tracked_text(root))
+        return _REPO_CACHE
+    return _iter_tracked_text(root)
 
 
 def found_in(root):
     found = []
     for path, text in tracked_text(root):
+        if text.isascii() and not ASCII_CONTROL.search(text):
+            continue
         for number, line in enumerate(text.split("\n"), 1):                       # not splitlines(): U+2028 and its kin would end a line there
             if line.isascii() and not ASCII_CONTROL.search(line):
                 continue
@@ -91,6 +158,8 @@ def test_the_scan_names_file_line_and_code_point_in_any_kind_of_file_and_leaves_
 def middle_dots_in(root):
     found = []
     for path, text in tracked_text(root):
+        if MIDDLE_DOT not in text and not SPELLED.search(text):
+            continue
         for number, line in enumerate(text.split("\n"), 1):
             found += [f"{path}:{number}: U+00B7"] * line.count(MIDDLE_DOT)
             found += [f"{path}:{number}: U+00B7 spelled {m.group(0)}" for m in SPELLED.finditer(line)]
@@ -113,3 +182,33 @@ def test_the_middle_dot_scan_names_file_and_line_and_leaves_a_slash_the_name_of_
     (tmp_path / "image.bin").write_bytes(b"\x00" + MIDDLE_DOT.encode())
     assert middle_dots_in(tmp_path) == [f"page.html:1: U+00B7 spelled &{ITS_NAME};", "tab.rs:1: U+00B7", f"tab.rs:2: U+00B7 spelled {short}", f"tab.rs:2: U+00B7 spelled {long}",
                                         f"test_x.py:1: U+00B7 spelled {old}"]
+
+
+def test_git_scan_catches_committed_and_unstaged_dirty_files_and_skips_deleted(tmp_path):
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), *args], capture_output=True, check=True)
+
+    git("init")
+    git("config", "user.name", "Test User")
+    git("config", "user.email", "test@example.com")
+    (tmp_path / "committed.txt").write_text("a" + chr(0x200B) + "b\n")
+    (tmp_path / "dirty_dot.txt").write_text("ok\n")
+    (tmp_path / "dirty_zwsp.txt").write_text("ok\n")
+    (tmp_path / "gone.txt").write_text("ok\n")
+    git("add", "committed.txt", "dirty_dot.txt", "dirty_zwsp.txt", "gone.txt")
+    git("commit", "-m", "initial")
+
+    (tmp_path / "dirty_dot.txt").write_text(f"a{MIDDLE_DOT}b\n")
+    (tmp_path / "dirty_zwsp.txt").write_text("x" + chr(0x200B) + "y\n")
+    (tmp_path / "gone.txt").unlink()
+
+    assert found_in(tmp_path) == ["committed.txt:1: U+200B (Cf)", "dirty_zwsp.txt:1: U+200B (Cf)"]
+    assert middle_dots_in(tmp_path) == ["dirty_dot.txt:1: U+00B7"]
+
+    (tmp_path / "committed.txt").write_text("ab\n")
+    git("add", "committed.txt")
+    git("commit", "-m", "clean committed")
+    git("checkout", "--", "dirty_dot.txt", "dirty_zwsp.txt", "gone.txt")
+
+    assert found_in(tmp_path) == []
+    assert middle_dots_in(tmp_path) == []
