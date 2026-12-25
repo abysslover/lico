@@ -1,7 +1,8 @@
 # M30-P23 Report: Runner hygiene and `arch_guards` selection narrowing
 
-- Status: done (2026-12-25, local M30-P23 branch, not merged or pushed)
-- Version: 1.0.0
+- Status: done (2026-12-25)
+- Published: 2026-12-25, pull request #63, main at 8a1823a6
+- Version: 1.0.1
 - Plan: [M30-P23 plan](../../../plans/202612/20261225/20261225_17_M30-P23_xtask_narrow_and_runner_hygiene_plan.md) (1.0.0)
 - Branch: local M30-P23 branch (`xtask` narrowing and runner hygiene)
 - Base: `main` at `514d2195` (`lico 0.10.21`)
@@ -74,4 +75,5 @@ Changing `"host": "lico-host"` to `"host": "lico-host-x"` in `components/core/sr
 - `cd86b01a`: Owed M30-P22 `Published` line (`PR #62`, `main` at `514d2195`)
 - `7e059427`: Close child stdin and manage per-run `TMPDIR` in `tools/xtask/src/runner.rs` (`runner_hygiene.rs` tests)
 - `594d6087`: Split `arch_guards.rs` out of `tools.rs` and narrow `XTASK_READS` selection with `xtask_arch` receipt caching
-- Final docs commit: this plan and report (SHA reported to coordinator after commit)
+- `2c3823e5`: Plan and report for runner hygiene and `arch_guards` narrowing
+- `8a1823a6`: Release `0.10.22` (runner hygiene and `arch_guards` narrowing)
