@@ -1,7 +1,8 @@
 # M31-P05 Report: A session is named on the command line and its answer is read
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #72, main at c9768758
+- Version: 1.0.1
 - Plan: [M31-P05 plan](../../../plans/202612/20261225/20261225_32_M31-P05_a_session_is_named_on_the_command_line_and_its_answer_is_read_plan.md) (1.0.0)
 - Branch: `phase/M31-P05-a-session-is-named-on-the-command-line`
 - Verdict: pending (the inspection in the installed program is owed until the owner starts Lico again)
