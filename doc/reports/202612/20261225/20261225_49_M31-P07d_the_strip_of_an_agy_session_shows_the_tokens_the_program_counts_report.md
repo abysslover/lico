@@ -1,7 +1,8 @@
 # M31-P07d Report: The strip of an agy session shows the tokens the program counts
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #81, main at 62bf0bca
+- Version: 1.0.1
 - Plan: [M31-P07d plan](../../../plans/202612/20261225/20261225_48_M31-P07d_the_strip_of_an_agy_session_shows_the_tokens_the_program_counts_plan.md) (1.0.0)
 - Branch: `phase/M31-P07d-the-tokens-of-an-agy-session`
 - Verdict: pending (the owner's look at the strip, after Lico is restarted)
