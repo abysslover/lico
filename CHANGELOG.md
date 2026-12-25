@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.25 — 2026-12-25 (`M31-P01`)
+
+- **A Claude Code or Codex session of your own home (`Native`) reaches your desktop session.** The host starts these programs with an emptied environment, and a session with no account is now also given `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS` and `SSH_AUTH_SOCK`, when the host has them: a tool that reads the keyring, a job started in a user scope and a push over the ssh agent work inside such a session as they do in a terminal. Measured in a shell with exactly the names the host gives: the keyring bus, a user scope and the heavy-job wrapper answered 1, 1 and 78 before and 0, 0 and 0 with the three names.
+- **A session bound to an account of Lico gets none of the three**, as before, and nothing else of the host's environment is passed to either kind.
+- A session that runs when you update keeps the environment it was started with: start Lico again to get the new one.
+- First phase of the milestone M31 (Lico takes the daily work over from Orca).
+
 ## 0.10.24 — 2026-12-25 (`M30-P25`)
 
 - **Nothing you see changes. Warm one-line held edits in both `core.rs` and `creds.rs` are now well under ten seconds end-to-end with zero coverage reduction and unchanged release binary optimization.**

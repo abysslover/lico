@@ -1,0 +1,70 @@
+# M31 - Lico Takes The Daily Work Over From Orca
+
+- Status: in_progress
+- Version: 1.0.1
+- Project: Lico
+- Updated: 2026-12-25
+- Follows: M30-P25 (`50a71e0d`, `lico 0.10.24`)
+- Approved: the owner's words of 2026-12-25 on the readiness report: repairing the limits that were found is the next milestone, and no running session is stopped before it
+- Next gate: G3 (owner inspection: his own sessions moved, one at a time, on his word); G4 is done phase by phase with the publication routine
+
+## Goal
+
+Every work session except the development of Lico itself runs in Lico, and Orca keeps only the Lico development sessions. A conversation that was begun in Orca is taken over by Lico and goes on there with nothing missing that the work used: the same home, the same sign-in, the same hooks and skills, the same reach to the desktop session, the model it ran on, and the ways an answer or a message reaches it.
+
+## Why now
+
+The owner named the trouble with Orca on 2026-12-25 (sessions used a moment ago are missing from the left list, dead processes are held, mounts are made and never cleaned) and asked whether Lico is ready to take the work. It was measured the same day with throwaway conversations on `lico 0.10.24`: the take-over itself works, and what the work uses around it does not yet.
+
+## What was measured before the plan (2026-12-25, throwaway conversations, no running session stopped)
+
+| Question | Answer | Kept in (scratch `00025_lico_takes_over_from_orca`) |
+|---|---|---|
+| Where Orca keeps a Claude conversation | in the person's own Claude home: the Orca profile links its conversations, skills, hooks and plans there; 22 hooks and the same environment names in both settings; the same signed-in account; only `model` differs (`sonnet` there, `opus` in the profile) | read on the day, no file |
+| A Claude conversation ended elsewhere, taken over | goes on: 8.1 s, the word of the earlier turn remembered | `claude_1_take_over.turn.json` |
+| The same, with no account named on the command line | refused by the program: the session was bound to the default Lico account, whose home does not hold the conversation | `claude_1_take_over_default_account.turn.json` |
+| The same, within 180 s of its last write | refused: `chat_running_elsewhere` | `claude_1_take_over.create.json` (kept of the last run only; seen three times) |
+| An agy conversation ended elsewhere, taken over | goes on: 23.4 s, the word remembered; the tools `invoke_subagent`, `swarm`, `run_workflow` are there | `agy_1_take_over.turn.json` |
+| One swarm worker under the host | wrote its file: 55.1 s, the file on the disk holds the line | `agy_1_swarm.turn.json` |
+| Keyring bus, a user scope, the heavy-job wrapper in a Claude session of the host | exit 1, exit 1, exit 78 | `claude_1_services.turn.json` |
+| The same three in an agy session of the host, and in an Orca session | exit 0, 0, 0 | `agy_1_services.turn.json`, `baseline_orca_session.txt` |
+| The user's hooks in a Claude session of the host | they run: the guard refused the same command it refuses in Orca | `claude_1_services.turn.json` |
+
+Not measured that day: Codex; the click on a card of the window; a conversation as large as the real ones.
+
+## Done when
+
+1. A Claude or Codex session of the person's own home reaches the keyring bus, a user scope and the ssh agent as a session of Orca does; a session bound to a Lico account does not.
+2. A conversation whose program has ended is taken over without a wait, and without the person naming the home that holds it; a conversation that a living program still writes is refused as today.
+3. A conversation that is taken over goes on with the model it last ran on, unless the person chooses another.
+4. An answer to a decision card reaches the Lico session that asked, as it reaches an Orca terminal today.
+5. A session of Lico sends a message to another session by its name and gets the answer, by a command that works the same for every program.
+6. A session is handed from one program to another in Lico the way the hand-over line does it in Orca.
+7. Codex and the click on a card in the window are measured as Claude and agy were, and the planner and the executor of agy's orchestrator can be chosen.
+8. The limits hold: no file over 800 lines, the suite budget unchanged, component receipts match, no private path or name in a public file.
+
+## Out of scope
+
+- Adopting a program that still runs: a running program of another terminal is never taken into the host, and nothing is sent into it. Work in flight (workers, background commands) ends with the program that is stopped; the take-over is done at a quiet point.
+- Stopping, closing or moving any session of the owner: he names each one.
+- An API client, a second agent loop, anything that is not the providers' own programs.
+- The skills and tools of other projects that name Orca: this milestone gives Lico what they need; changing them is theirs.
+
+## Phases
+
+| Phase | What | What the owner can inspect | Status |
+|---|---|---|---|
+| M31-P01 | A session of the person's own home (Claude, Codex) is given the three names of the desktop session that a Terminal tab already gets: the runtime folder, the session bus, the ssh agent | the three probes of the table above answer 0 in a Claude session of the host | built, `lico 0.10.25` ([report](../../../reports/202612/20261225/20261225_21_M31-P01_a_session_of_your_own_home_reaches_the_desktop_session_report.md)); the probes answer 0 in a shell with exactly the names the host gives, and the measure inside a session is owed until the owner starts Lico again |
+| M31-P02 | Take-over without the wait and without naming the home: the home that holds the conversation is found, and the write signal alone no longer refuses when no program of another terminal can be its writer | a conversation ended a few seconds ago opens at once; one still written is refused | not_started |
+| M31-P03 | The model a conversation last ran on is read from its record and used at the take-over | the strip shows that model after the take-over | not_started |
+| M31-P04 | An answer to a decision card reaches the Lico session that asked | a card answered on the dashboard arrives as one line in the session | not_started |
+| M31-P05 | A message to another session by its name, one command for every program | two sessions of different programs exchange a line | not_started |
+| M31-P06 | The hand-over line: a session goes on in another program, started the way the owner starts it today | a session handed from Claude to agy and back | not_started |
+| M31-P07 | Codex and the click on a card measured; the planner and the executor of agy's orchestrator; the memory of a large agy conversation with the program of today | the figures, and the two models in the strip | not_started |
+| M31-P08 | The owner's own sessions move, one at a time, each on his word | his sessions in Lico, Orca with the Lico development only | not_started |
+
+The order after M31-P01 follows what the first moved sessions need most and may change with what they show.
+
+## When done
+
+(filled at the close)

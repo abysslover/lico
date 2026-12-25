@@ -389,3 +389,26 @@ def test_an_approval_request_the_reader_had_to_cut_is_refused_to_the_provider_an
             assert [s for s in conn.call(op="status")["sessions"] if s["session"] == sid][0].get("approvals", []) == []
         finally:
             host.stop()
+
+
+def test_a_session_of_the_persons_own_home_is_given_the_three_names_of_the_desktop_session_and_one_bound_to_an_account_none_of_them():
+    """M31-P01. The names are made up and nothing listens behind them: what is asked is what the program is given, read from its own process."""
+    from tests.account_helpers import account, environ_of
+
+    with private_dir() as directory:
+        names = {"XDG_RUNTIME_DIR": str(Path(directory) / "run"), "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + str(Path(directory) / "run" / "bus"),
+                 "SSH_AUTH_SOCK": str(Path(directory) / "agent.sock")}
+        extra = ["--codex", sys.executable, "--codex-arg", "-I", "--codex-arg", str(SIM), "--codex-arg", "--fixture", "--codex-arg", str(FIXTURE)]
+        with usual_umask():
+            host, _log = start(directory, extra=extra, sessions=0, producing=0, history=0, env_overrides=names)      # the host of this test alone has the three names
+        try:
+            conn = Conn(host.socket)
+            own = conn.call(op="session.create", kind="codex")["session"]
+            given = environ_of(host, conn, own)
+            assert {name: given.get(name) for name in names} == names                           # with the host's values, unchanged
+            bound = conn.call(op="session.create", kind="codex", account=account(conn, "Work"))["session"]
+            given = environ_of(host, conn, bound)
+            assert not set(names) & set(given), sorted(set(names) & set(given))                 # the account's private home, and no part of the person's session
+            assert str(Path(directory) / "accounts") in given["CODEX_HOME"]
+        finally:
+            host.stop()

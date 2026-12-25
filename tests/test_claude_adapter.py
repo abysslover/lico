@@ -352,3 +352,24 @@ def test_a_permission_request_the_reader_had_to_cut_is_refused_to_the_provider_a
             assert status_of(conn, sid).get("approvals", []) == []
         finally:
             host.stop()
+
+
+def test_a_session_of_the_persons_own_home_is_given_the_three_names_of_the_desktop_session_and_one_bound_to_an_account_none_of_them():
+    """M31-P01. The names are made up and nothing listens behind them: what is asked is what the program is given, read from its own process."""
+    from tests.account_helpers import account, environ_of
+
+    with private_dir() as directory:
+        names = {"XDG_RUNTIME_DIR": str(Path(directory) / "run"), "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + str(Path(directory) / "run" / "bus"),
+                 "SSH_AUTH_SOCK": str(Path(directory) / "agent.sock")}
+        host, log, received = claude_host(directory, env_overrides=names)
+        try:
+            conn = Conn(host.socket)
+            own = new_claude(conn)[0]
+            given = environ_of(host, conn, own)
+            assert {name: given.get(name) for name in names} == names                           # with the host's values, unchanged
+            bound = new_claude(conn, account=account(conn, "Work", "claude"))[0]
+            given = environ_of(host, conn, bound)
+            assert not set(names) & set(given), sorted(set(names) & set(given))                 # the account's private home, and no part of the person's session
+            assert str(Path(directory) / "accounts") in given["CLAUDE_CONFIG_DIR"]
+        finally:
+            host.stop()

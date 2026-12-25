@@ -1,6 +1,6 @@
 # Lico control protocol v1 (M01-P02 S01)
 
-Version: 0.1.35
+Version: 0.1.36
 
 Status: proposed with M01-P02; the Python reference in `src/lico_host` is the
 oracle and `src/lico_protocol/v1.py` holds the machine-readable schemas.
@@ -203,7 +203,12 @@ permission grants) is answered with an error. Provider output is sanitized into 
 
 A provider process gets an explicit environment: only `PATH`, `HOME`, `LANG` and, when the host has
 it, `CODEX_HOME` (the provider finds its own login state through these; Lico never reads it). Nothing
-else of the host's environment reaches it, and synthetic agents get only `PATH` and `LANG`. Each session
+else of the host's environment reaches it, and synthetic agents get only `PATH` and `LANG`. One more
+case since `M31-P01`: a session with no account, which runs in the person's own home (`Native`), is also
+given `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS` and `SSH_AUTH_SOCK`, when the host has them and
+unchanged: the runtime folder of the login, the session bus (the keyring and the user services are behind
+it) and the socket of the ssh agent, as a Terminal tab has them. A session bound to an account gets none
+of the three (its key reaches the program through a private broker, with no part of the keyring's bus). Each session
 has a private workspace directory named by its session id under the host's workspace root (mode 0700),
 which is the provider's working directory. The durable log of a provider session holds conversation
 content: it is sensitive, owner-only (0700 directory, 0600 files), kept whole by default (a host started with `--retain N` retains by record count) and removed

@@ -4,6 +4,7 @@ A host with the Claude simulator. A call of `create` makes nothing: it leaves a 
 answered with the owner operation the window uses (`approval.answer`). The tests read what the new program was started with, what it was handed and what the host
 logged, from the durable log, the file the simulator writes and the host's own log."""
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -80,14 +81,13 @@ def made(world, caller, generation, **arguments):
 
 
 def program_of(world, sid):
-    """The argument list the program of `sid` was started with and the folder it started in (the simulator writes both)."""
+    """The argument list the program of `sid` was started with and the folder it runs in. The simulator writes the list, and the line is found by the tool file of
+    the session, which no other program is given. The folder is asked of the system: every program of the host writes to the one file, so the lines of one
+    program are not next to each other (a request to the caller has come between the `ARGV` and the `CWD` of the new program)."""
     path = str(Path(world.directory) / "tools" / f"{sid}.mcp.json")
-    lines = lines_of(world.received)
-    for k, line in enumerate(lines):
+    for line in lines_of(world.received):
         if line.startswith("ARGV ") and path in json.loads(line[5:]):
-            if k + 2 >= len(lines) or not lines[k + 2].startswith("CWD "):
-                return None
-            return json.loads(line[5:]), lines[k + 2][4:]
+            return json.loads(line[5:]), os.readlink(f"/proc/{world.pid(sid)}/cwd")
     return None
 
 

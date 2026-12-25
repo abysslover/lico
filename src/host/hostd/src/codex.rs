@@ -227,9 +227,10 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
             Some(homes) => {
                 command.env("HOME", homes.home).env(homes.variable, homes.provider_home);
             }
-            // a session without an account keeps the host's own provider home (the owner's, as before accounts existed)
+            // a session without an account keeps the host's own provider home (the owner's, as before accounts existed), and is given three names of the desktop session
+            // with it, when the host has them (`M31-P01`, as a session of Claude Code: the runtime folder of the login, the session bus, the socket of the ssh agent)
             None => {
-                for key in ["HOME", "CODEX_HOME"] {
+                for key in ["HOME", "CODEX_HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK"] {
                     if let Some(value) = std::env::var_os(key) {
                         command.env(key, value);
                     }

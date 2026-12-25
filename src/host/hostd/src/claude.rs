@@ -290,8 +290,11 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                     command.arg("--settings").arg(json!({"apiKeyHelper": helper}).to_string());
                 }
             }
+            // A session with no account runs in the person's own home, with the person's own sign-in, hooks and skills, and is given three names of the desktop session
+            // with it, when the host has them (`M31-P01`): the runtime folder of the login, the session bus (the keyring and the user services are behind it) and the
+            // socket of the ssh agent, as a Terminal tab has them. A session bound to an account (above) gets none of them, and nothing else of the host is passed.
             None => {
-                for key in ["HOME", "CLAUDE_CONFIG_DIR"] {
+                for key in ["HOME", "CLAUDE_CONFIG_DIR", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK"] {
                     if let Some(value) = std::env::var_os(key) {
                         command.env(key, value);
                     }
