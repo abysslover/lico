@@ -107,6 +107,9 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session watch ID [--after N] [--seconds S]\n\
   approval answer SESSION N allow|deny [--keep]   (--keep: with allow, a send of this agent to the same session needs no more questions while the session lives; a request to make a session is asked each time)\n\
   approval show SESSION N [OFFSET]   one page (16 KiB at most) of the whole text an agent's request waits with; `next` is the offset of the following page\n\
+  skill list [--cwd DIR] | show NAME [--cwd DIR]   the skills an agent in Lico reads: the person's (the settings folder of Lico, skills/NAME/SKILL.md)\n\
+          and the project's (.lico/skills/NAME/SKILL.md in DIR or the nearest folder above it; it hides the person's of the same name);\n\
+          the skill `lico` is the program's own and is written again with it; needs no host\n\
   capture [--screen | --window ID | --region x,y,w,h] --out FILE   save the screen, a window or a region as a PNG (and FILE.agent.png, at most 1568 px)\n\
           one JSON line: path, width, height, bytes, offset, server, agent {path, width, height, bytes, scale}; needs no host\n\
   clipboard read [--selection clipboard|primary] [--kind text|image|auto] [--out FILE] [--max-bytes N] [--timeout-ms N]\n\
@@ -181,6 +184,11 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
     {
         println!("{USAGE}");
         return;
+    }
+    if args.first().map(String::as_str) == Some("skill") {
+        // the skills are files read by this process, not by the host: no socket is needed
+        let words: Vec<&str> = args[1..].iter().map(String::as_str).collect();
+        std::process::exit(crate::skill_cli::run(&words, &std::env::current_dir().unwrap_or_default(), USAGE));
     }
     if args.first().map(String::as_str) == Some("capture") {
         // the screen is read by this process, not by the host: no socket is needed

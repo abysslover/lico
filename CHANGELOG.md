@@ -9,6 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.41 — 2026-12-25 (`M31-P06a`)
+
+- **Skills an agent in Lico reads.** `lico skill list` and `lico skill show NAME` read two places: the person's, `skills/NAME/SKILL.md` in the settings folder of Lico, and the project's, `.lico/skills/NAME/SKILL.md` in the project folder (found from any folder below it; it hides the person's of the same name). The skill `lico` is the program's own: it tells an agent that it runs inside Lico, how to see the sessions and how to ask another one by its name, and it is written again whenever the program's text changed. The command needs no host. The three programs do not read these places by themselves yet. `lico-cli 0.0.9`.
+
 ## 0.10.40 — 2026-12-25 (`M31-P02f`)
 
 - **The host refuses a conversation of agy that another program holds.** Since `0.10.37` the window refused it from the mark on its card, but the host skipped the rule for agy: a creation from the command line (`lico session create --kind agy --resume ID`) or from the start command continued a conversation a terminal of agy still held. The host now asks the same rule and answers `chat_running_elsewhere`; nothing is started. `lico-chats 0.0.9` (`chats::agy_live_reason_of`).

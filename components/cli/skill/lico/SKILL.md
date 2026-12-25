@@ -1,0 +1,42 @@
+---
+name: lico
+description: Use when the name LICO_SESSION is set (you were started by Lico, not by a terminal program). How to find your own session, list the other sessions, send a message to another session by its name and read its answer, and read the skills of Lico and of the project.
+---
+
+# Working inside Lico
+
+You run inside Lico when `LICO_SESSION` is set. Its value is the id of your own session. The command is `lico`; `lico --help` lists everything it does.
+
+The names of a terminal program you may remember from an earlier turn of this conversation (handles that begin with `term_`, run ids, its own commands) do not exist here. A session that still runs in another program is not a session of Lico: it cannot be reached with the commands below. Say so instead of trying the old commands.
+
+## Who am I, who else is here
+
+- `echo "$LICO_SESSION"` prints your session id.
+- `lico status` prints one JSON object. `sessions` lists every session of this host: `session` (its id), `name` (when it was given one), `provider` (claude, codex, agy, ...), `workspace` (its folder), `state` (`running` or `disconnected`).
+- `lico session show ID` prints one session.
+
+Wherever a command takes a session, `ID` is its id, the name it was given, or the first 7 or more characters of its id. A name that two sessions have is refused.
+
+## Ask another session and read its answer
+
+```
+lico session send NAME --from "$LICO_SESSION" --wait TEXT
+```
+
+The other session receives TEXT under a header that names you. `--wait` waits for the turn that TEXT starts and prints one JSON object with the `answer`. A long text can be given on standard input with `-` in place of TEXT. Add `--timeout S` to stop waiting after S seconds; the request id that is printed first lets the same command with `--request-id RID` ask again without sending the text twice.
+
+When you receive a text whose first line is `[from session 'NAME' (ID7) | ...]`, another session sent it. Answer in your turn as usual: the sender reads your answer when it used `--wait`. To tell it something later, send to it by its name in the same way.
+
+- `lico session watch ID --after N` prints what a session said after line N.
+- `lico history ID BEFORE LIMIT` prints earlier lines of a session.
+
+Do not send to a session that is `disconnected` and expect an answer: its program is not running.
+
+## Skills
+
+- `lico skill list` lists the skills of the person and of the project you are in.
+- `lico skill show NAME` prints one.
+
+A skill of the project is a folder `.lico/skills/NAME/` in the project folder with a `SKILL.md` (a head between two `---` lines with `description: ...`, then the text). A skill of the person lies in the settings folder of Lico under `skills/NAME/`. A skill of the project hides one of the person with the same name. This skill, `lico`, belongs to the program and is rewritten with it: do not edit it.
+
+Read the list once at the start of a task in a project you do not know.
