@@ -1,7 +1,8 @@
 # M30-P24 Report: Faster guards, `xtask` hashing/graph, and parallel acceptance
 
-- Status: draft (2026-12-25)
-- Version: 1.0.0
+- Status: done (2026-12-25)
+- Published: 2026-12-25, pull request #64, main at 81d458b8
+- Version: 1.0.1
 - Plan: [M30-P24 plan](../../../plans/202612/20261225/20261225_18_M30-P24_fast_guards_and_acceptance_plan.md) (1.0.0)
 - Branch: `phase/M30-P24-fast-guards-and-acceptance`
 - Base: `main` at `c6d821d7` (`lico 0.10.22`)
@@ -15,7 +16,7 @@ Nothing in the app changes. Developer and release loops get substantially faster
 - `xtask verify`: `0.92 s` -> **`0.22 s - 0.23 s`** warm (4.1x faster)
 - Warm `cargo test --offline -p lico-xtask --test arch_guards`: `1.00 s` test (`1.07 s` cargo wall) -> **`0.31 s - 0.32 s`** test (**`0.38 s - 0.39 s`** cargo wall, 3.2x faster)
 - `core.rs` 1-line held edit (end-to-end): `12.58 s` (`11.66 s` w/o duplicate `stale`) -> **`12.44 s`** full (**`12.18 s`** w/o duplicate `stale`), and **`11.31 s`** (`11.01 s` w/o duplicate `stale`) when unchanged guard receipts are reused
-- Release reproducibility `acceptance`: `199.90 s` (M30-P23) -> **`79.71 s`** in slice verification (2.51x faster; exact release-branch run recorded in publication notes)
+- Release reproducibility `acceptance`: `199.90 s` (M30-P23) -> **`82.67 s`** on release commit `81d458b8` (`check_fast.sh --full-acceptance` total **`83.71 s`**, 2.42x faster; `79.71 s` in slice verification)
 
 ## Summary of results
 
@@ -89,3 +90,5 @@ Changing `"host": "lico-host"` to `"host": "lico-host-x"` in `components/core/sr
 - `1bdeb69f`: Cache `arch_guards` graph/kernel reads and parallelize `xtask` hashing (`solid_surface.rs`, `components.rs`)
 - `e80bb473`: Avoid per-position `Vec<char>` allocation in `xtask` `graph::starts_with`
 - `8fd1b607`: Parallelize acceptance clones on fast scratch and use bundled `ld.lld`
+- `b09ad7ec`: Plan and report for faster guards, `xtask`, and parallel acceptance
+- `81d458b8`: Release `0.10.23` (faster guards, `xtask`, and parallel acceptance)
