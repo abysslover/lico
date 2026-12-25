@@ -1,7 +1,8 @@
 # M31-P02c Report: A change of one operation of the schema runs the tests that name it
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #76, main at 426fba37
+- Version: 1.0.1
 - Plan: [M31-P02c plan](../../../plans/202612/20261225/20261225_38_M31-P02c_a_change_of_one_operation_of_the_schema_runs_the_tests_that_name_it_plan.md) (1.0.0)
 - Branch: `phase/M31-P02c-one-op-of-the-schema`
 - Approved: the owner's words of 2026-12-25 on the speed of this work
