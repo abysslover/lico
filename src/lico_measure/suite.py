@@ -205,12 +205,13 @@ def cargo_job(filters, out, package=None):
     return job
 
 
-def xtask_job(out):
-    """The tools' own tests (`tools/xtask`, M15-P02): a package of the workspace sharing the unified target directory."""
-    job = Job("cargo test -p lico-xtask", None, REPO, {})
-    job.log = out / "xtask.log"
+def xtask_job(out, *, arch_only=False):
+    """The tools' own tests (`tools/xtask`, M15-P02), or only `--test arch_guards` for host/core architecture checks."""
+    name = "cargo test -p lico-xtask --test arch_guards" if arch_only else "cargo test -p lico-xtask"
+    job = Job(name, None, REPO, {})
+    job.log = out / ("xtask_arch.log" if arch_only else "xtask.log")
     job.extra_env = _xtask_env()
-    job.argv = ["cargo", "test", "--offline", "-p", "lico-xtask"]
+    job.argv = ["cargo", "test", "--offline", "-p", "lico-xtask", *(["--test", "arch_guards"] if arch_only else [])]
     return job
 
 
@@ -239,6 +240,17 @@ def _xtask_inputs_hash(files, include_component_sources=False):
         is_comp_meta = len(parts) == 3 and parts[0] == "components" and parts[2] in ("Cargo.toml", "RECEIPT.json")
         is_comp_src = include_component_sources and path.startswith("components/") and not path.endswith("/RECEIPT.json")
         if is_xtask or is_comp_meta or is_comp_src or path in ("Cargo.toml", "Cargo.lock"):
+            hasher.update(f"{path} {receipts.digest(REPO / path)}\n".encode())
+    return hasher.hexdigest()
+
+
+def _xtask_arch_inputs_hash(files):
+    """Hash of inputs read by `tools/xtask/tests/arch_guards.rs` (excluding `RECEIPT.json`)."""
+    hasher = hashlib.sha256()
+    for path in sorted(files):
+        parts = path.split("/")
+        is_manifest = parts[-1] == "Cargo.toml" and ((len(parts) == 3 and parts[0] == "components") or (len(parts) == 4 and parts[:2] == ["src", "host"]))
+        if path.startswith("tools/xtask/") or path.startswith(testmap.XTASK_READS) or is_manifest or path in ("Cargo.toml", "Cargo.lock", testmap.MAIN_SRC, "tests/system_tests.toml"):
             hasher.update(f"{path} {receipts.digest(REPO / path)}\n".encode())
     return hasher.hexdigest()
 
@@ -516,14 +528,16 @@ def run(args):
                 cargo_receipts[id(unit_job)] = (rname, rkey)
                 jobs.insert(idx, unit_job)
         run_xtask = (args.changed is None and not args.paths) or (selection is not None and selection.xtask)
-        xtask_key = _xtask_inputs_hash(files, include_component_sources=False) if run_xtask else None
+        xtask_arch_only = bool(run_xtask and selection is not None and not selection.xtask_full and not full)
+        xtask_rname = "xtask_arch" if xtask_arch_only else "xtask"
+        xtask_key = (_xtask_arch_inputs_hash(files) if xtask_arch_only else _xtask_inputs_hash(files, include_component_sources=False)) if run_xtask else None
         xtask_unit, xtask_skipped = None, False
         if run_xtask:
-            if use_receipt and receipts.valid("xtask", xtask_key):
+            if use_receipt and receipts.valid(xtask_rname, xtask_key):
                 xtask_skipped = True
-                print("skipped (receipt) cargo test -p lico-xtask", flush=True)
+                print(f"skipped (receipt) cargo test -p lico-xtask{' --test arch_guards' if xtask_arch_only else ''}", flush=True)
             else:
-                xtask_unit = xtask_job(out)
+                xtask_unit = xtask_job(out, arch_only=xtask_arch_only)
                 jobs.insert(len(pending_cargo), xtask_unit)
         names = sorted(selection.components) if selection is not None else []
         if full:
@@ -594,7 +608,7 @@ def run(args):
             if id(job) in cargo_receipts:
                 return cargo_receipts[id(job)]
             if job is xtask_unit:
-                return "xtask", xtask_key
+                return xtask_rname, xtask_key
             if job is verify_unit:
                 return "verify", verify_key
             return None, None

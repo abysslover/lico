@@ -1,10 +1,12 @@
 """What a change of a Cargo manifest selects, and what a file that enters the tree selects (src/lico_measure/manifests.py, asked by
 src/lico_measure/testmap.py) - on small git trees written for the purpose. No process of the product runs here, and of the real tree one line
 is read: the resolver of the workspace, on which the rule for the dependencies of a component's tests stands."""
+import argparse
 import subprocess
+import sys
 import tomllib
 
-from lico_measure import manifests, testmap
+from lico_measure import manifests, receipts, suite, testmap
 
 HOSTD = "src/host/hostd/src/"
 GUARD, HOST, OTHER, LISTED = "tests/test_guard.py", "tests/test_host.py", "tests/test_other.py", "tests/test_listed.py"
@@ -180,4 +182,51 @@ def test_version_only_manifest_changes_avoid_full_selection_while_external_or_pr
     assert "tests/test_unrelated.py" not in res.tests(list(tmap["areas"])) and "tests/test_version_rules.py" in res.tests(list(tmap["areas"]))
     (tmp_path / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "lico"\nversion = "0.9.77"\n[[package]]\nname = "serde_json"\nversion = "1.0.2"\nsource = "registry"\nchecksum = "bbb"\n')
     wide = testmap.select(["Cargo.lock"], tmap=tmap, files=files, root=tmp_path)
-    assert wide.components == {"lico-a"} and "" in wide.cargo and wide.xtask
+    assert wide.components == {"lico-a"} and "" in wide.cargo and wide.xtask and wide.xtask_full
+
+
+def test_xtask_reads_select_arch_guards_only_and_hash_excludes_receipts(tmp_path, monkeypatch):
+    real_files = testmap.tracked()
+    real_idx = testmap.scan_index(real_files, testmap.REPO)
+    real_map = testmap.load_map()
+    for p in ("components/core/src/core.rs", "src/host/hostd/src/registry.rs"):
+        sel = testmap.select([p], tmap=real_map, files=real_files, _index=real_idx)
+        assert sel.xtask and not sel.xtask_full, p
+    sel_tool = testmap.select(["tools/xtask/src/runner.rs"], tmap=real_map, files=real_files, _index=real_idx)
+    assert sel_tool.xtask and sel_tool.xtask_full
+    arch_j = suite.xtask_job(tmp_path, arch_only=True)
+    full_j = suite.xtask_job(tmp_path)
+    assert arch_j.name == "cargo test -p lico-xtask --test arch_guards"
+    assert arch_j.argv == ["cargo", "test", "--offline", "-p", "lico-xtask", "--test", "arch_guards"]
+    assert full_j.name == "cargo test -p lico-xtask" and full_j.argv == ["cargo", "test", "--offline", "-p", "lico-xtask"]
+    digests = {"components/core/src/core.rs": "a1", "src/host/hostd/src/registry.rs": "b1", "components/core/RECEIPT.json": "r1",
+               "components/core/Cargo.toml": "m1", "src/host/hostd/Cargo.toml": "h1", "tests/system_tests.toml": "s1"}
+    monkeypatch.setattr(receipts, "digest", lambda p: digests.get(p.relative_to(suite.REPO).as_posix(), "z"))
+    sample_files = sorted(digests)
+    base_h = suite._xtask_arch_inputs_hash(sample_files)
+    digests["components/core/RECEIPT.json"] = "r2"
+    assert suite._xtask_arch_inputs_hash(sample_files) == base_h
+    for changed_key in ("components/core/src/core.rs", "src/host/hostd/src/registry.rs", "components/core/Cargo.toml", "src/host/hostd/Cargo.toml", "tests/system_tests.toml"):
+        old = digests[changed_key]
+        digests[changed_key] = old + "_new"
+        assert suite._xtask_arch_inputs_hash(sample_files) != base_h, changed_key
+        digests[changed_key] = old
+    # suite.run caches arch-only xtask runs under receipt name `xtask_arch`
+    monkeypatch.setattr(suite, "ensure_build", lambda files: ("build: skipped (test)", 0.0))
+    monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: ["src/host/hostd/src/registry.rs"])
+    monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(xtask=True, xtask_full=False))
+    ran = []
+    def fake_job(out, *, arch_only=False):
+        label = "xtask_arch" if arch_only else "xtask"
+        j = suite.Job(f"cargo test -p lico-xtask{' --test arch_guards' if arch_only else ''}", [sys.executable, "-c", f"print({label!r})"], tmp_path, {})
+        j.log = tmp_path / f"{label}.log"
+        ran.append(label)
+        return j
+    monkeypatch.setattr(suite, "xtask_job", fake_job)
+    asked = argparse.Namespace(changed="", paths=[], receipts=True, cold=False, workers=1, ledger=None)
+    assert suite.run(asked) == 0 and ran == ["xtask_arch"]
+    assert receipts.path_of("xtask_arch").is_file() and not receipts.path_of("xtask").exists()
+    ran.clear()
+    assert suite.run(asked) == 0 and ran == []

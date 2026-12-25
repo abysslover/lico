@@ -36,7 +36,8 @@ class Selection:
     files: set = field(default_factory=set)         # test files, repo-relative
     cargo: set = field(default_factory=set)         # cargo test filters; "" means the whole binary's tests
     acceptance: list = field(default_factory=list)  # the changed files that make the acceptance run due
-    xtask: bool = False                             # the tools' own cargo tests (`cargo test -p lico-xtask`) are due
+    xtask: bool = False                             # the tools' own cargo tests (`cargo test -p lico-xtask` or `--test arch_guards`) are due
+    xtask_full: bool = False                        # the full `lico-xtask` suite is due (not just `--test arch_guards`)
     components: set = field(default_factory=set)    # packages of `components/` whose own tests (`cargo xtask test NAME`) are due
     verify: bool = False                            # a receipt changed: `cargo xtask verify` is due (it names what no longer matches)
     reasons: list = field(default_factory=list)     # (changed file, why)
@@ -589,7 +590,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
         return True if mine is None else (bool(mine) if "*" in areas else bool(set(mine) & areas))
 
     def everything(path, why):
-        result.everything = result.xtask = True
+        result.everything = result.xtask = result.xtask_full = True
         result.components |= {name for name, _ in packages.values()}
         result.cargo.add("")
         result.reasons.append((path, why))
@@ -642,7 +643,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
         elif inert:
             result.reasons.append((path, f"inert: {inert['reason']}"))
         elif path.startswith("tools/xtask/"):
-            result.xtask = True
+            result.xtask = result.xtask_full = True
             result.reasons.append((path, "the tools of the component rules: their own cargo tests"))
         elif path in CARGO_MANIFESTS and (smart := _classify_manifest_diff(path, base, root, files, names, reexports)) is not None:
             result.verify = True
@@ -651,7 +652,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
             result.reasons.append((path, "manifest version/member/internal-path change only: version, parity, identity, and receipt verification"))
         elif any(glob_match(path, pattern) for pattern in tmap.get("rust", {}).get("everything", [])):
             if path in ("Cargo.toml", "Cargo.lock"):
-                result.xtask = True
+                result.xtask = result.xtask_full = True
                 result.components |= {name for name, _ in packages.values()}
             result.cargo.add("")
             result.files |= {f for f in test_files if runs(f, {"*"})}

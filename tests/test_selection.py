@@ -690,7 +690,7 @@ def test_suite_skips_clean_components_caches_xtask_verify_and_separates_build_pe
     monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
     monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
     monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: ["a"])
-    monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(components={"clean-c", "stale-c"}, xtask=True, verify=True))
+    monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(components={"clean-c", "stale-c"}, xtask=True, xtask_full=True, verify=True))
     monkeypatch.setattr(suite, "stale_components", lambda root=testmap.REPO: {"stale-c"})
     ran = []
     def fake_job(name):
@@ -698,7 +698,7 @@ def test_suite_skips_clean_components_caches_xtask_verify_and_separates_build_pe
         j.log = tmp_path / f"{name.replace(' ', '_')}.log"
         ran.append(name)
         return j
-    monkeypatch.setattr(suite, "xtask_job", lambda out: fake_job("xtask"))
+    monkeypatch.setattr(suite, "xtask_job", lambda out, *, arch_only=False: fake_job("xtask_arch" if arch_only else "xtask"))
     monkeypatch.setattr(suite, "component_job", lambda name, out: fake_job(f"comp:{name}"))
     monkeypatch.setattr(suite, "verify_job", lambda out: fake_job("verify"))
     table = suite.budget()
