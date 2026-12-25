@@ -1,7 +1,8 @@
 # M31-P03 Report: A conversation goes on with the model it last ran on
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #70, main at 564c93cd
+- Version: 1.0.1
 - Plan: [M31-P03 plan](../../../plans/202612/20261225/20261225_28_M31-P03_a_conversation_goes_on_with_the_model_it_last_ran_on_plan.md) (1.0.1)
 - Branch: `phase/M31-P03-model-of-a-conversation`
 - Verdict: pending (the inspection in the installed program is owed until the owner starts Lico again)
