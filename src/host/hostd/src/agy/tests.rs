@@ -237,7 +237,12 @@ fn a_turn_ends_one_input_less_not_busy_when_none_follows_and_what_was_asked_is_o
         s.add_approval(7, "ls".into());
     }
     wire.asked.lock().unwrap().insert(7, json!(5));
+    host.apply(&wire.wire, 100, false, vec![Effect::Usage { input: 100, output: 10 }, Effect::Usage { input: 250, output: 40 }]);
+    let tokens = || crate::tokens::persisted_pair(&session.lock().unwrap().id);
+    assert_eq!(tokens(), Some((250, 40)), "the program counts a turn from its start: the later count takes the place of the earlier one");
     host.apply(&wire.wire, 100, false, vec![Effect::Turn { ok: true, more: true }]);
+    host.apply(&wire.wire, 100, false, vec![Effect::Usage { input: 30, output: 5 }]);
+    assert_eq!(tokens(), Some((280, 45)), "the next turn counts from nothing and is added to what the turns before used");
     {
         let s = session.lock().unwrap();
         assert!(s.busy, "another input is already going out");

@@ -199,6 +199,16 @@ fn a_record_of_the_agent_keeps_its_raw_line_for_the_peer_turn_and_a_note_is_the_
 
 // ---------------------------------------------------------------- the conversation
 
+#[test]
+fn a_usage_update_counts_the_turn_and_one_without_the_count_says_nothing() {
+    let usage = |body: Value| crate::conn::usage_of(&json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s", "update": body}}));
+    let turn = json!({"inputTokens": 100, "outputTokens": 30, "cachedReadTokens": 20, "cachedWriteTokens": 5, "thoughtTokens": 25, "totalTokens": 155});
+    assert_eq!(usage(json!({"sessionUpdate": "usage_update", "used": 9, "size": 1000, "_meta": {"antigravity": {"turnUsage": turn}}})), Some((125, 30)), "what was read from and written to the cache is read too");
+    assert_eq!(usage(json!({"sessionUpdate": "usage_update", "used": 0, "size": 1000})), None, "the update after the opening counts no turn");
+    assert_eq!(usage(json!({"sessionUpdate": "agent_message_chunk", "_meta": {"antigravity": {"turnUsage": turn}}})), None, "only a usage update");
+    assert_eq!(crate::conn::usage_of(&json!({"id": 1, "result": {"_meta": {"antigravity": {"turnUsage": turn}}}})), None, "only an update of the session");
+}
+
 fn sent(effects: &[Effect]) -> Vec<Value> {
     effects.iter().filter_map(|e| if let Effect::Send(m) = e { Some(m.clone()) } else { None }).collect()
 }

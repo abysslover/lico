@@ -163,6 +163,7 @@ impl Surface for HostSurface {
                         crate::flags::mark_dirty();
                     }
                     Effect::Model(model) => s.model = Some(model),
+                    Effect::Usage { input, output } => crate::tokens::observe_agy(&s.id, input, output),
                     Effect::Offer(offer) => s.offered = offer,
                     Effect::Chosen { token, what, value, result } => {
                         if let Ok(answer) = &result {
@@ -175,6 +176,7 @@ impl Surface for HostSurface {
                     }
                     Effect::Turn { ok, more } => {
                         wire.turn_ended();
+                        crate::tokens::agy_turn_ended(&s.id);
                         if !more {
                             s.set_busy(false);
                         }

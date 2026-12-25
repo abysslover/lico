@@ -8,6 +8,9 @@
 //!   `cachedInputTokens`, `outputTokens`) and turn-completion `usage` payloads, folded cleanly across
 //!   session reconnects.
 //!
+//! - agy (ACP): the `usage_update` of a turn (`_meta.antigravity.turnUsage`, counted from the start of the turn), kept as the turn that runs and added to the
+//!   total when the turn ends (M31-P07d).
+//!
 //! Unreported is never guessed: `annotate` omits `"tokens"` until a provider emits at least one usage
 //! payload (or persisted counts are restored from `sessions.json`).
 
@@ -27,6 +30,7 @@ struct TokenEntry {
     codex_base_out: u64,
     codex_thread_in: u64,
     codex_thread_out: u64,
+    agy_turn: (u64, u64),
 }
 
 impl TokenEntry {
@@ -40,12 +44,14 @@ impl TokenEntry {
             .completed_in
             .saturating_add(ci)
             .saturating_add(self.codex_base_in)
-            .saturating_add(self.codex_thread_in);
+            .saturating_add(self.codex_thread_in)
+            .saturating_add(self.agy_turn.0);
         let out = self
             .completed_out
             .saturating_add(co)
             .saturating_add(self.codex_base_out)
-            .saturating_add(self.codex_thread_out);
+            .saturating_add(self.codex_thread_out)
+            .saturating_add(self.agy_turn.1);
         (inp, out)
     }
 }
@@ -182,6 +188,28 @@ pub fn observe_codex(session: &str, method: &str, params: &Value) {
                 lico_core::flags::mark_dirty();
             }
         }
+    }
+}
+
+/// What a turn of agy has used so far (the program counts from the start of the turn, so a later count of the same turn takes the place of the earlier one).
+pub fn observe_agy(session: &str, input: u64, output: u64) {
+    if session.is_empty() {
+        return;
+    }
+    let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
+    let entry = guard.entry(session.to_string()).or_default();
+    entry.agy_turn = (entry.agy_turn.0.max(input), entry.agy_turn.1.max(output));
+    entry.seen = true;
+    lico_core::flags::mark_dirty();
+}
+
+/// A turn of agy ended: what it used is of the total now, and the next turn counts from nothing.
+pub fn agy_turn_ended(session: &str) {
+    let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(entry) = guard.get_mut(session) {
+        entry.completed_in = entry.completed_in.saturating_add(entry.agy_turn.0);
+        entry.completed_out = entry.completed_out.saturating_add(entry.agy_turn.1);
+        entry.agy_turn = (0, 0);
     }
 }
 

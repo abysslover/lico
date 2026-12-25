@@ -30,6 +30,8 @@ pub enum Effect {
     /// The id of the conversation (to be kept, so that a restart can bring it back) and the model the program names.
     Session(String),
     Model(String),
+    /// What the turn has used so far, as the program counts it (M31-P07d): the tokens read (with those read from and written to its cache) and the tokens written.
+    Usage { input: u64, output: u64 },
     /// A turn ended: how (`ok` only for a turn that was completed), and whether another input is already going out.
     Turn { ok: bool, more: bool },
     /// A permission request that waits for the person (only when the conversation was made to ask).
@@ -86,6 +88,16 @@ fn took_up(message: &Value) -> bool {
         }
         _ => false,
     }
+}
+
+/// The tokens of the turn so far, when a message of the program is a usage update that counts them (`_meta.antigravity.turnUsage` of agy 1.6.4; an update without it, as the one right
+/// after the conversation is opened, says nothing).
+pub(crate) fn usage_of(message: &Value) -> Option<(u64, u64)> {
+    let update = message.get("params").filter(|_| message.get("method").and_then(Value::as_str) == Some("session/update"))?.get("update")?;
+    let turn = update.pointer("/_meta/antigravity/turnUsage").filter(|_| update.get("sessionUpdate").and_then(Value::as_str) == Some("usage_update"))?;
+    let count = |key: &str| turn.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let input = count("inputTokens").saturating_add(count("cachedReadTokens")).saturating_add(count("cachedWriteTokens"));
+    turn.get("inputTokens").and(turn.get("outputTokens")).map(|_| (input, count("outputTokens")))
 }
 
 pub struct Conn {
@@ -291,6 +303,7 @@ impl Conn {
         self.mapper.agent_message(message, cut);
         let mapped = self.mapper.take();
         let took_up = took_up(message);
+        out.extend(usage_of(message).map(|(input, output)| Effect::Usage { input, output }));
         out.extend(mapped.records.into_iter().map(Effect::Rec));
         for approval in mapped.approvals {
             self.held.push(approval.clone());
