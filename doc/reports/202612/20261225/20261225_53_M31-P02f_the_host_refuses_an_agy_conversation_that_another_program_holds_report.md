@@ -1,7 +1,8 @@
 # M31-P02f Report: The host refuses an agy conversation that another program holds
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #83, main at a6541a65
+- Version: 1.0.1
 - Plan: [M31-P02f plan](../../../plans/202612/20261225/20261225_52_M31-P02f_the_host_refuses_an_agy_conversation_that_another_program_holds_plan.md) (1.0.0)
 - Branch: `phase/M31-P02f-the-host-refuses-an-agy-conversation-held-elsewhere`
 - Verdict: pending (the owner's try, after Lico is restarted)
