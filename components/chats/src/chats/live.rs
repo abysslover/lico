@@ -1,4 +1,4 @@
-//! Is another program writing this chat right now? (`M11-P02`, `M31-P02`, `M31-P02d`) A chat that a Claude Code, Codex or agy process in another terminal is writing must not be resumed from
+//! Is another program writing this chat right now? (`M11-P02`, `M31-P02`, `M31-P02d`, `M31-P02e`) A chat that a Claude Code, Codex or agy process in another terminal is writing must not be resumed from
 //! Lico: a running external process is never adopted and nothing is injected into it (SES-07). The provider programs hold no transcript file open, so a chat is live by one of:
 //! - `process_has_session`: a same-user `claude`, `codex` or `agy` process that is not one of this host's own agents (the parent chain does not reach this host) names the session id
 //!   on its command line, or Claude Code's own record of a process that runs here names it (`held.rs`): a record of the chat's own home, or the record that a Claude process
@@ -9,7 +9,7 @@
 //!   write (a closed chat older than the process is free);
 //! - `recent_write`: the chat was written within those 180 seconds and a writer cannot be ruled out: the process list or the records of its home could not be read whole, its
 //!   folder is not known, a process of its provider has a folder or a command line that cannot be read, a record that is counted on another machine or in another namespace
-//!   names it, its transcript is not kept on a disk of this machine, or it is of a program whose processes are not looked at. Until `M31-P02` the write alone was enough, so a
+//!   names it, its transcript (for agy the file of the home that lists it, `kept_here`) is not kept on a disk of this machine, or it is of a program whose processes are not looked at. Until `M31-P02` the write alone was enough, so a
 //!   chat ended a moment ago could not be continued for three minutes; what cannot be read still never frees a chat.
 //!
 //! A chat that is open in a tab of Lico is Lico's own and is never "elsewhere"; a remote chat is not looked at. The process list is read from `/proc` (comm first, the rest
@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use super::held::{self, At, Record};
-use super::{norm_path, ChatItem};
+use super::{agy, norm_path, ChatItem};
 
 pub(super) const RECENT_WRITE: &str = "recent_write";
 pub(super) const PROCESS_HAS_SESSION: &str = "process_has_session";
@@ -211,6 +211,15 @@ fn home_of(proc: &Proc, alive: &[Proc]) -> Option<PathBuf> {
     home
 }
 
+/// Whether the chat is kept on a disk of this machine: by its transcript, and a conversation of agy, which has no transcript of its own in the list, by the file of the
+/// person's home that lists it (`agy.rs`). Until `M31-P02e` a conversation of agy was never known to be kept here, so one written a moment ago was refused whoever ran.
+fn kept_here(item: &ChatItem) -> bool {
+    match item.provider.as_str() {
+        "agy" => agy::home().is_some_and(|home| held::kept_here(&agy::history_path(&home))),
+        _ => item.file.as_deref().is_some_and(held::kept_here),
+    }
+}
+
 /// Fill `live` of the items: the process list is read once for all of them, the records once for each home, and where a transcript is kept only for a chat written a moment ago.
 /// A Claude process in the folder of a chat whose record is not in the chat's home is asked for its own record in the home it uses, once for all the items.
 pub(super) fn mark(items: &mut [ChatItem]) {
@@ -253,7 +262,7 @@ pub(super) fn mark(items: &mut [ChatItem]) {
             &with_theirs
         };
         let fresh = now - item.updated_at as i64 <= write_window_secs();
-        let sure = seen.whole && read && (!fresh || item.file.as_deref().is_some_and(held::kept_here));
+        let sure = seen.whole && read && (!fresh || kept_here(item));
         item.live = judge(item, now, &View { procs: &seen.list, records, sure });
     }
 }

@@ -1,4 +1,4 @@
-# lico-chats 0.0.7: the specification
+# lico-chats 0.0.8: the specification
 
 **Purpose.** Discover and index Claude, Codex, and agy chats across local and SSH accounts or native provider homes, seed and follow resumed transcripts, serve session history/stamps readback, expose native account entries, and run provider record checks without depending on `lico-host`.
 
@@ -53,7 +53,7 @@ Operations return `Result<_, &'static str>` (`"bad_request"`, `"unknown_account"
 
 ## Versioning
 
-`0.0.7` (`Cargo.toml` and `RECEIPT.json`): the processes of agy are looked at as those of the other two programs are (M31-P02d); no signature changed. 0.0.6: `chats::model_of` added (M31-P03). 0.0.5: a Claude process in a chat's folder that keeps its records in another home is asked which home, by two names of its environment (M31-P02a); no signature changed. 0.0.4: `chats::homes_of` added, and a chat written a moment ago is live only while a program can be its writer (M31-P02). 0.0.3: `chats::kept::found` added (M30-P03). 0.0.2: `chats::kept` and `show_whole` added, and the list of a folder of another computer also names the Local LLM chats kept there (M30-P02). Breaking changes to public signatures or `AccountsPort` require a version bump.
+`0.0.8` (`Cargo.toml` and `RECEIPT.json`): a conversation of agy is known to be kept on this machine by the file of the home that lists it (M31-P02e); no signature changed. 0.0.7: the processes of agy are looked at as those of the other two programs are (M31-P02d); no signature changed. 0.0.6: `chats::model_of` added (M31-P03). 0.0.5: a Claude process in a chat's folder that keeps its records in another home is asked which home, by two names of its environment (M31-P02a); no signature changed. 0.0.4: `chats::homes_of` added, and a chat written a moment ago is live only while a program can be its writer (M31-P02). 0.0.3: `chats::kept::found` added (M30-P03). 0.0.2: `chats::kept` and `show_whole` added, and the list of a folder of another computer also names the Local LLM chats kept there (M30-P02). Breaking changes to public signatures or `AccountsPort` require a version bump.
 
 ## Tests
 

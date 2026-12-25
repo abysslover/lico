@@ -9,6 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.39 — 2026-12-25 (`M31-P02e`)
+
+- **A conversation of agy whose terminal ended a moment ago opens at once.** It was refused for 180 seconds after its last line, the `/exit` of the terminal included, with the words that it runs in another terminal, although no process held it: a chat written a moment ago is free only when it is known to be kept on a disk of this machine, and that was asked of a transcript a conversation of agy does not carry in the list. It is now asked of the file of the home that lists the conversations of agy. `0.10.37` said this already worked; it did not. `lico-chats 0.0.8`.
+
 ## 0.10.38 — 2026-12-25 (`M31-P07d`)
 
 - **The strip of an agy session shows the tokens the program counts.** It showed `Tok: in:-- out:--`: agy reports what a turn has used and Lico dropped that update. The count of the turn that runs is now kept and added to the total when the turn ends; what was read from and written to the program's cache counts as read, as it does for Claude. The figures are of the turns that ran in Lico. `lico-agy 0.0.3`, `lico-host-guard 0.0.2`.

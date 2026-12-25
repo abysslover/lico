@@ -112,6 +112,10 @@ def test_the_agy_conversations_join_the_list_of_this_machine_when_the_window_ask
             # a change of the file is seen at the next ask (the host does not keep what it read)
             write_history(root, [prompt("brand new", 1_760_000_099_000, "/work/new", B)])
             assert ids(ask(agy=True)) == [B, "cl-a1"]
+            # a conversation written a moment ago that no terminal of agy can be writing is free at once (M31-P02e): the last line of a terminal that ended is such a write
+            write_history(root, [prompt("/exit", int(time.time() * 1000), "/work/no-agy-runs-here", B, type="slash_command")])
+            ended = ask(agy=True)["items"][0]
+            assert (ended["provider_session"], ended["running_elsewhere"]) == (B, False), ended
         finally:
             host.stop()
 
