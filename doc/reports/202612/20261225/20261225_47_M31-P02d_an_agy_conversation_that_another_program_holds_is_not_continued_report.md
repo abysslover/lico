@@ -1,7 +1,8 @@
 # M31-P02d Report: An agy conversation that another program holds is not continued
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #80, main at f0578c96
+- Version: 1.0.1
 - Plan: [M31-P02d plan](../../../plans/202612/20261225/20261225_46_M31-P02d_an_agy_conversation_that_another_program_holds_is_not_continued_plan.md) (1.0.0)
 - Branch: `phase/M31-P02d-an-agy-conversation-another-program-holds`
 - Verdict: pending (the owner's try, after Lico is restarted)
