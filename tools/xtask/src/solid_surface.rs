@@ -83,10 +83,19 @@ pub fn normalize_newlines(text: &str) -> String {
     out
 }
 
+/// Decode raw bytes with UTF-8 replacement and universal newline normalization (matching Python `read_text(errors="replace")`).
+pub fn decode_text_lossy(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
+    match std::str::from_utf8(bytes) {
+        Ok(s) if !s.contains('\r') => std::borrow::Cow::Borrowed(s),
+        Ok(s) => std::borrow::Cow::Owned(normalize_newlines(s)),
+        Err(_) => std::borrow::Cow::Owned(normalize_newlines(&String::from_utf8_lossy(bytes))),
+    }
+}
+
 /// Read a file with UTF-8 replacement and universal newline normalization (matching Python `read_text(errors="replace")`).
 pub fn read_text_lossy(path: &Path) -> Result<String, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    Ok(normalize_newlines(&String::from_utf8_lossy(&bytes)))
+    Ok(decode_text_lossy(&bytes).into_owned())
 }
 
 fn is_py_word(c: char) -> bool {
@@ -269,19 +278,18 @@ fn skip_ws(chars: &[char], mut p: usize) -> usize {
     p
 }
 
-fn has_inner_cfg_test(code: &str) -> bool {
-    let chars: Vec<char> = code.chars().collect();
+fn has_inner_cfg_test(chars: &[char]) -> bool {
     for i in 0..chars.len() {
         if chars[i] != '#' || chars.get(i + 1) != Some(&'!') {
             continue;
         }
-        let p = skip_ws(&chars, i + 2);
+        let p = skip_ws(chars, i + 2);
         if chars.get(p) != Some(&'[') { continue; }
-        let Some(p) = match_literal(&chars, skip_ws(&chars, p + 1), "cfg") else { continue };
-        let p = skip_ws(&chars, p);
+        let Some(p) = match_literal(chars, skip_ws(chars, p + 1), "cfg") else { continue };
+        let p = skip_ws(chars, p);
         if chars.get(p) != Some(&'(') { continue; }
-        let Some(p) = match_literal(&chars, skip_ws(&chars, p + 1), "test") else { continue };
-        if chars.get(skip_ws(&chars, p)) == Some(&')') {
+        let Some(p) = match_literal(chars, skip_ws(chars, p + 1), "test") else { continue };
+        if chars.get(skip_ws(chars, p)) == Some(&')') {
             return true;
         }
     }
@@ -344,17 +352,14 @@ fn line_tokens(line: &[char]) -> Vec<Tok> {
     toks
 }
 
-/// Line classification matching `solid.py::kinds(text)`.
-pub fn kinds(text: &str) -> Result<Vec<Kind>, String> {
-    let code = blanked(text, false);
-    if has_inner_cfg_test(&code) {
-        return Ok(vec![Kind::Tests; code.split('\n').count()]);
+fn kinds_from_bare(bare: &[char]) -> Result<Vec<Kind>, String> {
+    if has_inner_cfg_test(bare) {
+        return Ok(vec![Kind::Tests; bare.split(|&c| c == '\n').count()]);
     }
     let (mut out, mut depth, mut stack, mut pending_test, mut pending_fn) = (Vec::new(), 0i32, Vec::<(Kind, i32)>::new(), false, false);
-    for line in code.split('\n') {
+    for line_chars in bare.split(|&c| c == '\n') {
         out.push(stack.last().map(|&(k, _)| k).unwrap_or(Kind::Promise));
-        let line_chars: Vec<char> = line.chars().collect();
-        for tok in line_tokens(&line_chars) {
+        for tok in line_tokens(line_chars) {
             match tok {
                 Tok::TestAttr => pending_test = true,
                 Tok::Fn => pending_fn = true,
@@ -395,16 +400,34 @@ pub fn kinds(text: &str) -> Result<Vec<Kind>, String> {
     Ok(out)
 }
 
-fn collapse_ws(line: &str) -> String {
-    line.split_whitespace().collect::<Vec<_>>().join(" ")
+/// Line classification matching `solid.py::kinds(text)`.
+pub fn kinds(text: &str) -> Result<Vec<Kind>, String> {
+    let chars: Vec<char> = text.chars().collect();
+    let bare = blanked_chars(&chars, false);
+    kinds_from_bare(&bare)
 }
 
-/// Partition non-empty comment-free lines into `promise`, `bodies`, and `tests`.
-pub fn parts(text: &str) -> Result<Parts, String> {
-    let (ks, full) = (kinds(text)?, blanked(text, true));
+fn collapse_ws_chars(chars: &[char]) -> String {
+    let mut out = String::new();
+    let mut in_ws = true;
+    for &c in chars {
+        if c.is_whitespace() {
+            in_ws = true;
+        } else {
+            if in_ws && !out.is_empty() {
+                out.push(' ');
+            }
+            out.push(c);
+            in_ws = false;
+        }
+    }
+    out
+}
+
+fn parts_from_chars(ks: &[Kind], full: &[char]) -> Parts {
     let mut out = Parts { promise: Vec::new(), bodies: Vec::new(), tests: Vec::new() };
-    for (k, line) in ks.into_iter().zip(full.split('\n')) {
-        let collapsed = collapse_ws(line);
+    for (&k, line) in ks.iter().zip(full.split(|&c| c == '\n')) {
+        let collapsed = collapse_ws_chars(line);
         if collapsed.is_empty() { continue; }
         match k {
             Kind::Promise => out.promise.push(collapsed),
@@ -412,7 +435,16 @@ pub fn parts(text: &str) -> Result<Parts, String> {
             Kind::Tests => out.tests.push(collapsed),
         }
     }
-    Ok(out)
+    out
+}
+
+/// Partition non-empty comment-free lines into `promise`, `bodies`, and `tests`.
+pub fn parts(text: &str) -> Result<Parts, String> {
+    let orig: Vec<char> = text.chars().collect();
+    let bare = blanked_chars(&orig, false);
+    let full = blanked_chars(&orig, true);
+    let ks = kinds_from_bare(&bare)?;
+    Ok(parts_from_chars(&ks, &full))
 }
 
 const NUM_SUFFIXES: &[&str] = &["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64"];
@@ -472,12 +504,7 @@ fn match_number(chars: &[char], i: usize) -> Option<usize> {
     None
 }
 
-/// Texts, characters, and numbers inside function bodies, with occurrence counts (matching `solid.py::values`).
-pub fn values(text: &str) -> Result<BTreeMap<String, u64>, String> {
-    let orig_chars: Vec<char> = text.chars().collect();
-    let (bare, full) = (blanked_chars(&orig_chars, false), blanked_chars(&orig_chars, true));
-    let ks = kinds(text)?;
-
+fn values_from_chars(bare: &[char], full: &[char], ks: &[Kind]) -> BTreeMap<String, u64> {
     let (mut line_starts, mut lines, mut start) = (Vec::new(), Vec::new(), 0);
     for (idx, &c) in bare.iter().enumerate() {
         if c == '\n' {
@@ -531,7 +558,70 @@ pub fn values(text: &str) -> Result<BTreeMap<String, u64>, String> {
         }
         if !cur.is_empty() { *out.entry(cur).or_default() += 1; }
     }
-    Ok(out)
+    out
+}
+
+/// Texts, characters, and numbers inside function bodies, with occurrence counts (matching `solid.py::values`).
+pub fn values(text: &str) -> Result<BTreeMap<String, u64>, String> {
+    let orig_chars: Vec<char> = text.chars().collect();
+    let (bare, full) = (blanked_chars(&orig_chars, false), blanked_chars(&orig_chars, true));
+    let ks = kinds_from_bare(&bare)?;
+    Ok(values_from_chars(&bare, &full, &ks))
+}
+
+/// Pre-parsed source buffers so test-line extraction and `surface_digest` share a single blank/kind pass.
+pub struct AnalyzedSource {
+    bare: Vec<char>,
+    full: Vec<char>,
+    ks: Vec<Kind>,
+    pub parts: Parts,
+}
+
+impl AnalyzedSource {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let orig: Vec<char> = text.chars().collect();
+        let bare = blanked_chars(&orig, false);
+        let full = blanked_chars(&orig, true);
+        let ks = kinds_from_bare(&bare)?;
+        let parts = parts_from_chars(&ks, &full);
+        Ok(Self { bare, full, ks, parts })
+    }
+
+    pub fn surface_digest(&self) -> String {
+        let vals = values_from_chars(&self.bare, &self.full, &self.ks);
+        surface_digest_from(&self.parts, &vals)
+    }
+}
+
+/// Append test code lines extracted from one already-read `.rs` file into `lines`.
+/// Returns `Some(Ok(analyzed))` when `keep_surface` is true and the file parses cleanly.
+pub fn push_test_lines(path: &str, text: &str, keep_surface: bool, lines: &mut Vec<String>) -> Option<AnalyzedSource> {
+    if is_test_file(path) || path.split('/').nth(2) == Some("tests") {
+        let orig: Vec<char> = text.chars().collect();
+        let full = blanked_chars(&orig, true);
+        for line in full.split(|&c| c == '\n') {
+            let collapsed = collapse_ws_chars(line);
+            if !collapsed.is_empty() { lines.push(format!("{path}: {collapsed}")); }
+        }
+        if keep_surface {
+            let bare = blanked_chars(&orig, false);
+            let ks = kinds_from_bare(&bare).ok()?;
+            let parts = parts_from_chars(&ks, &full);
+            return Some(AnalyzedSource { bare, full, ks, parts });
+        }
+        None
+    } else {
+        match AnalyzedSource::parse(text) {
+            Ok(analyzed) => {
+                lines.extend(analyzed.parts.tests.iter().map(|l| format!("{path}: {l}")));
+                keep_surface.then_some(analyzed)
+            }
+            Err(_) => {
+                lines.push(format!("{path}: {}", sha256::hex(text.as_bytes())));
+                None
+            }
+        }
+    }
 }
 
 /// Matches `solid.py::TEST_FILE`: `(?:_tests\.rs|/tests\.rs|/test_support\.rs)$|/tests/`.
@@ -546,17 +636,7 @@ pub fn test_lines_from_paths(root: &Path, paths: &[String]) -> Vec<String> {
     let mut lines = Vec::new();
     for path in rs_paths {
         let Ok(text) = read_text_lossy(&root.join(path)) else { continue };
-        if is_test_file(path) || path.split('/').nth(2) == Some("tests") {
-            for line in blanked(&text, true).split('\n') {
-                let collapsed = collapse_ws(line);
-                if !collapsed.is_empty() { lines.push(format!("{path}: {collapsed}")); }
-            }
-        } else {
-            match parts(&text) {
-                Ok(p) => lines.extend(p.tests.into_iter().map(|l| format!("{path}: {l}"))),
-                Err(_) => lines.push(format!("{path}: {}", sha256::hex(text.as_bytes()))),
-            }
-        }
+        let _ = push_test_lines(path, &text, false, &mut lines);
     }
     lines
 }
@@ -565,19 +645,22 @@ pub fn digest_lines(lines: &[String]) -> String {
     sha256::hex(lines.join("\n").as_bytes())
 }
 
-/// Deterministic digest over a solid file's promise lines and counted body literal values.
-pub fn surface_digest(text: &str) -> Result<String, String> {
-    let (p, vals) = (parts(text)?, values(text)?);
+fn surface_digest_from(p: &Parts, vals: &BTreeMap<String, u64>) -> String {
     let mut buf = String::from("solid-surface\npromise\n");
     for line in &p.promise {
         buf.push_str(line);
         buf.push('\n');
     }
     buf.push_str("values\n");
-    for (k, count) in &vals {
+    for (k, count) in vals {
         buf.push_str(&format!("{}:{k}:{count}\n", k.len()));
     }
-    Ok(sha256::hex(buf.as_bytes()))
+    sha256::hex(buf.as_bytes())
+}
+
+/// Deterministic digest over a solid file's promise lines and counted body literal values.
+pub fn surface_digest(text: &str) -> Result<String, String> {
+    Ok(AnalyzedSource::parse(text)?.surface_digest())
 }
 
 fn collect_rs_paths(dir: &Path, root: &Path, out: &mut Vec<String>) {
@@ -622,9 +705,13 @@ pub fn surface_check(root: &Path) -> Result<(serde_json::Value, usize), String> 
             digest_lines(&test_lines_from_paths(root, &rs_paths))
         }).clone();
         let (source_match, tests_match) = (source_now == rec.source, tests_now == rec.tests);
-        let (p, vals, digest, err) = match (parts(&text), values(&text), surface_digest(&text)) {
-            (Ok(p), Ok(vals), Ok(d)) => (Some(p), Some(vals), Some(d), None),
-            (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => (None, None, None, Some(e)),
+        let (p, vals, digest, err) = match AnalyzedSource::parse(&text) {
+            Ok(a) => {
+                let vals = values_from_chars(&a.bare, &a.full, &a.ks);
+                let digest = surface_digest_from(&a.parts, &vals);
+                (Some(a.parts), Some(vals), Some(digest), None)
+            }
+            Err(e) => (None, None, None, Some(e)),
         };
         let ok = source_match && tests_match && rec.changes > 0 && err.is_none();
         if !ok { mismatches += 1; }

@@ -308,3 +308,29 @@ fn cli_test_all_record_and_surface_check() {
     let weird = std::process::Command::new(bin).args(["test", "--root", "--all"]).output().unwrap();
     assert!(!weird.status.success());
 }
+
+#[test]
+fn hash_all_matches_sequential_hash_for_solid_deps_and_crlf() {
+    let root = workspace("hash-all-parity");
+    let src_alpha = "pub fn pick(x: i32) -> i32 {\r\n    x + 1\r\n}\r\n#[test]\r\nfn t() { assert_eq!(pick(1), 2); }\r\n";
+    let src_beta = "pub fn call() -> i32 { alpha::pick(1) }\n";
+    let src_gamma = "pub fn wrap() -> i32 { beta::call() }\n";
+    let src_delta = "pub fn solo() -> i32 { 7 }\n";
+    component(&root, "alpha", &[], &[], src_alpha);
+    component(&root, "beta", &["alpha"], &["alpha"], src_beta);
+    component(&root, "gamma", &["beta"], &["beta"], src_gamma);
+    component(&root, "delta", &[], &[], src_delta);
+    write_solid_record(&root, "alpha", "src/lib.rs", 3);
+
+    let all_hashed = components::hash_all(&root, "rustc 1").unwrap();
+    assert_eq!(all_hashed.len(), 4);
+    for name in ["alpha", "beta", "gamma", "delta"] {
+        let seq = components::hash(&root, name, "rustc 1").unwrap();
+        let par = &all_hashed[name];
+        assert_eq!(par.hash, seq.hash, "{name} hash");
+        assert_eq!(par.surface_hash, seq.surface_hash, "{name} surface_hash");
+        assert_eq!(par.files, seq.files, "{name} files");
+        assert_eq!(par.deps, seq.deps, "{name} deps");
+        assert_eq!(par.lock, seq.lock, "{name} lock");
+    }
+}

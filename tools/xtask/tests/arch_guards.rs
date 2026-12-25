@@ -3,6 +3,17 @@
 use lico_xtask::{graph, system};
 use std::fs;
 use std::path::Path;
+use std::sync::OnceLock;
+
+static HOST_GRAPH: OnceLock<graph::Graph> = OnceLock::new();
+static KERNEL_TEXT: OnceLock<String> = OnceLock::new();
+
+fn host_graph() -> &'static graph::Graph {
+    HOST_GRAPH.get_or_init(|| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/lib.rs");
+        graph::analyse(&root).expect("the program's source is read")
+    })
+}
 
 /// `M28-P08`: the runner once compiled the tests of the program crate while every entry of the list lives in the host library, so `cargo xtask system` ran no entry. Each entry must name an
 /// ignored test function that is declared in the host library, and the runner must compile that library's tests.
@@ -42,8 +53,7 @@ const TWO_WAY_PAIRS: usize = 0;
 
 #[test]
 fn the_adapter_of_the_local_kind_and_the_port_stay_outside_the_cycle_of_the_hubs() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/lib.rs");
-    let g = graph::analyse(&root).expect("the program's source is read");
+    let g = host_graph();
     let biggest = g.sccs.iter().map(Vec::len).max().unwrap_or(0);
     assert_eq!(biggest, BIGGEST_CYCLE, "(the pinned size, see BIGGEST_CYCLE; 31 since M28-P07e: `core`, `session`, `hooks`, `program` and the plain-data leaves left it, and `input` and `readback` took what the core asked of the modules above it; 45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks` joined it) the cycle of the hubs is the one measured in M15-P01 (48), the two modules that joined it in M24, pane (P05) and mcp (P05b), and the six that joined it in M25: signin (P13), offered_probe (P14e), agy_store (P26), held (P30), continuation (P19, the record of a session as the file another program reads) and records (P20, the readers of the programs' own past records, named by the host operation that continues a conversation); a new kind of session must not make it larger; it went from 56 to 54 in M28-P01, when the small shared leaves became the component lico-util and the edges through them left the library, from 54 to 53 in M28-P05b, when the text of what the programs say (leads, lines, marks and the cleaning that lived in codex) became the component lico-text, and from 53 to 52 in M28-P05c, when the reader of the store that agy keeps (agy_store, one of the six that had joined in M25) became the component lico-agy-store, and the number goes down when the module split takes modules out of it; and 50 since M28-P07a, when claude and codex left it behind the port program");
     assert_eq!(g.mutual_pairs, TWO_WAY_PAIRS, "the two-way pairs in the cycles (see TWO_WAY_PAIRS)");
@@ -61,8 +71,7 @@ fn the_adapter_of_the_local_kind_and_the_port_stay_outside_the_cycle_of_the_hubs
 
 #[test]
 fn the_browser_adapter_stays_outside_the_cycle_of_the_hubs_and_only_the_root_names_it() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src/lib.rs");
-    let g = graph::analyse(&root).expect("the program's source is read");
+    let g = host_graph();
     assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap_or(0), BIGGEST_CYCLE, "(the pinned size, see BIGGEST_CYCLE; 31 since M28-P07e: `core`, `session`, `hooks`, `program` and the plain-data leaves left it, and `input` and `readback` took what the core asked of the modules above it; 45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks`, the registry of the parts, is named by the core and names it; six modules left the core's names) M17-P06 must not make the cycle of the hubs larger (48 before and after; 50 since the pane tool of M24: pane and mcp; 56 since M25: signin, offered_probe, agy_store, held, continuation and records; 54 since M28-P01, when two modules left it with the shared leaves; 53 since M28-P05b, when one more left it with the text of what the programs say; 52 since M28-P05c, when agy_store left it as the component lico-agy-store); and 50 since M28-P07a, when claude and codex left it behind the port program");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     assert!(!in_cycle("browser"), "the adapter is not part of the cycle");
@@ -110,7 +119,7 @@ fn only_the_start_of_the_host_and_the_test_builder_write_a_shared_state_by_hand(
 #[test]
 fn the_agy_glue_stays_outside_the_cycle_of_the_hubs_and_only_the_start_of_the_host_names_it() {
     let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
-    let g = graph::analyse(&hostd.join("lib.rs")).expect("the program's source is read");
+    let g = host_graph();
     assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap_or(0), BIGGEST_CYCLE, "(the pinned size, see BIGGEST_CYCLE; 31 since M28-P07e: `core`, `session`, `hooks`, `program` and the plain-data leaves left it, and `input` and `readback` took what the core asked of the modules above it; 45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks`, the registry of the parts, is named by the core and names it; six modules left the core's names) the glue of agy (the surface the component `lico-agy` asks of one session) must not make the cycle of the hubs larger; it is 52 since M28-P05c and the protocol, the mapping and the process of agy left the library with M28-P06g, which took four modules out of the whole graph and none out of the cycle; and 50 since M28-P07a, when claude and codex left it behind the port program");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     assert!(!in_cycle("agy"), "the glue is not part of the cycle");
@@ -126,7 +135,7 @@ fn the_agy_glue_stays_outside_the_cycle_of_the_hubs_and_only_the_start_of_the_ho
 #[test]
 fn the_two_provider_programs_are_outside_the_cycle_of_the_hubs_and_no_module_names_them() {
     let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
-    let g = graph::analyse(&hostd.join("lib.rs")).expect("the program's source is read");
+    let g = host_graph();
     assert_eq!(g.sccs.iter().map(Vec::len).max().unwrap_or(0), BIGGEST_CYCLE, "(the pinned size, see BIGGEST_CYCLE; 31 since M28-P07e: `core`, `session`, `hooks`, `program` and the plain-data leaves left it, and `input` and `readback` took what the core asked of the modules above it; 45 since M28-P07d: `ipc`, `admin`, `lifecycle`, `continuation`, `records` and `search` left it when the lower modules stopped naming the top of the host; 51 since M28-P07b: `hooks`, the registry of the parts, is named by the core and names it; six modules left the core's names) claude and codex asked the session and the core by name and were asked for by name by nine modules; behind the port `program` (M28-P07a) they are two modules fewer in the cycle");
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     for adapter in ["claude", "codex"] {
@@ -142,7 +151,7 @@ fn the_two_provider_programs_are_outside_the_cycle_of_the_hubs_and_no_module_nam
 #[test]
 fn the_core_names_none_of_the_parts_that_take_a_share_in_the_life_of_a_session() {
     let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
-    let g = graph::analyse(&hostd.join("lib.rs")).expect("the program's source is read");
+    let g = host_graph();
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     assert!(!g.prod.keys().any(|(from, to)| from == "hooks" || to == "hooks"), "the registry is a module of the component `lico-core` since M28-P07f: no module of the host is called hooks");
     assert!(!in_cycle("parts"), "the parts name the modules and nobody names them but the start of the host");
@@ -179,8 +188,7 @@ fn the_shared_state_has_no_field_of_a_type_that_another_module_owns() {
 
 #[test]
 fn the_top_of_the_host_is_named_by_nothing_below_it() {
-    let hostd = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/host/hostd/src");
-    let g = graph::analyse(&hostd.join("lib.rs")).expect("the program's source is read");
+    let g = host_graph();
     let in_cycle = |m: &str| g.sccs.iter().any(|c| c.len() > 1 && c.iter().any(|x| x == m));
     for top in ["ipc", "http_api", "admin", "lifecycle"] {
         assert!(!in_cycle(top), "{top} is above the cycle of the hubs: the lower modules reach it through `hooks` or `wire`, never by name");
@@ -195,21 +203,23 @@ fn the_top_of_the_host_is_named_by_nothing_below_it() {
 }
 
 /// The text of every source file of the component `lico-core`, with the line and file names of nothing: what the kernel names is looked for in it.
-fn kernel_text() -> String {
-    fn walk(dir: &Path, out: &mut String) {
-        for entry in fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                walk(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                out.push_str(&fs::read_to_string(&path).unwrap());
-                out.push('\n');
+fn kernel_text() -> &'static str {
+    KERNEL_TEXT.get_or_init(|| {
+        fn walk(dir: &Path, out: &mut String) {
+            for entry in fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    out.push_str(&fs::read_to_string(&path).unwrap());
+                    out.push('\n');
+                }
             }
         }
-    }
-    let mut out = String::new();
-    walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../components/core/src"), &mut out);
-    out
+        let mut out = String::new();
+        walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../components/core/src"), &mut out);
+        out
+    })
 }
 
 #[test]
@@ -221,7 +231,7 @@ fn the_kernel_of_the_host_is_the_component_lico_core_names_no_module_of_the_host
         assert!(modules.contains(&expected), "{expected} is a module of the kernel");
     }
     let text = kernel_text();
-    let mut rest = text.as_str();
+    let mut rest = text;
     while let Some(at) = rest.find("crate::") {
         let name: String = rest[at + 7..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
         assert!(modules.contains(&name.as_str()), "the kernel names `crate::{name}`, which is not one of its own modules: reach a module of the host through `hooks` (the trait `Part`) or `program`, or move the code above the kernel");

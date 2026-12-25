@@ -254,27 +254,187 @@ pub fn hash_cached(all: &[Component], lock: &LockIndex, solid: &solid_surface::S
     hash_in(all, lock, solid, name, toolchain, &mut Vec::new(), done)
 }
 
-fn file_surface_hash(c_dir: &Path, comp_dir_name: &str, rel: &str, raw_hash: &str, solid: &solid_surface::SolidIndex, tests_digest: Option<&str>) -> String {
-    let repo_rel = format!("components/{comp_dir_name}/{rel}");
-    let Some(rec) = solid.get(&repo_rel) else {
-        return raw_hash.to_string();
-    };
-    if rec.changes == 0 {
-        return raw_hash.to_string();
+const HASH_THREADS: usize = 4;
+
+struct LocalHash {
+    files: Vec<(String, String)>,
+    surface_files: Vec<(String, String)>,
+    lock: String,
+}
+
+fn compute_local(c: &Component, lock: &LockIndex, solid: &solid_surface::SolidIndex) -> Result<LocalHash, String> {
+    let mut rel = Vec::new();
+    walk(&c.dir, &c.dir, &mut rel);
+    rel.sort();
+    let comp_dir_name = c.dir.file_name().and_then(|n| n.to_str()).unwrap_or(&c.name);
+    let check_solid = solid.has_component(comp_dir_name) && c.dir.parent().and_then(Path::parent).is_some();
+
+    let mut files = Vec::with_capacity(rel.len());
+    let mut test_lines = Vec::new();
+    let mut solid_candidates: Vec<(usize, &str, solid_surface::AnalyzedSource)> = Vec::new();
+
+    for (idx, r) in rel.iter().enumerate() {
+        let bytes = std::fs::read(c.dir.join(r)).map_err(|e| format!("{}: {r}: {e}", c.name))?;
+        let raw_h = sha256::hex(&bytes);
+        if check_solid {
+            let is_rs = r.ends_with(".rs");
+            let repo_rel = format!("components/{comp_dir_name}/{r}");
+            let rec = solid.get(&repo_rel).filter(|rec| rec.changes > 0);
+            if is_rs || rec.is_some() {
+                let text = solid_surface::decode_text_lossy(&bytes);
+                let source_matches = rec.is_some_and(|rec| {
+                    let source_h = if matches!(&text, std::borrow::Cow::Borrowed(_)) {
+                        raw_h.clone()
+                    } else {
+                        sha256::hex(text.as_bytes())
+                    };
+                    source_h == rec.source
+                });
+                if is_rs {
+                    if let Some(analyzed) = solid_surface::push_test_lines(&repo_rel, &text, source_matches, &mut test_lines) {
+                        if let Some(rec) = rec {
+                            solid_candidates.push((idx, rec.tests.as_str(), analyzed));
+                        }
+                    }
+                } else if source_matches {
+                    if let (Some(rec), Ok(analyzed)) = (rec, solid_surface::AnalyzedSource::parse(&text)) {
+                        solid_candidates.push((idx, rec.tests.as_str(), analyzed));
+                    }
+                }
+            }
+        }
+        files.push((r.clone(), raw_h));
     }
-    let Some(tests_now) = tests_digest else {
-        return raw_hash.to_string();
-    };
-    if tests_now != rec.tests {
-        return raw_hash.to_string();
+
+    let mut surface_files = files.clone();
+    if !solid_candidates.is_empty() {
+        let tests_digest = solid_surface::digest_lines(&test_lines);
+        for (idx, expected_tests, analyzed) in solid_candidates {
+            if tests_digest == expected_tests {
+                surface_files[idx].1 = analyzed.surface_digest();
+            }
+        }
     }
-    let Ok(text) = solid_surface::read_text_lossy(&c_dir.join(rel)) else {
-        return raw_hash.to_string();
-    };
-    if sha256::hex(text.as_bytes()) != rec.source {
-        return raw_hash.to_string();
+
+    Ok(LocalHash { files, surface_files, lock: lock.digest(&c.crates) })
+}
+
+fn hash_locals_parallel(all: &[Component], lock: &LockIndex, solid: &solid_surface::SolidIndex, targets: &[usize]) -> BTreeMap<String, Result<LocalHash, String>> {
+    if targets.len() <= 1 {
+        return targets
+            .iter()
+            .map(|&idx| {
+                let c = &all[idx];
+                (c.name.clone(), compute_local(c, lock, solid))
+            })
+            .collect();
     }
-    solid_surface::surface_digest(&text).unwrap_or_else(|_| raw_hash.to_string())
+    let workers = HASH_THREADS.min(targets.len());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut buckets: Vec<Vec<(String, Result<LocalHash, String>)>> = (0..workers).map(|_| Vec::new()).collect();
+    std::thread::scope(|s| {
+        let next_ref = &next;
+        for bucket in &mut buckets {
+            s.spawn(move || loop {
+                let i = next_ref.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if i >= targets.len() {
+                    break;
+                }
+                let c = &all[targets[i]];
+                bucket.push((c.name.clone(), compute_local(c, lock, solid)));
+            });
+        }
+    });
+    buckets.into_iter().flatten().collect()
+}
+
+fn collect_needed_targets(all: &[Component], roots: &[usize], done: &BTreeMap<String, Hashed>) -> Vec<usize> {
+    let by_name: BTreeMap<&str, usize> = all.iter().enumerate().map(|(i, c)| (c.name.as_str(), i)).collect();
+    let mut seen = BTreeSet::new();
+    let mut stack: Vec<usize> = roots.to_vec();
+    while let Some(idx) = stack.pop() {
+        let c = &all[idx];
+        if done.contains_key(&c.name) || !seen.insert(idx) {
+            continue;
+        }
+        for d in c.depends.iter().chain(c.dev_deps.iter()) {
+            if let Some(&dep_idx) = by_name.get(d.as_str()) {
+                stack.push(dep_idx);
+            }
+        }
+    }
+    seen.into_iter().collect()
+}
+
+fn hash_from_locals(
+    all: &[Component],
+    locals: &BTreeMap<String, Result<LocalHash, String>>,
+    lock: &LockIndex,
+    solid: &solid_surface::SolidIndex,
+    name: &str,
+    toolchain: &str,
+    stack: &mut Vec<String>,
+    done: &mut BTreeMap<String, Hashed>,
+) -> Result<Hashed, String> {
+    if let Some(h) = done.get(name) {
+        return Ok(h.clone());
+    }
+    if stack.iter().any(|s| s == name) {
+        return Err(format!("cycle among components: {} -> {name}", stack.join(" -> ")));
+    }
+    let c = all.iter().find(|c| c.name == name).ok_or_else(|| format!("no component named {name}"))?;
+    stack.push(name.to_string());
+    let local = match locals.get(name) {
+        Some(Ok(l)) => l,
+        Some(Err(e)) => {
+            stack.pop();
+            return Err(e.clone());
+        }
+        None => {
+            stack.pop();
+            return hash_in(all, lock, solid, name, toolchain, stack, done);
+        }
+    };
+    let mut deps = Vec::new();
+    let mut listed = c.depends.clone();
+    listed.sort();
+    for d in &listed {
+        deps.push((d.clone(), hash_from_locals(all, locals, lock, solid, d, toolchain, stack, done)?.surface_hash));
+    }
+    let mut dev: Vec<&String> = c.dev_deps.iter().filter(|d| !c.depends.contains(d) && all.iter().any(|a| &a.name == *d)).collect();
+    dev.sort();
+    for d in dev {
+        deps.push((format!("{d} (dev)"), hash_from_locals(all, locals, lock, solid, d, toolchain, stack, done)?.surface_hash));
+    }
+    stack.pop();
+    let hashed = finish_hash(local, deps, toolchain);
+    done.insert(name.to_string(), hashed.clone());
+    Ok(hashed)
+}
+
+fn finish_hash(local: &LocalHash, deps: Vec<(String, String)>, toolchain: &str) -> Hashed {
+    let mut tail = String::from("dependencies\n");
+    for (d, h) in &deps {
+        tail.push_str(&format!("{d} {h}\n"));
+    }
+    tail.push_str(&format!("lock\n{}\ntoolchain\n{toolchain}\n", local.lock));
+    let mut text = String::from("files\n");
+    for (p, h) in &local.files {
+        text.push_str(&format!("{p} {h}\n"));
+    }
+    text.push_str(&tail);
+    let mut surface_text = String::from("files\n");
+    for (p, h) in &local.surface_files {
+        surface_text.push_str(&format!("{p} {h}\n"));
+    }
+    surface_text.push_str(&tail);
+    Hashed {
+        hash: sha256::hex(text.as_bytes()),
+        surface_hash: sha256::hex(surface_text.as_bytes()),
+        files: local.files.clone(),
+        deps,
+        lock: local.lock.clone(),
+    }
 }
 
 /// `done` holds the components hashed before: a component is read once, however many others depend on it.
@@ -287,27 +447,7 @@ fn hash_in(all: &[Component], lock: &LockIndex, solid: &solid_surface::SolidInde
     }
     let c = all.iter().find(|c| c.name == name).ok_or_else(|| format!("no component named {name}"))?;
     stack.push(name.to_string());
-    let mut rel = Vec::new();
-    walk(&c.dir, &c.dir, &mut rel);
-    rel.sort();
-    let mut files = Vec::new();
-    for r in &rel {
-        files.push((r.clone(), sha256::file_hex(&c.dir.join(r)).map_err(|e| format!("{name}: {r}: {e}"))?));
-    }
-    let comp_dir_name = c.dir.file_name().and_then(|n| n.to_str()).unwrap_or(&c.name);
-    let tests_digest = if solid.has_component(comp_dir_name) {
-        let root_guess = c.dir.parent().and_then(Path::parent);
-        root_guess.map(|root| {
-            let rs_paths: Vec<String> = rel.iter().filter(|r| r.ends_with(".rs")).map(|r| format!("components/{comp_dir_name}/{r}")).collect();
-            solid_surface::digest_lines(&solid_surface::test_lines_from_paths(root, &rs_paths))
-        })
-    } else {
-        None
-    };
-    let surface_files: Vec<(String, String)> = files
-        .iter()
-        .map(|(r, raw_h)| (r.clone(), file_surface_hash(&c.dir, comp_dir_name, r, raw_h, solid, tests_digest.as_deref())))
-        .collect();
+    let local = compute_local(c, lock, solid)?;
     let mut deps = Vec::new();
     let mut listed = c.depends.clone();
     listed.sort();
@@ -320,31 +460,23 @@ fn hash_in(all: &[Component], lock: &LockIndex, solid: &solid_surface::SolidInde
         deps.push((format!("{d} (dev)"), hash_in(all, lock, solid, d, toolchain, stack, done)?.surface_hash));
     }
     stack.pop();
-    let lock_hash = lock.digest(&c.crates);
-    let mut tail = String::from("dependencies\n");
-    for (d, h) in &deps {
-        tail.push_str(&format!("{d} {h}\n"));
-    }
-    tail.push_str(&format!("lock\n{lock_hash}\ntoolchain\n{toolchain}\n"));
-    let mut text = String::from("files\n");
-    for (p, h) in &files {
-        text.push_str(&format!("{p} {h}\n"));
-    }
-    text.push_str(&tail);
-    let mut surface_text = String::from("files\n");
-    for (p, h) in &surface_files {
-        surface_text.push_str(&format!("{p} {h}\n"));
-    }
-    surface_text.push_str(&tail);
-    let hashed = Hashed {
-        hash: sha256::hex(text.as_bytes()),
-        surface_hash: sha256::hex(surface_text.as_bytes()),
-        files,
-        deps,
-        lock: lock_hash,
-    };
+    let hashed = finish_hash(&local, deps, toolchain);
     done.insert(name.to_string(), hashed.clone());
     Ok(hashed)
+}
+
+/// Hash every component in parallel (up to 4 threads) before resolving dependency hashes into `done`.
+pub fn hash_all(root: &Path, toolchain: &str) -> Result<BTreeMap<String, Hashed>, String> {
+    let all = discover(root)?;
+    let lock = LockIndex::load(root);
+    let solid = solid_surface::SolidIndex::load(root);
+    let targets: Vec<usize> = (0..all.len()).collect();
+    let locals = hash_locals_parallel(&all, &lock, &solid, &targets);
+    let mut done = BTreeMap::new();
+    for c in &all {
+        hash_from_locals(&all, &locals, &lock, &solid, &c.name, toolchain, &mut Vec::new(), &mut done)?;
+    }
+    Ok(done)
 }
 
 fn today() -> String {
@@ -407,18 +539,35 @@ pub fn last_wall_s(c: &Component) -> f64 {
 
 /// Checks every component in `all` against its receipt using pre-loaded `lock`, `solid`, and memoized hash cache `done`.
 pub fn verify_stale_in(all: &[Component], lock: &LockIndex, solid: &solid_surface::SolidIndex, toolchain: &str, done: &mut BTreeMap<String, Hashed>) -> Vec<(String, Vec<String>)> {
-    let mut stale = Vec::new();
-    for c in all {
-        let mut problems = Vec::new();
+    let mut receipts: Vec<Option<Result<Value, String>>> = Vec::with_capacity(all.len());
+    let mut roots = Vec::new();
+    for (idx, c) in all.iter().enumerate() {
         let Ok(text) = std::fs::read_to_string(c.dir.join("RECEIPT.json")) else {
-            stale.push((c.name.clone(), vec![format!("{}: no receipt", c.name)]));
+            receipts.push(Some(Err(format!("{}: no receipt", c.name))));
             continue;
         };
         let Ok(r) = serde_json::from_str::<Value>(&text) else {
-            stale.push((c.name.clone(), vec![format!("{}: the receipt cannot be read", c.name)]));
+            receipts.push(Some(Err(format!("{}: the receipt cannot be read", c.name))));
             continue;
         };
-        let now = match hash_in(all, lock, solid, &c.name, toolchain, &mut Vec::new(), done) {
+        roots.push(idx);
+        receipts.push(Some(Ok(r)));
+    }
+    let targets = collect_needed_targets(all, &roots, done);
+    let locals = hash_locals_parallel(all, lock, solid, &targets);
+
+    let mut stale = Vec::new();
+    for (c, entry) in all.iter().zip(receipts) {
+        let r = match entry {
+            Some(Ok(v)) => v,
+            Some(Err(msg)) => {
+                stale.push((c.name.clone(), vec![msg]));
+                continue;
+            }
+            None => continue,
+        };
+        let mut problems = Vec::new();
+        let now = match hash_from_locals(all, &locals, lock, solid, &c.name, toolchain, &mut Vec::new(), done) {
             Ok(h) => h,
             Err(e) => {
                 stale.push((c.name.clone(), vec![e]));
