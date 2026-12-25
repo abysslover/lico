@@ -43,8 +43,14 @@ fn s(text: &[char]) -> String {
 }
 
 fn starts_with(text: &[char], at: usize, pat: &str) -> bool {
-    let p: Vec<char> = pat.chars().collect();
-    text.len() >= at + p.len() && text[at..at + p.len()] == p[..]
+    let mut idx = at;
+    for ch in pat.chars() {
+        if text.get(idx) != Some(&ch) {
+            return false;
+        }
+        idx += 1;
+    }
+    true
 }
 
 fn find_str(text: &[char], from: usize, pat: &str) -> Option<usize> {
@@ -196,11 +202,11 @@ fn declared_mods(raw: &[char], text: &[char]) -> Vec<(String, Option<String>, bo
                 if p > 0 && text[p - 1] == ')' {
                     if let Some(open) = (0..p).rev().find(|&k| text[k] == '(') {
                         let q = back(open);
-                        if q >= 3 && s(&text[q - 3..q]) == "pub" {
+                        if q >= 3 && starts_with(text, q - 3, "pub") {
                             start = q - 3;
                         }
                     }
-                } else if p >= 3 && s(&text[p - 3..p]) == "pub" && (p == 3 || !is_ident(text[p - 4])) {
+                } else if p >= 3 && starts_with(text, p - 3, "pub") && (p == 3 || !is_ident(text[p - 4])) {
                     start = p - 3;
                 }
                 let mut attrs = String::new();
@@ -369,7 +375,7 @@ pub fn analyse(root_file: &Path) -> Result<Graph, String> {
     for (path, module) in &modules {
         let (raw, text) = &texts[&module.file];
         g.lines.entry(top(path)).and_modify(|n| *n += raw.iter().filter(|&&c| c == '\n').count() + 1).or_insert(raw.iter().filter(|&&c| c == '\n').count() + 1);
-        if s(text).contains("macro_rules!") {
+        if find_str(text, 0, "macro_rules!").is_some() {
             g.macro_files += 1;
         }
         let blocks = inline_blocks(text);
