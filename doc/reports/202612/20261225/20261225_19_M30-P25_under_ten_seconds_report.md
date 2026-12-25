@@ -1,7 +1,8 @@
 # M30-P25 Report: Under-ten-second held edits across `solid`, guards, and `suite`
 
-- Status: awaiting publication
-- Version: 1.0.0
+- Status: done (2026-12-25)
+- Published: 2026-12-25, pull request #65, main at a8e4f426
+- Version: 1.0.1
 - Plan: [M30-P25 plan](../../../plans/202612/20261225/20261225_19_M30-P25_under_ten_seconds_plan.md) (1.0.0)
 - Branch: `phase/M30-P25-under-ten-seconds`
 - Base: `main` at `bec1a787` (`lico 0.10.23`)
