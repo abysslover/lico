@@ -1,11 +1,12 @@
 # M30-P22 Report: Batched stale receipts and proof-preserving gate optimizations
 
-- Status: done (2026-12-25, branch `phase/M30-P22-fast-receipts-and-gate`, `lico 0.10.20`, not merged or pushed)
-- Version: 1.1.0
+- Status: done (2026-12-25, branch `phase/M30-P22-fast-receipts-and-gate`, `lico 0.10.21`)
+- Version: 1.1.1
 - Plan: [M30-P22 plan](../../../plans/202612/20261225/20261225_16_M30-P22_batched_receipts_and_gate_plan.md) (1.1.0)
 - Branch: `phase/M30-P22-fast-receipts-and-gate`
 - Base: `main` at `f82487f0` (`lico 0.10.20`)
 - Verdict: pending (no window behavior changed; benchmark logs, xtask/pytest runs, and mutation checks are the evidence)
+- Published: 2026-12-25, pull request #62, `main` at `514d2195`
 
 ## What a person sees
 
