@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.36 — 2026-12-25 (`M31-P07c`)
+
+- **The sentence of a role says what one real turn showed.** After a pick under Main (Planner) or Subagent (Executor) in `Model and effort` of an agy session the sentence is now `Main (Planner) is written to the settings: Neon, low. A turn's record names only the Orchestrator.` One real turn of agy 1.6.4 on an Orchestrator with both roles chosen (the owner's answer A to card OD-247) was read: all 4 answers of the main conversation and all 4 of the subagent's are recorded under the Orchestrator's own name, and the models of the two roles are named only in the settings file and in the lists of what the program offers. The records of a turn therefore do not say whether the roles are taken.
+- The owner's guide says what was seen and what stays unknown (1.68.11).
+
 ## 0.10.35 — 2026-12-25 (`M31-P07a`)
 
 - **The screen of a new agy account says whose sign-in the account runs with.** Where the other providers have the line of their host, agy has `Sign-in:  yours, of this desktop. The account keeps its own settings and chats.` The program finds the sign-in of the desktop session whatever home it is started in (measured 2026-12-25 with no turn), so an agy account of Lico keeps its own settings and conversations and runs signed in as the person. The owner chose to leave how agy is started as it is and to have the screen and the documents say so.

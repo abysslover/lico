@@ -553,7 +553,7 @@ fn an_orchestrator_of_agy_has_a_row_of_three_and_a_pick_under_a_role_asks_the_ho
     assert_eq!((c.who, c.group, c.model.as_str(), c.sentence.as_str()), (1, Group::Model, "default", ""), "a card of the first row asks nothing: the rows show the planner now");
     assert_eq!(c.models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["The program's own choice", "Neon", "Flash"], "an Orchestrator is no model of a role");
     a.choices_click_at(Group::Model, 1);
-    assert_eq!(choices(&a).sentence, "Main (Planner) is written to the settings of the program: Neon, low.", "a model with no level chosen yet takes its first");
+    assert_eq!(choices(&a).sentence, "Main (Planner) is written to the settings: Neon, low. A turn's record names only the Orchestrator.", "a model with no level chosen yet takes its first");
     a.choices_click_at(Group::Effort, 1);
     assert_eq!((choices(&a).who, choices(&a).effort.as_str()), (1, "high"), "the rows stay on the planner after the host's answer");
 
@@ -561,7 +561,7 @@ fn an_orchestrator_of_agy_has_a_row_of_three_and_a_pick_under_a_role_asks_the_ho
     let c = choices(&a);
     assert!(c.model.is_empty() && c.lines().iter().any(|l| l == "Model: Gemini Neon (High)") && !c.lines()[4..].iter().any(|l| l.contains("(now)")), "a label the host does not list is shown as written and no card stands for it: {:?}", c.lines());
     a.choices_click_at(Group::Model, 0);
-    assert_eq!(choices(&a).sentence, "Subagent (Executor) is written to the settings of the program: the program's own choice.");
+    assert_eq!(choices(&a).sentence, "Subagent (Executor) is written to the settings: the program's own choice. A turn's record names only the Orchestrator.");
 
     let asked = host.join().unwrap();
     let choose = |key: &str, value: &str| json!({"op": "session.choose", "session": "session-s0", "generation": 3, key: value});

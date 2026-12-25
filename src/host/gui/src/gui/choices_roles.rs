@@ -15,6 +15,8 @@ pub(crate) const WHO: [&str; 3] = ["Session", "Main (Planner)", "Subagent (Execu
 const KEYS: [&str; 2] = ["planner", "executor"];
 const OWN: &str = "default";
 const OWN_NAME: &str = "The program's own choice";
+/// What one turn of the real program showed about the roles (M31-P07c).
+const SEEN: &str = "A turn's record names only the Orchestrator.";
 
 /// What the host said of the two roles, and the session's own model, effort and models, kept while a role is shown in their place.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -138,8 +140,9 @@ impl Choices {
         Some((key, value))
     }
 
-    /// The sentence after a role was changed: what the settings hold now, and nothing about when the program takes it.
+    /// The sentence after a role was changed: what the settings hold now, and what a turn of the real program showed (M31-P07c, one turn of agy 1.6.4 with two roles chosen: every answer of
+    /// the main conversation and of the subagent's is recorded under the Orchestrator, and no record of the turn names the model of a role). Nothing about whether the program takes the role.
     pub(super) fn role_sentence(&self) -> String {
-        format!("{} is written to the settings of the program: {}.", WHO[self.who.min(WHO.len() - 1)], self.role_text().unwrap_or_default())
+        format!("{} is written to the settings: {}. {SEEN}", WHO[self.who.min(WHO.len() - 1)], self.role_text().unwrap_or_default())
     }
 }
