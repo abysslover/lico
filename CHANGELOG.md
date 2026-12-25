@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.35 — 2026-12-25 (`M31-P07a`)
+
+- **The screen of a new agy account says whose sign-in the account runs with.** Where the other providers have the line of their host, agy has `Sign-in:  yours, of this desktop. The account keeps its own settings and chats.` The program finds the sign-in of the desktop session whatever home it is started in (measured 2026-12-25 with no turn), so an agy account of Lico keeps its own settings and conversations and runs signed in as the person. The owner chose to leave how agy is started as it is and to have the screen and the documents say so.
+- The owner's guide said that the program keeps its own sign-in in the account's home and that two agy accounts never share one. That was not true and is corrected (1.68.10).
+
 ## 0.10.34 — 2026-12-25 (`M31-P02c`)
 
 - **A change of one operation of the protocol's schema runs the tests that name that operation.** `src/lico_protocol/v1.py` is imported by about a hundred test files, so one optional field of one operation selected 105 of them. A change that is only a change of entries of the tables (`REQUESTS`, `REPLIES`, `INVENTORY`) or of the constants they are built from now selects the test files that name the reached operations, the ones whose code uses a changed table by its name, and the ones that import either (`src/lico_measure/schema_ops.py`). The schema change of `0.10.32` replayed through the rule selects 13 test files.

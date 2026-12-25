@@ -12,6 +12,8 @@ use super::App;
 /// How many blank lines the first screen of a new account (`Step::Label`, opened from the list) keeps for the three pictures of the providers: the pictures are painted over them, the text
 /// (the line of the provider, then the host) follows them (`M25-P11`; the wizard's first step keeps as many for its five).
 pub(crate) const PROVIDER_LINES: usize = 6;
+/// What the screen of a new agy account says where the others have their host: the program finds the sign-in of the desktop session whatever home it starts in, so the account keeps only its own settings and chats (`M31-P07a`).
+const AGY_SIGN_IN: &str = "Sign-in:  yours, of this desktop. The account keeps its own settings and chats.";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Step {
@@ -224,7 +226,7 @@ impl App {
                     |h| format!("ssh: {h} (authenticates & runs on {h})"),
                 );
                 if p.provider == "agy" {
-                    // the program runs on this machine only: no host to choose
+                    body.push(AGY_SIGN_IN.into()); // the program runs on this machine only: no host to choose, and what is said in its place is whose sign-in it runs with (measured, `M31-P07a`)
                 } else if p.ssh_hosts.is_empty() {
                     body.push(format!("Target:   < {host_txt} >   (no hosts in ~/.ssh/config)"));
                 } else {

@@ -570,6 +570,15 @@ mod tests {
     }
 
     #[test]
+    fn the_screen_of_a_new_agy_account_says_that_the_sign_in_is_the_persons_and_what_the_account_keeps() {
+        let mut app = adding(true);
+        assert!(!app.panel_view().unwrap().1.iter().any(|l| l.starts_with("Sign-in:")), "Claude signs in inside its account");
+        assert!(app.accounts_or_label_click(PROVIDER_LINES));
+        let (_, body) = app.panel_view().unwrap();
+        assert_eq!(body[PROVIDER_LINES + 1], "Sign-in:  yours, of this desktop. The account keeps its own settings and chats.", "{body:?}");
+    }
+
+    #[test]
     fn the_lines_keep_six_blank_lines_for_the_pictures_then_the_provider_and_the_host_but_the_host_never_for_agy() {
         let mut app = adding(true);
         let (title, body) = app.panel_view().unwrap();
