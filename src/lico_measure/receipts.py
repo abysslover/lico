@@ -191,6 +191,12 @@ def _uses_binary_key(test_file, mine, tmap):
     return False
 
 
+def uses_binaries(test_file, tmap):
+    """Whether `test_file` depends on the product binaries (matches `key()`: any declared area, defaulting to `["*"]` for unlisted tests)."""
+    mine = tmap.get("areas", {}).get(test_file, ["*"])
+    return bool(mine) or _uses_binary_key(test_file, mine, tmap)
+
+
 def key(test_file, graph, tmap, files, hashes, binary_hashes, root=testmap.REPO):
     """The hash of what `test_file`'s result depends on. `hashes` caches the sha256 of the files read, by path."""
     closure = reach(graph, test_file)

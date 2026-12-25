@@ -22,6 +22,7 @@ these, no more.
   python -m lico_measure.solid list                            the records, and whether each is of the file and the tests as they are
 """
 import collections
+import functools
 import hashlib
 import os
 import re
@@ -340,6 +341,33 @@ def _mirror(root, tree, listed):
             dst.write_bytes(data)
 
 
+@functools.lru_cache(maxsize=4)
+def _gcc_ld_dir(rustup_home="", rustup_toolchain="", path=""):
+    """Bundled rust-lld gcc-ld wrapper directory in the active rustc sysroot, or None."""
+    env = {k: v for k, v in (("RUSTUP_HOME", rustup_home), ("RUSTUP_TOOLCHAIN", rustup_toolchain), ("PATH", path)) if v}
+    try:
+        p1 = subprocess.Popen(["rustc", "--print", "sysroot"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env or None)
+        sysroot, _ = p1.communicate()
+        p2 = subprocess.Popen(["rustc", "-vV"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env or None)
+        vv, _ = p2.communicate()
+    except OSError:
+        return None
+    if p1.returncode or p2.returncode:
+        return None
+    host = next((line.split(":", 1)[1].strip() for line in vv.splitlines() if line.startswith("host:")), "")
+    candidate = Path(sysroot.strip()) / "lib" / "rustlib" / host / "bin" / "gcc-ld"
+    return str(candidate) if (candidate / "ld.lld").is_file() else None
+
+
+def lld_rustflags(existing="", env=None):
+    src = os.environ if env is None else env
+    gcc_ld = _gcc_ld_dir(src.get("RUSTUP_HOME", ""), src.get("RUSTUP_TOOLCHAIN", ""), src.get("PATH", ""))
+    if not gcc_ld or "-fuse-ld=lld" in existing:
+        return existing
+    extra = f"-C link-arg=-B{gcc_ld} -C link-arg=-fuse-ld=lld"
+    return f"{existing} {extra}".strip() if existing else extra
+
+
 def _caged_env(root, scratch):
     """The environment of a build and a run in the cage. Of the person's own it keeps only what names no place of theirs: the home, the folder of
     sockets and the temporary folder are folders of `scratch`, and no display, no message bus and no key is named, so that a changed source that
@@ -354,6 +382,8 @@ def _caged_env(root, scratch):
     if not (host and shutil.which("prlimit") and shutil.which("setsid")):
         raise SystemExit("the measure needs `rustc`, `prlimit` and `setsid`: without them a test program has no limit of memory and no session of its own")
     env[f"CARGO_TARGET_{host[1].upper().replace('-', '_')}_RUNNER"] = f"setsid -w prlimit --data={MEMORY}"
+    if lld := lld_rustflags(env.get("RUSTFLAGS", ""), env=env):
+        env["RUSTFLAGS"] = lld
     return env
 
 
@@ -392,6 +422,12 @@ def _reported(out):
         elif at is not None and (m := re.match(r"test (.+?) \.\.\. \w", line)):
             at.add(m.group(1))
     return got
+
+
+def _test_seconds(out, fallback):
+    """Sum of `finished in X.XXs` across libtest `test result:` lines, or `fallback` when none matched."""
+    found = re.findall(r"^test result: .*?finished in (\d+(?:\.\d+)?)s\s*$", out, re.M)
+    return sum(float(s) for s in found) if found else fallback
 
 
 def _run_tests(tree, place, package, limit, root, first=()):
@@ -506,10 +542,8 @@ def _measure(paths, root, work, workers, times, reuse):
             raise SystemExit(f"{package}: its own tests do not pass as the tree is, so nothing can be said: {why(next(f for f in firsts if f[0] != 'survived'))}")
         if not any(component_of(job[0]) == comp_dir for job in jobs):
             continue                                            # no change of it is run: the tests as they are pass, and that is all that is asked
-        again = _run_tests(trees[0], work / "place0", package, 1800, root)        # built by now: how long the tests alone take
-        if again[0] != "survived":
-            raise SystemExit(f"{package}: its own tests passed once and not when they were run again, so nothing can be said: {why(again)}")
-        limits[comp_dir], ended[comp_dir] = max(PATIENCE[0], PATIENCE[1] * again[2]), _reported(again[1])
+        pure_s = _test_seconds(firsts[0][1], firsts[0][2])      # pure test time from libtest `finished in`, avoiding a duplicate unchanged run
+        limits[comp_dir], ended[comp_dir] = max(PATIENCE[0], PATIENCE[1] * pure_s), _reported(firsts[0][1])
     times["unchanged"], began, each = time.monotonic() - began, time.monotonic(), times.setdefault("each", [])
     lock, queue = threading.Lock(), list(reversed(jobs))
 

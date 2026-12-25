@@ -13,7 +13,6 @@ Exit: 0 all passed, 1 a test failed, 2 the run could not start, 3 a guard (budge
 A file that passed has its receipt when it finishes (a run that is killed keeps what it had shown), but a receipt outlives a run only when the guards were not broken: a run that ends
 with exit 3 takes back the receipts it gave and puts back what was there, so the next run runs the files again."""
 import argparse
-import functools
 import hashlib
 import json
 import os
@@ -29,7 +28,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from . import pygraph, receipts, testmap
+from . import pygraph, receipts, solid, testmap
 from .ledger import INTERVAL, Tree
 
 REPO = testmap.REPO
@@ -63,29 +62,7 @@ def select_build_profile(wanted, *, full=False, acceptance=False):
     return "gate"
 
 
-@functools.lru_cache(maxsize=1)
-def _gcc_ld_dir():
-    """Bundled rust-lld gcc-ld wrapper directory in the active rustc sysroot, or None."""
-    try:
-        p1 = subprocess.Popen(["rustc", "--print", "sysroot"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        sysroot, _ = p1.communicate()
-        p2 = subprocess.Popen(["rustc", "-vV"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        vv, _ = p2.communicate()
-    except OSError:
-        return None
-    if p1.returncode or p2.returncode:
-        return None
-    host = next((line.split(":", 1)[1].strip() for line in vv.splitlines() if line.startswith("host:")), "")
-    candidate = Path(sysroot.strip()) / "lib" / "rustlib" / host / "bin" / "gcc-ld"
-    return str(candidate) if (candidate / "ld.lld").is_file() else None
-
-
-def _lld_rustflags(existing=""):
-    gcc_ld = _gcc_ld_dir()
-    if not gcc_ld or "-fuse-ld=lld" in existing:
-        return existing
-    extra = f"-C link-arg=-B{gcc_ld} -C link-arg=-fuse-ld=lld"
-    return f"{existing} {extra}".strip() if existing else extra
+_lld_rustflags = solid.lld_rustflags
 
 
 def _ensure_role_links(profile_dir):
@@ -266,11 +243,52 @@ def _xtask_inputs_hash(files, include_component_sources=False):
     return hasher.hexdigest()
 
 
+def _xtask_bin_hash(root=REPO):
+    """Hash of tools/xtask/** (excluding target/), Cargo.toml, and Cargo.lock for direct xtask binary freshness."""
+    root = Path(root)
+    xdir = root / "tools" / "xtask"
+    rel = [str(p.relative_to(root)) for p in xdir.rglob("*") if p.is_file() and "target" not in p.relative_to(xdir).parts] if xdir.is_dir() else []
+    rel += [name for name in ("Cargo.toml", "Cargo.lock") if (root / name).is_file()]
+    hasher = hashlib.sha256()
+    for path in sorted(set(rel)):
+        hasher.update(f"{path} {receipts.digest(root / path)}\n".encode())
+    return hasher.hexdigest()
+
+
+def _xtask_paths(target_dir=None):
+    debug = Path(target_dir or (receipts.build_root() / "host_hostd")) / "debug"
+    return debug / "xtask", debug / ".xtask-tree"
+
+
+def _xtask_cmd(subargs, root=REPO, target_dir=None):
+    """Invoke `<target>/debug/xtask` directly when its stamp matches sources and binary; otherwise fall back to `cargo xtask`."""
+    binary, stamp = _xtask_paths(target_dir)
+    if binary.is_file():
+        try:
+            recorded = json.loads(stamp.read_text())
+        except (OSError, ValueError):
+            recorded = {}
+        if recorded.get("tree") == _xtask_bin_hash(root) and recorded.get("xtask") == receipts.digest(binary):
+            return [str(binary), *subargs]
+    return ["cargo", "xtask", *subargs]
+
+
+def _stamp_xtask(root=REPO, target_dir=None):
+    binary, stamp = _xtask_paths(target_dir)
+    if not binary.is_file():
+        return
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    stamp.write_text(json.dumps({"tree": _xtask_bin_hash(root), "xtask": receipts.digest(binary)}) + "\n")
+
+
 def stale_components(root=REPO):
     """Component package names whose RECEIPT.json is missing or stale according to `cargo xtask stale`, or None if xtask failed."""
-    done = subprocess.run(["cargo", "xtask", "stale"], cwd=root, env={**os.environ, **_xtask_env()}, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    cmd = _xtask_cmd(["stale"], root=root)
+    done = subprocess.run(cmd, cwd=root, env={**os.environ, **_xtask_env()}, capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if done.returncode:
         return None
+    if cmd[:2] == ["cargo", "xtask"]:
+        _stamp_xtask(root=root)
     return {line.strip() for line in done.stdout.splitlines() if line.strip()}
 
 
@@ -445,11 +463,26 @@ def run(args):
                 tree.sample()                                    # a new peak keeps the text above: what was running when it was reached
 
         threading.Thread(target=sampler, name="suite-sampler", daemon=True).start()
-        build_line, build_s = ensure_build(files)
+        cargo_specs = []
+        if cargo_filters is None:
+            cargo_specs = [("cargo_host", "lico-host", []), ("cargo_gui", "lico-gui", [])]
+        elif cargo_filters:
+            host_filters = [f for f in cargo_filters if not f.startswith("gui::")]
+            gui_filters = [f for f in cargo_filters if f.startswith("gui::")]
+            if host_filters:
+                cargo_specs.append(("cargo_host", "lico-host", host_filters))
+            if gui_filters:
+                cargo_specs.append(("cargo_gui", "lico-gui", gui_filters))
+        needs_binary_build = full or bool(cargo_specs) or any(receipts.uses_binaries(f, tmap) for f in wanted)
+        if needs_binary_build:
+            build_line, build_s = ensure_build(files)
+        else:
+            build_line, build_s = f"build ({profile}): skipped (no selected test uses the product binaries)", 0.0
         print(build_line, flush=True)
 
         graph = pygraph.python_deps(wanted, files)
-        hashes, binary_hashes = receipts.git_index_digests(files), receipts.binaries()
+        hashes = receipts.git_index_digests(files)
+        binary_hashes = receipts.binaries() if needs_binary_build else {}
         acceptance_only = set(tmap.get("acceptance", {}).get("only", []))
         keys = {f: receipts.key(f, graph, tmap, files, hashes, binary_hashes) for f in wanted}
         skipped = []
@@ -464,16 +497,6 @@ def run(args):
         out.mkdir(parents=True, exist_ok=True)
         estimate = receipts.durations()
         jobs.extend(pytest_job(f, out) for f in sorted(todo, key=lambda f: -estimate.get(f, 10.0)))
-        cargo_specs = []
-        if cargo_filters is None:
-            cargo_specs = [("cargo_host", "lico-host", []), ("cargo_gui", "lico-gui", [])]
-        elif cargo_filters:
-            host_filters = [f for f in cargo_filters if not f.startswith("gui::")]
-            gui_filters = [f for f in cargo_filters if f.startswith("gui::")]
-            if host_filters:
-                cargo_specs.append(("cargo_host", "lico-host", host_filters))
-            if gui_filters:
-                cargo_specs.append(("cargo_gui", "lico-gui", gui_filters))
         tree_digest = source_hash(files) if cargo_specs else ""
         cargo_skipped, cargo_receipts, pending_cargo = 0, {}, []
         for rname, pkg, sub_filters in cargo_specs:
@@ -505,23 +528,35 @@ def run(args):
         names = sorted(selection.components) if selection is not None else []
         if full:
             names = sorted(name for name, _ in testmap.component_packages(testmap.tracked()).values())
-        stale = stale_components() if (use_receipt and names) else None
-        component_skipped = []
+        ran_stale = bool(use_receipt and names)
+        stale = stale_components() if ran_stale else None
+        xtask_prefix = _xtask_cmd([])
+        component_skipped, component_queued = [], 0
         for name in names:
             if stale is not None and name not in stale:
                 component_skipped.append(name)
                 print(f"skipped (component receipt) {name}", flush=True)
             else:
-                jobs.append(component_job(name, out))                                                # the components' own tests (M15-P03)
+                unit = component_job(name, out)
+                if unit.argv[:2] == ["cargo", "xtask"]:
+                    unit.argv = [*xtask_prefix, *unit.argv[2:]]
+                jobs.append(unit)
+                component_queued += 1
         run_verify = full or (selection is not None and (selection.verify or selection.components))
         verify_key = _xtask_inputs_hash(files, include_component_sources=True) if run_verify else None
-        verify_unit, verify_skipped = None, False
+        verify_unit, verify_skipped, verify_lent = None, False, None
         if run_verify:
             if use_receipt and receipts.valid("verify", verify_key):
                 verify_skipped = True
                 print("skipped (receipt) cargo xtask verify", flush=True)
+            elif ran_stale and stale == set() and component_queued == 0:
+                verify_skipped = True
+                verify_lent = receipts.lend("verify", verify_key, 0, 0.0)
+                print("skipped (stale proved empty) cargo xtask verify", flush=True)
             else:
                 verify_unit = verify_job(out)
+                if verify_unit.argv[:2] == ["cargo", "xtask"]:
+                    verify_unit.argv = [*xtask_prefix, *verify_unit.argv[2:]]
                 jobs.append(verify_unit)
         total_skipped = len(skipped) + cargo_skipped + int(xtask_skipped) + int(verify_skipped) + len(component_skipped)
         if not jobs:
@@ -635,6 +670,10 @@ def run(args):
                 receipts.forget(name)
             elif name in given and broken:
                 receipts.take_back(name, given[name])
+        if verify_lent is not None and broken:
+            receipts.take_back("verify", verify_lent)
+        if any(j.rc == 0 and j.argv[:2] == ["cargo", "xtask"] for j in finished):
+            _stamp_xtask()
         receipts.save_durations(seen)
 
         document = {"total_s": round(wall, 1), "peak_rss_mib": peak, "build_peak_rss_mib": build_peak_mib, "build_profile": profile,

@@ -244,3 +244,176 @@ def test_git_index_digests_tracks_clean_files_and_invalidates_every_change_form(
     assert receipts.reach(lazy, "tests/test_entry.py") == receipts.reach(full, "tests/test_entry.py")
     assert {"src/lico_measure/m1.py", "src/lico_measure/m2.py", "src/lico_measure/m3.py"} <= receipts.reach(lazy, "tests/test_entry.py")
 
+
+def test_uses_binaries_and_suite_skips_build_when_no_test_needs_binaries(tmp_path, monkeypatch, capsys):
+    tmap = {"areas": {"t_pure.py": [], "t_narrow.py": ["creds"], "t_broad.py": ["smoke"]}}
+    assert receipts.uses_binaries("t_pure.py", tmap) is False
+    assert receipts.uses_binaries("t_narrow.py", tmap) is True
+    assert receipts.uses_binaries("t_broad.py", tmap) is True
+    assert receipts.uses_binaries("t_unlisted.py", tmap) is True
+    assert receipts.uses_binaries("t_pure.py", {**tmap, "binary_key": {"t_pure.py": True}}) is False
+
+    pure = tmp_path / "test_pure.py"
+    pure.write_text(PASSES)
+    monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    monkeypatch.setenv("LICO_JOB_TMP", str(tmp_path / "jobs"))
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: [])
+    builds = []
+    monkeypatch.setattr(suite, "ensure_build", lambda files: builds.append(1) or ("build: ran", 0.0))
+
+    monkeypatch.setattr(testmap, "load_map", lambda root=testmap.REPO: {"areas": {str(pure): []}})
+    assert suite.run(argparse.Namespace(changed=None, paths=[str(pure)], receipts=True, cold=False, workers=1, ledger=None)) == 0
+    out = capsys.readouterr().out
+    assert builds == [] and "build (gate): skipped (no selected test uses the product binaries)" in out, out
+
+    monkeypatch.setattr(testmap, "load_map", lambda root=testmap.REPO: {"areas": {str(pure): ["creds"]}})
+    assert suite.run(argparse.Namespace(changed=None, paths=[str(pure)], receipts=True, cold=False, workers=1, ledger=None)) == 0
+    assert builds == [1]
+
+    # Cargo specs always require ensure_build even with no Python tests selected.
+    builds.clear()
+    monkeypatch.setattr(testmap, "load_map", lambda root=testmap.REPO: {"areas": {}})
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: ["a.rs"])
+    monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(cargo={"mod::"}))
+    monkeypatch.setattr(suite, "ensure_cargo_test_build", lambda: 0.0)
+    monkeypatch.setattr(suite, "cargo_job", lambda filters, out, package=None: suite.Job("cargo", [sys.executable, "-c", "pass"], tmp_path, {}))
+    orig_execute = suite.execute
+    def fake_exec(job, slot, env):
+        job.log = tmp_path / "cargo.log"
+        return orig_execute(job, slot, env)
+    monkeypatch.setattr(suite, "execute", fake_exec)
+    assert suite.run(argparse.Namespace(changed="", paths=[], receipts=True, cold=False, workers=1, ledger=None)) == 0
+    assert builds == [1]
+
+
+def test_xtask_cmd_dispatches_direct_binary_and_invalidates_on_change(tmp_path):
+    root, target = tmp_path / "repo", tmp_path / "target"
+    (root / "tools" / "xtask" / "src").mkdir(parents=True)
+    (root / "tools" / "xtask" / "src" / "main.rs").write_text("fn main() {}\n")
+    (root / "Cargo.toml").write_text("[workspace]\n")
+    (root / "Cargo.lock").write_text("version = 4\n")
+    assert suite._xtask_cmd(["stale"], root=root, target_dir=target) == ["cargo", "xtask", "stale"]
+
+    xbin = target / "debug" / "xtask"
+    xbin.parent.mkdir(parents=True)
+    xbin.write_bytes(b"bin-v1")
+    assert suite._xtask_cmd(["stale"], root=root, target_dir=target) == ["cargo", "xtask", "stale"]
+
+    suite._stamp_xtask(root=root, target_dir=target)
+    assert suite._xtask_cmd(["stale"], root=root, target_dir=target) == [str(xbin), "stale"]
+
+    # Tracked xtask source edit invalidates.
+    (root / "tools" / "xtask" / "src" / "main.rs").write_text("fn main() { let _ = 1; }\n")
+    assert suite._xtask_cmd(["stale"], root=root, target_dir=target) == ["cargo", "xtask", "stale"]
+    suite._stamp_xtask(root=root, target_dir=target)
+    assert suite._xtask_cmd(["stale"], root=root, target_dir=target) == [str(xbin), "stale"]
+
+    # Adding a new file under tools/xtask/ invalidates.
+    (root / "tools" / "xtask" / "src" / "extra.rs").write_text("pub fn x() {}\n")
+    assert suite._xtask_cmd(["stale"], root=root, target_dir=target) == ["cargo", "xtask", "stale"]
+    suite._stamp_xtask(root=root, target_dir=target)
+
+    # Cargo.toml and Cargo.lock edits invalidate.
+    (root / "Cargo.lock").write_text("version = 4\n# changed\n")
+    assert suite._xtask_cmd(["stale"], root=root, target_dir=target) == ["cargo", "xtask", "stale"]
+    suite._stamp_xtask(root=root, target_dir=target)
+    (root / "Cargo.toml").write_text("[workspace]\n# changed\n")
+    assert suite._xtask_cmd(["stale"], root=root, target_dir=target) == ["cargo", "xtask", "stale"]
+    suite._stamp_xtask(root=root, target_dir=target)
+
+    # Binary replacement invalidates.
+    xbin.write_bytes(b"bin-v2")
+    assert suite._xtask_cmd(["stale"], root=root, target_dir=target) == ["cargo", "xtask", "stale"]
+    suite._stamp_xtask(root=root, target_dir=target)
+
+    # Corrupt stamp JSON invalidates.
+    (target / "debug" / ".xtask-tree").write_text("{bad")
+    assert suite._xtask_cmd(["stale"], root=root, target_dir=target) == ["cargo", "xtask", "stale"]
+
+
+def test_suite_skips_duplicate_verify_only_when_stale_proved_empty(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(suite, "ensure_build", lambda files: ("build: skipped (test)", 0.0))
+    monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: ["a"])
+    monkeypatch.setenv("LICO_JOB_TMP", str(tmp_path / "jobs"))
+    ran = []
+
+    def fake_job(name):
+        j = suite.Job(name, [sys.executable, "-c", "pass"], tmp_path, {})
+        j.log = tmp_path / f"{name}.log"
+        ran.append(name)
+        return j
+
+    monkeypatch.setattr(suite, "verify_job", lambda out: fake_job("verify"))
+    monkeypatch.setattr(suite, "component_job", lambda name, out: fake_job(f"comp_{name}"))
+    asked = argparse.Namespace(changed="", paths=[], receipts=True, cold=False, workers=1, ledger=None)
+
+    # Case 1: stale_components() ran and returned set() with 0 queued components -> skip verify and record receipt.
+    monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(components={"c1"}, verify=True))
+    monkeypatch.setattr(suite, "stale_components", lambda root=testmap.REPO: set())
+    assert suite.run(asked) == 0
+    out = capsys.readouterr().out
+    assert "skipped (stale proved empty) cargo xtask verify" in out and ran == [] and receipts.path_of("verify").exists()
+
+    # Case 2: stale_components() returned set() AND a later guard fails (exit 3) -> lent verify receipt is taken back.
+    receipts.path_of("verify").unlink()
+    slow = tmp_path / "test_slow.py"
+    slow.write_text(SLOW)
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    monkeypatch.setattr(testmap, "load_map", lambda root=testmap.REPO: {"areas": {str(slow): []}})
+    monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(files={str(slow)}, components={"c1"}, verify=True))
+    orig_re_fullmatch = suite.re.fullmatch
+    monkeypatch.setattr(suite.re, "fullmatch", lambda pat, s, *a: True if pat == r"tests/test_[^/]+\.py" and s == str(slow) else orig_re_fullmatch(pat, s, *a))
+    monkeypatch.setattr(testmap, "tracked", lambda root=testmap.REPO: [str(slow)])
+    table = suite.budget()
+    monkeypatch.setattr(suite, "budget", lambda root=None: dict(table, default_s=1.0, allow=[]))
+    assert suite.run(asked) == 3
+    capsys.readouterr()
+    assert not receipts.path_of("verify").exists() and ran == []
+    monkeypatch.setattr(suite, "budget", lambda root=None: table)
+    monkeypatch.undo()
+    monkeypatch.setattr(suite, "ensure_build", lambda files: ("build: skipped (test)", 0.0))
+    monkeypatch.setattr(suite, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
+    monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: ["a"])
+    monkeypatch.setenv("LICO_JOB_TMP", str(tmp_path / "jobs"))
+    monkeypatch.setattr(suite, "verify_job", lambda out: fake_job("verify"))
+    monkeypatch.setattr(suite, "component_job", lambda name, out: fake_job(f"comp_{name}"))
+
+    # Case 3: stale_components() returned None -> must run verify.
+    ran.clear()
+    monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(components={"c1"}, verify=True))
+    monkeypatch.setattr(suite, "stale_components", lambda root=testmap.REPO: None)
+    assert suite.run(asked) == 0
+    capsys.readouterr()
+    assert "verify" in ran and "comp_c1" in ran
+
+    # Case 4: stale_components() returned non-empty -> must run verify.
+    ran.clear()
+    receipts.path_of("verify").unlink(missing_ok=True)
+    monkeypatch.setattr(suite, "stale_components", lambda root=testmap.REPO: {"c1"})
+    assert suite.run(asked) == 0
+    capsys.readouterr()
+    assert "verify" in ran and "comp_c1" in ran
+
+    # Case 5: --cold -> stale_components not run, must run verify.
+    ran.clear()
+    receipts.path_of("verify").unlink(missing_ok=True)
+    stale_calls = []
+    monkeypatch.setattr(suite, "stale_components", lambda root=testmap.REPO: stale_calls.append(1) or set())
+    assert suite.run(argparse.Namespace(changed="", paths=[], receipts=True, cold=True, workers=1, ledger=None)) == 0
+    capsys.readouterr()
+    assert stale_calls == [] and "verify" in ran
+
+    # Case 6: selection.components empty with selection.verify=True -> stale did not run, must run verify.
+    ran.clear()
+    receipts.path_of("verify").unlink(missing_ok=True)
+    monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(verify=True))
+    monkeypatch.setattr(suite, "stale_components", lambda root=testmap.REPO: stale_calls.append(1) or set())
+    assert suite.run(asked) == 0
+    capsys.readouterr()
+    assert stale_calls == [] and ran == ["verify"]
+

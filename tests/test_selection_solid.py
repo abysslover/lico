@@ -384,14 +384,48 @@ def test_what_a_changed_source_does_stays_in_the_cage(tmp_path, monkeypatch):
         f"signals its group, which is itself alone (the build goes on and says that a test program died): {got}")
 
 
-def test_tests_that_pass_once_and_not_again_are_said_before_any_change_is_made(tmp_path):
+def test_unchanged_tests_run_once_parse_finished_in_and_clean_scratch_on_failure(tmp_path, monkeypatch):
+    out = ("     Running unittests src/lib.rs (target/gate/deps/lico_tiny-0f)\n"
+           "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s\n"
+           "     Running tests/contract.rs (target/gate/deps/contract-4a)\n"
+           "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.50s\n")
+    assert solid._test_seconds(out, 99.0) == pytest.approx(1.75)
+    assert solid._test_seconds("no summary line here\n", 4.2) == 4.2
+
     root = tmp_path / "tree"
-    a_crate(root, "pub fn more(n: u32) -> u32 {\n    n + 1\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn once() {\n"
-                  '        let mark = std::env::current_exe().unwrap().with_file_name("mark_of_a_run");\n'
-                  '        assert!(super::more(1) == 2 && !mark.exists());\n        std::fs::write(mark, "ran").unwrap();\n    }\n}\n')
-    with pytest.raises(SystemExit, match="passed once and not when they were run again"):
+    a_crate(root, "pub fn more(n: u32) -> u32 {\n    n + 1\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn bad() { assert_eq!(super::more(1), 3); }\n}\n")
+    with pytest.raises(SystemExit, match="do not pass as the tree is"):
         solid.measure([LIB], root=root, work=tmp_path / "work", workers=1)
     assert not (tmp_path / "work" / "place0" / "scratch").exists(), "a measure that says it cannot go on leaves nothing in its scratch folder either"
+
+    seen_limits = []
+    fake_root = tmp_path / "fake"
+    a_crate(fake_root, "pub fn larger(a: i32, b: i32) -> bool {\n    a > b\n}\n")
+    calls = []
+
+    def fake_run(copy, place, package, limit, root_arg, first=()):
+        calls.append((bool(first), limit))
+        if not first:
+            return ("survived", out, 50.0)   # 50 s wall (compile included), but libtest says 1.75 s
+        seen_limits.append(limit)
+        return ("noticed", "tests::t", 0.2)
+
+    monkeypatch.setattr(solid, "_run_tests", fake_run)
+    monkeypatch.setattr(solid, "PATIENCE", (10.0, 20))
+    got = solid.measure([LIB], root=fake_root, work=tmp_path / "fake_work", workers=1)[LIB]
+    assert got["noticed"] == 1 and calls[0][0] is False and seen_limits == [pytest.approx(35.0)], (calls, seen_limits)
+
+
+def test_caged_env_enables_rust_lld_when_available(tmp_path):
+    root = tmp_path / "tree"
+    root.mkdir()
+    scratch = tmp_path / "scratch"
+    env = solid._caged_env(root, scratch)
+    gcc_ld = solid._gcc_ld_dir(env.get("RUSTUP_HOME", ""), env.get("RUSTUP_TOOLCHAIN", ""), env.get("PATH", ""))
+    if gcc_ld:
+        assert "-fuse-ld=lld" in env.get("RUSTFLAGS", "") and f"-B{gcc_ld}" in env["RUSTFLAGS"]
+        from lico_measure import cage
+        assert cage.run([f"{gcc_ld}/ld.lld", "--version"], write=[], limit=10) == 0
 
 
 def test_the_measure_runs_the_tests_of_the_component_for_each_change_and_says_which_went_unnoticed(tmp_path, monkeypatch):
@@ -449,7 +483,7 @@ def test_the_tests_inside_the_library_run_first_and_the_rest_only_when_they_noti
     got = solid.measure([LIB], root=root, work=tmp_path / "work", workers=1)[LIB]
     assert got == {"built": 2, "noticed": 2, "no_end": 0, "no_build": 0, "kept": 0, "missed": [], "waited": []}, "`>` is held inside the library, `&&` only by the test beside it"
     as_it_is = [lib for larger, both, lib in runs if (larger, both) == ("a > b", "a && b")]
-    assert as_it_is == [False, False], f"unchanged, the tests are run whole and twice, the library's not first: {runs}"
+    assert as_it_is == [False], f"unchanged, the tests are run whole once, the library's not first: {runs}"
     assert [lib for larger, both, lib in runs if larger != "a > b"] == [True], f"a change the library notices is built and run once: {runs}"
     assert [lib for larger, both, lib in runs if both != "a && b"] == [True, False], f"one it does not notice is given to the rest, which notices it: {runs}"
 
@@ -515,7 +549,7 @@ def test_a_change_inside_one_function_runs_the_changes_of_that_function_and_a_te
     write(root, {LIB: larger + both.replace("    a && b\n", "    let all = a && b;\n    all\n") + holds})
     got, each, ran = measured(reuse=True)
     assert got[LIB] == {"built": 2, "noticed": 2, "no_end": 0, "no_build": 0, "kept": 1, "missed": [], "waited": []}, f"`both` changed, `larger` is as it was measured: {got}"
-    assert each == [(6, "and", "noticed")] and ran == 3, f"the tests as they are twice, and the one change of the function that changed: {each}, {ran} runs"
+    assert each == [(6, "and", "noticed")] and ran == 2, f"the tests as they are once, and the one change of the function that changed: {each}, {ran} runs"
     said = []
     solid.report(got, said.append)
     assert said == [f"SOLID                2 of    2 changes noticed (1 as the last measure found them)  {LIB}",
