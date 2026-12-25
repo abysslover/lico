@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.34 — 2026-12-25 (`M31-P02c`)
+
+- **A change of one operation of the protocol's schema runs the tests that name that operation.** `src/lico_protocol/v1.py` is imported by about a hundred test files, so one optional field of one operation selected 105 of them. A change that is only a change of entries of the tables (`REQUESTS`, `REPLIES`, `INVENTORY`) or of the constants they are built from now selects the test files that name the reached operations, the ones whose code uses a changed table by its name, and the ones that import either (`src/lico_measure/schema_ops.py`). The schema change of `0.10.32` replayed through the rule selects 13 test files.
+- Every other change of the schema (a function, an import, an operation more or fewer, a table that is no longer a literal) selects what it selected before.
+- The owner's guide no longer says that where agy keeps its sign-in is not checked: an agy account of Lico finds the sign-in of the person over the session bus of the desktop session (measured 2026-12-25).
+
 ## 0.10.33 — 2026-12-25 (`M31-P07b`)
 
 - **The planner and the executor of agy's Orchestrator are chosen in the window `Model and effort`.** For an agy session whose model is an Orchestrator the window has one more row above the models, three cards: **Session**, **Main (Planner)** and **Subagent (Executor)**, each with what it is on now. A click on a card (or Enter on it) makes the two rows under it show that one's model and effort; nothing is asked of the program for that. Under a role, a card of a model or a picture of bars writes that role, exactly as `lico session choose ID --planner VALUE` does (`0.10.32`), and the first card, **The program's own choice**, gives the role back to the program.

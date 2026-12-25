@@ -144,6 +144,7 @@
 "tests/test_cage.py" = []
 "tests/test_selection_solid.py" = []
 "tests/test_selection_inside.py" = []
+"tests/test_selection_schema.py" = []
 "tests/test_job_tmp.py" = []
 "tests/test_receipt_at_once.py" = []
 "tests/test_session_actions_window.py" = ["gui_cards"]

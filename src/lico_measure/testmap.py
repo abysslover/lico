@@ -24,6 +24,7 @@ from pathlib import Path
 
 from .pygraph import importers, python_graph      # the Python import graph, a module of its own since M30-P08
 from .solid import solid_change
+from . import schema_ops                         # which operations a change of the protocol's schema is about (M31-P02c)
 from .inside import inside_change                # whether a change of a component leaves what other crates can name as it was (M31-P02b)
 from .manifests import component_manifest_change, entered, git_show, narrow_change, version_readers      # what of a manifest changed, a module of its own since M30-P12
 
@@ -705,6 +706,12 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
                 result.reasons.append((path, f"fixture named by {len(hit)} test file(s)"))
             else:
                 everything(path, "a fixture no test file names")
+        elif path == schema_ops.SCHEMA and (about := schema_ops.reached(base, root)) is not None:
+            python, fixtures = schema_ops.namers(*about, files, root)
+            named = python | {f for f in test_files if fixtures and any(n in (Path(root) / f).read_text(errors="replace") for n in fixtures)}
+            hit = importers(ensure_graph(), named) & set(test_files)
+            result.files |= hit
+            result.reasons.append((path, f"the schema of the protocol, the entries of {', '.join(sorted(about[0])) or 'no operation'}: the {len(hit)} test file(s) that name them or import a file that does"))
         elif path.endswith(".py") and path.startswith(("src/", "tests/")) and path in ensure_graph():
             if _py_ast_unchanged(path, base, root):
                 if path in test_files:
