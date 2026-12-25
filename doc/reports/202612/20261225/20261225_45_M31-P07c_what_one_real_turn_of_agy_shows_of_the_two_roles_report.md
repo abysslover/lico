@@ -1,7 +1,8 @@
 # M31-P07c Report: What one real turn of agy shows of the two roles
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #79, main at 60e420bf
+- Version: 1.0.1
 - Plan: [M31-P07c plan](../../../plans/202612/20261225/20261225_44_M31-P07c_what_one_real_turn_of_agy_shows_of_the_two_roles_plan.md) (1.0.0)
 - Branch: `phase/M31-P07c-what-one-real-agy-turn-showed`
 - Approved: OD-247, A (2026-12-25)
