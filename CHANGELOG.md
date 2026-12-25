@@ -9,6 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.37 — 2026-12-25 (`M31-P02d`)
+
+- **A conversation of agy that another program holds is not continued.** The rule that tells whether another program writes a chat looked at the processes of Claude Code and Codex only, so a conversation of agy was refused only for 180 seconds after its last write: one that a quiet terminal of agy still held could be opened in Lico, and two programs held one conversation. An `agy` process of yours that Lico did not start now holds the conversation its command line names (`--conversation`, `--resume`, `-r`), or, when it names none, any conversation of its folder written since it started. The shared server of the program (`agy ... serve`) is not a terminal and is left out. A conversation of agy ended a moment ago now opens at once. `lico-chats 0.0.7`.
+
 ## 0.10.36 — 2026-12-25 (`M31-P07c`)
 
 - **The sentence of a role says what one real turn showed.** After a pick under Main (Planner) or Subagent (Executor) in `Model and effort` of an agy session the sentence is now `Main (Planner) is written to the settings: Neon, low. A turn's record names only the Orchestrator.` One real turn of agy 1.6.4 on an Orchestrator with both roles chosen (the owner's answer A to card OD-247) was read: all 4 answers of the main conversation and all 4 of the subagent's are recorded under the Orchestrator's own name, and the models of the two roles are named only in the settings file and in the lists of what the program offers. The records of a turn therefore do not say whether the roles are taken.

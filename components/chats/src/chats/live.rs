@@ -1,9 +1,10 @@
-//! Is another program writing this chat right now? (`M11-P02`, `M31-P02`) A chat that a Claude Code or Codex process in another terminal is writing must not be resumed from
+//! Is another program writing this chat right now? (`M11-P02`, `M31-P02`, `M31-P02d`) A chat that a Claude Code, Codex or agy process in another terminal is writing must not be resumed from
 //! Lico: a running external process is never adopted and nothing is injected into it (SES-07). The provider programs hold no transcript file open, so a chat is live by one of:
-//! - `process_has_session`: a same-user `claude` or `codex` process that is not one of this host's own agents (the parent chain does not reach this host) names the session id
+//! - `process_has_session`: a same-user `claude`, `codex` or `agy` process that is not one of this host's own agents (the parent chain does not reach this host) names the session id
 //!   on its command line, or Claude Code's own record of a process that runs here names it (`held.rs`): a record of the chat's own home, or the record that a Claude process
 //!   in the chat's folder keeps in the home its environment names (`M31-P02a`; that is the one thing read of another process's environment, and only of such a process);
-//! - `process_in_folder`: such a process runs in the chat's folder and is not known, by its own record, to hold another conversation. A chat written within the last 180
+//! - `process_in_folder`: such a process runs in the chat's folder and is not known to hold another conversation (by its own record; an agy process by the conversation its
+//!   command line names, `started_on`; the shared server of agy, `agy ... serve`, is no conversation of a terminal and is left out). A chat written within the last 180
 //!   seconds (`LICO_LIVE_WRITE_SECS` changes it, for the tests) is refused for any such process; an older one only when the process started no later than the chat's last
 //!   write (a closed chat older than the process is free);
 //! - `recent_write`: the chat was written within those 180 seconds and a writer cannot be ruled out: the process list or the records of its home could not be read whole, its
@@ -12,7 +13,7 @@
 //!   chat ended a moment ago could not be continued for three minutes; what cannot be read still never frees a chat.
 //!
 //! A chat that is open in a tab of Lico is Lico's own and is never "elsewhere"; a remote chat is not looked at. The process list is read from `/proc` (comm first, the rest
-//! only for the two program names) and kept for two seconds, and the check is made only for the items of a returned page and for the chat a creation would continue.
+//! only for the three program names) and kept for two seconds, and the check is made only for the items of a returned page and for the chat a creation would continue.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -24,6 +25,8 @@ use super::{norm_path, ChatItem};
 pub(super) const RECENT_WRITE: &str = "recent_write";
 pub(super) const PROCESS_HAS_SESSION: &str = "process_has_session";
 pub(super) const PROCESS_IN_FOLDER: &str = "process_in_folder";
+/// The programs whose processes are looked at.
+const LOOKED_AT: [&str; 3] = ["claude", "codex", "agy"];
 
 extern "C" {
     fn geteuid() -> u32;
@@ -99,7 +102,7 @@ fn is_ours(pid: u32, host: u32) -> bool {
     false
 }
 
-/// The same-user `claude` and `codex` processes that run and are not this host's own.
+/// The same-user `claude`, `codex` and `agy` processes that run and are not this host's own.
 fn read_procs() -> Procs {
     let (host, me) = (std::process::id(), unsafe { geteuid() });
     let (tick, boot) = (unsafe { sysconf(2) }.max(1), boot_time());
@@ -109,7 +112,7 @@ fn read_procs() -> Procs {
         let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
         let Some(comm) = read_small(&entry.path().join("comm")) else { continue };
         let provider = String::from_utf8_lossy(&comm).trim().to_string();
-        if provider != "claude" && provider != "codex" {
+        if !LOOKED_AT.contains(&provider.as_str()) {
             continue;
         }
         if std::os::unix::fs::MetadataExt::uid(&match entry.metadata() { Ok(m) => m, Err(_) => continue }) != me || is_ours(pid, host) {
@@ -120,6 +123,9 @@ fn read_procs() -> Procs {
         let args: Vec<String> = read_small(&entry.path().join("cmdline")).map(|b| b.split(|c| *c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
         if (cwd.is_none() || args.is_empty()) && stat_of(pid).map(|(_, again)| again) != Some(ticks) {
             continue; // it ended while it was read: not a process whose folder cannot be read
+        }
+        if !a_writer(&provider, &args) {
+            continue;
         }
         list.push(Proc { provider, pid, cwd, args, start: boot.map(|boot| boot + (ticks as i64) / tick), ticks });
     }
@@ -137,6 +143,27 @@ fn procs() -> Arc<Procs> {
     let list = Arc::new(read_procs());
     *cache = Some((Instant::now(), list.clone()));
     list
+}
+
+/// Whether a process of `provider` with these arguments can write a conversation of a terminal: every one, but the shared server of agy (`agy ... serve`).
+fn a_writer(provider: &str, args: &[String]) -> bool {
+    provider != "agy" || !args.iter().any(|a| a == "serve")
+}
+
+/// The conversation an agy process was started on, when its command line names one (`--conversation ID`, `--resume ID`, `-r ID`, or the same with `=`).
+fn started_on(proc: &Proc) -> Option<&str> {
+    const FLAGS: [&str; 3] = ["--conversation", "--resume", "-r"];
+    if proc.provider != "agy" {
+        return None;
+    }
+    for (i, a) in proc.args.iter().enumerate() {
+        match a.split_once('=') {
+            Some((flag, id)) if FLAGS.contains(&flag) => return Some(id),
+            None if FLAGS.contains(&a.as_str()) => return proc.args.get(i + 1).map(String::as_str),
+            _ => {}
+        }
+    }
+    None
 }
 
 fn names(proc: &Proc, session: &str) -> bool {
@@ -158,12 +185,12 @@ pub(super) fn judge(item: &ChatItem, now: i64, view: &View) -> Option<&'static s
     let fresh = now - written <= write_window_secs();
     let folder = item.cwd.as_deref().map(norm_path);
     // no record of a running process names this chat (above), so a process that has one holds another conversation
-    let holds_another = |p: &Proc| view.records.iter().filter(runs).any(|r| r.pid == p.pid);
+    let holds_another = |p: &Proc| view.records.iter().filter(runs).any(|r| r.pid == p.pid) || started_on(p).is_some_and(|id| id != session);
     let in_folder = |p: &Proc| folder.is_some() && p.cwd.as_deref().map(norm_path) == folder && !holds_another(p) && (fresh || p.start.map_or(true, |s| written + 2 >= s));
     if mine().any(in_folder) {
         return Some(PROCESS_IN_FOLDER);
     }
-    let looked_at = matches!(item.provider.as_str(), "claude" | "codex");
+    let looked_at = LOOKED_AT.contains(&item.provider.as_str());
     let told_elsewhere = view.records.iter().any(|r| r.at == At::Elsewhere && r.session == session);
     let ruled_out = view.sure && looked_at && folder.is_some() && !told_elsewhere && !mine().any(|p| p.cwd.is_none() || p.args.is_empty());
     (fresh && !ruled_out).then_some(RECENT_WRITE)
@@ -303,8 +330,24 @@ mod tests {
         let mut nowhere = item("c1", "/w", NOW - 5);
         nowhere.cwd = None;
         assert_eq!(judge(&nowhere, NOW, &seen(&[], &[])), Some(RECENT_WRITE), "its folder is not known");
-        let other = ChatItem { provider: "agy".into(), ..item("c1", "/w", NOW - 5) };
+        let other = ChatItem { provider: "another".into(), ..item("c1", "/w", NOW - 5) };
         assert_eq!(judge(&other, NOW, &seen(&[], &[])), Some(RECENT_WRITE), "a program whose processes are not looked at");
+    }
+
+    #[test]
+    fn an_agy_process_holds_the_conversation_it_was_started_on_or_any_of_its_folder_when_it_names_none() {
+        let agy = |args: &[&str], start| [Proc { provider: "agy".into(), ..proc(Some("/w"), args, Some(start)) }];
+        let chat = |session: &str, written| ChatItem { provider: "agy".into(), ..item(session, "/w", written) };
+        let quiet = chat("c1", NOW - 3600);
+        assert_eq!(judge(&quiet, NOW, &seen(&agy(&["agy"], NOW - 7200), &[])), Some(PROCESS_IN_FOLDER), "a terminal of its folder that names no conversation and was there at its last write: it may be the writer, however long it is quiet");
+        assert_eq!(judge(&quiet, NOW, &seen(&agy(&["agy"], NOW - 60), &[])), None, "a terminal started after its last write holds a newer one");
+        for named in [&["agy", "--conversation", "c1"][..], &["agy", "--conversation=c1"], &["agy", "-r", "c1"]] {
+            assert_eq!(judge(&quiet, NOW, &seen(&agy(named, NOW - 60), &[])), Some(PROCESS_HAS_SESSION), "{named:?}");
+        }
+        assert_eq!(judge(&quiet, NOW, &seen(&agy(&["agy", "--resume", "c2"], NOW - 7200), &[])), None, "a terminal that was started on another conversation holds that one");
+        assert_eq!(judge(&chat("c1", NOW - 5), NOW, &seen(&[], &[])), None, "the program is looked at, so a chat it ended a moment ago is free at once");
+        let words = |args: &[&str]| args.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        assert!(a_writer("agy", &words(&["agy", "acp"])) && a_writer("claude", &words(&["claude", "serve"])) && !a_writer("agy", &words(&["agy", "x", "serve"])), "the shared server of agy is no terminal");
     }
 
     #[test]
