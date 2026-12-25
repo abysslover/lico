@@ -1,3 +1,4 @@
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -5,7 +6,9 @@ import re
 import shutil
 import signal
 import subprocess
+import tempfile
 import time
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -94,25 +97,68 @@ def test_the_single_executable_runs_every_role_alone_in_an_empty_directory():
             xvfb.stop()
 
 
+def _accept_tmp_base() -> Path:
+    """Resolve the acceptance scratch base dir: LICO_ACCEPT_TMP -> REPO/private/gate.toml job_tmp -> short_base("runs")."""
+    env_dir = os.environ.get("LICO_ACCEPT_TMP", "").strip()
+    if env_dir:
+        return Path(env_dir).resolve()
+    gate = REPO / "private" / "gate.toml"
+    if gate.is_file():
+        try:
+            raw = tomllib.loads(gate.read_text()).get("job_tmp")
+        except (OSError, tomllib.TOMLDecodeError):
+            raw = None
+        if isinstance(raw, str) and raw.strip():
+            return Path(raw.strip()).resolve()
+    return short_base("runs").resolve()
+
+
 @pytest.mark.acceptance                                          # two clean release builds: a property of the build recipe, run by `pytest -m acceptance tests`
 def test_a_clean_clone_builds_the_same_executable_twice_without_private_or_host_content():
-    with private_dir() as directory:
-        digests = []
-        for number in (1, 2):
-            clone = Path(directory) / f"clone-{number}-in-a-differently-named-place"
+    base = _accept_tmp_base()
+    base.mkdir(mode=0o700, parents=True, exist_ok=True)
+    jobs = os.environ.get("LICO_ACCEPT_JOBS", "").strip() or "6"
+    tmp = tempfile.TemporaryDirectory(dir=base, prefix="accept-")
+    directory = Path(tmp.name)
+    os.chmod(directory, 0o700)
+
+    def build_one(number: int) -> str:
+        clone = directory / f"clone-{number}-in-a-differently-named-place"
+        out = directory / f"out-{number}"
+        try:
             subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(REPO), str(clone)], check=True, capture_output=True)
-            out = Path(directory) / f"out-{number}"
             env = {k: v for k, v in os.environ.items() if k != "CARGO_TARGET_DIR"}                  # its own target directory: never the shared one, whose binary other tests use
-            env.update(CARGO_NET_OFFLINE="true", CARGO_HOME=str(REPO / "private" / "cargo-home"), CARGO_BUILD_JOBS="6")
+            env.update(CARGO_NET_OFFLINE="true", CARGO_HOME=str(REPO / "private" / "cargo-home"), CARGO_BUILD_JOBS=jobs)
             subprocess.run(["sh", str(clone / "src" / "host" / "hostd" / "build-release.sh"), str(out)], check=True, capture_output=True, env=env, timeout=1500)
-            digests.append(hashlib.sha256((out / "lico").read_bytes()).hexdigest())
-            assert (out / "lico.sha256").read_text().split()[0] == digests[-1]
             content = (out / "lico").read_bytes()
-            for forbidden in (str(REPO).encode(), str(clone).encode(), str(Path.home()).encode(), str(REPO.parent).encode(), b"/private/"):
-                assert forbidden not in content, forbidden       # nothing of where it was built (only LICENSE and NOTICES are compiled in besides the sources)
+            digest = hashlib.sha256(content).hexdigest()
+            assert (out / "lico.sha256").read_text().split()[0] == digest
+            forbidden = (
+                str(REPO).encode(),
+                str(clone).encode(),
+                str(Path.home()).encode(),
+                str(REPO.parent).encode(),
+                str(base).encode(),
+                b"/private/",
+            )
+            for item in forbidden:
+                assert item not in content, item                 # nothing of where it was built (only LICENSE and NOTICES are compiled in besides the sources)
+            return digest
+        finally:
             shutil.rmtree(clone, ignore_errors=True)
             shutil.rmtree(out / "target", ignore_errors=True)
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(build_one, number) for number in (1, 2)]
+            digests = [future.result() for future in futures]
         assert digests[0] == digests[1], digests                # two builds, two places, one file
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+        try:
+            tmp.cleanup()
+        except OSError:
+            pass
 
 
 def test_every_bundled_dependency_has_its_license_notice():

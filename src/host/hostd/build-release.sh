@@ -9,9 +9,15 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
 sysroot=$(rustc --print sysroot)
+host=$(rustc -vV | awk '/^host: / { print $2 }')
 export CARGO_INCREMENTAL=0
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$out/target}
-export RUSTFLAGS="--remap-path-prefix=$here=/lico --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$sysroot=/rust -C link-arg=-Wl,--build-id=none"
+RUSTFLAGS="--remap-path-prefix=$here=/lico --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$sysroot=/rust -C link-arg=-Wl,--build-id=none"
+gcc_ld="$sysroot/lib/rustlib/$host/bin/gcc-ld"
+if [ -n "$host" ] && [ -x "$gcc_ld/ld.lld" ]; then
+    RUSTFLAGS="$RUSTFLAGS -C link-arg=-B$gcc_ld -C link-arg=-fuse-ld=lld"
+fi
+export RUSTFLAGS
 cargo build --release --locked --manifest-path "$here/lico/Cargo.toml" --bin lico
 cp "$CARGO_TARGET_DIR/release/lico" "$out/lico"
 (cd "$out" && sha256sum lico > lico.sha256)
