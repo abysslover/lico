@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.22 — 2026-12-25 (`M30-P23`)
+
+- **Nothing you see changes. A one-line held edit inside the largest file of the kernel (`core.rs`) goes from 17.20 s (M30-P22) to 12.58 s warm end-to-end (about 11.66 s without the duplicate `stale` pre-check), and `suite run` peak memory drops from 554.8 MiB to 373.4 MiB.**
+  - **Runner hygiene (`tools/xtask/src/runner.rs`)**: spawned component test binaries now close stdin (`Stdio::null()`) so `lico-terminal` passes without external stdin redirection (46 passed, 7.55 s, peak 8.9 MiB). Test runs also allocate a per-run `TMPDIR` subdirectory under the configured non-rotational `job_tmp` (falling back cleanly and cleaning up on Drop, even on failure); `lico-board` runs 116 passed in 1.48 s (peak 17.6 MiB) with 0 remaining temp entries.
+  - **`arch_guards` split and `XTASK_READS` narrowing (`tools/xtask/tests/arch_guards.rs`, `src/lico_measure/`)**: architectural guard tests are split out of `tools.rs` into a dedicated `arch_guards.rs` integration test target (10 passed in 1.00 s warm, 1.07 s cargo elapsed vs 6.6 s for the full `lico-xtask` suite). `testmap.py` and `suite.py` narrow `XTASK_READS` changes to `arch_guards` (`xtask=True, xtask_full=False`) with `xtask_arch` receipt caching, while keeping `xtask_full=True` for `tools/xtask/` edits and preserving non-held staleness checks.
+  - **Verification**: `cargo test --offline -p lico-xtask` 46/46 passed (0 warnings), 9 Python guard/selection files 121 passed in 78.17 s, `xtask check`/`verify` clean, `solid list` 77 records and 0 to measure again, mutation checks passed (runner hygiene 5/5, `arch_guards` split and narrowing 4/4). Non-held literal edit in `core.rs` still stales all 12 dependents and fails `surface-check`.
+- **Limits**: `core.rs` sits at 12.58 s warm (about 11.66 s without the duplicate `stale` pre-check); `arch_guards` takes 1.00 s warm because 5 of its 10 tests re-run `graph::analyse(&hostd/lib.rs)` (a shared `OnceLock` could cut it well under 0.5 s). The five kernel faults that wait the full patience, the two constant 20 s waits, and the single test failure under 64 concurrent copies remain as M30-P20 left them.
+
 ## 0.10.21 — 2026-12-25 (`M30-P22`)
 
 - **Nothing you see changes. A one-line held edit inside the largest file of the kernel (`core.rs`) goes from 155.5 s to 17.20 s warm end-to-end (about 16.27 s without the duplicate `stale` pre-check), and a held edit in `creds.rs` goes to 8.43 s warm (about 7.50 s without the pre-check).**
