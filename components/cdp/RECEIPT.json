@@ -5,20 +5,20 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.7,
-    "peak_mib": 3.6,
-    "wall_s": 1.31
+    "compile_s": 10.1,
+    "peak_mib": 3.0,
+    "wall_s": 1.32
   },
-  "date": "2026-11-17",
-  "hash": "37e71de46cf7eeea1d6f00352056a4631be811a2298763d6655030df1aefc8b4",
+  "date": "2026-12-25",
+  "hash": "3fd1268d896119f40cc61ea23969013acbb7b92e1448c5f8ec916d4f36d07af9",
   "inputs": {
     "dependencies": [
       {
-        "hash": "e6a6fb26fe4c6badb73856bea108c574cd914c5f285ae845e5279edf2403f82f",
+        "hash": "fad064b3c308191193183629aa8ed1717766f9272c6f462262069e2ff8db9123",
         "name": "lico-ws"
       },
       {
-        "hash": "4af97b9f16938bdc8f456ec1ba3b648dd325504486ee2af506ca3f2e258d6a57",
+        "hash": "f3f572965d43bb3e800532bdff6d71a05faea7e1dab17ca70f91b8a09722adaf",
         "name": "lico-cdp-fake (dev)"
       }
     ],
@@ -50,6 +50,7 @@
     "ignored": 0,
     "passed": 23
   },
+  "surface_hash": "3fd1268d896119f40cc61ea23969013acbb7b92e1448c5f8ec916d4f36d07af9",
   "tool": "lico-xtask 0.1.0",
   "version": "0.3.0"
 }

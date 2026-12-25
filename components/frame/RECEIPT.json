@@ -5,11 +5,11 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.5,
-    "peak_mib": 8.5,
-    "wall_s": 0.2
+    "compile_s": 10.1,
+    "peak_mib": 9.0,
+    "wall_s": 0.21
   },
-  "date": "2026-12-15",
+  "date": "2026-12-25",
   "hash": "b3c1435e8452b3b50a54c6570b35458f494e79d06e3f1365bee65aa4785f8dfa",
   "inputs": {
     "dependencies": [
@@ -150,6 +150,7 @@
     "ignored": 1,
     "passed": 77
   },
+  "surface_hash": "b3c1435e8452b3b50a54c6570b35458f494e79d06e3f1365bee65aa4785f8dfa",
   "tool": "lico-xtask 0.1.0",
   "version": "0.2.1"
 }

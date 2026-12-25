@@ -5,36 +5,36 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.8,
-    "peak_mib": 57.7,
-    "wall_s": 0.57
+    "compile_s": 10.1,
+    "peak_mib": 57.4,
+    "wall_s": 0.75
   },
-  "date": "2026-12-23",
-  "hash": "e09afa2958d4101015f9f647a3b87b6d5cac29b7cd5b828def99ffb8bc7ddb4e",
+  "date": "2026-12-25",
+  "hash": "9250158ea51557955604e7f718b99f2c730fdd603261609e8c46f9359d108889",
   "inputs": {
     "dependencies": [
       {
-        "hash": "c5f2811327112977d25f39defbb3c3596bd238cc30d347513bbd378db3ae1c44",
+        "hash": "87eee9ee4663cfca4314ee2b9f5d00a54277eaff93a9131e37add8f269e00651",
         "name": "lico-agy-store"
       },
       {
-        "hash": "6bc27062b80f00537bbb2017991c150569f8dd7ed4cbab999ad0fbf6e905a356",
+        "hash": "0d5b73cadce5b4d1701e7abb5eac9ad6373094bca649d7be271bed1aa5c01e29",
         "name": "lico-claude-record"
       },
       {
-        "hash": "78ff565cc9a4e46b7a894b9b4b76f304a0a21a5150249fc3785ce33c796b5f56",
+        "hash": "e6d4011da8a6dabc38ed034b55bee3fcfdbb7e36ce66f7f331a2de7c66cc3183",
         "name": "lico-sayings"
       },
       {
-        "hash": "ca19df0628aad39118f05bea094408b6a435a7f3cef247d37f50665cee84b251",
+        "hash": "532aeea1c072a088e615ec75bae8b8b47a3afb2da4af8eedaafc802c9e0126a7",
         "name": "lico-text"
       },
       {
-        "hash": "1ef621b8be04be8ac91508e7c143b8966f3e067b55e30c7d268945d63fa47df2",
+        "hash": "628dec620ee10635e317d5676303ef3f7c1f170d5689e63b721a71f8b8f84a83",
         "name": "lico-util"
       },
       {
-        "hash": "6ea836002a6237aedbbe20e82a8e714bf39f2b992719b11d91affcdc4d91b74e",
+        "hash": "2278ccdeea450e9113302f7451612043a0f435f73054fcd74c7c94d70a010276",
         "name": "lico-zstd"
       }
     ],
@@ -110,6 +110,7 @@
     "ignored": 0,
     "passed": 44
   },
+  "surface_hash": "10a95b899bae1c435ff5ade982833457832ec3d28b2cfe3f938cfe90fdf13450",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.1"
 }
