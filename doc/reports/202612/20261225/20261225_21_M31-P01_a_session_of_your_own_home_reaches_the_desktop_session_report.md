@@ -1,11 +1,11 @@
 # M31-P01 Report: A session of your own home reaches the desktop session
 
-- Status: done (2026-12-25, `lico 0.10.25`)
-- Version: 1.0.0
+- Status: done (2026-12-25)
+- Version: 1.0.1
 - Plan: [M31-P01 plan](../../../plans/202612/20261225/20261225_20_M31-P01_a_session_of_your_own_home_reaches_the_desktop_session_plan.md) (1.0.1)
 - Branch: `phase/M31-P01-own-home-session-names`
 - Verdict: pending (nothing of the window changed; the logs of the tests and of the trials are the evidence, and the measure inside a real session is owed, see below)
-- Published: not yet
+- Published: 2026-12-25, pull request #66, main at 0499a5d4
 
 ## What a person sees
 
