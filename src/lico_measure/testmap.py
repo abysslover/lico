@@ -24,6 +24,7 @@ from pathlib import Path
 
 from .pygraph import importers, python_graph      # the Python import graph, a module of its own since M30-P08
 from .solid import solid_change
+from .inside import inside_change                # whether a change of a component leaves what other crates can name as it was (M31-P02b)
 from .manifests import component_manifest_change, entered, git_show, narrow_change, version_readers      # what of a manifest changed, a module of its own since M30-P12
 
 REPO = Path(__file__).resolve().parents[2]
@@ -642,6 +643,10 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
             elif (kept := solid_change(path, files, base, root))[0]:
                 result.components |= {name} | {packages[d][0] for d in dependents}
                 result.reasons.append((path, f"component {name}, a solid file whose promises and tests are as they were: its own tests, and no test of those that use it"))
+            elif (own := set(tmap.get("component_areas", {}).get(name, ()))) and inside_change(path, base, root)[0]:
+                result.components |= {name} | {packages[d][0] for d in dependents}
+                result.files |= {f for f in test_files if runs(f, own)}
+                result.reasons.append((path, f"component {name}, a change that leaves what other crates can name of it as it was: its own tests and the tests of its area ({', '.join(sorted(own))}), and no test of the other modules that use it"))
             else:
                 ensure_rust()
                 result.components |= {name} | {packages[d][0] for d in dependents}

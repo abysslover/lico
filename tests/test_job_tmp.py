@@ -126,6 +126,7 @@ def test_a_build_that_prints_a_warning_about_the_code_is_refused_and_the_line_th
     suite.refuse_warnings(argparse.Namespace(returncode=0, stderr=CLEAN), "the build")
     # the two builds of a run go through it: the program (no stamp is written for a build that warned, so the next run builds and says it again) and the unit tests
     builds = []
+    monkeypatch.setattr(suite, "_lld_rustflags", lambda flags="", env=None: flags)       # which linker there is is asked of rustc, and that is no build (M30-P25)
     monkeypatch.setattr(suite.subprocess, "run", lambda argv, **kw: builds.append(argv) or said)
     monkeypatch.setattr(receipts, "build_root", lambda: tmp_path)
     (tmp_path / "host_hostd" / "release").mkdir(parents=True)

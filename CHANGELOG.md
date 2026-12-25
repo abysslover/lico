@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.28 — 2026-12-25 (`M31-P02b`)
+
+- Nothing of the program changes. **The check of a change inside a component is short.** A change of a source of a component that leaves what other crates can name of it as it was (a private function, a helper of the crate, the body of a function, a private constant or type) runs the component's own tests and the tests of the component's own area, and no test of the other modules that use the component (`src/lico_measure/inside.py`, the table `[component_areas]` of `tests/testmap.toml`). For `lico-chats` that is 25 of 213 test files where it was 192; the change of 0.10.27 is of this kind, the change of 0.10.26 (a new public function) is not and is asked as before.
+- Only `lico-chats` has areas for now (`chats`, `host_held`, `gui_held`); a component with no line in the table is selected as before.
+- A test of the suite's own tools that failed whenever it ran alone since 0.10.24, and that no gate had selected since, is repaired (`tests/test_job_tmp.py`: the question which linker there is went to the stand-in of the build).
+
 ## 0.10.27 — 2026-12-25 (`M31-P02a`)
 
 - **A Claude Code of another program that keeps its records in a home of its own no longer holds every later chat of its folder.** Such a program (the Claude sessions of Orca are of this kind) shares the conversations of your home and keeps the record of its processes apart, so Lico did not see which conversation it holds: while it ran in a folder, a conversation of that folder ended a moment ago stayed refused. Now the host asks which home such a process uses, and reads that process's own record there: the conversation it holds is marked (`process_has_session`), also an old one it took up again with `/resume`, and the others of the folder are free.

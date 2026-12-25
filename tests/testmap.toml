@@ -143,6 +143,7 @@
 "tests/test_selection_manifests.py" = []
 "tests/test_cage.py" = []
 "tests/test_selection_solid.py" = []
+"tests/test_selection_inside.py" = []
 "tests/test_job_tmp.py" = []
 "tests/test_receipt_at_once.py" = []
 "tests/test_session_actions_window.py" = ["gui_cards"]
@@ -460,6 +461,12 @@ everything = [
     "src/host/hostd/NOTICES.txt",       # printed by `lico licenses`, compiled in
     "LICENSE",                          # printed by `lico licenses`, compiled in
 ]
+
+# The area of a component: the tests of the suite that ask what the component does through the real programs. A change of a source of the component
+# that leaves what other crates can name of it as it was (src/lico_measure/inside.py) selects the component's own tests and the tests of these areas,
+# and no test of the other modules that use the component. A component without a line here is selected as before: by the modules that use it.
+[component_areas]
+"lico-chats" = ["chats", "host_held", "gui_held"]      # the list of chats, and which of them another program holds (SES-07)
 
 [acceptance]
 # Test files whose every test is marked `acceptance`: the daily run collects nothing from them (pytest rc 5),
