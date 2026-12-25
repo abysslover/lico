@@ -1,7 +1,8 @@
 # M31-P07a Report: An agy account runs with the sign-in of the person
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #77, main at 52102fbd
+- Version: 1.0.1
 - Plan: [M31-P07a plan](../../../plans/202612/20261225/20261225_40_M31-P07a_an_agy_account_runs_with_the_sign_in_of_the_person_plan.md) (1.0.0)
 - Branch: `phase/M31-P07a-agy-account-uses-your-sign-in`
 - Approved: OD-246, A (2026-12-25)
