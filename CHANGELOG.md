@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.23 — 2026-12-25 (`M30-P24`)
+
+- **Nothing you see changes. Guard scanning, `xtask` hashing and module-graph analysis, and release reproducibility acceptance are significantly faster with zero coverage reduction.**
+  - **Guard scanning (`tests/test_no_hidden_characters.py`)**: git repositories batch clean regular-file tracked blobs through `git ls-files -s -z` and `git cat-file --batch`, overlay dirty/unmerged files from disk (skipping symlinks/deletions), and cache `tracked_text(REPO)` strictly for `root == REPO` with one-line ASCII/middle-dot fast paths (5 passed in `0.76 s - 0.94 s` standalone, avoiding ~1,800 random disk opens on cold cache).
+  - **`xtask` caching, parallel hashing, and zero-alloc `graph::starts_with` (`tools/xtask/`)**: `arch_guards.rs` shares `HOST_GRAPH` and `KERNEL_TEXT` via `OnceLock`, `graph.rs` removes per-position `Vec<char>` allocation in `starts_with`, `solid_surface.rs` introduces zero-copy `decode_text_lossy` and `AnalyzedSource`, and `components.rs` reads each file once and parallelizes per-component local hashing (`HASH_THREADS = 4`) before deterministic dependency resolution. Warm `arch_guards`: `1.00 s` (`1.07 s` cargo wall) -> `0.31 s - 0.32 s` (`0.38 s - 0.39 s` cargo wall); `xtask stale`: `0.92 s` -> `0.20 s`; `xtask verify`: `0.92 s` -> `0.22 s - 0.23 s`.
+  - **Parallel acceptance clones and bundled `ld.lld` (`src/host/hostd/build-release.sh`, `tests/test_single_executable.py`)**: `build-release.sh` auto-detects the toolchain's bundled `ld.lld`, and `test_single_executable.py` resolves fast scratch via `LICO_ACCEPT_TMP` / local gate config `job_tmp` and builds both reproducibility clones concurrently (`ThreadPoolExecutor(max_workers=2)`). Slice acceptance dropped from `199.90 s` (M30-P23) to `79.71 s` (2.51x faster, byte-for-byte identical binaries, `Linker: LLD 22.1.2`).
+  - **Verification**: `cargo test --offline -p lico-xtask` 47/47 passed (0 warnings), 9 Python guard/selection files 122 passed in `94.75 s`, `xtask check`/`verify` clean, `solid list` 77 records and 0 to measure again, warm `core.rs` held edit `12.44 s` full (`12.18 s` w/o dup `stale`) / `11.31 s` receipt-warm (`11.01 s` w/o dup `stale`), non-held `core.rs` literal edit still stales all 12 dependents and fails `surface-check` (`1.03 s` total).
+- **Limits**: `solid measure` (`~6.1 s` on `core.rs`, `~6.8 s` on `creds.rs`) is now over half of the warm held-edit loop. The five kernel faults that wait the full patience, the two constant 20 s waits, and the single test failure under 64 concurrent copies remain as M30-P20 left them.
+
 ## 0.10.22 — 2026-12-25 (`M30-P23`)
 
 - **Nothing you see changes. A one-line held edit inside the largest file of the kernel (`core.rs`) goes from 17.20 s (M30-P22) to 12.58 s warm end-to-end (about 11.66 s without the duplicate `stale` pre-check), and `suite run` peak memory drops from 554.8 MiB to 373.4 MiB.**
