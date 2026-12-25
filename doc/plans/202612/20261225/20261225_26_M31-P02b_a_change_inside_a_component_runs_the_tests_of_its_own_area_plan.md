@@ -1,7 +1,7 @@
 # M31-P02b Plan: A Change Inside A Component Runs The Tests Of Its Own Area
 
-- Status: in_progress
-- Version: 1.0.0
+- Status: done
+- Version: 1.0.1
 - Milestone: [M31](../../../milestones/202612/20261225/20261225_01_M31_lico_takes_the_daily_work_over_from_orca_milestone.md)
 - Branch: `phase/M31-P02b-inside-change`
 - Approved: the owner's words of 2026-12-25 on the speed of this work (a change of a component whose contract stands must not run most of the suite; a change is done in about ten seconds with its build)
@@ -32,7 +32,7 @@ What this is not: it is no measure that the tests notice every fault (that is th
 | S1 | `src/lico_measure/inside.py`: `public_lines`, `inside_change` | `tests/test_selection_inside.py` |
 | S2 | The branch of `src/lico_measure/testmap.py`, the table and the area tags of `tests/testmap.toml` | the same file, on a small tree and on the real map |
 | S3 | The rule asked of the two published changes of `lico-chats`, and of every source of every component | `real_tree_check.log` |
-| S4 | The gate of a change inside `lico-chats`, timed once | `inside_gate_1.log` |
+| S4 | The gate of a change inside `lico-chats`, timed once | `gate_inside_1.log` |
 | S5 | Version `0.10.28`, CHANGELOG, `tests/README.md`, report | the gate, the publication checks |
 
 ## Acceptance
@@ -59,5 +59,5 @@ None: nothing a person sees changes. The evidence is the selection and the time 
 - [x] S1
 - [x] S2
 - [x] S3
-- [ ] S4
-- [ ] S5
+- [x] S4
+- [x] S5
