@@ -1,7 +1,8 @@
 # M31-P02e Report: An agy conversation whose terminal ended opens at once
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #82, main at 20685cdd
+- Version: 1.0.1
 - Plan: [M31-P02e plan](../../../plans/202612/20261225/20261225_50_M31-P02e_an_agy_conversation_whose_terminal_ended_opens_at_once_plan.md) (1.0.0)
 - Branch: `phase/M31-P02e-an-agy-conversation-whose-terminal-ended-opens-at-once`
 - Verdict: pending (the owner's try, after Lico is restarted)
