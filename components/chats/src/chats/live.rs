@@ -1,7 +1,8 @@
 //! Is another program writing this chat right now? (`M11-P02`, `M31-P02`) A chat that a Claude Code or Codex process in another terminal is writing must not be resumed from
 //! Lico: a running external process is never adopted and nothing is injected into it (SES-07). The provider programs hold no transcript file open, so a chat is live by one of:
 //! - `process_has_session`: a same-user `claude` or `codex` process that is not one of this host's own agents (the parent chain does not reach this host) names the session id
-//!   on its command line, or Claude Code's own record of a process that runs here names it (`held.rs`);
+//!   on its command line, or Claude Code's own record of a process that runs here names it (`held.rs`): a record of the chat's own home, or the record that a Claude process
+//!   in the chat's folder keeps in the home its environment names (`M31-P02a`; that is the one thing read of another process's environment, and only of such a process);
 //! - `process_in_folder`: such a process runs in the chat's folder and is not known, by its own record, to hold another conversation. A chat written within the last 180
 //!   seconds (`LICO_LIVE_WRITE_SECS` changes it, for the tests) is refused for any such process; an older one only when the process started no later than the chat's last
 //!   write (a closed chat older than the process is free);
@@ -42,6 +43,7 @@ pub(super) struct Proc {
     pub cwd: Option<String>,
     pub args: Vec<String>,
     pub start: Option<i64>, // unix seconds
+    pub ticks: u64,         // the same start as its stat line has it: with `pid` it tells this process from a later one of the same number
 }
 
 /// The provider processes of this machine, and whether the list could be read at all.
@@ -119,7 +121,7 @@ fn read_procs() -> Procs {
         if (cwd.is_none() || args.is_empty()) && stat_of(pid).map(|(_, again)| again) != Some(ticks) {
             continue; // it ended while it was read: not a process whose folder cannot be read
         }
-        list.push(Proc { provider, pid, cwd, args, start: boot.map(|boot| boot + (ticks as i64) / tick) });
+        list.push(Proc { provider, pid, cwd, args, start: boot.map(|boot| boot + (ticks as i64) / tick), ticks });
     }
     Procs { list, whole: true }
 }
@@ -167,11 +169,28 @@ pub(super) fn judge(item: &ChatItem, now: i64, view: &View) -> Option<&'static s
     (fresh && !ruled_out).then_some(RECENT_WRITE)
 }
 
+/// The Claude home of the process `proc`, as its environment says it (`held::home_of`). A process keeps the environment it was started with, so each is asked once and the
+/// answer is kept while the process is in the list `alive`; an answer is not kept when the process ended while it was asked.
+fn home_of(proc: &Proc, alive: &[Proc]) -> Option<PathBuf> {
+    static KNOWN: Mutex<Vec<((u32, u64), Option<PathBuf>)>> = Mutex::new(Vec::new());
+    let (mut known, of) = (KNOWN.lock().unwrap(), (proc.pid, proc.ticks));
+    known.retain(|(of, _)| alive.iter().any(|p| (p.pid, p.ticks) == *of));
+    if let Some((_, home)) = known.iter().find(|(key, _)| *key == of) {
+        return home.clone();
+    }
+    let runs = || stat_of(proc.pid).map(|(_, ticks)| ticks) == Some(proc.ticks);
+    let home = runs().then(|| held::home_of(proc.pid)).filter(|_| runs())?;
+    known.push((of, home.clone()));
+    home
+}
+
 /// Fill `live` of the items: the process list is read once for all of them, the records once for each home, and where a transcript is kept only for a chat written a moment ago.
+/// A Claude process in the folder of a chat whose record is not in the chat's home is asked for its own record in the home it uses, once for all the items.
 pub(super) fn mark(items: &mut [ChatItem]) {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     let mut list: Option<Arc<Procs>> = None;
     let mut homes: Vec<(PathBuf, (Vec<Record>, bool))> = Vec::new();
+    let mut theirs: Vec<(u32, Option<Record>)> = Vec::new();
     for item in items.iter_mut() {
         if item.open_session.is_some() || item.ssh_host.is_some() || !item.recorded {
             item.live = None;
@@ -188,6 +207,24 @@ pub(super) fn mark(items: &mut [ChatItem]) {
             }
         });
         let (records, read): (&[Record], bool) = at.map_or((&[], true), |at| (&homes[at].1 .0, homes[at].1 .1));
+        let folder = item.cwd.as_deref().map(norm_path).filter(|_| item.provider == "claude");
+        let mut with_theirs: Vec<Record> = Vec::new();
+        for proc in seen.list.iter().filter(|p| folder.is_some() && p.provider == "claude" && p.cwd.as_deref().map(norm_path) == folder) {
+            if records.iter().any(|r| r.at == At::Runs && r.pid == proc.pid) {
+                continue; // its record is in the chat's own home: nothing more is asked of it
+            }
+            let known = theirs.iter().position(|(pid, _)| *pid == proc.pid).unwrap_or_else(|| {
+                theirs.push((proc.pid, home_of(proc, &seen.list).and_then(|home| held::of_process(&home, proc.pid, proc.ticks, held::domain()))));
+                theirs.len() - 1
+            });
+            with_theirs.extend(theirs[known].1.clone());
+        }
+        let records = if with_theirs.is_empty() {
+            records
+        } else {
+            with_theirs.extend_from_slice(records);
+            &with_theirs
+        };
         let fresh = now - item.updated_at as i64 <= write_window_secs();
         let sure = seen.whole && read && (!fresh || item.file.as_deref().is_some_and(held::kept_here));
         item.live = judge(item, now, &View { procs: &seen.list, records, sure });
@@ -221,7 +258,7 @@ mod tests {
     }
 
     fn proc(cwd: Option<&str>, args: &[&str], start: Option<i64>) -> Proc {
-        Proc { provider: "claude".into(), pid: 0, cwd: cwd.map(str::to_string), args: args.iter().map(|a| a.to_string()).collect(), start }
+        Proc { provider: "claude".into(), pid: 0, cwd: cwd.map(str::to_string), args: args.iter().map(|a| a.to_string()).collect(), start, ticks: 0 }
     }
 
     fn record(session: &str, pid: u32, at: At) -> Record {

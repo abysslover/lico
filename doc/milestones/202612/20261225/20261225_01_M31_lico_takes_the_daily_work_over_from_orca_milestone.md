@@ -1,7 +1,7 @@
 # M31 - Lico Takes The Daily Work Over From Orca
 
 - Status: in_progress
-- Version: 1.0.2
+- Version: 1.0.3
 - Project: Lico
 - Updated: 2026-12-25
 - Follows: M30-P25 (`50a71e0d`, `lico 0.10.24`)
@@ -56,7 +56,7 @@ Not measured that day: Codex; the click on a card of the window; a conversation 
 |---|---|---|---|
 | M31-P01 | A session of the person's own home (Claude, Codex) is given the three names of the desktop session that a Terminal tab already gets: the runtime folder, the session bus, the ssh agent | the three probes of the table above answer 0 in a Claude session of the host | built, `lico 0.10.25` ([report](../../../reports/202612/20261225/20261225_21_M31-P01_a_session_of_your_own_home_reaches_the_desktop_session_report.md)); the probes answer 0 in a shell with exactly the names the host gives, and the measure inside a session is owed until the owner starts Lico again |
 | M31-P02 | Take-over without the wait and without naming the home: the home that holds the conversation is found, and the write signal alone no longer refuses when no program of another terminal can be its writer | a conversation ended a few seconds ago opens at once; one still written is refused | built, `lico 0.10.26` ([report](../../../reports/202612/20261225/20261225_23_M31-P02_a_conversation_is_taken_over_at_once_and_its_home_is_found_report.md)); a Claude session of another program whose records are in another home (Orca) still holds the later chats of its folder, and reading which home a process uses is the next row |
-| M31-P02a | The home of a Claude process of another program is read (the owner's answer A to OD-243 of 2026-12-25): two names of the environment of a same-user Claude process in the folder of the conversation, kept in memory only | while a Claude session of Orca runs in a folder, another conversation of that folder ended a moment ago opens in Lico | not_started |
+| M31-P02a | The home of a Claude process of another program is read (the owner's answer A to OD-243 of 2026-12-25): two names of the environment of a same-user Claude process in the folder of the conversation, kept in memory only | while a Claude session of Orca runs in a folder, another conversation of that folder ended a moment ago opens in Lico | built, `lico 0.10.27` ([report](../../../reports/202612/20261225/20261225_25_M31-P02a_the_home_of_a_claude_process_of_another_program_is_read_report.md)) |
 | M31-P03 | The model a conversation last ran on is read from its record and used at the take-over | the strip shows that model after the take-over | not_started |
 | M31-P04 | An answer to a decision card reaches the Lico session that asked | a card answered on the dashboard arrives as one line in the session | not_started |
 | M31-P05 | A message to another session by its name, one command for every program | two sessions of different programs exchange a line | not_started |

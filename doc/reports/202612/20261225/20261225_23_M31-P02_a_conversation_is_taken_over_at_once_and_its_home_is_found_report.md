@@ -2,7 +2,7 @@
 
 - Status: done (2026-12-25)
 - Published: 2026-12-25, pull request #67, main at ac66a288
-- Version: 1.0.1
+- Version: 1.0.2
 - Plan: [M31-P02 plan](../../../plans/202612/20261225/20261225_22_M31-P02_a_conversation_is_taken_over_at_once_and_its_home_is_found_plan.md) (1.0.1)
 - Branch: `phase/M31-P02-take-over-at-once`
 - Verdict: pending (nothing of the window's look changed; the logs of the tests and of the measure with the real program are the evidence, and the inspection in the installed program is owed, see below)
@@ -66,7 +66,7 @@ The component has 74 unit tests and 2 contract tests (76 passed, 0.89 s, peak 76
 - `tests/test_chat_list_polish.py` showed a live chat by a write of 90 seconds ago alone. It now starts a program named `claude` that names the chat, which is what "another program writes it" means since this phase.
 - `tests/test_tab_press_rule.py` (the records of solid files): the test code of `lico-chats` changed, so the record of `kin.rs` no longer matched. Measured again in the cage (`solid again`), 9 of 9; the record was not written by hand.
 
-The wrapper of heavy jobs stopped 13 processes left in the scope of the first wide run and 4 after `targeted_1.log`; the runs with no failing window test left none (`targeted_2.log`, `gate_2.log`), so they were the window and host of the tests that failed.
+The wrapper of heavy jobs stopped 13 processes left in the scope of the first wide run and 4 after `targeted_1.log`; the two small runs after it left none (`targeted_2.log`, `gate_2.log`). What the processes were is not known: this report first said they were the window and host of the failed tests, and the gate of M31-P02a, which had no failed window test, was left with 13 again (corrected 2026-12-25).
 
 **Red before** (`red_before.log`): the end-to-end file against the program published before (`lico 0.10.25`): 4 failed and 1 passed in 2.40 s, each of the four at the line of the new contract. No source was changed for this.
 

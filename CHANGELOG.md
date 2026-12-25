@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.27 — 2026-12-25 (`M31-P02a`)
+
+- **A Claude Code of another program that keeps its records in a home of its own no longer holds every later chat of its folder.** Such a program (the Claude sessions of Orca are of this kind) shares the conversations of your home and keeps the record of its processes apart, so Lico did not see which conversation it holds: while it ran in a folder, a conversation of that folder ended a moment ago stayed refused. Now the host asks which home such a process uses, and reads that process's own record there: the conversation it holds is marked (`process_has_session`), also an old one it took up again with `/resume`, and the others of the folder are free.
+- **What is read, and what is not** (your answer A to OD-243): of the environment of a `claude` process of your own user that runs in the folder of the chat being judged, and that has no record in the chat's home, the values of two names, `CLAUDE_CONFIG_DIR` and `HOME`. No other value leaves the buffer it is read into; the home is kept in memory while that process runs and is written to no log, record or answer; from that home only the one file of that process is opened. The environment of no other process is read, and nothing is sent to a running program.
+- What stays: a process whose environment or record cannot be read is told by its folder, as before, so what cannot be read never frees a chat. Codex keeps no such record. A process of another user is not looked at.
+- `lico-chats 0.0.5`.
+
 ## 0.10.26 — 2026-12-25 (`M31-P02`)
 
 - **A conversation you ended in another program a moment ago opens in Lico at once.** Until now a Claude Code or Codex chat that was written in the last 180 seconds was refused (`chat_running_elsewhere`), whoever wrote it. Now the write alone refuses only while a writer cannot be ruled out; a chat whose writer has ended is free in the next listing.

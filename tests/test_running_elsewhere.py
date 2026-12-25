@@ -1,8 +1,9 @@
-"""M11-P02, M31-P02: a chat that another program is writing right now is listed as `running elsewhere` and cannot be resumed from Lico (SES-07: a running external process is
+"""M11-P02, M31-P02, M31-P02a: a chat that another program is writing right now is listed as `running elsewhere` and cannot be resumed from Lico (SES-07: a running external process is
 never adopted), `New` stays allowed, and an empty Resume says where the other chats of the folder are. Signals: a same-user `claude`/`codex` process that is not one of this
 host's own names the session id (on its command line, or in the record Claude Code keeps of it) or runs in the chat's folder (any such process while the chat was written in
 the last 180 s, later only one that started no later than the chat's last write, and never one whose own record names another conversation); and the write of the last 180 s
 alone only while a writer cannot be ruled out. A chat whose writer has ended is free at once, and a conversation named with no account is continued in the home that keeps it.
+M31-P02a: a `claude` process in the chat's folder that keeps its records in another home is asked which home, by two names of its environment.
 Fake provider processes (a script named `claude`), synthetic homes and records, mocked providers: no real terminal or home of the owner is looked at. The first test expects
 that every `claude` process of this user on the machine can be read (its folder and its command line), as the rule itself asks."""
 
@@ -190,6 +191,56 @@ def test_a_live_chat_cannot_be_resumed_by_id_or_as_the_latest_and_it_resumes_at_
             if terminal is not None:
                 terminal.kill()
                 terminal.wait()
+            host.stop()
+
+
+def test_a_claude_process_that_keeps_its_records_in_another_home_is_told_by_the_home_its_environment_names():
+    """M31-P02a (OD-243, A): a Claude Code of another program may use a home of its own that shares the conversations and keeps its records apart. Which home is written only in
+    the environment it was started with; the host reads that of a `claude` process in the chat's folder, and from that home only the process's own record."""
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        proj = (root / "proj").resolve()
+        proj.mkdir(mode=0o700)
+        profile = root / "profile-home"  # the home of the other program: its records are here, the conversations in the account's home
+        host, log, _home, _c = _host(directory, root)
+        holder = None
+        try:
+            conn = Conn(host.socket)
+            acc = account(conn, "ClaudeWork", "claude")
+            now = time.time()
+            _chat(root, acc, "cl-held", proj, now - 5)
+            _chat(root, acc, "cl-ended", proj, now - 4)      # of a session that ended a moment ago, in the same folder
+            _chat(root, acc, "cl-resumed", proj, now - 3600)  # an old one, which the program may take up again with its own command
+            canary = "a-value-of-another-name-that-is-read-by-nobody"
+            holder = subprocess.Popen([_fake_claude(root)], cwd=proj, env={"PATH": "/usr/bin:/bin", "HOME": str(root / "no-home"), "CLAUDE_CONFIG_DIR": str(profile), "A_KEY_OF_THE_PROGRAM": canary}, start_new_session=True)  # a group of its own, so that the script goes with the `sleep` it waits in
+            by_folder = wait_for(lambda: (i := _items(conn, proj, acc)) and i["cl-ended"]["running_elsewhere"] and i)  # the list of processes is kept for 2 s
+            assert {by_folder[sid]["live_reason"] for sid in ("cl-held", "cl-ended")} == {"process_in_folder"}, "no record of it yet: its folder is all that is known"
+            assert by_folder["cl-resumed"]["running_elsewhere"] is False, by_folder["cl-resumed"]
+
+            _record(profile, holder.pid, "cl-held", _start_of(holder.pid), _here())
+            told = _items(conn, proj, acc)
+            assert (told["cl-held"]["running_elsewhere"], told["cl-held"]["live_reason"]) == (True, "process_has_session"), told["cl-held"]
+            assert (told["cl-ended"]["running_elsewhere"], told["cl-ended"]["live_reason"]) == (False, None), "the program of the folder holds another conversation"
+            again = conn.call(op="session.create", kind="claude", account=acc, cwd=str(proj), mode="auto", resume_id="cl-ended")
+            assert again["ok"] == 1, again
+            refused = conn.call(op="session.create", kind="claude", account=acc, cwd=str(proj), mode="auto", resume_id="cl-held")
+            assert refused["ok"] == 0 and refused["error"] == "chat_running_elsewhere", refused
+
+            _record(profile, holder.pid, "cl-resumed", _start_of(holder.pid), _here())  # the program took up the old conversation: no command line and no write says so
+            moved = _items(conn, proj, acc)
+            assert (moved["cl-resumed"]["running_elsewhere"], moved["cl-resumed"]["live_reason"]) == (True, "process_has_session"), moved["cl-resumed"]
+            assert moved["cl-held"]["running_elsewhere"] is False, moved["cl-held"]
+
+            _record(profile, holder.pid + 1, "cl-held", _start_of(holder.pid), _here())  # a record of another process says nothing of this one
+            (profile / "sessions" / f"{holder.pid}.json").unlink()
+            assert _items(conn, proj, acc)["cl-held"]["live_reason"] == "process_in_folder", "its own record is gone: the folder again"
+
+            kept = [path for folder in (root / "state", log) for path in folder.rglob("*") if path.is_file()]
+            assert kept and not any(word in path.read_bytes() for path in kept for word in (canary.encode(), b"profile-home", b"no-home")), "nothing of that environment is written by the host"
+        finally:
+            if holder:
+                os.killpg(holder.pid, 9)  # the group this test made for its own child, above
+                holder.wait()
             host.stop()
 
 

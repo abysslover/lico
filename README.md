@@ -29,7 +29,12 @@ full IDE, an embedded browser runtime, or an autonomous cloud scheduler.
   stand in for any provider's agent loop, tools, prompts, models or API client;
   it makes no request of its own to a provider's hosted models; it does not
   read, copy, share or reuse a provider's sign-in tokens (signing in is the
-  provider's own official flow, run in the program's own account home); and it
+  provider's own official flow, run in the program's own account home); of a
+  program of the person that Lico did not start it reads only what keeps one
+  conversation from two writers (its folder, its command line, Claude Code's own
+  record of the process, and of its environment the two names that say which
+  home it uses, `CLAUDE_CONFIG_DIR` and `HOME`, kept in memory and written
+  nowhere), and it sends such a program nothing; and it
   never works around a rate limit, a quota, a billing mode or a usage policy (a
   limit stops the work and says so). It is made for one person's supervised use
   of that person's own accounts, and each person stays bound by the terms of
