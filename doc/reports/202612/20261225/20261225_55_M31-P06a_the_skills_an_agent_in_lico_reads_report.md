@@ -1,7 +1,8 @@
 # M31-P06a Report: The skills an agent in Lico reads
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #84, main at 42a2607c
+- Version: 1.0.1
 - Plan: [M31-P06a plan](../../../plans/202612/20261225/20261225_54_M31-P06a_the_skills_an_agent_in_lico_reads_plan.md) (1.0.0)
 - Branch: `phase/M31-P06a-the-skills-an-agent-in-lico-reads`
 - Verdict: pending (the owner's try)
