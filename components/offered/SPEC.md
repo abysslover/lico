@@ -1,4 +1,4 @@
-# lico-offered 0.0.1: the specification
+# lico-offered 0.0.2: the specification
 
 **Purpose.** Say what a live session of Claude, Codex or agy offers for its model and its effort, from the three shapes the programs answer in, as one shape with caps and a rule for every text; check a choice before anything is sent; and keep the places where the answer of a program to a request of a switch is waited for, with the token that tells the reader thread of the program whose answer it is. It owns no process, session, socket or setting: the host runs the programs and keeps the choice.
 
@@ -28,6 +28,11 @@ The code is the host's `offered` module (`M25-P14`), moved without a change of b
 | `wait(token, &Receiver)` and `wait_for(token, &Receiver, Duration)` | Wait for the answer (10 s, or the caller's limit); the token is forgotten either way. |
 | `forget(token)` | A request that could not be sent: nobody will answer it. |
 | `waiting(token) -> bool` | Only with the feature `testing`: whether a request still has a place for its answer. |
+| `roles::FILE`, `roles::MAX_FILE` | The settings file of agy under the home it runs in (`.gemini/antigravity-cli/settings.json`), and the size (1 MiB) above which a file is not the settings. |
+| `roles::values(&[Model]) -> Vec<String>` | What a role of agy's Orchestrator may be set to: every model that is not an Orchestrator with each of its levels (`<model>-<level>`), or alone when it has none. |
+| `roles::check(&[Model], Option<&str>) -> Result<(), &'static str>` | A request for a role: `default` or one of `values`; `bad_request` (a wrong shape) or `option_unavailable` (not offered). |
+| `roles::read(&str) -> (Option<String>, Option<String>)` | The planner and the executor a settings text names, cleaned to show; None for a role it does not name. |
+| `roles::merged(&str, planner, executor) -> Result<String, &'static str>` | The settings text with the roles changed and every other key kept; `default` takes the key of a role away. |
 
 The public names are exactly the ones above.
 
@@ -41,6 +46,7 @@ The public names are exactly the ones above.
 - **I6** `check` takes any model name of the rule for Claude and only the listed ones for the others; an effort is checked against the model it is for (the new one when a model is chosen too, else the current one; with no model known, Claude's first and the others' union).
 - **I7** The answer reaches the one that waits for its token once; a second answer to the same token, or an answer to a token that was forgotten or timed out, finds nobody. The words of a refusal are cleaned before they arrive. No two tokens are the same in one process; each starts with `TOKEN`.
 - **I8** `wait` and `wait_for` end with `the program did not answer` when nothing comes in time, and the token is forgotten at that moment.
+- **I9** A role of agy's Orchestrator is never an Orchestrator, and only a value that can be asked for (`id_ok`) is listed. `merged` changes the two keys `orchestrator.planner` and `orchestrator.executor` and nothing else: a role that is not asked for and every other key keep their value, the entry `orchestrator` goes when its last key goes, and a text that is not an object of settings (or whose `orchestrator` is not an object) is refused with `option_unavailable`, so that it is never written over. What `read` returns is a text to show (the program itself writes a label there), never an id to send.
 
 ## Errors
 
@@ -52,7 +58,7 @@ None cross the boundary as a type: `check` answers with the host's own words (`b
 
 ## Versioning
 
-A change of a rule of a text, of a cap, of what a list holds for a shape, of the words of an error or of the token is a new version. The host pins `=0.0.1` (the path dependency and the receipt).
+A change of a rule of a text, of a cap, of what a list holds for a shape, of the words of an error or of the token is a new version. The host pins `=0.0.2` (the path dependency and the receipt). 0.0.2: the module `roles` is added (the two roles of agy's Orchestrator, M31-P07); nothing that was there changed.
 
 ## Tests
 

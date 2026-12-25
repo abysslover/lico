@@ -27,6 +27,7 @@ pub(crate) use decisions::{offered as offers_the_decision_tool, tool as decision
 pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
+pub(crate) mod roles; // the planner and the executor of agy's Orchestrator: the settings file of a home (`ipc/roles.rs`, `M31-P07`); the start of the host says the person's home
 
 fn reply_fields(rid: &Option<Value>, mut body: Map<String, Value>) -> Map<String, Value> {
     let mut all = Map::new();
@@ -81,7 +82,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "session.mode" => &["session", "generation", "mode"],
         "session.choices" => &["session"],
         "session.continue" => &["kind"], // and a `session` (with `again`: the session an earlier request made, to be sent to once more) or a `conversation`: see `continue_shape`
-        "session.choose" => &["session", "generation"], // and `model` and/or `effort`: `choices::choose` refuses a request with neither
+        "session.choose" => &["session", "generation"], // and `model` and/or `effort` (`choices::choose` refuses a request with neither), or `planner` and/or `executor` of an agy session
         "session.rebind" => &["session", "generation", "account"],
         "account.create" => &["provider", "label"],
         "account.rename" => &["account", "label"],
@@ -172,7 +173,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.close", "hide_tab") => value.is_boolean(),
             ("session.close", "by") => matches!(value.as_str(), Some("person" | "guard")),
             ("session.create" | "session.rename", "name") => matches!(value, Value::String(s) if crate::wire::valid_name(s)),
-            ("session.create" | "session.choose", "model") => matches!(value, Value::String(s) if crate::settings_record::valid_model(s)),
+            ("session.create" | "session.choose", "model") | ("session.choose", "planner" | "executor") => matches!(value, Value::String(s) if crate::settings_record::valid_model(s)),
             ("session.create" | "session.choose", "effort") => matches!(value, Value::String(s) if crate::settings_record::valid_effort(s)),
             ("session.create", "resume_id") => valid_request_id(value),
             ("session.create", "resume_latest" | "start") => value.is_boolean(),
@@ -423,6 +424,11 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "session.place" => crate::place::place(shared, session, request.get("before").and_then(Value::as_str)),
         "session.mode" => crate::admin::session_mode(shared, session, generation.unwrap_or(0), text(request, "mode")),
         "session.choices" => choices::choices(shared, session),
+        // a role of agy's Orchestrator is a change of the settings of a home, and is asked for in a call of its own: with a model or an effort it would be half done when one is refused
+        "session.choose" if request.contains_key("planner") || request.contains_key("executor") => match request.contains_key("model") || request.contains_key("effort") {
+            true => Err("bad_request"),
+            false => roles::set(shared, session, generation.unwrap_or(0), request.get("planner").and_then(Value::as_str), request.get("executor").and_then(Value::as_str)).and_then(|()| choices::choices(shared, session)),
+        },
         "session.choose" => choices::choose(shared, session, generation.unwrap_or(0), request.get("model").and_then(Value::as_str), request.get("effort").and_then(Value::as_str)),
         "bot.pin" if request.contains_key("session") => bots_ops::pin_session(shared, session, generation, request.get("dir").and_then(Value::as_str)), // a session that is there (M25-P37)
         "bot.pin" => bots_ops::pin(shared, text(request, "dir"), text(request, "kind"), request.get("account").and_then(Value::as_str)),

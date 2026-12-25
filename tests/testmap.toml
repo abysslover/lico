@@ -288,6 +288,7 @@ ipc_bots_refresh = ["bots"]
 ipc_bots_spec_tests = ["bots"]
 ipc_choices = ["host_providers"]
 ipc_choices_tests = ["host_providers"]
+ipc_roles = ["agy"]
 ipc_continued = ["records", "chats"]
 ipc_continued_tests = ["records", "chats"]
 ipc_decision_tick = ["board"]
@@ -469,6 +470,7 @@ everything = [
 "lico-chats" = ["chats", "host_held", "gui_held"]      # the list of chats, and which of them another program holds (SES-07)
 "lico-agy" = ["agy"]                                    # the program of agy as a session: what it is started with and what is said to it
 "lico-cli" = ["cli", "host_tools"]                       # the command line: what it asks the host and what it prints
+"lico-offered" = ["host_providers", "agy"]              # what a program offers for its model, its effort and the two roles of an Orchestrator
 
 [acceptance]
 # Test files whose every test is marked `acceptance`: the daily run collects nothing from them (pytest rc 5),

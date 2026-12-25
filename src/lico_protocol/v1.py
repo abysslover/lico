@@ -201,12 +201,16 @@ CALL_DETAIL_BODY = _obj({
 
 _CHOICE_MODEL = _obj({"id": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"}, "name": {"type": STR, "max_length": 60},
                      "efforts": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}})
+# the two roles of agy's Orchestrator (M31-P07), in the reply of an agy session only: what the settings of the session's home name now (null: the role's own default; the program
+# itself writes a label there, so the text is one to show, not an id) and what a role may be set to (ids of the program, `<model>-<level>`)
+_ROLE_NOW = {"type": [STR, "null"], "max_length": 60}
+_CHOICE_ROLES = _obj({"planner": _ROLE_NOW, "executor": _ROLE_NOW, "values": {"type": "array", "max_items": 520, "items": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"}}})
 # what a session runs on and what its program offers (`session.choices`), and the same after a switch (`session.choose`)
 _CHOICES_REPLY = _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "provider": {"type": STR, "enum": ["claude", "codex", "agy", "local"]},
                        "ready": {"type": BOOL}, "source": {"type": STR, "enum": ["program", "asked", "help", "none"]}, "busy": {"type": BOOL}, "model": {"type": [STR, "null"], "max_length": 60}, "effort": {"type": [STR, "null"], "max_length": 16},
                        "models": {"type": "array", "max_items": 64, "items": _CHOICE_MODEL},
                        "efforts": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}},
-                      COMMON_REPLY_OPTIONAL)
+                      {**COMMON_REPLY_OPTIONAL, "roles": _CHOICE_ROLES})
 
 REPLIES = {
     "hello": _obj({"v": _V, "ok": _OK, "protocol": {"type": INT, "enum": [PROTOCOL]}, "host": {"type": STR},
@@ -501,7 +505,10 @@ REQUESTS = {
     "session.choices": _obj({"session": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.choose": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},
                            {**_COMMON_REQ, "model": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"},
-                            "effort": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}),
+                            "effort": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"},
+                            # an agy session, in a call of their own (never with `model` or `effort`): a value of the reply's `roles.values`, or `default`
+                            "planner": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"},
+                            "executor": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"}}),
     # a Lico `session` (with `again`) or a `conversation` that began outside Lico (M25-P20), exactly one of the two; the host refuses both or neither as `bad_request`
     "session.continue": _obj({"kind": {"type": STR, "enum": ["claude", "codex", "agy"]}},
                              {**_COMMON_REQ, "session": {"type": STR, "max_length": 64}, "again": {"type": STR, "max_length": 64},

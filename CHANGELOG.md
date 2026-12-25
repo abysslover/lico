@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.32 — 2026-12-25 (`M31-P07`)
+
+- **The planner and the executor of agy's Orchestrator are chosen from Lico, on the command line.** The program has no option of its protocol for the two roles (every id tried is answered `Unknown config option`); it reads them from the settings file of the home it runs in. `lico session choices ID` of an agy session now shows them under `roles` (what the file names, and the values a role may take: every model that is not an Orchestrator, with its level), and `lico session choose ID --planner NAME --executor NAME` writes them; `default` gives a role back to the program. The protocol has the same: `session.choose` takes `planner` and `executor`, in a call of their own.
+- Only the two keys `orchestrator.planner` and `orchestrator.executor` are changed. Every other key of the file is kept, the file is replaced at once and stays readable by its owner only, and a file that is not the settings of the program is not written over.
+- `lico-offered 0.0.2` (the module `roles`), `lico-cli 0.0.8`.
+- **Limits**: the window does not show the two roles yet (the next phase). Whether a session that is running takes the change, or only the next one, is not known, and neither is what the program does with a value it does not know: the installed agy 1.6.4 leaves the file as it is and says nothing at its start. For a session with no account the file is the one of your own home, which agy outside Lico reads too.
+
 ## 0.10.31 — 2026-12-25 (`M31-P05`)
 
 - **A session asks another session by its name and reads the answer, with one command for every program.** `lico session send` takes the name of a session (the one `lico session rename` or the window gave it) or the first 7 or more characters of its id, which is what the header of a message shows, where it took only the full id. With `--from ID2 --wait` it prints the answer of the turn the text starts, as `--wait` did for a plain input: a command run in a session of Claude Code, Codex or agy asks another session and reads what it said, `lico session send Right --from "$LICO_SESSION" --wait "question"`. The host writes the header that says who sent the text, as before.

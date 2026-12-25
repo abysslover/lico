@@ -1,10 +1,10 @@
-//! `lico session choices ID` and `lico session choose ID [--model NAME] [--effort LEVEL]` (M25-P14): the command line of the two operations `ipc/choices.rs` serves. It builds the request
+//! `lico session choices ID` and `lico session choose ID [--model NAME] [--effort LEVEL] [--planner NAME] [--executor NAME]` (M25-P14, M31-P07): the command line of the two operations `ipc/choices.rs` serves. It builds the request
 //! from the arguments; `cli.rs` sends it over the socket as it does the other commands (this file names no other module of the program), and the host checks every value.
 
 use serde_json::{json, Value};
 
 /// The request of the command: `verb` is `choices` (no more words) or `choose` (the flags); `generation` is asked for only when the flags are good, so a usage error never waits for
-/// the host. `Err` is a usage error (no part to change, a flag twice, a flag that is not one of the two, a flag without its value, a word after `choices`).
+/// the host. `Err` is a usage error (no part to change, a flag twice, a flag that is not one of the four, a flag without its value, a word after `choices`).
 pub fn request(verb: &str, session: &str, args: &[&str], generation: impl FnOnce() -> i64) -> Result<Value, &'static str> {
     if verb == "choices" {
         return if args.is_empty() { Ok(json!({"op": "session.choices", "session": session})) } else { Err("usage") };
@@ -15,6 +15,8 @@ pub fn request(verb: &str, session: &str, args: &[&str], generation: impl FnOnce
         let key = match *flag {
             "--model" => "model",
             "--effort" => "effort",
+            "--planner" => "planner", // the two roles of agy's Orchestrator (`M31-P07`): a value the session lists, or `default`
+            "--executor" => "executor",
             _ => return Err("usage"),
         };
         if parts.contains_key(key) {
@@ -40,6 +42,7 @@ mod tests {
         assert_eq!(request("choose", "s1", &["--model", "sonnet"], || 3).unwrap(), json!({"op": "session.choose", "session": "s1", "generation": 3, "model": "sonnet"}));
         assert_eq!(request("choose", "s1", &["--effort", "low", "--model", "m"], || 3).unwrap(), json!({"op": "session.choose", "session": "s1", "generation": 3, "model": "m", "effort": "low"}));
         assert_eq!(request("choices", "s1", &[], || panic!("choices needs no generation")).unwrap(), json!({"op": "session.choices", "session": "s1"}));
+        assert_eq!(request("choose", "s1", &["--planner", "neon-high", "--executor", "default"], || 3).unwrap(), json!({"op": "session.choose", "session": "s1", "generation": 3, "planner": "neon-high", "executor": "default"}));
     }
 
     #[test]

@@ -10,11 +10,12 @@ import json
 import sys
 from pathlib import Path
 
-from lico_measure.p02 import ProtoConn as Conn, start
+from lico_measure.p02 import ProtoConn as Conn, cli, start
 from lico_measure.rig import REPO, files_under, private_dir
 
 from tests.account_helpers import account
-from tests.test_agy_session import KEPT, folder_in, lines_of, new_agy, simulator_args, started_as, status_of
+from lico_protocol import v1
+from tests.test_agy_session import KEPT, folder_in, lines_of, new_agy, records, simulator_args, started_as, status_of
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.account_helpers import hard_stop, registered
 
@@ -143,5 +144,47 @@ def test_a_session_of_agy_takes_the_account_it_was_asked_for_else_the_default_on
             wait_for(lambda: marks(home_of(directory, one)) == before + 1)
             assert marks(own_home) == 2, "the resume did not move to the person's own home"
             assert [m for m in lines_of(received) if m.get("method") == "session/resume"], "the same conversation is asked for"
+        finally:
+            host.stop()
+
+
+def test_the_two_roles_of_the_orchestrator_are_read_from_and_written_to_the_settings_of_the_home_the_session_runs_in():
+    """M31-P07: the program has no option of its protocol for the planner and the executor; they are two keys of the settings file of its home. The other keys stay."""
+    with private_dir() as directory:
+        folder = folder_in(directory)
+        host, log, received = host_with(directory)
+        try:
+            conn = Conn(host.socket)
+            who = account(conn, "One", provider="agy")
+            sid, generation = new_agy(conn, folder)
+            wait_for(lambda: conn.call(op="session.choices", session=sid).get("ready"))
+            settings = home_of(directory, who) / ".gemini" / "antigravity-cli" / "settings.json"
+            kept = {"model": "Orchestrator (Neon)", "theme": {"name": "dark"}}
+            settings.write_text(json.dumps({**kept, "orchestrator": {"planner": "Gemini Neon (High)"}}), encoding="utf-8")
+            first = conn.call(op="session.choices", session=sid)
+            assert v1.validate_response("session.choices", first) == [], first
+            assert (first["roles"]["planner"], first["roles"]["executor"]) == ("Gemini Neon (High)", None), "what the program itself wrote is shown, and a role it does not name is its default"
+            assert first["roles"]["values"] == ["gemini-4-neon-low", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-carbon-low", "gemini-4-carbon-medium", "gemini-4-carbon-high", "gpt-sim-fixed"]
+
+            chosen = conn.call(op="session.choose", session=sid, generation=generation, executor="gemini-4-carbon-low")
+            assert chosen["ok"] == 1 and chosen["roles"]["executor"] == "gemini-4-carbon-low", chosen
+            assert json.loads(settings.read_text(encoding="utf-8")) == {**kept, "orchestrator": {"planner": "Gemini Neon (High)", "executor": "gemini-4-carbon-low"}}
+            assert settings.stat().st_mode & 0o777 == 0o600 and [p.name for p in settings.parent.iterdir() if "lico" in p.name] == [], "the owner's file only, and no part left beside it"
+            assert records(log, sid).count("[executor: gemini-4-carbon-low]") == 1
+
+            # what is not offered, and a role asked for with a model, change nothing
+            for bad, code in (({"planner": "gemini-4-carbon-xhigh"}, "option_unavailable"), ({"planner": "gemini-4-neon-low", "model": "gemini-4-carbon"}, "bad_request")):
+                assert conn.call(op="session.choose", session=sid, generation=generation, **bad).get("error") == code, bad
+            assert json.loads(settings.read_text(encoding="utf-8"))["orchestrator"] == {"planner": "Gemini Neon (High)", "executor": "gemini-4-carbon-low"}
+            # the command line; `default` gives a role back to the program, and the entry goes with its last role
+            done = cli(host, "session", "choose", sid, "--planner", "default", "--executor", "default")
+            assert done.returncode == 0 and json.loads(done.stdout)["roles"]["planner"] is None, done.stderr
+            assert json.loads(settings.read_text(encoding="utf-8")) == kept
+            # a file that is not the settings of the program is not written over
+            settings.write_text("[not settings", encoding="utf-8")
+            assert conn.call(op="session.choose", session=sid, generation=generation, planner="gemini-4-neon-low").get("error") == "option_unavailable"
+            assert settings.read_text(encoding="utf-8") == "[not settings"
+            assert not (Path(directory) / "home" / ".gemini" / "antigravity-cli" / "settings.json").exists(), "the person's own home is not the home of this session"
+            assert not [m for m in lines_of(received) if m.get("method") == "session/set_config_option"], "nothing is said to the program: it has no option for a role"
         finally:
             host.stop()

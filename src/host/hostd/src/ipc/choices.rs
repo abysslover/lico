@@ -66,7 +66,7 @@ fn current(s: &Session) -> (Option<String>, Option<String>) {
     }
 }
 
-fn body(s: &Session, models: &[Model], ready: bool, source: &str) -> Reply {
+fn body(s: &Session, models: &[Model], ready: bool, source: &str, roles: Option<Value>) -> Reply {
     let (model, effort) = current(s);
     let busy = s.state == State::Running && (s.busy || !s.approvals.is_empty());
     let efforts: Vec<String> = if s.provider == "local" {
@@ -75,10 +75,14 @@ fn body(s: &Session, models: &[Model], ready: bool, source: &str) -> Reply {
         offered::union(models)
     };
     let listed: Vec<Value> = models.iter().map(|m| json!({"id": m.id, "name": m.name, "efforts": m.efforts})).collect();
-    Ok(obj(json!({
+    let mut reply = json!({
         "session": s.id, "generation": s.generation, "provider": s.provider, "ready": ready, "source": source, "busy": busy,
         "model": model, "effort": effort, "models": listed, "efforts": efforts,
-    })))
+    });
+    if let Some(roles) = roles {
+        reply["roles"] = roles; // an agy session: the planner and the executor of an Orchestrator, as the settings of its home name them (`ipc/roles.rs`)
+    }
+    Ok(obj(reply))
 }
 
 /// A session that has these two operations: a provider session of Claude, Codex, agy, or a live/disconnected `local` session that accepts effort switches.
@@ -114,14 +118,15 @@ fn outside(shared: &Shared, found: &Arc<Mutex<Session>>, ask: Ask) -> Outside {
 pub fn choices(shared: &Shared, session: &str) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;
     let outside = outside(shared, &found, &crate::offered_probe::models);
+    let roles = super::roles::listed(shared, &found); // read before the lock of the session is taken: it is a file
     let s = found.lock().unwrap();
     eligible(&s)?;
     if s.provider == "local" {
-        return body(&s, &[], true, "program");
+        return body(&s, &[], true, "program", None);
     }
     let models = lists(&s, &outside);
     let ready = s.provider == "claude" || s.offered.ready || !outside.asked.is_empty();
-    body(&s, &models, ready, source(&s, &outside))
+    body(&s, &models, ready, source(&s, &outside), roles)
 }
 
 /// One request to the program of the session, and the wait for its answer; no session lock is held while it waits (the reader of the program needs it to deliver the answer).
