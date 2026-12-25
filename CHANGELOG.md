@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.26 — 2026-12-25 (`M31-P02`)
+
+- **A conversation you ended in another program a moment ago opens in Lico at once.** Until now a Claude Code or Codex chat that was written in the last 180 seconds was refused (`chat_running_elsewhere`), whoever wrote it. Now the write alone refuses only while a writer cannot be ruled out; a chat whose writer has ended is free in the next listing.
+- **Lico reads which conversation a Claude Code process holds.** Claude Code keeps a record of each of its processes in its home (`sessions/<pid>.json`; measured with 2.1.358: the record follows `/clear` and `/resume`, is removed at exit, stays when the program is killed). A chat that such a record of a running process names is marked (`process_has_session`), and the other chats of the folder are no longer refused because of that process. A process in the chat's folder with no such record refuses a chat written in the last 180 seconds whenever it started (`claude -c` may hold the latest chat).
+- **The home is found.** `lico session create --kind claude|codex --resume ID --cwd DIR` with no `--account` continues the conversation in the one home of this machine that keeps it, your own home included; before it went to the default account and the program answered that it found no conversation.
+- What stays: what cannot be read never frees a chat (the process list, the records, a folder, a file that is not on a disk of this machine, a record from another machine that shares the home), and nothing is sent to a running program or adopted (SES-07). The rule for agy and the other kinds is unchanged.
+- **Limits**: only the records of the home that keeps the conversation are read. A Claude Code that keeps its records in another home (a profile home that shares only the `projects` folder, as the sessions of Orca have) is told by its folder alone, so while it runs in a folder the later chats of that folder stay refused. Which home a process uses is written only in its environment, and this version does not read it (the owner allowed that reading on 2026-12-25, OD-243; it is the next phase). Codex keeps no such record. A process of another user is not looked at.
+- `lico-chats 0.0.4`.
+
 ## 0.10.25 — 2026-12-25 (`M31-P01`)
 
 - **A Claude Code or Codex session of your own home (`Native`) reaches your desktop session.** The host starts these programs with an emptied environment, and a session with no account is now also given `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS` and `SSH_AUTH_SOCK`, when the host has them: a tool that reads the keyring, a job started in a user scope and a push over the ssh agent work inside such a session as they do in a terminal. Measured in a shell with exactly the names the host gives: the keyring bus, a user scope and the heavy-job wrapper answered 1, 1 and 78 before and 0, 0 and 0 with the three names.

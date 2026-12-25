@@ -22,6 +22,12 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
     if chosen.without_program && (kind != "agy" || chosen.resume_id.is_none() || asked_latest) {
         return Err("option_unavailable"); // `start: false` is for a conversation of agy that is opened from its card (`M25-P32`)
     }
+    // a conversation named with no account is continued in the home that keeps it (`M31-P02`): the one home of this machine that has it, else the rule of a new session
+    let kept_in = match (kind, account, chosen.resume_id.as_deref(), chosen.cwd.as_deref()) {
+        ("claude" | "codex", None, Some(conversation), Some(folder)) => Some(crate::chats::homes_of(shared, kind, folder, conversation, &crate::chats_port::HostAccountsPort)).filter(|homes| homes.len() == 1).and_then(|mut homes| homes.pop()),
+        _ => None,
+    };
+    let account = account.or(kept_in.as_deref());
     // the folder, the model and the effort are checked before anything starts: a driver kind by its own rules, a provider by `folders::prepare` locally or `prepare_remote` on ssh
     let mut chosen = match lico_driver::get(kind) {
         Some(driver) => prepare_driver_kind(shared, driver.as_ref(), chosen)?,

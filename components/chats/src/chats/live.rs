@@ -1,18 +1,23 @@
-//! Is another program writing this chat right now? (`M11-P02`) A chat that a Claude Code or Codex process in another terminal is writing must not be resumed from Lico: a
-//! running external process is never adopted and nothing is injected into it (SES-07). The provider programs hold no transcript file open, so the signals are two, and
-//! either one marks the chat live (the cautious side):
-//! - `recent_write`: the transcript was modified within the last 180 seconds (`LICO_LIVE_WRITE_SECS` changes it, for the tests);
-//! - a same-user `claude` or `codex` process that is not one of this host's own agents (the parent chain does not reach this host) either names the session id on its
-//!   command line (`process_has_session`), or runs in the chat's folder and started no later than the chat's last write (`process_in_folder`: a closed chat older than
-//!   the process is free). An unreadable `cwd` or command line is unknown: it never makes a chat live and never frees one, and the write signal still applies.
+//! Is another program writing this chat right now? (`M11-P02`, `M31-P02`) A chat that a Claude Code or Codex process in another terminal is writing must not be resumed from
+//! Lico: a running external process is never adopted and nothing is injected into it (SES-07). The provider programs hold no transcript file open, so a chat is live by one of:
+//! - `process_has_session`: a same-user `claude` or `codex` process that is not one of this host's own agents (the parent chain does not reach this host) names the session id
+//!   on its command line, or Claude Code's own record of a process that runs here names it (`held.rs`);
+//! - `process_in_folder`: such a process runs in the chat's folder and is not known, by its own record, to hold another conversation. A chat written within the last 180
+//!   seconds (`LICO_LIVE_WRITE_SECS` changes it, for the tests) is refused for any such process; an older one only when the process started no later than the chat's last
+//!   write (a closed chat older than the process is free);
+//! - `recent_write`: the chat was written within those 180 seconds and a writer cannot be ruled out: the process list or the records of its home could not be read whole, its
+//!   folder is not known, a process of its provider has a folder or a command line that cannot be read, a record that is counted on another machine or in another namespace
+//!   names it, its transcript is not kept on a disk of this machine, or it is of a program whose processes are not looked at. Until `M31-P02` the write alone was enough, so a
+//!   chat ended a moment ago could not be continued for three minutes; what cannot be read still never frees a chat.
 //!
 //! A chat that is open in a tab of Lico is Lico's own and is never "elsewhere"; a remote chat is not looked at. The process list is read from `/proc` (comm first, the rest
 //! only for the two program names) and kept for two seconds, and the check is made only for the items of a returned page and for the chat a creation would continue.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use super::held::{self, At, Record};
 use super::{norm_path, ChatItem};
 
 pub(super) const RECENT_WRITE: &str = "recent_write";
@@ -33,9 +38,24 @@ fn write_window_secs() -> i64 {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Proc {
     pub provider: String,
+    pub pid: u32,
     pub cwd: Option<String>,
     pub args: Vec<String>,
     pub start: Option<i64>, // unix seconds
+}
+
+/// The provider processes of this machine, and whether the list could be read at all.
+#[derive(Default)]
+struct Procs {
+    list: Vec<Proc>,
+    whole: bool,
+}
+
+/// What was read about the programs of this machine for the chat that is judged.
+pub(super) struct View<'a> {
+    pub procs: &'a [Proc],
+    pub records: &'a [Record], // Claude Code's own records of the chat's home (`held.rs`)
+    pub sure: bool,            // the process list and the records were read whole, and the transcript is kept on a disk of this machine
 }
 
 fn read_small(path: &Path) -> Option<Vec<u8>> {
@@ -50,11 +70,15 @@ fn boot_time() -> Option<i64> {
     text.lines().find_map(|l| l.strip_prefix("btime ")).and_then(|v| v.trim().parse().ok())
 }
 
-/// `(parent, start time in clock ticks since boot)` from `/proc/<pid>/stat` (the name in parentheses may hold spaces: the fields count from the last `)`).
+/// `(parent, start time in clock ticks since boot)` of a process that still runs, from `/proc/<pid>/stat` (the name in parentheses may hold spaces: the fields count from
+/// the last `)`). A process that has ended and only waits to be collected is not one: it writes nothing.
 fn stat_of(pid: u32) -> Option<(u32, u64)> {
     let text = String::from_utf8_lossy(&read_small(Path::new(&format!("/proc/{pid}/stat")))?).into_owned();
     let rest = &text[text.rfind(')')? + 1..];
     let fields: Vec<&str> = rest.split_whitespace().collect();
+    if matches!(*fields.first()?, "Z" | "X") {
+        return None;
+    }
     Some((fields.get(1)?.parse().ok()?, fields.get(19)?.parse().ok()?))
 }
 
@@ -73,12 +97,12 @@ fn is_ours(pid: u32, host: u32) -> bool {
     false
 }
 
-/// The same-user `claude` and `codex` processes that are not this host's own.
-fn read_procs() -> Vec<Proc> {
+/// The same-user `claude` and `codex` processes that run and are not this host's own.
+fn read_procs() -> Procs {
     let (host, me) = (std::process::id(), unsafe { geteuid() });
     let (tick, boot) = (unsafe { sysconf(2) }.max(1), boot_time());
-    let mut found = Vec::new();
-    let Ok(dir) = std::fs::read_dir("/proc") else { return found };
+    let mut list = Vec::new();
+    let Ok(dir) = std::fs::read_dir("/proc") else { return Procs::default() };
     for entry in dir.flatten() {
         let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
         let Some(comm) = read_small(&entry.path().join("comm")) else { continue };
@@ -89,16 +113,19 @@ fn read_procs() -> Vec<Proc> {
         if std::os::unix::fs::MetadataExt::uid(&match entry.metadata() { Ok(m) => m, Err(_) => continue }) != me || is_ours(pid, host) {
             continue;
         }
+        let Some((_, ticks)) = stat_of(pid) else { continue };
         let cwd = std::fs::read_link(entry.path().join("cwd")).ok().map(|p| p.to_string_lossy().into_owned());
-        let args = read_small(&entry.path().join("cmdline")).map(|b| b.split(|c| *c == 0).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
-        let start = stat_of(pid).zip(boot).map(|((_, ticks), boot)| boot + (ticks as i64) / tick);
-        found.push(Proc { provider, cwd, args, start });
+        let args: Vec<String> = read_small(&entry.path().join("cmdline")).map(|b| b.split(|c| *c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
+        if (cwd.is_none() || args.is_empty()) && stat_of(pid).map(|(_, again)| again) != Some(ticks) {
+            continue; // it ended while it was read: not a process whose folder cannot be read
+        }
+        list.push(Proc { provider, pid, cwd, args, start: boot.map(|boot| boot + (ticks as i64) / tick) });
     }
-    found
+    Procs { list, whole: true }
 }
 
-fn procs() -> Arc<Vec<Proc>> {
-    static CACHE: Mutex<Option<(Instant, Arc<Vec<Proc>>)>> = Mutex::new(None);
+fn procs() -> Arc<Procs> {
+    static CACHE: Mutex<Option<(Instant, Arc<Procs>)>> = Mutex::new(None);
     let mut cache = CACHE.lock().unwrap();
     if let Some((at, list)) = cache.as_ref() {
         if at.elapsed().as_secs() < 2 {
@@ -115,30 +142,55 @@ fn names(proc: &Proc, session: &str) -> bool {
 }
 
 /// Why `item` is thought to be written by another program, if it is (see the top of this file).
-pub(super) fn judge(item: &ChatItem, now: i64, procs: &[Proc]) -> Option<&'static str> {
+pub(super) fn judge(item: &ChatItem, now: i64, view: &View) -> Option<&'static str> {
     if item.open_session.is_some() || item.ssh_host.is_some() || !item.recorded {
         return None;
     }
-    let written = item.updated_at as i64;
-    if now - written <= write_window_secs() {
-        return Some(RECENT_WRITE);
-    }
-    let mine = || procs.iter().filter(|p| p.provider == item.provider);
-    if mine().any(|p| names(p, &item.provider_session)) {
+    let session = item.provider_session.as_str();
+    let mine = || view.procs.iter().filter(|p| p.provider == item.provider);
+    let runs = |r: &&Record| r.at == At::Runs;
+    if view.records.iter().filter(runs).any(|r| r.session == session) || mine().any(|p| names(p, session)) {
         return Some(PROCESS_HAS_SESSION);
     }
-    let folder = item.cwd.as_deref().map(norm_path)?;
-    mine().any(|p| p.cwd.as_deref().map(norm_path) == Some(folder) && p.start.map_or(true, |s| written + 2 >= s)).then_some(PROCESS_IN_FOLDER)
+    let written = item.updated_at as i64;
+    let fresh = now - written <= write_window_secs();
+    let folder = item.cwd.as_deref().map(norm_path);
+    // no record of a running process names this chat (above), so a process that has one holds another conversation
+    let holds_another = |p: &Proc| view.records.iter().filter(runs).any(|r| r.pid == p.pid);
+    let in_folder = |p: &Proc| folder.is_some() && p.cwd.as_deref().map(norm_path) == folder && !holds_another(p) && (fresh || p.start.map_or(true, |s| written + 2 >= s));
+    if mine().any(in_folder) {
+        return Some(PROCESS_IN_FOLDER);
+    }
+    let looked_at = matches!(item.provider.as_str(), "claude" | "codex");
+    let told_elsewhere = view.records.iter().any(|r| r.at == At::Elsewhere && r.session == session);
+    let ruled_out = view.sure && looked_at && folder.is_some() && !told_elsewhere && !mine().any(|p| p.cwd.is_none() || p.args.is_empty());
+    (fresh && !ruled_out).then_some(RECENT_WRITE)
 }
 
-/// Fill `live` of the items (the process list is read once for all of them, and only when a chat is not already marked by its write time).
+/// Fill `live` of the items: the process list is read once for all of them, the records once for each home, and where a transcript is kept only for a chat written a moment ago.
 pub(super) fn mark(items: &mut [ChatItem]) {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-    let mut list: Option<Arc<Vec<Proc>>> = None;
+    let mut list: Option<Arc<Procs>> = None;
+    let mut homes: Vec<(PathBuf, (Vec<Record>, bool))> = Vec::new();
     for item in items.iter_mut() {
-        let fresh = item.recorded && item.open_session.is_none() && now - item.updated_at as i64 <= write_window_secs();
-        let seen = if fresh { Arc::new(Vec::new()) } else { list.get_or_insert_with(procs).clone() };
-        item.live = judge(item, now, &seen);
+        if item.open_session.is_some() || item.ssh_host.is_some() || !item.recorded {
+            item.live = None;
+            continue;
+        }
+        let seen = list.get_or_insert_with(procs).clone();
+        let at = item.file.as_deref().and_then(|f| held::sessions_dir(&item.provider, f)).map(|dir| match homes.iter().position(|(known, _)| *known == dir) {
+            Some(at) => at,
+            None => {
+                let host = std::process::id();
+                let read = held::read(&dir, held::domain(), &|pid| stat_of(pid).map(|(_, ticks)| ticks), &|pid| is_ours(pid, host));
+                homes.push((dir, read));
+                homes.len() - 1
+            }
+        });
+        let (records, read): (&[Record], bool) = at.map_or((&[], true), |at| (&homes[at].1 .0, homes[at].1 .1));
+        let fresh = now - item.updated_at as i64 <= write_window_secs();
+        let sure = seen.whole && read && (!fresh || item.file.as_deref().is_some_and(held::kept_here));
+        item.live = judge(item, now, &View { procs: &seen.list, records, sure });
     }
 }
 
@@ -169,41 +221,87 @@ mod tests {
     }
 
     fn proc(cwd: Option<&str>, args: &[&str], start: Option<i64>) -> Proc {
-        Proc { provider: "claude".into(), cwd: cwd.map(str::to_string), args: args.iter().map(|a| a.to_string()).collect(), start }
+        Proc { provider: "claude".into(), pid: 0, cwd: cwd.map(str::to_string), args: args.iter().map(|a| a.to_string()).collect(), start }
     }
 
+    fn record(session: &str, pid: u32, at: At) -> Record {
+        Record { session: session.into(), pid, at }
+    }
+
+    /// Everything was read whole and the transcript is kept here.
+    fn seen<'a>(procs: &'a [Proc], records: &'a [Record]) -> View<'a> {
+        View { procs, records, sure: true }
+    }
+
+    const NOW: i64 = 1_000_000;
+
     #[test]
-    fn a_chat_is_live_by_its_write_time_by_a_process_that_names_it_or_by_a_process_in_its_folder_since_before_its_last_write() {
-        let now = 1_000_000;
-        assert_eq!(judge(&item("c1", "/w", now - 5), now, &[]), Some(RECENT_WRITE));
-        assert_eq!(judge(&item("c1", "/w", now - 3600), now, &[]), None);
-        let by_id = [proc(Some("/elsewhere"), &["claude", "--resume", "c1"], Some(now - 100))];
-        assert_eq!(judge(&item("c1", "/w", now - 3600), now, &by_id), Some(PROCESS_HAS_SESSION));
-        assert_eq!(judge(&item("c2", "/w", now - 3600), now, &by_id), None, "it names another chat");
+    fn a_chat_is_live_by_a_process_that_names_it_or_by_a_process_in_its_folder_since_before_its_last_write() {
+        assert_eq!(judge(&item("c1", "/w", NOW - 3600), NOW, &seen(&[], &[])), None);
+        let by_id = [proc(Some("/elsewhere"), &["claude", "--resume", "c1"], Some(NOW - 100))];
+        assert_eq!(judge(&item("c1", "/w", NOW - 3600), NOW, &seen(&by_id, &[])), Some(PROCESS_HAS_SESSION));
+        assert_eq!(judge(&item("c2", "/w", NOW - 3600), NOW, &seen(&by_id, &[])), None, "it names another chat");
         let joined = [proc(Some("/elsewhere"), &["claude", "--resume=c1"], None)];
-        assert_eq!(judge(&item("c1", "/w", now - 3600), now, &joined), Some(PROCESS_HAS_SESSION));
-        let in_folder = [proc(Some("/w/"), &["claude"], Some(now - 600))];
-        assert_eq!(judge(&item("c1", "/w", now - 300), now, &in_folder), Some(PROCESS_IN_FOLDER), "written after the process started");
-        assert_eq!(judge(&item("c1", "/w", now - 3600), now, &in_folder), None, "a closed chat older than the process is free");
-        assert_eq!(judge(&item("c1", "/other", now - 300), now, &in_folder), None, "another folder");
+        assert_eq!(judge(&item("c1", "/w", NOW - 3600), NOW, &seen(&joined, &[])), Some(PROCESS_HAS_SESSION));
+        let in_folder = [proc(Some("/w/"), &["claude"], Some(NOW - 600))];
+        assert_eq!(judge(&item("c1", "/w", NOW - 300), NOW, &seen(&in_folder, &[])), Some(PROCESS_IN_FOLDER), "written after the process started");
+        assert_eq!(judge(&item("c1", "/w", NOW - 3600), NOW, &seen(&in_folder, &[])), None, "a closed chat older than the process is free");
+        assert_eq!(judge(&item("c1", "/other", NOW - 300), NOW, &seen(&in_folder, &[])), None, "another folder");
     }
 
     #[test]
-    fn what_cannot_be_read_never_frees_a_chat_and_a_chat_of_ours_or_a_remote_one_is_never_judged() {
-        let now = 1_000_000;
-        let unknown_start = [proc(Some("/w"), &["claude"], None)];
-        assert_eq!(judge(&item("c1", "/w", now - 3600), now, &unknown_start), Some(PROCESS_IN_FOLDER), "start unknown: the cautious side");
-        let unreadable_cwd = [proc(None, &["claude"], Some(now - 600))];
-        assert_eq!(judge(&item("c1", "/w", now - 300), now, &unreadable_cwd), None);
-        assert_eq!(judge(&item("c1", "/w", now - 5), now, &unreadable_cwd), Some(RECENT_WRITE), "the write signal still applies");
-        let mut ours = item("c1", "/w", now - 5);
+    fn a_chat_written_a_moment_ago_is_free_at_once_when_no_program_can_be_its_writer_and_refused_while_one_can() {
+        let fresh = item("c1", "/w", NOW - 5);
+        assert_eq!(judge(&fresh, NOW, &seen(&[], &[])), None, "its writer has ended: no wait");
+        let elsewhere = [proc(Some("/elsewhere"), &["claude"], Some(NOW - 600))];
+        assert_eq!(judge(&fresh, NOW, &seen(&elsewhere, &[])), None, "a process of another folder is not its writer");
+        let started_after = [proc(Some("/w"), &["claude", "-c"], Some(NOW - 2))];
+        assert_eq!(judge(&fresh, NOW, &seen(&started_after, &[])), Some(PROCESS_IN_FOLDER), "a process of its folder, whenever it started");
+        assert_eq!(judge(&item("c1", "/w", NOW - 3600), NOW, &seen(&started_after, &[])), None, "and an old chat is free of a process that started later");
+        assert_eq!(judge(&fresh, NOW, &View { sure: false, ..seen(&[], &[]) }), Some(RECENT_WRITE), "something could not be read");
+        let unreadable = [proc(None, &["claude"], Some(NOW - 600))];
+        assert_eq!(judge(&fresh, NOW, &seen(&unreadable, &[])), Some(RECENT_WRITE), "a process whose folder cannot be read");
+        assert_eq!(judge(&fresh, NOW, &seen(&[proc(Some("/elsewhere"), &[], None)], &[])), Some(RECENT_WRITE), "a process whose command line cannot be read");
+        assert_eq!(judge(&item("c1", "/w", NOW - 300), NOW, &seen(&unreadable, &[])), None, "what cannot be read never makes an older chat live");
+        let mut nowhere = item("c1", "/w", NOW - 5);
+        nowhere.cwd = None;
+        assert_eq!(judge(&nowhere, NOW, &seen(&[], &[])), Some(RECENT_WRITE), "its folder is not known");
+        let other = ChatItem { provider: "agy".into(), ..item("c1", "/w", NOW - 5) };
+        assert_eq!(judge(&other, NOW, &seen(&[], &[])), Some(RECENT_WRITE), "a program whose processes are not looked at");
+    }
+
+    #[test]
+    fn the_programs_own_record_names_the_chat_a_process_holds_and_frees_the_others_of_its_folder() {
+        let mut in_folder = [proc(Some("/w"), &["claude"], Some(NOW - 600))];
+        in_folder[0].pid = 41;
+        let holds = [record("c1", 41, At::Runs)];
+        assert_eq!(judge(&item("c1", "/elsewhere", NOW - 3600), NOW, &seen(&[], &holds)), Some(PROCESS_HAS_SESSION), "named by the record of a running process");
+        assert_eq!(judge(&item("c2", "/w", NOW - 5), NOW, &seen(&in_folder, &holds)), None, "the process of its folder holds another conversation");
+        assert_eq!(judge(&item("c2", "/w", NOW - 300), NOW, &seen(&in_folder, &holds)), None);
+        let of_another = [record("c1", 42, At::Runs)];
+        assert_eq!(judge(&item("c2", "/w", NOW - 5), NOW, &seen(&in_folder, &of_another)), Some(PROCESS_IN_FOLDER), "a record of another process says nothing of this one");
+        let left_behind = [record("c1", 41, At::Ended)];
+        assert_eq!(judge(&item("c1", "/w", NOW - 5), NOW, &seen(&[], &left_behind)), None, "the record of a process that has ended holds nothing");
+        assert_eq!(judge(&item("c2", "/w", NOW - 5), NOW, &seen(&in_folder, &left_behind)), Some(PROCESS_IN_FOLDER), "and frees nothing");
+        let far = [record("c1", 0, At::Elsewhere)];
+        assert_eq!(judge(&item("c1", "/w", NOW - 5), NOW, &seen(&[], &far)), Some(RECENT_WRITE), "held where it cannot be seen: the write still refuses");
+        assert_eq!(judge(&item("c1", "/w", NOW - 3600), NOW, &seen(&[], &far)), None, "and an old record of elsewhere does not hold it for ever");
+        assert_eq!(judge(&item("c2", "/w", NOW - 5), NOW, &seen(&[], &far)), None, "it names another chat");
+    }
+
+    #[test]
+    fn a_chat_of_ours_or_a_remote_one_is_never_judged_and_the_other_provider_says_nothing() {
+        let mut ours = item("c1", "/w", NOW - 5);
         ours.open_session = Some("s1".into());
-        assert_eq!(judge(&ours, now, &[]), None);
-        let mut remote = item("c1", "/w", now - 5);
+        assert_eq!(judge(&ours, NOW, &View { sure: false, ..seen(&[], &[]) }), None);
+        let mut remote = item("c1", "/w", NOW - 5);
         remote.ssh_host = Some("gpu".into());
-        assert_eq!(judge(&remote, now, &[]), None);
-        let codex = [Proc { provider: "codex".into(), ..proc(Some("/w"), &["codex"], None) }];
-        assert_eq!(judge(&item("c1", "/w", now - 3600), now, &codex), None, "a process of the other provider says nothing");
+        assert_eq!(judge(&remote, NOW, &View { sure: false, ..seen(&[], &[]) }), None);
+        let codex = [Proc { provider: "codex".into(), ..proc(Some("/w"), &[], None) }];
+        assert_eq!(judge(&item("c1", "/w", NOW - 300), NOW, &seen(&codex, &[])), None, "a process of the other provider says nothing");
+        assert_eq!(judge(&item("c1", "/w", NOW - 5), NOW, &seen(&codex, &[])), None, "not even one that cannot be read");
+        let unknown_start = [proc(Some("/w"), &["claude"], None)];
+        assert_eq!(judge(&item("c1", "/w", NOW - 3600), NOW, &seen(&unknown_start, &[])), Some(PROCESS_IN_FOLDER), "start unknown: the cautious side");
     }
 
     #[test]

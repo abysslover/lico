@@ -1,4 +1,4 @@
-# lico-chats 0.0.3: the specification
+# lico-chats 0.0.4: the specification
 
 **Purpose.** Discover and index Claude, Codex, and agy chats across local and SSH accounts or native provider homes, seed and follow resumed transcripts, serve session history/stamps readback, expose native account entries, and run provider record checks without depending on `lico-host`.
 
@@ -29,6 +29,7 @@ The code was extracted from `src/host/hostd/src/` (`claude_home.rs`, `native.rs`
 | Name | Meaning |
 |---|---|
 | `chats::{collect, session_chats, live_reason_of, latest_chat, others, sentence}` | Full-pagination chat discovery (`session.chats`), live-process gating (`live`), latest-chat lookup, and cross-account hint formatting. |
+| `chats::homes_of` | The accounts whose home on this machine keeps a conversation of a provider for a folder (M31-P02): a creation that names a conversation and no account continues it in the one home that keeps it; the home of the provider itself answers with its reserved id. |
 | `chats::{prewarm, count_of, list_size, set_scan_max}` | Incremental mtime/size-keyed per-home chat index and background warm-up. |
 | `chats::{seed_resumed_transcript, follow, agy_history}` | Resumed transcript tail seeding, live external-process tail following, and negative-sequence `agy` store scrollback. |
 | `chats::{show_turns, show_whole}` | Writes sayings into the log of a session as lines of the person and of the program, each with its time. `show_turns` is the end of a conversation another place also keeps (the last 24 sayings, 16 lines each). `show_whole` is every saying and every line: for a conversation that no file of this computer keeps (M30-P02), so nothing is left out; a saying without a time takes its neighbour's. |
@@ -39,6 +40,7 @@ The code was extracted from `src/host/hostd/src/` (`claude_home.rs`, `native.rs`
 - **I1** Zero dependency on `lico-host` or edits to `lico-core`; all account lookups cross `AccountsPort`.
 - **I2** Symlinks are never followed (`O_NOFOLLOW` / `symlink_metadata`) when walking or reading transcripts, and `records` / `chats` bounds prevent unbounded reads.
 - **I3** Native default homes never copy or read credential files; `native_entries` omits chat counts when a native home is `off`.
+- **I4** Whether another program is writing a chat (`live`, M11-P02 and M31-P02) is read from the process list (`comm`, the stat line, the folder and the command line of the same user's `claude` and `codex` processes), from Claude Code's own records of its processes in the home that keeps the chat (`sessions/<pid>.json`, at most 512 files of 64 KiB, links never followed, the key file beside each never opened) and from the mount table of the host's own process. The environment of another process is never read, nothing is sent to one, and no file of a provider is written. A reading that fails never frees a chat written in the last 180 seconds.
 
 ## Errors
 
@@ -50,8 +52,8 @@ Operations return `Result<_, &'static str>` (`"bad_request"`, `"unknown_account"
 
 ## Versioning
 
-`0.0.3` (`Cargo.toml` and `RECEIPT.json`): `chats::kept::found` added (M30-P03). 0.0.2: `chats::kept` and `show_whole` added, and the list of a folder of another computer also names the Local LLM chats kept there (M30-P02). Breaking changes to public signatures or `AccountsPort` require a version bump.
+`0.0.4` (`Cargo.toml` and `RECEIPT.json`): `chats::homes_of` added, and a chat written a moment ago is live only while a program can be its writer (M31-P02). 0.0.3: `chats::kept::found` added (M30-P03). 0.0.2: `chats::kept` and `show_whole` added, and the list of a folder of another computer also names the Local LLM chats kept there (M30-P02). Breaking changes to public signatures or `AccountsPort` require a version bump.
 
 ## Tests
 
-68 unit tests across `claude_home`, `native`, `native_entries_tests`, `records::tests`, `chats::{mod, agy, index, kept_tests, kin_tests, latest, live, others, seed, turns}` plus public contract tests in `tests/contract.rs`. `kept_tests` lists the records of a stand-in for `ssh` (written by `lico_testkit::stand_in`).
+74 unit tests across `claude_home`, `native`, `native_entries_tests`, `records::tests`, `chats::{mod, agy, held, index, kept_tests, kin_tests, latest, live, others, seed, turns}` plus public contract tests in `tests/contract.rs`. `kept_tests` lists the records of a stand-in for `ssh` (written by `lico_testkit::stand_in`).

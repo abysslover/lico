@@ -1,7 +1,10 @@
-"""M11-P02: a chat that another program is writing right now is listed as `running elsewhere` and cannot be resumed from Lico (SES-07: a running external process is never
-adopted), `New` stays allowed, and an empty Resume says where the other chats of the folder are. Signals: the transcript was modified in the last 180 s, or a same-user
-`claude`/`codex` process that is not one of this host's own names the session id or runs in the chat's folder and started no later than the chat's last write. Fake
-provider processes (a copy of `sleep` named `claude`), synthetic homes, mocked providers: no real terminal or home of the owner is looked at."""
+"""M11-P02, M31-P02: a chat that another program is writing right now is listed as `running elsewhere` and cannot be resumed from Lico (SES-07: a running external process is
+never adopted), `New` stays allowed, and an empty Resume says where the other chats of the folder are. Signals: a same-user `claude`/`codex` process that is not one of this
+host's own names the session id (on its command line, or in the record Claude Code keeps of it) or runs in the chat's folder (any such process while the chat was written in
+the last 180 s, later only one that started no later than the chat's last write, and never one whose own record names another conversation); and the write of the last 180 s
+alone only while a writer cannot be ruled out. A chat whose writer has ended is free at once, and a conversation named with no account is continued in the home that keeps it.
+Fake provider processes (a script named `claude`), synthetic homes and records, mocked providers: no real terminal or home of the owner is looked at. The first test expects
+that every `claude` process of this user on the machine can be read (its folder and its command line), as the rule itself asks."""
 
 from __future__ import annotations
 
@@ -14,7 +17,7 @@ from pathlib import Path
 from lico_measure.p02 import ProtoConn as Conn, cli, start
 from lico_measure.rig import private_dir
 from lico_protocol import v1
-from tests.account_helpers import account
+from tests.account_helpers import account, environ_of
 from tests.domain_helpers import _seed_claude_jsonl
 from tests.adapter_helpers import argv_of
 from tests.adapter_helpers import usual_umask, wait_for
@@ -29,6 +32,22 @@ def _fake_claude(root: Path) -> str:
     target.write_text("#!/bin/sh\ni=0\nwhile [ $i -lt 600 ]; do sleep 1; i=$((i+1)); done\n")
     target.chmod(0o755)
     return str(target)
+
+
+def _here() -> str:
+    """Where the pid numbers of this machine count, as Claude Code writes it into its records."""
+    return f"linux:{Path('/etc/machine-id').read_text().strip()}:{os.readlink('/proc/self/ns/pid')}"
+
+
+def _start_of(pid: int) -> str:
+    return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+
+
+def _record(home: Path, pid: int, session: str, start: str, domain: str) -> None:
+    """The record Claude Code keeps of one of its processes, `<home>/sessions/<pid>.json` (the fields this host reads, as 2.1.358 writes them)."""
+    path = home / "sessions" / f"{pid}.json"
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.write_text(json.dumps({"pid": pid, "sessionId": session, "procStart": start, "pidDomain": domain, "kind": "interactive", "status": "idle"}))
 
 
 def _host(directory: str, root: Path, env: dict | None = None):
@@ -51,7 +70,7 @@ def _items(conn: Conn, proj: Path, acc: str, **extra) -> dict:
     return {i["provider_session"]: i for i in reply["items"]}
 
 
-def test_a_recent_write_marks_a_chat_live_and_an_old_one_not_and_only_a_chat_of_ours_is_never_elsewhere():
+def test_a_chat_written_a_moment_ago_is_free_once_its_writer_has_ended_and_refused_while_a_writer_cannot_be_ruled_out():
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
         proj = (root / "proj").resolve()
@@ -60,18 +79,26 @@ def test_a_recent_write_marks_a_chat_live_and_an_old_one_not_and_only_a_chat_of_
         try:
             conn = Conn(host.socket)
             acc = account(conn, "ClaudeWork", "claude")
+            claude_home = root / "state" / "accounts" / acc / "claude"
             now = time.time()
-            _chat(root, acc, "cl-fresh", proj, now - 5)
+            for sid in ("cl-fresh", "cl-far", "cl-left"):
+                _chat(root, acc, sid, proj, now - 5)
             _chat(root, acc, "cl-old", proj, now - 3600)
+            _record(claude_home, 4242, "cl-far", "777", "linux:another-machine:pid:[4026531836]")  # a program on a machine that shares this home holds it
+            ended = subprocess.Popen(["true"])
+            ended.wait()
+            _record(claude_home, ended.pid, "cl-left", "1", _here())                              # a program that was killed left its record behind
             items = _items(conn, proj, acc)
-            assert (items["cl-fresh"]["running_elsewhere"], items["cl-fresh"]["live_reason"]) == (True, "recent_write"), items["cl-fresh"]
+            assert (items["cl-fresh"]["running_elsewhere"], items["cl-fresh"]["live_reason"]) == (False, None), "its writer has ended: no three minutes to wait"
+            assert (items["cl-far"]["running_elsewhere"], items["cl-far"]["live_reason"]) == (True, "recent_write"), items["cl-far"]
+            assert (items["cl-left"]["running_elsewhere"], items["cl-left"]["live_reason"]) == (False, None), "a record whose process has ended holds nothing"
             assert (items["cl-old"]["running_elsewhere"], items["cl-old"]["live_reason"]) == (False, None), items["cl-old"]
 
             # a tab of ours that holds the old chat is Lico's own: a write to its transcript is not "elsewhere"
             made = conn.call(op="session.create", kind="claude", account=acc, cwd=str(proj), mode="auto", resume_id="cl-old")
             assert made["ok"] == 1, made
             wait_for(lambda: any("cl-old" in av for av in argv_of(c_rec)))
-            path = root / "state" / "accounts" / acc / "claude" / "projects" / "p" / "cl-old.jsonl"
+            path = claude_home / "projects" / "p" / "cl-old.jsonl"
             os.utime(path, (time.time(), time.time()))
             again = _items(conn, proj, acc)["cl-old"]
             assert again["open_session"] == made["session"] and again["running_elsewhere"] is False, again
@@ -106,6 +133,13 @@ def test_a_provider_process_marks_the_chats_it_can_be_writing_by_id_or_by_folder
             assert live["cl-named"]["live_reason"] == "process_has_session", live["cl-named"]
             assert (live["cl-before"]["running_elsewhere"], live["cl-before"]["live_reason"]) == (False, None), "a closed chat of the same folder stays free"
 
+            # the program's own record says which conversation the terminal in the folder holds: that one is its chat, and the other chats of the folder are free of it
+            _record(root / "state" / "accounts" / acc / "claude", procs[0].pid, "cl-before", _start_of(procs[0].pid), _here())
+            told = _items(conn, proj, acc)
+            assert (told["cl-before"]["running_elsewhere"], told["cl-before"]["live_reason"]) == (True, "process_has_session"), told["cl-before"]
+            assert (told["cl-after"]["running_elsewhere"], told["cl-after"]["live_reason"]) == (False, None), "the terminal holds another conversation"
+            assert told["cl-named"]["live_reason"] == "process_has_session", told["cl-named"]
+
             for p in procs:
                 p.kill()
                 p.wait()
@@ -118,31 +152,73 @@ def test_a_provider_process_marks_the_chats_it_can_be_writing_by_id_or_by_folder
             host.stop()
 
 
-def test_a_live_chat_cannot_be_resumed_by_id_or_as_the_latest_but_new_and_a_closed_chat_are_fine():
+def test_a_live_chat_cannot_be_resumed_by_id_or_as_the_latest_and_it_resumes_at_once_when_its_writer_has_ended():
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
         proj = (root / "proj").resolve()
         proj.mkdir(mode=0o700)
         host, _log, _home, c_rec = _host(directory, root)
+        terminal = None
         try:
             conn = Conn(host.socket)
             acc = account(conn, "ClaudeWork", "claude")
-            now = time.time()
-            _chat(root, acc, "cl-live", proj, now - 2)
-            _chat(root, acc, "cl-closed", proj, now - 3600)
+            written = time.time() - 2
+            _chat(root, acc, "cl-live", proj, written)
+            _chat(root, acc, "cl-closed", proj, written - 3600)
+            terminal = subprocess.Popen([_fake_claude(root), "-c"], cwd=proj)  # "claude -c" in the folder, started after the write: it may hold the latest chat
             base = dict(op="session.create", kind="claude", account=acc, cwd=str(proj), mode="auto")
-            by_id = conn.call(**base, resume_id="cl-live")
-            assert by_id["ok"] == 0 and by_id["error"] == "chat_running_elsewhere", by_id
+            by_id = wait_for(lambda: (r := conn.call(**base, resume_id="cl-live")) and r["ok"] == 0 and r)  # the list of processes is kept for 2 s
+            assert by_id["error"] == "chat_running_elsewhere", by_id
             latest = conn.call(**base, resume_latest=True)
             assert latest["ok"] == 0 and latest["error"] == "chat_running_elsewhere", "the latest is live: not a silent pick of an older chat"
             assert len(argv_of(c_rec)) == 0, "nothing was started by the refusals"
             fresh = conn.call(**base)
             assert fresh["ok"] == 1, "New stays allowed"
             got = json.loads(cli(host, "chat", "latest", "--cwd", str(proj), "--account", acc).stdout)
-            assert got["items"][0]["provider_session"] == "cl-live" and got["items"][0]["running_elsewhere"] is True, got
+            assert got["items"][0]["provider_session"] == "cl-live" and (got["items"][0]["running_elsewhere"], got["items"][0]["live_reason"]) == (True, "process_in_folder"), got
             closed = conn.call(**base, resume_id="cl-closed")
-            assert closed["ok"] == 1, "a closed chat of the same folder resumes"
+            assert closed["ok"] == 1, "a closed chat of the same folder resumes: it is older than the terminal"
             wait_for(lambda: any("cl-closed" in av for av in argv_of(c_rec)))
+
+            terminal.kill()
+            terminal.wait()
+            resumed = wait_for(lambda: (r := conn.call(**base, resume_id="cl-live")) and r["ok"] == 1 and r)
+            assert time.time() - written < 60, "it opened while its last write was seconds old: nothing waited the 180 s out"
+            wait_for(lambda: any("cl-live" in av for av in argv_of(c_rec)))
+            assert resumed["session"] != closed["session"]
+        finally:
+            if terminal is not None:
+                terminal.kill()
+                terminal.wait()
+            host.stop()
+
+
+def test_a_conversation_named_with_no_account_is_continued_in_the_home_that_keeps_it():
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        proj = (root / "proj").resolve()
+        proj.mkdir(mode=0o700)
+        host, _log, home, c_rec = _host(directory, root)
+        try:
+            conn = Conn(host.socket)
+            acc = account(conn, "ClaudeWork", "claude")  # the first account of a provider is its default: where a session with no account named goes
+            before = time.time() - 3600
+            _chat(root, acc, "cl-of-the-account", proj, before)
+            _seed_claude_jsonl(home / ".claude", "p", "cl-of-the-own-home", str(proj), "work from before Lico", "answer", int(before))
+            base = dict(op="session.create", kind="claude", cwd=str(proj), mode="auto")
+
+            own = conn.call(**base, resume_id="cl-of-the-own-home")
+            assert own["ok"] == 1, own
+            wait_for(lambda: any("cl-of-the-own-home" in av for av in argv_of(c_rec)))
+            env = environ_of(None, conn, own["session"])
+            assert (env["HOME"], env["CLAUDE_CONFIG_DIR"]) == (str(home), str(home / ".claude")), "it runs in the home that keeps it, with no account named"
+            assert not any(acc in value for value in env.values()), "nothing of the default account"
+
+            for sid in ("cl-of-the-account", "cl-of-no-home"):  # the default account's own conversation, and one no home of this machine keeps: the rule of a new session
+                made = conn.call(**base, resume_id=sid)
+                assert made["ok"] == 1, made
+                wait_for(lambda: any(sid in av for av in argv_of(c_rec)))
+                assert acc in environ_of(None, conn, made["session"])["CLAUDE_CONFIG_DIR"], sid
         finally:
             host.stop()
 

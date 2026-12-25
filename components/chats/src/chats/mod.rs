@@ -5,6 +5,7 @@
 mod agy;
 pub mod agy_history;
 pub mod follow;
+mod held;
 mod index;
 pub mod kept;
 mod kin;
@@ -566,6 +567,19 @@ pub fn live_reason_of(shared: &Shared, account: Option<&str>, cwd: &str, ssh_hos
     let mut found: Vec<ChatItem> = collect(shared, &request, port)?.items.into_iter().filter(|i| i.provider_session == session).take(1).collect();
     live::mark(&mut found);
     Ok(found.first().and_then(|i| i.live))
+}
+
+/// The accounts whose home on this machine keeps the conversation `session` of `provider` for the folder `cwd` (`M31-P02`): a creation that names a conversation and no
+/// account continues it in the home that keeps it. The home of the provider itself answers with its reserved id.
+pub fn homes_of(shared: &Shared, provider: &str, cwd: &str, session: &str, port: &dyn AccountsPort) -> Vec<String> {
+    let mut request = Map::new();
+    request.insert("cwd".into(), json!(cwd));
+    let Ok(found) = collect(shared, &request, port) else { return Vec::new() };
+    let kept = |i: &ChatItem| i.provider == provider && i.provider_session == session && i.recorded && i.ssh_host.is_none();
+    let mut homes: Vec<String> = found.items.into_iter().filter(kept).filter_map(|i| i.account).collect();
+    homes.sort();
+    homes.dedup();
+    homes
 }
 
 pub(super) fn item_json(it: &ChatItem) -> Value {
