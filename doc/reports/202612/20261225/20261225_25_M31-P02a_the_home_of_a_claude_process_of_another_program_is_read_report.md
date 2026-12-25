@@ -1,7 +1,8 @@
 # M31-P02a Report: The home of a Claude process of another program is read
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #68, main at 3114e7d0
+- Version: 1.0.1
 - Plan: [M31-P02a plan](../../../plans/202612/20261225/20261225_24_M31-P02a_the_home_of_a_claude_process_of_another_program_is_read_plan.md) (1.0.0)
 - Branch: `phase/M31-P02a-home-of-a-process`
 - Approved: OD-243, answer A (2026-12-25)
