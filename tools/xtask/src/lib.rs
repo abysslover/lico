@@ -8,5 +8,6 @@ pub mod graph;
 pub mod graph_use;
 pub mod runner;
 pub mod sha256;
+pub mod solid_surface;
 pub mod system;
 pub mod toml;

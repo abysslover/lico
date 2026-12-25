@@ -159,7 +159,7 @@ fn a_computer_that_does_not_answer_has_no_python_or_goes_silent_is_said_so_withi
     assert_eq!(refused(hold_within(&slow.shared, "far", "local", "a", TOP, Timing { start_secs: 1, ..QUICK })), "ssh_unreachable");
     assert!(began.elapsed().as_secs() < 8, "{:?}", began.elapsed());
     let far = Far::new("echo 'a word of a login script'; echo another");
-    let mut held = hold_within(&far.shared, "far", "local", "a", TOP, Timing { answer_secs: 1, ..QUICK }).unwrap().held;
+    let mut held = hold_within(&far.shared, "far", "local", "a", TOP, Timing { answer_secs: 3, ..QUICK }).unwrap().held;
     // (this add failed twice in some 300 runs of all the tests of the crate, and never alone: the time tells an answer that did not come from a far end that ended)
     let began = Instant::now();
     held.add(b"kept\n").unwrap_or_else(|code| panic!("the first add: {code} after {:?}", began.elapsed()));

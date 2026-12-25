@@ -205,6 +205,40 @@ pub fn match_test_binaries(stdout: &str, components: &[&Component]) -> BTreeMap<
     out
 }
 
+/// Compute `RUSTFLAGS` enabling rustc's bundled `rust-lld` linker when present and not already configured.
+pub fn lld_rustflags(existing: &str, sysroot: &Path, host: &str) -> Option<String> {
+    if existing.contains("-fuse-ld=") {
+        return None;
+    }
+    let gcc_ld = sysroot.join("lib").join("rustlib").join(host).join("bin").join("gcc-ld");
+    if !gcc_ld.join("ld.lld").is_file() {
+        return None;
+    }
+    let dir_str = gcc_ld.display().to_string();
+    if dir_str.contains(char::is_whitespace) {
+        return None;
+    }
+    let flag = format!("-C link-arg=-B{dir_str} -C link-arg=-fuse-ld=lld");
+    if existing.trim().is_empty() {
+        Some(flag)
+    } else {
+        Some(format!("{} {flag}", existing.trim()))
+    }
+}
+
+fn detected_lld_rustflags() -> Option<String> {
+    if std::env::var_os("CARGO_ENCODED_RUSTFLAGS").is_some_and(|v| !v.is_empty()) {
+        return None;
+    }
+    let sysroot = Command::new("rustc").args(["--print", "sysroot"]).output().ok().filter(|o| o.status.success())?;
+    let sysroot = PathBuf::from(String::from_utf8_lossy(&sysroot.stdout).trim());
+    let vv = Command::new("rustc").arg("-vV").output().ok().filter(|o| o.status.success())?;
+    let vv_text = String::from_utf8_lossy(&vv.stdout);
+    let host = vv_text.lines().find_map(|l| l.strip_prefix("host: ")).map(str::trim)?;
+    let existing = std::env::var("RUSTFLAGS").unwrap_or_default();
+    lld_rustflags(&existing, &sysroot, host)
+}
+
 /// Compiles the test binaries of all `components` in a single `cargo test --no-run` invocation.
 pub fn compile_many(root: &Path, components: &[&Component], target: &Path) -> Result<(BTreeMap<String, Vec<String>>, f64), String> {
     if components.is_empty() {
@@ -218,6 +252,9 @@ pub fn compile_many(root: &Path, components: &[&Component], target: &Path) -> Re
     }
     for c in components {
         cmd.args(["-p", &c.name]);
+    }
+    if let Some(flags) = detected_lld_rustflags() {
+        cmd.env("RUSTFLAGS", flags);
     }
     let built = cmd
         .arg("--target-dir")

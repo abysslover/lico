@@ -4,7 +4,7 @@
 //! be exactly its path dependencies on other components), `external` (programs its tests need), `budget = { mib, seconds }` (default 256 MiB and 30 s). A receipt (`RECEIPT.json`
 //! next to the component) records a hash of the component's inputs and the result of its last isolated run; `verify` says which input changed when it no longer matches.
 
-use crate::{runner, sha256, toml};
+use crate::{runner, sha256, solid_surface, toml};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -31,6 +31,7 @@ pub struct Component {
 #[derive(Debug, Clone)]
 pub struct Hashed {
     pub hash: String,
+    pub surface_hash: String,
     pub files: Vec<(String, String)>,
     pub deps: Vec<(String, String)>,
     pub lock: String,
@@ -244,16 +245,40 @@ impl LockIndex {
 pub fn hash(root: &Path, name: &str, toolchain: &str) -> Result<Hashed, String> {
     let all = discover(root)?;
     let lock = LockIndex::load(root);
-    hash_in(&all, &lock, name, toolchain, &mut Vec::new(), &mut BTreeMap::new())
+    let solid = solid_surface::SolidIndex::load(root);
+    hash_in(&all, &lock, &solid, name, toolchain, &mut Vec::new(), &mut BTreeMap::new())
 }
 
-/// Computes (or reuses from `done`) the input hash of `name` using a pre-loaded component list and lock index.
-pub fn hash_cached(all: &[Component], lock: &LockIndex, name: &str, toolchain: &str, done: &mut BTreeMap<String, Hashed>) -> Result<Hashed, String> {
-    hash_in(all, lock, name, toolchain, &mut Vec::new(), done)
+/// Computes (or reuses from `done`) the input hash of `name` using pre-loaded indexes.
+pub fn hash_cached(all: &[Component], lock: &LockIndex, solid: &solid_surface::SolidIndex, name: &str, toolchain: &str, done: &mut BTreeMap<String, Hashed>) -> Result<Hashed, String> {
+    hash_in(all, lock, solid, name, toolchain, &mut Vec::new(), done)
+}
+
+fn file_surface_hash(c_dir: &Path, comp_dir_name: &str, rel: &str, raw_hash: &str, solid: &solid_surface::SolidIndex, tests_digest: Option<&str>) -> String {
+    let repo_rel = format!("components/{comp_dir_name}/{rel}");
+    let Some(rec) = solid.get(&repo_rel) else {
+        return raw_hash.to_string();
+    };
+    if rec.changes == 0 {
+        return raw_hash.to_string();
+    }
+    let Some(tests_now) = tests_digest else {
+        return raw_hash.to_string();
+    };
+    if tests_now != rec.tests {
+        return raw_hash.to_string();
+    }
+    let Ok(text) = solid_surface::read_text_lossy(&c_dir.join(rel)) else {
+        return raw_hash.to_string();
+    };
+    if sha256::hex(text.as_bytes()) != rec.source {
+        return raw_hash.to_string();
+    }
+    solid_surface::surface_digest(&text).unwrap_or_else(|_| raw_hash.to_string())
 }
 
 /// `done` holds the components hashed before: a component is read once, however many others depend on it.
-fn hash_in(all: &[Component], lock: &LockIndex, name: &str, toolchain: &str, stack: &mut Vec<String>, done: &mut BTreeMap<String, Hashed>) -> Result<Hashed, String> {
+fn hash_in(all: &[Component], lock: &LockIndex, solid: &solid_surface::SolidIndex, name: &str, toolchain: &str, stack: &mut Vec<String>, done: &mut BTreeMap<String, Hashed>) -> Result<Hashed, String> {
     if let Some(h) = done.get(name) {
         return Ok(h.clone());
     }
@@ -266,32 +291,58 @@ fn hash_in(all: &[Component], lock: &LockIndex, name: &str, toolchain: &str, sta
     walk(&c.dir, &c.dir, &mut rel);
     rel.sort();
     let mut files = Vec::new();
-    for r in rel {
-        files.push((r.clone(), sha256::file_hex(&c.dir.join(&r)).map_err(|e| format!("{name}: {r}: {e}"))?));
+    for r in &rel {
+        files.push((r.clone(), sha256::file_hex(&c.dir.join(r)).map_err(|e| format!("{name}: {r}: {e}"))?));
     }
+    let comp_dir_name = c.dir.file_name().and_then(|n| n.to_str()).unwrap_or(&c.name);
+    let tests_digest = if solid.has_component(comp_dir_name) {
+        let root_guess = c.dir.parent().and_then(Path::parent);
+        root_guess.map(|root| {
+            let rs_paths: Vec<String> = rel.iter().filter(|r| r.ends_with(".rs")).map(|r| format!("components/{comp_dir_name}/{r}")).collect();
+            solid_surface::digest_lines(&solid_surface::test_lines_from_paths(root, &rs_paths))
+        })
+    } else {
+        None
+    };
+    let surface_files: Vec<(String, String)> = files
+        .iter()
+        .map(|(r, raw_h)| (r.clone(), file_surface_hash(&c.dir, comp_dir_name, r, raw_h, solid, tests_digest.as_deref())))
+        .collect();
     let mut deps = Vec::new();
     let mut listed = c.depends.clone();
     listed.sort();
     for d in &listed {
-        deps.push((d.clone(), hash_in(all, lock, d, toolchain, stack, done)?.hash));
+        deps.push((d.clone(), hash_in(all, lock, solid, d, toolchain, stack, done)?.surface_hash));
     }
     let mut dev: Vec<&String> = c.dev_deps.iter().filter(|d| !c.depends.contains(d) && all.iter().any(|a| &a.name == *d)).collect();
     dev.sort();
     for d in dev {
-        deps.push((format!("{d} (dev)"), hash_in(all, lock, d, toolchain, stack, done)?.hash));
+        deps.push((format!("{d} (dev)"), hash_in(all, lock, solid, d, toolchain, stack, done)?.surface_hash));
     }
     stack.pop();
     let lock_hash = lock.digest(&c.crates);
+    let mut tail = String::from("dependencies\n");
+    for (d, h) in &deps {
+        tail.push_str(&format!("{d} {h}\n"));
+    }
+    tail.push_str(&format!("lock\n{lock_hash}\ntoolchain\n{toolchain}\n"));
     let mut text = String::from("files\n");
     for (p, h) in &files {
         text.push_str(&format!("{p} {h}\n"));
     }
-    text.push_str("dependencies\n");
-    for (d, h) in &deps {
-        text.push_str(&format!("{d} {h}\n"));
+    text.push_str(&tail);
+    let mut surface_text = String::from("files\n");
+    for (p, h) in &surface_files {
+        surface_text.push_str(&format!("{p} {h}\n"));
     }
-    text.push_str(&format!("lock\n{lock_hash}\ntoolchain\n{toolchain}\n"));
-    let hashed = Hashed { hash: sha256::hex(text.as_bytes()), files, deps, lock: lock_hash };
+    surface_text.push_str(&tail);
+    let hashed = Hashed {
+        hash: sha256::hex(text.as_bytes()),
+        surface_hash: sha256::hex(surface_text.as_bytes()),
+        files,
+        deps,
+        lock: lock_hash,
+    };
     done.insert(name.to_string(), hashed.clone());
     Ok(hashed)
 }
@@ -316,6 +367,7 @@ pub fn record_with_hash(c: &Component, h: &Hashed, toolchain: &str, run: &runner
         "component": c.name,
         "version": c.version,
         "hash": h.hash,
+        "surface_hash": h.surface_hash,
         "inputs": {
             "files": h.files.iter().map(|(p, s)| json!([p, s])).collect::<Vec<_>>(),
             "dependencies": h.deps.iter().map(|(d, s)| json!({"name": d, "hash": s})).collect::<Vec<_>>(),
@@ -337,7 +389,8 @@ pub fn record(root: &Path, name: &str, toolchain: &str, run: &runner::Run) -> Re
     let all = discover(root)?;
     let c = all.iter().find(|c| c.name == name).ok_or_else(|| format!("no component named {name}"))?;
     let lock = LockIndex::load(root);
-    let h = hash_in(&all, &lock, name, toolchain, &mut Vec::new(), &mut BTreeMap::new())?;
+    let solid = solid_surface::SolidIndex::load(root);
+    let h = hash_in(&all, &lock, &solid, name, toolchain, &mut Vec::new(), &mut BTreeMap::new())?;
     record_with_hash(c, &h, toolchain, run)
 }
 
@@ -352,8 +405,8 @@ pub fn last_wall_s(c: &Component) -> f64 {
     v["cost"]["wall_s"].as_f64().filter(|w| w.is_finite() && *w > 0.0).unwrap_or(0.0)
 }
 
-/// Checks every component in `all` against its receipt using pre-loaded `lock` and memoized hash cache `done`.
-pub fn verify_stale_in(all: &[Component], lock: &LockIndex, toolchain: &str, done: &mut BTreeMap<String, Hashed>) -> Vec<(String, Vec<String>)> {
+/// Checks every component in `all` against its receipt using pre-loaded `lock`, `solid`, and memoized hash cache `done`.
+pub fn verify_stale_in(all: &[Component], lock: &LockIndex, solid: &solid_surface::SolidIndex, toolchain: &str, done: &mut BTreeMap<String, Hashed>) -> Vec<(String, Vec<String>)> {
     let mut stale = Vec::new();
     for c in all {
         let mut problems = Vec::new();
@@ -365,7 +418,7 @@ pub fn verify_stale_in(all: &[Component], lock: &LockIndex, toolchain: &str, don
             stale.push((c.name.clone(), vec![format!("{}: the receipt cannot be read", c.name)]));
             continue;
         };
-        let now = match hash_in(all, lock, &c.name, toolchain, &mut Vec::new(), done) {
+        let now = match hash_in(all, lock, solid, &c.name, toolchain, &mut Vec::new(), done) {
             Ok(h) => h,
             Err(e) => {
                 stale.push((c.name.clone(), vec![e]));
@@ -408,6 +461,8 @@ pub fn verify_stale_in(all: &[Component], lock: &LockIndex, toolchain: &str, don
             if why == 0 {
                 problems.push(format!("{}: the hash differs", c.name));
             }
+        } else if r["surface_hash"].as_str() != Some(now.surface_hash.as_str()) {
+            problems.push(format!("{}: the surface hash differs", c.name));
         } else if r["result"]["failed"].as_u64().unwrap_or(0) > 0 {
             problems.push(format!("{}: the recorded run has a failure", c.name));
         }
@@ -423,7 +478,8 @@ pub fn verify_stale_in(all: &[Component], lock: &LockIndex, toolchain: &str, don
 pub fn verify_stale(root: &Path, toolchain: &str) -> Result<Vec<(String, Vec<String>)>, String> {
     let all = discover(root)?;
     let lock = LockIndex::load(root);
-    Ok(verify_stale_in(&all, &lock, toolchain, &mut BTreeMap::new()))
+    let solid = solid_surface::SolidIndex::load(root);
+    Ok(verify_stale_in(&all, &lock, &solid, toolchain, &mut BTreeMap::new()))
 }
 
 /// What no longer matches the receipts: for each component without a valid receipt, the input that changed.

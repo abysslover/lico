@@ -3,12 +3,14 @@
 //!   check  [--root DIR]                         the manifests and the dependency graph of the components; non-zero when anything is wrong
 //!   test   NAME [--root DIR] [--record]         the isolated run of a component against its budget; --record writes its RECEIPT.json when it passes
 //!   test   --stale [--root DIR] [--record] [--jobs N]  batch-compile and run all stale components in one pass; --record writes each passing receipt
+//!   test   --all [--root DIR] [--record] [--jobs N]    batch-compile and run every component in one pass; --record writes each passing receipt
+//!   surface-check [--root DIR]                  verify every `[[solid]]` record and print deterministic surface JSON
 //!   verify [--root DIR]                         every receipt against the inputs as they are now, naming what changed
 //!   stale  [--root DIR]                         list component package names whose receipt is missing or stale (one per line)
 //!   hash   NAME [--root DIR]                    the hash of a component's inputs
 //!   accept [--repo DIR] [--script PATH] [--artifact NAME] [--scratch DIR]   two clean clones build the same bytes
 
-use lico_xtask::{accept, components, graph, runner, system};
+use lico_xtask::{accept, components, graph, runner, solid_surface, system};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -50,7 +52,7 @@ fn target_dir(root: &Path) -> PathBuf {
     std::env::var_os("CARGO_TARGET_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| root.join("target").join("components"))
 }
 
-fn run_stale(root: &Path, record: bool, jobs: Option<usize>) -> ExitCode {
+fn run_batch(root: &Path, all_mode: bool, record: bool, jobs: Option<usize>) -> ExitCode {
     let tc = toolchain();
     let all = match components::discover(root) {
         Ok(a) => a,
@@ -60,29 +62,44 @@ fn run_stale(root: &Path, record: bool, jobs: Option<usize>) -> ExitCode {
         }
     };
     let lock = components::LockIndex::load(root);
+    let solid = solid_surface::SolidIndex::load(root);
     let mut done = BTreeMap::new();
-    let stale = components::verify_stale_in(&all, &lock, &tc, &mut done);
-    if stale.is_empty() {
-        println!("no stale receipts");
-        return ExitCode::SUCCESS;
-    }
     let mut selected: Vec<&components::Component> = Vec::new();
     let mut failed = false;
-    for (name, reasons) in stale {
-        let Some(c) = all.iter().find(|c| c.name == name) else {
-            eprintln!("{}", reasons.join("\n"));
-            failed = true;
-            continue;
-        };
-        if let Err(e) = components::hash_cached(&all, &lock, &c.name, &tc, &mut done) {
-            eprintln!("{e}");
-            failed = true;
-            continue;
+    if all_mode {
+        for c in &all {
+            if let Err(e) = components::hash_cached(&all, &lock, &solid, &c.name, &tc, &mut done) {
+                eprintln!("{e}");
+                failed = true;
+                continue;
+            }
+            selected.push(c);
         }
-        selected.push(c);
-    }
-    if selected.is_empty() {
-        return ExitCode::FAILURE;
+        if selected.is_empty() {
+            return if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS };
+        }
+    } else {
+        let stale = components::verify_stale_in(&all, &lock, &solid, &tc, &mut done);
+        if stale.is_empty() {
+            println!("no stale receipts");
+            return ExitCode::SUCCESS;
+        }
+        for (name, reasons) in stale {
+            let Some(c) = all.iter().find(|c| c.name == name) else {
+                eprintln!("{}", reasons.join("\n"));
+                failed = true;
+                continue;
+            };
+            if let Err(e) = components::hash_cached(&all, &lock, &solid, &c.name, &tc, &mut done) {
+                eprintln!("{e}");
+                failed = true;
+                continue;
+            }
+            selected.push(c);
+        }
+        if selected.is_empty() {
+            return ExitCode::FAILURE;
+        }
     }
     // Schedule longest-running components first so slow suites do not trail at the end.
     selected.sort_by(|a, b| {
@@ -100,7 +117,8 @@ fn run_stale(root: &Path, record: bool, jobs: Option<usize>) -> ExitCode {
         }
     };
     let workers = jobs.unwrap_or_else(|| runner::default_jobs(selected.len())).clamp(1, selected.len());
-    println!("compiled {} stale component(s) in {:.1} s (jobs={workers})", selected.len(), compile_s);
+    let label = if all_mode { "component" } else { "stale component" };
+    println!("compiled {} {label}(s) in {:.1} s (jobs={workers})", selected.len(), compile_s);
     let outcomes = runner::run_compiled_many(&selected, &binaries, compile_s, workers);
     let by_name: BTreeMap<&str, &components::Component> = selected.iter().map(|c| (c.name.as_str(), *c)).collect();
     for out in outcomes {
@@ -151,7 +169,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let root = PathBuf::from(arg(&args, "--root").unwrap_or_else(|| ".".to_string()));
     let Some(command) = args.first().map(String::as_str) else {
-        eprintln!("usage: cargo xtask graph|check|test|verify|stale|hash|accept ...");
+        eprintln!("usage: cargo xtask graph|check|test|surface-check|verify|stale|hash|accept ...");
         return ExitCode::from(2);
     };
     match command {
@@ -234,8 +252,19 @@ fn main() -> ExitCode {
                 }
             }
         }
+        "surface-check" => match solid_surface::surface_check(&root) {
+            Ok((val, mismatches)) => {
+                println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
+                if mismatches == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        },
         "test" => {
-            if has_flag(&args[1..], "--stale") {
+            let all_mode = has_flag(&args[1..], "--all");
+            if all_mode || has_flag(&args[1..], "--stale") {
                 let jobs = match parse_jobs(&args[1..]) {
                     Ok(j) => j,
                     Err(e) => {
@@ -243,7 +272,7 @@ fn main() -> ExitCode {
                         return ExitCode::from(2);
                     }
                 };
-                return run_stale(&root, has_flag(&args[1..], "--record"), jobs);
+                return run_batch(&root, all_mode, has_flag(&args[1..], "--record"), jobs);
             }
             let Some(name) = args.get(1) else { return ExitCode::from(2) };
             let all = match components::discover(&root) {
