@@ -417,3 +417,84 @@ def test_suite_skips_duplicate_verify_only_when_stale_proved_empty(tmp_path, mon
     capsys.readouterr()
     assert stale_calls == [] and ran == ["verify"]
 
+
+def test_pygraph_disk_cache_hits_clean_and_invalidates_dirty_new_and_corrupt(tmp_path, monkeypatch):
+    from lico_measure import pygraph
+
+    other = tmp_path / "other"
+    (other / "src").mkdir(parents=True)
+    (other / "src" / "m.py").write_text("")
+    cache_file = tmp_path / "pygraph_cache.json"
+    monkeypatch.setattr(pygraph, "CACHE_PATH", cache_file)
+    pygraph.python_graph(["src/m.py"], root=other)
+    assert not cache_file.exists(), "non-REPO trees must never touch the disk cache"
+
+    repo = tmp_path / "repo"
+    for rel, text in {
+        "src/lico_measure/__init__.py": "",
+        "src/lico_measure/a.py": "",
+        "src/lico_measure/b.py": "",
+        "tests/test_x.py": "import lico_measure.a\n",
+    }.items():
+        p = repo / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+    _git(repo, "init", "-q")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    files = ["src/lico_measure/__init__.py", "src/lico_measure/a.py", "src/lico_measure/b.py", "tests/test_x.py"]
+
+    monkeypatch.setattr(pygraph, "REPO", repo)
+    pygraph._import_parts.cache_clear()
+    g1 = pygraph.python_graph(files, root=repo)
+    assert g1["tests/test_x.py"] == {"src/lico_measure/__init__.py", "src/lico_measure/a.py"}
+    doc = json.loads(cache_file.read_text(encoding="utf-8"))
+    assert doc["format"] == 1 and doc["entries"]["tests/test_x.py"][0].startswith("git:")
+    mtime1 = cache_file.stat().st_mtime_ns
+
+    # Warm disk-cache hit skips parsing and does not rewrite the cache file.
+    parsed = []
+    orig_parse = pygraph._import_parts
+    monkeypatch.setattr(pygraph, "_import_parts", lambda path, text: parsed.append(path) or orig_parse(path, text))
+    orig_parse.cache_clear()
+    g2 = pygraph.python_graph(files, root=repo)
+    assert g2 == g1 and parsed == [] and cache_file.stat().st_mtime_ns == mtime1
+
+    # Same-size unstaged dirty edit invalidates only the edited file immediately (racy-clean safe).
+    (repo / "tests" / "test_x.py").write_text("import lico_measure.b\n")
+    orig_parse.cache_clear()
+    g3 = pygraph.python_graph(files, root=repo)
+    assert g3["tests/test_x.py"] == {"src/lico_measure/__init__.py", "src/lico_measure/b.py"}
+    assert parsed == ["tests/test_x.py"]
+    doc3 = json.loads(cache_file.read_text(encoding="utf-8"))
+    assert not doc3["entries"]["tests/test_x.py"][0].startswith("git:")
+
+    # Untracked new .py file is parsed and cached without stale reuse.
+    (repo / "tests" / "test_new.py").write_text("import lico_measure.a\n")
+    parsed.clear()
+    g4 = pygraph.python_graph(files + ["tests/test_new.py"], root=repo)
+    assert g4["tests/test_new.py"] == {"src/lico_measure/__init__.py", "src/lico_measure/a.py"}
+    assert parsed == ["tests/test_new.py"]
+
+    # SyntaxError invalidates the previous cached entry instead of returning stale edges.
+    (repo / "tests" / "test_new.py").write_text("def broken(:\n")
+    orig_parse.cache_clear()
+    parsed.clear()
+    g5 = pygraph.python_graph(files + ["tests/test_new.py"], root=repo)
+    assert g5["tests/test_new.py"] == set() and "tests/test_new.py" not in json.loads(cache_file.read_text())["entries"]
+
+    # python_deps reuses the cache for clean entries and picks up dirty edits.
+    (repo / "tests" / "test_new.py").write_text("import lico_measure.b\n")
+    parsed.clear()
+    deps = pygraph.python_deps(["tests/test_new.py"], files + ["tests/test_new.py"], root=repo)
+    assert deps["tests/test_new.py"] == {"src/lico_measure/__init__.py", "src/lico_measure/b.py"}
+    assert parsed == ["tests/test_new.py"]
+
+    # Corrupt cache files are tolerated and rebuilt cleanly.
+    for bad in ("{bad json", json.dumps({"format": 99, "entries": {}}), json.dumps({"format": 1, "entries": {"tests/test_x.py": ["git:x", "bad"]}})):
+        cache_file.write_text(bad, encoding="utf-8")
+        orig_parse.cache_clear()
+        g6 = pygraph.python_graph(files, root=repo)
+        assert g6["tests/test_x.py"] == {"src/lico_measure/__init__.py", "src/lico_measure/b.py"}
+        assert json.loads(cache_file.read_text(encoding="utf-8"))["format"] == 1
+

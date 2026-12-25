@@ -231,7 +231,7 @@ def component_job(name, out):
     return job
 
 
-def _xtask_inputs_hash(files, include_component_sources=False):
+def _xtask_inputs_hash(files, include_component_sources=False, hashes=None):
     """Hash of tools/xtask/**, components/*/Cargo.toml, components/*/RECEIPT.json, Cargo.lock (and component sources when verifying receipts)."""
     hasher = hashlib.sha256()
     for path in sorted(files):
@@ -240,18 +240,20 @@ def _xtask_inputs_hash(files, include_component_sources=False):
         is_comp_meta = len(parts) == 3 and parts[0] == "components" and parts[2] in ("Cargo.toml", "RECEIPT.json")
         is_comp_src = include_component_sources and path.startswith("components/") and not path.endswith("/RECEIPT.json")
         if is_xtask or is_comp_meta or is_comp_src or path in ("Cargo.toml", "Cargo.lock"):
-            hasher.update(f"{path} {receipts.digest(REPO / path)}\n".encode())
+            digest = (hashes.get(path) if hashes else None) or receipts.digest(REPO / path)
+            hasher.update(f"{path} {digest}\n".encode())
     return hasher.hexdigest()
 
 
-def _xtask_arch_inputs_hash(files):
+def _xtask_arch_inputs_hash(files, hashes=None):
     """Hash of inputs read by `tools/xtask/tests/arch_guards.rs` (excluding `RECEIPT.json`)."""
     hasher = hashlib.sha256()
     for path in sorted(files):
         parts = path.split("/")
         is_manifest = parts[-1] == "Cargo.toml" and ((len(parts) == 3 and parts[0] == "components") or (len(parts) == 4 and parts[:2] == ["src", "host"]))
         if path.startswith("tools/xtask/") or path.startswith(testmap.XTASK_READS) or is_manifest or path in ("Cargo.toml", "Cargo.lock", testmap.MAIN_SRC, "tests/system_tests.toml"):
-            hasher.update(f"{path} {receipts.digest(REPO / path)}\n".encode())
+            digest = (hashes.get(path) if hashes else None) or receipts.digest(REPO / path)
+            hasher.update(f"{path} {digest}\n".encode())
     return hasher.hexdigest()
 
 
@@ -530,7 +532,7 @@ def run(args):
         run_xtask = (args.changed is None and not args.paths) or (selection is not None and selection.xtask)
         xtask_arch_only = bool(run_xtask and selection is not None and not selection.xtask_full and not full)
         xtask_rname = "xtask_arch" if xtask_arch_only else "xtask"
-        xtask_key = (_xtask_arch_inputs_hash(files) if xtask_arch_only else _xtask_inputs_hash(files, include_component_sources=False)) if run_xtask else None
+        xtask_key = (_xtask_arch_inputs_hash(files, hashes=hashes) if xtask_arch_only else _xtask_inputs_hash(files, include_component_sources=False, hashes=hashes)) if run_xtask else None
         xtask_unit, xtask_skipped = None, False
         if run_xtask:
             if use_receipt and receipts.valid(xtask_rname, xtask_key):
@@ -557,7 +559,7 @@ def run(args):
                 jobs.append(unit)
                 component_queued += 1
         run_verify = full or (selection is not None and (selection.verify or selection.components))
-        verify_key = _xtask_inputs_hash(files, include_component_sources=True) if run_verify else None
+        verify_key = _xtask_inputs_hash(files, include_component_sources=True, hashes=hashes) if run_verify else None
         verify_unit, verify_skipped, verify_lent = None, False, None
         if run_verify:
             if use_receipt and receipts.valid("verify", verify_key):

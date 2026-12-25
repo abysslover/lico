@@ -230,3 +230,66 @@ def test_xtask_reads_select_arch_guards_only_and_hash_excludes_receipts(tmp_path
     assert receipts.path_of("xtask_arch").is_file() and not receipts.path_of("xtask").exists()
     ran.clear()
     assert suite.run(asked) == 0 and ran == []
+
+
+def test_select_skips_rust_scan_when_not_needed_and_runs_lazily_with_warnings(tmp_path, monkeypatch):
+    from lico_measure import solid
+
+    a_tree(tmp_path)
+    (tmp_path / HOSTD / "x.rs").write_text("use crate::*;\nuse lico_a::f;\n")
+    (tmp_path / "components/a/RECEIPT.json").write_text("{}\n")
+    (tmp_path / "components/a/src/keep.rs").write_text("pub fn f() -> bool {\n    true\n}\n")
+    solid.record({"components/a/src/keep.rs": {"built": 1, "noticed": 1, "no_end": 0, "no_build": 0, "missed": []}}, root=tmp_path)
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "with receipt and solid")
+    (tmp_path / "components/a/src/keep.rs").write_text("pub fn f() -> bool {\n    let ok = true;\n    ok\n}\n")
+    solid.record({"components/a/src/keep.rs": {"built": 1, "noticed": 1, "no_end": 0, "no_build": 0, "missed": []}}, root=tmp_path)
+    files = sorted({*TREE, "components/a/RECEIPT.json", "components/a/src/keep.rs", "tests/solid.toml"})
+
+    calls = []
+    orig_scan = testmap._rust_scan
+    monkeypatch.setattr(testmap, "_rust_scan", lambda *a, **kw: calls.append(1) or orig_scan(*a, **kw))
+
+    # Receipt, solid component file, and narrow component version bump never trigger _rust_scan.
+    res_rcpt = testmap.select(["components/a/RECEIPT.json"], tmap=TMAP, files=files, root=tmp_path)
+    assert res_rcpt.verify and calls == []
+    res_solid = testmap.select(["components/a/src/keep.rs"], tmap=TMAP, files=files, root=tmp_path)
+    assert res_solid.components == {"lico-a", "lico-b"} and calls == []
+    (tmp_path / A).write_text(TREE[A].replace('version = "0.0.1"', 'version = "0.0.2"'))
+    res_ver = testmap.select([A], tmap=TMAP, files=files, root=tmp_path)
+    assert res_ver.verify and calls == []
+
+    # Non-solid component source triggers _rust_scan once and emits unreadable warnings.
+    res_comp = testmap.select(["components/a/src/lib.rs"], tmap=TMAP, files=files, root=tmp_path)
+    assert len(calls) == 1 and any("crate::" in w for w in res_comp.warnings)
+
+    # Host Rust file and multiple Rust files in one call trigger _rust_scan exactly once.
+    calls.clear()
+    res_both = testmap.select(["components/a/src/lib.rs", HOSTD + "x.rs"], tmap=TMAP, files=files, root=tmp_path)
+    assert len(calls) == 1 and any("crate::" in w for w in res_both.warnings)
+
+    # Precomputed _index never calls _rust_scan.
+    calls.clear()
+    idx = testmap.scan_index(files, tmp_path)
+    calls.clear()
+    testmap.select(["components/a/src/lib.rs", HOSTD + "x.rs"], tmap=TMAP, files=files, root=tmp_path, _index=idx)
+    assert calls == []
+
+
+def test_xtask_hashes_reuse_provided_digests_and_fall_back_for_missing(monkeypatch):
+    sample = ["Cargo.toml", "components/core/Cargo.toml", "components/core/src/core.rs", "components/core/RECEIPT.json", "tools/xtask/src/main.rs"]
+    disk_calls = []
+    monkeypatch.setattr(receipts, "digest", lambda p: disk_calls.append(p.relative_to(suite.REPO).as_posix()) or "disk-val")
+    provided = {"Cargo.toml": "git:aaa", "components/core/Cargo.toml": "git:bbb", "components/core/src/core.rs": "git:ccc", "tools/xtask/src/main.rs": "git:ddd"}
+    h_arch = suite._xtask_arch_inputs_hash(sample, hashes=provided)
+    assert disk_calls == []
+    h_arch_changed = suite._xtask_arch_inputs_hash(sample, hashes={**provided, "components/core/src/core.rs": "git:zzz"})
+    assert h_arch_changed != h_arch
+    h_xtask = suite._xtask_inputs_hash(sample, include_component_sources=False, hashes=provided)
+    assert disk_calls == ["components/core/RECEIPT.json"]
+    disk_calls.clear()
+    h_verify = suite._xtask_inputs_hash(sample, include_component_sources=True, hashes=provided)
+    assert disk_calls == ["components/core/RECEIPT.json"] and h_verify != h_xtask
+    disk_calls.clear()
+    suite._xtask_arch_inputs_hash(sample)
+    assert set(disk_calls) == {"Cargo.toml", "components/core/Cargo.toml", "components/core/src/core.rs", "tools/xtask/src/main.rs"}

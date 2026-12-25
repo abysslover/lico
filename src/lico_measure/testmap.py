@@ -551,9 +551,10 @@ def _classify_manifest_diff(path, base, root, files, names, reexports):
     return ("version_only", callers)
 
 
-def _rust_scan(files, root=REPO, unreadable=None):
+def _rust_scan(files, root=REPO, unreadable=None, packages=None):
     names, test_names, cfg_test, g_homes, i_homes = _rust_names_pair(files, root)
-    reexports, packages = root_reexports(files, root), component_packages(files, root)
+    reexports = root_reexports(files, root)
+    packages = component_packages(files, root) if packages is None else packages
     mod_files = {}
     for f in files:
         if (m := rust_module(f)):
@@ -570,20 +571,34 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
     tmap = tmap or load_map(root)
     files = files if files is not None else tracked(root)
     test_files = [f for f in files if re.fullmatch(r"tests/test_[^/]+\.py", f)]
-    unreadable = []
     if _index is not None:
         graph, names, test_names, uses, test_uses, reexports, cfg_test, packages, pure_test_mods, homes, g_homes, i_homes = _index
+        rust_ready = True
     else:
-        graph = None
-        names, test_names, uses, test_uses, reexports, cfg_test, packages, pure_test_mods, homes, g_homes, i_homes = _rust_scan(files, root, unreadable)
+        graph, rust_ready = None, False
+        packages = component_packages(files, root)
+        names = test_names = uses = test_uses = reexports = cfg_test = pure_test_mods = homes = g_homes = i_homes = None
 
     def ensure_graph():
         nonlocal graph
         if graph is None:
             graph = python_graph(files, root)
         return graph
+
     areas_of_file, module_areas = tmap.get("areas", {}), tmap.get("rust", {}).get("modules", {})
-    result = Selection(warnings=[f"rust module {m} names `{s}` in a shape the scan cannot read: assumed to use every module" for m, s in unreadable])
+    result = Selection()
+
+    def ensure_rust():
+        nonlocal rust_ready, names, test_names, uses, test_uses, reexports, cfg_test, packages, pure_test_mods, homes, g_homes, i_homes
+        if not rust_ready:
+            unreadable = []
+            names, test_names, uses, test_uses, reexports, cfg_test, packages, pure_test_mods, homes, g_homes, i_homes = _rust_scan(files, root, unreadable, packages=packages)
+            result.warnings.extend(f"rust module {m} names `{s}` in a shape the scan cannot read: assumed to use every module" for m, s in unreadable)
+            rust_ready = True
+
+    def _manifest_diff(path):
+        ensure_rust()
+        return _classify_manifest_diff(path, base, root, files, names, reexports)
 
     def runs(test_file, areas):
         mine = areas_of_file.get(test_file)
@@ -628,6 +643,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
                 result.components |= {name} | {packages[d][0] for d in dependents}
                 result.reasons.append((path, f"component {name}, a solid file whose promises and tests are as they were: its own tests, and no test of those that use it"))
             else:
+                ensure_rust()
                 result.components |= {name} | {packages[d][0] for d in dependents}
                 submods = _component_submods(comp_dir, path, files, root)
                 prod_users = component_users(files, name, names, reexports, root, submods=submods, include_tests=False, cfg_test=cfg_test)
@@ -645,7 +661,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
         elif path.startswith("tools/xtask/"):
             result.xtask = result.xtask_full = True
             result.reasons.append((path, "the tools of the component rules: their own cargo tests"))
-        elif path in CARGO_MANIFESTS and (smart := _classify_manifest_diff(path, base, root, files, names, reexports)) is not None:
+        elif path in CARGO_MANIFESTS and (smart := _manifest_diff(path)) is not None:
             result.verify = True
             result.cargo |= {rust_filter(m, homes, g_homes, i_homes) for m in sorted(smart[1])}
             result.files |= VERSION_ONLY_TESTS & set(test_files)
@@ -662,6 +678,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
             result.cargo |= set(source.get("cargo", []))
             result.reasons.append((path, f"read by path: {source['reason']}"))
         elif module is not None and module in module_areas:
+            ensure_rust()
             if path in cfg_test:
                 cargo_deps = rust_dependents(test_uses, module) if module in pure_test_mods else {module}
                 result.cargo |= {rust_filter(m, homes, g_homes, i_homes) for m in sorted(cargo_deps)}
