@@ -68,6 +68,8 @@ pub enum Action {
     /// A click on the card of model `.0` / on the picture of effort `.0` (the index in the program's list) of the window `Model and effort` (`M25-P14b`).
     ChoiceModel(usize),
     ChoiceEffort(usize),
+    /// A click on card `.0` of the first row of that window for an Orchestrator of agy: whose model and effort the rows show (0 the session, 1 the planner, 2 the executor; `M31-P07b`).
+    ChoiceWho(usize),
     /// A click on tab `.0` of the Dashboard's drawn tabs (`M27-P04c`).
     BoardTab(usize),
     /// A click on box `.1` of the row at line `.0` of the wizard's second or third step (`M22-P07`).

@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.33 — 2026-12-25 (`M31-P07b`)
+
+- **The planner and the executor of agy's Orchestrator are chosen in the window `Model and effort`.** For an agy session whose model is an Orchestrator the window has one more row above the models, three cards: **Session**, **Main (Planner)** and **Subagent (Executor)**, each with what it is on now. A click on a card (or Enter on it) makes the two rows under it show that one's model and effort; nothing is asked of the program for that. Under a role, a card of a model or a picture of bars writes that role, exactly as `lico session choose ID --planner VALUE` does (`0.10.32`), and the first card, **The program's own choice**, gives the role back to the program.
+- An Orchestrator is never a card of a role. A role the program's own `/model` wrote as a label is shown as written, and no card is ticked for it.
+- **Tab** goes to the next row (three rows for such a session, two for every other as before).
+- `lico-gui-primitives 0.0.4` (one more click target, `Action::ChoiceWho`).
+- **Limits**: the sentence after a pick says what is written to the settings of the program and nothing else. Whether the program, started for a session of Lico, uses the two keys, and whether a session that is running takes a change, is still not known (card OD-247 asks for one real turn to see it). The strip under the conversation does not name the two roles.
+
 ## 0.10.32 — 2026-12-25 (`M31-P07`)
 
 - **The planner and the executor of agy's Orchestrator are chosen from Lico, on the command line.** The program has no option of its protocol for the two roles (every id tried is answered `Unknown config option`); it reads them from the settings file of the home it runs in. `lico session choices ID` of an agy session now shows them under `roles` (what the file names, and the values a role may take: every model that is not an Orchestrator, with its level), and `lico session choose ID --planner NAME --executor NAME` writes them; `default` gives a role back to the program. The protocol has the same: `session.choose` takes `planner` and `executor`, in a call of their own.

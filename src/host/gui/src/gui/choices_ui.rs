@@ -11,15 +11,20 @@ use winit::keyboard::{Key, NamedKey};
 use super::super::App;
 use super::{AsyncJob, Step};
 
+#[path = "choices_roles.rs"]
+mod choices_roles;
+pub(crate) use choices_roles::{Roles, WhoView, WHO};
+
 /// How many model cards one page shows (a program may offer more: the host keeps at most 64); the page follows the cursor.
 pub(crate) const PAGE: usize = 12;
 
 /// How many seconds the window waits for a switch: the host may be waiting on a program for ten (`session/set_config_option`).
 const CHOOSE_SECONDS: u64 = 14;
 
-/// Which of the two rows of the window the keys are on.
+/// Which row of the window the keys are on. The first row is there only for an Orchestrator of agy: whose model and effort the two other rows show (`choices_roles.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum Group {
+    Who,
     #[default]
     Model,
     Effort,
@@ -28,6 +33,7 @@ pub(crate) enum Group {
 impl Group {
     pub(crate) fn name(self) -> &'static str {
         match self {
+            Group::Who => "who",
             Group::Model => "model",
             Group::Effort => "effort",
         }
@@ -68,6 +74,10 @@ pub(crate) struct Choices {
     pub(crate) group: Group,
     pub(crate) model_at: usize,
     pub(crate) effort_at: usize,
+    /// The two roles of an Orchestrator of agy (none for any other session), whose model and effort the rows show now (0 the session's own, 1 the planner's, 2 the executor's), and the cursor of that row.
+    pub(crate) roles: Option<Roles>,
+    pub(crate) who: usize,
+    pub(crate) who_at: usize,
 }
 
 /// A model card as the window shows it.
@@ -95,6 +105,7 @@ pub(crate) struct LevelView {
 /// What the window draws: the cards of the page the cursor is on, the efforts, and which page of how many.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct View {
+    pub(crate) whos: Vec<WhoView>,
     pub(crate) cards: Vec<CardView>,
     pub(crate) levels: Vec<LevelView>,
     pub(crate) page: (usize, usize),
@@ -104,6 +115,8 @@ pub(crate) struct View {
 pub(crate) const LABEL_LINES: usize = 1;
 pub(crate) const CARD_ROW_LINES: usize = 2;
 pub(crate) const TILE_LINES: usize = 6;
+/// The row of three of an Orchestrator of agy: a card holds two lines (the name, and what it is on under it).
+pub(crate) const WHO_ROW_LINES: usize = 3;
 
 /// How many columns the cards of a page are in: a few models in one column, up to eight in two, more in three.
 pub(crate) fn card_cols(n: usize) -> usize {
@@ -175,6 +188,7 @@ impl Choices {
         if self.group == Group::Effort && self.efforts.is_empty() {
             self.group = Group::Model;
         }
+        self.roles_absorb(reply);
     }
 
     /// The offer of the model that runs now.
@@ -222,13 +236,14 @@ impl Choices {
             .take(8)
             .map(|(i, e)| LevelView { index: i, name: e.clone(), lit: i as u8 + 1, of, current: *e == self.effort, focused: self.group == Group::Effort && i == self.effort_at, enabled: live && self.takes(e) })
             .collect();
-        View { cards, levels, page: (first / PAGE + 1, self.models.len().div_ceil(PAGE).max(1)) }
+        View { whos: self.whos(), cards, levels, page: (first / PAGE + 1, self.models.len().div_ceil(PAGE).max(1)) }
     }
 
     /// Moves the cursor of the row the keys are on by `by` places (clamped at the ends, no wrap: a pick must be deliberate).
     pub(crate) fn step(&mut self, by: isize) {
         let n = self.count(self.group);
         let at = match self.group {
+            Group::Who => &mut self.who_at,
             Group::Model => &mut self.model_at,
             Group::Effort => &mut self.effort_at,
         };
@@ -240,17 +255,18 @@ impl Choices {
     /// How many places the row has (the efforts are at most eight pictures).
     pub(crate) fn count(&self, group: Group) -> usize {
         match group {
+            Group::Who => self.roles.as_ref().map_or(0, |_| WHO.len()),
             Group::Model => self.models.len(),
             Group::Effort => self.efforts.len().min(8),
         }
     }
 
-    /// The other row, when it has anything in it.
+    /// The next row that has anything in it (after the last, the first again).
     pub(crate) fn switch_group(&mut self) {
-        let other = if self.group == Group::Model { Group::Effort } else { Group::Model };
-        let has = if other == Group::Model { !self.models.is_empty() } else { !self.efforts.is_empty() };
-        if has {
-            self.group = other;
+        let order = [Group::Who, Group::Model, Group::Effort];
+        let at = order.iter().position(|g| *g == self.group).unwrap_or(1);
+        if let Some(next) = (1..order.len()).map(|k| order[(at + k) % order.len()]).find(|g| self.count(*g) > 0) {
+            self.group = next;
         }
     }
 
@@ -271,17 +287,17 @@ impl Choices {
     pub(crate) fn band_lines(&self) -> usize {
         let v = self.view();
         let rows = v.cards.len().div_ceil(card_cols(v.cards.len()));
-        let pictures = LABEL_LINES + CARD_ROW_LINES * rows + if self.efforts.is_empty() { 0 } else { LABEL_LINES + TILE_LINES };
+        let pictures = WHO_ROW_LINES * usize::from(!v.whos.is_empty()) + LABEL_LINES + CARD_ROW_LINES * rows + if self.efforts.is_empty() { 0 } else { LABEL_LINES + TILE_LINES };
         pictures.max(self.lines().len())
     }
 
     /// The lines of the window as text: what runs now, each model with its number, each effort with its number, then the sentence. (The model of the keys, the dump and the tests; under the
     /// pictures when there are pictures.) A model or an effort that is the one the keys are on starts with `>`, the one that runs now ends with `(now)`.
     pub(crate) fn lines(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        let shown = |s: &str| if s.is_empty() { "the program's own choice".to_string() } else { s.to_string() };
-        out.push(format!("Model: {}", if self.model.is_empty() { shown("") } else { self.name_of(&self.model) }));
         let v = self.view();
+        let mut out: Vec<String> = v.whos.iter().map(|w| format!("{} {}  {}: {}{}", if w.focused { ">" } else { " " }, w.index + 1, w.name, w.on, if w.shown { "  (shown)" } else { "" })).collect();
+        let shown = |s: &str| if s.is_empty() { "the program's own choice".to_string() } else { s.to_string() };
+        out.push(format!("Model: {}", self.role_text().unwrap_or_else(|| if self.model.is_empty() { shown("") } else { self.name_of(&self.model) })));
         for c in &v.cards {
             out.push(format!("{} {}  {}{}", if c.focused { ">" } else { " " }, c.index + 1, c.name, if c.current { "  (now)" } else { "" }));
         }
@@ -352,6 +368,8 @@ impl App {
         if reply["ok"] == json!(1) {
             c.absorb(&reply);
             c.sentence = match (&asked, c.why_not()) {
+                (Some(_), _) if c.who != 0 => c.role_sentence(),
+                (Some((Group::Who, _)), _) => String::new(),
                 (Some((Group::Model, id)), _) => format!("Now on {}.", c.name_of(id)),
                 (Some((Group::Effort, e)), _) => format!("Effort is now {e}."),
                 (None, Some(why)) => why.to_string(),
@@ -377,6 +395,7 @@ impl App {
         let Some(c) = self.ui.panel.as_mut().and_then(|p| p.choices.as_mut()) else { return };
         let same = |a: &str| a.eq_ignore_ascii_case(word);
         let at = match group {
+            Group::Who => None,
             Group::Model => c.models.iter().position(|m| same(&m.id) || same(&m.name)),
             Group::Effort => c.efforts.iter().position(|e| same(e)),
         };
@@ -386,6 +405,7 @@ impl App {
         };
         c.group = group;
         match group {
+            Group::Who => {}
             Group::Model => c.model_at = at,
             Group::Effort => c.effort_at = at,
         }
@@ -398,12 +418,18 @@ impl App {
         if c.loading {
             return;
         }
+        if c.group == Group::Who {
+            c.show(c.who_at); // whose model the rows show: nothing is asked of the host
+            (c.group, c.sentence) = (Group::Model, String::new());
+            return;
+        }
         if let Some(why) = c.why_not() {
             c.sentence = why.into();
             return;
         }
         let (session, generation) = (c.session.clone(), c.generation);
         let (key, value, name) = match c.group {
+            Group::Who => return,
             Group::Model => match c.models.get(c.model_at) {
                 Some(m) if m.id == c.model => {
                     c.sentence = format!("Already on {}.", m.name);
@@ -426,6 +452,7 @@ impl App {
             },
         };
         let group = c.group;
+        let (key, value) = c.role_asked(group, &value).unwrap_or((key, value)); // a role is asked for by its own name, as one value of a model and a level
         let mut request = json!({"op": "session.choose", "session": session, "generation": generation});
         request[key] = json!(value);
         self.choices_call(request, CHOOSE_SECONDS, Some((group, name)));
@@ -436,6 +463,7 @@ impl App {
         let Some(c) = self.ui.panel.as_mut().filter(|p| p.step == Step::Choices).and_then(|p| p.choices.as_mut()) else { return };
         c.group = group;
         match group {
+            Group::Who => c.who_at = i.min(WHO.len() - 1),
             Group::Model => c.model_at = i.min(c.models.len().saturating_sub(1)),
             Group::Effort => c.effort_at = i.min(c.efforts.len().saturating_sub(1)),
         }
@@ -494,7 +522,7 @@ impl App {
         if !c.sentence.is_empty() {
             lines.push(c.sentence.clone());
         }
-        lines.push("Tab  the other row   Arrows  move   Enter or 1 to 9  switch".into()); // the panel adds its own `Esc  back out` below
+        lines.push(format!("Tab  the {} row   Arrows  move   Enter or 1 to 9  switch", if c.roles.is_some() { "next" } else { "other" })); // the panel adds its own `Esc  back out` below
         (format!("Model and effort: {}", c.provider), lines)
     }
 }

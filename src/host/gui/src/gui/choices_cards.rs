@@ -7,7 +7,7 @@ use cosmic_text::{Color, SwashCache};
 use serde_json::{json, Value};
 
 use super::super::super::controls::{self, Action};
-use super::super::super::panel::choices_ui::{card_cols, Group, View, CARD_ROW_LINES, LABEL_LINES, TILE_LINES};
+use super::super::super::panel::choices_ui::{card_cols, Group, View, CARD_ROW_LINES, LABEL_LINES, TILE_LINES, WHO_ROW_LINES};
 use super::super::super::panel::Step;
 use super::super::super::{App, BACKGROUND};
 use super::icons::{self, Icon};
@@ -19,6 +19,8 @@ const EDGE: u32 = 0xFF3A_4658;
 /// Where the parts are, inside the band the veil covers: the label of the models, the cards in rows of `card_cols` columns, the label of the efforts and the row of pictures.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Layout {
+    /// The cards of the first row of an Orchestrator of agy (whose model the rows show), three in one row; none for any other session.
+    pub(crate) whos: Vec<(usize, [f32; 4])>,
     pub(crate) model_label: [f32; 4],
     /// The index of the model (in the program's list) and the box of its card.
     pub(crate) cards: Vec<(usize, [f32; 4])>,
@@ -42,6 +44,14 @@ pub(crate) fn layout(band: [f32; 4], s: f32, lh: f32, cw: f32, view: &View) -> O
     }
     let (card_h, pitch) = ((1.6 * lh).round(), CARD_ROW_LINES as f32 * lh);
     let mut y = band[1];
+    let who_w = ((width - gap * (view.whos.len().max(1) as f32 - 1.0)) / view.whos.len().max(1) as f32).floor();
+    let whos: Vec<(usize, [f32; 4])> = view.whos.iter().enumerate().map(|(k, w)| (w.index, [(band[0] + k as f32 * (who_w + gap)).round(), y.round(), (band[0] + k as f32 * (who_w + gap) + who_w).round(), y.round() + card_h + lh.round()])).collect();
+    if !whos.is_empty() {
+        if who_w < 10.0 * cw {
+            return None;
+        }
+        y += WHO_ROW_LINES as f32 * lh;
+    }
     let model_label = [band[0], y, band[2], y + lh];
     y += LABEL_LINES as f32 * lh;
     let cards = view
@@ -66,7 +76,7 @@ pub(crate) fn layout(band: [f32; 4], s: f32, lh: f32, cw: f32, view: &View) -> O
         tiles = view.levels.iter().zip(rects).map(|(l, r)| (l.index, r)).collect();
         y += TILE_LINES as f32 * lh;
     }
-    (y <= band[3] + 1.0).then_some(Layout { model_label, cards, effort_label, tiles })
+    (y <= band[3] + 1.0).then_some(Layout { whos, model_label, cards, effort_label, tiles })
 }
 
 impl App {
@@ -99,6 +109,15 @@ impl App {
                 icons::draw(buf, width, height, Icon::Check, [r[2] - side, r[1], r[2], r[3]], OK, fill);
             }
         }
+        for ((_, r), who) in lay.whos.iter().zip(&view.whos) {
+            let (fill, edge) = if who.focused || over(r) { (LIT, RING) } else { (FILL, if who.shown { OK } else { EDGE }) };
+            if who.focused {
+                controls::fill(buf, width, height, [r[0] - ring, r[1] - ring, r[2] + ring, r[3] + ring], RING);
+            }
+            controls::fill(buf, width, height, *r, edge);
+            let inner = if who.shown { (2.0 * b).max(2.0) } else { b }; // the one the rows show has the thicker edge
+            controls::fill(buf, width, height, [r[0] + inner, r[1] + inner, r[2] - inner, r[3] - inner], fill);
+        }
         let looks: Vec<Look> = lay.tiles.iter().zip(&view.levels).map(|((_, r), l)| Look { icon: Icon::Level(l.lit, l.of), enabled: l.enabled, focused: l.focused, hovered: l.enabled && over(r) }).collect();
         let rects: Vec<[f32; 4]> = lay.tiles.iter().map(|(_, r)| *r).collect();
         draw_tiles(buf, width, height, s, &rects, &looks);
@@ -120,12 +139,21 @@ impl App {
             let room = r[2] - pad - if card.current { r[3] - r[1] } else { 0.0 };
             controls.text(fs, swash, buf, width, height, r[0] + pad, r[1] + (r[3] - r[1] - label_h) * 0.5, room as i32, &card.name, Color(if card.enabled { INK } else { GREY_INK }));
         }
+        for ((_, r), who) in lay.whos.iter().zip(&view.whos) {
+            let half = (r[3] - r[1]) * 0.5; // the name in the upper half, what it is on in the lower
+            controls.text(fs, swash, buf, width, height, r[0] + pad, r[1] + (half - label_h) * 0.5 + 2.0 * s, (r[2] - pad) as i32, who.name, Color(INK));
+            controls.text(fs, swash, buf, width, height, r[0] + pad, r[1] + half + (half - label_h) * 0.5 - 2.0 * s, (r[2] - pad) as i32, &who.on, Color(DIM));
+        }
         for ((_, r), l) in lay.tiles.iter().zip(&view.levels) {
             let w = controls.width(fs, &l.name);
             let x = (r[0] + (r[2] - r[0] - w) * 0.5).max(r[0] + cw * 0.25);
             controls.text(fs, swash, buf, width, height, x, r[3] - label_h - 2.0 * s, r[2] as i32, &l.name, Color(if l.enabled { DIM } else { GREY_INK }));
         }
         let mut geom: Vec<(&'static str, usize, [f32; 4])> = Vec::new();
+        for (i, r) in &lay.whos {
+            controls.target(*r, Action::ChoiceWho(*i));
+            geom.push(("who", *i, *r));
+        }
         for (i, r) in &lay.cards {
             controls.target(*r, Action::ChoiceModel(*i));
             geom.push(("model", *i, *r));
@@ -142,6 +170,7 @@ impl App {
         match action {
             Action::ChoiceModel(i) => self.choices_click_at(Group::Model, *i),
             Action::ChoiceEffort(i) => self.choices_click_at(Group::Effort, *i),
+            Action::ChoiceWho(i) => self.choices_click_at(Group::Who, *i),
             _ => return false,
         }
         true
@@ -158,6 +187,7 @@ impl App {
             "group": c.group.name(), "sentence": c.sentence, "page": [v.page.0, v.page.1], "ids": c.models.iter().map(|m| &m.id).collect::<Vec<_>>(),
             "models": v.cards.iter().map(|k| json!({"index": k.index, "name": k.name, "current": k.current, "focused": k.focused, "enabled": k.enabled, "rect": rect("model", k.index)})).collect::<Vec<_>>(),
             "efforts": v.levels.iter().map(|l| json!({"index": l.index, "name": l.name, "lit": l.lit, "of": l.of, "current": l.current, "focused": l.focused, "enabled": l.enabled, "rect": rect("effort", l.index)})).collect::<Vec<_>>(),
+            "whos": v.whos.iter().map(|w| json!({"index": w.index, "name": w.name, "on": w.on, "shown": w.shown, "focused": w.focused, "rect": rect("who", w.index)})).collect::<Vec<_>>(),
             "pictured": !g.is_empty(),
         })
     }

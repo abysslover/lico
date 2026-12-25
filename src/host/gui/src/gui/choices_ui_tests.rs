@@ -521,3 +521,55 @@ fn the_command_typed_in_a_terminal_or_a_local_session_is_left_to_be_sent_as_it_i
         assert!(!a.ui.flash.as_deref().unwrap_or("").starts_with("Model and effort"), "{provider}: the text was taken as a command and told so: {:?}", a.ui.flash);
     }
 }
+
+// the two roles of an Orchestrator of agy (`choices_roles.rs`, `M31-P07b`)
+
+/// The body a host sends for a session of agy on an Orchestrator: two models a role can be (one with two levels, one with none) and what the settings hold for the two roles.
+fn orchestrator(planner: Value, executor: Value) -> Value {
+    json!({
+        "ok": 1, "session": "session-s0", "generation": 3, "provider": "agy", "ready": true, "busy": false, "model": "orchestrator-x", "effort": null,
+        "models": [offer("orchestrator-x", "Orchestrator", &[]), offer("neon", "Neon", &["low", "high"]), offer("flash", "Flash", &[])],
+        "efforts": ["low", "high"],
+        "roles": {"planner": planner, "executor": executor, "values": ["neon-low", "neon-high", "flash"]},
+    })
+}
+
+#[test]
+fn an_orchestrator_of_agy_has_a_row_of_three_and_a_pick_under_a_role_asks_the_host_for_that_role_only() {
+    let label = || json!("Gemini Neon (High)"); // what the program's own `/model` writes: no value of the host's list
+    let (socket, host) = fake_host("roles", vec![orchestrator(json!(null), label()), orchestrator(json!("neon-low"), label()), orchestrator(json!("neon-high"), label()), orchestrator(json!("neon-high"), json!(null))]);
+    let mut a = window("agy", "running", &socket);
+    a.choices_open(Group::Model, None);
+    assert_eq!(
+        choices(&a).lines()[..5],
+        ["  1  Session: Orchestrator  (shown)", "  2  Main (Planner): the program's own choice", "  3  Subagent (Executor): Gemini Neon (High)", "Model: Orchestrator", "> 1  Orchestrator  (now)"].map(String::from),
+        "the row of three is above the models, and the rows show the session's own first"
+    );
+    let (_, lines) = a.panel_view().unwrap();
+    assert!(lines.iter().any(|l| l.starts_with("Tab  the next row")), "{lines:?}");
+
+    a.choices_click_at(Group::Who, 1);
+    let c = choices(&a);
+    assert_eq!((c.who, c.group, c.model.as_str(), c.sentence.as_str()), (1, Group::Model, "default", ""), "a card of the first row asks nothing: the rows show the planner now");
+    assert_eq!(c.models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["The program's own choice", "Neon", "Flash"], "an Orchestrator is no model of a role");
+    a.choices_click_at(Group::Model, 1);
+    assert_eq!(choices(&a).sentence, "Main (Planner) is written to the settings of the program: Neon, low.", "a model with no level chosen yet takes its first");
+    a.choices_click_at(Group::Effort, 1);
+    assert_eq!((choices(&a).who, choices(&a).effort.as_str()), (1, "high"), "the rows stay on the planner after the host's answer");
+
+    a.choices_click_at(Group::Who, 2);
+    let c = choices(&a);
+    assert!(c.model.is_empty() && c.lines().iter().any(|l| l == "Model: Gemini Neon (High)") && !c.lines()[4..].iter().any(|l| l.contains("(now)")), "a label the host does not list is shown as written and no card stands for it: {:?}", c.lines());
+    a.choices_click_at(Group::Model, 0);
+    assert_eq!(choices(&a).sentence, "Subagent (Executor) is written to the settings of the program: the program's own choice.");
+
+    let asked = host.join().unwrap();
+    let choose = |key: &str, value: &str| json!({"op": "session.choose", "session": "session-s0", "generation": 3, key: value});
+    assert_eq!(asked[1..], [choose("planner", "neon-low"), choose("planner", "neon-high"), choose("executor", "default")], "each pick names one role and nothing else");
+
+    let mut other = Choices::asking("session-s0", 1, "agy", Group::Model, None);
+    let mut body = orchestrator(json!(null), json!(null));
+    body["model"] = json!("neon");
+    other.absorb(&body);
+    assert!(other.roles.is_none() && other.view().whos.is_empty() && absorbed("opus", None, true, false).roles.is_none(), "only an Orchestrator of agy has the row");
+}

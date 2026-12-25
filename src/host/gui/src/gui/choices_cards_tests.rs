@@ -211,3 +211,28 @@ fn a_window_too_low_for_the_pictures_paints_none_and_the_text_lines_show() {
     assert_eq!(j["pictured"], false, "{j}");
     assert!(a.panel_view().unwrap().1[0].starts_with("Model: "), "the text is there");
 }
+
+#[test]
+fn an_orchestrator_of_agy_has_three_cards_in_one_row_above_the_models_and_each_is_a_target() {
+    let mut a = app(1.0, false);
+    a.ui.rows = vec![Row { session: "session-s0".into(), provider: "agy".into(), state: "running".into(), generation: 1, ..Default::default() }];
+    a.panel_open(Step::Choices);
+    let mut c = Choices::asking("session-s0", 1, "agy", Group::Model, None);
+    c.absorb(&json!({
+        "ok": 1, "ready": true, "busy": false, "model": "orchestrator-x", "efforts": ["low", "high"],
+        "models": [{"id": "orchestrator-x", "name": "Orchestrator", "efforts": []}, {"id": "neon", "name": "Neon", "efforts": ["low", "high"]}],
+        "roles": {"planner": "neon-low", "executor": null, "values": ["neon-low", "neon-high"]},
+    }));
+    a.ui.panel.as_mut().unwrap().choices = Some(c);
+    let mut buf = vec![0u32; W * H];
+    a.compose(&mut buf, W, H, 0).expect("a frame");
+    let j = a.choices_json();
+    let whos: Vec<[f32; 4]> = j["whos"].as_array().unwrap().iter().map(|w| rect(&w["rect"])).collect();
+    assert_eq!(whos.len(), 3, "{j}");
+    assert!(whos.windows(2).all(|w| w[0][1] == w[1][1] && w[0][2] < w[1][0]), "one row, left to right: {whos:?}");
+    assert!(whos[0][3] <= rect(&j["models"][0]["rect"])[1], "the row is above the cards of the models");
+    assert_eq!((&j["whos"][0]["shown"], &j["whos"][1]["on"], &j["whos"][2]["on"]), (&json!(true), &json!("Neon, low"), &json!("the program's own choice")));
+    let hit = |r: [f32; 4]| a.ui.controls.hits.iter().find(|h| h.rect == r).map(|h| h.action.clone());
+    assert_eq!(hit(whos[1]), Some(Action::ChoiceWho(1)));
+    assert_ne!(buf[(whos[0][1] as usize + 1) * W + whos[0][0] as usize + 1], buf[(whos[1][1] as usize + 1) * W + whos[1][0] as usize + 1], "the one the rows show has its own edge");
+}
