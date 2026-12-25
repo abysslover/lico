@@ -22,6 +22,7 @@ SKIPPED = {".git", "private", "target", "__pycache__", ".venv", "venv", "node_mo
 IGNORABLE = ((0x34F, 0x34F), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164),
              (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF))
 ASCII_CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+SUSPECT = re.compile(r"[^\x20-\x7e\t\r\n\uac00-\ud7a3]")
 MIDDLE_DOT, ITS_HEX, ITS_NAME = chr(0xB7), "b" + "7", "mid" + "dot"               # in pieces: this file is scanned too
 SPELLED = re.compile(rf"\\u\{{0*{ITS_HEX}\}}|\\u00{ITS_HEX}|\\U000000{ITS_HEX}|&{ITS_NAME};|&#18[3];|&#x0*{ITS_HEX};", re.IGNORECASE)
 
@@ -86,7 +87,7 @@ def _git_tracked_text(root):
             pos += size + 1
             if parts[1] == "blob":
                 blobs[oid] = _decode_text(raw)
-    for name, mode, oid, stage in sorted(entries, key=lambda item: Path(item[0])):
+    for name, mode, oid, stage in sorted(entries, key=lambda item: item[0].split("/")):
         if name in dirty or stage != "0":
             text = _read_disk_text(root / name)
         elif mode in ("100644", "100755") and oid in blobs:
@@ -94,7 +95,7 @@ def _git_tracked_text(root):
         else:
             continue
         if text is not None:
-            yield str(Path(name)), text
+            yield name, text
 
 
 def _iter_tracked_text(root):
@@ -125,11 +126,22 @@ def found_in(root):
     for path, text in tracked_text(root):
         if text.isascii() and not ASCII_CONTROL.search(text):
             continue
-        for number, line in enumerate(text.split("\n"), 1):                       # not splitlines(): U+2028 and its kin would end a line there
-            if line.isascii() and not ASCII_CONTROL.search(line):
-                continue
-            found += [f"{path}:{number}: U+{ord(c):04X} ({why})" for c in line if (why := reason(c))]
+        pos, number = 0, 1
+        for match in SUSPECT.finditer(text):
+            c = match.group(0)
+            why = reason(c)
+            if why:
+                number += text.count("\n", pos, match.start())
+                pos = match.start()
+                found.append(f"{path}:{number}: U+{ord(c):04X} ({why})")
     return found
+
+
+def test_suspect_fast_path_skips_only_allowed_ascii_and_hangul_syllables():
+    bad = [cp for cp in (*range(0x20, 0x7F), *range(0xAC00, 0xD7A4)) if reason(chr(cp)) is not None]
+    assert bad == []
+    assert all(not SUSPECT.match(c) for c in ("\t", "\r", "\n"))
+    assert all(SUSPECT.match(chr(cp)) for cp in (*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20), 0x7F))
 
 
 def test_no_tracked_text_file_holds_an_invisible_or_misleading_character():

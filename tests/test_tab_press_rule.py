@@ -3,6 +3,8 @@
 These are guards of every change: they read the whole tree, a file read each. The file keeps the name of its first rule (the tab press): a test file that
 is renamed selects the whole suite with no receipt honoured, and a name is not worth that run."""
 import re
+import subprocess
+from pathlib import Path
 
 from lico_measure import solid, testmap
 
@@ -81,8 +83,89 @@ def block(lines: list[str], start: int) -> str:
     return "\n".join(taken)
 
 
+def _git_rs_sources(root: Path) -> dict[str, str]:
+    ls = subprocess.run(["git", "-C", str(root), "ls-files", "-s", "-z", "--", *ROOTS], capture_output=True, check=True).stdout
+    diff = subprocess.run(["git", "-C", str(root), "diff-files", "--name-only", "-z", "--", *ROOTS], capture_output=True, check=True).stdout
+    others = subprocess.run(["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z", "--", *ROOTS], capture_output=True, check=True).stdout
+    dirty = {name.decode("utf-8") for name in diff.split(b"\0") if name}
+    entries = []
+    for raw_entry in ls.split(b"\0"):
+        if not raw_entry:
+            continue
+        meta, raw_path = raw_entry.split(b"\t", 1)
+        name = raw_path.decode("utf-8")
+        if not name.endswith(".rs"):
+            continue
+        mode, oid, stage = meta.decode("ascii").split(" ")
+        entries.append((name, mode, oid, stage))
+    clean_oids = list(dict.fromkeys(
+        oid for name, mode, oid, stage in entries
+        if name not in dirty and stage == "0" and mode in ("100644", "100755")
+    ))
+    blobs: dict[str, str] = {}
+    if clean_oids:
+        batch = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "--batch"],
+            input="".join(f"{oid}\n" for oid in clean_oids).encode("ascii"),
+            capture_output=True,
+            check=True,
+        ).stdout
+        pos = 0
+        for oid in clean_oids:
+            end = batch.index(b"\n", pos)
+            parts = batch[pos:end].decode("ascii").split(" ")
+            pos = end + 1
+            if len(parts) < 3:
+                continue
+            size = int(parts[2])
+            raw = batch[pos:pos + size]
+            pos += size + 1
+            if parts[1] == "blob":
+                blobs[oid] = raw.decode("utf-8", errors="replace")
+    sources: dict[str, str] = {}
+    for name, mode, oid, stage in entries:
+        if name in dirty or stage != "0":
+            full = root / name
+            if not full.is_symlink() and full.is_file():
+                sources[name] = full.read_text(errors="replace")
+        elif mode in ("100644", "100755") and oid in blobs:
+            sources[name] = blobs[oid]
+    for raw_name in others.split(b"\0"):
+        if not raw_name:
+            continue
+        name = raw_name.decode("utf-8")
+        if not name.endswith(".rs"):
+            continue
+        full = root / name
+        if not full.is_symlink() and full.is_file():
+            sources[name] = full.read_text(errors="replace")
+    return sources
+
+
+_REPO_RS_CACHE: dict[str, str] | None = None
+
+
+def _repo_rs_sources(root: Path) -> dict[str, str]:
+    global _REPO_RS_CACHE
+    if root == testmap.REPO:
+        if _REPO_RS_CACHE is None:
+            _REPO_RS_CACHE = _git_rs_sources(root) if (root / ".git").exists() else {
+                str(p.relative_to(root)): p.read_text(errors="replace")
+                for sub in ROOTS if (root / sub).exists() for p in sorted((root / sub).rglob("*.rs"))
+            }
+        return _REPO_RS_CACHE
+    if (root / ".git").exists():
+        return _git_rs_sources(root)
+    return {
+        str(p.relative_to(root)): p.read_text(errors="replace")
+        for sub in ROOTS if (root / sub).exists() for p in sorted((root / sub).rglob("*.rs"))
+    }
+
+
 def reads(text: str) -> list[tuple[int, str]]:
     """Every read of a source that names a socket: its line number and what is wrong with it ("" when nothing is)."""
+    if "TcpStream" not in text and "UnixStream" not in text:
+        return []
     cut = TEST_MODULE.search(text)
     text = text[: cut.start()] if cut else text
     if not SOCKET.search(text):
@@ -105,7 +188,7 @@ def unnamed_interruptions(files: dict[str, str]) -> list[str]:
 
 
 def test_every_read_of_a_socket_says_what_an_interrupted_read_is():
-    sources = {str(p.relative_to(testmap.REPO)): p.read_text(errors="replace") for root in ROOTS for p in sorted((testmap.REPO / root).rglob("*.rs"))}
+    sources = _repo_rs_sources(testmap.REPO)
     product = {path: text for path, text in sources.items() if not is_test(path)}
     looked_at = sum(len(reads(text)) for text in product.values())
     assert len(product) > 300 and looked_at >= 15, f"the sources are read from the repository: {len(product)} files, {looked_at} reads of a socket"
@@ -176,6 +259,8 @@ def code_of_tests(path: str, text: str) -> list[tuple[int, str]]:
 def programs_written_by_a_test(files: dict[str, str]) -> list[str]:
     found = []
     for path, text in sorted(files.items()):
+        if "set_permissions" not in text and "OpenOptions" not in text and "fs::copy" not in text:
+            continue
         lines = code_of_tests(path, text)
         for at, (n, line) in enumerate(lines):
             if line.lstrip().startswith("//"):
@@ -195,12 +280,66 @@ def programs_written_by_a_test(files: dict[str, str]) -> list[str]:
     return found
 
 
+def _has_test_code(path: str, text: str) -> bool:
+    """Whether a Rust source has any test lines, without splitting the whole file."""
+    if is_test(path) or path.rsplit("/", 1)[-1] in SUPPORT:
+        return bool(text)
+    return bool(TEST_MODULE.search(text))
+
+
 def test_no_test_writes_or_copies_a_program_itself():
-    sources = {str(p.relative_to(testmap.REPO)): p.read_text(errors="replace") for root in ROOTS for p in sorted((testmap.REPO / root).rglob("*.rs"))}
-    looked_at = [path for path, text in sources.items() if code_of_tests(path, text)]
+    sources = _repo_rs_sources(testmap.REPO)
+    looked_at = [path for path, text in sources.items() if _has_test_code(path, text)]
     through_a_child = sum(text.count("lico_testkit::stand_in(") + text.count("lico_testkit::copied(") for text in sources.values())
     assert len(looked_at) > 300 and through_a_child >= 40, f"the sources are read from the repository: {len(looked_at)} with test code, {through_a_child} programs through a child"
     assert programs_written_by_a_test(sources) == []
+
+
+def test_repo_rs_sources_handles_committed_dirty_untracked_and_deleted(tmp_path):
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), *args], capture_output=True, check=True)
+
+    git("init")
+    git("config", "user.name", "Test User")
+    git("config", "user.email", "test@example.com")
+    (tmp_path / "components" / "a").mkdir(parents=True)
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "other").mkdir()
+    (tmp_path / "components" / "a" / "committed.rs").write_text("fn c() {}\n")
+    (tmp_path / "components" / "a" / "dirty.rs").write_text("fn old() {}\n")
+    (tmp_path / "components" / "a" / "gone.rs").write_text("fn g() {}\n")
+    (tmp_path / "tools" / "note.txt").write_text("ignored by suffix\n")
+    (tmp_path / "other" / "outside.rs").write_text("ignored by root\n")
+    (tmp_path / ".gitignore").write_text("ignored.rs\n")
+    git("add", ".gitignore", "components", "tools", "other")
+    git("commit", "-m", "initial")
+
+    (tmp_path / "components" / "a" / "dirty.rs").write_text("fn new() {}\n")
+    (tmp_path / "components" / "a" / "gone.rs").unlink()
+    (tmp_path / "components" / "a" / "untracked.rs").write_text("fn u() {}\n")
+    (tmp_path / "components" / "a" / "ignored.rs").write_text("fn i() {}\n")
+
+    got = _repo_rs_sources(tmp_path)
+    assert got == {
+        "components/a/committed.rs": "fn c() {}\n",
+        "components/a/dirty.rs": "fn new() {}\n",
+        "components/a/untracked.rs": "fn u() {}\n",
+    }
+
+    (tmp_path / "components" / "a" / "dirty.rs").write_text(
+        "use std::net::TcpStream;\nfn f(mut s: TcpStream) { s.read(&mut b).unwrap(); }\n"
+    )
+    (tmp_path / "components" / "a" / "untracked.rs").write_text(
+        "#[cfg(test)]\nmod tests { fn g() { std::fs::copy(a, b); } }\n"
+    )
+    mutated = _repo_rs_sources(tmp_path)
+    assert len(unnamed_interruptions(mutated)) == 1
+    assert len(programs_written_by_a_test(mutated)) == 1
+
+    plain = tmp_path / "plain"
+    (plain / "src" / "host").mkdir(parents=True)
+    (plain / "src" / "host" / "fallback.rs").write_text("fn fb() {}\n")
+    assert _repo_rs_sources(plain) == {"src/host/fallback.rs": "fn fb() {}\n"}
 
 
 def test_the_rule_names_the_forms_of_a_program_a_test_wrote_itself_and_lets_the_helper_pass():
