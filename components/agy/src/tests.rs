@@ -631,12 +631,14 @@ fn the_program_runs_in_the_home_of_its_account_with_the_path_and_no_other_place_
     let named = |command: &std::process::Command| -> std::collections::BTreeMap<String, String> {
         command.get_envs().filter_map(|(k, v)| Some((k.to_string_lossy().into_owned(), v?.to_string_lossy().into_owned()))).collect()
     };
-    let own = named(&agy.command(workspace, None));
-    assert!(own.keys().all(|k| super::KEPT_ENV.contains(&k.as_str())), "the person's own home: the seven names and nothing else: {own:?}");
+    let own = named(&agy.command(workspace, None, "s7"));
+    assert_eq!(own.get("LICO_SESSION").map(String::as_str), Some("s7"), "the program is told the id of its own session");
+    assert!(own.keys().all(|k| k == "LICO_SESSION" || super::KEPT_ENV.contains(&k.as_str())), "the person's own home: the seven names and nothing else: {own:?}");
     let home = std::path::Path::new("/accounts/a1/home");
-    let account = named(&agy.command(workspace, Some(home)));
+    let account = named(&agy.command(workspace, Some(home), "s8"));
     assert_eq!(account.get("HOME").map(String::as_str), Some("/accounts/a1/home"), "the account's home is the program's home");
-    assert!(account.keys().all(|k| ["PATH", "LANG", "HOME"].contains(&k.as_str())), "no XDG name of the person's reaches the program of an account: {account:?}");
+    assert_eq!(account.get("LICO_SESSION").map(String::as_str), Some("s8"), "and so is the program of an account");
+    assert!(account.keys().all(|k| ["PATH", "LANG", "HOME", "LICO_SESSION"].contains(&k.as_str())), "no XDG name of the person's reaches the program of an account: {account:?}");
     assert_eq!(account.get("PATH"), own.get("PATH"), "the path is the host's, as for every program it starts");
 }
 

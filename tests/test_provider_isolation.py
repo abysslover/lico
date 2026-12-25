@@ -26,7 +26,7 @@ def test_provider_environment_is_an_allowlist_and_the_workspace_is_private():
                     wait_for(lambda: any(t.startswith("CWD ") for t in texts(log, sid)))
                 names = {sid: [t[4:] for t in texts(log, sid) if t.startswith("ENV ")] for sid in (first, second)}
                 # a session with no account runs in the person's own home, and is given the three names of the desktop session with it (`M31-P01`); nothing else of the host
-                allowed = {"PATH", "HOME", "LANG", "CODEX_HOME", "LC_CTYPE", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK"}
+                allowed = {"PATH", "HOME", "LANG", "CODEX_HOME", "LC_CTYPE", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "LICO_SESSION"}
                 for sid in (first, second):
                     assert names[sid] and set(names[sid]) <= allowed, names[sid]
                     assert "LICO_HOST_SECRET" not in names[sid] and "AWS_SECRET_ACCESS_KEY" not in names[sid]

@@ -107,7 +107,8 @@ impl Surface for HostSurface {
             }
             None => Vec::new(),
         };
-        Ok(Begin { workspace, stored, home, servers, client_version: env!("CARGO_PKG_VERSION") })
+        let session = self.session.lock().unwrap().id.clone();
+        Ok(Begin { workspace, stored, home, servers, session, client_version: env!("CARGO_PKG_VERSION") })
     }
 
     fn attach(&self, pid: u32) -> bool {

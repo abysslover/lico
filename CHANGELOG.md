@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.30 — 2026-12-25 (`M31-P04`)
+
+- **The program of a session is told the id of its own session.** Claude Code, Codex and agy are started with `LICO_SESSION` set to the id of the session they run in (the id `lico status` shows). A command the program runs can read it and hand it to a tool that later sends a line to that session (`lico session send ID ...`): this is what a tool needs to bring the answer to a question back to the session that asked. The name is Lico's own; nothing else of the host's environment is passed, and the lists of names each program gets are otherwise as they were.
+- `lico-agy 0.0.2`: what a start needs (`Begin`) names the session.
+- **Limits**: a session on another computer is not told its id (a command there cannot reach this computer's Lico). Whether agy hands its environment to the commands it runs is the program's and is not measured. The tool that brings an answer to a decision card is not part of Lico and is not changed here.
+
 ## 0.10.29 — 2026-12-25 (`M31-P03`)
 
 - **A Claude Code conversation that is taken over goes on with the model it last ran on.** Until now a conversation you continued in Lico started with the default model of the home it runs in, whatever it had run on (a conversation of a program whose settings name another model changed its model at the take-over). Lico now reads the model from the conversation's own record, the one its last answer names, and gives it to the program (`--model`). A model you name (`--model`, the dialog) stays; a record that names none starts with the program's default, as before.

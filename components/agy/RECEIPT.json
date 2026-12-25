@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 10.1,
-    "peak_mib": 21.8,
-    "wall_s": 0.37
+    "compile_s": 0.9,
+    "peak_mib": 21.3,
+    "wall_s": 0.35
   },
   "date": "2026-12-25",
-  "hash": "98e14f61b5f84ecf8331ef16a91079bd144b403d326736f698a38ad5ea3c3aa1",
+  "hash": "ed3b4800586036d5352c250f413603640f0214f6a519e914fc19324b91965ca1",
   "inputs": {
     "dependencies": [
       {
@@ -49,11 +49,11 @@
     "files": [
       [
         "Cargo.toml",
-        "1c8a375d7ff3f894bcf25344c280314f1df37cd32f4cc25bbde81a4ae0e4c213"
+        "e763d8bf651ceb64c9c7a5e03388802099e32bae7464877207579ee397fb12f5"
       ],
       [
         "SPEC.md",
-        "837d7ee648bfabd2ebe995f16b4413cd1d47b111f7a98be00e9b9c9d652046b5"
+        "5c9de308d19a3cb8c2610d1240891eeae292134d91c4d13c2c34f1cfd79ce2bc"
       ],
       [
         "src/conn.rs",
@@ -61,7 +61,7 @@
       ],
       [
         "src/lib.rs",
-        "050c76f7bf7fcb0806fd791debc427d6f5bfc665c710ca5501843fbc7237be07"
+        "3bfd6407a8dc0d92a386de45259c200f9e2be16573c54f5594332645363a5f97"
       ],
       [
         "src/map.rs",
@@ -69,7 +69,7 @@
       ],
       [
         "src/tests.rs",
-        "7618ba5130b70424ffde9f601214f51765c0f8914bad219cc080eff94b355da6"
+        "5c37eccbfeaed093fa43451498f9eb13e17ef11b2d7ab82d4b1ec5d61900c8e4"
       ],
       [
         "src/tests/note.rs",
@@ -81,7 +81,7 @@
       ],
       [
         "tests/contract.rs",
-        "b6179e1e357c4ac561383897fd166affba2c23753100d58bdad7d216696121ff"
+        "279e8e80732591fadb2a4de33a080a60ce08e8a6bbbf0da7c4904d2a84c085d7"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -93,7 +93,7 @@
     "ignored": 0,
     "passed": 57
   },
-  "surface_hash": "98e14f61b5f84ecf8331ef16a91079bd144b403d326736f698a38ad5ea3c3aa1",
+  "surface_hash": "ed3b4800586036d5352c250f413603640f0214f6a519e914fc19324b91965ca1",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.1"
+  "version": "0.0.2"
 }

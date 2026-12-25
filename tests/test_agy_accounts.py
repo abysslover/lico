@@ -103,7 +103,7 @@ def test_a_session_of_agy_takes_the_account_it_was_asked_for_else_the_default_on
             assert status_of(conn, sid)["account"] == one
             wait_for(lambda: marks(home_of(directory, one)) == 1)
             env = started_as(received)[1]["env"]
-            assert set(env) <= {"PATH", "LANG", "HOME", "LC_CTYPE"} and "XDG_CONFIG_HOME" not in env, env
+            assert set(env) <= {"PATH", "LANG", "HOME", "LC_CTYPE", "LICO_SESSION"} and "XDG_CONFIG_HOME" not in env, env
             assert marks(own_home) == 1, "the person's own home was not used again"
             # the account asked for
             other, _ = new_agy(conn, folder, account=two)

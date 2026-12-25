@@ -367,9 +367,11 @@ def test_a_session_of_the_persons_own_home_is_given_the_three_names_of_the_deskt
             own = new_claude(conn)[0]
             given = environ_of(host, conn, own)
             assert {name: given.get(name) for name in names} == names                           # with the host's values, unchanged
+            assert given["LICO_SESSION"] == own                                                # and the id of its own session, a name of Lico's own (`M31-P04`)
             bound = new_claude(conn, account=account(conn, "Work", "claude"))[0]
             given = environ_of(host, conn, bound)
             assert not set(names) & set(given), sorted(set(names) & set(given))                 # the account's private home, and no part of the person's session
+            assert given["LICO_SESSION"] == bound                                              # the id of its own session is told to the program of an account too
             assert str(Path(directory) / "accounts") in given["CLAUDE_CONFIG_DIR"]
         finally:
             host.stop()

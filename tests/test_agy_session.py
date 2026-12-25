@@ -13,12 +13,13 @@ from pathlib import Path
 from lico_measure.p02 import HOSTD_DIR, ProtoConn as Conn, read_log, start
 from lico_measure.rig import REPO, private_dir
 
+from tests.account_helpers import environ_of
 from tests.adapter_helpers import agent_pid, usual_umask, wait_for
 
 SIM = REPO / "src" / "host" / "adapters" / "agy" / "simulator.py"
 FIXTURE = REPO / "tests" / "fixtures" / "agy_acp" / "turn_with_permission.json"
 SIGNED_OUT = "[error] agy is not signed in: open a Terminal tab, run agy, sign in, then send the message again"
-KEPT = {"PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LC_CTYPE"}   # LC_CTYPE is what the interpreter itself adds
+KEPT = {"PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LC_CTYPE", "LICO_SESSION"}   # LC_CTYPE is what the interpreter itself adds
 
 
 def simulator_args(received):
@@ -101,6 +102,7 @@ def test_a_session_runs_in_its_folder_with_the_fixed_arguments_and_a_cleaned_env
             assert os.path.realpath(first["cwd"]) == os.path.realpath(folder)
             assert set(first["env"]) <= KEPT, sorted(set(first["env"]) - KEPT)       # the names only: the host's own variables, the keyring's and the tokens never reach it
             assert "LICO_CANARY_TOKEN" not in first["env"]
+            assert environ_of(host, conn, sid)["LICO_SESSION"] == sid                # the program is told the id of its own session, a name of Lico's own (`M31-P04`)
             # two inputs, the second while the first may still be in flight: one prompt each, in order, nothing sent before the conversation was opened
             say(conn, sid, generation, "one", "alpha")
             say(conn, sid, generation, "two", "beta")

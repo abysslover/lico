@@ -79,7 +79,7 @@ fn dir(name: &str) -> PathBuf {
 }
 
 fn begin(workspace: &Path) -> Begin {
-    Begin { workspace: workspace.to_path_buf(), stored: None, home: None, servers: Vec::new(), client_version: "9.9.9" }
+    Begin { workspace: workspace.to_path_buf(), stored: None, home: None, servers: Vec::new(), session: "s-contract".into(), client_version: "9.9.9" }
 }
 
 /// The host starts the one thread that spawns every provider before any session (`lico_procs::init_spawner`); a test does the same, once.

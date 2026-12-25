@@ -84,6 +84,8 @@ pub struct Begin {
     pub home: Option<PathBuf>,
     /// The MCP servers the program is given when it opens the conversation (M25-P40): the stdio entries it starts itself. Empty for a session that is offered no tool.
     pub servers: Vec<Value>,
+    /// The id of the session, as the host names it: the program is told it as `LICO_SESSION`, so that what it starts can name the session it runs in.
+    pub session: String,
     /// The version of the program (`clientInfo.version` of `initialize`): the host's own, not the version of this component.
     pub client_version: &'static str,
 }
@@ -160,7 +162,7 @@ impl Agy {
 
     /// The command of one session. `home` is the home of the account the session is bound to (`M25-P11`): the program then runs in it, as the sign-in of that account does, and no place of the
     /// person's own (the `XDG_*` names) reaches it, so that what it keeps under its home is the account's and nothing else is read. With no account the person's own places are passed as before.
-    fn command(&self, workspace: &Path, home: Option<&Path>) -> Command {
+    fn command(&self, workspace: &Path, home: Option<&Path>, session: &str) -> Command {
         let mut command = Command::new(&self.program);
         command.args(&self.args).args(FIXED_ARGS).current_dir(workspace).env_clear();
         let passed: &[&str] = if home.is_some() { &["PATH", "LANG"] } else { &KEPT_ENV };
@@ -172,6 +174,7 @@ impl Agy {
         if let Some(home) = home {
             command.env("HOME", home);
         }
+        command.env("LICO_SESSION", session);
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         command
     }
@@ -180,7 +183,7 @@ impl Agy {
     /// when the process has ended and been reaped (the host puts what must end with the start in it).
     pub fn start(&self, surface: Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str> {
         let begin = surface.begin()?;
-        let mut child = lico_procs::spawn_provider_process(self.command(&begin.workspace, begin.home.as_deref())).map_err(|_| "busy")?;
+        let mut child = lico_procs::spawn_provider_process(self.command(&begin.workspace, begin.home.as_deref(), &begin.session)).map_err(|_| "busy")?;
         let pid = child.id();
         let stop = |child: &mut Child| {
             unsafe { kill(-(pid as i32), 9) };

@@ -209,6 +209,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
                 command.env(key, value);
             }
         }
+        command.env("LICO_SESSION", &session_id); // the id of its own session, so that what the program starts can name the session it runs in (`M31-P04`): a name of Lico's own, nothing of the host
         if let Some((key, port, bearer)) = issued {
             command
                 .arg("-c")

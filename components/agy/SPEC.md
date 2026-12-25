@@ -1,4 +1,4 @@
-# lico-agy 0.0.1: the specification
+# lico-agy 0.0.2: the specification
 
 **Purpose.** Run `agy acp` (Antigravity's program) as a session: start it as the person with a minimal environment and never the flag that skips its permissions, speak the Agent Client Protocol to it in the order the protocol needs (nothing before `initialize` is answered, the conversation opened before the first prompt, one prompt in flight and the next inputs queued, a deadline for what must be answered), map what it says to plain transcript lines and approvals with a cap on every size, keep a queue of 16, answer an approval once and never wider than that one request, switch the model and the effort, and end the process group with the conversation. It owns no session, account, registry, notice or tool: whatever has to reach the host goes through the port `Surface`, which the host implements for one session.
 
@@ -12,7 +12,7 @@ The code is the host's `agy` module (`M25`), moved without a change of behaviour
 | `Agy::accepts(Option<&Target>)` | `Ok` for no target; `option_unavailable` for any (the model is the program's own). |
 | `Agy::start(Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str>` | Asks `begin`, starts the process, asks `attach`, starts the threads and returns the handle the driver port gives the host. |
 | `trait Surface: Send + Sync` | The host's side, for one session: `begin() -> Result<Begin, &str>`, `attach(pid) -> bool`, `note() -> Option<String>`, `apply(&Wire, pid, heard, Vec<Effect>) -> Applied`, `ended(pid)`. |
-| `struct Begin { workspace, stored, home, servers, client_version }` | What a start needs: the folder, the conversation to bring back, the home of the account (none: the person's own places), the MCP servers the program is given, the version of the program that speaks. |
+| `struct Begin { workspace, stored, home, servers, session, client_version }` | What a start needs: the folder, the conversation to bring back, the home of the account (none: the person's own places), the MCP servers the program is given, the id of the session (the program is told it as `LICO_SESSION`), the version of the program that speaks. |
 | `struct Applied { fatal, answers }` | What the host did with a batch: whether the connection cannot go on, and the answers (`true` allows, `false` refuses) to the requests of the program that it decided at once. |
 | `struct Wire` | `send(&Value)` (a line for the program), `turn_ended()` (one input less is taken and not answered), `ask(number, request_id)` (an approval put to the person under this number), `forget_asked()`. |
 | `enum Effect` | `Send(Value)`, `Rec(Rec)`, `Submitted(id)`, `Observed(id)`, `Failed(id)`, `Session(id)`, `Model(name)`, `Turn { ok, more }`, `Approval(Approval)`, `Offer(Offered)`, `Chosen { token, what, value, result }`, `Fatal`: what the conversation decided; the host applies them in order. |
@@ -43,7 +43,7 @@ None cross the boundary as a type: `start` and the `Link` methods answer with th
 
 ## Versioning
 
-A change of what is sent to the program (a request, its order, its `clientInfo`), of the words of a transcript line or an approval, of a cap, of the environment the program gets, or of what `Surface` is asked is a new version. The host pins `=0.0.1` (the path dependency and the receipt). The version of the protocol the host speaks (`PROTOCOL = 1`) is pinned by `src/host/adapters/agy/capabilities.json` and the drift check, not here.
+A change of what is sent to the program (a request, its order, its `clientInfo`), of the words of a transcript line or an approval, of a cap, of the environment the program gets, or of what `Surface` is asked is a new version. The host pins `=0.0.2` (the path dependency and the receipt). The version of the protocol the host speaks (`PROTOCOL = 1`) is pinned by `src/host/adapters/agy/capabilities.json` and the drift check, not here.
 
 ## Tests
 
