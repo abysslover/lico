@@ -357,6 +357,23 @@ fn detected_lld_rustflags() -> Option<String> {
     lld_rustflags(&existing, &sysroot, host)
 }
 
+/// Builds the `cargo test --no-run` argument list for `components`.
+pub fn compile_args(root: &Path, components: &[&Component], target: &Path) -> Vec<std::ffi::OsString> {
+    let mut args: Vec<std::ffi::OsString> = ["test", "--offline", "--no-run", "--message-format=json"].into_iter().map(Into::into).collect();
+    if has_gate_profile(root) {
+        for a in ["--profile", "gate", "--config", "profile.gate.package.lico-core.opt-level=0"] {
+            args.push(a.into());
+        }
+    }
+    for c in components {
+        args.push("-p".into());
+        args.push(c.name.as_str().into());
+    }
+    args.push("--target-dir".into());
+    args.push(target.as_os_str().to_os_string());
+    args
+}
+
 /// Compiles the test binaries of all `components` in a single `cargo test --no-run` invocation.
 pub fn compile_many(root: &Path, components: &[&Component], target: &Path) -> Result<(BTreeMap<String, Vec<String>>, f64), String> {
     if components.is_empty() {
@@ -364,19 +381,11 @@ pub fn compile_many(root: &Path, components: &[&Component], target: &Path) -> Re
     }
     let compile_start = Instant::now();
     let mut cmd = Command::new("cargo");
-    cmd.args(["test", "--offline", "--no-run", "--message-format=json"]);
-    if has_gate_profile(root) {
-        cmd.args(["--profile", "gate"]);
-    }
-    for c in components {
-        cmd.args(["-p", &c.name]);
-    }
+    cmd.args(compile_args(root, components, target));
     if let Some(flags) = detected_lld_rustflags() {
         cmd.env("RUSTFLAGS", flags);
     }
     let built = cmd
-        .arg("--target-dir")
-        .arg(target)
         .current_dir(root)
         .env("CARGO_NET_OFFLINE", "true")
         .output()

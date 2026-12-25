@@ -575,3 +575,122 @@ def test_a_change_inside_one_function_runs_the_changes_of_that_function_and_a_te
         f"a line of the tests was changed: nothing is taken from the last measure, and the change the line held goes unnoticed: {got}")
     got, each, ran = measured(reuse=True)
     assert got[LIB]["kept"] == 1 and each == [(6, "and", "survived")] and not solid.holds(got[LIB]), f"a change that went unnoticed is run every time: {got}, {each}"
+
+
+def test_mirror_is_content_addressed_incremental_and_repairs_drift(tmp_path, monkeypatch):
+    import json
+    import os
+    from pathlib import Path
+
+    root = a_tree(tmp_path)
+    work = tmp_path / "work"
+    tree = work / "tree0"
+    state_file = work / "tree0.mirror.json"
+    listed = sorted(git(root, "ls-files", "-co", "--exclude-standard").splitlines())
+
+    # 1. Clean populate writes mirror state beside tree, never inside tree
+    solid._mirror(root, tree, listed)
+    assert state_file.is_file() and not (tree / "tree0.mirror.json").exists()
+    state = json.loads(state_file.read_text())
+    assert state["format"] == 1 and set(state["files"]) == set(listed)
+    assert (tree / KEEP).read_bytes() == (root / KEEP).read_bytes()
+    assert state["files"][KEEP][0].startswith("git:")
+
+    # 2. Unchanged skip: neither src nor dst bytes are re-read
+    def forbid_read_bytes(self):
+        raise AssertionError(f"unexpected read_bytes on {self}")
+    monkeypatch.setattr(Path, "read_bytes", forbid_read_bytes)
+    solid._mirror(root, tree, listed)
+    monkeypatch.undo()
+
+    # 3. Edited source (dirty file falls back to sha256 digest) refreshes dst
+    edited = KEEP_TEXT.replace("CAP: usize = 4", "CAP: usize = 9")
+    write(root, {KEEP: edited})
+    solid._mirror(root, tree, listed)
+    assert (tree / KEEP).read_text() == edited
+    new_entry = json.loads(state_file.read_text())["files"][KEEP]
+    assert not new_entry[0].startswith("git:")
+
+    # 4. Corrupted dst: size mismatch triggers rewrite
+    (tree / CONTRACT).write_text("corrupt")
+    solid._mirror(root, tree, listed)
+    assert (tree / CONTRACT).read_text() == TREE[CONTRACT]
+
+    # 5. Mutated dst: same-size mtime mismatch triggers rewrite (simulated crashed fault run)
+    orig = (tree / KEEP_TESTS).read_bytes()
+    mutated = orig.replace(b"4", b"7", 1)
+    assert len(mutated) == len(orig)
+    (tree / KEEP_TESTS).write_bytes(mutated)
+    st = (tree / KEEP_TESTS).stat()
+    os.utime(tree / KEEP_TESTS, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+    solid._mirror(root, tree, listed)
+    assert (tree / KEEP_TESTS).read_bytes() == orig
+
+    # 6. Removed file is deleted from tree and pruned from mirror state
+    stray = tree / "components/a/src/stray.rs"
+    stray.write_text("stale")
+    shorter = [p for p in listed if p != CONTRACT]
+    solid._mirror(root, tree, shorter)
+    assert not (tree / CONTRACT).exists() and not stray.exists()
+    assert CONTRACT not in json.loads(state_file.read_text())["files"]
+
+    # 7. Corrupt mirror state is ignored and repopulates safely
+    state_file.write_text("{not json")
+    solid._mirror(root, tree, listed)
+    assert (tree / CONTRACT).read_text() == TREE[CONTRACT]
+    assert json.loads(state_file.read_text())["format"] == 1
+
+    # 8. Shared cached reader reads each changed source once across trees
+    reads = []
+    orig_read_bytes = Path.read_bytes
+    def count_read(self):
+        if self.is_relative_to(root):
+            reads.append(self.relative_to(root).as_posix())
+        return orig_read_bytes(self)
+    monkeypatch.setattr(Path, "read_bytes", count_read)
+    digests, reader = solid._source_digests(root, listed), solid._cached_reader(root)
+    solid._together(lambda i: solid._mirror(root, work / f"par{i}", listed, digests, reader), 2)
+    assert sorted(reads) == sorted(listed)
+
+
+def test_solid_fast_helpers_cache_host_single_pass_blank_and_gate_override(tmp_path, monkeypatch):
+    # Single-pass blanked(both=True) matches the two separate calls
+    sample = 'a // c\n/* x /* y */ z */ let s = "q // r"; let ch = \'a\'; r#"b "c""#\n'
+    assert solid.blanked(sample, both=True) == (solid.blanked(sample), solid.blanked(sample, strings=True))
+
+    # _test_lines skips parts() for non-test .rs files without "test"
+    called = []
+    orig_parts = solid.parts
+    monkeypatch.setattr(solid, "parts", lambda text: (called.append(text), orig_parts(text))[1])
+    files = {"components/a/src/plain.rs": "pub fn f() -> u32 { 1 }\n", "components/a/src/with.rs": "#[test]\nfn t() {}\n"}
+    got = solid._test_lines(list(files), files.get)
+    assert len(called) == 1 and "with.rs" in got[0]
+
+    # _rustc_host caches rustc -vV
+    solid._rustc_host.cache_clear()
+    calls = []
+    orig_run = subprocess.run
+    def spy_run(argv, *args, **kwargs):
+        if argv[:2] == ["rustc", "-vV"]:
+            calls.append(argv)
+        return orig_run(argv, *args, **kwargs)
+    monkeypatch.setattr(solid.subprocess, "run", spy_run)
+    h1 = solid._rustc_host("", "", solid.os.environ.get("PATH", ""))
+    h2 = solid._rustc_host("", "", solid.os.environ.get("PATH", ""))
+    assert h1 and h1 == h2 and len(calls) == 1
+
+    # _cargo_test passes opt-level=0 override only when [profile.gate] exists
+    seen_argv = []
+    class FakeProc:
+        returncode = 0
+        def communicate(self, timeout=None):
+            return ("", "")
+    monkeypatch.setattr(solid, "_caged_env", lambda root, scratch: {})
+    monkeypatch.setattr(solid.subprocess, "Popen", lambda argv, *a, **kw: (seen_argv.append(list(argv)), FakeProc())[1])
+    for name, toml, want in [("plain", '[workspace]\nmembers = []\n', False), ("gated", '[workspace]\n[profile.gate]\nopt-level = 0\n', True)]:
+        tree = tmp_path / name
+        tree.mkdir()
+        (tree / "Cargo.toml").write_text(toml)
+        solid._cargo_test(tree, tmp_path / f"p-{name}", "lico-a", 30, tree, ("--lib",))
+        argv = seen_argv[-1]
+        assert ("--config" in argv and "profile.gate.package.lico-core.opt-level=0" in argv) is want, argv

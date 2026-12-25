@@ -259,3 +259,23 @@ fn checks_stdin_and_tmpdir() {{
     fs::remove_file(root.join("private/gate.toml")).unwrap();
     run_case(None, &inherited_base, &inherited_base, "tmpdir-wins");
 }
+
+#[test]
+fn compile_args_overrides_lico_core_opt_level_only_with_gate_profile() {
+    let root = workspace("compile-args-gate");
+    component(&root, "alpha", "pub fn ok() {}\n");
+    let all = components::discover(&root).unwrap();
+    let alpha = all.iter().find(|c| c.name == "alpha").unwrap();
+    let target = root.join("target");
+
+    let plain: Vec<String> = runner::compile_args(&root, &[alpha], &target).into_iter().map(|s| s.to_string_lossy().into_owned()).collect();
+    assert!(!plain.iter().any(|a| a == "--profile"), "unexpected --profile: {plain:?}");
+    assert!(!plain.iter().any(|a| a.contains("lico-core.opt-level=0")), "unexpected override: {plain:?}");
+
+    let cargo_toml = fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    fs::write(root.join("Cargo.toml"), format!("{cargo_toml}\n[profile.gate]\ninherits = \"dev\"\nopt-level = 0\n")).unwrap();
+    let gated: Vec<String> = runner::compile_args(&root, &[alpha], &target).into_iter().map(|s| s.to_string_lossy().into_owned()).collect();
+    let pair: Vec<&str> = gated.iter().map(String::as_str).collect();
+    assert!(pair.windows(2).any(|w| w == ["--profile", "gate"]), "missing --profile gate: {gated:?}");
+    assert!(pair.windows(2).any(|w| w == ["--config", "profile.gate.package.lico-core.opt-level=0"]), "missing opt-level=0 override: {gated:?}");
+}

@@ -24,12 +24,15 @@ these, no more.
 import collections
 import functools
 import hashlib
+import json
 import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tomllib
@@ -65,31 +68,34 @@ HEADER = """# The source files of components that are SOLID by the tests of thei
 
 
 PLAIN = re.compile(r"""[^/"'br#]+""")                 # a comment begins with `/`, a text with `"`, `b`, `r` or `#`, a character with `'`
+NON_NL = re.compile(r"[^\n]+")
 TEXT_BEGINS = re.compile(r'(?:br|r|b)?(#*)"')
 CHARACTER = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^\\'\n])'")
 
 
-def blanked(text, strings=False):
-    """The text with its comments blanked, and its strings and character literals too unless `strings`: same length, line ends kept."""
-    out, i, n = [], 0, len(text)
-    keep = lambda s: "".join(c if c == "\n" else " " for c in s)
+def blanked(text, strings=False, both=False):
+    """The text with its comments blanked, and its strings and character literals too unless `strings`: same length, line ends kept.
+    With `both=True`, returns `(bare, with_strings)` in one pass."""
+    out, bare, i, n = [], ([] if both else None), 0, len(text)
+    keep = lambda s: NON_NL.sub(lambda m: " " * len(m.group(0)), s)
+    put = lambda full, masked=None: (out.append(full), both and bare.append(full if masked is None else masked))
     while i < n:
         if (plain := PLAIN.match(text, i)):                 # nothing of what follows begins with one of these: they are most of a source, taken at once
-            out.append(plain.group(0))
+            put(plain.group(0))
             i = plain.end()
             continue
         c = text[i]
         if text.startswith("//", i):
             j = text.find("\n", i)
             j = n if j < 0 else j
-            out.append(keep(text[i:j]))
+            put(keep(text[i:j]))
         elif text.startswith("/*", i):
             depth, j = 1, i + 2
             while j < n and depth:
                 step = 2 if text.startswith(("/*", "*/"), j) else 1
                 depth += 1 if text.startswith("/*", j) else -1 if text.startswith("*/", j) else 0
                 j += step
-            out.append(keep(text[i:j]))
+            put(keep(text[i:j]))
         elif (m := TEXT_BEGINS.match(text, i, i + 40)) and not (c != '"' and i and (text[i - 1].isalnum() or text[i - 1] == "_")):
             j, end = i + len(m.group(0)), '"' + m.group(1)
             if "r" in m.group(0):
@@ -99,22 +105,25 @@ def blanked(text, strings=False):
                 while j < n and text[j] != '"':
                     j += 2 if text[j] == "\\" else 1
                 j = min(j + 1, n)
-            out.append(text[i:j] if strings else '"' + keep(text[i + 1:j - 1]) + '"' if j - i >= 2 else keep(text[i:j]))
+            raw = text[i:j]
+            masked = '"' + keep(text[i + 1:j - 1]) + '"' if j - i >= 2 else keep(raw)
+            put(raw if (strings or both) else masked, masked)
         elif c == "'" and (m := CHARACTER.match(text, i, i + 14)):
             j = i + len(m.group(0))
-            out.append(text[i:j] if strings else " " * (j - i))
+            masked = " " * (j - i)
+            put(text[i:j] if (strings or both) else masked, masked)
         else:
             j = i + 1
-            out.append(c)
+            put(c)
         i = j
-    return "".join(out)
+    return ("".join(bare), "".join(out)) if both else "".join(out)
 
 
-def kinds(text):
+def kinds(text, code=None):
     """For every line of a Rust source: `promise` (outside the bodies of functions: what the file says to those who use it), `bodies`, or `tests`
     (an item under `#[cfg(test)]` or `#[test]`). A line that holds a whole function, signature and body, is a promise."""
     kind, depth, stack, pending_test, pending_fn = [], 0, [], False, False
-    code = blanked(text)
+    code = blanked(text) if code is None else code
     if re.search(r"#!\s*\[\s*cfg\s*\(\s*test\s*\)", code):
         return ["tests"] * len(code.split("\n"))
     for line in code.split("\n"):
@@ -149,8 +158,9 @@ def kinds(text):
 
 def parts(text):
     """{"promise": [...], "bodies": [...], "tests": [...]}: the lines of each kind, without comments, stripped, the empty ones left out."""
+    bare, full = blanked(text, both=True)
     got = {"promise": [], "bodies": [], "tests": []}
-    for kind, line in zip(kinds(text), blanked(text, strings=True).split("\n")):
+    for kind, line in zip(kinds(text, code=bare), full.split("\n")):
         if line.strip():
             got[kind].append(" ".join(line.split()))
     return got
@@ -159,7 +169,8 @@ def parts(text):
 def values(text):
     """The texts, the characters and the numbers that stand in the bodies of the functions of a source, each with how often: the small changes try none
     of them, so the tests of the component were never asked whether they hold one."""
-    bare, full, kind = blanked(text), blanked(text, strings=True), kinds(text)
+    bare, full = blanked(text, both=True)
+    kind = kinds(text, code=bare)
     starts, at = [], 0
     for line in bare.split("\n"):
         starts.append(at)
@@ -208,7 +219,7 @@ def _test_lines(paths, read):
             continue
         if TEST_FILE.search(path) or path.split("/")[2] == "tests":
             lines += [f"{path}: {' '.join(l.split())}" for l in blanked(text, strings=True).split("\n") if l.strip()]
-        else:
+        elif "test" in text:
             try:
                 lines += [f"{path}: {l}" for l in parts(text)["tests"]]
             except ValueError:
@@ -328,35 +339,100 @@ def _listed(root):
     return [f for f in done.stdout.splitlines() if (f.startswith(COPIED) or f in ("Cargo.toml", "Cargo.lock", "LICENSE")) and (Path(root) / f).is_file()]
 
 
-def _mirror(root, tree, listed):
-    """Make `tree` hold exactly the listed files of `root`; a file that is the same is left alone (the build then compiles only what changed)."""
+def _source_digests(root, listed):
+    from . import receipts
+    idx = receipts.git_index_digests(listed, root)
+    return {rel: idx[rel] if rel in idx else receipts.digest(Path(root) / rel) for rel in listed}
+
+
+def _cached_reader(root):
+    lock, cache = threading.Lock(), {}
+    def read(rel):
+        with lock:
+            if rel not in cache:
+                cache[rel] = (Path(root) / rel).read_bytes()
+            return cache[rel]
+    return read
+
+
+def _load_mirror_state(path):
+    try:
+        doc = json.loads(path.read_text())
+        if isinstance(doc, dict) and doc.get("format") == 1 and isinstance(doc.get("files"), dict):
+            return doc["files"], True
+    except (OSError, ValueError):
+        pass
+    return {}, False
+
+
+def _save_mirror_state(path, files):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as handle:
+            json.dump({"format": 1, "files": files}, handle, separators=(",", ":"))
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _mirror(root, tree, listed, digests=None, read_src=None):
+    """Make `tree` hold exactly the listed files of `root`; files matching the recorded source digest, size, and mtime_ns are skipped without reading."""
+    root, tree = Path(root), Path(tree)
+    digests = _source_digests(root, listed) if digests is None else digests
+    read_src = _cached_reader(root) if read_src is None else read_src
+    state_path = tree.parent / f"{tree.name}.mirror.json"
+    state, loaded_ok = _load_mirror_state(state_path)
     wanted = set(listed)
-    for old in [p for p in tree.rglob("*") if p.is_file() and p.relative_to(tree).as_posix() not in wanted] if tree.exists() else []:
-        old.unlink()
+    if tree.exists():
+        for old in [p for p in tree.rglob("*") if (p.is_file() or p.is_symlink()) and p.relative_to(tree).as_posix() not in wanted]:
+            old.unlink()
+    next_state = {}
     for name in listed:
-        src, dst = Path(root) / name, tree / name
-        data = src.read_bytes()
-        if not dst.is_file() or dst.read_bytes() != data:
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes(data)
+        src_digest, dst = digests[name], tree / name
+        try:
+            st = os.lstat(dst)
+        except OSError:
+            st = None
+        if st is not None and stat.S_ISREG(st.st_mode) and state.get(name) == [src_digest, st.st_size, st.st_mtime_ns]:
+            next_state[name] = state[name]
+            continue
+        if st is not None and stat.S_ISLNK(st.st_mode):
+            dst.unlink()
+        data = read_src(name)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(data)
+        st = os.lstat(dst)
+        next_state[name] = [src_digest, st.st_size, st.st_mtime_ns]
+    if not loaded_ok or next_state != state:
+        _save_mirror_state(state_path, next_state)
+
+
+@functools.lru_cache(maxsize=4)
+def _rustc_host(rustup_home="", rustup_toolchain="", path=""):
+    """Cached `rustc -vV` host triple for the given toolchain environment."""
+    env = {k: v for k, v in (("RUSTUP_HOME", rustup_home), ("RUSTUP_TOOLCHAIN", rustup_toolchain), ("PATH", path)) if v}
+    try:
+        vv = subprocess.run(["rustc", "-vV"], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env or None)
+    except OSError:
+        return ""
+    return "" if vv.returncode else next((l.split(":", 1)[1].strip() for l in vv.stdout.splitlines() if l.startswith("host:")), "")
 
 
 @functools.lru_cache(maxsize=4)
 def _gcc_ld_dir(rustup_home="", rustup_toolchain="", path=""):
     """Bundled rust-lld gcc-ld wrapper directory in the active rustc sysroot, or None."""
     env = {k: v for k, v in (("RUSTUP_HOME", rustup_home), ("RUSTUP_TOOLCHAIN", rustup_toolchain), ("PATH", path)) if v}
+    host = _rustc_host(rustup_home, rustup_toolchain, path)
+    if not host:
+        return None
     try:
-        p1 = subprocess.Popen(["rustc", "--print", "sysroot"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env or None)
-        sysroot, _ = p1.communicate()
-        p2 = subprocess.Popen(["rustc", "-vV"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env or None)
-        vv, _ = p2.communicate()
+        p1 = subprocess.run(["rustc", "--print", "sysroot"], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env or None)
     except OSError:
         return None
-    if p1.returncode or p2.returncode:
-        return None
-    host = next((line.split(":", 1)[1].strip() for line in vv.splitlines() if line.startswith("host:")), "")
-    candidate = Path(sysroot.strip()) / "lib" / "rustlib" / host / "bin" / "gcc-ld"
-    return str(candidate) if (candidate / "ld.lld").is_file() else None
+    candidate = Path(p1.stdout.strip()) / "lib" / "rustlib" / host / "bin" / "gcc-ld"
+    return str(candidate) if not p1.returncode and (candidate / "ld.lld").is_file() else None
 
 
 def lld_rustflags(existing="", env=None):
@@ -378,10 +454,10 @@ def _caged_env(root, scratch):
     env.update(HOME=str(scratch / "home"), TMPDIR=str(scratch / "tmp"), XDG_RUNTIME_DIR=str(scratch / "run"), CARGO_NET_OFFLINE="true",
                CARGO_HOME=str(private) if private.exists() else own.get("CARGO_HOME", str(Path.home() / ".cargo")),
                RUSTUP_HOME=own.get("RUSTUP_HOME", str(Path.home() / ".rustup")))
-    host = re.search(r"^host: (\S+)$", subprocess.run(["rustc", "-vV"], capture_output=True, text=True, env=env).stdout, re.M)
+    host = _rustc_host(env.get("RUSTUP_HOME", ""), env.get("RUSTUP_TOOLCHAIN", ""), env.get("PATH", ""))
     if not (host and shutil.which("prlimit") and shutil.which("setsid")):
         raise SystemExit("the measure needs `rustc`, `prlimit` and `setsid`: without them a test program has no limit of memory and no session of its own")
-    env[f"CARGO_TARGET_{host[1].upper().replace('-', '_')}_RUNNER"] = f"setsid -w prlimit --data={MEMORY}"
+    env[f"CARGO_TARGET_{host.upper().replace('-', '_')}_RUNNER"] = f"setsid -w prlimit --data={MEMORY}"
     if lld := lld_rustflags(env.get("RUSTFLAGS", ""), env=env):
         env["RUSTFLAGS"] = lld
     return env
@@ -448,7 +524,7 @@ def _cargo_test(tree, place, package, limit, root, only):
     _empty(scratch)
     for folder in (target, scratch / "home", scratch / "tmp", scratch / "run"):
         folder.mkdir(parents=True, exist_ok=True)
-    profile = ["--profile", "gate"] if "[profile.gate]" in (tree / "Cargo.toml").read_text() else []
+    profile = ["--profile", "gate", "--config", "profile.gate.package.lico-core.opt-level=0"] if "[profile.gate]" in (tree / "Cargo.toml").read_text() else []
     began = time.monotonic()
     proc = subprocess.Popen([sys.executable, "-B", str(Path(__file__).with_name("cage.py")), "--write", str(target), "--write", str(scratch), "--limit", str(limit), "--",
                              "cargo", "test", "--offline", *profile, "-p", package, *only, "--target-dir", str(target)], cwd=tree, env=_caged_env(root, scratch),
@@ -530,8 +606,8 @@ def _measure(paths, root, work, workers, times, reuse):
     for comp_dir in sorted({component_of(p) for p in paths}):
         packages[comp_dir] = tomllib.loads((root / "components" / comp_dir / "Cargo.toml").read_text())["package"]["name"]
     trees = [work / f"tree{i}" for i in range(workers)]
-    for tree in trees:
-        _mirror(root, tree, listed)
+    digests, read_src = _source_digests(root, listed), _cached_reader(root)
+    _together(lambda i: _mirror(root, trees[i], listed, digests, read_src), workers)
     times["copies"], began = time.monotonic() - began, time.monotonic()
     for comp_dir, package in packages.items():                  # the tests as they are must pass, in every copy: that also builds each copy once
         firsts = [None] * workers
