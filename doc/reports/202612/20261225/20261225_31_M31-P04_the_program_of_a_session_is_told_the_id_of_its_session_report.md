@@ -1,7 +1,8 @@
 # M31-P04 Report: The program of a session is told the id of its session
 
-- Status: done (2026-12-25), Lico's side of the milestone row
-- Version: 1.0.0
+- Status: done (2026-12-25)
+- Published: 2026-12-25, pull request #71, main at ce222354
+- Version: 1.0.1
 - Plan: [M31-P04 plan](../../../plans/202612/20261225/20261225_30_M31-P04_the_program_of_a_session_is_told_the_id_of_its_session_plan.md) (1.0.0)
 - Branch: `phase/M31-P04-a-session-knows-its-id`
 - Verdict: pending (the inspection in the installed program is owed until the owner starts Lico again)
