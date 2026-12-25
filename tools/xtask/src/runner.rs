@@ -4,11 +4,126 @@
 use crate::components::Component;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
+
+static NEXT_JOB_TMP: AtomicU64 = AtomicU64::new(0);
+
+fn non_empty_path(raw: Option<&OsStr>) -> Option<PathBuf> {
+    let raw = raw?;
+    if raw.is_empty() {
+        return None;
+    }
+    if raw.to_str().is_some_and(|s| s.trim().is_empty()) {
+        return None;
+    }
+    Some(PathBuf::from(raw))
+}
+
+fn gate_job_tmp(root: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(root.join("private").join("gate.toml")).ok()?;
+    let value = crate::toml::parse(&text).ok()?;
+    let raw = value.get("job_tmp")?.as_str()?;
+    if raw.trim().is_empty() {
+        return None;
+    }
+    Some(PathBuf::from(raw))
+}
+
+/// Resolves the base directory for per-run test temporary folders in precedence order:
+/// (1) `LICO_JOB_TMP` (if set and non-empty),
+/// (2) `job_tmp` in `<root>/private/gate.toml` (if present and non-empty),
+/// (3) `inherited_tmpdir` (if set and non-empty), falling back to `std::env::temp_dir()`.
+pub fn resolve_job_tmp_from(root: &Path, lico_job_tmp: Option<&OsStr>, inherited_tmpdir: Option<&OsStr>) -> PathBuf {
+    if let Some(dir) = non_empty_path(lico_job_tmp) {
+        return dir;
+    }
+    if let Some(dir) = gate_job_tmp(root) {
+        return dir;
+    }
+    if let Some(dir) = non_empty_path(inherited_tmpdir) {
+        return dir;
+    }
+    std::env::temp_dir()
+}
+
+/// Resolves the base directory for per-run test temporary folders from the process environment and `<root>/private/gate.toml`.
+pub fn resolve_job_tmp(root: &Path) -> PathBuf {
+    resolve_job_tmp_from(root, std::env::var_os("LICO_JOB_TMP").as_deref(), std::env::var_os("TMPDIR").as_deref())
+}
+
+fn component_root(component: &Component) -> &Path {
+    // Components live at `<root>/components/<name>`.
+    component.dir.parent().and_then(Path::parent).unwrap_or(Path::new("."))
+}
+
+/// A short unique per-run temporary directory that is removed automatically on drop.
+pub struct JobTmpDir {
+    path: PathBuf,
+}
+
+impl JobTmpDir {
+    pub fn create(base: &Path) -> Result<Self, String> {
+        std::fs::create_dir_all(base).map_err(|e| format!("job tmp base {}: {e}", base.display()))?;
+        let pid = std::process::id();
+        for _ in 0..1024 {
+            let seq = NEXT_JOB_TMP.fetch_add(1, Ordering::Relaxed);
+            let candidate = base.join(format!("lx-{pid:x}-{seq:x}"));
+            match std::fs::create_dir(&candidate) {
+                Ok(()) => return Ok(Self { path: candidate }),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(format!("job tmp {}: {e}", candidate.display())),
+            }
+        }
+        Err(format!("job tmp {}: could not allocate a unique subdirectory", base.display()))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for JobTmpDir {
+    fn drop(&mut self) {
+        remove_job_tmp(&self.path);
+    }
+}
+
+fn remove_job_tmp(path: &Path) {
+    if std::fs::remove_dir_all(path).is_ok() {
+        return;
+    }
+    #[cfg(unix)]
+    make_tree_writable(path);
+    let _ = std::fs::remove_dir_all(path);
+}
+
+#[cfg(unix)]
+fn make_tree_writable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = std::fs::symlink_metadata(path) else { return };
+    if meta.file_type().is_symlink() {
+        return;
+    }
+    let mut perms = meta.permissions();
+    let extra = if meta.is_dir() { 0o700 } else { 0o600 };
+    let mode = perms.mode();
+    if mode & extra != extra {
+        perms.set_mode(mode | extra);
+        let _ = std::fs::set_permissions(path, perms);
+    }
+    if meta.is_dir() {
+        if let Ok(rd) = std::fs::read_dir(path) {
+            for entry in rd.flatten() {
+                make_tree_writable(&entry.path());
+            }
+        }
+    }
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Run {
@@ -156,7 +271,9 @@ impl WatchGuard<'_> {
     }
 }
 
-fn measured_with(mut command: Command, sampler: &Sampler) -> Result<(String, f64, f64), String> {
+fn measured_with(mut command: Command, sampler: &Sampler, job_tmp_base: &Path) -> Result<(String, f64, f64), String> {
+    let job_tmp = JobTmpDir::create(job_tmp_base)?;
+    command.stdin(Stdio::null()).env("TMPDIR", job_tmp.path());
     let start = Instant::now();
     let child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     let watch = sampler.watch(child.id());
@@ -169,8 +286,9 @@ fn measured_with(mut command: Command, sampler: &Sampler) -> Result<(String, f64
 
 /// Runs `command` to its end and returns its stdout, the wall time and the peak of its process tree.
 pub(crate) fn measured(command: Command) -> Result<(String, f64, f64), String> {
+    let base = resolve_job_tmp(Path::new("."));
     let sampler = Sampler::start(page_size());
-    measured_with(command, &sampler)
+    measured_with(command, &sampler, &base)
 }
 
 fn has_gate_profile(root: &Path) -> bool {
@@ -273,13 +391,14 @@ pub fn compile_many(root: &Path, components: &[&Component], target: &Path) -> Re
     Ok((binaries, compile_s))
 }
 
-fn run_one_compiled(component: &Component, binaries: &[String], compile_s: f64, sampler: &Sampler) -> (Result<Run, String>, String) {
+fn run_one_compiled(root: &Path, component: &Component, binaries: &[String], compile_s: f64, sampler: &Sampler) -> (Result<Run, String>, String) {
     let mut run = Run { compile_s, ..Run::default() };
     let mut failures = Vec::new();
+    let job_tmp_base = resolve_job_tmp(root);
     for exe in binaries {
         let mut command = Command::new(exe);
         command.current_dir(&component.dir).env("CARGO_MANIFEST_DIR", &component.dir).env("CARGO_PKG_NAME", &component.name);
-        let (text, wall, peak) = match measured_with(command, sampler) {
+        let (text, wall, peak) = match measured_with(command, sampler, &job_tmp_base) {
             Ok(v) => v,
             Err(e) => return (Err(format!("{}: {e}", component.name)), failures.join("\n")),
         };
@@ -323,7 +442,7 @@ pub fn run_compiled_many(components: &[&Component], binaries: &BTreeMap<String, 
                     let idx = next.fetch_add(1, Ordering::Relaxed);
                     let Some(component) = components.get(idx) else { break };
                     let exes = binaries.get(&component.name).map(Vec::as_slice).unwrap_or(&[]);
-                    let (result, failure_text) = run_one_compiled(component, exes, compile_s, &sampler);
+                    let (result, failure_text) = run_one_compiled(component_root(component), component, exes, compile_s, &sampler);
                     results.lock().unwrap_or_else(|e| e.into_inner())[idx] = Some(BatchOutcome { name: component.name.clone(), result, failure_text });
                 }
             });
@@ -337,7 +456,7 @@ pub fn run(root: &Path, component: &Component, target: &Path) -> Result<Run, Str
     let (binaries, compile_s) = compile_many(root, &[component], target)?;
     let exes = binaries.get(&component.name).map(Vec::as_slice).unwrap_or(&[]);
     let sampler = Sampler::start(page_size());
-    let (result, failure_text) = run_one_compiled(component, exes, compile_s, &sampler);
+    let (result, failure_text) = run_one_compiled(root, component, exes, compile_s, &sampler);
     if !failure_text.is_empty() {
         eprintln!("{failure_text}");
     }
