@@ -274,6 +274,51 @@ def test_a_conversation_named_with_no_account_is_continued_in_the_home_that_keep
             host.stop()
 
 
+def _answers_of(path: Path, *models: str) -> None:
+    """Adds an answer of each model to a record, as Claude Code writes them, and leaves the time of the record as it was."""
+    mtime = path.stat().st_mtime
+    with path.open("a") as record:
+        for model in models:
+            record.write(json.dumps({"type": "assistant", "message": {"role": "assistant", "model": model, "content": [{"type": "text", "text": "ok"}]}}) + "\n")
+    os.utime(path, (mtime, mtime))
+
+
+def test_a_conversation_that_is_taken_over_goes_on_with_the_model_it_last_ran_on_unless_one_is_chosen():
+    """M31-P03."""
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        proj = (root / "proj").resolve()
+        proj.mkdir(mode=0o700)
+        host, _log, home, c_rec = _host(directory, root)
+        try:
+            conn = Conn(host.socket)
+            acc = account(conn, "ClaudeWork", "claude")
+            before, of_account = int(time.time() - 3600), root / "state" / "accounts" / acc / "claude"
+            _answers_of(_seed_claude_jsonl(of_account, "p", "cl-switched", str(proj), "began on one model", "answer", before), "claude-first-1", "claude-second-2", "<synthetic>")
+            _answers_of(_seed_claude_jsonl(of_account, "p", "cl-chosen", str(proj), "the person chooses", "answer", before), "claude-second-2")
+            _seed_claude_jsonl(of_account, "p", "cl-names-none", str(proj), "a record that names no model", "answer", before)
+            _answers_of(_seed_claude_jsonl(home / ".claude", "p", "cl-of-the-own-home", str(proj), "work from before Lico", "answer", before), "claude-third-3")
+            base, shown = dict(op="session.create", kind="claude", cwd=str(proj), mode="auto"), {}
+
+            def started(sid: str, **more) -> list:
+                made = conn.call(**base, resume_id=sid, **more)
+                assert made["ok"] == 1, made
+                shown[sid] = conn.call(op="session.choices", session=made["session"])["model"]
+                return wait_for(lambda: next((av for av in argv_of(c_rec) if sid in av), None))
+
+            argv = started("cl-switched", account=acc)
+            assert argv[argv.index("--model") + 1] == "claude-second-2", "the last answer of the conversation itself, not a line the program made up"
+            assert "model" not in conn.call(op="session.options")["last"], "what the new-session form offers again is what the person chose, and he chose none"
+            argv = started("cl-chosen", account=acc, model="opus")
+            assert argv[argv.index("--model") + 1] == "opus" and conn.call(op="session.options")["last"]["model"] == "opus", "a model the person chose stays"
+            assert "--model" not in started("cl-names-none", account=acc), "a record that names none: the program's own default"
+            argv = started("cl-of-the-own-home")
+            assert argv[argv.index("--model") + 1] == "claude-third-3", "a conversation of the person's own home, found with no account named"
+            assert shown == {"cl-switched": "default", "cl-chosen": "opus", "cl-names-none": "default", "cl-of-the-own-home": "default"}, "the choice of the session is what the person chose"
+        finally:
+            host.stop()
+
+
 def test_an_empty_resume_says_how_many_chats_of_the_folder_are_under_other_accounts_and_homes_and_names_no_title():
     with usual_umask(), private_dir() as directory:
         root = Path(directory)

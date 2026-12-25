@@ -218,6 +218,13 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
     let remote_acct = bound
         .as_deref()
         .and_then(|acc| crate::accounts::of(shared).lock().unwrap().ssh_host(acc).map(|h| (acc.to_string(), h)));
+    // a conversation that is taken up again goes on with the model it last ran on, unless one was chosen (`M31-P03`): its record on this machine says which.
+    // The choice of the session stays none, so the new-session screen offers no model the person did not choose.
+    let model_opt = model_opt.or_else(|| {
+        let (conversation, folder) = (resume.as_deref().filter(|_| remote_acct.is_none())?, session.lock().unwrap().settings.cwd.clone()?);
+        let home = bound.as_deref().or_else(|| crate::native::id_of("claude"));
+        crate::chats::model_of(shared, "claude", home, &folder, conversation, &crate::chats_port::HostAccountsPort)
+    });
     let mut broker: Option<std::sync::Arc<std::sync::atomic::AtomicBool>> = None;
     let stop_broker = |broker: &Option<std::sync::Arc<std::sync::atomic::AtomicBool>>| {
         if let Some(stop) = broker {

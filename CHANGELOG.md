@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.29 — 2026-12-25 (`M31-P03`)
+
+- **A Claude Code conversation that is taken over goes on with the model it last ran on.** Until now a conversation you continued in Lico started with the default model of the home it runs in, whatever it had run on (a conversation of a program whose settings name another model changed its model at the take-over). Lico now reads the model from the conversation's own record, the one its last answer names, and gives it to the program (`--model`). A model you name (`--model`, the dialog) stays; a record that names none starts with the program's default, as before.
+- The new-session screen still offers again the model you chose last, not one a take-over read from a record.
+- **Limits**: Claude Code only. A Codex conversation and a conversation kept on another computer start with the program's own default. Whether the real program runs the next turn on the model it is given is the program's; Lico's tests use its stand-in, and the installed Claude Code 2.1.358 says it takes a model's full name.
+- `lico-chats 0.0.6` (`chats::model_of`).
+- The check of a change that only adds to what a component shows (a new public function) is short too: no module that was a user names what was not there (`src/lico_measure/inside.py`). This change ran 40 test files; its first form, with the lookup in the creation of a session, selected 193.
+
 ## 0.10.28 — 2026-12-25 (`M31-P02b`)
 
 - Nothing of the program changes. **The check of a change inside a component is short.** A change of a source of a component that leaves what other crates can name of it as it was (a private function, a helper of the crate, the body of a function, a private constant or type) runs the component's own tests and the tests of the component's own area, and no test of the other modules that use the component (`src/lico_measure/inside.py`, the table `[component_areas]` of `tests/testmap.toml`). For `lico-chats` that is 25 of 213 test files where it was 192; the change of 0.10.27 is of this kind, the change of 0.10.26 (a new public function) is not and is asked as before.

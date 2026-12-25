@@ -11,6 +11,7 @@ pub mod kept;
 mod kin;
 mod latest;
 mod live;
+mod model;
 mod others;
 mod seed;
 mod turns;
@@ -580,6 +581,16 @@ pub fn homes_of(shared: &Shared, provider: &str, cwd: &str, session: &str, port:
     homes.sort();
     homes.dedup();
     homes
+}
+
+/// The model the Claude Code conversation `session` last ran on, read from its record on this machine in the home of `account` (`M31-P03`); none for another
+/// provider, a record that is not here or cannot be read, and a record that names none.
+pub fn model_of(shared: &Shared, provider: &str, account: Option<&str>, cwd: &str, session: &str, port: &dyn AccountsPort) -> Option<String> {
+    let mut request = Map::new();
+    request.insert("cwd".into(), json!(cwd));
+    let found = if provider == "claude" { collect(shared, &request, port).ok()? } else { return None };
+    let kept = |i: &ChatItem| i.provider == provider && i.provider_session == session && i.account.as_deref() == account && i.ssh_host.is_none();
+    model::last(&found.items.into_iter().find(kept)?.file?)
 }
 
 pub(super) fn item_json(it: &ChatItem) -> Value {

@@ -646,7 +646,7 @@ def select(paths, tmap=None, files=None, root=REPO, base=None, _index=None):
             elif (own := set(tmap.get("component_areas", {}).get(name, ()))) and inside_change(path, base, root)[0]:
                 result.components |= {name} | {packages[d][0] for d in dependents}
                 result.files |= {f for f in test_files if runs(f, own)}
-                result.reasons.append((path, f"component {name}, a change that leaves what other crates can name of it as it was: its own tests and the tests of its area ({', '.join(sorted(own))}), and no test of the other modules that use it"))
+                result.reasons.append((path, f"component {name}, a change that leaves what other crates could name of it as it was: its own tests and the tests of its area ({', '.join(sorted(own))}), and no test of the other modules that use it"))
             else:
                 ensure_rust()
                 result.components |= {name} | {packages[d][0] for d in dependents}

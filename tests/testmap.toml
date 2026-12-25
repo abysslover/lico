@@ -463,7 +463,7 @@ everything = [
 ]
 
 # The area of a component: the tests of the suite that ask what the component does through the real programs. A change of a source of the component
-# that leaves what other crates can name of it as it was (src/lico_measure/inside.py) selects the component's own tests and the tests of these areas,
+# that leaves what other crates could name of it as it was, or only adds to it (src/lico_measure/inside.py), selects the component's own tests and the tests of these areas,
 # and no test of the other modules that use the component. A component without a line here is selected as before: by the modules that use it.
 [component_areas]
 "lico-chats" = ["chats", "host_held", "gui_held"]      # the list of chats, and which of them another program holds (SES-07)

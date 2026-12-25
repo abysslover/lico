@@ -154,11 +154,13 @@ def test_a_change_that_leaves_the_face_of_a_component_as_it_was_selects_its_own_
         write(root, {KEEP: text})
         got, why = asked(root)
         assert got.files == {GUARD, OWN} and got.components == {"lico-a", "lico-b"} and not got.cargo and not got.everything, (what, why)
-        assert "what other crates can name of it" in why and "the tests of its area (own)" in why, what
+        assert "what other crates could name of it" in why and "the tests of its area (own)" in why, what
     write(root, {KEEP: KEEP_TEXT, "components/a/src/near.rs": "pub(crate) fn near() -> u8 {\n    1\n}\n"})
     assert asked(root, "components/a/src/near.rs")[0].files == {GUARD, OWN}, "a new file that shows nothing"
+    write(root, {KEEP: KEEP_TEXT + "\npub fn far(n: usize) -> usize {\n    n\n}\n"})
+    assert asked(root)[0].files == {GUARD, OWN}, "a new public function: no module that was a user names it, and the one that begins to is a change of its own"
     face_edits = {
-        "a new public function": KEEP_TEXT + "\npub fn far(n: usize) -> usize {\n    n\n}\n",
+        "a public constant taken away": KEEP_TEXT.replace("pub const CAP: usize = 4;\n", ""),
         "a public signature": KEEP_TEXT.replace("pub fn add(&mut self, more: usize) -> bool {", "pub fn add(&mut self, more: usize, twice: bool) -> bool {"),
         "a public constant": KEEP_TEXT.replace("pub const CAP: usize = 4;", "pub const CAP: usize = 5;"),
         "a field of a public type": KEEP_TEXT.replace("pub struct Keep { solid: usize }", "pub struct Keep { solid: usize, more: u8 }"),

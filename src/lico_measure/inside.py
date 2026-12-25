@@ -3,7 +3,8 @@
 A module of the host can use of a component only what the component shows to other crates: its plain `pub` items, the fields and variants of its public
 types, the items of its public traits, its `impl` blocks. A change that leaves all of that as it was (a new private function, a `pub(super)` helper, the
 body of a function, a private constant, a private type) cannot change what a user of the component can name, and the build that every gate makes fails
-when a user no longer fits. Whether the change alters what the component DOES is asked of the component's own tests and of the tests of the component's
+when a user no longer fits. A change that only adds to it (a new public function, M31-P03) is the same to every module that was a user before: none of
+them names what was not there, and the module that begins to use the addition is a change of its own, selected by its own rule. Whether the change alters what the component DOES is asked of the component's own tests and of the tests of the component's
 own area (`[component_areas]` of tests/testmap.toml), not of the tests of every module that names the component: that is what `lico_measure.testmap`
 selects for such a change.
 
@@ -106,8 +107,9 @@ def inside_change(path, base, root=REPO):
         return False, "the file is gone"
     before = git_show(root, base or "HEAD", path) or ""                     # a new file: nothing of it was shown before
     try:
-        if public_lines(before) != public_lines(now):
-            return False, "what other crates can name of it changed"
+        rest = iter(public_lines(now))
+        if not all(line in rest for line in public_lines(before)):          # every line that was shown still is, in its order: nothing but additions
+            return False, "what other crates could name of it changed (a line that was shown is gone or is another)"
     except ValueError as e:
         return False, str(e)
     return True, ""

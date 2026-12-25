@@ -6,11 +6,11 @@
       "seconds": 30
     },
     "compile_s": 0.1,
-    "peak_mib": 65.4,
-    "wall_s": 0.95
+    "peak_mib": 83.7,
+    "wall_s": 0.94
   },
   "date": "2026-12-25",
-  "hash": "db3034e5be9313c739a60deb248597f7e5d97df35f0a634baf81a91310c0c98e",
+  "hash": "626bf24ab04ed76733a17c3308e1e76e318248223dd07bcdca0f7ec2ca3534c1",
   "inputs": {
     "dependencies": [
       {
@@ -74,11 +74,11 @@
     "files": [
       [
         "Cargo.toml",
-        "364a2c55fcbd6d9570340f04399d4e534eec6b1a0c3fd4b8a6c5fae18ac838a6"
+        "9f0d42326f92a3c1980c739fbfc06994babf67293dc66826d046a8c72115e922"
       ],
       [
         "SPEC.md",
-        "96b2c7a0dc8daaa786ee1d4616c5383a0e3df87db3847f4a9eb469a3c50e48ad"
+        "806acbb5495cc09eb9827a5b2728cb60f16f08897659cc1e352b4e13d88969e0"
       ],
       [
         "src/chats/agy.rs",
@@ -126,7 +126,11 @@
       ],
       [
         "src/chats/mod.rs",
-        "66e703d07730f0974e4b634644a1ee3739fdbe1408fede37c2d0fefd51794035"
+        "1126002ce6eb5fade9b9919890ea0e19f6f4ab4bfce81915a8520c337a775c20"
+      ],
+      [
+        "src/chats/model.rs",
+        "a1d359871ed8fc00efcd5fd7115084afc035278d474c77957ae9bfac5a206610"
       ],
       [
         "src/chats/others.rs",
@@ -189,12 +193,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 77,
+    "count": 78,
     "failed": 0,
     "ignored": 0,
-    "passed": 77
+    "passed": 78
   },
-  "surface_hash": "fda049566b2c9f422dd137f5b1cbf3259e53fdb287ce947530da3f9737e8b725",
+  "surface_hash": "406b39efbb953dde518e0e06f9cce33418066964f8f6e82baeb8be2ee32f0863",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.5"
+  "version": "0.0.6"
 }
