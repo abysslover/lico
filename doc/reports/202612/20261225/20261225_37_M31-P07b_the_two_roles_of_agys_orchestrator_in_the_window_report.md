@@ -1,7 +1,8 @@
 # M31-P07b Report: The two roles of agy's Orchestrator in the window
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #75, main at d543a8fb
+- Version: 1.0.1
 - Plan: [M31-P07b plan](../../../plans/202612/20261225/20261225_36_M31-P07b_the_two_roles_of_agys_orchestrator_in_the_window_plan.md) (1.0.0)
 - Branch: `phase/M31-P07b-the-two-roles-in-the-window`
 - Verdict: pending (the owner's look at the window; whether the program takes the roles is card OD-247)
