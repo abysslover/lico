@@ -1,7 +1,8 @@
 # M31-P02b Report: A change inside a component runs the tests of its own area
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #69, main at 64fc2331
+- Version: 1.0.1
 - Plan: [M31-P02b plan](../../../plans/202612/20261225/20261225_26_M31-P02b_a_change_inside_a_component_runs_the_tests_of_its_own_area_plan.md) (1.0.1)
 - Branch: `phase/M31-P02b-inside-change`
 - Approved: the owner's words of 2026-12-25 on the speed of this work
