@@ -91,13 +91,17 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                                  delete a session: its process, log and workspace (a folder you chose is never touched; `purge` is the same)\n\
   session send ID --conversation --from ID2   hand the whole conversation of Claude session ID2 to ID, as a file in its folder (the host reads the program's record)
   session send ID TEXT|- [--from ID2 | --request-id RID] [--image FILE]... [--wait [--timeout S]]\n\
+                                 ID and ID2 are the id of a session, the name it was given, or the first 7 or more characters of its id;\n\
+                                 a name that two sessions have is refused with their ids\n\
                                  send input (- reads it from standard input; at most 64 KiB, newlines and tabs allowed);\n\
                                  --image attaches 1..=4 PNG files (`local` and `claude` single-image); --wait waits for the turn\n\
                                  and prints one JSON object with the reconstructed `answer` and host `notes`;\n\
                                  the request id is printed first, so after a timeout the\n\
                                  same command with --request-id RID cannot send the text twice;\n\
                                  with --from ID2 it is that session's text to ID: the host adds the header\n\
-                                 [from session 'NAME' (ID7) | HH:MM | message | SIZE] and saves a long text as a file
+                                 [from session 'NAME' (ID7) | HH:MM | message | SIZE] and saves a long text as a file;\n\
+                                 with --from and --wait the answer of the turn that text starts is printed, as for a plain input,\n\
+                                 so a command in a session asks another and reads its answer: --from \"$LICO_SESSION\"
   input status ID RID            state of an earlier request id\n\
   session watch ID [--after N] [--seconds S]\n\
   approval answer SESSION N allow|deny [--keep]   (--keep: with allow, a send of this agent to the same session needs no more questions while the session lives; a request to make a session is asked each time)\n\

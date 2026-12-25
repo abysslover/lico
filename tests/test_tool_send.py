@@ -355,8 +355,10 @@ def test_a_text_over_the_body_limit_is_refused_whole_with_the_reason_and_one_und
     wait_for(lambda: heads(world.log, target))
     stored = [p for p in (Path(world.directory) / "handoff" / target).rglob("*") if p.is_file()]
     assert len(stored) == 1 and stored[0].read_text().endswith("\n\n" + text), "the whole text, nothing cut"
-    assert wait_for(lambda: any(r.startswith(">> approved and done: ") and "(file)" in r for r in records(world.log, caller)))
-    assert not any("handoff" in r for r in records(world.log, caller)), "and the caller is not told where the file is"
+    said = wait_for(lambda: [r for r in records(world.log, caller) if r.startswith(">> approved and done: ") and "(file)" in r])
+    # The host's own words to the caller, and no other record: the receiver's answer comes back to the caller as a turn of its own, and the stand-in repeats all it was given,
+    # the place of its file too. Which of the two reaches the caller first is not fixed, so every record of the caller was a question of time, not of what the host says.
+    assert not any("handoff" in r or "_message.md" in r for r in said), "and the host does not tell the caller where the file is"
 
 
 def test_a_closed_session_cannot_send_with_the_credential_it_had_and_a_resumed_one_has_a_new_credential(world):

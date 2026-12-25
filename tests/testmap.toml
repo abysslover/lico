@@ -468,6 +468,7 @@ everything = [
 [component_areas]
 "lico-chats" = ["chats", "host_held", "gui_held"]      # the list of chats, and which of them another program holds (SES-07)
 "lico-agy" = ["agy"]                                    # the program of agy as a session: what it is started with and what is said to it
+"lico-cli" = ["cli", "host_tools"]                       # the command line: what it asks the host and what it prints
 
 [acceptance]
 # Test files whose every test is marked `acceptance`: the daily run collects nothing from them (pytest rc 5),

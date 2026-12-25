@@ -23,6 +23,8 @@ pub enum HistoryBefore {
 pub enum SendMode {
     Conversation { from: String },
     PeerText { from: String, text: String },
+    /// A session's text to another, and the answer of the turn it starts is waited for (`M31-P05`).
+    PeerWait { from: String, text: String, timeout_s: u64 },
     Direct { text: String, request_id: Option<String>, images: Vec<String>, wait: bool, timeout_s: u64 },
 }
 
@@ -291,10 +293,10 @@ pub fn parse_send(args: &[&str]) -> Result<(String, SendMode), &'static str> {
     }
     if let Some(from_id) = from {
         let Some(msg) = text else { return Err("usage") };
-        if !images.is_empty() || wait || has_timeout || request_id.is_some() {
+        if !images.is_empty() || request_id.is_some() || (has_timeout && !wait) {
             return Err("usage");
         }
-        return Ok((id.to_string(), SendMode::PeerText { from: from_id, text: msg }));
+        return Ok((id.to_string(), if wait { SendMode::PeerWait { from: from_id, text: msg, timeout_s } } else { SendMode::PeerText { from: from_id, text: msg } }));
     }
     let Some(msg) = text else { return Err("usage") };
     if images.len() > MAX_CLI_IMAGES || (has_timeout && !wait) {
@@ -450,12 +452,29 @@ impl Drop for SlotGuards {
 /// Executes `lico session send ...`.
 pub fn run_send(socket: &str, rest: &[&str], usage: &str, read_stdin: impl FnOnce() -> String, random_token: impl FnOnce() -> String) {
     let (id, mode) = parse_send(rest).unwrap_or_else(|_| die(1, usage));
+    // a session is named by its id, by its name or by the part of its id a header shows (`session_name`); a word that names none goes to the host as it is, which says so
+    let sessions_of = |op: &str| call(&mut connect(socket), json!({"op": op}))["sessions"].as_array().cloned().unwrap_or_default();
+    let mut sessions = sessions_of("session.list");
+    let words = match &mode {
+        SendMode::Conversation { from } | SendMode::PeerText { from, .. } | SendMode::PeerWait { from, .. } => vec![id.as_str(), from.as_str()],
+        SendMode::Direct { .. } => vec![id.as_str()],
+    };
+    if words.iter().any(|word| !sessions.iter().any(|s| s["session"] == json!(word))) {
+        sessions = sessions_of("status"); // the names are in the status alone: it is asked only when a word is not an id
+    }
+    let named = |word: String| match crate::session_name::resolve(&sessions, &word) {
+        crate::session_name::Named::One(id) => id,
+        crate::session_name::Named::Unknown => word,
+        crate::session_name::Named::Several(line) => die(2, &line),
+    };
+    let id = named(id);
+    let place = |id: &str| sessions.iter().find(|s| s["session"] == json!(id)).and_then(|s| Some((s["generation"].as_i64()?, s["seq"].as_i64().unwrap_or(-1)))).unwrap_or_else(|| die(2, "unknown session"));
     match mode {
         SendMode::Conversation { from } => {
             if from.is_empty() {
                 die(1, "--conversation needs --from ID2, the session whose conversation it is");
             }
-            let reply = call(&mut connect(socket), json!({"op": "transfer.send", "from": from, "to": id, "kind": "conversation"}));
+            let reply = call(&mut connect(socket), json!({"op": "transfer.send", "from": named(from), "to": id, "kind": "conversation"}));
             if reply["ok"] != json!(1) {
                 eprintln!("{}", reply["error"].as_str().unwrap_or("refused"));
             }
@@ -466,11 +485,26 @@ pub fn run_send(socket: &str, rest: &[&str], usage: &str, read_stdin: impl FnOnc
                 die(1, "--from needs the id of the sending session");
             }
             let text = if text == "-" { read_stdin() } else { with_lf(&text) };
-            let reply = call(&mut connect(socket), json!({"op": "transfer.send", "from": from, "to": id, "kind": "text", "text": text}));
+            let reply = call(&mut connect(socket), json!({"op": "transfer.send", "from": named(from), "to": id, "kind": "text", "text": text}));
             if reply["ok"] != json!(1) {
                 eprintln!("{}", reply["error"].as_str().unwrap_or("refused"));
             }
             expect_ok(reply);
+        }
+        SendMode::PeerWait { from, text, timeout_s } => {
+            if from.is_empty() {
+                die(1, "--from needs the id or the name of the sending session");
+            }
+            let (generation, start_seq) = place(&id);
+            let mut sc = subscribed(socket, &id, generation, start_seq);
+            let text = if text == "-" { read_stdin() } else { with_lf(&text) };
+            let reply = call(&mut connect(socket), json!({"op": "transfer.send", "from": named(from), "to": id, "kind": "text", "text": text}));
+            let Some(rid) = reply["request_id"].as_str().filter(|_| reply["ok"] == json!(1)) else {
+                eprintln!("{}", reply["error"].as_str().unwrap_or("refused"));
+                println!("{reply}");
+                std::process::exit(2);
+            };
+            answered(&mut sc, &id, rid, timeout_s, start_seq);
         }
         SendMode::Direct { text, request_id, images, wait, timeout_s } => {
             let mut decoded_images = Vec::with_capacity(images.len());
@@ -483,24 +517,8 @@ pub fn run_send(socket: &str, rest: &[&str], usage: &str, read_stdin: impl FnOnc
             }
 
             let mut conn = connect(socket);
-            let listing = call(&mut conn, json!({"op": "session.list"}));
-            let (generation, start_seq) = listing["sessions"]
-                .as_array()
-                .and_then(|all| all.iter().find(|s| s["session"] == json!(id)))
-                .and_then(|s| Some((s["generation"].as_i64()?, s["seq"].as_i64().unwrap_or(-1))))
-                .unwrap_or_else(|| die(2, "unknown session"));
-
-            let mut sub: Option<Conn> = if wait {
-                let mut sc = connect(socket);
-                let sreply = call(&mut sc, json!({"op": "subscribe", "session": id, "generation": generation, "after": start_seq}));
-                if sreply["ok"] != json!(1) {
-                    die(2, &sreply.to_string());
-                }
-                sc.writer.set_read_timeout(Some(Duration::from_millis(250))).ok();
-                Some(sc)
-            } else {
-                None
-            };
+            let (generation, start_seq) = place(&id);
+            let mut sub: Option<Conn> = wait.then(|| subscribed(socket, &id, generation, start_seq));
 
             let mut slot_names = Vec::with_capacity(decoded_images.len());
             let mut slot_guards = SlotGuards(Vec::new());
@@ -542,25 +560,41 @@ pub fn run_send(socket: &str, rest: &[&str], usage: &str, read_stdin: impl FnOnc
                 std::process::exit(2);
             }
 
-            let mut waiter = TurnWaiter::new(start_seq);
             let Some(mut sc) = sub.take() else { unreachable!() };
-            let status = wait_for_turn(&mut sc, &id, &rid, timeout_s, &mut waiter);
-            let ok = i32::from(matches!(status, "completed" | "waiting"));
-            if status == "timeout" {
-                println!(
-                    "{}",
-                    json!({"ok": 0, "error": "timeout", "session": id, "request_id": rid, "status": "timeout", "answer": waiter.answer(), "notes": waiter.notes, "seq": waiter.last_seq})
-                );
-                std::process::exit(4);
-            }
-            println!(
-                "{}",
-                json!({"ok": ok, "session": id, "request_id": rid, "status": status, "answer": waiter.answer(), "notes": waiter.notes, "seq": waiter.last_seq})
-            );
-            if ok == 0 {
-                std::process::exit(2);
-            }
+            answered(&mut sc, &id, &rid, timeout_s, start_seq);
         }
+    }
+}
+
+/// A connection that hears what session `id` shows after `start_seq`: opened before the text is sent, so that no line of the answer is missed.
+fn subscribed(socket: &str, id: &str, generation: i64, start_seq: i64) -> Conn {
+    let mut sc = connect(socket);
+    let sreply = call(&mut sc, json!({"op": "subscribe", "session": id, "generation": generation, "after": start_seq}));
+    if sreply["ok"] != json!(1) {
+        die(2, &sreply.to_string());
+    }
+    sc.writer.set_read_timeout(Some(Duration::from_millis(250))).ok();
+    sc
+}
+
+/// Waits for the turn that request `rid` started in session `id` and prints the one JSON object of `--wait`: exit 4 after the time given, 2 when the turn failed.
+fn answered(sc: &mut Conn, id: &str, rid: &str, timeout_s: u64, start_seq: i64) {
+    let mut waiter = TurnWaiter::new(start_seq);
+    let status = wait_for_turn(sc, id, rid, timeout_s, &mut waiter);
+    let ok = i32::from(matches!(status, "completed" | "waiting"));
+    if status == "timeout" {
+        println!(
+            "{}",
+            json!({"ok": 0, "error": "timeout", "session": id, "request_id": rid, "status": "timeout", "answer": waiter.answer(), "notes": waiter.notes, "seq": waiter.last_seq})
+        );
+        std::process::exit(4);
+    }
+    println!(
+        "{}",
+        json!({"ok": ok, "session": id, "request_id": rid, "status": status, "answer": waiter.answer(), "notes": waiter.notes, "seq": waiter.last_seq})
+    );
+    if ok == 0 {
+        std::process::exit(2);
     }
 }
 
@@ -690,6 +724,9 @@ mod tests {
         assert!(parse_send(&["s1", "--timeout", "10", "hi"]).is_err());
         assert!(parse_send(&["s1", "--image", "1.png", "--image", "2.png", "--image", "3.png", "--image", "4.png", "--image", "5.png", "hi"]).is_err());
         assert!(parse_send(&["s1", "--conversation", "--from", "s0", "--wait"]).is_err());
+        assert_eq!(parse_send(&["Right", "--from", "Left", "--wait", "--timeout", "30", "hi"]), Ok(("Right".into(), SendMode::PeerWait { from: "Left".into(), text: "hi".into(), timeout_s: 30 })));
+        assert_eq!(parse_send(&["Right", "--from", "Left", "hi"]), Ok(("Right".into(), SendMode::PeerText { from: "Left".into(), text: "hi".into() })));
+        assert!(parse_send(&["Right", "--from", "Left", "--timeout", "30", "hi"]).is_err() && parse_send(&["Right", "--from", "Left", "--wait", "--image", "a.png", "hi"]).is_err());
     }
 
     #[test]

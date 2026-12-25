@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.31 — 2026-12-25 (`M31-P05`)
+
+- **A session asks another session by its name and reads the answer, with one command for every program.** `lico session send` takes the name of a session (the one `lico session rename` or the window gave it) or the first 7 or more characters of its id, which is what the header of a message shows, where it took only the full id. With `--from ID2 --wait` it prints the answer of the turn the text starts, as `--wait` did for a plain input: a command run in a session of Claude Code, Codex or agy asks another session and reads what it said, `lico session send Right --from "$LICO_SESSION" --wait "question"`. The host writes the header that says who sent the text, as before.
+- A name that two sessions have names neither: nothing is sent, and the answer lists their ids.
+- `lico-cli 0.0.7`.
+- **Limits**: the command needs the socket of the host, so it works in a session of your own home (which has `XDG_RUNTIME_DIR` since 0.10.25) and not in a session bound to an account of Lico, which is given no way to the host. A name is taken as it is written (capitals count). The other commands of `lico session` still take the id.
+
 ## 0.10.30 — 2026-12-25 (`M31-P04`)
 
 - **The program of a session is told the id of its own session.** Claude Code, Codex and agy are started with `LICO_SESSION` set to the id of the session they run in (the id `lico status` shows). A command the program runs can read it and hand it to a tool that later sends a line to that session (`lico session send ID ...`): this is what a tool needs to bring the answer to a question back to the session that asked. The name is Lico's own; nothing else of the host's environment is passed, and the lists of names each program gets are otherwise as they were.

@@ -14,5 +14,6 @@ pub mod mcp_stdio;
 pub mod real_screen_cli;
 pub mod sandbox_cli;
 pub mod session_cli;
+mod session_name;
 pub mod settings_cli;
 pub mod terminal_cli;

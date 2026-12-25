@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 10.1,
-    "peak_mib": 4.1,
-    "wall_s": 0.1
+    "compile_s": 0.4,
+    "peak_mib": 4.4,
+    "wall_s": 0.11
   },
   "date": "2026-12-25",
-  "hash": "89083981097c5556e23df6773f6b4f916cdb91da613799d69ca0e3cc47ffcb2d",
+  "hash": "6eefd27765af06b68201579cb079b6d082224c33e5dc869ff1c95b658b336659",
   "inputs": {
     "dependencies": [
       {
@@ -46,11 +46,11 @@
     "files": [
       [
         "Cargo.toml",
-        "d73a41b843c57dd7b218219bc0a239848e8d7c91d89dbca7848ea4b8d14acb20"
+        "cce93bc200c0c1e44afbaff386cb54848a9bbfdbcea55cb499783de72b7d84d2"
       ],
       [
         "SPEC.md",
-        "37e4d32b41d98ce105313a96d714cedca5c4edfb63732db13e790678093b5fd8"
+        "11b5c1491e49d431e97b5c2cc687b2b46331a9a7a5b61e731ff6e3d8ada115e8"
       ],
       [
         "src/archive_cli.rs",
@@ -66,7 +66,7 @@
       ],
       [
         "src/cli.rs",
-        "ae689b4e301a6e92b8a800e83f81ccf8e84f73a9dceb3035b89f5fc5962fecf3"
+        "ddeca7bbad4d25aebd55adb5bb105cf145d92ee435060d7852a3e5f4953e4f27"
       ],
       [
         "src/continue_cli.rs",
@@ -82,7 +82,7 @@
       ],
       [
         "src/lib.rs",
-        "25c8683db976b41e2c776c4bb2d51f85355d8268f42c3624976f7d2e1443e97e"
+        "2cfa9379399f16112178129399ab37fed508262fb1c3d63d3bd4a03bcd737a25"
       ],
       [
         "src/login_cli.rs",
@@ -106,7 +106,11 @@
       ],
       [
         "src/session_cli.rs",
-        "fc2f4148f52c8e74f181d4d3add923d8253dc9a519b1e13a470ed4e4d1bd59ea"
+        "c49d32a18b1b6dfc250f0b88a42235f92844f4adfdd3c3f7edaab99f3a970453"
+      ],
+      [
+        "src/session_name.rs",
+        "03765abfb2659fa8aa4b82149d6fbc0ffa9fb4d9b188b37a2a1c8a6d9e58853f"
       ],
       [
         "src/settings_cli.rs",
@@ -125,12 +129,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 42,
+    "count": 43,
     "failed": 0,
     "ignored": 0,
-    "passed": 42
+    "passed": 43
   },
-  "surface_hash": "9cd48133f7e380dfbb287977529b9d9ac06793ab16573676d584abceff0415bb",
+  "surface_hash": "4a99a405e6876172c9dcf4d3806061d95759cb1c14816671c56f2c9c8f013ddc",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.6"
+  "version": "0.0.7"
 }

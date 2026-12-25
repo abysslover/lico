@@ -1,7 +1,7 @@
 # M31 - Lico Takes The Daily Work Over From Orca
 
 - Status: in_progress
-- Version: 1.0.6
+- Version: 1.0.7
 - Project: Lico
 - Updated: 2026-12-25
 - Follows: M30-P25 (`50a71e0d`, `lico 0.10.24`)
@@ -60,7 +60,7 @@ Not measured that day: Codex; the click on a card of the window; a conversation 
 | M31-P02b | A change inside a component runs the tests of its own area (the owner's word of 2026-12-25 on the speed of this work: a change of a component whose contract stands must not run most of the suite) | `suite select --changed` on a change inside `lico-chats` names 25 of 213 test files, and the gate of such a change is timed | built (`lico 0.10.28`) |
 | M31-P03 | The model a conversation last ran on is read from its record and used at the take-over | the strip shows that model after the take-over | built (`lico 0.10.29`): Claude Code; Codex is asked with its measure in M31-P07 |
 | M31-P04 | An answer to a decision card reaches the Lico session that asked | a card answered on the dashboard arrives as one line in the session | Lico's side built (`lico 0.10.30`): the program of a session is told the id of its session (`LICO_SESSION`). The tool that brings the answer is outside this repository; who changes it is asked on the card OD-244 |
-| M31-P05 | A message to another session by its name, one command for every program | two sessions of different programs exchange a line | not_started |
+| M31-P05 | A message to another session by its name, one command for every program | two sessions of different programs exchange a line | built (`lico 0.10.31`): `lico session send NAME --from "$LICO_SESSION" --wait TEXT` prints the answer; a session bound to an account of Lico has no way to the host and cannot use it |
 | M31-P06 | The hand-over line: a session goes on in another program, started the way the owner starts it today | a session handed from Claude to agy and back | not_started |
 | M31-P07 | Codex and the click on a card measured; the planner and the executor of agy's orchestrator; the memory of a large agy conversation with the program of today | the figures, and the two models in the strip | not_started |
 | M31-P08 | The owner's own sessions move, one at a time, each on his word | his sessions in Lico, Orca with the Lico development only | not_started |

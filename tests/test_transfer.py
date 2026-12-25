@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from lico_measure.p02 import LICO, ProtoConn as Conn
+from lico_measure.p02 import LICO, ProtoConn as Conn, start
 from lico_measure.rig import finished_lines, private_dir
 from lico_measure.sweep import end_all
 from lico_protocol import v1
 
 from tests.adapter_helpers import argv_of, claude_host, new_claude, records, sent_users, status_of, user_text
-from tests.adapter_helpers import codex_host, new_session, sent, wait_for
+from tests.adapter_helpers import claude_args, codex_args, codex_host, new_session, sent, usual_umask, wait_for
 
 HEADER = re.compile(r"\[from session '([^']*)' \((s[0-9a-f]{6})\) \| (\d\d):(\d\d) \| (message|selection) \| (\d+ B|\d+\.\d (?:KiB|MiB))(?:, (\d+) lines?)?\]")
 PERSON = re.compile(r"\[from the person \| (\d\d):(\d\d) \| (message|selection) \| (\d+ B|\d+\.\d (?:KiB|MiB))(?:, (\d+) lines?)?\]")
@@ -353,3 +353,41 @@ def test_a_file_that_cannot_be_stored_is_logged_with_the_kind_of_the_error_and_n
     failed = wait_for(lambda: [l for l in world.host_lines() if f"to={receiver}" in l])
     assert failed == [f"lico-host: transfer failed to={receiver} cause=PermissionDenied"], failed
     assert tag not in (Path(world.directory) / "host.err").read_text() and not world.files(receiver) and world.never_arrived(tag)
+
+
+def test_a_session_asks_a_session_of_another_program_by_its_name_and_reads_the_answer_and_a_name_of_two_is_refused():
+    """`M31-P05`: one command for every program. The sender and the receiver are named as a person names them, the host writes the header, and the answer of the turn comes back on the command line."""
+    with private_dir() as directory:
+        (c_args, c_received), (x_args, x_received) = claude_args(directory), codex_args(directory)
+        with usual_umask():
+            host, log = start(directory, extra=c_args + x_args, sessions=0, producing=0, history=0, retain=100000)
+        try:
+            conn = Conn(host.socket)
+            left = new_claude(conn, name="Left")[0]
+            right = conn.call(op="session.create", kind="codex", name="Right")["session"]
+            both = World(directory, host, log, c_received)
+            # Claude asks Codex, both by name: the program of the receiver gets the text under the host's header, and the command prints the answer of that turn
+            ping = f"{mark()} ping"
+            asked = both.cli("session", "send", "Right", ping, "--from", "Left", "--wait", "--timeout", "15")
+            assert asked.returncode == 0, (asked.stdout, asked.stderr)
+            answer = json.loads(asked.stdout)
+            assert (answer["ok"], answer["session"], answer["status"]) == (1, right, "completed") and answer["answer"].strip(), answer
+            got = [m["params"]["input"][0]["text"] for m in sent(x_received) if m.get("method") == "turn/start" and ping in m["params"]["input"][0]["text"]]
+            assert len(got) == 1 and (head := HEADER.fullmatch(got[0].split("\n")[0])) and (head[1], head[2]) == ("Left", left[:7]), got
+            # and Codex asks Claude, the receiver named by the part of its id that the header showed
+            pong = f"{mark()} pong"
+            back = both.cli("session", "send", left[:7], pong, "--from", "Right", "--wait", "--timeout", "15")
+            assert back.returncode == 0, (back.stdout, back.stderr)
+            answer = json.loads(back.stdout)
+            assert (answer["ok"], answer["session"], answer["status"]) == (1, left, "completed") and answer["answer"].strip(), answer
+            head = HEADER.fullmatch(both.arrived(pong).split("\n")[0])
+            assert head and (head[1], head[2]) == ("Right", right[:7])
+            # a name that two sessions have names neither: nothing is sent, and the answer lists them
+            twin = new_claude(conn, name="Right")[0]
+            lost = f"{mark()} lost"
+            refused = both.cli("session", "send", "Right", lost, "--from", "Left")
+            assert refused.returncode == 2 and right in refused.stderr and twin in refused.stderr and "Name one by its id" in refused.stderr, refused.stderr
+            assert both.cli("session", "send", "Nobody", lost, "--from", "Left").returncode == 2
+            assert both.never_arrived(lost) and not [m for m in sent(x_received) if lost in json.dumps(m)]
+        finally:
+            host.stop()
