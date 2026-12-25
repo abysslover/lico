@@ -1,8 +1,8 @@
 # M31-P02 Report: A conversation is taken over at once and its home is found
 
 - Status: done (2026-12-25)
-- Published: 2026-12-25, pull request #67, main at ac66a288
-- Version: 1.0.2
+- Published: 2026-12-25, pull request #68, main at 3114e7d0
+- Version: 1.0.3
 - Plan: [M31-P02 plan](../../../plans/202612/20261225/20261225_22_M31-P02_a_conversation_is_taken_over_at_once_and_its_home_is_found_plan.md) (1.0.1)
 - Branch: `phase/M31-P02-take-over-at-once`
 - Verdict: pending (nothing of the window's look changed; the logs of the tests and of the measure with the real program are the evidence, and the inspection in the installed program is owed, see below)
