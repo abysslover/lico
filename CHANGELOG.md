@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.24 — 2026-12-25 (`M30-P25`)
+
+- **Nothing you see changes. Warm one-line held edits in both `core.rs` and `creds.rs` are now well under ten seconds end-to-end with zero coverage reduction and unchanged release binary optimization.**
+  - **Guard git-batching and fast paths (`tests/test_tab_press_rule.py`, `tests/test_no_hidden_characters.py`)**: `test_tab_press_rule.py` loads clean tracked Rust blobs through `git ls-files -s -z` and `git cat-file --batch` with a dirty/untracked overlay and cached `REPO` snapshot (`0.919 s` wall standalone); `test_no_hidden_characters.py` sorts without constructing `Path` keys and adds a `SUSPECT` regex fast path in `found_in()` (`0.513 s` wall standalone, `6 passed in 0.39 s`).
+  - **`solid` incremental mirroring, single-pass lexing, and `opt-level=0` gate override (`src/lico_measure/solid.py`, `tools/xtask/src/runner.rs`)**: `solid._mirror` is content-addressed and incremental with `receipts.git_index_digests`, atomic `<tree>.mirror.json` state, a shared byte cache, and parallel tree updates; `solid._cargo_test` and `xtask` `compile_args` pass `--config profile.gate.package.lico-core.opt-level=0` when `[profile.gate]` is present (leaving `Cargo.toml` untouched for release startup speed); `rustc -vV` is cached, `blanked()` uses regex masking and single-pass `both=True`, and `_test_lines()` skips `parts()` when `"test"` is absent.
+  - **Lazy Rust scan, `pygraph` disk cache, and `suite` hash reuse (`src/lico_measure/pygraph.py`, `testmap.py`, `suite.py`)**: `pygraph.py` persists import edges in `private/receipts/pygraph_cache.json`, `testmap.select()` runs `_rust_scan` lazily, and `suite.py` reuses the already-computed `hashes` map inside `_xtask_inputs_hash()` and `_xtask_arch_inputs_hash()` (`testmap.select(["components/core/src/core.rs"])` `0.124 s - 0.129 s`, post-gate hook dry check `0.50 s - 0.62 s`).
+  - **Verification**: `cargo test --offline -p lico-xtask` 48/48 passed (0 warnings), 8 Python guard/selection files 118 passed in `61.47 s`, `xtask check`/`verify` clean, `solid list` 77 records and 0 to measure again. Warm `core.rs` held edit: `12.44 s` (M30-P24) -> **`5.69 s`** all-5 (`5.49 s` w/o dup `stale`, 2.19x faster) and `11.31 s` -> **`5.42 s - 5.45 s`** receipt-warm (`8.23 s` even on cold mirror); warm `creds.rs`: `12.70 s` -> **`5.04 s`** (`4.83 s` w/o dup `stale`, 2.52x faster; `5.96 s` cold mirror); non-held `core.rs` literal edit still stales all 12 dependents and fails `surface-check` (`0.60 s` total).
+- **Limits**: the five kernel faults that wait the full patience, the two constant 20 s waits, and the single test failure under 64 concurrent copies remain as M30-P20 left them.
+
 ## 0.10.23 — 2026-12-25 (`M30-P24`)
 
 - **Nothing you see changes. Guard scanning, `xtask` hashing and module-graph analysis, and release reproducibility acceptance are significantly faster with zero coverage reduction.**

@@ -1,7 +1,7 @@
 # M30 - A Conversation Lives Where The Work Was Done
 
-- Status: done (closed on 2026-12-23 with `lico 0.10.3`, pull requests #42 to #45; opened again the same day by the owner's word for what it left undone; closed again the same day with `lico 0.10.11`, after the phases M30-P05 to M30-P12; M30-P13 added the same day by the owner's word on the report of M30-P12, `lico 0.10.12`; M30-P14 added on 2026-12-24 by the owner's word on the report of M30-P13, `lico 0.10.13`; M30-P15 added on 2026-12-25 by the standing word to go on, `lico 0.10.14`; M30-P16 added the same day by the same word, `lico 0.10.15`; M30-P17 added the same day by the owner's word on the report of M30-P16, `lico 0.10.16`; M30-P18 added the same day by the same word, `lico 0.10.17`; M30-P19 added the same day by the owner's word on the report of M30-P18, `lico 0.10.18`; M30-P20 added the same day as the next step that M30-P19 named, `lico 0.10.19`; M30-P21 added the same day as the next step that M30-P20 named, `lico 0.10.20`; M30-P22 added the same day as the next step that M30-P21 named, `lico 0.10.21`; M30-P23 added the same day for the follow-ups that M30-P22 named, `lico 0.10.22`; M30-P24 added the same day for faster guards, `xtask` hashing/graph, and parallel acceptance, `lico 0.10.23`)
-- Version: 1.1.17
+- Status: done (closed on 2026-12-23 with `lico 0.10.3`, pull requests #42 to #45; opened again the same day by the owner's word for what it left undone; closed again the same day with `lico 0.10.11`, after the phases M30-P05 to M30-P12; M30-P13 added the same day by the owner's word on the report of M30-P12, `lico 0.10.12`; M30-P14 added on 2026-12-24 by the owner's word on the report of M30-P13, `lico 0.10.13`; M30-P15 added on 2026-12-25 by the standing word to go on, `lico 0.10.14`; M30-P16 added the same day by the same word, `lico 0.10.15`; M30-P17 added the same day by the owner's word on the report of M30-P16, `lico 0.10.16`; M30-P18 added the same day by the same word, `lico 0.10.17`; M30-P19 added the same day by the owner's word on the report of M30-P18, `lico 0.10.18`; M30-P20 added the same day as the next step that M30-P19 named, `lico 0.10.19`; M30-P21 added the same day as the next step that M30-P20 named, `lico 0.10.20`; M30-P22 added the same day as the next step that M30-P21 named, `lico 0.10.21`; M30-P23 added the same day for the follow-ups that M30-P22 named, `lico 0.10.22`; M30-P24 added the same day for faster guards, `xtask` hashing/graph, and parallel acceptance, `lico 0.10.23`; M30-P25 added the same day for under-ten-second held edits across `solid`, guards, and `suite`, `lico 0.10.24`)
+- Version: 1.1.18
 - Project: Lico
 - Updated: 2026-12-25
 - Follows: M29-P23 (`30f8433`, `lico 0.9.99`)
@@ -84,6 +84,7 @@ The owner's word of 2026-12-23, on reading the close: go on as recommended (the 
 | M30-P22 | Batched stale receipts (`xtask test --stale --record`), `surface_hash` component receipts with `rust-lld`, `lico-ssh` timing fix, and proof-preserving `lico_measure` fastpaths | `0.10.21` | done ([report](../../../reports/202612/20261225/20261225_16_M30-P22_batched_receipts_and_gate_report.md)) |
 | M30-P23 | Runner hygiene (child stdin `Stdio::null()` and per-run `TMPDIR` cleanup) and `arch_guards` split with narrowed `XTASK_READS` selection and receipt caching | `0.10.22` | done ([report](../../../reports/202612/20261225/20261225_17_M30-P23_xtask_narrow_and_runner_hygiene_report.md)) |
 | M30-P24 | Batched git blob reads in `test_no_hidden_characters.py`, `OnceLock` caching / zero-alloc `graph::starts_with` / parallel hashing in `lico-xtask`, and parallel acceptance clones with bundled `ld.lld` | `0.10.23` | done ([report](../../../reports/202612/20261225/20261225_18_M30-P24_fast_guards_and_acceptance_report.md)) |
+| M30-P25 | Incremental `solid` mirroring, single-pass lexing, and `opt-level=0` `lico-core` gate override, git-batched `test_tab_press_rule.py` and regex `test_no_hidden_characters.py` fast paths, lazy Rust scan, `pygraph` disk cache, and `suite` hash reuse | `0.10.24` | done ([report](../../../reports/202612/20261225/20261225_19_M30-P25_under_ten_seconds_report.md)) |
 
 ## Notes
 
@@ -264,4 +265,10 @@ Added on 2026-12-25 for the follow-ups that M30-P22 named, `lico 0.10.22`. What 
 Added on 2026-12-25 for faster guards, `xtask` hashing/graph, and parallel acceptance, `lico 0.10.23`. What it did not do:
 
 - **`solid measure` is now over half of the warm held-edit loop** (`~6.1 s` on `core.rs`, `~6.8 s` on `creds.rs`); copying and baseline test latency remain the primary targets to bring `core.rs` cleanly under `10 s`.
+- **The five faults that hold the tests, the two that wait twenty seconds and the test that failed once under load** are as M30-P20 left them.
+
+## After the second close: M30-P25
+
+Added on 2026-12-25 for under-ten-second held edits across `solid`, guards, and `suite`, `lico 0.10.24`. Warm `core.rs` held edits now finish in `5.69 s` all-5 / `5.42 s - 5.45 s` receipt-warm (`8.23 s` cold mirror), and `creds.rs` in `5.04 s` warm (`5.96 s` cold mirror). What it did not do:
+
 - **The five faults that hold the tests, the two that wait twenty seconds and the test that failed once under load** are as M30-P20 left them.
