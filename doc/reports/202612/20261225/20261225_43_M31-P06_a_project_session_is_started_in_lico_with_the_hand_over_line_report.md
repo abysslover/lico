@@ -1,7 +1,8 @@
 # M31-P06 Report: A project session is started in Lico with the hand-over line
 
 - Status: done (2026-12-25)
-- Version: 1.0.0
+- Published: 2026-12-25, pull request #78, main at 588eab8f
+- Version: 1.0.1
 - Plan: [M31-P06 plan](../../../plans/202612/20261225/20261225_42_M31-P06_a_project_session_is_started_in_lico_with_the_hand_over_line_plan.md) (1.0.0)
 - Branch: `phase/M31-P06-a-project-session-started-in-lico`
 - Approved: OD-245, A (2026-12-25)
