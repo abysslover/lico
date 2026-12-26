@@ -354,7 +354,7 @@ def test_claude_get_usage_quota_and_symlink_dir_and_file_navigation():
                 and u["selected"] == sid
                 and u["sidebar"]["cwd"] == str(work.resolve())
                 and any(e["name"] == "Pictures" for e in u["sidebar"]["entries"])
-                and u["limits"]["text"] == "claude 5h:reset Wk:reset"          # M31-P16: the times of the simulator are past, so both began anew
+                and u["limits"]["text"] == "Claude 5h:reset Wk:reset"          # M31-P16: the times of the simulator are past, so both began anew
                 else None
             )
             assert "7d 82% left" in ui0["header"], ui0["header"]

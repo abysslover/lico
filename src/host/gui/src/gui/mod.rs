@@ -678,8 +678,8 @@ impl ApplicationHandler<Ev> for App {
             let last = self.recent_draws.back().copied();
             let flooded = self.recent_draws.len() >= BURST_DRAWS;
             match last {
-                Some(t) if flooded && now.duration_since(t) < MIN_FRAME => {
-                    event_loop.set_control_flow(ControlFlow::WaitUntil(t + MIN_FRAME)); // too many frames: the next one waits its turn
+                Some(t) if flooded && now.duration_since(t) < self.frame_gap() => {
+                    event_loop.set_control_flow(ControlFlow::WaitUntil(t + self.frame_gap())); // too many frames: the next one waits its turn
                 }
                 _ => {
                     self.dirty = false;

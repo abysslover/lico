@@ -50,6 +50,8 @@ pub struct Located {
     pub file: File,
     pub dir: PathBuf,
     pub unpinned: bool,
+    /// The owner's own engine draws 3D (`"gpu": true` beside its `engine_dir`): the fence opens the graphics card to it.
+    pub gpu: bool,
 }
 
 /// Where the host looks: the home directory, `XDG_DATA_HOME` if set, and the state directory (for the setting file).
@@ -166,8 +168,8 @@ pub fn read_setting(state_dir: &Path) -> Result<Option<PathBuf>, Problem> {
     std::io::Read::read_to_string(&mut std::io::Read::take(&file, 4096), &mut text).map_err(|_| Problem::Setting("the engine setting cannot be read"))?;
     let value: serde_json::Value = serde_json::from_str(&text).map_err(|_| Problem::Setting("the engine setting is not JSON"))?;
     let Some(dir) = value.get("engine_dir").and_then(|v| v.as_str()) else {
-        // a setting that only says `auto_install` or `browser_search` (M22-P05b) names no engine; `stealth` (a setting of 0.6.2, for an engine that is gone) is read and ignored, so an old file is not an error
-        return if ["auto_install", "stealth", "browser_search"].iter().any(|k| value.get(k).is_some()) { Ok(None) } else { Err(Problem::Setting("the engine setting has no engine_dir")) };
+        // a setting that only says `auto_install`, `browser_search` (M22-P05b) or `gpu` (M31-P18: it is about an engine that is named here, and says nothing without one) names no engine; `stealth` (a setting of 0.6.2, for an engine that is gone) is read and ignored, so an old file is not an error
+        return if ["auto_install", "stealth", "browser_search", "gpu"].iter().any(|k| value.get(k).is_some()) { Ok(None) } else { Err(Problem::Setting("the engine setting has no engine_dir")) };
     };
     let dir = PathBuf::from(dir);
     if !dir.is_absolute() || dir.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::CurDir)) {
@@ -203,11 +205,11 @@ pub fn auto_install_off(state_dir: &Path) -> bool {
 pub fn locate(at: &Where, pins: &Pins<'_>) -> Result<Located, Problem> {
     if let Some(dir) = read_setting(&at.state_dir)? {
         let file = open_unpinned(&at.home, &dir)?;
-        return Ok(Located { file, dir, unpinned: true });
+        return Ok(Located { file, dir, unpinned: true, gpu: setting_flag(&at.state_dir, "gpu") == Some(true) });
     }
     let dir = at.pinned_dir();
     let file = open_pinned(&at.home, &dir, pins)?;
-    Ok(Located { file, dir, unpinned: false })
+    Ok(Located { file, dir, unpinned: false, gpu: false }) // (the pinned release draws no 3D)
 }
 
 #[cfg(test)]
@@ -404,7 +406,13 @@ mod tests {
         let at = Where { home: h.clone(), xdg_data: None, state_dir: state.clone() };
         put(&state, SETTING_FILE, format!("{{\"engine_dir\": {:?}}}", engine_dir.to_str().unwrap()).as_bytes(), 0o600);
         let found = locate(&at, &PINNED).unwrap();
-        assert!(found.unpinned && found.dir == engine_dir, "the setting wins and is marked");
+        assert!(found.unpinned && found.dir == engine_dir && !found.gpu, "the setting wins and is marked");
+        for (word, gpu) in [("true", true), ("false", false), ("\"yes\"", false)] {
+            put(&state, SETTING_FILE, format!("{{\"engine_dir\": {:?}, \"gpu\": {word}}}", engine_dir.to_str().unwrap()).as_bytes(), 0o600);
+            assert_eq!(locate(&at, &PINNED).unwrap().gpu, gpu, "the graphics card is opened by the word true only: {word}");
+        }
+        put(&state, SETTING_FILE, b"{\"gpu\": true}", 0o600);
+        assert_eq!(read_setting(&state).unwrap(), None, "the word alone names no engine: the pinned one runs, which gets no card");
         for (content, mode, why) in [
             (format!("{{\"engine_dir\": {:?}}}", engine_dir.to_str().unwrap()), 0o640, "group-readable"),
             (format!("{{\"engine_dir\": {:?}}}", engine_dir.to_str().unwrap()), 0o644, "world-readable"),

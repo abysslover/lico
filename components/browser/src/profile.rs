@@ -15,6 +15,13 @@ pub const NULL_DEVICE: &str = "/dev/null";
 pub const CA_BUNDLES: [&str; 4] = ["/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem"];
 /// The least time between two frames of the page, in milliseconds. The engine sends a frame only when the page has changed (MEASURED, the Moli trial); its default is 1000.
 pub const SCREENCAST_INTERVAL_MS: u32 = 100;
+/// The same for an engine that draws 3D, whose pages move all the time. MEASURED in the window with a 3D face and `--realtime`: 24 to 30 frames in a second, which is
+/// then what the engine can draw; 33 ms gives 22.
+pub const MOVING_INTERVAL_MS: u32 = 16;
+/// What an engine that draws 3D reads and writes beyond the rest (M31-P18, MEASURED with the driver of NVIDIA behind this fence: with these three a page draws, without the list or
+/// without the devices it does not; `/sys`, `/dev/dri` and the other devices of the card are not needed): the list of the drivers, and the two devices of the card.
+pub const DRIVER_LIST: &str = "/etc/vulkan/icd.d";
+pub const CARD_DEVICES: [&str; 2] = ["/dev/nvidiactl", "/dev/nvidia0"];
 /// `RLIMIT_DATA` of the engine: the private memory it may map, not the address space (an engine reserves address space it never uses). Obscura (MEASURED, P06 probe): at 1 GiB the
 /// engine cannot start (V8 fails to reserve its code range); at 2 and 3 GiB it starts and a page that allocates without end stops it; at 4 GiB the same; with no limit that
 /// page runs on. Moli is a V8 engine too and starts under the same value (MEASURED, the Moli trial), so the value stays at the first one that is not flaky.
@@ -32,6 +39,14 @@ pub struct Params<'a> {
     pub proxy_url: &'a str,
     /// The system's bundle of certificate authorities (`find_ca_bundle`); without one the engine cannot check a secure site, and the tab says what it can.
     pub ca_bundle: Option<&'a Path>,
+    /// The engine draws 3D: how often it sends a frame; and whether the card and its driver are on this machine (`card_is_here`), which the fence then opens to it.
+    pub gpu: bool,
+    pub card: bool,
+}
+
+/// Whether `exists` finds everything an engine that draws 3D needs beyond the rest (without it the engine still starts and shows every page but the 3D in it).
+pub fn card_is_here(exists: &dyn Fn(&Path) -> bool) -> bool {
+    exists(Path::new(DRIVER_LIST)) && CARD_DEVICES.iter().all(|d| exists(Path::new(d)))
 }
 
 pub fn existing_system_dirs() -> Vec<PathBuf> {
@@ -79,6 +94,11 @@ pub fn confinement(p: &Params<'_>, system_dirs: &[PathBuf]) -> Confinement {
     if let Some(f) = p.font_dir {
         read.push(f.to_path_buf());
     }
+    let mut read_write = vec![p.scratch.to_path_buf(), PathBuf::from(NULL_DEVICE)];
+    if p.gpu && p.card {
+        read.push(DRIVER_LIST.into());
+        read_write.extend(CARD_DEVICES.map(PathBuf::from));
+    }
     let scratch = p.scratch.to_string_lossy().into_owned();
     let mut env: Vec<(String, String)> = vec![("HOME".into(), scratch.clone()), ("TMPDIR".into(), scratch), ("FONTCONFIG_FILE".into(), fontconfig_path(p.scratch).to_string_lossy().into_owned())];
     // the engine's library reads one of these spellings; all go to the guard, and no variable lets any address go around it
@@ -88,7 +108,7 @@ pub fn confinement(p: &Params<'_>, system_dirs: &[PathBuf]) -> Confinement {
     Confinement {
         read_exec,
         read,
-        read_write: vec![p.scratch.to_path_buf(), PathBuf::from(NULL_DEVICE)],
+        read_write,
         connect_ports: vec![p.guard_port],
         bind_ports: vec![p.cdp_port],
         env,
@@ -99,12 +119,17 @@ pub fn confinement(p: &Params<'_>, system_dirs: &[PathBuf]) -> Confinement {
 }
 
 /// The engine's arguments: `serve` on the loopback address and the CDP port, with the layout and the resources (without them there are no pictures), the frame interval, and the certificate bundle
-/// when there is one. The proxy goes by the environment, never by an argument (a command line is readable by others).
+/// when there is one. An engine that draws 3D runs in the time of the clock (`--realtime`): without it a page that loads its scene while it animates did not finish loading in 60 seconds on a busy computer, and with it did (MEASURED).
+/// The proxy goes by the environment, never by an argument (a command line is readable by others).
 pub fn args(p: &Params<'_>) -> Vec<String> {
     let mut a: Vec<String> = ["serve", "--host", "127.0.0.1", "--port"].map(String::from).to_vec();
     a.push(p.cdp_port.to_string());
-    a.extend(["--layout", "--resource", "--screencast-interval-ms"].map(String::from));
-    a.push(SCREENCAST_INTERVAL_MS.to_string());
+    a.extend(["--layout", "--resource"].map(String::from));
+    if p.gpu {
+        a.push("--realtime".into());
+    }
+    a.push("--screencast-interval-ms".into());
+    a.push(if p.gpu { MOVING_INTERVAL_MS } else { SCREENCAST_INTERVAL_MS }.to_string());
     if let Some(ca) = p.ca_bundle {
         a.push("--ca-cert".into());
         a.push(ca.to_string_lossy().into_owned());
@@ -118,7 +143,7 @@ mod tests {
     use super::*;
 
     fn params<'a>(font: Option<&'a Path>, ca: Option<&'a Path>) -> Params<'a> {
-        Params { engine_dir: Path::new("/work/u/.local/share/lico/browser/moli-v1.1.25"), font_dir: font, scratch: Path::new("/state/browser/scratch-1"), cdp_port: 41000, guard_port: 42000, proxy_url: "http://lico:GUARDTOKEN@127.0.0.1:42000", ca_bundle: ca }
+        Params { engine_dir: Path::new("/work/u/.local/share/lico/browser/moli-v1.1.25"), font_dir: font, scratch: Path::new("/state/browser/scratch-1"), cdp_port: 41000, guard_port: 42000, proxy_url: "http://lico:GUARDTOKEN@127.0.0.1:42000", ca_bundle: ca, gpu: false, card: false }
     }
 
     fn system() -> Vec<PathBuf> {
@@ -146,6 +171,25 @@ mod tests {
             assert_eq!(get(k), "http://lico:GUARDTOKEN@127.0.0.1:42000", "{k}");
         }
         assert_eq!(c.limits, Limits { address_space: None, data: Some(4 << 30), cpu_seconds: None, open_files: Some(1024) });
+    }
+
+    #[test]
+    fn an_engine_that_draws_3d_gets_the_card_and_nothing_else_more() {
+        let plain = confinement(&params(None, None), &system());
+        let with = Params { gpu: true, card: true, ..params(None, None) };
+        let c = confinement(&with, &system());
+        assert_eq!(c.read[plain.read.len()..], [PathBuf::from("/etc/vulkan/icd.d")]);
+        assert_eq!(c.read_write[plain.read_write.len()..], ["/dev/nvidiactl", "/dev/nvidia0"].map(PathBuf::from));
+        assert_eq!((c.read_exec, c.connect_ports, c.bind_ports, c.env, c.limits), (plain.read_exec, plain.connect_ports, plain.bind_ports, plain.env, plain.limits), "the rest of the fence is the same");
+        assert_eq!(args(&with), ["serve", "--host", "127.0.0.1", "--port", "41000", "--layout", "--resource", "--realtime", "--screencast-interval-ms", "16", "--log-level", "warn"]);
+    }
+
+    #[test]
+    fn without_a_card_the_fence_of_that_engine_is_the_one_of_every_engine() {
+        let c = confinement(&Params { gpu: true, ..params(None, None) }, &system());
+        let plain = confinement(&Params { card: true, ..params(None, None) }, &system());
+        assert_eq!((c.read, c.read_write), (plain.read, plain.read_write), "a card opens nothing to an engine that draws no 3D");
+        assert!(card_is_here(&|_: &Path| true) && !card_is_here(&|p: &Path| p != Path::new("/dev/nvidia0")) && !card_is_here(&|p: &Path| p.starts_with("/dev")));
     }
 
     #[test]

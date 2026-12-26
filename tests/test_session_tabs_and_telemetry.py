@@ -214,8 +214,8 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             assert uc["telemetry"]["tokens_text"] == "Tok: in:95.7k out:85"
             assert (uc["telemetry"]["context_text"], uc["telemetry"]["context_level"]) == ("Ctx:48% (95.7k/200k)", "ok")
             limits = {entry["who"]: entry["parts"] for entry in uc["limits"]["list"]}                       # M31-P16: on the last line of the window, once for each program
-            assert [(text.split(" ")[0], level) for text, level in limits["claude"]] == [("5h:93%", "ok"), ("Wk:78%", "ok")], limits
-            assert [(text.split(" ")[0], level) for text, level in limits["codex"]] == [("5h:85%", "ok"), ("Wk:8%", "critical")], limits
+            assert [(text.split(" ")[0], level) for text, level in limits["Claude"]] == [("5h:93%", "ok"), ("Wk:78%", "ok")], limits
+            assert [(text.split(" ")[0], level) for text, level in limits["Codex"]] == [("5h:85%", "ok"), ("Wk:8%", "critical")], limits
             assert uc["telemetry"]["cwd_text"] == "" and uc["telemetry"]["cwd_rect"] is None  # M27-P04: the folder is the path bar's alone
             assert uc["path_bar"]["text"] == str(proj), uc["path_bar"]
             if made["effort"]:

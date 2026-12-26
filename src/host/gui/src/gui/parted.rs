@@ -134,6 +134,11 @@ impl App {
         rows > 0
     }
 
+    /// The least time between two frames of the window while many come: a page that moves (3D, a film) is a picture put in place and costs far less than a conversation that is laid out.
+    pub(crate) fn frame_gap(&self) -> std::time::Duration {
+        if self.browser_active() { std::time::Duration::from_millis(30) } else { super::MIN_FRAME }
+    }
+
     /// Until when the next frame waits for the conversation that is being read.
     pub(crate) fn frame_held(&self) -> Option<Instant> {
         self.ui.parted.until.filter(|until| Instant::now() < *until)

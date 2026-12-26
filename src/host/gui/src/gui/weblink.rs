@@ -1,6 +1,6 @@
 //! M31-P09: a web address in a conversation is a link (`http://`, `https://`, and `localhost:8888/...` as a server says it), alone in the text or behind a title (`[title](address)`, also with a
-//! space between the two). A click opens it in a browser tab of the window, which the sessions can read; an address that the browser of Lico does not load (a computer of the local network, an
-//! unusual port) opens in the person's own browser. A right click has both, and `Copy address`. The address is data an agent wrote: nothing loads before the person clicks it.
+//! space between the two). A click, left or right, asks where (M31-P18): `Open in Lico` (a browser tab of the window, which the sessions can read), `Open in your own browser`, or `Copy address`. An
+//! address that the browser of Lico does not load (a computer of the local network, an unusual port) has only the other two. The address is data an agent wrote: nothing loads before the person clicks it.
 
 use std::net::IpAddr;
 
@@ -156,8 +156,8 @@ pub(crate) fn titled(text: &str) -> Vec<((usize, usize), (usize, usize))> {
 }
 
 impl App {
-    /// A click on an address: Lico's own browser when it loads it, else the person's.
-    pub(super) fn web_link_open(&mut self, url: &str) {
+    /// Opens an address: Lico's own browser when it loads it, else the person's.
+    fn web_link_open(&mut self, url: &str) {
         match place(url) {
             Place::Here { local } if !self.socket.is_empty() => self.browser_open_address(url, local),
             _ => self.sidebar_open_external(url, url),
@@ -172,18 +172,22 @@ impl App {
         match hover.kind {
             Kind::Folder => return false,
             Kind::File => self.file_menu_open(hover.path, hover.line),
-            Kind::Web => {
-                let line = |kind, label: &str| Item { kind, label: label.into() };
-                let mut items = vec![line(Line::OpenOutside, "Open in your own browser"), line(Line::CopyAddress, "Copy address")];
-                if place(&hover.name) != Place::Outside {
-                    items.insert(0, line(Line::OpenHere, "Open in Lico"));
-                }
-                let at = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
-                self.ui.chatmenu = Some(ChatMenu { at, items, web: Some(hover.name), ..ChatMenu::default() });
-                self.dirty = true;
-            }
+            Kind::Web => self.web_menu_open(hover.name),
         }
         true
+    }
+
+    /// The menu of an address, where the pointer is.
+    pub(super) fn web_menu_open(&mut self, url: String) {
+        let line = |kind, label: &str| Item { kind, label: label.into() };
+        let mut items = vec![line(Line::OpenOutside, "Open in your own browser"), line(Line::CopyAddress, "Copy address")];
+        if place(&url) != Place::Outside {
+            items.insert(0, line(Line::OpenHere, "Open in Lico"));
+        }
+        let at = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
+        self.ui.sel = None; // (the press selected the line the address is on)
+        self.ui.chatmenu = Some(ChatMenu { at, items, web: Some(url), ..ChatMenu::default() });
+        self.dirty = true;
     }
 
     /// A line of the menu of an address.

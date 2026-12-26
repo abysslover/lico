@@ -131,3 +131,14 @@ fn what_is_kept_is_bounded_in_conversations_in_lines_and_in_bytes() {
     let kept = leave("next".into(), heavy(4));
     assert_eq!(kept.iter().map(|k| k.0.as_str()).collect::<Vec<_>>(), ["next"], "the text of both is over the bound: the one left first goes");
 }
+
+#[test]
+fn a_page_may_be_drawn_more_often_than_a_conversation() {
+    let mut a = app(1.0, false);
+    a.session = "s1".into();
+    let conversation = a.frame_gap();
+    a.session.clear();
+    assert_eq!(a.frame_gap(), conversation, "no page is in front");
+    a.ui.browser.active = Some("b1".into());
+    assert!(a.frame_gap() * 3 < conversation, "a page that moves is not held to the pace of a flood of text");
+}

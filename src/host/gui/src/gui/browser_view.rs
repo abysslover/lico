@@ -411,7 +411,7 @@ impl App {
         let rect = self.ui.browser.rect;
         // at scale 2 and more the page is asked for no more than 1400 x 900 pixels: a frame is decoded with its scratch beside it (two pictures of memory at the moment), and a full
         // area would take the window over 50 MiB at that moment; the tab says the size it is drawn at
-        let cap = if self.ui.scale >= 2.0 { SCALE2_CAP } else { (lico_browser_view::MAX_VIEWPORT_W, lico_browser_view::MAX_VIEWPORT_H) };
+        let cap = browser_bar::page_cap(self.ui.scale);
         let area = ((rect[2].max(64) as u32).min(cap.0), (rect[3].max(64) as u32).min(cap.1));
         let socket = self.socket.clone();
         let proxy = self.ui.proxy.clone();
@@ -501,8 +501,8 @@ impl App {
             h = format!("{h} | {n}");
         }
         let drawn = (t.row["viewport"][0].as_i64().unwrap_or(0), t.row["viewport"][1].as_i64().unwrap_or(0));
-        let [_, _, rw, rh] = self.ui.browser.rect;
-        if drawn.0 > 0 && (drawn.0 < rw as i64 || drawn.1 < rh as i64) {
+        // asked of the window and not of the height of the area: this row's own lines change that height, and the row and the page would then change each other without end
+        if drawn.0 > 0 && self.page_is_capped() {
             h = format!("{h} | the page is drawn at {} x {}", drawn.0, drawn.1);
         }
         if let Some(text) = engine_text(&t.row) {
@@ -515,7 +515,7 @@ impl App {
             h = format!("{h} | no Korean font found");
         }
         if t.row["unpinned"] == json!(true) {
-            h = format!("{h} | running an engine that is not the pinned release");
+            h = format!("{h} | your own engine"); // (the person named it in `browser.json`: a word, not a warning)
         }
         if t.local {
             h = format!("{h} | {}", lico_browser_view::LOCAL_NOTE);

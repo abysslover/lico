@@ -381,7 +381,10 @@ fn bring_up(setup: &Setup, gtx: Sender<Cmd>) -> Result<(Running, Reader), &'stat
     super::reserved::add(guard_port);
     let mut mine = vec![guard_port];
     let proxy_url = format!("http://lico:{guard_token}@127.0.0.1:{guard_port}");
-    let system = profile::existing_system_dirs();
+    let (system, card) = (profile::existing_system_dirs(), profile::card_is_here(&Path::exists));
+    if setup.located.gpu && !card {
+        log("no graphics card for the 3D of this engine");
+    }
     let mut last = "engine_failed";
     for attempt in 0..BIND_TRIES {
         if attempt > 0 {
@@ -390,7 +393,7 @@ fn bring_up(setup: &Setup, gtx: Sender<Cmd>) -> Result<(Running, Reader), &'stat
         let Ok(cdp_port) = free_port() else { break };
         super::reserved::add(cdp_port);
         mine.push(cdp_port);
-        let params = Params { engine_dir: &setup.located.dir, font_dir: setup.font_dir.as_deref(), scratch: &scratch, cdp_port, guard_port, proxy_url: &proxy_url, ca_bundle: ca_bundle.as_deref() };
+        let params = Params { engine_dir: &setup.located.dir, font_dir: setup.font_dir.as_deref(), scratch: &scratch, cdp_port, guard_port, proxy_url: &proxy_url, ca_bundle: ca_bundle.as_deref(), gpu: setup.located.gpu, card };
         let conf = profile::confinement(&params, &system);
         let mut cmd = match lico_sandbox::confine_fd(&setup.located.file, &conf) {
             Ok(c) => c,

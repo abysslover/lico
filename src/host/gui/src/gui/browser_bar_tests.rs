@@ -63,3 +63,10 @@ fn the_text_is_scrolled_only_as_far_as_the_caret_with_a_little_of_what_follows_n
     // a caret that has moved left again scrolls back
     assert!(scroll(500.0, 2.0, 50.0, 1000.0, 400.0) < scroll(600.0, 2.0, 50.0, 1000.0, 400.0));
 }
+
+#[test]
+fn a_page_is_said_to_be_smaller_than_its_place_only_when_the_window_is_larger_than_a_page_can_be() {
+    assert!(!over_the_cap(866, 800, 1.0), "an ordinary window says nothing");
+    assert!(!over_the_cap(1920, 1500, 1.0) && over_the_cap(1921, 800, 1.0) && over_the_cap(866, 1501, 1.0));
+    assert!(!over_the_cap(1400, 1500, 2.0) && over_the_cap(1401, 1500, 2.0) && over_the_cap(1000, 1501, 2.0));
+}

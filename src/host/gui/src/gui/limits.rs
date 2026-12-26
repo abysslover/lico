@@ -1,4 +1,4 @@
-//! `M31-P16`: what is left of the limits of every program, at the right end of the last line of the window: `claude Wk:87% (2d5h)  /  codex 5h:40% (1h12m) Wk:69% (3d2h)`. It is about the accounts
+//! `M31-P16`: what is left of the limits of every program, at the right end of the last line of the window: `Claude 5h:93% (4h2m) Wk:87% (2d5h) | Codex 5h:40% (1h12m) Wk:69% (3d2h)`. It is about the accounts
 //! and not about the conversation, so it stands there always, once, and goes before the hints of the keys. Each part has the colour of what is left.
 
 use cosmic_text::Color;
@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use super::ui::telemetry::fmt_reset;
 use super::{clean, App};
 
-const BETWEEN: &str = "  /  ";
+const BETWEEN: &str = " | ";
 const NAME_INK: Color = Color::rgb(0xB4, 0xC2, 0xD2);
 const BETWEEN_INK: Color = Color::rgb(0x56, 0x64, 0x76);
 /// The part of the line the limits may take before they say less.
@@ -57,20 +57,29 @@ impl Level {
     }
 }
 
-/// The limits of the host's status. A program is named by its own name; the name of the account stands with it only when the program has more than one.
+/// The limits of the host's status, one for each program and without the names of the accounts: a program that runs with an account of Lico's and without one is listed twice by the host, mostly with
+/// the same limit. What was said last counts; what each account has left stands in the panel of the accounts.
 pub(crate) fn of(status: &Value) -> Vec<Limit> {
-    let all = || status["limits"].as_array().into_iter().flatten();
     let window = |usage: &Value, name: &str| {
         let left = usage[format!("{name}_remaining_pct")].as_u64()?;
         Some((left.min(100) as u8, usage[format!("{name}_resets_at")].as_u64().filter(|&at| at > 0)))
     };
-    let one = |entry: &Value| {
-        let provider = clean(entry["provider"].as_str().unwrap_or(""));
-        let alone = all().filter(|other| other["provider"] == entry["provider"]).count() == 1;
-        let label = entry["label"].as_str().map(clean).filter(|label| !alone && !label.is_empty());
-        Limit { who: label.map_or(provider.clone(), |label| format!("{provider} [{label}]")), short: window(&entry["usage"], "short"), week: window(&entry["usage"], "weekly") }
-    };
-    all().map(one).collect()
+    let mut newest: Vec<(&str, &Value)> = Vec::new();
+    for entry in status["limits"].as_array().into_iter().flatten() {
+        let (provider, usage) = (entry["provider"].as_str().unwrap_or(""), &entry["usage"]);
+        match newest.iter_mut().find(|(name, _)| *name == provider) {
+            Some((_, known)) if usage["updated_at"].as_u64() > known["updated_at"].as_u64() => *known = usage,
+            Some(_) => {}
+            None => newest.push((provider, usage)),
+        }
+    }
+    newest.into_iter().map(|(provider, usage)| Limit { who: titled(&clean(provider)), short: window(usage, "short"), week: window(usage, "weekly") }).collect()
+}
+
+/// `Claude` for `claude`.
+fn titled(name: &str) -> String {
+    let mut chars = name.chars();
+    chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }
 
 /// How much is said when the window is narrow: all of it, without the times, and for each program only the window that has the least left.
@@ -89,16 +98,14 @@ fn part(name: &str, (left, resets): (u8, Option<u64>), now: u64, times: bool) ->
     }
 }
 
+/// Both windows, always in the same order; `--` stands for one the program has not told.
 fn parts(limit: &Limit, now: u64, say: Say) -> Vec<(String, Level)> {
-    let mut windows: Vec<(&str, (u8, Option<u64>))> = [("5h", limit.short), ("Wk", limit.week)].into_iter().filter_map(|(name, window)| Some((name, window?))).collect();
-    if windows.is_empty() {
-        return vec![("Wk:--".into(), Level::Unknown)];
-    }
+    let mut windows = vec![("5h", limit.short), ("Wk", limit.week)];
     if say == Say::Least {
-        windows.sort_by_key(|(_, (left, resets))| if resets.is_some_and(|at| at <= now) { 100 } else { *left });
+        windows.sort_by_key(|(_, window)| window.map_or(101, |(left, resets)| if resets.is_some_and(|at| at <= now) { 100 } else { left }));
         windows.truncate(1);
     }
-    windows.into_iter().map(|(name, window)| part(name, window, now, say == Say::All)).collect()
+    windows.into_iter().map(|(name, window)| window.map_or_else(|| (format!("{name}:--"), Level::Unknown), |known| part(name, known, now, say == Say::All))).collect()
 }
 
 /// The pieces of the line with their inks, in the longest form that takes no more than `cols` columns; the shortest when none does.

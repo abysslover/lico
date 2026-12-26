@@ -67,43 +67,43 @@ changes = 11
 [[solid]]
 file = "components/browser/src/fonts.rs"
 source = "de17e1fea05bdf403ed786fd1a78617a7283b65bc51bcf6dbe5f5e811b094950"
-tests = "8738bbae522e8b2057a2e863cad551f9ab5384bc5b2d1ebf71edca1459310960"
+tests = "849632a79e197c348d1363b2e9ad44ecde4e9129abf8e2d604dc8e7e654c1371"
 changes = 3
 
 [[solid]]
 file = "components/browser/src/map.rs"
 source = "306baa5cd046778a9f7a2fedf88767497b207be36848a6b61200191a76acbb81"
-tests = "8738bbae522e8b2057a2e863cad551f9ab5384bc5b2d1ebf71edca1459310960"
+tests = "849632a79e197c348d1363b2e9ad44ecde4e9129abf8e2d604dc8e7e654c1371"
 changes = 10
 
 [[solid]]
 file = "components/browser/src/pages_ops.rs"
 source = "fe25757989f52982c0a65a7a7486783e4c955f57c69787539ddda2ef145fb80d"
-tests = "8738bbae522e8b2057a2e863cad551f9ab5384bc5b2d1ebf71edca1459310960"
+tests = "849632a79e197c348d1363b2e9ad44ecde4e9129abf8e2d604dc8e7e654c1371"
 changes = 4
 
 [[solid]]
 file = "components/browser/src/reserved.rs"
 source = "af5dd190a6b59d96051df73b7090f4bd6730ceaee2aa0dca35eeecc25a3085bb"
-tests = "8738bbae522e8b2057a2e863cad551f9ab5384bc5b2d1ebf71edca1459310960"
+tests = "849632a79e197c348d1363b2e9ad44ecde4e9129abf8e2d604dc8e7e654c1371"
 changes = 1
 
 [[solid]]
 file = "components/browser/src/search.rs"
 source = "3fa9aeb103e67d19a7208814ad63cd36feb1003871997e2306becd5e014e639e"
-tests = "8738bbae522e8b2057a2e863cad551f9ab5384bc5b2d1ebf71edca1459310960"
+tests = "849632a79e197c348d1363b2e9ad44ecde4e9129abf8e2d604dc8e7e654c1371"
 changes = 3
 
 [[solid]]
 file = "components/browser/src/sha256.rs"
 source = "4f7f3bee776ea27758c6be791af53625a28b1c8dfe7f550af8afe6f8b13f447a"
-tests = "8738bbae522e8b2057a2e863cad551f9ab5384bc5b2d1ebf71edca1459310960"
+tests = "849632a79e197c348d1363b2e9ad44ecde4e9129abf8e2d604dc8e7e654c1371"
 changes = 7
 
 [[solid]]
 file = "components/browser/src/watch.rs"
 source = "8694392c31979298bc1defd7a27a07eec386972132ef4e74292c4c739178557a"
-tests = "8738bbae522e8b2057a2e863cad551f9ab5384bc5b2d1ebf71edca1459310960"
+tests = "849632a79e197c348d1363b2e9ad44ecde4e9129abf8e2d604dc8e7e654c1371"
 changes = 9
 
 [[solid]]

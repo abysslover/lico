@@ -469,7 +469,7 @@ impl App {
         }
     }
 
-    /// A stationary click with no Shift on a name that is there: the menu of a file, a folder as a list, a web address in a browser; the selected line is dropped. False for a click
+    /// A stationary click with no Shift on a name that is there: the menu of a file or of a web address, a folder as a list; the selected line is dropped. False for a click
     /// elsewhere, which keeps its other meanings.
     pub(crate) fn file_link_click(&mut self) -> bool {
         let _ = self.file_link_moved();
@@ -481,7 +481,7 @@ impl App {
         let Some(h) = self.ui.links.hover.clone() else { return false };
         let path = h.path.to_string_lossy().into_owned();
         match h.kind {
-            Kind::Web => self.web_link_open(&h.name),
+            Kind::Web => self.web_menu_open(h.name),
             Kind::Folder => self.files_open_at(&path),
             Kind::File => self.file_menu_open(h.path, h.line),
         }

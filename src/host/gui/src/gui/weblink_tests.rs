@@ -85,7 +85,7 @@ fn over(a: &mut App, needle: &str) -> Option<(Kind, String, String)> {
 }
 
 #[test]
-fn the_title_and_the_address_are_one_link_and_a_right_click_has_its_menu() {
+fn the_title_and_the_address_are_one_link_and_either_button_opens_its_menu() {
     let whole = "[My page] (http://localhost:8888/xxx)";
     let mut a = scene(&format!("see {whole} here"), "/", false);
     for part in ["My page", "localhost"] {
@@ -100,6 +100,9 @@ fn the_title_and_the_address_are_one_link_and_a_right_click_has_its_menu() {
     assert_eq!(labels(&a), ["Open in Lico", "Open in your own browser", "Copy address"]);
     a.chatmenu_run(2);
     assert_eq!(a.ui.flash.as_deref(), Some("Address copied."));
+    let _ = over(&mut a, "My page");
+    assert!(a.file_link_click());
+    assert_eq!((labels(&a), a.ui.browser.links.len()), (vec!["Open in Lico".into(), "Open in your own browser".into(), "Copy address".into()], 0), "the left button asks too, and nothing opens before the answer");
     let mut b = scene("the disk at http://192.168.0.7/ is full", "/", false);
     let _ = over(&mut b, "192.168");
     assert!(b.link_menu());

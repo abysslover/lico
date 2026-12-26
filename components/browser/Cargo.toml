@@ -1,6 +1,6 @@
 [package]
 name = "lico-browser"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 description = "The browser tab's adapter as a component: the engine (Moli, a pinned release, hash-checked) started only when a tab asks, behind the sandbox and the fetch guard, driven over the debugging protocol, one model per tab, installed when absent, ended with the last tab; the host gives it the state directory and the version of the program through the port Surface."
 publish = false

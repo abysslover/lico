@@ -1,6 +1,6 @@
-# lico-browser 0.0.1: the specification of the browser adapter
+# lico-browser 0.0.2: the specification of the browser adapter
 
-Version 2.2.0 (M28-P06i: the adapter became the component `lico-browser`, no change of behaviour; 2.1.0 was M20-P02: the engine is asked for JPEG frames and shots, quality 90, and `lico-frame` 0.2.0 reads them; 2.0.0 was M20-P01: the engine is Moli, held by the component `lico-engine`; 1.0.0 was M17-P06 with Obscura). Plan and approvals: `doc/plans/202611/20261117/20261117_19_M17-P06_browser_host_adapter_plan.md` (approved by the lead under the owner's delegation, mails 149 and 150). **MEASURED** facts about the engine are in the two measurement notes of M17; marks below say what is proved by a test of this crate.
+Version 2.3.0 (M31-P18: an engine that draws 3D gets the graphics card; 2.2.0 was M28-P06i: the adapter became the component `lico-browser`, no change of behaviour; 2.1.0 was M20-P02: the engine is asked for JPEG frames and shots, quality 90, and `lico-frame` 0.2.0 reads them; 2.0.0 was M20-P01: the engine is Moli, held by the component `lico-engine`; 1.0.0 was M17-P06 with Obscura). Plan and approvals: `doc/plans/202611/20261117/20261117_19_M17-P06_browser_host_adapter_plan.md` (approved by the lead under the owner's delegation, mails 149 and 150). **MEASURED** facts about the engine are in the two measurement notes of M17; marks below say what is proved by a test of this crate.
 
 ## What it is
 
@@ -19,7 +19,7 @@ The code is the host's `browser/` module, moved without a change of behaviour in
 
 The operation names, their fields and their errors are the ones below; the public names are exactly `Browser`, `Surface` and, with the features, `testing`.
 
-**Versioning.** A change of an operation (its fields or answer), of a cap, of the fence, of what the engine is told (the user agent, its arguments) or of `Surface` is a new version of the component; the host pins `=0.0.1`. The engine contract number stays in `lico-engine`.
+**Versioning.** A change of an operation (its fields or answer), of a cap, of the fence, of what the engine is told (the user agent, its arguments) or of `Surface` is a new version of the component; the host takes it by its path. The engine contract number stays in `lico-engine`.
 
 **Dependencies.** `lico-driver`, `lico-engine`, `lico-browser-view`, `lico-frame`, `lico-cdp`, `lico-sandbox`, `lico-proxy`, `lico-png`, `lico-pages`, `lico-util`, `serde_json`; external programs `tar` and `curl` (the installer; a fake one in the tests) and `mkfifo` (one test). Nothing of the host.
 
@@ -50,6 +50,16 @@ At most **8 tabs** (`MAX_TABS`) in all: each is a page in the engine; on Lico's 
 
 Read and run the engine's directory and `/usr`, `/lib`, `/lib64`; read `/etc/ld.so.cache`, `/dev/urandom`, the Korean font directory and the system's CA bundle FILE (the first of four usual places that is a file; passed to the engine with `--ca-cert`, because its default is a link the fence blocks); write one scratch directory (mode 0700, under the state directory, removed at the end) and `/dev/null`; TCP connect to the guard's port ONLY; bind the CDP port. Arguments: `serve --host 127.0.0.1 --port N --layout --resource --screencast-interval-ms 100 [--ca-cert PATH] --log-level warn`. Environment: `HOME` and `TMPDIR` (the empty scratch directory: the engine needs a writable temporary folder), `FONTCONFIG_FILE` (a file the host writes in the scratch directory, naming `/usr/share/fonts`, the Korean directory and a cache directory in the scratch), the proxy (`HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy`, `https_proxy`, `ALL_PROXY`) with per-start credentials of the guard; the credentials are never on a command line. **The engine has no password on its CDP socket** (it checks the `Origin` header, `--remote-allow-origins`, which stops a web page and not a program of this machine): the tab and `browser.list` say so (`socket_password: false`), and the fence is what keeps a page from using it. The socket path is made by the engine at each start and is read from its discovery page (`GET /json/version`, bounded, the host and the character set checked: `map::socket_path`), never assumed. Limits: `RLIMIT_DATA` 4 GiB (it stops a runaway page; it is not a tight cap) and 1024 open files. MEASURED with Obscura (P06 probe): at 1 GiB the engine cannot start (V8 fails to reserve its code range); at 2 and 3 GiB it starts and a page that allocates without end stops it; at 4 GiB the same, and it is the first value that is not flaky; Moli is a V8 engine too and starts under 4 GiB (MEASURED, the Moli trial). The ports are picked by Lico (a bind error is retried up to 3 times with a log line). Moli keeps its cookie store as files in its scratch folder (`moli-storage-*/cookies.sqlite`, MEASURED in M20: the only files it has open besides sockets), so a cookie lives as long as the engine and goes with the scratch folder when it ends; nothing is written anywhere else. What the fence does not close is on the first screen of the P03 measurement note.
 
+## An engine that draws 3D (M31-P18, the owner's answer to decision card 4 of 2026-12-26)
+
+The pinned release has no WebGL. The owner's setting file may name a build that has it: `{"engine_dir": "/abs/dir", "gpu": true}`. `gpu` says something only about the engine named beside it: alone it names none, and the pinned release never gets the card. For that engine:
+
+- the fence opens three things more, and nothing else: `/etc/vulkan/icd.d` to read, `/dev/nvidiactl` and `/dev/nvidia0` to read and write. MEASURED behind this fence: with the three the page draws; without the list of the drivers or without the two devices it does not; `/sys`, `/dev/dri`, `/dev/nvidia-uvm` and `/dev/nvidia-modeset` are not needed. No port, no environment and no limit changes;
+- when one of the three is not on this machine the fence stays as it is for every engine, the engine starts, and a page shows everything but its 3D (a line in the log says so);
+- `--screencast-interval-ms` is 16 and not 100, and `--realtime` is added. MEASURED with Moli 1.1.36: with `--realtime` a 3D face is there after 5 to 8 s and moves at 24 to 30 frames in a second. On a very busy computer (a load of 80 on 24 cores), both at the same time: with it the face came after 51 s, two times of two; without it not within 60 s, two times of two. Its price: a very long page takes longer to load (24 s against 7 to 9 s without it; the pinned release takes 17 to 20 s).
+
+What it costs in safety: a page's drawing commands reach the driver of the graphics card, as they do in any browser with WebGL. The network, the files and the processes stay closed as before. Only the card of NVIDIA was measured; another card stays closed.
+
 ## Processes, threads, wake-ups
 
 No process, thread or socket exists without a tab. One thread per engine (it spawns the engine, so the engine's death-with-parent signal follows it) owns the CDP client, feeds the models, executes their effects and ends everything at the end. **While an engine runs that thread wakes ten times a second** (the client's 100 ms read timeout) and so does the guard's accept loop (20 ms): the first item of the input phase removes the first, and the guard's accept poll is reported with the measured CPU time. The engine is ended with `Browser.close`, then its process group is killed after one second; the host's stop ends every engine first. An engine that dies on its own gives its tabs the `failed` phase, is cleaned up (guard stopped, scratch removed), and is started again by the next `browser.open`.
@@ -65,3 +75,7 @@ The engine of `local` tabs is the same engine started the same way (M20: Moli ha
 ## Logging
 
 The host's log says: the engine started or ended, its exit code, the HOST of a page, a bind retry, a failed call. Never a token, a port, a credential, a path, a query, page content or a frame.
+
+## Changes
+
+- 0.0.2 (M31-P18): `gpu` in the owner's setting file: the fence, the arguments and the frame interval of an engine that draws 3D. The fence of the pinned release is unchanged.

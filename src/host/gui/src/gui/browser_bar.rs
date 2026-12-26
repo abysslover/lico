@@ -78,7 +78,30 @@ pub(crate) fn scroll(caret_x: f32, caret_w: f32, ahead: f32, text_w: f32, inner_
     ((caret_x + caret_w + ahead).min(text_w + caret_w) - inner_w).max(0.0)
 }
 
+/// Room for what stands over and under the page (the menus, the strip, the bar, the row with all the lines it can take, the last lines of the window), in units of the scale.
+const AROUND_THE_PAGE: f32 = 300.0;
+
+/// The largest size a page is asked for, in pixels.
+pub(crate) fn page_cap(scale: f32) -> (u32, u32) {
+    if scale >= 2.0 {
+        super::SCALE2_CAP
+    } else {
+        (lico_browser_view::MAX_VIEWPORT_W, lico_browser_view::MAX_VIEWPORT_H)
+    }
+}
+
+/// Is there more room than a page can be drawn at? The row under the page says so, and the answer never depends on how many lines that row has: it uses the width of the area and the height of the
+/// window. (Until 0.10.72 the height of the area was used: a longer row made a smaller page, a smaller page a shorter row, and the page never came to rest.)
+fn over_the_cap(area_width: i32, window_height: u32, scale: f32) -> bool {
+    let (w, h) = page_cap(scale);
+    area_width > w as i32 || window_height as f32 > h as f32 + AROUND_THE_PAGE * scale
+}
+
 impl App {
+    pub(crate) fn page_is_capped(&self) -> bool {
+        over_the_cap(self.ui.browser.rect[2], self.window.as_ref().map_or(0, |w| w.inner_size().height), self.ui.scale)
+    }
+
     /// What a press or a release on the bar means; true when it was the bar's. A press on a button asks the host to go back, forward or reload (nothing while there is no tab); a press on the
     /// field gives it the keys with the whole address selected when the page had them (when it has them already, the editor's own mouse code places the caret).
     pub(super) fn browser_bar_button(&mut self, pressed: bool) -> bool {

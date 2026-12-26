@@ -190,9 +190,12 @@ def test_a_web_address_with_a_title_opens_in_a_browser_tab_of_the_window():
             wait_for(lambda: opened.exists() and opened.read_text() == page)
             assert conn.call(op="browser.list")["tabs"] == [], "and no tab of Lico"
 
-            # a click: a tab for this machine's services, which is in front; the second click shows the same tab again
+            # the left button asks too (M31-P18); in Lico: a tab for this machine's services, which is in front; the second time the same tab is shown again
             for _ in range(2):
                 w.click(*address())
+                menu = wait_for(lambda: (m := w.ui()["chatmenu"]) and m["open"] and m["items"][0]["rect"] and m)
+                r = menu["items"][0]["rect"]
+                w.click((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
                 wait_for(lambda: (b := w.ui()["browser"])["shown"] and b["active"])
                 tabs = conn.call(op="browser.list")["tabs"]
                 assert [(t["local"], t["url"]) for t in tabs] == [(True, page)], tabs

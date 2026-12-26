@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.73 — 2026-12-26 (`M31-P18`)
+
+- **Pages with 3D (WebGL) can be shown in a browser tab of Lico.** The pinned engine draws none; an engine you built with WebGL is named in the owner-only `browser.json` with the word `gpu`, and the sandbox opens the graphics card (NVIDIA) to it and nothing else. Without that word nothing changes.
+- **A page that moves is shown at up to 30 frames in a second.** Before, the window drew 10. `lico-browser 0.0.2`.
+- **A browser tab no longer resizes its page without end** at some window sizes, where the row under the page changed between one line and two and new pictures of the page did not come.
+- **A click on a web address asks where to open it:** `Open in Lico`, `Open in your own browser` or `Copy address`, with both mouse buttons. Before, a left click opened it at once.
+- **The last line of the window names each program once:** `Claude 5h:… Wk:… | Codex 5h:… Wk:… | Agy 5h:… Wk:…`. Before, a program with an account of Lico's stood there twice, with the name of the account. What was said last counts.
+
 ## 0.10.72 — 2026-12-26 (`M31-P17`)
 
 - **A click on the name of a file asks what to open:** `Open file`, `Open folder` or `Copy path`, for every kind of file and with both mouse buttons. `Open folder` shows the list of the folder, standing on the file. Before, the file opened at once. The name of a folder still opens as a list.
