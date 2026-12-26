@@ -121,6 +121,9 @@ impl Part for Ipc {
     fn input_sent(&self, shared: &Shared, session: &str, text: &str) {
         crate::ipc::slash_heard(shared, session, text); // the listeners of slash commands hear what was sent and change nothing of it (M25-P28c-3)
     }
+    fn turn_over(&self, shared: &Shared, session: &str) {
+        crate::ipc::dashboard_words::turn_over(shared, session); // a question left in the text belongs on the Dashboard (M31-P15)
+    }
     fn tool(&self, shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Option<Result<String, String>> {
         match name {
             "bot" => Some(crate::ipc::bot_tool(shared, caller, arguments)),

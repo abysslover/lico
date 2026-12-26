@@ -88,6 +88,7 @@ fn pending_from(from: &Value, held: &Arc<AtomicUsize>) -> Pending {
 fn peer(p: &PeerTurn) -> Value {
     json!({
         "active": p.active, "fresh": p.fresh, "also": p.also, "queue": p.queue, "reply": p.reply_buf, "assistant": p.assistant_buf, "sent": p.sent_in_turn, "aside": p.aside, "over": p.over,
+        "last": p.last_words, "told": p.told_of_dashboard,
         "turns": p.turns.iter().map(|t| json!({"carried": t.carried, "ask": t.ask, "person": t.person})).collect::<Vec<_>>(),
         "next": p.next_reply_slot,
         "deferred": p.deferred_replies.iter().map(|d| json!({"id": d.request_id, "send": d.send_text, "shown": d.shown_text, "slot": d.reply_slot})).collect::<Vec<_>>(),
@@ -106,6 +107,9 @@ fn peer_from(from: &Value) -> PeerTurn {
         sent_in_turn: said!(from, "sent"),
         aside: said!(from, "aside"),
         over: said!(from, "over"),
+        last_words: said!(from, "last"),
+        said: None,
+        told_of_dashboard: said!(from, "told"),
         turns: list("turns").iter().map(|t| Turn { carried: said!(t, "carried"), ask: said!(t, "ask"), person: said!(t, "person") }).collect(),
         next_reply_slot: said!(from, "next"),
         deferred_replies: list("deferred").iter().map(|d| DeferredReply { request_id: said!(d, "id"), send_text: said!(d, "send"), shown_text: said!(d, "shown"), reply_slot: said!(d, "slot") }).collect(),

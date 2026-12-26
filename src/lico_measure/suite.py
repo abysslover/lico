@@ -366,6 +366,9 @@ def job_tmp_line(root, source, turns):
     return f"job temporary folders: {root} ({source}; {kind}{long})"
 
 
+JOB_LIMIT = 300                                              # seconds: the slowest job needs about 60 under the load of 15; one that hangs is a failure and does not hold the run (28 minutes, 2026-12-26)
+
+
 def execute(job, slot, env):
     """Runs a job. It gets a temporary folder of its own (`TMPDIR`, which `std::env::temp_dir()` and `tempfile` in the tests find) that is removed when the job ends, however it ends:
     the scratch folders of the tests are not all removed by the tests (`gui/archive_tests.rs` left a sparse file of 9 GiB in each of 614 folders of /tmp, 2026-12-03)."""
@@ -377,7 +380,12 @@ def execute(job, slot, env):
             proc = subprocess.Popen(job.argv, cwd=job.cwd, env={**env, "TMPDIR": tmp, **job.extra_env, "LICO_WORKER": str(slot)}, stdout=log, stderr=subprocess.STDOUT,
                                     start_new_session=True)
             job.pid = proc.pid
-            job.rc = proc.wait()
+            try:
+                job.rc = proc.wait(JOB_LIMIT)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                job.rc = proc.wait()
+                log.write(f"\nstopped: it did not end within {JOB_LIMIT} s\n".encode())
     finally:
         remove_tree(tmp)
     job.seconds = time.monotonic() - began

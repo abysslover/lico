@@ -73,6 +73,7 @@ pub fn has_gui_view(shared: &Shared, session_id: &str) -> bool {
 
 /// Called after dropping the session lock when a running session's turn finishes.
 pub fn on_turn_finished(shared: &Shared, session_id: &str, name: Option<&str>, cwd: Option<&str>) {
+    crate::hooks::turn_over(shared, session_id);
     if !has_gui_view(shared, session_id) {
         fire(shared, session_id, name, cwd, "finished");
     }

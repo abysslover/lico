@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.70 — 2026-12-26 (`M31-P15`)
+
+- **Every session knows the Dashboard (대시보드).** Claude, Codex and agy are told at their start that a question of their work goes there as a card. A session that asks in the text of its answer instead, with no open card, is told once to put it on the Dashboard; the line is in the conversation as `[from lico | time | dashboard]`.
+- For the development: a test job that hangs is stopped after 300 seconds and is a failure, and two tests that could hang under load run in a process of their own. `lico-core 0.0.29`, `lico-board 0.0.5`, `lico-bots 0.0.4`, `lico-cli 0.0.17`.
+
 ## 0.10.69 — 2026-12-26 (`M31-P14`)
 
 - **A chat that is kept on another computer stays in the list when that computer goes away.** The list says that the computer cannot be reached; before, the chat could go out of the list as if it was deleted.

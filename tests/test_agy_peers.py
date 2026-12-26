@@ -31,7 +31,7 @@ def said(log, sid):
 
 def prompts(received):
     """The texts the program was given, in order."""
-    return [m["params"]["prompt"][0]["text"] for m in sent(received, "session/prompt")]
+    return [m["params"]["prompt"][-1]["text"] for m in sent(received, "session/prompt")]
 
 
 def test_a_text_sent_to_an_agy_session_is_its_prompt_and_a_room_between_two_agy_sessions_brings_the_reply_back_to_the_asker():

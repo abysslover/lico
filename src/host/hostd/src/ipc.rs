@@ -21,6 +21,7 @@ pub(crate) use decision_tick::open_questions; // what the list of the sessions s
 mod decision_tick; // the host's telling of the person's answers, once a second (`ipc/decision_tick.rs`, M27-P02)
 pub(crate) mod real_card; // the yes to the control of the person's own screen, a card of the Dashboard (`ipc/real_card.rs`, M31-P07x)
 mod decisions; // the tool `decision` and the telling of the person's answers (`ipc/decisions.rs`, M27-P02): a part of this module too, so the cycle of the hubs does not grow
+pub(crate) mod dashboard_words; // a question for the person left in the text is told to its agent once (`ipc/dashboard_words.rs`, M31-P15)
 mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pinned Bots (`ipc/bots_ops.rs`, M25-P28a): a part of this module too
 mod bots_refresh; // the listener of slash commands that asks a pinned Bot to bring its note up to date, and `bot.refresh` (`ipc/bots_refresh.rs`, M25-P28c-3): a part of this module too
 mod bots_chats; // the index of the conversations of this machine as the host uses it: the plan of a search and the build in the background (`ipc/bots_chats.rs`, M25-P28c-4b): a part of this module too

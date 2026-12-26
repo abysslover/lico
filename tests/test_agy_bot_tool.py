@@ -181,7 +181,8 @@ def test_an_agy_session_in_a_folder_that_is_no_bots_has_the_tools_of_talk_and_no
             assert [s["name"] for s in servers_of(directory, 0)] == ["lico"]
             listed = rpc(config_of(directory, sid), "tools/list", {})[1]["result"]["tools"]
             assert [t["name"] for t in listed] == [*TALK, "decision"], listed
-            assert [block["type"] for block in prompts(directory, 0)[0]] == ["text"], "it is told nothing (M25-P39)"
+            told = prompts(directory, 0)[0][0]["resource"]["text"]
+            assert "mcp_lico_decision" in told and "Bots place" not in told, ("where the person decides, and of no place (M31-P15)", told)
         finally:
             host.stop()
 

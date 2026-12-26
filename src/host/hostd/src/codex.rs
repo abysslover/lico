@@ -14,6 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod after_turn;
+mod start_words;
 mod goal;
 mod left_running;
 mod offers;
@@ -264,6 +265,9 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
                 .env("NO_PROXY", "127.0.0.1,localhost,::1")
                 .env("no_proxy", "127.0.0.1,localhost,::1");
             mcp_key = Some(key);
+            if let Some(words) = start_words::setting(session.lock().unwrap().settings.cwd.is_some(), acct_homes.as_ref().map(|h| h.provider_home.as_path())) {
+                command.arg("-c").arg(words); // where the person decides (M31-P15)
+            }
         }
         match acct_homes {
             // a session bound to an account sees only that account's private home: its own HOME and its own provider home

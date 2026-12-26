@@ -127,15 +127,22 @@ impl Surface for HostSurface {
         true
     }
 
-    /// Tells the conversation where the program is (M25-P39): the Bots place (a session with no folder), a pinned Bot, or nowhere that is the host's (a session in a folder that is no Bot's is told
-    /// nothing). A Bot recorded just after its program was started (`bot.pin` of a folder: the session is made, then the Bot is written) is told it is one.
+    /// Tells the conversation where the program is (M25-P39): the Bots place (a session with no folder), a pinned Bot, or nowhere that is the host's, and in a folder where the person
+    /// decides. A Bot recorded just after its program was started (`bot.pin` of a folder: the session is made, then the Bot is written) is told it is one.
     fn note(&self) -> Option<String> {
         let (id, in_folder) = {
             let s = self.session.lock().unwrap();
             (s.id.clone(), s.settings.cwd.is_some())
         };
         let tool = self.tool.lock().unwrap().is_some().then(|| format!("mcp_{SERVER}_{}", crate::mcp::BOT_TOOL));
-        self.shared.cfg.registry_dir.parent().and_then(|state| lico_bots::bots::note_for_agy(state, &id, in_folder, tool.as_deref()))
+        let place = self.shared.cfg.registry_dir.parent().and_then(|state| lico_bots::bots::note_for_agy(state, &id, in_folder, tool.as_deref()));
+        let offered = tool.is_some() && crate::hooks::offers_tool(&self.shared, &id, "decision");
+        let dashboard = offered.then(|| lico_board::asked_in_text::start_words(&format!("mcp_{SERVER}_decision"))); // where the person decides (M31-P15), in the same one line
+        match (place, dashboard) {
+            (Some(place), Some(words)) => Some(format!("{place} {words}")),
+            (None, Some(words)) => Some(format!("{} {words}", lico_bots::bots::AGY_NOTE_HEAD)),
+            (place, None) => place,
+        }
     }
 
     /// Applies what the conversation decided to the session, in order, under one lock of it. A process that is not the session's any more (a close, a purge, a resume after it) changes nothing.

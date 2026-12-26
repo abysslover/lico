@@ -103,6 +103,8 @@ pub trait Part: Send + Sync {
     }
     /// A person's text was sent to a session (no lock is held): whoever listens for it hears it and changes nothing of it.
     fn input_sent(&self, _shared: &Shared, _session: &str, _text: &str) {}
+    /// A turn of a session is over (no lock is held).
+    fn turn_over(&self, _shared: &Shared, _session: &str) {}
     /// A tool of the host that this part serves (`None`: not this part's tool).
     fn tool(&self, _shared: &Arc<Shared>, _caller: &str, _name: &str, _arguments: &Map<String, Value>) -> Option<Result<String, String>> {
         None
@@ -285,6 +287,11 @@ pub fn input_text(shared: &Shared, session: &str, origin: Origin, text: &str, ll
 /// A person's text was sent: every part hears it.
 pub fn input_sent(shared: &Shared, session: &str, text: &str) {
     parts().iter().for_each(|p| p.input_sent(shared, session, text));
+}
+
+/// A turn of a session is over: every part hears it.
+pub fn turn_over(shared: &Shared, session: &str) {
+    parts().iter().for_each(|p| p.turn_over(shared, session));
 }
 
 /// The answer of the first part that serves the tool `name`, none when no part does.

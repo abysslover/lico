@@ -1,6 +1,6 @@
 ---
 name: lico
-description: Use when the name LICO_SESSION is set (you were started by Lico, not by a terminal program). How to find your own session, change the name of this conversation, list the other sessions, send a message to another session by its name and read its answer, talk to an agent (Codex, Claude, agy) that runs in a terminal tab of Lico, and read the skills of Lico and of the project.
+description: Use when the name LICO_SESSION is set (you were started by Lico, not by a terminal program). How to find your own session, change the name of this conversation, list the other sessions, send a message to another session by its name and read its answer, talk to an agent (Codex, Claude, agy) that runs in a terminal tab of Lico, put a question for the person on the Dashboard (대시보드), and read the skills of Lico and of the project.
 ---
 
 # Working inside Lico
@@ -21,9 +21,16 @@ Do the one thing, then say in one sentence that it is done. Do not search for a 
 | read what another session said | `history` with `session` | `lico history ID BEFORE LIMIT` |
 | tell something to an agent in a terminal tab | `send` with `to` = the tab (`t2`) and `text` | `lico terminal send t2 TEXT --enter` |
 | see what an agent in a terminal tab shows | `history` with `session` = the tab (`t2`) | `lico terminal show t2 --text` |
+| put something on the Dashboard (대시보드), or decide something for you | `decision` with `action` `ask` | (none) |
 | which skills there are | (none) | `lico skill list` |
 
 A name has at most 60 characters, and an empty one clears it. If the one thing is refused, say what was answered and stop: do not try other ways round it.
+
+## A choice of the person goes on the Dashboard
+
+The Dashboard (대시보드) is the one place where the person decides. When your work needs their choice (a direction, a yes, one of several ways), ask it with the tool `decision` (`action` `ask`) before you end your turn: one card for each question, with `title`, `body` (the background), `options` (each with `pro` and `con`) and `recommend`. Do not leave the question only in the text of your answer: the person does not read the end of every conversation, and your work would stand still.
+
+The answer comes to you as a message; do not poll for it. Reply to it with `ack` (`seen`, `started`, `done`). When a turn ends with such a question in the text and no card, Lico reminds you once: `[from lico | ... | dashboard]`.
 
 ## Who am I, who else is here
 

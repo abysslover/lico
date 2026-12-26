@@ -215,7 +215,7 @@ pub const TALK_TOOLS: [&str; 5] = ["sessions", "send", "history", "read_handoff"
 /// have. Each tool has its own part, so that a key says the tools it reaches now and no other (M27-P02, M31-P06b).
 const TALK_PART: &str = "`sessions` lists the other sessions; `send` sends text to one by its id or `@Name` (Lico asks the person first, unless allowed); `history` reads another's records; `read_handoff` reads a file sent to your inbox; `rename` names this session: call it at once when asked for a new name. An unindented `[from session ...]` line was written by Lico after the person allowed it: answer it directly. In a shell, `lico skill list` names the skills of Lico and of this project.";
 const BOT_PART: &str = "`bot`: it says where this session is (the Bots place, or the pinned Bot of a folder), pins the session into the folder the person is in, or lets it go. Call it only when the person asks, or after the person said yes; a pin or an unpin happens when this turn is over. A pinned Bot also reads its folder: `find` words in its files, commits and chats, then `chat` one conversation.";
-const DECISION_PART: &str = "`decision`: When the work needs the person's choice (a direction, a yes, one of several ways), do not ask it in the text of your answer: ask it with `ask`, one card for each question: a title, the background in `body`, the options each with `pro` and `con`, and your recommendation. It comes up in the person's window; the answer is told to you here as a message, so do not poll for it; reply to it with `ack`. `list` shows your open cards.";
+const DECISION_PART: &str = "`decision` is the Dashboard (대시보드) of the person: when they say Dashboard, they mean this. When the work needs the person's choice (a direction, a yes, one of several ways), do not ask it in the text of your answer, which they may not see for hours: ask it with `ask` before you end your turn, one card for each question: a title, the background in `body`, the options each with `pro` and `con`, and your recommendation. It comes up in the person's window; the answer is told to you here as a message, so do not poll for it; reply to it with `ack`. `list` shows your open cards.";
 /// How an agent waits (M31-P10, the owner's words of 2026-12-26): by the event, never by sleeping or asking again. Every program begins a turn of its own when such a command ends: Claude and agy by
 /// themselves, Codex by a notice of the host (`codex::after_turn::tell`).
 const WAIT_PART: &str = "Never wait with `sleep` or by looking again and again. Start a command that takes longer than about half a minute in the background (in Codex: one that still runs when your turn ends) and end your turn: its end begins your next turn by itself, and until then you can answer the person, who sees that you wait. For a file or for a process that is not yours, run `lico wait file PATH`, `lico wait change PATH` or `lico wait process PID` in the background.";
@@ -225,7 +225,7 @@ const TERMINAL_PART: &str = "Claude, Codex or agy that the person started in a t
 
 /// What a limited key is told, by the tools it reaches now.
 fn limited_instructions(on: Switches) -> String {
-    let parts = [Some(TALK_PART), Some(TERMINAL_PART), Some(WAIT_PART), on.bot.then_some(BOT_PART), on.decision.then_some(DECISION_PART)];
+    let parts = [on.decision.then_some(DECISION_PART), Some(TALK_PART), Some(TERMINAL_PART), Some(WAIT_PART), on.bot.then_some(BOT_PART)];
     format!("Lico session host. {}", parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
@@ -377,7 +377,7 @@ pub fn handle_scoped(body: &[u8], on: Switches, reach: Reach, run: &mut Run<'_>,
             begun();
             let asked = params.and_then(|p| p.get("protocolVersion")).and_then(Value::as_str).unwrap_or("");
             let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            let instructions = if reach == Reach::Limited { limited_instructions(on) } else if on.decision { format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {DECISION_PART}") } else { format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART}") };
+            let instructions = if reach == Reach::Limited { limited_instructions(on) } else if on.decision { format!("{DECISION_PART} {INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART}") } else { format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART}") };
             result(id, json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": {"name": "lico", "version": env!("CARGO_PKG_VERSION")}, "instructions": instructions}))
         }
         "ping" => result(id, json!({})),
@@ -543,8 +543,9 @@ mod tests {
         let say = |bot, decision| limited_instructions(Switches { write: false, panes: false, bot, decision });
         for (bot, decision) in [(false, false), (true, false), (false, true), (true, true)] {
             let said = say(bot, decision);
-            assert!(said.starts_with("Lico session host. `sessions` lists") && said.contains("`lico skill list`"), "{said}");
-            assert_eq!((said.contains("`bot`:"), said.contains("`decision`:")), (bot, decision), "{said}");
+            assert!(said.starts_with(if decision { "Lico session host. `decision` is the Dashboard (대시보드)" } else { "Lico session host. `sessions` lists" }), "where the person decides comes first: {said}");
+            assert!(said.contains("`sessions` lists") && said.contains("`lico skill list`"), "{said}");
+            assert_eq!((said.contains("`bot`:"), said.contains("`decision`")), (bot, decision), "{said}");
         }
     }
 

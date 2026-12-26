@@ -2,7 +2,7 @@
 is read and kept in the conversation, a later one is the latest while the earlier one is still known, and the program has no start note of its own that the host may set. So the host gives the note of
 the place (the Bots place, or a pinned Bot) in front of the words of the FIRST prompt after each start of the program (`components/agy/src/conn.rs`, `bots::note_for_agy`), and the reader of the program's own store
 cuts the one line of the note out of what the person said (`agy_store`), so that what is shown of a conversation is what was said. Tried with the doubles through the real host: which start gets a note,
-what the block is, that a move tells the program again, that a session in a folder that is no Bot's is told nothing, and that the history of a conversation that had a note shows no note."""
+what the block is, that a move tells the program again, that a session in a folder that is no Bot's is told of the Dashboard alone, and that the history of a conversation that had a note shows no note."""
 
 import json
 from pathlib import Path
@@ -95,7 +95,7 @@ def test_a_pin_and_an_unpin_tell_the_program_again_in_the_first_prompt_after_eac
             host.stop()
 
 
-def test_a_pinned_agy_bot_is_told_it_is_one_and_a_session_in_a_folder_that_is_no_bots_is_told_nothing():
+def test_a_pinned_agy_bot_is_told_it_is_one_and_a_session_in_a_folder_that_is_no_bots_is_told_of_the_dashboard_alone():
     with private_dir() as directory:
         a, b = folders(directory, "alpha", "beta")
         host, log = three_programs(directory)
@@ -110,7 +110,9 @@ def test_a_pinned_agy_bot_is_told_it_is_one_and_a_session_in_a_folder_that_is_no
             assert "this session is the pinned Bot of the folder" in text and str(a.resolve()) in text and made["address"] in text, text
             plain = new(conn, "agy", cwd=str(b))
             say(conn, log, plain, "hello")
-            assert prompts(directory, 1) == [[{"type": "text", "text": "hello"}]], "a session in a folder that is no Bot's is told nothing: its prompt is the words alone"
+            [told, words] = prompts(directory, 1)[0]
+            text = told["resource"]["text"]
+            assert words == {"type": "text", "text": "hello"} and "mcp_lico_decision" in text and "대시보드" in text and "Bot" not in text and "\n" not in text, ("where the person decides (M31-P15), and of no place", text)
         finally:
             host.stop()
 

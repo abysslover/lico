@@ -9,6 +9,7 @@
 //! quote checked by the host); no tool of an agent calls it.
 
 pub mod answer;
+pub mod asked_in_text;
 pub mod cards;
 pub mod db;
 pub mod project;

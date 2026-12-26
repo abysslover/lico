@@ -114,7 +114,7 @@ def test_a_session_runs_in_its_folder_with_the_fixed_arguments_and_a_cleaned_env
             methods = [m["method"] for m in lines_of(received) if "method" in m]
             assert methods[:2] == ["initialize", "session/new"] and methods.count("initialize") == 1 and methods.count("session/new") == 1
             assert methods.count("session/prompt") == 2
-            prompts = [m["params"]["prompt"][0]["text"] for m in sent(received, "session/prompt")]
+            prompts = [m["params"]["prompt"][-1]["text"] for m in sent(received, "session/prompt")]
             assert prompts == ["alpha", "beta"]
             # the session is the host's own record: a provider, the model the program named, idle once the turns ended, an input that went through
             entry = wait_for(lambda: (e := status_of(conn, sid)) and e.get("activity") == "idle" and e)
@@ -287,7 +287,7 @@ def test_a_program_that_dies_leaves_a_disconnected_session_that_resumes_the_same
             wait_for(lambda: status_of(conn, sid)["state"] == "disconnected")
             assert "[provider disconnected]" in records(log, sid)
             assert conn.call(op="input", session=sid, generation=generation, request_id="late", text="x")["error"] == "session_disconnected"
-            assert [m for m in sent(received, "session/prompt") if m["params"]["prompt"][0]["text"] == "crash"] != []
+            assert [m for m in sent(received, "session/prompt") if m["params"]["prompt"][-1]["text"] == "crash"] != []
             # resume: a new process, under a new generation, asked for the same conversation and never for a new one in its place
             resumed = conn.call(op="session.resume", session=sid, generation=generation)
             assert resumed["ok"] == 1 and resumed["generation"] == generation + 1

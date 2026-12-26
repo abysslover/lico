@@ -1,6 +1,6 @@
 [package]
 name = "lico-board"
-version = "0.0.4"
+version = "0.0.5"
 edition = "2021"
 description = "The decision board of a project: its owner-only sqlite file, the cards agents ask and the answers a person gives (append-only), the revisions, the tabs, the words search of a board, the project map, the tool decision and the rules of telling an answer."
 publish = false

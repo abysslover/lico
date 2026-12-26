@@ -346,3 +346,26 @@ fn a_question_taken_back_before_its_input_leaves_the_next_one_its_answer() {
         assert_eq!(turn.active, open("b", Some("c2"), 1, false));
     }
 }
+
+#[test]
+fn what_the_person_was_told_last_is_there_once_and_an_answer_to_a_session_is_not_that() {
+    let mut turn = PeerTurn::default();
+    turn.push_line("Shall I go on?");
+    finish(&mut turn);
+    assert_eq!(turn.take_said().as_deref(), Some("\nShall I go on?"));
+    assert!(turn.take_said().is_none(), "once");
+    turn.begin_call("a", Some("c1".into()), 1);
+    turn.push_line("Shall I go on, a?");
+    finish(&mut turn);
+    assert!(turn.take_said().is_none(), "what another session was told is no question to the person");
+}
+
+#[test]
+fn of_a_long_turn_the_end_is_kept_and_nothing_goes_while_it_fits() {
+    let mut turn = PeerTurn::default();
+    turn.push_line(&"a".repeat(MAX_LAST_WORDS / 2 - 1));
+    turn.push_line(&"b".repeat(MAX_LAST_WORDS / 2));
+    assert_eq!(turn.last_words.len(), MAX_LAST_WORDS + 1, "both lines fit to the letter");
+    turn.push_line("c");
+    assert!(!turn.last_words.contains('a') && turn.last_words.ends_with("b\nc"), "the start goes first");
+}

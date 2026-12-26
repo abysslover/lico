@@ -71,8 +71,15 @@ pub struct PeerTurn {
     pub turns: VecDeque<Turn>,
     pub next_reply_slot: Option<(String, String, u32)>,
     pub deferred_replies: VecDeque<DeferredReply>,
+    /// The end of what the running turn said, and, when it is over and answered no session, the same for whoever asks what the person was told last (`take_said`).
+    pub(crate) last_words: String,
+    pub(crate) said: Option<String>,
+    /// The host has told the agent once, since the person wrote or a card was made, that a question in the text belongs on the Dashboard (M31-P15).
+    pub told_of_dashboard: bool,
 }
 
+/// What is kept of the end of a turn's words: at least the half of it.
+const MAX_LAST_WORDS: usize = 8 * 1024;
 const CUT_SHORT: &str = "(The person wrote in this conversation before the answer was complete. Ask again for what is missing.)";
 
 impl PeerTurn {
@@ -90,7 +97,11 @@ impl PeerTurn {
         self.over.clear();
         self.reply_buf.clear();
         self.assistant_buf.clear();
+        self.last_words.clear();
     }
+
+    /// What the turn that just ended said last, once: none when it answered another session, or was stopped, or failed.
+    pub fn take_said(&mut self) -> Option<String> { self.said.take() }
 
     pub fn reset_process(&mut self) {
         self.clear();
@@ -102,6 +113,7 @@ impl PeerTurn {
     /// (M31-P07y; before, a word of the person, a shortening too, dropped that answer and left the call open for good).
     pub fn on_record_input(&mut self, person: bool) {
         let carried = if person { None } else { self.next_reply_slot.take().map(|(p, c, r)| (p, c, r, false)) };
+        self.told_of_dashboard &= !person;
         self.push_turn(Turn { carried, ask: None, person });
     }
 
@@ -253,6 +265,12 @@ impl PeerTurn {
             let rem = (16usize * 1024).saturating_sub(self.assistant_buf.len());
             self.assistant_buf.push_str(&lico_text::clip(&cleaned, rem));
         }
+        if self.last_words.len() + cleaned.len() > MAX_LAST_WORDS {
+            let from = self.last_words.ceil_char_boundary(self.last_words.len().saturating_sub(MAX_LAST_WORDS / 2));
+            self.last_words.drain(..from);
+        }
+        self.last_words.push('\n');
+        self.last_words.push_str(&lico_text::clip(&cleaned, MAX_LAST_WORDS / 2));
         if self.active.is_some() && !self.aside && self.reply_buf.len() < MAX_PEER_REPLY {
             if !self.reply_buf.is_empty() { self.reply_buf.push('\n'); }
             let rem = MAX_PEER_REPLY.saturating_sub(self.reply_buf.len());
@@ -269,6 +287,7 @@ impl PeerTurn {
 
     pub fn finish(&mut self, self_id: &str, self_label: String) -> Option<PeerDone> {
         let settled = self.end_turn();
+        self.said = self.active.is_none().then(|| std::mem::take(&mut self.last_words));
         let assistant_text = if self.sent_in_turn { String::new() } else { std::mem::take(&mut self.assistant_buf) };
         let (from_id, text, cut_short) = (self_id.to_string(), std::mem::take(&mut self.reply_buf), self.aside);
         let part = |from: usize| {
@@ -293,6 +312,7 @@ impl PeerTurn {
         let mut settled = self.end_turn();
         settled.extend(self.active.take().and_then(|(_, cid, _, _)| cid));
         settled.extend(std::mem::take(&mut self.also).into_iter().filter_map(|((_, cid, _), _, _)| cid));
+        self.said = None;
         self.leave_turn();
         self.enter_turn();
         (!settled.is_empty()).then(|| PeerDone::AssistantTurn { from_id: self_id.to_string(), assistant_text: String::new(), settled })

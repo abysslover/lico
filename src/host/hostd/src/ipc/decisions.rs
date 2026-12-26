@@ -44,7 +44,11 @@ pub(crate) fn tool(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, V
     let folder = folder_of(shared, caller).ok_or("this session has no project: it runs in no folder of this machine")?;
     let project = lico_board::project::for_folder(state, Path::new(&folder)).map_err(|e| e.code().to_string())?;
     let lineage = lineage_of(caller);
-    lico_board::boards_for(state).with(&project.id, |b| Ok(lico_board::tools_decision::run(b, &lineage, arguments))).map_err(|e| e.code().to_string())?
+    let answer = lico_board::boards_for(state).with(&project.id, |b| Ok(lico_board::tools_decision::run(b, &lineage, arguments))).map_err(|e| e.code().to_string())?;
+    if let (true, true, Some(found)) = (answer.is_ok(), matches!(arguments.get("action").and_then(Value::as_str), Some("ask" | "replace")), core::find(shared, caller)) {
+        found.lock().unwrap().peer_turn.told_of_dashboard = false; // it knows the way: a later question in the text is a new one (M31-P15)
+    }
+    answer
 }
 
 /// The text of a person's input to `session` with the line of the answers that wait put before it, when there are any that this session (this generation) has not been shown: once for each session and

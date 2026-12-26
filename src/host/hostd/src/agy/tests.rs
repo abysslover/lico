@@ -145,7 +145,8 @@ fn every_session_is_given_the_tool_server_with_a_key_that_ends_with_the_surface_
     plain.lock().unwrap().settings.cwd = Some(folder.to_string_lossy().into_owned());
     let host = surface(&shared, &plain);
     assert_eq!(host.begin().unwrap().servers.len(), 1, "a session in a folder that is no Bot's has the tools of talk (M31-P06b)");
-    assert!(host.note().is_none(), "and is told nothing of a place");
+    let note = host.note().unwrap();
+    assert!(note.starts_with(lico_bots::bots::AGY_NOTE_HEAD) && note.contains("mcp_lico_decision") && note.contains("대시보드") && !note.contains("Bots place") && !note.contains('\n'), "it is told where the person decides (M31-P15), and of no place: {note}");
 }
 
 #[test]

@@ -104,6 +104,10 @@ fn the_handle_of_the_shared_state_is_the_same_value() {
 
 #[test]
 fn an_input_counts_as_written_only_when_the_program_took_its_line_and_the_writer_ends_with_the_program() {
+    // the start of a program in another test holds a copy of every pipe for a moment, and then somebody still "reads" this one
+    if !crate::flags::tests::alone("program::tests::an_input_counts_as_written_only_when_the_program_took_its_line_and_the_writer_ends_with_the_program") {
+        return;
+    }
     let (mut program, to_program) = std::io::pipe().unwrap();
     let (unused, _open) = std::io::pipe().unwrap();
     let (_, input, _output) = lico_procs::pipes(to_program, unused);

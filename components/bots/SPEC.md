@@ -1,4 +1,4 @@
-# lico-bots 0.0.3 - specification
+# lico-bots 0.0.4 - specification
 
 Written for: `lico-bots 0.0.1` (M28-P04). The code is the three modules that lived in the host library as `bots`, `bot_memory` and `bot_cli`, moved verbatim with their 49 unit tests (`bots` 27, `bot_memory` 14, `bot_cli` 8). One assertion of one test, the one that reads `slash::ask_text`, went to the host as a test of its own (`slash_tests`).
 
@@ -43,3 +43,7 @@ Adding a name is a patch, and so is a repair that makes a function do what an in
 ## Contract tests
 
 `tests/contract.rs` has six tests: the names the host uses with their shapes, the owner-only record and a pin in and out with one Bot for each directory, the unreadable record that is never replaced, the address rule, the note written whole with its version before, and the request of a command. The behaviour behind the names is pinned by the 49 unit tests that live with their module.
+
+## Changes
+
+0.0.4: `AGY_NOTE_HEAD`: how a note to `agy` begins, for the note of the Dashboard too (M31-P15).

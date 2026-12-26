@@ -32,7 +32,7 @@ def dual_ssh_rig(root: Path) -> tuple[Path, Path]:
     mock = root / "mock_ssh_tunnel.py"
     mock.write_text(
         f"#!{sys.executable}\n"
-        "import os, signal, socket, sys, threading\n"
+        "import os, signal, socket, sys, threading, time\n"
         "from pathlib import Path\n"
         "args = sys.argv[1:]\n"
         "sep = args.index('--')\n"
@@ -45,6 +45,12 @@ def dual_ssh_rig(root: Path) -> tuple[Path, Path]:
         "    with open(root / 'tunnel_pids.log', 'a') as fh:\n"
         "        fh.write(f'{os.getpid()}\\n')\n"
         "    signal.signal(signal.SIGTERM, lambda *_: os._exit(0))\n"
+        "    host_pid = os.getppid()\n"
+        "    def leave_with_host():\n"                          # a test kills its host, and 884 of these stood there after a day (2026-12-26)
+        "        while os.getppid() == host_pid:\n"
+        "            time.sleep(1)\n"
+        "        os._exit(0)\n"
+        "    threading.Thread(target=leave_with_host, daemon=True).start()\n"
         "    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\n"
         "    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
         "    srv.bind(('127.0.0.1', lport))\n"

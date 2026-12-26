@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from lico_measure import receipts, rig, suite, testmap
+from tests.adapter_helpers import wait_for
 
 HOSTD = "src/host/hostd/src/"
 GUI = "src/host/gui/src/gui/"       # the window crate (M26-P03): its module is still called gui
@@ -120,6 +121,17 @@ def test_a_run_of_the_unit_tests_with_filters_in_which_no_test_ran_is_a_failure_
     assert not suite.selected_nothing(everything) and suite.passed(everything, set())
     job.log.unlink()
     assert not suite.selected_nothing(job), "no log: nothing to judge"
+
+
+def test_a_job_that_hangs_is_stopped_with_all_it_started_and_is_a_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(suite, "JOB_LIMIT", 0.5)
+    job = suite.cargo_job([], tmp_path)
+    job.argv = ["sh", "-c", "sleep 60 & echo $!; wait"]
+    began = time.monotonic()
+    suite.execute(job, 1, {"PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path)})
+    said = job.log.read_text().splitlines()
+    assert time.monotonic() - began < 20 and not suite.passed(job, set()) and "did not end within" in said[-1], (job.rc, said)
+    wait_for(lambda: not Path(f"/proc/{said[0]}").exists())
 
 
 def test_a_build_input_selects_every_test_that_starts_the_product_and_makes_the_acceptance_run_due(tree):

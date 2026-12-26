@@ -17,7 +17,7 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 
 from tests.test_board_cli import ENV, lico, ok, repo_named
-from tests.adapter_helpers import claude_host, lines_of, new_claude, records, status_of
+from tests.adapter_helpers import argv_of, claude_host, lines_of, new_claude, records, status_of
 from tests.adapter_helpers import wait_for
 from tests.domain_helpers import config_of, rpc
 
@@ -260,3 +260,39 @@ def test_an_answer_is_told_once_a_change_as_one_line_without_the_card_an_untold_
     assert len(heads_of(log, sid, number)) == 3 and sum("Your card" in r for r in heads_of(log, sid, number)) == 1
     end.touch()
     wait_for(lambda: status_of(conn, sid)["activity"] == "idle")
+
+
+def test_a_question_left_in_the_text_is_told_once_to_go_on_the_dashboard_and_the_agent_knows_the_dashboard_from_the_start(world):
+    """M31-P15: the person had to write each time that a question belongs on the Dashboard."""
+    directory, _, log, conn, received = world
+    work = repo_named(directory, "repo")
+    sid, generation = new_claude(conn, cwd=str(work))
+    argv = wait_for(lambda: [a for a in argv_of(received) if "stream-json" in a])[-1]
+    note = argv[argv.index("--append-system-prompt") + 1]
+    assert "Dashboard" in note and "대시보드" in note and "mcp__lico__decision" in note, note
+    turns = 0
+
+    def say(words):
+        nonlocal turns
+        turns += 1
+        before = ended()
+        assert conn.call(op="input", session=sid, generation=generation, request_id=f"say-{turns}", text="say:" + json.dumps([words]))["ok"] == 1
+        wait_for(lambda: ended() > before and status_of(conn, sid)["activity"] == "idle")
+
+    def ended():
+        return sum(r == "[turn completed]" for r in records(log, sid))
+
+    def reminders():
+        return sum(r.startswith(">> [from lico") and "| dashboard]" in r for r in records(log, sid))
+
+    say("고쳤습니다. 검사가 모두 통과했습니다.")
+    assert reminders() == 0, "a report asks for nothing"
+    say("두 가지 방법이 있습니다.\nA. 지금\nB. 나중에\n어느 쪽으로 진행할까요?")
+    wait_for(lambda: reminders() == 1 and status_of(conn, sid)["activity"] == "idle")
+    say("Should I push it now?")
+    wait_for(lambda: reminders() == 2 and status_of(conn, sid)["activity"] == "idle")
+    number = asked(directory, sid, title="Push it?", options=OPTIONS, recommend="A, it is ready")
+    say("The card is up. Should I push it now?")
+    assert reminders() == 2, ("a session whose card is open is told nothing", number)
+    status, body = rpc(config_of(directory, sid), "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})
+    assert status == 200 and body["result"]["instructions"].startswith("`decision` is the Dashboard (대시보드)"), "where the person decides comes first"

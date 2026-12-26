@@ -307,8 +307,11 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
             command.args(["--resume", provider_session]);
         }
         let in_folder = session.lock().unwrap().settings.cwd.is_some();
-        if let Some(note) = shared.cfg.registry_dir.parent().and_then(|state| lico_bots::bots::note_for(state, &id, in_folder)) {
-            command.args(["--append-system-prompt", &note]); // where the program is: the Bots place or a pinned Bot (M25-P37)
+        let place = shared.cfg.registry_dir.parent().and_then(|state| lico_bots::bots::note_for(state, &id, in_folder)); // where the program is: the Bots place or a pinned Bot (M25-P37)
+        let dashboard = in_folder.then(|| lico_board::asked_in_text::start_words("mcp__lico__decision")); // where the person decides (M31-P15; the tool is offered in a folder, and a session that begins is not in the list yet)
+        let notes: Vec<String> = place.into_iter().chain(dashboard).collect();
+        if !notes.is_empty() {
+            command.args(["--append-system-prompt", &notes.join("\n")]);
         }
         for (flag, chosen) in [("--model", &model_opt), ("--effort", &effort_opt)] {
             if let Some(value) = chosen {

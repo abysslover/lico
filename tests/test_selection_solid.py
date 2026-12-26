@@ -2,6 +2,7 @@
 (src/lico_measure/solid.py, asked by src/lico_measure/testmap.py) - on small git trees written for the purpose, and once with a real, tiny crate that
 cargo builds. Of the real tree only the records are read (tests/solid.toml)."""
 import subprocess
+import sys
 
 import pytest
 
@@ -425,7 +426,8 @@ def test_caged_env_enables_rust_lld_when_available(tmp_path):
     if gcc_ld:
         assert "-fuse-ld=lld" in env.get("RUSTFLAGS", "") and f"-B{gcc_ld}" in env["RUSTFLAGS"]
         from lico_measure import cage
-        assert cage.run([f"{gcc_ld}/ld.lld", "--version"], write=[], limit=10) == 0
+        caged = [sys.executable, "-B", cage.__file__, "--limit", "10", "--", f"{gcc_ld}/ld.lld", "--version"]      # a process of its own: the keeper is given every orphan from then on
+        assert subprocess.run(caged, timeout=60).returncode == 0
 
 
 def test_the_measure_runs_the_tests_of_the_component_for_each_change_and_says_which_went_unnoticed(tmp_path, monkeypatch):
