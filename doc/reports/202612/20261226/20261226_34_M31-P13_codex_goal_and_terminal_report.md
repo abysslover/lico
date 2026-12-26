@@ -1,7 +1,8 @@
 # M31-P13 Report: The Goal of Codex, and a Conversation That a Terminal Has
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #93, main at 7d46372c
+- Version: 1.0.1
 - Plan: [M31-P13 plan](../../../plans/202612/20261226/20261226_33_M31-P13_codex_goal_and_terminal_plan.md) (1.0.0)
 - Branch: `phase/M31-P13-codex-goal-and-terminal`
 - Verdict: pending (the owner's try after the next start of Lico)
