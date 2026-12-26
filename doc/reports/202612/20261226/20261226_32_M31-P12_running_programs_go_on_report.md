@@ -1,7 +1,8 @@
 # M31-P12 Report: Running Programs Go On Through a New Version of Lico
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #92, main at b64504be
+- Version: 1.0.1
 - Plan: [M31-P12 plan](../../../plans/202612/20261226/20261226_31_M31-P12_running_programs_go_on_plan.md) (1.0.0)
 - Branch: `phase/M31-P12-programs-go-on`
 - Verdict: pending (the owner's try, with the version after this one)
