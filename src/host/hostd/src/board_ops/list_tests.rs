@@ -52,7 +52,8 @@ fn a_page_holds_slim_rows_the_counts_of_all_four_tabs_the_cursor_and_the_revisio
     assert_eq!(all["rows"].as_array().unwrap().len(), 1);
     let row = &all["rows"][0];
     assert_eq!(row["card"].as_i64(), Some(first));
-    assert_eq!(row.as_object().unwrap().keys().cloned().collect::<std::collections::BTreeSet<_>>(), ["asker", "card", "created_at", "delivery", "state", "tab", "title", "updated_at"].iter().map(|s| s.to_string()).collect(), "no body and no options in a row: the accordion asks decision.get");
+    assert_eq!(row.as_object().unwrap().keys().cloned().collect::<std::collections::BTreeSet<_>>(), ["answer", "asker", "card", "created_at", "delivery", "state", "tab", "title", "updated_at"].iter().map(|s| s.to_string()).collect(), "no body and no options in a row: the page of a card asks decision.get");
+    assert_eq!(row["answer"], "yes", "the words of the option the person chose");
     assert!(all["next"].is_string() && all["rev"].as_u64().unwrap() > 0 && all["project"] == json!(id));
     let next = call(&boards, json!({"op": "decision.list", "dir": dir, "tab": "all", "limit": 1, "cursor": all["next"]})).unwrap();
     assert_eq!((next["rows"][0]["card"].as_i64(), next["next"].clone()), (Some(second), Value::Null), "the answered card is the newest change, so it is the first page; the second page is the other card and has no next");

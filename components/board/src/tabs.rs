@@ -1,7 +1,8 @@
 //! The tabs of the Dashboard (M27-P04c): the host decides which tab a card stands in, so the window, `lico decision list` and any other reader get the same answer, and a page of a tab is read by a cursor on
 //! `(updated_at, id)` (never an offset: a new card does not move the page being read, and the cost does not grow with the number of cards). The indexes of migration 4 serve the counts and the pages (measured with
-//! 100,000 cards: the four counts 3.6 ms, a page 3 ms at the most). The rows are slim: the body and the options of a card come with `decision.get` when its accordion opens.
+//! 100,000 cards: the four counts 3.6 ms, a page 3 ms at the most). The rows are slim: the body and the options of a card come with `decision.get` when it is opened.
 
+use super::cards::OTHER;
 use super::store::Board;
 use super::Error;
 use rusqlite::params;
@@ -87,6 +88,27 @@ pub struct Row {
     pub updated_at: i64,
     /// The state of the delivery of the answer (`""` while the card was never answered).
     pub delivery: String,
+    /// The words of the answer that stands (`""` while the card is open, or was withdrawn unanswered): the text of the option, or the person's own words; the first `ANSWER_SHOWN` characters.
+    pub answer: String,
+}
+
+/// The most characters of an answer a row carries.
+pub const ANSWER_SHOWN: usize = 160;
+
+/// What a row is read from, in the order of `Row`; the last three make the words of the answer.
+const COLUMNS: &str = "c.id, c.title, c.state, c.asker, c.created_at, c.updated_at, coalesce(d.state, ''), c.options, \
+    CASE c.state WHEN 'open' THEN '' ELSE coalesce((SELECT a.option FROM answers a WHERE a.card = c.id ORDER BY a.seq DESC LIMIT 1), '') END, \
+    CASE c.state WHEN 'open' THEN '' ELSE coalesce((SELECT a.note FROM answers a WHERE a.card = c.id ORDER BY a.seq DESC LIMIT 1), '') END";
+
+/// The words of the answer `option`: the note when the person wrote their own, the text of the option of the card, or the id where the option has no other words (a card of P01).
+fn answer_words(options: &str, option: &str, note: &str) -> String {
+    let words = if option == OTHER {
+        note.to_string()
+    } else {
+        let list: serde_json::Value = serde_json::from_str(options).unwrap_or_default();
+        list.as_array().into_iter().flatten().find(|o| o["id"] == option).and_then(|o| o["text"].as_str()).unwrap_or(option).to_string()
+    };
+    words.chars().take(ANSWER_SHOWN).collect()
 }
 
 impl Row {
@@ -133,14 +155,15 @@ impl Board {
         let limit = limit.clamp(1, MAX_PAGE);
         let from = after.unwrap_or(Cursor { at: i64::MAX, id: i64::MAX });
         let sql = format!(
-            "SELECT c.id, c.title, c.state, c.asker, c.created_at, c.updated_at, coalesce(d.state, '') FROM {} WHERE {} AND (c.updated_at, c.id) < (?1, ?2) ORDER BY c.updated_at DESC, c.id DESC LIMIT ?3",
+            "SELECT {COLUMNS} FROM {} WHERE {} AND (c.updated_at, c.id) < (?1, ?2) ORDER BY c.updated_at DESC, c.id DESC LIMIT ?3",
             tab.from(),
             tab.condition()
         );
         let mut stmt = self.conn.prepare(&sql)?;
         let mut rows = stmt
             .query_map(params![from.at, from.id, limit + 1], |r| {
-                Ok(Row { id: r.get(0)?, title: r.get(1)?, state: r.get(2)?, asker: r.get(3)?, created_at: r.get(4)?, updated_at: r.get(5)?, delivery: r.get(6)? })
+                let answer = answer_words(&r.get::<_, String>(7)?, &r.get::<_, String>(8)?, &r.get::<_, String>(9)?);
+                Ok(Row { id: r.get(0)?, title: r.get(1)?, state: r.get(2)?, asker: r.get(3)?, created_at: r.get(4)?, updated_at: r.get(5)?, delivery: r.get(6)?, answer })
             })?
             .collect::<Result<Vec<_>, _>>()?;
         let more = rows.len() as i64 > limit;
@@ -153,7 +176,7 @@ impl Board {
     #[cfg(test)]
     pub(super) fn tab_page_plan(&self, tab: Tab) -> Result<Vec<String>, Error> {
         let sql = format!(
-            "EXPLAIN QUERY PLAN SELECT c.id, c.title, c.state, c.asker, c.created_at, c.updated_at, coalesce(d.state, '') FROM {} WHERE {} AND (c.updated_at, c.id) < (?1, ?2) ORDER BY c.updated_at DESC, c.id DESC LIMIT ?3",
+            "EXPLAIN QUERY PLAN SELECT {COLUMNS} FROM {} WHERE {} AND (c.updated_at, c.id) < (?1, ?2) ORDER BY c.updated_at DESC, c.id DESC LIMIT ?3",
             tab.from(),
             tab.condition()
         );

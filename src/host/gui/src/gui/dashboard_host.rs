@@ -1,5 +1,5 @@
 //! `M27-P04c-S2`: the Dashboard's talks with the host. One page of the tab on the screen is read by `decision.list` with the tab, the cursor of the page and what the height holds; the four counts come
-//! with it. The window keeps one page of cards and nothing else: a card's body and options are asked with `decision.get` when its accordion opens. While the Dashboard is open one more request waits at
+//! with it. The window keeps one page of cards and nothing else: a card's body and options are asked with `decision.get` when it is opened. While the Dashboard is open one more request waits at
 //! the host (`after_rev`, `hold_ms`) and comes back when the board changes or after `HOLD_MS`: the screen is read again only then, so an open Dashboard that nobody touches wakes nothing.
 
 use serde_json::{json, Value};
@@ -14,8 +14,10 @@ use super::App;
 const HOLD_MS: u64 = 20_000;
 /// How long the window waits for that request (the hold and a margin).
 const HOLD_WAIT: u64 = 30;
-/// The lines of the screen that are not rows of a page: the top rows, the title, the counts, the tabs, a line of words, the heading, the two edges of the page, the prompt and the hint.
+/// The lines of the screen that are not rows of a page: the top rows, the title, the tabs, a line of words, the two edges of the page and the room between them.
 const CHROME_LINES: usize = 14;
+/// The lines of a card of the list: its own and the room under it.
+const CARD_LINES: usize = 2;
 /// The most rows a page holds, whatever the height.
 const MOST_ROWS: usize = 30;
 
@@ -44,7 +46,7 @@ impl App {
     /// How many rows the window can hold: what the height of the window gives, less the lines that are not rows (none known yet: the screen's own default).
     fn dashboard_fit(&mut self) {
         let lines = self.window.as_ref().map_or(0, |w| (w.inner_size().height as f32 / (self.line_h() * self.ui.scale.max(1.0))) as usize);
-        let per = if lines == 0 { 0 } else { page_rows(lines, CHROME_LINES, 1, MOST_ROWS) };
+        let per = if lines == 0 { 0 } else { page_rows(lines, CHROME_LINES, CARD_LINES, MOST_ROWS) };
         if let Some(d) = self.dashboard_mut() {
             d.per_page = per;
         }
@@ -88,7 +90,7 @@ impl App {
             d.cards = reply["rows"].as_array().into_iter().flatten().filter_map(CardView::from_json).collect();
             if let Some(full) = kept {
                 if let Some(slot) = d.cards.iter_mut().find(|c| c.id == full.id) {
-                    *slot = CardView { state: slot.state.clone(), delivery: slot.delivery.clone(), ..full };
+                    *slot = CardView { state: slot.state.clone(), delivery: slot.delivery.clone(), answer: slot.answer.clone(), ..full };
                 }
             }
             d.next = reply["next"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
@@ -99,7 +101,7 @@ impl App {
         }
     }
 
-    /// The card whose accordion is open is read again with `decision.get` (its options and the answer it has now), since the page holds only the slim row.
+    /// The card that is open is read again with `decision.get` (its options and the answer it has now), since the page holds only the slim row.
     pub(crate) fn dashboard_refresh_open_card(&mut self) {
         let Some((dir, id)) = self.dashboard_ref().and_then(|d| d.expanded.map(|id| (d.dir.clone(), id))) else { return };
         let reply = self.host_call(json!({"op": "decision.get", "dir": dir, "card": id}));
@@ -108,13 +110,14 @@ impl App {
 
     fn dashboard_fill_card(&mut self, id: i64, reply: &Value) {
         let earlier = reply["answer"]["option"].as_str().map(str::to_string);
+        let note = reply["answer"]["note"].as_str().unwrap_or_default().to_string();
         let full = (reply["ok"] == json!(1)).then(|| CardView::from_json(reply)).flatten();
         if let Some(d) = self.dashboard_mut() {
             if let (Some(full), Some(slot)) = (full, d.cards.iter_mut().find(|c| c.id == id)) {
-                *slot = full;
+                *slot = CardView { answer: std::mem::take(&mut slot.answer), ..full }; // (the list's words of the answer: the whole card has its answer beside it)
             }
             if d.expanded == Some(id) {
-                d.earlier = earlier;
+                (d.earlier, d.earlier_note) = (earlier, note);
             }
         }
     }
@@ -180,25 +183,34 @@ impl App {
         self.dashboard_load();
     }
 
-    /// A card opens or folds. An open card is read with `decision.get`: the page holds only its slim row.
+    /// A card opens: it is shown alone, read whole with `decision.get` (the page holds only its slim row). Its note begins empty.
     pub(crate) fn dashboard_expand(&mut self, i: usize) {
-        let Some(card) = self.dashboard_ref().and_then(|d| d.cards.get(i)).cloned() else { return };
-        let folded = self.dashboard_ref().is_some_and(|d| d.expanded == Some(card.id));
+        let Some(id) = self.dashboard_ref().and_then(|d| d.cards.get(i)).map(|c| c.id) else { return };
+        self.dashboard_show(Some(id));
+        self.dashboard_refresh_open_card();
+    }
+
+    /// From a card back to the list.
+    pub(crate) fn dashboard_back(&mut self) {
+        self.dashboard_show(None);
+    }
+
+    fn dashboard_show(&mut self, card: Option<i64>) {
         if let Some(d) = self.dashboard_mut() {
-            d.expanded = (!folded).then_some(card.id);
-            (d.chosen, d.changing, d.earlier, d.line) = (None, false, None, String::new());
+            (d.expanded, d.chosen, d.changing, d.earlier, d.part, d.focus, d.tell) = (card, None, false, None, 0, None, true);
+            (d.line, d.earlier_note) = (String::new(), String::new());
         }
-        if !folded {
-            self.dashboard_refresh_open_card();
-        }
+        self.ed.clear();
+        self.preedit.clear();
     }
 
-    /// Enter on the input line is the note: it sends when an option is chosen.
+    /// Enter in the box of the note sends when an option is chosen; what was typed stays when it could not be sent.
     pub(crate) fn dashboard_submit(&mut self, text: &str) {
-        self.dashboard_send(text);
+        self.ed.set(text.to_string());
+        self.dashboard_send("");
     }
 
-    /// Sends the answer (or the change): the option chosen on the open card and the note on the input line (the person's own words when `Other` is chosen).
+    /// Sends the answer (or the change): the option chosen on the open card and the note in its box (the person's own words when `Other` is chosen).
     pub(crate) fn dashboard_send(&mut self, typed: &str) {
         let Some(d) = self.dashboard_ref().cloned() else { return };
         let Some(card) = d.expanded.and_then(|id| d.cards.iter().find(|c| c.id == id)).cloned() else { return };
@@ -209,7 +221,7 @@ impl App {
         let note = if typed.is_empty() { self.ed.text().to_string() } else { typed.to_string() };
         let note = note.trim().to_string();
         if option == OTHER && note.is_empty() {
-            self.dashboard_say("Write your own words on the input line first.");
+            self.dashboard_say("Write your own words in the note first.");
             return;
         }
         let change = card.state != "open";

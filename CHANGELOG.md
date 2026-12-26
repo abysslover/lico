@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.66 — 2026-12-26 (`M31-P11`)
+
+- **A clean Dashboard.** One line for each card: a coloured dot, the title, your answer, who asked and when. A press shows that card alone, with a box for your note and `Send`; `< Back` or Esc goes back. The counts in words, the headings, the instructions and the input line at the bottom are gone.
+- **An answered card shows your answer alone**; `Change answer` brings the options back. The list says what you answered.
+- Repaired: black round choices in the light look, a long paragraph of a question that was cut, and a note that was lost when Enter was pressed before an option was chosen. `lico-board 0.0.4`.
+
 ## 0.10.65 — 2026-12-26 (`M31-P10`)
 
 - **`waiting` is not `working`.** A session whose agent only waits for something it started (a build, a test, its helpers) says `waiting | BG: 1` in the strip and the list, and no clock runs. It answers when you write.

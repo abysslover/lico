@@ -256,7 +256,7 @@ impl Words {
                     seen.push((i, 0));
                     let Some(hit) = self.hits.get(i) else { return Look::Plain };
                     if met == 0 {
-                        Look::Row { mark: Mark::Neutral, cells: vec![program_cell(&hit.program).to_string(), hit.title.clone(), age_label(now, hit.at)], open: false, focused: self.focus == Some(i) }
+                        Look::Row { mark: Mark::Neutral, cells: vec![program_cell(&hit.program).to_string(), hit.title.clone(), age_label(now, hit.at)], tail: String::new(), focused: self.focus == Some(i) }
                     } else {
                         Look::Said(text.trim_start().to_string())
                     }

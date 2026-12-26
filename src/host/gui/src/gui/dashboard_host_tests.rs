@@ -46,8 +46,8 @@ fn opening_asks_for_the_first_page_of_the_first_tab_and_keeps_the_counts_the_cur
     assert_eq!((dash.counts, dash.rev, dash.next.clone(), dash.cards.len(), dash.tab), (Some([2, 1, 4, 7]), 11, Some("90-2".into()), 2, 0));
     assert_eq!(dash.cards[0].title, "second");
     let top = a.dashboard_rows();
-    assert_eq!(top[0].0, "Open 2   Waiting 1   Answered 5", "waiting is the Recorded tab and answered is Recorded and Decided");
-    assert!(top[1].0.contains("[Unanswered 2]") && top[1].0.contains("Recorded 1") && top[1].0.contains("Decided 4") && top[1].0.contains("All 7"), "{:?}", top[1]);
+    assert_eq!(top[0].0, "[Unanswered 2]   Recorded 1   Decided 4   All 7");
+    assert_eq!(a.panel_view().unwrap().0, "Dashboard  repo", "the name of the folder and not its path");
 }
 
 #[test]
@@ -99,7 +99,9 @@ fn the_last_page_has_no_later_and_a_later_without_a_cursor_asks_nothing() {
 #[test]
 fn opening_a_card_reads_it_whole_with_decision_get_and_a_change_of_the_board_keeps_it_open() {
     let dir = Scratch::new("dash-card");
-    let list = page(vec![slim(4, "title 4", "answered", "told")], [0, 0, 1, 1], None, 5);
+    let mut row = slim(4, "title 4", "answered", "told");
+    row["answer"] = json!("Wait");
+    let list = page(vec![row], [0, 0, 1, 1], None, 5);
     let (socket, host) = fake_host(&dir, vec![list.clone(), full(4, "answered"), list, full(4, "answered")]);
     let mut a = open_window(&socket);
     a.dashboard_toggle();
@@ -108,12 +110,13 @@ fn opening_a_card_reads_it_whole_with_decision_get_and_a_change_of_the_board_kee
     assert_eq!((d(&a).expanded, d(&a).earlier.clone(), d(&a).cards[0].options.len()), (Some(4), Some("b".into()), 2));
     a.dashboard_load();
     assert_eq!((d(&a).expanded, d(&a).cards[0].options.len()), (Some(4), 2), "the card that is open is read again after the page");
+    assert_eq!(d(&a).cards[0].answer, "Wait", "the list keeps the words of the answer when the card was read whole");
     let asked = host.join().unwrap();
     assert_eq!(asked[1], json!({"op": "decision.get", "dir": "/work/repo", "card": 4}));
 }
 
 #[test]
-fn a_card_that_left_the_tab_closes_its_accordion_with_the_page() {
+fn a_card_that_left_the_tab_closes_with_the_page() {
     let dir = Scratch::new("dash-left");
     let (socket, host) = fake_host(&dir, vec![page(vec![slim(4, "t", "open", "")], [1, 0, 0, 1], None, 1), full(4, "open"), page(Vec::new(), [0, 0, 1, 1], None, 2)]);
     let mut a = open_window(&socket);
@@ -172,7 +175,7 @@ fn left_and_right_choose_a_tab_only_when_the_arrows_are_on_the_tabs_line_and_a_p
     let mut a = open_window(&socket);
     a.dashboard_toggle();
     assert!(!a.dashboard_press(&Key::Named(NamedKey::ArrowRight), false), "on the input line the arrow belongs to the text");
-    a.dashboard_mut().unwrap().focus = Some(1);
+    a.dashboard_mut().unwrap().focus = Some(0);
     assert!(a.dashboard_press(&Key::Named(NamedKey::ArrowRight), false));
     assert_eq!(d(&a).tab, 1);
     assert!(a.dashboard_press(&Key::Named(NamedKey::ArrowLeft), false));
@@ -190,4 +193,32 @@ fn a_refusal_of_the_page_is_said_on_the_screen_and_the_cards_held_stay() {
     a.dashboard_load();
     host.join().unwrap();
     assert_eq!((d(&a).line.as_str(), d(&a).cards.len()), ("The host did not answer in time.", 1));
+}
+
+#[test]
+fn a_card_opens_with_an_empty_note_and_escape_goes_back_to_the_list_before_it_closes_the_screen() {
+    use winit::keyboard::{Key, NamedKey};
+    let dir = Scratch::new("dash-back");
+    let list = page(vec![slim(4, "title 4", "open", "")], [1, 0, 0, 1], None, 1);
+    let (socket, host) = fake_host(&dir, vec![list, full(4, "open"), full(4, "open")]);
+    let mut a = open_window(&socket);
+    a.dashboard_toggle();
+    assert!(!a.text_mode(), "nothing is typed in the list");
+    a.dashboard_expand(0);
+    assert!(a.text_mode(), "the note of the card is typed");
+    a.dashboard_submit("not yet");
+    assert_eq!((a.ed.text(), d(&a).line.as_str()), ("not yet", "Choose an option first."), "the note stays when it could not be sent");
+    a.dashboard_mut().unwrap().chosen = Some("a".into());
+    assert!(a.dashboard_press(&Key::Named(NamedKey::Escape), false));
+    assert_eq!((d(&a).expanded, d(&a).chosen.clone(), a.ed.text(), d(&a).line.as_str()), (None, None, "", ""));
+    a.dashboard_expand(0);
+    assert_eq!(a.ed.text(), "", "a card is not opened with the note of another");
+    a.dashboard_back();
+    a.dashboard_mut().unwrap().cards[0].title = "\u{ae34} ".repeat(90);
+    a.ui.panel_cols = 60;
+    let text = a.dashboard_rows().into_iter().find(|r| matches!(r.1, Row::Card(_))).unwrap().0;
+    assert!(super::super::controls::wrap_cols(&text, 60).len() == 1 && text.ends_with('\u{2026}'), "a card is one row of text however long its title is: {text}");
+    assert!(!a.dashboard_press(&Key::Named(NamedKey::Escape), false), "in the list Escape is the panel's: it closes");
+    assert!(a.board_click(&super::super::controls::Action::BoardTab(TABS.len())) && a.ui.panel.is_none(), "the cross closes the screen");
+    host.join().unwrap();
 }

@@ -1,4 +1,4 @@
-# lico-board 0.0.3 - specification
+# lico-board 0.0.4 - specification
 
 Written for: `lico-board 0.0.2` (M28-P03; 0.0.2, M31-P07n: `ask` and `replace` with options are refused unless each option has `pro` or `con` and `recommend` begins with the id of one). The code is the three modules that lived in the host library as `board`, `tools_decision` and `decision_tell`, moved verbatim with their 112 unit tests (84, 13 and 15).
 
@@ -18,7 +18,7 @@ The modules are `pub`; what a caller outside the component may name is below (SE
 | `answer` | `Answer`, `Delivery`; `answer`, `answer_get`, `delivery_get`, `deliveries_live`, `deliveries_of`, `delivery_told`, `delivery_change_told`, `delivery_wait`, `ack`, `waiting_not_shown` | the person's answer and the delivery of it to the asker |
 | `revise` | `change`, `amend`, `answers_of`; `MAX_AMEND_NOTE` | a changed answer and an amended card |
 | `search` | `Hit`, `query_of`, `search`; `MAX_WORDS`, `MAX_LIMIT` | the words search of one board |
-| `tabs` | `Tab`, `Row`, `TabCounts`, `Cursor`, `tab_of`, `tab_counts`, `tab_page`; `MAX_PAGE` | the lists of the Dashboard, a page at a time |
+| `tabs` | `Tab`, `Row`, `TabCounts`, `Cursor`, `tab_of`, `tab_counts`, `tab_page`; `MAX_PAGE`, `ANSWER_SHOWN` | the lists of the Dashboard, a page at a time |
 | `project` | `Project`, `valid_id`, `root_of`, `load`, `get`, `for_folder`, `move_to`, `remove`; `ID_LEN`, `MAX_FORMER`, `MAX_PROJECTS` | the project map of the state folder |
 | `view` | `card_json`, `answer_json`, `answers_view`, `delivery_json` | the one picture of a card as JSON, for the socket and the tool |
 | `db`, `schema` | `db::{open, check, set_aside, schema_version}`, `schema::MIGRATIONS` | the file: modes, check on open, migrations, a damaged file set aside |
@@ -27,7 +27,7 @@ The modules are `pub`; what a caller outside the component may name is below (SE
 
 ## Invariants
 
-All of them are what the 112 unit tests pin today and none changes with the move.
+All of them are what the 113 unit tests pin today and none changes with the move.
 
 1. **The file is private**: 0600 in a folder 0700; a wider mode is narrowed on open; the journal mode and the check on open are fixed; a file that is not a database or fails its check is set aside by the person's say-so and never replaced silently by an empty one; a database made by a newer program is refused (`board_newer`).
 2. **Answers and events are append-only**, by triggers of the database: no statement, from any caller, changes or deletes them; a card is never deleted.
@@ -52,8 +52,9 @@ Adding a name is a patch. Changing the schema version, a file the component writ
 
 ## Contract tests
 
-`tests/contract.rs` has five tests: the names the host uses with their shapes, the owner-only file and the path of a card from ask to answer to told, the refusals of a wrong or second answer, the stale write, and the shared boards with their revision. The behaviour behind the names is pinned by the 112 unit tests that live with their module (`store` 14, `cards` 9, `answer` 10, `revise` 8, `search` 7, `tabs` 7, `project` 9, `rev` 8, `db` 12, `tools_decision` 13, `decision_tell` 15).
+`tests/contract.rs` has five tests: the names the host uses with their shapes, the owner-only file and the path of a card from ask to answer to told, the refusals of a wrong or second answer, the stale write, and the shared boards with their revision. The behaviour behind the names is pinned by the 113 unit tests that live with their module (`store` 14, `cards` 9, `answer` 10, `revise` 8, `search` 7, `tabs` 8, `project` 9, `rev` 8, `db` 12, `tools_decision` 13, `decision_tell` 15).
 
 ## Changes
 
+0.0.4: a row of a tab carries the words of the answer that stands (`Row::answer`, at most `ANSWER_SHOWN` characters) (M31-P11).
 0.0.3: a project whose folder does not answer is refused with `folder_not_answering` and nobody waits (M31-P07w).

@@ -1,5 +1,5 @@
 //! `M27-P04c-S1`: the board that the Dashboard and the word search share, as a pure model without pixels. A screen is still a list of text lines (the text stays the model for the keys, the dump and
-//! the tests, and shows alone when the window is too small); `Look` says how a line is drawn over its text: the heading of the counts, the tabs, the heading of the columns, a row of the board, a
+//! the tests, and shows alone when the window is too small); `Look` says how a line is drawn over its text: the tabs, a row of the board, a
 //! round choice, a tick box, a button, a pager, the box of the note. The three functions here decide what the painter (`board_cards.rs`) draws and are tested without a window: where the columns
 //! stand (never over each other, never out of the board), where the tabs stand, and how many rows a page holds.
 
@@ -24,8 +24,8 @@ impl ColSpec {
     }
 }
 
-/// The columns of the Dashboard's board: the state of the card, the title, who asked, how long ago.
-pub(crate) const DASHBOARD_COLS: [ColSpec; 4] = [ColSpec::fixed(9, 11), ColSpec::flex(12), ColSpec::fixed(6, 18), ColSpec::fixed(3, 8)];
+/// The columns of the Dashboard's board: the dot of the card's state, the title, who asked, how long ago.
+pub(crate) const DASHBOARD_COLS: [ColSpec; 4] = [ColSpec::fixed(1, 1), ColSpec::flex(12), ColSpec::fixed(6, 18), ColSpec::fixed(3, 8)];
 
 /// The `(start, end)` of each column in cells from the left edge of a board `total` cells wide, or none when the columns cannot all be held (the window is then not painted over: the text shows).
 /// Fixed columns take their `max` and give cells back, the last first, down to their `min`, when the flex column would get less than its `min`; the flex column takes the rest.
@@ -70,7 +70,7 @@ pub(crate) fn columns(total: usize, specs: &[ColSpec]) -> Option<Vec<(usize, usi
     Some(spans)
 }
 
-/// How many rows of `per_row` lines a page of the board holds when `lines` lines are free and `reserved` of them are taken by the other parts of the screen (the counts, the tabs, the headings, the
+/// How many rows of `per_row` lines a page of the board holds when `lines` lines are free and `reserved` of them are taken by the other parts of the screen (the tabs, the line of what happened, the
 /// pager): at least one, at most `cap`.
 pub(crate) fn page_rows(lines: usize, reserved: usize, per_row: usize, cap: usize) -> usize {
     (lines.saturating_sub(reserved) / per_row.max(1)).clamp(1, cap.max(1))
@@ -106,6 +106,8 @@ pub(crate) enum Mark {
 /// One tab of the board.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TabLook {
+    /// Its place in `TABS`: a tab that holds nothing is not drawn.
+    pub at: usize,
     pub name: String,
     pub count: u64,
     pub active: bool,
@@ -118,14 +120,14 @@ pub(crate) struct TabLook {
 pub(crate) enum Look {
     /// The line as it is, in the plain ink.
     Plain,
-    /// The counts of the first line, drawn dim.
-    Counts,
-    /// The tabs, each a box that can be pressed.
+    /// Words that are no part of the question itself (who asked and when), drawn dim.
+    Dim(String),
+    /// The one line of a screen that has nothing else to say, in the middle and dim.
+    Middle(String),
+    /// The tabs, each a box that can be pressed, and at the right the cross that closes the screen.
     Tabs(Vec<TabLook>),
-    /// The headings of the columns.
-    Head(Vec<String>),
-    /// A row of the board: the mark, the words of the columns (the first is the word of the mark), whether its accordion is open, and whether the arrows are on it.
-    Row { mark: Mark, cells: Vec<String>, open: bool, focused: bool },
+    /// A row of the board: the mark, the words of the columns (the first is the word of the mark), what follows the title in its column, dim, and whether the arrows are on it.
+    Row { mark: Mark, cells: Vec<String>, tail: String, focused: bool },
     /// A round choice with its words and the small tag after them (`recommended`, `Your answer`, `Earlier`).
     Radio { on: bool, label: String, tag: String, focused: bool },
     /// A further line of the choice above it (what speaks for it, against it): it is part of the same box (`M31-P07n`).
@@ -138,7 +140,7 @@ pub(crate) enum Look {
     Pager { label: String, focused: bool },
     /// A line under a row, in the title's column and dim: the folder of a hit, or what was said.
     Said(String),
-    /// The box the note is written in (it shows what is typed on the input line).
+    /// The box the note is written in (it shows what is typed).
     Note,
 }
 
@@ -147,12 +149,12 @@ impl Look {
     pub(crate) fn focus(&mut self, active: usize) {
         match self {
             Look::Tabs(tabs) => {
-                if let Some(t) = tabs.get_mut(active) {
+                if let Some(t) = tabs.iter_mut().find(|t| t.at == active) {
                     t.focused = true;
                 }
             }
             Look::Row { focused, .. } | Look::Radio { focused, .. } | Look::Check { focused, .. } | Look::Button { focused, .. } | Look::Pager { focused, .. } => *focused = true,
-            Look::Plain | Look::Counts | Look::Head(_) | Look::Said(_) | Look::More(_) | Look::Note => {}
+            Look::Plain | Look::Dim(_) | Look::Middle(_) | Look::Said(_) | Look::More(_) | Look::Note => {}
         }
     }
 }

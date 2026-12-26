@@ -187,7 +187,7 @@ impl App {
     }
 
     pub(crate) fn text_mode(&self) -> bool {
-        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename | Step::Words | Step::Dashboard) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
+        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename | Step::Words) || p.dashboard.as_ref().is_some_and(super::dashboard_ui::Dashboard::takes_a_note) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
     }
 
     /// The sign-in code is being typed: it is drawn as stars and never put in the window's model.
@@ -323,8 +323,9 @@ impl App {
             body.push(String::new());
             body.push(p.notice.clone());
         }
-        body.push(String::new());
-        body.push("Esc  back out".into());
+        if p.step != Step::Dashboard {
+            body.extend([String::new(), "Esc  back out".into()]); // (the Dashboard has a cross to press, `M31-P11`)
+        }
         Some((title, body))
     }
 

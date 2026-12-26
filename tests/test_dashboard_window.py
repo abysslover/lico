@@ -94,10 +94,11 @@ def test_the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card
         with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=IN_THE_PROJECT) as w:
             work, sid = a_project(w)
             opened = open_dashboard(w)
-            assert opened["title"] == f"Dashboard  {work}", opened["title"]
+            assert opened["title"] == f"Dashboard  {work.name}", opened["title"]
             shown = wait_for(lambda: (d := dashboard(w)) and d["open"] == 2 and d)
             assert (shown["waiting"], shown["answered"]) == (0, 0), shown
-            assert any(line.startswith("Open 2   Waiting 0   Answered 0") for line in w.ui()["panel"]["body"]), w.ui()["panel"]["body"]
+            assert w.ui()["panel"]["body"][0] == "[Unanswered 2]   Decided", w.ui()["panel"]["body"]
+            assert not any("Esc" in line for line in w.ui()["panel"]["body"]), "a cross closes the screen, no words about a key"
             shot(w, "dashboard_1_cards.png")
             assert dashboard(w)["tab"] == "unanswered" and dashboard(w)["pictured"], dashboard(w)
             assert [(t["id"], t["count"], t["active"]) for t in dashboard(w)["tabs"]] == [("unanswered", 2, True), ("recorded", 0, False), ("decided", 0, False), ("all", 2, False)]
@@ -105,34 +106,44 @@ def test_the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card
             click_line(w, "Ship the build?")
             wait_for(lambda: dashboard(w)["expanded"] == first)
             body = w.ui()["panel"]["body"]
-            assert any("Write a note if you like, choose an option, then press Send." in line for line in body), body
+            assert not any("Rename the module?" in line for line in body), "the card stands alone"
             assert any("Recommended" in line and "( ) A" in line for line in body), body
             shot(w, "dashboard_2_open_card.png")
+            w.key(*"soon")
+            wait_for(lambda: w.ui()["panel"]["input"] == "soon")
             click_line(w, "( ) A")
             wait_for(lambda: dashboard(w)["chosen"] == "A")
             click_line(w, "[ Send ]")
             done = wait_for(lambda: (c := card_of(w, work, first)) and c["state"] == "answered" and c)
-            assert done["answer"]["option"] == "A", done
+            assert (done["answer"]["option"], done["answer"]["note"]) == ("A", "soon"), done
             wait_for(lambda: dashboard(w)["answered"] == 1 and dashboard(w)["open"] == 1)
             shot(w, "dashboard_3_answered.png")
-            assert any("Answered: A. Delivered to" in line for line in w.ui()["panel"]["body"]), "the card closes after Send and the screen says what happened"
+            assert any("Answered: A. Delivered to" in line for line in w.ui()["panel"]["body"]), "the list comes back after Send and says what happened"
             assert wait_for(lambda: titles(w) == ["Rename the module?"] and titles(w)), "the answered card left the Unanswered tab"
             click_tab(w, "all")
             wait_for(lambda: sorted(titles(w)) == ["Rename the module?", "Ship the build?"])
+            line = next(line for line in w.ui()["panel"]["body"] if "Ship the build?" in line)
+            assert next(o["text"] for o in json.loads(OPTIONS) if o["id"] == "A") in line, f"the list says what was answered: {line}"
+            shot(w, "dashboard_3b_all.png")
             click_line(w, "Ship the build?")
             wait_for(lambda: dashboard(w)["expanded"] == first)
+            assert any("(*) A" in line and "Your answer" in line for line in w.ui()["panel"]["body"]) and any(line.strip() == "soon" for line in w.ui()["panel"]["body"])
+            shot(w, "dashboard_3c_answer.png")
             click_line(w, "[ Change answer ]")
             wait_for(lambda: dashboard(w)["changing"])
             click_line(w, "( ) B")
             wait_for(lambda: dashboard(w)["chosen"] == "B")
+            shot(w, "dashboard_3d_changing.png")
             click_line(w, "[ Save change ]")
             changed = wait_for(lambda: (c := card_of(w, work, first)) and c["answer"]["option"] == "B" and c)
             assert changed["state"] == "answered" and changed["revision"] == 2, changed
             wait_for(lambda: any("Changed to B. The session is told in one line." in line for line in w.ui()["panel"]["body"]))
             click_line(w, "Ship the build?")
-            wait_for(lambda: any("Changed 1 times" in line for line in w.ui()["panel"]["body"]))
+            wait_for(lambda: any("answer changed once" in line for line in w.ui()["panel"]["body"]))
             shot(w, "dashboard_4_changed.png")
             w.key("Escape")
+            wait_for(lambda: dashboard(w)["expanded"] is None)
+            w.click(*centre(wait_for(lambda: dashboard(w)["close"])))
             wait_for(lambda: w.ui()["panel"] is None)
 
 
@@ -158,8 +169,8 @@ def test_the_tabs_are_boxes_inside_the_window_and_an_answer_made_elsewhere_reach
             open_dashboard(w)
             shown = wait_for(lambda: (d := dashboard(w)) and d["open"] == 2 and d["watching"] and d)
             u = w.ui()
-            rects = [t["rect"] for t in shown["tabs"]]
-            assert all(rects), shown["tabs"]
+            rects = [t["rect"] for t in shown["tabs"] if t["rect"]] + [shown["close"]]
+            assert [t["id"] for t in shown["tabs"] if t["rect"]] == ["unanswered", "decided"] and all(rects), shown["tabs"]
             for left, right in zip(rects, rects[1:]):
                 assert left[2] <= right[0], f"two tabs touch: {rects}"
             assert all(0 <= r[0] < r[2] <= u["layout"]["window_size"][0] and 0 <= r[1] < r[3] <= u["layout"]["window_size"][1] for r in rects), rects
@@ -213,13 +224,13 @@ def test_a_question_of_an_agent_comes_up_by_itself_when_nothing_is_typed_and_is_
             wait_for(lambda: w.ui()["selected"] == other)
             first = wait_for(lambda: (p := w.ui()["panel"]) and p["dashboard"] and p["dashboard"]["solo"] and p)
             text = "\n".join(first["body"])
-            assert first["title"].startswith("Question for you") and all(word in text for word in ("Which engine first?", *background.split("\n"), "Recommended", "For:", "Against:", "[ Later ]")), text
+            assert first["title"].startswith("Question for you") and all(word in text for word in ("Which engine first?", *background.split("\n"), "Recommended", "+ fast", "\u2212 slow", "[ Later ]")), text
             assert wait_for(lambda: "another work" in json.dumps(w.ui()["shown_lines"])), "the conversation stays in sight behind the question"
             shot(w, "question_1.png")
-            press(w, "Against: slow")
+            press(w, "\u2212 slow")
             wait_for(lambda: dashboard(w)["chosen"] == "B")                                    # any line of an option chooses it, not only the dot
             shot(w, "question_3_chosen.png")
-            press(w, "For: fast")
+            press(w, "+ fast")
             wait_for(lambda: dashboard(w)["chosen"] == "A")
             press(w, "[ Send ]")
             wait_for(lambda: card_of(w, work, 1)["state"] == "answered")

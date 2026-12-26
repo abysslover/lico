@@ -8,18 +8,19 @@ fn asked(body: &str) -> Dashboard {
 }
 
 fn lines(d: &Dashboard, rows: usize) -> Vec<Line> {
-    d.solo_lines(2_000, &|_| "Planner".to_string(), (rows, 100))
+    d.card_lines(2_000, &|_| "Planner".to_string(), (rows, 100))
 }
 
 #[test]
 fn a_question_shows_the_background_the_options_in_full_the_recommendation_and_two_buttons() {
     let shown = lines(&asked("The first line.\nThe second line."), 60);
     let text: Vec<&str> = shown.iter().map(|l| l.text.as_str()).collect();
-    for word in ["  Which engine?", "  Planner asks, 16m ago", "  The first line.", "  The second line.", "        Recommended: A. it is measured", "        If nobody decides: nothing starts", "      [ Send ]", "      [ Later ]"] {
+    for word in ["  Which engine?", "  Planner, 16m ago", "  The first line.", "  The second line.", "  If nobody decides: nothing starts", "      [ Send ]", "      [ Later ]"] {
         assert!(text.contains(&word), "{word}: {text:?}");
     }
     assert!(text.iter().any(|t| t.contains("( ) A  ARM64 first") && t.contains("   Recommended")) && !text.iter().any(|t| t.contains("Metal first") && t.contains("   Recommended")), "{text:?}");
-    assert_eq!(text.concat().matches('p').count(), 150 + "Which engine?Planner asks, 16m agoWhich".matches('p').count(), "what speaks for an option is not cut: {text:?}");
+    assert_eq!(text.concat().matches('p').count(), 150 + "Note (optional)".matches('p').count(), "what speaks for an option is not cut: {text:?}");
+    assert!(text.iter().any(|t| t.trim() == "it is measured") && !text.iter().any(|t| t.contains("Back")), "{text:?}");
     assert_eq!(shown.iter().filter(|l| matches!(l.row, Row::Option(_))).count(), 3);
 }
 

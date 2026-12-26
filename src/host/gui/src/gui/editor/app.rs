@@ -62,6 +62,8 @@ impl App {
         } else if self.browser_active() {
             self.ui.browser.row = self.header_text(); // the one row under the page: where typing goes, the page's state, the notices; the address is the bar at the top (M22-P05a)
             line(self.ui.browser.row.clone())
+        } else if self.dashboard_ref().is_some() {
+            line(" ".into()) // the note is typed in its own box on the card
         } else if self.ui.panel.is_some() || !self.has_prompt_target() {
             line(format!("> {}[{}]", self.ed.text(), self.preedit)) // one line, with the composition in it
         } else {

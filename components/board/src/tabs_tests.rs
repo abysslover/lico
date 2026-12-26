@@ -3,7 +3,7 @@
 
 use super::cards::Ask;
 use crate::testing::scratch;
-use super::tabs::{tab_of, Cursor, Tab, MAX_PAGE};
+use super::tabs::{tab_of, Cursor, Tab, ANSWER_SHOWN, MAX_PAGE};
 use super::*;
 
 const YES_NO: &str = r#"[{"id":"A","text":"yes"},{"id":"B","text":"no"}]"#;
@@ -160,6 +160,18 @@ fn a_cursor_is_two_numbers_and_the_size_of_a_page_is_bounded() {
     assert_eq!(Tab::parse("open"), None);
 }
 
+#[test]
+fn a_row_carries_the_words_of_the_answer_that_stands_and_an_open_card_none() {
+    let mut b = board();
+    let (one, two, three) = (asked(&mut b, "one"), asked(&mut b, "two"), asked(&mut b, "three"));
+    b.answer(one, "A", "a note", "window").unwrap();
+    b.answer(two, "other", &"w".repeat(ANSWER_SHOWN + 40), "window").unwrap();
+    let words = |b: &Board, id: i64| b.tab_page(Tab::All, None, 9).unwrap().0.into_iter().find(|r| r.id == id).unwrap().answer;
+    assert_eq!((words(&b, one), words(&b, two), words(&b, three)), ("yes".to_string(), "w".repeat(ANSWER_SHOWN), String::new()));
+    b.change(one, "B", "", true, "window").unwrap();
+    assert_eq!(words(&b, one), "no", "a change is the answer that stands");
+}
+
 /// The measure of 100,000 cards (S0) is kept as a rule of the plan, not of the clock: a page of Unanswered, Decided and All is read by the index in the order asked (no sort of the whole tab), the counts read indexes only,
 /// and the answers of a card are found by their index.
 #[test]
@@ -168,6 +180,7 @@ fn the_reads_of_the_tabs_use_the_indexes_and_never_scan_the_cards_to_sort_them()
     for tab in [Tab::Unanswered, Tab::Decided, Tab::All] {
         let plan = b.tab_page_plan(tab).unwrap();
         assert!(plan.iter().any(|l| l.contains("cards_state_updated") || l.contains("cards_updated")), "{tab:?}: {plan:?}");
+        assert!(plan.iter().filter(|l| l.contains(" a ")).all(|l| l.contains("answers_card")), "{tab:?} finds the answers by their index: {plan:?}");
         assert!(!plan.iter().any(|l| l.contains("USE TEMP B-TREE")), "{tab:?} sorts the tab: {plan:?}");
     }
     let recorded = b.tab_page_plan(Tab::Recorded).unwrap();

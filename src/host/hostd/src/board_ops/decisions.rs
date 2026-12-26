@@ -33,9 +33,9 @@ fn dressed(board: &Board, id: i64, mut card: Value) -> Result<Value, Error> {
     Ok(card)
 }
 
-/// A row of a tab as the window reads it: no body and no options, which come with `decision.get` when the card is opened.
+/// A row of a tab as the window reads it: the words of the answer it has, no body and no options, which come with `decision.get` when the card is opened.
 fn row_json(row: &Row) -> Value {
-    json!({"card": row.id, "title": row.title, "state": row.state, "tab": row.tab().name(), "asker": row.asker, "created_at": row.created_at, "updated_at": row.updated_at, "delivery": row.delivery})
+    json!({"card": row.id, "title": row.title, "state": row.state, "tab": row.tab().name(), "asker": row.asker, "created_at": row.created_at, "updated_at": row.updated_at, "delivery": row.delivery, "answer": row.answer})
 }
 
 fn counts_json(c: &TabCounts) -> Value {

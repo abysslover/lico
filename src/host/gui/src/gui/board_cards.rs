@@ -11,6 +11,8 @@ use super::super::super::{App, BACKGROUND};
 use super::icons::{self, Icon};
 use super::login_cards::{DIM, OK};
 use super::picker::{FILL, GREY_INK, INK, LIT, RING};
+use super::super::super::dashboard_ui::{one_row, TABS};
+use super::super::super::theme::tone;
 
 const FIELD: u32 = 0xFF13_1922;
 const EDGE: u32 = 0xFF3A_4658;
@@ -21,13 +23,20 @@ const BEST: u32 = 0xFF1B_3B2C;
 const BEST_OVER: u32 = 0xFF25_4E3A;
 const OVER: u32 = 0xFF2E_3C50;
 const TAG_INK: u32 = 0xFF0E_1A14;
-/// The cells the rows of the board are indented by: the arrow of the accordion stands there.
+/// The mark of what speaks against a choice.
+const AGAINST: u32 = 0xFFE8_8A7A;
+/// The cells the rows of the board are indented by: the arrow of a hit stands there.
 const INDENT: usize = 2;
+/// The part of a line by which a card, a button and the box of the note are higher than their line, above and below: the lines beside them are empty (`M31-P11`).
+const ROOM: f32 = 0.28;
+/// The widest the page of one card is, in cells: longer lines are hard to read.
+pub(crate) const CARD_CELLS: usize = 112;
 /// The cells the choices, the tick box and the buttons of an open card are indented by.
 const IN_CARD: usize = 6;
 
-/// A filled disc (the round choice and the dot of a state); pixels outside the buffer are left alone.
+/// A filled disc (the round choice and the dot of a state) in the look of the window; pixels outside the buffer are left alone.
 pub(crate) fn disc(buf: &mut [u32], width: usize, height: usize, (cx, cy): (f32, f32), r: f32, color: u32) {
+    let color = tone(color);
     let (x0, x1, y0, y1) = ((cx - r).floor().max(0.0) as usize, ((cx + r).ceil() as usize).min(width.saturating_sub(1)), (cy - r).floor().max(0.0) as usize, ((cy + r).ceil() as usize).min(height.saturating_sub(1)));
     for y in y0..=y1 {
         for x in x0..=x1 {
@@ -49,15 +58,13 @@ fn mark_colour(mark: Mark) -> u32 {
     }
 }
 
-/// Lines to draw by their looks: where each stands (`ranges`), between which two edges and up to where the ground is cleared (`across`), and what the box of the note shows (none: what is typed on the
-/// line below).
+/// Lines to draw by their looks: where each stands (`ranges`), and between which two edges and up to where the ground is cleared (`across`).
 pub(crate) struct Sheet<'a> {
     pub looks: &'a [Look],
     pub specs: &'a [ColSpec],
     pub ranges: &'a [Option<(f32, f32)>],
     pub across: [f32; 3],
     pub ground: u32,
-    pub note: Option<String>,
 }
 
 /// The box a choice stands in with all its lines: any place in it chooses it, so all of it looks like one thing (the owner's words of 2026-12-25: the dot had to be hit).
@@ -115,45 +122,63 @@ impl App {
             return;
         };
         let ranges: Vec<Option<(f32, f32)>> = (0..looks.len()).map(|i| self.line_range(i)).collect();
-        let sheet = Sheet { looks: &looks, specs, ranges: &ranges, across: [list_w as f32 + 4.0 * s, width as f32 - 4.0 * s, width as f32], ground: BACKGROUND, note: None };
+        let (x0, mut x1) = (list_w as f32 + 4.0 * s, width as f32 - 4.0 * s);
+        if self.dashboard_ref().is_some_and(|d| d.expanded.is_some()) {
+            x1 = x1.min(x0 + CARD_CELLS as f32 * self.char_w() * s);
+        }
+        let sheet = Sheet { looks: &looks, specs, ranges: &ranges, across: [x0, x1, width as f32], ground: BACKGROUND };
         self.looks_paint(buf, (width, height), s, sheet);
     }
 
     /// The looks of a sheet over their lines.
     pub(crate) fn looks_paint(&mut self, buf: &mut [u32], (width, height): (usize, usize), s: f32, sheet: Sheet<'_>) {
-        let Sheet { looks, specs, ranges, across: [x0, x1, clear], ground, note } = sheet;
+        let Sheet { looks, specs, ranges, across: [x0, x1, clear], ground } = sheet;
         let cw = self.char_w() * s;
         let cells = ((x1 - x0) / cw).floor().max(0.0) as usize;
         let Some(spans) = columns(cells.saturating_sub(INDENT), specs) else { return };
-        let typed = self.ed.text().to_string();
-        let (note, below) = match note {
-            Some(words) => (words, false),
-            None => (typed, true),
-        };
+        let note = format!("{}{}", self.ed.text(), self.preedit);
         let mouse = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;
         let (label_h, pad, air) = ((controls.font_px + 4.0) * controls.scale, (8.0 * s).round(), s.round().max(1.0));
         let ring = (2.0 * s).round().max(2.0);
+        let words_board = specs == WORDS_COLS; // (its rows stand close together)
         let mut geom: Vec<(&'static str, usize, [f32; 4])> = Vec::new();
         let boxes = choice_boxes(looks, ranges, mouse, (x0 + (IN_CARD as f32 - 1.0) * cw, x1));
         for (i, look) in looks.iter().enumerate() {
             let Some((y0, y1)) = ranges[i] else { continue };
-            if matches!(look, Look::Plain | Look::Counts) {
+            if *look == Look::Plain {
                 continue;
             }
             let line = [x0 - 3.0 * s, y0, clear, y1];
             let (h, ty) = (y1 - y0 - 2.0 * air, y0 + (y1 - y0 - label_h) * 0.5);
+            let room = ((y1 - y0) * ROOM).floor();
             let over = |r: &[f32; 4]| mouse.0 >= r[0] && mouse.0 < r[2] && mouse.1 >= r[1] && mouse.1 < r[3];
             match look {
-                Look::Plain | Look::Counts => {}
-                Look::Tabs(tabs) => {
-                    let widths: Vec<f32> = tabs.iter().map(|t| controls.width(fs, &format!("{}  {}", t.name, t.count))).collect();
-                    let Some(boxes) = tab_boxes(x0, x1, &widths, pad, pad) else { continue };
+                Look::Plain => {}
+                Look::Dim(words) => {
                     controls::fill(buf, width, height, line, ground);
-                    for (k, (t, (l, r))) in tabs.iter().zip(&boxes).enumerate() {
-                        let rect = [*l, y0 + air, *r, y1 - air];
+                    controls.text(fs, swash, buf, width, height, x0 + INDENT as f32 * cw, ty, x1 as i32, words, Color(DIM));
+                }
+                Look::Middle(words) => {
+                    controls::fill(buf, width, height, line, ground);
+                    let x = x0 + ((x1 - x0 - controls.width(fs, words)) * 0.5).floor().max(0.0);
+                    controls.text(fs, swash, buf, width, height, x, ty, x1 as i32, words, Color(DIM));
+                }
+                Look::Tabs(tabs) => {
+                    let words: Vec<String> = tabs.iter().map(|t| if t.count > 0 { format!("{}  {}", t.name, t.count) } else { t.name.clone() }).collect();
+                    let widths: Vec<f32> = words.iter().map(|w| controls.width(fs, w)).collect();
+                    let (bottom, ty) = (y1 + room, ty + room * 0.5); // (the title is right above, so all the room is below)
+                    let cross = [x1 - controls.width(fs, "\u{d7}") - 2.0 * pad, y0 + air, x1, bottom];
+                    let Some(boxes) = tab_boxes(x0, cross[0] - pad, &widths, pad, pad) else { continue };
+                    controls::fill(buf, width, height, line, ground);
+                    controls::fill(buf, width, height, cross, if over(&cross) { LIT } else { FILL });
+                    controls.text(fs, swash, buf, width, height, cross[0] + pad, ty, cross[2] as i32, "\u{d7}", Color(INK));
+                    controls.target(cross, Action::BoardTab(TABS.len()));
+                    geom.push(("close", 0, cross));
+                    for ((t, words), (l, r)) in tabs.iter().zip(&words).zip(&boxes) {
+                        let rect = [*l, y0 + air, *r, bottom];
                         if t.focused {
                             controls::fill(buf, width, height, [rect[0] - ring, rect[1] - ring, rect[2] + ring, rect[3] + ring], RING);
                         }
@@ -161,26 +186,24 @@ impl App {
                         if t.active {
                             controls::fill(buf, width, height, [rect[0], rect[3] - 2.0 * air, rect[2], rect[3]], RING);
                         }
-                        controls.text(fs, swash, buf, width, height, rect[0] + pad, ty, rect[2] as i32, &format!("{}  {}", t.name, t.count), Color(INK));
-                        controls.target(rect, Action::BoardTab(k));
-                        geom.push(("tab", k, rect));
+                        controls.text(fs, swash, buf, width, height, rect[0] + pad, ty, rect[2] as i32, words, Color(INK));
+                        controls.target(rect, Action::BoardTab(t.at));
+                        geom.push(("tab", t.at, rect));
                     }
                 }
-                Look::Head(words) => {
-                    controls::fill(buf, width, height, line, ground);
-                    for (word, span) in words.iter().zip(&spans) {
-                        let x = x0 + (INDENT + span.0) as f32 * cw;
-                        controls.text(fs, swash, buf, width, height, x, ty, (x0 + (INDENT + span.1) as f32 * cw) as i32, word, Color(DIM));
-                    }
-                }
-                Look::Row { mark, cells: words, open, focused } => {
-                    let band = [x0, y0 + air, x1, y1 - air];
+                Look::Row { mark, cells: words, tail, focused } => {
+                    let room = if *mark == Mark::Neutral { -air } else { room };
+                    let band = [x0, y0 - room, x1, y1 + room];
                     controls::fill(buf, width, height, line, ground);
                     if *focused {
                         controls::fill(buf, width, height, [band[0] - ring, band[1] - ring, band[2] + ring, band[3] + ring], RING);
                     }
-                    controls::fill(buf, width, height, band, if *open || over(&band) { LIT } else { FILL });
-                    controls.text(fs, swash, buf, width, height, x0 + pad * 0.5, ty, (x0 + INDENT as f32 * cw) as i32, if *open { "v" } else { ">" }, Color(DIM));
+                    controls::fill(buf, width, height, band, if over(&band) { LIT } else { FILL });
+                    if *mark != Mark::Neutral {
+                        controls.target(band, Action::OverChat(i));
+                    } else {
+                        controls.text(fs, swash, buf, width, height, x0 + pad * 0.5, ty, (x0 + INDENT as f32 * cw) as i32, ">", Color(DIM));
+                    }
                     for (k, (word, span)) in words.iter().zip(&spans).enumerate() {
                         let mut x = x0 + (INDENT + span.0) as f32 * cw;
                         let clip = (x0 + (INDENT + span.1) as f32 * cw) as i32;
@@ -189,7 +212,12 @@ impl App {
                             disc(buf, width, height, (x + r, y0 + (y1 - y0) * 0.5), r, mark_colour(*mark));
                             x += 2.0 * r + pad * 0.5;
                         }
-                        controls.text(fs, swash, buf, width, height, x, ty, clip, word, Color(if k == 0 { DIM } else { INK }));
+                        let word = if words_board { word.clone() } else { one_row(word, span.1 - span.0 + usize::from(k == 0)) };
+                        let w = controls.text(fs, swash, buf, width, height, x, ty, clip, &word, Color(if k == 1 { INK } else { DIM }));
+                        let left = ((clip as f32 - x - w) / cw) as usize;
+                        if k == 1 && !tail.is_empty() && left > 14 {
+                            controls.text(fs, swash, buf, width, height, x + w + 2.0 * cw, ty, clip, &one_row(tail, left - 2), Color(DIM));
+                        }
                     }
                 }
                 Look::Radio { on, label, tag, focused } => {
@@ -224,7 +252,14 @@ impl App {
                     if let Some(b) = &boxes[i] {
                         b.paint(buf, (width, height), (y0, y1), air);
                     }
-                    controls.text(fs, swash, buf, width, height, x0, ty, x1 as i32, words, Color(INK));
+                    let said = words.trim_start();
+                    let mut x = x0 + (words.len() - said.len()) as f32 * cw;
+                    let mark = [("+ ", OK), ("\u{2212} ", AGAINST)].into_iter().find_map(|(mark, ink)| said.strip_prefix(mark).map(|rest| (mark, ink, rest)));
+                    if let Some((mark, ink, _)) = mark {
+                        controls.text(fs, swash, buf, width, height, x, ty, x1 as i32, mark, Color(ink));
+                        x += 2.0 * cw;
+                    }
+                    controls.text(fs, swash, buf, width, height, x, ty, x1 as i32, mark.map_or(said, |m| m.2), Color(INK));
                 }
                 Look::Check { on, label, focused } => {
                     let x = x0 + IN_CARD as f32 * cw;
@@ -243,7 +278,11 @@ impl App {
                 Look::Button { label, focused } | Look::Pager { label, focused } => {
                     let x = x0 + if matches!(look, Look::Button { .. }) { IN_CARD } else { INDENT } as f32 * cw;
                     let w = controls.width(fs, label) + 2.0 * pad;
-                    let rect = [x, y0 + air, (x + w).min(x1), y1 - air];
+                    let (above, below) = if words_board { (-air, -air) } else if i == 0 { (-air, room) } else { (room, room) }; // (the title is right above the first line)
+                    let (rect, ty) = ([x, y0 - above, (x + w).min(x1), y1 + below], ty + (below - above) * 0.5);
+                    if !words_board {
+                        controls.target(rect, Action::OverChat(i));
+                    }
                     controls::fill(buf, width, height, line, ground);
                     if *focused {
                         controls::fill(buf, width, height, [rect[0] - ring, rect[1] - ring, rect[2] + ring, rect[3] + ring], RING);
@@ -258,13 +297,17 @@ impl App {
                 }
                 Look::Note => {
                     let x = x0 + IN_CARD as f32 * cw;
-                    let rect = [x, y0 + air, x1.min(x + 90.0 * cw), y1 - air];
+                    let rect = [x, y0 - room, x1.min(x + 90.0 * cw), y1 + room];
                     controls::fill(buf, width, height, line, ground);
                     controls::fill(buf, width, height, rect, EDGE);
                     controls::fill(buf, width, height, [rect[0] + air, rect[1] + air, rect[2] - air, rect[3] - air], FIELD);
-                    let tail: String = note.chars().rev().take(((rect[2] - rect[0]) / cw) as usize).collect::<Vec<_>>().into_iter().rev().collect();
-                    let (words, ink) = if below && note.is_empty() { ("Note (optional): write it on the line below", DIM) } else { (tail.as_str(), INK) };
-                    controls.text(fs, swash, buf, width, height, rect[0] + pad, ty, (rect[2] - air) as i32, words, Color(ink));
+                    let tail: String = note.chars().rev().take(((rect[2] - rect[0] - 2.0 * pad) / cw) as usize / 2).collect::<Vec<_>>().into_iter().rev().collect();
+                    let w = if note.is_empty() { 0.0 } else { controls.text(fs, swash, buf, width, height, rect[0] + pad, ty, (rect[2] - air) as i32, &tail, Color(INK)) };
+                    if note.is_empty() {
+                        controls.text(fs, swash, buf, width, height, rect[0] + 1.5 * pad, ty, (rect[2] - air) as i32, "Note (optional)", Color(DIM));
+                    }
+                    let caret = rect[0] + pad + w;
+                    controls::fill(buf, width, height, [caret, y0 + air, caret + 2.0 * air, y1 - air], RING);
                 }
             }
         }

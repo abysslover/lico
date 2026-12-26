@@ -1,7 +1,8 @@
 //! `M27-P04`: the Dashboard of a work directory (the owner's words of 2026-12-09: a directory is a project, the Dashboard is opened from the toolbar and belongs to the directory of the session on the
-//! screen). The screen shows the decision cards of the project's board (`decision.list`): the counts, then the cards, the open ones first, each with its options, their pros and cons and what the
-//! asker recommends; the person writes a note if they like, chooses an option and presses `Send` once (`decision.answer`). An answer can be changed afterwards (`decision.change`): the session is told
-//! in one short line, and a tick box says whether (the person unticks it when they told the session in the chat). The host's board is the only place a card lives; nothing is kept here.
+//! screen). The screen shows the decision cards of the project's board (`decision.list`), a line for each and few words beside it (`M31-P11`, the owner's words of 2026-12-26: as little text as can
+//! be); a press on a card shows that card alone, the screen a question has that comes up by itself (`question.rs`): the person chooses an option, writes a note if they like and presses `Send` once
+//! (`decision.answer`). An answer can be changed afterwards (`decision.change`): the session is told in one short line, and a tick box says whether (the person unticks it when they told the session
+//! in the chat). The host's board is the only place a card lives; nothing is kept here.
 
 use serde_json::{json, Value};
 use winit::event::KeyEvent;
@@ -9,6 +10,7 @@ use winit::keyboard::{Key, NamedKey};
 
 use super::board_ui::{Look, Mark, TabLook};
 use super::chatcard::age_label;
+use super::controls::wrap_cols;
 use super::panel::{Panel, Step};
 use super::App;
 
@@ -46,6 +48,8 @@ pub struct CardView {
     pub revision: u64,
     /// The session that amended the card after it was answered (the card is then open again), and what it said.
     pub amended_by: String,
+    /// The words of the answer that stands, as the list carries them.
+    pub answer: String,
 }
 
 /// What a line of the screen stands for, for a click.
@@ -64,6 +68,8 @@ pub(crate) enum Row {
     /// The next part of a long background, and `Later` (the screen of one question, `question.rs`).
     ReadOn,
     PutOff,
+    /// From a card back to the list.
+    Back,
     /// The line of the four tabs: Left and Right choose one when the arrows are on it, a press goes to the next.
     Tabs,
 }
@@ -93,8 +99,9 @@ pub struct Dashboard {
     pub tell: bool,
     /// What the screen says after the last action or when something failed.
     pub line: String,
-    /// The answer the expanded card has now (the option id), when it was answered.
+    /// The answer the expanded card has now (the option id), when it was answered, and the person's note with it.
     pub earlier: Option<String>,
+    pub earlier_note: String,
     /// The tab on the screen (the index in `TABS`) and the counts of the four as the host last said them (none: counted from the cards held, as the tests do).
     pub tab: usize,
     pub counts: Option<[u64; 4]>,
@@ -113,6 +120,12 @@ pub struct Dashboard {
 /// `text` on one line, cut at `SHOWN` characters.
 fn shown(text: &str) -> String {
     lico_search::bot_find::clean(text, SHOWN)
+}
+
+/// `text` in one row of `cols` cells: what does not fit is left out, and three points say so.
+pub(super) fn one_row(text: &str, cols: usize) -> String {
+    let mut rows = wrap_cols(text, cols.saturating_sub(1));
+    if rows.len() > 1 { rows.swap_remove(0) + "\u{2026}" } else { rows.pop().unwrap_or_default() }
 }
 
 /// The sentence for a word the host refused with.
@@ -157,12 +170,13 @@ impl CardView {
             delivery: v["delivery"]["state"].as_str().or_else(|| v["delivery"].as_str()).unwrap_or_default().to_string(),
             revision: v["revision"].as_u64().unwrap_or(1),
             amended_by: text("amended_by"),
+            answer: shown(v["answer"].as_str().unwrap_or_default()),
         })
     }
 }
 
 impl Dashboard {
-    /// What the counts line says: open, waiting and answered. The host's counts when it gave them (waiting is the Recorded tab, answered is Recorded and Decided), else counted from the cards held.
+    /// How many cards are open, waiting and answered, for the window's dump. The host's counts when it gave them (waiting is the Recorded tab, answered is Recorded and Decided), else counted from the cards held.
     fn counts(&self) -> (usize, usize, usize) {
         if let Some(c) = self.counts {
             return (c[0] as usize, c[1] as usize, (c[1] + c[2]) as usize);
@@ -200,139 +214,68 @@ impl Dashboard {
         self.lines(now, name).into_iter().map(|l| (l.text, l.row)).collect()
     }
 
-    /// The lines with their looks, the one the arrows are on marked.
+    /// The tabs that are drawn: Unanswered and Decided always, Recorded while it holds a card, All when it says more than one of the others; the one on the screen always.
+    pub(crate) fn shown_tabs(&self) -> Vec<usize> {
+        let c = self.tab_counts();
+        let filled = c[..3].iter().filter(|n| **n > 0).count();
+        (0..TABS.len()).filter(|i| *i == self.tab || matches!(i, 0 | 2) || (*i == 1 && c[1] > 0) || (*i == 3 && filled > 1)).collect()
+    }
+
+    /// The drawn tab `by` places from the one on the screen: none past an end, unless `round`.
+    fn tab_beside(&self, by: isize, round: bool) -> usize {
+        let tabs = self.shown_tabs();
+        let at = tabs.iter().position(|t| *t == self.tab).unwrap_or(0) as isize + by;
+        let last = tabs.len() as isize - 1;
+        tabs[if round { at.rem_euclid(last + 1) } else { at.clamp(0, last) } as usize]
+    }
+
+    /// Whether the note of a card can be typed now: a card is open that can be answered, or whose answer is being changed.
+    pub(crate) fn takes_a_note(&self) -> bool {
+        self.expanded.and_then(|id| self.cards.iter().find(|c| c.id == id)).is_some_and(|c| c.state == "open" || self.changing)
+    }
+
+    /// The lines of the list with their looks, the one the arrows are on marked: the tabs, what the last action did, then each card on a line of its own with room between them.
     pub(crate) fn lines(&self, now: u64, name: &dyn Fn(&str) -> String) -> Vec<Line> {
         let mut lines: Vec<Line> = Vec::new();
-        let plain = |lines: &mut Vec<Line>, t: String| lines.push(Line { text: t, row: Row::Nothing, look: Look::Plain });
-        let (open, waiting, answered) = self.counts();
-        lines.push(Line { text: format!("Open {open}   Waiting {waiting}   Answered {answered}"), row: Row::Nothing, look: Look::Counts });
+        let space = |lines: &mut Vec<Line>| lines.push(Line { text: " ".into(), row: Row::Nothing, look: Look::Plain });
         let counts = self.tab_counts();
-        let tabs: Vec<TabLook> = TABS.iter().enumerate().map(|(i, (_, word))| TabLook { name: (*word).to_string(), count: counts[i], active: i == self.tab, focused: false }).collect();
-        let tab_text = tabs.iter().map(|t| if t.active { format!("[{} {}]", t.name, t.count) } else { format!("{} {}", t.name, t.count) }).collect::<Vec<_>>().join("   ");
+        let tabs: Vec<TabLook> = self.shown_tabs().into_iter().map(|at| TabLook { at, name: TABS[at].1.to_string(), count: counts[at], active: at == self.tab, focused: false }).collect();
+        let words = |t: &TabLook| if t.count > 0 { format!("{} {}", t.name, t.count) } else { t.name.clone() };
+        let tab_text = tabs.iter().map(|t| if t.active { format!("[{}]", words(t)) } else { words(t) }).collect::<Vec<_>>().join("   ");
         lines.push(Line { text: tab_text, row: Row::Tabs, look: Look::Tabs(tabs) });
+        space(&mut lines);
         if !self.line.is_empty() {
-            plain(&mut lines, self.line.clone());
+            lines.push(Line { text: format!("  {}", self.line), row: Row::Nothing, look: Look::Dim(self.line.clone()) });
+            space(&mut lines);
         }
-        plain(&mut lines, String::new());
-        let shown_cards: Vec<usize> = (self.top..self.cards.len()).take(self.per()).collect();
-        if counts[3] == 0 {
-            plain(&mut lines, "No cards yet. An agent in this folder asks here with the tool decision.".into());
-        } else if open == 0 {
-            plain(&mut lines, "No decisions are waiting for you.".into());
-        }
-        if counts[3] > 0 && self.cards.is_empty() && !(open == 0 && self.tab == 0) {
-            plain(&mut lines, "Nothing in this tab.".into());
+        if self.cards.is_empty() {
+            let said = match (counts[3], self.tab) {
+                (0, _) => "No cards yet. An agent asks here when it needs your decision.",
+                (_, 0) => "Nothing waits for you.",
+                _ => "Nothing here.",
+            };
+            space(&mut lines);
+            lines.push(Line { text: format!("  {said}"), row: Row::Nothing, look: Look::Middle(said.into()) });
         }
         if self.top > 0 || !self.trail.is_empty() {
-            lines.push(Line { text: "  < Earlier   (Page Up)".into(), row: Row::Earlier, look: Look::Pager { label: "< Earlier".into(), focused: false } });
+            lines.push(Line { text: "  < Newer   (Page Up)".into(), row: Row::Earlier, look: Look::Pager { label: "< Newer".into(), focused: false } });
+            space(&mut lines);
         }
-        if !shown_cards.is_empty() {
-            lines.push(Line { text: "       State      Title      Asked by      Age".into(), row: Row::Nothing, look: Look::Head(vec!["State".into(), "Title".into(), "Asked by".into(), "Age".into()]) });
-        }
-        for &i in &shown_cards {
-            let card = &self.cards[i];
-            let open_now = self.expanded == Some(card.id);
-            let mark = if open_now { "v" } else { ">" };
-            let (word, kind) = card.state_word();
-            let who = name(&card.asker);
-            let ago = age_label(now, card.at);
-            lines.push(Line {
-                text: format!("{mark} {:>4}  {word:<9}  {}", card.id, card.title),
-                row: Row::Card(i),
-                look: Look::Row { mark: kind, cells: vec![word.to_string(), card.title.clone(), who, ago], open: open_now, focused: false },
-            });
-            if open_now {
-                self.detail(&mut lines, card, now, name);
-            }
+        for (i, card) in self.cards.iter().enumerate().skip(self.top).take(self.per()) {
+            let (word, mark) = card.state_word();
+            let (who, ago) = (name(&card.asker), age_label(now, card.at));
+            let tail = card.outcome();
+            let text = format!("  {word:<9}  {}{}{tail}   {who}   {ago}", card.title, if tail.is_empty() { "" } else { "   " });
+            lines.push(Line { text, row: Row::Card(i), look: Look::Row { mark, cells: vec![String::new(), card.title.clone(), who, ago], tail, focused: false } });
+            space(&mut lines);
         }
         if self.top + self.per() < self.cards.len() || self.next.is_some() {
-            lines.push(Line { text: "  Later >   (Page Down)".into(), row: Row::Later, look: Look::Pager { label: "Later >".into(), focused: false } });
+            lines.push(Line { text: "  Older >   (Page Down)".into(), row: Row::Later, look: Look::Pager { label: "Older >".into(), focused: false } });
         }
         if let Some(at) = self.focus.filter(|f| *f < lines.len()) {
             lines[at].look.focus(self.tab);
         }
         lines
-    }
-
-    fn detail(&self, lines: &mut Vec<Line>, card: &CardView, now: u64, name: &dyn Fn(&str) -> String) {
-        let said = |lines: &mut Vec<Line>, t: String| lines.push(Line { text: t, row: Row::Nothing, look: Look::Plain });
-        let ago = match age_label(now, card.at).as_str() {
-            "now" => "just now".to_string(),
-            a => format!("{a} ago"),
-        };
-        said(lines, format!("        Asked by {}, {ago}", name(&card.asker)));
-        if !card.amended_by.is_empty() {
-            said(lines, format!("        Amended by {}", name(&card.amended_by)));
-        }
-        for body in card.body.lines().filter(|l| !l.trim().is_empty()).take(3) {
-            said(lines, format!("        {}", shown(body)));
-        }
-        let answered = card.state != "open" && card.state != "withdrawn";
-        let choosing = !answered || self.changing;
-        for o in &card.options {
-            let stands = !self.changing && answered && self.earlier.as_deref() == Some(o.id.as_str());
-            let on = (choosing && self.chosen.as_deref() == Some(o.id.as_str())) || stands;
-            let mark = if on {
-                "(*)"
-            } else if self.earlier.as_deref() == Some(o.id.as_str()) {
-                "(=)"
-            } else {
-                "( )"
-            };
-            let rec = if card.recommends(&o.id) { "   Recommended" } else { "" };
-            let tail = match (self.earlier.as_deref() == Some(o.id.as_str()) && answered, self.changing) {
-                (true, true) => "   Earlier",
-                (true, false) => "   Your answer",
-                _ => "",
-            };
-            let row = if choosing { Row::Option(o.id.clone()) } else { Row::Nothing };
-            let label = format!("{}  {}", o.id.to_uppercase(), shown(&o.text));
-            let tag = format!("{}{}", rec.trim(), if rec.is_empty() || tail.is_empty() { "" } else { ",  " }) + tail.trim();
-            lines.push(Line { text: format!("      {mark} {label}{rec}{tail}"), row, look: Look::Radio { on, label, tag, focused: false } });
-            for (word, text) in [("For", &o.pro), ("Against", &o.con)].into_iter().filter(|(_, text)| !text.is_empty()) {
-                lines.push(part(o, choosing, format!("              {word}: {}", shown(text))));
-            }
-        }
-        if choosing {
-            let on = self.chosen.as_deref() == Some(OTHER);
-            let mark = if on { "(*)" } else { "( )" };
-            lines.push(Line { text: format!("      {mark} Other (your own words)"), row: Row::Option(OTHER.into()), look: Look::Radio { on, label: "Other (your own words)".into(), tag: String::new(), focused: false } });
-        }
-        if !card.if_undecided.is_empty() {
-            said(lines, format!("        If nobody decides: {}", shown(&card.if_undecided)));
-        }
-        if !card.not_approved.is_empty() {
-            said(lines, format!("        Not approved: {}", shown(&card.not_approved)));
-        }
-        let button = |lines: &mut Vec<Line>, label: &str, row: Row| lines.push(Line { text: format!("      [ {label} ]"), row, look: Look::Button { label: label.to_string(), focused: false } });
-        if card.state == "open" {
-            said(lines, "        Write a note if you like, choose an option, then press Send.".into());
-            lines.push(Line { text: "        Your note is written on the line below.".into(), row: Row::Nothing, look: Look::Note });
-            button(lines, "Send", Row::Send);
-        } else if answered {
-            let told = match card.delivery.as_str() {
-                "waiting" => "Waiting for a session of this project".to_string(),
-                "" => String::new(),
-                _ => format!("Delivered to {}", name(&card.asker)),
-            };
-            if !told.is_empty() {
-                said(lines, format!("        {told}"));
-            }
-            if card.revision > 1 {
-                said(lines, format!("        Changed {} times", card.revision - 1));
-            }
-            if self.changing {
-                let e = self.earlier.clone().unwrap_or_default().to_uppercase();
-                said(lines, format!("        Change your answer. {} already has the earlier one ({e}).", name(&card.asker)));
-                let label = "Tell the session about the change".to_string();
-                lines.push(Line { text: format!("      [{}] {label}", if self.tell { "x" } else { " " }), row: Row::Tell, look: Look::Check { on: self.tell, label, focused: false } });
-                said(lines, "        Only one short line is sent: was B, now C. Untick it if you already told the session in the chat.".into());
-                lines.push(Line { text: "        Your note is written on the line below.".into(), row: Row::Nothing, look: Look::Note });
-                button(lines, "Save change", Row::Send);
-            } else {
-                button(lines, "Change answer", Row::Change);
-            }
-        }
     }
 
     /// The indexes of the lines the arrows can stop on.
@@ -352,6 +295,24 @@ impl CardView {
         let words = self.recommendation.trim_start_matches(|c: char| !c.is_alphanumeric());
         let words = ["option ", "\u{c635}\u{c158} ", "\u{c120}\u{d0dd}\u{c9c0} "].iter().find_map(|w| words.get(..w.len()).filter(|head| head.eq_ignore_ascii_case(w)).map(|_| &words[w.len()..])).unwrap_or(words);
         words.get(..id.len()).is_some_and(|head| head.eq_ignore_ascii_case(id)) && !words[id.len()..].starts_with(|c: char| c.is_ascii_alphanumeric())
+    }
+
+    /// What the asker recommends without the id that names the option (the option is marked): `A. it is small` says `it is small`. Words the id is a part of stay whole.
+    pub(super) fn reason(&self) -> &str {
+        let words = self.recommendation.trim();
+        let id = words.find(|c: char| matches!(c, '.' | ':' | ',' | ')')).filter(|at| *at <= 12 && self.options.iter().any(|o| self.recommends(&o.id) && words[..*at].trim_start_matches('(').to_lowercase().ends_with(&o.id.to_lowercase())));
+        id.map_or(words, |at| words[at..].trim_start_matches(|c: char| matches!(c, '.' | ':' | ',' | ')') || c.is_whitespace()))
+    }
+
+    /// What became of a card that is not open, for its line in the list: the answer, and where the asker has not taken it yet that it waits.
+    fn outcome(&self) -> String {
+        match (self.state.as_str(), self.mark_tab()) {
+            ("open", _) => String::new(),
+            ("withdrawn", _) => "withdrawn".into(),
+            (_, 1) if self.answer.is_empty() => "not delivered yet".into(),
+            (_, 1) => format!("{}, not delivered yet", self.answer),
+            _ => self.answer.clone(),
+        }
     }
 
     /// The index in `TABS` of the tab (not `All`) that holds the card, as the host decides it.
@@ -397,7 +358,8 @@ impl App {
     pub(crate) fn dashboard_view(&self, p: &Panel) -> (String, Vec<String>) {
         let Some(d) = p.dashboard.as_ref() else { return ("Dashboard".into(), Vec::new()) };
         let name = |id: &str| self.session_word(id);
-        (format!("{}  {}", if d.solo { "Question for you" } else { "Dashboard" }, d.dir), self.dashboard_lines(d, &name).into_iter().map(|l| l.text).collect())
+        let folder = std::path::Path::new(&d.dir).file_name().map_or_else(|| d.dir.clone(), |n| n.to_string_lossy().into_owned());
+        (format!("{}  {folder}", if d.solo { "Question for you" } else { "Dashboard" }), self.dashboard_lines(d, &name).into_iter().map(|l| l.text).collect())
     }
 
     pub(crate) fn dashboard_rows(&self) -> Vec<(String, Row)> {
@@ -405,12 +367,22 @@ impl App {
         self.dashboard_ref().map(|d| self.dashboard_lines(d, &name).into_iter().map(|l| (l.text, l.row)).collect()).unwrap_or_default()
     }
 
-    /// The lines of the open Dashboard, or of the one question that came up.
+    /// The lines of the open Dashboard: the list, or the one card that was opened or came up by itself.
     fn dashboard_lines(&self, d: &Dashboard, name: &dyn Fn(&str) -> String) -> Vec<Line> {
-        if d.solo { d.solo_lines(self.clock_now(), name, self.ui.over.size) } else { d.lines(self.clock_now(), name) }
+        match (d.solo, d.expanded) {
+            (true, _) => d.card_lines(self.clock_now(), name, self.ui.over.size),
+            (_, Some(_)) => d.card_lines(self.clock_now(), name, (self.ui.panel_rows, self.ui.panel_cols)),
+            _ => {
+                let mut lines = d.lines(self.clock_now(), name);
+                for line in lines.iter_mut().filter(|l| self.ui.panel_cols > 0 && matches!(l.row, Row::Card(_))) {
+                    line.text = one_row(&line.text, self.ui.panel_cols); // (a second row of text would make the card higher than the others)
+                }
+                lines
+            }
+        }
     }
 
-    /// What a press on line `line` does: a card opens or folds, an option is chosen, `Send` sends, `Change answer` offers the options again, the tick box turns, the pages turn.
+    /// What a press on line `line` does: a card opens, an option is chosen, `Send` sends, `Change answer` offers the options again, the tick box turns, the pages turn.
     fn dashboard_activate(&mut self, line: usize) -> bool {
         let Some((_, row)) = self.dashboard_rows().get(line).cloned() else { return false };
         match row {
@@ -439,10 +411,11 @@ impl App {
                 }
             }
             Row::PutOff => self.questions_put_off(),
+            Row::Back => self.dashboard_back(),
             Row::Earlier => self.dashboard_turn(false),
             Row::Later => self.dashboard_turn(true),
             Row::Tabs => {
-                let next = self.dashboard_ref().map_or(0, |d| (d.tab + 1) % TABS.len());
+                let next = self.dashboard_ref().map_or(0, |d| d.tab_beside(1, true));
                 self.dashboard_tab(next);
             }
         }
@@ -466,11 +439,11 @@ impl App {
         let on_tabs = focus.and_then(|f| rows.get(f)).is_some_and(|r| r.1 == Row::Tabs);
         match key {
             Key::Named(NamedKey::ArrowLeft) if on_tabs => {
-                let to = self.dashboard_ref().map_or(0, |d| d.tab.saturating_sub(1));
+                let to = self.dashboard_ref().map_or(0, |d| d.tab_beside(-1, false));
                 self.dashboard_tab(to);
             }
             Key::Named(NamedKey::ArrowRight) if on_tabs => {
-                let to = self.dashboard_ref().map_or(0, |d| (d.tab + 1).min(TABS.len() - 1));
+                let to = self.dashboard_ref().map_or(0, |d| d.tab_beside(1, false));
                 self.dashboard_tab(to);
             }
             Key::Named(NamedKey::ArrowDown) if !stops.is_empty() => {
@@ -482,7 +455,8 @@ impl App {
                 self.dashboard_focus(to);
             }
             Key::Named(NamedKey::Escape) if self.dashboard_ref().is_some_and(|d| d.solo) => self.questions_put_off(),
-            Key::Named(NamedKey::PageDown | NamedKey::PageUp) if self.dashboard_ref().is_some_and(|d| d.solo) => {
+            Key::Named(NamedKey::Escape) if self.dashboard_ref().is_some_and(|d| d.expanded.is_some()) => self.dashboard_back(),
+            Key::Named(NamedKey::PageDown | NamedKey::PageUp) if self.dashboard_ref().is_some_and(|d| d.expanded.is_some()) => {
                 if let Some(d) = self.dashboard_mut() {
                     d.part += 1;
                 }
@@ -536,10 +510,10 @@ impl App {
         Some((if more > 1 { format!("Question for you   (1 of {more})") } else { "Question for you".into() }, self.dashboard_lines(d, &name)))
     }
 
-    /// A click on a tab of the drawn row of tabs.
+    /// A click on a tab of the drawn row of tabs, or on the cross beside them.
     pub(crate) fn board_click(&mut self, action: &super::controls::Action) -> bool {
         let super::controls::Action::BoardTab(i) = action else { return false };
-        self.dashboard_tab(*i);
+        if *i < TABS.len() { self.dashboard_tab(*i) } else { self.panel_close() } // (the cross at the right end)
         self.dirty = true;
         true
     }
@@ -555,6 +529,7 @@ impl App {
         json!({
             "dir": d.dir, "solo": d.solo, "open": open, "waiting": waiting, "answered": answered, "cards": cards, "expanded": d.expanded, "chosen": d.chosen, "changing": d.changing, "tell": d.tell, "focus": d.focus, "top": d.top, "line": d.line,
             "tab": TABS[d.tab.min(TABS.len() - 1)].0, "tabs": tabs, "rev": d.rev, "page": d.trail.len(), "more": d.next.is_some(), "per_page": d.per(), "watching": d.held != 0, "pictured": !self.ui.toolbar_geom.board.is_empty(),
+            "close": self.ui.toolbar_geom.board.iter().find(|b| b.0 == "close").map(|b| json!(b.2)),
         })
     }
 }

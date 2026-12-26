@@ -28,17 +28,17 @@ fn the_columns_never_overlap_and_never_run_out_of_the_board_at_any_width() {
 #[test]
 fn the_title_takes_what_the_others_leave_and_the_others_give_back_the_last_first_when_it_is_short() {
     let wide = columns(120, &DASHBOARD_COLS).expect("fits");
-    assert_eq!(wide[0], (0, 11));
+    assert_eq!(wide[0], (0, 1));
     assert_eq!(wide[3].1, 120, "the last column ends at the right edge when the title is flex");
     assert_eq!(wide[2].1 - wide[2].0, 18, "who asked has all it wants when there is room");
-    let narrow = columns(50, &DASHBOARD_COLS).expect("fits");
+    let narrow = columns(38, &DASHBOARD_COLS).expect("fits");
     assert!(narrow[1].1 - narrow[1].0 >= 12, "the title keeps at least its minimum");
-    assert_eq!(narrow.iter().map(|s| s.1 - s.0).collect::<Vec<_>>(), vec![11, 12, 18, 3], "the last column gives back first, and only as much as the title lacks");
-    assert_eq!(narrow[3].1, 50);
-    let least = 9 + 12 + 6 + 3 + 3 * GAP;
+    assert_eq!(narrow.iter().map(|s| s.1 - s.0).collect::<Vec<_>>(), vec![1, 12, 16, 3], "the last column gives back first, and only as much as the title lacks");
+    assert_eq!(narrow[3].1, 38);
+    let least = 1 + 12 + 6 + 3 + 3 * GAP;
     assert!(columns(least - 1, &DASHBOARD_COLS).is_none(), "one cell short of every minimum: no picture");
     let spans = columns(least, &DASHBOARD_COLS).expect("exactly the minimums");
-    assert_eq!(spans.iter().map(|s| s.1 - s.0).collect::<Vec<_>>(), vec![9, 12, 6, 3]);
+    assert_eq!(spans.iter().map(|s| s.1 - s.0).collect::<Vec<_>>(), vec![1, 12, 6, 3]);
 }
 
 #[test]

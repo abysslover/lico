@@ -84,9 +84,7 @@ impl App {
             }
         }
         let looks: Vec<Look> = lines.into_iter().map(|l| l.look).collect();
-        let note = format!("{}{}", self.ed.text(), self.preedit);
-        let words = if note.is_empty() { "Note (optional): type it here".to_string() } else { note };
-        let sheet = Sheet { looks: &looks, specs: &[], ranges: &ranges, across: [x0 + pad, x1 - pad, x1 - edge], ground: MODAL_BG, note: Some(words) };
+        let sheet = Sheet { looks: &looks, specs: &[], ranges: &ranges, across: [x0 + pad, x1 - pad, x1 - edge], ground: MODAL_BG };
         self.looks_paint(buf, (width, height), s, sheet);
     }
 
