@@ -1,7 +1,8 @@
 # M31-P07z Report: The helpers of an agy conversation are shown under it
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #88, main at 5acacd55
+- Version: 1.0.1
 - Plan: [M31-P07z plan](../../../plans/202612/20261226/20261226_23_M31-P07z_the_helpers_of_an_agy_conversation_plan.md) (1.0.0)
 - Branch: `phase/M31-P07z-agy-helpers`
 - Verdict: pending (the owner's try)
