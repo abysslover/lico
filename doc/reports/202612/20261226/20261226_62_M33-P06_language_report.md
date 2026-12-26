@@ -1,7 +1,8 @@
 # M33-P06 Report: The Language Of The Window
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #106, main at e8236934
+- Version: 1.0.1
 - Plan: [M33-P06 plan](../../../plans/202612/20261226/20261226_61_M33-P06_language_plan.md) (1.0.0)
 - Branch: `phase/M33-P06-language`
 - Release: `lico 0.10.81`
