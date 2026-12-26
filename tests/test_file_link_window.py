@@ -61,6 +61,16 @@ def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_
                 r = n["rect"]
                 return r[0] + 4.0, (r[1] + r[3]) / 2.0
 
+            def choose(n: dict, label: str, button: int = 1) -> None:
+                w.click(*middle(n), button=button)
+                menu = wait_for(lambda: (m := w.ui()["chatmenu"]) and m["open"] and m["items"][0]["rect"] and m)
+                assert [i["label"] for i in menu["items"]] == ["Open file", "Open folder", "Copy path"]
+                assert not (w.ui()["panel"] or {}).get("open"), "nothing opens before a line is chosen"
+                if os.environ.get("LICO_M25_SCREENS"):
+                    w.png(Path(os.environ["LICO_M25_SCREENS"]) / "file_menu.png")
+                r = next(i["rect"] for i in menu["items"] if i["label"] == label)
+                w.click((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0)
+
             assert last(notes)["line"] == 12 and last(gone)["line"] is None
 
             # a name that is not there is no link, though it is found in the text
@@ -79,8 +89,8 @@ def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_
             hover = wait_for(lambda: (x := w.ui()["links"]["hover"]) and x)
             assert (hover["name"], hover["kind"]) == (str(sub), "folder"), hover
 
-            # a click on the file opens it in the viewer, from its line 12
-            w.click(*middle(last(notes)))
+            # a click on the file asks what to open (M31-P17); the file opens in the viewer, from its line 12
+            choose(last(notes), "Open file")
 
             def viewer(mode: str):
                 return lambda: (p := w.ui()["panel"]) and p.get("open") and p["files"] and p["files"]["mode"] == mode and p["files"]
@@ -98,18 +108,26 @@ def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_
             w.key("Escape")
             wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 12)
 
+            # the folder of a file, by the right button: its list, on the file
+            choose(last(blob), "Open folder", button=3)
+            files = wait_for(viewer("dir"))
+            above = 1 + int(bool(files["parent"]))  # the lines of a new session and of the parent folder
+            assert files["cwd"] == str(root.resolve()) and files["entries"][files["cursor"] - above]["name"] == blob.name, files
+            w.key("Escape")
+            wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 12)
+
             # a file that is not text opens in the viewer too, which says so; nothing is handed to a program of the system
-            w.click(*middle(last(blob)))
+            choose(last(blob), "Open file")
             files = wait_for(viewer("preview"))
             assert files["preview"]["path"] == str(blob.resolve()) and files["preview"]["binary"] is True, files["preview"]
             w.key("Escape")
             wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 12)
 
             # a web page is handed to the person's browser and the conversation stays; with a line number it is text at that line
-            w.click(*middle(min((n for n in w.ui()["links"]["names"] if n["name"] == str(page) and n["line"] is None), key=lambda n: n["rect"][1])))
+            choose(min((n for n in w.ui()["links"]["names"] if n["name"] == str(page) and n["line"] is None), key=lambda n: n["rect"][1]), "Open file")
             wait_for(lambda: opened.exists() and opened.read_text() == str(page))
             assert not (w.ui()["panel"] or {}).get("open"), "no viewer lies over the conversation"
-            w.click(*middle(last(page, 1)))
+            choose(last(page, 1), "Open file")
             assert wait_for(viewer("preview"))["preview"]["path"] == str(page.resolve())
             w.key("Escape")
             wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 12)
@@ -211,11 +229,16 @@ def test_a_file_that_an_answer_names_by_a_title_is_shown_as_the_title_and_opens_
             assert {t: n["name"] for t, n in found.items()} == {"index.html": str(page), "the notes": str(notes), "lost": f"{root}/lost.png"}
             middle = lambda title: ((r := titles()[title]["rect"])[0] + 4.0, (r[1] + r[3]) / 2.0)
 
-            w.click(*middle("index.html"))
+            def open_file(title: str) -> None:
+                w.click(*middle(title))
+                r = wait_for(lambda: (m := w.ui()["chatmenu"]) and m["open"] and m["items"][0]["rect"])
+                w.click((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0)
+
+            open_file("index.html")
             wait_for(lambda: opened.exists() and opened.read_text() == str(page))
             w.click(*middle("lost"))
             wait_for(lambda: f"There is no file at {root}/lost.png" in w.ui()["header"])
-            w.click(*middle("the notes"))
+            open_file("the notes")
             files = wait_for(lambda: (p := w.ui()["panel"]) and p.get("open") and p["files"] and p["files"]["mode"] == "preview" and p["files"])
             assert files["preview"]["path"] == str(notes.resolve())
             if shot := os.environ.get("LICO_SHOT"):

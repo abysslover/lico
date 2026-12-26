@@ -6,7 +6,7 @@ use std::net::IpAddr;
 
 use super::super::super::chatmenu::{ChatMenu, Item, Kind as Line};
 use super::super::super::App;
-use super::{opens_outside, particle, Kind};
+use super::{particle, Kind};
 
 /// The ports the browser of Lico loads from other computers (the guard of `components/proxy`).
 const PORTS: [u16; 4] = [80, 443, 8080, 8443];
@@ -171,13 +171,7 @@ impl App {
         let Some(hover) = self.ui.links.hover.clone() else { return false };
         match hover.kind {
             Kind::Folder => return false,
-            Kind::File => {
-                let whole = super::super::super::imagepeek::is_picture(&hover.path) || opens_outside(&hover.path.to_string_lossy());
-                self.picture_menu_open(hover.path);
-                if let Some(menu) = self.ui.chatmenu.as_mut().filter(|_| !whole) {
-                    menu.items.retain(|i| i.kind != Line::OpenDefault); // (a script or a program is never handed to the system)
-                }
-            }
+            Kind::File => self.file_menu_open(hover.path, hover.line),
             Kind::Web => {
                 let line = |kind, label: &str| Item { kind, label: label.into() };
                 let mut items = vec![line(Line::OpenOutside, "Open in your own browser"), line(Line::CopyAddress, "Copy address")];

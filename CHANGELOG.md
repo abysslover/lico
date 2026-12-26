@@ -9,6 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.72 — 2026-12-26 (`M31-P17`)
+
+- **A click on the name of a file asks what to open:** `Open file`, `Open folder` or `Copy path`, for every kind of file and with both mouse buttons. `Open folder` shows the list of the folder, standing on the file. Before, the file opened at once. The name of a folder still opens as a list.
+
 ## 0.10.71 — 2026-12-26 (`M31-P16`)
 
 - **What is left of the limits stands on the last line of the window, for Claude Code, Codex and agy.** It is always there, in the colour of what is left and with the time until it begins anew: `claude Wk:87% (2d5h)  /  codex 5h:40% (1h12m) Wk:69% (3d2h)  /  agy ...`. The strip under the conversation says it no more and has room for the rest. The last known numbers are there at once after a restart.

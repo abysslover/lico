@@ -374,7 +374,7 @@ fn click(a: &mut App, at: (f64, f64)) {
 }
 
 #[test]
-fn a_stationary_click_on_a_name_opens_the_viewer_and_any_other_click_keeps_its_meaning() {
+fn a_stationary_click_on_a_name_opens_its_menu_and_any_other_click_keeps_its_meaning() {
     use winit::keyboard::ModifiersState;
     let dir = temp("click");
     std::fs::write(dir.join("notes.md"), "x").expect("a file");
@@ -384,26 +384,39 @@ fn a_stationary_click_on_a_name_opens_the_viewer_and_any_other_click_keeps_its_m
     // a click elsewhere selects the line as before and opens nothing
     let then = point(&a, "then");
     click(&mut a, then);
-    assert!(a.ui.panel.is_none() && a.ui.sel.is_some(), "no name under the pointer: the click is the line's");
+    assert!(a.ui.chatmenu.is_none() && a.ui.sel.is_some(), "no name under the pointer: the click is the line's");
     // Shift keeps the click for the selection, a press that moved is a drag
     a.ui.mods = ModifiersState::SHIFT;
     click(&mut a, name);
-    assert!(a.ui.panel.is_none(), "Shift+click extends the selection");
+    assert!(a.ui.chatmenu.is_none(), "Shift+click extends the selection");
     a.ui.mods = ModifiersState::empty();
     a.ui.mouse = name;
     a.main_mouse_press(name.0 as f32, name.1 as f32);
     a.ui.drag_moved = true;
     a.main_mouse_release();
-    assert!(a.ui.panel.is_none(), "a drag is not a click");
-    // the click: the viewer is the Files panel on the file, the line that was selected is dropped and the hand goes
+    assert!(a.ui.chatmenu.is_none(), "a drag is not a click");
+    // the click: the menu of the file, and nothing is open yet; the line that was selected is dropped and the hand goes
     click(&mut a, then);
     assert!(a.ui.sel.is_some(), "a line is selected");
     a.dirty = false;
     click(&mut a, name);
+    let labels = |a: &App| a.ui.chatmenu.as_ref().map(|m| m.items.iter().map(|i| i.label.clone()).collect::<Vec<_>>()).unwrap_or_default();
+    assert_eq!(labels(&a), ["Open file", "Open folder", "Copy path"]);
+    assert!(a.ui.panel.is_none(), "nothing opens before a line is chosen");
+    assert!(a.ui.sel.is_none() && a.ui.links.hover.is_none() && !a.ui.links.hand && a.dirty, "the selection and the hover are dropped, and the window is drawn again");
+    // the right button has the same menu, and its first line is the selected one: Enter opens the file
+    assert!(a.chatmenu_close());
+    a.ui.mouse = name;
+    assert!(a.link_menu());
+    assert_eq!((labels(&a).len(), a.ui.chatmenu.as_ref().map(|m| m.sel)), (3, Some(0)));
+    a.chatmenu_run(2);
+    assert_eq!(a.ui.flash.as_deref(), Some("Path copied."));
+    // `Open file`: the viewer is the Files panel on the file
+    click(&mut a, name);
+    a.chatmenu_run(0);
     let panel = a.ui.panel.as_ref().expect("the viewer is open");
     assert!(panel.step == crate::gui::panel::Step::Files && panel.files.is_some(), "the file viewer");
     assert_eq!(a.files_json()["cwd"], dir.to_str().expect("a path"), "the viewer is in the folder of the file, as when a file is clicked in the list");
-    assert!(a.ui.sel.is_none() && a.ui.links.hover.is_none() && !a.ui.links.hand && a.dirty, "the selection and the hover are dropped, and the window is drawn again");
     // the viewer's own text is no conversation: a name in it is no link, though the file is there
     let preview = crate::gui::panel::files_ui::FilePreview { path: "/p.txt".into(), name: "p.txt".into(), size: 1, binary: false, truncated: false, lines: vec!["see notes.md here".into()], top: 0 };
     a.ui.panel.as_mut().and_then(|p| p.files.as_mut()).expect("the viewer").preview = Some(preview);

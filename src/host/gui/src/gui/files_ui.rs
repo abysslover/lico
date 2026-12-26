@@ -299,6 +299,15 @@ impl App {
         }
     }
 
+    /// The list stands on the entry `name`, on whichever page it is; it stays where it is when the folder does not show it (a hidden file).
+    pub(crate) fn files_point_at(&mut self, name: &str) {
+        if let Some(ex) = self.ui.panel.as_mut().and_then(|p| p.files.as_mut()) {
+            if let Some(i) = ex.entries.iter().position(|e| e.name == name) {
+                ex.cursor = i + ex.first_entry();
+            }
+        }
+    }
+
     pub(crate) fn files_load_dir(&mut self, dir: &str, keep_cursor: bool) -> bool {
         let ssh_host = self.ui.panel.as_ref().and_then(|p| p.files.as_ref()).and_then(|ex| ex.ssh_host.clone());
         if let Some(host) = ssh_host {

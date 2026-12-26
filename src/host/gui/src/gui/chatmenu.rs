@@ -24,10 +24,10 @@ pub(crate) enum Kind {
     Archive,
     /// The third line of the chat's menu (`M27-P04`): the same field window as F2.
     Rename,
-    /// The three lines of the menu of a picture's name (`M31-P07g`, `imagepeek.rs`).
+    /// The three lines of the menu of a file's name (`M31-P17`, `filelink.rs`).
+    OpenFile,
+    OpenFolder,
     CopyPath,
-    OpenDefault,
-    ShowFolder,
     /// The three lines of the menu of a web address (`M31-P09`, `weblink.rs`).
     OpenHere,
     OpenOutside,
@@ -55,8 +55,8 @@ pub struct ChatMenu {
     pub outside: Option<Result<super::continue_ui::Outside, &'static str>>,
     /// The conversation of the card: its program, its name, and whether it is archived now.
     pub filed: Option<(String, String, bool)>,
-    /// The picture whose name was clicked: the menu is that name's.
-    pub picture: Option<std::path::PathBuf>,
+    /// The file whose name was clicked, and the line the name carried: the menu is that name's.
+    pub file: Option<(std::path::PathBuf, Option<u32>)>,
     /// The web address that was clicked: the menu is that address's.
     pub web: Option<String>,
 }
@@ -243,7 +243,10 @@ impl App {
                     }
                 }
                 Kind::Rename => self.ask_open(super::panel::confirm::Act::Rename),
-                Kind::CopyPath | Kind::OpenDefault | Kind::ShowFolder => self.picture_menu_run(item.kind, &menu.picture.clone().unwrap_or_default()),
+                Kind::OpenFile | Kind::OpenFolder | Kind::CopyPath => {
+                    let (path, line) = menu.file.unwrap_or_default();
+                    self.file_menu_run(item.kind, &path, line);
+                }
                 Kind::OpenHere | Kind::OpenOutside | Kind::CopyAddress => self.web_menu_run(item.kind, &menu.web.clone().unwrap_or_default()),
                 kind => self.choices_open(group_of(kind), None),
             }

@@ -112,7 +112,7 @@ def test_servers_that_list_no_model_are_folded_behind_one_line_and_a_row_owned_b
                 assert d["folded"]["count"] == 2 and d["folded"]["open"] is False and "2 more servers answered but list no model" in d["folded"]["label"], d["folded"]
                 assert "lists no model" in d["note"] and "nothing can be run on it yet" in d["note"], d["note"]
                 # a click opens the fold, a key closes it
-                w.click(*_centre(d["rects"]["more"]))
+                w.click(*_centre(wait_for(lambda: _find(w)["rects"]["more"])))  # (the place is known from the frame after the answer)
                 opened = wait_for(lambda: (x := _find(w)) and x["folded"]["open"] is True and x)
                 assert [i["folded"] for i in opened["items"]] == [False, False, True, True], opened["items"]
                 assert any("via ssh" in r and "no model listed" in r for r in opened["rows"]), "an ssh-owned server that lists no model is folded by that rule only"

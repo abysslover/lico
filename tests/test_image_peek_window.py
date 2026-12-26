@@ -1,5 +1,5 @@
-"""M31-P07g in the window: with the pointer on the name of a picture in the conversation the picture is shown beside the name, and only as long; a left click on the name opens a menu that
-copies the path or gives the file to the system's program. A private Xvfb and the simulated agent, which says the message again."""
+"""M31-P07g in the window: with the pointer on the name of a picture in the conversation the picture is shown beside the name, and only as long; a left click on the name opens the menu
+of every file (M31-P17), which gives the file to the system's program, shows its folder or copies the path. A private Xvfb and the simulated agent, which says the message again."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def test_a_picture_is_shown_while_the_pointer_is_on_its_name_and_a_click_opens_t
             def menu_line(label: str) -> None:
                 w.click(*middle(picture))
                 menu = wait_for(lambda: (m := w.ui()["chatmenu"]) and m["open"] and m["rect"][2] > 0 and m)
-                assert [i["label"] for i in menu["items"]] == ["Copy path", "Open with default app", "Show in folder"]
+                assert [i["label"] for i in menu["items"]] == ["Open file", "Open folder", "Copy path"]
                 assert w.ui()["links"]["peek"]["rect"] is None, "the picture does not lie over its menu"
                 r = next(i["rect"] for i in menu["items"] if i["label"] == label)
                 w.click((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0)
@@ -68,8 +68,11 @@ def test_a_picture_is_shown_while_the_pointer_is_on_its_name_and_a_click_opens_t
             menu_line("Copy path")
             paste = ["xclip", "-selection", "clipboard", "-o"]
             wait_for(lambda: subprocess.run(paste, env={"DISPLAY": w.xvfb.display, "PATH": "/usr/bin:/bin"}, capture_output=True, timeout=5).stdout == str(picture).encode())
-            menu_line("Open with default app")
+            menu_line("Open file")
             wait_for(lambda: opened.exists() and opened.read_text() == str(picture))
-            menu_line("Show in folder")
+            menu_line("Open folder")
             files = wait_for(lambda: (p := w.ui()["panel"]) and p.get("open") and p["files"] and p["files"]["entries"] and p["files"])
             assert files["cwd"] == str(root.resolve()), files["cwd"]
+            names = [e["name"] for e in files["entries"]]
+            above = 1 + int(bool(files["parent"]))  # the lines of a new session and of the parent folder
+            assert names[files["cursor"] - above] == picture.name, "the list stands on the file"

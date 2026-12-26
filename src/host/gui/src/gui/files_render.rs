@@ -174,9 +174,13 @@ impl Explorer {
         clip_cols(&raw, max_cols)
     }
 
+    /// The place of the first file or folder in the list, after the line of a new session and the one of the parent.
+    pub(super) fn first_entry(&self) -> usize {
+        1 + usize::from(self.parent.is_some())
+    }
+
     pub(crate) fn selected_entry(&self) -> Option<&FileItem> {
-        let base = 1 + usize::from(self.parent.is_some());
-        self.cursor.checked_sub(base).and_then(|i| self.entries.get(i))
+        self.cursor.checked_sub(self.first_entry()).and_then(|i| self.entries.get(i))
     }
 }
 

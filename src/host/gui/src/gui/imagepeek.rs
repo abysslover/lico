@@ -1,5 +1,5 @@
-//! M31-P07g: the picture a name in the conversation stands for is shown over the conversation while the pointer is on the name, and a left click on the name opens a small menu
-//! (Copy path, Open with default app, Show in folder), the popup of `chatmenu.rs`. The name is found by `filelink.rs`; the file is read and made small on a thread of its own, one at
+//! M31-P07g: the picture a name in the conversation stands for is shown over the conversation while the pointer is on the name.
+//! The name is found by `filelink.rs`, which has its menu; the file is read and made small on a thread of its own, one at
 //! a time (the pixels of a whole picture are never the work of the window's thread), and what is shown is dropped as soon as the pointer leaves, so a name always shows the file as it is now.
 
 use std::path::{Path, PathBuf};
@@ -8,11 +8,10 @@ use cosmic_text::{Color, SwashCache};
 use lico_screen::fit::{view, View};
 use serde_json::{json, Value};
 
-use super::chatmenu::{ChatMenu, Item, Kind};
 use super::controls::{self, Rect};
 use super::App;
 
-/// The endings of the names that are taken for pictures (a kind that cannot be drawn here says so and still has the menu).
+/// The endings of the names that are taken for pictures (a kind that cannot be drawn here says so and still has its menu).
 const ENDINGS: [&str; 9] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "tif", "tiff"];
 /// The most a picture takes of the window, before the scale.
 const ROOM: (f32, f32) = (560.0, 420.0);
@@ -52,32 +51,6 @@ fn caption(v: &View) -> String {
 }
 
 impl App {
-    /// The menu of a picture's name, where the pointer is.
-    pub(super) fn picture_menu_open(&mut self, path: PathBuf) {
-        let line = |kind, label: &str| Item { kind, label: label.into() };
-        let items = vec![line(Kind::CopyPath, "Copy path"), line(Kind::OpenDefault, "Open with default app"), line(Kind::ShowFolder, "Show in folder")];
-        let at = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
-        self.ui.sel = None;
-        self.ui.chatmenu = Some(ChatMenu { at, items, picture: Some(path), ..ChatMenu::default() });
-        self.dirty = true;
-    }
-
-    /// A line of that menu.
-    pub(super) fn picture_menu_run(&mut self, kind: Kind, path: &Path) {
-        let text = path.to_string_lossy().into_owned();
-        match kind {
-            Kind::CopyPath => {
-                self.copy_text(text);
-                self.ui.flash = Some("Path copied.".into());
-            }
-            Kind::OpenDefault => {
-                let name = path.file_name().map_or_else(|| text.clone(), |n| n.to_string_lossy().into_owned());
-                self.sidebar_open_external(&text, &name);
-            }
-            _ => self.files_open_at(&path.parent().map_or_else(|| "/".to_string(), |d| d.to_string_lossy().into_owned())),
-        }
-    }
-
     /// The thread's answer. One for a name the pointer has left is dropped, and the next frame asks for the name it is on now.
     pub(super) fn on_image_peek(&mut self, peeked: Peeked) {
         let peek = &mut self.ui.peek;

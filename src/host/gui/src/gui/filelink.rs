@@ -1,9 +1,11 @@
-//! `M24-P11e`: a file name in a conversation that is really there is a link. With the pointer over it the name is underlined and the pointer is a hand; a click opens the file in the
-//! window's file viewer (a folder as a list), at the line when the name carries one (`src/a.rs:12`). A web page, a film, a sound, a PDF or an office
-//! file opens in the person's own program for it, as it does from the list of folders; a page with a line number is read as text at that line (M31-P07k). A picture has a menu instead, and is shown beside its name (`imagepeek.rs`).
+//! `M24-P11e`: a file name in a conversation that is really there is a link. With the pointer over it the name is underlined and the pointer is a hand; a click, left or right, asks what to
+//! open (M31-P17): `Open file`, `Open folder` (the list of its folder, on the file) and `Copy path`. The name of a folder has nothing to choose and opens as a list. `Open file` shows the file in the
+//! window's file viewer, at the line when the name carries one (`src/a.rs:12`). A web page, a film, a sound, a PDF or an office
+//! file opens in the person's own program for it, as it does from the list of folders; a page with a line number is read as text at that line (M31-P07k). A picture opens there too, and is
+//! shown beside its name (`imagepeek.rs`).
 //!
 //! The name is read from the text of the line under the pointer in the last frame's layout (nothing is sent anywhere); the machine is asked whether it is there (`std::fs::metadata`
-//! on a short-lived thread that the window waits 30 ms for, so that a network mount that does not answer never freezes it); what the agent wrote is data: a click opens a read-only
+//! on a short-lived thread that the window waits 30 ms for, so that a network mount that does not answer never freezes it); what the agent wrote is data: the viewer is a read-only
 //! view, and a program or another file that is not text is shown as such in the viewer: it is never handed to the system, which could run it.
 
 use std::collections::HashMap;
@@ -14,6 +16,7 @@ use std::time::{Duration, Instant};
 use cosmic_text::{Buffer, Color};
 use serde_json::{json, Value};
 
+use super::super::chatmenu::{ChatMenu, Item, Kind as Line};
 use super::super::App;
 
 #[path = "weblink.rs"]
@@ -466,7 +469,7 @@ impl App {
         }
     }
 
-    /// A stationary click with no Shift on a name that is there: the file opens in the viewer (at its line), a web page, a film or a document in the person's own program, a folder as a list; the selected line is dropped. False for a click
+    /// A stationary click with no Shift on a name that is there: the menu of a file, a folder as a list, a web address in a browser; the selected line is dropped. False for a click
     /// elsewhere, which keeps its other meanings.
     pub(crate) fn file_link_click(&mut self) -> bool {
         let _ = self.file_link_moved();
@@ -480,23 +483,46 @@ impl App {
         match h.kind {
             Kind::Web => self.web_link_open(&h.name),
             Kind::Folder => self.files_open_at(&path),
-            Kind::File if super::super::imagepeek::is_picture(&h.path) => self.picture_menu_open(h.path),
-            Kind::File if h.line.is_none() && opens_outside(&path) => {
-                let name = h.path.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                self.sidebar_open_external(&path, &name);
-                self.dirty = true;
+            Kind::File => self.file_menu_open(h.path, h.line),
+        }
+        self.ui.links.hover = None;
+        self.file_link_pointer();
+        true
+    }
+
+    /// The menu of a file's name, where the pointer is; `line` is the one the name carried.
+    pub(super) fn file_menu_open(&mut self, path: PathBuf, line: Option<u32>) {
+        let entry = |kind, label: &str| Item { kind, label: label.into() };
+        let items = vec![entry(Line::OpenFile, "Open file"), entry(Line::OpenFolder, "Open folder"), entry(Line::CopyPath, "Copy path")];
+        let at = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
+        self.ui.sel = None; // (the press selected the line the name is on)
+        self.ui.chatmenu = Some(ChatMenu { at, items, file: Some((path, line)), ..ChatMenu::default() });
+        self.dirty = true;
+    }
+
+    /// A line of that menu.
+    pub(crate) fn file_menu_run(&mut self, kind: Line, path: &Path, line: Option<u32>) {
+        let text = path.to_string_lossy().into_owned();
+        let name = path.file_name().map_or_else(|| text.clone(), |n| n.to_string_lossy().into_owned());
+        let dir = path.parent().map_or_else(|| "/".to_string(), |d| d.to_string_lossy().into_owned());
+        match kind {
+            Line::CopyPath => {
+                self.copy_text(text);
+                self.ui.flash = Some("Path copied.".into());
             }
-            Kind::File => {
-                let dir = h.path.parent().map_or_else(|| "/".to_string(), |d| d.to_string_lossy().into_owned());
-                self.files_open_preview_from(None, &dir, &path, false);
-                if let Some(n) = h.line {
+            Line::OpenFolder => {
+                self.files_open_at(&dir);
+                self.files_point_at(&name);
+            }
+            _ if super::super::imagepeek::is_picture(path) || (line.is_none() && opens_outside(&text)) => self.sidebar_open_external(&text, &name),
+            _ => {
+                self.files_open_preview_from(None, &dir, &text, false);
+                if let Some(n) = line {
                     self.files_preview_to_line(n);
                 }
             }
         }
-        self.ui.links.hover = None; // (opening the viewer dropped the selection of the line that was pressed and has the window drawn again)
-        self.file_link_pointer();
-        true
+        self.dirty = true;
     }
 }
 
