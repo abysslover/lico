@@ -1,7 +1,8 @@
 # M33-P02 Report: Names In A Decision Card
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #102, main at bafa2e18
+- Version: 1.0.1
 - Plan: [M33-P02 plan](../../../plans/202612/20261226/20261226_53_M33-P02_names_in_a_decision_card_plan.md) (1.0.0)
 - Branch: `phase/M33-P02-names-in-a-card`
 - Release: `lico 0.10.77`
