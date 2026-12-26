@@ -1,7 +1,8 @@
 # M31-P09 Report: A web address in a conversation opens in Lico
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #89, main at c792a9a3
+- Version: 1.0.1
 - Plan: [M31-P09 plan](../../../plans/202612/20261226/20261226_25_M31-P09_a_web_address_in_a_conversation_plan.md) (1.0.0)
 - Branch: `phase/M31-P09-web-addresses`
 - Verdict: pending (the owner's try)
