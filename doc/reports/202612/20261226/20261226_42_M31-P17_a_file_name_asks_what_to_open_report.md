@@ -1,7 +1,8 @@
 # M31-P17 Report: A File Name Asks What to Open
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #97, main at f7603dc1
+- Version: 1.0.1
 - Plan: [M31-P17 plan](../../../plans/202612/20261226/20261226_41_M31-P17_a_file_name_asks_what_to_open_plan.md) (1.0.0)
 - Branch: `phase/M31-P17-a-file-name-asks-what-to-open`
 
