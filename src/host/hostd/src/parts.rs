@@ -122,6 +122,7 @@ impl Part for Ipc {
         crate::ipc::slash_heard(shared, session, text); // the listeners of slash commands hear what was sent and change nothing of it (M25-P28c-3)
     }
     fn turn_over(&self, shared: &Shared, session: &str) {
+        crate::ipc::choice_after_turn(shared, session); // the model and the effort chosen while it ran (M33-P05)
         crate::ipc::dashboard_words::turn_over(shared, session); // a question left in the text belongs on the Dashboard (M31-P15)
     }
     fn tool(&self, shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Option<Result<String, String>> {

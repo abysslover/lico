@@ -368,3 +368,25 @@ fn the_last_choice_is_taken_for_a_new_conversation_when_the_program_did_not_say_
     let models = [model("big", &["low", "high"])];
     assert_eq!((check_new(&models, Some("big"), Some("high")), check_new(&models, Some("gone"), None)), (Ok(()), Err("option_unavailable")));
 }
+
+#[test]
+fn a_choice_that_waits_is_replaced_by_a_later_one_and_taken_away_by_the_one_the_session_has() {
+    let models = [model("big", &["low", "high"]), model("small", &["low"])];
+    let (big, low) = ("big".to_string(), "low".to_string());
+    let now = (Some(&big), Some(&low));
+    let mut w = Waits::default();
+    assert!(w.is_empty() && w.entry().is_none());
+    w.choose(now, &models, None, Some("high"));
+    assert_eq!(w.entry(), Some(json!({"effort": "high"})));
+    w.choose(now, &models, Some("small"), None);
+    assert_eq!(w.entry(), Some(json!({"model": "small"})));
+    w.choose(now, &models, None, Some("low"));
+    assert_eq!(w.entry(), Some(json!({"model": "small", "effort": "low"})), "with another model the effort is said, also the one of now");
+    assert_eq!(Waits::of_entry(&w.entry().unwrap()), w);
+    let carried = w.clone();
+    w.choose(now, &models, Some("big"), Some("low"));
+    assert!(w.is_empty());
+    w.choose(now, &models, None, Some("high"));
+    w.done(&carried);
+    assert_eq!(w.entry(), Some(json!({"effort": "high"})), "a choice made meanwhile stays");
+}

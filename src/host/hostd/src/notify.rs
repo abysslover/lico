@@ -48,6 +48,11 @@ pub fn register(shared: &Arc<Shared>, socket: &str) {
     let _ = HOST.set((Arc::downgrade(shared), socket.to_string()));
 }
 
+/// The host itself, for work that begins at the end of a turn and has a thread of its own; none in a test of a part.
+pub fn host() -> Option<Arc<Shared>> {
+    HOST.get()?.0.upgrade()
+}
+
 /// The last clicked notice for the `status` reply, with the view of the one window that is to open it: the newest, until one has shown it. No view: no window shows a session, any may open it.
 pub fn opened(shared: &Shared) -> Option<Value> {
     let clicked = OPENED.lock().unwrap();

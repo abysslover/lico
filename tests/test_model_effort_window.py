@@ -133,6 +133,42 @@ def test_a_claude_session_opens_the_window_with_slash_model_and_a_click_switches
             assert not sent_texts, f"the command was sent to the agent: {sent_texts}"
 
 
+def test_an_effort_picked_while_the_agent_works_is_marked_next_and_the_window_says_when_the_turn_has_ended_and_it_is_in_use():
+    """M33-P05, the owner's words of 2026-12-26: it was refused while the agent worked. It waits for the end of the turn now, and the person is told so."""
+    with usual_umask(), private_dir() as directory:
+        args, received = claude_args(directory)
+        made = {}
+
+        def sessions(w):
+            made["id"], made["generation"] = new_claude(Conn(w.socket), mode="default")
+
+        with ProductWindow(host_binary=LICO, host_args=args, before_window=sessions) as w:
+            conn, sid = Conn(w.socket), made["id"]
+            wait_for(lambda: len(w.ui()["rows"]) == 1)
+            w.click(*row_centre(w, sid))
+            conn.call(op="input", session=sid, generation=made["generation"], request_id="t1", text="stall")
+            wait_for(lambda: conn.call(op="session.choices", session=sid)["busy"])
+            command(w, "/effort")
+            shown = pictured(w, 5)
+            assert shown["sentence"] == "A turn is running: what you choose is used as soon as this turn ends." and all(e["enabled"] for e in shown["efforts"]), shown
+            w.click(*centre(shown["efforts"][3]["rect"]))
+            kept = wait_for(lambda: (s := screen(w)) and s["next"] == "effort xhigh" and not s["loading"] and s)
+            assert kept["sentence"] == "Effort xhigh is used as soon as this turn ends." and kept["effort"] == "high" and kept["efforts"][3]["next"], kept
+            shot(w, "effort_next.png")
+            w.key("Escape")
+            wait_for(lambda: "effort xhigh after this turn" in w.ui()["telemetry"]["status_text"])      # and with the window closed the strip says it
+            shot(w, "effort_next_strip.png")
+            command(w, "/effort")
+            wait_for(lambda: (s := screen(w)) and s["sentence"] == "Chosen: effort xhigh. It is used as soon as this turn ends.")
+            assert not control_requests(received), "nothing is asked of the program under its turn"
+            Path(f"{received}.end").touch()
+            done = wait_for(lambda: (s := screen(w)) and s["effort"] == "xhigh" and s["next"] == "" and s)
+            assert done["sentence"] == "The turn has ended. In use now: effort xhigh.", done
+            w.key("Escape")
+            wait_for(lambda: (t := w.ui()["telemetry"]["status_text"]) and "after this turn" not in t)
+            assert control_requests(received)[-1]["request"] == {"subtype": "apply_flag_settings", "settings": {"effortLevel": "xhigh"}}
+
+
 def test_a_word_after_the_command_switches_without_a_click_and_a_word_the_program_does_not_offer_does_not():
     with usual_umask(), private_dir() as directory:
         args, received = claude_args(directory)

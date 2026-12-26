@@ -326,3 +326,17 @@ fn a_restart_brings_back_what_waited_and_who_made_the_session_with_the_steps_of_
     assert_eq!((s.waiting, s.made_by.as_deref(), s.incoming_hops, s.hops_set_at), (entry.waiting, Some("s1"), 3, 77));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_choice_that_waits_is_kept_for_the_next_start_when_the_program_ends_and_dropped_with_the_session() {
+    let dir = scratch("choice_ends");
+    for (n, (state, effort, said)) in [(State::Disconnected, Some("high"), vec!["[effort: high]"]), (State::Exited, None, vec![])].into_iter().enumerate() {
+        let mut s = session(&dir, n);
+        s.provider = "claude";
+        s.state = State::Running;
+        s.choice.effort = Some("high".into());
+        s.set_state(state);
+        assert_eq!((s.settings.effort.as_deref(), s.choice.is_empty(), lines(&s)), (effort, true, said.into_iter().map(String::from).collect()), "the program ended: {}", state == State::Disconnected);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

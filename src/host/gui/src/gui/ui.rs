@@ -186,7 +186,7 @@ impl App {
         let chats_changed = told(&self.ui.rows) != told(&rows);
         let front = self.front_state();
         self.ui.rows = rows; self.part_with_the_gone();
-        self.dirty |= front != self.front_state(); self.waiting_follow();
+        self.dirty |= front != self.front_state(); self.waiting_follow(); self.choices_follow();
         if chats_changed {
             self.chats_follow();
         }

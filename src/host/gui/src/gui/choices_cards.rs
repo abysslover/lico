@@ -15,6 +15,8 @@ use super::login_cards::{badge, DIM, OK};
 use super::picker::{draw_tiles, tile_rects, Look, FILL, GREY_FILL, GREY_INK, INK, LIT, RING};
 
 const EDGE: u32 = 0xFF3A_4658;
+/// What is chosen and in use when the turn has ended.
+const NEXT: u32 = 0xFFE8_B04A;
 
 /// Where the parts are, inside the band the veil covers: the label of the models, the cards in rows of `card_cols` columns, the label of the efforts and the row of pictures.
 #[derive(Clone, Debug, PartialEq)]
@@ -97,7 +99,7 @@ impl App {
             let (fill, edge) = match (card.enabled, card.focused || over(r)) {
                 (false, _) => (GREY_FILL, GREY_FILL),
                 (true, true) => (LIT, RING),
-                (true, false) => (FILL, if card.current { OK } else { EDGE }),
+                (true, false) => (FILL, if card.current { OK } else if card.next { NEXT } else { EDGE }),
             };
             if card.focused {
                 controls::fill(buf, width, height, [r[0] - ring, r[1] - ring, r[2] + ring, r[3] + ring], RING);
@@ -122,6 +124,12 @@ impl App {
         let rects: Vec<[f32; 4]> = lay.tiles.iter().map(|(_, r)| *r).collect();
         draw_tiles(buf, width, height, s, &rects, &looks);
         for ((_, r), l) in lay.tiles.iter().zip(&view.levels) {
+            if l.next {
+                let e = (2.0 * b).max(2.0);
+                for side in [[r[0], r[1], r[2], r[1] + e], [r[0], r[3] - e, r[2], r[3]], [r[0], r[1], r[0] + e, r[3]], [r[2] - e, r[1], r[2], r[3]]] {
+                    controls::fill(buf, width, height, side, NEXT);
+                }
+            }
             if l.current {
                 badge(buf, width, height, *r, Icon::Check, OK, s);
             }
@@ -136,7 +144,11 @@ impl App {
             controls.text(fs, swash, buf, width, height, r[0], r[1] + (lh - label_h) * 0.5, r[2] as i32, "Effort", Color(DIM));
         }
         for ((_, r), card) in lay.cards.iter().zip(&view.cards) {
-            let room = r[2] - pad - if card.current { r[3] - r[1] } else { 0.0 };
+            let next_w = if card.next { controls.width(fs, "next") + pad } else { 0.0 };
+            if card.next {
+                controls.text(fs, swash, buf, width, height, r[2] - next_w, r[1] + (r[3] - r[1] - label_h) * 0.5, r[2] as i32, "next", Color(NEXT));
+            }
+            let room = r[2] - pad - next_w - if card.current { r[3] - r[1] } else { 0.0 };
             controls.text(fs, swash, buf, width, height, r[0] + pad, r[1] + (r[3] - r[1] - label_h) * 0.5, room as i32, &card.name, Color(if card.enabled { INK } else { GREY_INK }));
         }
         for ((_, r), who) in lay.whos.iter().zip(&view.whos) {
@@ -147,7 +159,7 @@ impl App {
         for ((_, r), l) in lay.tiles.iter().zip(&view.levels) {
             let w = controls.width(fs, &l.name);
             let x = (r[0] + (r[2] - r[0] - w) * 0.5).max(r[0] + cw * 0.25);
-            controls.text(fs, swash, buf, width, height, x, r[3] - label_h - 2.0 * s, r[2] as i32, &l.name, Color(if l.enabled { DIM } else { GREY_INK }));
+            controls.text(fs, swash, buf, width, height, x, r[3] - label_h - 2.0 * s, r[2] as i32, &l.name, Color(if l.next { NEXT } else if l.enabled { DIM } else { GREY_INK }));
         }
         let mut geom: Vec<(&'static str, usize, [f32; 4])> = Vec::new();
         for (i, r) in &lay.whos {
@@ -183,10 +195,10 @@ impl App {
         let rect = |name: &str, i: usize| g.iter().find(|(n, k, _)| *n == name && *k == i).map(|(_, _, r)| json!(r));
         let v = c.view();
         json!({
-            "session": c.session, "provider": c.provider, "ready": c.ready, "busy": c.busy, "loading": c.loading, "model": c.model, "effort": c.effort, "ultracode": c.ultra,
+            "session": c.session, "provider": c.provider, "ready": c.ready, "busy": c.busy, "loading": c.loading, "model": c.model, "effort": c.effort, "ultracode": c.ultra, "next": c.next.words(),
             "group": c.group.name(), "sentence": c.sentence, "page": [v.page.0, v.page.1], "ids": c.models.iter().map(|m| &m.id).collect::<Vec<_>>(),
-            "models": v.cards.iter().map(|k| json!({"index": k.index, "name": k.name, "current": k.current, "focused": k.focused, "enabled": k.enabled, "rect": rect("model", k.index)})).collect::<Vec<_>>(),
-            "efforts": v.levels.iter().map(|l| json!({"index": l.index, "name": l.name, "lit": l.lit, "of": l.of, "current": l.current, "focused": l.focused, "enabled": l.enabled, "rect": rect("effort", l.index)})).collect::<Vec<_>>(),
+            "models": v.cards.iter().map(|k| json!({"index": k.index, "name": k.name, "current": k.current, "next": k.next, "focused": k.focused, "enabled": k.enabled, "rect": rect("model", k.index)})).collect::<Vec<_>>(),
+            "efforts": v.levels.iter().map(|l| json!({"index": l.index, "name": l.name, "lit": l.lit, "of": l.of, "current": l.current, "next": l.next, "focused": l.focused, "enabled": l.enabled, "rect": rect("effort", l.index)})).collect::<Vec<_>>(),
             "whos": v.whos.iter().map(|w| json!({"index": w.index, "name": w.name, "on": w.on, "shown": w.shown, "focused": w.focused, "rect": rect("who", w.index)})).collect::<Vec<_>>(),
             "pictured": !g.is_empty(),
         })

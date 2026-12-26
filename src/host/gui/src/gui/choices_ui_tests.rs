@@ -77,7 +77,7 @@ fn a_model_with_a_name_missing_is_shown_by_its_id_and_a_model_with_no_id_is_left
 }
 
 #[test]
-fn an_effort_the_model_does_not_take_is_not_enabled_and_nothing_is_while_it_is_busy_or_has_not_said() {
+fn an_effort_the_model_does_not_take_is_not_enabled_and_nothing_is_while_the_program_has_not_said() {
     let v = absorbed("haiku", Some("low"), true, false).view();
     assert!(v.cards.iter().all(|k| k.enabled), "the models can be chosen");
     assert!(v.levels.iter().all(|l| !l.enabled), "Haiku takes no effort: every picture is grey");
@@ -85,7 +85,7 @@ fn an_effort_the_model_does_not_take_is_not_enabled_and_nothing_is_while_it_is_b
     assert!(v.levels.iter().all(|l| l.enabled));
     for (ready, busy) in [(true, true), (false, false)] {
         let v = absorbed("opus", None, ready, busy).view();
-        assert!(v.cards.iter().all(|k| !k.enabled) && v.levels.iter().all(|l| !l.enabled), "ready {ready}, busy {busy}");
+        assert!(v.cards.iter().all(|k| k.enabled == ready) && v.levels.iter().all(|l| l.enabled == ready), "a turn that runs stops no choice: ready {ready}, busy {busy}");
     }
 }
 
@@ -209,7 +209,7 @@ fn the_band_holds_the_text_and_the_room_the_pictures_need_whichever_is_more() {
 #[test]
 fn what_stops_a_switch_is_said_in_a_sentence_and_nothing_is_said_when_it_can_be_done() {
     assert!(absorbed("opus", None, false, false).why_not().unwrap().contains("not said what it offers"));
-    assert!(absorbed("opus", None, true, true).why_not().unwrap().contains("turn is running"));
+    assert_eq!(absorbed("opus", None, true, true).why_not(), None, "what is chosen while a turn runs waits for its end");
     assert!(Choices::asking("s", 1, "agy", Group::Model, None).why_not().is_some(), "before the answer there is nothing to switch");
     let mut none = Choices::asking("s", 1, "agy", Group::Model, None);
     none.absorb(&json!({"ok": 1, "ready": true, "busy": false, "models": [], "efforts": []}));
@@ -337,8 +337,8 @@ fn an_effort_the_model_does_not_take_is_not_asked_and_the_sentence_says_which() 
 }
 
 #[test]
-fn a_busy_or_not_ready_session_asks_nothing_and_says_why_and_a_click_on_a_grey_card_says_it_too() {
-    for (ready, busy, part) in [(true, true, "turn is running"), (false, false, "not said what it offers")] {
+fn a_session_whose_program_has_not_said_what_it_offers_asks_nothing_and_a_click_on_a_grey_card_says_why() {
+    for (ready, busy, part) in [(false, true, "not said what it offers"), (false, false, "not said what it offers")] {
         let (socket, host) = fake_host("busy", vec![body(json!("opus"), json!(null), ready, busy)]);
         let mut a = window("claude", "running", &socket);
         a.choices_open(Group::Model, None);
@@ -614,4 +614,90 @@ fn the_word_ultracode_typed_after_the_command_turns_it_on_and_never_off() {
     assert_eq!(host.join().unwrap().len(), 1, "nothing was asked for");
     let c = absorbed("opus", Some("high"), true, false);
     assert!(c.ultra.is_none() && c.view().levels.iter().all(|l| l.name != "Ultracode"), "a program that does not offer it has no such picture");
+}
+
+// a choice while a turn runs (`choices_next.rs`, `M33-P05`)
+
+/// The host's body while a turn runs, with what waits for its end.
+fn in_a_turn(next: Value) -> Value {
+    let mut reply = body(json!("opus"), json!("high"), true, true);
+    if !next.is_null() {
+        reply["chosen_next"] = next;
+    }
+    reply
+}
+
+#[test]
+fn a_pick_while_a_turn_runs_is_kept_for_its_end_said_and_taken_away_by_the_one_that_runs() {
+    let (socket, host) = fake_host("turn", vec![in_a_turn(json!(null)), in_a_turn(json!({"effort": "low"})), in_a_turn(json!({"model": "haiku"})), in_a_turn(json!(null))]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Effort, None);
+    assert_eq!(choices(&a).sentence, "A turn is running: what you choose is used as soon as this turn ends.");
+    a.choices_click_at(Group::Effort, 0);
+    let c = choices(&a);
+    assert_eq!((c.sentence.as_str(), c.effort.as_str(), c.effort_at), ("Effort low is used as soon as this turn ends.", "high", 0));
+    assert!(c.lines().iter().any(|l| l.ends_with("low  (next)")) && c.lines().iter().any(|l| l.ends_with("high  (now)")), "{:?}", c.lines());
+    a.choices_click_at(Group::Model, 2);
+    let c = choices(&a);
+    assert_eq!(c.sentence, "Haiku is used as soon as this turn ends.");
+    assert!(c.view().levels.iter().all(|l| !l.enabled), "the efforts are those of the model to come, and Haiku takes none");
+    a.choices_click_at(Group::Model, 1);
+    assert_eq!((choices(&a).sentence.as_str(), choices(&a).next.is_empty()), ("It stays on Opus.", true));
+    let asked = host.join().unwrap();
+    assert_eq!(asked[1..].iter().map(|r| (r["effort"].as_str(), r["model"].as_str())).collect::<Vec<_>>(), [(Some("low"), None), (None, Some("haiku")), (None, Some("opus"))]);
+}
+
+#[test]
+fn the_open_window_says_when_the_turn_has_ended_and_what_is_in_use_now() {
+    for (now, said) in [("low", "The turn has ended. In use now: effort low."), ("high", "The turn has ended, but effort low was not taken: the conversation says why.")] {
+        let (socket, host) = fake_host(&format!("ended-{now}"), vec![in_a_turn(json!({"effort": "low"})), body(json!("opus"), json!(now), true, false)]);
+        let mut a = window("claude", "running", &socket);
+        a.choices_open(Group::Effort, None);
+        assert_eq!(choices(&a).sentence, "Chosen: effort low. It is used as soon as this turn ends.");
+        (a.ui.rows[0].activity, a.ui.rows[0].chosen_next) = ("working".into(), "effort low".into());
+        a.choices_follow();
+        assert!(choices(&a).busy, "nothing is asked while the turn runs");
+        (a.ui.rows[0].activity, a.ui.rows[0].chosen_next) = ("idle".into(), String::new());
+        a.choices_follow();
+        assert_eq!((choices(&a).sentence.as_str(), choices(&a).busy), (said, false));
+        a.choices_follow();
+        assert_eq!(host.join().unwrap().len(), 2, "asked once");
+    }
+}
+
+#[test]
+fn the_orchestration_and_a_role_chosen_while_a_turn_runs_say_that_they_wait() {
+    let turn = |on: Option<bool>| {
+        let mut reply = with_ultracode(false);
+        reply["busy"] = json!(true);
+        if let Some(on) = on {
+            reply["chosen_next"] = json!({"ultracode": on});
+        }
+        reply
+    };
+    let (socket, host) = fake_host("ultraturn", vec![turn(None), turn(Some(true)), turn(None)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Effort, None);
+    a.choices_click_at(Group::Effort, 4);
+    assert_eq!(choices(&a).sentence, "Ultracode on is used as soon as this turn ends.");
+    assert!(choices(&a).lines().iter().any(|l| l.ends_with("Ultracode  (next: on)")));
+    a.choices_click_at(Group::Effort, 4);
+    assert_eq!(choices(&a).sentence, "Ultracode stays off.");
+    assert_eq!(host.join().unwrap()[1..].iter().map(|r| r["ultracode"].as_bool()).collect::<Vec<_>>(), [Some(true), Some(false)]);
+
+    let role = |next: Option<&str>| {
+        let mut reply = orchestrator(json!("neon-low"), json!(null));
+        reply["busy"] = json!(true);
+        if let Some(next) = next {
+            reply["chosen_next"] = json!({"planner": next});
+        }
+        reply
+    };
+    let (socket, _host) = fake_host("roleturn", vec![role(None), role(Some("neon-high"))]);
+    let mut a = window("agy", "running", &socket);
+    a.choices_open(Group::Model, None);
+    a.choices_click_at(Group::Who, 1);
+    a.choices_click_at(Group::Effort, 1);
+    assert_eq!(choices(&a).sentence, "Main (Planner): Neon, high is used as soon as this turn ends.");
+    assert!(choices(&a).lines().iter().any(|l| l.ends_with("high  (next)")), "{:?}", choices(&a).lines());
 }

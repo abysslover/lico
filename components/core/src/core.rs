@@ -273,6 +273,9 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
         if let Some(stand) = s.compaction() {
             entry["compaction"] = json!(stand);
         }
+        if let Some(next) = s.choice.entry() {
+            entry["chosen_next"] = next;
+        }
         if s.background > 0 {
             entry["background"] = json!(s.background);
         }

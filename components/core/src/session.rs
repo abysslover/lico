@@ -242,6 +242,8 @@ pub struct Session {
     pub tab_closed: bool, // dismissed from the workbench tab bar (`×`, `/exit`, `/quit`); conversation stays resumable in `Chats`
     pub peer_turn: crate::peer_turn::PeerTurn, // approved agent-to-agent (`mcp__lico__send`) reply routing state
     pub offered: lico_offered::Offered, // what the program offers for the model and the effort (M25-P14): Codex and agy fill it; Claude's lists come from its help
+    pub choice: lico_offered::Waits, // the model and the effort chosen while a turn runs: they are for the turns after it (M33-P05)
+    pub choosing: bool,              // the turn has ended and the program is being told of them
     pub waiting: Vec<(String, String)>, // inputs the program has not taken up yet: the request id and the text it was given (`wait`)
     pub compacting: bool,               // the program is at work on `/compact`
 }
@@ -326,7 +328,7 @@ impl Session {
             tab_closed: false,
             peer_turn: Default::default(),
             offered: Default::default(),
-            waiting: Vec::new(), compacting: false,
+            waiting: Vec::new(), compacting: false, choice: Default::default(), choosing: false,
         }
     }
 
@@ -384,6 +386,7 @@ impl Session {
             self.state_at = now;
             self.last_active_at = now.max(self.last_active_at);
             if state != State::Running {
+                if state == State::Exited { self.choice = Default::default(); } else { self.settle_choice(); }
                 self.peer_turn.reset_process();
                 self.background = 0; // they ended with the process
                 self.tasks.clear();
@@ -635,6 +638,7 @@ impl Session {
         }
     }
 }
+mod choice;
 mod handed;
 pub mod tasks;
 #[cfg(test)] #[path = "session_log_tests.rs"] mod log_tests;

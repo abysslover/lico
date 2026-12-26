@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.80 — 2026-12-26 (`M33-P05`)
+
+- **You can choose the model and the effort while the agent works.** The choice waits, is used as soon as the turn ends, and Lico says so: in the window (`Effort xhigh is used as soon as this turn ends.`) and in the line under the conversation (`effort xhigh after this turn`). Before, it was refused.
+- Choosing again replaces what waits; choosing what runs now takes it away. `lico session choose` does the same (`chosen_next`).
+- `lico-core 0.0.31`, `lico-offered 0.0.5`.
+
 ## 0.10.79 — 2026-12-26 (`M33-P04`)
 
 - **The window says why something did not work in plain words, not in codes:** `That folder is not there any more.` in place of `Cannot read (folder_missing)`, in the left column, the files window, the account screens and everywhere else. In the narrow left column the sentence goes on in the next row.

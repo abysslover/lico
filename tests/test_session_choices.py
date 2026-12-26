@@ -88,7 +88,7 @@ def test_a_claude_session_switches_its_model_and_effort_through_the_pipe_and_kee
             host.stop()
 
 
-def test_a_claude_session_that_is_busy_or_has_ended_or_is_not_a_provider_session_does_not_switch():
+def test_a_claude_session_in_a_turn_keeps_the_choice_for_its_end_and_a_session_with_no_program_of_a_provider_has_none():
     with private_dir() as directory:
         host, log, received = claude_host(directory)
         try:
@@ -97,12 +97,27 @@ def test_a_claude_session_that_is_busy_or_has_ended_or_is_not_a_provider_session
             wait_for(lambda: len(argv_of(received)) >= 1)
             conn.call(op="input", session=sid, generation=gen, request_id="t1", text="fixture")
             wait_for(lambda: claude_status(conn, sid).get("approvals"))
-            busy = conn.call(op="session.choose", session=sid, generation=gen, model="sonnet")
-            assert busy["ok"] == 0 and busy["error"] == "busy"
-            assert conn.call(op="session.choices", session=sid)["busy"] is True, "the picker can say why"
-            assert control_requests(received) == []
+            kept = conn.call(op="session.choose", session=sid, generation=gen, model="sonnet", effort="low")
+            assert kept["ok"] == 1 and v1.validate_response("session.choose", kept) == [], kept
+            assert (kept["busy"], kept["model"], kept["chosen_next"]) == (True, "default", {"model": "sonnet", "effort": "low"}), "it is said what runs now and what comes after the turn"
+            status = conn.call(op="status")
+            assert v1.validate_response("status", status) == [] and claude_status(conn, sid)["chosen_next"] == kept["chosen_next"]
+            assert conn.call(op="session.choose", session=sid, generation=gen, effort="turbo")["error"] == "option_unavailable", "checked now, and not at the end of the turn"
+            assert control_requests(received) == [], "nothing is asked of the program under its turn"
             assert conn.call(op="session.choose", session=sid, generation=gen + 5, model="sonnet")["error"] == "stale_generation"
             assert conn.call(op="session.choose", session="s00000000", generation=1, model="sonnet")["error"] == "unknown_session"
+            def answered_all():                                                     # the turn of the fixture asks more than once
+                now = claude_status(conn, sid)
+                for asked in now.get("approvals", []):
+                    conn.call(op="approval.answer", session=sid, generation=gen, approval_id=asked["approval_id"], answer="deny")
+                return now["activity"] == "idle"
+            wait_for(answered_all)
+            told = wait_for(lambda: (lambda r: r if len(r) == 2 else None)(control_requests(received)))
+            assert [r["request"] for r in told] == [{"subtype": "set_model", "model": "sonnet"}, {"subtype": "apply_flag_settings", "settings": {"effortLevel": "low"}}], "as soon as the turn has ended"
+            wait_for(lambda: "chosen_next" not in claude_status(conn, sid))
+            now = conn.call(op="session.choices", session=sid)
+            assert (now["model"], now["effort"], now["busy"]) == ("sonnet", "low", False) and "chosen_next" not in now, now
+            assert claude_records(log, sid)[-2:] == ["[model: sonnet]", "[effort: low]"]
             made = conn.call(op="session.create", kind="synthetic")
             assert conn.call(op="session.choices", session=made["session"])["error"] == "option_unavailable", "a session that is no provider's has no picker"
             assert conn.call(op="session.choose", session=made["session"], generation=made["generation"], model="sonnet")["error"] == "option_unavailable"
@@ -178,6 +193,16 @@ def test_a_codex_session_lists_what_its_program_offers_and_every_turn_after_a_ch
             assert (turns[1]["model"], turns[1]["effort"]) == ("sim-mini", "medium"), turns[1]
             wait_for(lambda: codex_status(conn, sid).get("activity") == "idle")
             assert conn.call(op="session.choose", session=sid, generation=gen, effort="low")["effort"] == "low", "the effort alone is for the model it runs on"
+            # chosen while a turn runs: the turn after it carries it (M33-P05)
+            conn.call(op="input", session=sid, generation=gen, request_id="c3", text="stall")
+            wait_for(lambda: conn.call(op="session.choices", session=sid)["busy"])
+            assert conn.call(op="session.choose", session=sid, generation=gen, model="sim-large", effort="high")["chosen_next"] == {"model": "sim-large", "effort": "high"}
+            assert codex_status(conn, sid)["chosen_model"] == "sim-mini", "what runs now is said as it is"
+            Path(f"{received}.end").touch()
+            wait_for(lambda: codex_status(conn, sid).get("activity") == "idle" and "chosen_next" not in codex_status(conn, sid))
+            conn.call(op="input", session=sid, generation=gen, request_id="c4", text="after")
+            last = wait_for(lambda: (lambda t: t[3] if len(t) == 4 else None)([m["params"] for m in codex_sent(received) if m.get("method") == "turn/start"]))
+            assert (last["model"], last["effort"]) == ("sim-large", "high"), last
         finally:
             host.stop()
 
@@ -344,7 +369,7 @@ def test_an_agy_session_switches_its_model_then_its_level_with_the_program_s_own
             host.stop()
 
 
-def test_an_agy_session_in_a_turn_refuses_the_switch_and_takes_it_when_the_turn_is_over():
+def test_an_agy_session_in_a_turn_keeps_the_switch_and_the_program_is_asked_for_it_when_the_turn_is_over():
     with private_dir() as directory:
         folder = folder_in(directory)
         host, log, received = agy_host(directory)
@@ -354,10 +379,11 @@ def test_an_agy_session_in_a_turn_refuses_the_switch_and_takes_it_when_the_turn_
             wait_for(lambda: conn.call(op="session.choices", session=sid).get("ready"))
             say(conn, sid, gen, "s1", "stall")
             wait_for(lambda: "stalling" in "".join(agy_records(log, sid)))
-            assert conn.call(op="session.choose", session=sid, generation=gen, effort="low")["error"] == "busy"
+            assert conn.call(op="session.choose", session=sid, generation=gen, effort="low")["chosen_next"] == {"effort": "low"}
             assert config_requests(received) == []
             Path(str(received) + ".end").write_text("")
-            wait_for(lambda: agy_status(conn, sid).get("activity") == "idle")
-            assert conn.call(op="session.choose", session=sid, generation=gen, effort="low")["ok"] == 1
+            wait_for(lambda: agy_status(conn, sid).get("activity") == "idle" and "chosen_next" not in agy_status(conn, sid))
+            assert [p["value"] for p in config_requests(received)] == ["low"]
+            assert conn.call(op="session.choices", session=sid)["effort"] == "low"
         finally:
             host.stop()

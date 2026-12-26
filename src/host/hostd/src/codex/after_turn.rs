@@ -40,13 +40,15 @@ fn count(s: &mut Session, left: Vec<Task>) {
     s.tasks.run_now(left, crate::session::now_secs());
 }
 
-/// What waited for the turn, when none runs and none was asked for: the shortening first (once for all that asked), and the inputs that came meanwhile when that is over.
+/// What waited for the turn, when none runs and none was asked for: the model and the effort chosen while it ran (the next turn carries them, M33-P05), the shortening (once for all that asked), and the inputs that came meanwhile when that is over.
 pub(super) fn go_on(s: &mut Session) -> Result<(), &'static str> {
     let Some(thread) = s.codex_thread.clone() else { return Ok(()) };
     let Some(link) = codex_mut(&mut s.codex) else { return Ok(()) };
     if link.compacting || link.active_turn.is_some() || link.pending.values().any(|p| matches!(p, Pending::Turn(_))) {
         return Ok(());
     }
+    s.settle_choice();
+    let Some(link) = codex_mut(&mut s.codex) else { return Ok(()) };
     if !link.shorten.is_empty() {
         let asked = std::mem::take(&mut link.shorten);
         let first = asked.first().cloned();

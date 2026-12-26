@@ -27,7 +27,7 @@ impl Session {
             "unshown": self.unshown, "looked": [json!(self.looked.failed), json!(self.looked.shown)],
             "approvals": self.approvals, "approval_counter": self.approval_counter,
             "salt": self.salt, "inputs": self.input_order.iter().filter_map(|key| Some((*key, *self.inputs.get(key)? as u8))).collect::<Vec<_>>(),
-            "pending": pending(&self.pending), "peer": peer(&self.peer_turn), "offered": offered(&self.offered),
+            "pending": pending(&self.pending), "peer": peer(&self.peer_turn), "offered": offered(&self.offered), "choice": self.choice.entry(),
         })
     }
 
@@ -53,6 +53,7 @@ impl Session {
         self.pending = pending_from(&from["pending"], held);
         self.peer_turn = peer_from(&from["peer"]);
         self.offered = offered_from(&from["offered"]);
+        self.choice = lico_offered::Waits::of_entry(&from["choice"]);
         if let Some(at) = from["state_at"].as_u64() {
             self.state_at = at;
         }
@@ -169,6 +170,7 @@ mod tests {
         old.pending.keeps.push(("history", "s3".into()));
         old.pending.grants.give("capture", "screen", 1000);
         old.offered = Offered { ready: true, models: vec![Model { id: "a".into(), name: "A".into(), efforts: vec!["low".into()] }], model: None, effort: Some("low".into()), said: Said { commands: vec![Command { insert: "/x".into(), about: "b".into(), hint: String::new() }], ultracode: Some(false), defaults: vec![("a".into(), "low".into())], goal: lico_offered::Goal::of(&json!({"objective": "o", "status": "usageLimited"})) } };
+        old.choice = lico_offered::Waits { effort: Some("low".into()), ultracode: Some(true), ..Default::default() };
         let said = old.hand_over();
         let now_held = Arc::new(AtomicUsize::new(0));
         let mut new = session(&dir);

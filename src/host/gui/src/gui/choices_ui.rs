@@ -14,6 +14,9 @@ use super::{AsyncJob, Step};
 #[path = "choices_roles.rs"]
 mod choices_roles;
 pub(crate) use choices_roles::{Roles, WhoView, WHO};
+#[path = "choices_next.rs"]
+mod choices_next;
+pub(crate) use choices_next::Next;
 
 /// How many model cards one page shows (a program may offer more: the host keeps at most 64); the page follows the cursor.
 pub(crate) const PAGE: usize = 12;
@@ -66,6 +69,10 @@ pub(crate) struct Choices {
     pub(crate) efforts: Vec<String>,
     /// Whether Claude's orchestration is on; none when the program does not offer it (`M31-P07y`). Its picture is the last of the efforts' row.
     pub(crate) ultra: Option<bool>,
+    /// What was chosen while a turn runs, and is used when it ends (`choices_next.rs`).
+    pub(crate) next: Next,
+    /// The call on its way is the window's own, because the turn ended.
+    pub(crate) follows: bool,
     /// A call to the host is on its way: nothing more is asked until it comes back.
     pub(crate) loading: bool,
     /// The highest request the window sent (an older answer is not taken); 0 before the first.
@@ -91,6 +98,8 @@ pub(crate) struct CardView {
     pub(crate) index: usize,
     pub(crate) name: String,
     pub(crate) current: bool,
+    /// Chosen, and in use when the turn that runs has ended.
+    pub(crate) next: bool,
     pub(crate) focused: bool,
     pub(crate) enabled: bool,
 }
@@ -103,6 +112,8 @@ pub(crate) struct LevelView {
     pub(crate) lit: u8,
     pub(crate) of: u8,
     pub(crate) current: bool,
+    /// Chosen, and in use when the turn that runs has ended.
+    pub(crate) next: bool,
     pub(crate) focused: bool,
     pub(crate) enabled: bool,
 }
@@ -189,8 +200,8 @@ impl Choices {
             .collect();
         self.efforts = reply["efforts"].as_array().into_iter().flatten().filter_map(word).take(8).collect();
         self.ultra = reply["ultracode"].as_bool();
-        self.model_at = self.models.iter().position(|m| m.id == self.model).unwrap_or(0);
-        self.effort_at = self.efforts.iter().position(|e| *e == self.effort).unwrap_or(0);
+        self.next = Next::of(&reply["chosen_next"]);
+        self.cursors();
         if self.group == Group::Effort && self.count(Group::Effort) == 0 {
             self.group = Group::Model;
         }
@@ -207,14 +218,19 @@ impl Choices {
         self.models.iter().find(|m| m.id == id).map_or_else(|| id.to_string(), |m| m.name.clone())
     }
 
-    /// Whether the model that runs now takes effort `name`.
-    pub(crate) fn takes(&self, name: &str) -> bool {
-        self.current_offer().is_some_and(|m| m.efforts.iter().any(|e| e == name))
+    /// The offer of the model an effort is for: the one that waits for the end of the turn, else the one that runs now.
+    fn offer_to_come(&self) -> Option<&Offer> {
+        self.next_shown().0.map_or_else(|| self.current_offer(), |id| self.models.iter().find(|m| m.id == id))
     }
 
-    /// Whether anything can be switched now.
+    /// Whether that model takes effort `name`.
+    pub(crate) fn takes(&self, name: &str) -> bool {
+        self.offer_to_come().is_some_and(|m| m.efforts.iter().any(|e| e == name))
+    }
+
+    /// Whether anything can be chosen now: while a turn runs too, for the time after it.
     pub(crate) fn live(&self) -> bool {
-        self.ready && !self.busy
+        self.ready
     }
 
     /// The first card of the page the cursor is on.
@@ -226,13 +242,14 @@ impl Choices {
     pub(crate) fn view(&self) -> View {
         let live = self.live();
         let first = self.first_card();
+        let (next_model, next_effort) = self.next_shown();
         let cards = self
             .models
             .iter()
             .enumerate()
             .skip(first)
             .take(PAGE)
-            .map(|(i, m)| CardView { index: i, name: m.name.clone(), current: m.id == self.model, focused: self.group == Group::Model && i == self.model_at, enabled: live })
+            .map(|(i, m)| CardView { index: i, name: m.name.clone(), current: m.id == self.model, next: next_model.as_ref() == Some(&m.id), focused: self.group == Group::Model && i == self.model_at, enabled: live })
             .collect();
         let of = self.efforts.len().min(8) as u8;
         let levels = self
@@ -240,8 +257,8 @@ impl Choices {
             .iter()
             .enumerate()
             .take(8)
-            .map(|(i, e)| LevelView { index: i, name: e.clone(), lit: i as u8 + 1, of, current: *e == self.effort, focused: self.group == Group::Effort && i == self.effort_at, enabled: live && self.takes(e) })
-            .chain(self.ultra.map(|on| LevelView { index: self.efforts.len(), name: ULTRACODE.into(), lit: of.max(1), of: of.max(1), current: on, focused: self.group == Group::Effort && self.effort_at == self.efforts.len(), enabled: live }))
+            .map(|(i, e)| LevelView { index: i, name: e.clone(), lit: i as u8 + 1, of, current: *e == self.effort, next: next_effort.as_ref() == Some(e), focused: self.group == Group::Effort && i == self.effort_at, enabled: live && self.takes(e) })
+            .chain(self.ultra.map(|on| LevelView { index: self.efforts.len(), name: ULTRACODE.into(), lit: of.max(1), of: of.max(1), current: on, next: self.who == 0 && self.next.ultra.is_some(), focused: self.group == Group::Effort && self.effort_at == self.efforts.len(), enabled: live }))
             .collect();
         View { whos: self.whos(), cards, levels, page: (first / PAGE + 1, self.models.len().div_ceil(PAGE).max(1)) }
     }
@@ -281,8 +298,6 @@ impl Choices {
     pub(crate) fn why_not(&self) -> Option<&'static str> {
         if !self.ready {
             Some("The program has not said what it offers yet. Try again in a moment.")
-        } else if self.busy {
-            Some("A turn is running or an approval waits: switch when it is done.")
         } else if self.models.is_empty() {
             Some("This program offers nothing to switch.")
         } else {
@@ -299,14 +314,16 @@ impl Choices {
     }
 
     /// The lines of the window as text: what runs now, each model with its number, each effort with its number, then the sentence. (The model of the keys, the dump and the tests; under the
-    /// pictures when there are pictures.) A model or an effort that is the one the keys are on starts with `>`, the one that runs now ends with `(now)`.
+    /// pictures when there are pictures.) A model or an effort that is the one the keys are on starts with `>`, the one that runs now ends with `(now)`, the one
+    /// that is used when the turn has ended with `(next)`.
     pub(crate) fn lines(&self) -> Vec<String> {
         let v = self.view();
         let mut out: Vec<String> = v.whos.iter().map(|w| format!("{} {}  {}: {}{}", if w.focused { ">" } else { " " }, w.index + 1, w.name, w.on, if w.shown { "  (shown)" } else { "" })).collect();
+        let mark = |now: bool, next: bool| if now { "  (now)" } else if next { "  (next)" } else { "" };
         let shown = |s: &str| if s.is_empty() { "the program's own choice".to_string() } else { s.to_string() };
         out.push(format!("Model: {}", self.role_text().unwrap_or_else(|| if self.model.is_empty() { shown("") } else { self.name_of(&self.model) })));
         for c in &v.cards {
-            out.push(format!("{} {}  {}{}", if c.focused { ">" } else { " " }, c.index + 1, c.name, if c.current { "  (now)" } else { "" }));
+            out.push(format!("{} {}  {}{}", if c.focused { ">" } else { " " }, c.index + 1, c.name, mark(c.current, c.next)));
         }
         if v.page.1 > 1 {
             out.push(format!("  page {} of {}", v.page.0, v.page.1));
@@ -314,7 +331,11 @@ impl Choices {
         if !v.levels.is_empty() {
             out.push(format!("Effort: {}", if self.effort.is_empty() { "none chosen".to_string() } else { self.effort.clone() }));
             for l in &v.levels {
-                out.push(format!("{} {}  {}{}{}", if l.focused { ">" } else { " " }, l.index + 1, l.name, if l.current && l.name == ULTRACODE { "  (on)" } else if l.current { "  (now)" } else { "" }, if l.enabled || !self.live() { "" } else { "  (this model does not take it)" }));
+                out.push(format!("{} {}  {}{}{}", if l.focused { ">" } else { " " }, l.index + 1, l.name, match (l.name == ULTRACODE, l.current) {
+                    (true, on) if l.next => if on { "  (on, next: off)" } else { "  (next: on)" },
+                    (true, true) => "  (on)",
+                    (_, now) => mark(now, l.next),
+                }, if l.enabled || !self.live() { "" } else { "  (this model does not take it)" }));
             }
         }
         out
@@ -370,21 +391,20 @@ impl App {
         if c.latest != 0 && c.latest != req_id {
             return;
         }
-        let asked = c.asked.take();
+        let (asked, follows) = (c.asked.take(), std::mem::take(&mut c.follows));
         c.loading = false;
-        if reply["ok"] == json!(1) {
+        if follows && reply["ok"] == json!(1) {
+            c.followed(&reply);
+        } else if reply["ok"] == json!(1) {
             c.absorb(&reply);
             c.sentence = match (&asked, c.why_not()) {
-                (Some(_), _) if c.who != 0 => c.role_sentence(),
-                (Some((Group::Who, _)), _) => String::new(),
-                (Some((Group::Model, id)), _) => format!("Now on {}.", c.name_of(id)),
-                (Some((Group::Effort, e)), _) if e == ULTRACODE => format!("{ULTRACODE} is now {}.", if c.ultra == Some(true) { "on" } else { "off" }),
-                (Some((Group::Effort, e)), _) => format!("Effort is now {e}."),
+                (Some((group, name)), _) => c.picked_sentence(*group, name),
                 (None, Some(why)) => why.to_string(),
                 (None, None) if c.models.iter().all(|m| m.efforts.is_empty()) && !c.efforts.is_empty() => "This program has no effort to switch.".into(),
-                (None, None) => String::new(),
+                (None, None) => c.turn_sentence(),
             };
         } else {
+            c.busy &= !follows; // the window's own question is not asked again and again
             c.sentence = error_sentence(reply["error"].as_str().unwrap_or("unknown"));
         }
         let ok = reply["ok"] == json!(1);
@@ -418,7 +438,7 @@ impl App {
             Group::Model => c.model_at = at,
             Group::Effort => c.effort_at = at,
         }
-        if at == c.efforts.len() && c.ultra == Some(true) && group == Group::Effort {
+        if at == c.efforts.len() && c.ultra_to_come() == Some(true) && group == Group::Effort {
             c.sentence = format!("{ULTRACODE} is on already. Enter turns it off."); // the word asks for it, a second one does not take it away
             return;
         }
@@ -444,7 +464,7 @@ impl App {
         let (key, value, name) = match c.group {
             Group::Who => return,
             Group::Model => match c.models.get(c.model_at) {
-                Some(m) if m.id == c.model => {
+                Some(m) if m.id == c.model && !c.waits_in(Group::Model) => {
                     c.sentence = format!("Already on {}.", m.name);
                     return;
                 }
@@ -452,12 +472,12 @@ impl App {
                 None => return,
             },
             Group::Effort => match c.efforts.get(c.effort_at) {
-                Some(e) if *e == c.effort => {
+                Some(e) if *e == c.effort && !c.waits_in(Group::Effort) && c.offer_to_come() == c.current_offer() => {
                     c.sentence = format!("Effort is already {e}.");
                     return;
                 }
                 Some(e) if !c.takes(e) => {
-                    c.sentence = format!("{} does not take the effort {e}.", c.current_offer().map_or("This model".to_string(), |m| m.name.clone()));
+                    c.sentence = format!("{} does not take the effort {e}.", c.offer_to_come().map_or("This model".to_string(), |m| m.name.clone()));
                     return;
                 }
                 Some(e) => ("effort", e.clone(), e.clone()),
@@ -466,7 +486,7 @@ impl App {
             },
         };
         let group = c.group;
-        let turned = c.ultra.map(|on| json!(!on)).filter(|_| key == "ultracode");
+        let turned = c.ultra_to_come().map(|on| json!(!on)).filter(|_| key == "ultracode");
         let (key, value) = c.role_asked(group, &value).unwrap_or((key, value)); // a role is asked for by its own name, as one value of a model and a level
         let mut request = json!({"op": "session.choose", "session": session, "generation": generation});
         request[key] = turned.unwrap_or(json!(value));

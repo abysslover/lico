@@ -172,12 +172,31 @@ fn the_card_of_the_model_that_runs_has_the_tick_in_its_right_end_and_no_other_ca
 }
 
 #[test]
+fn what_waits_for_the_end_of_the_turn_has_a_frame_of_its_own_colour_and_the_word_next() {
+    let mut a = app(1.0, false);
+    a.ui.rows = vec![Row { session: "session-s0".into(), provider: "claude".into(), state: "running".into(), generation: 1, ..Default::default() }];
+    a.panel_open(Step::Choices);
+    let mut c = choices(3, &["low", "medium"], Group::Model);
+    (c.busy, c.next.model, c.next.effort) = (true, Some(c.models[2].id.clone()), Some("medium".into()));
+    c.model_at = 0;
+    a.ui.panel.as_mut().unwrap().choices = Some(c);
+    let mut buf = vec![0u32; W * H];
+    a.compose(&mut buf, W, H, 0).unwrap();
+    let j = a.choices_json();
+    let of = |r: [f32; 4]| (r[1] as usize..r[3] as usize).flat_map(|y| (r[0] as usize..r[2] as usize).map(move |x| (x, y))).filter(|&(x, y)| buf[y * W + x] == NEXT).count();
+    let [card, other] = [2, 1].map(|i| of(rect(&j["models"][i]["rect"])));
+    let [tile, tile_other] = [1, 0].map(|i| of(rect(&j["efforts"][i]["rect"])));
+    assert!(card > 100 && tile > 100, "{card} {tile}");
+    assert_eq!((other, tile_other), (0, 0), "only what was chosen");
+}
+
+#[test]
 fn a_grey_card_and_a_grey_effort_are_painted_grey() {
     let mut a = app(1.0, false);
     a.ui.rows = vec![Row { session: "session-s0".into(), provider: "claude".into(), state: "running".into(), generation: 1, ..Default::default() }];
     a.panel_open(Step::Choices);
     let mut c = choices(2, &["low"], Group::Model);
-    c.busy = true;
+    c.ready = false;
     a.ui.panel.as_mut().unwrap().choices = Some(c);
     let mut buf = vec![0u32; W * H];
     a.compose(&mut buf, W, H, 0).unwrap();

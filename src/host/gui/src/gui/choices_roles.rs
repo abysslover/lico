@@ -51,15 +51,18 @@ impl Roles {
     /// The model and the level role `k` is on: the program's own choice when nothing is written, and no model when it is written in words the host does not list (a label of the program's own
     /// `/model`), which no card stands for.
     fn split(&self, k: usize) -> (String, String) {
-        let now = &self.now[k];
-        if now.is_empty() {
+        self.split_of(&self.now[k])
+    }
+
+    pub(super) fn split_of(&self, now: &str) -> (String, String) {
+        if now.is_empty() || now == OWN {
             return (OWN.into(), String::new());
         }
         for m in self.offers().into_iter().skip(1) {
-            if m.id == *now {
+            if m.id == now {
                 return (m.id, String::new());
             }
-            if let Some(e) = m.efforts.iter().find(|e| format!("{}-{e}", m.id) == *now) {
+            if let Some(e) = m.efforts.iter().find(|e| format!("{}-{e}", m.id) == now) {
                 return (m.id.clone(), e.clone());
             }
         }
@@ -68,13 +71,17 @@ impl Roles {
 
     /// Role `k` in words: the name of the model and the level, the program's own choice, or what is written as it is written.
     fn text(&self, k: usize) -> String {
-        let (model, level) = self.split(k);
+        self.text_of(&self.now[k])
+    }
+
+    pub(super) fn text_of(&self, now: &str) -> String {
+        let (model, level) = self.split_of(now);
         let name = self.own.2.iter().find(|m| m.id == model).map(|m| m.name.clone());
         match (name, model.as_str(), level.as_str()) {
             (_, OWN, _) => "the program's own choice".into(),
             (Some(name), _, "") => name,
             (Some(name), _, level) => format!("{name}, {level}"),
-            (None, ..) => self.now[k].clone(),
+            (None, ..) => now.to_string(),
         }
     }
 }
@@ -108,8 +115,7 @@ impl Choices {
             }
         };
         (self.who, self.who_at, self.model, self.effort, self.models) = (who, who, model, effort, models);
-        self.model_at = self.models.iter().position(|m| m.id == self.model).unwrap_or(0);
-        self.effort_at = self.efforts.iter().position(|e| *e == self.effort).unwrap_or(0);
+        self.cursors();
     }
 
     /// The cards of the first row (none when the session has no roles).

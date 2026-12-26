@@ -208,7 +208,7 @@ fn the_reply_says_what_is_on_what_is_offered_and_whether_a_turn_is_running() {
 }
 
 #[test]
-fn a_choice_is_refused_for_a_wrong_generation_a_running_turn_an_empty_request_and_what_is_not_offered() {
+fn a_choice_is_refused_for_a_wrong_generation_an_empty_request_and_what_is_not_offered() {
     let (shared, id, generation) = world("refused", "codex", codex_offer());
     assert_eq!(choose(&shared, &id, generation + 1, Some("big"), None, None).unwrap_err(), "stale_generation");
     assert_eq!(choose(&shared, &id, generation, None, None, None).unwrap_err(), "bad_request");
@@ -220,10 +220,78 @@ fn a_choice_is_refused_for_a_wrong_generation_a_running_turn_an_empty_request_an
         assert_eq!((s.settings.model.clone(), s.settings.effort.clone()), (None, None), "a refused choice keeps nothing");
     }
     found.lock().unwrap().set_busy(true);
-    assert_eq!(choose(&shared, &id, generation, Some("big"), None, None).unwrap_err(), "busy");
+    assert_eq!(choose(&shared, &id, generation, Some("nowhere"), None, None).unwrap_err(), "option_unavailable", "checked now, and not when the turn ends");
+    assert!(found.lock().unwrap().choice.is_empty());
+}
+
+#[test]
+fn a_choice_while_a_turn_runs_or_an_approval_waits_is_kept_said_and_used_when_the_turn_ends() {
+    let (shared, id, generation) = world("waits", "codex", codex_offer());
+    let found = find(&shared, &id).unwrap();
+    found.lock().unwrap().model = Some("big".into());
+    found.lock().unwrap().set_busy(true);
+    let next = |reply: Reply| reply.unwrap().get("chosen_next").cloned();
+    assert_eq!(next(choose(&shared, &id, generation, None, Some("high"), None)), Some(json!({"effort": "high"})));
+    assert_eq!(next(choose(&shared, &id, generation, Some("small"), None, None)), Some(json!({"model": "small"})), "an effort that the model to come does not take goes with it");
+    assert_eq!(choose(&shared, &id, generation, None, Some("high"), None).unwrap_err(), "option_unavailable", "the effort is for the model to come");
+    assert_eq!(next(choose(&shared, &id, generation, Some("big"), None, None)), None, "choosing what it runs on takes the wait away");
     found.lock().unwrap().set_busy(false);
     found.lock().unwrap().add_approval(1, "run: x".into());
-    assert_eq!(choose(&shared, &id, generation, Some("big"), None, None).unwrap_err(), "busy", "an approval that waits is a turn that has not ended");
+    assert_eq!(next(choose(&shared, &id, generation, Some("small"), Some("low"), None)), Some(json!({"model": "small", "effort": "low"})), "an approval that waits is a turn that has not ended");
+    assert_eq!(found.lock().unwrap().settings.model, None, "nothing is changed before the end");
+    assert!(lines(&shared, &id).is_empty());
+    let mut s = found.lock().unwrap();
+    s.approvals.clear();
+    s.settle_choice();
+    assert_eq!((s.settings.model.clone(), s.settings.effort.clone(), s.choice.is_empty()), (Some("small".into()), Some("low".into()), true));
+    drop(s);
+    assert_eq!(lines(&shared, &id), ["[model: small]", "[effort: low]"]);
+}
+
+fn agy_offer() -> Offered {
+    Offered { ready: true, models: vec![model("neon", &["low", "high"]), model("fixed", &[])], model: Some("neon".into()), effort: Some("high".into()), ..Default::default() }
+}
+
+#[test]
+fn the_end_of_an_agy_turn_asks_the_program_for_what_waited_and_the_next_prompt_holds_it_back() {
+    let (shared, id, generation) = world("agy_waits", "agy", agy_offer());
+    let log = attach(&shared, &id, "");
+    let found = find(&shared, &id).unwrap();
+    found.lock().unwrap().set_busy(true);
+    assert_eq!(choose(&shared, &id, generation, None, Some("low"), None).unwrap()["chosen_next"], json!({"effort": "low"}));
+    turn_over(&shared, &id);
+    assert!(log.lock().unwrap().is_empty() && !found.lock().unwrap().choice.is_empty(), "it is at its next prompt already");
+    found.lock().unwrap().set_busy(false);
+    turn_over(&shared, &id);
+    assert_eq!(*log.lock().unwrap(), ["effort=low"]);
+    let s = found.lock().unwrap();
+    assert!(s.choice.is_empty() && !s.choosing);
+    drop(s);
+    assert_eq!(lines(&shared, &id), ["[effort: low]"]);
+}
+
+#[test]
+fn what_waited_and_is_refused_or_loses_its_program_is_said_in_the_transcript_and_waits_no_more() {
+    let (shared, id, generation) = world("agy_waits_refused", "agy", agy_offer());
+    attach(&shared, &id, "low");
+    let found = find(&shared, &id).unwrap();
+    found.lock().unwrap().set_busy(true);
+    choose(&shared, &id, generation, None, Some("low"), None).unwrap();
+    found.lock().unwrap().set_busy(false);
+    turn_over(&shared, &id);
+    let said = lines(&shared, &id);
+    assert!(said[0].starts_with("[effort not changed] Thinking level") && said[1].contains("choose it again") && found.lock().unwrap().choice.is_empty(), "{said:?}");
+    found.lock().unwrap().set_busy(true);
+    choose(&shared, &id, generation, Some("fixed"), None, None).unwrap();
+    found.lock().unwrap().set_state(State::Disconnected);
+    assert_eq!(lines(&shared, &id)[2], "[model not changed] the program ended first: choose fixed again");
+    let (shared, id, generation) = world("claude_waits_lost", "claude", Offered { ready: true, models: vec![model("default", &["low"]), model("opus", &["low"])], ..Default::default() });
+    let found = find(&shared, &id).unwrap();
+    found.lock().unwrap().set_busy(true);
+    choose(&shared, &id, generation, Some("opus"), Some("low"), None).unwrap();
+    let mut s = found.lock().unwrap();
+    s.set_state(State::Disconnected);
+    assert_eq!((s.settings.model.as_deref(), s.settings.effort.as_deref(), s.choice.is_empty()), (Some("opus"), Some("low"), true), "the next start of the program takes it");
 }
 
 #[test]
@@ -249,10 +317,10 @@ fn a_model_chosen_while_no_program_runs_keeps_an_effort_it_takes() {
     let mut s = Session::new("s6a6a6a6a".into(), false, &std::env::temp_dir(), 500, 20);
     s.provider = "codex";
     let asked = codex_offer().models; // what the host asked the program: the session itself has no list
-    choose_for_turns(&mut s, &asked, Some("big"), Some("high"));
-    choose_for_turns(&mut s, &asked, Some("big"), None);
+    s.choose_for_turns(&asked, Some("big"), Some("high"));
+    s.choose_for_turns(&asked, Some("big"), None);
     assert_eq!(s.settings.effort.as_deref(), Some("high"));
-    choose_for_turns(&mut s, &asked, Some("small"), None);
+    s.choose_for_turns(&asked, Some("small"), None);
     assert_eq!((s.settings.model.as_deref(), s.settings.effort.as_deref()), (Some("small"), None), "one that it does not take is taken back");
 }
 

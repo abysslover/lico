@@ -9,7 +9,8 @@
 //! - **agy** is told by `session/set_config_option` (one request for the model, one for the effort) through the driver link; the program's refusal (a level a model does not offer)
 //!   is the program's own words, cleaned and put in the transcript, and the answer is `option_unavailable`.
 //!
-//! A turn that is running, or an approval that waits, makes every switch `busy`: a model changed under a running turn is not defined for the three programs.
+//! While a turn runs, or an approval waits, a choice is checked and kept (`Session::choice`, the reply's `chosen_next`), and is carried out when the turn ends (`turn_over`, M33-P05): a model
+//! changed under a running turn is not defined for the three programs. The later choice takes the place of the earlier one, and choosing what the session has takes it away.
 
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -66,9 +67,14 @@ fn current(s: &Session) -> (Option<String>, Option<String>) {
     }
 }
 
+/// A turn that has not ended: it runs, or it waits for an approval.
+pub(super) fn in_turn(s: &Session) -> bool {
+    s.state == State::Running && (s.busy || !s.approvals.is_empty())
+}
+
 fn body(s: &Session, models: &[Model], ready: bool, source: &str, roles: Option<Value>) -> Reply {
     let (model, effort) = current(s);
-    let busy = s.state == State::Running && (s.busy || !s.approvals.is_empty());
+    let busy = in_turn(s);
     let efforts: Vec<String> = if s.provider == "local" {
         LOCAL_EFFORTS.iter().map(|e| (*e).to_string()).collect()
     } else {
@@ -85,6 +91,9 @@ fn body(s: &Session, models: &[Model], ready: bool, source: &str, roles: Option<
     }
     if let Some(on) = ultracode(s) {
         reply["ultracode"] = json!(on);
+    }
+    if let Some(next) = s.choice.entry() {
+        reply["chosen_next"] = next; // chosen while a turn runs, and not in use before it ends
     }
     if let Some(roles) = roles {
         reply["roles"] = roles; // an agy session: the planner and the executor of an Orchestrator, as the settings of its home name them (`ipc/roles.rs`)
@@ -183,28 +192,51 @@ fn resolved(answer: Option<&Value>) -> Option<String> {
 pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Option<&str>, effort: Option<&str>, orchestrates: Option<bool>) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;
     let outside = outside(shared, &found, &crate::offered_probe::models);
-    let (provider, connected) = {
-        let s = found.lock().unwrap();
+    {
+        let mut s = found.lock().unwrap();
         check_generation(&s, Some(generation))?;
         eligible(&s)?;
         crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // another process drives this conversation: a change of model or effort is a word to its program (M25-P30)
-        if s.state == State::Running && (s.busy || !s.approvals.is_empty()) {
-            return Err("busy");
+        if in_turn(&s) {
+            let models = lists(&s, &outside);
+            checked(&s, &models, s.choice.model.clone().or(current(&s).0).as_deref(), model, effort, orchestrates)?;
+            let (now_model, now_effort) = current(&s);
+            s.choice.choose((now_model.as_ref(), now_effort.as_ref()), &models, model, effort);
+            if let Some(on) = orchestrates {
+                let now = ultracode(&s);
+                s.choice.ultracode = offered::unless_now(on, now.as_ref());
+            }
+            drop(s);
+            return choices(shared, session);
         }
-        let (now, _) = current(&s);
-        if s.provider == "local" {
-            if model.is_some() {
-                return Err("option_unavailable");
-            }
-            let Some(e) = effort else { return Err("bad_request"); };
-            if !LOCAL_EFFORTS.contains(&e) {
-                return Err("option_unavailable");
-            }
-        } else if orchestrates.is_some() && ultracode(&s).is_none() {
+    }
+    carry_out(shared, &found, &outside, model, effort, orchestrates)?;
+    choices(shared, session)
+}
+
+/// Whether the session may have what is asked for; `now` is the model an effort alone is for.
+fn checked(s: &Session, models: &[Model], now: Option<&str>, model: Option<&str>, effort: Option<&str>, orchestrates: Option<bool>) -> Result<(), &'static str> {
+    if s.provider == "local" {
+        if model.is_some() {
             return Err("option_unavailable");
-        } else if orchestrates.is_none() || model.is_some() || effort.is_some() {
-            offered::check(s.provider == "claude", &lists(&s, &outside), now.as_deref(), model, effort)?;
         }
+        let Some(e) = effort else { return Err("bad_request"); };
+        if !LOCAL_EFFORTS.contains(&e) {
+            return Err("option_unavailable");
+        }
+    } else if orchestrates.is_some() && ultracode(s).is_none() {
+        return Err("option_unavailable");
+    } else if orchestrates.is_none() || model.is_some() || effort.is_some() {
+        offered::check(s.provider == "claude", models, now, model, effort)?;
+    }
+    Ok(())
+}
+
+/// The switch itself, asked of the program where one runs, kept in the settings, and written in the transcript.
+fn carry_out(shared: &Shared, found: &Arc<Mutex<Session>>, outside: &Outside, model: Option<&str>, effort: Option<&str>, orchestrates: Option<bool>) -> Result<(), &'static str> {
+    let (provider, connected) = {
+        let s = found.lock().unwrap();
+        checked(&s, &lists(&s, outside), current(&s).0.as_deref(), model, effort, orchestrates)?;
         let connected = s.state == State::Running;
         if !connected && s.provider == "agy" {
             return Err("session_disconnected"); // a program that is not running has no setting to change, and the next one starts with its own
@@ -215,7 +247,7 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
     match provider {
         "claude" => {
             if let Some(m) = model {
-                let answer = if connected { Some(ask(&found, "model", m).map_err(|f| refused(&found, "model", f))?) } else { None };
+                let answer = if connected { Some(ask(found, "model", m).map_err(|f| refused(found, "model", f))?) } else { None };
                 let mut s = found.lock().unwrap();
                 s.settings.model = (m != offered::DEFAULT).then(|| m.to_string());
                 if let Some(resolved) = resolved(answer.as_ref()) {
@@ -225,7 +257,7 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
             }
             if let Some(e) = effort {
                 if connected {
-                    ask(&found, "effort", e).map_err(|f| refused(&found, "effort", f))?;
+                    ask(found, "effort", e).map_err(|f| refused(found, "effort", f))?;
                 }
                 found.lock().unwrap().settings.effort = Some(e.to_string());
                 done.push(format!("[effort: {e}]"));
@@ -233,7 +265,7 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
             if let Some(on) = orchestrates {
                 let word = if on { "on" } else { "off" };
                 if connected {
-                    ask(&found, "ultracode", word).map_err(|f| refused(&found, "ultracode", f))?;
+                    ask(found, "ultracode", word).map_err(|f| refused(found, "ultracode", f))?;
                 }
                 let mut s = found.lock().unwrap();
                 (s.settings.ultracode, s.offered.said.ultracode) = (on, Some(on));
@@ -242,8 +274,8 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
         }
         "codex" => {
             let mut s = found.lock().unwrap();
-            let models = lists(&s, &outside);
-            choose_for_turns(&mut s, &models, model, effort);
+            let models = lists(&s, outside);
+            s.choose_for_turns(&models, model, effort);
             done.extend([("model", model), ("effort", effort)].into_iter().filter_map(|(what, value)| Some(format!("[{what}: {}]", value?))));
         }
         "local" => {
@@ -264,11 +296,11 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
         _ => {
             // agy: the model first (its answer may move the level), then the level; each is the program's own switch, and what it answered is what the session runs on
             if let Some(m) = model {
-                ask(&found, "model", m).map_err(|f| refused(&found, "model", f))?;
+                ask(found, "model", m).map_err(|f| refused(found, "model", f))?;
                 done.push(format!("[model: {m}]"));
             }
             if let Some(e) = effort {
-                ask(&found, "effort", e).map_err(|f| refused(&found, "effort", f))?;
+                ask(found, "effort", e).map_err(|f| refused(found, "effort", f))?;
                 done.push(format!("[effort: {e}]"));
             }
         }
@@ -280,24 +312,56 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
         }
     }
     crate::registry::save(shared);
-    choices(shared, session)
+    Ok(())
+}
+
+/// The turn of `session` is over: what was chosen while it ran is carried out. A program that is asked answers on the thread that reads it, which is the one that says the turn is over, so the
+/// asking has a thread of its own. An agy session that goes on with a prompt that waited is at its next turn: the choice waits for the end of that one. (Codex has its own place, `codex/after_turn.rs`:
+/// before the inputs that waited are sent.)
+pub(crate) fn turn_over(shared: &Shared, session: &str) {
+    let Some(found) = find(shared, session) else { return };
+    let provider = {
+        let mut s = found.lock().unwrap();
+        if s.choice.is_empty() || s.choosing || s.state != State::Running || (s.provider == "agy" && in_turn(&s)) {
+            return;
+        }
+        s.choosing = true;
+        s.provider
+    };
+    match crate::notify::host() {
+        Some(host) if provider != "local" => drop(std::thread::spawn(move || what_waited(&host, &found))),
+        _ => what_waited(shared, &found),
+    }
+}
+
+/// Carries out what waited, each choice on its own: one that is refused is said in the transcript and does not stop the next.
+fn what_waited(shared: &Shared, found: &Arc<Mutex<Session>>) {
+    let waits = found.lock().unwrap().choice.clone();
+    let outside = Outside::default(); // the session is running: its program has said what it offers
+    let refused = |what: &str, did: Result<(), &'static str>| {
+        if let Err(code) = did {
+            let mut s = found.lock().unwrap();
+            eprintln!("lico-host: choices: {what} was not changed after the turn session={} cause={code}", s.id);
+            s.append(format!("[{what} not changed] what was chosen while the turn ran was not taken: choose it again").into_bytes());
+        }
+    };
+    if let Some(m) = &waits.model {
+        refused("model", carry_out(shared, found, &outside, Some(m), None, None));
+    }
+    if let Some(e) = &waits.effort {
+        refused("effort", carry_out(shared, found, &outside, None, Some(e), None));
+    }
+    if let Some(on) = waits.ultracode {
+        refused("ultracode", carry_out(shared, found, &outside, None, None, Some(on)));
+    }
+    if waits.planner.is_some() || waits.executor.is_some() {
+        refused("roles", super::roles::write_both(shared, found, waits.planner.as_deref(), waits.executor.as_deref()));
+    }
+    let mut s = found.lock().unwrap();
+    s.choice.done(&waits);
+    s.choosing = false;
 }
 
 #[cfg(test)]
 #[path = "choices_tests.rs"]
 mod tests;
-
-/// Codex: the choice is a setting that every following turn carries (`models`: the list the choice was checked against). An effort chosen before that the new model does not take is taken back; the program's own for the model is used then.
-fn choose_for_turns(s: &mut Session, models: &[Model], model: Option<&str>, effort: Option<&str>) {
-    if let Some(m) = model {
-        (s.settings.model, s.model) = (Some(m.to_string()), Some(m.to_string())); // the header says it now; the next turn carries it
-        let takes = |e: &String| models.iter().any(|x| x.id == m && x.efforts.contains(e));
-        if s.settings.effort.as_ref().is_some_and(|e| !takes(e)) {
-            s.settings.effort = None;
-        }
-        s.offered.effort = s.offered.said.default_of(Some(m));
-    }
-    if let Some(e) = effort {
-        s.settings.effort = Some(e.to_string());
-    }
-}

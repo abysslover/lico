@@ -75,7 +75,7 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 /// A choice of the roles of a session (`session.choose` with `planner` and/or `executor`): `default` gives a role back to the program, any other value is one of `listed`.
-/// The session is in the state a switch of its model asks for (running, no turn, no approval that waits), so that a role is never changed under a running turn.
+/// A role is never changed under a running turn: what is chosen while one runs, or while an approval waits, is written when the turn ends (`choices::turn_over`).
 pub fn set(shared: &Shared, session: &str, generation: i64, planner: Option<&str>, executor: Option<&str>) -> Result<(), &'static str> {
     let found = find(shared, session).ok_or("unknown_session")?;
     {
@@ -87,13 +87,29 @@ pub fn set(shared: &Shared, session: &str, generation: i64, planner: Option<&str
             ("agy", _) => return Err("session_disconnected"),
             _ => return Err("option_unavailable"),
         }
-        if s.busy || !s.approvals.is_empty() {
-            return Err("busy");
-        }
         roles::check(&s.offered.models, planner)?;
         roles::check(&s.offered.models, executor)?;
     }
-    let path = file(shared, &found).ok_or("option_unavailable")?;
+    if super::choices::in_turn(&found.lock().unwrap()) {
+        let path = file(shared, &found).ok_or("option_unavailable")?;
+        let now = roles::read(&text(&path)?);
+        let own = |now: Option<String>| now.unwrap_or_else(|| "default".into());
+        let (now_planner, now_executor) = (own(now.0), own(now.1));
+        let mut s = found.lock().unwrap();
+        if let Some(value) = planner {
+            s.choice.planner = lico_offered::unless_now(value.to_string(), Some(&now_planner));
+        }
+        if let Some(value) = executor {
+            s.choice.executor = lico_offered::unless_now(value.to_string(), Some(&now_executor));
+        }
+        return Ok(());
+    }
+    write_both(shared, &found, planner, executor)
+}
+
+/// The change of the file, and the line of it in the transcript.
+pub(super) fn write_both(shared: &Shared, found: &Arc<Mutex<Session>>, planner: Option<&str>, executor: Option<&str>) -> Result<(), &'static str> {
+    let path = file(shared, found).ok_or("option_unavailable")?;
     {
         let _one = CHANGING.lock().unwrap();
         let merged = roles::merged(&text(&path)?, planner, executor)?;

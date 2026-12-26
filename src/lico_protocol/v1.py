@@ -215,12 +215,15 @@ _CHOICE_MODEL = _obj({"id": {"type": STR, "min_length": 1, "max_length": 60, "ch
 # itself writes a label there, so the text is one to show, not an id) and what a role may be set to (ids of the program, `<model>-<level>`)
 _ROLE_NOW = {"type": [STR, "null"], "max_length": 60}
 _CHOICE_ROLES = _obj({"planner": _ROLE_NOW, "executor": _ROLE_NOW, "values": {"type": "array", "max_items": 520, "items": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"}}})
+# what was chosen while a turn runs and is used when it ends (M33-P05), by the names of the request; not there when nothing waits
+_CHOSEN_NEXT = _obj({}, {"model": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"}, "effort": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}, "ultracode": {"type": BOOL},
+                         "planner": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"}, "executor": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"}})
 # what a session runs on and what its program offers (`session.choices`), and the same after a switch (`session.choose`)
 _CHOICES_REPLY = _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "provider": {"type": STR, "enum": ["claude", "codex", "agy", "local"]},
                        "ready": {"type": BOOL}, "source": {"type": STR, "enum": ["program", "asked", "help", "none"]}, "busy": {"type": BOOL}, "model": {"type": [STR, "null"], "max_length": 60}, "effort": {"type": [STR, "null"], "max_length": 16},
                        "models": {"type": "array", "max_items": 64, "items": _CHOICE_MODEL},
                        "efforts": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}},
-                      {**COMMON_REPLY_OPTIONAL, "roles": _CHOICE_ROLES, "ultracode": {"type": BOOL},   # Claude's orchestration, on or off; not there: the program does not offer it
+                      {**COMMON_REPLY_OPTIONAL, "chosen_next": _CHOSEN_NEXT, "roles": _CHOICE_ROLES, "ultracode": {"type": BOOL},   # Claude's orchestration, on or off; not there: the program does not offer it
                        "commands": {"type": "array", "max_items": 200, "items": _obj({"insert": {"type": STR, "max_length": 80}, "about": {"type": STR, "max_length": 120}, "hint": {"type": STR, "max_length": 40}})}})
 
 REPLIES = {
@@ -259,7 +262,7 @@ REPLIES = {
                      "local_vision": {"type": BOOL},
                      "local_thinking": {"type": BOOL},
                      "local_response_format": {"type": STR, "enum": ["text", "json_object"]},
-                     "provider": {"type": STR, "enum": ["codex", "claude", "agy", "local"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "background": {"type": INT, "minimum": 1}, "background_tasks": {"type": "array", "items": BACKGROUND_TASK}, "waiting": {"type": BOOL}, "helpers": {"type": "array", "items": HELPER}, "compaction": {"type": STR, "enum": ["waits", "runs"]}, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
+                     "provider": {"type": STR, "enum": ["codex", "claude", "agy", "local"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "background": {"type": INT, "minimum": 1}, "background_tasks": {"type": "array", "items": BACKGROUND_TASK}, "waiting": {"type": BOOL}, "helpers": {"type": "array", "items": HELPER}, "compaction": {"type": STR, "enum": ["waits", "runs"]}, "chosen_next": _CHOSEN_NEXT, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
                      "scratch": {"type": BOOL}, "cwd": {"type": STR, "max_length": MAX_PATH}, "workspace": {"type": STR, "max_length": 4096 + 130}, "name": {"type": STR, "max_length": MAX_NAME},
                      "auto_title": {"type": STR, "max_length": MAX_NAME}, "last_active_at": {"type": INT, "minimum": 0}, "tab_closed": {"type": BOOL}, "closed_by": {"type": STR, "max_length": 10}, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "bot_pinned_at": {"type": INT, "minimum": 0}, "bot_dir_missing": {"type": BOOL}, "native": {"type": STR, "max_length": 200},
                      "account_usage": USAGE, "tokens": TOKENS, "context": CONTEXT,

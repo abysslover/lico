@@ -18,8 +18,10 @@ use std::time::Duration;
 mod goal;
 pub mod roles;
 mod said;
+mod waits;
 pub use goal::*;
 pub use said::*;
+pub use waits::*;
 
 pub const MAX_MODELS: usize = 64;
 const MAX_EFFORTS: usize = 8;
