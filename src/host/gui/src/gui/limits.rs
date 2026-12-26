@@ -120,7 +120,7 @@ fn line(limits: &[Limit], now: u64, cols: usize) -> Vec<(String, Color)> {
             pieces.push((limit.who.clone(), NAME_INK));
             pieces.extend(parts(limit, now, say).into_iter().map(|(text, level)| (format!(" {text}"), level.ink())));
         }
-        if pieces.iter().map(|(text, _)| super::ui::display_cols(text)).sum::<usize>() <= cols {
+        if pieces.iter().map(|(text, _)| super::ui::display_cols(&lico_gui_primitives::lang::say(text))).sum::<usize>() <= cols {
             break;
         }
     }

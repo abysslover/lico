@@ -253,7 +253,7 @@ changes = 5
 [[solid]]
 file = "components/gui-primitives/src/theme.rs"
 source = "ac53faaf599d87434d2cdc7e48c3492aa2b2b0dd7de7c8338dce0448327e5a74"
-tests = "ee4253b7defd8fea58705725ae701632597938920110a947782a7d7348b05e3b"
+tests = "43efaadd679784c5b19c4b99b50234688dcc3724bb390a6df16c65cc8631486d"
 changes = 9
 
 [[solid]]
@@ -283,13 +283,13 @@ changes = 28
 [[solid]]
 file = "components/host-fs/src/folder_check.rs"
 source = "a0ae8a656038f91de9b2fd911303a6d3030685f4d0127710e6a689bed2ae91ef"
-tests = "f449ac505aa2bb9a2942a8bb2a3b4fa45e9df9583d103520369f647855ff1586"
+tests = "44fa9eadf62189d2d2b95dd25d7811462f4c0f61b08231f4b67d9f30460f3922"
 changes = 6
 
 [[solid]]
 file = "components/host-fs/src/png_head.rs"
 source = "70a06c079be8d7756faebebd292523ef9418c279e1675dfbbe369929fb237b52"
-tests = "f449ac505aa2bb9a2942a8bb2a3b4fa45e9df9583d103520369f647855ff1586"
+tests = "44fa9eadf62189d2d2b95dd25d7811462f4c0f61b08231f4b67d9f30460f3922"
 changes = 8
 
 [[solid]]

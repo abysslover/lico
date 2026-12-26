@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight, Wrap};
 
 use crate::pixels::{blit, rect};
-use crate::{wide, FONT_PX};
+use crate::{lang, wide, FONT_PX};
 
 pub type Rect = [f32; 4]; // x0, y0, x1, y1 in window pixels
 
@@ -169,7 +169,12 @@ impl Controls {
         self.font_px = fp;
     }
 
+    /// The text as the window says it (`lang`), shaped; `written` when it is what a person types, which stays as it is.
     fn label(&mut self, fs: &mut FontSystem, text: &str) -> &mut (Buffer, f32) {
+        self.written(fs, &lang::say(text))
+    }
+
+    fn written(&mut self, fs: &mut FontSystem, text: &str) -> &mut (Buffer, f32) {
         let s = self.scale;
         let fp = if self.font_px <= 0.0 { FONT_PX } else { self.font_px };
         let lh = fp + 4.0;
@@ -188,12 +193,12 @@ impl Controls {
 
     /// Where each glyph of `text` is when it is drawn at x = 0: (first byte, end byte, left, right). The address bar's caret and mouse boxes are made from them (M22-P05a).
     pub fn glyph_spans(&mut self, fs: &mut FontSystem, text: &str) -> Vec<(usize, usize, f32, f32)> {
-        self.label(fs, text).0.layout_runs().flat_map(|r| r.glyphs.iter().map(|g| (g.start, g.end, g.x, g.x + g.w)).collect::<Vec<_>>()).collect()
+        self.written(fs, text).0.layout_runs().flat_map(|r| r.glyphs.iter().map(|g| (g.start, g.end, g.x, g.x + g.w)).collect::<Vec<_>>()).collect()
     }
 
     /// Shapes `text` as one row (if not already cached) and returns its buffer for callers that compute editor geometry.
     pub fn label_buffer(&mut self, fs: &mut FontSystem, text: &str) -> &Buffer {
-        &self.label(fs, text).0
+        &self.written(fs, text).0
     }
 
     /// The width a text takes when drawn.

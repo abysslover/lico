@@ -559,7 +559,7 @@ impl App {
             }
         };
 
-        let status_wrapped: Vec<String> = controls::wrap_cols(&clean(&status_line), cols).into_iter().take(2).collect();
+        let status_wrapped: Vec<String> = controls::wrap_cols(&lico_gui_primitives::lang::say(&clean(&status_line)), cols).into_iter().take(2).collect();
         let shown_jobs = jobs.len().saturating_sub(scroll).min(LIST_ROWS).max(1);
         let (header_h, btn_h, gap) = ((lh + 12.0 * scale).floor(), (lh + 8.0 * scale).floor(), (10.0 * scale).floor());
         let footer_rows = if matches!(mode, Mode::Browse) { 2.0 } else { 1.0 };

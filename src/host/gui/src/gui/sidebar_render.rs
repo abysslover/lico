@@ -35,10 +35,15 @@ pub(super) fn clip_cols(text: &str, max_cols: usize) -> String {
     out
 }
 
+/// A text of the window in the person's language, cut to the column.
+pub(super) fn clip_said(text: &str, max_cols: usize) -> String {
+    clip_cols(&lico_gui_primitives::lang::say(text), max_cols)
+}
+
 /// A sentence in the narrow column, over as many rows as it takes and there is room for: the reason for an empty list is read whole (M33-P04). `at` is the box: left, top, right, bottom.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn said_in_rows(controls: &mut controls::Controls, fs: &mut cosmic_text::FontSystem, swash: &mut SwashCache, buf: &mut [u32], (width, height): (usize, usize), at: [f32; 4], lh: f32, text: &str, max_cols: usize) {
-    for (n, row) in controls::wrap_cols(text, max_cols).iter().enumerate() {
+    for (n, row) in controls::wrap_cols(&lico_gui_primitives::lang::say(text), max_cols).iter().enumerate() {
         let y = at[1] + n as f32 * lh;
         if n > 0 && y + lh > at[3] {
             return;
@@ -434,7 +439,7 @@ impl App {
                 6.0 * s,
                 y,
                 x_right as i32,
-                &clip_cols("SSH host unreachable.", max_cols),
+                &clip_said("SSH host unreachable.", max_cols),
                 Color::rgb(0xF0, 0x76, 0x76),
             );
             controls.text(
@@ -446,11 +451,11 @@ impl App {
                 6.0 * s,
                 y + lh,
                 x_right as i32,
-                &clip_cols("Click Host above to switch.", max_cols),
+                &clip_said("Click Host above to switch.", max_cols),
                 muted,
             );
         } else if let Some(ref msg) = loading.filter(|_| self.ui.sidebar.entries.is_empty()) {
-            controls.text(fs, swash, buf, width, height, 6.0 * s, y, x_right as i32, &clip_cols(msg, max_cols), muted);
+            controls.text(fs, swash, buf, width, height, 6.0 * s, y, x_right as i32, &clip_said(msg, max_cols), muted);
         } else if let Some(ref err) = error.filter(|_| self.ui.sidebar.entries.is_empty()) {
             said_in_rows(controls, fs, swash, buf, (width, height), [6.0 * s, y, x_right, nav_y], lh, &lico_gui_primitives::words::sentence(err), max_cols);
         } else if filtered.is_empty() {
@@ -478,7 +483,9 @@ impl App {
                         (format!("  {}  {sz}", clip_cols(&item.name, name_budget)), ink)
                     }
                 };
+                let own = lico_gui_primitives::lang::as_is();
                 controls.text(fs, swash, buf, width, height, r[0] + 4.0 * s, y, r[2] as i32, &label, row_col);
+                drop(own);
                 controls.target(r, Action::SidebarEntry(entry_idx));
                 geom.entries.push(SidebarEntryGeom {
                     index: entry_idx,

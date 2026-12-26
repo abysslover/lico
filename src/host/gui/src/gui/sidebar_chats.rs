@@ -583,7 +583,7 @@ impl App {
         let total_pages = self.ui.sidebar.chats.total_pages();
 
         if unreachable {
-            controls.text(fs, swash, buf, width, height, 6.0 * s, y, x_right as i32, &clip_cols("SSH host unreachable.", max_cols), Color::rgb(0xF0, 0x76, 0x76));
+            controls.text(fs, swash, buf, width, height, 6.0 * s, y, x_right as i32, &super::sidebar_render::clip_said("SSH host unreachable.", max_cols), Color::rgb(0xF0, 0x76, 0x76));
         } else if chats_loading && items.is_empty() {
             controls.text(fs, swash, buf, width, height, 6.0 * s, y, x_right as i32, "Loading chats...", muted);
         } else if let Some(ref err) = chats_err.filter(|_| items.is_empty()) {

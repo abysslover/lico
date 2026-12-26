@@ -22,10 +22,10 @@ MORE = 4
 MORE_GROUPS = ["Browser pages", "This session", "Tools", "Show", "Text size", "Settings"]
 SESSION_SHOWN = ["New Bot session", "New browser tab", "Permission mode:", "Model and effort...", "Send to session...", "Hand over conversation...", "Continue in...", "Send again"]
 
-# every entry that is hidden (M24-P04, the owner's classification of 2026-11-24: twenty-one; M24-P05b: twenty-two with the switch of the agents' control of the panes; M25-P09: twenty-three with the start of the answers; M31-P07j: twenty-four with the talk between sessions), by the start of its label
+# every entry that is hidden (M24-P04, the owner's classification of 2026-11-24: twenty-one; M24-P05b: twenty-two with the switch of the agents' control of the panes; M25-P09: twenty-three with the start of the answers; M31-P07j: twenty-four with the talk between sessions; M33-P06: the language), by the start of its label
 MORE_ENTRIES = [
     "New local browser tab", "Reopen closed tab", "Clear remembered pages", "Start screen", "Resume session", "Rebind account...", "Rename session", "Delete session", "Find Local LLM servers...", "Sandbox Runner...",
-    "Virtual display:", "Group sessions:", "Chat view:", "Internal events:", "Text size: larger", "Text size: smaller", "Text size: 14 px", "Capture screen to input", "Agent clipboard write:", "Agent pane control:", "Desktop notifications:", "Start answers folded:", "Requests of sessions:",
+    "Virtual display:", "Group sessions:", "Chat view:", "Internal events:", "Text size: larger", "Text size: smaller", "Text size: 14 px", "Capture screen to input", "Agent clipboard write:", "Agent pane control:", "Desktop notifications:", "Start answers folded:", "Requests of sessions:", "Language (",
     "Use existing Claude Code login", "Use existing Codex login", "About Lico",
 ]
 
@@ -104,11 +104,11 @@ def test_the_four_menus_show_a_few_entries_and_more_opens_with_closed_groups_and
             assert w.ui()["menu"]["open"] == MORE
             _close(w)
 
-            # nothing hidden is lost: with every group open each of the twenty-three entries is there
+            # nothing hidden is lost: with every group open each of its entries is there
             _open(w, MORE)
             shown = _open_every_group(w, MORE)
             assert [p for p in MORE_ENTRIES if not any(label.startswith(p) for label in shown)] == [], shown
-            assert len(shown) == 26, shown
+            assert len(shown) == 27, shown
             _close(w)
             # the dropdown opens closed again
             again = _open(w, MORE)
@@ -199,3 +199,40 @@ def test_new_session_shows_three_modes_and_choosing_local_llm_looks_at_once_and_
                 assert any("Found 1 server" in line for line in body), body
         finally:
             server.close()
+
+
+def _press_language(w: ProductWindow) -> None:
+    _open(w, MORE)
+    _open_every_group(w, MORE)
+    line = next(i for i in w.ui()["menu"]["items"] if "(Language)" in i["label"] or i["label"].startswith("Language ("))
+    w.click(*_centre(line["rect"]))
+    wait_for(lambda: w.ui()["menu"]["open"] is None)
+
+
+def test_the_language_line_changes_the_words_of_the_window_and_the_host_keeps_it():
+    """M33-P06: a press goes from English to Korean and back; the words are drawn in it (the titles of the menus are of another width), the host keeps the choice and takes two words only."""
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        c_args, setup = _rig(root)
+        with ProductWindow(host_binary=LICO, host_args=[*c_args, "--log-dir", str(root / "logs")], env_extra={"LANG": "C.UTF-8"}, before_window=setup) as w:
+            def settings() -> dict:
+                return Conn(w.socket).call(op="status")["settings"]
+
+            def widths() -> list[float]:
+                return [t["rect"][2] - t["rect"][0] for t in w.ui()["menu"]["titles"]]
+
+            english = wait_for(lambda: all(t["rect"] for t in w.ui()["menu"]["titles"]) and widths())
+            assert "language" not in settings(), "English is what a window begins with: the host keeps no field for it"
+
+            _press_language(w)
+            wait_for(lambda: settings().get("language") == "ko")
+            wait_for(lambda: widths() != english)
+            _open(w, MORE)
+            labels = _open_every_group(w, MORE)
+            assert "\uc5b8\uc5b4 (Language): \ud55c\uad6d\uc5b4" in labels, "the line is found by either word"
+            _close(w)
+            assert Conn(w.socket).call(op="settings.set", language="xx")["ok"] != 1 and settings()["language"] == "ko"
+
+            _press_language(w)
+            wait_for(lambda: "language" not in settings())
+            wait_for(lambda: widths() == english)

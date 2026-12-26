@@ -217,8 +217,9 @@ pub(super) fn hint_of(it: &ChatEntry, state: State, row: Option<&Row>, now: u64,
     } else {
         session_rest(it, state, row, now)
     };
-    let room = cols.saturating_sub(rest.chars().count() + 3).max(12);
-    format!("{} / {rest}", clip_cols(&it.title, room)).chars().take(cols).collect()
+    let rest = rest.split(" / ").map(lico_gui_primitives::lang::say).collect::<Vec<_>>().join(" / ");
+    let room = cols.saturating_sub(super::ui::display_cols(&rest) + 3).max(12);
+    memrow::cut_cols(&format!("{} / {rest}", clip_cols(&it.title, room)), cols)
 }
 
 /// The hint row of a session after its title: the time, the state in words with its memory figure, the folder, who, the id.
@@ -425,7 +426,9 @@ pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mu
     let cols = |r: Rect| ((r[2] - r[0]).max(24.0) / col_w) as usize;
     let title_ink = if it.deleted || it.archived { GREY } else { ink };
     let (title_shown, title_line2) = title_lines(&it.title, cols(lay.title), cols(lay.folder));
+    let own = lico_gui_primitives::lang::as_is(); // the title is the person's or the program's
     controls.text(fs, swash, buf, width, height, lay.title[0], lay.title[1], lay.title[2] as i32, &title_shown, title_ink);
+    drop(own);
     if !count.is_empty() {
         controls.text(fs, swash, buf, width, height, lay.count[0], lay.count[1], lay.count[2] as i32 + 1, &count, GREY);
     }
@@ -440,7 +443,9 @@ pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mu
         (false, _) => String::new(),
     };
     let (second, second_ink) = if title_line2.is_empty() || it.archived { (&folder_shown, GREY) } else { (&title_line2, ink) };
+    let own = (!it.archived && !it.deleted || !title_line2.is_empty() && !it.archived).then(lico_gui_primitives::lang::as_is);
     controls.text(fs, swash, buf, width, height, lay.folder[0], lay.folder[1], lay.folder[2] as i32, second, second_ink);
+    drop(own);
     draw_glyph(buf, width, height, state, lay.glyph, ground);
     if let Some(level) = context {
         ctxrow::draw(buf, width, height, lay.context, level);

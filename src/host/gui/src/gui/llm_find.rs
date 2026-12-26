@@ -539,14 +539,14 @@ impl App {
         let pad = (20.0 * s).floor();
         let cols = (((modal_w - 2.0 * pad).max(120.0 * s)) / char_w).max(20.0) as usize;
         let place_lines: Vec<String> = if ssh { controls::wrap_cols(&clean(&place), cols).into_iter().take(4).collect() } else { Vec::new() };
-        let status_lines: Vec<String> = controls::wrap_cols(&clean(&status), cols).into_iter().take(3).collect();
+        let status_lines: Vec<String> = controls::wrap_cols(&lico_gui_primitives::lang::say(&clean(&status)), cols).into_iter().take(3).collect();
         let first = scroll.min(list.len().saturating_sub(1));
         let count = rows::fit(&list, first, LIST_LINES);
         let shown: Vec<Entry> = list.iter().skip(first).take(count).copied().collect();
         let list_lines: usize = shown.iter().map(|e| e.lines()).sum();
         let detail: Vec<String> = if done && sel < kept_n + if fold_open { folded } else { 0 } { all.get(sel).map(|i| rows::detail(i, cols)).unwrap_or_default() } else { Vec::new() };
         let has_detail = !detail.is_empty();
-        let note: Vec<String> = if done && all.iter().any(|i| i.ids.is_empty()) { controls::wrap_cols(rows::NO_MODEL_NOTE, cols).into_iter().take(3).collect() } else { Vec::new() };
+        let note: Vec<String> = if done && all.iter().any(|i| i.ids.is_empty()) { controls::wrap_cols(&lico_gui_primitives::lang::say(rows::NO_MODEL_NOTE), cols).into_iter().take(3).collect() } else { Vec::new() };
         let (header_h, host_row_h, btn_h, gap) = ((lh + 14.0 * s).floor(), (lh + 6.0 * s).floor(), (lh + 10.0 * s).floor(), (12.0 * s).floor());
         let blocks = [place_lines.len(), status_lines.len()].iter().sum::<usize>() + list_lines.max(1) + detail.len() + usize::from(has_detail) + note.len() + 1;
         let modal_h = header_h + host_row_h + (8.0 * s).floor() + blocks as f32 * lh + gap * 5.0 + btn_h + (16.0 * s).floor();
@@ -619,6 +619,7 @@ impl App {
                         rect(buf, width, height, r[0] as i32, r[1] as i32, (r[2] - r[0]) as i32, (r[3] - r[1]) as i32, SELECTED_BG);
                     }
                     let (lines, _) = rows::row_lines(&all[i], cols);
+                    let _own = lico_gui_primitives::lang::as_is();
                     controls.text(fs, swash, buf, width, height, x0 + pad, y, clip, &clean(&lines[0]), ink);
                     controls.text(fs, swash, buf, width, height, x0 + pad, y + lh, clip, &clean(&lines[1]), muted);
                     controls.target(r, Action::LlmPick(i));

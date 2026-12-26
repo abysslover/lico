@@ -41,7 +41,7 @@ mod native_prompt;
 mod chatcard; mod sidebar_chats; mod terminal_host; pub(crate) use lico_gui_terminal as terminal; // the Chats tab: the list and its fetch, and what a card says and draws
 mod sidebar_bots;
 mod sidebar_render;
-pub(crate) use lico_gui_transcript::{block_fold, blocks, times, tool_fold, transcript}; mod theme_host; // when each line was written (`M24-P11a`), the blocks and the gutter (`M24-P11b`), a click selects a whole block and a second one folds it (`M24-P11c`)
+pub(crate) use lico_gui_transcript::{block_fold, blocks, times, tool_fold, transcript}; mod theme_host; mod lang_host; // when each line was written (`M24-P11a`), the blocks and the gutter (`M24-P11b`), a click selects a whole block and a second one folds it (`M24-P11c`)
 mod transcript_host;
 mod ui;
 mod update;

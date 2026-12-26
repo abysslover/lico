@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.81 — 2026-12-26 (`M33-P06`)
+
+- **The window speaks English or Korean.** `More > Settings > Language (언어)`: one press changes the language, the next changes it back. It works at once and is kept.
+- The address bar of the browser shows the short address as soon as the keys go to the page; it could keep the long one until the next change.
+- Conversations, names, files, terminals and the text of a decision card are never changed. A text without a translation is shown in English; the desktop's notifications and the command line stay English.
+- `lico-gui-primitives 0.0.12`, `lico-host-fs 0.0.11`, `lico-gui-terminal 0.0.6`.
+
 ## 0.10.80 — 2026-12-26 (`M33-P05`)
 
 - **You can choose the model and the effort while the agent works.** The choice waits, is used as soon as the turn ends, and Lico says so: in the window (`Effort xhigh is used as soon as this turn ends.`) and in the line under the conversation (`effort xhigh after this turn`). Before, it was refused.

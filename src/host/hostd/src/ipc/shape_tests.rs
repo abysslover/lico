@@ -26,6 +26,12 @@ fn the_request_takes_a_theme_of_three_words_alone_or_with_another_setting() {
         assert!(!ok(json!({"op": "settings.set", "theme": bad})), "{bad}");
     }
     assert!(!ok(json!({"op": "settings.set"})), "a request that sets nothing is still refused");
+    for word in ["en", "ko"] {
+        assert!(ok(json!({"op": "settings.set", "language": word})), "{word}");
+    }
+    for bad in [json!("fr"), json!("KO"), json!(""), json!(1), json!(null)] {
+        assert!(!ok(json!({"op": "settings.set", "language": bad})), "{bad}");
+    }
     for word in ["chat", "detail"] {
         assert!(ok(json!({"op": "settings.set", "chat_verbosity": word})), "{word}");
     }

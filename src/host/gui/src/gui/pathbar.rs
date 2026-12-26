@@ -200,7 +200,9 @@ impl App {
         super::controls::fill(buf, width, height, bar, 0xFF10_151C);
         super::controls::fill(buf, width, height, [0.0, bar_y, width as f32, bar_y + 1.0], 0xFF28_3444);
         let (ink, muted) = (cosmic_text::Color::rgb(0xC8, 0xD4, 0xE2), cosmic_text::Color::rgb(0x7C, 0x8C, 0xA0));
+        let own = lico_gui_primitives::lang::as_is(); // an address
         controls.text(fs, swash, buf, width, height, 4.0 * s, bar_y + s, i32::MAX, &shown, ink);
+        drop(own);
         if cut {
             let mw = controls.width(fs, MARK);
             controls.text(fs, swash, buf, width, height, width as f32 - mw - 6.0 * s, bar_y + s, i32::MAX, MARK, muted);

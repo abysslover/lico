@@ -127,3 +127,27 @@ fn fold_answers_defaults_to_false_persists_true_and_clears_back_to_default() {
     assert!(!fold_answers_enabled(&file));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn the_language_is_english_until_the_person_chooses_another_and_english_takes_the_key_out() {
+    use super::language_value;
+    let (root, handoff, file) = state();
+    assert_eq!(language_value(&file), "en");
+    for text in [r#"{"language": "KO"}"#, r#"{"language": "fr"}"#, r#"{"language": 1}"#, "not json"] {
+        write(&file, text, 0o600);
+        assert_eq!(language_value(&file), "en", "{text}");
+        assert!(status_json(&handoff).get("language").is_none(), "{text}");
+    }
+    write(&file, r#"{"font_px": 17}"#, 0o600);
+    let answer = update_settings(&handoff, Patch::of_map(&map(json!({"language": "ko"})))).unwrap();
+    assert_eq!((answer["settings"]["language"].as_str(), language_value(&file)), (Some("ko"), "ko"));
+    for word in ["", "KO", "korean", "en "] {
+        assert_eq!(update_settings(&handoff, Patch { language: Some(word), ..Default::default() }), Err("bad_request"), "{word:?}");
+    }
+    assert_eq!(status_json(&handoff)["language"], json!("ko"), "a refused word changes nothing");
+    let back = update_settings(&handoff, Patch { language: Some("en"), ..Default::default() }).unwrap();
+    assert!(back["settings"].get("language").is_none());
+    let saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(saved, json!({"font_px": 17}), "the other keys are kept");
+    let _ = std::fs::remove_dir_all(&root);
+}

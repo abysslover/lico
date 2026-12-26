@@ -163,10 +163,12 @@ impl App {
 
         let mut cy = (modal_y0 + header_h + top_gap).floor();
         let body_ink = Color::rgb(0xEE, 0xF2, 0xF8);
+        let own = lico_gui_primitives::lang::as_is(); // what is asked for is shown as it was asked
         for line in &prompt_lines {
             controls.text(fs, swash, buf, width, height, modal_x0 + pad, cy, clip_x, line, body_ink);
             cy += lh;
         }
+        drop(own);
         cy = (cy + note_gap).floor();
         controls.text(fs, swash, buf, width, height, modal_x0 + pad, cy, clip_x, policy_str, Color::rgb(0x98, 0xAC, 0xC2));
 

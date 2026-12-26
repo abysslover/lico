@@ -173,6 +173,7 @@ impl App {
         let Some(spans) = columns(cells.saturating_sub(INDENT), specs) else { return };
         let note = format!("{}{}", self.ed.text(), self.preedit);
         let mouse = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
+        let card = self.context_asked().is_none(); // (the choices of a card are the asker's words)
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;
@@ -247,11 +248,13 @@ impl App {
                             disc(buf, width, height, (x + r, y0 + (y1 - y0) * 0.5), r, mark_colour(*mark));
                             x += 2.0 * r + pad * 0.5;
                         }
+                        let own = (k < 3 && !(words_board && k == 2)).then(lico_gui_primitives::lang::as_is); // a title and a name
                         let word = if words_board { word.clone() } else { one_row(word, span.1 - span.0 + usize::from(k == 0)) };
                         let w = controls.text(fs, swash, buf, width, height, x, ty, clip, &word, Color(if k == 1 { INK } else { DIM }));
+                        drop(own);
                         let left = ((clip as f32 - x - w) / cw) as usize;
                         if k == 1 && !tail.is_empty() && left > 14 {
-                            controls.text(fs, swash, buf, width, height, x + w + 2.0 * cw, ty, clip, &one_row(tail, left - 2), Color(DIM));
+                            controls.text(fs, swash, buf, width, height, x + w + 2.0 * cw, ty, clip, &one_row(&lico_gui_primitives::lang::say(tail), left - 2), Color(DIM));
                         }
                     }
                 }
@@ -272,7 +275,9 @@ impl App {
                     if *on {
                         disc(buf, width, height, (cx, cy), r * 0.5, OK);
                     }
+                    let own = (card && !label.starts_with("Other (")).then(lico_gui_primitives::lang::as_is);
                     let w = controls.text(fs, swash, buf, width, height, lx, ty, x1 as i32, label, Color(INK));
+                    drop(own);
                     if !tag.is_empty() {
                         let tx = lx + w + pad;
                         let tw = controls.width(fs, tag);
@@ -293,6 +298,7 @@ impl App {
                         controls.text(fs, swash, buf, width, height, x, ty, x1 as i32, mark, Color(ink));
                         x += 2.0 * cw;
                     }
+                    let _own = card.then(lico_gui_primitives::lang::as_is);
                     controls.text(fs, swash, buf, width, height, x, ty, x1 as i32, mark.map_or(said, |m| m.2), Color(INK));
                 }
                 Look::Check { on, label, focused } => {
@@ -327,6 +333,7 @@ impl App {
                 Look::Said(words) => {
                     controls::fill(buf, width, height, line, ground);
                     let x = x0 + (INDENT + spans.get(1).map_or(0, |s| s.0)) as f32 * cw;
+                    let _own = lico_gui_primitives::lang::as_is();
                     controls.text(fs, swash, buf, width, height, x, ty, x1 as i32, words, Color(DIM));
                 }
                 Look::Note => {
@@ -336,7 +343,7 @@ impl App {
                     controls::fill(buf, width, height, rect, EDGE);
                     controls::fill(buf, width, height, [rect[0] + air, rect[1] + air, rect[2] - air, rect[3] - air], FIELD);
                     let tail: String = note.chars().rev().take(((rect[2] - rect[0] - 2.0 * pad) / cw) as usize / 2).collect::<Vec<_>>().into_iter().rev().collect();
-                    let w = if note.is_empty() { 0.0 } else { controls.text(fs, swash, buf, width, height, rect[0] + pad, ty, (rect[2] - air) as i32, &tail, Color(INK)) };
+                    let w = if note.is_empty() { 0.0 } else { let _own = lico_gui_primitives::lang::as_is(); controls.text(fs, swash, buf, width, height, rect[0] + pad, ty, (rect[2] - air) as i32, &tail, Color(INK)) };
                     if note.is_empty() {
                         controls.text(fs, swash, buf, width, height, rect[0] + 1.5 * pad, ty, (rect[2] - air) as i32, "Note (optional)", Color(DIM));
                     }

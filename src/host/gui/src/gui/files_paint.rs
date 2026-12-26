@@ -130,7 +130,9 @@ impl App {
             let spot = FileSpot::Crumb(i);
             let r = [x, bar.0, (x + widths[i]).min(x1), bar.1 - 2.0 * air];
             controls::fill(buf, width, height, r, if i + 1 == parts.len() || hover == Some(spot) { LIT } else { FILL });
+            let own = lico_gui_primitives::lang::as_is();
             controls.text(fs, swash, buf, width, height, r[0] + pad, ty(bar) - air, r[2] as i32, &part.label, Color(INK));
+            drop(own);
             spots.push((spot, r));
             x = r[2] + gap;
         }
@@ -157,7 +159,9 @@ impl App {
             let more = line_h * 0.28; // a picture as high as the line is: `draw` leaves a rim inside the box it is given
             icons::draw(buf, width, height, line.icon.0, [x0, r[1] - more, x0 + PICTURE * cw, r[3] + more], line.icon.1, ground);
             let y = ty(line.y);
+            let own = lico_gui_primitives::lang::as_is();
             controls.text(fs, swash, buf, width, height, col(0).0, y, col(0).1 as i32, &line.name, Color(INK));
+            drop(own);
             let sx = col(1).1 - controls.width(fs, &line.size);
             controls.text(fs, swash, buf, width, height, sx, y, col(1).1 as i32 + 1, &line.size, Color(DIM));
             controls.text(fs, swash, buf, width, height, col(2).0, y, x1 as i32, &line.changed, Color(DIM));

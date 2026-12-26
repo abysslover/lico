@@ -221,11 +221,18 @@ pub fn sentence(row: &Row, cols: usize) -> Option<String> {
     }
     let processes = if row.processes == 1 { "1 process".to_string() } else { format!("{} processes", row.processes) };
     let rest = format!(": {} own (RSS {}), {processes}; detached programs not counted; memory shared between processes counts in each", long(row.memory_kb), long(row.rss_kb));
-    let room = cols.saturating_sub(rest.chars().count()).clamp(FLOOR_COLS, NAME_COLS); // the name gives way, the figures and the caveats do not
+    let rest = format!(": {}", lico_gui_primitives::lang::say(&rest[2..]));
+    let room = cols.saturating_sub(crate::gui::ui::display_cols(&rest)).clamp(FLOOR_COLS, NAME_COLS); // the name gives way, the figures and the caveats do not
     let name = row.name();
     let name = if name.chars().count() > room { name.chars().take(room - 1).chain(['…']).collect() } else { name };
     let quiet = if row.last_active_at > 0 && row.activity == "working" { format!("; {}", lico_memguard::quiet_text(quiet_secs(row, now_secs()))) } else { String::new() };
-    Some(format!("{name}{rest}{quiet}").chars().take(cols).collect())
+    Some(cut_cols(&format!("{name}{rest}{}", lico_gui_primitives::lang::say(&quiet)), cols))
+}
+
+/// As much of a line from its start as `cols` columns hold.
+pub fn cut_cols(text: &str, cols: usize) -> String {
+    let mut used = 0;
+    text.chars().take_while(|c| { used += crate::gui::ui::display_cols(c.encode_utf8(&mut [0; 4])); used <= cols }).collect()
 }
 
 /// The warning for the person starting a session while the machine runs low on memory (a warning, never a block); none while it is well.

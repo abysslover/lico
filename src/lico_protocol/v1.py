@@ -157,6 +157,7 @@ SETTINGS_BODY = _obj(
         "agent_panes": {"type": BOOL},    # whether an agent is offered the `pane` tool (M24-P05b): on by default, the host always says; false while paused (M24-P07) too
         "agent_talk": {"type": BOOL},    # false: a send to and a read of another session ask the person (M31-P07j); allowed by default, the host says it only when it is not
         "agent_panes_paused": {"type": INT, "minimum": 1, "maximum": 300},    # only while the person has paused it (the stop key, M24-P07): the seconds left
+        "language": {"type": STR, "enum": ["ko"]},    # the language of the window's words (M33-P06): English by default, the host says it only when it is another
         "native_claude": {"type": STR, "enum": ["on", "off"]},
         "native_codex": {"type": STR, "enum": ["on", "off"]},
         "dir_history": {"type": "array", "max_items": MAX_DIR_NAV, "items": DIR_HISTORY_ITEM},
@@ -585,6 +586,7 @@ REQUESTS = {
             "agent_panes_pause": {"type": BOOL},   # true: pause the control of the panes for five minutes (the window's stop key, M24-P07); false: end a pause
             "notifications": {"type": BOOL},
             "group_by": {"type": STR, "enum": ["account", "workspace"]},
+            "language": {"type": STR, "enum": ["en", "ko"]},
             "native_claude": {"type": STR, "enum": ["on", "off", "ask"]},
             "native_codex": {"type": STR, "enum": ["on", "off", "ask"]},
             "font_px": {"type": INT, "minimum": 12, "maximum": 20},
@@ -749,6 +751,7 @@ def validate_request(op: str, message: dict) -> list[str]:
             "agent_panes_pause",
             "agent_talk",
             "notifications",
+            "language",
             "group_by",
             "native_claude",
             "native_codex",

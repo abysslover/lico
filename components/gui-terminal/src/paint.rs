@@ -75,6 +75,7 @@ pub fn paint(
     let rect = [x0, top, width as f32 - 4.0 * s, bottom.max(top)];
     term.rect = [x0 as i32, top as i32, (rect[2] - rect[0]) as i32, (rect[3] - rect[1]) as i32];
     controls::fill(buf, width, height, rect, screen::DEFAULT_BG);
+    let _own = lico_gui_primitives::lang::as_is(); // what a program writes in its terminal is not a word of the window
     term.labels.begin(s, font_px);
     let cell_w = (term.labels.width(fs, &"M".repeat(16)) / 16.0).max(1.0); // the font's own advance, so that the columns are the font's
     term.cell = (cell_w, cell_h);

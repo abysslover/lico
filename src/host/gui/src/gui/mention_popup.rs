@@ -336,7 +336,7 @@ impl App {
             x0 + 8.0 * s,
             y0 + s,
             (x0 + pop_w - 4.0 * s) as i32,
-            &clip_cols(&title, max_cols),
+            &clip_cols(&lico_gui_primitives::lang::say(&title), max_cols),
             teal,
         );
 
@@ -347,10 +347,12 @@ impl App {
             if idx == sel {
                 controls::fill(buf, width, height, r, 0xFF21_3B52);
             }
-            let explained = if slash { clip_cols(&cand.subtitle, max_cols * 2 / 3) } else { cand.subtitle.clone() };
+            let subtitle = lico_gui_primitives::lang::say(&cand.subtitle);
+            let explained = if slash { clip_cols(&subtitle, max_cols * 2 / 3) } else { subtitle.into_owned() };
             let sub_w = if slash { (r[2] - r[0]) * 2.0 / 3.0 } else { controls.width(fs, &cand.subtitle) + 12.0 * s }; // (the explanations of commands stand in a column)
             let disp_clip = (r[2] - sub_w).max(r[0] + 60.0 * s) as i32;
             let named = if slash { clip_cols(&cand.display, (max_cols / 3).saturating_sub(2)) } else { cand.display.clone() }; // a long hint ends in dots before the explanation begins
+            let _own = lico_gui_primitives::lang::as_is(); // names, and what the skills say of themselves
             controls.text(fs, swash, buf, width, height, r[0] + 6.0 * s, ry0, disp_clip, &named, ink);
             if r[2] - sub_w > r[0] + 70.0 * s {
                 controls.text(fs, swash, buf, width, height, r[2] - sub_w + 4.0 * s, ry0, r[2] as i32, &explained, muted);

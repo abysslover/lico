@@ -77,7 +77,7 @@ pub(crate) const CWD_COLS: usize = 20;
 
 /// The longest form that leaves `extra` columns for the notices after it within `room` columns (a form and its separator count); the shortest when none does.
 pub(crate) fn pick_form(forms: &[String], extra: usize, room: usize) -> &str {
-    let cost = |form: &str| super::display_cols(form) + SEP_COLS + extra;
+    let cost = |form: &str| super::display_cols(&lico_gui_primitives::lang::say(form)) + SEP_COLS + extra;
     forms.iter().find(|f| cost(f) <= room).or(forms.last()).map_or("", String::as_str)
 }
 
@@ -87,7 +87,7 @@ pub(crate) fn pick_form(forms: &[String], extra: usize, room: usize) -> &str {
 pub(crate) fn strip_form<'a>(forms: &'a [String], notices: &[String], strip_px: f32, s: f32, char_w: f32, parts: Option<[usize; 2]>) -> &'a str {
     let room = ((strip_px - 12.0 * s) / char_w.max(1.0)) as usize;
     let rest = parts.map_or(0, |p| p.iter().sum::<usize>() + 2 * SEP_COLS + CWD_COLS);
-    let extra: usize = notices.iter().map(|n| super::display_cols(n) + SEP_COLS).sum();
+    let extra: usize = notices.iter().map(|n| super::display_cols(&lico_gui_primitives::lang::say(n)) + SEP_COLS).sum();
     pick_form(forms, extra, room.saturating_sub(rest))
 }
 

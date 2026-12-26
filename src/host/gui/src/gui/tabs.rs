@@ -303,6 +303,7 @@ impl App {
         let close_w = controls.width(fs, "\u{00d7}") + 8.0 * s;
         // the mark of a session that is in a room sits after its caption: `<caption> ⇄`
         let mark_glyph = "\u{21c4}";
+        let own = lico_gui_primitives::lang::as_is(); // a caption is a name
         // `M29-P22`: every tab begins with a picture: a square the height of the tab, less a margin, and the room it takes with the gap after it
         let picture_side = (by1 - by0 - 2.0 * s).max(8.0);
         let picture_room = picture_side + 4.0 * s;
@@ -317,6 +318,7 @@ impl App {
         let browser_widths: Vec<f32> = browser_entries.iter().map(|(_, cap, ..)| controls.width(fs, cap) + 14.0 * s + picture_room + close_w).collect();
         let terminal_widths: Vec<f32> = terminal_entries.iter().map(|(_, cap, _)| controls.width(fs, cap) + 14.0 * s + picture_room + close_w).collect();
         let total_w: f32 = widths.iter().chain(&call_widths).chain(&browser_widths).chain(&terminal_widths).map(|w| *w + 3.0 * s).sum();
+        drop(own);
         let all_fit = self.ui.tab_scroll == 0 && total_w <= (tabs_limit_x - (x_left + 6.0 * s)).max(0.0);
         let show_nav = (!entries.is_empty() || !call_entries.is_empty() || !browser_entries.is_empty() || !terminal_entries.is_empty()) && !all_fit;
         let (mut prev_rect, mut next_rect) = (None, None);
@@ -354,6 +356,7 @@ impl App {
                 dim,
             );
         } else {
+            let _own = lico_gui_primitives::lang::as_is();
             let mut tx = x_left + 6.0 * s;
             let call_reserve: f32 = if call_entries.iter().any(|c| c.3) {
                 call_widths.iter().map(|w| *w + 3.0 * s).sum::<f32>().min((tabs_limit_x - tx) * 0.48)

@@ -3,6 +3,7 @@
 use serde_json::{json, Value};
 
 use super::super::editor::{hidden, wide};
+use super::super::sidebar_render::clip_said;
 use super::super::App;
 use super::files_ui::{Explorer, FileItem, HOST_POPUP_MAX_VIS};
 use super::Step;
@@ -231,32 +232,32 @@ impl App {
 
         if let Some(msg) = ex.loading.as_deref().filter(|_| ex.entries.is_empty() && ex.preview.is_none()) {
             let body = vec![
-                clip_cols("> [Choose another host...]   (Enter, H, or click Host)", max_cols),
+                clip_said("> [Choose another host...]   (Enter, H, or click Host)", max_cols),
                 String::new(),
-                clip_cols(msg, max_cols),
-                clip_cols("Press Esc to cancel, or click 'Host' (H) to choose another host.", max_cols),
+                clip_said(msg, max_cols),
+                clip_said("Press Esc to cancel, or click 'Host' (H) to choose another host.", max_cols),
             ];
             return (format!("Files{host_prefix}: connecting..."), body);
         }
 
         if ex.unreachable {
             let m0 = if ex.cursor == 0 { '>' } else { ' ' };
-            let mut body = vec![clip_cols(&format!("{m0} [Choose another host...]   (Enter, H, or click Host)"), max_cols)];
+            let mut body = vec![clip_said(&format!("{m0} [Choose another host...]   (Enter, H, or click Host)"), max_cols)];
             if let Some(prev) = &ex.prev_host {
                 let m1 = if ex.cursor == 1 { '>' } else { ' ' };
                 let prev_lbl = prev.ssh_host.as_deref().map_or_else(|| "local".to_string(), |h| format!("ssh:{h}"));
                 body.push(clip_cols(&format!("{m1} [<- Back to {prev_lbl}: {}]   (Backspace or click)", prev.cwd), max_cols));
             }
             body.push(String::new());
-            body.push(clip_cols(
+            body.push(clip_said(
                 &format!("Could not connect to ssh:{}.", ex.ssh_host.as_deref().unwrap_or("remote")),
                 max_cols,
             ));
-            body.push(clip_cols(
+            body.push(clip_said(
                 "The host may be offline, removed, or missing BatchMode SSH key authentication.",
                 max_cols,
             ));
-            body.push(clip_cols(
+            body.push(clip_said(
                 "Click 'Host' (H) to pick another host, F5 to retry, or Backspace to go back.",
                 max_cols,
             ));
@@ -276,7 +277,7 @@ impl App {
                 let end = (pv.top + ps).min(pv.lines.len());
                 body.extend(pv.lines[pv.top..end].iter().map(|l| clip_cols(l, max_cols)));
                 body.push(String::new());
-                body.push(clip_cols(
+                body.push(clip_said(
                     &format!(
                         "Page {page_num} / {total_pages}  (lines {}-{} of {}{})   |   PgUp/PgDn or [/] or wheel   {}F5 refresh   N new session",
                         pv.top + 1,
@@ -293,14 +294,14 @@ impl App {
 
         let ps = calc_page_size(self.ui.panel_rows);
         let (start, end, page_idx, total_pages) = ex.page_window(ps);
-        let mut body = vec![clip_cols(&format!("[<] [>] [^]   {}", ex.cwd), max_cols), clip_cols("Name   Size   Changed", max_cols)]; // the lines the path and the headings are drawn on (`HEAD`)
+        let mut body = vec![clip_cols(&format!("[<] [>] [^]   {}", ex.cwd), max_cols), clip_said("Name   Size   Changed", max_cols)]; // the lines the path and the headings are drawn on (`HEAD`)
         body.extend((start..end).map(|i| ex.row_label(i, max_cols)));
         if ex.entries.is_empty() {
             body.push("This folder is empty.".into());
         }
         body.push(String::new());
         let hidden_tag = if self.ui.show_hidden { "hidden: shown" } else { "hidden: off" };
-        body.push(clip_cols(
+        body.push(clip_said(
             &format!(
                 "Page {} / {total_pages}  ({} entries{}, {hidden_tag})  |  H host  . or Ctrl+H hidden  PgUp/PgDn  F5 refresh  N new  Enter open  Space look",
                 page_idx + 1,

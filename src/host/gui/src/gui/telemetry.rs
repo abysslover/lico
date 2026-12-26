@@ -381,7 +381,7 @@ impl App {
         let key_w = if mark == Mark::None { 0.0 } else { key_side + 4.0 * s };
         let hide_place = place_is_said_by_the_bar(global, &ssh_host);
         // the longest form of the state part that leaves the notices their columns and the folder its own
-        let cols = |text: &str| super::display_cols(text);
+        let cols = |text: &str| super::display_cols(&lico_gui_primitives::lang::say(text));
         let form_of = |forms: &[String], fill: &str, model: &str| {
             // (the columns kept for the folder are free when the path bar says it: how full the conversation is and the tokens take them before they take any of the state's)
             let fill = (cols(fill) + cols(super::statusline::SEP) + cols(&tokens_text)).saturating_sub(if hide_place { super::statusline::CWD_COLS } else { 0 });

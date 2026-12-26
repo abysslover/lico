@@ -57,6 +57,8 @@ pub struct Patch<'a> {
     pub native_codex: Option<&'a str>,
     /// The window's look (`M24-P11d`): `dark`, `light` or `system`.
     pub theme: Option<&'a str>,
+    /// The language of the window's words (`M33-P06`): `en` or `ko`.
+    pub language: Option<&'a str>,
     /// Chat transcript verbosity (`M29-P08`): `"chat"` (default, tools hidden) or `"detail"`.
     pub chat_verbosity: Option<&'a str>,
 }
@@ -82,6 +84,7 @@ impl<'a> Patch<'a> {
             native_claude: map.get("native_claude").and_then(Value::as_str),
             native_codex: map.get("native_codex").and_then(Value::as_str),
             theme: map.get("theme").and_then(Value::as_str),
+            language: map.get("language").and_then(Value::as_str),
             chat_verbosity: map.get("chat_verbosity").and_then(Value::as_str),
         }
     }
@@ -294,6 +297,14 @@ pub fn theme_value(path: &Path) -> &'static str {
     }
 }
 
+/// The language of the window's words (`M33-P06`): English also for a word that is none of those the window has.
+pub fn language_value(path: &Path) -> &'static str {
+    match read_object(path).and_then(|map| map.get("language").and_then(Value::as_str).map(str::to_string)).as_deref() {
+        Some("ko") => "ko",
+        _ => "en",
+    }
+}
+
 /// Chat transcript verbosity in `lico gui` (`M29-P08`): `"detail"` when set, else default `"chat"`.
 pub fn chat_verbosity_value(path: &Path) -> &'static str {
     match read_object(path).and_then(|map| map.get("chat_verbosity").and_then(Value::as_str).map(str::to_string)).as_deref() {
@@ -380,6 +391,10 @@ pub fn status_json(handoff_dir: &Path) -> Value {
     if theme != "dark" {
         out["theme"] = Value::String(theme.into()); // only when it is not the default, so that what an older window reads does not change
     }
+    let language = language_value(&path);
+    if language != "en" {
+        out["language"] = Value::String(language.into()); // only when it is not the default, as the theme
+    }
     let chat_verbosity = chat_verbosity_value(&path);
     if chat_verbosity != "chat" {
         out["chat_verbosity"] = Value::String(chat_verbosity.into());
@@ -450,6 +465,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         && patch.native_claude.is_none()
         && patch.native_codex.is_none()
         && patch.theme.is_none()
+        && patch.language.is_none()
         && patch.chat_verbosity.is_none()
     {
         return Err("bad_request");
@@ -463,6 +479,9 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         }
     }
     if patch.theme.is_some_and(|word| !matches!(word, "dark" | "light" | "system")) {
+        return Err("bad_request");
+    }
+    if patch.language.is_some_and(|word| !matches!(word, "en" | "ko")) {
         return Err("bad_request");
     }
     if patch.chat_verbosity.is_some_and(|word| !matches!(word, "chat" | "detail")) {
@@ -561,6 +580,15 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         }
         Some(word) => {
             map.insert("theme".into(), Value::String(word.into()));
+        }
+        None => {}
+    }
+    match patch.language {
+        Some("en") => {
+            map.remove("language"); // the default, as the theme
+        }
+        Some(word) => {
+            map.insert("language".into(), Value::String(word.into()));
         }
         None => {}
     }

@@ -1,6 +1,7 @@
 //! `M31-P07z`: the helpers of an agy conversation (its sub-agents and the workers of its swarm) under the conversation: the line there says how many work, a button beside it opens a list with
 //! each one's name, what it does now and its last words. The window only shows what the status of the host says; nothing here speaks to a helper.
 
+use lico_gui_primitives::lang;
 use cosmic_text::Color;
 use serde_json::{json, Value};
 use winit::event::KeyEvent;
@@ -175,16 +176,19 @@ impl App {
         controls::fill(buf, width, height, [pop[0], pop[1], pop[2], pop[1] + lh + 2.0 * s], 0xFF18_2938);
         let cols = ((pop[2] - pop[0] - 16.0 * s) / char_w).max(16.0) as usize;
         let title = if list.len() > shown { format!("{title}: {} to {} of {}  -  the wheel shows more  -  Esc hides", first + 1, first + shown, list.len()) } else { format!("{title}  -  Esc hides") };
-        controls.text(fs, swash, buf, width, height, pop[0] + 8.0 * s, pop[1] + s, pop[2] as i32, &clip_cols(&title, cols), Color::rgb(0x64, 0xE2, 0xCB));
-        let longest = |of: fn(&ListLine) -> &str| list.iter().map(|line| super::ui::display_cols(of(line))).max().unwrap_or(0);
+        controls.text(fs, swash, buf, width, height, pop[0] + 8.0 * s, pop[1] + s, pop[2] as i32, &clip_cols(&lang::say(&title), cols), Color::rgb(0x64, 0xE2, 0xCB));
+        let longest = |of: fn(&ListLine) -> &str| list.iter().map(|line| super::ui::display_cols(&lang::say(of(line)))).max().unwrap_or(0);
         let (name_cols, state_cols) = (longest(|line| &line.name).min((cols / 4).clamp(8, 28)), longest(|line| &line.state).min((cols / 4).clamp(10, 24)));
         let mut rows = Vec::new();
         for (i, line) in list.iter().skip(first).take(shown).enumerate() {
             let y = pop[1] + lh + 5.0 * s + i as f32 * lh;
             let (x0, x1) = (pop[0] + 8.0 * s, pop[0] + 8.0 * s + (name_cols + 2) as f32 * char_w);
             let x2 = x1 + (state_cols + 2) as f32 * char_w;
+            let own = lang::as_is();
             controls.text(fs, swash, buf, width, height, x0, y, x1 as i32, &clip_cols(&line.name, name_cols), Color::rgb(0xEC, 0xF3, 0xFA));
-            controls.text(fs, swash, buf, width, height, x1, y, x2 as i32, &clip_cols(&line.state, state_cols), line.tone);
+            drop(own);
+            controls.text(fs, swash, buf, width, height, x1, y, x2 as i32, &clip_cols(&lang::say(&line.state), state_cols), line.tone);
+            let _own = lang::as_is();
             controls.text(fs, swash, buf, width, height, x2, y, pop[2] as i32, &clip_cols(&line.text, cols.saturating_sub(name_cols + state_cols + 4)), Color::rgb(0xB8, 0xC4, 0xD2));
             rows.push(format!("{} | {} | {}", line.name, line.state, line.text));
         }

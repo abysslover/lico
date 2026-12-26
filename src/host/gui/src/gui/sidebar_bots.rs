@@ -109,7 +109,7 @@ impl App {
         let limit = mem_y - lh;
         let row_h = lh + 6.0 * s;
         if lines.is_empty() {
-            controls.text(fs, swash, buf, width, height, 6.0 * s, y, x_right as i32, &clip_cols(EMPTY, max_cols), dim);
+            controls.text(fs, swash, buf, width, height, 6.0 * s, y, x_right as i32, &super::sidebar_render::clip_said(EMPTY, max_cols), dim);
         }
         let mut group_global = false;
         let mut line_no = 0usize;
@@ -140,7 +140,9 @@ impl App {
             controls.text(fs, swash, buf, width, height, r[2] - mark_w, y + 3.0 * s, r[2] as i32, line.mark, tone);
             let text = if line.place.is_empty() { line.name.clone() } else { format!("{}  {}", line.name, tail_path(&line.place, 24)) };
             let avail = (((r[2] - mark_w - r[0] - 8.0 * s).max(32.0)) / (char_w * s)) as usize;
+            let own = lico_gui_primitives::lang::as_is();
             controls.text(fs, swash, buf, width, height, r[0] + 7.0 * s, y + 3.0 * s, (r[2] - mark_w) as i32, &clip_cols(&text, avail), ink);
+            drop(own);
             controls.target(r, Action::SidebarBotEntry(shown.len()));
             shown.push(line.session.clone());
             line_no += 1;

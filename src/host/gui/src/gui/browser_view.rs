@@ -427,7 +427,7 @@ impl App {
                 focus = false;
             }
         }
-        self.ui.browser.page_focus = focus;
+        self.dirty |= std::mem::replace(&mut self.ui.browser.page_focus, focus) != focus; // the bar just painted says the other
         let mut calls: Vec<(Value, BrowserJob)> = Vec::new();
         let mut watches: Vec<(String, u64, u64)> = Vec::new();
         for t in &mut self.ui.browser.tabs {

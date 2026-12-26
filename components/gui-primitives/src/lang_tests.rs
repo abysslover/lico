@@ -1,0 +1,110 @@
+use super::{as_is, say, scoped, Lang, Table};
+
+fn korean(text: &str) -> String {
+    let _scope = scoped(Lang::Korean);
+    say(text).into_owned()
+}
+
+#[test]
+fn a_language_has_a_word_a_name_and_a_next_one_and_all_come_round() {
+    for lang in Lang::ALL {
+        assert_eq!(Lang::of_word(lang.word()), Some(lang));
+    }
+    assert_eq!((Lang::of_word("KO"), Lang::of_word("")), (None, None));
+    assert_eq!((Lang::default(), Lang::English.next(), Lang::Korean.next()), (Lang::English, Lang::Korean, Lang::English));
+    assert_eq!((Lang::English.name(), Lang::Korean.name()), ("English", "한국어"));
+}
+
+#[test]
+fn a_text_is_said_in_the_language_of_the_scope_only_and_the_scope_gives_back_what_it_found() {
+    assert_eq!(say("New session"), "New session", "outside of a frame nothing is changed");
+    let outer = scoped(Lang::Korean);
+    assert_eq!(say("New session"), "새 대화");
+    {
+        let _own = as_is();
+        assert_eq!(say("New session"), "New session", "a name that a person gave stays");
+        assert_eq!(say("보관됨"), "보관됨");
+    }
+    assert_eq!(say("New session"), "새 대화", "and after it the language is there again");
+    {
+        let _english = scoped(Lang::English);
+        assert_eq!(say("New session"), "New session");
+        assert_eq!(say("읽기 전용 (sleep)"), "Read only (sleep)", "the few Korean texts of the sources");
+        assert_eq!(say("한글 이름"), "한글 이름");
+    }
+    drop(outer);
+    assert_eq!(say("New session"), "New session");
+}
+
+#[test]
+fn a_text_nobody_put_into_the_language_stays_as_it_is_and_so_do_its_spaces() {
+    for text in ["an answer nobody translated", "", " ", "12:30", "/work/lico/New session", "한국어"] {
+        assert_eq!(korean(text), text);
+    }
+    assert_eq!(korean("   New session "), "   새 대화 ");
+}
+
+#[test]
+fn holes_keep_what_stands_in_them_and_say_what_is_known_but_never_a_quoted_name() {
+    let table = Table::of("# a remark\n{} of {} => {1} 중 {0}\nRenamed to '{}'. => '{}'(으)로 바꿨습니다.\nTheme: {} => 테마: {}\ndark => 어두움\n{#} tasks => 작업 {}개\nTheme: {} now => 지금 테마: {}\n{} rows{}{}. => {}줄{}{}.\nno arrow here");
+    let say = |text: &str| table.say(text, 0);
+    assert_eq!(say("3 of 7").as_deref(), Some("7 중 3"));
+    assert_eq!(say("Theme: dark").as_deref(), Some("테마: 어두움"));
+    assert_eq!(say("Theme: blue").as_deref(), Some("테마: blue"));
+    assert_eq!(say("Theme: dark now").as_deref(), Some("지금 테마: 어두움"), "the form with the most letters of its own goes first");
+    assert_eq!(say("Renamed to 'dark'.").as_deref(), Some("'dark'(으)로 바꿨습니다."));
+    assert_eq!(say("12 tasks").as_deref(), Some("작업 12개"));
+    assert_eq!(say("5 rows of 7, cut.").as_deref(), Some("5줄 of 7, cut."), "holes that touch lose nothing");
+    assert_eq!((say("my tasks"), say("no arrow here"), say("# a remark")), (None, None, None));
+}
+
+#[test]
+fn a_line_of_several_texts_is_said_piece_by_piece() {
+    let table = Table::of("Name => 이름\nSize => 크기\nIt is gone. => 없어졌습니다.\nLook again. => 다시 보세요.\non => 켜짐\noff => 꺼짐");
+    let say = |text: &str| table.say(text, 0);
+    assert_eq!(say("Name  Size").as_deref(), Some("이름  크기"));
+    assert_eq!(say("Size      Name").as_deref(), Some("크기      이름"), "a column begins where it began: the word takes as many columns");
+    assert_eq!(say("Name          x").as_deref(), Some("이름          x"), "four columns each");
+    assert_eq!(say("on        Name").as_deref(), Some("켜짐      이름"), "a longer word takes from the gap");
+    assert_eq!(say("Name | my own | off").as_deref(), Some("이름 | my own | 꺼짐"));
+    assert_eq!(say("on, off").as_deref(), Some("켜짐, 꺼짐"));
+    assert_eq!(say("on, however"), None, "a half of a sentence is not said alone");
+    assert_eq!(say("It is gone. Look again.").as_deref(), Some("없어졌습니다. 다시 보세요."));
+    assert_eq!((say("It is gone. Nobody knows."), say("a  b")), (None, None));
+}
+
+#[test]
+fn every_line_of_the_tables_is_whole_and_its_holes_are_those_of_the_source() {
+    for (name, file) in [("en", include_str!("../lang/en.txt")), ("ko", include_str!("../lang/ko.txt"))] {
+        let mut seen = std::collections::HashSet::new();
+        for line in file.lines().filter(|l| !l.starts_with("# ")) {
+            let (from, into) = line.split_once(" => ").unwrap_or_else(|| panic!("{name}: no arrow in {line:?}"));
+            assert!(seen.insert(from), "{name}: twice: {from}");
+            assert!(!into.trim().is_empty() && from.trim() == from && into.trim() == into, "{name}: {line:?}");
+            let holes = from.matches("{}").count() + from.matches("{#}").count();
+            let given: Vec<&str> = into.split('{').skip(1).filter_map(|rest| rest.split_once('}')).map(|(which, _)| which).collect();
+            let numbered = given.iter().all(|which| which.parse::<usize>().is_ok_and(|n| n < holes));
+            assert!(numbered || given.len() <= holes && given.iter().all(|which| which.is_empty()), "{name}: the holes of {line:?}");
+        }
+        assert!(seen.len() > 3, "{name}");
+    }
+}
+
+#[test]
+fn a_known_text_is_said_behind_a_mark_in_a_button_and_after_a_title() {
+    let _korean = scoped(Lang::Korean);
+    assert_eq!(say("v Tools"), "v \u{b3c4}\u{ad6c}");
+    assert_eq!(say("[ Send ]"), "[ \u{bcf4}\u{b0b4}\u{ae30} ]");
+    assert_eq!(say("Tools / just now / Tools"), "Tools / \u{bc29}\u{ae08} / \u{b3c4}\u{ad6c}", "the title is somebody's");
+    assert_eq!(say("v nothing the table has"), "v nothing the table has");
+    let page = say("Page 1 / 3  (9 entries, hidden: off)  |  F9 refresh");
+    assert!(page.starts_with("1/3\u{cabd}  (9\u{ac1c}, "), "a number takes one word, so the longer form wins: {page}");
+}
+
+#[test]
+fn sentences_are_said_together_when_two_of_them_are_one_text_of_the_table() {
+    let _korean = scoped(Lang::Korean);
+    let pair = "The session ends. Its conversation stays in Chats, where a click opens it again.";
+    let said = say(&format!("{pair} The answer that is being written is cut.")).into_owned();
+    assert!(said.starts_with(&*say(pair)) && !said.contains("The "), "{said}");
+}

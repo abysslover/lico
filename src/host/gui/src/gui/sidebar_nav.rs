@@ -587,7 +587,7 @@ impl App {
 
         if bms.is_empty() {
             let max_c = ((pop_w - 12.0 * s) / (char_w * s)).max(12.0) as usize;
-            let msg = clip_cols("No bookmarks yet (click \u{2606} to save)", max_c);
+            let msg = super::sidebar_render::clip_said("No bookmarks yet (click \u{2606} to save)", max_c);
             controls.text(fs, swash, buf, width, height, x0 + 6.0 * s, y0 + 2.0 * s, (x0 + pop_w - 4.0 * s) as i32, &msg, muted);
             self.ui.sidebar.geom.bookmark_items.clear();
             return;
@@ -612,6 +612,7 @@ impl App {
             let mark = if active { "\u{2605} " } else { "  " };
             let shown = clip_cols(&format!("{mark}{}", bm.label), label_cols);
             let main_r = [r[0], r[1], r[2] - rm_w, r[3]];
+            let _own = lico_gui_primitives::lang::as_is();
             let rm_r = [r[2] - rm_w, r[1], r[2], r[3]];
             controls.text(
                 fs,

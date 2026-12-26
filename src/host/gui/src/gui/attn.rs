@@ -158,6 +158,7 @@ impl App {
             self.dirty = true;
         }
         self.sync_theme(settings);
+        self.sync_language(settings);
         let chat_detail = settings["chat_verbosity"] == json!("detail");
         if chat_detail != self.ui.chat_detail {
             self.ui.chat_detail = chat_detail;

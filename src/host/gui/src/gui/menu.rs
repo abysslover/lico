@@ -72,6 +72,8 @@ pub enum Cmd {
     FontReset,
     /// The theme button's press (`M24-P11d`): dark, light, system, and round again. It has no line in a menu, as the other buttons of the bar that are pictures.
     CycleTheme,
+    /// The line of the Settings group that goes round the languages of the window (`M33-P06`).
+    CycleLanguage,
     /// The word search of the whole machine (`M25-P28e`): the magnifier of the bar opens it, and presses it again to close it. It has no line in a menu either.
     Words,
     ToggleClipWrite,
@@ -128,7 +130,7 @@ pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
         Cmd::FindLlm | Cmd::SandboxRunner | Cmd::ToggleVirtualDisplay => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
         Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleEvents => "Show",
-        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
+        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
         _ => return None,
     })
 }
@@ -330,6 +332,7 @@ impl App {
                         cmd: Cmd::ToggleFoldAnswers,
                         reason: panel_reason,
                     },
+                    Entry { label: super::lang_host::label(self.ui.language), key: "", cmd: Cmd::CycleLanguage, reason: None },
                     Entry { label: self.native_menu_label("claude"), key: "", cmd: Cmd::ToggleNativeClaude, reason: panel_reason },
                     Entry { label: self.native_menu_label("codex"), key: "", cmd: Cmd::ToggleNativeCodex, reason: panel_reason },
                 ]);
@@ -415,6 +418,7 @@ impl App {
             Cmd::NewTerminal => self.terminal_open_here(),
             Cmd::NewLocalBrowser => self.browser_prompt(true),
             Cmd::CycleTheme => self.cycle_theme(),
+            Cmd::CycleLanguage => self.cycle_language(),
             Cmd::Words => self.words_toggle(),
             Cmd::BotHere => self.bot_here(),
             Cmd::Dashboard => self.dashboard_toggle(),

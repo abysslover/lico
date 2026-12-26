@@ -1,6 +1,7 @@
 //! `M31-P07m`: a question laid over the conversation, as an approval is (the owner's words of 2026-12-25: the conversation stays in sight and a window asks what to do, instead of a screen that takes
 //! its place). What is asked is a list of lines with their looks, the ones a panel has; this gives them a box in the middle of the conversation, dims what lies behind and takes the clicks.
 
+use lico_gui_primitives::lang;
 use cosmic_text::{Color, SwashCache};
 use serde_json::{json, Value};
 
@@ -65,6 +66,8 @@ impl App {
         block([x0 + edge, y0 + edge, x1 - edge, y1 - edge], MODAL_BG);
         block([x0 + edge, y0 + edge, x1 - edge, head], HEAD);
         block([x0 + edge, head, x1 - edge, head + s.round().max(1.0)], DIVIDER);
+        let card = self.context_asked().is_none();
+        let said: Vec<bool> = lines.iter().map(|line| self.card_says(&line.text)).collect();
         let ranges: Vec<Option<(f32, f32)>> = (0..lines.len()).map(|i| head + 0.25 * pad + i as f32 * lh).map(|y| (y + lh <= y1).then_some((y, y + lh))).collect();
         if let Some(fs) = self.font_system.as_mut() {
             let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
@@ -74,6 +77,7 @@ impl App {
             for (i, line) in lines.iter().enumerate() {
                 let Some((top, end)) = ranges[i] else { continue };
                 if line.look == Look::Plain {
+                    let _own = (card && !said[i]).then(lang::as_is);
                     controls.text(fs, swash, buf, width, height, x0 + pad, top, (x1 - 0.5 * pad) as i32, &line.text, Color::rgb(0xEE, 0xF2, 0xF8));
                 }
                 if line.row != Row::Nothing {
@@ -100,12 +104,13 @@ impl App {
             0 => 70, // before the first frame
             wide => wide.saturating_sub(16).max(20),
         };
+        let _language = lang::scoped(self.ui.language); // (the rows of an explanation are as many for a press as they are for the eye)
         let mut lines = vec![plain(format!("  {said}")), plain("  Every answer reads all of it again: a long one is slower and costs more.".into()), plain(" ".into())];
         for Choice { key, label, means, best } in choices {
             let tag = if best { "Recommended".to_string() } else { String::new() };
             let text = format!("  {key}  {label}{}", if best { "   (recommended)" } else { "" });
             lines.push(Line { text, row: Row::Option(key.into()), look: Look::Radio { on: false, label: label.into(), tag, focused: false } });
-            for means in wrap_cols(&means, cols) {
+            for means in wrap_cols(&lang::say(&means), cols) {
                 let text = format!("        {means}");
                 lines.push(Line { row: Row::Part(key.into()), look: Look::More(text.clone()), text });
             }

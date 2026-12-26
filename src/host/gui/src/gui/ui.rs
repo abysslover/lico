@@ -117,7 +117,7 @@ pub struct UiState {
     pub menu_geom: MenuGeom,
     pub toolbar_geom: toolbar::ToolbarGeom,
     pub(crate) files_back: Option<Box<super::panel::files_ui::Explorer>>, // the files window that a question of its own stands over (`files_press.rs`)
-    pub tab_scroll: usize, pub tab_ensure_visible: bool, pub tab_drag: Option<tab_drag::TabDrag>, pub folder_tabs: folder_tabs::FolderTabs, pub tabs_geom: tabs::TabsGeom, pub telemetry_geom: telemetry::TelemetryGeom, pub sidebar: super::sidebar::SidebarState, pub calls: super::call_view::CallViewState, pub mention: super::mention_popup::MentionPopupState, pub sandbox: Option<super::sandbox_ui::SandboxUi>, pub expanded_tools: std::collections::HashSet<(String, i64)>, pub block_fold: super::block_fold::State, pub theme: super::theme_host::State, pub links: filelink::State,
+    pub tab_scroll: usize, pub tab_ensure_visible: bool, pub tab_drag: Option<tab_drag::TabDrag>, pub folder_tabs: folder_tabs::FolderTabs, pub tabs_geom: tabs::TabsGeom, pub telemetry_geom: telemetry::TelemetryGeom, pub sidebar: super::sidebar::SidebarState, pub calls: super::call_view::CallViewState, pub mention: super::mention_popup::MentionPopupState, pub sandbox: Option<super::sandbox_ui::SandboxUi>, pub expanded_tools: std::collections::HashSet<(String, i64)>, pub block_fold: super::block_fold::State, pub theme: super::theme_host::State, pub language: lico_gui_primitives::lang::Lang, pub links: filelink::State,
     pub ticks: u64, pub said: super::state_line::Said, // the state line written last (`M30-P05`)
     pub copied: u64,
     pub clip_tx: Option<mpsc::Sender<clip::Job>>,

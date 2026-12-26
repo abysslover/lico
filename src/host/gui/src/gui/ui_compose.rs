@@ -3,12 +3,13 @@
 use super::pixels::{keep_rows, line_extent, Lines, Mode};
 use super::filelink::filetitle;
 use super::*;
+use lico_gui_primitives::lang;
 
 impl App {
     /// Composes the window into `buf` (`age` as softbuffer says it: 1 when the buffer still holds the last presented frame) and says when the layout
     /// was done and the painting; none when nothing could be drawn. The scroll step (see scroll.rs) lives here.
     pub(crate) fn compose(&mut self, buf: &mut [u32], width: usize, height: usize, age: u8) -> Option<(Instant, Instant)> {
-        let mut buf = buf; let _theme = super::super::theme::scoped(self.ui.theme.mode()); let _look = lico_gui_primitives::look::scoped(&self.ui.look.colors); // M24-P11d: every colour of this frame goes through the theme
+        let mut buf = buf; let _theme = super::super::theme::scoped(self.ui.theme.mode()); let _look = lico_gui_primitives::look::scoped(&self.ui.look.colors); let _language = lang::scoped(self.ui.language); // M24-P11d: every colour of this frame goes through the theme
         self.workspace_follow(); // M29-P19: the strip is the one of the folder the left side shows now
         if self.page_active() {
             self.ui.composed = None; // the page is painted over the frame: every frame is a full repaint
@@ -29,7 +30,11 @@ impl App {
         let text_w = main_w.saturating_sub((4 + 4) * s as usize + gutter); // the text starts 4 logical pixels right of the list and keeps 4 from the window edge
         let cols = (text_w as f32 / (self.char_w() * s)).max(10.0) as usize;
         let area_rows = ((height as f32 - chat_top) / lh) as usize;
-        let pv = self.prompt_view(cols, area_rows); // the input box and the line under it, or the one line of a panel
+        let mut pv = self.prompt_view(cols, area_rows); // the input box and the line under it, or the one line of a panel
+        if pv.caret.is_none() && self.ui.panel.is_none() {
+            pv.rows.iter_mut().filter(|row| !row.starts_with("> ")).for_each(|row| *row = lang::say(row).into_owned()); // (a row of the window's: what the keys do, why nothing can be typed)
+        }
+        pv.note = pv.note.map(|note| lang::say(&note).into_owned());
         let n_prompt = pv.rows.len() + pv.note.is_some() as usize;
         if self.ui.panel.is_some() { (self.ui.panel_rows, self.ui.panel_cols) = (area_rows.saturating_sub(4 + n_prompt), cols); self.files_fit(); }
         let (panel_view, over_chat) = (self.full_panel_view(), self.over_chat());
@@ -50,12 +55,13 @@ impl App {
         self.ui.bar = bar.clone();
         let status = self.status_line(panel_view.is_some());
         let rows_avail = area_rows.saturating_sub(3 + has_header as usize + search_bar.is_some() as usize + status.is_some() as usize + show_telem as usize + n_prompt - 1).saturating_sub(1); // one more row than before: the path bar
+        let status_said = status.as_deref().map(lang::say);
         self.ui.fill = (rows_avail, cols);
         let is_tx = panel_view.is_none(); let link_ctx = self.file_link_ctx(panel_view.is_some());
         let browser_rows = if panel_view.is_none() && self.page_active() { Some(rows_avail) } else { None }; let on_bar = self.browser_active(); // (the browser view has its bar at the top: M22-P05a)
         let (lines, raw_end): (Vec<(usize, i64, String, u16)>, usize) = match &panel_view {
             Some((_, body)) => {
-                let v: Vec<_> = body.iter().enumerate().map(|(i, l)| (i, i as i64, l.clone(), 0u16)).collect();
+                let v: Vec<_> = self.panel_said(body).into_iter().enumerate().map(|(i, l)| (i, i as i64, l, 0u16)).collect();
                 let n = v.len();
                 (v, n)
             }
@@ -86,10 +92,10 @@ impl App {
             }
         }
         self.ui.unfilled = is_tx && first == 0 && used < rows_avail;
-        let mut text = if on_bar { " ".to_string() } else if has_header { header } else { String::new() }; // the bar is painted over the first line
+        let mut text = if on_bar { " ".to_string() } else if has_header { lang::say(&header).into_owned() } else { String::new() }; // the bar is painted over the first line
         if let Some(sb) = &search_bar {
             if has_header { text.push('\n'); }
-            text.push_str(&clean(sb));
+            text.push_str(&lang::say(&clean(sb)));
         }
         let base = has_header as usize + search_bar.is_some() as usize; let top_lines = base > 0; // the header, then the search bar: the lines in front of the transcript's
         // Shaping a mixed-script line is what a frame costs (about 37 of its 39 ms), so a line whose text and style are unchanged keeps its
@@ -112,7 +118,7 @@ impl App {
                 (tag, l.3, l.2.as_str(), titles)
             }));
             wanted.extend(std::iter::repeat_n(plain(" "), blank)); // (a space: an empty line would have no height)
-            wanted.extend(status.as_deref().map(plain));
+            wanted.extend(status_said.as_deref().map(plain));
             wanted.extend(pv.rows.iter().chain(&pv.note).map(|s| plain(s.as_str())));
             prev_styles.clear();
             prev_styles.reserve(wanted.len());
