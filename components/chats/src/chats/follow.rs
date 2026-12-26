@@ -195,10 +195,14 @@ fn tick(shared: &Shared, tracks: &mut HashMap<String, Track>, port: &dyn Account
 pub fn start(shared: Arc<Shared>, port: Arc<dyn AccountsPort>) {
     std::thread::spawn(move || {
         let mut tracks: HashMap<String, Track> = HashMap::new();
+        let mut lookers = HashMap::new();
         loop {
             std::thread::sleep(every());
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tick(&shared, &mut tracks, port.as_ref()))).is_err() {
                 tracks.clear(); // a look that failed is made again from the files
+            }
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::helpers::tick(&shared, &mut lookers, port.as_ref()))).is_err() {
+                lookers.clear();
             }
         }
     });

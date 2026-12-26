@@ -9,6 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.63 — 2026-12-26 (`M31-P07z`)
+
+- **The helpers of an agy conversation are shown under it.** When agy gives work to sub-agents or a swarm, a line says how many work and how many wait, and `Show helpers` lists each with its state and its last words. The strip says `idle | BG: 2` when the conversation rests and its helpers go on. `lico-agy-store 0.0.2`, `lico-chats 0.0.17`.
+
 ## 0.10.62 — 2026-12-26 (`M31-P07y`)
 
 - **Back to the newest words at once.** However far up you read, `End`, the wheel at the bottom or the button `Newest words (End)` shows the end from the window's own memory. While older words are on the screen a line says so.

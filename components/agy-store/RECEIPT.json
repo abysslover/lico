@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 10.1,
-    "peak_mib": 8.9,
-    "wall_s": 1.03
+    "compile_s": 6.1,
+    "peak_mib": 8.7,
+    "wall_s": 0.1
   },
-  "date": "2026-12-25",
-  "hash": "d8cef1e96aa03bb28b3cea28fd217e8b267e274a4227423a820e27225e89691f",
+  "date": "2026-12-26",
+  "hash": "2a31ab7334f5b982119d35a7b90123366d7019122848e5ebc9f824de1def14e3",
   "inputs": {
     "dependencies": [
       {
@@ -22,11 +22,11 @@
     "files": [
       [
         "Cargo.toml",
-        "6cd12a41667b6cf96c1c012dd717f3e454e08a5f7ff46f964ebf3d0d699c6956"
+        "f1a33d17e3e2637c021362223f3fbf45ce4880999f183a2e470390b11a2c3f9a"
       ],
       [
         "SPEC.md",
-        "0f6875df98c94fda30f56bc1938a633ec983987f033c29fce69cf1290f0b2309"
+        "4e0465bf931a5ef68e24c442333e3642fc5742f0e173971fcb5d31cd331dfb2e"
       ],
       [
         "fixtures/format.db",
@@ -74,7 +74,7 @@
       ],
       [
         "src/lib.rs",
-        "f836060fe3c6188f7291f44b2c86974bd8b5ee1877906b2ff3657a43604f2ac6"
+        "735f45d1b98d493e6cdd60f5e895454d28195e34877ae30bb32c71ce94e2c207"
       ],
       [
         "src/proto.rs",
@@ -102,19 +102,19 @@
       ],
       [
         "tests/contract.rs",
-        "b23d9e1823e5669a117dac2caebc13663553260052284512dc79f41e2b9c5dd5"
+        "ea9e5e6b3ed9d480660266f1e9538ae152fbec60590d367376196801f92a3533"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 44,
+    "count": 45,
     "failed": 0,
     "ignored": 0,
-    "passed": 44
+    "passed": 45
   },
-  "surface_hash": "87eee9ee4663cfca4314ee2b9f5d00a54277eaff93a9131e37add8f269e00651",
+  "surface_hash": "bcdc30c06cf4727dfbcd5b1e0959d181dcf8a1a1980a09f4d9175cbf8bc55b26",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.1"
+  "version": "0.0.2"
 }

@@ -37,7 +37,7 @@ impl App {
         let header = panel_view.as_ref().map_or_else(|| self.header_text(), |v| self.panel_header(v.0.clone()));
         let menu_open = self.ui.menu_open;
         let sb_mode = self.sidebar_shown();
-        let overlay_menu = menu_open.is_some() || self.files_host_popup_open() || self.sidebar_host_popup_open() || self.sidebar_bookmarks_popup_open() || self.active_call_open() || self.mention_popup_shown() || self.ui.sandbox.is_some();
+        let overlay_menu = menu_open.is_some() || self.files_host_popup_open() || self.sidebar_host_popup_open() || self.sidebar_bookmarks_popup_open() || self.active_call_open() || self.mention_popup_shown() || self.helpers_open() || self.ui.sandbox.is_some();
         let menu_sel = self.ui.menu_sel;
         let menu_entries = menu_open.map(|m| self.menu_rows(m)).unwrap_or_default();
         let tool_entries = if self.ui.menu { self.toolbar_entries() } else { Vec::new() };

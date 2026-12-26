@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 7.0,
-    "peak_mib": 60.5,
-    "wall_s": 0.48
+    "compile_s": 6.1,
+    "peak_mib": 57.8,
+    "wall_s": 0.49
   },
-  "date": "2026-12-25",
-  "hash": "3ef7ba83e728148c1b017cc8bdd590e11a7dc8ebc95f11193d0875355569bb65",
+  "date": "2026-12-26",
+  "hash": "07da6721133ca0ef63c2500d2e1047dc6c507722bc7a1eee8be6d8cc1f6b30a7",
   "inputs": {
     "dependencies": [
       {
-        "hash": "87eee9ee4663cfca4314ee2b9f5d00a54277eaff93a9131e37add8f269e00651",
+        "hash": "bcdc30c06cf4727dfbcd5b1e0959d181dcf8a1a1980a09f4d9175cbf8bc55b26",
         "name": "lico-agy-store"
       },
       {
@@ -110,7 +110,7 @@
     "ignored": 0,
     "passed": 44
   },
-  "surface_hash": "164d537011565c34c2ea8b3b430944c4a00d7e76b8fd9cc1e595cdd0da194c58",
+  "surface_hash": "fdd44e15dad8aac91d48ecf370d96bbdb11dcda2bab9ce8726ba680f04c8097e",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.1"
 }

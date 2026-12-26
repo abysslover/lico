@@ -13,7 +13,7 @@ from lico_measure.rig import Client, Xvfb, private_dir
 
 from tests import agy_store_db as db
 from tests.test_agy_resume import CONVERSATION, EARLIER, opened as resumes
-from tests.test_agy_session import agy_host, folder_in
+from tests.test_agy_session import agy_host, folder_in, simulator_args
 from tests.test_agy_store_resume import put_store
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.domain_helpers import program_args
@@ -183,3 +183,60 @@ def test_a_conversation_at_work_is_opened_with_its_last_sayings_the_box_at_the_b
             assert wait_for(lambda: w.ui()["input"] == "hello") and w.ui()["scroll"] > 0, "a word can be written wherever the person looks"
             if os.environ.get("LICO_M25_SCREENS"):
                 w.png(Path(os.environ["LICO_M25_SCREENS"]) / "chat_3_up.png")
+
+
+def put_helpers(directory, members, subs):
+    """The files the real program keeps of its helpers (their shape as agy 1.6.4 wrote it): `members` is name -> (conversation, wake_mode), `subs` is conversation -> (role, store rows)."""
+    kept = Path(directory) / "home" / ".gemini" / "antigravity-cli" / "brain" / CONVERSATION / ".system_generated"
+    (kept / "swarm").mkdir(parents=True, exist_ok=True)
+    (kept / "subagents").mkdir(exist_ok=True)
+    one = lambda conversation, role, wake: {"conversation_id": conversation, "role": role, "phase": "RUNNING", "wake_mode": wake, "killed": False}
+    listed = {"coordinator": one(CONVERSATION, "coordinator", "working"), **{name: one(c, "worker", wake) for name, (c, wake) in members.items()}}
+    (kept / "swarm" / "members.json").write_text(json.dumps({"members": listed}), encoding="utf-8")
+    (kept / "swarm" / "board.jsonl").write_text("".join(json.dumps({"seq": n, "agent": "coordinator", "kind": "brief", "text": f"@{name} the work of {name}"}) + "\n" for n, name in enumerate(members, 1)), encoding="utf-8")
+    for conversation, _wake in members.values():
+        put_store(directory, long_turns(1), conversation=conversation)
+    for conversation, (role, rows) in subs.items():
+        put_store(directory, rows, conversation=conversation)
+        (kept / "subagents" / f"{conversation}.json").write_text(json.dumps({"conversationId": conversation, "subagentDescriptor": {"typeName": "self", "role": role}, "state": "SUBAGENT_STATE_ALIVE"}), encoding="utf-8")
+
+
+def test_the_sub_agents_and_the_swarm_of_a_conversation_are_told_under_it_and_listed_with_a_click():
+    """M31-P07z: the program tells nothing of its helpers over its connection; the host reads the files it keeps of them, and the window says how many work and lists them."""
+    working = long_turns(1) + [(2, db.TOOL, db.payload(db.TOOL, 1_764_000_100), 2)]
+    with usual_umask(), private_dir() as directory:
+        with ProductWindow(host_binary=LICO, host_args=simulator_args(Path(directory) / "agy_received.txt"), before_window=last_in(lambda w: Path(w.directory)), env_extra={"LICO_FOLLOW_EVERY_MS": "250"}) as w:
+            home, conn = Path(w.directory), Conn(w.socket)
+            put_store(home, long_turns(2))
+            Path(directory, "agy_received.txt.sessions").write_text(json.dumps({CONVERSATION: EARLIER}), encoding="utf-8")
+            put_helpers(home, {"left-over": ("l-1", "working")}, {})                     # of an earlier start of the program
+            for name in home.glob("home/.gemini/antigravity-cli/conversations/l-1.db"):
+                os.utime(name, (1_764_000_000, 1_764_000_000))
+            made = conn.call(op="session.create", kind="agy", cwd=str(home), resume_id=CONVERSATION)
+            assert made["ok"] == 1, made
+            sid = made["session"]
+            told = lambda: next(s for s in conn.call(op="status")["sessions"] if s["session"] == sid)
+            wait_for(lambda: resumes(Path(directory) / "agy_received.txt") == [("session/resume", CONVERSATION)])
+            time.sleep(0.8)                                                                       # three looks of the host
+            assert "helpers" not in told() and "background" not in told(), told()
+
+            put_helpers(home, {"busy": ("b-1", "working"), "waiter": ("w-1", "mentions")}, {"s-1": ("Code Reader", working), "s-2": ("Quick Look", long_turns(1))})
+            row = wait_for(lambda: (r := told()).get("background") == 2 and len(r["helpers"]) == 4 and r)
+            assert {(h["name"], h["state"]) for h in row["helpers"]} == {("busy", "works"), ("Code Reader", "works"), ("waiter", "waits"), ("Quick Look", "done")}, row["helpers"]
+            assert next(h["text"] for h in row["helpers"] if h["name"] == "busy") == "the work of busy"
+
+            w.click(*w.tab_body(sid))
+            u = wait_for(lambda: (u := w.ui())["selected"] == sid and u["helpers"]["button"] and u)
+            assert u["activity_line"] == "2 helpers at work, 1 waits" and u["helpers"]["rows"] == [], (u["activity_line"], u["helpers"])
+            middle = lambda r: ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
+            w.click(*middle(u["helpers"]["button"]))
+            u = wait_for(lambda: (u := w.ui())["helpers"]["open"] and u["helpers"]["rect"] and u)
+            assert len(u["helpers"]["rows"]) == 4 and all("at work" in r for r in u["helpers"]["rows"][:2]), u["helpers"]
+            if os.environ.get("LICO_M25_SCREENS"):
+                w.png(Path(os.environ["LICO_M25_SCREENS"]) / "helpers.png")
+            xdo(w.xvfb.display, "key", "Escape")
+            wait_for(lambda: not w.ui()["helpers"]["open"])
+
+            put_helpers(home, {}, {"s-1": ("Code Reader", long_turns(1))})                     # the swarm has ended and the last one has answered
+            wait_for(lambda: "background" not in told())
+            wait_for(lambda: w.ui()["activity_line"] == "")

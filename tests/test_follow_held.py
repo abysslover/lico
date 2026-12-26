@@ -18,7 +18,7 @@ from lico_measure.rig import private_dir
 
 from tests import agy_store_db as db
 from tests.account_helpers import account
-from tests.test_agy_resume import CONVERSATION, EARLIER, opened
+from tests.test_agy_resume import EARLIER, opened
 from tests.test_agy_session import agy_host, folder_in, status_of
 from tests.test_agy_store_resume import put_store, turns
 from tests.domain_helpers import _records
@@ -26,6 +26,7 @@ from tests.test_chats_resume_latest import _claude_lines, _host, _text
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_seeded_times import at, epoch, secs_of
 
+CONVERSATION = "7c1d5e90-2a6b-4f38-8b17-5e0f9a3c6d24"  # its own: a process of this file holds it, and the host sees every process of the user, so another file that uses the same one at that time would be refused
 FAST = {"LICO_FOLLOW_EVERY_MS": "250", "LICO_HELD_KEEP_MS": "250"}   # the host looks every quarter of a second, not every two or three (the knobs only ever shorten)
 LOOKS = 1.5   # what a test that expects nothing to appear waits: six looks of the host, where it was two and a quarter looks of 4.5 seconds at the person's own two
 LATE = 1_764_100_000   # long after the seconds of the first turns of the store, so that the time of opening cannot be mistaken for it
@@ -57,7 +58,7 @@ def add(writer, idx, step_type, body, status=3):
 def agy_session(directory):
     """A resumed agy conversation whose store is on disk (the first three turns), the session opened, its first lines in the log."""
     folder = folder_in(directory)
-    path = put_store(directory, turns(3))
+    path = put_store(directory, turns(3), conversation=CONVERSATION)
     Path(directory, "agy_received.txt.sessions").write_text(json.dumps({CONVERSATION: EARLIER}), encoding="utf-8")
     host, log, received = agy_host(directory, FAST)
     conn = Conn(host.socket)

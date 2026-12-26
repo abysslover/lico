@@ -96,7 +96,7 @@ pub struct UiState {
     pub surface: Option<Surface<Arc<Window>, Arc<Window>>>,
     pub scroll: usize,
     pub scroll_cut: usize, // of the line that ends at the bottom of the screen, how many of its pieces are below it (`long_line.rs`)
-    pub behind: bool, pub newest: super::newest::Newest, // what is held does not end at the newest line: the newest ones are aside (`newest.rs`)
+    pub behind: bool, pub newest: super::newest::Newest, pub helpers: super::helpers::Board, // what is held does not end at the newest line: the newest ones are aside (`newest.rs`)
     pub oldest_known: i64,
     pub history_pending: bool, pub history_before: i64, pub fill: (usize, usize), pub unfilled: bool, pub ask_mark: Option<usize>, pub ask_more: usize, // the rows and columns the transcript was laid out in; a screen that is not full (`scroll_rows.rs`)
     pub history_requests: u64,
@@ -270,11 +270,12 @@ impl App {
         if let Some(older) = self.newest_line() { return Some(older); }
         let row = self.selected_row()?;
         let now = self.clock_now();
-        match (row.working_for(now), row.silent_for(now)) {
+        let turn = match (row.working_for(now), row.silent_for(now)) {
             (Some(w), Some(q)) => Some(format!("… no output for {} (working {})", clock_text(q), clock_text(w))),
             (Some(w), None) => Some(format!("… working ({}){}", clock_text(w), self.steps_so_far())),
             _ => None,
-        }
+        };
+        self.helpers_line(turn)
     }
 
     pub(crate) fn selected_row(&self) -> Option<&Row> {
@@ -441,7 +442,7 @@ impl App {
                             Some(Action::Item(..) | Action::HostItem(..) | Action::SidebarHostItem(..) | Action::SidebarTab(..) | Action::SidebarBotEntry(..) | Action::SidebarHost | Action::SidebarDotfiles | Action::SidebarRefresh | Action::SidebarNewHere | Action::SidebarFilter | Action::SidebarFilterClear | Action::SidebarParent | Action::SidebarEntry(..) | Action::SidebarChatEntry(..) | Action::SidebarPage(..) | Action::SidebarNavBack | Action::SidebarNavForward | Action::SidebarBookmarkToggle | Action::SidebarBookmarksBtn | Action::SidebarBookmarkItem(..) | Action::SidebarBookmarkRemove(..) | Action::DirMenuItem(..)) => {}
                             None if x < self.effective_list_w(self.ui.scale) as f32 => {}
                             None if self.browser_mouse_button(true) || self.terminal_mouse_button(true) => {}
-                            None if self.chat_bar_press(x, y) || self.newest_press(x, y) || self.ed_mouse_press(x, y) => {}
+                            None if self.chat_bar_press(x, y) || self.newest_press(x, y) || self.helpers_press(x, y) || self.ed_mouse_press(x, y) => {}
                             None => self.main_mouse_press(x, y),
                         }
                     }
@@ -458,13 +459,13 @@ impl App {
                     MouseScrollDelta::LineDelta(_, y) => (*y * 3.0) as isize,
                     MouseScrollDelta::PixelDelta(p) => (p.y / (self.line_h() * self.ui.scale.max(1.0)) as f64) as isize,
                 };
-                if self.mention_wheel(lines) || self.browser_wheel(delta) || self.terminal_wheel(delta) || self.llm_wheel(lines) || self.wizard_host_popup_wheel(lines) { return true; }
+                if self.mention_wheel(lines) || self.helpers_wheel(lines) || self.browser_wheel(delta) || self.terminal_wheel(delta) || self.llm_wheel(lines) || self.wizard_host_popup_wheel(lines) { return true; }
                 if !self.files_wheel(lines) && !self.sidebar_wheel(lines) { self.scroll_rows(lines); }
                 true
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 (self.ui.flash, self.ui.clicked) = (None, None);
-                if self.tab_drag_key(event) || self.chatmenu_key(event) || self.sandbox_key(event) || self.browser_hotkey(event) || self.terminal_hotkey(event) || self.llm_key(event) || self.real_screen_hotkey(event) || self.menu_key(event) || self.sidebar_key(event) || self.panel_key(event) || self.search_key(event) || self.paste_key(event) || self.approval_key(event) || self.call_hotkey(event) || self.mention_key(event) || self.edit_key(event) || self.nav_key(event) {
+                if self.tab_drag_key(event) || self.chatmenu_key(event) || self.sandbox_key(event) || self.browser_hotkey(event) || self.terminal_hotkey(event) || self.llm_key(event) || self.real_screen_hotkey(event) || self.menu_key(event) || self.sidebar_key(event) || self.panel_key(event) || self.search_key(event) || self.paste_key(event) || self.approval_key(event) || self.call_hotkey(event) || self.mention_key(event) || self.helpers_key(event) || self.edit_key(event) || self.nav_key(event) {
                     return true;
                 }
                 let ctrl = self.ui.mods.control_key() && !self.ui.mods.alt_key();
@@ -629,7 +630,7 @@ impl App {
             "layout": layout,
         });
         dump["drag"] = self.ui.drag.json(); dump["state_line"] = self.ui.said.json();
-        dump["screen"] = json!(self.screen_dump()); dump["turn_stop"] = self.turn_stop_json(); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["chat_bar"] = self.chat_bar_json(); dump["newest"] = self.newest_json(); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["continue"] = self.continue_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["sandbox"] = self.sandbox_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
+        dump["screen"] = json!(self.screen_dump()); dump["turn_stop"] = self.turn_stop_json(); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["chat_bar"] = self.chat_bar_json(); dump["newest"] = self.newest_json(); dump["helpers"] = self.helpers_json(); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["continue"] = self.continue_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["sandbox"] = self.sandbox_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
         println!("{dump}");
         let _ = std::io::stdout().flush();
         let _ = json_escape; // (kept for the line-oriented commands)

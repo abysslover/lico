@@ -39,6 +39,14 @@ impl Part for Archived {
     }
 }
 
+/// The sub-agents and the swarm of an agy conversation (M31-P07z).
+struct Helpers;
+impl Part for Helpers {
+    fn entry(&self, _: &Shared, entry: &mut Value, s: &Session) {
+        crate::chats::helpers::annotate(entry, s);
+    }
+}
+
 struct Worktree;
 impl Part for Worktree {
     fn entry(&self, shared: &Shared, entry: &mut Value, s: &Session) {
@@ -259,7 +267,7 @@ pub fn all() -> Vec<Arc<dyn Part>> {
     vec![
         Arc::new(Folders),
         Arc::new(Held),
-        Arc::new(Archived),
+        Arc::new(Archived), Arc::new(Helpers),
         Arc::new(Worktree),
         Arc::new(Native),
         Arc::new(Signin),

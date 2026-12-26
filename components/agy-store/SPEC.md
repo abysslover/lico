@@ -1,4 +1,4 @@
-# lico-agy-store 0.0.1: the specification
+# lico-agy-store 0.0.2: the specification
 
 **Purpose.** Read the conversation store that `agy` keeps without the program and without a SQLite library: where the store of a session is, a page of its steps with the numbers Lico gives them, the times of steps, a follower that reads only what is new, and the small cursor files of the scroll. It owns no session, no socket and no policy, and it never writes the store. It is the reader of one of the three programs (Claude, Codex, agy) whose own files Lico reads; the reader of Claude's files and that of Codex's are separate parts (M28-P05d).
 
@@ -46,4 +46,8 @@ A change of what is read or refused, of a limit, of a number or of a name is a n
 
 ## Tests
 
-The unit tests next to the code (the SQLite pages and records, the protobuf fields, the write-ahead log and its checksum chain, the cursor files; 32) and `tests/contract.rs` (12: the path of a store, everything said in order, the limits and the pages above, the layout, the refusals, the private-file rule, no write, the times, a store with its log, the follower and a saying still being written, the numbers of lines, the cursor files). The tests of the host that read through the component (`records/tests.rs`: the adapter of agy's record) take the stores from `testing`. `fixtures/make.py` makes the stores with the real SQLite library; it imports the builder `tests/agy_store_db.py`, which the Python tests of the built program use as well.
+The unit tests next to the code (the SQLite pages and records, the protobuf fields, the write-ahead log and its checksum chain, the cursor files; 32) and `tests/contract.rs` (13: the path of a store, everything said in order, the limits and the pages above, the layout, the refusals, the private-file rule, no write, the times, a store with its log, the follower and a saying still being written, the numbers of lines, the cursor files). The tests of the host that read through the component (`records/tests.rs`: the adapter of agy's record) take the stores from `testing`. `fixtures/make.py` makes the stores with the real SQLite library; it imports the builder `tests/agy_store_db.py`, which the Python tests of the built program use as well.
+
+## Changes
+
+0.0.2: `Reader::rest`: whether the newest step of a store is a finished saying of the program, and the words of it (M31-P07z).

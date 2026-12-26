@@ -371,6 +371,30 @@ fn newest_of(db: &Db) -> Result<Option<i64>, Refused> {
     Ok(top)
 }
 
+/// How the program of a conversation stands, by its newest steps (`M31-P07z`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Rest {
+    /// The newest step is a saying of the program that is written to its end: it has answered and does nothing more. While it works the newest step is a tool, a word to it, or a saying that is not finished.
+    pub rests: bool,
+    /// The last thing the program said, when the newest saying near the end is its own.
+    pub said: Option<String>,
+}
+
+/// How far back the last saying is looked for, in steps.
+const REST_ROWS: usize = 200;
+
+fn rest_of(db: &Db) -> Result<Rest, Refused> {
+    let (root, kind, _, status, _) = steps(db)?;
+    let mut rests = false;
+    db.rows_before(root, i64::MAX, &mut |row| {
+        let Some(head) = record(&row.local) else { return Err(Refused("record")) };
+        rests = head.int(kind) == Some(proto::AGENT) && status.and_then(|col| head.int(col)) != Some(RUNNING);
+        Ok(false)
+    })?;
+    let last = page_of(db, None, Limits { said: 1, bytes: MAX_TEXT, rows: REST_ROWS })?.said.pop();
+    Ok(Rest { rests, said: last.filter(|s| !s.user).map(|s| s.text) })
+}
+
 /// One store followed over time (`M25-P32`): the part of the write-ahead log that was read is kept, so that a log of tens of megabytes that grows by a few frames is not read again from its
 /// start at every look.
 pub struct Reader {
@@ -392,6 +416,11 @@ impl Reader {
     /// The number of the newest step of the store.
     pub fn newest(&mut self) -> Result<Option<i64>, Refused> {
         with_db(&self.path, &mut self.keep, newest_of)
+    }
+
+    /// Whether the program of this conversation rests, and the last thing it said.
+    pub fn rest(&mut self) -> Result<Rest, Refused> {
+        with_db(&self.path, &mut self.keep, rest_of)
     }
 
     /// The size and the time of the last write of the file and of its log (zeros for a log that is not there): what the follower looks at before it reads, a store that did not change is not read.

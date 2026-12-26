@@ -102,6 +102,7 @@ MEMORY = {"type": "object", "required": {"private_kb": {"type": INT, "minimum": 
 
 TOKENS = _obj({"input": {"type": INT, "minimum": 0}, "output": {"type": INT, "minimum": 0}})
 CONTEXT = _obj({"used": {"type": INT, "minimum": 0}, "size": {"type": [INT, "null"], "minimum": 1}}, {"compacts_at": {"type": INT, "minimum": 1}, "compacts_awaited": {"type": BOOL}})   # how full the conversation is: the tokens of its last request, and what the model holds (null: not told)
+HELPER = _obj({"name": {"type": STR, "max_length": 48}, "what": {"type": STR, "enum": ["swarm", "sub-agent"]}, "state": {"type": STR, "enum": ["works", "waits", "done"]}, "at": {"type": INT, "minimum": 0}, "text": {"type": STR, "max_length": 200}})   # one helper of an agy conversation (M31-P07z)
 
 USAGE = {
     "type": "object",
@@ -254,7 +255,7 @@ REPLIES = {
                      "local_vision": {"type": BOOL},
                      "local_thinking": {"type": BOOL},
                      "local_response_format": {"type": STR, "enum": ["text", "json_object"]},
-                     "provider": {"type": STR, "enum": ["codex", "claude", "agy", "local"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "background": {"type": INT, "minimum": 1}, "compaction": {"type": STR, "enum": ["waits", "runs"]}, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
+                     "provider": {"type": STR, "enum": ["codex", "claude", "agy", "local"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "background": {"type": INT, "minimum": 1}, "helpers": {"type": "array", "items": HELPER}, "compaction": {"type": STR, "enum": ["waits", "runs"]}, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
                      "scratch": {"type": BOOL}, "cwd": {"type": STR, "max_length": MAX_PATH}, "workspace": {"type": STR, "max_length": 4096 + 130}, "name": {"type": STR, "max_length": MAX_NAME},
                      "auto_title": {"type": STR, "max_length": MAX_NAME}, "last_active_at": {"type": INT, "minimum": 0}, "tab_closed": {"type": BOOL}, "closed_by": {"type": STR, "max_length": 10}, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "bot_pinned_at": {"type": INT, "minimum": 0}, "bot_dir_missing": {"type": BOOL}, "native": {"type": STR, "max_length": 200},
                      "account_usage": USAGE, "tokens": TOKENS, "context": CONTEXT,

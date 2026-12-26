@@ -7,7 +7,7 @@
 [[solid]]
 file = "components/agy-store/src/wal.rs"
 source = "31521acfeab01b98ebbd197ab55ba7b44b308908d555432542e5f61c03e461d5"
-tests = "dcd8718d95948c6ed514ab24efe80122a8bbad360c8d2de1fd52a74b5d16089a"
+tests = "0fc5cc834fa593ec2e56824fe2fdd99723ec92f5591023fcfdf61839ca52219c"
 changes = 29
 
 [[solid]]
@@ -115,7 +115,7 @@ changes = 9
 [[solid]]
 file = "components/chats/src/chats/kin.rs"
 source = "cc787650dd62627e24762a44ab86c46981ae4316be5473aa99030f27d53cb0e5"
-tests = "13b690a78b1482723c9a7a9ff569491f1acab923790f144dc84b81e9bd92d362"
+tests = "ee2e706d1578d16c3d65e3aeda8afd6cf46629946229e56304b0fd84435d9f2a"
 changes = 9
 
 [[solid]]

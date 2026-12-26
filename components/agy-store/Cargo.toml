@@ -1,6 +1,6 @@
 [package]
 name = "lico-agy-store"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 description = "The conversation store that agy keeps (a SQLite file and its write-ahead log) read without the program and without a SQLite library: where the store of a session is, a page of its steps, the times of steps, a follower that reads only what is new, and the cursor files of the scroll."
 publish = false

@@ -188,6 +188,18 @@ fn the_follower_goes_on_from_where_it_stopped_and_waits_for_a_saying_the_program
 }
 
 #[test]
+fn a_conversation_rests_when_its_newest_step_is_a_finished_saying_of_the_program() {
+    let scratch = Scratch::new("rest");
+    let (running, paged) = (put(&scratch, "r.db", RUNNING), put(&scratch, "p.db", PAGED));
+    let works = Reader::new(running).rest().unwrap();
+    assert_eq!((works.rests, works.said), (false, None), "the newest step is a tool that runs, and the last whole saying is the person's");
+    let rest = Reader::new(paged).rest().unwrap();
+    assert!(rest.rests);
+    assert_eq!(rest.said, expected().last().map(|s| s.text.clone()));
+    assert_eq!(Reader::new(scratch.0.join("missing.db")).rest(), Err(Refused("not_a_file")));
+}
+
+#[test]
 fn a_line_of_the_store_has_a_number_below_zero_that_keeps_the_order_and_names_its_step_again() {
     let cursor = 5000;
     let mut last = i64::MIN;

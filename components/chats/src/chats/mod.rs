@@ -7,6 +7,7 @@ pub mod archived;
 pub mod agy_history;
 pub mod follow;
 mod held;
+pub mod helpers;
 mod index;
 pub mod kept;
 mod kin;

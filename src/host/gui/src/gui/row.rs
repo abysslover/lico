@@ -42,6 +42,7 @@ pub struct Row {
     pub issue: String,
     pub mode: String,
     pub background: u32,    // the background tasks that run, as the program says (Claude): 0 when none, or when it does not say
+    pub(crate) helpers: Vec<super::super::helpers::Helper>, // the sub-agents and the swarm of an agy conversation (M31-P07z)
     pub compaction: String, // `waits`: the conversation is made shorter when this turn ends; `runs`: it is being made shorter; else empty (M31-P07x)
     pub compacts_awaited: bool, // the program was asked for that and has not answered yet
     pub compacts_at: Option<u64>, // from how many tokens on the program makes the conversation shorter by itself, as the person set it there
@@ -194,7 +195,7 @@ impl Row {
             approvals, asks, makes, reads, real_screens, screen_tools,
             virtual_display: clean(&text("virtual_display")), issue: text("account_issue"), mode: text("mode"),
             compaction: text("compaction"), compacts_awaited: entry["context"]["compacts_awaited"] == true, compacts_at: entry["context"]["compacts_at"].as_u64().filter(|&at| at > 0),
-            background: number("background") as u32, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
+            helpers: super::super::helpers::of(entry), background: number("background") as u32, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
             workspace: entry["workspace"].as_str().map(str::to_string), cwd: clean(&text("cwd")), name: clean(&text("name")), auto_title: clean(&text("auto_title")), last_active_at,
             finished_seq: entry["finished_seq"].as_i64().filter(|&n| n >= 0),
             worktree_branch: clean(entry["worktree"]["branch"].as_str().unwrap_or("")),
