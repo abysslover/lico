@@ -16,6 +16,8 @@ mod editor;
 mod events;
 mod fonts;
 mod mention_popup;
+mod slash;
+mod newest;
 mod menu; mod pane_cue; mod scroll_rows; mod long_line; mod turn_stop; #[cfg(test)] mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
 mod panel;
 mod signin_ui; // a lost login: the key on the cards, the sign-in screen it opens and the way back (`M25-P23b`)
@@ -428,9 +430,7 @@ impl App {
                 if let Some(view) = jstr(line, "view") { self.view_id = view.to_string(); }
                 if let Some(generation) = jint(line, "generation") { self.generation = generation; }
                 if line.contains("\"snapshot\":") && self.view.is_some() {
-                    if let Some(v) = self.view.as_mut() {
-                        v.lines.clear();
-                    }
+                    self.newest_afresh();
                     self.on_snapshot_lines(line);
                     if let Some(snap) = line.find("\"snapshot\":").and_then(|i| jint(&line[i..], "seq")) {
                         self.cursor = snap;

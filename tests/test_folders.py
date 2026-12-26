@@ -137,6 +137,15 @@ def test_a_session_runs_in_the_folder_the_person_picked_keeps_it_across_a_restar
             assert made["ok"] == 1, made
             starts = wait_for(lambda: [m for m in sent(received) if m.get("method") == "thread/start"])
             assert [m["params"]["cwd"] for m in starts] == [str(project)]
+            # M31-P07y: the new-session screen offers the models and the efforts of Codex too, and the first turn carries what was chosen there
+            offers = conn.call(op="session.options")
+            assert v1.validate_response("session.options", offers) == [], offers
+            assert offers["codex"]["models"] == ["sim-large", "sim-mini"] and offers["codex"]["efforts"] == ["low", "medium", "high", "xhigh", "max", "ultra"], offers
+            chosen = conn.call(op="session.create", kind="codex", cwd=str(project), model="sim-large", effort="ultra")
+            assert chosen["ok"] == 1, chosen
+            assert conn.call(op="input", session=chosen["session"], generation=chosen["generation"], request_id="first", text="hello")["ok"] == 1
+            turn = wait_for(lambda: [m["params"] for m in sent(received) if m.get("method") == "turn/start"])[-1]
+            assert (turn["model"], turn["effort"]) == ("sim-large", "ultra"), turn
         finally:
             host.stop()
 

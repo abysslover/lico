@@ -65,6 +65,14 @@ fn request_models(link: &mut Link) {
     let _ = send(link, json!({"type": "control_request", "request_id": MODELS_ID, "request": {"subtype": "initialize"}}), None);
 }
 
+/// The settings given at the start, with the switch of the orchestration when the person turned it on: the program keeps it for one start only (M31-P07y).
+fn with_ultracode(mut settings: serde_json::Map<String, Value>, on: bool) -> serde_json::Map<String, Value> {
+    if on {
+        settings.insert("ultracode".into(), json!(true));
+    }
+    settings
+}
+
 fn request_usage(link: &mut Link) {
     link.usage_seq = link.usage_seq.wrapping_add(1);
     let req_id = format!("lico-usage-{}", link.usage_seq);
@@ -87,11 +95,14 @@ pub fn control(s: &mut Session, token: &str, what: &str, value: &str) -> Result<
         "model" if value == lico_offered::DEFAULT => json!({"subtype": "set_model"}),
         "model" => json!({"subtype": "set_model", "model": value}),
         "effort" => json!({"subtype": "apply_flag_settings", "settings": {"effortLevel": value}}),
+        "ultracode" => json!({"subtype": "apply_flag_settings", "settings": {"ultracode": value == "on"}}),
         _ => return Err("bad_request"),
     };
     let link = claude_mut(&mut s.claude).ok_or("session_disconnected")?;
     link.context.again();
-    send(link, json!({"type": "control_request", "request_id": token, "request": request}), None)
+    send(link, json!({"type": "control_request", "request_id": token, "request": request}), None)?;
+    context::ask_settings(link); // answered after the switch: another model may take another effort
+    Ok(())
 }
 
 /// Ends the turn that runs. Measured with 2.1.358: the program answers at once, takes back a permission it waits for (`control_cancel_request`), ends the turn with a result whose
@@ -236,9 +247,9 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
     if session.lock().unwrap().purged {
         return Err("busy"); // a deleted session gets no workspace and no process
     }
-    let (id, generation, mode, bound, model_opt, effort_opt) = {
+    let (id, generation, mode, bound, model_opt, effort_opt, ultracode) = {
         let s = session.lock().unwrap();
-        (s.id.clone(), s.generation, s.mode, s.account.clone(), s.settings.model.clone(), s.settings.effort.clone())
+        (s.id.clone(), s.generation, s.mode, s.account.clone(), s.settings.model.clone(), s.settings.effort.clone(), s.settings.ultracode)
     };
     let remote_acct = bound
         .as_deref()
@@ -274,7 +285,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
             resume.as_deref(),
             model_opt.as_deref(),
             effort_opt.as_deref(),
-            &crate::claude_home::own_compaction(), // the person's settings file is not on that computer
+            &with_ultracode(crate::claude_home::own_compaction(), ultracode), // the person's settings file is not on that computer
         )?;
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         (cmd, None)
@@ -320,7 +331,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                     let accounts = crate::accounts::of(shared).lock().unwrap();
                     (accounts.homes(&account).ok_or("busy")?, accounts.credential_ref(&account))
                 };
-                let mut given = crate::claude_home::compaction_for(&homes.provider_home); // measured with 2.1.358: `--settings` counts as a setting of the person (`autocompactSource`)
+                let mut given = with_ultracode(crate::claude_home::compaction_for(&homes.provider_home), ultracode); // measured with 2.1.358: `--settings` counts as a setting of the person (`autocompactSource`)
                 command.env("HOME", homes.home).env(homes.variable, homes.provider_home);
                 if let Some(reference) = credential {
                     // the key reaches the provider only through a helper that asks this session's broker: the command names a
@@ -339,6 +350,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
             // with it, when the host has them (`M31-P01`): the runtime folder of the login, the session bus (the keyring and the user services are behind it) and the
             // socket of the ssh agent, as a Terminal tab has them. A session bound to an account (above) gets none of them, and nothing else of the host is passed.
             None => {
+                if ultracode { command.args(["--settings", r#"{"ultracode":true}"#]); }
                 for key in ["HOME", "CLAUDE_CONFIG_DIR", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK"] {
                     if let Some(value) = std::env::var_os(key) {
                         command.env(key, value);
@@ -517,6 +529,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             crate::offered_probe::CACHE.remember("claude", &models); // the sessions that are not connected show what a live one said
             s.offered.models = models;
             s.offered.ready = true;
+            s.offered.said.commands = lico_offered::commands_of_claude(&resp["response"]);
         }
         if resp["subtype"] == "success"
             && resp["request_id"].as_str().is_some_and(|id| id.starts_with("lico-usage-"))
@@ -524,7 +537,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             let key = crate::quota::session_key(s.provider, s.account.as_deref());
             crate::quota::observe_claude_usage(&key, &resp["response"]);
         }
-        context::answered(&s.id, resp);
+        context::answered(&mut s, resp);
         return;
     }
     s.heard();
@@ -591,7 +604,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
                 let acknowledged = claude_mut(&mut s.claude).and_then(|link| link.pending_inputs.remove(uuid));
                 if let Some(request_id) = acknowledged {
                     if let Some(link) = claude_mut(&mut s.claude).filter(|link| link.pending_inputs.is_empty()) { link.words_wait = false; }
-                    s.advance_input(&request_id, InputState::Observed);
+                    context::taken(&mut s, &request_id);
                     return;
                 }
             }
@@ -620,7 +633,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             if let Some(request_id) = taken {
                 if let Some(link) = claude_mut(&mut s.claude).filter(|link| link.pending_inputs.is_empty()) { link.words_wait = false; }
                 if message["state"] == "started" { s.set_busy(true); } // it waited for the turn before it, whose result said idle
-                s.advance_input(&request_id, InputState::Observed);
+                context::taken(&mut s, &request_id);
             }
         }
         Some("system") if message["subtype"] == "compact_boundary" => {
@@ -652,13 +665,13 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             }
             if stopped {
                 record(&mut s, "[turn stopped]");
-                s.peer_turn.drop_active();
+                peer_done = { let sid = s.id.clone(); s.peer_turn.drop_active(&sid) };
             } else if message["is_error"] == true || message["subtype"] != "success" {
                 record(&mut s, &format!("[turn failed] {}", clip(&crate::account_issue::failed_word(message, issue), 60)));
                 for error in message["errors"].as_array().into_iter().flatten().take(MAX_RESULT_LINES) {
                     record_text(&mut s, "[error] ", error.as_str().unwrap_or(""));
                 }
-                s.peer_turn.drop_active();
+                peer_done = { let sid = s.id.clone(); s.peer_turn.drop_active(&sid) };
             } else {
                 record(&mut s, "[turn completed]");
                 let label = crate::transfer::session_label(&s);

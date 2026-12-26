@@ -126,7 +126,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.place", "before") => valid_str(value, 64),
             ("session.archive", "provider") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
             ("session.archive", "provider_session") => matches!(value, Value::String(s) if lico_util::shape::valid_provider_session(s)),
-            ("session.archive", "archived") => value.is_boolean(),
+            ("session.archive", "archived") | ("session.choose", "ultracode") => value.is_boolean(),
             ("snapshot" | "subscribe" | "input" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.interrupt" | "session.renew" | "session.choose", "generation") => in_range(value, 1, i64::MAX),
             ("subscribe", "snapshot") => value.is_boolean(),
             ("session.create" | "session.mode", "mode") => matches!(value.as_str(), Some("auto" | "default")),
@@ -458,7 +458,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             true => Err("bad_request"),
             false => roles::set(shared, session, generation.unwrap_or(0), request.get("planner").and_then(Value::as_str), request.get("executor").and_then(Value::as_str)).and_then(|()| choices::choices(shared, session)),
         },
-        "session.choose" => choices::choose(shared, session, generation.unwrap_or(0), request.get("model").and_then(Value::as_str), request.get("effort").and_then(Value::as_str)),
+        "session.choose" => choices::choose(shared, session, generation.unwrap_or(0), request.get("model").and_then(Value::as_str), request.get("effort").and_then(Value::as_str), request.get("ultracode").and_then(Value::as_bool)),
         "bot.pin" if request.contains_key("session") => bots_ops::pin_session(shared, session, generation, request.get("dir").and_then(Value::as_str)), // a session that is there (M25-P37)
         "bot.pin" => bots_ops::pin(shared, text(request, "dir"), text(request, "kind"), request.get("account").and_then(Value::as_str)),
         "bot.unpin" => bots_ops::unpin(shared, text(request, "bot")),

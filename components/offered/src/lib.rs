@@ -16,6 +16,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 pub mod roles;
+mod said;
+pub use said::*;
 
 pub const MAX_MODELS: usize = 64;
 const MAX_EFFORTS: usize = 8;
@@ -24,9 +26,9 @@ const MAX_TEXT: usize = 60;
 const WAIT: Duration = Duration::from_secs(10);
 
 /// The words of effort in their order, weakest first; a word a program names that is not here comes after these, in the order given.
-const LEVELS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
-/// The levels that Claude takes while a session runs (the setting that carries them has no `max`).
-const CLAUDE_LIVE: [&str; 4] = ["low", "medium", "high", "xhigh"];
+const LEVELS: [&str; 8] = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+/// The levels that Claude takes while a session runs (`max` measured with 2.1.358).
+const CLAUDE_LIVE: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// The id of a request of a switch: the programs answer with it.
 pub const TOKEN: &str = "lico-opt-";
 /// The model of Claude that takes the choice away: the program's own.
@@ -45,6 +47,7 @@ pub struct Offered {
     pub models: Vec<Model>,
     pub model: Option<String>, // what the program says it runs on now (agy); the others keep the choice in the session's settings
     pub effort: Option<String>,
+    pub said: Said,            // its commands, its switch and its own efforts
 }
 
 /// An id of a model: the rule of a model name of `session.create` (the host's `valid_model` says the same; a test of the host keeps the two together).
@@ -59,7 +62,11 @@ fn level_ok(text: &str) -> bool {
 
 /// A name to show: letters, digits, spaces and a few marks, at most `MAX_TEXT` characters; what a program puts in it beyond that is dropped, not shown.
 fn clean(text: &str) -> String {
-    let kept: String = text.chars().filter(|c| c.is_alphanumeric() || " .,:;-_()+/'".contains(*c)).take(MAX_TEXT).collect();
+    clean_to(text, MAX_TEXT)
+}
+
+fn clean_to(text: &str, most: usize) -> String {
+    let kept: String = text.chars().filter(|c| c.is_alphanumeric() || " .,:;-_()+/'".contains(*c)).take(most).collect();
     kept.trim().to_string()
 }
 
@@ -163,7 +170,7 @@ pub fn from_agy(result: &Value) -> Offered {
         models.push(Model { id: id.to_string(), name: if name.is_empty() { id.to_string() } else { name }, efforts: sorted(levels) });
     }
     let (model, effort) = agy_now(&options);
-    Offered { ready: !models.is_empty(), models, model, effort }
+    Offered { ready: !models.is_empty(), models, model, effort, ..Offered::default() }
 }
 
 /// What agy runs on now, from its `configOptions` (the list of `session/new`, or the one that the answer to a switch carries): the family and the level. The level is None
@@ -199,6 +206,15 @@ pub fn agy_model_id(offered: &Offered) -> Option<String> {
         Some(level) if takes(level) => format!("{family}-{level}"),
         _ => family.to_string(),
     })
+}
+
+/// A choice for a conversation of Codex that is begun. When the program did not say what it has (it did not answer in time), only the shape of the names is looked at: the last choice of the person
+/// is not a reason to refuse the conversation, and the program itself refuses what it does not have.
+pub fn check_new(models: &[Model], model: Option<&str>, effort: Option<&str>) -> Result<(), &'static str> {
+    if models.is_empty() {
+        return if model.map_or(true, id_ok) && effort.map_or(true, level_ok) { Ok(()) } else { Err("bad_request") };
+    }
+    check(false, models, None, model, effort)
 }
 
 /// What a choice may be, checked before anything is sent. `claude` takes any model name of the rule (the program says what it knows) and the live levels of its help;

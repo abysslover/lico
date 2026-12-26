@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 6.2,
-    "peak_mib": 118.5,
-    "wall_s": 6.78
+    "compile_s": 5.7,
+    "peak_mib": 121.8,
+    "wall_s": 6.77
   },
   "date": "2026-12-26",
-  "hash": "b9ca8cc1e9e4c07088607d63da99ce237bb7d68f45d4a3a3307ca4d1f8e87502",
+  "hash": "91de63d61ace17eb86e2c48d2fd819aa84a1e073e33960718ade742a072cc526",
   "inputs": {
     "dependencies": [
       {
-        "hash": "e175a9271845e1668bec6eaf186f8295f248326d685e0455fc719aa1de2cb734",
+        "hash": "968a51c1e6148e3078622e50989e810ecaf99b9fc3bad753206991d103021965",
         "name": "lico-core"
       },
       {
@@ -33,11 +33,11 @@
     "files": [
       [
         "Cargo.toml",
-        "cf514a317436e8d521cafbef836a60db598cd956d92cb7966097d70a368dc75d"
+        "e79f8a0cf7f1071c5718e5f5357d3e7cd8147b3eeecdcd63a8c620a6fed08573"
       ],
       [
         "SPEC.md",
-        "1ef50b63e3db16db1685a04793c7606672f5288c40f64403dfe5ffc29df6e3a8"
+        "35b02afef1d455b6282f71e77467c348f7940615b67bde2322025b9c7be84c71"
       ],
       [
         "src/lib.rs",
@@ -117,11 +117,11 @@
       ],
       [
         "src/ssh_remote.rs",
-        "7f9530ac1b1a542955d1af243d743ddc8bc4fce779366db97678c75b2f0540c7"
+        "29693f27ba8e7c3d179d140d4fb9cde9db262ccd2f5e77aa11e17b7548b02354"
       ],
       [
         "src/ssh_remote_tests.rs",
-        "b0fb2aee61bcaf5c7d66e4b90ae45d14a8b3f477a7fabf3a58af5cda303cce6e"
+        "7e348ac5700a6cb8713814a12fec3277f497057aa63d4d642a81c3f9c9546889"
       ],
       [
         "src/testing.rs",
@@ -129,7 +129,7 @@
       ],
       [
         "tests/contract.rs",
-        "26a664c0148a5efb79dbf72beddfacbb38568d18f84c15da707608c341bb74df"
+        "6ef2f90b6a7ace68a0117df3fad4f78e3bd0c92dee264999bf322783d0468dd9"
       ],
       [
         "tests/interrupted_read.rs",
@@ -145,7 +145,7 @@
     "ignored": 0,
     "passed": 61
   },
-  "surface_hash": "b9ca8cc1e9e4c07088607d63da99ce237bb7d68f45d4a3a3307ca4d1f8e87502",
+  "surface_hash": "91de63d61ace17eb86e2c48d2fd819aa84a1e073e33960718ade742a072cc526",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.11"
+  "version": "0.0.12"
 }

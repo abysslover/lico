@@ -1,6 +1,6 @@
 [package]
 name = "lico-agy"
-version = "0.0.9"
+version = "0.0.10"
 edition = "2021"
 description = "The session kind agy as a component: Antigravity's program run as agy acp, the order of the Agent Client Protocol with it, the mapping of what it says to plain lines and approvals with caps, the queue of 16, the minimal environment, and the port (Surface) through which the host applies what the conversation decides to one session."
 publish = false

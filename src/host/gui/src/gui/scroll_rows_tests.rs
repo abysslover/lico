@@ -52,14 +52,15 @@ fn the_top_is_where_the_screen_is_still_full_and_a_step_up_from_there_asks_for_t
     let mut a = conversation(12);
     a.ui.oldest_known = -1; // a session just shown: what is above its first line is not known
     a.scroll_rows(1000);
-    assert_eq!(a.screen_dump().len(), 10, "never blank rows below the last line");
+    assert_eq!(a.screen_dump().len(), 9, "never blank rows below the last line (one of the ten rows is for the line that says older words are shown)");
+    a.ui.fill.0 = 9; // as the next frame finds it, with that line on the screen
     assert_eq!((a.ui.history_requests, a.ui.history_pending), (1, true), "the top asks");
     a.scroll_rows(3);
-    assert_eq!((a.screen_dump().len(), a.ui.history_requests), (10, 1), "nothing moves while the page is on its way, and it is asked once");
+    assert_eq!((a.screen_dump().len(), a.ui.history_requests), (9, 1), "nothing moves while the page is on its way, and it is asked once");
     a.ui_history(&page(&[(-3, ">> earlier question"), (-2, "earlier answer 0"), (-1, "earlier answer 1")], -4));
-    assert_eq!(a.screen_dump().len(), 12, "the place is kept when lines are put above it: the two new rows (the question, and its answer folded) are above the screen");
+    assert_eq!(a.screen_dump().len(), 11, "the place is kept when lines are put above it: the two new rows (the question, and its answer folded) are above the screen");
     a.scroll_rows(3);
-    assert_eq!(a.screen_dump().len(), 10, "and they are reachable now: the screen goes up by the two rows that were left, and is full at the top again");
+    assert_eq!(a.screen_dump().len(), 9, "and they are reachable now: the screen goes up by the two rows that were left, and is full at the top again");
 }
 
 #[test]
@@ -219,4 +220,23 @@ fn a_conversation_at_work_is_opened_with_what_was_said_before_the_tools_began() 
     assert_eq!((before, a.ui.history_requests), (1000, 11), "two thousand lines of the tools are read through, one page after another");
     a.ui_history(&page(&[(998, ">> the question"), (999, "what I am going to do")], 0));
     assert_eq!(a.screen_dump(), [">> the question", "what I am going to do"]);
+}
+
+#[test]
+fn a_step_up_while_a_page_is_on_its_way_asks_for_no_second_one_when_that_page_showed_something() {
+    let mut a = conversation(40);
+    (a.ui.fill, a.ui.oldest_known) = ((10, 80), 0);
+    a.view.as_mut().unwrap().lines.iter_mut().for_each(|l| l.0 += 1000);
+    let first = a.view.as_ref().unwrap().lines[0].0;
+    a.scroll_rows(3);
+    while !a.ui.history_pending {
+        a.scroll_rows(3);
+    }
+    a.scroll_rows(3); // the wheel goes on
+    let asked = a.ui.history_requests;
+    let lines: Vec<(i64, String)> = (first - 200..first).map(|i| (i, if i % 2 == 0 { format!(">> question {i}") } else { format!("answer {i}") })).collect();
+    let lines: Vec<(i64, &str)> = lines.iter().map(|(i, t)| (*i, t.as_str())).collect();
+    a.ui_history(&page(&lines, 0));
+    a.fill_older();
+    assert_eq!((a.ui.history_requests, a.ui.history_pending), (asked, false), "two hundred rows are above the screen: nothing more is needed");
 }

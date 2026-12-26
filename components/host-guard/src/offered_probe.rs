@@ -47,21 +47,23 @@ impl Kept {
     }
 }
 
-/// The last answer of each provider, and the one place where a question is asked at a time (a second caller waits, then finds the answer kept).
+/// The last answer of each provider, and for each the one place where a question is asked at a time (a second caller waits, then finds the answer kept).
 pub struct Cache {
     kept: Mutex<Vec<(&'static str, Kept)>>,
-    asking: Mutex<()>,
+    asking: [Mutex<()>; PROGRAMS.len()],
 }
 
 pub static CACHE: Cache = Cache::new();
 
+const PROGRAMS: [&str; 2] = ["claude", "codex"];
+
 fn key(provider: &str) -> Option<&'static str> {
-    ["claude", "codex"].into_iter().find(|k| *k == provider)
+    PROGRAMS.into_iter().find(|k| *k == provider)
 }
 
 impl Cache {
     pub const fn new() -> Cache {
-        Cache { kept: Mutex::new(Vec::new()), asking: Mutex::new(()) }
+        Cache { kept: Mutex::new(Vec::new()), asking: [Mutex::new(()), Mutex::new(())] }
     }
 
     fn put(&self, key: &'static str, kept: Kept) {
@@ -94,7 +96,8 @@ impl Cache {
         if let Some(known) = self.lookup(key) {
             return known;
         }
-        let _alone = self.asking.lock().unwrap_or_else(|e| e.into_inner());
+        let place = PROGRAMS.iter().position(|k| *k == key).unwrap_or(0);
+        let _alone = self.asking[place].lock().unwrap_or_else(|e| e.into_inner());
         if let Some(known) = self.lookup(key) {
             return known; // another caller asked while this one waited
         }

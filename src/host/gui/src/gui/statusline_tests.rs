@@ -287,3 +287,19 @@ fn the_news_of_a_restart_goes_away_after_a_while_and_a_loss_is_shown_longer_and_
     ticks(&mut a, 200);
     assert!(a.ui.host_notice.is_some(), "a line that asks for something does not take over the end of the one before it");
 }
+
+#[test]
+fn an_effort_that_nobody_chose_stands_beside_the_model_only_where_there_is_room_for_the_state() {
+    let texts = |width: usize, own: bool| {
+        let (mut a, _) = conversation(1.0);
+        (a.ui.rows[0].model, a.ui.rows[0].effort, a.ui.rows[0].effort_own) = ("claude-large-5-20261001".into(), "high".into(), own);
+        let mut buf = vec![0u32; width * H];
+        assert!(a.compose(&mut buf, width, H, 1).is_some());
+        (a.ui.telemetry_geom.model_text.clone(), a.ui.telemetry_geom.status_text.clone())
+    };
+    let wide = texts(2000, true);
+    assert_eq!(wide.0, "claude-large-5-20261001 (High)");
+    let narrow = (900..2000).step_by(10).map(|w| (texts(w, true), texts(w, false))).find(|(own, chosen)| own.1 != chosen.1).expect("a width at which the effort would cost a part of the state");
+    assert_eq!(narrow.0 .0, "claude-large-5-20261001", "the state goes first");
+    assert_eq!(narrow.1 .0, "claude-large-5-20261001 (High)", "what the person chose is always said");
+}

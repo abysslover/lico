@@ -62,17 +62,33 @@ fn a_turn_that_is_open_is_not_opened_again_and_closing_one_stamps_nothing() {
 fn a_session_that_stops_running_forgets_the_exchange_between_agents_and_only_its_end_forgets_what_the_person_allowed() {
     let dir = scratch("state");
     let mut s = session(&dir, 0);
-    s.peer_turn.turn_fifo.push_back(None);
+    s.peer_turn.turns.push_back(crate::peer_turn::Turn::default());
     s.pending.keeps.push(("send", "s2".to_string()));
     s.set_state(State::Disconnected);
-    assert!(s.peer_turn.turn_fifo.is_empty(), "the turns belonged to the process that is gone");
+    assert!(s.peer_turn.turns.is_empty(), "the turns belonged to the process that is gone");
     assert_eq!(s.pending.keeps.len(), 1, "a session that may come back keeps what the person allowed");
-    s.peer_turn.turn_fifo.push_back(None);
+    s.peer_turn.turns.push_back(crate::peer_turn::Turn::default());
     s.set_state(State::Running);
-    assert_eq!((s.peer_turn.turn_fifo.len(), s.pending.keeps.len()), (1, 1), "coming back forgets nothing");
+    assert_eq!((s.peer_turn.turns.len(), s.pending.keeps.len()), (1, 1), "coming back forgets nothing");
     s.set_state(State::Exited);
-    assert!(s.peer_turn.turn_fifo.is_empty() && s.pending.keeps.is_empty(), "nobody is left to tell");
+    assert!(s.peer_turn.turns.is_empty() && s.pending.keeps.is_empty(), "nobody is left to tell");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_step_of_the_work_ends_what_is_said_to_the_person_in_the_middle_of_an_answer_to_another_session() {
+    for (step, whole) in [("[tool] Read", true), ("$ make", true), ("a line of words", false)] {
+        let dir = scratch("aside");
+        let mut s = session(&dir, 0);
+        s.peer_turn.begin_call("a", None, 1);
+        s.record_input("r1", "a question", Origin::Session(1), 100);
+        s.record_input("r2", "and what about me", Origin::Person, 100);
+        s.peer_turn.taken(0);
+        s.append(step.as_bytes().to_vec());
+        s.peer_turn.push_line("the answer");
+        assert_eq!(s.peer_turn.reply_buf == "the answer", whole, "{step}: the words to the person are not for the session that asked");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[test]
@@ -246,7 +262,7 @@ fn a_reply_of_a_peer_that_was_held_back_is_written_as_what_a_session_said_and_en
     expected.extend(crate::echo::records_from(text, true));
     assert_eq!(lines(&s), expected);
     assert!(s.peer_turn.active.is_some(), "the exchange that is open goes on");
-    assert_eq!(s.peer_turn.turn_fifo.back(), Some(&Some(("s3".to_string(), "call-1".to_string(), 2, false))), "and the turn this reply opens answers the one who waits");
+    assert_eq!(s.peer_turn.turns.back().map(|turn| turn.carried.clone()), Some(Some(("s3".to_string(), "call-1".to_string(), 2, false))), "and the turn this reply opens answers the one who waits");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -8,7 +8,14 @@ use lico_core::core::{find, Reply, Shared};
 use lico_core::session::obj;
 
 /// Older records of a session, read from its log on demand: up to `limit` records before sequence `before`, oldest first.
+/// The reply says which `before` it answers: a window that has let that line go does not put the page above another one.
 pub fn history(shared: &Shared, session: &str, before: i64, limit: i64, port: &dyn AccountsPort) -> Reply {
+    let mut page = page(shared, session, before, limit, port)?;
+    page.insert("before".to_string(), json!(before));
+    Ok(page)
+}
+
+fn page(shared: &Shared, session: &str, before: i64, limit: i64, port: &dyn AccountsPort) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;
     if before < 0 && !crate::chats::agy_history::takes_negative(&found) { return Err("bad_request"); } // a number below zero names a line of an agy conversation's store, nothing else has one
     let (view, text_mode, oldest) = { let s = found.lock().unwrap(); (s.log_view(), s.text_mode, s.oldest()) };

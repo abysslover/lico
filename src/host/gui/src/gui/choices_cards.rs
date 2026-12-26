@@ -183,7 +183,7 @@ impl App {
         let rect = |name: &str, i: usize| g.iter().find(|(n, k, _)| *n == name && *k == i).map(|(_, _, r)| json!(r));
         let v = c.view();
         json!({
-            "session": c.session, "provider": c.provider, "ready": c.ready, "busy": c.busy, "loading": c.loading, "model": c.model, "effort": c.effort,
+            "session": c.session, "provider": c.provider, "ready": c.ready, "busy": c.busy, "loading": c.loading, "model": c.model, "effort": c.effort, "ultracode": c.ultra,
             "group": c.group.name(), "sentence": c.sentence, "page": [v.page.0, v.page.1], "ids": c.models.iter().map(|m| &m.id).collect::<Vec<_>>(),
             "models": v.cards.iter().map(|k| json!({"index": k.index, "name": k.name, "current": k.current, "focused": k.focused, "enabled": k.enabled, "rect": rect("model", k.index)})).collect::<Vec<_>>(),
             "efforts": v.levels.iter().map(|l| json!({"index": l.index, "name": l.name, "lit": l.lit, "of": l.of, "current": l.current, "focused": l.focused, "enabled": l.enabled, "rect": rect("effort", l.index)})).collect::<Vec<_>>(),

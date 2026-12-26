@@ -15,6 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod after_turn;
+mod offers;
 use after_turn::go_on;
 
 use crate::core::{self, Shared};
@@ -37,6 +38,7 @@ enum Pending {
     ThreadResume,
     RateLimits,
     Models, // `model/list` (M25-P14): what the program offers for the model and the effort of a session
+    Skills, // `skills/list` (M31-P07y)
     Turn(String),
     Compact(Vec<String>), // `thread/compact/start` (M31-P07v): every request it answers
     Interrupt, // `turn/interrupt` (M31-P07r): the turn's own end says what came of it
@@ -132,11 +134,6 @@ fn thread_params(mode: &str, cwd: &str, thread: Option<&str>) -> Value {
     params
 }
 
-/// What the person chose for the model and the effort (`ipc/choices.rs`): every turn the host starts carries it, the first of a message and the one that replaces a steer the program refused.
-fn chosen(s: &Session) -> (Option<String>, Option<String>) {
-    (s.offered.model.clone(), s.offered.effort.clone())
-}
-
 /// A `turn/start` with the settings of the session's mode and the person's choice of model and effort (`ipc/choices.rs`: the program keeps what a turn is given "for this turn and the
 /// ones after it"). The one place that starts a turn, so none can start without them.
 fn start_turn(link: &mut Link, mode: &str, choice: (Option<String>, Option<String>), thread: &str, input: Value, pending: Pending, request_id: Option<String>) -> Result<(), &'static str> {
@@ -154,7 +151,7 @@ fn start_turn(link: &mut Link, mode: &str, choice: (Option<String>, Option<Strin
 /// One host input becomes one provider turn, or steers the turn that is running.
 pub fn send_input(s: &mut Session, request_id: &str, text: &str) -> Result<(), &'static str> {
     let thread = s.codex_thread.clone().ok_or("busy")?;
-    let (mode, choice) = (s.mode, chosen(s));
+    let (mode, choice) = (s.mode, offers::chosen(s));
     let link = codex_mut(&mut s.codex).ok_or("session_disconnected")?;
     if !link.ready {
         return Err("busy");
@@ -456,7 +453,8 @@ fn handle_message(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, mess
                     let sid = s.id.clone();
                     peer_done = s.peer_turn.finish(&sid, label);
                 } else {
-                    s.peer_turn.drop_active();
+                    let sid = s.id.clone();
+                    peer_done = s.peer_turn.drop_active(&sid);
                 }
                 crate::calls::flush_deferred(&mut s);
                 notify_event = Some((false, s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
@@ -494,13 +492,11 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
             if let Some(thread) = message.pointer("/result/thread/id").and_then(Value::as_str) {
                 s.codex_thread = Some(thread.to_string());
                 crate::flags::mark_dirty();
-                if let Some(model) = message.pointer("/result/model").and_then(Value::as_str).filter(|m| !m.is_empty() && m.len() <= 60) {
-                    s.model = Some(sanitize(model)); // only when the provider says so
-                }
+                offers::opened(s, &message["result"]);
                 if let Some(link) = codex_mut(&mut s.codex) {
                     link.ready = true;
                     let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
-                    let _ = rpc(link, "model/list", json!({"limit": lico_offered::MAX_MODELS}), Pending::Models, None);
+                    offers::ask(link, cwd);
                 }
             } else if let Some(reason) = failed {
                 // its own words (a provider that is no longer configured, a thread it cannot find) are said in the record, and the wait of the start ends here (`M25-P35`)
@@ -508,13 +504,9 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
                 if let Some(link) = codex_mut(&mut s.codex) { link.refused = true; }
             }
         }
-        Pending::Models => {
-            if failed.is_none() {
-                s.offered.models = lico_offered::from_codex(message.get("result").unwrap_or(&Value::Null));
-                s.offered.ready = true;
-                crate::offered_probe::CACHE.remember("codex", &s.offered.models); // for the sessions that are not connected
-            }
-        }
+        Pending::Models if failed.is_none() => offers::models(s, &message["result"]),
+        Pending::Skills if failed.is_none() => offers::skills(s, &message["result"]),
+        Pending::Models | Pending::Skills => {}
         Pending::RateLimits => {
             if failed.is_none() {
                 if let Some(res) = message.get("result") {
@@ -542,7 +534,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
         Pending::Steer(rid, text) if failed.is_some() => {
             // the turn ended before the steer arrived and the provider refused it, so nothing was
             // applied: the input starts a turn of its own (and is still never sent twice)
-            let (thread, mode, choice) = (s.codex_thread.clone().unwrap_or_default(), s.mode, chosen(s));
+            let (thread, mode, choice) = (s.codex_thread.clone().unwrap_or_default(), s.mode, offers::chosen(s));
             if let Some(link) = codex_mut(&mut s.codex) {
                 link.active_turn = None;
                 let input = json!([{"type": "text", "text": text, "text_elements": []}]);

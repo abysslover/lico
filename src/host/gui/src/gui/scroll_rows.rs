@@ -91,7 +91,7 @@ impl App {
             return self.scroll_by(0); // (a small step of a touch pad: nothing moves, the top may still ask for the page above)
         }
         let Some((shown, total, count)) = self.stops() else { return };
-        let (rows_avail, cols) = self.ui.fill;
+        let (rows_avail, cols) = (self.rows_looking_back(), self.ui.fill.1);
         let mut want = (count as isize - rows).clamp(0, shown.len() as isize) as usize;
         let floor = if rows_avail > 0 { fill_count(&shown, rows_avail, cols).min(count) } else { 0 };
         if rows > 0 {
@@ -103,7 +103,10 @@ impl App {
         let back = (total - end) as isize - self.ui.scroll as isize;
         let near = rows > 0 && want.saturating_sub(floor) < 2 * rows_avail.max(NEAR_TOP);
         if near {
-            (self.ui.ask_more, self.ui.ask_mark) = (AUTO_FILL_LINES, None); // the person looks up: pages are read until one shows something, however many go into a folded or hidden block
+            self.ui.ask_more = AUTO_FILL_LINES; // the person looks up: pages are read until one shows something, however many go into a folded or hidden block
+            if !self.ui.history_pending {
+                self.ui.ask_mark = None; // (the mark of a page on its way stays: without it nobody could tell that the page showed something, and one more was read)
+            }
         }
         if rows < 0 || back != 0 || cut != self.ui.scroll_cut {
             self.scroll_by(back); // (a step up that moves nothing is not a return to the bottom)
@@ -145,7 +148,7 @@ impl App {
             return;
         }
         self.ui.ask_mark = Some(entries);
-        self.ui.history_pending = true;
+        (self.ui.history_pending, self.ui.history_before) = (true, first_seq);
         self.ui.history_requests += 1;
         let msg = format!("{{\"op\":\"history\",\"session\":\"{}\",\"before\":{first_seq},\"limit\":{}}}", self.session, super::ui::HISTORY_PAGE);
         self.send(&msg);

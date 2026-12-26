@@ -10,6 +10,7 @@ use super::{claude_mut, send, Link};
 use crate::session::Session;
 
 const ID: &str = "lico-context";
+const SETTINGS: &str = "lico-settings";
 
 pub(super) struct Context {
     due: bool,
@@ -32,7 +33,13 @@ impl Context {
     }
 }
 
+/// The effort the program works with now, and whether its orchestration can be turned on (M31-P07y): its own word, also when nobody chose an effort.
+pub(super) fn ask_settings(link: &mut Link) {
+    let _ = send(link, json!({"type": "control_request", "request_id": SETTINGS, "request": {"subtype": "get_settings"}}), None);
+}
+
 fn ask(link: &mut Link) {
+    ask_settings(link);
     let _ = send(link, json!({"type": "control_request", "request_id": ID, "request": {"subtype": "get_context_usage"}}), None);
 }
 
@@ -51,9 +58,20 @@ pub(super) fn turn_ended(s: &mut Session) {
     }
 }
 
-pub(super) fn answered(session: &str, response: &Value) {
+pub(super) fn answered(s: &mut Session, response: &Value) {
+    let session = &s.id.clone();
+    if response["request_id"] == SETTINGS && response["subtype"] == "success" {
+        (s.offered.effort, s.offered.said.ultracode) = lico_offered::settings_of_claude(&response["response"]);
+    }
     if response["request_id"] == ID {
         let said = (response["subtype"] == "success").then(|| crate::tokens::claude_compacts_at(&response["response"])).flatten();
         crate::tokens::observe_compacts_at(session, said);
     }
+}
+
+/// The program took an input up: in a turn of its own, or in the one that runs.
+pub(super) fn taken(s: &mut Session, request_id: &str) {
+    let waiting = claude_mut(&mut s.claude).map_or(0, |link| link.pending_inputs.len());
+    s.peer_turn.taken(waiting);
+    s.advance_input(request_id, crate::session::InputState::Observed);
 }

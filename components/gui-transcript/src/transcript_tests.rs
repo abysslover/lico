@@ -144,6 +144,7 @@ fn unsolicited_peer_turn_and_host_notice_hide_while_peer_reply_card_and_caller_t
         vec![
             ">> 사용자가 직접 질문한 항목",
             "사람 질문에 대한 답변입니다.",
+            ">> [from session 'ClaudeMain' (sd220fe) | 05:31 | message | 121 B]",
             ">> [peer reply from 'CodexWorker' (s999999) | 05:31 | 24 B]",
             ">> 받았음.",
             "Codex로부터 답장이 도착했습니다.",
@@ -328,4 +329,12 @@ fn what_the_host_allowed_by_itself_is_a_card_of_its_own_in_the_detail_view_and_n
     }
     let chat: Vec<String> = filter_chat_only(vis).into_iter().map(|e| e.2).collect();
     assert_eq!(chat, [">> rename it", "It is done.", "[agent] [auto-allowed] my own words"], "words of the agent are never hidden by how they begin");
+}
+
+#[test]
+fn a_turn_the_person_stopped_is_over_for_a_peer_turn_too_and_what_is_said_after_it_is_shown() {
+    let raw: VecDeque<(i64, String)> = ["[peer turn started]", ">> [from session 'Main' (sd220fe) | 05:31 | message | 5 B]", ">> hello", "half an answer", "[turn stopped]", "a word of the next turn", "[turn completed]"].into_iter().enumerate().map(|(i, s)| (i as i64, s.to_string())).collect();
+    let texts: Vec<String> = compute_visible_transcript(&raw, raw.len(), false).into_iter().map(|(_, _, t, _)| t).collect();
+    assert_eq!(texts, [">> [from session 'Main' (sd220fe) | 05:31 | message | 5 B]", "a word of the next turn"], "one line says who wrote; the rest is in the Call Room");
+    assert_eq!(classify("[turn stopped]"), LineKind::ErrorNote, "the end of a turn that gave no answer, as an interrupted one is");
 }

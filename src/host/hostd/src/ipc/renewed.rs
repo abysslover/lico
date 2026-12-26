@@ -39,7 +39,7 @@ fn documents(folder: Option<&str>) -> Vec<(String, Option<String>)> {
 fn keep_model(s: &mut Session) {
     match s.provider {
         "claude" if s.settings.model.is_none() => s.settings.model = s.model.clone().filter(|m| lico_offered::id_ok(m)),
-        "codex" if s.offered.model.is_none() => s.offered.model = s.model.clone(),
+        "codex" if s.settings.model.is_none() => s.settings.model = s.model.clone().filter(|m| lico_offered::id_ok(m)), // (every turn carries it)
         _ => {}
     }
 }
@@ -52,7 +52,7 @@ fn choose_again(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, id: &str, mod
     }
     let (now, generation) = { let s = found.lock().unwrap(); (s.model.clone(), s.generation as i64) };
     if let Some(model) = model.filter(|m| now.as_ref() != Some(m)) {
-        if let Err(code) = super::choices::choose(shared, id, generation, Some(&model), None) {
+        if let Err(code) = super::choices::choose(shared, id, generation, Some(&model), None, None) {
             eprintln!("lico-host: renewed: the model was not chosen again session={id} cause={code}");
         }
     }
@@ -137,4 +137,22 @@ pub(super) fn run(shared: &Arc<Shared>, session: &str, generation: i64) -> Reply
     eprintln!("lico-host: renewed session={} program={} sayings={} held={}", source.id, source.provider, end.said.len(), held.unwrap_or(0));
     lico_util::heap::trim_heap();
     Ok(obj(json!({"session": source.id, "generation": generation, "path": path.to_string_lossy()})))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_new_conversation_goes_on_with_the_model_the_session_ran_on() {
+        for provider in ["claude", "codex"] {
+            let mut s = Session::new("s8a8a8a8a".into(), false, &std::env::temp_dir(), 500, 20);
+            (s.provider, s.model) = (provider, Some("big-1".into()));
+            keep_model(&mut s);
+            assert_eq!(s.settings.model.as_deref(), Some("big-1"), "{provider}: what the start and every turn carry");
+            s.model = Some("small".into());
+            keep_model(&mut s);
+            assert_eq!(s.settings.model.as_deref(), Some("big-1"), "{provider}: the choice of the person stays");
+        }
+    }
 }

@@ -12,6 +12,7 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
 from tests.adapter_helpers import claude_args, new_claude, records, status_of, usual_umask, wait_for
+from tests.gui_helpers import centre
 
 SCREENS = Path(os.environ["LICO_P03_SCREENS"]) if os.environ.get("LICO_P03_SCREENS") else None
 
@@ -94,3 +95,11 @@ def test_a_long_text_a_person_wrote_is_all_there_from_its_first_word_to_its_last
             shot(w, "long_top.png")
             w.key("End")
             wait_for(lambda: "29번째 줄입니다" in w.ui()["screen"][-1])
+            # M31-P07y: while older words are shown a line says so, with a button that goes to the newest ones at once
+            wait_for(lambda: w.ui()["newest"]["button"] is None)
+            w.click(700, 300, button=4, times=6)
+            button = wait_for(lambda: w.ui()["newest"]["button"])
+            assert "29번째 줄입니다" not in w.ui()["screen"][-1]
+            shot(w, "older_words.png")
+            w.click(*centre(button))
+            wait_for(lambda: (u := w.ui()) and u["newest"]["button"] is None and "29번째 줄입니다" in u["screen"][-1])

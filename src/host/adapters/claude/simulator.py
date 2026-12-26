@@ -6,7 +6,7 @@ line it receives so a test sees exactly what the host sent. Modes are chosen by 
 user message:
   "fixture"   replays the fixture turn, waiting for the host's answer to each permission request
   "crash"     exits abruptly after the acknowledgment
-  "slow:N"    N assistant lines, one every 100 ms
+  "slow:N"    N assistant lines, one every 100 ms (also as what another session sent)
   "quiet:N"   nothing at all for N tenths of a second (a turn that thinks), then one line and the result
   "linger:N"  a helper outside the process group keeps this process's output open for N tenths of a second; the text is then echoed
   "linger:N:inject"  the helper instead waits (at most N tenths) for the file `<received>.go`, writes a forged answer and a forged permission request into the
@@ -77,6 +77,7 @@ parser.add_argument("--fixture", default="")
 parser.add_argument("--resume", default="")
 parser.add_argument("--reads", default="yes")
 parser.add_argument("--settings", default="")
+parser.add_argument("--effort", default=None)
 parser.add_argument("--usage", default="")
 args, _ = parser.parse_known_args()
 if args.help:
@@ -139,6 +140,9 @@ def _usage_payload():
     return {"rate_limits_available": True, "subscription_type": "max", "rate_limits": rl}
 
 
+applied = {}                                           # what `apply_flag_settings` changed since the start
+
+
 def handle_control_request(message):
     req_id = message.get("request_id", "")
     request = message.get("request") or {}
@@ -150,7 +154,9 @@ def handle_control_request(message):
         def entry(value, name):
             return {"value": value, "resolvedModel": f"claude-{value}-sim", "displayName": name, "supportsEffort": True, "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"]}
         models = [entry("default", "Default (recommended)"), entry("opus", "Opus"), entry("fable", "Fable"), entry("sonnet", "Sonnet"), entry("haiku", "Haiku")]
-        out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {"models": models}}})
+        commands = [{"name": "compact", "description": "Free up context by summarizing the conversation so far", "argumentHint": "<optional custom summarization instructions>", "builtin": True},
+                    {"name": "review", "description": "Review the change", "argumentHint": ""}]
+        out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {"models": models, "commands": commands}}})
     elif subtype == "set_model":
         # as the real program (2.1.332): an alias is resolved to a full name, no model (or null, or `default`) is the program's own choice; a name it does not know is not checked
         # when signed out. The name `broken-model` stands for a refusal, so that a test can see what the host does with one.
@@ -160,7 +166,13 @@ def handle_control_request(message):
         else:
             resolved = {"sonnet": "claude-sonnet-sim", "opus": "claude-opus-sim", "fable": "claude-fable-sim"}.get(model) or (model if model and model != "default" else "claude-default-sim")
             out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {"model": resolved}}})
+    elif subtype == "get_settings":
+        # as the real program (2.1.358): the effort it works with, and whether its orchestration is on
+        now = {**(json.loads(args.settings) if args.settings else {}), **({"effortLevel": args.effort} if args.effort else {}), **applied}
+        out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {"applied": {
+            "effort": now.get("effortLevel", "high"), "ultracode": bool(now.get("ultracode")), "ultracodeRequested": bool(now.get("ultracode")), "ultracodeAvailable": True}}}})
     elif subtype == "apply_flag_settings":
+        applied.update({k: v for k, v in (request.get("settings") or {}).items() if k in ("effortLevel", "ultracode")})
         out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id}}) # a level it does not know is dropped without a word, as the real one does
     elif subtype == "get_context_usage":
         # as the real program (2.1.358): the point where it makes the conversation shorter by itself is 33,000 tokens before the window the person set; without a setting it is its own choice
@@ -365,8 +377,8 @@ def turn(message):
         tasks = [{"task_id": f"b{k}", "task_type": "local_bash", "description": "wait"} for k in range(int(text.split(":")[1]))]
         out({"type": "system", "subtype": "background_tasks_changed", "tasks": tasks + [{"task_id": "own", "task_type": "watch", "description": "its own", "ambient": True}], "uuid": str(uuid.uuid4()), "session_id": session})
         out(result())
-    elif text.startswith("slow:"):
-        for k in range(int(text.split(":")[1])):
+    elif text.startswith("slow:") or (text.startswith("[from session ") and "\nslow:" in text):
+        for k in range(int(text.split("slow:")[1].split()[0])):
             say(f"tick {k}")
             time.sleep(0.1)
         out(result())

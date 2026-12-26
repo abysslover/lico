@@ -45,6 +45,8 @@ pub enum Effect {
     Approval(Approval),
     /// What the program offers for its model and its effort, and what it runs on (M25-P14): from the answer that opened the conversation.
     Offer(lico_offered::Offered),
+    /// The commands of the conversation, which the program says after it is open and again when they change (M31-P07y).
+    Commands(Vec<lico_offered::Command>),
     /// The answer of the program to a switch of the model or of the effort (`what` is `model` or `effort`, `value` what was asked): the host call waits for `token`.
     Chosen { token: String, what: String, value: String, result: Result<Value, String> },
     /// The connection cannot go on: the program is ended.
@@ -120,9 +122,15 @@ pub(crate) fn usage_of(message: &Value) -> Option<(u64, u64)> {
 
 /// What the conversation holds and the size of its window, when a message of the program is a usage update (`used` and `size` of ACP).
 pub(crate) fn fill_of(message: &Value) -> Option<(u64, u64)> {
-    let update = message.get("params").filter(|_| message.get("method").and_then(Value::as_str) == Some("session/update"))?.get("update")?;
+    let update = update_of(message, "usage_update")?;
     let said = |key: &str| update.get(key).and_then(Value::as_u64).unwrap_or(0);
-    (update.get("sessionUpdate").and_then(Value::as_str) == Some("usage_update")).then(|| (said("used"), said("size")))
+    Some((said("used"), said("size")))
+}
+
+/// The update of the conversation that this message is, when it is one of `kind`.
+fn update_of<'a>(message: &'a Value, kind: &str) -> Option<&'a Value> {
+    let update = message.get("params").filter(|_| message.get("method").and_then(Value::as_str) == Some("session/update"))?.get("update")?;
+    (update.get("sessionUpdate").and_then(Value::as_str) == Some(kind)).then_some(update)
 }
 
 pub struct Conn {
@@ -383,6 +391,7 @@ impl Conn {
         let took_up = took_up(message);
         out.extend(usage_of(message).map(|(input, output)| Effect::Usage { input, output }));
         out.extend(fill_of(message).map(|(used, size)| Effect::Fill { used, size }));
+        out.extend(update_of(message, "available_commands_update").map(|u| Effect::Commands(lico_offered::commands_of_agy(u))));
         out.extend(mapped.records.into_iter().map(Effect::Rec));
         for approval in mapped.approvals {
             self.held.push(approval.clone());

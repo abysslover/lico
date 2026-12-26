@@ -43,6 +43,9 @@ pub fn settings_record_fields(settings: &Settings) -> Map<String, Value> {
             fields.insert(key.to_string(), json!(value));
         }
     }
+    if settings.ultracode {
+        fields.insert("chosen_ultracode".into(), json!(true));
+    }
     if let Some(t) = &settings.target {
         fields.extend([("local_endpoint", json!(t.addr.to_string())), ("local_api", json!(t.api.word())), ("local_context", json!(t.context_tokens))].map(|(k, v)| (k.to_string(), v)));
         if let Some(host) = &t.ssh_host {
@@ -99,6 +102,11 @@ pub fn settings_from_record(value: &Value, session: &str) -> Result<Settings, St
     };
     let model = text("chosen_model", valid_model)?;
     let effort = text("chosen_effort", valid_effort)?;
+    let ultracode = match value.get("chosen_ultracode") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(on)) => *on,
+        Some(_) => return Err(bad("chosen_ultracode")),
+    };
     let target = match value.get("local_endpoint") {
         None | Some(Value::Null) => None,
         Some(Value::String(endpoint)) => {
@@ -144,7 +152,7 @@ pub fn settings_from_record(value: &Value, session: &str) -> Result<Settings, St
         }
         Some(_) => return Err(bad("local endpoint")),
     };
-    Ok(Settings { target, cwd, name, model, effort, worktree_repo, worktree_branch, resume_id: None, resume_latest: false, without_program: false })
+    Ok(Settings { target, cwd, name, model, effort, ultracode, worktree_repo, worktree_branch, resume_id: None, resume_latest: false, without_program: false })
 }
 
 #[cfg(test)]

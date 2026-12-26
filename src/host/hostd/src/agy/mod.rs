@@ -162,7 +162,8 @@ impl Surface for HostSurface {
                     Effect::Model(model) => s.model = Some(model),
                     Effect::Usage { input, output } => crate::tokens::observe_agy(&s.id, input, output),
                     Effect::Fill { used, size } => crate::tokens::observe_fill(&s.id, used, size),
-                    Effect::Offer(offer) => s.offered = offer,
+                    Effect::Offer(offer) => s.offered = lico_offered::Offered { said: std::mem::take(&mut s.offered.said), ..offer },
+                    Effect::Commands(commands) => s.offered.said.commands = commands,
                     Effect::Chosen { token, what, value, result } => {
                         if let Ok(answer) = &result {
                             lico_offered::agy_switched(&mut s.offered, &what, &value, answer);
@@ -194,7 +195,8 @@ impl Surface for HostSurface {
                             let sid = s.id.clone();
                             peer_done = s.peer_turn.finish(&sid, label);
                         } else {
-                            s.peer_turn.drop_active();
+                            let sid = s.id.clone();
+                            peer_done = s.peer_turn.drop_active(&sid);
                         }
                         s.mark_finished();
                         crate::calls::flush_deferred(&mut s);

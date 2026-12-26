@@ -456,6 +456,7 @@ impl Session {
         if self.log_failed || self.purged {
             return; // a failed log ends the session; a purged session never writes again
         }
+        if data.starts_with(b"[tool]") || data.starts_with(b"$ ") { self.peer_turn.work_goes_on(); } // a step of the work: the person's words in the middle of it are answered
         let seq = self.next_seq;
         if let Err(error) = self.log.append(seq, &data, secs) {
             // the record is not sequenced, shown or replayable without its log entry: end the session
@@ -545,8 +546,9 @@ impl Session {
             }
         }
         let is_person = matches!(origin, Origin::Person | Origin::Session(0));
-        self.peer_turn.on_record_input(is_person);
-        if matches!(origin, Origin::Session(hops) if hops >= 1) && !crate::flags::is_create_prompt() {
+        let question = matches!(origin, Origin::Session(hops) if hops >= 1) && !crate::flags::is_create_prompt();
+        if question { self.peer_turn.on_record_question() } else { self.peer_turn.on_record_input(is_person) }
+        if question {
             self.append(b"[peer turn started]".to_vec());
         } else if matches!(origin, Origin::PeerReply | Origin::PeerReplySession(_)) {
             self.append(b"[peer reply]".to_vec());

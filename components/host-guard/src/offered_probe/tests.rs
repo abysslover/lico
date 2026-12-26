@@ -126,7 +126,7 @@ fn claude_is_asked_initialize_and_its_models_are_read_with_haiku() {
     let models = ask("claude", &program, &args, WAIT);
     assert!(started.elapsed() < Duration::from_secs(3), "the program is stopped, not waited for");
     assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["default", "haiku"]);
-    assert_eq!(models[1].efforts, ["low", "medium", "high", "xhigh"], "max is not a level of a running session");
+    assert_eq!(models[1].efforts, ["low", "medium", "high", "xhigh", "max"], "every level the program names, the strongest too");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

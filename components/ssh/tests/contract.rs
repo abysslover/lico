@@ -101,7 +101,7 @@ fn ssh_validation_and_remote_commands_respect_host_port_and_batch_mode() {
 
     let port = TestPort;
     assert_eq!(
-        ssh_remote::prepare_remote(&shared, "gpu-node-01", "codex", Settings { model: Some("bad".into()), ..Settings::default() }, &port),
+        ssh_remote::prepare_remote(&shared, "gpu-node-01", "synthetic", Settings { model: Some("bad".into()), ..Settings::default() }, &port),
         Err("option_unavailable")
     );
     let cmd = ssh_remote::remote_login_command(&shared, "gpu-node-01", "acct_1", "claude", &["login"], &port).unwrap();

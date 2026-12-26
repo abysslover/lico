@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 6.2,
-    "peak_mib": 18.4,
-    "wall_s": 0.24
+    "compile_s": 5.7,
+    "peak_mib": 17.3,
+    "wall_s": 0.23
   },
   "date": "2026-12-26",
-  "hash": "d06c8c25add8c503fd4280228cb46235e42609037237a739c0a8304d0068ecea",
+  "hash": "d9864a0ecaabd954f87fc8e7bcdcfa505199c2f4a0d3deaa5c28a4c716624a36",
   "inputs": {
     "dependencies": [
       {
-        "hash": "e175a9271845e1668bec6eaf186f8295f248326d685e0455fc719aa1de2cb734",
+        "hash": "968a51c1e6148e3078622e50989e810ecaf99b9fc3bad753206991d103021965",
         "name": "lico-core"
       },
       {
@@ -34,11 +34,11 @@
     "files": [
       [
         "Cargo.toml",
-        "1c58a37f7ba04ecf05d2d845c4118a88e0b9437f80b05372d107d01ab8f55b59"
+        "20fd155951acd7d465c435d763fed4b4dd92ca6ca9aa752c9b9f56810860845e"
       ],
       [
         "SPEC.md",
-        "8eaf0a69605b98a52e75f0f734df0b687261e9c983a5dbf7fb15f6d043411f28"
+        "8f3e7eac7b641d9095e75134b8bd5c6e1705b8255b62053a43e9f58bdda4e8b1"
       ],
       [
         "src/block_fold.rs",
@@ -78,7 +78,7 @@
       ],
       [
         "src/transcript.rs",
-        "4a0920fb344882b6f52df665d6f7d7ed36557c3e4aa25cc56f159a16cc17fd41"
+        "b45864070a7ff2fa3f01cd02122d0713a271d6cd175788e7456e27bc4b117e91"
       ],
       [
         "src/transcript_look_tests.rs",
@@ -86,7 +86,7 @@
       ],
       [
         "src/transcript_tests.rs",
-        "c840aac49e5c780b7fe7a4ac70a306701e8b0e025019014fd168c6bc0122bc36"
+        "ae10cda8c05930a256bbba69f845f4753d4e13110e3b2b313e1ff2100d97d7a3"
       ],
       [
         "tests/contract.rs",
@@ -97,12 +97,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 92,
+    "count": 93,
     "failed": 0,
     "ignored": 0,
-    "passed": 92
+    "passed": 93
   },
-  "surface_hash": "6879fd0813238c3e2d9f1c0a5a2a37fcde0d27219f9a9ec0fd29ac9690a75129",
+  "surface_hash": "b752695f671b874f98adb35474d78d7fa75ac8172b600a51736fd073d51a61cc",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.6"
+  "version": "0.0.7"
 }

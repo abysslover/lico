@@ -23,7 +23,7 @@ pub struct Row {
     pub local_endpoint: String,
     pub model: String,
     pub chosen_model: String,
-    pub effort: String,
+    pub effort: String, pub effort_own: bool, // `effort_own`: nobody chose it, the program says so
     pub tokens: Option<(u64, u64)>,
     /// How full the conversation is (M31-P07f): the tokens it holds and the size of its window, none while the program has not said it.
     pub fill: Option<(u64, Option<u64>)>,
@@ -187,7 +187,7 @@ impl Row {
         let fill = entry["context"]["used"].as_u64().filter(|&used| used > 0).map(|used| (used, entry["context"]["size"].as_u64().filter(|&size| size > 0)));
         Some(Row {
             fill, session: text("session"), provider: text("provider"), bot: clean(&text("bot")), bot_pinned_at: number("bot_pinned_at"), held_by: clean(entry["held_by"]["name"].as_str().unwrap_or(if entry["archived"] == true { ARCHIVED } else { "" })), account: text("account"), native: clean(&text("native")), ssh_host: clean(&text("ssh_host")), local_endpoint: clean(&text("local_endpoint")),
-            model: clean(&text("model")), chosen_model: clean(&text("chosen_model")), effort: clean(&text("chosen_effort")), tokens,
+            model: clean(&text("model")), chosen_model: clean(&text("chosen_model")), effort: clean(&text(if entry["chosen_effort"].is_string() { "chosen_effort" } else { "effort" })), effort_own: !entry["chosen_effort"].is_string(), tokens,
             state: text("state"), state_at,
             activity: text("activity"), generation: entry["generation"].as_i64().unwrap_or(1),
             tab_closed: entry["tab_closed"].as_bool().unwrap_or(false),

@@ -45,9 +45,11 @@ def test_a_claude_session_switches_its_model_and_effort_through_the_pipe_and_kee
             assert first["ok"] == 1 and v1.validate_response("session.choices", first) == [], first
             ids = [m["id"] for m in first["models"]]
             assert ids == ["default", "opus", "fable", "sonnet", "haiku"], "what the program itself says it offers, in its order (its help names three of these and not Haiku)"
-            assert first["efforts"] == ["low", "medium", "high", "xhigh"], "`max` is a choice made when a session starts, not a live switch"
-            assert first["models"][4]["efforts"] == ["low", "medium", "high", "xhigh"]
-            assert (first["provider"], first["model"], first["effort"], first["ready"], first["busy"]) == ("claude", "default", None, True, False)
+            assert first["efforts"] == ["low", "medium", "high", "xhigh", "max"], "the strongest too: a running program takes it"
+            assert first["models"][4]["efforts"] == ["low", "medium", "high", "xhigh", "max"]
+            assert (first["provider"], first["model"], first["effort"], first["ready"], first["busy"]) == ("claude", "default", "high", True, False), "nobody chose an effort: the one the program works with is said"
+            # what may be written after `/`, and the orchestration, as the program itself named them (M31-P07y)
+            assert [c["insert"] for c in first["commands"]] == ["/compact", "/review"] and first["ultracode"] is False, first
             # the model
             made = conn.call(op="session.choose", session=sid, generation=gen, model="sonnet")
             assert made["ok"] == 1 and made["model"] == "sonnet" and v1.validate_response("session.choose", made) == [], made
@@ -59,9 +61,13 @@ def test_a_claude_session_switches_its_model_and_effort_through_the_pipe_and_kee
             # the effort, and what is not live or not known is not sent at all
             assert conn.call(op="session.choose", session=sid, generation=gen, effort="high")["effort"] == "high"
             assert control_requests(received)[-1]["request"] == {"subtype": "apply_flag_settings", "settings": {"effortLevel": "high"}}
-            for refused, code in (("max", "option_unavailable"), ("turbo", "option_unavailable"), ("High", "bad_request")):
+            for refused, code in (("turbo", "option_unavailable"), ("High", "bad_request")):
                 assert conn.call(op="session.choose", session=sid, generation=gen, effort=refused)["error"] == code, refused
             assert len(control_requests(received)) == 2, "a refused choice sends nothing to the program"
+            on = conn.call(op="session.choose", session=sid, generation=gen, ultracode=True)
+            assert on["ok"] == 1 and on["ultracode"] is True and v1.validate_response("session.choose", on) == [], on
+            assert control_requests(received)[-1]["request"] == {"subtype": "apply_flag_settings", "settings": {"ultracode": True}}
+            assert conn.call(op="session.choose", session=sid, generation=gen, ultracode="on")["error"] == "bad_request"
             # a refusal of the program: its words are in the transcript, the choice is not kept
             refused = conn.call(op="session.choose", session=sid, generation=gen, model="broken-model")
             assert refused["ok"] == 0 and refused["error"] == "option_unavailable"
@@ -77,6 +83,7 @@ def test_a_claude_session_switches_its_model_and_effort_through_the_pipe_and_kee
             wait_for(lambda: len(argv_of(received)) >= 2)
             argv = argv_of(received)[-1]
             assert argv[argv.index("--model") + 1] == "opus" and argv[argv.index("--effort") + 1] == "low", argv
+            assert json.loads(argv[argv.index("--settings") + 1])["ultracode"] is True, "the orchestration is a word of the running program only: the host asks for it again at each start"
         finally:
             host.stop()
 
@@ -153,13 +160,16 @@ def test_a_codex_session_lists_what_its_program_offers_and_every_turn_after_a_ch
             first = wait_for(lambda: (lambda r: r if r.get("ready") else None)(conn.call(op="session.choices", session=sid)))
             assert v1.validate_response("session.choices", first) == [], first
             assert [m["id"] for m in first["models"]] == ["sim-large", "sim-mini"], "the hidden one is not offered"
-            assert first["models"][1]["efforts"] == ["low", "medium"] and first["efforts"] == ["low", "medium", "high", "xhigh"]
-            assert (first["provider"], first["effort"]) == ("codex", None)
+            assert first["models"][1]["efforts"] == ["low", "medium"] and first["efforts"] == ["low", "medium", "high", "xhigh", "max", "ultra"]
+            assert (first["provider"], first["effort"]) == ("codex", "medium"), "nobody chose one: what the program says it runs with (M31-P07y)"
+            assert codex_status(conn, sid)["effort"] == "medium" and "chosen_effort" not in codex_status(conn, sid)
+            commands = wait_for(lambda: conn.call(op="session.choices", session=sid).get("commands"))
+            assert [c["insert"] for c in commands] == ["$draw"], ("a skill that is switched off is not offered", commands)
             conn.call(op="input", session=sid, generation=gen, request_id="c1", text="hello")
             turn = wait_for(lambda: [m["params"] for m in codex_sent(received) if m.get("method") == "turn/start"])[0]
             assert "model" not in turn and "effort" not in turn, "no choice: the program's own"
             wait_for(lambda: codex_status(conn, sid).get("activity") == "idle")
-            for bad, code in ((dict(model="nowhere"), "option_unavailable"), (dict(model="sim-mini", effort="high"), "option_unavailable"), (dict(effort="max"), "option_unavailable")):
+            for bad, code in ((dict(model="nowhere"), "option_unavailable"), (dict(model="sim-mini", effort="high"), "option_unavailable"), (dict(effort="turbo"), "option_unavailable")):
                 assert conn.call(op="session.choose", session=sid, generation=gen, **bad)["error"] == code, bad
             made = conn.call(op="session.choose", session=sid, generation=gen, model="sim-mini", effort="medium")
             assert made["ok"] == 1 and (made["model"], made["effort"]) == ("sim-mini", "medium"), made
@@ -227,6 +237,19 @@ def test_a_codex_session_that_is_not_connected_lists_what_the_program_says_it_of
             made = conn.call(op="session.choose", session=sid, generation=gen, model="sim-mini", effort="medium")
             assert made["ok"] == 1 and (made["model"], made["effort"]) == ("sim-mini", "medium"), made
             assert conn.call(op="session.choose", session=sid, generation=gen, model="sim-mini", effort="high")["error"] == "option_unavailable", "the efforts of the model it is for"
+            made = conn.call(op="session.choose", session=sid, generation=gen, model="sim-large", effort="ultra")
+            assert made["ok"] == 1 and made["effort"] == "ultra", made
+        finally:
+            hard_stop(host)
+        host, log, received = codex_host(directory)                                  # the choice is a setting of the session: it is there after one more start of the host (M31-P07y)
+        try:
+            conn = Conn(host.socket)
+            assert (codex_status(conn, sid)["chosen_model"], codex_status(conn, sid)["chosen_effort"]) == ("sim-large", "ultra")
+            back = conn.call(op="session.resume", session=sid, generation=gen)
+            assert back["ok"] == 1, back
+            assert conn.call(op="input", session=sid, generation=back["generation"], request_id="after", text="hello")["ok"] == 1
+            turn = wait_for(lambda: [m["params"] for m in codex_sent(received) if m.get("method") == "turn/start"])[-1]
+            assert (turn["model"], turn["effort"]) == ("sim-large", "ultra"), turn
         finally:
             host.stop()
 

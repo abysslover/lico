@@ -175,7 +175,7 @@ impl App {
                 if !entries.is_empty() {
                     self.ui.oldest_known = reply["oldest"].as_i64().unwrap_or(0);
                     self.ui.history_pending = false;
-                    self.ui.behind = entries.last().is_some_and(|(last_seq, _)| *last_seq < self.cursor);
+                    if entries.last().is_some_and(|(last_seq, _)| *last_seq < self.cursor) { self.newest_aside(); } else { self.ui.behind = false; }
                     if let Some(view) = self.view.as_mut() {
                         view.lines = entries.into_iter().collect();
                     }

@@ -24,85 +24,173 @@ pub enum PeerDone {
         round: u32,
         reply_text: String,
         explicit_sent: bool,
-        settled_burst_call: Option<String>,
+        /// The calls that are over with this turn.
+        settled: Vec<String>,
         assistant_text: String,
+        /// The other callers whose words went into the same turn, each with what was said after them.
+        also: Vec<(Ask, String)>,
     },
     AssistantTurn {
         from_id: String,
         assistant_text: String,
-        settled_burst_call: Option<String>,
+        settled: Vec<String>,
     },
+}
+
+/// Who asked: the session, its call when it has one, and the round.
+pub type Ask = (String, Option<String>, u32);
+
+/// One input that is with the program, and so one turn that is still to end: the running one is the first.
+#[derive(Default)]
+pub struct Turn {
+    /// A reply of another session that opened it: from whom, the call, its round, and whether the call goes on in another round.
+    pub carried: Option<(String, String, u32, bool)>,
+    /// The session whose question it is. Taken out (`active`) when the turn is the running one.
+    pub ask: Option<Ask>,
+    /// The person wrote it.
+    pub person: bool,
 }
 
 #[derive(Default)]
 pub struct PeerTurn {
+    /// The session the running turn answers, and whether it was answered with a message already.
     pub active: Option<(String, Option<String>, u32, bool)>,
-    pub queue: VecDeque<(String, Option<String>, u32)>,
+    /// `active` was opened before the input of its question was taken.
+    fresh: bool,
+    /// The other sessions whose words went into the running turn: where the part of the reply after them begins, and whether it was answered already.
+    also: Vec<(Ask, usize, bool)>,
+    /// The questions whose input is not with the program yet.
+    pub queue: VecDeque<Ask>,
     pub reply_buf: String,
     pub assistant_buf: String,
     pub sent_in_turn: bool,
-    pub turn_fifo: VecDeque<Option<(String, String, u32, bool)>>,
+    /// The person wrote into the running turn: what is said now is for the person, until the work goes on.
+    aside: bool,
+    /// Calls that ended inside the running turn.
+    over: Vec<String>,
+    pub turns: VecDeque<Turn>,
     pub next_reply_slot: Option<(String, String, u32)>,
     pub deferred_replies: VecDeque<DeferredReply>,
 }
 
+const CUT_SHORT: &str = "(The person wrote in this conversation before the answer was complete. Ask again for what is missing.)";
+
 impl PeerTurn {
     pub fn clear(&mut self) {
-        self.active = None;
+        self.leave_turn();
         self.queue.clear();
+        self.next_reply_slot = None;
+        self.turns.iter_mut().for_each(|turn| (turn.carried, turn.ask) = (None, None));
+    }
+
+    /// Nothing of the running turn is left.
+    fn leave_turn(&mut self) {
+        (self.active, self.fresh, self.sent_in_turn, self.aside) = (None, false, false, false);
+        self.also.clear();
+        self.over.clear();
         self.reply_buf.clear();
         self.assistant_buf.clear();
-        self.sent_in_turn = false;
-        self.next_reply_slot = None;
-        for slot in &mut self.turn_fifo { *slot = None; }
     }
 
     pub fn reset_process(&mut self) {
         self.clear();
-        self.turn_fifo.clear();
+        self.turns.clear();
         self.deferred_replies.clear();
     }
 
-    pub fn on_record_input(&mut self, is_person: bool) {
-        let slot = self.next_reply_slot.take().map(|(p, c, r)| (p, c, r, false));
-        if is_person { self.clear(); }
-        if self.turn_fifo.len() < 64 { self.turn_fifo.push_back(if is_person { None } else { slot }); }
+    /// One more input is with the program. What a person writes is a turn of no call and changes nothing of the exchange that runs: the session still owes its answer to the one that asked
+    /// (M31-P07y; before, a word of the person, a shortening too, dropped that answer and left the call open for good).
+    pub fn on_record_input(&mut self, person: bool) {
+        let carried = if person { None } else { self.next_reply_slot.take().map(|(p, c, r)| (p, c, r, false)) };
+        self.push_turn(Turn { carried, ask: None, person });
     }
 
-    pub fn merge_steered_turn(&mut self) {
-        if let Some(Some(steered)) = self.turn_fifo.remove(1) { // the next after the running one: inputs that still wait keep their turns (M31-P07u)
-            if let Some(front @ None) = self.turn_fifo.front_mut() { *front = Some(steered); }
+    /// The same for the question of another session (`begin_call` came before it): the turn it opens is the one that answers that session, and no other turn is.
+    pub fn on_record_question(&mut self) {
+        let carried = self.next_reply_slot.take().map(|(p, c, r)| (p, c, r, false));
+        let ask = if std::mem::take(&mut self.fresh) { None } else { self.queue.pop_front() };
+        self.push_turn(Turn { carried, ask, person: false });
+    }
+
+    fn push_turn(&mut self, turn: Turn) {
+        if self.turns.len() < 64 { self.turns.push_back(turn); }
+        self.enter_turn();
+    }
+
+    /// The first turn is the running one: its question is the one that is answered now. (While a session is answered the first turn holds no question: it was taken out here.)
+    fn enter_turn(&mut self) {
+        if let Some((caller, call_id, round)) = self.turns.front_mut().and_then(|turn| turn.ask.take()) {
+            self.active = Some((caller, call_id, round, false));
+            self.reply_buf.clear();
         }
     }
 
+    /// Nothing runs and nothing waits for the program: no turn is still to end, and nobody is answered any more. (A program may answer two inputs in one turn; the place of the second would be
+    /// taken for the next turn's.)
+    pub fn at_rest(&mut self) {
+        self.turns.clear();
+        if !self.fresh { self.leave_turn(); }
+    }
+
+    /// The words of the next input went into the running turn: there is one turn less, and what the next one was for is this one's now.
+    pub fn merge_steered_turn(&mut self) {
+        let Some(joined) = self.turns.remove(1) else { return }; // the next after the running one: inputs that still wait keep their turns (M31-P07u)
+        if let (Some(steered), Some(front)) = (joined.carried, self.turns.front_mut()) {
+            match &front.carried {
+                None => front.carried = Some(steered),
+                Some(own) if own.1 != steered.1 => self.over.push(steered.1),
+                Some(_) => {}
+            }
+        }
+        match joined.ask {
+            Some((caller, call_id, round)) if self.active.is_none() => {
+                self.active = Some((caller, call_id, round, false));
+                self.reply_buf.clear();
+            }
+            Some(ask) if self.is_answering(&ask.0) => {} // it asked more of the same turn: one answer
+            Some(ask) => self.also.push((ask, self.reply_buf.len(), false)),
+            None if joined.person => self.aside = self.active.is_some(),
+            None => {}
+        }
+    }
+
+    /// The program took one more input, and `waiting` are not taken yet: all that are taken belong to the running turn.
+    pub fn taken(&mut self, waiting: usize) {
+        if self.turns.len().saturating_sub(waiting) == 1 { self.reply_buf.clear(); } // its turn begins here: what was said before is of a turn the program began by itself
+        for _ in 1..self.turns.len().saturating_sub(waiting) { self.merge_steered_turn(); }
+    }
+
+    /// The work goes on after the person was answered: what is said from here on is for the session that asked.
+    pub fn work_goes_on(&mut self) { self.aside = false; }
+
+    /// Whether a turn that runs or waits answers another session already (the one that is just being asked about is not counted).
+    pub fn answers_a_session(&self) -> bool { (self.active.is_some() && !self.fresh) || self.turns.iter().any(|turn| turn.carried.is_some() || turn.ask.is_some()) }
+
     pub fn mark_burst_continued(&mut self, round: u32) {
-        if let Some(Some((_, _, r, cont))) = self.turn_fifo.front_mut() { (*r, *cont) = (round, true); }
+        if let Some((_, _, r, cont)) = self.turns.front_mut().and_then(|turn| turn.carried.as_mut()) { (*r, *cont) = (round, true); }
     }
 
     pub fn mark_burst_settled(&mut self) {
-        if let Some(Some((_, _, _, cont))) = self.turn_fifo.front_mut() { *cont = true; }
+        if let Some((_, _, _, cont)) = self.turns.front_mut().and_then(|turn| turn.carried.as_mut()) { *cont = true; }
     }
 
     pub fn begin_call(&mut self, caller_id: &str, call_id: Option<String>, round: u32) {
-        if let Some((c, cid, r, _)) = self.active.as_mut() {
-            if c == caller_id {
-                if call_id.is_some() {
-                    *cid = call_id;
-                    *r = round;
-                }
-                return;
-            }
-        }
-        if self.active.is_none() {
+        if self.active.is_none() && self.turns.is_empty() {
             self.active = Some((caller_id.to_string(), call_id, round.max(1), false));
+            self.fresh = true;
             self.reply_buf.clear();
         } else if self.queue.len() < MAX_PEER_QUEUE {
             self.queue.push_back((caller_id.to_string(), call_id, round.max(1)));
         }
     }
 
+    /// The questions that wait, the newest first.
+    fn asks(&mut self) -> impl Iterator<Item = &mut Ask> {
+        self.queue.iter_mut().rev().chain(self.turns.iter_mut().rev().filter_map(|turn| turn.ask.as_mut())).chain(self.also.iter_mut().rev().map(|(ask, _, _)| ask))
+    }
+
     pub fn attach_call(&mut self, caller_id: &str, call_id: String, round: u32) {
-        if let Some((_, cid, r)) = self.queue.iter_mut().rev().find(|item| item.0 == caller_id && item.1.is_none()) {
+        if let Some((_, cid, r)) = self.asks().find(|item| item.0 == caller_id && item.1.is_none()) {
             *cid = Some(call_id);
             *r = round.max(1);
             return;
@@ -116,16 +204,19 @@ impl PeerTurn {
     }
 
     pub fn cancel_call(&mut self, call_id: &str) {
-        self.queue.retain(|(_, cid, _)| cid.as_deref() != Some(call_id));
+        let of_it = |ask: &Ask| ask.1.as_deref() == Some(call_id);
+        self.queue.retain(|ask| !of_it(ask));
+        self.also.retain(|(ask, _, _)| !of_it(ask));
         if self.next_reply_slot.as_ref().is_some_and(|(_, cid, _)| cid == call_id) { self.next_reply_slot = None; }
         for item in &mut self.deferred_replies {
             if item.reply_slot.as_ref().is_some_and(|(_, cid, _)| cid == call_id) { item.reply_slot = None; }
         }
-        for slot in &mut self.turn_fifo {
-            if slot.as_ref().is_some_and(|(_, cid, _, _)| cid == call_id) { *slot = None; }
+        for turn in &mut self.turns {
+            if turn.carried.as_ref().is_some_and(|(_, cid, _, _)| cid == call_id) { turn.carried = None; }
+            if turn.ask.as_ref().is_some_and(of_it) { turn.ask = None; }
         }
         if self.active.as_ref().is_some_and(|(_, cid, _, _)| cid.as_deref() == Some(call_id)) {
-            self.active = self.queue.pop_front().map(|(c, cid, r)| (c, cid, r, false));
+            (self.active, self.fresh) = (None, false);
             self.reply_buf.clear();
         }
     }
@@ -133,22 +224,26 @@ impl PeerTurn {
     pub fn rollback_failed_send(&mut self, caller_id: &str) {
         if self.queue.back().is_some_and(|(c, _, _)| c == caller_id) {
             self.queue.pop_back();
-        } else if self.active.as_ref().is_some_and(|(c, _, _, _)| c == caller_id) && self.reply_buf.is_empty() {
-            self.active = self.queue.pop_front().map(|(c, cid, r)| (c, cid, r, false));
+        } else if self.fresh && self.active.as_ref().is_some_and(|(c, _, _, _)| c == caller_id) {
+            (self.active, self.fresh) = (None, false);
         }
     }
 
-    pub fn is_answering(&self, target_id: &str) -> bool { self.active.as_ref().is_some_and(|(c, _, _, _)| c == target_id) }
-    pub fn active_call_id(&self) -> Option<String> { self.active.as_ref().and_then(|(_, cid, _, _)| cid.clone()) }
+    pub fn is_answering(&self, target_id: &str) -> bool {
+        self.active.as_ref().is_some_and(|(c, _, _, _)| c == target_id) || self.also.iter().any(|((c, _, _), _, _)| c == target_id)
+    }
+
+    /// The call in which `target_id` is answered now.
+    pub fn call_id_with(&self, target_id: &str) -> Option<String> {
+        let running = self.active.iter().map(|(c, cid, _, _)| (c, cid));
+        running.chain(self.also.iter().map(|((c, cid, _), _, _)| (c, cid))).find(|(c, _)| *c == target_id).and_then(|(_, cid)| cid.clone())
+    }
 
     pub fn note_outbound_to(&mut self, target_id: &str) -> Option<(Option<String>, u32)> {
-        if let Some((caller, cid, r, sent)) = self.active.as_mut() {
-            if caller == target_id {
-                *sent = true;
-                return Some((cid.clone(), *r));
-            }
-        }
-        None
+        let running = self.active.iter_mut().map(|(c, cid, r, sent)| (c, cid, r, sent));
+        let (_, cid, r, sent) = running.chain(self.also.iter_mut().map(|((c, cid, r), _, sent)| (c, cid, r, sent))).find(|(c, _, _, _)| *c == target_id)?;
+        *sent = true;
+        Some((cid.clone(), *r))
     }
 
     pub fn push_line(&mut self, raw_line: &str) {
@@ -158,33 +253,49 @@ impl PeerTurn {
             let rem = (16usize * 1024).saturating_sub(self.assistant_buf.len());
             self.assistant_buf.push_str(&lico_text::clip(&cleaned, rem));
         }
-        if self.active.is_some() && self.reply_buf.len() < MAX_PEER_REPLY {
+        if self.active.is_some() && !self.aside && self.reply_buf.len() < MAX_PEER_REPLY {
             if !self.reply_buf.is_empty() { self.reply_buf.push('\n'); }
             let rem = MAX_PEER_REPLY.saturating_sub(self.reply_buf.len());
             self.reply_buf.push_str(&lico_text::clip(&cleaned, rem));
         }
     }
 
-    pub fn finish(&mut self, self_id: &str, self_label: String) -> Option<PeerDone> {
-        let settled_burst_call = self.turn_fifo.pop_front().flatten().and_then(|(_, cid, _, cont)| (!cont).then_some(cid));
-        let asst = if std::mem::take(&mut self.sent_in_turn) { String::new() } else { std::mem::take(&mut self.assistant_buf) };
-        if let Some((caller_id, call_id, round, explicit_sent)) = self.active.take() {
-            let reply_text = std::mem::take(&mut self.reply_buf);
-            self.active = self.queue.pop_front().map(|(c, cid, r)| (c, cid, r, false));
-            return Some(PeerDone::Reply { caller_id, from_id: self_id.to_string(), from_label: self_label, call_id, round, reply_text, explicit_sent, settled_burst_call, assistant_text: asst });
-        }
-        if settled_burst_call.is_some() || asst.contains('@') {
-            return Some(PeerDone::AssistantTurn { from_id: self_id.to_string(), assistant_text: asst, settled_burst_call });
-        }
-        None
+    /// The running turn is over: the calls that end with it. One that goes on in another round is not among them.
+    fn end_turn(&mut self) -> Vec<String> {
+        let mut over = std::mem::take(&mut self.over);
+        over.extend(self.turns.pop_front().and_then(|turn| turn.carried).and_then(|(_, cid, _, cont)| (!cont).then_some(cid)));
+        over
     }
 
-    pub fn drop_active(&mut self) {
-        let _ = self.turn_fifo.pop_front();
-        self.active = self.queue.pop_front().map(|(c, cid, r)| (c, cid, r, false));
-        self.reply_buf.clear();
-        self.assistant_buf.clear();
-        self.sent_in_turn = false;
+    pub fn finish(&mut self, self_id: &str, self_label: String) -> Option<PeerDone> {
+        let settled = self.end_turn();
+        let assistant_text = if self.sent_in_turn { String::new() } else { std::mem::take(&mut self.assistant_buf) };
+        let (from_id, text, cut_short) = (self_id.to_string(), std::mem::take(&mut self.reply_buf), self.aside);
+        let part = |from: usize| {
+            let said = text.get(from..).unwrap_or("").trim_start_matches('\n');
+            if cut_short { format!("{said}\n{CUT_SHORT}").trim_start().to_string() } else { said.to_string() }
+        };
+        let done = if let Some((caller_id, call_id, round, explicit_sent)) = self.active.take() {
+            let also = std::mem::take(&mut self.also).into_iter().filter(|(_, _, sent)| !sent).map(|(ask, from, _)| (ask, part(from))).collect();
+            Some(PeerDone::Reply { caller_id, from_id, from_label: self_label, call_id, round, reply_text: part(0), explicit_sent, settled, assistant_text, also })
+        } else if !settled.is_empty() || assistant_text.contains('@') {
+            Some(PeerDone::AssistantTurn { from_id, assistant_text, settled })
+        } else {
+            None
+        };
+        self.leave_turn();
+        self.enter_turn();
+        done
+    }
+
+    /// The turn ended with no answer (it was stopped, or it failed): what is left to tell are the calls it was for, which are over.
+    pub fn drop_active(&mut self, self_id: &str) -> Option<PeerDone> {
+        let mut settled = self.end_turn();
+        settled.extend(self.active.take().and_then(|(_, cid, _, _)| cid));
+        settled.extend(std::mem::take(&mut self.also).into_iter().filter_map(|((_, cid, _), _, _)| cid));
+        self.leave_turn();
+        self.enter_turn();
+        (!settled.is_empty()).then(|| PeerDone::AssistantTurn { from_id: self_id.to_string(), assistant_text: String::new(), settled })
     }
 }
 

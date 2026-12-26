@@ -118,7 +118,7 @@ fn another_provider_brings_its_own_account_and_the_default_model_and_effort() {
     assert_eq!((form(&app)["model"].as_str().unwrap(), form(&app)["effort"].as_str().unwrap()), ("default", "default"));
     app.form_focus(Field::Model);
     app.form_cycle(1);
-    assert_eq!(form(&app)["model"], "default", "codex offers the default only");
+    assert_eq!(form(&app)["model"], "default", "a program that named no model has the default only");
     app.form_focus(Field::Account);
     app.form_cycle(1);
     assert_eq!(form(&app)["account"], "", "after the last account comes 'add a new account'");
@@ -618,4 +618,29 @@ fn local_request_inherits_matching_sidebar_cwd_and_never_leaks_local_cwd_to_othe
     let local_req = request_of(p, p.form.as_ref().unwrap());
     assert_eq!(local_req["cwd"], json!("/work/app"));
     assert!(local_req.get("ssh_host").is_none());
+}
+
+#[test]
+fn codex_offers_the_models_and_the_efforts_its_program_named_and_the_last_choice_is_there_again() {
+    let mut app = app(1.0, false);
+    app.panel_open(Step::NewSession);
+    app.ui.panel.as_mut().unwrap().accounts = vec![account("a1", "claude", "Work", true), account("a3", "codex", "Lab", true)];
+    let options = |kind: &str| json!({"ok": 1, "models": ["opus"], "efforts": ["low", "max"], "codex": {"models": ["big", "small"], "efforts": ["low", "xhigh", "ultra"]}, "last": {"kind": kind, "mode": "auto", "account": "a3", "model": "big", "effort": "ultra"}});
+    app.form_open_from(options("codex"));
+    let f = form(&app);
+    assert_eq!((f["provider"].clone(), f["model"].clone(), f["effort"].clone()), (json!("codex"), json!("big"), json!("ultra")));
+    app.form_focus(Field::Effort);
+    app.form_cycle(1); // wraps round to the default
+    app.form_cycle(1);
+    assert_eq!(form(&app)["effort"], "low");
+    app.form_focus(Field::Model);
+    app.form_cycle(1);
+    assert_eq!(form(&app)["model"], "small");
+    let p = app.ui.panel.as_ref().unwrap();
+    let request = request_of(p, p.form.as_ref().unwrap());
+    assert_eq!((request["kind"].clone(), request["model"].clone(), request["effort"].clone()), (json!("codex"), json!("small"), json!("low")));
+    app.form_focus(Field::Provider);
+    app.form_cycle(-1);
+    let f = form(&app);
+    assert_eq!((f["provider"].clone(), f["model"].clone(), f["effort"].clone()), (json!("claude"), json!("default"), json!("default")), "the choices of one program are not another's");
 }

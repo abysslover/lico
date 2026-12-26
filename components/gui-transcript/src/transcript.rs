@@ -105,7 +105,7 @@ pub fn classify(text: &str) -> LineKind {
             ) {
                 return LineKind::ControlEvent;
             }
-            if matches!(note, "error" | "tool error" | "input refused" | "account issue" | "turn interrupted")
+            if matches!(note, "error" | "tool error" | "input refused" | "account issue" | "turn interrupted" | "turn stopped")
                 || note.starts_with("turn failed")
                 || note.starts_with("log recovered:")
                 || note.starts_with("exit ")
@@ -172,7 +172,8 @@ fn is_tool_error_note(text: &str) -> bool {
     text == "[tool error]" || text.starts_with("[tool error] ")
 }
 
-fn starts_new_card(text: &str) -> bool {
+/// A line that begins a step of the agent's work: a command, a tool, a change of a file.
+pub fn starts_new_card(text: &str) -> bool {
     text == "$"
         || text.starts_with("$ ")
         || text == "[tool]"
@@ -294,6 +295,7 @@ pub fn compute_visible_transcript_with(
                 let ends_turn = !text.starts_with(lico_text::leads::TAG)
                     && (text == "[turn completed]"
                         || text == "[turn interrupted]"
+                        || text == "[turn stopped]"
                         || text == "[session closed]"
                         || text == "[provider disconnected]"
                         || text.starts_with("[turn failed]")
@@ -306,6 +308,9 @@ pub fn compute_visible_transcript_with(
                         continue;
                     }
                 } else if !show_events {
+                    if in_peer_echo && starts_peer_card(text) {
+                        out.push((i, *seq, text.clone(), STYLE_USER | ROLE_PEER_BG)); // who wrote, and when: what was written and what is done for it are in the Call Room
+                    }
                     continue;
                 }
             }

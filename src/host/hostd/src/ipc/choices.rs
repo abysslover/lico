@@ -59,8 +59,8 @@ const LOCAL_EFFORTS: [&str; 5] = ["none", "low", "medium", "high", "xhigh"];
 /// What the session runs on now, as an id of the list: Claude's chosen alias (or the program's own choice), the others the program's word.
 fn current(s: &Session) -> (Option<String>, Option<String>) {
     match s.provider {
-        "claude" => (Some(s.settings.model.clone().unwrap_or_else(|| offered::DEFAULT.to_string())), s.settings.effort.clone()),
-        "codex" => (s.offered.model.clone().or_else(|| s.model.clone()), s.offered.effort.clone()),
+        "claude" => (Some(s.settings.model.clone().unwrap_or_else(|| offered::DEFAULT.to_string())), s.settings.effort.clone().or_else(|| s.offered.effort.clone())),
+        "codex" => (s.settings.model.clone().or_else(|| s.model.clone()), s.settings.effort.clone().or_else(|| s.offered.effort.clone())),
         "local" => (s.model.clone().or_else(|| s.settings.model.clone()), s.settings.effort.clone()),
         _ => (s.offered.model.clone(), s.offered.effort.clone()),
     }
@@ -79,10 +79,23 @@ fn body(s: &Session, models: &[Model], ready: bool, source: &str, roles: Option<
         "session": s.id, "generation": s.generation, "provider": s.provider, "ready": ready, "source": source, "busy": busy,
         "model": model, "effort": effort, "models": listed, "efforts": efforts,
     });
+    let commands: Vec<Value> = s.offered.said.commands.iter().map(|c| json!({"insert": c.insert, "about": c.about, "hint": c.hint})).collect();
+    if !commands.is_empty() {
+        reply["commands"] = json!(commands); // what may be written after `/` (M31-P07y)
+    }
+    if let Some(on) = ultracode(s) {
+        reply["ultracode"] = json!(on);
+    }
     if let Some(roles) = roles {
         reply["roles"] = roles; // an agy session: the planner and the executor of an Orchestrator, as the settings of its home name them (`ipc/roles.rs`)
     }
     Ok(obj(reply))
+}
+
+/// Whether Claude's orchestration is on; none when the program does not offer it. A program that does not run has not said: what the person chose stands.
+fn ultracode(s: &Session) -> Option<bool> {
+    let running = s.state == State::Running;
+    (s.provider == "claude").then(|| if running { s.offered.said.ultracode } else { Some(s.settings.ultracode).filter(|on| *on || s.offered.said.ultracode.is_some()) }).flatten()
 }
 
 /// A session that has these two operations: a provider session of Claude, Codex, agy, or a live/disconnected `local` session that accepts effort switches.
@@ -167,7 +180,7 @@ fn resolved(answer: Option<&Value>) -> Option<String> {
     answer.and_then(|a| a.get("model")).and_then(Value::as_str).filter(|r| offered::id_ok(r)).map(str::to_string)
 }
 
-pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Option<&str>, effort: Option<&str>) -> Reply {
+pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Option<&str>, effort: Option<&str>, orchestrates: Option<bool>) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;
     let outside = outside(shared, &found, &crate::offered_probe::models);
     let (provider, connected) = {
@@ -187,7 +200,9 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
             if !LOCAL_EFFORTS.contains(&e) {
                 return Err("option_unavailable");
             }
-        } else {
+        } else if orchestrates.is_some() && ultracode(&s).is_none() {
+            return Err("option_unavailable");
+        } else if orchestrates.is_none() || model.is_some() || effort.is_some() {
             offered::check(s.provider == "claude", &lists(&s, &outside), now.as_deref(), model, effort)?;
         }
         let connected = s.state == State::Running;
@@ -215,18 +230,21 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
                 found.lock().unwrap().settings.effort = Some(e.to_string());
                 done.push(format!("[effort: {e}]"));
             }
+            if let Some(on) = orchestrates {
+                let word = if on { "on" } else { "off" };
+                if connected {
+                    ask(&found, "ultracode", word).map_err(|f| refused(&found, "ultracode", f))?;
+                }
+                let mut s = found.lock().unwrap();
+                (s.settings.ultracode, s.offered.said.ultracode) = (on, Some(on));
+                done.push(format!("[ultracode: {word}]"));
+            }
         }
         "codex" => {
             let mut s = found.lock().unwrap();
-            if let Some(m) = model {
-                s.offered.model = Some(m.to_string());
-                s.model = Some(m.to_string()); // the header says it now; the next turn carries it (`codex.rs`)
-                done.push(format!("[model: {m}]"));
-            }
-            if let Some(e) = effort {
-                s.offered.effort = Some(e.to_string());
-                done.push(format!("[effort: {e}]"));
-            }
+            let models = lists(&s, &outside);
+            choose_for_turns(&mut s, &models, model, effort);
+            done.extend([("model", model), ("effort", effort)].into_iter().filter_map(|(what, value)| Some(format!("[{what}: {}]", value?))));
         }
         "local" => {
             if let Some(e) = effort {
@@ -268,3 +286,18 @@ pub fn choose(shared: &Arc<Shared>, session: &str, generation: i64, model: Optio
 #[cfg(test)]
 #[path = "choices_tests.rs"]
 mod tests;
+
+/// Codex: the choice is a setting that every following turn carries (`models`: the list the choice was checked against). An effort chosen before that the new model does not take is taken back; the program's own for the model is used then.
+fn choose_for_turns(s: &mut Session, models: &[Model], model: Option<&str>, effort: Option<&str>) {
+    if let Some(m) = model {
+        (s.settings.model, s.model) = (Some(m.to_string()), Some(m.to_string())); // the header says it now; the next turn carries it
+        let takes = |e: &String| models.iter().any(|x| x.id == m && x.efforts.contains(e));
+        if s.settings.effort.as_ref().is_some_and(|e| !takes(e)) {
+            s.settings.effort = None;
+        }
+        s.offered.effort = s.offered.said.default_of(Some(m));
+    }
+    if let Some(e) = effort {
+        s.settings.effort = Some(e.to_string());
+    }
+}

@@ -276,6 +276,9 @@ fn after_a_deletion_the_card_of_a_removed_conversation_is_gone_and_the_card_of_o
     app.chats_forget("s2", true); // its conversation is removed there: there is nothing to open
     assert_eq!(shown(&app), [("one".into(), None, None), ("three".into(), None, None)]);
     assert_eq!((app.ui.sidebar.chats.total, app.ui.sidebar.chats.load_count, app.ui.sidebar.chats.loading), (2, asked, false));
+    let mut late = vec![card("one", Some("s1")), card("four", Some("s4"))]; // a list that was asked for before the deletion
+    app.ui.sidebar.chats.leave_the_gone(&mut late);
+    assert_eq!(late.iter().map(|it| (it.open_session.is_some(), it.open_state.is_some())).collect::<Vec<_>>(), [(false, false), (true, true)], "it does not bring the tab back");
     app.chats_forget("s9", true); // a session of no card changes nothing
     assert_eq!((shown(&app).len(), app.ui.sidebar.chats.total), (2, 2));
 }

@@ -72,7 +72,8 @@ impl App {
         let box_top = frame.lines.iter().find(|l| l.key == scroll::Key::Prompt).map_or(prompt_fallback, |l| l.top);
         self.draw_chat_bar(buf, width, height, list_w, s, (frame.top as f32, bottom, box_top));
         let working = frame.lines.iter().find(|l| l.key == scroll::Key::Status && !l.text.trim().is_empty()).map(|l| (l.top, l.bottom));
-        self.draw_turn_stop(buf, width, height, list_w, s, working);
+        self.draw_turn_stop(buf, width, height, list_w, s, working.filter(|_| self.newest_line().is_none()));
+        self.draw_newest(buf, width, height, list_w, s, working);
         self.picker_paint(buf, width, height, list_w, s);
         self.cards_paint(buf, width, height, list_w, s);
         self.account_paint(buf, width, height, list_w, s);

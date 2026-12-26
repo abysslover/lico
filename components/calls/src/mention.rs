@@ -266,6 +266,7 @@ pub fn build_recent_context(shared: &Shared, session_id: &str, max_turns: usize,
             if in_peer_turn {
                 if line == "[turn completed]"
                     || line == "[turn interrupted]"
+                    || line == "[turn stopped]"
                     || line == "[session closed]"
                     || line == "[provider disconnected]"
                     || line.starts_with("[turn failed")

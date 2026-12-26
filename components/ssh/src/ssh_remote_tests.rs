@@ -121,13 +121,16 @@ fn prepare_remote_validates_options_and_trims_name() {
         Err("option_unavailable")
     );
     assert_eq!(
-        prepare_remote(&shared, "h", "codex", Settings { model: Some("sonnet".into()), ..base.clone() }, &port),
+        prepare_remote(&shared, "h", "synthetic", Settings { model: Some("sonnet".into()), ..base.clone() }, &port),
         Err("option_unavailable")
     );
     assert_eq!(
-        prepare_remote(&shared, "h", "codex", Settings { effort: Some("high".into()), ..base.clone() }, &port),
+        prepare_remote(&shared, "h", "synthetic", Settings { effort: Some("high".into()), ..base.clone() }, &port),
         Err("option_unavailable")
     );
+    let codex = prepare_remote(&shared, "h", "codex", Settings { model: Some("sim-large".into()), effort: Some("ultra".into()), ..base.clone() }, &port).unwrap();
+    assert_eq!((codex.model.as_deref(), codex.effort.as_deref()), (Some("sim-large"), Some("ultra")), "Codex takes both with each turn (M31-P07y)");
+    assert_eq!(prepare_remote(&shared, "h", "codex", Settings { model: Some("bad model!".into()), ..base.clone() }, &port), Err("bad_request"));
     assert_eq!(
         prepare_remote(&shared, "h", "claude", Settings { model: Some("bad model!".into()), ..base.clone() }, &port),
         Err("bad_request")

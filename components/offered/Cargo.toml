@@ -1,6 +1,6 @@
 [package]
 name = "lico-offered"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 description = "What a live session of Claude, Codex or agy offers for its model and its effort, cleaned and capped into one shape; the check of a choice before anything is sent; and the places where the answer of a program to a request of a switch is waited for."
 publish = false

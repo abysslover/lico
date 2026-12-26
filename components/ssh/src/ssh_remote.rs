@@ -514,7 +514,7 @@ pub fn prepare_remote(_shared: &Shared, host: &str, kind: &str, mut chosen: Sett
         chosen.cwd = Some(check_remote_folder(_shared, host, folder)?);
     }
     if chosen.model.is_some() || chosen.effort.is_some() {
-        if kind != "claude" {
+        if !matches!(kind, "claude" | "codex") {
             return Err("option_unavailable");
         }
         if chosen.model.as_deref().is_some_and(|m| !port.valid_model(m))

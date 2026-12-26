@@ -181,7 +181,7 @@ def test_approved_peer_send_hides_unsolicited_turn_in_receiver_and_auto_routes_r
             )
 
             # 6. Switch GUI to CodexWorker: unsolicited peer turns are HIDDEN in normal chat view,
-            #    while the earlier human question & answer remain visible; also verify a background-tab
+            #    but for one line that says whose they are (M31-P07y), while the earlier human question & answer remain visible; also verify a background-tab
             #    approval modal still surfaces when viewing CodexWorker!
             tab_x = next(t for t in w.ui()["tabs"]["items"] if t["session"] == s_codex)
             w.click(*w.tab_body(tab_x["session"]))
@@ -193,7 +193,8 @@ def test_approved_peer_send_hides_unsolicited_turn_in_receiver_and_auto_routes_r
             )
             assert not any("안녕하세요 Codex!" in ln for ln in u_codex["shown_lines"]), u_codex["shown_lines"]
             assert not any(second_msg in ln for ln in u_codex["shown_lines"]), u_codex["shown_lines"]
-            assert not any("[from session 'ClaudeMain'" in ln for ln in u_codex["shown_lines"]), u_codex["shown_lines"]
+            named = [ln for ln in u_codex["shown_lines"] if "[from session 'ClaudeMain'" in ln]
+            assert len(named) == 2 and all(ln.startswith(">> [from session") for ln in named), ("one line for each of the two, and not the answer that says it again", u_codex["shown_lines"])
             # Durable `.seg` still holds the peer turn, and `Ctrl+Shift+E` reveals it on demand!
             assert any("안녕하세요 Codex!" in r for r in records(log_dir, s_codex))
             w.key("ctrl+shift+e")

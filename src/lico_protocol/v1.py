@@ -215,7 +215,8 @@ _CHOICES_REPLY = _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation
                        "ready": {"type": BOOL}, "source": {"type": STR, "enum": ["program", "asked", "help", "none"]}, "busy": {"type": BOOL}, "model": {"type": [STR, "null"], "max_length": 60}, "effort": {"type": [STR, "null"], "max_length": 16},
                        "models": {"type": "array", "max_items": 64, "items": _CHOICE_MODEL},
                        "efforts": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}}},
-                      {**COMMON_REPLY_OPTIONAL, "roles": _CHOICE_ROLES})
+                      {**COMMON_REPLY_OPTIONAL, "roles": _CHOICE_ROLES, "ultracode": {"type": BOOL},   # Claude's orchestration, on or off; not there: the program does not offer it
+                       "commands": {"type": "array", "max_items": 200, "items": _obj({"insert": {"type": STR, "max_length": 80}, "about": {"type": STR, "max_length": 120}, "hint": {"type": STR, "max_length": 40}})}})
 
 REPLIES = {
     "hello": _obj({"v": _V, "ok": _OK, "protocol": {"type": INT, "enum": [PROTOCOL]}, "host": {"type": STR},
@@ -263,7 +264,7 @@ REPLIES = {
                      "held_by": _obj({"name": {"type": STR, "max_length": 32}, "pid": {"type": INT, "minimum": 1}}),   # another process drives the conversation of this session: the session is read-only (M25-P30)
                      "memory": MEMORY,   # of a running session, from the second status call on
                      "virtual_display": {"type": STR, "max_length": 16},
-                     "chosen_model": {"type": STR, "max_length": 60}, "chosen_effort": {"type": STR, "max_length": 16},
+                     "chosen_model": {"type": STR, "max_length": 60}, "chosen_effort": {"type": STR, "max_length": 16}, "effort": {"type": STR, "max_length": 16},
                      "approvals": {"type": "array", "items": {"type": "object", "required": {
                          "approval_id": {"type": INT, "minimum": 1}, "prompt": {"type": STR, "max_length": 200}},
                          "optional": {"tool": {"type": STR, "enum": ["send", "create", "history", "capture", "clipboard_read", "clipboard_write", "computer"]}}}},    # a question the host asks for an agent's request; the program's own has none
@@ -288,7 +289,7 @@ REPLIES = {
     "session.archive": _obj({"v": _V, "ok": _OK, "provider": {"type": STR}, "provider_session": {"type": STR}, "archived": {"type": BOOL}}, COMMON_REPLY_OPTIONAL),
     "session.options": _obj({"v": _V, "ok": _OK, "models": {"type": "array", "items": {"type": STR}}, "efforts": {"type": "array", "items": {"type": STR}},
                              "issue": {"type": [STR, "null"]}, "recent": {"type": "array", "items": {"type": STR, "max_length": MAX_PATH}}},
-                            {**COMMON_REPLY_OPTIONAL, "last": {"type": "object", "required": {}, "optional": {   # how the last session was started; an older host has none
+                            {**COMMON_REPLY_OPTIONAL, "codex": _obj({"models": {"type": "array", "items": {"type": STR}}, "efforts": {"type": "array", "items": {"type": STR}}}), "last": {"type": "object", "required": {}, "optional": {   # how the last session was started; an older host has none
                                 "kind": {"type": STR, "enum": ["codex", "claude"]}, "account": {"type": STR, "max_length": 64},
                                 "mode": {"type": STR, "enum": ["auto", "default"]}, "cwd": {"type": STR, "max_length": MAX_PATH},
                                 "model": {"type": STR, "max_length": 60}, "effort": {"type": STR, "max_length": 16}}}}),
@@ -375,7 +376,7 @@ REPLIES = {
                            COMMON_REPLY_OPTIONAL),
     "account.default": _obj({"v": _V, "ok": _OK, "account": {"type": STR}}, COMMON_REPLY_OPTIONAL),
     "history": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "lines": {"type": "array", "items": {"type": "array", "length": 2}},
-                     "oldest": {"type": INT, "minimum": 0}}, COMMON_REPLY_OPTIONAL),
+                     "oldest": {"type": INT, "minimum": 0}}, {"before": {"type": INT}, **COMMON_REPLY_OPTIONAL}),
     "stamps": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "stamps": {"type": "array", "max_items": 2048, "items": {"type": "array", "length": 2}},   # [first sequence, unix seconds] of a run
                     "approx": {"type": "array", "max_items": 2048, "items": {"type": "array", "length": 2}},   # M25-P10: runs estimated from the log files' times, below exact_from
                     "exact_from": {"type": [INT, "null"], "minimum": 0},                                       # the first recorded run's sequence, null when none was recorded
@@ -517,7 +518,7 @@ REQUESTS = {
     "session.choices": _obj({"session": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.choose": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},
                            {**_COMMON_REQ, "model": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"},
-                            "effort": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"},
+                            "effort": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"}, "ultracode": {"type": BOOL},
                             # an agy session, in a call of their own (never with `model` or `effort`): a value of the reply's `roles.values`, or `default`
                             "planner": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"},
                             "executor": {"type": STR, "min_length": 1, "max_length": 60, "charset": "model"}}),

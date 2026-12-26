@@ -26,7 +26,7 @@ fn world(name: &str, provider: &'static str, offered: Offered) -> (Arc<Shared>, 
 }
 
 fn codex_offer() -> Offered {
-    Offered { ready: true, models: vec![model("big", &["low", "medium", "high"]), model("small", &["low"])], model: None, effort: None }
+    Offered { ready: true, models: vec![model("big", &["low", "medium", "high"]), model("small", &["low"])], model: None, effort: None, ..Default::default() }
 }
 
 fn lines(shared: &Shared, id: &str) -> Vec<String> {
@@ -90,15 +90,15 @@ fn only_a_provider_session_that_has_not_ended_has_the_two_operations() {
     let log = attach(&shared, &id, "unknown");
     let ch = choices(&shared, &id).unwrap();
     assert_eq!((ch["provider"].as_str(), ch["model"].as_str(), ch["efforts"].clone()), (Some("local"), Some("qwen"), json!(["none", "low", "medium", "high", "xhigh"])));
-    assert_eq!(choose(&shared, &id, generation, Some("other"), None).unwrap_err(), "option_unavailable");
-    let switched = choose(&shared, &id, generation, None, Some("low")).unwrap();
+    assert_eq!(choose(&shared, &id, generation, Some("other"), None, None).unwrap_err(), "option_unavailable");
+    let switched = choose(&shared, &id, generation, None, Some("low"), None).unwrap();
     assert_eq!(switched["effort"], json!("low"));
     assert_eq!(*log.lock().unwrap(), vec!["effort=low"]);
     assert_eq!(choices(&world("none", "codex", Offered::default()).0, "s00000000").unwrap_err(), "unknown_session");
     let (shared, id, generation) = world("exited", "codex", codex_offer());
     find(&shared, &id).unwrap().lock().unwrap().state = State::Exited;
     assert_eq!(choices(&shared, &id).unwrap_err(), "session_exited");
-    assert_eq!(choose(&shared, &id, generation, Some("big"), None).unwrap_err(), "session_exited");
+    assert_eq!(choose(&shared, &id, generation, Some("big"), None, None).unwrap_err(), "session_exited");
 }
 
 #[test]
@@ -108,10 +108,14 @@ fn what_a_session_runs_on_is_the_choice_for_claude_and_the_program_s_word_for_th
     let mut s = found.lock().unwrap();
     s.model = Some("reported".into());
     assert_eq!(current(&s), (Some("reported".to_string()), None), "the model the program reported, until a choice is made");
-    s.offered.model = Some("big".into());
-    s.offered.effort = Some("low".into());
+    s.offered.effort = Some("medium".into());
+    assert_eq!(current(&s), (Some("reported".to_string()), Some("medium".to_string())), "the effort the program works with is said before a person chose one");
+    s.settings.model = Some("big".into());
+    s.settings.effort = Some("low".into());
     assert_eq!(current(&s), (Some("big".to_string()), Some("low".to_string())), "a choice is before the report");
     s.provider = "claude";
+    s.settings = Default::default();
+    s.offered.effort = None;
     assert_eq!(current(&s), (Some("default".to_string()), None), "Claude with no choice is on the program's own");
     s.settings.model = Some("sonnet".into());
     s.settings.effort = Some("high".into());
@@ -129,7 +133,7 @@ fn the_lists_come_from_the_program_of_the_session_then_from_what_the_host_asked_
     assert_eq!(source(&s, &by_help), "help");
     let claude = lists(&s, &by_help);
     assert_eq!(ids(claude.clone()), ["default", "sonnet", "opus"]);
-    assert_eq!(claude[1].efforts, ["low", "medium", "high", "xhigh"], "`max` is a choice made at the start only");
+    assert_eq!(claude[1].efforts, ["low", "medium", "high", "xhigh", "max"], "the strongest too: a running program takes it (measured with 2.1.358)");
     let asked = vec![model("default", &["low"]), model("opus", &["low"]), model("haiku", &["low", "high"])];
     let by_both = Outside { help: Some(help), asked: asked.clone() };
     assert_eq!((source(&s, &by_both), ids(lists(&s, &by_both))), ("asked", vec!["default".to_string(), "opus".into(), "haiku".into()]), "what the host asked the program for itself is before the help, which does not name Haiku");
@@ -206,36 +210,77 @@ fn the_reply_says_what_is_on_what_is_offered_and_whether_a_turn_is_running() {
 #[test]
 fn a_choice_is_refused_for_a_wrong_generation_a_running_turn_an_empty_request_and_what_is_not_offered() {
     let (shared, id, generation) = world("refused", "codex", codex_offer());
-    assert_eq!(choose(&shared, &id, generation + 1, Some("big"), None).unwrap_err(), "stale_generation");
-    assert_eq!(choose(&shared, &id, generation, None, None).unwrap_err(), "bad_request");
-    assert_eq!(choose(&shared, &id, generation, Some("nowhere"), None).unwrap_err(), "option_unavailable");
-    assert_eq!(choose(&shared, &id, generation, Some("small"), Some("high")).unwrap_err(), "option_unavailable", "the effort is checked against the new model");
+    assert_eq!(choose(&shared, &id, generation + 1, Some("big"), None, None).unwrap_err(), "stale_generation");
+    assert_eq!(choose(&shared, &id, generation, None, None, None).unwrap_err(), "bad_request");
+    assert_eq!(choose(&shared, &id, generation, Some("nowhere"), None, None).unwrap_err(), "option_unavailable");
+    assert_eq!(choose(&shared, &id, generation, Some("small"), Some("high"), None).unwrap_err(), "option_unavailable", "the effort is checked against the new model");
     let found = find(&shared, &id).unwrap();
     {
         let s = found.lock().unwrap();
-        assert_eq!((s.offered.model.clone(), s.offered.effort.clone()), (None, None), "a refused choice keeps nothing");
+        assert_eq!((s.settings.model.clone(), s.settings.effort.clone()), (None, None), "a refused choice keeps nothing");
     }
     found.lock().unwrap().set_busy(true);
-    assert_eq!(choose(&shared, &id, generation, Some("big"), None).unwrap_err(), "busy");
+    assert_eq!(choose(&shared, &id, generation, Some("big"), None, None).unwrap_err(), "busy");
     found.lock().unwrap().set_busy(false);
     found.lock().unwrap().add_approval(1, "run: x".into());
-    assert_eq!(choose(&shared, &id, generation, Some("big"), None).unwrap_err(), "busy", "an approval that waits is a turn that has not ended");
+    assert_eq!(choose(&shared, &id, generation, Some("big"), None, None).unwrap_err(), "busy", "an approval that waits is a turn that has not ended");
 }
 
 #[test]
 fn a_codex_choice_is_kept_for_the_next_turns_said_in_the_header_and_written_in_the_transcript() {
     let (shared, id, generation) = world("codex", "codex", codex_offer());
-    let reply = choose(&shared, &id, generation, Some("big"), Some("medium")).unwrap();
+    let reply = choose(&shared, &id, generation, Some("big"), Some("medium"), None).unwrap();
     assert_eq!((reply["model"].as_str(), reply["effort"].as_str()), (Some("big"), Some("medium")));
     let found = find(&shared, &id).unwrap();
     {
         let s = found.lock().unwrap();
-        assert_eq!((s.offered.model.as_deref(), s.offered.effort.as_deref(), s.model.as_deref()), (Some("big"), Some("medium"), Some("big")));
-        assert_eq!((s.settings.model.clone(), s.settings.effort.clone()), (None, None), "never in the settings: a Codex session made from this one must not inherit it");
+        assert_eq!((s.settings.model.as_deref(), s.settings.effort.as_deref(), s.model.as_deref()), (Some("big"), Some("medium"), Some("big")), "in the settings of the session: a restart keeps it");
     }
     assert_eq!(lines(&shared, &id), ["[model: big]", "[effort: medium]"]);
-    let alone = choose(&shared, &id, generation, None, Some("low")).unwrap();
+    let alone = choose(&shared, &id, generation, None, Some("low"), None).unwrap();
     assert_eq!((alone["model"].as_str(), alone["effort"].as_str()), (Some("big"), Some("low")), "the effort alone is for the model it runs on");
+    choose(&shared, &id, generation, None, Some("medium"), None).unwrap();
+    let weaker = choose(&shared, &id, generation, Some("small"), None, None).unwrap();
+    assert_eq!((weaker["model"].as_str(), weaker["effort"].clone()), (Some("small"), Value::Null), "an effort the new model does not take is not sent with it");
+}
+
+#[test]
+fn a_model_chosen_while_no_program_runs_keeps_an_effort_it_takes() {
+    let mut s = Session::new("s6a6a6a6a".into(), false, &std::env::temp_dir(), 500, 20);
+    s.provider = "codex";
+    let asked = codex_offer().models; // what the host asked the program: the session itself has no list
+    choose_for_turns(&mut s, &asked, Some("big"), Some("high"));
+    choose_for_turns(&mut s, &asked, Some("big"), None);
+    assert_eq!(s.settings.effort.as_deref(), Some("high"));
+    choose_for_turns(&mut s, &asked, Some("small"), None);
+    assert_eq!((s.settings.model.as_deref(), s.settings.effort.as_deref()), (Some("small"), None), "one that it does not take is taken back");
+}
+
+#[test]
+fn claude_s_orchestration_is_offered_only_when_the_program_says_so_and_is_kept_for_the_next_start() {
+    let (shared, id, generation) = world("ultracode", "claude", codex_offer());
+    attach(&shared, &id, "");
+    assert_eq!(choices(&shared, &id).unwrap().get("ultracode"), None, "the program did not say that it can");
+    assert_eq!(choose(&shared, &id, generation, None, None, Some(true)).unwrap_err(), "option_unavailable");
+    let found = find(&shared, &id).unwrap();
+    {
+        let mut s = found.lock().unwrap();
+        s.offered.said.ultracode = Some(false);
+        s.state = State::Disconnected;
+    }
+    let on = choose(&shared, &id, generation, None, None, Some(true)).unwrap();
+    assert_eq!(on["ultracode"], json!(true));
+    assert!(found.lock().unwrap().settings.ultracode, "the next start begins with it");
+    assert_eq!(lines(&shared, &id), ["[ultracode: on]"]);
+    assert_eq!(choose(&shared, &id, generation, None, None, Some(false)).unwrap()["ultracode"], json!(false));
+}
+
+#[test]
+fn the_commands_of_the_program_are_in_the_reply_only_when_it_said_some() {
+    let (shared, id, _) = world("commands", "codex", codex_offer());
+    assert_eq!(choices(&shared, &id).unwrap().get("commands"), None);
+    find(&shared, &id).unwrap().lock().unwrap().offered.said.commands = vec![lico_offered::Command { insert: "$draw".into(), about: "Draw".into(), hint: String::new() }];
+    assert_eq!(choices(&shared, &id).unwrap()["commands"], json!([{"insert": "$draw", "about": "Draw", "hint": ""}]));
 }
 
 #[test]
@@ -244,21 +289,21 @@ fn a_disconnected_claude_session_takes_the_choice_into_its_settings_and_the_next
     let found = find(&shared, &id).unwrap();
     found.lock().unwrap().state = State::Disconnected;
     // the help of a program that is not there offers only the program's own choice: a model name is still taken (Claude says for itself what it knows), a level is not
-    assert_eq!(choose(&shared, &id, generation, None, Some("high")).unwrap_err(), "option_unavailable");
-    let reply = choose(&shared, &id, generation, Some("sonnet"), None).unwrap();
+    assert_eq!(choose(&shared, &id, generation, None, Some("high"), None).unwrap_err(), "option_unavailable");
+    let reply = choose(&shared, &id, generation, Some("sonnet"), None, None).unwrap();
     assert_eq!(reply["model"], json!("sonnet"));
     let s = found.lock().unwrap();
     assert_eq!((s.settings.model.as_deref(), s.settings.effort.clone()), (Some("sonnet"), None));
     drop(s);
-    choose(&shared, &id, generation, Some("default"), None).unwrap();
+    choose(&shared, &id, generation, Some("default"), None, None).unwrap();
     assert_eq!(found.lock().unwrap().settings.model, None, "`default` takes the choice away");
 }
 
 #[test]
 fn an_agy_switch_asks_the_program_the_model_first_and_the_level_after_and_waits_for_each() {
-    let (shared, id, generation) = world("agy", "agy", Offered { ready: true, models: vec![model("neon", &["low", "high"]), model("fixed", &[])], model: Some("neon".into()), effort: Some("high".into()) });
+    let (shared, id, generation) = world("agy", "agy", Offered { ready: true, models: vec![model("neon", &["low", "high"]), model("fixed", &[])], model: Some("neon".into()), effort: Some("high".into()), ..Default::default() });
     let log = attach(&shared, &id, "");
-    let reply = choose(&shared, &id, generation, Some("neon"), Some("low")).unwrap();
+    let reply = choose(&shared, &id, generation, Some("neon"), Some("low"), None).unwrap();
     assert_eq!(*log.lock().unwrap(), ["model=neon", "effort=low"]);
     assert_eq!(reply["provider"], json!("agy"));
     assert_eq!(lines(&shared, &id), ["[model: neon]", "[effort: low]"]);
@@ -266,9 +311,9 @@ fn an_agy_switch_asks_the_program_the_model_first_and_the_level_after_and_waits_
 
 #[test]
 fn the_words_of_a_program_that_refuses_are_cleaned_put_in_the_transcript_and_the_answer_is_option_unavailable() {
-    let (shared, id, generation) = world("agy_refuse", "agy", Offered { ready: true, models: vec![model("neon", &["low", "high"])], model: Some("neon".into()), effort: Some("high".into()) });
+    let (shared, id, generation) = world("agy_refuse", "agy", Offered { ready: true, models: vec![model("neon", &["low", "high"])], model: Some("neon".into()), effort: Some("high".into()), ..Default::default() });
     attach(&shared, &id, "low");
-    assert_eq!(choose(&shared, &id, generation, None, Some("low")).unwrap_err(), "option_unavailable");
+    assert_eq!(choose(&shared, &id, generation, None, Some("low"), None).unwrap_err(), "option_unavailable");
     let said = lines(&shared, &id);
     assert_eq!(said.len(), 1);
     assert!(said[0].starts_with("[effort not changed] Thinking level") && !said[0].contains('\u{1b}'), "{said:?}");
@@ -280,17 +325,17 @@ fn an_answer_is_taken_once_and_a_session_with_no_link_or_no_program_refuses() {
     assert!(lico_offered::answer(&token, Err("no".into())));
     assert_eq!(lico_offered::wait(&token, &rx), Err("no".to_string()));
     assert!(!lico_offered::answer(&token, Ok(json!({}))), "a second answer to the same token finds nobody");
-    let (shared, id, generation) = world("agy_gone", "agy", Offered { ready: true, models: vec![model("neon", &["low"])], model: None, effort: None });
-    assert_eq!(choose(&shared, &id, generation, Some("neon"), None).unwrap_err(), "session_disconnected", "no link at all");
+    let (shared, id, generation) = world("agy_gone", "agy", Offered { ready: true, models: vec![model("neon", &["low"])], model: None, effort: None, ..Default::default() });
+    assert_eq!(choose(&shared, &id, generation, Some("neon"), None, None).unwrap_err(), "session_disconnected", "no link at all");
     find(&shared, &id).unwrap().lock().unwrap().state = State::Disconnected;
     let log = attach(&shared, &id, "");
-    assert_eq!(choose(&shared, &id, generation, Some("neon"), None).unwrap_err(), "session_disconnected", "a program that is not running has no setting to change");
+    assert_eq!(choose(&shared, &id, generation, Some("neon"), None, None).unwrap_err(), "session_disconnected", "a program that is not running has no setting to change");
     assert!(log.lock().unwrap().is_empty(), "and nothing is sent to its link");
 }
 
 #[test]
 fn the_call_waits_without_holding_the_session_lock_so_the_reader_of_the_program_can_answer() {
-    let (shared, id, generation) = world("lock", "agy", Offered { ready: true, models: vec![model("neon", &["low"])], model: None, effort: None });
+    let (shared, id, generation) = world("lock", "agy", Offered { ready: true, models: vec![model("neon", &["low"])], model: None, effort: None, ..Default::default() });
     attach(&shared, &id, "");
     let done = Arc::new(AtomicBool::new(false));
     let flag = done.clone();
@@ -298,7 +343,7 @@ fn the_call_waits_without_holding_the_session_lock_so_the_reader_of_the_program_
         let shared = shared.clone();
         let id = id.clone();
         std::thread::spawn(move || {
-            let reply = choose(&shared, &id, generation, Some("neon"), None);
+            let reply = choose(&shared, &id, generation, Some("neon"), None, None);
             flag.store(true, Ordering::SeqCst);
             reply
         })
@@ -312,17 +357,17 @@ fn the_call_waits_without_holding_the_session_lock_so_the_reader_of_the_program_
 
 #[test]
 fn a_refusal_with_no_words_says_so_in_the_transcript() {
-    let (shared, id, generation) = world("agy_mute", "agy", Offered { ready: true, models: vec![model("neon", &["low", "high"])], model: Some("neon".into()), effort: Some("high".into()) });
+    let (shared, id, generation) = world("agy_mute", "agy", Offered { ready: true, models: vec![model("neon", &["low", "high"])], model: Some("neon".into()), effort: Some("high".into()), ..Default::default() });
     attach_with(&shared, &id, "low", "", None);
-    assert_eq!(choose(&shared, &id, generation, None, Some("low")).unwrap_err(), "option_unavailable");
+    assert_eq!(choose(&shared, &id, generation, None, Some("low"), None).unwrap_err(), "option_unavailable");
     assert_eq!(lines(&shared, &id), ["[effort not changed] no reason given"]);
 }
 
 #[test]
 fn a_request_the_link_cannot_take_is_refused_with_its_code_and_leaves_no_waiter() {
-    let (shared, id, generation) = world("agy_full", "agy", Offered { ready: true, models: vec![model("neon", &["low"])], model: None, effort: None });
+    let (shared, id, generation) = world("agy_full", "agy", Offered { ready: true, models: vec![model("neon", &["low"])], model: None, effort: None, ..Default::default() });
     let log = attach_with(&shared, &id, "", "", Some("busy"));
-    assert_eq!(choose(&shared, &id, generation, Some("neon"), None).unwrap_err(), "busy");
+    assert_eq!(choose(&shared, &id, generation, Some("neon"), None, None).unwrap_err(), "busy");
     let token = log.lock().unwrap().iter().find_map(|line| line.strip_prefix("token=").map(str::to_string)).expect("the link saw a token");
     assert!(!lico_offered::waiting(&token), "nobody waits for a request that was never sent, and its place is not kept");
     assert!(lines(&shared, &id).is_empty(), "a switch that was not made says nothing");
@@ -341,7 +386,7 @@ fn the_model_a_program_says_it_runs_on_goes_to_the_header_only_when_it_is_a_mode
 fn a_choice_of_claude_is_written_to_the_registry_so_a_restart_starts_with_it() {
     let (shared, id, generation) = world("claude_saved", "claude", Offered::default());
     find(&shared, &id).unwrap().lock().unwrap().state = State::Disconnected;
-    choose(&shared, &id, generation, Some("sonnet"), None).unwrap();
+    choose(&shared, &id, generation, Some("sonnet"), None, None).unwrap();
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(shared.cfg.registry_dir.join("sessions.json")).unwrap()).unwrap();
     let record = saved["sessions"].as_array().unwrap().iter().find(|r| r["session"] == json!(id)).expect("the session is in the registry");
     assert_eq!(record["chosen_model"], json!("sonnet"));

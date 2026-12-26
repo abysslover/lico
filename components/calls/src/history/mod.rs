@@ -37,7 +37,7 @@ pub fn history(shared: &Shared, caller: &str, arguments: &Map<String, Value>) ->
 
 /// What the model reads when the arguments are not a `history`.
 fn needs() -> String {
-    format!("bad_request: history needs `session` (a session id from the sessions tool) and may have `last_n` (a whole number from 1 to {MOST}, {DEFAULT} when left out)")
+    format!("bad_request: history needs `session` (a session id from the sessions tool) and may have `last_n` (a whole number from 1 to {MOST}, {DEFAULT} when left out) and `before` (a record's number: the records before it)")
 }
 
 fn busy() -> String {
@@ -58,16 +58,17 @@ fn ask(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &M
         Ok(Some(n)) if n > 0 => Some(n.min(MOST as u64) as usize),
         _ => None,
     };
-    let (Some(raw_target), Some(wanted)) = (raw_target, wanted) else { return Err(needs()) };
+    let before = number(arguments, "before").map(|n| n.map(|n| n.min(i64::MAX as u64) as i64));
+    let (Some(raw_target), Some(wanted), Ok(before)) = (raw_target, wanted, before) else { return Err(needs()) };
     let target_owned = crate::mention::resolve_agent_target(shared, caller, raw_target).map_err(|code| call_limits::refusal(shared, caller, code))?;
     let target = target_owned.as_str();
     let label = described(shared, target).filter(|(_, readable)| *readable).map(|(label, _)| label).ok_or_else(|| call_limits::refusal(shared, caller, "unknown_session"))?;
     if pending::may(shared, caller, "history", target) {
-        return read(shared, caller, target, wanted);
+        return read(shared, caller, target, wanted, before);
     }
     let who = format!("reading of the history of session '{label}' ({})", transfer::id7(target));
-    let card = card_of(&label, target, wanted);
-    let asked = pending::ask(shared, caller, &Request { tool: "history", target, who: &who, card: &card, text: &text_of(wanted) }, pending::now(), held)?;
+    let card = card_of(&label, target, wanted, before);
+    let asked = pending::ask(shared, caller, &Request { tool: "history", target, who: &who, card: &card, text: &text_of(wanted, before) }, pending::now(), held)?;
     let (id, again) = match asked {
         Asked::New(id) => (id, false),
         Asked::Again(id) => (id, true),
@@ -90,13 +91,17 @@ fn described(shared: &Shared, id: &str) -> Option<(String, bool)> {
 }
 
 /// The card of a `history`: what is read, from whom, how much, and that it may hold what the session saw or what a person typed to it.
-fn card_of(label: &str, target: &str, wanted: usize) -> String {
-    format!("read the history of '{label}' ({}) | last {wanted} records of the host's record | it may hold what that session saw or was typed", transfer::id7(target))
+fn card_of(label: &str, target: &str, wanted: usize, before: Option<i64>) -> String {
+    format!("read the history of '{label}' ({}) | {} of the host's record | it may hold what that session saw or was typed", transfer::id7(target), text_of(wanted, before))
 }
 
-/// What the request holds for the person who opens it with V, and what the yes reads the count from.
-fn text_of(wanted: usize) -> String {
-    format!("last {wanted} records")
+/// What the request holds for the person who opens it with V, and what the yes reads the count (and the number to stop before) from.
+fn text_of(wanted: usize, before: Option<i64>) -> String {
+    format!("last {wanted} records{}", before.map_or_else(String::new, |n| format!(" before {n}")))
+}
+
+fn before_of(text: &str) -> Option<i64> {
+    text.split_once(" before ")?.1.parse().ok()
 }
 
 fn count_of(text: &str) -> usize {
@@ -105,13 +110,13 @@ fn count_of(text: &str) -> usize {
 
 /// What the person's yes does: read the records.
 pub fn perform(shared: &Shared, caller: &str, target: &str, text: &str) -> Result<String, String> {
-    let done = read(shared, caller, target, count_of(text));
+    let done = read(shared, caller, target, count_of(text), before_of(text));
     eprintln!("{}", audit_line(caller, &done.as_ref().map_or_else(|e| e.split(':').next().unwrap_or_default(), |_| "read")));
     done
 }
 
-/// The last `wanted` records of `target` as the words the agent reads: the text itself, or the notice of a file when it is long.
-fn read(shared: &Shared, caller: &str, target: &str, wanted: usize) -> Result<String, String> {
+/// The last `wanted` records of `target` (of those before record `before`, when it is given) as the words the agent reads: the text itself, or the notice of a file when it is long.
+fn read(shared: &Shared, caller: &str, target: &str, wanted: usize, before: Option<i64>) -> Result<String, String> {
     let gone = || call_limits::refusal(shared, caller, "unknown_session");
     let (view, oldest, last, label) = {
         let found = core::find(shared, target).ok_or_else(gone)?;
@@ -121,6 +126,7 @@ fn read(shared: &Shared, caller: &str, target: &str, wanted: usize) -> Result<St
         }
         (s.log_view(), s.oldest(), s.last_seq(), transfer::session_label(&s).chars().take(LABEL_CHARS).collect::<String>())
     };
+    let last = before.map_or(last, |n| last.min(n.saturating_sub(1)));
     let from = (last + 1 - wanted as i64).max(oldest);
     let records = if last >= from { view.read(from, last + 1, wanted).map_err(|_| busy())? } else { Vec::new() };
     let body = body_of(&label, target, oldest, &records).1;
@@ -165,7 +171,7 @@ fn body_of(label: &str, target: &str, oldest: i64, records: &[(i64, Vec<u8>)]) -
     let head = match (rows.first(), rows.last()) {
         (Some((first, _)), Some((last, _))) => {
             let before = if *first > oldest {
-                "older records not shown".to_string()
+                format!("older records not shown: ask with before={first}")
             } else if oldest > 0 {
                 format!("the host holds no record before {oldest}")
             } else {

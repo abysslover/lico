@@ -591,3 +591,21 @@ def test_by_default_a_send_and_a_history_go_through_with_no_question_and_the_set
             asked(world, caller, target, "once more")
         finally:
             host.stop()
+
+
+def test_a_person_who_writes_to_a_session_that_answers_another_one_does_not_take_its_answer_away(world):
+    """M31-P07y: the answer went to nobody when the person said something in the middle of it. It goes to the session that asked, and what the person wrote and got is not in it."""
+    asker, asker_generation = world.session_in_a_folder()
+    helper, helper_generation = world.session_in_a_folder()
+    number = asked(world, asker, helper, "slow:15")
+    assert decide(world, asker, asker_generation, number, "allow")["ok"] == 1
+    wait_for(lambda: "tick 2" in records(world.log, helper))
+    assert world.conn.call(op="input", session=helper, generation=helper_generation, request_id="mine", text="a word of my own")["ok"] == 1
+    assert "tick 14" not in records(world.log, helper), "the person wrote in the middle of it"
+    reply = wait_for(lambda: [r for r in records(world.log, asker) if r.startswith(">> [peer reply from ")])
+    assert len(reply) == 1
+    wait_for(lambda: "echo: a word of my own" in records(world.log, helper))
+    current(world, asker, asker_generation)
+    lines = records(world.log, asker)
+    assert any("tick 14" in line for line in lines) and not any("a word of my own" in line for line in lines), lines
+    assert sum(line.startswith(">> [peer reply from ") for line in lines) == 1

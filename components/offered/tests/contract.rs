@@ -36,8 +36,9 @@ fn an_id_is_a_model_name_of_the_rule_and_nothing_else() {
 
 #[test]
 fn claude_is_offered_from_its_help_and_from_its_own_answer_with_default_first() {
-    let from_help = from_claude(&words(&["opus", "sonnet"]), &words(&["low", "high", "max"]));
-    assert_eq!(from_help, vec![model("default", &["low", "high"]), model("opus", &["low", "high"]), model("sonnet", &["low", "high"])], "only the live levels, `max` is not one");
+    let from_help = from_claude(&words(&["opus", "sonnet"]), &words(&["low", "high", "max", "turbo"]));
+    let live = ["low", "high", "max"];
+    assert_eq!(from_help, vec![model("default", &live), model("opus", &live), model("sonnet", &live)], "only the live levels: `turbo` is not one");
 
     let list = json!({"models": [{"value": "haiku", "displayName": "Haiku", "supportedEffortLevels": ["high", "low"]}]});
     let said = from_claude_init(&list);

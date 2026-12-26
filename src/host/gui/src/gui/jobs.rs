@@ -31,6 +31,8 @@ pub(crate) enum AsyncJob {
     Placed(super::drop_ui::Copying),
     /// The host's answer to `session.choices` or to `session.choose` for the window `Model and effort` (`M25-P14b`).
     Choices { req_id: u64 },
+    /// The same answer for the list of `/` (`M31-P07y`).
+    Slash { session: String },
     /// The host's answer to `find.words` for the window `Search words` (`M25-P28e`).
     Words { req_id: u64 },
     /// The host's answer to the `decision.list` of the Dashboard that waits for the board to change (`M27-P04c`).

@@ -122,14 +122,18 @@ fn parse_call_detail(v: &Value) -> Option<CallDetail> {
     })
 }
 
-fn format_call_lines(detail: &CallDetail) -> VecDeque<(i64, String)> {
+fn format_call_lines(detail: &CallDetail, asks: bool) -> VecDeque<(i64, String)> {
     let mut lines = VecDeque::new();
     let mut seq: i64 = 1;
     let mut push = |text: String| {
         lines.push_back((seq, clean_line(&text)));
         seq += 1;
     };
-    let auth_tag = if detail.owner_authorized { "owner-authorized" } else { "pending-auth" };
+    let auth_tag = match (detail.owner_authorized, asks) { // (a room no card was answered for is not waiting when requests of sessions need no answer)
+        (true, _) => "allowed by you",
+        (false, false) => "always allowed",
+        (false, true) => "asks you first",
+    };
     push(format!(
         "[tool] \u{21c4} Call Room '{}' ({}) / {} ({}) \u{2194} {} ({}) / {auth_tag} / max {} auto rounds",
         detail.title,
@@ -377,7 +381,7 @@ impl App {
     pub(crate) fn rebuild_active_call_lines(&mut self) {
         let Some(cid) = self.ui.calls.active_call.clone() else { return };
         let lines = match self.ui.calls.details.get(&cid) {
-            Some(det) => format_call_lines(det),
+            Some(det) => format_call_lines(det, self.ui.agent_talk_asks),
             None => {
                 let mut v = VecDeque::new();
                 v.push_back((1, "[tool] Loading Call Room transcript...".to_string()));

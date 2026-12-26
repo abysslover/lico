@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.10.61"
+version = "0.10.62"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "lico-agy"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "lico-agy-store",
  "lico-driver",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "lico-calls"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "lico-calls",
  "lico-chats",
@@ -775,7 +775,7 @@ dependencies = [
 
 [[package]]
 name = "lico-chats"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "lico-agy-store",
  "lico-archive",
@@ -806,7 +806,7 @@ dependencies = [
 
 [[package]]
 name = "lico-cli"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "lico-archive",
  "lico-bots",
@@ -828,7 +828,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.24"
+version = "0.0.25"
 dependencies = [
  "lico-agy-store",
  "lico-bots",
@@ -885,7 +885,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.10.61"
+version = "0.10.62"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -952,7 +952,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-transcript"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "cosmic-text",
  "lico-core",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.10.61"
+version = "0.10.62"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -1013,7 +1013,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-fs"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "lico-core",
  "lico-driver",
@@ -1026,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-guard"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "lico-core",
  "lico-host-guard",
@@ -1079,7 +1079,7 @@ version = "0.1.2"
 
 [[package]]
 name = "lico-offered"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "lico-offered",
  "serde_json",
@@ -1198,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "lico-ssh"
-version = "0.0.11"
+version = "0.0.12"
 dependencies = [
  "lico-core",
  "lico-testkit",

@@ -573,3 +573,45 @@ fn an_orchestrator_of_agy_has_a_row_of_three_and_a_pick_under_a_role_asks_the_ho
     other.absorb(&body);
     assert!(other.roles.is_none() && other.view().whos.is_empty() && absorbed("opus", None, true, false).roles.is_none(), "only an Orchestrator of agy has the row");
 }
+
+/// The host's body for a program that offers its orchestration.
+fn with_ultracode(on: bool) -> Value {
+    let mut reply = body(json!("opus"), json!("high"), true, false);
+    reply["ultracode"] = json!(on);
+    reply
+}
+
+#[test]
+fn the_orchestration_is_the_last_picture_of_the_efforts_and_a_click_turns_it_on_and_off() {
+    let (socket, host) = fake_host("ultracode", vec![with_ultracode(false), with_ultracode(true), with_ultracode(false)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Effort, None);
+    let last = choices(&a).view().levels.last().cloned().unwrap();
+    assert_eq!((last.index, last.name.as_str(), last.current, last.enabled), (4, "Ultracode", false, true));
+    assert!(choices(&a).lines().iter().any(|l| l.ends_with("5  Ultracode")), "{:?}", choices(&a).lines());
+    a.choices_click_at(Group::Effort, 4);
+    assert_eq!(choices(&a).sentence, "Ultracode is now on.");
+    assert!(choices(&a).view().levels[4].current && choices(&a).view().levels[2].current, "the effort stays what it is: the two are chosen on their own");
+    assert!(choices(&a).lines().iter().any(|l| l.ends_with("Ultracode  (on)")));
+    a.choices_click_at(Group::Effort, 4);
+    assert_eq!(choices(&a).sentence, "Ultracode is now off.");
+    let asked = host.join().unwrap();
+    let choose = |on: bool| json!({"op": "session.choose", "session": "session-s0", "generation": 3, "ultracode": on});
+    assert_eq!(asked[1..], [choose(true), choose(false)]);
+}
+
+#[test]
+fn the_word_ultracode_typed_after_the_command_turns_it_on_and_never_off() {
+    let (socket, host) = fake_host("ultraword", vec![with_ultracode(false), with_ultracode(true)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Effort, Some("ultracode".into()));
+    assert_eq!(choices(&a).sentence, "Ultracode is now on.");
+    assert_eq!(host.join().unwrap()[1]["ultracode"], json!(true));
+    let (socket, host) = fake_host("ultraagain", vec![with_ultracode(true)]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Effort, Some("ultracode".into()));
+    assert!(choices(&a).sentence.contains("is on already"));
+    assert_eq!(host.join().unwrap().len(), 1, "nothing was asked for");
+    let c = absorbed("opus", Some("high"), true, false);
+    assert!(c.ultra.is_none() && c.view().levels.iter().all(|l| l.name != "Ultracode"), "a program that does not offer it has no such picture");
+}

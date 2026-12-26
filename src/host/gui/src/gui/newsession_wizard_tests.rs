@@ -632,10 +632,10 @@ fn step_three_has_model_effort_and_permission_as_chips_and_start_and_back_as_car
 }
 
 #[test]
-fn codex_has_only_the_default_model_and_effort_so_its_chips_are_one_each() {
+fn a_program_that_named_no_model_has_one_chip_for_the_model_and_one_for_the_effort() {
     let app = on_step_three("codex");
     let cards = app.wizard_cards();
-    assert_eq!(texts_of(cards.iter().find(|r| r.label == "Model").unwrap()), ["default"], "the program's own choices are Claude's");
+    assert_eq!(texts_of(cards.iter().find(|r| r.label == "Model").unwrap()), ["default"], "what Claude names is not Codex's");
     assert_eq!(texts_of(cards.iter().find(|r| r.label == "Effort").unwrap()), ["default"]);
 }
 

@@ -578,7 +578,7 @@ pub fn settle_call_idle(shared: &Shared, call_id: &str) {
 pub fn check_or_advance_burst(shared: &Shared, caller: &str, to: &str) -> Result<Option<(String, u32)>, String> {
     let burst = core::find(shared, caller).and_then(|f| {
         let s = f.lock().unwrap();
-        s.peer_turn.turn_fifo.front().and_then(Clone::clone)
+        s.peer_turn.turns.front().and_then(|turn| turn.carried.clone())
     });
     let Some((peer_id, call_id, completed_round, already_continued)) = burst else {
         return Ok(None);

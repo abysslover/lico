@@ -72,7 +72,7 @@ def test_a_claude_session_opens_the_window_with_slash_model_and_a_click_switches
             assert w.ui()["panel"]["title"] == "Model and effort: claude" and shown["group"] == "model"
             assert shown["ids"] == ["default", "opus", "fable", "sonnet", "haiku"] and shown["model"] == "default", "the program's own list, in its own order: the help text names three of these and not Haiku"
             assert [m["current"] for m in shown["models"]] == [True, False, False, False, False] and shown["models"][0]["focused"]
-            assert [e["name"] for e in shown["efforts"]] == ["low", "medium", "high", "xhigh"] and all(e["enabled"] for e in shown["efforts"])
+            assert [e["name"] for e in shown["efforts"]] == ["low", "medium", "high", "xhigh", "max", "Ultracode"] and all(e["enabled"] for e in shown["efforts"])
             for rect in [m["rect"] for m in shown["models"]] + [e["rect"] for e in shown["efforts"]]:
                 assert rect and rect[2] > rect[0] and rect[3] > rect[1], shown
             tiles = {round(e["rect"][2] - e["rect"][0]) for e in shown["efforts"]}
@@ -90,17 +90,24 @@ def test_a_claude_session_opens_the_window_with_slash_model_and_a_click_switches
             assert done["models"][3]["current"] and not done["loading"]
             assert conn.call(op="session.choices", session=sid)["model"] == "sonnet"
             assert [r["request"] for r in control_requests(received)] == [{"subtype": "set_model", "model": "opus"}, {"subtype": "set_model", "model": "sonnet"}]
-            # a click on the picture of the effort High switches the effort
-            w.click(*centre(done["efforts"][2]["rect"]))
-            wait_for(lambda: screen(w)["effort"] == "high")
-            assert control_requests(received)[-1]["request"] == {"subtype": "apply_flag_settings", "settings": {"effortLevel": "high"}}
+            # a click on the picture of the effort xhigh switches the effort (it runs on high, which the program said itself: M31-P07y)
+            assert done["effort"] == "high" and done["efforts"][2]["current"], done
+            w.click(*centre(done["efforts"][3]["rect"]))
+            wait_for(lambda: screen(w)["effort"] == "xhigh")
+            assert control_requests(received)[-1]["request"] == {"subtype": "apply_flag_settings", "settings": {"effortLevel": "xhigh"}}
             shot(w, "model_claude_2_switched.png")
-            # the keys: the click left the ring on the picture of High (the efforts' row), so Left twice and Enter switch to Low; Tab goes to the models' row
-            assert screen(w)["group"] == "effort" and screen(w)["efforts"][2]["focused"]
-            w.key("Left", "Left")
+            # the keys: the click left the ring on the picture of xhigh (the efforts' row), so Left three times and Enter switch to Low; Tab goes to the models' row
+            assert screen(w)["group"] == "effort" and screen(w)["efforts"][3]["focused"]
+            w.key("Left", "Left", "Left")
             wait_for(lambda: screen(w)["efforts"][0]["focused"])
             w.key("Return")
             wait_for(lambda: screen(w)["effort"] == "low")
+            # the last picture is no level: a click turns Ultracode on, one more turns it off, and the level stays (M31-P07y)
+            for on in (True, False):
+                w.click(*centre(screen(w)["efforts"][5]["rect"]))
+                wait_for(lambda: screen(w)["ultracode"] is on and screen(w)["sentence"] == f"Ultracode is now {'on' if on else 'off'}.")
+                shot(w, f"ultracode_{on}.png")
+            assert screen(w)["effort"] == "low"
             w.key("Tab")
             wait_for(lambda: screen(w)["group"] == "model" and screen(w)["models"][3]["focused"])
             w.key("Up")  # the cards are two in a row: Up is a row up, Down a row down
@@ -110,6 +117,17 @@ def test_a_claude_session_opens_the_window_with_slash_model_and_a_click_switches
             # Esc closes the window
             w.key("Escape")
             wait_for(lambda: w.ui()["panel"] is None)
+            # M31-P07y: `/` alone lists what the program takes, narrowed by what is typed; Enter writes the name and sends nothing
+            w.type_text("/")
+            listed = wait_for(lambda: (p := w.ui()["mention_popup"]) and p["shown"] and p["items"])
+            names = [it["insert_token"] for it in listed]
+            assert {"/compact", "/review", "/model"} <= set(names), names
+            shot(w, "slash_list.png")
+            w.type_text("rev")
+            wait_for(lambda: [it["insert_token"] for it in w.ui()["mention_popup"]["items"]] == ["/review"])
+            w.key("Return")
+            wait_for(lambda: not w.ui()["mention_popup"]["shown"] and w.ui()["input"].startswith("/review"))
+            assert "/review" not in received.read_text()
             sent_texts = [m for m in received.read_text().splitlines() if "/model" in m]
             assert not sent_texts, f"the command was sent to the agent: {sent_texts}"
 
@@ -135,8 +153,8 @@ def test_a_word_after_the_command_switches_without_a_click_and_a_word_the_progra
             command(w, "")  # Enter inside the window picks the card the keys are on: the model that runs
             wait_for(lambda: screen(w)["sentence"] == "Already on Opus.")
             w.key("Escape")
-            command(w, "/effort high")
-            wait_for(lambda: (s := screen(w)) and s["effort"] == "high" and s["sentence"] == "Effort is now high.")
+            command(w, "/effort max")
+            wait_for(lambda: (s := screen(w)) and s["effort"] == "max" and s["sentence"] == "Effort is now max.")
             assert [r["request"]["subtype"] for r in control_requests(received)] == ["set_model", "apply_flag_settings"]
 
 

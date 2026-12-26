@@ -64,7 +64,7 @@
   "agent_thought_chunk": "ignored (not shown)",
   "user_message_chunk": "ignored (the host records the person's inputs itself; also what a load replays)",
   "plan": "ignored in 0.9.0",
-  "available_commands_update": "ignored",
+  "available_commands_update": "mapped (M31-P07y): the names and descriptions are kept for the list a `/` opens; no record",
   "usage_update": "ignored",
   "current_mode_update": "ignored",
   "config_option_update": "ignored"

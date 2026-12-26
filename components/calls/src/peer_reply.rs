@@ -36,6 +36,7 @@ pub fn try_defer_peer_reply(
 pub fn flush_deferred(s: &mut Session) {
     while !s.busy {
         let Some(item) = s.peer_turn.deferred_replies.pop_front() else { break };
+        if s.waiting.is_empty() { s.peer_turn.at_rest(); }
         s.peer_turn.next_reply_slot = item.reply_slot;
         let sent = if let Some(link) = s.driver.as_mut() {
             link.send_input(&item.request_id, &item.send_text).map(|()| s.set_busy(true))

@@ -39,7 +39,7 @@ pub fn route_person_input(shared: &Shared, input: &PersonInput<'_>) -> PersonRou
                 return PersonRoute::Handled(Err("unknown_session"));
             }
             s.record_input(request_id, text, Origin::Host, now_secs());
-            let _ = s.peer_turn.turn_fifo.pop_back();
+            let _ = s.peer_turn.turns.pop_back();
             s.advance_input(request_id, InputState::Observed);
         }
         return match crate::port::host().rename_session(shared, session, &new_name) {
@@ -95,7 +95,7 @@ pub fn route_person_input(shared: &Shared, input: &PersonInput<'_>) -> PersonRou
                 }))));
             }
             s.record_input(request_id, text, Origin::Person, now_secs());
-            let _ = s.peer_turn.turn_fifo.pop_back();
+            let _ = s.peer_turn.turns.pop_back();
             s.advance_input(request_id, InputState::Observed);
         }
         lico_core::core::open_tab(shared, &found); // the person wrote into a tab that was dismissed: it is a tab again, the last one (M29-P20)

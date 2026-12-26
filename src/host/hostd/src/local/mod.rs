@@ -343,8 +343,8 @@ impl Surface for HostSurface {
                 let id = s.id.clone();
                 s.peer_turn.finish(&id, label)
             } else {
-                s.peer_turn.drop_active();
-                None
+                let id = s.id.clone();
+                s.peer_turn.drop_active(&id)
             };
             s.mark_finished();
             s.set_busy(false);

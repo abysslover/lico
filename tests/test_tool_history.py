@@ -110,7 +110,7 @@ def test_the_list_names_history_with_a_session_and_a_count_and_read_handoff_with
     tools = {t["name"]: t for t in body["result"]["tools"]}
     assert status == 200 and list(tools) == ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints", "decision"]
     history, handoff = tools["history"]["inputSchema"], tools["read_handoff"]["inputSchema"]
-    assert history["required"] == ["session"] and sorted(history["properties"]) == ["last_n", "session"], history           # no `from`, no folder
+    assert history["required"] == ["session"] and sorted(history["properties"]) == ["before", "last_n", "session"], history           # no `from`, no folder
     assert handoff["required"] == ["path"] and sorted(handoff["properties"]) == ["limit", "offset", "path"], handoff
     assert len(json.dumps(body["result"], separators=(",", ":"))) <= 5840 + 980
 

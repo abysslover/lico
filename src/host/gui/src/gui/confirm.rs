@@ -298,10 +298,10 @@ impl App {
         let before = chats.items.len();
         chats.items.retain(|it| !removed_there || it.open_session.as_deref() != Some(id));
         chats.total = chats.total.saturating_sub(before - chats.items.len());
-        for it in chats.items.iter_mut().filter(|it| it.open_session.as_deref() == Some(id)) {
-            it.open_session = None;
-            it.open_state = None;
-        }
+        chats.gone.push(id.to_string());
+        let mut items = std::mem::take(&mut chats.items);
+        chats.leave_the_gone(&mut items);
+        chats.items = items;
         self.dirty = true;
     }
 

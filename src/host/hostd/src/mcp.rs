@@ -53,7 +53,7 @@ pub const TOOLS: [Tool; 14] = [
     Tool {
         name: "send",
         description: concat!("Send text to another Lico session (<=4 KiB inline, longer as file; logged in Call Room). Allowed or @mentioned pairs send at once. ", names!()),
-        args: &[("to", "session id or `@Name`"), ("text", "text to send (<=100 KiB; 128 KiB request max)")],
+        args: &[("to", "session id or `@Name`"), ("text", "<=100 KiB")],
         optional: &[],
     },
     Tool {
@@ -65,7 +65,7 @@ pub const TOOLS: [Tool; 14] = [
             ("prompt", "first prompt <=100 KiB; omit for empty tab"),
             ("name", "short name <=36 chars"),
             ("scope", "folder (default) or global"),
-            ("resume", "true: continue this folder's latest chat if one exists (default false)"),
+            ("resume", "true: continue this folder's latest chat, if any"),
             ("account", "native: run in the provider's own default home, if the person turned it on (default: as now)"),
         ],
     },
@@ -73,11 +73,11 @@ pub const TOOLS: [Tool; 14] = [
         name: "history",
         description: concat!("Read another session's latest records; if the person must approve, they come later by message. ", names!()),
         args: &[("session", "session id or `@Name`")],
-        optional: &[("last_n", "1..400 (default 100)")],
+        optional: &[("last_n", "1..400 (default 100)"), ("before", "record number")],
     },
     Tool {
         name: "read_handoff",
-        description: concat!("Read a saved handoff file in your inbox (<=32 KiB/call, no approval). ", names!()),
+        description: concat!("Read a handoff file in your inbox (no approval). ", names!()),
         args: &[("path", "handoff path")],
         optional: &[("offset", "start byte (default 0)"), ("limit", "bytes <=32768")],
     },

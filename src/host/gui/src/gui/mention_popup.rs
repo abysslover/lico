@@ -14,6 +14,7 @@ use super::sidebar_render::clip_cols;
 use super::{emit_ime, App};
 
 const MAX_MENTION_VIS: usize = 6;
+const MAX_SLASH_VIS: usize = 10;
 
 #[derive(Clone, Debug)]
 pub struct MentionCandidate {
@@ -36,6 +37,11 @@ pub struct MentionItemGeom {
 #[derive(Default)]
 pub struct MentionPopupState {
     pub sel: usize,
+    /// The place and the word the mark was put for: with another word the first line is marked again.
+    of: (usize, String),
+    /// The first line on the screen: a list of commands is longer than the popup.
+    top: usize,
+    pub(super) slash: super::slash::Slash,
     pub dismissed_sig: Option<(String, usize, String)>,
     pub popup_rect: Option<Rect>,
     pub items_geom: Vec<MentionItemGeom>,
@@ -92,8 +98,11 @@ impl App {
         {
             return None;
         }
-        let (at_byte, cur_byte, query) = extract_at_query(self.ed.text(), self.ed.cursor())?;
         let target_id = self.prompt_target_id();
+        if let Some(found) = self.slash_candidates() {
+            return (self.ui.mention.dismissed_sig.as_ref() != Some(&(target_id, 0, found.2.clone()))).then_some(found);
+        }
+        let (at_byte, cur_byte, query) = extract_at_query(self.ed.text(), self.ed.cursor())?;
         if self.ui.mention.dismissed_sig.as_ref() == Some(&(target_id, at_byte, query.clone())) {
             return None;
         }
@@ -214,6 +223,14 @@ impl App {
         false
     }
 
+    /// The mark belongs to the word it was put for: what is written on brings other lines, and the first of them is the marked one.
+    pub(super) fn mark_for(&mut self, at: usize, query: &str) {
+        let mention = &mut self.ui.mention;
+        if mention.of.0 != at || mention.of.1 != query {
+            (mention.of, mention.sel, mention.top) = ((at, query.to_string()), 0, 0);
+        }
+    }
+
     pub(crate) fn mention_key(&mut self, event: &KeyEvent) -> bool {
         let Some((at_byte, _, query, list)) = self.mention_candidates() else {
             return false;
@@ -221,7 +238,8 @@ impl App {
         if self.ui.mods.control_key() || self.ui.mods.alt_key() {
             return false;
         }
-        let max_i = list.len().min(MAX_MENTION_VIS).saturating_sub(1);
+        self.mark_for(at_byte, &query);
+        let max_i = list.len().saturating_sub(1);
         let cur_sel = self.ui.mention.sel.min(max_i);
         match &event.logical_key {
             Key::Named(NamedKey::ArrowUp) if !self.ui.mods.shift_key() => {
@@ -240,6 +258,7 @@ impl App {
                 }
                 true
             }
+            Key::Named(NamedKey::Enter) if !self.ui.mods.shift_key() && self.slash_enter_writes(&query, &list[cur_sel]) => event.repeat || self.complete_mention_index(cur_sel),
             Key::Named(NamedKey::Escape) => {
                 if !event.repeat {
                     self.ui.mention.dismissed_sig = Some((self.prompt_target_id(), at_byte, query));
@@ -251,28 +270,43 @@ impl App {
         }
     }
 
+    /// The wheel over the list moves the mark, and the list with it.
+    pub(crate) fn mention_wheel(&mut self, lines: isize) -> bool {
+        let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
+        let over = self.ui.mention.popup_rect.is_some_and(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
+        let Some((at, _, query, list)) = self.mention_candidates().filter(|_| over) else { return false };
+        self.mark_for(at, &query);
+        self.ui.mention.sel = self.ui.mention.sel.saturating_add_signed(-lines).min(list.len() - 1);
+        self.dirty = true;
+        true
+    }
+
     pub(crate) fn draw_mention_popup(&mut self, buf: &mut [u32], width: usize, height: usize, list_w: usize) {
         self.ui.mention.popup_rect = None;
         self.ui.mention.items_geom.clear();
-        let Some((_, _, _, list)) = self.mention_candidates() else {
+        self.slash_look();
+        let Some((at, _, query, list)) = self.mention_candidates() else {
             return;
         };
+        self.mark_for(at, &query);
         let Some(ed_rect) = self.ed.rect else {
             return;
         };
         let s = self.ui.scale.max(1.0);
         let lh = self.line_h() * s;
         let char_w = self.char_w();
-        let vis = list.len().min(MAX_MENTION_VIS);
-        let sel = self.ui.mention.sel.min(vis.saturating_sub(1));
-        self.ui.mention.sel = sel;
+        let slash = query.starts_with(['/', '$']);
+        let vis = list.len().min(if slash { MAX_SLASH_VIS } else { MAX_MENTION_VIS });
+        let sel = self.ui.mention.sel.min(list.len() - 1);
+        let top = self.ui.mention.top.clamp((sel + 1).saturating_sub(vis), sel).min(list.len() - vis);
+        (self.ui.mention.sel, self.ui.mention.top) = (sel, top);
 
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;
 
         let x0 = (list_w as f32 + 8.0 * s).min(width as f32 - 40.0 * s);
-        let pop_w = (460.0 * s).min((width as f32 - x0 - 12.0 * s).max(160.0 * s));
+        let pop_w = (if slash { 860.0 * s } else { 460.0 * s }).min((width as f32 - x0 - 12.0 * s).max(160.0 * s));
         let pop_h = (vis as f32 + 1.0) * lh + 8.0 * s;
         let below_y = ed_rect[3] + 4.0 * s;
         let max_y = (height as f32 - 3.0 * lh - 4.0 * s).max(80.0 * s);
@@ -290,6 +324,7 @@ impl App {
         let ink = Color::rgb(0xEC, 0xF3, 0xFA);
         let teal = Color::rgb(0x64, 0xE2, 0xCB);
         let muted = Color::rgb(0x98, 0xA8, 0xBA);
+        let title = if slash { format!("Commands and skills: {} of {}  -  Up, Down  -  Enter or a click writes it  -  Esc hides", sel + 1, list.len()) } else { "Mention agent (@)  /  Tab or click to insert  /  Esc hide".to_string() };
         let max_cols = ((pop_w - 16.0 * s) / (char_w * s)).max(16.0) as usize;
 
         controls.text(
@@ -301,22 +336,24 @@ impl App {
             x0 + 8.0 * s,
             y0 + s,
             (x0 + pop_w - 4.0 * s) as i32,
-            &clip_cols("Mention agent (@)  /  Tab or click to insert  /  Esc hide", max_cols),
+            &clip_cols(&title, max_cols),
             teal,
         );
 
         let mut items_out = Vec::new();
-        for (idx, cand) in list.iter().take(vis).enumerate() {
-            let ry0 = y0 + lh + 4.0 * s + idx as f32 * lh;
+        for (idx, cand) in list.iter().enumerate().skip(top).take(vis) {
+            let ry0 = y0 + lh + 4.0 * s + (idx - top) as f32 * lh;
             let r = [x0 + 2.0 * s, ry0, x0 + pop_w - 2.0 * s, ry0 + lh];
             if idx == sel {
                 controls::fill(buf, width, height, r, 0xFF21_3B52);
             }
-            let sub_w = controls.width(fs, &cand.subtitle) + 12.0 * s;
+            let explained = if slash { clip_cols(&cand.subtitle, max_cols * 2 / 3) } else { cand.subtitle.clone() };
+            let sub_w = if slash { (r[2] - r[0]) * 2.0 / 3.0 } else { controls.width(fs, &cand.subtitle) + 12.0 * s }; // (the explanations of commands stand in a column)
             let disp_clip = (r[2] - sub_w).max(r[0] + 60.0 * s) as i32;
-            controls.text(fs, swash, buf, width, height, r[0] + 6.0 * s, ry0, disp_clip, &cand.display, ink);
+            let named = if slash { clip_cols(&cand.display, (max_cols / 3).saturating_sub(2)) } else { cand.display.clone() }; // a long hint ends in dots before the explanation begins
+            controls.text(fs, swash, buf, width, height, r[0] + 6.0 * s, ry0, disp_clip, &named, ink);
             if r[2] - sub_w > r[0] + 70.0 * s {
-                controls.text(fs, swash, buf, width, height, r[2] - sub_w + 4.0 * s, ry0, r[2] as i32, &cand.subtitle, muted);
+                controls.text(fs, swash, buf, width, height, r[2] - sub_w + 4.0 * s, ry0, r[2] as i32, &explained, muted);
             }
             controls.target(r, Action::MentionItem(idx));
             items_out.push(MentionItemGeom {

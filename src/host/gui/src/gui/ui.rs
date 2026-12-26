@@ -96,9 +96,9 @@ pub struct UiState {
     pub surface: Option<Surface<Arc<Window>, Arc<Window>>>,
     pub scroll: usize,
     pub scroll_cut: usize, // of the line that ends at the bottom of the screen, how many of its pieces are below it (`long_line.rs`)
-    pub behind: bool, // the live tail is not buffered while far into older history
+    pub behind: bool, pub newest: super::newest::Newest, // what is held does not end at the newest line: the newest ones are aside (`newest.rs`)
     pub oldest_known: i64,
-    pub history_pending: bool, pub fill: (usize, usize), pub unfilled: bool, pub ask_mark: Option<usize>, pub ask_more: usize, // the rows and columns the transcript was laid out in; a screen that is not full (`scroll_rows.rs`)
+    pub history_pending: bool, pub history_before: i64, pub fill: (usize, usize), pub unfilled: bool, pub ask_mark: Option<usize>, pub ask_more: usize, // the rows and columns the transcript was laid out in; a screen that is not full (`scroll_rows.rs`)
     pub history_requests: u64,
     pub history_lines: u64,
     pub sel: Option<(usize, usize)>,
@@ -224,6 +224,7 @@ impl App {
         if value["session"].as_str() != Some(self.session.as_str()) {
             return;
         }
+        if !self.page_fits(&value) { return; } // it was asked for above a line that is not the first one any more (`newest.rs`)
         self.ui.history_pending = false;
         self.ui.oldest_known = value["oldest"].as_i64().unwrap_or(0);
         let Some(view) = self.view.as_mut() else { return };
@@ -232,6 +233,8 @@ impl App {
         if entries.is_empty() {
             self.ui.oldest_known = view.lines.front().map_or(0, |f| f.0); // a page with nothing in it: nothing is above, whatever number was named
         }
+        if view.lines.len() + entries.len() > SCROLLBACK_CAP { self.newest_aside(); } // the newest are let go of below: they wait aside
+        let Some(view) = self.view.as_mut() else { return };
         for (seq, text) in entries.into_iter().rev() {
             if view.lines.front().map_or(true, |f| seq < f.0) {
                 view.lines.push_front((seq, text));
@@ -239,10 +242,9 @@ impl App {
         }
         if view.lines.len() > SCROLLBACK_CAP {
             while view.lines.len() > SCROLLBACK_CAP {
-                view.lines.pop_back(); // the newest are let go; the live tail comes back when the view returns to the bottom
+                view.lines.pop_back(); // the newest are let go; they come back when the view returns to the bottom
                 self.ui.scroll = self.ui.scroll.saturating_sub(1); // counted from the last line held: what is on the screen does not move
             }
-            self.ui.behind = true;
         }
         self.dirty = true;
         self.fill_on();
@@ -264,14 +266,13 @@ impl App {
         if let Some(cs) = self.active_call_status_line(panel_shown) {
             return Some(cs);
         }
-        if panel_shown || self.looks_back() || self.ui.behind {
-            return None;
-        }
+        if panel_shown { return None; }
+        if let Some(older) = self.newest_line() { return Some(older); }
         let row = self.selected_row()?;
         let now = self.clock_now();
         match (row.working_for(now), row.silent_for(now)) {
             (Some(w), Some(q)) => Some(format!("… no output for {} (working {})", clock_text(q), clock_text(w))),
-            (Some(w), None) => Some(format!("… working ({})", clock_text(w))),
+            (Some(w), None) => Some(format!("… working ({}){}", clock_text(w), self.steps_so_far())),
             _ => None,
         }
     }
@@ -315,11 +316,8 @@ impl App {
     // ------------------------------------------------------------------ lines of the selected session
     pub(crate) fn push_line(&mut self, seq: i64, text: String) {
         let turn_edge = self.ui.enabled && text.starts_with("[turn "); self.continue_note(&text);
+        if self.newest_add(seq, &text) { return; } // far into older words: it goes to the ones put aside (`newest.rs`)
         let Some(view) = self.view.as_mut() else { return };
-        if self.ui.behind {
-            self.cursor = seq; // the tail is not buffered while far into older history; the cursor still follows
-            return;
-        }
         view.lines.push_back((seq, text));
         if self.ui.scroll > 0 || self.ui.scroll_cut > 0 {
             self.ui.scroll += 1; // reading older lines: what is on screen does not move
@@ -341,17 +339,9 @@ impl App {
         let len = view.lines.len();
         let next = (self.ui.scroll as isize + lines).clamp(0, len.saturating_sub(1) as isize) as usize;
         (self.ui.scroll, self.ui.scroll_cut) = (next, 0);
-        if next + 2 * 30 >= len {
+        if next == 0 { self.newest_back(); } // at the bottom after reading far: the newest lines are there at once (`newest.rs`)
+        if next + 2 * 30 >= self.view.as_ref().map_or(0, |v| v.lines.len()) {
             self.ask_older(); // near the top of what is held (`scroll_rows.rs`)
-        }
-        if next == 0 && self.ui.behind {
-            // back at the bottom after reading far: the live tail is fetched again, not guessed
-            self.ui.behind = false;
-            if let Some(v) = self.view.as_mut() {
-                v.lines.clear();
-            }
-            let msg = format!("{{\"op\":\"subscribe\",\"session\":\"{}\",\"after\":{},\"snapshot\":true}}", self.session, self.cursor);
-            self.send(&msg);
         }
         self.dirty = true;
     }
@@ -451,7 +441,7 @@ impl App {
                             Some(Action::Item(..) | Action::HostItem(..) | Action::SidebarHostItem(..) | Action::SidebarTab(..) | Action::SidebarBotEntry(..) | Action::SidebarHost | Action::SidebarDotfiles | Action::SidebarRefresh | Action::SidebarNewHere | Action::SidebarFilter | Action::SidebarFilterClear | Action::SidebarParent | Action::SidebarEntry(..) | Action::SidebarChatEntry(..) | Action::SidebarPage(..) | Action::SidebarNavBack | Action::SidebarNavForward | Action::SidebarBookmarkToggle | Action::SidebarBookmarksBtn | Action::SidebarBookmarkItem(..) | Action::SidebarBookmarkRemove(..) | Action::DirMenuItem(..)) => {}
                             None if x < self.effective_list_w(self.ui.scale) as f32 => {}
                             None if self.browser_mouse_button(true) || self.terminal_mouse_button(true) => {}
-                            None if self.chat_bar_press(x, y) || self.ed_mouse_press(x, y) => {}
+                            None if self.chat_bar_press(x, y) || self.newest_press(x, y) || self.ed_mouse_press(x, y) => {}
                             None => self.main_mouse_press(x, y),
                         }
                     }
@@ -468,7 +458,7 @@ impl App {
                     MouseScrollDelta::LineDelta(_, y) => (*y * 3.0) as isize,
                     MouseScrollDelta::PixelDelta(p) => (p.y / (self.line_h() * self.ui.scale.max(1.0)) as f64) as isize,
                 };
-                if self.browser_wheel(delta) || self.terminal_wheel(delta) || self.llm_wheel(lines) || self.wizard_host_popup_wheel(lines) { return true; }
+                if self.mention_wheel(lines) || self.browser_wheel(delta) || self.terminal_wheel(delta) || self.llm_wheel(lines) || self.wizard_host_popup_wheel(lines) { return true; }
                 if !self.files_wheel(lines) && !self.sidebar_wheel(lines) { self.scroll_rows(lines); }
                 true
             }
@@ -508,7 +498,7 @@ impl App {
                     }
                     Key::Named(NamedKey::PageUp) => { self.scroll_page(true); true }
                     Key::Named(NamedKey::PageDown) => { self.scroll_page(false); true }
-                    Key::Named(NamedKey::End) => { self.scroll_by(-(self.ui.scroll as isize)); true }
+                    Key::Named(NamedKey::End) => { self.to_newest(); true }
                     _ => false,
                 }
             }
@@ -639,7 +629,7 @@ impl App {
             "layout": layout,
         });
         dump["drag"] = self.ui.drag.json(); dump["state_line"] = self.ui.said.json();
-        dump["screen"] = json!(self.screen_dump()); dump["turn_stop"] = self.turn_stop_json(); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["chat_bar"] = self.chat_bar_json(); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["continue"] = self.continue_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["sandbox"] = self.sandbox_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
+        dump["screen"] = json!(self.screen_dump()); dump["turn_stop"] = self.turn_stop_json(); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["chat_bar"] = self.chat_bar_json(); dump["newest"] = self.newest_json(); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["continue"] = self.continue_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["sandbox"] = self.sandbox_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
         println!("{dump}");
         let _ = std::io::stdout().flush();
         let _ = json_escape; // (kept for the line-oriented commands)

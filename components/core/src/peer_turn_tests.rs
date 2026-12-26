@@ -6,10 +6,11 @@ use super::*;
 fn told(done: Option<PeerDone>) -> String {
     match done {
         None => "nothing".into(),
-        Some(PeerDone::Reply { caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent, settled_burst_call, assistant_text }) => {
-            format!("reply to {caller_id} from {from_id}/{from_label} call {call_id:?} round {round} text {reply_text:?} sent {explicit_sent} settled {settled_burst_call:?} said {assistant_text:?}")
+        Some(PeerDone::Reply { caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent, settled, assistant_text, also }) => {
+            let also: String = also.iter().map(|((who, cid, r), text)| format!(" also to {who} call {cid:?} round {r} text {text:?}")).collect();
+            format!("reply to {caller_id} from {from_id}/{from_label} call {call_id:?} round {round} text {reply_text:?} sent {explicit_sent} settled {settled:?} said {assistant_text:?}{also}")
         }
-        Some(PeerDone::AssistantTurn { from_id, assistant_text, settled_burst_call }) => format!("turn of {from_id} said {assistant_text:?} settled {settled_burst_call:?}"),
+        Some(PeerDone::AssistantTurn { from_id, assistant_text, settled }) => format!("turn of {from_id} said {assistant_text:?} settled {settled:?}"),
     }
 }
 
@@ -29,6 +30,22 @@ fn carried(call_id: &str, round: u32, continued: bool) -> Option<(String, String
     Some(("s00000000000000aa".to_string(), call_id.to_string(), round, continued))
 }
 
+fn of_call(call_id: &str, round: u32) -> Turn {
+    Turn { carried: carried(call_id, round, false), ..Turn::default() }
+}
+
+/// A question of another session, as the host takes it: the call begins, then its input is with the program.
+fn question(turn: &mut PeerTurn, caller: &str, id: &str) {
+    turn.begin_call(caller, Some(id.into()), 1);
+    turn.on_record_question();
+}
+
+/// What each turn that is still to end is for: a letter for the person, the caller of a question, the call of a reply, or nothing.
+fn waiting(turn: &PeerTurn) -> Vec<String> {
+    let name = |t: &Turn| t.ask.as_ref().map(|a| a.0.clone()).or(t.carried.as_ref().map(|c| c.1.clone())).unwrap_or_else(|| if t.person { "P" } else { "-" }.into());
+    turn.turns.iter().map(name).collect()
+}
+
 fn finish(turn: &mut PeerTurn) -> String {
     told(turn.finish("me", "Me".to_string()))
 }
@@ -36,15 +53,15 @@ fn finish(turn: &mut PeerTurn) -> String {
 #[test]
 fn a_call_opens_a_turn_for_its_caller_and_the_lines_said_in_it_are_the_reply() {
     let mut turn = PeerTurn::default();
-    assert!(!turn.is_answering("a") && turn.active_call_id().is_none());
+    assert!(!turn.is_answering("a") && turn.call_id_with("a").is_none());
     turn.begin_call("a", Some("c1".into()), 0);
     assert_eq!(turn.active, open("a", Some("c1"), 1, false), "a round is one at least, and nothing was sent yet");
     assert!(turn.is_answering("a") && !turn.is_answering("b"));
-    assert_eq!(turn.active_call_id().as_deref(), Some("c1"));
+    assert_eq!(turn.call_id_with("a").as_deref(), Some("c1"));
     turn.push_line("first");
     turn.push_line("second");
     assert_eq!((turn.reply_buf.as_str(), turn.assistant_buf.as_str()), ("first\nsecond", "first\nsecond"), "one line break between two lines and none before the first");
-    assert_eq!(finish(&mut turn), r#"reply to a from me/Me call Some("c1") round 1 text "first\nsecond" sent false settled None said "first\nsecond""#);
+    assert_eq!(finish(&mut turn), r#"reply to a from me/Me call Some("c1") round 1 text "first\nsecond" sent false settled [] said "first\nsecond""#);
     assert!(turn.active.is_none() && turn.reply_buf.is_empty() && turn.assistant_buf.is_empty() && !turn.is_answering("a"), "the turn is closed and holds nothing");
     assert_eq!(finish(&mut turn), "nothing");
 }
@@ -56,95 +73,9 @@ fn what_is_said_while_no_call_is_open_is_no_reply_and_such_a_turn_tells_only_whe
     assert_eq!((turn.reply_buf.as_str(), turn.assistant_buf.as_str()), ("", "just words"), "nobody asked: there is no reply to fill");
     assert_eq!(finish(&mut turn), "nothing");
     turn.push_line("ask @reader what it found");
-    assert_eq!(finish(&mut turn), r#"turn of me said "ask @reader what it found" settled None"#);
+    assert_eq!(finish(&mut turn), r#"turn of me said "ask @reader what it found" settled []"#);
     turn.push_line("a\u{202e}b");
     assert!(!turn.assistant_buf.contains('\u{202e}'), "a line passes the same cleaning as every record before it is kept for another session");
-}
-
-#[test]
-fn the_same_caller_calling_again_changes_its_own_turn_and_another_caller_waits_behind_it() {
-    let mut turn = PeerTurn::default();
-    turn.begin_call("a", Some("c1".into()), 2);
-    turn.push_line("half an answer");
-    turn.begin_call("a", None, 9);
-    assert_eq!(turn.active, open("a", Some("c1"), 2, false), "a call of the same caller that names no call id changes nothing");
-    turn.begin_call("a", Some("c2".into()), 3);
-    assert_eq!(turn.active, open("a", Some("c2"), 3, false), "one that names a call id is that call from now on");
-    assert!(turn.queue.is_empty() && turn.reply_buf == "half an answer", "the caller that is answered now never waits behind itself, and its reply goes on");
-    turn.begin_call("b", None, 0);
-    assert_eq!(turn.queue, [call("b", None, 1)]);
-    assert_eq!(turn.active, open("a", Some("c2"), 3, false));
-    for n in 0..10 {
-        turn.begin_call(&format!("q{n}"), None, 1);
-    }
-    assert_eq!(turn.queue.len(), 8, "eight callers wait at most: the ninth is not kept");
-    assert_eq!((turn.queue.front().cloned(), turn.queue.back().cloned()), (Some(call("b", None, 1)), Some(call("q6", None, 1))), "those that came first are the ones kept");
-}
-
-#[test]
-fn a_call_id_that_comes_later_goes_to_the_newest_waiting_call_of_that_caller_that_has_none() {
-    let mut turn = PeerTurn::default();
-    turn.begin_call("a", None, 1);
-    turn.begin_call("b", None, 1);
-    turn.begin_call("b", None, 1);
-    turn.attach_call("b", "cb".into(), 0);
-    assert_eq!(turn.queue, [call("b", None, 1), call("b", Some("cb"), 1)], "the newest one, and a round is one at least");
-    turn.attach_call("b", "cb2".into(), 4);
-    assert_eq!(turn.queue, [call("b", Some("cb2"), 4), call("b", Some("cb"), 1)], "then the one before it: a call that has its id keeps it");
-    turn.attach_call("b", "cb3".into(), 5);
-    assert_eq!(turn.queue, [call("b", Some("cb2"), 4), call("b", Some("cb"), 1)]);
-    assert_eq!(turn.active, open("a", None, 1, false), "no call of that caller waits without an id, and the open turn is another caller's: nothing changes");
-    turn.attach_call("a", "ca".into(), 0);
-    assert_eq!(turn.active, open("a", Some("ca"), 1, false), "the caller of the open turn, when none of its calls waits");
-    turn.attach_call("nobody", "cx".into(), 1);
-    assert_eq!((turn.active.clone(), turn.queue.len()), (open("a", Some("ca"), 1, false), 2));
-}
-
-#[test]
-fn a_cancelled_call_is_taken_out_of_every_place_that_names_it_and_no_other_call_is_touched() {
-    let mut turn = PeerTurn::default();
-    turn.begin_call("a", Some("c1".into()), 1);
-    turn.begin_call("b", Some("c2".into()), 2);
-    turn.begin_call("c", Some("c3".into()), 3);
-    turn.push_line("half an answer to a");
-    turn.next_reply_slot = Some(slot("c2", 1));
-    for id in ["c2", "c3"] {
-        turn.deferred_replies.push_back(DeferredReply { request_id: format!("r-{id}"), send_text: "sent".into(), shown_text: "shown".into(), reply_slot: Some(slot(id, 1)) });
-    }
-    turn.turn_fifo = [carried("c2", 1, false), carried("c3", 1, false), None].into();
-    turn.cancel_call("c2");
-    assert_eq!(turn.queue, [call("c", Some("c3"), 3)]);
-    assert!(turn.next_reply_slot.is_none(), "the slot kept for the next input was of that call");
-    assert_eq!(turn.deferred_replies.iter().map(|reply| reply.reply_slot.clone()).collect::<Vec<_>>(), [None, Some(slot("c3", 1))], "a reply that waits is still sent, to no call");
-    assert_eq!(turn.turn_fifo, [None, carried("c3", 1, false), None], "its turn stays a turn, of no call");
-    assert_eq!((turn.active.clone(), turn.reply_buf.as_str()), (open("a", Some("c1"), 1, false), "half an answer to a"), "the open turn is of another call: it goes on");
-    turn.next_reply_slot = Some(slot("c3", 2));
-    turn.cancel_call("c1");
-    assert_eq!((turn.active.clone(), turn.reply_buf.as_str(), turn.queue.len()), (open("c", Some("c3"), 3, false), "", 0), "the open turn was of that call: the next one is opened, with an empty reply");
-    assert_eq!(turn.next_reply_slot, Some(slot("c3", 2)));
-    assert_eq!(turn.deferred_replies[1].reply_slot, Some(slot("c3", 1)));
-    turn.cancel_call("never made");
-    assert_eq!((turn.active.clone(), turn.turn_fifo.clone()), (open("c", Some("c3"), 3, false), [None, carried("c3", 1, false), None].into()));
-}
-
-#[test]
-fn a_send_that_failed_takes_back_the_call_it_made_and_never_one_that_was_already_answered() {
-    let mut turn = PeerTurn::default();
-    turn.begin_call("a", None, 1);
-    turn.begin_call("b", None, 1);
-    turn.rollback_failed_send("b");
-    assert_eq!((turn.active.clone(), turn.queue.len()), (open("a", None, 1, false), 0), "the call that waited last was that one");
-    turn.push_line("an answer began");
-    turn.rollback_failed_send("a");
-    assert_eq!(turn.active, open("a", None, 1, false), "the open turn has a reply by now: it was not the send that failed");
-    turn.reply_buf.clear();
-    turn.begin_call("c", Some("cc".into()), 2);
-    turn.rollback_failed_send("nobody");
-    assert_eq!((turn.active.clone(), turn.queue.clone()), (open("a", None, 1, false), [call("c", Some("cc"), 2)].into()), "another caller's failure changes nothing");
-    turn.rollback_failed_send("a");
-    assert_eq!((turn.active.clone(), turn.queue.len()), (open("c", Some("cc"), 2, false), 0), "the open turn of that caller, with no word of a reply yet, gives way to the next");
-    turn.rollback_failed_send("c");
-    assert!(turn.active.is_none());
 }
 
 #[test]
@@ -158,22 +89,8 @@ fn a_message_sent_to_the_caller_in_its_turn_is_marked_on_the_reply_and_one_to_an
     assert_eq!(turn.note_outbound_to("a"), Some((Some("c1".to_string()), 4)), "the call and the round it answers");
     turn.push_line("@a here it is");
     turn.sent_in_turn = true;
-    assert_eq!(finish(&mut turn), r#"reply to a from me/Me call Some("c1") round 4 text "@a here it is" sent true settled None said """#, "what was sent in the turn is not told again as what was said");
+    assert_eq!(finish(&mut turn), r#"reply to a from me/Me call Some("c1") round 4 text "@a here it is" sent true settled [] said """#, "what was sent in the turn is not told again as what was said");
     assert!(!turn.sent_in_turn, "the mark is of that turn alone");
-}
-
-#[test]
-fn the_turn_that_ends_opens_the_next_call_that_waits_with_nothing_of_the_one_before() {
-    let mut turn = PeerTurn::default();
-    turn.begin_call("a", Some("c1".into()), 1);
-    turn.begin_call("b", Some("c2".into()), 5);
-    turn.note_outbound_to("a");
-    turn.push_line("for a");
-    assert!(finish(&mut turn).starts_with(r#"reply to a from me/Me call Some("c1") round 1 text "for a" sent true"#));
-    assert_eq!((turn.active.clone(), turn.queue.len(), turn.reply_buf.as_str()), (open("b", Some("c2"), 5, false), 0, ""), "b is answered now, and nothing was sent to it yet");
-    turn.push_line("for b");
-    assert_eq!(finish(&mut turn), r#"reply to b from me/Me call Some("c2") round 5 text "for b" sent false settled None said "for b""#);
-    assert!(turn.active.is_none());
 }
 
 #[test]
@@ -191,32 +108,172 @@ fn the_reply_and_what_was_said_are_bounded_and_a_line_over_the_bound_is_cut() {
 }
 
 #[test]
-fn an_input_of_a_person_ends_the_exchange_and_one_of_a_session_carries_its_call_into_its_turn() {
+fn each_question_is_answered_by_its_own_turn_and_what_the_person_asks_between_them_by_none() {
     let mut turn = PeerTurn::default();
-    turn.begin_call("a", Some("c1".into()), 1);
-    turn.begin_call("b", None, 1);
-    turn.push_line("half");
-    turn.sent_in_turn = true;
-    turn.next_reply_slot = Some(slot("c5", 2));
-    turn.turn_fifo.push_back(carried("c4", 1, false));
-    turn.deferred_replies.push_back(DeferredReply { request_id: "r1".into(), send_text: "sent".into(), shown_text: "shown".into(), reply_slot: None });
+    question(&mut turn, "a", "c1");
     turn.on_record_input(true);
-    assert!(turn.active.is_none() && turn.queue.is_empty() && turn.reply_buf.is_empty() && turn.assistant_buf.is_empty() && !turn.sent_in_turn && turn.next_reply_slot.is_none());
-    assert_eq!(turn.turn_fifo, [None, None], "the turns that are still to end stay turns, of no call, and the person's own turn is one more");
-    assert_eq!(turn.deferred_replies.len(), 1, "a reply that waits for the end of the turn is still sent");
-    turn.next_reply_slot = Some(slot("c5", 2));
+    question(&mut turn, "x", "c2");
+    assert_eq!((turn.active.clone(), waiting(&turn)), (open("a", Some("c1"), 1, false), vec!["-".to_string(), "P".into(), "x".into()]), "the running turn's question is open, and the others wait in their own turns");
+    turn.push_line("for a");
+    assert_eq!(finish(&mut turn), r#"reply to a from me/Me call Some("c1") round 1 text "for a" sent false settled [] said "for a""#);
+    assert!(turn.active.is_none(), "the person's turn answers no session");
+    turn.push_line("a word for the person alone");
+    assert_eq!(finish(&mut turn), "nothing");
+    assert!(turn.is_answering("x") && turn.reply_buf.is_empty());
+    turn.push_line("for x");
+    assert_eq!(finish(&mut turn), r#"reply to x from me/Me call Some("c2") round 1 text "for x" sent false settled [] said "for x""#);
+    assert!(turn.active.is_none() && turn.turns.is_empty());
+}
+
+#[test]
+fn a_question_that_comes_while_a_turn_of_the_person_runs_waits_for_its_own_turn_or_for_its_words_to_be_taken_into_that_one() {
+    let mut turn = PeerTurn::default();
+    turn.on_record_input(true);
+    turn.push_line("private");
+    question(&mut turn, "a", "c1");
+    assert!(turn.active.is_none() && turn.reply_buf.is_empty());
+    turn.push_line("still private");
+    turn.merge_steered_turn();
+    assert_eq!((turn.active.clone(), turn.reply_buf.as_str(), turn.turns.len()), (open("a", Some("c1"), 1, false), "", 1), "taken into the running turn: what is said from here on is its answer");
+    turn.push_line("for a");
+    assert!(finish(&mut turn).contains(r#"text "for a" sent"#));
+}
+
+#[test]
+fn a_second_caller_whose_words_went_into_the_same_turn_gets_what_was_said_after_them() {
+    let mut turn = PeerTurn::default();
+    question(&mut turn, "a", "c1");
+    turn.push_line("one");
+    question(&mut turn, "x", "c2");
+    question(&mut turn, "a", "c3");
+    turn.merge_steered_turn();
+    turn.merge_steered_turn();
+    assert!(turn.is_answering("a") && turn.is_answering("x") && !turn.is_answering("b"));
+    assert_eq!((turn.call_id_with("x").as_deref(), turn.call_id_with("a").as_deref(), turn.call_id_with("b")), (Some("c2"), Some("c1"), None));
+    turn.push_line("two");
+    assert_eq!(finish(&mut turn), r#"reply to a from me/Me call Some("c1") round 1 text "one\ntwo" sent false settled [] said "one\ntwo" also to x call Some("c2") round 1 text "two""#);
+    question(&mut turn, "a", "c1");
+    question(&mut turn, "x", "c2");
+    turn.merge_steered_turn();
+    assert_eq!(turn.note_outbound_to("x"), Some((Some("c2".to_string()), 1)));
+    assert!(!finish(&mut turn).contains("also"), "it has its answer already");
+    assert!(turn.active.is_none() && turn.turns.is_empty(), "nobody is left who would get the next answer");
+}
+
+#[test]
+fn what_is_said_to_the_person_in_the_middle_of_an_answer_is_not_in_it_and_the_work_after_it_is() {
+    let mut turn = PeerTurn::default();
+    question(&mut turn, "a", "c1");
+    turn.push_line("begun");
+    turn.on_record_input(true);
+    turn.merge_steered_turn();
+    turn.push_line("yes, dinner at seven");
+    turn.work_goes_on();
+    turn.push_line("done");
+    assert!(finish(&mut turn).contains(r#"text "begun\ndone" sent"#));
+    question(&mut turn, "a", "c1");
+    turn.on_record_input(true);
+    turn.merge_steered_turn();
+    turn.push_line("yes, dinner at seven");
+    let told = finish(&mut turn);
+    assert!(told.contains(&format!("text {CUT_SHORT:?} sent")), "it is told that the answer is not whole, and why: {told}");
+}
+
+#[test]
+fn the_words_that_a_program_took_up_belong_to_the_turn_that_runs() {
+    let mut turn = PeerTurn::default();
+    question(&mut turn, "a", "c1");
+    turn.taken(0);
+    turn.push_line("one");
+    turn.on_record_input(true);
     turn.on_record_input(false);
-    assert_eq!((turn.turn_fifo.back().cloned(), turn.next_reply_slot.clone()), (Some(carried("c5", 2, false)), None), "the slot is taken once, by the turn of that input");
-    turn.on_record_input(false);
-    assert_eq!(turn.turn_fifo.back(), Some(&None), "an input with no slot kept for it is a turn of no call");
-    assert_eq!((finish(&mut turn), finish(&mut turn)), ("nothing".to_string(), "nothing".to_string()), "the two turns of no call end and tell nothing");
-    assert_eq!(finish(&mut turn), r#"turn of me said "" settled Some("c5")"#, "the turn that carried a call tells that the call is settled, though nothing was said");
-    for _ in 0..70 {
-        turn.on_record_input(false);
+    turn.taken(1);
+    assert_eq!(waiting(&turn), ["-", "-"], "the first of the two is in the running turn, and the other still waits");
+    turn.taken(0);
+    assert_eq!((waiting(&turn), turn.reply_buf.as_str()), (vec!["-".to_string()], "one"));
+    let mut own = PeerTurn::default();
+    question(&mut own, "a", "c1");
+    own.push_line("of a turn the program began by itself");
+    own.taken(0);
+    assert!(own.reply_buf.is_empty());
+}
+
+#[test]
+fn a_call_id_that_comes_later_goes_to_the_newest_question_of_that_caller_that_has_none() {
+    let mut turn = PeerTurn::default();
+    for caller in ["a", "b"] {
+        turn.begin_call(caller, None, 0);
+        turn.on_record_question();
     }
-    assert_eq!(turn.turn_fifo.len(), 64, "the turns that are still to end are bounded");
+    turn.begin_call("b", None, 1);
+    turn.attach_call("b", "cb".into(), 0);
+    assert_eq!(turn.queue, [call("b", Some("cb"), 1)], "the newest one, and a round is one at least");
+    turn.attach_call("b", "cb2".into(), 4);
+    assert_eq!(turn.turns[1].ask, Some(call("b", Some("cb2"), 4)), "then the one before it: a call that has its id keeps it");
+    turn.attach_call("b", "cb3".into(), 5);
+    assert_eq!((turn.queue[0].clone(), turn.turns[1].ask.clone(), turn.active.clone()), (call("b", Some("cb"), 1), Some(call("b", Some("cb2"), 4)), open("a", None, 1, false)), "no question of that caller waits without an id: nothing changes");
+    turn.attach_call("a", "ca".into(), 0);
+    assert_eq!(turn.active, open("a", Some("ca"), 1, false), "the caller of the running turn, when none of its questions waits");
+    turn.queue.clear();
+    turn.turns.truncate(1);
+    for n in 0..10 { turn.begin_call(&format!("q{n}"), None, 1); }
+    assert_eq!((turn.queue.len(), turn.queue.back().cloned()), (8, Some(call("q7", None, 1))), "eight callers wait at most, those that came first");
+}
+
+#[test]
+fn a_cancelled_call_is_taken_out_of_every_place_that_names_it_and_no_other_call_is_touched() {
+    let mut turn = PeerTurn::default();
+    question(&mut turn, "a", "c1");
+    question(&mut turn, "b", "c2");
+    question(&mut turn, "c", "c3");
+    turn.push_line("half an answer to a");
+    turn.next_reply_slot = Some(slot("c2", 1));
+    turn.deferred_replies.extend(["c2", "c3"].map(|id| DeferredReply { request_id: format!("r-{id}"), send_text: "sent".into(), shown_text: "shown".into(), reply_slot: Some(slot(id, 1)) }));
+    turn.turns.extend([of_call("c2", 1), of_call("c3", 1)]);
+    turn.begin_call("b", Some("c2".into()), 1);
+    turn.cancel_call("c2");
+    assert_eq!((waiting(&turn), turn.queue.len()), (["-", "-", "c", "-", "c3"].map(String::from).to_vec(), 0), "a turn stays a turn, of no call");
+    assert!(turn.next_reply_slot.is_none(), "the slot kept for the next input was of that call");
+    assert_eq!(turn.deferred_replies.iter().map(|reply| reply.reply_slot.clone()).collect::<Vec<_>>(), [None, Some(slot("c3", 1))], "a reply that waits is still sent, to no call");
+    assert_eq!((turn.active.clone(), turn.reply_buf.as_str()), (open("a", Some("c1"), 1, false), "half an answer to a"), "the running turn is of another call: it goes on");
+    turn.cancel_call("c1");
+    assert!(turn.active.is_none() && turn.reply_buf.is_empty(), "the rest of that turn is for nobody, and not for the next caller");
+    assert_eq!((finish(&mut turn), finish(&mut turn)), ("nothing".to_string(), "nothing".to_string()));
+    assert!(turn.is_answering("c"), "which has its own turn");
+}
+
+#[test]
+fn a_send_that_failed_takes_back_the_question_it_made_and_never_one_the_program_has() {
+    let mut turn = PeerTurn::default();
+    turn.begin_call("a", None, 1);
+    turn.rollback_failed_send("nobody");
+    assert!(turn.is_answering("a"), "another caller's failure changes nothing");
+    turn.rollback_failed_send("a");
+    assert!(turn.active.is_none());
+    question(&mut turn, "a", "c1");
+    turn.begin_call("b", None, 1);
+    turn.rollback_failed_send("b");
+    assert!(turn.queue.is_empty());
+    turn.rollback_failed_send("a");
+    assert!(turn.is_answering("a"), "its input is with the program: it was not the send that failed");
+}
+
+#[test]
+fn an_input_carries_the_reply_slot_that_was_kept_for_it_and_the_turns_are_bounded() {
+    let mut turn = PeerTurn { next_reply_slot: Some(slot("c5", 2)), ..PeerTurn::default() };
+    turn.on_record_input(true);
+    assert_eq!((waiting(&turn), turn.next_reply_slot.clone()), (vec!["P".to_string()], Some(slot("c5", 2))), "the slot is for the reply it was kept for, not for the person's words");
+    assert!(!turn.answers_a_session());
+    turn.on_record_input(false);
+    assert!(turn.next_reply_slot.is_none() && turn.answers_a_session());
+    turn.on_record_input(false);
+    assert_eq!(waiting(&turn), ["P", "c5", "-"], "the slot is taken once");
+    assert_eq!(finish(&mut turn), "nothing");
+    assert_eq!(finish(&mut turn), r#"turn of me said "" settled ["c5"]"#, "the turn that carried a call tells that the call is settled, though nothing was said");
+    (0..70).for_each(|_| turn.on_record_input(false));
+    assert_eq!(turn.turns.len(), 64, "the turns that are still to end are bounded");
     turn.reset_process();
-    assert!(turn.turn_fifo.is_empty() && turn.deferred_replies.is_empty(), "a program that ended has no turn to end and no reply to send");
+    assert!(turn.turns.is_empty() && turn.deferred_replies.is_empty(), "a program that ended has no turn to end and no reply to send");
 }
 
 #[test]
@@ -224,47 +281,68 @@ fn a_turn_whose_call_goes_on_in_another_round_does_not_tell_that_the_call_is_set
     let mut turn = PeerTurn::default();
     turn.mark_burst_continued(7);
     turn.mark_burst_settled();
-    assert!(turn.turn_fifo.is_empty(), "no turn is open: nothing to mark");
-    turn.turn_fifo = [carried("c5", 2, false), carried("c6", 1, false)].into();
+    turn.turns = [of_call("c5", 2), of_call("c6", 1)].into();
     turn.mark_burst_continued(7);
-    assert_eq!(turn.turn_fifo, [carried("c5", 7, true), carried("c6", 1, false)], "the turn that ends next, with the round it goes on in");
+    assert_eq!((turn.turns[0].carried.clone(), turn.turns[1].carried.clone()), (carried("c5", 7, true), carried("c6", 1, false)), "the turn that ends next, with the round it goes on in");
     assert_eq!(finish(&mut turn), "nothing");
     turn.mark_burst_settled();
-    assert_eq!(turn.turn_fifo, [carried("c6", 1, true)], "its round stays what it was");
-    assert_eq!(finish(&mut turn), "nothing");
-    turn.turn_fifo = [None].into();
-    turn.mark_burst_continued(3);
-    assert_eq!(turn.turn_fifo, [None], "a turn of no call has nothing to go on");
+    assert_eq!(turn.turns[0].carried, carried("c6", 1, true), "its round stays what it was");
+    assert_eq!(told(turn.drop_active("me")), "nothing", "a turn that was stopped does not end it either");
 }
 
 #[test]
-fn an_input_that_steered_the_running_turn_gives_its_call_to_that_turn_and_is_no_turn_of_its_own() {
-    let mut turn = PeerTurn::default();
-    turn.turn_fifo = [carried("c1", 1, false)].into();
+fn a_reply_that_steered_the_running_turn_gives_its_call_to_that_turn_and_two_calls_in_one_turn_both_end_with_it() {
+    let mut turn = PeerTurn { turns: [of_call("c1", 1)].into(), ..PeerTurn::default() };
     turn.merge_steered_turn();
-    assert_eq!(turn.turn_fifo, [carried("c1", 1, false)], "one turn alone was steered by nothing");
-    turn.turn_fifo = [None, carried("c2", 3, false)].into();
+    assert_eq!(waiting(&turn), ["c1"], "one turn alone was steered by nothing");
+    turn.turns = [Turn::default(), of_call("c2", 3), of_call("c1", 1), Turn::default()].into();
     turn.merge_steered_turn();
-    assert_eq!(turn.turn_fifo, [carried("c2", 3, false)], "the running turn had no call: it takes the call of the input that steered it");
-    turn.turn_fifo = [carried("c1", 1, false), carried("c2", 3, false)].into();
+    assert_eq!(waiting(&turn), ["c2", "c1", "-"], "it is the next one that joined: an input that still waits keeps its call and its turn");
     turn.merge_steered_turn();
-    assert_eq!(turn.turn_fifo, [carried("c1", 1, false)], "the running turn keeps its own call");
-    turn.turn_fifo = [None, None, carried("c2", 3, false)].into();
-    turn.merge_steered_turn();
-    assert_eq!(turn.turn_fifo, [None, carried("c2", 3, false)], "it is the next one that joined: an input that still waits keeps its call and its turn");
+    assert_eq!(finish(&mut turn), r#"turn of me said "" settled ["c1", "c2"]"#);
 }
 
 #[test]
-fn a_turn_that_is_dropped_tells_nothing_and_opens_the_next_call_that_waits() {
+fn a_turn_that_is_dropped_ends_every_call_it_was_for_and_leaves_nothing_for_the_next() {
     let mut turn = PeerTurn::default();
-    turn.begin_call("a", Some("c1".into()), 1);
-    turn.begin_call("b", Some("c2".into()), 2);
+    question(&mut turn, "a", "c1");
+    question(&mut turn, "x", "c2");
+    question(&mut turn, "b", "c3");
+    turn.turns[0].carried = carried("c4", 1, false);
+    turn.merge_steered_turn();
     turn.push_line("@x half an answer");
     turn.sent_in_turn = true;
-    turn.turn_fifo = [carried("c1", 1, false), None].into();
-    turn.drop_active();
-    assert_eq!((turn.active.clone(), turn.queue.len(), turn.turn_fifo.clone()), (open("b", Some("c2"), 2, false), 0, [None].into()), "its turn is gone and b is answered now");
-    assert!(turn.reply_buf.is_empty() && turn.assistant_buf.is_empty() && !turn.sent_in_turn, "nothing of the dropped turn is left for the next");
-    turn.drop_active();
-    assert!(turn.active.is_none() && turn.turn_fifo.is_empty());
+    assert_eq!(told(turn.drop_active("me")), r#"turn of me said "" settled ["c4", "c1", "c2"]"#, "or they would stay open for good");
+    assert_eq!((turn.active.clone(), turn.turns.len()), (open("b", Some("c3"), 1, false), 1), "b is answered now");
+    assert!(turn.reply_buf.is_empty() && turn.assistant_buf.is_empty() && !turn.sent_in_turn);
+    turn.at_rest();
+    assert!(turn.active.is_none() && turn.turns.is_empty(), "nothing runs: nobody is answered, or the person's next answer would go there");
+    assert_eq!(told(turn.drop_active("me")), "nothing", "a turn of no call");
+    turn.begin_call("a", Some("c1".into()), 1);
+    turn.at_rest();
+    assert!(turn.is_answering("a"), "the question that is just coming");
+}
+
+#[test]
+fn a_question_that_brings_a_reply_ends_the_call_of_that_reply_with_its_turn() {
+    let mut turn = PeerTurn::default();
+    turn.next_reply_slot = Some(slot("c1", 2));
+    question(&mut turn, "a", "c2");
+    assert_eq!(turn.turns[0].carried, carried("c1", 2, false), "no other round follows");
+    assert!(finish(&mut turn).contains("settled [\"c1\"]"));
+}
+
+#[test]
+fn a_question_taken_back_before_its_input_leaves_the_next_one_its_answer() {
+    let cancel: fn(&mut PeerTurn) = |turn| turn.cancel_call("c1");
+    let failed: fn(&mut PeerTurn) = |turn| turn.rollback_failed_send("a");
+    for take_back in [cancel, failed] {
+        let mut turn = PeerTurn::default();
+        turn.begin_call("a", Some("c1".into()), 1);
+        turn.begin_call("b", Some("c2".into()), 1);
+        take_back(&mut turn);
+        assert_eq!(turn.active, None);
+        turn.on_record_question();
+        assert_eq!(turn.active, open("b", Some("c2"), 1, false));
+    }
 }

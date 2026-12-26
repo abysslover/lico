@@ -34,6 +34,7 @@ pub fn settings_of_request(request: &Map<String, Value>) -> Settings {
         name: field("name"),
         model: field("model"),
         effort: field("effort"),
+        ultracode: false,
         worktree_repo: None,
         worktree_branch: field("worktree_branch"),
         resume_id: field("resume_id"),
@@ -63,11 +64,10 @@ pub fn prepare(shared: &Shared, kind: &str, mut chosen: Settings) -> Result<Sett
         chosen.worktree_branch = Some(clean);
     }
     if chosen.model.is_some() || chosen.effort.is_some() {
-        if kind != "claude" {
-            return Err("option_unavailable");
-        }
-        if chosen.effort.as_ref().map_or(false, |e| !claude_help(shared).efforts.contains(e)) {
-            return Err("option_unavailable");
+        match kind {
+            "claude" if chosen.effort.as_ref().map_or(true, |e| claude_help(shared).efforts.contains(e)) => {}
+            "codex" => lico_offered::check_new(&codex_models(shared), chosen.model.as_deref(), chosen.effort.as_deref())?,
+            _ => return Err("option_unavailable"),
         }
     }
     if let Some(ref rid) = chosen.resume_id {
@@ -155,6 +155,9 @@ pub fn annotate(entry: &mut Value, s: &Session) {
         if let Some(value) = value {
             entry[key] = json!(value);
         }
+    }
+    if let (None, Some(effort), true) = (&s.settings.effort, &s.offered.effort, s.provider != "agy") {
+        entry["effort"] = json!(effort); // nobody chose one: what the program works with (M31-P07y; the name of a model of agy says its level)
     }
     if let Some(t) = &s.settings.target {
         entry["local_endpoint"] = json!(t.addr.to_string());
@@ -418,11 +421,22 @@ fn there(folder: &str) -> bool {
     lico_reach::is_dir(Path::new(folder), lico_reach::PATIENCE) == Some(true)
 }
 
+/// The models of Codex, as a live session of it or the program itself last said them.
+fn codex_models(shared: &Shared) -> Vec<lico_offered::Model> {
+    crate::offered_probe::models("codex", &shared.cfg.codex, &shared.cfg.codex_args)
+}
+
 /// `session.options`: what the new-session screen offers, and what the last session was started with. Folders that are
 /// no longer directories are left out of both.
 pub fn options(shared: &Shared) -> Reply {
+    // both programs are asked at once: the first time each is started for it, and the window waits
+    let (codex, claude) = std::thread::scope(|both| {
+        let codex = both.spawn(|| codex_models(shared));
+        let claude = crate::offered_probe::models("claude", &shared.cfg.claude, &shared.cfg.claude_args);
+        (codex.join().unwrap_or_default(), claude)
+    });
     let mut help = claude_help(shared);
-    for model in crate::offered_probe::models("claude", &shared.cfg.claude, &shared.cfg.claude_args) {
+    for model in claude {
         if model.id != lico_offered::DEFAULT && !help.models.contains(&model.id) {
             help.models.push(model.id); // the help names three aliases; the program lists more (Haiku)
         }
@@ -432,7 +446,8 @@ pub fn options(shared: &Shared) -> Reply {
     if last.get("cwd").and_then(Value::as_str).map_or(false, |f| !there(f)) {
         last.remove("cwd");
     }
-    Ok(obj(json!({"models": help.models, "efforts": help.efforts, "issue": help.issue, "recent": recent, "last": last})))
+    Ok(obj(json!({"models": help.models, "efforts": help.efforts, "issue": help.issue, "recent": recent, "last": last,
+        "codex": {"models": codex.iter().map(|m| &m.id).collect::<Vec<_>>(), "efforts": lico_offered::union(&codex)}})))
 }
 
 #[cfg(test)]

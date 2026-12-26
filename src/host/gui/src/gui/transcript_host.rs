@@ -10,7 +10,7 @@ use super::block_fold::{apply as apply_block_fold, foldable, Entry, MAX_FOLDED};
 use super::long_line;
 use super::blocks::{block_span, gutter_px, kind_of, Kind};
 use super::tool_fold::{apply as apply_tool_fold, card_head_seq_for_raw, MAX_EXPANDED};
-use super::transcript::{compute_visible_transcript_with, filter_chat_only};
+use super::transcript::{compute_visible_transcript_with, filter_chat_only, is_user_prompt, starts_new_card};
 use super::App;
 
 /// Host bridge for `lico_gui_transcript`: strips `[call done]` markers via `lico_host` and wakes `Ev::Fast`.
@@ -52,6 +52,11 @@ pub(super) fn spawn_fast(proxy: winit::event_loop::EventLoopProxy<super::Ev>) {
             }
         }
     });
+}
+
+/// A line of the person or of another session, or the end of a turn: what is under it is of the turn that runs.
+fn turn_begins(text: &str) -> bool {
+    is_user_prompt(text) || text == "[peer turn started]" || text == "[turn completed]"
 }
 
 impl App {
@@ -97,6 +102,13 @@ impl App {
             let chat = filter_chat_only(base);
             apply_block_fold(chat, &self.ui.block_fold.folded, &self.session, self.ui.block_fold.start_open)
         }
+    }
+
+    /// What a turn did since the person or a session last spoke, when the chat hides it: how many steps, so that a long turn of commands is seen to go on (`M31-P07y`).
+    pub(crate) fn steps_so_far(&self) -> String {
+        if self.ui.chat_detail || self.ui.show_events { return String::new() }
+        let steps = self.view.as_ref().map_or(0, |v| v.lines.iter().rev().map(|(_, text)| text).take_while(|text| !turn_begins(text)).filter(|text| starts_new_card(text)).count());
+        match steps { 0 => String::new(), 1 => ", 1 step so far".into(), n => format!(", {n} steps so far") }
     }
 
     pub(crate) fn shown_lines_dump(&self) -> Vec<String> {

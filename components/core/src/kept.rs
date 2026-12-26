@@ -9,6 +9,7 @@ pub struct Settings {
     pub name: Option<String>,            // the name the person gave it; none = the default text
     pub model: Option<String>,           // `--model`; none = the program's default
     pub effort: Option<String>,          // `--effort`; none = the program's default
+    pub ultracode: bool,                 // Claude's orchestration is turned on (M31-P07y)
     pub worktree_repo: Option<String>,   // canonical parent git repository when started in a worktree (M02-P06)
     pub worktree_branch: Option<String>, // branch created for that worktree (M02-P06)
     pub resume_id: Option<String>,       // provider session/thread id to resume (`M07-P03`)

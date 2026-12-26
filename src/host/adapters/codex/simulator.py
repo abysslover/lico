@@ -20,7 +20,7 @@ test can see exactly what the host sent. Modes are chosen by the text of a turn:
   "write:X"   writes X to auth.json in CODEX_HOME, as a provider keeps its own login there
   "env"       reports the names (never the values) of its environment, its working directory and its mode
   otherwise   echoes the text back, character for character
-`model/list` answers the models the way the real program (0.172.0) does (two with their efforts, one hidden); every `turn/start` is logged with its `model` and `effort`, so a test sees what the host sent.
+`model/list` answers the models the way the real program (0.180.0) does (two with their efforts, one hidden); every `turn/start` is logged with its `model` and `effort`, so a test sees what the host sent.
 While the file `<received>.die` exists the program ends at once when it starts (after it has logged its arguments): a session that cannot come back.
 While the file `<received>.refuse_resume` exists a `thread/resume` is answered as `--refuse-thread` does (a `thread/start` still works): a thread that cannot be taken up again, after a first turn.
 """
@@ -161,11 +161,15 @@ def handle(message):
         return
     elif method == "model/list":
         # the shape of the real program's answer (0.172.0, measured without a sign-in): the models, the efforts each takes, and one that is hidden
-        def entry(model, name, efforts, hidden=False):
-            return {"id": model, "model": model, "displayName": name, "hidden": hidden, "isDefault": False, "defaultReasoningEffort": efforts[-1],
+        def entry(model, name, efforts, hidden=False, default=None):
+            return {"id": model, "model": model, "displayName": name, "hidden": hidden, "isDefault": False, "defaultReasoningEffort": default or efforts[-1],
                     "supportedReasoningEfforts": [{"reasoningEffort": e, "description": e} for e in efforts]}
-        out({"id": rid, "result": {"data": [entry("sim-large", "Sim Large", ["low", "medium", "high", "xhigh"]), entry("sim-mini", "Sim Mini", ["low", "medium"]),
+        out({"id": rid, "result": {"data": [entry("sim-large", "Sim Large", ["low", "medium", "high", "xhigh", "max", "ultra"], default="medium"), entry("sim-mini", "Sim Mini", ["low", "medium"]),
                                             entry("sim-hidden", "Sim Hidden", ["low"], True)], "nextCursor": None}})
+    elif method == "skills/list":
+        # as the real program (0.180.0, measured without a sign-in): the skills of each folder asked for, with where each stands and whether it is on
+        out({"id": rid, "result": {"data": [{"cwd": cwd, "skills": [{"name": "draw", "description": "Draw a picture.", "path": "/sim/draw/SKILL.md", "scope": "user", "enabled": True},
+                                                                      {"name": "off", "description": "Switched off.", "path": "/sim/off/SKILL.md", "scope": "user", "enabled": False}], "errors": []} for cwd in params.get("cwds") or ["/sim"]]}})
     elif method in ("thread/start", "thread/resume"):
         if method == "thread/resume":
             time.sleep(args.resume_delay)
@@ -175,7 +179,7 @@ def handle(message):
             return
         tid = params.get("threadId", "th-1")
         active["thread"] = tid
-        out({"id": rid, "result": {"thread": thread_object(tid)}})
+        out({"id": rid, "result": {"thread": thread_object(tid), "reasoningEffort": "medium"}})      # the effort it runs with when nobody chose one (0.180.0)
         if method == "thread/start":
             notify("thread/started", {"thread": thread_object(tid)})
     elif method == "thread/compact/start":                      # as 0.179.0: a turn of its own, and a turn that runs is ended for it (the host therefore waits)

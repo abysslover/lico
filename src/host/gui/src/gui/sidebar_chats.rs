@@ -64,7 +64,17 @@ pub struct ChatsSidebarState {
     pub error: Option<String>,
     pub load_count: u64,
     pub resume_pending_req: u64,
+    pub gone: Vec<String>, // the sessions this window deleted: a list that was asked for before may still name one as the tab of a card
     pub entries_geom: Vec<ChatEntryGeom>,
+}
+
+impl ChatsSidebarState {
+    /// A card names no tab that is gone.
+    pub(super) fn leave_the_gone(&self, items: &mut [ChatEntry]) {
+        for it in items.iter_mut().filter(|it| it.open_session.as_ref().is_some_and(|id| self.gone.contains(id))) {
+            (it.open_session, it.open_state) = (None, None);
+        }
+    }
 }
 
 /// How many cards fit: below the controls row and the filter row (and, for an ssh host, the row that names its folder).
@@ -387,7 +397,8 @@ impl App {
                     return;
                 }
                 let total = reply["total"].as_u64().unwrap_or(0) as usize;
-                let items = parse_chat_items(&reply);
+                let mut items = parse_chat_items(&reply);
+                self.ui.sidebar.chats.leave_the_gone(&mut items);
                 self.ui.sidebar.chats.scope = reply["scope"].as_str().unwrap_or("").to_string();
                 self.ui.sidebar.chats.total = total;
                 self.ui.sidebar.chats.items = items;

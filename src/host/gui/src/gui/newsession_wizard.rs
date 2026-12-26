@@ -87,10 +87,22 @@ pub(super) fn set_provider(p: &mut Panel, f: &mut Form, to: &str) -> bool {
     }
     p.provider = to.to_string();
     p.account = p.first_account(); // none for Local
-    (f.model, f.effort) = (DEFAULT.into(), DEFAULT.into()); // the program's choices are claude's
+    (f.model, f.effort) = (DEFAULT.into(), DEFAULT.into()); // each program has choices of its own
     f.local = to == "local";
     p.notice.clear();
     f.local && !f.scanned
+}
+
+impl Panel {
+    /// What the Model or the Effort row can be set to: the program's own choice, then what the program of the provider names.
+    pub(super) fn model_choices(&self, form: &Form, efforts: bool) -> Vec<String> {
+        let offered = match self.provider.as_str() {
+            "claude" => if efforts { &form.efforts[..] } else { &form.models[..] },
+            "codex" => &form.codex[usize::from(efforts)][..],
+            _ => &[],
+        };
+        std::iter::once(DEFAULT.to_string()).chain(offered.iter().cloned()).collect()
+    }
 }
 
 /// The step of the wizard a row is on. Exhaustive on purpose: a new row of the form must be put on a step.

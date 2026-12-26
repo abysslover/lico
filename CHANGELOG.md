@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.62 — 2026-12-26 (`M31-P07y`)
+
+- **Back to the newest words at once.** However far up you read, `End`, the wheel at the bottom or the button `Newest words (End)` shows the end from the window's own memory. While older words are on the screen a line says so.
+- **Every effort the programs have.** Claude has `max` and the switch **Ultracode**, Codex has `max` and `ultra`. The strip shows the effort also when you chose none, a choice stays after a restart, and a new Codex session can begin with a model and an effort.
+- **`/` lists what can be asked by name**: the commands and skills of the program of that conversation, narrowed as you type. Enter, Tab or a click writes the name; nothing is sent by it.
+- **What sessions say to each other.** An answer to another session is no longer lost when you write in the middle of it, and goes only to the session whose question that turn took. The chat view has one line for such a turn, says when a turn was stopped, and counts the steps of a turn that works. The tool `history` reads further back with `before`. `lico-offered 0.0.3`, `lico-agy 0.0.10`, `lico-core 0.0.25`, `lico-host-fs 0.0.9`, `lico-host-guard 0.0.6`, `lico-calls 0.0.16`, `lico-chats 0.0.16`, `lico-gui-transcript 0.0.7`, `lico-ssh 0.0.12`, `lico-cli 0.0.14`.
+
 ## 0.10.61 — 2026-12-26 (`M31-P07x`)
 
 - **Only the Dashboard asks.** A new session, a picture of the screen, the clipboard and the search for local servers need no dialog. An agent works on a hidden screen; for your real screen it asks with a decision card that says why. `More > Settings > Requests of sessions: ask me` brings the dialogs back.

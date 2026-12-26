@@ -75,6 +75,7 @@ pub struct Form {
     pub effort: String,
     pub models: Vec<String>, // what the program names (aliases), and the one the last session used
     pub efforts: Vec<String>,
+    pub codex: [Vec<String>; 2], // the models and the efforts of Codex (`M31-P07y`)
     pub recent: Vec<String>,
     pub pending_start_req: u64, // non-zero while starting an SSH remote session asynchronously
     /// The Local provider (M16-P07, M29-P02): host choice, discovered servers, and look state. Kept in the window only.
@@ -146,11 +147,6 @@ impl Panel {
     fn first_account(&self) -> String {
         let mine = || self.accounts.iter().filter(|a| a.1 == self.provider);
         mine().find(|a| a.3).or_else(|| mine().next()).map_or_else(String::new, |a| a.0.clone())
-    }
-
-    fn model_choices(&self, form: &Form, efforts: bool) -> Vec<String> {
-        let offered = if self.provider != "claude" { &[][..] } else if efforts { &form.efforts[..] } else { &form.models[..] };
-        std::iter::once(DEFAULT.to_string()).chain(offered.iter().cloned()).collect()
     }
 }
 
@@ -225,7 +221,8 @@ impl App {
 
     /// The form from the host's answer to `session.options`. Nothing is looked for here: the servers are the one used last, until the person asks for a look.
     pub(super) fn form_open_from(&mut self, options: Value) {
-        let list = |key: &str| -> Vec<String> { options[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect() };
+        let words = |list: &Value| -> Vec<String> { list.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect() };
+        let list = |key: &str| words(&options[key]);
         let last = &options["last"];
         let default_folder = if !self.ui.saved_cwd.is_empty() {
             self.ui.saved_cwd.clone()
@@ -243,8 +240,8 @@ impl App {
         p.account = last["account"].as_str().filter(|id| p.accounts.iter().any(|a| a.0 == *id && a.1 == p.provider)).map_or_else(|| p.first_account(), str::to_string);
         let kept = local_rows::remembered(last);
         p.mode = if last["mode"] == json!("default") { "default" } else { "auto" };
-        let again = p.provider == "claude" && last["kind"] == json!("claude"); // the program's own choices exist for claude only
-        let (mut models, mut efforts) = (list("models"), list("efforts"));
+        let again = matches!(kind, "claude" | "codex") && last["kind"] == json!(kind);
+        let (mut models, mut efforts, mut codex) = (list("models"), list("efforts"), ["models", "efforts"].map(|k| words(&options["codex"][k])));
         let chosen = |key: &str, offered: &mut Vec<String>| match last[key].as_str() {
             Some(v) if again => {
                 if !offered.iter().any(|o| o == v) {
@@ -254,7 +251,9 @@ impl App {
             }
             _ => DEFAULT.to_string(),
         };
-        let (model, effort) = (chosen("model", &mut models), chosen("effort", &mut efforts));
+        let [codex_models, codex_efforts] = &mut codex;
+        let (of_model, of_effort) = if kind == "codex" { (codex_models, codex_efforts) } else { (&mut models, &mut efforts) };
+        let (model, effort) = (chosen("model", of_model), chosen("effort", of_effort));
         p.notice = match (options["ok"] == json!(1), options["issue"].as_str()) {
             (false, _) => format!("Could not ask the host for the choices: {}", options["error"].as_str().unwrap_or("unknown")),
             (true, Some("help_unreadable")) => "The claude program's own help could not be read: only the default model and effort are offered.".into(),
@@ -267,7 +266,7 @@ impl App {
         p.form = Some(Form {
             focus: if kind == "local" { Field::Server } else { Field::Folder },
             folder: default_folder, is_git: false, git_repo: String::new(), checked_folder: "\x00".to_string(),
-            worktree: false, branch: String::new(), name: String::new(), model, effort, models, efforts,
+            worktree: false, branch: String::new(), name: String::new(), model, effort, models, efforts, codex,
             recent: list("recent"), pending_start_req: 0, local: kind == "local", local_hosts, local_host_idx,
             host_popup_open: false, host_popup_sel: local_host_idx, host_popup_top: 0, scan_host: None, sidebar_host, sidebar_cwd,
             local_model: if kept_matches { kept.as_ref().map_or_else(String::new, |s| s.models[0].clone()) } else { String::new() },

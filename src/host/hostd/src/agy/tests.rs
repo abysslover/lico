@@ -169,7 +169,7 @@ fn what_the_conversation_decided_goes_to_the_log_the_wire_and_the_state_in_order
     let session = session_of(&shared, "s8a8a8a8", 100);
     let host = surface(&shared, &session);
     let wire = loose(0);
-    let offer = lico_offered::Offered { ready: true, models: vec![lico_offered::Model { id: "neon".into(), name: "Neon".into(), efforts: Vec::new() }], model: Some("neon".into()), effort: None };
+    let offer = lico_offered::Offered { ready: true, models: vec![lico_offered::Model { id: "neon".into(), name: "Neon".into(), efforts: Vec::new() }], model: Some("neon".into()), effort: None, ..Default::default() };
     let batch = || vec![
         Effect::Send(json!({"id": 1, "method": "initialize"})),
         Effect::Rec(Rec::Note("[session started] model=neon".into())),
@@ -264,12 +264,12 @@ fn words_that_joined_the_turn_are_one_input_less_and_the_turn_goes_on_with_its_t
     let before = {
         let mut s = session.lock().unwrap();
         s.set_busy(true);
-        s.peer_turn.turn_fifo.extend([None, None]);
+        s.peer_turn.turns.extend([crate::peer_turn::Turn::default(), crate::peer_turn::Turn::default()]);
         s.finished_seq
     };
     host.apply(&wire.wire, 100, false, vec![Effect::Usage { input: 100, output: 10 }, Effect::Joined, Effect::Usage { input: 30, output: 5 }]);
     let s = session.lock().unwrap();
-    assert_eq!((s.busy, s.finished_seq, s.peer_turn.turn_fifo.len()), (true, before, 1), "no end of a turn: nothing says that the session is done");
+    assert_eq!((s.busy, s.finished_seq, s.peer_turn.turns.len()), (true, before, 1), "no end of a turn: nothing says that the session is done");
     assert_eq!(wire.pending.load(std::sync::atomic::Ordering::SeqCst), 1);
     assert_eq!(crate::tokens::persisted_pair(&s.id), Some((130, 15)));
 }

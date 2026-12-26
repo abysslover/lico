@@ -413,14 +413,20 @@ impl App {
         let hide_place = place_is_said_by_the_bar(global, &ssh_host);
         // the longest form of the state part that leaves the notices their columns and the folder its own
         let cols = |text: &str| super::display_cols(text);
-        let form = |fill: &str| {
+        let form = |fill: &str, model: &str| {
             // (the columns kept for the folder are free when the path bar says it: how full the conversation is takes them before it takes any of the state's)
             let fill = (cols(fill) + cols(super::statusline::SEP)).saturating_sub(if hide_place { super::statusline::CWD_COLS } else { 0 });
-            super::statusline::strip_form(&forms, &notices, (width - list_w) as f32 - key_w, s, char_w, listed.then(|| [cols(&model_text), fill + cols(&tokens_text), cols(&quota_text)])).to_string()
+            super::statusline::strip_form(&forms, &notices, (width - list_w) as f32 - key_w, s, char_w, listed.then(|| [cols(model), fill + cols(&tokens_text), cols(&quota_text)])).to_string()
         };
         let short = fill_text.split(" (").next().unwrap_or_default();
-        let status_text = form(short);
-        let fill_text = if form(&fill_text) == status_text { fill_text } else { short.to_string() }; // the two sizes stand beside the percentage only when the state gives up nothing for them
+        // an effort that nobody chose stands beside the model only when the state gives up nothing for it
+        let bare = match self.selected_row().filter(|r| r.effort_own).and_then(|_| model_text.rsplit_once(" (")) {
+            Some((name, effort)) if !effort.starts_with("default") => name.to_string(),
+            _ => model_text.clone(),
+        };
+        let status_text = form(short, &bare);
+        let model_text = if form(short, &model_text) == status_text { model_text } else { bare };
+        let fill_text = if form(&fill_text, &model_text) == status_text { fill_text } else { short.to_string() }; // the two sizes stand beside the percentage only when the state gives up nothing for them
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;

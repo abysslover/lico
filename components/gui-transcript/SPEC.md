@@ -1,4 +1,4 @@
-# lico-gui-transcript 0.0.6: the specification
+# lico-gui-transcript 0.0.7: the specification
 
 **Purpose.** Provide the pure transcript model (`transcript`, `header`), conversation block boundaries and timestamp formatting (`blocks`), collapsible tool/command card folding (`tool_fold`), conversation block folding state (`block_fold`), and timestamp query cache and gutter painting (`times`), with zero dependency on `lico-gui`, `lico-host`, or window/event-loop state.
 
@@ -63,8 +63,12 @@ All pure computations are total or return `Option`/`bool`; malformed `stamps` re
 
 ## Versioning
 
-`0.0.6` (`Cargo.toml` and `RECEIPT.json`). 0.0.6 (M31-P07s): `[auto-allowed] ...` is a tool line and a card of its own, so the chat view leaves it out. 0.0.5 (M29-P21): the one line of a folded tool call joins its head and its count with a slash (`[tool] name  / 3 lines`, `/ error (3 lines)`); the middle dot is written nowhere.
+`0.0.7` (`Cargo.toml` and `RECEIPT.json`). 0.0.6 (M31-P07s): `[auto-allowed] ...` is a tool line and a card of its own, so the chat view leaves it out. 0.0.5 (M29-P21): the one line of a folded tool call joins its head and its count with a slash (`[tool] name  / 3 lines`, `/ error (3 lines)`); the middle dot is written nowhere.
 
 ## Tests
 
 Unit tests (`blocks_tests.rs`, `transcript_tests.rs`, `transcript_look_tests.rs`, `tool_fold.rs`, `block_fold_tests.rs`, `times_tests.rs`) plus public contract tests (`tests/contract.rs`).
+
+## Changes
+
+0.0.7: A turn of another session shows its one header line in the chat view, and `[turn stopped]` is said and ends it (M31-P07y).

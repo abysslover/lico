@@ -57,7 +57,7 @@ fn claude_offers_default_and_the_aliases_each_with_the_live_levels_only() {
     let models = from_claude(&words(&["fable", "opus", "sonnet", "sonnet", "-x", "a b"]), &words(&["low", "medium", "high", "xhigh", "max"]));
     let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["default", "fable", "opus", "sonnet"], "default first; a repeat and names of a wrong shape are left out");
-    assert!(models.iter().all(|m| m.efforts == words(&["low", "medium", "high", "xhigh"])), "max is not live-switchable");
+    assert!(models.iter().all(|m| m.efforts == words(&["low", "medium", "high", "xhigh", "max"])));
 }
 
 #[test]
@@ -160,10 +160,11 @@ fn with_no_current_model_an_effort_may_be_any_level_a_model_offers() {
 }
 
 #[test]
-fn claude_takes_the_live_levels_of_its_help_and_not_max() {
+fn claude_takes_the_live_levels_of_its_help_max_with_them() {
     let models = from_claude(&words(&["opus"]), &words(&["low", "medium", "high", "xhigh", "max"]));
     assert_eq!(check(true, &models, None, None, Some("xhigh")), Ok(()));
-    assert_eq!(check(true, &models, Some("opus"), None, Some("max")), Err("option_unavailable"), "max is chosen when a session starts");
+    assert_eq!(check(true, &models, Some("opus"), None, Some("max")), Ok(()), "a running program takes it (measured with 2.1.358)");
+    assert_eq!(check(true, &models, Some("opus"), None, Some("ultra")), Err("option_unavailable"), "a level of another program");
     assert_eq!(check(true, &models, Some("not-listed"), None, Some("low")), Ok(()), "an alias the list lacks still takes the live levels");
     assert_eq!(check(true, &[], None, None, Some("low")), Err("option_unavailable"), "a help that names no level offers none");
 }
@@ -238,7 +239,7 @@ fn agy_answer(model: &str, level: Option<&str>) -> Value {
 
 fn agy_on(family: &str, level: &str) -> Offered {
     let models = vec![model("neon", &["low", "high"]), model("carbon", &["low", "medium", "high"]), model("fixed", &[])];
-    Offered { ready: true, models, model: Some(family.into()), effort: Some(level.into()) }
+    Offered { ready: true, models, model: Some(family.into()), effort: Some(level.into()), ..Offered::default() }
 }
 
 #[test]
@@ -301,7 +302,7 @@ fn claude_names_its_models_itself_and_haiku_is_among_them() {
     assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["default", "opus", "fable", "sonnet", "haiku", "plain"], "the program's order; an id that is not a model name of the rule (`[`) is left out");
     assert_eq!((models[4].id.as_str(), models[4].name.as_str()), ("haiku", "Haiku"));
     assert_eq!(models[0].name, "default", "the program's own choice keeps the word the window knows it by");
-    assert_eq!(models[4].efforts, ["low", "medium", "high", "xhigh"], "`max` is not a level of a running session");
+    assert_eq!(models[4].efforts, ["low", "medium", "high", "xhigh", "max"]);
     assert!(models[5].efforts.is_empty(), "a model that takes no effort has none to choose, whatever levels are listed for it");
 }
 
@@ -311,8 +312,8 @@ fn the_models_of_claude_are_cleaned_capped_and_never_empty_of_the_programs_own_c
     let no_default = from_claude_init(&json!({"models": [{"value": "haiku", "displayName": "Ha\u{7}iku <b>", "supportedEffortLevels": ["high", "max", "turbo", 7]}]}));
     assert_eq!(no_default.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["default", "haiku"], "the program's own choice is first even when the program does not list it");
     assert_eq!(no_default[1].name, "Haiku b", "a control character and the markup marks are not shown");
-    assert_eq!(no_default[1].efforts, ["high"], "only the levels the live setting carries");
-    assert_eq!(no_default[0].efforts, ["high"], "and the program's own choice takes what any model takes");
+    assert_eq!(no_default[1].efforts, ["high", "max"], "only the levels the live setting carries");
+    assert_eq!(no_default[0].efforts, ["high", "max"], "and the program's own choice takes what any model takes");
     let many: Vec<Value> = (0..100).map(|n| json!({"value": format!("m{n}"), "displayName": "m"})).chain(std::iter::once(json!({"value": "m1"}))).collect();
     assert_eq!(from_claude_init(&json!({"models": many})).len(), MAX_MODELS, "at most the cap with the program's own choice in it, a repeated id once");
     let with_default: Vec<Value> = std::iter::once(json!({"value": "default"})).chain((0..100).map(|n| json!({"value": format!("m{n}")}))).collect();
@@ -330,4 +331,40 @@ fn the_answer_of_claude_is_taken_only_when_it_is_a_success_to_the_question_that_
     assert!(from_claude_reply(&good, "another").is_empty(), "the answer to another question is not this list");
     assert!(from_claude_reply(&json!({"subtype": "error", "request_id": "ticket", "response": list}), "ticket").is_empty(), "a refusal names no model");
     assert!(from_claude_reply(&json!({"subtype": "success", "request_id": "ticket"}), "ticket").is_empty(), "a success with nothing in it");
+}
+
+#[test]
+fn the_commands_of_the_three_programs_become_one_list_that_is_cleaned_and_has_no_repeat() {
+    let claude = commands_of_claude(&json!({"commands": [{"name": "compact", "description": "Free up\u{1b}[31m context", "argumentHint": "<optional words>"}, {"name": "compact"}, {"name": "bad name"}, {"name": "plug:in"}, 7]}));
+    assert_eq!(claude.iter().map(|c| c.insert.as_str()).collect::<Vec<_>>(), ["/compact", "/plug:in"]);
+    assert_eq!((claude[0].about.as_str(), claude[0].hint.as_str()), ("Free up31m context", "optional words"));
+    let agy = commands_of_agy(&json!({"availableCommands": [{"name": "plan", "description": "Plan first.", "input": {"hint": "the task"}}]}));
+    assert_eq!(agy, [Command { insert: "/plan".into(), about: "Plan first.".into(), hint: "the task".into() }]);
+    let skill = |name: &str, on: bool| json!({"name": name, "description": "long", "enabled": on, "interface": {"shortDescription": "short"}});
+    let codex = skills_of_codex(&json!({"data": [{"cwd": "/x", "skills": [skill("draw", true), skill("off", false)]}, {"cwd": "/y", "skills": [skill("draw", true), {"name": "plain", "description": "long"}]}]}));
+    assert_eq!(codex.iter().map(|c| (c.insert.as_str(), c.about.as_str())).collect::<Vec<_>>(), [("$draw", "short"), ("$plain", "long")]);
+    let many: Vec<Value> = (0..MAX_COMMANDS + 9).map(|n| json!({"name": format!("c{n}")})).collect();
+    assert_eq!(commands_of_claude(&json!({"commands": many})).len(), MAX_COMMANDS);
+    assert!(commands_of_claude(&Value::Null).is_empty() && commands_of_agy(&json!({})).is_empty() && skills_of_codex(&json!([])).is_empty());
+}
+
+#[test]
+fn the_effort_in_use_and_the_switch_are_what_the_program_says() {
+    let said = |applied: Value| settings_of_claude(&json!({"applied": applied}));
+    assert_eq!(said(json!({"effort": "max", "ultracode": true, "ultracodeAvailable": true})), (Some("max".into()), Some(true)));
+    assert_eq!(said(json!({"effort": "low", "ultracode": false, "ultracodeAvailable": true})), (Some("low".into()), Some(false)));
+    assert_eq!(said(json!({"effort": null, "ultracode": false, "ultracodeAvailable": false})), (None, None), "a program that cannot turn it on does not offer it");
+    assert_eq!(said(json!({"ultracode": false, "ultracodeRequested": true, "ultracodeAvailable": false})), (None, Some(true)), "asked for and not in effect: it can be taken back");
+    assert_eq!(settings_of_claude(&Value::Null), (None, None));
+    let said = Said { defaults: defaults_of_codex(&json!({"data": [{"model": "big", "defaultReasoningEffort": "low"}, {"model": "odd one", "defaultReasoningEffort": "low"}, {"model": "bare"}]})), ..Said::default() };
+    assert_eq!((said.default_of(Some("big")), said.default_of(Some("bare")), said.default_of(None)), (Some("low".into()), None, None));
+}
+
+#[test]
+fn the_last_choice_is_taken_for_a_new_conversation_when_the_program_did_not_say_what_it_has() {
+    assert_eq!(check_new(&[], Some("big"), Some("ultra")), Ok(()));
+    assert_eq!(check_new(&[], None, None), Ok(()));
+    assert_eq!((check_new(&[], Some("-x"), None), check_new(&[], None, Some("High"))), (Err("bad_request"), Err("bad_request")));
+    let models = [model("big", &["low", "high"])];
+    assert_eq!((check_new(&models, Some("big"), Some("high")), check_new(&models, Some("gone"), None)), (Ok(()), Err("option_unavailable")));
 }

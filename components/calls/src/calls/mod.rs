@@ -123,7 +123,7 @@ thread_local! {
 fn peer_reply_authorized(shared: &Shared, caller: &str, to: &str) -> bool {
     let (answering, call_id) = core::find(shared, caller).map_or((false, None), |f| {
         let s = f.lock().unwrap();
-        (s.busy && s.peer_turn.is_answering(to), s.peer_turn.active_call_id())
+        (s.busy && s.peer_turn.is_answering(to), s.peer_turn.call_id_with(to))
     });
     let call_ok = call_id.as_deref().is_some_and(|cid| crate::call_room::is_owner_authorized(shared, cid));
     answering && (call_ok || pending::may(shared, to, "send", caller))
@@ -291,17 +291,21 @@ pub fn dispatch_assistant_mentions(shared: &Shared, from_id: &str, exclude_peer:
 
 pub fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
     let Some(done) = done else { return };
-    let (caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent, settled_burst_call, assistant_text) = match done {
-        PeerDone::AssistantTurn { from_id, assistant_text, settled_burst_call } => {
-            if let Some(cid) = settled_burst_call { crate::call_room::settle_call_idle(shared, &cid); }
+    let (caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent, settled, assistant_text, also) = match done {
+        PeerDone::AssistantTurn { from_id, assistant_text, settled } => {
+            settled.iter().for_each(|cid| crate::call_room::settle_call_idle(shared, cid));
             dispatch_assistant_mentions(shared, &from_id, None, &assistant_text);
             return;
         }
-        PeerDone::Reply { caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent, settled_burst_call, assistant_text } => {
-            (caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent, settled_burst_call, assistant_text)
+        PeerDone::Reply { caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent, settled, assistant_text, also } => {
+            (caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent, settled, assistant_text, also)
         }
     };
-    if let Some(cid) = settled_burst_call { crate::call_room::settle_call_idle(shared, &cid); }
+    settled.iter().for_each(|cid| crate::call_room::settle_call_idle(shared, cid));
+    for ((caller_id, call_id, round), reply_text) in also {
+        let (from_id, from_label) = (from_id.clone(), from_label.clone());
+        deliver_peer_reply(shared, Some(PeerDone::Reply { caller_id, from_id, from_label, call_id, round, reply_text, explicit_sent: false, settled: Vec::new(), assistant_text: String::new(), also: Vec::new() }));
+    }
     if !assistant_text.is_empty() {
         dispatch_assistant_mentions(shared, &from_id, Some(&caller_id), &assistant_text);
     }

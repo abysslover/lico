@@ -18,6 +18,9 @@ pub(crate) use choices_roles::{Roles, WhoView, WHO};
 /// How many model cards one page shows (a program may offer more: the host keeps at most 64); the page follows the cursor.
 pub(crate) const PAGE: usize = 12;
 
+/// The name of Claude's orchestration, on its picture and typed after `/effort`.
+pub(crate) const ULTRACODE: &str = "Ultracode";
+
 /// How many seconds the window waits for a switch: the host may be waiting on a program for ten (`session/set_config_option`).
 const CHOOSE_SECONDS: u64 = 14;
 
@@ -61,6 +64,8 @@ pub(crate) struct Choices {
     pub(crate) effort: String,
     pub(crate) models: Vec<Offer>,
     pub(crate) efforts: Vec<String>,
+    /// Whether Claude's orchestration is on; none when the program does not offer it (`M31-P07y`). Its picture is the last of the efforts' row.
+    pub(crate) ultra: Option<bool>,
     /// A call to the host is on its way: nothing more is asked until it comes back.
     pub(crate) loading: bool,
     /// The highest request the window sent (an older answer is not taken); 0 before the first.
@@ -182,10 +187,11 @@ impl Choices {
                 Some(Offer { id, name, efforts })
             })
             .collect();
-        self.efforts = reply["efforts"].as_array().into_iter().flatten().filter_map(word).collect();
+        self.efforts = reply["efforts"].as_array().into_iter().flatten().filter_map(word).take(8).collect();
+        self.ultra = reply["ultracode"].as_bool();
         self.model_at = self.models.iter().position(|m| m.id == self.model).unwrap_or(0);
         self.effort_at = self.efforts.iter().position(|e| *e == self.effort).unwrap_or(0);
-        if self.group == Group::Effort && self.efforts.is_empty() {
+        if self.group == Group::Effort && self.count(Group::Effort) == 0 {
             self.group = Group::Model;
         }
         self.roles_absorb(reply);
@@ -235,6 +241,7 @@ impl Choices {
             .enumerate()
             .take(8)
             .map(|(i, e)| LevelView { index: i, name: e.clone(), lit: i as u8 + 1, of, current: *e == self.effort, focused: self.group == Group::Effort && i == self.effort_at, enabled: live && self.takes(e) })
+            .chain(self.ultra.map(|on| LevelView { index: self.efforts.len(), name: ULTRACODE.into(), lit: of.max(1), of: of.max(1), current: on, focused: self.group == Group::Effort && self.effort_at == self.efforts.len(), enabled: live }))
             .collect();
         View { whos: self.whos(), cards, levels, page: (first / PAGE + 1, self.models.len().div_ceil(PAGE).max(1)) }
     }
@@ -252,12 +259,12 @@ impl Choices {
         }
     }
 
-    /// How many places the row has (the efforts are at most eight pictures).
+    /// How many places the row has (the efforts are at most eight pictures, and one for the orchestration).
     pub(crate) fn count(&self, group: Group) -> usize {
         match group {
             Group::Who => self.roles.as_ref().map_or(0, |_| WHO.len()),
             Group::Model => self.models.len(),
-            Group::Effort => self.efforts.len().min(8),
+            Group::Effort => self.efforts.len().min(8) + usize::from(self.ultra.is_some()),
         }
     }
 
@@ -287,7 +294,7 @@ impl Choices {
     pub(crate) fn band_lines(&self) -> usize {
         let v = self.view();
         let rows = v.cards.len().div_ceil(card_cols(v.cards.len()));
-        let pictures = WHO_ROW_LINES * usize::from(!v.whos.is_empty()) + LABEL_LINES + CARD_ROW_LINES * rows + if self.efforts.is_empty() { 0 } else { LABEL_LINES + TILE_LINES };
+        let pictures = WHO_ROW_LINES * usize::from(!v.whos.is_empty()) + LABEL_LINES + CARD_ROW_LINES * rows + if v.levels.is_empty() { 0 } else { LABEL_LINES + TILE_LINES };
         pictures.max(self.lines().len())
     }
 
@@ -304,10 +311,10 @@ impl Choices {
         if v.page.1 > 1 {
             out.push(format!("  page {} of {}", v.page.0, v.page.1));
         }
-        if !self.efforts.is_empty() {
+        if !v.levels.is_empty() {
             out.push(format!("Effort: {}", if self.effort.is_empty() { "none chosen".to_string() } else { self.effort.clone() }));
             for l in &v.levels {
-                out.push(format!("{} {}  {}{}{}", if l.focused { ">" } else { " " }, l.index + 1, l.name, if l.current { "  (now)" } else { "" }, if l.enabled || !self.live() { "" } else { "  (this model does not take it)" }));
+                out.push(format!("{} {}  {}{}{}", if l.focused { ">" } else { " " }, l.index + 1, l.name, if l.current && l.name == ULTRACODE { "  (on)" } else if l.current { "  (now)" } else { "" }, if l.enabled || !self.live() { "" } else { "  (this model does not take it)" }));
             }
         }
         out
@@ -371,6 +378,7 @@ impl App {
                 (Some(_), _) if c.who != 0 => c.role_sentence(),
                 (Some((Group::Who, _)), _) => String::new(),
                 (Some((Group::Model, id)), _) => format!("Now on {}.", c.name_of(id)),
+                (Some((Group::Effort, e)), _) if e == ULTRACODE => format!("{ULTRACODE} is now {}.", if c.ultra == Some(true) { "on" } else { "off" }),
                 (Some((Group::Effort, e)), _) => format!("Effort is now {e}."),
                 (None, Some(why)) => why.to_string(),
                 (None, None) if c.models.iter().all(|m| m.efforts.is_empty()) && !c.efforts.is_empty() => "This program has no effort to switch.".into(),
@@ -397,6 +405,7 @@ impl App {
         let at = match group {
             Group::Who => None,
             Group::Model => c.models.iter().position(|m| same(&m.id) || same(&m.name)),
+            Group::Effort if same(ULTRACODE) && c.ultra.is_some() => Some(c.efforts.len()),
             Group::Effort => c.efforts.iter().position(|e| same(e)),
         };
         let Some(at) = at else {
@@ -408,6 +417,10 @@ impl App {
             Group::Who => {}
             Group::Model => c.model_at = at,
             Group::Effort => c.effort_at = at,
+        }
+        if at == c.efforts.len() && c.ultra == Some(true) && group == Group::Effort {
+            c.sentence = format!("{ULTRACODE} is on already. Enter turns it off."); // the word asks for it, a second one does not take it away
+            return;
         }
         self.choices_pick();
     }
@@ -448,13 +461,15 @@ impl App {
                     return;
                 }
                 Some(e) => ("effort", e.clone(), e.clone()),
+                None if c.ultra.is_some() => ("ultracode", String::new(), ULTRACODE.to_string()),
                 None => return,
             },
         };
         let group = c.group;
+        let turned = c.ultra.map(|on| json!(!on)).filter(|_| key == "ultracode");
         let (key, value) = c.role_asked(group, &value).unwrap_or((key, value)); // a role is asked for by its own name, as one value of a model and a level
         let mut request = json!({"op": "session.choose", "session": session, "generation": generation});
-        request[key] = json!(value);
+        request[key] = turned.unwrap_or(json!(value));
         self.choices_call(request, CHOOSE_SECONDS, Some((group, name)));
     }
 
@@ -465,7 +480,7 @@ impl App {
         match group {
             Group::Who => c.who_at = i.min(WHO.len() - 1),
             Group::Model => c.model_at = i.min(c.models.len().saturating_sub(1)),
-            Group::Effort => c.effort_at = i.min(c.efforts.len().saturating_sub(1)),
+            Group::Effort => c.effort_at = i.min(c.count(Group::Effort).saturating_sub(1)),
         }
         self.choices_pick();
         self.dirty = true;

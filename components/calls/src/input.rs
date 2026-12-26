@@ -39,6 +39,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
     if s.state == State::Exited { return Err("session_exited"); }
     lico_core::hooks::refuse_input(&s)?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
     let ran = s.busy;
+    if !ran && s.waiting.is_empty() { s.peer_turn.at_rest(); }
     if s.driver.is_some() {
         if attachments.is_empty() {
             if crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, text, origin) {
@@ -46,7 +47,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
                 return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
             }
             // the person's words reach a turn that runs; those of another session do too, unless that turn already answers a session: each is owed an answer of its own (M31-P07u)
-            let joins = !compacts(text) && (origin == Origin::Person || s.peer_turn.turn_fifo.iter().all(Option::is_none));
+            let joins = !compacts(text) && (origin == Origin::Person || !s.peer_turn.answers_a_session());
             let link = s.driver.as_mut().unwrap();
             if joins { link.join_input(request_id, send_text)?; } else { link.send_input(request_id, send_text)?; }
             s.set_busy(true);

@@ -102,7 +102,7 @@ fn the_yes_hands_the_newest_records_with_their_numbers_under_one_line_that_names
     assert!(head.starts_with("[from lico | ") && head.ends_with(" | approval 1]"), "{head}");
     assert_eq!(
         body,
-        format!("approved and done: [history of session 'reader' (s111111) | records 2 to 4 | 3 shown | older records not shown]\n{NOTE}\n2 a reply\n3  [turn completed]\n4 >> thanks")
+        format!("approved and done: [history of session 'reader' (s111111) | records 2 to 4 | 3 shown | older records not shown: ask with before=2]\n{NOTE}\n2 a reply\n3  [turn completed]\n4 >> thanks")
     );
     let all = read_by_yes(&w, ONE, json!({"session": TWO}));
     assert!(all.contains("| records 0 to 4 | 5 shown | this is the start of the record]\n"), "{all}");
@@ -270,7 +270,7 @@ fn a_history_is_at_most_400_lines_and_32_kib_whatever_the_records_are_and_says_s
     let first: usize = shown[0].split(' ').next().unwrap().parse().unwrap();
     assert_eq!(first, 400 - shown.len(), "the newest records are the ones that fit");
     assert!(shown.last().unwrap().starts_with("399 "));
-    assert!(body.lines().next().unwrap().ends_with(&format!("| records {first} to 399 | {} shown | older records not shown]", shown.len())), "{}", body.lines().next().unwrap());
+    assert!(body.lines().next().unwrap().ends_with(&format!("| records {first} to 399 | {} shown | older records not shown: ask with before={first}]", shown.len())), "{}", body.lines().next().unwrap());
     // many lines in few records: the bound of 400 lines holds as well
     let lines = room();
     put_n(&lines, TWO, 3, |n| (0..300).map(|k| format!("l{n}-{k} {}", "p".repeat(20))).collect::<Vec<_>>().join("\n"));
@@ -278,7 +278,7 @@ fn a_history_is_at_most_400_lines_and_32_kib_whatever_the_records_are_and_says_s
     let stored = std::fs::read_to_string(lines.files(ONE).remove(0)).unwrap();
     let body = stored.split_once("\n\n").unwrap().1;
     assert_eq!(rows(body).len(), 300, "the record that does not fit whole is not cut: the older ones stop");
-    assert!(body.lines().next().unwrap().contains("| records 2 to 2 | 1 shown | older records not shown]"), "{}", body.lines().next().unwrap());
+    assert!(body.lines().next().unwrap().contains("| records 2 to 2 | 1 shown | older records not shown: ask with before=2]"), "{}", body.lines().next().unwrap());
     // 400 lines are shown, and a record of one more line before them is not
     let edge = room();
     deep(&edge, TWO, 1000);
@@ -286,7 +286,7 @@ fn a_history_is_at_most_400_lines_and_32_kib_whatever_the_records_are_and_says_s
     put_n(&edge, TWO, 200, |n| format!("a{n}\nb{n}"));
     let got = read_by_yes(&edge, ONE, json!({"session": TWO, "last_n": 400}));
     assert_eq!(rows(&got).len(), 400, "{got}");
-    assert!(got.contains("| records 1 to 200 | 200 shown | older records not shown]\n"), "{got}");
+    assert!(got.contains("| records 1 to 200 | 200 shown | older records not shown: ask with before=1]\n"), "{got}");
 }
 
 #[test]
@@ -296,7 +296,7 @@ fn the_line_in_front_says_what_the_host_no_longer_holds_and_a_record_with_no_rec
     assert_eq!(count, 3);
     assert!(text.starts_with("[history of session 'w' (s111111) | records 5 to 7 | 3 shown | the host holds no record before 5]\n"), "{text}");
     let (_, text) = body_of("w", TWO, 3, &rec(5..8));
-    assert!(text.starts_with("[history of session 'w' (s111111) | records 5 to 7 | 3 shown | older records not shown]\n"), "{text}");
+    assert!(text.starts_with("[history of session 'w' (s111111) | records 5 to 7 | 3 shown | older records not shown: ask with before=5]\n"), "{text}");
     let (_, text) = body_of("w", TWO, 0, &rec(0..1));
     assert!(text.starts_with("[history of session 'w' (s111111) | records 0 to 0 | 1 shown | this is the start of the record]\n"), "{text}");
     let (count, text) = body_of("w", TWO, 0, &[]);
@@ -316,7 +316,7 @@ fn what_the_host_no_longer_holds_is_said_as_it_is_in_a_session_whose_oldest_reco
     assert_eq!((shown.len() as i64, shown[0].split(' ').next().unwrap()), (450 - oldest, oldest.to_string().as_str()));
     assert!(got.contains(&format!("| records {oldest} to 449 | {} shown | the host holds no record before {oldest}]\n", 450 - oldest)), "{got}");
     let some = read_by_yes(&w, ONE, json!({"session": TWO, "last_n": 3}));
-    assert!(some.contains("| records 447 to 449 | 3 shown | older records not shown]\n"), "{some}");
+    assert!(some.contains("| records 447 to 449 | 3 shown | older records not shown: ask with before=447]\n"), "{some}");
 }
 
 #[test]
@@ -349,7 +349,7 @@ fn once_allowed_for_a_session_the_next_calls_answer_at_once_with_the_text_for_th
     assert_eq!(rows(&first), ["0 one", "1 two"]);
     put(&w, TWO, &["three"]);
     let now = asks(&w, ONE, json!({"session": TWO, "last_n": 2})).unwrap();
-    assert!(now.starts_with("[history of session 'reader' (s111111) | records 1 to 2 | 2 shown | older records not shown]\n") && rows(&now) == ["1 two", "2 three"], "{now}");
+    assert!(now.starts_with("[history of session 'reader' (s111111) | records 1 to 2 | 2 shown | older records not shown: ask with before=1]\n") && rows(&now) == ["1 two", "2 three"], "{now}");
     assert!(cards(&w, ONE).is_empty() && w.delivered(ONE).is_none(), "no card and no notice: the text is the answer");
     assert_eq!(waits(&w, ONE, json!({"session": THREE}))["status"], "pending", "another session is another question");
     assert_eq!(waits(&w, THREE, json!({"session": TWO}))["status"], "pending", "and so is another caller");
@@ -389,7 +389,8 @@ fn a_history_counts_in_the_same_minute_as_a_send_and_a_refused_one_counts() {
 fn the_count_of_a_request_is_read_back_from_its_text_and_a_text_that_is_not_ours_is_the_default() {
     assert_eq!((count_of("last 7 records"), count_of("last 400 records"), count_of("last 9999 records"), count_of("last 0 records")), (7, 400, 400, 1));
     assert_eq!((count_of(""), count_of("last x records"), count_of("7"), count_of("last ")), (DEFAULT, DEFAULT, DEFAULT, DEFAULT));
-    assert_eq!(count_of(&text_of(33)), 33);
+    assert_eq!(count_of(&text_of(33, None)), 33);
+    assert_eq!((count_of(&text_of(33, Some(120))), before_of(&text_of(33, Some(120))), before_of(&text_of(33, None)), before_of("last 3 records before x")), (33, Some(120), None, None));
 }
 
 #[test]
