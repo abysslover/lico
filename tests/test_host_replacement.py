@@ -13,7 +13,7 @@ from lico_measure.p02 import LICO, ProtoConn as Conn, start
 from lico_measure.rig import private_dir
 
 from tests.gui_helpers import menu_reveal, open_form
-from tests.adapter_helpers import CODEX_FIXTURE as FIXTURE, CODEX_SIM as SIM, wait_for
+from tests.adapter_helpers import CLAUDE_FIXTURE, CLAUDE_SIM, CODEX_FIXTURE as FIXTURE, CODEX_SIM as SIM, new_claude, sent_users, user_text, wait_for
 from tests.test_stale_host import alive, fnv, older_build, status as status_now
 
 
@@ -32,6 +32,16 @@ def fake_codex(directory):
     script.write_text(f'#!/bin/sh\nexec {sys.executable} -I {SIM} --received {directory}/received.jsonl --fixture {FIXTURE} "$@"\n')
     script.chmod(0o755)
     return str(folder)
+
+
+def fake_claude(directory):
+    """A directory with a `claude` that is the simulator, and the file it writes what it received into."""
+    folder, received = Path(directory) / "bin", Path(directory) / "claude_received.txt"
+    folder.mkdir()
+    script = folder / "claude"
+    script.write_text(f'#!/bin/sh\nexec {sys.executable} -I {CLAUDE_SIM} --received {received} --fixture {CLAUDE_FIXTURE} "$@"\n')
+    script.chmod(0o755)
+    return str(folder), received
 
 
 def status(w):
@@ -173,6 +183,35 @@ def test_a_turn_that_does_not_end_is_cut_after_the_limit_and_the_session_is_told
             told = lambda m: [line[1] for line in conn.call(op="snapshot", session=m["session"])["lines"] if "| restart]" in line[1]]
             wait_for(lambda: any("echo: [from lico |" in line for line in told(w.made[0])), timeout=15)       # the program was told, by the host, and answered with nobody typing
             assert not told(w.made[1]), "a session that was idle is left alone"
+
+
+def test_what_waited_for_the_end_of_a_turn_is_sent_again_to_the_program_that_is_started_in_its_place():
+    """M31-P07x: a `/compact` (and the person's own words) handed in during a turn were with the program only, and gone with it when a new version replaced the host."""
+    with private_dir() as directory:
+        programs, received = fake_claude(directory)
+
+        def hook(w):
+            conn = Conn(w.socket)
+            w.sid, generation = new_claude(conn, name="lead")
+            for n, words in enumerate(("hello", "stall", "/compact", "and my words")):
+                assert conn.call(op="input", session=w.sid, generation=generation, request_id=f"w-{n}", text=words)["ok"] == 1
+                if n == 0:
+                    wait_for(lambda: sessions_of(w)[w.sid]["activity"] == "idle" and sessions_of(w)[w.sid].get("finished_seq"))
+            assert wait_for(lambda: sessions_of(w)[w.sid].get("compaction")) == "waits"
+            wait_for(lambda: len(registered(w)[w.sid].get("waiting", [])) == 2)
+        with ProductWindow(host_binary=older_build(directory), path_prefix=programs, before_window=hook, env_extra={"LICO_UPDATE_TURN_WAIT_MS": "600"}) as w:
+            old = w.old_pid
+            wait_for(lambda: (s := status(w)) and s.get("pid") != old and s.get("build") == fnv(LICO), timeout=30)
+            conn = Conn(w.socket)
+            shown = lambda: [line[1] for line in conn.call(op="snapshot", session=w.sid)["lines"]]
+            wait_for(lambda: any(line.startswith("[compacted]") for line in shown()), timeout=30)
+            wait_for(lambda: any("echo: and my words" in line for line in shown()), timeout=15)
+            assert sum(1 for line in shown() if line == "[sent again] the 2 inputs that waited when the program was started again") == 1, shown()
+            assert sum(1 for line in shown() if line.startswith(">> /compact")) == 1, "the record shows it once"
+            wait_for(lambda: "| restart]" in user_text(sent_users(received)[-1]), timeout=15)       # (the double writes down a message when it takes it up, after the answer to the one before)
+            sent = [user_text(m) for m in sent_users(received)]
+            assert sent[-3:-1] == ["/compact", "and my words"] and "| restart]" in sent[-1], "in their order, and then the word to go on"
+            wait_for(lambda: not registered(w)[w.sid].get("waiting") and "compaction" not in sessions_of(w)[w.sid])
 
 
 def test_an_approval_that_was_waiting_is_not_kept_and_the_line_says_so():

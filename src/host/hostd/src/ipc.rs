@@ -16,6 +16,7 @@ use crate::wire::{int, peer_is_owner, text, valid_label, valid_request_id, valid
 
 pub(crate) use decision_tick::open_questions; // what the list of the sessions says of the open cards (M31-P07m)
 mod decision_tick; // the host's telling of the person's answers, once a second (`ipc/decision_tick.rs`, M27-P02)
+pub(crate) mod real_card; // the yes to the control of the person's own screen, a card of the Dashboard (`ipc/real_card.rs`, M31-P07x)
 mod decisions; // the tool `decision` and the telling of the person's answers (`ipc/decisions.rs`, M27-P02): a part of this module too, so the cycle of the hubs does not grow
 mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pinned Bots (`ipc/bots_ops.rs`, M25-P28a): a part of this module too
 mod bots_refresh; // the listener of slash commands that asks a pinned Bot to bring its note up to date, and `bot.refresh` (`ipc/bots_refresh.rs`, M25-P28c-3): a part of this module too
@@ -378,6 +379,9 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
                     let c = crate::guard::context_limits(dir);
                     reply.insert("context_limits".into(), json!({"warn": c.warn, "limit": c.limit}));
                     reply.insert("memory_limits".into(), json!({"warn_mb": l.warn_mb, "limit_mb": l.limit_mb, "stall_s": crate::guard::stall_secs(dir)}));
+                    if let Some(opened) = crate::notify::opened(shared) {
+                        reply.insert("opened".into(), opened);
+                    }
                     if let Some((available, total)) = crate::guard::machine_memory() {
                         reply.insert("machine_memory".into(), json!({"available_kb": available, "total_kb": total}));
                     }
@@ -388,12 +392,15 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "session.list" => core::session_list(shared),
         "resources" => core::resources(shared),
         "session.resume" => {
-            let r = crate::held::refuse_resume(shared, session).and_then(|()| crate::put_away::refuse_resume(shared, session)).and_then(|()| core::session_resume(shared, session, generation.unwrap_or(0))); // a program is not started on a conversation another process drives (M25-P32)
+            let r = crate::held::refuse_resume(shared, session).and_then(|()| crate::put_away::refuse_resume(shared, session)).and_then(|()| core::session_resume_keeping(shared, session, generation.unwrap_or(0))); // a program is not started on a conversation another process drives (M25-P32)
             if r.is_ok() {
                 crate::guard::clear(session);
                 bots_ops::resumed(shared, session); // a pinned Bot the person brought back is kept alive again
                 if request.get("carry_on") == Some(&json!(true)) {
+                    crate::input::again(shared, session); // what waited for the program goes first: the person's words, or a `/compact` (M31-P07x)
                     crate::input::carry_on(shared, session); // its turn was cut by the replacement of the host (M31-P07l) or by the person's choice in the question of memory (M31-P07p)
+                } else {
+                    crate::input::drop_waiting(shared, session); // the person ended it and comes back later: what waited is in the record and not sent by itself
                 }
             }
             r

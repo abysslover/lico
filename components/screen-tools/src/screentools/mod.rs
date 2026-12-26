@@ -123,7 +123,7 @@ pub fn clipboard_read(host: &dyn ScreenToolsHost, caller: &str, arguments: &Map<
     two_calls(host, caller, arguments, read_spec, &ctx)
 }
 
-/// A call of `capture` or `clipboard_read`: with a live grant for this target the work is done (the grant is used up first); without one the person is asked.
+/// A call of `capture` or `clipboard_read`: when the person's setting asks nothing the work is done at once; else with a live grant for this target the work is done (the grant is used up first); without one the person is asked.
 fn two_calls(
     host: &dyn ScreenToolsHost, caller: &str, arguments: &Map<String, Value>, spec_of: fn(&Map<String, Value>) -> Result<Spec, String>, ctx: &CallCtx<'_>,
 ) -> Result<Answer, String> {
@@ -131,10 +131,12 @@ fn two_calls(
     counted(ctx.window, caller, ctx.at)?;
     let spec = spec_of(arguments)?; // a bad argument is refused here: nothing is asked
     let now = now_secs();
-    if host.has_grant(caller, spec.tool, &spec.target, now) {
+    let unasked = host.unasked();
+    if unasked || host.has_grant(caller, spec.tool, &spec.target, now) {
         // one such work at a time: a second at once is busy and keeps the grant for the next call
         let Some(_one) = capture_files::try_lock() else { return Err(capture_files::busy()) };
-        if host.take_grant(caller, spec.tool, &spec.target, now) {
+        if unasked || host.take_grant(caller, spec.tool, &spec.target, now) {
+            eprintln!("lico-host: audit tool={} session={caller} action=done", spec.tool); // never what was seen
             let dir = capture_files::captures_dir(host.handoff_dir());
             return match &spec.job {
                 Job::Capture { kind, args } => work::capture(ctx.bin, dir, kind, args),
@@ -165,6 +167,15 @@ pub fn clipboard_write(host: &dyn ScreenToolsHost, caller: &str, arguments: &Map
     write_call(host, caller, arguments, window(), Instant::now(), host.held_text())
 }
 
+/// The write with no question: handed to the window, and the answer says what came of it.
+fn write_now(host: &dyn ScreenToolsHost, who: &str, text: &str) -> Result<String, String> {
+    if !host.clipboard_has_window() {
+        return Err(format!("no_window: {}", write_words("no_window")));
+    }
+    host.clipboard_relay(text).map_err(|code| format!("{code}: {}", write_words(code)))?;
+    Ok(format!("done: the {who} succeeded; the clipboard holds it now"))
+}
+
 fn write_call(host: &dyn ScreenToolsHost, caller: &str, arguments: &Map<String, Value>, window: &Mutex<Window>, at: Instant, held: &Arc<AtomicUsize>) -> Result<Answer, String> {
     host.sweep_pending(caller);
     counted(window, caller, at)?;
@@ -179,6 +190,9 @@ fn write_call(host: &dyn ScreenToolsHost, caller: &str, arguments: &Map<String, 
         return Err(format!("too_large: the text has {} bytes and the clipboard takes {TEXT_MAX} at most; it is refused, not cut", text.len()));
     }
     let (card, who) = (card_line(&format!("write {} bytes to your clipboard", text.len()), text, removed), format!("write of {} bytes to the person's clipboard", text.len()));
+    if host.unasked() {
+        return write_now(host, &who, text).map(Answer::Text);
+    }
     let asked = host.pending_approval(caller, &ApprovalRequest { tool: "clipboard_write", target: "clipboard", who: &who, card: &card, text }, now_secs(), held)?;
     let (id, again) = match asked {
         Asked::New(id) => (id, false),

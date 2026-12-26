@@ -138,6 +138,7 @@ fn a_tool_round_runs_the_hosts_tool_and_the_model_gets_its_result() {
 #[test]
 fn a_tool_that_needs_a_card_ends_the_turn_waiting_and_the_decision_message_starts_the_next() {
     let w = world("card");
+    crate::notify::ask_the_person(&w.shared);
     let fake = Fake::start(
         Script::new()
             .times(1, "POST", CHAT, sse(&[Piece::Call { id: Some("c1".into()), name: "llm_endpoints".into(), args: "{}".into(), split: 0 }, Piece::Finish("tool_calls".into()), Piece::End]))
@@ -214,6 +215,28 @@ fn a_resume_after_a_close_reads_the_record_again_and_the_model_sees_the_earlier_
     assert!(path.exists());
     crate::core::session_purge(&w.shared, &id, generation).unwrap();
     assert!(!path.exists());
+}
+
+#[test]
+fn an_input_that_was_taken_up_waits_no_longer_so_no_later_program_is_given_it_again() {
+    let w = world("uptake");
+    let fake = Fake::start(Script::new().times(1, "POST", CHAT, Behaviour::Hang).on("POST", CHAT, sse(&[text("noted"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
+    let (id, generation) = create(&w, fake.addr(), lico_driver::Api::OpenAi, 0);
+    let waiting = || crate::core::find(&w.shared, &id).unwrap().lock().unwrap().waiting.len();
+    say(&w, &id, generation, "r1", "one");
+    say(&w, &id, generation, "r2", "/compact");
+    assert_eq!(waiting(), 1, "handed in while the first turn runs");
+    assert_eq!(crate::core::find(&w.shared, &id).unwrap().lock().unwrap().compaction(), None, "a local session has no such command");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while chat_reqs(&fake).is_empty() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(10)); // the first turn is at its model, which does not answer
+    }
+    crate::input::interrupt(&w.shared, &id, generation).unwrap();
+    while waiting() > 0 && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(waiting(), 0);
+    wait_idle(&w, &id);
 }
 
 #[test]

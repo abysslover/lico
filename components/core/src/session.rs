@@ -158,6 +158,15 @@ pub enum InputState {
     Failed,
 }
 
+/// The most inputs a session keeps for a program that has not taken them, and their bytes: more is not kept (it is in the record all the same).
+const MAX_WAITING: usize = 32;
+const MAX_WAITING_BYTES: usize = 256 * 1024;
+
+/// The command that makes the conversation shorter (M31-P07v). It is not a word into the turn that runs: agy ends its work at it (measured with 1.6.4), so it waits for the end of the turn.
+pub fn compacts(text: &str) -> bool {
+    text.trim_start().strip_prefix("/compact").is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+}
+
 impl InputState {
     pub fn name(self) -> &'static str {
         match self {
@@ -224,13 +233,15 @@ pub struct Session {
     pub incoming_hops: u32, // how many sessions in a row forwarded the deepest text this session received in the last `HOPS_MEMORY` seconds (0: a person's); see `count_hops`
     pub hops_set_at: u64, // when `incoming_hops` was last set or raised (unix seconds; 0: long ago, a count made by hand in a test)
     pub pending: crate::pending_state::Pending, // what this session's agent asked for that waits for the person (S04)
-    pub made_by: Option<String>, // the session whose agent asked for this one with `create` (S04c); in memory only, a restart of the host forgets it
+    pub made_by: Option<String>, // the session whose agent asked for this one with `create` (S04c); kept with the count of steps, so that the limits of `create` hold over a new version (M31-P07x)
     pub finished_seq: i64, // last sequence number at which a provider turn finished (`-1` until a turn finishes; `>> ` echo never updates it)
     pub unshown: bool, // the conversation is kept on another computer and its lines are not on the screen yet: the next start shows them from the record there (`M30-P02`); in memory only
     pub looked: Looked, // the look at the record of such a conversation when its tab is looked at (`M30-P06`); in memory only
     pub tab_closed: bool, // dismissed from the workbench tab bar (`×`, `/exit`, `/quit`); conversation stays resumable in `Chats`
     pub peer_turn: crate::peer_turn::PeerTurn, // approved agent-to-agent (`mcp__lico__send`) reply routing state
     pub offered: lico_offered::Offered, // what the program offers for the model and the effort (M25-P14): Codex and agy fill it; Claude's lists come from its help
+    pub waiting: Vec<(String, String)>, // inputs the program has not taken up yet: the request id and the text it was given (`wait`)
+    pub compacting: bool,               // the program is at work on `/compact`
 }
 
 /// How long the count of steps in a row (`incoming_hops`) is held against a shallower text from another session, so that a third session cannot reset a chain
@@ -313,6 +324,7 @@ impl Session {
             tab_closed: false,
             peer_turn: Default::default(),
             offered: Default::default(),
+            waiting: Vec::new(), compacting: false,
         }
     }
 
@@ -332,6 +344,27 @@ impl Session {
             self.last_active_at = self.busy_since.max(self.last_active_at);
         }
         self.busy = busy;
+        self.compacting &= busy;
+    }
+
+    /// An input was handed to a program that is at work and has not taken it up yet (M31-P07x). It is kept until the program says so (`advance_input`), so that a program that is started again gets it once more.
+    pub fn wait(&mut self, request_id: &str, text: String) {
+        if self.waiting.len() < MAX_WAITING && self.waiting.iter().map(|(_, t)| t.len()).sum::<usize>() + text.len() <= MAX_WAITING_BYTES {
+            self.waiting.push((request_id.to_string(), text));
+            crate::flags::mark_dirty();
+        }
+    }
+
+    /// Lets go of what waited for a program that is gone.
+    pub fn drop_waiting(&mut self) {
+        self.waiting.clear();
+        crate::flags::mark_dirty();
+    }
+
+    /// Whether the conversation is being made shorter (`runs`), or will be when the turn that runs has ended (`waits`).
+    pub fn compaction(&self) -> Option<&'static str> {
+        if lico_driver::local_kind(self.provider) { return None; } // it has no such command: the words go to the model
+        if self.compacting { Some("runs") } else { self.waiting.iter().any(|(_, text)| compacts(text)).then_some("waits") }
     }
 
     /// The provider said something (any message, whether or not it became a line).
@@ -378,6 +411,9 @@ impl Session {
         s.last_active_at = entry.last_active_at.max(s.state_at);
         s.auto_title = entry.auto_title.as_deref().filter(|t| !t.trim_start().starts_with('/')).map(str::to_string);
         s.tab_closed = entry.tab_closed;
+        s.waiting = entry.waiting.clone();
+        s.made_by = entry.made_by.clone();
+        (s.incoming_hops, s.hops_set_at) = entry.hops;
         let from = (next - window_cap as i64).max(0);
         if let Ok(records) = s.log.view().read(from, next, window_cap) {
             s.window = records.into_iter().collect();
@@ -475,7 +511,7 @@ impl Session {
         self.inputs.get(&self.key(request_id)).copied()
     }
 
-    fn track_input(&mut self, request_id: &str) {
+    pub fn track_input(&mut self, request_id: &str) {
         let key = self.key(request_id);
         self.inputs.insert(key, InputState::Accepted);
         self.input_order.push_back(key);
@@ -549,6 +585,13 @@ impl Session {
             return;
         }
         self.inputs.insert(key, to);
+        if rank(to) >= rank(InputState::Observed) {
+            if let Some(at) = self.waiting.iter().position(|(id, _)| id == request_id) {
+                let (_, text) = self.waiting.remove(at);
+                self.compacting = to == InputState::Observed && compacts(&text);
+                crate::flags::mark_dirty();
+            }
+        }
         if to != InputState::Accepted {
             let line = encode(obj(json!({"ev": "input", "session": self.id, "request_id": request_id, "state": to.name()})));
             for sub in &self.subs {

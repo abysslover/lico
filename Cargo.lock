@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.10.60"
+version = "0.10.61"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "lico-calls"
-version = "0.0.14"
+version = "0.0.15"
 dependencies = [
  "lico-calls",
  "lico-chats",
@@ -775,7 +775,7 @@ dependencies = [
 
 [[package]]
 name = "lico-chats"
-version = "0.0.14"
+version = "0.0.15"
 dependencies = [
  "lico-agy-store",
  "lico-archive",
@@ -828,7 +828,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.23"
+version = "0.0.24"
 dependencies = [
  "lico-agy-store",
  "lico-bots",
@@ -885,7 +885,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.10.60"
+version = "0.10.61"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.10.60"
+version = "0.10.61"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -1026,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-guard"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "lico-core",
  "lico-host-guard",
@@ -1062,7 +1062,7 @@ dependencies = [
 
 [[package]]
 name = "lico-local"
-version = "0.0.10"
+version = "0.0.11"
 dependencies = [
  "lico-convo",
  "lico-driver",
@@ -1075,7 +1075,7 @@ dependencies = [
 
 [[package]]
 name = "lico-memguard"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "lico-offered"
@@ -1173,7 +1173,7 @@ dependencies = [
 
 [[package]]
 name = "lico-screen-tools"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "lico-core",
  "lico-host-fs",
@@ -1198,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "lico-ssh"
-version = "0.0.10"
+version = "0.0.11"
 dependencies = [
  "lico-core",
  "lico-testkit",

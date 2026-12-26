@@ -25,7 +25,7 @@ SESSION_SHOWN = ["New Bot session", "New browser tab", "Permission mode:", "Mode
 # every entry that is hidden (M24-P04, the owner's classification of 2026-11-24: twenty-one; M24-P05b: twenty-two with the switch of the agents' control of the panes; M25-P09: twenty-three with the start of the answers; M31-P07j: twenty-four with the talk between sessions), by the start of its label
 MORE_ENTRIES = [
     "New local browser tab", "Reopen closed tab", "Clear remembered pages", "Start screen", "Resume session", "Rebind account...", "Rename session", "Delete session", "Find Local LLM servers...", "Sandbox Runner...",
-    "Virtual display:", "Group sessions:", "Chat view:", "Internal events:", "Text size: larger", "Text size: smaller", "Text size: 14 px", "Capture screen to input", "Agent clipboard write:", "Agent pane control:", "Desktop notifications:", "Start answers folded:", "Talk between sessions:",
+    "Virtual display:", "Group sessions:", "Chat view:", "Internal events:", "Text size: larger", "Text size: smaller", "Text size: 14 px", "Capture screen to input", "Agent clipboard write:", "Agent pane control:", "Desktop notifications:", "Start answers folded:", "Requests of sessions:",
     "Use existing Claude Code login", "Use existing Codex login", "About Lico",
 ]
 

@@ -31,6 +31,7 @@ DEFAULT_MODEL = "model: the program's default"
 def world():
     with private_dir() as directory:
         host, log, received = host_of(directory)
+        ProtoConn(host.socket).call(op="settings.set", agent_talk=False)  # these tests are about the question; what is done with none (M31-P07x) has tests of its own
         try:
             yield World(directory, host, log, received)
         finally:
@@ -358,6 +359,7 @@ def test_the_flag_that_once_let_a_test_send_without_the_question_does_not_let_a_
         host, log, received = host_of(directory, "--tool-send-without-approval")
         try:
             world = World(directory, host, log, received)
+            world.conn.call(op="settings.set", agent_talk=False)
             caller, generation = world.session(name="writer")
             before = {r["session"] for r in rows(world)}
             number = wants(world, caller, prompt="hello")
@@ -383,6 +385,7 @@ def test_claude_and_codex_sessions_can_create_each_other_with_or_without_a_promp
         )
         try:
             w = World(directory, host, log, received)
+            w.conn.call(op="settings.set", agent_talk=False)      # the cards are part of what is looked at
             acc_claude = account(w.conn, "Claude-Main", provider="claude")
             acc_codex = account(w.conn, "Codex-Main", provider="codex")
             project = Path(directory) / "work"
@@ -433,5 +436,37 @@ def test_claude_and_codex_sessions_can_create_each_other_with_or_without_a_promp
             assert new_claude["name"] == "Claude-New - made by Codex-L" and new_claude.get("scratch") is True and "cwd" not in new_claude, new_claude
             wait_for(lambda: ">> 새 Claude 대화창 첫 작업" in records(w.log, new_claude["session"]))
             wait_for(lambda: any("created claude session" in r for r in records(w.log, s_codex)))
+        finally:
+            host.stop()
+
+
+def test_by_default_a_session_is_made_at_the_call_with_no_question():
+    with private_dir() as directory:
+        host, log, received = host_of(directory)
+        try:
+            world = World(directory, host, log, received)
+            caller, generation = world.session(name="lead")
+            world.first_turn(caller, generation)
+            failed, answer = call(world.config(caller), "create", name="reviewer", prompt="look at it")
+            reply = json.loads(answer)
+            assert not failed and reply["created"] is True and "was delivered" in reply["message"], answer
+            made_now = running_made(world, "lead")
+            assert len(made_now) == 1 and made_now[0]["name"].startswith("reviewer") and "approvals" not in status_of(world.conn, caller), made_now
+            for n in range(3):
+                assert call(world.config(caller), "create", name=f"more{n}", prompt="look too")[0] is False
+            failed, answer = call(world.config(caller), "create", name="one too many")
+            assert failed and answer.startswith("send_limit"), "with no question the limits are what holds the number down"
+            registry = Path(directory) / "registry" / "sessions.json"
+            wait_for(lambda: (kept := json.loads(registry.read_text())["sessions"]) and sum(e.get("made_by") == caller for e in kept) == 4 and all(e["provider_session"] for e in kept))
+        finally:
+            host.stop()
+        # a new host knows who made them: the limit holds over a new version
+        host, log, received = host_of(directory)
+        try:
+            world = World(directory, host, log, received)
+            for entry in world.conn.call(op="status")["sessions"]:
+                assert world.conn.call(op="session.resume", session=entry["session"], generation=entry["generation"])["ok"] == 1
+            failed, answer = call(world.config(caller), "create", name="one too many")
+            assert failed and answer.startswith("send_limit: 4 sessions that you made are running"), answer
         finally:
             host.stop()

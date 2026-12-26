@@ -126,9 +126,13 @@ def test_a_lost_program_is_brought_back_and_a_second_loss_waits_before_the_next_
             sid = bot["session"]
             say(conn, log, sid, "hello")
             first = entry(conn, sid)["generation"]
+            person_says(conn, sid, first, "stall")
+            wait_for(lambda: entry(conn, sid)["activity"] == "working")
+            person_says(conn, sid, first, "and this too")  # (it waits for the end of the turn, which does not come)
             lose_program(conn, sid)  # the host brings it back, a new generation, with nobody asking
             back = wait_for(lambda: (s := entry(conn, sid)) and s["state"] == "running" and s["generation"] > first and s, timeout=15)
             assert back["bot"] == bot["bot"]
+            wait_for(lambda: any("echo: and this too" in line for line in lines(log, sid)), timeout=15)  # what waited for the program was not lost with it (M31-P07x)
             # lost again at once: the wait for the second try is 2.5 seconds here (30 as the host runs), so a program that cannot stay up is not tried in a loop, and it is tried when the wait is over
             lose_program(conn, sid)
             time.sleep(1.2)

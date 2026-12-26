@@ -222,6 +222,7 @@ def test_the_tool_create_with_resume_continues_the_latest_chat_of_the_callers_fo
         host, log, received = host_of(directory)
         try:
             w = World(directory, host, log, received)
+            assert w.conn.call(op="settings.set", agent_talk=False)["ok"] == 1  # (the question is what this test looks at)
             acc = account(w.conn, "Claude-Main", provider="claude")
             _seed_claude_jsonl(state / "accounts" / acc / "claude", "w", "cl-mcp-latest", str(project), "mcp old task", "mcp old answer", 1_760_000_500)
             c_made = w.conn.call(op="session.create", kind="claude", account=acc, name="Claude-L", cwd=str(project))

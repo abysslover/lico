@@ -1,4 +1,4 @@
-# lico-ssh 0.0.10: the specification
+# lico-ssh 0.0.11: the specification
 
 **Purpose.** Agentless SSH config discovery and non-interactive probing (`ssh`), bounded remote SSH execution with an inverted host policy port (`ssh_remote`, `policy`), the copy of files to the temporary folder of the other computer (`ssh_put`), the conversation record kept in the home of the other computer (`ssh_record`) the list of the records kept there (`ssh_kept`) and the word search in them and in the conversations Claude Code and Codex wrote there (`ssh_kept_find`), and local/remote LLM endpoint discovery (`llm`). `llm::tool` stays in `lico-host` as the thin agent-tool approval adapter.
 
@@ -39,3 +39,7 @@
 ## Tests
 
 Unit tests live in `ssh`, `ssh_remote`, `ssh_put`, `ssh_record` (9, with a stand-in for `ssh` that runs the far end in a home of its own), `ssh_kept` (5, the same stand-in), `ssh_kept_find` (13: 6 of the kept records and 7 of the conversations of Claude Code and Codex, the same stand-in; the long record with a stand-in for `python3` whose clock goes by steps, `testing::STEPPED_CLOCK`), `llm`, `llm/classify`, `llm/http`, `llm/net`, and `llm/remote`. `tests/interrupted_read.rs` (1, a program of its own: it is stopped and continued fourteen times while it reads a quiet server and a slow answer) pins I9. Contract tests in `tests/contract.rs` verify SSH alias/config parsing, command construction via `HostPort`, and local/remote LLM discovery classification.
+
+## Changes
+
+0.0.11: `remote_claude_command` takes the settings that a session of Claude Code on another computer is started with (M31-P07x).

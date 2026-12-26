@@ -119,7 +119,7 @@ fn the_look_of_a_session_says_text_only_for_a_session_of_text_and_holds_its_newe
 fn kept(session: &str, provider: &str, state_at: u64) -> Entry {
     Entry {
         session: session.to_string(), provider: provider.to_string(), generation: 4, account: None, credential_generation: 0, provider_session: Some("thread-1".into()),
-        state_at, last_active_at: 0, auto_title: None, mode: "auto", account_removed: false, settings: Settings::default(), tokens: None, tab_closed: true,
+        state_at, last_active_at: 0, auto_title: None, mode: "auto", account_removed: false, settings: Settings::default(), tokens: None, tab_closed: true, waiting: Vec::new(), made_by: None, hops: (0, 0),
     }
 }
 
@@ -247,5 +247,66 @@ fn a_reply_of_a_peer_that_was_held_back_is_written_as_what_a_session_said_and_en
     assert_eq!(lines(&s), expected);
     assert!(s.peer_turn.active.is_some(), "the exchange that is open goes on");
     assert_eq!(s.peer_turn.turn_fifo.back(), Some(&Some(("s3".to_string(), "call-1".to_string(), 2, false))), "and the turn this reply opens answers the one who waits");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_input_waits_until_the_program_takes_it_up_and_a_program_started_again_can_be_given_what_still_waits() {
+    let dir = scratch("waiting");
+    let mut s = session(&dir, 0);
+    let waits = |s: &Session| s.waiting.iter().map(|(id, text)| format!("{id} {text}")).collect::<Vec<_>>();
+    s.provider = "claude";
+    s.set_busy(true);
+    for (id, text) in [("r1", "words"), ("r2", "/compact"), ("r3", "more words"), ("r4", "/compact")] {
+        s.track_input(id);
+        s.wait(id, text.into());
+    }
+    assert_eq!((waits(&s).len(), s.compaction()), (4, Some("waits")));
+    s.advance_input("r1", InputState::Submitted);
+    assert_eq!(waits(&s).len(), 4, "handed over is not taken up");
+    s.advance_input("r1", InputState::Observed);
+    assert_eq!((waits(&s), s.compaction()), (vec!["r2 /compact".to_string(), "r3 more words".into(), "r4 /compact".into()], Some("waits")), "words that were taken up are no compaction");
+    s.advance_input("r2", InputState::Observed);
+    assert_eq!(s.compaction(), Some("runs"));
+    s.set_busy(true);
+    assert_eq!(s.compaction(), Some("runs"), "until its turn has ended");
+    s.set_busy(false);
+    assert_eq!(s.compaction(), Some("waits"), "the second one");
+    s.advance_input("r4", InputState::Failed);
+    assert_eq!((waits(&s), s.compaction()), (vec!["r3 more words".to_string()], None), "one that the program refused neither waits nor runs");
+    s.drop_waiting();
+    assert!(s.waiting.is_empty());
+    // the model of a local session is given the words as they are
+    s.wait("r5", "/compact".into());
+    s.provider = "local";
+    assert_eq!(s.compaction(), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn what_is_kept_for_a_program_is_bounded_by_number_and_by_bytes() {
+    let dir = scratch("waiting_bounds");
+    let (mut many, mut long) = (session(&dir, 0), session(&dir, 1));
+    (0..40).for_each(|n| many.wait(&format!("r{n}"), "words".into()));
+    assert_eq!((many.waiting.len(), many.waiting[31].0.as_str()), (32, "r31"), "the first ones are kept");
+    long.wait("a", "x".repeat(200 * 1024));
+    long.wait("b", "x".repeat(56 * 1024 + 1));
+    long.wait("c", "x".repeat(56 * 1024));
+    assert_eq!(long.waiting.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["a", "c"], "256 KiB and not a byte more; a shorter one still fits");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_command_that_shortens_is_told_from_words_that_begin_like_it() {
+    assert!(["/compact", "  /compact", "/compact keep the names", "/compact\nnow"].iter().all(|t| compacts(t)));
+    assert!(!["/compaction", "compact", "please /compact", "", "/ compact"].iter().any(|t| compacts(t)));
+}
+
+#[test]
+fn a_restart_brings_back_what_waited_and_who_made_the_session_with_the_steps_of_its_text() {
+    let dir = scratch("kept_more");
+    let entry = Entry { waiting: vec![("r1".into(), "words".into())], made_by: Some("s1".into()), hops: (3, 77), ..kept("s00000000000000f1", "claude", 1) };
+    let (s, _) = Session::recovered(&entry, &dir, 1000, 4);
+    assert_eq!((s.waiting, s.made_by.as_deref(), s.incoming_hops, s.hops_set_at), (entry.waiting, Some("s1"), 3, 77));
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -611,6 +611,7 @@ pub fn remote_claude_command(
     resume: Option<&str>,
     model: Option<&str>,
     effort: Option<&str>,
+    settings: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<Command, &'static str> {
     if !valid_account_id(account_id) || !remote_cwd.starts_with('/') || !valid_path_shape(remote_cwd) {
         return Err("bad_request");
@@ -647,6 +648,10 @@ pub fn remote_claude_command(
     if let Some(e) = effort {
         argv.push("'--effort'".to_string());
         argv.push(shell_quote(e));
+    }
+    if !settings.is_empty() {
+        argv.push("'--settings'".to_string());
+        argv.push(shell_quote(&serde_json::Value::Object(settings.clone()).to_string()));
     }
     let exec_line = argv.join(" ");
     let acct_q = shell_quote(account_id);

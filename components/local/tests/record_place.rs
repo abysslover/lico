@@ -71,7 +71,7 @@ impl Surface for Host {
         self.earlier.lock().unwrap().push(messages.to_vec());
         self.earlier_times.lock().unwrap().push(times.to_vec());
     }
-    fn turn_start(&self) {}
+    fn turn_start(&self, _request_id: &str) {}
     fn note(&self, text: &str) {
         self.notes.lock().unwrap().push(text.to_string());
     }

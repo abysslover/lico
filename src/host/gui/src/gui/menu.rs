@@ -313,7 +313,7 @@ impl App {
                         reason: panel_reason,
                     },
                     Entry {
-                        label: format!("Talk between sessions: {}", if self.ui.agent_talk_asks { "ask me" } else { "always allowed" }),
+                        label: format!("Requests of sessions: {}", if self.ui.agent_talk_asks { "ask me" } else { "always allowed" }),
                         key: "",
                         cmd: Cmd::ToggleTalk,
                         reason: panel_reason,

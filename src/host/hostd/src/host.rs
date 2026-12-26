@@ -164,6 +164,7 @@ pub fn run(args: Vec<String>) {
         crate::ipc::roles::own_home(home); // where a session of agy with no account runs, and so where its settings are (`M31-P07`)
     }
     let shared = Arc::new(Shared { cfg, sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(), pending_creates: AtomicUsize::new(0), accounts: crate::slot::Slot::with(Mutex::new(accounts::Accounts::load(&accounts_dir).unwrap_or_else(|why| refuse(&why)))), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default() });
+    crate::notify::register(&shared, &socket);
     registry::recover(&shared).unwrap_or_else(|why| refuse(&why)); // sessions of an earlier run come back as disconnected
     chats::prewarm(&shared, std::sync::Arc::new(crate::chats_port::HostAccountsPort)); // the chat indexes of the homes that exist are built in the background, so the first list is ready
     if let Some(state) = shared.cfg.registry_dir.parent() { chats::archived::open(state); } // before any session is listed or resumed

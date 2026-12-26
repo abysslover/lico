@@ -75,7 +75,7 @@ fn stand_of(shared: &Shared, state: &std::path::Path, session: &str, now: i64) -
     if busy {
         return Stand::Busy;
     }
-    let over_limit = crate::tokens::fill(session).is_some_and(|(used, size)| crate::guard::context_limits(state).level(used, size) == lico_memguard::Level::Red); // the person's limit is of the conversation (M31-P07v)
+    let over_limit = crate::tokens::compacts_at(session).is_none() && crate::tokens::fill(session).is_some_and(|(used, size)| crate::guard::context_limits(state).level(used, size) == lico_memguard::Level::Red); // the person's limit is of the conversation (M31-P07v)
     let spaced = COMPACTED.lock().unwrap().as_ref().and_then(|m| m.get(session)).is_none_or(|at| now - at >= COMPACT_SPACING_MS);
     let can_compact = !over_limit && spaced && COMPACTING_PROGRAMS.contains(&provider) && lico_bots::bots::of_session(state, session).is_none();
     Stand::Idle { over_limit, can_compact }

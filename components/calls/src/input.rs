@@ -7,12 +7,7 @@ use std::sync::mpsc;
 use std::sync::Arc;
 
 use lico_core::core::{check_generation, find, Reply, Shared};
-use lico_core::session::{obj, InputState, Origin, State};
-
-/// The command that makes the conversation shorter (M31-P07v). It is not a word into the turn that runs: agy ends its work at it (measured with 1.6.4), so it waits for the end of the turn.
-fn compacts(text: &str) -> bool {
-    text.trim_start().strip_prefix("/compact").is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
-}
+use lico_core::session::{compacts, obj, InputState, Origin, State};
 
 /// Dispatch an input at most once per `request_id`; `attachment` names a pasted PNG (`pasted::with_cleanup` removes the file).
 pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachment: Option<&str>) -> Reply {
@@ -43,6 +38,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
     if s.state == State::Disconnected { return Err("session_disconnected"); }
     if s.state == State::Exited { return Err("session_exited"); }
     lico_core::hooks::refuse_input(&s)?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
+    let ran = s.busy;
     if s.driver.is_some() {
         if attachments.is_empty() {
             if crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, text, origin) {
@@ -87,9 +83,8 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
             return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
         }
-        let runs = s.busy;
         program.send_input(&mut s, request_id, send_text, pictures)?; // `shown` is `text` unless pictures went with it (only Claude takes one)
-        if runs && origin == Origin::Person && !compacts(text) { program.make_way(&mut s); }
+        if ran && origin == Origin::Person && !compacts(text) { program.make_way(&mut s); }
         s.record_input(request_id, shown, origin, lico_core::session::now_secs());
     } else {
         if has_attachment {
@@ -106,6 +101,11 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             Some(Err(mpsc::TrySendError::Full(_))) => return Err("busy"),
             _ => return Err("session_exited"),
         }
+    }
+    if ran {
+        s.wait(request_id, if has_attachment { format!("{send_text}\n[{} picture(s) sent with this were lost when Lico was started again: ask for them if you need them]", attachments.len()) } else { send_text.to_string() });
+    } else if compacts(text) {
+        s.compacting = s.busy;
     }
     let comes_back = origin == Origin::Person && s.tab_closed;
     let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
@@ -175,6 +175,42 @@ pub fn send_pending_notice(shared: &Shared, session: &str, id: i64, words: &str)
     let text = format!("[from lico | {} | approval {id}]\n{words}", crate::transfer_words::hhmm_now());
     if let Err(code) = send(shared, session, None, &format!("n-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None) {
         eprintln!("lico-host: notice dropped session={session} approval={id} cause={code}");
+    }
+}
+
+/// Lets go of what waited for a program that is gone.
+pub fn drop_waiting(shared: &Shared, session: &str) {
+    if let Some(found) = find(shared, session) {
+        found.lock().unwrap().drop_waiting();
+    }
+}
+
+/// Hands a program that was started again what it had not taken up when the one before it ended (M31-P07x): in the order it was written, before anything else is said to it. The record shows those
+/// inputs already, so only a line says that they went once more.
+pub fn again(shared: &Shared, session: &str) {
+    let Some(found) = find(shared, session) else { return };
+    let mut s = found.lock().unwrap();
+    let waiting = std::mem::take(&mut s.waiting);
+    if waiting.is_empty() {
+        return;
+    }
+    lico_core::flags::mark_dirty();
+    s.append(format!("[sent again] {} that waited when the program was started again", if waiting.len() == 1 { "the input".to_string() } else { format!("the {} inputs", waiting.len()) }).into_bytes());
+    for (request_id, text) in waiting {
+        let ran = s.busy;
+        let sent = match (lico_core::program::of_link(&s), s.driver.is_some()) {
+            (Some(program), _) => program.send_input(&mut s, &request_id, &text, Vec::new()),
+            (None, true) => s.driver.as_mut().map_or(Err("session_disconnected"), |link| link.send_input(&request_id, &text)),
+            (None, false) => s.input_tx.as_ref().and_then(|tx| tx.try_send(format!("I {request_id} {}", lico_util::hex::hex(text.as_bytes()))).ok()).ok_or("session_disconnected"),
+        };
+        match sent {
+            Ok(()) => {
+                s.set_busy(true);
+                s.track_input(&request_id);
+                if ran { s.wait(&request_id, text); } else { s.compacting = compacts(&text); }
+            }
+            Err(code) => s.append(format!("[error] an input that waited could not be sent again ({code}): send it once more if it still matters").into_bytes()),
+        }
     }
 }
 

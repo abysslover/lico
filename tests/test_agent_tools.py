@@ -78,6 +78,7 @@ def screen():
 def world(screen):
     with private_dir() as directory:
         host, log, received = host_of(directory, screen)
+        settings_of(directory)
         try:
             yield World(directory, host, log, received)
         finally:
@@ -96,16 +97,22 @@ def blind():
     """A host that has no display at all."""
     with private_dir() as directory:
         host, log, received = host_of(directory, "")
+        settings_of(directory)
         try:
             yield World(directory, host, log, received)
         finally:
             host.stop()
 
 
-def settings(world, text):
-    path = Path(world.directory) / "settings.json"
-    path.write_text(text)
+def settings_of(directory, **values):
+    """The settings file of the host in `directory`; the person is asked unless `values` say otherwise."""
+    path = Path(directory) / "settings.json"
+    path.write_text(json.dumps({"agent_talk": False, **values}))
     path.chmod(0o600)
+
+
+def settings(world, text):
+    settings_of(world.directory, **json.loads(text))
 
 
 def tools_list(world, sid):
@@ -413,6 +420,7 @@ def test_the_real_window_shows_the_card_and_the_key_y_allows_it_and_the_next_cal
         made = {}
         with window_with_session(directory, made) as w:
             sid = made["sid"]
+            Conn(w.socket).call(op="settings.set", agent_talk=False)  # the test is about the question
             wait_for(lambda: len(w.ui()["rows"]) == 1)
             w.click(*row_centre(w, sid))
             assert w.ui()["selected"] == sid
@@ -437,7 +445,7 @@ def test_the_real_window_takes_a_written_text_to_the_clipboard_when_y_allows_it_
         with window_with_session(directory, made) as w:
             sid = made["sid"]
             settings_file = Path(w.directory) / "state" / "lico" / "settings.json"
-            settings_file.write_text(json.dumps({"clipboard_write": True}))
+            settings_file.write_text(json.dumps({"clipboard_write": True, "agent_talk": False}))
             settings_file.chmod(0o600)
             wait_for(lambda: len(w.ui()["rows"]) == 1)
             w.click(*row_centre(w, sid))
@@ -498,4 +506,16 @@ def test_the_view_menu_switches_clipboard_write_and_captures_the_screen_into_the
             wait_for(lambda: w.ui()["editor"]["chip"] is None)
 
 
-
+def test_by_default_a_picture_and_a_read_of_the_clipboard_are_done_at_the_call(world, screen):
+    sid, _ = world.session(name="looker")
+    settings_of(world.directory, agent_talk=True)
+    try:
+        for _ in range(2):
+            shot = tool(world, sid, "capture")
+            assert not shot["isError"] and any(b["type"] == "image" for b in shot["content"]), shot
+        own(screen, "UTF8_STRING", b"copied words")
+        read = tool(world, sid, "clipboard_read", kind="text")
+        assert not read["isError"] and "copied words" in json.dumps(read), read
+        assert "approvals" not in status_of(world.conn, sid)
+    finally:
+        settings_of(world.directory)

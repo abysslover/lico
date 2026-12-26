@@ -70,6 +70,7 @@ fn screen_tools_host_adapter_wires_approvals_and_grants() {
     let w = crate::test_shared::world(&[crate::test_shared::ONE]);
     let one = crate::test_shared::ONE;
     w.with(one, |s| s.provider = "claude");
+    crate::notify::ask_the_person(&w.shared);
     let ans = crate::tools::run(&w.shared, one, "capture", &serde_json::Map::new()).unwrap();
     let crate::mcp::Answer::Text(json_str) = ans else { panic!("pending text expected") };
     let v: Value = serde_json::from_str(&json_str).unwrap();

@@ -127,3 +127,25 @@ def test_the_flag_is_for_a_conversation_of_agy_and_for_nothing_else():
             assert started_as(received) == []
         finally:
             host.stop()
+
+
+def test_a_conversation_in_which_nothing_was_said_is_put_away_too():
+    """M31-P07x: agy was opened and closed with no word; the archive refused it with `no_conversation_yet`."""
+    with private_dir() as directory:
+        folder = folder_in(directory)
+        host, log, received = agy_host(directory)
+        try:
+            conn = Conn(host.socket)
+            made = conn.call(op="session.create", kind="agy", cwd=str(folder))
+            assert made["ok"] == 1, made
+            sid = made["session"]
+            registry = Path(directory) / "registry" / "sessions.json"
+            empty = wait_for(lambda: registry.exists() and next((e.get("provider_session") for e in json.loads(registry.read_text())["sessions"] if e["session"] == sid), None))
+            said = conn.call(op="session.archive", provider="agy", provider_session=empty, archived=True)
+            assert said["ok"] == 1 and v1.validate_response("session.archive", said) == [], said
+            entry = wait_for(lambda: (s := status_of(conn, sid)) and s["state"] == "disconnected" and s)
+            assert entry["archived"] is True and entry["tab_closed"] is True, entry
+            assert conn.call(op="session.archive", provider="agy", provider_session=empty, archived=False)["ok"] == 1
+            assert "archived" not in status_of(conn, sid)
+        finally:
+            host.stop()

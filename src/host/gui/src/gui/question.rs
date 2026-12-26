@@ -31,7 +31,7 @@ pub(crate) struct State {
     /// The open cards, the oldest first, as the host said them last.
     pub open: Vec<Question>,
     /// Those this window has brought up already: they do not come up by themselves again.
-    shown: std::collections::HashSet<Question>,
+    pub shown: std::collections::HashSet<Question>,
     /// The number on the Dashboard icon and where the last frame drew it.
     pub badge: Option<(String, [f32; 4])>,
 }
@@ -173,6 +173,13 @@ impl App {
     pub(super) fn go_to_the_asker(&mut self, asker: &str) {
         if self.session != asker && self.ui.rows.iter().any(|r| r.session == asker) {
             self.switch_to(asker);
+        }
+    }
+
+    /// The window goes to another session by a click on a notice: the question on the screen comes up again over it (it may be what the notice was about).
+    pub(crate) fn question_comes_back(&mut self) {
+        if let Some(asked) = self.dashboard_ref().filter(|d| d.solo).map(|d| Question { dir: d.dir.clone(), card: d.expanded.unwrap_or(0) }) {
+            self.ui.questions.shown.remove(&asked);
         }
     }
 

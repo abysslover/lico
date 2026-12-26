@@ -12,7 +12,11 @@ use serde_json::{json, Value};
 
 use lico_host_fs::host_settings::{DEFAULT_FONT_PX, MAX_FONT_PX, MIN_FONT_PX};
 use super::super::{App, FONT_PX};
+use super::super::panel::Step;
 use super::{memrow, ListItem, Row};
+
+/// How long a click on a notice is opened: a window that was started for it is up by then, and later the person has gone on.
+const CLICK_FRESH_MS: u64 = 15_000;
 
 fn workspace_root(row: &Row) -> &str {
     let raw = if !row.worktree_repo.is_empty() { row.worktree_repo.as_str() } else { row.cwd.as_str() };
@@ -107,6 +111,32 @@ impl App {
                 view.buffer.set_metrics(Metrics::new(fp, lh));
             }
             self.dirty = true;
+        }
+    }
+
+    /// The person clicked a system notice (M31-P07x): the one window the host names (any, when it names none) comes to the front with that session. An older click is not opened: this window was not
+    /// there then, or the person has gone on since.
+    pub(crate) fn sync_opened(&mut self, status: &Value) {
+        let click = &status["opened"];
+        let (at, session) = (click["at"].as_u64().unwrap_or(0), click["session"].as_str().unwrap_or_default().to_string());
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let mine = click["view"].as_str().is_none_or(|view| view == self.view_id);
+        if at <= self.ui.opened_at || now.saturating_sub(at) > CLICK_FRESH_MS || !mine || !self.ui.rows.iter().any(|r| r.session == session) {
+            return;
+        }
+        self.ui.opened_at = at;
+        if self.ui.panel.as_ref().is_none_or(|p| p.step != Step::Login) { // (a sign-in that is on its way is not closed: the window only comes to the front)
+            self.question_comes_back();
+            if self.ui.panel.is_some() {
+                self.panel_close();
+            }
+            if self.session != session {
+                self.switch_to(&session);
+            }
+        }
+        if let Some(window) = &self.window {
+            window.set_minimized(false);
+            window.focus_window();
         }
     }
 

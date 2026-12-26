@@ -5,7 +5,7 @@ fn row(id: &str, provider: &str, used: u64, activity: &str, background: u32) -> 
 }
 
 fn offered(row: &Row) -> (String, Vec<(&'static str, bool)>) {
-    let (said, choices) = question(row, 200_000);
+    let (said, choices) = question(row, 300_000);
     (said, choices.iter().map(|c| (c.key, c.best)).collect())
 }
 
@@ -14,7 +14,7 @@ fn the_question_comes_once_each_time_a_conversation_goes_over_and_memory_asks_no
     let (mut heavy, over) = (row("c_s1", "claude", 100_000, "idle", 0), row("c_s1", "claude", 301_000, "idle", 0));
     heavy.max_rss_kb = 4 << 20;
     assert!(!first_red(&heavy), "four GiB of memory are no question");
-    assert!(!first_red(&row("c_s1", "claude", 170_000, "idle", 0)), "near the limit is not over it");
+    assert!(!first_red(&row("c_s1", "claude", 250_000, "idle", 0)), "near the limit is not over it");
     assert!(first_red(&over) && !first_red(&over));
     first_red(&heavy);
     assert!(first_red(&over), "it was made shorter and has grown again");
@@ -25,7 +25,13 @@ fn a_session_that_is_being_compacted_is_left_alone_until_its_program_says_anothe
     COMPACTING.lock().unwrap().insert("c_s2".into(), 301_000);
     assert!(!may_ask(&row("c_s2", "agy", 301_000, "idle", 0)), "agy says the new figure with its next answer");
     assert!(!may_ask(&Row { fill: None, ..row("c_s2", "agy", 0, "idle", 0) }));
-    assert!(may_ask(&row("c_s2", "agy", 230_000, "idle", 0)));
+    assert!(may_ask(&row("c_s2", "agy", 330_000, "idle", 0)));
+    let waits = Row { compaction: "waits".into(), ..row("c_s4", "agy", 340_000, "working", 0) };
+    assert!(!may_ask(&waits), "it was asked for, and waits for the end of the turn, however the figure grows");
+    assert!(!may_ask(&row("c_s4", "agy", 340_000, "idle", 0)), "done: the figure is the one before it");
+    assert!(may_ask(&row("c_s4", "agy", 350_000, "idle", 0)));
+    assert!(!may_ask(&Row { compacts_at: Some(267_000), ..row("c_s5", "claude", 301_000, "idle", 0) }), "the program does it by itself");
+    assert!(!may_ask(&Row { compacts_awaited: true, ..row("c_s6", "claude", 301_000, "idle", 0) }), "not known yet whose point counts: a conversation that was opened again (M31-P07x)");
     let mut held = row("c_s3", "claude", 301_000, "idle", 0);
     held.held_by = "claude (pid 7)".into();
     assert!(!may_ask(&held), "its conversation is another program's to end");
@@ -34,7 +40,7 @@ fn a_session_that_is_being_compacted_is_left_alone_until_its_program_says_anothe
 #[test]
 fn what_runs_in_the_background_or_a_turn_at_work_is_best_compacted_and_a_quiet_session_best_begun_anew() {
     let (said, choices) = offered(&row("c", "claude", 301_400, "idle", 0));
-    assert_eq!(said, "This conversation holds 301k tokens; your limit is 200k.");
+    assert_eq!(said, "This conversation holds 301k tokens; your limit is 300k.");
     assert_eq!(choices, [("C", false), ("E", true), ("X", false), ("N", false)]);
     assert_eq!(offered(&row("c", "claude", 301_400, "idle", 2)).1, [("C", true), ("E", false), ("X", false), ("N", false)]);
     assert_eq!(offered(&row("c", "agy", 301_400, "working", 0)).1, [("C", true), ("E", false), ("X", false), ("N", false)]);
@@ -42,12 +48,22 @@ fn what_runs_in_the_background_or_a_turn_at_work_is_best_compacted_and_a_quiet_s
     let mut bot = row("c", "claude", 301_400, "idle", 0);
     bot.bot = "b1".into();
     assert_eq!(offered(&bot).1, [("C", false), ("E", true), ("N", false)], "a pinned Bot always lives");
-    assert_eq!(offered(&row("c", "claude", 12_000, "idle", 0)).0, "This conversation holds 12k tokens, less than your limit of 200k.");
+    assert_eq!(offered(&row("c", "claude", 12_000, "idle", 0)).0, "This conversation holds 12k tokens, less than your limit of 300k.");
+}
+
+#[test]
+fn a_compaction_that_waits_is_said_and_not_offered_again() {
+    let (said, choices) = offered(&Row { compaction: "waits".into(), ..row("c", "claude", 301_000, "working", 0) });
+    assert!(said.ends_with("It is compacted when this turn ends: you asked for it."), "{said}");
+    assert_eq!(choices, [("E", false), ("X", false), ("N", false)]);
+    let (said, choices) = offered(&Row { compacts_at: Some(267_000), ..row("c", "claude", 230_000, "idle", 0) });
+    assert_eq!(said, "This conversation holds 230k tokens; its program compacts it by itself at 267k.");
+    assert_eq!(choices[0].0, "C", "a click on the square offers it all the same");
 }
 
 #[test]
 fn what_ends_with_the_program_is_said() {
-    let means = |r: &Row, key: &str| question(r, 200_000).1.into_iter().find(|c| c.key == key).unwrap().means;
+    let means = |r: &Row, key: &str| question(r, 300_000).1.into_iter().find(|c| c.key == key).unwrap().means;
     assert!(means(&row("c", "claude", 301_000, "idle", 2), "E").ends_with("2 background tasks end with it."));
     assert!(means(&row("c", "claude", 301_000, "idle", 1), "X").ends_with("1 background task ends with it."));
     assert!(means(&row("c", "claude", 301_000, "idle", 0), "E").ends_with("Same name, folder and model."));

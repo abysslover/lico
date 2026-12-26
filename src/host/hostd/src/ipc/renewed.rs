@@ -103,6 +103,7 @@ pub(super) fn run(shared: &Arc<Shared>, session: &str, generation: i64) -> Reply
         }
         let (chosen, model) = (s.settings.model.clone(), s.model.clone());
         keep_model(&mut s);
+        s.waiting.clear(); // (it was for the conversation that ends here; its words are in the record)
         s.generation += 1; // every target of the old execution is stale from now on
         (cut, s.codex_thread.take(), chosen, model)
     };

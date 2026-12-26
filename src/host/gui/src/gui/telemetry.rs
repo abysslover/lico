@@ -73,17 +73,18 @@ pub fn fmt_reset(now: u64, resets_at: Option<u64>) -> String {
 }
 
 /// How full the conversation is (M31-P07f): the words, their level and its colour. The words say the part of the model's window; the colour follows the person's own limit, as the square of the session
-/// does (M31-P07v): 301k in a window of a million are 29 percent, and over a limit of 200k. Without a size there is no part to say, so the tokens alone stand there.
-pub(crate) fn fill_part(fill: Option<(u64, Option<u64>)>) -> (String, &'static str, Color) {
+/// does (M31-P07v): 301k in a window of a million are 29 percent, and over a limit of 300k. Where the program makes it shorter by itself, the words say from where on (M31-P07x). Without a size there is no part to say, so the tokens alone stand there.
+pub(crate) fn fill_part(fill: Option<(u64, Option<u64>)>, compacts_at: Option<u64>) -> (String, &'static str, Color) {
     let Some((used, size)) = fill else { return ("Ctx:--".into(), "unknown", Color::rgb(0x88, 0x94, 0xA4)) };
-    let (level, ink) = match ctxrow::level_of((used, size)) {
+    let (level, ink) = match ctxrow::level_of((used, size), compacts_at) {
         lico_memguard::Level::Red => ("critical", Color::rgb(0xF6, 0x6E, 0x6E)),
         lico_memguard::Level::Orange => ("low", Color::rgb(0xF5, 0xBD, 0x58)),
         lico_memguard::Level::Ok => ("ok", Color::rgb(0x6B, 0xDC, 0x9B)),
     };
+    let itself = compacts_at.map_or(String::new(), |at| format!(", compacts itself at {}", ctxrow::tokens(at)));
     let words = match size {
-        None => format!("Ctx:{}", fmt_tokens(used)),
-        Some(size) => format!("Ctx:{}% ({}/{})", (used as f64 * 100.0 / size.max(1) as f64).round() as u64, fmt_tokens(used), fmt_tokens(size)),
+        None => format!("Ctx:{}{itself}", fmt_tokens(used)),
+        Some(size) => format!("Ctx:{}% ({}/{}){itself}", (used as f64 * 100.0 / size.max(1) as f64).round() as u64, fmt_tokens(used), fmt_tokens(size)),
     };
     (words, level, ink)
 }
@@ -400,7 +401,7 @@ impl App {
             return;
         }
         let listed = parts.is_some();
-        let (fill_text, fill_level, fill_col) = fill_part(self.selected_row().and_then(|r| r.fill));
+        let (fill_text, fill_level, fill_col) = fill_part(self.selected_row().and_then(|r| r.fill), self.selected_row().and_then(|r| r.compacts_at));
         let (model_text, tokens_text, quota_text, quota_level, quota_col, raw_cwd, global) = parts.unwrap_or_else(|| (String::new(), String::new(), String::new(), "", Color::rgb(0, 0, 0), String::new(), false));
         let s = self.ui.scale.max(1.0);
         let char_w = self.char_w() * s;
@@ -570,19 +571,21 @@ mod tests {
 
     #[test]
     fn the_strip_says_how_full_the_conversation_is_in_the_colours_of_the_persons_limit_and_no_part_without_a_size() {
-        let said = |fill| { let (text, level, _) = fill_part(fill); (text, level) };
+        let said = |fill| { let (text, level, _) = fill_part(fill, None); (text, level) };
         let table = [
             (None, "Ctx:--", "unknown"),
-            (Some((234_000, None)), "Ctx:234k", "critical"),
+            (Some((334_000, None)), "Ctx:334k", "critical"),
             (Some((124_000, Some(200_000))), "Ctx:62% (124k/200k)", "ok"),
             (Some((140_000, Some(200_000))), "Ctx:70% (140k/200k)", "low"),
             (Some((301_000, Some(1_050_000))), "Ctx:29% (301k/1.05M)", "critical"),
-            (Some((165_000, Some(1_050_000))), "Ctx:16% (165k/1.05M)", "low"),
+            (Some((250_000, Some(1_050_000))), "Ctx:24% (250k/1.05M)", "low"),
             (Some((182_000, Some(200_000))), "Ctx:91% (182k/200k)", "critical"),
         ];
         for (fill, text, level) in table {
             assert_eq!(said(fill), (text.to_string(), level));
         }
+        let (text, level, _) = fill_part(Some((230_000, Some(1_000_000))), Some(267_000));
+        assert_eq!((text.as_str(), level), ("Ctx:23% (230k/1.00M), compacts itself at 267k", "low"));
     }
 
     #[test]

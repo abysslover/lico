@@ -1,4 +1,4 @@
-# lico-memguard 0.1.1
+# lico-memguard 0.1.2
 
 Requested by the owner in the chat, 2026-11-17; the spec wording approved by the lead, to be confirmed by the owner.
 
@@ -15,5 +15,7 @@ Pure decisions of the memory guard (M19-P01). No clock (milliseconds are passed 
 8. **Stalled (Slice D).** `stalled(working, quiet_secs, stall_secs)`: a WORKING session whose last activity is `stall_secs` seconds ago (the caller passes `DEFAULT_STALL_MIN` 10 minutes, as seconds, unless the owner says otherwise; 0 switches it off) is stalled; an idle session never is. `quiet_text(quiet_secs)` says "last activity N min ago" (minutes up to two hours, then hours, "just now" under a minute).
 
 ## Changes
+
+0.1.2: the limit of a conversation is 300,000 tokens, the warning 240,000 (they were 200,000 and 160,000) (M31-P07x).
 
 0.1.1: `ContextLimits`: what a conversation holds against the person's limit (M31-P07v).

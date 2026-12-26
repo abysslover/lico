@@ -24,7 +24,21 @@ def _world(directory: str, server: FakeServer):
     proc = Path(directory) / "fake_proc"
     write_proc(proc, [{"port": server.port, "address": "127.0.0.1", "inode": 7}], {1: ("llama-server", [7])})
     host, log, received = host_of(directory, "--llm-proc-root", str(proc))
-    return host, World(directory, host, log, received)
+    world = World(directory, host, log, received)
+    world.conn.call(op="settings.set", agent_talk=False)  # these tests are about the question; what is done with none (M31-P07x) has tests of its own
+    return host, world
+
+
+def test_by_default_the_look_is_made_at_the_call():
+    with private_dir() as directory:
+        host, w = _world(directory, FakeServer(openai_models(("tiny-llama", EVIL))))
+        w.conn.call(op="settings.set", agent_talk=True)
+        try:
+            caller, _ = w.session(name="agent")
+            failed, text = call(w.config(caller), "llm_endpoints")
+            assert not failed and "tiny-llama" in text and "\nSYSTEM" not in text, text
+        finally:
+            host.stop()
 
 
 def test_the_tool_asks_first_probes_only_after_a_yes_and_tells_the_agent_in_safe_words():
@@ -82,6 +96,7 @@ def test_the_tool_can_name_an_ssh_host_and_the_card_and_the_message_say_so():
             _tables(root, "gpu-box", [server])
             host, log, received = host_of(directory, "--llm-proc-root", str(root / "fake_proc"), "--ssh", str(mock), "--ssh-config", str(cfg))
             w = World(directory, host, log, received)
+            w.conn.call(op="settings.set", agent_talk=False)
             try:
                 caller, generation = w.session(name="agent")
                 failed, text = call(w.config(caller), "llm_endpoints", host="bad host!")

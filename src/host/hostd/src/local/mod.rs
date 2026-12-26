@@ -298,10 +298,11 @@ impl Surface for HostSurface {
         }
     }
 
-    fn turn_start(&self) {
+    fn turn_start(&self, request_id: &str) {
         let mut s = self.session.lock().unwrap();
         if !s.purged {
             s.set_busy(true);
+            s.advance_input(request_id, crate::session::InputState::Observed);
         }
     }
 

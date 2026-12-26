@@ -24,7 +24,7 @@ pub(super) fn session_of(lineage: &str) -> String {
 }
 
 /// The folder the session runs in on this machine, or none (the Bots place, another machine, an unknown session).
-fn folder_of(shared: &Shared, session: &str) -> Option<String> {
+pub(super) fn folder_of(shared: &Shared, session: &str) -> Option<String> {
     let found = core::find(shared, session)?;
     let s = found.lock().unwrap();
     if remote(shared, &s) {

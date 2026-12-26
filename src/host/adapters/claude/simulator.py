@@ -162,6 +162,16 @@ def handle_control_request(message):
             out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {"model": resolved}}})
     elif subtype == "apply_flag_settings":
         out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id}}) # a level it does not know is dropped without a word, as the real one does
+    elif subtype == "get_context_usage":
+        # as the real program (2.1.358): the point where it makes the conversation shorter by itself is 33,000 tokens before the window the person set; without a setting it is its own choice
+        try:
+            own = json.load(open(os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.environ.get("HOME", ""), ".claude"), "settings.json")))
+        except (OSError, ValueError):
+            own = {}
+        own = {**own, **(json.loads(args.settings) if args.settings else {})}
+        window, on = own.get("autoCompactWindow"), own.get("autoCompactEnabled", True)
+        point = {"autoCompactThreshold": (window or 400000) - 33000, "autocompactSource": "settings" if window else "experiment"} if on else {"autocompactSource": "auto"}
+        out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {"isAutoCompactEnabled": on, **point}}})
     elif subtype == "background_tasks":
         out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {}}})  # also when there is nothing to move
     elif subtype == "interrupt":
@@ -265,7 +275,10 @@ def mcp(server, method, params=None, number=None):
 def turn(message):
     global usage_state
     text = "".join(b.get("text", "") for b in message["message"]["content"] if b.get("type") == "text")
-    out({"type": "user", "uuid": message["uuid"], "session_id": session, "parent_tool_use_id": None, "isReplay": True, "message": message["message"]})
+    # as 2.1.358: that it began on a message is said of every one, and a command (`/compact`) is not replayed under the number it came with
+    out({"type": "command_lifecycle", "command_uuid": message["uuid"], "state": "started", "uuid": str(uuid.uuid4()), "session_id": session})
+    if text != "/compact":
+        out({"type": "user", "uuid": message["uuid"], "session_id": session, "parent_tool_use_id": None, "isReplay": True, "message": message["message"]})
     init()
     if text == "crash":
         sys.exit(3)

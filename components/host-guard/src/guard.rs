@@ -286,7 +286,7 @@ pub fn limits(state_dir: &Path) -> Limits {
     read_config(state_dir).limits
 }
 
-/// What a conversation may hold before the person is asked (the owner's `memory.json`, else 160,000 and 200,000 tokens): sent in every `status` reply, as the limits of memory are.
+/// What a conversation may hold before the person is asked (the owner's `memory.json`, else 240,000 and 300,000 tokens): sent in every `status` reply, as the limits of memory are.
 pub fn context_limits(state_dir: &Path) -> ContextLimits {
     read_config(state_dir).context
 }
@@ -574,11 +574,11 @@ mod tests {
     #[test]
     fn the_limit_of_a_conversation_is_the_owners_number_and_the_warning_follows_it() {
         let of = |text: &str| { let c = parse_config(text).context; (c.warn, c.limit) };
-        assert_eq!(of("{}"), (160_000, 200_000));
+        assert_eq!(of("{}"), (240_000, 300_000));
         assert_eq!(of(r#"{"context_limit": 300000}"#), (240_000, 300_000));
         assert_eq!(of(r#"{"context_limit": 300000, "context_warn": 100000}"#), (100_000, 300_000));
         for bad in [r#"{"context_limit": 0}"#, r#"{"context_limit": "200k"}"#, r#"{"context_limit": 1000, "context_warn": 1000}"#, r#"{"context_warn": 5}"#] {
-            assert_eq!(of(bad), (160_000, 200_000), "{bad}");
+            assert_eq!(of(bad), (240_000, 300_000), "{bad}");
         }
     }
 

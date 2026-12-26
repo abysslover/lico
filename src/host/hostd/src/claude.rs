@@ -22,6 +22,8 @@ use crate::core::{self, Shared};
 use lico_text::lines::{self, Line};
 use crate::session::{InputState, Session, State, MAX_APPROVALS};
 
+mod context;
+
 const MAX_LINE: usize = 256 * 1024;
 const MAX_RECORD: usize = 4096;
 /// The longest line of what the agent says: a paragraph is one line, and what is over the bound is nowhere to be seen (`M31-P07q`; it was `MAX_RECORD`).
@@ -42,6 +44,7 @@ pub struct Link {
     pending_inputs: HashMap<String, String>, // uuid given to the provider -> host request id, until replayed
     approvals: HashMap<i64, (String, Value)>, // approval number -> (provider request id, the tool input to hand back)
     usage_seq: u64,
+    context: context::Context, // when to ask where the program makes the conversation shorter by itself
     words_wait: bool, // the person wrote while a turn runs, and the program has not taken it yet (`make_way`)
     turn_issue: Option<&'static str>, // what the assistant message of the turn in progress named as an issue of the account (`account_issue`), until the result of the turn
 }
@@ -86,7 +89,8 @@ pub fn control(s: &mut Session, token: &str, what: &str, value: &str) -> Result<
         "effort" => json!({"subtype": "apply_flag_settings", "settings": {"effortLevel": value}}),
         _ => return Err("bad_request"),
     };
-    let link = claude_ref(&s.claude).ok_or("session_disconnected")?;
+    let link = claude_mut(&mut s.claude).ok_or("session_disconnected")?;
+    link.context.again();
     send(link, json!({"type": "control_request", "request_id": token, "request": request}), None)
 }
 
@@ -251,6 +255,8 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         crate::tokens::observe_fill(&id, last.used, 0); // how full the conversation was when it was last answered (M31-P07f); the size of the window comes with the first result
     }
     let model_opt = model_opt.or(last.model);
+    let home = remote_acct.is_none().then(|| crate::claude_home::home_of(shared, bound.as_deref(), &crate::chats_port::HostAccountsPort)).flatten();
+    let settings_file = home.map(|home| home.join("settings.json"));
     let mut broker: Option<std::sync::Arc<std::sync::atomic::AtomicBool>> = None;
     let stop_broker = |broker: &Option<std::sync::Arc<std::sync::atomic::AtomicBool>>| {
         if let Some(stop) = broker {
@@ -268,6 +274,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
             resume.as_deref(),
             model_opt.as_deref(),
             effort_opt.as_deref(),
+            &crate::claude_home::own_compaction(), // the person's settings file is not on that computer
         )?;
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         (cmd, None)
@@ -303,7 +310,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         }
         // The tool connection is on the loopback. A proxy that the person's own Claude settings give the program (the `env` block of the user settings, which
         // `--setting-sources user` still reads) would catch that connection and the tool would fail without a word, so the loopback is exempt at every start and
-        // every resume. A `NO_PROXY` the person's settings set themselves replaces this one: the host does not read their settings.
+        // every resume. A `NO_PROXY` the person's settings set themselves replaces this one: the host does not read that.
         command.env("NO_PROXY", LOOPBACK).env("no_proxy", LOOPBACK);
         command.env("LICO_SESSION", &id); // the id of its own session, so that what the program starts can name the session it runs in (`M31-P04`): a name of Lico's own, nothing of the host
         match bound {
@@ -313,6 +320,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                     let accounts = crate::accounts::of(shared).lock().unwrap();
                     (accounts.homes(&account).ok_or("busy")?, accounts.credential_ref(&account))
                 };
+                let mut given = crate::claude_home::compaction_for(&homes.provider_home); // measured with 2.1.358: `--settings` counts as a setting of the person (`autocompactSource`)
                 command.env("HOME", homes.home).env(homes.variable, homes.provider_home);
                 if let Some(reference) = credential {
                     // the key reaches the provider only through a helper that asks this session's broker: the command names a
@@ -321,7 +329,10 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                     let stop = crate::broker::serve(shared.cfg.cred_bin.clone(), shared.cfg.cred_args.clone(), shared.cfg.cred_dir.clone(), name.clone(), reference).map_err(|_| "busy")?;
                     broker = Some(stop);
                     let helper = format!("{} {} --data-dir {} broker --name {}", shell_quote(&shared.cfg.cred_bin.to_string_lossy()), shared.cfg.cred_args.join(" "), shell_quote(&shared.cfg.cred_dir.to_string_lossy()), name);
-                    command.arg("--settings").arg(json!({"apiKeyHelper": helper}).to_string());
+                    given.insert("apiKeyHelper".into(), json!(helper));
+                }
+                if !given.is_empty() {
+                    command.arg("--settings").arg(Value::Object(given).to_string());
                 }
             }
             // A session with no account runs in the person's own home, with the person's own sign-in, hooks and skills, and is given three names of the desktop session
@@ -396,9 +407,10 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         s.process_group = true;
         s.broker_stop = broker;
         s.provider = "claude";
-        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, words_wait: false, turn_issue: None };
+        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, context: context::Context::new(settings_file), words_wait: false, turn_issue: None };
         request_models(&mut link);
         request_usage(&mut link);
+        context::started(&s.id, &mut link);
         s.claude = Some(Box::new(link));
         s.set_state(State::Running);
         if let Some(provider_session) = &resume {
@@ -512,6 +524,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             let key = crate::quota::session_key(s.provider, s.account.as_deref());
             crate::quota::observe_claude_usage(&key, &resp["response"]);
         }
+        context::answered(&s.id, resp);
         return;
     }
     s.heard();
@@ -600,8 +613,19 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
                 record(&mut s, &format!("[account issue] {issue}"));
             }
         }
+        // what became of a message we sent (its `uuid` is ours): the program began on it. A command (`/compact`) is not replayed under our number, so this is all that is said of it
+        // (measured with 2.1.358, M31-P07x)
+        Some("command_lifecycle") if message["state"] != "queued" => {
+            let taken = message["command_uuid"].as_str().and_then(|uuid| claude_mut(&mut s.claude)?.pending_inputs.remove(uuid));
+            if let Some(request_id) = taken {
+                if let Some(link) = claude_mut(&mut s.claude).filter(|link| link.pending_inputs.is_empty()) { link.words_wait = false; }
+                if message["state"] == "started" { s.set_busy(true); } // it waited for the turn before it, whose result said idle
+                s.advance_input(&request_id, InputState::Observed);
+            }
+        }
         Some("system") if message["subtype"] == "compact_boundary" => {
             crate::tokens::observe_claude_compacted(&s.id, message);
+            s.compacting = false;
             record(&mut s, crate::tokens::COMPACTED);
         }
         Some("system") if message["subtype"] == "background_tasks_changed" => s.background = background_of(message),
@@ -645,6 +669,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             if let Some(link) = claude_mut(&mut s.claude) {
                 request_usage(link);
             }
+            context::turn_ended(&mut s);
             crate::calls::flush_deferred(&mut s);
             notify_event = Some((false, s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
         }

@@ -24,14 +24,28 @@ pub fn archive(shared: &Arc<Shared>, provider: &str, conversation: &str, on: boo
             if s.state == State::Running && s.busy {
                 return Err("busy"); // nothing at work is cut
             }
-            open.push((s.id.clone(), s.generation, s.state));
+            let told = s.codex_thread.is_some() || lico_driver::get(s.provider).is_some();
+            open.push((s.id.clone(), s.generation, s.state, told, s.has_conversation()));
         }
         let bots = lico_bots::bots::load(state).unwrap_or_default();
-        if bots.iter().any(|bot| open.iter().any(|(id, _, _)| *id == bot.session)) {
+        if bots.iter().any(|bot| open.iter().any(|(id, ..)| *id == bot.session)) {
             return Err("bot_pinned"); // a pinned Bot always lives
         }
-        for (id, generation, _) in open.iter().filter(|(_, _, state)| matches!(state, State::Running | State::Disconnected)) {
-            crate::lifecycle::session_close_opts(shared, id, *generation as i64, Some("keep"), false, true)?;
+        for (id, generation, _, told, spoken) in open.iter().filter(|(_, _, state, ..)| matches!(state, State::Running | State::Disconnected)) {
+            // a session in which nothing was said has no tab to be brought back from Chats, so a close that hides its tab is refused; here it is not lost: its card stays in the archive (M31-P07x)
+            // (the program of Claude Code tells its own id with the first turn: until then there is nothing to close by, and the program is ended here)
+            if *told {
+                crate::lifecycle::session_close_opts(shared, id, *generation as i64, Some("keep"), false, *spoken)?;
+            }
+            if let Some(found) = find(shared, id).filter(|_| !(*told && *spoken)) {
+                let mut s = found.lock().unwrap();
+                if !told && s.state == State::Running {
+                    crate::lifecycle::end_program(&mut s);
+                    crate::program::of_kind(s.provider).note(&mut s, "[session closed]");
+                }
+                s.tab_closed = true;
+                crate::flags::mark_dirty();
+            }
             crate::guard::record(id, None); // the memory guard does not bring it back
         }
     }

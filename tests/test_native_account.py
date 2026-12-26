@@ -224,6 +224,7 @@ def test_the_tool_create_keeps_a_native_caller_native_and_an_agent_may_ask_for_n
         host, log, received = host_of(directory)
         try:
             w = World(directory, host, log, received)
+            assert w.conn.call(op="settings.set", agent_talk=False)["ok"] == 1  # (the question is what this test looks at)
             managed = account(w.conn, "ClaudeWork", "claude")
             assert w.conn.call(op="settings.set", native_claude="on")["ok"] == 1
             nat = w.conn.call(op="session.create", kind="claude", account="native-claude", cwd=str(project), name="Nat")

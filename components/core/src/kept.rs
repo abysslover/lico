@@ -33,4 +33,7 @@ pub struct Entry {
     pub settings: Settings,
     pub tokens: Option<(u64, u64)>,
     pub tab_closed: bool,
+    pub waiting: Vec<(String, String)>, // what waited for the program when the host ended: request id and text
+    pub made_by: Option<String>, // the session whose agent asked for this one
+    pub hops: (u32, u64), // how many sessions in a row forwarded the text it works on, and when that was said
 }

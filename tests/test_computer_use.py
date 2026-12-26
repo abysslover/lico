@@ -24,6 +24,7 @@ from tests.gui_helpers import row_centre
 from tests.domain_helpers import World, config_of, rpc
 
 EXE = HOSTD_DIR / "lico"
+WHY = "to try the menu of a program that only runs there"
 
 
 def host_with_err(directory, display, extra_env=None):
@@ -167,7 +168,7 @@ def test_idle_virtual_display_is_reaped_automatically():
 def test_real_screen_audit_log_never_records_typed_secrets_and_cli_stop_revokes(world):
     canary = "SECRET_TYPED_CANARY_8842"
     sid, gen = world.session(name="auditor")
-    first = json.loads(call_tool(world, sid, action="look", target="real")["content"][0]["text"])
+    first = json.loads(call_tool(world, sid, action="look", target="real", why=WHY)["content"][0]["text"])
     assert first["status"] == "pending" and first["target"] == "real"
     aid = first["approval_id"]
     assert world.conn.call(op="approval.answer", session=sid, generation=gen, approval_id=aid, answer="allow", keep=True)["error"] == "bad_request"
@@ -179,7 +180,7 @@ def test_real_screen_audit_log_never_records_typed_secrets_and_cli_stop_revokes(
     assert canary not in err_text
     stopped = cli_run(world.host.socket, "real-screen", "stop", "--session", sid)
     assert stopped.returncode == 0 and json.loads(stopped.stdout)["stopped"] == 1
-    again = json.loads(call_tool(world, sid, action="look", target="real")["content"][0]["text"])
+    again = json.loads(call_tool(world, sid, action="look", target="real", why=WHY)["content"][0]["text"])
     assert again["status"] == "pending"
 
 
@@ -206,7 +207,7 @@ def test_real_screen_is_off_by_default_gated_and_stopped_from_gui_button_and_hot
             assert w.ui()["real_screen"]["active"] is False
 
             # 1. Default off: target="real" returns pending and puts a host-owned card on the row
-            _, body = rpc(cfg, "tools/call", {"name": "computer", "arguments": {"action": "look", "target": "real"}})
+            _, body = rpc(cfg, "tools/call", {"name": "computer", "arguments": {"action": "look", "target": "real", "why": WHY}})
             pending = json.loads(body["result"]["content"][0]["text"])
             assert pending["status"] == "pending" and pending["target"] == "real"
             aid = pending["approval_id"]
@@ -224,7 +225,7 @@ def test_real_screen_is_off_by_default_gated_and_stopped_from_gui_button_and_hot
             assert "left" in rs["banner"]
 
             # 3. Real-screen actions succeed inside the active grant
-            _, look_res = rpc(cfg, "tools/call", {"name": "computer", "arguments": {"action": "look", "target": "real"}})
+            _, look_res = rpc(cfg, "tools/call", {"name": "computer", "arguments": {"action": "look", "target": "real", "why": WHY}})
             assert look_res["result"]["isError"] is False
             look_meta = json.loads(look_res["result"]["content"][0]["text"])
             assert look_meta["target"] == "real" and look_meta["seconds_left"] > 0
@@ -234,7 +235,7 @@ def test_real_screen_is_off_by_default_gated_and_stopped_from_gui_button_and_hot
             wid = w.window_id()
             subprocess.run(["xdotool", "mousemove", "--window", wid, str(int((sr[0] + sr[2]) / 2)), str(int((sr[1] + sr[3]) / 2)), "click", "1"], env=w.env, check=True)
             wait_for(lambda: w.ui()["real_screen"]["active"] is False)
-            _, again = rpc(cfg, "tools/call", {"name": "computer", "arguments": {"action": "look", "target": "real"}})
+            _, again = rpc(cfg, "tools/call", {"name": "computer", "arguments": {"action": "look", "target": "real", "why": WHY}})
             assert json.loads(again["result"]["content"][0]["text"])["status"] == "pending"
 
             # 5. Allow again, then revoke via Ctrl+Alt+Esc global hotkey in GUI
@@ -243,6 +244,48 @@ def test_real_screen_is_off_by_default_gated_and_stopped_from_gui_button_and_hot
             wait_for(lambda: w.ui()["real_screen"]["active"] is True)
             subprocess.run(["xdotool", "key", "ctrl+alt+Escape"], env=w.env, check=True)
             wait_for(lambda: w.ui()["real_screen"]["active"] is False)
+
+
+def test_a_session_of_a_project_asks_for_the_real_screen_with_a_card_of_the_dashboard(world, tmp_path):
+    conn = world.conn
+    sid, _ = world.session(name="desk", cwd=str(tmp_path))
+    bare = call_tool(world, sid, action="look", target="real")
+    assert bare["isError"] and "say in `why`" in bare["content"][0]["text"], "with no reason nobody is asked"
+    own = call_tool(world, sid, action="look")
+    assert own["isError"] is False, "its own hidden screen asks nothing"
+
+    def forged(title):
+        options = json.dumps([{"id": "Y", "text": "yes", "pro": "p"}, {"id": "N", "text": "no", "con": "c"}])
+        _, body = rpc(world.config(sid), "tools/call", {"name": "decision", "arguments": {"action": "ask", "title": title, "options": options, "recommend": "Y. fine"}})
+        return json.loads(body["result"]["content"][0]["text"])["card"]
+
+    def active():
+        return [r["session"] for r in conn.call(op="status")["real_screen"]]
+
+    asked = json.loads(call_tool(world, sid, action="look", target="real", why=WHY)["content"][0]["text"])
+    card = conn.call(op="decision.get", dir=str(tmp_path), card=asked["approval_id"])
+    assert asked["status"] == "pending" and card["state"] == "open" and WHY in card["body"] and "approvals" not in status_of(conn, sid), (asked, card)
+    again = json.loads(call_tool(world, sid, action="look", target="real", why=WHY)["content"][0]["text"])
+    assert again["already_pending"] is True and again["approval_id"] == asked["approval_id"], "one question at a time"
+    other = json.loads(call_tool(world, sid, action="look", target="real", why="Another reason, which the person has to read first.")["content"][0]["text"])
+    assert other["approval_id"] != asked["approval_id"], "a yes is to the reason the person read"
+    assert conn.call(op="decision.get", dir=str(tmp_path), card=asked["approval_id"])["state"] == "withdrawn"
+    asked = other
+    fake = forged(card["title"])
+    conn.call(op="decision.answer", dir=str(tmp_path), card=fake, option="Y")
+    assert active() == [], "a card an agent wrote itself opens nothing"
+
+    assert conn.call(op="decision.answer", dir=str(tmp_path), card=asked["approval_id"], option="Y")["ok"] == 1
+    assert active() == [sid]
+    seen = call_tool(world, sid, action="look", target="real")
+    assert seen["isError"] is False and json.loads(seen["content"][0]["text"])["target"] == "real"
+    conn.call(op="decision.change", dir=str(tmp_path), card=asked["approval_id"], option="N")
+    assert active() == [], "the answer taken back ends it"
+    conn.call(op="decision.change", dir=str(tmp_path), card=asked["approval_id"], option="Y")
+    assert active() == [sid], "a yes after a no is a yes"
+    assert conn.call(op="real_screen.stop")["ok"] == 1
+    conn.call(op="decision.change", dir=str(tmp_path), card=asked["approval_id"], option="Y", note="as I said")
+    assert active() == [], "a note written to the answer does not start the control again"
 
 
 def read_png_bytes(raw: bytes):
@@ -255,3 +298,27 @@ def read_png_bytes(raw: bytes):
 def _window_mapped(display: str) -> bool:
     out = subprocess.run(["xwininfo", "-display", display, "-root", "-tree"], capture_output=True, text=True).stdout
     return "xmessage" in out.lower()
+
+
+def test_a_yes_to_the_real_screen_counts_after_the_host_was_replaced(real_x, tmp_path):
+    """M31-P07x: the card stays open over a new version of the host, and a yes to it gave nothing and told nobody."""
+    with private_dir() as directory:
+        host, log, received = host_with_err(directory, real_x)
+        try:
+            world = World(directory, host, log, received)
+            sid, generation = world.session(name="desk", cwd=str(tmp_path))
+            world.first_turn(sid, generation)
+            asked = json.loads(call_tool(world, sid, action="look", target="real", why=WHY)["content"][0]["text"])["approval_id"]
+            registry = Path(directory) / "registry" / "sessions.json"
+            wait_for(lambda: [e for e in json.loads(registry.read_text())["sessions"] if e["session"] == sid and e["provider_session"]])
+        finally:
+            host.stop()
+        host, log, received = host_with_err(directory, real_x)
+        try:
+            conn = Conn(host.socket)
+            back = conn.call(op="session.resume", session=sid, generation=status_of(conn, sid)["generation"])
+            assert back["ok"] == 1, back
+            assert conn.call(op="decision.answer", dir=str(tmp_path), card=asked, option="Y")["ok"] == 1
+            assert [r["session"] for r in conn.call(op="status")["real_screen"]] == [sid]
+        finally:
+            host.stop()

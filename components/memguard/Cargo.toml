@@ -1,6 +1,6 @@
 [package]
 name = "lico-memguard"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "The memory guard's pure decisions: levels, episodes, who closed a session, the resume queue with a gap, the loop guard, the idle test and the warning text."
 publish = false

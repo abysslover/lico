@@ -74,11 +74,15 @@ pub fn load(dir: &Path, accounts: &crate::accounts::Accounts) -> Result<Vec<crat
             Some(Value::Bool(b)) => *b,
             _ => return Err(format!("sessions.json has invalid tab_closed for {session}")),
         };
+        let text_of = |v: &Value| v.as_str().map(str::to_string);
+        let waiting = value["waiting"].as_array().into_iter().flatten().filter_map(|w| Some((text_of(&w[0])?, text_of(&w[1])?))).collect();
         out.push(crate::kept::Entry {
             session, provider, generation, account, credential_generation: value["credential_generation"].as_u64().unwrap_or(0),
             provider_session, state_at: value["state_at"].as_u64().unwrap_or(0),
             last_active_at: value["last_active_at"].as_u64().unwrap_or(0),
-            auto_title, account_removed, settings, tokens, tab_closed,
+            auto_title, account_removed, settings, tokens, tab_closed, waiting,
+            made_by: text_of(&value["made_by"]),
+            hops: (value["hops"][0].as_u64().map_or(0, |n| n.min(1000) as u32), value["hops"][1].as_u64().unwrap_or(0)),
             mode: if value["mode"] == "default" { "default" } else { "auto" },
         });
     }
@@ -115,6 +119,15 @@ pub fn save(shared: &Shared) {
             if s.tab_closed {
                 record.insert("tab_closed".into(), json!(true));
             }
+            if !s.waiting.is_empty() {
+                record.insert("waiting".into(), json!(s.waiting));
+            }
+            if let Some(by) = &s.made_by {
+                record.insert("made_by".into(), json!(by));
+            }
+            if s.incoming_hops > 0 {
+                record.insert("hops".into(), json!([s.incoming_hops, s.hops_set_at]));
+            }
             record.extend(crate::settings_record::settings_record_fields(&s.settings));
             Some(Value::Object(record))
         })
@@ -139,7 +152,8 @@ pub fn recover(shared: &Arc<Shared>) -> Result<usize, String> {
     };
     for value in read(&shared.cfg.registry_dir)? {
         let said = |key: &str| value["context"][key].as_u64().unwrap_or(0);
-        crate::tokens::observe_fill(value["session"].as_str().unwrap_or(""), said("used"), said("size")); // how full each conversation was (M31-P07f); a record without it says nothing
+        crate::tokens::observe_fill(value["session"].as_str().unwrap_or(""), said("used"), said("size"));
+        crate::tokens::observe_compacts_at(value["session"].as_str().unwrap_or(""), value["context"]["compacts_at"].as_u64()); // how full each conversation was (M31-P07f); a record without it says nothing
     }
     let count = entries.len();
     for entry in entries {

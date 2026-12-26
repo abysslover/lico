@@ -36,6 +36,9 @@ pub fn llm_endpoints(shared: &Shared, caller: &str, arguments: &Map<String, Valu
     };
     let who = format!("search for Local LLM servers on {place}");
     let card = format!("find Local LLM servers | listening ports of the user's own processes on {place} | GET /v1/models and /api/tags only, nothing stored");
+    if pending::unasked(shared) {
+        return perform(shared, caller, target, "");
+    }
     let asked = pending::ask(shared, caller, &Request { tool: "llm_endpoints", target, who: &who, card: &card, text: "" }, pending::now(), pending::held_text())?;
     let (id, again) = match asked {
         Asked::New(id) => (id, false),

@@ -1,4 +1,4 @@
-# lico-local 0.0.10: the specification
+# lico-local 0.0.11: the specification
 
 **Purpose.** Run a model server on this machine as a session of its own: ask it over loopback (OpenAI or Ollama), keep the conversation in an owner-only record that survives a stop and a resume, run the tool loop with a limit on rounds, calls, time and answer size, fit the conversation to the model's window by whole turns and say so, send a key only when the server asks for one and never write it anywhere, and say in plain words how a turn ended. It owns no session, account, socket, log or keyring: whatever has to reach the person (a line, a tool, the end of a turn) goes through the port `Surface` that the host implements for one session.
 
@@ -49,3 +49,7 @@ A change of what is sent to a server, of the record format, of the words of an e
 ## Tests
 
 Unit tests (`src/tests.rs`, 6): the end lines for every kind of end and every kind of failure, the words for a record that cannot be opened, what `accepts` takes. The contract (`tests/contract.rs`, 13), through the public names and a `Surface` that records what the host would be told, against the fake server: the stream and the record and the request; a tool call, a refusal and a picture; a waiting tool and the next message; the key; a cut answer and a gone server; the stop, the record and the purge; the full queue and a second start on the same record; a record in a place (`tests/record_place.rs`, 3: the turns go into the place, a new start goes on with them, a purge leaves the place, a place that stops answering fails the turn in plain words and one that another holds does not start); a torn and a damaged record and a surface that refuses; a server with no tools; the window; an Ollama server; SSH/local cwd grounding in the system prompt. The host's side (the real log and state, the host's tools and cards, close, resume, purge) is the host's own hub tests, and the real executable is checked by the four system tests of `tests/system_tests.toml`.
+
+## Changes
+
+0.0.11: `Surface::turn_start` is given the request id of the input whose turn starts, so that the host knows which inputs wait no longer (M31-P07x).

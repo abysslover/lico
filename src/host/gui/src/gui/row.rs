@@ -42,6 +42,9 @@ pub struct Row {
     pub issue: String,
     pub mode: String,
     pub background: u32,    // the background tasks that run, as the program says (Claude): 0 when none, or when it does not say
+    pub compaction: String, // `waits`: the conversation is made shorter when this turn ends; `runs`: it is being made shorter; else empty (M31-P07x)
+    pub compacts_awaited: bool, // the program was asked for that and has not answered yet
+    pub compacts_at: Option<u64>, // from how many tokens on the program makes the conversation shorter by itself, as the person set it there
     pub busy_since: u64,    // the host's start of the open turn (unix seconds), 0 when none
     pub last_event_at: u64, // when the provider last said anything
     pub stalled: bool,      // the host's own judgement: working, nothing to answer, and silent for its stall time
@@ -190,6 +193,7 @@ impl Row {
             tab_closed: entry["tab_closed"].as_bool().unwrap_or(false),
             approvals, asks, makes, reads, real_screens, screen_tools,
             virtual_display: clean(&text("virtual_display")), issue: text("account_issue"), mode: text("mode"),
+            compaction: text("compaction"), compacts_awaited: entry["context"]["compacts_awaited"] == true, compacts_at: entry["context"]["compacts_at"].as_u64().filter(|&at| at > 0),
             background: number("background") as u32, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
             workspace: entry["workspace"].as_str().map(str::to_string), cwd: clean(&text("cwd")), name: clean(&text("name")), auto_title: clean(&text("auto_title")), last_active_at,
             finished_seq: entry["finished_seq"].as_i64().filter(|&n| n >= 0),
@@ -330,9 +334,17 @@ impl Row {
         }
     }
 
-    /// ` | BG: 2`: the background tasks that run beside the turn, also of a session that is idle; nothing when there are none.
+    /// ` | BG: 2`: the background tasks that run beside the turn, also of a session that is idle; nothing when there are none. After it what is to become of the conversation: a `/compact` that
+    /// waits for the end of the turn, or runs (M31-P07x).
     pub fn background_part(&self) -> String {
-        if self.background == 0 || self.state != "running" { String::new() } else { format!(" | BG: {}", self.background) }
+        if self.state != "running" { return String::new(); }
+        let tasks = if self.background == 0 { String::new() } else { format!(" | BG: {}", self.background) };
+        let compaction = match self.compaction.as_str() {
+            "waits" => " | compacts after this turn",
+            "runs" => " | compacting",
+            _ => "",
+        };
+        format!("{tasks}{compaction}")
     }
 
     /// The state and the age for the narrow list: the clock of an open turn in place of the coarse age.

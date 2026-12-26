@@ -65,6 +65,10 @@ pub trait ScreenToolsHost: Send + Sync {
     fn take_grant(&self, caller: &str, tool: &str, target: &str, now: u64) -> bool;
     /// Store a single-use grant for `(tool, target)` at `now`.
     fn give_grant(&self, caller: &str, tool: &'static str, target: &str, now: u64) -> bool;
+    /// Whether a picture, a read and a write are done with no question to the person (their standing word). Never asked for the person's own screen, which always needs their yes.
+    fn unasked(&self) -> bool {
+        false
+    }
     /// Sweep expired pending requests on `caller`.
     fn sweep_pending(&self, caller: &str);
     /// Queue a pending approval card on `caller`'s row.

@@ -1,9 +1,10 @@
 //! The home of the Claude Code program that the host gives a session. The reader of the program's record (`lico_claude_record`) is handed a home and knows nothing of accounts;
 //! which home is a question for the accounts of the host, so it is answered here.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use lico_core::core::Shared;
+use serde_json::{json, Map, Value};
 
 use crate::port::AccountsPort;
 
@@ -19,6 +20,43 @@ pub fn home_of(shared: &Shared, account: Option<&str>, port: &dyn AccountsPort) 
         Some(account) => absolute(port.provider_home(shared, account)?),
         None => default_home(),
     }
+}
+
+/// The two settings of Claude Code that say when it makes a conversation shorter by itself.
+const WINDOW: &str = "autoCompactWindow";
+const COMPACTION: [&str; 2] = ["autoCompactEnabled", WINDOW];
+/// More than a settings file of a person holds.
+const MAX_SETTINGS: u64 = 1024 * 1024;
+
+/// What the person set for their own Claude Code about making a conversation shorter, and what the home of an account does not say itself (M31-P07x): a session that is bound to an account is
+/// started with it (`--settings`), so that a conversation is as long there as everywhere else. Only these values are read; nothing else of the file leaves this function.
+pub fn compaction_for(account_home: &Path) -> Map<String, Value> {
+    compaction_of(default_home().as_deref(), Some(account_home))
+}
+
+/// The same for an account whose home is on another computer, where the host reads no file.
+pub fn own_compaction() -> Map<String, Value> {
+    compaction_of(default_home().as_deref(), None)
+}
+
+fn compaction_of(own: Option<&Path>, account_home: Option<&Path>) -> Map<String, Value> {
+    if !account_home.map(said_in).unwrap_or_default().is_empty() {
+        return Map::new(); // the account has its own word about it
+    }
+    own.map(said_in).unwrap_or_default()
+}
+
+/// What the settings file of a home says of it: the two settings, and the window of a model (`/autocompact` writes it there, and the help of 2.1.358 says that it goes before the general one).
+fn said_in(home: &Path) -> Map<String, Value> {
+    let path = home.join("settings.json");
+    let usable = std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_SETTINGS);
+    let file: Value = usable.then(|| std::fs::read(&path).ok()).flatten().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    let mut said: Map<String, Value> = COMPACTION.iter().filter(|key| file[**key].is_boolean() || file[**key].is_u64()).map(|key| (key.to_string(), file[*key].clone())).collect();
+    let of_models: Map<String, Value> = file["modelSettings"].as_object().into_iter().flatten().filter(|(_, of)| of[WINDOW].is_u64()).map(|(model, of)| (model.clone(), json!({WINDOW: of[WINDOW]}))).collect();
+    if !of_models.is_empty() {
+        said.insert("modelSettings".into(), Value::Object(of_models));
+    }
+    said
 }
 
 /// The host's own home for the program, given the two variables it is made from.
@@ -43,5 +81,26 @@ mod tests {
         assert_eq!(host_home(var("cfg"), var("/users/p")), None, "a relative CLAUDE_CONFIG_DIR is no home, and the other variable is not tried instead");
         assert_eq!(host_home(None, var("home/p")), None);
         assert_eq!(host_home(None, None), None);
+    }
+
+    #[test]
+    fn an_account_is_given_the_persons_own_length_of_a_conversation_and_nothing_else_of_the_file() {
+        let root = std::env::temp_dir().join(format!("lico-compaction-{}", std::process::id()));
+        let (own, account) = (root.join("own"), root.join("account"));
+        for dir in [&own, &account] { std::fs::create_dir_all(dir).unwrap(); }
+        assert!(compaction_of(Some(&own), Some(&account)).is_empty(), "no file, no word");
+        std::fs::write(own.join("settings.json"), r#"{"autoCompactEnabled": true, "autoCompactWindow": 300000, "env": {"A_NAME": "x"}, "model": "m"}"#).unwrap();
+        assert_eq!(serde_json::to_string(&compaction_of(Some(&own), Some(&account))).unwrap(), r#"{"autoCompactEnabled":true,"autoCompactWindow":300000}"#);
+        std::fs::write(account.join("settings.json"), r#"{"autoCompactWindow": 150000}"#).unwrap();
+        assert!(compaction_of(Some(&own), Some(&account)).is_empty(), "the account has its own word");
+        std::fs::write(account.join("settings.json"), r#"{"modelSettings": {"m": {"autoCompactWindow": 150000}}}"#).unwrap();
+        assert!(compaction_of(Some(&own), Some(&account)).is_empty(), "also when it is said of one model");
+        assert_eq!(compaction_of(Some(&own), None).len(), 2, "a home on another computer is not read");
+        std::fs::write(account.join("settings.json"), "not json").unwrap();
+        std::fs::write(own.join("settings.json"), r#"{"modelSettings": {"m": {"autoCompactWindow": 200000, "effortLevel": "high"}, "n": {"effortLevel": "low"}}}"#).unwrap();
+        assert_eq!(serde_json::to_string(&compaction_of(Some(&own), Some(&account))).unwrap(), r#"{"modelSettings":{"m":{"autoCompactWindow":200000}}}"#, "the window of a model goes with it, and nothing else of the model");
+        std::fs::write(own.join("settings.json"), r#"{"autoCompactWindow": {"a": 1}}"#).unwrap();
+        assert!(compaction_of(Some(&own), Some(&account)).is_empty(), "a value of another kind is not passed on");
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

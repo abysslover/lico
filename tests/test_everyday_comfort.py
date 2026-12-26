@@ -6,6 +6,7 @@ import re
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from lico_measure.captures import ProductWindow
@@ -65,13 +66,13 @@ def fast_type(w: ProductWindow, text: str) -> None:
     subprocess.run(["xdotool", "type", "--delay", "2", text], env=w.env, check=True)
 
 
-def start_claude_host(directory: str, env_overrides=None):
+def start_claude_host(directory: str, env_overrides=None, more=()):
     received = Path(directory) / "claude_received.txt"
     extra = [
         "--claude", sys.executable, "--claude-arg", "-I", "--claude-arg", str(SIM),
         "--claude-arg", "--received", "--claude-arg", str(received),
         "--claude-arg", "--fixture", "--claude-arg", str(FIXTURE),
-        "--cred-bin", str(HOSTD_DIR / "lico-cred"), "--cred-dir", str(Path(directory) / "credentials"),
+        "--cred-bin", str(HOSTD_DIR / "lico-cred"), "--cred-dir", str(Path(directory) / "credentials"), *more,
     ]
     with usual_umask():
         host, log = start(directory, extra=extra, sessions=0, producing=0, history=0, retain=100000, env_overrides=env_overrides)
@@ -87,7 +88,7 @@ def test_worktree_lifecycle_cli_desktop_notifications_and_parent_repo_safety():
         plain.mkdir()
         notify_log = root / "notify.log"
         stub = root / "notify_stub.sh"
-        stub.write_text(f"#!/bin/sh\nprintf '%s\\t%s\\t%s\\n' \"$1\" \"$2\" \"$3\" >> '{notify_log}'\n")
+        stub.write_text(f"#!/bin/sh\nprintf '%s\\t%s\\t%s\\t%s\\n' \"$1\" \"$2\" \"$3\" \"$4\" >> '{notify_log}'\n")
         stub.chmod(0o700)
 
         host, _, received = start_claude_host(directory, env_overrides={"LICO_NOTIFY_BIN": str(stub)})
@@ -323,3 +324,51 @@ def test_product_window_worktree_attention_marks_and_conversation_search():
             jumped = wait_for(lambda: (u := w.ui())["selected"] == s_back and u["search"]["count"] >= 1 and u)
             assert jumped["search"]["current"]["session"] == s_back
             assert "CROSS_SESSION_77" in "\n".join(window_lines(w))
+
+
+def clicked_notices(directory):
+    """A `notify-send` whose every notice about 'worker' is clicked at once: it prints the name of the action, as the real one does (0.8.3)."""
+    stub = Path(directory) / "clicked.sh"
+    stub.write_text("#!/bin/sh\ncase \"$*\" in *\"'worker' finished\"*) echo default;; esac\n")
+    stub.chmod(0o700)
+    return {"LICO_NOTIFY_BIN": str(stub)}
+
+
+def test_a_click_on_the_notice_of_a_session_brings_the_window_to_that_session():
+    """M31-P07x: the notice said that a session had finished, and a click on it did nothing."""
+    with private_dir() as directory:
+        args, _ = claude_args(directory)
+        made = {}
+
+        def two(w):
+            conn = Conn(w.socket)
+            made["worker"], made["front"] = new_claude(conn, name="worker"), new_claude(conn, name="front")
+        with ProductWindow(host_binary=LICO, host_args=args, before_window=two, env_extra=clicked_notices(directory)) as w:
+            conn, (worker, generation), front = Conn(w.socket), made["worker"], made["front"][0]
+            w.click(*[(a + b) / 2 for a, b in zip(w.tab(front)["rect"][:2], w.tab(front)["rect"][2:])])
+            wait_for(lambda: w.ui()["selected"] == front)
+            assert conn.call(op="input", session=worker, generation=generation, request_id="r1", text="hello")["ok"] == 1
+            wait_for(lambda: w.ui()["selected"] == worker, timeout=20)
+            assert conn.call(op="status")["opened"]["session"] == worker
+            w.click(*[(a + b) / 2 for a, b in zip(w.tab(front)["rect"][:2], w.tab(front)["rect"][2:])])
+            wait_for(lambda: w.ui()["selected"] == front)
+            reload_status(w)
+            time.sleep(1.5)
+            assert w.ui()["selected"] == front, "one click opens it once"
+
+
+def test_a_click_on_the_notice_starts_a_window_when_there_is_none():
+    with private_dir() as directory:
+        told = Path(directory) / "window.txt"
+        window = Path(directory) / "lico_stub.sh"
+        window.write_text(f"#!/bin/sh\nprintf '%s ' \"$@\" >> '{told}'\n")
+        window.chmod(0o700)
+        host, _, _ = start_claude_host(directory, env_overrides=clicked_notices(directory), more=["--job-bin", str(window)])
+        try:
+            conn = Conn(host.socket)
+            worker, generation = new_claude(conn, name="worker")
+            assert conn.call(op="input", session=worker, generation=generation, request_id="r1", text="hello")["ok"] == 1
+            wait_for(lambda: told.exists() and told.read_text() == f"gui --socket {host.socket} ", timeout=20)
+            assert conn.call(op="status")["settings"]["last_session"] == worker, "the window opens on that session"
+        finally:
+            host.stop()

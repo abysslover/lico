@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.61 — 2026-12-26 (`M31-P07x`)
+
+- **Only the Dashboard asks.** A new session, a picture of the screen, the clipboard and the search for local servers need no dialog. An agent works on a hidden screen; for your real screen it asks with a decision card that says why. `More > Settings > Requests of sessions: ask me` brings the dialogs back.
+- **A compaction that waits is said and not lost.** The strip says `compacts after this turn`, the question does not come again, and what waited is sent again after an update of Lico.
+- **The limit of a conversation follows the program.** Where Claude Code compacts by itself, the square and the strip follow that point and nothing is asked. Else the limit is 300k (it was 200k). Sessions of an account get the same setting as your own Claude Code.
+- **A click on a desktop notice opens that session.** An empty conversation can be archived. `lico-calls 0.0.15`, `lico-core 0.0.24`, `lico-host-guard 0.0.5`, `lico-memguard 0.1.2`, `lico-screen-tools 0.0.4`, `lico-chats 0.0.15`, `lico-local 0.0.11`, `lico-ssh 0.0.11`.
+
 ## 0.10.60 — 2026-12-26 (`M31-P07w`)
 
 - **A network folder that does not answer no longer stops Lico.** It is refused alone, and everything else goes on, also when Lico starts at that moment. The window says when its host does not answer.

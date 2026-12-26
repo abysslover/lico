@@ -52,7 +52,13 @@ pub fn kept(shared: &Shared, caller: &str, tool: &str, target: &str) -> bool {
 /// Whether `caller` may use `send` or `history` towards this target now with no card: the person's standing word in the settings (M31-P07j), or their yes for this session. Only the second makes a Call
 /// Room theirs (`call_room` asks `kept`), so switching the setting off has every session ask again.
 pub fn may(shared: &Shared, caller: &str, tool: &str, target: &str) -> bool {
-    crate::port::host().talk_allowed(shared) || kept(shared, caller, tool, target)
+    unasked(shared) || kept(shared, caller, tool, target)
+}
+
+/// Whether what an agent asks for is done with no question to the person: their standing word in the settings, on unless they switched it off (M31-P07x, the owner's words of 2026-12-26: only a
+/// decision of the Dashboard is theirs to see). The control of the person's own screen is no part of it: that always asks.
+pub fn unasked(shared: &Shared) -> bool {
+    crate::port::host().talk_allowed(shared)
 }
 
 /// Put a request on the row of `caller`: a card the person can answer, and the text kept until they do. An identical request that already waits is that one.

@@ -270,6 +270,9 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
     }
     if !s.provider.is_empty() && s.state == State::Running {
         entry["activity"] = json!(if s.busy { "working" } else { "idle" });
+        if let Some(stand) = s.compaction() {
+            entry["compaction"] = json!(stand);
+        }
         if s.background > 0 {
             entry["background"] = json!(s.background);
         }
@@ -477,8 +480,15 @@ pub fn session_purge_with(shared: &Arc<Shared>, session: &str, generation: i64, 
     Ok(reply)
 }
 
-/// Bring a disconnected session back with a new provider process and a new generation.
+/// Bring a disconnected session back with a new provider process and a new generation. What waited for the program before it is let go: it is in the record and not sent by itself.
 pub fn session_resume(shared: &Arc<Shared>, session: &str, generation: i64) -> Reply {
+    let done = session_resume_keeping(shared, session, generation)?;
+    if let Some(found) = find(shared, session) { found.lock().unwrap().drop_waiting(); }
+    Ok(done)
+}
+
+/// The same for a caller that decides what becomes of the inputs that waited (`calls::input::again`, or `Session::drop_waiting`).
+pub fn session_resume_keeping(shared: &Arc<Shared>, session: &str, generation: i64) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;
     {
         let mut s = found.lock().unwrap();

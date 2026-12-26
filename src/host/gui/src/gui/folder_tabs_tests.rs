@@ -162,3 +162,32 @@ fn the_conversation_waits_for_the_answer_of_the_left_side_and_a_person_who_went_
     a.workspace_follow();
     assert_eq!((a.session.as_str(), a.pending_show.is_some(), a.ui.folder_tabs.front_wanted.as_deref()), ("two", false, None));
 }
+
+
+#[test]
+fn a_click_on_a_notice_is_opened_once_by_the_window_the_host_names_and_not_when_it_is_old() {
+    use crate::gui::dashboard_ui::Dashboard;
+    use serde_json::json;
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    let click = |at: u64, view: Option<&str>| json!({"opened": {"session": "two", "at": at, "view": view}});
+    let went = |a: &crate::gui::App| a.session == "two" || a.pending_show.is_some();
+    let mut a = window(Some("/one"), "one");
+    a.view_id = "w1".into();
+    a.sync_opened(&click(now(), Some("w2")));
+    assert!(!went(&a) && a.ui.opened_at == 0, "another window is named");
+    a.sync_opened(&click(now() - 60_000, Some("w1")));
+    assert!(!went(&a), "a click of a minute ago: the person has gone on");
+    // the question on the screen, which may be what the notice was about, comes back over the session
+    a.panel_open(crate::gui::panel::Step::Dashboard);
+    a.ui.panel.as_mut().unwrap().dashboard = Some(Dashboard { dir: "/two".into(), expanded: Some(7), solo: true, ..Dashboard::default() });
+    let asked = crate::gui::question::Question { dir: "/two".into(), card: 7 };
+    a.ui.questions.shown.insert(asked.clone());
+    let at = now();
+    a.sync_opened(&click(at, Some("w1")));
+    assert!(went(&a) && a.ui.opened_at == at && a.ui.panel.is_none() && !a.ui.questions.shown.contains(&asked));
+    // a sign-in that is on its way is not closed
+    let mut b = window(Some("/one"), "one");
+    b.panel_open(crate::gui::panel::Step::Login);
+    b.sync_opened(&click(now(), None));
+    assert!(!went(&b) && b.ui.panel.is_some());
+}

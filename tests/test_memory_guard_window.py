@@ -1,5 +1,6 @@
 """The marks of a session in the window: memory (M19-P01), which is information, and context (M31-P07v), which asks. A simulator session holds a known amount in its agent, or says how many tokens its
-conversation holds; over the person's limit of 200,000 the square is red and a question comes over the conversation. Pictures go to LICO_M19_SCREENS when it is set."""
+conversation holds; over the person's limit of 300,000 the square is red and a question comes over the conversation. Pictures go to LICO_M19_SCREENS when it is set."""
+import json
 import os
 from pathlib import Path
 
@@ -21,10 +22,18 @@ def shot(w, name):
         w.png(SCREENS / name)
 
 
-def run(mib, check, auto_close=False, stall_s=None, env_extra=None):
+RECEIVED = []     # the file of the last session's simulator: `<file>.end` ends the turn `stall`
+
+
+def run(mib, check, auto_close=False, stall_s=None, env_extra=None, own_settings=None):
     with private_dir() as directory:
-        args, _ = claude_args(directory)
+        args, received = claude_args(directory)
+        RECEIVED[:] = [received]
         made = {}
+        if own_settings is not None:                              # the person's own settings of Claude Code, in a home that is the test's
+            (Path(directory) / "claude-home").mkdir(mode=0o700)
+            (Path(directory) / "claude-home" / "settings.json").write_text(json.dumps(own_settings))
+            env_extra = {**(env_extra or {}), "CLAUDE_CONFIG_DIR": str(Path(directory) / "claude-home")}
 
         def session(w):
             made["sid"], made["generation"] = new_claude(Conn(w.socket), name="heavy")
@@ -74,7 +83,7 @@ def test_much_memory_colours_the_round_mark_and_asks_nothing_and_a_close_by_the_
         assert figure["max_rss_kb"] >= 60 * 1024, figure
         status = conn.call(op="status")
         assert status["memory_limits"] == {"warn_mb": 40, "limit_mb": 60, "stall_s": 3}, "the host sends the owner's limits, and the stall time, in every status reply"
-        assert status["context_limits"] == {"warn": 160000, "limit": 200000}
+        assert status["context_limits"] == {"warn": 240000, "limit": 300000}
         window_sees(w, 60)
         w.click(*centre(tab_rect(w, sid)))
         wait_for(lambda: w.ui()["selected"] == sid)
@@ -112,20 +121,26 @@ def card_of(w, sid, level):
     return wait_for(lambda: next((c for c in w.ui()["sidebar"].get("chats_entries", []) if c["open_session"] == sid and c["context"] == level), None), timeout=30)
 
 
+def card_after_chats(w, sid):
+    """The card of the session, with the Chats tab in front."""
+    w.click(*centre(w.ui()["sidebar"]["chats_tab_rect"]))
+    return card_of(w, sid, "red")
+
+
 def test_a_conversation_over_the_persons_limit_has_a_red_square_and_asks_what_to_do_once():
-    """The case the owner showed: 301k of a window of 1.05M are 29 percent, and over his limit of 200k."""
+    """The case the owner showed: 301k of a window of 1.05M are 29 percent, and over the limit of 300k."""
     def check(w, conn, sid, _):
         import time
         w.click(*centre(tab_rect(w, sid)))
         wait_for(lambda: w.ui()["selected"] == sid)
         w.click(*centre(w.ui()["sidebar"]["chats_tab_rect"]))
-        fill(conn, sid, 170000, "f1")
+        fill(conn, sid, 250000, "f1")
         square = card_of(w, sid, "orange")
         assert square["memory"] == "ok" and square["context_rect"][2] <= square["glyph_rect"][0] and square["folder_rect"][2] <= square["context_rect"][0], square
         assert w.ui()["panel"] is None, "near the limit asks nothing"
         fill(conn, sid, 301000, "f2")
         text = str(asked(w))                                  # it comes by itself for the session in front
-        assert "This conversation holds 301k tokens; your limit is 200k." in text, text
+        assert "This conversation holds 301k tokens; your limit is 300k." in text, text
         for line in ("C  Compact", "E  Exit and Continue   (recommended)", "X  Exit", "N  Not now"):
             assert line in text, text
         assert any("token usage reported" in row for row in w.ui()["screen"]), "the conversation stays in sight behind the question"
@@ -148,6 +163,56 @@ def test_a_conversation_over_the_persons_limit_has_a_red_square_and_asks_what_to
     run(0, check)
 
 
+def test_a_compaction_asked_for_during_a_turn_is_said_to_wait_and_nothing_is_asked_again_until_it_is_done():
+    """M31-P07x, the owner's words of 2026-12-26: `/compact` went in, was not carried out, and the question came again and again."""
+    def check(w, conn, sid, _):
+        import time
+        w.click(*centre(tab_rect(w, sid)))
+        wait_for(lambda: w.ui()["selected"] == sid)
+        fill(conn, sid, 301000, "f1")
+        asked(w)
+        w.key("n")
+        generation = status_of(conn, sid)["generation"]
+        begin(conn, sid, generation, "stall", rid="t1")
+        wait_for(lambda: status_of(conn, sid)["activity"] == "working")
+        w.click(*centre(card_after_chats(w, sid)["context_rect"]))
+        asked(w)
+        w.key("c")
+        wait_for(lambda: status_of(conn, sid).get("compaction") == "waits")
+        wait_for(lambda: "compacts after this turn" in w.ui()["telemetry"]["status_text"], timeout=30)
+        time.sleep(2.2)
+        assert w.ui()["panel"] is None, "it was asked for: nothing is asked again while it waits"
+        w.click(*centre(card_after_chats(w, sid)["context_rect"]))
+        text = str(asked(w))
+        assert "It is compacted when this turn ends: you asked for it." in text and "C  Compact" not in text, text
+        w.key("n")
+        Path(f"{RECEIVED[0]}.end").touch()
+        wait_for(lambda: (s := status_of(conn, sid))["context"]["used"] == 9000 and "compaction" not in s, timeout=30)
+        assert status_of(conn, sid)["generation"] == generation
+        time.sleep(1.2)
+        assert w.ui()["panel"] is None
+    run(0, check)
+
+
+def test_a_program_that_compacts_by_itself_says_where_and_nothing_is_asked():
+    def check(w, conn, sid, _):
+        import time
+        w.click(*centre(tab_rect(w, sid)))
+        wait_for(lambda: w.ui()["selected"] == sid)
+        w.click(*centre(w.ui()["sidebar"]["chats_tab_rect"]))
+        fill(conn, sid, 230000, "f1")
+        wait_for(lambda: status_of(conn, sid)["context"].get("compacts_at") == 267000)
+        card_of(w, sid, "orange")
+        wait_for(lambda: "compacts itself at 267k" in w.ui()["telemetry"]["context_text"], timeout=30)
+        fill(conn, sid, 301000, "f2")
+        card_of(w, sid, "red")
+        time.sleep(1.2)
+        assert w.ui()["panel"] is None, "the program makes it shorter with its next turn: there is nothing to decide"
+        settle(w)
+        shot(w, "6_compacts_itself.png")
+    run(0, check, own_settings={"autoCompactEnabled": True, "autoCompactWindow": 300000})
+
+
 def test_exit_and_continue_goes_on_in_an_empty_context_and_exit_ends_the_session_and_keeps_the_conversation():
     def check(w, conn, sid, _):
         w.click(*centre(tab_rect(w, sid)))
@@ -162,7 +227,7 @@ def test_exit_and_continue_goes_on_in_an_empty_context_and_exit_ends_the_session
         wait_for(lambda: any(row.startswith("[new context]") for row in w.ui()["screen"]), timeout=30)
         settle(w)
         shot(w, "4_after_exit_and_continue.png")
-        fill(conn, sid, 250000, "f2")
+        fill(conn, sid, 350000, "f2")
         asked(w)
         w.key("x")
         wait_for(lambda: status_of(conn, sid)["state"] == "disconnected", timeout=30)

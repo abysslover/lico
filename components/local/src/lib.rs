@@ -104,8 +104,8 @@ pub trait Surface: Send + Sync + 'static {
     /// What the record held when the session started, told once at a start that found something in it (M30-P02): a session opened from a record shows it.
     /// `times` says when each message was said (unix seconds), for the ones the record says it of.
     fn earlier(&self, _messages: &[Message], _times: &[Option<u64>]) {}
-    /// Called at the start of each worker turn so queued inputs keep busy state accurate.
-    fn turn_start(&self) {}
+    /// Called when the worker takes an input up (`request_id`) and its turn starts: queued inputs keep the busy state accurate, and the host knows which of them wait no longer.
+    fn turn_start(&self, _request_id: &str) {}
     /// A line of the host for the window (`[...]`); nothing when the session is gone.
     fn note(&self, text: &str);
     /// A line the model said.
@@ -175,6 +175,7 @@ impl Local {
 }
 
 struct Job {
+    request_id: String,
     text: String,
     images: Vec<InputImage>,
 }
@@ -198,11 +199,11 @@ impl Link for Handle {
     fn takes_images(&self) -> bool {
         self.vision_override != Some(false)
     }
-    fn send_input_with_images(&mut self, _request_id: &str, text: &str, images: Vec<InputImage>) -> Result<(), &'static str> {
+    fn send_input_with_images(&mut self, request_id: &str, text: &str, images: Vec<InputImage>) -> Result<(), &'static str> {
         if !images.is_empty() && !self.takes_images() {
             return Err("attachment_unsupported");
         }
-        match self.tx.as_ref().ok_or("session_disconnected")?.try_send(Job { text: text.to_string(), images }) {
+        match self.tx.as_ref().ok_or("session_disconnected")?.try_send(Job { request_id: request_id.to_string(), text: text.to_string(), images }) {
             Ok(()) => Ok(()),
             Err(mpsc::TrySendError::Full(_)) => Err("busy"),
             Err(mpsc::TrySendError::Disconnected(_)) => Err("session_disconnected"),
@@ -334,7 +335,7 @@ impl Worker {
     }
 
     fn turn(&mut self, job: Job) {
-        self.surface.turn_start();
+        self.surface.turn_start(&job.request_id);
         self.model.ensure_prepared();
         let vision = self.model.vision_capable();
         let max_images = self.model.max_images();

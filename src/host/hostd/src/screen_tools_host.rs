@@ -2,7 +2,7 @@
 
 use std::path::Path;
 use std::sync::atomic::AtomicUsize;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use serde_json::{json, Map, Value};
 
@@ -14,6 +14,11 @@ use crate::session::State;
 use lico_screen_tools::{
     clipwrite, computer, screentools, vdisplay, Answer, ApprovalRequest, Asked, Block, ScreenToolsHost,
 };
+
+/// Asks for the person's own screen with a card of the Dashboard: the number of the card and whether it was there already; none when the session has no project. The boards are above this module, so the
+/// root says who does it (`parts`).
+pub(crate) type AskWithCard = fn(&Shared, &str, &str) -> Option<Result<(i64, bool), String>>;
+pub(crate) static ASK_WITH_CARD: OnceLock<AskWithCard> = OnceLock::new();
 
 #[derive(Clone)]
 pub(crate) struct HostTools(pub(crate) Arc<Shared>);
@@ -50,6 +55,10 @@ impl ScreenToolsHost for HostTools {
         core::find(&self.0, caller).map(|found| found.lock().unwrap().pending.grants.give(tool, target, now)).is_some()
     }
 
+    fn unasked(&self) -> bool {
+        pending::unasked(&self.0)
+    }
+
     fn sweep_pending(&self, caller: &str) {
         pending::sweep(&self.0, caller);
     }
@@ -61,6 +70,11 @@ impl ScreenToolsHost for HostTools {
         now: u64,
         held: &Arc<AtomicUsize>,
     ) -> Result<Asked, String> {
+        if request.tool == "computer" {
+            if let Some(asked) = ASK_WITH_CARD.get().and_then(|ask| ask(&self.0, caller, request.text)) {
+                return asked.map(|(card, again)| if again { Asked::Again(card) } else { Asked::New(card) });
+            }
+        }
         let host_req = HostRequest {
             tool: request.tool,
             target: request.target,

@@ -38,6 +38,10 @@ struct TokenEntry {
     /// What the conversation holds now and the size of its window (0: not known), and the model of the last answer (Claude Code names the window by the model).
     fill: (u64, u64),
     fill_model: String,
+    /// From how many tokens on the program makes the conversation shorter by itself, when the person set that for it.
+    compacts_at: Option<u64>,
+    /// The program was asked for it and has not answered yet.
+    compacts_awaited: bool,
 }
 
 impl TokenEntry {
@@ -179,9 +183,43 @@ pub fn fill(session: &str) -> Option<(u64, Option<u64>)> {
     (used > 0).then_some((used, (size > 0).then_some(size)))
 }
 
-/// `fill` as the status and `sessions.json` say it: `{"used": N, "size": M or null}`.
+/// `fill` as the status and `sessions.json` say it: `{"used": N, "size": M or null}`, with `compacts_at` when the program makes the conversation shorter by itself.
 pub fn fill_json(session: &str) -> Option<Value> {
-    fill(session).map(|(used, size)| json!({"used": used, "size": size}))
+    let mut said = fill(session).map(|(used, size)| json!({"used": used, "size": size}))?;
+    if let Some(at) = compacts_at(session) {
+        said["compacts_at"] = json!(at);
+    }
+    if store().lock().unwrap_or_else(|e| e.into_inner()).get(session).is_some_and(|e| e.compacts_awaited) {
+        said["compacts_awaited"] = json!(true);
+    }
+    Some(said)
+}
+
+pub fn compacts_at(session: &str) -> Option<u64> {
+    store().lock().unwrap_or_else(|e| e.into_inner()).get(session)?.compacts_at
+}
+
+/// The program is asked for it: until it has answered nobody knows whether the person's limit or the program's own point counts.
+pub fn await_compacts_at(session: &str) {
+    store().lock().unwrap_or_else(|e| e.into_inner()).entry(session.to_string()).or_default().compacts_awaited = true;
+}
+
+pub fn observe_compacts_at(session: &str, at: Option<u64>) {
+    let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
+    if at.is_some() || guard.contains_key(session) {
+        let entry = guard.entry(session.to_string()).or_default();
+        entry.compacts_awaited = false;
+        if std::mem::replace(&mut entry.compacts_at, at) != at {
+            lico_core::flags::mark_dirty();
+        }
+    }
+}
+
+/// Where Claude Code makes a conversation shorter by itself (its answer to `get_context_usage`, measured with 2.1.358): only what the person set (`autoCompactWindow` in its settings) counts. A
+/// value the program chose itself is of its model and may be five times what the person wants a conversation to hold.
+pub fn claude_compacts_at(answer: &Value) -> Option<u64> {
+    let own = !matches!(answer["autocompactSource"].as_str(), None | Some("model-default" | "experiment" | "auto"));
+    answer["autoCompactThreshold"].as_u64().filter(|at| own && *at > 0 && answer["isAutoCompactEnabled"] == true)
 }
 
 /// Reconcile turn usage on a Claude `"result"` stream event.

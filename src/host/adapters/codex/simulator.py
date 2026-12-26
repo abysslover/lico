@@ -185,10 +185,10 @@ def handle(message):
             notify("turn/completed", {"threadId": active["thread"], "turn": {"id": active["turn"], "items": [], "status": "interrupted"}})
         tid = f"tu-{turn_counter}"
         notify("turn/started", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "inProgress"}})
-        notify("thread/tokenUsage/updated", {"threadId": active["thread"], "turnId": tid, "tokenUsage": {"total": {"inputTokens": 1, "cachedInputTokens": 0, "outputTokens": 1}, "last": {"totalTokens": 5600}, "modelContextWindow": 272000}})
-        notify("item/completed", {"threadId": active["thread"], "turnId": tid, "completedAtMs": 2, "item": {"id": "shorter", "type": "contextCompaction"}})
-        notify("turn/completed", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "completed"}})
-        active["turn"] = None
+        active["turn"] = active["shorter"] = tid
+        scheduled.append((time.monotonic(), ("shorter", tid)))
+    elif active.get("shorter") and method in ("turn/start", "turn/steer"):   # as 0.180.0 (the words are in the program): it takes nothing into that turn
+        out({"id": rid, "error": {"code": -32600, "message": "cannot steer a compact turn"}})
     elif method == "turn/start":
         turn_counter += 1
         tid = f"tu-{turn_counter}"
@@ -396,7 +396,15 @@ while True:
     for item in [s for s in scheduled if s[0] <= now]:
         scheduled.remove(item)
         kind, text = item[1]
-        if kind == "delta":
+        if kind == "shorter":
+            if args.received and os.path.exists(args.received + ".slow_compact"):      # it takes as long as a test wants
+                scheduled.append((now + 0.02, item[1]))
+                continue
+            notify("thread/tokenUsage/updated", {"threadId": active["thread"], "turnId": text, "tokenUsage": {"total": {"inputTokens": 1, "cachedInputTokens": 0, "outputTokens": 1}, "last": {"totalTokens": 5600}, "modelContextWindow": 272000}})
+            notify("item/completed", {"threadId": active["thread"], "turnId": text, "completedAtMs": 2, "item": {"id": "shorter", "type": "contextCompaction"}})
+            notify("turn/completed", {"threadId": active["thread"], "turn": {"id": text, "items": [], "status": "completed"}})
+            active["turn"] = active["shorter"] = None
+        elif kind == "delta":
             notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": active["turn"], "itemId": "slow", "delta": text})
         elif active["turn"]:
             notify("turn/completed", {"threadId": active["thread"], "turn": {"id": active["turn"], "items": [], "status": "completed"}})

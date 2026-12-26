@@ -1,6 +1,6 @@
 //! The tool `create` (`S04c`, extended in `M09-P02`): an agent asks to open a new `Claude` or `Codex` session tab, optionally with an initial prompt and optionally in
-//! `"global"` scope. Like `send`, it does nothing at the call: the call leaves an approval card on the caller's row (`pending`), and the session is made once for each
-//! human `allow`. Arbitrary `cwd`, `mode`, `account`, `model`, `effort`, and `from` arguments from the agent are ignored (`mode` is always `"auto"`, matching Lico's
+//! `"global"` scope. Like `send`, it is done at the call when the person's setting lets sessions go on with no question (`agent_talk`, the default; M31-P07x); else the call leaves an
+//! approval card on the caller's row (`pending`), and the session is made once for each human `allow`. Arbitrary `cwd`, `mode`, `account`, `model`, `effort`, and `from` arguments from the agent are ignored (`mode` is always `"auto"`, matching Lico's
 //! standard bypass + in-window prompt-tool session mode). Same-provider creation inherits the caller's account, model, and effort; cross-provider creation (`Claude` -> `Codex`
 //! or `Codex` -> `Claude`) resolves the target provider's matching default account and uses that provider's default model/effort. Every running agent-created session counts
 //! against `PER_CALLER` (4) and `IN_ALL` (8), and advances chain depth (`MAX_HOPS` = 4) whether or not an initial prompt is sent.
@@ -45,9 +45,25 @@ pub struct Spec {
 }
 
 /// The tool `create`, for the session that holds the token.
-pub fn create(shared: &Shared, caller: &str, arguments: &Map<String, Value>) -> Result<String, String> {
-    crate::pending::sweep(shared, caller);
-    call(shared, caller, arguments, call_limits::window(), Instant::now(), crate::pending::held_text())
+pub fn create(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>) -> Result<String, String> {
+    pending::sweep(shared, caller);
+    let checked = wanted(shared, caller, arguments, call_limits::window(), Instant::now());
+    match checked {
+        Ok(it) if pending::unasked(shared) => perform(shared, caller, &it.target, &it.prompt).map(|done| json!({"created": true, "message": done}).to_string()),
+        checked => {
+            let done = checked.and_then(|it| put_card(shared, caller, &it, pending::held_text()));
+            eprintln!("{}", audit_line(caller, &done.as_ref().map_or_else(|e| e.split(':').next().unwrap_or_default(), |_| "asked")));
+            done
+        }
+    }
+}
+
+/// A creation that was checked: what the person is shown of it, and what `perform` needs.
+struct Wanted {
+    target: String,
+    who: String,
+    card: String,
+    prompt: String,
 }
 
 /// What the model reads when the arguments are not a valid `create`.
@@ -55,12 +71,6 @@ fn needs() -> String {
     format!(
         "bad_request: create accepts optional `kind` ('claude' or 'codex'), `scope` ('folder' or 'global'), `prompt` (not only characters that draw nothing), and a plain `name` of at most {NAME_CHARS} characters"
     )
-}
-
-fn call(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &Mutex<Window>, now: Instant, held: &Arc<AtomicUsize>) -> Result<String, String> {
-    let done = ask(shared, caller, arguments, window, now, held);
-    eprintln!("{}", audit_line(caller, &done.as_ref().map_or_else(|e| e.split(':').next().unwrap_or_default(), |_| "asked")));
-    done
 }
 
 fn parse_optional_kind(value: Option<&Value>) -> Result<Option<&'static str>, String> {
@@ -169,7 +179,8 @@ fn resolve_target_choices(
     (picked, None, None)
 }
 
-fn ask(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &Mutex<Window>, now: Instant, held: &Arc<AtomicUsize>) -> Result<String, String> {
+/// Checks a call and says what it would make. Every call counts, a refused one too.
+fn wanted(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &Mutex<Window>, now: Instant) -> Result<Wanted, String> {
     call_limits::counted(window, caller, now)?;
     let requested_kind = parse_optional_kind(arguments.get("kind"))?;
     let scope = parse_optional_scope(arguments.get("scope"))?;
@@ -232,10 +243,14 @@ fn ask(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &M
     let shown = shown_place(scope, cwd.as_deref(), FOLDER_CHARS);
     let named = if name.is_empty() { String::new() } else { format!(" '{name}'") };
     let who = format!("creation of a new {kword}{named} {shown}");
-    let prompt = cleaned_prompt.as_str();
-    let card = card_of_spec(kword, scope, &name, cwd.as_deref(), &chosen, prompt, removed);
-    let encoded_target = encode_target_with(target_kind, scope, resume, native, &name);
-    let (id, again) = match pending::ask(shared, caller, &Request { tool: "create", target: &encoded_target, who: &who, card: &card, text: prompt }, pending::now(), held)? {
+    let card = card_of_spec(kword, scope, &name, cwd.as_deref(), &chosen, &cleaned_prompt, removed);
+    Ok(Wanted { target: encode_target_with(target_kind, scope, resume, native, &name), who, card, prompt: cleaned_prompt })
+}
+
+/// The question to the person: nothing is made until they say yes.
+fn put_card(shared: &Shared, caller: &str, wanted: &Wanted, held: &Arc<AtomicUsize>) -> Result<String, String> {
+    let Wanted { target, who, card, prompt } = wanted;
+    let (id, again) = match pending::ask(shared, caller, &Request { tool: "create", target, who, card, text: prompt }, pending::now(), held)? {
         Asked::New(id) => (id, false),
         Asked::Again(id) => (id, true),
     };
@@ -409,6 +424,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
             s.made_by = Some(caller.to_string());
             s.incoming_hops = hops + 1;
             s.hops_set_at = crate::session::now_secs();
+            crate::flags::mark_dirty(); // (kept: the limits hold over a new version of the host)
         }
         if already_open {
             return Ok(format!("no new session: {resume_words} Session {id} is the tab, open and ready. Send to it with its id to talk to it."));
@@ -420,6 +436,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
     let generation = {
         let mut s = new.lock().unwrap();
         s.made_by = Some(caller.to_string());
+        crate::flags::mark_dirty();
         s.generation as i64
     };
     match crate::flags::with_create_prompt(|| transfer::send(shared, Some(caller), &id, "text", prompt, By::Session)) {

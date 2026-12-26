@@ -26,9 +26,11 @@ use lico_host_fs::safe_open::{open_regular, read_checked};
 use lico_host_guard::call_limits::{counted, window};
 use lico_screen::capture::out::{fits, AGENT_LIMIT};
 
-const USAGE: &str = "bad_request: computer needs `action` (`look`, `click`, `move`, `drag`, `type`, `key`, `scroll` or `wait`), optional `target` (`virtual` default, or `real`), and the action's arguments (`x`/`y`, `from_x`/`from_y`, `button`, `text`, `key`, `direction`, `amount`, `ms`)";
+const USAGE: &str = "bad_request: computer needs `action` (`look`, `click`, `move`, `drag`, `type`, `key`, `scroll` or `wait`), optional `target` (`virtual` default, or `real`), and the action's arguments (`x`/`y`, `from_x`/`from_y`, `button`, `text`, `key`, `direction`, `amount`, `ms`; for `real` also `why`)";
 const REAL_CARD: &str = "control your REAL screen (15 min): sees screen, clicks and types anywhere; Ctrl+Alt+Esc stops";
 const REAL_WHO: &str = "15-minute real-screen control (sees your screen, clicks and types anywhere)";
+/// The longest reason a session gives for the control of the person's screen, in characters.
+const MAX_WHY: usize = 600;
 const JOB_MAX_SECS: u64 = 8;
 
 /// Entry point for `lico xjob computer ...`.
@@ -73,11 +75,13 @@ struct ParsedCall {
     target: &'static str,
     action_name: &'static str,
     job_words: Vec<String>,
+    /// Why the person's own screen is needed: read when the person is asked for it.
+    why: String,
 }
 
 fn parse_call(arguments: &Map<String, Value>) -> Result<ParsedCall, String> {
     for key in arguments.keys() {
-        if !matches!(key.as_str(), "action" | "target" | "x" | "y" | "from_x" | "from_y" | "button" | "text" | "key" | "direction" | "amount" | "ms") {
+        if !matches!(key.as_str(), "action" | "target" | "x" | "y" | "from_x" | "from_y" | "button" | "text" | "key" | "direction" | "amount" | "ms" | "why") {
             return Err(USAGE.to_string());
         }
     }
@@ -120,7 +124,7 @@ fn parse_call(arguments: &Map<String, Value>) -> Result<ParsedCall, String> {
     let mut check = words.clone();
     check.extend(["--out".to_string(), "/unused".to_string()]);
     xact::parse_args(&check).map_err(|e| format!("{}: {}", if e.reason == "usage" { "bad_request" } else { e.reason }, e.detail))?;
-    Ok(ParsedCall { target, action_name, job_words: words })
+    Ok(ParsedCall { target, action_name, job_words: words, why: opt_str(arguments, "why", MAX_WHY)?.map(|w| lico_text::leads::agent_text(w).text).unwrap_or_default() })
 }
 
 /// Audit line on host stderr (`SF-03`): names the tool, target, session, and action kind, never screen contents or typed text.
@@ -155,8 +159,10 @@ pub fn computer(host: &dyn ScreenToolsHost, caller: &str, arguments: &Map<String
         }
         let now = Instant::now();
         let Some(secs_left) = real::seconds_left_at(caller, now) else {
-            let detail = concat!(
-                "The agent in this session is asking to control your REAL screen for 15 minutes.\n\n",
+            if parsed.why.trim().is_empty() {
+                return Err("bad_request: target \"real\" is the person's own screen, and they are asked first: say in `why` what you want to do there and why your own hidden screen (target \"virtual\", never asked) cannot do it".into());
+            }
+            let detail = format!("What it wants to do, and why its own hidden screen is not enough:\n{}\n\n{}", parsed.why, concat!(
                 "While active, it can:\n",
                 "  - see everything visible on your real desktop,\n",
                 "  - move the mouse, click, drag, scroll, and type into any open window.\n\n",
@@ -164,10 +170,10 @@ pub fn computer(host: &dyn ScreenToolsHost, caller: &str, arguments: &Map<String
                 "  - A crimson banner stays at the top of Lico with a [ Stop now ] button and countdown.\n",
                 "  - Pressing Ctrl+Alt+Esc in Lico (or running `lico real-screen stop`) stops it immediately.\n",
                 "  - For routine browser or GUI checks, deny this and tell the agent to use its private virtual display (`target: \"virtual\"`)."
-            );
+            ));
             let asked = host.pending_approval(
                 caller,
-                &ApprovalRequest { tool: "computer", target: "real", who: REAL_WHO, card: REAL_CARD, text: detail },
+                &ApprovalRequest { tool: "computer", target: "real", who: REAL_WHO, card: REAL_CARD, text: &detail },
                 now_secs(),
                 host.held_text(),
             )?;

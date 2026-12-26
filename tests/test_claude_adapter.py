@@ -10,6 +10,7 @@ from lico_measure.keyring_rig import PrivateKeyring
 from lico_measure.p04 import _received_lines
 from lico_measure.p02 import HOSTD_DIR, ProtoConn as Conn, read_log, start
 from lico_measure.rig import REPO, files_under, private_dir
+from lico_protocol import v1
 from lico_protocol.claude_mapping import map_stream
 
 from tests.adapter_helpers import (
@@ -389,5 +390,54 @@ def test_a_session_of_the_persons_own_home_is_given_the_three_names_of_the_deskt
             assert not set(names) & set(given), sorted(set(names) & set(given))                 # the account's private home, and no part of the person's session
             assert given["LICO_SESSION"] == bound                                              # the id of its own session is told to the program of an account too
             assert str(Path(directory) / "accounts") in given["CLAUDE_CONFIG_DIR"]
+        finally:
+            host.stop()
+
+
+def test_a_session_bound_to_an_account_is_given_the_persons_own_length_of_a_conversation_and_no_other_setting():
+    """M31-P07x: the person set in Claude Code when it makes a conversation shorter; the private home of an account does not know it, so the session is started with it."""
+    from tests.account_helpers import account
+
+    with private_dir() as directory:
+        own = Path(directory) / "own-home"
+        own.mkdir(mode=0o700)
+        (own / "settings.json").write_text(json.dumps({"autoCompactEnabled": True, "autoCompactWindow": 300000, "model": "canary-model-41"}))
+        host, log, received = claude_host(directory, env_overrides={"CLAUDE_CONFIG_DIR": str(own)})
+        try:
+            conn = Conn(host.socket)
+            mine, mine_generation = new_claude(conn)
+            assert "--settings" not in wait_for(lambda: argv_of(received))[-1], "a session of the person's own home reads the file itself"
+            sid, generation = new_claude(conn, account=account(conn, "Work", "claude"))
+            argv = wait_for(lambda: (a := argv_of(received)) and len(a) == 2 and a)[-1]
+            assert json.loads(argv[argv.index("--settings") + 1]) == {"autoCompactEnabled": True, "autoCompactWindow": 300000}, argv
+            assert conn.call(op="input", session=sid, generation=generation, request_id="r1", text="tokens:1000:10")["ok"] == 1
+            wait_for(lambda: (status_of(conn, sid).get("context") or {}).get("compacts_at") == 267000)
+            assert "compacts_awaited" not in status_of(conn, sid)["context"]
+            # the person switches it off (or sets another length) while a session runs: the next answer says so
+            say = lambda rid: conn.call(op="input", session=mine, generation=mine_generation, request_id=rid, text="tokens:1000:10")["ok"] == 1
+            assert say("m1")
+            wait_for(lambda: (status_of(conn, mine).get("context") or {}).get("compacts_at") == 267000)
+            (own / "settings.json").write_text(json.dumps({"autoCompactEnabled": False}))
+            assert say("m2")
+            wait_for(lambda: "compacts_at" not in status_of(conn, mine)["context"])
+            assert v1.validate_response("status", conn.call(op="status")) == []
+        finally:
+            host.stop()
+
+
+def test_a_conversation_of_claude_in_which_nothing_was_said_is_archived_and_its_program_ends():
+    """M31-P07x: the program tells its own id with the first turn, so there was nothing to close it by and the archive refused."""
+    with private_dir() as directory:
+        host, log, received = claude_host(directory)
+        try:
+            conn = Conn(host.socket)
+            for named in ({}, {"name": "never used"}):
+                sid, _ = new_claude(conn, **named)
+                said = conn.call(op="session.archive", provider="claude", provider_session=sid, archived=True)
+                assert said["ok"] == 1, said
+                entry = status_of(conn, sid)
+                assert (entry["state"], entry["archived"], entry["tab_closed"]) == ("disconnected", True, True), entry
+                assert sid not in [a["session"] for a in conn.call(op="resources")["agents"] if a["pid"]]
+                assert conn.call(op="session.archive", provider="claude", provider_session=sid, archived=False)["ok"] == 1
         finally:
             host.stop()

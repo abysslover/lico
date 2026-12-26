@@ -18,7 +18,7 @@ use lico_board::{project, Boards, Error};
 use lico_driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 pub const NAMES: [&str; 17] = [
     "project.show", "project.move", "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
@@ -137,6 +137,14 @@ fn dir_missing(p: &project::Project) -> bool {
     lico_reach::is_dir(Path::new(&p.dir), lico_reach::PATIENCE) == Some(false) // one that does not answer is not known to be gone
 }
 
+/// The project a request names, or the one of the folder it names.
+fn project_of(boards: &Boards, request: &Map<String, Value>) -> Result<String, Error> {
+    match request.get("project").and_then(Value::as_str) {
+        Some(id) => project::get(boards.state(), id).map(|_| id.to_string()),
+        None => project::for_folder(boards.state(), Path::new(request.get("dir").and_then(Value::as_str).unwrap_or_default())).map(|p| p.id),
+    }
+}
+
 /// The operations of the board over the boards of one state folder.
 pub fn run(boards: &Boards, op: &str, request: &Map<String, Value>) -> Reply {
     let state = boards.state();
@@ -164,13 +172,7 @@ pub fn run(boards: &Boards, op: &str, request: &Map<String, Value>) -> Reply {
             Ok(obj(json!({"project": text("project"), "aside": true})))
         }
         _ => {
-            let id = match request.get("project").and_then(Value::as_str) {
-                Some(id) => {
-                    project::get(state, id).map_err(code)?;
-                    id.to_string()
-                }
-                None => project::for_folder(state, Path::new(text("dir"))).map_err(code)?.id,
-            };
+            let id = project_of(boards, request).map_err(code)?;
             // the list by tabs is the one operation that waits: for the board to be other than the window last saw it, and without holding the board while it waits
             if op == "decision.list" && request.contains_key("tab") {
                 let rev = match request.get("after_rev").and_then(Value::as_u64) {
@@ -244,6 +246,10 @@ impl BoardOps {
     }
 }
 
+/// Who hears that the person answered a card or changed the answer (the project, the card, the option): the yes to a session that asked for the person's own screen. The root says who it is (`parts`).
+pub(crate) type Answered = fn(&Arc<crate::core::Shared>, &str, i64, &str);
+pub(crate) static ANSWERED: OnceLock<Answered> = OnceLock::new();
+
 impl Ops for BoardOps {
     fn names(&self) -> &'static [&'static str] {
         &NAMES
@@ -254,7 +260,14 @@ impl Ops for BoardOps {
     fn call(&self, shared: &Opaque, op: &str, request: &Map<String, Value>) -> Reply {
         let shared = shared.clone().downcast::<crate::core::Shared>().map_err(|_| "board_failed")?;
         let state = shared.cfg.registry_dir.parent().ok_or("settings_failed")?;
-        run(&lico_board::boards_for(state), op, request)
+        let boards = lico_board::boards_for(state);
+        let done = run(&boards, op, request)?;
+        if let ("decision.answer" | "decision.change", Some(card), Some(option)) = (op, request.get("card").and_then(Value::as_i64), request.get("option").and_then(Value::as_str)) {
+            if let (Ok(project), Some(hear)) = (project_of(&boards, request), ANSWERED.get()) {
+                hear(&shared, &project, card, option);
+            }
+        }
+        Ok(done)
     }
     fn stop(&self) {
         lico_board::release_all(); // the connections close; what was written is on disk

@@ -495,8 +495,9 @@ pub(super) fn keep_alive(shared: &Arc<Shared>) {
         }
         (*count, *last) = (*count + 1, Some(now));
         drop(tries);
-        let resumed = crate::held::refuse_resume(shared, &bot.session).and_then(|()| core::session_resume(shared, &bot.session, generation));
+        let resumed = crate::held::refuse_resume(shared, &bot.session).and_then(|()| core::session_resume_keeping(shared, &bot.session, generation));
         if resumed.is_ok() {
+            crate::input::again(shared, &bot.session); // the program ended by itself: what it had not taken up is not lost with it
             crate::guard::clear(&bot.session);
         }
         return; // one at a time

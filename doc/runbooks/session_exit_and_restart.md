@@ -1,6 +1,6 @@
 # Ending and restarting a session (세션 종료 및 재시작)
 
-Version: 1.0.0
+Version: 1.1.0
 
 This page is kept up to date. It says what the two marks of a session mean, what the ways to end or shorten a session do, and when to take which.
 
@@ -8,10 +8,16 @@ This page is kept up to date. It says what the two marks of a session mean, what
 
 | Mark | Says | Colours | What to do |
 |---|---|---|---|
-| Square (left) | **Ctx**: how much the conversation holds, what the program sends to the model with each request | green; orange from 160k tokens; **red from 200k** | red asks for an action: shorten or renew the session |
+| Square (left) | **Ctx**: how much the conversation holds, what the program sends to the model with each request | green; orange from 240k tokens; **red from 300k**, or the point where the program compacts by itself | red asks for an action: shorten or renew the session |
 | Disc (right) | the memory of the session's processes | green; orange from 400 MB; red from 500 MB | nothing: heavy work takes memory. It is information, and nothing is closed for it |
 
-The line under the conversation says the same as `Ctx: 25% (251k/1.00M)`, in the colour of the square. The colour follows **the tokens in use, not the percentage**: a model with a window of a million is red at 200k too. For a model with a small window, 70 and 90 percent of the window count when they are less.
+The line under the conversation says the same as `Ctx: 25% (251k/1.00M)`, in the colour of the square. The colour follows **the tokens in use, not the percentage**: a model with a window of a million is red at 300k too. For a model with a small window, 70 and 90 percent of the window count when they are less.
+
+## Where the program compacts by itself
+
+Claude Code can shorten a conversation by itself (`autoCompactEnabled` and `autoCompactWindow` in its `settings.json`). When you set that, Lico asks nothing: the square follows that point, and the line says `Ctx: 23% (230k/1.00M), compacts itself at 267k`. A window of 300,000 compacts at 267,000. A session of an account of Lico gets your own two values, unless the account has its own.
+
+agy, Codex, and Claude Code without that setting follow the limit of 300k.
 
 ## The four ways
 
@@ -23,6 +29,8 @@ When the session in front is red and nothing else is open or typed, Lico asks on
 | **Exit and Continue** | `E` | a new, empty context that begins with a hand-over of the one before | ends, and a new program starts | nothing runs in the background: the cleanest way to go on |
 | **Exit** | `X` | ends; it stays in Chats and can be opened again | ends | the work is done, or you go on later |
 | **Not now** | `N` | unchanged | unchanged | you decide later |
+
+A compaction asked for during a turn waits for its end. The line says `compacts after this turn`, then `compacting`, and Lico does not ask again. When Lico is updated in between, it is sent again.
 
 **Why Compact exists.** A background process, a sub-agent or an answer that a session waits for belongs to the running program. A restart ends it, and it cannot be brought back. Compact is the one way that keeps it. In every other case Exit and Continue gives the better context.
 
@@ -52,14 +60,14 @@ If the new program does not start, the session is left closed on its earlier con
 
 ## A decision that waits
 
-Lico never wakes a session over the limit by itself, and never shortens one by itself. When a decision card of such a session is answered, the answer waits until the session was shortened or renewed.
+Lico never wakes a session over the limit by itself, and never shortens one by itself. (A session whose program compacts by itself is not over the limit.) When a decision card of such a session is answered, the answer waits until the session was shortened or renewed.
 
 ## Changing the limits
 
 `memory.json` in the state folder, for the owner only:
 
 ```json
-{"context_limit": 200000, "context_warn": 160000, "limit_mb": 500, "warn_mb": 400}
+{"context_limit": 300000, "context_warn": 240000, "limit_mb": 500, "warn_mb": 400}
 ```
 
 Without `context_warn`, four fifths of the limit count.

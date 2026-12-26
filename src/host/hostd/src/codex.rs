@@ -14,6 +14,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod after_turn;
+use after_turn::go_on;
+
 use crate::core::{self, Shared};
 use lico_text::lines::{self, Line};
 use crate::session::MAX_APPROVALS;
@@ -35,7 +38,7 @@ enum Pending {
     RateLimits,
     Models, // `model/list` (M25-P14): what the program offers for the model and the effort of a session
     Turn(String),
-    Compact(String), // `thread/compact/start` (M31-P07v)
+    Compact(Vec<String>), // `thread/compact/start` (M31-P07v): every request it answers
     Interrupt, // `turn/interrupt` (M31-P07r): the turn's own end says what came of it
     Steer(String, String), // request id and its text: a refused steer starts a turn instead
 }
@@ -43,7 +46,9 @@ enum Pending {
 pub struct Link {
     tx: SyncSender<(String, Option<String>)>,
     pub active_turn: Option<String>,
-    shorten: Option<String>, // `/compact` was asked for while a turn runs (its request id): sent when the turn ends, as the program would end the turn for it (measured with 0.179.0)
+    shorten: Vec<String>, // `/compact` was asked for while a turn runs (the request ids): sent when the turn ends, as the program would end the turn for it (measured with 0.179.0)
+    compacting: bool, // the program was asked to make the conversation shorter and has not ended that turn: it takes no words into it
+    held: Vec<(String, String)>, // the inputs of that time (request id and text): sent when it ends
     next_rpc: i64,
     pending: HashMap<i64, Pending>,
     pub approval_map: HashMap<i64, Value>,
@@ -154,17 +159,22 @@ pub fn send_input(s: &mut Session, request_id: &str, text: &str) -> Result<(), &
     if !link.ready {
         return Err("busy");
     }
-    if text.trim() == "/compact" {
-        if link.active_turn.is_some() {
-            link.shorten = Some(request_id.to_string());
-            return Ok(());
-        }
-        return rpc(link, "thread/compact/start", json!({"threadId": thread}), Pending::Compact(request_id.to_string()), Some(request_id.to_string()));
+    if crate::session::compacts(text) {
+        link.shorten.push(request_id.to_string());
+        return go_on(s);
+    }
+    if link.compacting {
+        link.held.push((request_id.to_string(), text.to_string()));
+        return Ok(());
     }
     let input = json!([{"type": "text", "text": text, "text_elements": []}]);
     match link.active_turn.clone() {
         Some(turn) => rpc(link, "turn/steer", json!({"threadId": thread, "expectedTurnId": turn, "input": input}), Pending::Steer(request_id.to_string(), text.to_string()), Some(request_id.to_string())),
-        None => start_turn(link, mode, choice, &thread, input, Pending::Turn(request_id.to_string()), Some(request_id.to_string())),
+        None => {
+            start_turn(link, mode, choice, &thread, input, Pending::Turn(request_id.to_string()), Some(request_id.to_string()))?;
+            s.set_busy(true); // from here on: a `/compact` that follows at once waits for this turn
+            Ok(())
+        }
     }
 }
 
@@ -280,7 +290,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         return Err("busy");
     };
     let (tx, rx) = mpsc::sync_channel::<(String, Option<String>)>(1024);
-    let mut link = Link { tx, active_turn: None, shorten: None, next_rpc: 0, pending: HashMap::new(), approval_map: HashMap::new(), buffers: HashMap::new(), ready: false, refused: false };
+    let mut link = Link { tx, active_turn: None, shorten: Vec::new(), compacting: false, held: Vec::new(), next_rpc: 0, pending: HashMap::new(), approval_map: HashMap::new(), buffers: HashMap::new(), ready: false, refused: false };
     let init = json!({"clientInfo": {"name": "lico", "title": "Lico", "version": env!("CARGO_PKG_VERSION")}, "capabilities": {}});
     if rpc(&mut link, "initialize", init, Pending::Init, None).is_err() {
         unsafe { kill(-(pid as i32), 9) };
@@ -518,10 +528,15 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
                 record(s, &format!("[error] the turn was not stopped: {reason}"));
             }
         }
-        Pending::Compact(rid) => {
-            s.advance_input(&rid, if failed.is_some() { InputState::Failed } else { InputState::Observed });
+        Pending::Compact(asked) => {
+            for rid in asked {
+                s.advance_input(&rid, if failed.is_some() { InputState::Failed } else { InputState::Observed });
+            }
             if let Some(reason) = failed {
                 record(s, &format!("[error] the conversation was not made shorter: {reason}"));
+                if let Some(link) = codex_mut(&mut s.codex) { link.compacting = false; }
+                s.set_busy(false);
+                let _ = go_on(s);
             }
         }
         Pending::Steer(rid, text) if failed.is_some() => {
@@ -533,6 +548,8 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
                 let input = json!([{"type": "text", "text": text, "text_elements": []}]);
                 if start_turn(link, mode, choice, &thread, input, Pending::Turn(rid.clone()), None).is_err() {
                     s.advance_input(&rid, InputState::Failed);
+                } else {
+                    s.set_busy(true);
                 }
             }
         }
@@ -545,6 +562,7 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
                 s.set_busy(false);
                 s.advance_input(&rid, InputState::Failed);
                 record(s, &format!("[input refused] {reason}"));
+                let _ = go_on(s);
                 crate::calls::flush_deferred(s);
             }
         },
@@ -694,15 +712,13 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
         "turn/completed" => {
             crate::tokens::observe_codex(&s.id, method, params);
             if let Some(link) = codex_mut(&mut s.codex) {
-                link.active_turn = None;
-                if let (Some(rid), Some(thread)) = (link.shorten.take(), params.get("threadId").cloned()) {
-                    let _ = rpc(link, "thread/compact/start", json!({"threadId": thread}), Pending::Compact(rid.clone()), Some(rid));
-                }
+                (link.active_turn, link.compacting) = (None, false);
                 let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
             }
             s.set_busy(false);
             record(s, &format!("[turn {}]", text("/turn/status")));
             s.mark_finished();
+            let _ = go_on(s);
             return true;
         }
         "thread/tokenUsage/updated" => crate::tokens::observe_codex(&s.id, method, params),

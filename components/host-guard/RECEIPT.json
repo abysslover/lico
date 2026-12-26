@@ -5,20 +5,20 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 7.0,
-    "peak_mib": 13.6,
-    "wall_s": 1.31
+    "compile_s": 6.2,
+    "peak_mib": 13.5,
+    "wall_s": 1.33
   },
-  "date": "2026-12-25",
-  "hash": "95aec8118962259a6019f728b6022cbea9e173afe7504e6b7825917fd6d49d4c",
+  "date": "2026-12-26",
+  "hash": "5bef035da965d814fa0f3f04c010bf66393f7a4e3c2ca605effb4c98bf01ebe7",
   "inputs": {
     "dependencies": [
       {
-        "hash": "9a841b8eb6e63c1ed4a3f7a164de6985383445ac8463d484f74183aa6fa6af91",
+        "hash": "e175a9271845e1668bec6eaf186f8295f248326d685e0455fc719aa1de2cb734",
         "name": "lico-core"
       },
       {
-        "hash": "693fe1b94e273403f79eb943b2c94ba41b408aaebbc0f7f4959642b90ee203b1",
+        "hash": "ebfe10cf0049414c20a5f7b14d05f16e3766a0e63ff8fb687b20b5b150288d90",
         "name": "lico-memguard"
       },
       {
@@ -41,11 +41,11 @@
     "files": [
       [
         "Cargo.toml",
-        "8ad37400b10a75545c3f7ca75f61062bccdad17105a1b573f251a1ea5c86cc11"
+        "15ef1c375625d807fa1cebf73a202c49283821617bf46f86b71d6b401b1b02e3"
       ],
       [
         "SPEC.md",
-        "67e2887a99c558a2da2ea56286fe0ef713abb332fbaefc254e923f929119ef6d"
+        "861078a44ee9b92bc164d823ac7885517c3875e0ab0fcbe5a695eaaae7a45990"
       ],
       [
         "src/account_issue.rs",
@@ -77,7 +77,7 @@
       ],
       [
         "src/guard.rs",
-        "90a5be135dd896446741719b87c8657079046dbbf7975a5c3c8837c5c90cf211"
+        "c935f32273f9a23df19bbda3887ad661e27c47486f92dbb7debe8f9623f69221"
       ],
       [
         "src/handoff.rs",
@@ -125,7 +125,7 @@
       ],
       [
         "src/tokens.rs",
-        "ba3ae828dd50d9fa103204f5d5a063a7495edea4fffb190d640b92921a936ce2"
+        "c053bb74795eeb3d0593deabbd59755b030a0f29512b6086d0ec02737806c61c"
       ],
       [
         "tests/contract.rs",
@@ -141,7 +141,7 @@
     "ignored": 1,
     "passed": 92
   },
-  "surface_hash": "252d9a229f2cd8a47a82bd8d52f1bf0f26f01c7661e192ff76485813297074ac",
+  "surface_hash": "84bf6cc495095060362ff92eed47d74d1a8edd84fc33974a00601dfa91fbad0c",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.4"
+  "version": "0.0.5"
 }

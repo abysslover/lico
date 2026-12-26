@@ -16,12 +16,12 @@ fn a_session_is_orange_from_400_mb_and_red_from_500_by_its_largest_single_proces
 }
 
 #[test]
-fn a_conversation_is_orange_from_160k_tokens_and_red_from_200k_and_sooner_in_a_small_window() {
+fn a_conversation_is_orange_from_240k_tokens_and_red_from_300k_and_sooner_in_a_small_window() {
     let l = ContextLimits::default();
-    assert_eq!((l.warn, l.limit), (160_000, 200_000));
+    assert_eq!((l.warn, l.limit), (240_000, 300_000));
     let of = |used, size| l.level(used, size);
-    assert_eq!((of(159_999, None), of(160_000, None), of(199_999, None), of(200_000, None)), (Level::Ok, Level::Orange, Level::Orange, Level::Red));
-    assert_eq!((of(199_999, Some(1_000_000)), of(200_000, Some(1_000_000))), (Level::Orange, Level::Red), "the tokens count, not the part of the window");
+    assert_eq!((of(239_999, None), of(240_000, None), of(299_999, None), of(300_000, None)), (Level::Ok, Level::Orange, Level::Orange, Level::Red));
+    assert_eq!((of(299_999, Some(1_000_000)), of(300_000, Some(1_000_000))), (Level::Orange, Level::Red), "the tokens count, not the part of the window");
     let small = Some(100_000);
     assert_eq!((of(69_999, small), of(70_000, small), of(89_999, small), of(90_000, small)), (Level::Ok, Level::Orange, Level::Orange, Level::Red));
     let pair = |warn, limit| ContextLimits { warn, limit }.valid();

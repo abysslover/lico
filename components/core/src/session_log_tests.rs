@@ -101,7 +101,7 @@ fn a_session_found_after_a_restart_marks_the_registry_dirty_only_when_its_title_
     drop(first);
     let entry = |title: Option<&str>| crate::kept::Entry {
         session: "s0000000000000031".into(), provider: "claude".into(), generation: 0, account: None, credential_generation: 0, provider_session: None, state_at: 1,
-        last_active_at: 1, auto_title: title.map(str::to_string), mode: "chat", account_removed: false, settings: Default::default(), tokens: None, tab_closed: false,
+        last_active_at: 1, auto_title: title.map(str::to_string), mode: "chat", account_removed: false, settings: Default::default(), tokens: None, tab_closed: false, waiting: Vec::new(), made_by: None, hops: (0, 0),
     };
     let _ = crate::flags::take_dirty();
     let (s, _) = Session::recovered(&entry(None), &dir, 100, 100);

@@ -432,3 +432,41 @@ def test_a_codex_turn_is_stopped_by_its_own_number_and_the_next_one_works():
             wait_for(lambda: "echo: after" in texts(log, sid))
         finally:
             host.stop()
+
+
+def test_a_shortening_waits_for_the_turn_and_words_wait_for_the_shortening():
+    """M31-P07x: Codex ends a turn that runs for `thread/compact/start` and takes no words into the turn that shortens, so each waits for the other in the host."""
+    with private_dir() as directory:
+        host, log, received = codex_host(directory)
+        slow = Path(f"{received}.slow_compact")
+        try:
+            conn, sid, generation = new_session(host)
+            say = lambda rid, text: conn.call(op="input", session=sid, generation=generation, request_id=rid, text=text)
+            wait_for(lambda: say("a", "hang").get("ok") == 1)
+            slow.touch()
+            for rid in ("b", "c"):                                                          # asked for twice during one turn
+                assert say(rid, "/compact")["ok"] == 1
+            assert status_of(conn, sid)["compaction"] == "waits"
+            wait_for(lambda: "at work" in texts(log, sid))
+            conn.call(op="session.interrupt", session=sid, generation=generation)
+            wait_for(lambda: status_of(conn, sid).get("compaction") == "runs")
+            assert say("d", "the next thing")["ok"] == 1
+            time.sleep(0.3)
+            asked = [m["method"] for m in sent(received) if m.get("method", "").startswith(("turn/", "thread/compact"))]
+            assert asked == ["turn/start", "turn/interrupt", "thread/compact/start"], "one shortening for both, and no words into it"
+            slow.unlink()
+            wait_for(lambda: "echo: the next thing" in texts(log, sid))
+            wait_for(lambda: "compaction" not in status_of(conn, sid))
+            assert [conn.call(op="input.status", session=sid, request_id=rid)["state"] for rid in "bcd"] == ["observed"] * 3
+            assert not [line for line in texts(log, sid) if line.startswith("[input refused]")]
+            # an idle session says at once that it is being made shorter, and a `/compact` right behind words waits for their turn
+            slow.touch()
+            assert say("e", "/compact")["ok"] == 1 and status_of(conn, sid)["compaction"] == "runs"
+            slow.unlink()
+            wait_for(lambda: "compaction" not in status_of(conn, sid))
+            assert say("f", "slow:3")["ok"] == 1 and say("g", "/compact")["ok"] == 1
+            wait_for(lambda: conn.call(op="input.status", session=sid, request_id="g")["state"] == "observed")
+            wait_for(lambda: "tick 2" in texts(log, sid) and "compaction" not in status_of(conn, sid))
+            assert texts(log, sid).count("[turn interrupted]") == 1, "only the turn the person stopped"
+        finally:
+            host.stop()

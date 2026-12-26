@@ -145,6 +145,9 @@ def test_remote_claude_and_codex_sessions_stream_approve_quota_mode_and_resume_o
         ssh_cfg, mock_ssh, remote_root = _make_remote_workbench_rig(root)
         uhome = (remote_root / "gpu-box" / "user_home").resolve()
         exp_dir = (uhome / "projects" / "experiment").resolve()
+        own = root / "own-claude"
+        own.mkdir(mode=0o700)
+        (own / "settings.json").write_text(json.dumps({"autoCompactWindow": 300000, "model": "canary"}))
 
         host, log_dir = start(
             directory,
@@ -152,6 +155,7 @@ def test_remote_claude_and_codex_sessions_stream_approve_quota_mode_and_resume_o
             sessions=0,
             producing=0,
             history=0,
+            env_overrides={"CLAUDE_CONFIG_DIR": str(own)},
         )
         try:
             conn = Conn(host.socket)
@@ -207,6 +211,7 @@ def test_remote_claude_and_codex_sessions_stream_approve_quota_mode_and_resume_o
             assert len(c_runs) == 1
             assert c_runs[0]["cwd"] == str(exp_dir)
             assert "DISPLAY" not in c_runs[0]["env_keys"]
+            assert json.loads(c_runs[0]["argv"][c_runs[0]["argv"].index("--settings") + 1]) == {"autoCompactWindow": 300000}  # the person's own length of a conversation goes with it (M31-P07x)
             c_acct_root = uhome / ".local" / "state" / "lico" / "accounts" / claude_acct
             assert stat.S_IMODE(c_acct_root.stat().st_mode) == 0o700
             assert stat.S_IMODE((c_acct_root / "home").stat().st_mode) == 0o700

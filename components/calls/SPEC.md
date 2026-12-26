@@ -1,4 +1,4 @@
-# lico-calls 0.0.14: the specification
+# lico-calls 0.0.15: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -47,5 +47,7 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pending`, `mention`, and `history`, plus public contract tests in `tests/contract.rs`.
 
 ## Changes
+
+0.0.15: `input::again` sends once more what waited for a program that was started again; `pending::unasked`: every request of a session goes through without a question unless the person wants to be asked (M31-P07x).
 
 0.0.14: `continuation::handoff`: the words that a new context of the same session begins with; `/compact` waits for the end of the turn (M31-P07v).

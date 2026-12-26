@@ -43,6 +43,11 @@ fn arguments(value: Value) -> Map<String, Value> {
     value.as_object().unwrap().clone()
 }
 
+/// A call while the person is asked.
+fn call(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &Mutex<Window>, now: Instant, held: &Arc<AtomicUsize>) -> Result<String, String> {
+    put_card(shared, caller, &wanted(shared, caller, arguments, window, now)?, held)
+}
+
 fn make_in(w: &World, from: &str, value: Value, window: &Mutex<Window>, held: &Arc<AtomicUsize>) -> Result<String, String> {
     call(&w.shared, from, &arguments(value), window, Instant::now(), held)
 }

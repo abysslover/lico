@@ -50,7 +50,7 @@ pub struct ContextLimits {
 
 impl Default for ContextLimits {
     fn default() -> ContextLimits {
-        ContextLimits { warn: 160_000, limit: 200_000 }
+        ContextLimits { warn: 240_000, limit: 300_000 }
     }
 }
 
