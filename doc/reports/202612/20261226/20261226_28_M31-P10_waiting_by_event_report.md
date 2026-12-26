@@ -1,8 +1,8 @@
 # M31-P10 Report: An agent waits by event, and the window says so
 
 - Status: done (2026-12-26)
-- Published: pending
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #90, main at 25b24bd9
+- Version: 1.0.1
 - Plan: [M31-P10 plan](../../../plans/202612/20261226/20261226_27_M31-P10_waiting_by_event_plan.md) (1.0.0)
 - Branch: `phase/M31-P10-waiting-by-event`
 - Verdict: pending (the owner's try)
