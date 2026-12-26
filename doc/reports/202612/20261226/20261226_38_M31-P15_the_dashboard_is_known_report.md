@@ -1,7 +1,8 @@
 # M31-P15 Report: The Dashboard Is Known
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #95, main at e9063c88
+- Version: 1.0.1
 - Plan: [M31-P15 plan](../../../plans/202612/20261226/20261226_37_M31-P15_the_dashboard_is_known_plan.md) (1.0.0)
 - Branch: `phase/M31-P15-the-dashboard-is-known`
 
