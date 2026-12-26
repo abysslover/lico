@@ -1,7 +1,8 @@
 # M33-P07 Report: Words Are Searched From Every Browser Tab
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #107, main at 4089dfa2
+- Version: 1.0.1
 - Plan: [M33-P07 plan](../../../plans/202612/20261226/20261226_63_M33-P07_search_from_every_tab_plan.md) (1.0.0)
 - Branch: `phase/M33-P07-search-everywhere`
 - Release: `lico 0.10.82`
