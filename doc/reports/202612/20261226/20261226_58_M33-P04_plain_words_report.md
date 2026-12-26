@@ -1,7 +1,8 @@
 # M33-P04 Report: Plain Words In Place Of Codes
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #104, main at 2954aeb7
+- Version: 1.0.1
 - Plan: [M33-P04 plan](../../../plans/202612/20261226/20261226_57_M33-P04_plain_words_plan.md) (1.0.0)
 - Branch: `phase/M33-P04-plain-words`
 - Release: `lico 0.10.79`
