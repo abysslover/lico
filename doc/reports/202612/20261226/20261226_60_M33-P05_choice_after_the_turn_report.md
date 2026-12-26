@@ -1,7 +1,8 @@
 # M33-P05 Report: A Choice Made While The Agent Works
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #105, main at bedfaba7
+- Version: 1.0.1
 - Plan: [M33-P05 plan](../../../plans/202612/20261226/20261226_59_M33-P05_choice_after_the_turn_plan.md) (1.0.0)
 - Branch: `phase/M33-P05-choice-after-the-turn`
 - Release: `lico 0.10.80`
