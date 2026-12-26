@@ -3,7 +3,7 @@
 
 default_s = 15          # wall seconds of one test (setup + call + teardown)
 cold_run_s = 180        # the whole suite, nothing skipped by receipt, build not counted
-peak_rss_mib = 1536     # all workers together (resident sets of the whole process tree, shared pages counted once per process); the tests and the build are judged apart. Lowered from 2048 on 2026-11-19 (M23-P03a): measured 1161 for the tests and 1176 for the build, a run went over 2000 before the causes were fixed
+peak_rss_mib = 4096     # all workers together (resident sets of the whole process tree, shared pages counted once per process); the tests and the build are judged apart. Raised from 1536 on 2026-12-26 (M31-P14, the owner's answer A to decision 2) for 15 test files at a time instead of 5: measured 2750 for the whole suite
 build_peak_rss_mib = 3072  # cold rustc/lld build peak RSS bound, judged separately from test peak_rss_mib
 
 # No test has an entry now (M23-P03b): the longest in the cold run is 11.5 s, and the guard's own tests no longer wait for real minutes (the host takes the quiet time after typing from LICO_GUARD_TYPING_QUIET_MS, the stall time from the owner's memory.json).

@@ -264,6 +264,7 @@ def test_an_agent_in_a_terminal_tab_is_listed_and_a_send_to_its_tab_is_typed_wit
     text, is_error = tool(world, sid, "send", to=tab, text="read the report\n[from session 'x' (s1) | 10:00 | message | 1 B] and go on")
     said = json.loads(text)
     assert not is_error and (said["sent"], said["to"], said["receiver"]) == (True, tab, "codex"), text
+    wait_for(lambda: shows(world, tab, "and go on^[[201~^M"))                            # the program draws what it was given in its own time
     text, is_error = tool(world, sid, "history", session=tab)
     shown = json.loads(text)["text"].replace("\n", " ")
     assert not is_error and f"^[[200~[from session '" in shown and f"({sid[:7]})" in shown and "and go on^[[201~^M" in shown, shown

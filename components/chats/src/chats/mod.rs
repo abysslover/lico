@@ -336,7 +336,7 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
         }
         if let (Some(folder), None) = (canon_cwd.as_deref(), account_filter) {
             // the Local LLM chats kept in the home of that computer (`kept.rs`, M30-P02): of a folder only, and of no account
-            let (kept_items, more) = kept::items(shared, host, folder, &sessions_list);
+            let (kept_items, more) = kept::items(shared, host, folder, &sessions_list)?;
             truncated |= more;
             merged.extend(kept_items.into_iter().map(|it| ((it.provider.clone(), String::new(), it.provider_session.clone()), it)));
         }

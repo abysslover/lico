@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 15.2,
-    "peak_mib": 172.5,
-    "wall_s": 6.91
+    "compile_s": 4.1,
+    "peak_mib": 204.9,
+    "wall_s": 6.68
   },
   "date": "2026-12-26",
-  "hash": "e9b48e8fa6cbabe886ec100acc0d368bd35df3cbbaccb61ac2ae4e703c8ab8b2",
+  "hash": "6e0f45d750b4f0930f649a27e82cd8a2797cb845aea10e10ec13ba21196c1de6",
   "inputs": {
     "dependencies": [
       {
@@ -33,11 +33,11 @@
     "files": [
       [
         "Cargo.toml",
-        "e79f8a0cf7f1071c5718e5f5357d3e7cd8147b3eeecdcd63a8c620a6fed08573"
+        "b4620e8255f2a4e497107f1ed3a0f9adb1d6d71d1eb74a7aff4151b70005bee2"
       ],
       [
         "SPEC.md",
-        "35b02afef1d455b6282f71e77467c348f7940615b67bde2322025b9c7be84c71"
+        "f021b9321187f415c933ad54914b21d6001395513353a7bd68f4224f74029c26"
       ],
       [
         "src/lib.rs",
@@ -77,7 +77,7 @@
       ],
       [
         "src/ssh_kept.rs",
-        "3a59828d300303b8fd86196c8995c153dc2926085b18d09505a7b05eae13de95"
+        "f3298783004b3ed7833748d39573e43c83f33a22ddb4704a13b3948fd3b5d468"
       ],
       [
         "src/ssh_kept_find.rs",
@@ -145,7 +145,7 @@
     "ignored": 0,
     "passed": 61
   },
-  "surface_hash": "e9b48e8fa6cbabe886ec100acc0d368bd35df3cbbaccb61ac2ae4e703c8ab8b2",
+  "surface_hash": "6e0f45d750b4f0930f649a27e82cd8a2797cb845aea10e10ec13ba21196c1de6",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.12"
+  "version": "0.0.13"
 }

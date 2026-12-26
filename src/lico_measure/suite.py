@@ -5,7 +5,7 @@
     pri-heavy --label lico --cap 5G --wait 3600 -- python -m lico_measure.suite acceptance
 
 `run` builds the product once (not when the hash of its sources is the one the binary was built from), pre-builds the Rust unit
-test binary when cargo tests are selected, and then runs the test files on up to 5 workers, a file at a time, the longest first.
+test binary when cargo tests are selected, and then runs the test files on up to 15 workers, a file at a time, the longest first (the tests mostly wait: about two thirds of their time is asleep, M31-P14).
 Each worker has its own client home; every test already has its own socket, run directory and display. The summary names the tests
 over their budget (tests/budget.toml); a run that goes over a budget, over the cold-run limit or over the memory bound exits 3, a
 run with a failing test exits 1.
@@ -28,7 +28,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from . import pygraph, receipts, solid, testmap
+from . import lastpass, pygraph, receipts, solid, testmap
 from .ledger import INTERVAL, Tree
 
 REPO = testmap.REPO
@@ -504,6 +504,12 @@ def run(args):
             skipped = [f for f in wanted if receipts.valid(f, keys[f])]
             for f in skipped:
                 print(f"skipped (receipt) {f}", flush=True)
+        tried = lastpass.tree() if full or args.changed is not None else None
+        good = lastpass.still_good(tried, files, every, profile) if use_receipt and args.changed is not None else set()
+        lasting = sorted(good & (set(wanted) - set(skipped)))
+        if lasting:
+            print(f"skipped (passed on the last tree, and no change since then needs them): {len(lasting)} file(s)", flush=True)
+        skipped += lasting
         todo = [f for f in wanted if f not in skipped]
 
         stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -577,6 +583,7 @@ def run(args):
         total_skipped = len(skipped) + cargo_skipped + int(xtask_skipped) + int(verify_skipped) + len(component_skipped)
         if not jobs:
             stop.set()
+            lastpass.write(tried, good | set(skipped), profile)
             print(f"nothing to run: {len(skipped)} file(s) skipped by receipt" + (f" (+ {total_skipped - len(skipped)} rust/verify skipped)" if total_skipped > len(skipped) else ""))
             return 0
 
@@ -691,6 +698,8 @@ def run(args):
         if any(j.rc == 0 and j.argv[:2] == ["cargo", "xtask"] for j in finished):
             _stamp_xtask()
         receipts.save_durations(seen)
+        if not broken:
+            lastpass.write(tried, good | set(skipped) | {job.name for job in finished if job.ledger and passed(job, acceptance_only)}, profile)
 
         document = {"total_s": round(wall, 1), "peak_rss_mib": peak, "build_peak_rss_mib": build_peak_mib, "build_profile": profile,
                     "peak_at": tree.run_peak_at, "peak_split_mib": dict(peak_split), "workers": workers,
@@ -755,12 +764,12 @@ def select(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m lico_measure.suite", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    runner = sub.add_parser("run", help="build once, run the tests on up to 5 workers")
+    runner = sub.add_parser("run", help="build once, run the tests on up to 15 workers")
     runner.add_argument("paths", nargs="*", help="test files; none: the whole suite")
     runner.add_argument("--changed", nargs="?", const="", default=None, metavar="BASE", help="only what the changes since BASE (default HEAD: staged, unstaged, new) need")
     runner.add_argument("--receipts", action="store_true", help="skip a test file whose receipt is current (it says: skipped (receipt))")
     runner.add_argument("--cold", action="store_true", help="ignore receipts")
-    runner.add_argument("--workers", type=int, default=5)
+    runner.add_argument("--workers", type=int, default=min(15, os.cpu_count() or 5))
     runner.add_argument("--ledger", help="write the per-test time and peak memory of the run to this file")
     chooser = sub.add_parser("select", help="print the tests a change needs")
     chooser.add_argument("--changed", nargs="?", const="", default="", metavar="BASE")

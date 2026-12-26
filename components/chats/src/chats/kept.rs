@@ -51,11 +51,13 @@ fn item(kept: Kept, host: &str, cwd: &str, sessions: &[Arc<Mutex<Session>>]) -> 
 }
 
 /// The Local LLM chats kept on `host` for the folder `cwd` there, and whether more were there than a list names. A computer that cannot say (no `python3`,
-/// a record folder it refuses) has none here: the conversations of the other programs are listed all the same.
-pub(super) fn items(shared: &Shared, host: &str, cwd: &str, sessions: &[Arc<Mutex<Session>>]) -> (Vec<ChatItem>, bool) {
+/// a record folder it refuses) has none here: the conversations of the other programs are listed all the same. One that went away since the folder was read (or its home did) is an
+/// error: a list without its chats would say that they are gone (M31-P14).
+pub(super) fn items(shared: &Shared, host: &str, cwd: &str, sessions: &[Arc<Mutex<Session>>]) -> Result<(Vec<ChatItem>, bool), &'static str> {
     match ssh_kept::list(shared, host, KIND, Some(cwd)) {
-        Ok(listed) => (listed.kept.into_iter().map(|k| item(k, host, cwd, sessions)).collect(), listed.left_out),
-        Err(_) => (Vec::new(), false),
+        Ok(listed) => Ok((listed.kept.into_iter().map(|k| item(k, host, cwd, sessions)).collect(), listed.left_out)),
+        Err(gone @ ("ssh_unreachable" | "folder_missing")) => Err(gone),
+        Err(_) => Ok((Vec::new(), false)),
     }
 }
 

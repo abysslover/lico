@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from lico_measure import receipts, suite, testmap
+from lico_measure import lastpass, receipts, suite, testmap
 
 PASSES = "def test_small():\n    assert True\n"
 SLOW = "import time\n\ndef test_slow():\n    time.sleep(1.5)\n"
@@ -499,3 +499,60 @@ def test_pygraph_disk_cache_hits_clean_and_invalidates_dirty_new_and_corrupt(tmp
         assert g6["tests/test_x.py"] == {"src/lico_measure/__init__.py", "src/lico_measure/b.py"}
         assert json.loads(cache_file.read_text(encoding="utf-8"))["format"] == 1
 
+
+# ---- what passed on the last tree (M31-P14) -----------------------------------------------------------
+
+def test_a_file_that_passed_on_the_last_tree_runs_again_only_when_a_change_since_then_needs_it(tmp_path, monkeypatch):
+    """The owner's words of 2026-12-26: one corrected word was followed by the whole suite, since every receipt names the program and the word made it another one."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    for name in ("a.rs", "b.rs"):
+        (repo / name).write_text("one\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
+    asked = []
+
+    def select(paths, files=None, root=None, base=None):
+        asked.append(paths)
+        return testmap.Selection(files={f"tests/test_{path[0]}.py" for path in paths})
+
+    monkeypatch.setattr(testmap, "select", select)
+    every = ["tests/test_a.py", "tests/test_b.py", "tests/test_n.py"]
+    good = lambda profile="gate": lastpass.still_good(lastpass.tree(repo), [], every, profile, root=repo)
+    assert good() == set(), "nothing is known before the first run"
+
+    (repo / "a.rs").write_text("two\n")
+    (repo / "new.rs").write_text("a new file\n")                                       # not staged: the tree has it all the same
+    status = _git(repo, "status", "--porcelain")
+    lastpass.write(lastpass.tree(repo), every, "gate", root=repo)
+    assert _git(repo, "status", "--porcelain") == status, "the index of the person is as it was"
+    assert good() == set(every) and asked == [], "the same tree: everything that passed is still good"
+
+    (repo / "b.rs").write_text("two\n")
+    assert good() == {"tests/test_a.py", "tests/test_n.py"} and asked == [["b.rs"]], "a change is counted from the last tree, not from HEAD"
+    assert good("release") == set(), "another build of the program: not the one that was tried"
+    receipts.mark_failed("tests/test_a.py", True)
+    assert good() == {"tests/test_n.py"}, "a file that failed since then runs"
+
+    lastpass.write("0" * 40, every, "gate", root=repo)
+    assert json.loads(lastpass.path().read_text())["tree"] != "0" * 40, "the files changed while the run went on: it says nothing"
+    lastpass.path().write_text(json.dumps(dict(json.loads(lastpass.path().read_text()), tree="0" * 40)))
+    assert good() == set(), "a tree that git does not have any more proves nothing"
+
+
+def test_a_run_of_what_changed_skips_what_passed_in_the_run_before_although_the_program_is_another_one(tmp_path, bench, monkeypatch, capsys):
+    two = {"tests/test_python_requirement.py", "tests/test_drift.py"}
+    monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(files=set(two)))
+    monkeypatch.setattr(receipts, "valid", lambda name, key: False)                      # as after a changed word in the host: no receipt is current
+    monkeypatch.setattr(lastpass, "tree", lambda root=None: "a tree")
+    asked = argparse.Namespace(changed="", paths=[], receipts=True, cold=False, workers=2, ledger=None)
+    assert suite.run(asked) == 0 and set(json.loads(lastpass.path().read_text())["passed"]) == two
+    capsys.readouterr()
+    assert suite.run(asked) == 0
+    assert "2 file(s)" in (said := capsys.readouterr().out) and "nothing to run" in said, said
+    assert suite.run(argparse.Namespace(**{**vars(asked), "cold": True})) == 0
+    assert "nothing to run" not in capsys.readouterr().out, "a cold run runs everything"
+    receipts.mark_failed("tests/test_drift.py", True)
+    assert suite.run(asked) == 0 and "in 1 files on" in (said := capsys.readouterr().out), said

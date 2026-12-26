@@ -28,6 +28,10 @@ def say(text):
 home = os.path.expanduser('~')
 base = os.environ.get('XDG_STATE_HOME') or os.path.join(home, '.local', 'state')
 folder = os.path.join(base, 'lico', 'kept', kind)
+def end(more):
+    # a home that is not there (not mounted, gone meanwhile) keeps nothing that can be named: that is no "none"
+    say('end %d' % more if os.path.isdir(home) else 'err folder_missing')
+    sys.exit(0)
 def real(path):
     return os.path.realpath(os.path.expanduser(path) if (path == '~' or path.startswith('~/')) else path)
 want = None
@@ -36,8 +40,7 @@ if raw != '-':
 try:
     seen = os.lstat(folder)
 except OSError:
-    say('end 0')
-    sys.exit(0)
+    end(0)
 if not stat.S_ISDIR(seen.st_mode) or seen.st_uid != os.geteuid() or seen.st_mode & 0o077:
     say('err record_refused')
     sys.exit(0)
@@ -59,7 +62,7 @@ found = []
 try:
     names = os.listdir(folder) if only == '-' else [only + '.jsonl']
 except OSError:
-    say('err remote_failed')
+    say('err remote_failed' if os.path.isdir(home) else 'err folder_missing')
     sys.exit(0)
 for fn in names:
     if not fn.endswith('.jsonl'):
@@ -96,7 +99,7 @@ for at, name, size, about, head in found[:top]:
                 first = v['text'].strip()[:first_top]
                 break
     say(json.dumps({'name': name, 'bytes': size, 'at': at, 'about': about, 'first': first}))
-say('end %d' % (len(found) > top))
+end(len(found) > top)
 "#;
 
 /// One record kept there.
@@ -165,6 +168,7 @@ fn asked(shared: &Shared, host: &str, kind: &str, cwd: &str, only: &str) -> Resu
             }
             Some(("err", "remote_python_missing")) => return Err("remote_python_missing"),
             Some(("err", "record_refused")) => return Err("record_refused"),
+            Some(("err", "folder_missing")) => return Err("folder_missing"),
             Some(("err", _)) => return Err("remote_failed"),
             _ => listed.kept.extend(one(rest)),
         }

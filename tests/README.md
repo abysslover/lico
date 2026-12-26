@@ -13,9 +13,9 @@ The suite needs Python 3.11 or newer: `requires-python = ">=3.11"` in `pyproject
 
 | | |
 |---|---|
-| `python -m lico_measure.suite run` | build once (not when the sources hash to the one the binary was built from), then every test file on up to 4 workers |
+| `python -m lico_measure.suite run` | build once (not when the sources hash to the one the binary was built from), then every test file on up to 15 workers |
 | `… run --changed [BASE]` | only what `git diff` needs (staged, unstaged, new, and committed since BASE) |
-| `… run --receipts` | skip a file whose receipt is current: it prints `skipped (receipt)`; a file that failed last time always runs |
+| `… run --receipts` | skip a file whose receipt is current: it prints `skipped (receipt)`; a file that failed last time always runs. With `--changed` it also skips a file that passed in the last such run when no change since that tree needs it (`src/lico_measure/lastpass.py`, M31-P14): a correction of one file runs the tests of that file, not of the whole phase again |
 | `… run --cold` | ignore receipts (the cold run is the whole suite with none skipped) |
 | `… select --changed [BASE]` | print what a change needs, run nothing |
 | `… acceptance` | the clean-clone build; due when a trigger of `testmap.toml` changes, and before a merge or a release |
@@ -28,7 +28,7 @@ The suite needs Python 3.11 or newer: `requires-python = ">=3.11"` in `pyproject
 | `cargo test -p lico-xtask` | the tools' own tests; the runner runs them as a job of its own (`suite run`), and `suite select` names them when `tools/xtask/**` or the workspace manifest changes |
 | `pytest -p lico_measure.ledger --ledger FILE tests` | the ledger: per test wall time and peak memory of the whole process tree |
 
-`budget.toml`: 15 s per test unless an entry gives more with a written reason; the cold run fails over 180 s and the memory over 2 GiB
+`budget.toml`: 15 s per test unless an entry gives more with a written reason; the cold run fails over 180 s and the memory over 4 GiB
 (all workers together); the summary names every test over its budget. `testmap.toml`: what each test file starts and where each
 Rust module runs; a changed file nobody declared selects everything. `size_allowlist.toml`: no `.rs` or `.py` file under `src/` or
 `tests/` over 800 lines, except the listed ones, which may not grow.

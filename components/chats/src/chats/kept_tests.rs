@@ -60,7 +60,7 @@ fn a_kept_chat_is_an_item_of_its_folder_with_the_title_of_its_note_or_its_first_
     keep(&scratch.0, "s00000000000000cc", "", at(&work, ""));
     keep(&scratch.0, "s00000000000000dd", "{\"v\":1,\"t\":\"user\",\"text\":\"of the home\"}\n", None);
     let folder = work.to_str().unwrap();
-    let (mut found, more) = items(&shared, "far", folder, &[]);
+    let (mut found, more) = items(&shared, "far", folder, &[]).unwrap();
     found.sort_by(|a, b| a.provider_session.cmp(&b.provider_session));
     assert!(!more);
     let said: Vec<(&str, &str)> = found.iter().map(|it| (it.provider_session.as_str(), it.title.as_str())).collect();
@@ -70,10 +70,16 @@ fn a_kept_chat_is_an_item_of_its_folder_with_the_title_of_its_note_or_its_first_
         assert!(it.open_session.is_none() && it.open_state.is_none() && it.file.is_none() && it.updated_at > 0);
     }
     let home = scratch.0.join("home");
-    assert_eq!(items(&shared, "far", home.to_str().unwrap(), &[]).0.iter().map(|it| it.title.as_str()).collect::<Vec<_>>(), vec!["of the home"], "a record whose note names no folder is of the home");
+    assert_eq!(items(&shared, "far", home.to_str().unwrap(), &[]).unwrap().0.iter().map(|it| it.title.as_str()).collect::<Vec<_>>(), vec!["of the home"], "a record whose note names no folder is of the home");
     // a computer that cannot say has none, and nothing fails
     std::fs::set_permissions(home.join(".local/state/lico/kept/local"), std::fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(items(&shared, "far", folder, &[]).0.is_empty());
+    assert!(items(&shared, "far", folder, &[]).unwrap().0.is_empty());
+    // a home that is not there keeps no list to tell, and
+    std::fs::rename(&home, scratch.0.join("off")).unwrap();
+    assert_eq!(items(&shared, "far", folder, &[]).err(), Some("folder_missing"));
+    // one that went away says so: an empty list would say that its chats are gone
+    lico_testkit::stand_in(&scratch.0.join("ssh.sh"), "#!/bin/sh\nexit 255\n");
+    assert_eq!(items(&shared, "far", folder, &[]).err(), Some("ssh_unreachable"));
 }
 
 #[test]

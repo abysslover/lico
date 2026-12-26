@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.10.68"
+version = "0.10.69"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -775,7 +775,7 @@ dependencies = [
 
 [[package]]
 name = "lico-chats"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "lico-agy-store",
  "lico-archive",
@@ -885,7 +885,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.10.68"
+version = "0.10.69"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.10.68"
+version = "0.10.69"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -1198,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "lico-ssh"
-version = "0.0.12"
+version = "0.0.13"
 dependencies = [
  "lico-core",
  "lico-testkit",

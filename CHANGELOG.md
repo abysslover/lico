@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.69 — 2026-12-26 (`M31-P14`)
+
+- **A chat that is kept on another computer stays in the list when that computer goes away.** The list says that the computer cannot be reached; before, the chat could go out of the list as if it was deleted.
+- For the development: what passed on the last tree is not tested again, and fifteen test files run at a time (`src/lico_measure/lastpass.py`). A small change is checked in seconds. `lico-chats 0.0.19`, `lico-ssh 0.0.13`.
+
 ## 0.10.68 — 2026-12-26 (`M31-P13`)
 
 - **`/goal` works in a Codex session of Lico as in a terminal.** The line under the conversation says when the goal works and why it stands still; `Continue the goal` sets it to work again, also after a usage limit. `Stop` pauses the goal, so nothing begins by itself after it.

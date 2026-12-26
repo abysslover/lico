@@ -1,6 +1,6 @@
 [package]
 name = "lico-ssh"
-version = "0.0.12"
+version = "0.0.13"
 edition = "2021"
 description = "Agentless SSH host discovery, bounded non-interactive SSH remote execution, and pure local/remote LLM endpoint discovery."
 publish = false
