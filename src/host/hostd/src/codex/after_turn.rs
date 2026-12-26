@@ -4,7 +4,34 @@
 use serde_json::json;
 
 use super::{codex_mut, record, rpc, send_input, Pending};
+use crate::core::Shared;
 use crate::session::{InputState, Session};
+
+/// Tells the agent that a command it left running has ended, which starts its next turn (M31-P10). A conversation over the person's limit is never woken by the host: only the record says it.
+pub(super) fn tell(shared: &Shared, session: &str, words: &str) {
+    if shared.cfg.registry_dir.parent().is_some_and(|state| crate::guard::over_limit(state, session)) {
+        if let Some(found) = crate::core::find(shared, session) {
+            record(&mut found.lock().unwrap(), "[background] a command ended; the agent is not told, because the conversation is over your limit: write to it to go on");
+        }
+        return;
+    }
+    crate::input::notice(shared, session, "background", words);
+}
+
+/// The turn is over: what it left running is counted.
+pub(super) fn over(s: &mut Session, status: &str) {
+    let Some(link) = codex_mut(&mut s.codex) else { return };
+    (link.active_turn, link.compacting) = (None, false);
+    link.commands.turn_over(status == "completed");
+    s.background = link.commands.left();
+    let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
+}
+
+pub(super) fn command_ended(s: &mut Session, item: &str, exit: Option<i64>, output: &str) {
+    let Some(link) = codex_mut(&mut s.codex) else { return };
+    link.commands.ended(item, exit, output, link.active_turn.is_some());
+    s.background = link.commands.left();
+}
 
 /// What waited for the turn, when none runs and none was asked for: the shortening first (once for all that asked), and the inputs that came meanwhile when that is over.
 pub(super) fn go_on(s: &mut Session) -> Result<(), &'static str> {

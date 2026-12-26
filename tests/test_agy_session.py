@@ -396,3 +396,23 @@ def test_words_reach_an_agy_turn_that_waits_and_a_stop_ends_that_turn_with_nothi
             assert len(sent(received, "session/cancel")) == 1 and len(sent(received, "session/prompt")) == 4
         finally:
             host.stop()
+
+
+def test_a_turn_that_only_waits_for_its_background_command_says_waiting_and_working_again_when_it_goes_on():
+    """M31-P10: the turn of agy stays open while a command runs in the background. The agent works at its words, and waits after them."""
+    with private_dir() as directory:
+        host, log, received = agy_host(directory)
+        try:
+            conn = Conn(host.socket)
+            sid, generation = new_agy(conn, folder_in(directory))
+            say(conn, sid, generation, "a", "background")
+            row = wait_for(lambda: (r := status_of(conn, sid)).get("waiting") and r)
+            assert (row["activity"], row["background"]) == ("working", 1), row
+            say(conn, sid, generation, "b", "are you there")
+            wait_for(lambda: "echo: are you there" in records(log, sid))
+            assert status_of(conn, sid)["activity"] == "working" and "waiting" not in status_of(conn, sid), "it answers"
+            Path(f"{received}.end").touch()
+            wait_for(lambda: status_of(conn, sid).get("activity") == "idle")
+            assert "released" in records(log, sid) and not {"waiting", "background"} & set(status_of(conn, sid))
+        finally:
+            host.stop()

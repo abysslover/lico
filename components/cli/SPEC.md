@@ -1,6 +1,6 @@
-# lico-cli 0.0.14: the specification
+# lico-cli 0.0.15: the specification
 
-**Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
+**Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
 The code was extracted from `src/host/hostd/src/` without changing behaviour.
 
@@ -31,6 +31,7 @@ The code was extracted from `src/host/hostd/src/` without changing behaviour.
 | `settings_cli` | `request(args, flag)`. |
 | `skill_cli` | `BASIC_NAME`, `BASIC`, `Skill`, `home_skills`, `project_skills(cwd)`, `description_of(text)`, `list(home, project)`, `keep_basic(home)`, `answer(args, home, cwd)`, `run(args, cwd, usage)`: `skill list|show NAME [--cwd DIR]`, files read by this process, no host. |
 | `terminal_cli` | `request(args, cwd)`, `plain_text(args, reply)`. |
+| `wait_cli` | `USAGE`, `run(args)`: `wait file\|change\|process ... [--limit SECONDS]`: what happened and the exit (0, or 124 when the limit came first); inotify and a pidfd, no host. |
 
 ## Invariants
 
@@ -56,6 +57,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.15: `lico wait file|change|process`: a command that ends when it happens; the kernel wakes it, and the host is not asked (M31-P10).
 
 0.0.14: `lico session choose ID --ultracode on|off` (M31-P07y).
 

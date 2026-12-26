@@ -1,6 +1,6 @@
 [package]
 name = "lico-cli"
-version = "0.0.14"
+version = "0.0.15"
 edition = "2021"
 description = "The `lico` command-line client, socket request builders for subcommands, and the `mcp-stdio` tool relay, without host or window state."
 publish = false
@@ -24,5 +24,5 @@ lico-util = { path = "../util" }
 purpose = "Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`."
 spec = "SPEC.md"
 depends = ["lico-archive", "lico-bots", "lico-core", "lico-host-guard", "lico-screen"]
-external = []
+external = ["sleep"]
 budget = { mib = 256, seconds = 30 }

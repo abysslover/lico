@@ -205,11 +205,31 @@ pub struct Mapper {
     pending: HashSet<String>,
     /// Whether a permission request may be put to a person; when not, each one is refused with a line that says why.
     ask: bool,
+    /// The model said something after its last tool call; it `rests` when it then ended its answer.
+    said: bool,
+    rests: bool,
 }
 
 impl Mapper {
     pub fn new(ask: bool) -> Mapper {
-        Mapper { out: Mapped::default(), buffer: String::new(), methods: HashMap::new(), loading: HashSet::new(), tools: HashMap::new(), pending: HashSet::new(), ask }
+        Mapper { out: Mapped::default(), buffer: String::new(), methods: HashMap::new(), loading: HashSet::new(), tools: HashMap::new(), pending: HashSet::new(), ask, said: false, rests: false }
+    }
+
+    /// How many tool calls the agent waits for (M31-P10): its model ended an answer with words, and what it started before still runs. Measured with agy 1.6.4: the turn stays open, and the program
+    /// calls its model again when such a call ends.
+    pub fn rests(&self) -> usize {
+        if self.rests { self.tools.values().filter(|done| !**done).count() } else { 0 }
+    }
+
+    /// The turn is over: what it left open is not waited for.
+    pub fn turn_over(&mut self) {
+        self.tools.clear();
+        self.goes_on();
+    }
+
+    /// The program was given words: its model answers them.
+    fn goes_on(&mut self) {
+        (self.said, self.rests) = (false, false);
     }
 
     /// What was mapped since the last call.
@@ -243,6 +263,12 @@ impl Mapper {
             return self.out.ignore("replayed"); // what a load replays is the conversation the log already holds
         }
         let kind = update.and_then(|u| u.get("sessionUpdate")).and_then(Value::as_str);
+        match kind {
+            Some("agent_message_chunk") => (self.said, self.rests) = (true, false),
+            Some("usage_update") => self.rests |= self.said, // the end of an answer: the program counts it
+            Some("agent_thought_chunk" | "plan" | "tool_call" | "tool_call_update") => self.goes_on(),
+            _ => {}
+        }
         match (kind, update) {
             (Some("agent_message_chunk"), Some(update)) => match update.get("content") {
                 Some(content) if content.get("type").and_then(Value::as_str) == Some("text") && content.get("text").is_some_and(Value::is_string) => {
@@ -271,6 +297,9 @@ impl Mapper {
         };
         if self.tools.contains_key(call_id) {
             return self.tool_update(update);
+        }
+        if self.tools.len() >= MAX_TOOLS {
+            self.tools.retain(|_, done| !*done); // a long turn: only what still runs has to be known
         }
         if self.tools.len() >= MAX_TOOLS {
             return self.out.ignore("tool_call:too_many");
@@ -428,6 +457,9 @@ impl Mapper {
         let ident = message.get("id").filter(|v| !v.is_null());
         if let (Some(method), Some(ident)) = (message.get("method").and_then(Value::as_str), ident.filter(|id| request_id_ok(id))) {
             self.methods.insert(ident.to_string(), method.to_string());
+            if method == "session/prompt" {
+                self.goes_on();
+            }
             if method == "session/load" {
                 self.loading.insert(ident.to_string());
             }

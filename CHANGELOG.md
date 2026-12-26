@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.65 — 2026-12-26 (`M31-P10`)
+
+- **`waiting` is not `working`.** A session whose agent only waits for something it started (a build, a test, its helpers) says `waiting | BG: 1` in the strip and the list, and no clock runs. It answers when you write.
+- **The end of a command begins the next turn, also in Codex.** Codex does not tell its agent when a command it left running has ended, so the agent asked again and again. Lico tells it now, with the exit and the last lines. Not after a turn you stopped, and not over your limit of a conversation.
+- **`lico wait file|change|process`** ends when a file is there, when it changes, or when a process has ended, and uses no processor time until then. Every agent is told to wait in this way and not with `sleep`. `lico-agy 0.0.11`, `lico-core 0.0.26`, `lico-calls 0.0.17`, `lico-chats 0.0.18`, `lico-cli 0.0.15`, `lico-host-guard 0.0.7`.
+
 ## 0.10.64 — 2026-12-26 (`M31-P09`)
 
 - **A web address in a conversation is a link.** A click opens it in a browser tab of Lico, which your sessions can read; `[title](address)` is one link, and `localhost` works. What Lico's browser does not load opens in your own. A right click has both and `Copy address`.

@@ -770,3 +770,31 @@ fn a_stop_cancels_the_turn_that_runs_and_every_permission_it_waits_for_and_nothi
     assert_eq!(lines_of(&ended), ["[turn stopped]"]);
     assert_eq!(sent(&ended).iter().filter(|m| m["method"] == "session/prompt").count(), 1, "the input that waited is the next turn");
 }
+
+#[test]
+fn an_agent_that_said_its_words_and_has_a_call_running_rests_until_the_call_ends() {
+    // the order of the real program (agy 1.6.4, `run_command` with `WaitMsBeforeAsync`): the call, the words, the count of the answer; later the end of the call and the next answer
+    let call = |id: &str, status: &str| update(json!({"sessionUpdate": "tool_call_update", "toolCallId": id, "status": status}))["msg"].clone();
+    let begin = update(json!({"sessionUpdate": "tool_call", "toolCallId": "b", "kind": "execute", "rawInput": {"command": "sleep 14"}, "status": "in_progress"}))["msg"].clone();
+    let (words, usage) = (chunk("I wait for it.")["msg"].clone(), update(json!({"sessionUpdate": "usage_update", "used": 13, "size": 100}))["msg"].clone());
+    let mut mapper = Mapper::new(true);
+    let mut rests = |message: &Value| {
+        mapper.agent_message(message, false);
+        mapper.rests()
+    };
+    assert_eq!([rests(&usage), rests(&begin), rests(&usage)], [0, 0, 0], "it works at the call");
+    assert_eq!([rests(&words), rests(&usage)], [0, 1], "its answer is over and the call runs");
+    assert_eq!(rests(&call("b", "completed")), 0, "the program calls its model again");
+    assert_eq!([rests(&words), rests(&usage)], [0, 0], "nothing is left to wait for");
+    let mut mapper = Mapper::new(true);
+    for message in [&begin, &words, &usage] {
+        mapper.agent_message(message, false);
+    }
+    mapper.host_message(&json!({"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {}}));
+    assert_eq!(mapper.rests(), 0, "the person wrote: it answers");
+    mapper.agent_message(&words, false);
+    mapper.agent_message(&usage, false);
+    assert_eq!(mapper.rests(), 1);
+    mapper.turn_over();
+    assert_eq!(mapper.rests(), 0);
+}

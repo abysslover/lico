@@ -1,4 +1,4 @@
-# lico-chats 0.0.17: the specification
+# lico-chats 0.0.18: the specification
 
 **Purpose.** Discover and index Claude, Codex, and agy chats across local and SSH accounts or native provider homes, seed and follow resumed transcripts, serve session history/stamps readback, expose native account entries, and run provider record checks without depending on `lico-host`.
 
@@ -60,6 +60,8 @@ Operations return `Result<_, &'static str>` (`"bad_request"`, `"unknown_account"
 77 unit tests across `claude_home`, `native`, `native_entries_tests`, `records::tests`, `chats::{mod, agy, held, index, kept_tests, kin_tests, latest, live, model, others, seed, turns}` plus public contract tests in `tests/contract.rs`. `kept_tests` lists the records of a stand-in for `ssh` (written by `lico_testkit::stand_in`).
 
 ## Changes
+
+0.0.18: `waiting` in the status of an idle agy conversation whose helpers work (M31-P10).
 
 0.0.17: the module `helpers`: the sub-agents and the swarm of an agy conversation, read every two seconds from the files the program keeps of them, for the status of its session (M31-P07z).
 

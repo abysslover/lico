@@ -242,6 +242,17 @@ def handle(message):
             notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "tok", "delta": f"token usage reported: in={inp} out={out_tok}\n"})
             notify("turn/completed", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "completed"}})
             active["turn"] = None
+        elif text == "left" or text == "left:hang":                  # as 0.180.0: a command that outlives the turn, whose end (the file `<received>.end`) only the client is told
+            count = lambda: notify("thread/tokenUsage/updated", {"threadId": active["thread"], "turnId": tid, "tokenUsage": {"total": {"inputTokens": 1, "cachedInputTokens": 0, "outputTokens": 1}, "last": {"totalTokens": 2}, "modelContextWindow": 272000}})
+            item = {"id": f"left-{turn_counter}", "type": "commandExecution", "command": "make all"}
+            notify("item/started", {"threadId": active["thread"], "turnId": tid, "startedAtMs": 1, "item": item})
+            count()
+            notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "left", "delta": "it runs\n"})
+            count()
+            scheduled.append((time.monotonic(), ("left", (tid, item))))
+            if text == "left":
+                notify("turn/completed", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "completed"}})
+                active["turn"] = None
         elif text == "hang":                                        # at work until the host sends `turn/interrupt`
             notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "hang", "delta": "at work\n"})
         elif text == "stall":
@@ -369,7 +380,7 @@ def handle(message):
     elif method == "turn/interrupt":
         out({"id": rid, "result": {}})
         notify("turn/completed", {"threadId": active["thread"], "turn": {"id": active["turn"], "items": [], "status": "interrupted"}})
-        scheduled.clear()
+        scheduled[:] = [s for s in scheduled if s[1][0] == "left"]   # a stopped turn does not end the command it left running
         active["turn"] = None
     elif method == "account/rateLimits/read":
         out({"id": rid, "result": {"rateLimits": active.get("rate_limits") or {}}})
@@ -408,6 +419,12 @@ while True:
             notify("item/completed", {"threadId": active["thread"], "turnId": text, "completedAtMs": 2, "item": {"id": "shorter", "type": "contextCompaction"}})
             notify("turn/completed", {"threadId": active["thread"], "turn": {"id": text, "items": [], "status": "completed"}})
             active["turn"] = active["shorter"] = None
+        elif kind == "left":
+            if not os.path.exists(f"{args.received}.end"):
+                scheduled.append((now + 0.02, item[1]))
+                continue
+            ended = {**text[1], "source": "unifiedExecStartup", "status": "completed", "exitCode": 3, "aggregatedOutput": "one\nall made\n"}
+            notify("item/completed", {"threadId": active["thread"], "turnId": text[0], "completedAtMs": 2, "item": ended})
         elif kind == "delta":
             notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": active["turn"], "itemId": "slow", "delta": text})
         elif active["turn"]:

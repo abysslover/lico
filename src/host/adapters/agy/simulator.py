@@ -371,6 +371,12 @@ class Sim:
             self.chunk(sid, "stalling\n")
             said.append("stalling\n")
             stop = self.stall(sid, said)
+        elif text == "background":                               # as 1.6.4: a command runs in the background, the words are said, and the turn stays open until it ends
+            call = {"toolCallId": "bg", "title": "make all", "kind": "execute", "rawInput": {"command": "make all"}}
+            self.update(sid, {"sessionUpdate": "tool_call", "status": "in_progress", **call})
+            self.chunk(sid, "I wait for it.\n")
+            self.update(sid, {"sessionUpdate": "usage_update", "used": 13, "size": 1048576})
+            stop = self.stall(sid, said, lambda: self.update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": "bg", "status": "completed"}))
         elif text == "hostile":
             self.hostile(sid)
         else:
@@ -441,7 +447,7 @@ class Sim:
             # the rest of the fixture's updates (the result of the tool, the last words) follow the allowed branch
         return "end_turn"
 
-    def stall(self, sid, said):
+    def stall(self, sid, said, released=lambda: None):
         end = (self.received or "") + ".end"
         while not os.path.exists(end):
             message = self.next(timeout=0.1)
@@ -453,6 +459,7 @@ class Sim:
                 self.chunk(sid, "echo: " + message["params"]["prompt"][0]["text"] + "\n")
             if message is None:
                 sys.exit(0)
+        released()
         self.chunk(sid, "released")
         said.append("released")
         return "end_turn"

@@ -273,6 +273,7 @@ impl App {
         let turn = match (row.working_for(now), row.silent_for(now)) {
             (Some(w), Some(q)) => Some(format!("… no output for {} (working {})", clock_text(q), clock_text(w))),
             (Some(w), None) => Some(format!("… working ({}){}", clock_text(w), self.steps_so_far())),
+            _ if row.waits && self.turn_runs() => Some(format!("… waiting for {} that it started", if row.background == 1 { "the task".to_string() } else { format!("{} tasks", row.background) })),
             _ => None,
         };
         self.helpers_line(turn)

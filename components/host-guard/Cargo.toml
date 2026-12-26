@@ -1,6 +1,6 @@
 [package]
 name = "lico-host-guard"
-version = "0.0.6"
+version = "0.0.7"
 edition = "2021"
 description = "Host guardrails, telemetry, handoff storage, client socket helper, and probe utilities: memory guard, rate limits, quota, token counters, slash command listener, account issues, key broker, held-conversation guard, handoff inbox storage and bounded reader, and provider model probe."
 publish = false

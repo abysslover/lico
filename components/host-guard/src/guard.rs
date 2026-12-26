@@ -291,6 +291,11 @@ pub fn context_limits(state_dir: &Path) -> ContextLimits {
     read_config(state_dir).context
 }
 
+/// Whether the conversation of a session is over the person's limit, so that the host does not wake it by itself; never one whose program shortens it by its own setting.
+pub fn over_limit(state_dir: &Path, session: &str) -> bool {
+    crate::tokens::compacts_at(session).is_none() && crate::tokens::fill(session).is_some_and(|(used, size)| context_limits(state_dir).level(used, size) == lico_memguard::Level::Red)
+}
+
 /// The stall time in seconds the host uses (the owner's `stall_min` or `stall_s`, else 10 minutes).
 pub fn stall_secs(state_dir: &Path) -> u64 {
     read_config(state_dir).stall_secs

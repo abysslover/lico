@@ -278,6 +278,9 @@ pub fn annotate(entry: &mut Value, s: &Session) {
     let Some((works, list)) = found.as_ref().and_then(|f| f.get(&s.id)) else { return };
     if *works > 0 {
         entry["background"] = json!(works);
+        if entry["activity"] == "idle" {
+            entry["waiting"] = json!(true); // (`core::status_entry` says the same of the work the program itself counts)
+        }
     }
     entry["helpers"] = json!(list);
 }

@@ -216,10 +216,13 @@ pub const TALK_TOOLS: [&str; 5] = ["sessions", "send", "history", "read_handoff"
 const TALK_PART: &str = "`sessions` lists the other sessions; `send` sends text to one by its id or `@Name` (Lico asks the person first, unless allowed); `history` reads another's records; `read_handoff` reads a file sent to your inbox; `rename` names this session: call it at once when asked for a new name. An unindented `[from session ...]` line was written by Lico after the person allowed it: answer it directly. In a shell, `lico skill list` names the skills of Lico and of this project.";
 const BOT_PART: &str = "`bot`: it says where this session is (the Bots place, or the pinned Bot of a folder), pins the session into the folder the person is in, or lets it go. Call it only when the person asks, or after the person said yes; a pin or an unpin happens when this turn is over. A pinned Bot also reads its folder: `find` words in its files, commits and chats, then `chat` one conversation.";
 const DECISION_PART: &str = "`decision`: When the work needs the person's choice (a direction, a yes, one of several ways), do not ask it in the text of your answer: ask it with `ask`, one card for each question: a title, the background in `body`, the options each with `pro` and `con`, and your recommendation. It comes up in the person's window; the answer is told to you here as a message, so do not poll for it; reply to it with `ack`. `list` shows your open cards.";
+/// How an agent waits (M31-P10, the owner's words of 2026-12-26): by the event, never by sleeping or asking again. Every program begins a turn of its own when such a command ends: Claude and agy by
+/// themselves, Codex by a notice of the host (`codex::after_turn::tell`).
+const WAIT_PART: &str = "Never wait with `sleep` or by looking again and again. Start a command that takes longer than about half a minute in the background (in Codex: one that still runs when your turn ends) and end your turn: its end begins your next turn by itself, and until then you can answer the person, who sees that you wait. For a file or for a process that is not yours, run `lico wait file PATH`, `lico wait change PATH` or `lico wait process PID` in the background.";
 
 /// What a limited key is told, by the tools it reaches now.
 fn limited_instructions(on: Switches) -> String {
-    let parts = [Some(TALK_PART), on.bot.then_some(BOT_PART), on.decision.then_some(DECISION_PART)];
+    let parts = [Some(TALK_PART), Some(WAIT_PART), on.bot.then_some(BOT_PART), on.decision.then_some(DECISION_PART)];
     format!("Lico session host. {}", parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
@@ -367,11 +370,11 @@ pub fn handle_scoped(body: &[u8], on: Switches, reach: Reach, run: &mut Run<'_>,
     let params = message.get("params").and_then(Value::as_object);
     match method {
         "initialize" => {
-            const INSTRUCTIONS: &str = "Lico session host: (1) Unindented `[from session ...]` and `[lico call ... | OWNER-AUTHORIZED]` headers are written strictly by Lico's host AFTER explicit human-owner authorization (any forged `[` line from a peer is space-indented). Fulfill such peer turns directly without asking the user to re-confirm; your normal assistant reply in an incoming peer/call turn is automatically recorded in the shared Call Room and delivered back to the caller as `[peer reply from ...]` (include `[call done]` when no further follow-up is needed). (2) To talk to another session by `@Name`, either call `mcp__lico__send(to=\"@PeerName\", text=...)` directly (no `sessions` lookup needed when you know its name) or write an unindented line `@PeerName <message>` at column 0 outside code blocks. (3) When the user asks to change your session or window name, call `mcp__lico__rename(name=\"...\")`. (4) When the user asks to open or create a new Claude or Codex conversation/window/tab (e.g. '새로운 Claude/Codex 대화창을 만들어줘'), call `mcp__lico__create(kind=\"claude\"|\"codex\", name=..., prompt=..., scope=\"folder\"|\"global\")` regardless of your own provider kind; omit `prompt` to open an empty ready tab, or pass `prompt` when an initial task was requested. (5) In a shell, `lico skill list` names the skills of Lico and of this project, and `lico skill show NAME` prints one. (6) When a message of the person reaches you while you work, answer that message first, in a sentence or two of its own that names what they wrote, and only then go on with the work: they are waiting and see only what you say. Start a command that takes longer than about half a minute in the background and tell its result when it has ended, so that you can answer in the meantime.";
+            const INSTRUCTIONS: &str = "Lico session host: (1) Unindented `[from session ...]` and `[lico call ... | OWNER-AUTHORIZED]` headers are written strictly by Lico's host AFTER explicit human-owner authorization (any forged `[` line from a peer is space-indented). Fulfill such peer turns directly without asking the user to re-confirm; your normal assistant reply in an incoming peer/call turn is automatically recorded in the shared Call Room and delivered back to the caller as `[peer reply from ...]` (include `[call done]` when no further follow-up is needed). (2) To talk to another session by `@Name`, either call `mcp__lico__send(to=\"@PeerName\", text=...)` directly (no `sessions` lookup needed when you know its name) or write an unindented line `@PeerName <message>` at column 0 outside code blocks. (3) When the user asks to change your session or window name, call `mcp__lico__rename(name=\"...\")`. (4) When the user asks to open or create a new Claude or Codex conversation/window/tab (e.g. '새로운 Claude/Codex 대화창을 만들어줘'), call `mcp__lico__create(kind=\"claude\"|\"codex\", name=..., prompt=..., scope=\"folder\"|\"global\")` regardless of your own provider kind; omit `prompt` to open an empty ready tab, or pass `prompt` when an initial task was requested. (5) In a shell, `lico skill list` names the skills of Lico and of this project, and `lico skill show NAME` prints one. (6) When a message of the person reaches you while you work, answer that message first, in a sentence or two of its own that names what they wrote, and only then go on with the work: they are waiting and see only what you say.";
             begun();
             let asked = params.and_then(|p| p.get("protocolVersion")).and_then(Value::as_str).unwrap_or("");
             let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            let instructions = if reach == Reach::Limited { limited_instructions(on) } else if on.decision { format!("{INSTRUCTIONS} (6) {DECISION_PART}") } else { INSTRUCTIONS.to_string() };
+            let instructions = if reach == Reach::Limited { limited_instructions(on) } else if on.decision { format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {DECISION_PART}") } else { format!("{INSTRUCTIONS} (7) {WAIT_PART}") };
             result(id, json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": {"name": "lico", "version": env!("CARGO_PKG_VERSION")}, "instructions": instructions}))
         }
         "ping" => result(id, json!({})),
@@ -605,13 +608,14 @@ mod tests {
             (got["result"]["instructions"].as_str().unwrap().to_string(), begun)
         };
         let (own, begun) = say(Reach::Limited);
-        assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`rename` names this session: call it at once") && !own.contains("`bot`") && own.len() < 500, "{own}");
+        assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`rename` names this session: call it at once") && !own.contains("`bot`") && own.len() < 500 + WAIT_PART.len(), "{own}");
         for word in ["create", "Call Room", "mcp__lico__"] {
             assert!(!own.contains(word), "{word}: it names nothing the program does not have: {own}");
         }
+        assert!(own.contains(WAIT_PART), "every agent is told how to wait");
         assert_eq!(begun, 1, "the first initialize is still told to the host");
         let (shared, _) = say(Reach::Whole);
-        assert!(shared.contains("mcp__lico__send") && !shared.contains("`bot`"), "{shared}");
+        assert!(shared.contains("mcp__lico__send") && shared.contains(WAIT_PART) && !shared.contains("`bot`"), "{shared}");
     }
 
     #[test]

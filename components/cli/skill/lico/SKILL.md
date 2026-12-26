@@ -46,6 +46,18 @@ When you receive a text whose first line is `[from session 'NAME' (ID7) | ...]`,
 
 Do not send to a session that is `disconnected` and expect an answer: its program is not running.
 
+## Wait for something
+
+Never wait with `sleep` or by looking again and again. Start what takes long in the background and end your turn: its end begins your next turn by itself. Until then the person sees that you wait and can talk with you.
+
+For something you did not start, run one of these in the background. Each uses no processor time and ends when it happens:
+
+- `lico wait file PATH...`: all of the files are there.
+- `lico wait change PATH...`: one of them was written, made or taken away.
+- `lico wait process PID...`: all of the processes have ended.
+
+`--limit SECONDS` ends the wait with exit 124.
+
 ## Skills
 
 - `lico skill list` lists the skills of the person and of the project you are in.

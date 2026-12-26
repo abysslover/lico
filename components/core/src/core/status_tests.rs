@@ -42,6 +42,14 @@ fn a_session_of_a_program_says_its_program_and_whether_it_works_only_while_it_ru
     session.lock().unwrap().background = 2;
     let said = entry(&shared, Vec::new());
     assert_eq!((said["activity"].clone(), said["background"].clone()), (json!("idle"), json!(2)), "an idle session with two tasks in the background");
+    assert_eq!(said["waiting"], true, "it goes on by itself when they end");
+    session.lock().unwrap().set_busy(true);
+    assert!(entry(&shared, Vec::new()).get("waiting").is_none(), "it works, and has two more beside it");
+    session.lock().unwrap().resting = true;
+    let said = entry(&shared, Vec::new());
+    assert_eq!((said["activity"].clone(), said["waiting"].clone(), said["stalled"].clone()), (json!("working"), json!(true), json!(false)), "the turn is open and the agent only waits");
+    session.lock().unwrap().set_busy(false);
+    assert!(!session.lock().unwrap().resting, "over with the turn");
     session.lock().unwrap().tab_closed = true;
     assert_eq!(entry(&shared, Vec::new())["tab_closed"], json!(true));
     session.lock().unwrap().set_state(State::Disconnected);

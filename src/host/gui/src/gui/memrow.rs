@@ -104,7 +104,7 @@ pub fn quiet_secs(row: &Row, now: u64) -> u64 {
 
 /// A working session with no activity for the set time.
 pub fn stalled(row: &Row, now: u64) -> bool {
-    row.last_active_at > 0 && lico_memguard::stalled(row.activity == "working", quiet_secs(row, now), stall_secs())
+    row.last_active_at > 0 && lico_memguard::stalled(row.activity == "working" && !row.waits, quiet_secs(row, now), stall_secs())
 }
 
 pub fn limits() -> lico_memguard::Limits {

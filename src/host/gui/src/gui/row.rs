@@ -42,6 +42,7 @@ pub struct Row {
     pub issue: String,
     pub mode: String,
     pub background: u32,    // the background tasks that run, as the program says (Claude): 0 when none, or when it does not say
+    pub waits: bool, // the agent works at nothing now and goes on by itself when what it started ends (M31-P10)
     pub(crate) helpers: Vec<super::super::helpers::Helper>, // the sub-agents and the swarm of an agy conversation (M31-P07z)
     pub compaction: String, // `waits`: the conversation is made shorter when this turn ends; `runs`: it is being made shorter; else empty (M31-P07x)
     pub compacts_awaited: bool, // the program was asked for that and has not answered yet
@@ -195,7 +196,7 @@ impl Row {
             approvals, asks, makes, reads, real_screens, screen_tools,
             virtual_display: clean(&text("virtual_display")), issue: text("account_issue"), mode: text("mode"),
             compaction: text("compaction"), compacts_awaited: entry["context"]["compacts_awaited"] == true, compacts_at: entry["context"]["compacts_at"].as_u64().filter(|&at| at > 0),
-            helpers: super::super::helpers::of(entry), background: number("background") as u32, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
+            helpers: super::super::helpers::of(entry), background: number("background") as u32, waits: entry["waiting"] == true, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
             workspace: entry["workspace"].as_str().map(str::to_string), cwd: clean(&text("cwd")), name: clean(&text("name")), auto_title: clean(&text("auto_title")), last_active_at,
             finished_seq: entry["finished_seq"].as_i64().filter(|&n| n >= 0),
             worktree_branch: clean(entry["worktree"]["branch"].as_str().unwrap_or("")),
@@ -316,9 +317,9 @@ impl Row {
         self.state == "running" && (self.activity == "working" || !self.approvals.is_empty())
     }
 
-    /// Seconds the open turn has been running: only while the host says the session works and nothing waits for a person.
+    /// Seconds the open turn has been running: only while the host says the session works, and neither a person nor work of its own is waited for.
     pub fn working_for(&self, now: u64) -> Option<u64> {
-        (self.state == "running" && self.activity == "working" && self.approvals.is_empty() && self.busy_since > 0).then(|| now.saturating_sub(self.busy_since))
+        (self.state == "running" && self.activity == "working" && !self.waits && self.approvals.is_empty() && self.busy_since > 0).then(|| now.saturating_sub(self.busy_since))
     }
 
     /// Seconds without anything from the provider, once the host calls the working session stalled.
@@ -363,6 +364,7 @@ impl Row {
             return "waiting for approval".into();
         }
         match (self.state.as_str(), self.activity.as_str()) {
+            ("running", _) if self.waits => "waiting".into(),
             ("running", "working") => "working".into(),
             ("running", "idle") => "idle".into(),
             ("running", _) => "running".into(),
@@ -468,6 +470,19 @@ mod tests {
         assert_eq!(row.silent_for(1100), None);
         assert_eq!(row.state_with_clock(1100), "waiting for approval");
         assert_eq!(row.list_parts(1100).0, "approval");
+    }
+
+    #[test]
+    fn an_agent_that_waits_for_its_own_work_waits_and_does_not_work() {
+        let entry = |activity: &str| Row::of_status(&serde_json::json!({"session": "s1", "provider": "agy", "state": "running", "activity": activity, "busy_since": 1000, "background": 1, "waiting": true})).unwrap();
+        for activity in ["working", "idle"] {
+            let row = entry(activity);
+            assert_eq!((row.state_with_clock(1100), row.background_part(), row.working_for(1100)), ("waiting".to_string(), " | BG: 1".to_string(), None), "{activity}");
+            assert_eq!(row.list_parts(1100).0, "waiting");
+        }
+        let mut asks = entry("working");
+        asks.approvals = vec![(3, "run: ls".into())];
+        assert_eq!(asks.state_text(), "waiting for approval", "the person comes first");
     }
 
     #[test]

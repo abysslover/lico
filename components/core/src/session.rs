@@ -223,6 +223,7 @@ pub struct Session {
     pub busy: bool, // a turn is in progress, as the provider reported it (never inferred from silence)
     pub busy_since: u64, // when the open turn began (unix seconds); meaningful while `busy`
     pub last_event_at: u64, // when the provider last sent anything (unix seconds); meaningful while `busy`
+    pub resting: bool, // the turn is open and the agent works at nothing: it waits for work of its own that runs beside it, as the program shows (agy, M31-P10); over with the turn
     pub background: u32, // the background tasks that run now, as the program last said (Claude's `background_tasks_changed`, M31-P07r); 0 when it says nothing of them
     pub model: Option<String>, // the model the provider reported, never guessed
     pub account_issue: Option<String>, // what the provider reported about the account (authentication, limit); cleared by a successful turn
@@ -305,7 +306,7 @@ impl Session {
             agent_pid: 0,
             account: None,
             credential_generation: 0,
-            busy: false, background: 0,
+            busy: false, resting: false, background: 0,
             busy_since: 0,
             last_event_at: 0,
             model: None,
@@ -345,6 +346,7 @@ impl Session {
         }
         self.busy = busy;
         self.compacting &= busy;
+        self.resting = false;
     }
 
     /// An input was handed to a program that is at work and has not taken it up yet (M31-P07x). It is kept until the program says so (`advance_input`), so that a program that is started again gets it once more.

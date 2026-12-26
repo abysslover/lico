@@ -111,6 +111,8 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   skill list [--cwd DIR] | show NAME [--cwd DIR]   the skills an agent in Lico reads: the person's (the settings folder of Lico, skills/NAME/SKILL.md)\n\
           and the project's (.lico/skills/NAME/SKILL.md in DIR or the nearest folder above it; it hides the person's of the same name);\n\
           the skill `lico` is the program's own and is written again with it; needs no host\n\
+  wait file PATH... | change PATH... | process PID...  [--limit SECONDS]   ends when the files are there, when one of them changes, or when the processes have ended:\n\
+          for an agent to run in the background in place of sleeping and looking again; the limit ends it with 124; needs no host\n\
   capture [--screen | --window ID | --region x,y,w,h] --out FILE   save the screen, a window or a region as a PNG (and FILE.agent.png, at most 1568 px)\n\
           one JSON line: path, width, height, bytes, offset, server, agent {path, width, height, bytes, scale}; needs no host\n\
   clipboard read [--selection clipboard|primary] [--kind text|image|auto] [--out FILE] [--max-bytes N] [--timeout-ms N]\n\
@@ -190,6 +192,16 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
         // the skills are files read by this process, not by the host: no socket is needed
         let words: Vec<&str> = args[1..].iter().map(String::as_str).collect();
         std::process::exit(crate::skill_cli::run(&words, &std::env::current_dir().unwrap_or_default(), USAGE));
+    }
+    if args.first().map(String::as_str) == Some("wait") {
+        // the kernel is asked by this process, not by the host: no socket is needed
+        match crate::wait_cli::run(&args[1..]) {
+            Ok((said, exit)) => {
+                println!("{said}");
+                std::process::exit(exit);
+            }
+            Err(why) => die(if why == crate::wait_cli::USAGE { 1 } else { 2 }, &why),
+        }
     }
     if args.first().map(String::as_str) == Some("capture") {
         // the screen is read by this process, not by the host: no socket is needed

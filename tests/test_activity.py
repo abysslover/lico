@@ -277,7 +277,7 @@ def test_the_button_and_the_escape_key_stop_the_turn_in_the_window_and_the_strip
             wait_for(lambda: status_of(conn, sid).get("background") == 2)
             client = client_on(host, xvfb.display)
             show(client, sid, 2)
-            idle = ui(client, lambda u: "idle | BG: 2" in u["header"])
+            idle = ui(client, lambda u: "waiting | BG: 2" in u["header"])
             assert idle["turn_stop"] == {"runs": False, "rect": None}
             for n, press in enumerate(("button", "key"), 1):
                 begin(conn, sid, generation, "hang", f"h{n}")

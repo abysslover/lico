@@ -173,9 +173,14 @@ pub fn interrupt(shared: &Shared, session: &str, generation: i64) -> Reply {
 
 /// Sends the host's notice for a decided or expired pending request to `session`.
 pub fn send_pending_notice(shared: &Shared, session: &str, id: i64, words: &str) {
-    let text = format!("[from lico | {} | approval {id}]\n{words}", crate::transfer_words::hhmm_now());
+    notice(shared, session, &format!("approval {id}"), words);
+}
+
+/// Says something of the host's own to `session`, under a head line that names what it is about.
+pub fn notice(shared: &Shared, session: &str, about: &str, words: &str) {
+    let text = format!("[from lico | {} | {about}]\n{words}", crate::transfer_words::hhmm_now());
     if let Err(code) = send(shared, session, None, &format!("n-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None) {
-        eprintln!("lico-host: notice dropped session={session} approval={id} cause={code}");
+        eprintln!("lico-host: notice dropped session={session} about={about} cause={code}");
     }
 }
 

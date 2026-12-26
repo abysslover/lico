@@ -15,6 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod after_turn;
+mod left_running;
 mod offers;
 use after_turn::go_on;
 
@@ -55,6 +56,7 @@ pub struct Link {
     pending: HashMap<i64, Pending>,
     pub approval_map: HashMap<i64, Value>,
     buffers: HashMap<String, String>,
+    commands: left_running::Commands,
     pub ready: bool,
     refused: bool, // the program answered the thread it was asked for with an error: it will not go on (`M25-P35`)
 }
@@ -287,7 +289,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         return Err("busy");
     };
     let (tx, rx) = mpsc::sync_channel::<(String, Option<String>)>(1024);
-    let mut link = Link { tx, active_turn: None, shorten: Vec::new(), compacting: false, held: Vec::new(), next_rpc: 0, pending: HashMap::new(), approval_map: HashMap::new(), buffers: HashMap::new(), ready: false, refused: false };
+    let mut link = Link { tx, active_turn: None, shorten: Vec::new(), compacting: false, held: Vec::new(), next_rpc: 0, pending: HashMap::new(), approval_map: HashMap::new(), buffers: HashMap::new(), commands: left_running::Commands::default(), ready: false, refused: false };
     let init = json!({"clientInfo": {"name": "lico", "title": "Lico", "version": env!("CARGO_PKG_VERSION")}, "capabilities": {}});
     if rpc(&mut link, "initialize", init, Pending::Init, None).is_err() {
         unsafe { kill(-(pid as i32), 9) };
@@ -462,8 +464,12 @@ fn handle_message(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, mess
         }
         _ => {}
     }
+    let told = codex_mut(&mut s.codex).and_then(|link| link.commands.to_tell()).map(|words| (s.id.clone(), words));
     drop(s);
     crate::calls::deliver_peer_reply(shared, peer_done);
+    if let Some((id, words)) = told {
+        after_turn::tell(shared, &id, &words);
+    }
     if let Some((is_approval, id, name, cwd)) = notify_event {
         if is_approval {
             crate::notify::on_approval_needed(shared, &id, name.as_deref(), cwd.as_deref());
@@ -644,7 +650,12 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
             delta(s, &text("/itemId"), &lines::shown(&text("/delta")), method == "item/agentMessage/delta")
         }
         "item/started" => match text("/item/type").as_str() {
-            "commandExecution" => record_text(s, "$ ", &text("/item/command")),
+            "commandExecution" => {
+                record_text(s, "$ ", &text("/item/command"));
+                if let Some(link) = codex_mut(&mut s.codex) {
+                    link.commands.started(&text("/item/id"), &text("/item/command"));
+                }
+            }
             "fileChange" => {
                 let count = params.pointer("/item/changes").and_then(Value::as_array).map_or(0, Vec::len);
                 record(s, &format!("[patch] {count} change(s)"));
@@ -672,10 +683,11 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
             flush(s, &text("/item/id"), item_type == "agentMessage");
             match item_type.as_str() {
                 "contextCompaction" => record(s, crate::tokens::COMPACTED),
-                "commandExecution" => match params.pointer("/item/exitCode").and_then(Value::as_i64) {
-                    Some(code) => record(s, &format!("[exit {code}]")),
-                    None => record(s, "[exit unknown]"),
-                },
+                "commandExecution" => {
+                    let exit = params.pointer("/item/exitCode").and_then(Value::as_i64);
+                    record(s, &exit.map_or("[exit unknown]".to_string(), |code| format!("[exit {code}]")));
+                    after_turn::command_ended(s, &text("/item/id"), exit, &text("/item/aggregatedOutput"));
+                }
                 "mcpToolCall" => {
                     let is_err = params.pointer("/item/error").is_some_and(|v| !v.is_null())
                         || params.pointer("/item/result/isError") == Some(&Value::Bool(true));
@@ -703,17 +715,19 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
         }
         "turn/completed" => {
             crate::tokens::observe_codex(&s.id, method, params);
-            if let Some(link) = codex_mut(&mut s.codex) {
-                (link.active_turn, link.compacting) = (None, false);
-                let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
-            }
+            after_turn::over(s, &text("/turn/status"));
             s.set_busy(false);
             record(s, &format!("[turn {}]", text("/turn/status")));
             s.mark_finished();
             let _ = go_on(s);
             return true;
         }
-        "thread/tokenUsage/updated" => crate::tokens::observe_codex(&s.id, method, params),
+        "thread/tokenUsage/updated" => {
+            crate::tokens::observe_codex(&s.id, method, params);
+            if let Some(link) = codex_mut(&mut s.codex) {
+                link.commands.answered();
+            }
+        }
         "account/rateLimits/updated" => {
             let key = crate::quota::session_key(s.provider, s.account.as_deref());
             crate::quota::observe_codex(&key, params);

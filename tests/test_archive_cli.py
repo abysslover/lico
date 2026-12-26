@@ -5,6 +5,7 @@ that what a program removed stays in the archive. The real conversations of the 
 import os
 import stat
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -112,3 +113,34 @@ def test_a_folder_that_is_not_an_absolute_path_is_refused():
         code, _, err = lico(home, "--set-dir", "relative/folder")
         assert code == 1 and "absolute" in err
         assert not (home / "config").exists() and not (home / "relative").exists()
+
+
+def test_lico_wait_ends_when_the_thing_happens_and_uses_no_processor_time_until_then(tmp_path):
+    """M31-P10: what an agent runs in the background in place of `sleep`. It needs no host, and its environment names none."""
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
+    begin = lambda *args: subprocess.Popen([str(EXE), "wait", *args], cwd=tmp_path, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    other = subprocess.Popen(["sleep", "60"])
+    waits = {"file": begin("file", "sub/result.txt"), "process": begin("process", str(other.pid))}
+    try:
+        time.sleep(1)
+        for name, wait in waits.items():
+            assert wait.poll() is None, f"{name}: nothing has happened"
+            ticks = Path(f"/proc/{wait.pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[11:13]
+            assert sum(map(int, ticks)) <= 2, f"{name}: it sleeps"
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "result.txt").write_text("done", encoding="utf-8")
+        out, err = waits["file"].communicate(timeout=10)
+        assert (waits["file"].returncode, out.strip(), err) == (0, f"there: {tmp_path}/sub/result.txt", "")
+        assert waits["process"].poll() is None
+        other.kill()
+        other.wait()
+        out, _ = waits["process"].communicate(timeout=10)
+        assert (waits["process"].returncode, out.strip()) == (0, f"ended: {other.pid}")
+        late = subprocess.run([str(EXE), "wait", "change", "sub", "--limit", "1"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=20)
+        assert late.returncode == 124
+        assert subprocess.run([str(EXE), "wait", "for", "it"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=20).returncode == 1
+    finally:
+        for process in [other, *waits.values()]:
+            if process.poll() is None:
+                process.kill()
+                process.wait()

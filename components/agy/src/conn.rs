@@ -49,6 +49,8 @@ pub enum Effect {
     Commands(Vec<lico_offered::Command>),
     /// The answer of the program to a switch of the model or of the effort (`what` is `model` or `effort`, `value` what was asked): the host call waits for `token`.
     Chosen { token: String, what: String, value: String, result: Result<Value, String> },
+    /// The turn is open and the agent works at nothing: it waits for these many tool calls that run in the background (M31-P10; 0: it works again, or the turn ends).
+    Rests(usize),
     /// The connection cannot go on: the program is ended.
     Fatal,
 }
@@ -163,6 +165,8 @@ pub struct Conn {
     servers: Vec<Value>,
     /// The version of the program that speaks (`clientInfo.version` of `initialize`): the host's, given by the host (`Begin::client_version`); a component that read its own would tell the program the version of the component.
     client_version: &'static str,
+    /// What `Effect::Rests` said last.
+    rests: usize,
 }
 
 impl Conn {
@@ -187,6 +191,7 @@ impl Conn {
             can_embed: false,
             servers: Vec::new(),
             client_version: "",
+            rests: 0,
         }
     }
 
@@ -251,6 +256,7 @@ impl Conn {
         }
         self.queue.push_back(Waiting { request_id: request_id.to_string(), text: text.to_string(), joins });
         self.pump(&mut out);
+        self.say_rest(&mut out);
         out
     }
 
@@ -419,6 +425,7 @@ impl Conn {
             self.mapper.flush(); // words after the end of a turn are not held back for the next one
             self.drain_records(&mut out);
         }
+        self.say_rest(&mut out);
         out
     }
 
@@ -499,8 +506,17 @@ impl Conn {
         self.held.clear(); // a request the turn left unanswered is over with it: the program does not wait for it any more
         self.mapper.forget_pending();
         self.refused = false;
+        self.mapper.turn_over();
+        self.say_rest(out);
         out.push(Effect::Turn { ok, more: !self.queue.is_empty() });
         self.pump(out);
+    }
+
+    fn say_rest(&mut self, out: &mut Vec<Effect>) {
+        let rests = self.mapper.rests();
+        if std::mem::replace(&mut self.rests, rests) != rests {
+            out.push(Effect::Rests(rests));
+        }
     }
 
     /// An answer of the person to a permission request that was put to them.

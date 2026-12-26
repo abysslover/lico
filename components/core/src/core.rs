@@ -276,12 +276,15 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
         if s.background > 0 {
             entry["background"] = json!(s.background);
         }
+        if if s.busy { s.resting } else { s.background > 0 } {
+            entry["waiting"] = json!(true); // the agent works at nothing and goes on by itself when what it started ends (M31-P10)
+        }
         if s.busy {
             // the host's own clock for the open turn; a turn that waits for a person's answer is not a hang
             let quiet = crate::session::now_secs().saturating_sub(s.last_event_at);
             entry["busy_since"] = json!(s.busy_since);
             entry["last_event_at"] = json!(s.last_event_at);
-            entry["stalled"] = json!(!crate::hooks::waits(s) && quiet >= stall_secs());
+            entry["stalled"] = json!(!s.resting && !crate::hooks::waits(s) && quiet >= stall_secs());
         }
     }
     if let Some(account) = &s.account {

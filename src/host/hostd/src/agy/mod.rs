@@ -214,6 +214,7 @@ impl Surface for HostSurface {
                         s.add_approval(number, approval.prompt);
                         asked_of = Some((s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
                     }
+                    Effect::Rests(calls) => (s.resting, s.background) = (calls > 0, calls as u32),
                     Effect::Fatal => done.fatal = true,
                 }
             }

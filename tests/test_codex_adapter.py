@@ -470,3 +470,38 @@ def test_a_shortening_waits_for_the_turn_and_words_wait_for_the_shortening():
             assert texts(log, sid).count("[turn interrupted]") == 1, "only the turn the person stopped"
         finally:
             host.stop()
+
+
+def test_the_end_of_a_command_that_codex_left_running_begins_its_next_turn_and_after_a_stop_it_does_not():
+    """M31-P10: the program tells the end of such a command to its client alone, so an agent that waited for it asked again and again. The host counts it, says that the session waits, and tells the agent."""
+    with private_dir() as directory:
+        host, log, received = codex_host(directory)
+        end = Path(f"{received}.end")
+        try:
+            conn, sid, generation = new_session(host)
+            say = lambda rid, text: conn.call(op="input", session=sid, generation=generation, request_id=rid, text=text)
+            turns = lambda: ["".join(i.get("text", "") for i in m["params"]["input"]) for m in sent(received) if m.get("method") == "turn/start"]
+            wait_for(lambda: say("a", "left").get("ok") == 1)
+            row = wait_for(lambda: (r := status_of(conn, sid)).get("background") == 1 and r)
+            assert (row["activity"], row["waiting"], len(turns())) == ("idle", True, 1), row
+            end.touch()
+            wait_for(lambda: len(turns()) == 2)
+            head, _, told = turns()[1].partition("\n")
+            assert head.startswith("[from lico | ") and head.endswith(" | background]"), head
+            assert told == "The command you left running has ended: exit 3.\nCommand: make all\nIts output:\n    one\n    all made"
+            wait_for(lambda: status_of(conn, sid)["activity"] == "idle")
+            assert not {"background", "waiting"} & set(status_of(conn, sid))
+            # the person stops the turn: what it left is counted until it ends, and its end wakes nobody
+            end.unlink()
+            assert say("b", "left:hang")["ok"] == 1
+            wait_for(lambda: texts(log, sid).count("it runs") == 2)
+            assert "waiting" not in status_of(conn, sid), "it works"
+            conn.call(op="session.interrupt", session=sid, generation=generation)
+            wait_for(lambda: status_of(conn, sid).get("background") == 1)
+            end.touch()
+            wait_for(lambda: "background" not in status_of(conn, sid))
+            assert say("c", "after")["ok"] == 1
+            wait_for(lambda: "echo: after" in texts(log, sid))
+            assert len(turns()) == 4 and turns()[-1] == "after"
+        finally:
+            host.stop()
