@@ -6,7 +6,7 @@ use lico_text::leads::defuse;
 use lico_text::{clip, sanitize};
 use lico_util::time::{civil, utc_offset};
 
-pub use lico_host_guard::call_limits::{line_count, lines_word, MAX_HOPS};
+pub use lico_host_guard::call_limits::{line_count, lines_word};
 use lico_core::session::Session;
 
 pub const INLINE_MAX: usize = 4096; // bytes of text that go in the input itself

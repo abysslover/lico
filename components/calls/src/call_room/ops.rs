@@ -10,7 +10,7 @@ use crate::transfer;
 use super::{
     append_call_summary_card, ensure_loaded_and_sync, ensure_pair_room, format_call_envelope,
     format_transcript_snippet, grant_bidirectional_keep, save_inner, session_meta, settle_call_idle,
-    CallRoom, MAX_CALL_ROUNDS,
+    CallRoom,
 };
 
 pub fn status_json(shared: &Shared) -> Value {
@@ -84,7 +84,7 @@ pub fn op_start(shared: &Shared, from: &str, to: &str, text_opt: Option<&str>) -
         (cid, ttl, snip, det)
     };
     if let Some(msg) = text_opt {
-        let envelope = format_call_envelope(&title, &call_id, &from_label, from, 1, MAX_CALL_ROUNDS, &context_bundle, &snippet, msg);
+        let envelope = format_call_envelope(&title, &call_id, &from_label, from, 1, &context_bundle, &snippet, msg);
         if let Some(found_to) = core::find(shared, to) {
             found_to.lock().unwrap().peer_turn.begin_call(from, Some(call_id.clone()), 1);
         }
@@ -101,7 +101,7 @@ pub fn op_start(shared: &Shared, from: &str, to: &str, text_opt: Option<&str>) -
             from,
             &title,
             &call_id,
-            &format!("-> '{to_label}' ({}) | round 1/{MAX_CALL_ROUNDS}", transfer::id7(to)),
+            &format!("-> '{to_label}' ({}) | round 1", transfer::id7(to)),
         );
         return op_get(shared, &call_id);
     }
@@ -176,7 +176,6 @@ pub fn op_say(shared: &Shared, call_id: &str, text: &str, explicit_to: Option<&s
             "Owner",
             &resolved_cid,
             1,
-            MAX_CALL_ROUNDS,
             &ctx,
             &snippet,
             text,
@@ -217,7 +216,7 @@ pub fn op_hangup(shared: &Shared, call_id: &str) -> Reply {
     };
     for sid in [&sa, &sb] {
         if let Some(found) = core::find(shared, sid) {
-            found.lock().unwrap().peer_turn.cancel_call(&resolved_cid);
+            found.lock().unwrap().peer_turn.hang_up(&resolved_cid);
         }
     }
     Ok(obj(json!({"call": summary})))
@@ -243,7 +242,7 @@ pub fn op_close(shared: &Shared, call_id: &str) -> Reply {
     };
     for sid in [&sa, &sb] {
         if let Some(found) = core::find(shared, sid) {
-            found.lock().unwrap().peer_turn.cancel_call(&resolved_cid);
+            found.lock().unwrap().peer_turn.hang_up(&resolved_cid);
         }
     }
     Ok(obj(json!({"call_id": resolved_cid, "closed": true})))
@@ -352,7 +351,7 @@ mod tests {
         assert_eq!(started["call"]["owner_authorized"], true);
         let delivered = w.delivered(TWO).unwrap();
         assert!(delivered.starts_with("[lico call 'Pri-Lico / Pri-Avatar' ("), "{delivered}");
-        assert!(delivered.contains("| round 1/4 | OWNER-AUTHORIZED]"), "{delivered}");
+        assert!(delivered.contains("| round 1 | OWNER-AUTHORIZED]"), "{delivered}");
         assert!(delivered.contains("[host verification:"), "{delivered}");
         assert!(delivered.contains("오늘 날씨 확인 부탁해"), "{delivered}");
 

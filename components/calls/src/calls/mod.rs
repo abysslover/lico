@@ -1,6 +1,6 @@
 //! The calls of an agent that act, on the tool connection: `send` (S03b, with the person's approval from S04); `create` (S04c) is in `create` and `history` (S07) in `history`. The caller is the
-//! session of the token and nobody else (no argument names it). The limits of AC-04 are kept here, in memory and nowhere else: calls per minute of one session, and (in
-//! `transfer`) the depth. What the agent asks for does not happen at the call: the call leaves a card on the agent's row (`pending`) and happens when the person says yes.
+//! session of the token and nobody else (no argument names it). The limits of AC-04 are kept here, in memory and nowhere else: calls per minute of one session.
+//! What the agent asks for does not happen at the call: the call leaves a card on the agent's row (`pending`) and happens when the person says yes.
 
 use serde_json::{Map, Value};
 use std::sync::atomic::AtomicUsize;
@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use serde_json::json;
 
-use lico_host_guard::call_limits::{card_line, counted, refusal, takes_part, window, Window, MAX_HOPS};
+use lico_host_guard::call_limits::{card_line, counted, refusal, takes_part, window, Window};
 use lico_core::core::{self, Shared};
 use lico_core::hooks::{AfterPeerDeliver, ExplicitPeerReply, PeerDeliver};
 use lico_text::leads;
@@ -35,7 +35,7 @@ pub fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, 
     counted(window, caller, now)?;
     let raw_to = arguments.get("to").and_then(Value::as_str).filter(|to| !to.is_empty() && to.chars().count() <= 64);
     let text = arguments.get("text").and_then(Value::as_str).filter(|text| !text.is_empty());
-    let (Some(raw_to), Some(text)) = (raw_to, text) else { return Err(refusal(shared, caller, "bad_request")) };
+    let (Some(raw_to), Some(text)) = (raw_to, text) else { return Err(refusal("bad_request")) };
     // the text is cleaned here, once: the card, the pages of it, the window, the command, the record and the receiver all get this string
     let cleaned = leads::agent_text(text);
     let (stripped_done, marked_done) = crate::call_room::strip_call_done(cleaned.text.as_str());
@@ -46,9 +46,9 @@ pub fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, 
     };
     let removed = cleaned.removed;
     if text.is_empty() || lico_core::wire::shows_nothing(text) {
-        return Err(refusal(shared, caller, "bad_request"));
+        return Err(refusal("bad_request"));
     }
-    let to_owned = crate::mention::resolve_agent_target(shared, caller, raw_to).map_err(|code| refusal(shared, caller, code))?;
+    let to_owned = crate::mention::resolve_agent_target(shared, caller, raw_to).map_err(|code| refusal(code))?;
     let to = to_owned.as_str();
     if to == caller {
         return Err("bad_request: a session cannot send to itself".into());
@@ -61,8 +61,9 @@ pub fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, 
         return Err("not_allowed: agents send to provider sessions only; that session is not one".into());
     }
     // what is already known to be refused is refused now, so that the person is not asked for a send that could not happen
-    let label = receiver_label(shared, caller, to).map_err(|code| refusal(shared, caller, code))?;
-    let burst_step = crate::call_room::check_or_advance_burst(shared, caller, to)?;
+    let label = receiver_label(shared, to).map_err(|code| refusal(code))?;
+    crate::call_room::refuse_hung_up(shared, caller, to)?;
+    let burst_step = crate::call_room::advance_burst(shared, caller, to);
     let burst_allowed = burst_step.as_ref().is_some_and(|(cid, _)| crate::call_room::is_owner_authorized(shared, cid));
     if pending::may(shared, caller, "send", to) || peer_reply_authorized(shared, caller, to) || burst_allowed {
         AUTHORIZED_SEND.with(|c| c.set(true));
@@ -74,7 +75,7 @@ pub fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, 
         CALL_DONE_FLAG.with(|c| c.set(false));
         return match sent_res {
             Ok(done) => Ok(json!({"sent": true, "to": to, "delivery": done["delivery"], "size": done["size"], "receiver": done["receiver"]}).to_string()),
-            Err(code) => Err(refusal(shared, caller, code)),
+            Err(code) => Err(refusal(code)),
         };
     }
     let (card, who) = (send_card(&label, to, text, removed), format!("session '{label}' ({})", transfer::id7(to)));
@@ -93,11 +94,8 @@ pub fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, 
     Ok(reply.to_string())
 }
 
-/// Whether `to` can take a send from `caller` at all, and what it is called: the answers `transfer::send` would give at the question, so that they come at the call.
-fn receiver_label(shared: &Shared, caller: &str, to: &str) -> Result<String, &'static str> {
-    if core::find(shared, caller).map_or(0, |found| found.lock().unwrap().incoming_hops) + 1 > MAX_HOPS {
-        return Err("chain_depth");
-    }
+/// Whether `to` can take a send at all, and what it is called: the answers `transfer::send` would give at the question, so that they come at the call.
+fn receiver_label(shared: &Shared, to: &str) -> Result<String, &'static str> {
     let found = core::find(shared, to).ok_or("unknown_session")?;
     let s = found.lock().unwrap();
     match s.state {
@@ -163,12 +161,11 @@ pub fn format_explicit_peer_reply(shared: &Shared, reply: &ExplicitPeerReply<'_>
     }).flatten();
     if let Some((_, ref cid, r, _)) = call_meta {
         if let Some(found_to) = core::find(shared, to) {
-            let eff_r = if marked_done { crate::call_room::MAX_CALL_ROUNDS } else { r };
-            found_to.lock().unwrap().peer_turn.next_reply_slot = Some((sender_id.to_string(), cid.clone(), eff_r));
+            found_to.lock().unwrap().peer_turn.next_reply_slot = Some((sender_id.to_string(), cid.clone(), r));
         }
     }
     let call_suffix = match &call_meta {
-        Some((_, cid, r, _)) => format!(" | call {} round {r}/{}", crate::call_room::call_id7(cid), crate::call_room::MAX_CALL_ROUNDS),
+        Some((_, cid, r, _)) => format!(" | call {} round {r}", crate::call_room::call_id7(cid)),
         None => String::new(),
     };
     let head = format!("[peer reply from '{}' ({}) | {} | {}{}]", sender_label, transfer::id7(sender_id), hhmm, lico_util::size::size_text(clean_text.len()), call_suffix);
@@ -323,13 +320,12 @@ pub fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
     if caller_id.is_empty() || caller_id == "owner" || call_meta.as_ref().is_some_and(|m| m.3) { return; }
     if let Some((_, ref cid, r, _)) = call_meta {
         if let Some(found_caller) = core::find(shared, &caller_id) {
-            let eff_r = if marked_done { crate::call_room::MAX_CALL_ROUNDS } else { r };
-            found_caller.lock().unwrap().peer_turn.next_reply_slot = Some((from_id.clone(), cid.clone(), eff_r));
+            found_caller.lock().unwrap().peer_turn.next_reply_slot = Some((from_id.clone(), cid.clone(), r));
         }
     }
     let body = lico_text::clip(&transfer::defused(&display_clean), 56 * 1024);
     let call_suffix = match &call_meta {
-        Some((_, cid, r, _)) => format!(" | call {} round {r}/{}", crate::call_room::call_id7(cid), crate::call_room::MAX_CALL_ROUNDS),
+        Some((_, cid, r, _)) => format!(" | call {} round {r}", crate::call_room::call_id7(cid)),
         None => String::new(),
     };
     let head = format!("[peer reply from '{}' ({}) | {} | {}{}]", from_label, transfer::id7(&from_id), transfer::hhmm_now(), lico_util::size::size_text(display_clean.len()), call_suffix);
@@ -349,7 +345,7 @@ pub fn perform_send(shared: &Shared, caller: &str, target: &str, who: &str, text
             done["delivery"].as_str().unwrap_or("inline"),
             done["receiver"].as_str().unwrap_or("idle")
         )),
-        Err(code) => Err(refusal(shared, caller, code)),
+        Err(code) => Err(refusal(code)),
     }
 }
 

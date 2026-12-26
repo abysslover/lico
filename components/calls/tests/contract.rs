@@ -16,7 +16,7 @@ use lico_core::session::Origin;
 use serde_json::{json, Value};
 
 #[test]
-fn transfer_send_and_formatting_respect_inline_boundary_and_chain_depth() {
+fn transfer_send_and_formatting_respect_the_inline_boundary() {
     assert_eq!(label(ONE, Some("writer"), None), "writer");
     assert_eq!(id7(ONE), "s012345");
     assert_eq!(header(Some(("writer", ONE)), "09:05", "text", "5 B"), "[from session 'writer' (s012345) | 09:05 | message | 5 B]");

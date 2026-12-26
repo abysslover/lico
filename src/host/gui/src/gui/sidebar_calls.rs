@@ -21,7 +21,6 @@ pub struct CallSummaryItem {
     pub paused: bool,
     pub owner_authorized: bool,
     pub round: u32,
-    pub max_rounds: u32,
     pub entry_count: usize,
     pub updated_at: u64,
     pub last_speaker: String,
@@ -62,7 +61,6 @@ fn parse_call_summaries(value: &Value) -> Vec<CallSummaryItem> {
                 paused: it["paused"] == json!(true),
                 owner_authorized: it["owner_authorized"] == json!(true),
                 round: it["round"].as_u64().unwrap_or(0) as u32,
-                max_rounds: it["max_rounds"].as_u64().unwrap_or(4) as u32,
                 entry_count: it["entry_count"].as_u64().unwrap_or(0) as usize,
                 updated_at: it["updated_at"].as_u64().unwrap_or(0),
                 last_speaker: it["last_speaker"].as_str().unwrap_or("").to_string(),
@@ -101,7 +99,7 @@ mod tests {
     fn room(id: &str, a: &str, b: &str, active: bool, updated_at: u64) -> CallSummaryItem {
         CallSummaryItem {
             call_id: id.into(), title: format!("{a} / {b}"), session_a: a.into(), session_b: b.into(), provider_a: "claude".into(), provider_b: "codex".into(),
-            label_a: a.into(), label_b: b.into(), status: "idle".into(), active, paused: false, owner_authorized: true, round: 0, max_rounds: 4, entry_count: 0, updated_at,
+            label_a: a.into(), label_b: b.into(), status: "idle".into(), active, paused: false, owner_authorized: true, round: 0, entry_count: 0, updated_at,
             last_speaker: String::new(), last_preview: String::new(),
         }
     }

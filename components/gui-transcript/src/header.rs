@@ -62,7 +62,7 @@ fn fields(tail: &str) -> bool {
     c.len() == 5 && c[2] == b':' && [0, 1, 3, 4].iter().all(|&i| c[i].is_ascii_digit()) && matches!(*kind, "message" | "selection" | "conversation") && size_shape(size)
 }
 
-/// `14:02 | 9 B]` or `14:02 | 9 B | call c012345 round 1/4]` for `[peer reply from 'NAME' (ID) | ...]`.
+/// `14:02 | 9 B]` or `14:02 | 9 B | call c012345 round 1]` for `[peer reply from 'NAME' (ID) | ...]` (`round 1/4` in what was said before the rounds had no limit, M33-P08).
 fn reply_fields(tail: &str) -> bool {
     let Some(body) = tail.strip_suffix(']') else { return false };
     let parts: Vec<&str> = body.split(" | ").collect();
@@ -77,7 +77,7 @@ fn reply_fields(tail: &str) -> bool {
         let mut w = seg.split_whitespace();
         matches!((w.next(), w.next(), w.next(), w.next()), (Some("call"), Some(cid), Some("round"), Some(rm))
             if cid.len() == 7 && cid.starts_with('c') && cid[1..].bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-            && rm.split_once('/').is_some_and(|(r, m)| !r.is_empty() && !m.is_empty() && r.bytes().all(|b| b.is_ascii_digit()) && m.bytes().all(|b| b.is_ascii_digit())))
+            && rm.split('/').count() <= 2 && rm.split('/').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
     });
     clock_ok && size_shape(size) && call_ok
 }

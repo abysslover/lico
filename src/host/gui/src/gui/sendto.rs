@@ -55,7 +55,6 @@ pub fn failure(error: &str) -> String {
         "read_only" => "that conversation is open in another window; close it there first".into(),
         "busy" => "the host could not take it just now".into(),
         "queue_full" => "that session's input queue is full; try again in a moment".into(),
-        "chain_depth" => "the chain of agents is too long; a person has to start it again".into(),
         "too_large" => "the text is too large for the host".into(),
         "no_conversation_yet" => "this session has no conversation yet: its program has not answered once".into(),
         "record_not_found" => "the host did not find the program's record of this session; select the lines you want and send them with Ctrl+Shift+S".into(),

@@ -1,10 +1,4 @@
 use super::*;
-use crate::handoff::Scratch;
-use lico_core::core::Config;
-use lico_core::session::Session;
-use std::path::PathBuf;
-use std::sync::atomic::AtomicUsize;
-use std::sync::{Arc, RwLock};
 
 fn at(base: Instant, millis: u64) -> Instant {
     base + Duration::from_millis(millis)
@@ -117,57 +111,9 @@ fn takes_part_and_mention_hint_follow_provider_rules() {
 }
 
 #[test]
-fn refusal_explains_every_code_and_chain_depth_limit() {
-    let dir = Scratch::new("call-limits-refusal");
-    let cfg = Config {
-        login_bin: None,
-        login_args: Vec::new(),
-        login_timeout: 60,
-        log_dir: dir.0.join("log"),
-        agent: PathBuf::new(),
-        retain: 100,
-        window: 100,
-        queue_bytes: 1 << 20,
-        payload: 4096,
-        max_sessions: 8,
-        codex: PathBuf::new(),
-        codex_args: Vec::new(),
-        claude: PathBuf::new(),
-        claude_args: Vec::new(),
-        cred_bin: PathBuf::new(),
-        cred_args: Vec::new(),
-        job_bin: PathBuf::new(),
-        cred_dir: dir.0.join("cred"),
-        workspace_root: dir.0.join("work"),
-        handoff_dir: dir.0.join("handoff"),
-        accounts_dir: dir.0.join("accounts"),
-        registry_dir: dir.0.join("registry"),
-        ssh_bin: PathBuf::new(),
-        ssh_config: None,
-        text: false,
-        realistic_text: false,
-    };
-    std::fs::create_dir_all(dir.0.join("log")).unwrap();
-    let shared = Arc::new(Shared {
-        cfg,
-        sessions: RwLock::new(Vec::new()),
-        views: Mutex::new(HashMap::new()),
-        started: Instant::now(),
-        pending_creates: AtomicUsize::new(0),
-        accounts: Default::default(),
-        logins: Default::default(),
-        clip: Default::default(),
-        calls: Default::default(),
-        panes: Default::default(),
-    });
-    let one = "s0000000000000001";
-    let mut sess = Session::new(one.to_string(), false, &dir.0.join("log"), 100, 100);
-    sess.incoming_hops = 3;
-    shared.sessions.write().unwrap().push(Arc::new(Mutex::new(sess)));
+fn refusal_explains_every_code() {
     for code in ["unknown_session", "session_disconnected", "session_exited", "busy", "too_large", "bad_request", "other"] {
-        let msg = refusal(&shared, one, code);
+        let msg = refusal(code);
         assert!(msg.starts_with(&format!("{code}: ")) && msg.len() > code.len() + 10, "{msg}");
     }
-    let depth = refusal(&shared, one, "chain_depth");
-    assert!(depth.starts_with("chain_depth: ") && depth.contains("step 4") && depth.contains("limit is 4"), "{depth}");
 }

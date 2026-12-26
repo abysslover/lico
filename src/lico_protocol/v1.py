@@ -21,7 +21,7 @@ ERRORS = ("bad_request", "unknown_op", "unknown_session", "stale_generation", "v
           "session_exited", "session_disconnected", "unknown_request", "unknown_approval", "unknown_view", "busy",
           "unknown_account", "credential_store_unavailable", "build_changed", "stopping",
           "folder_not_absolute", "folder_missing", "folder_not_directory", "folder_unreadable", "folder_not_answering", "folder_protected", "option_unavailable",
-          "no_conversation_yet", "chain_depth", "expired", "record_not_found", "record_ambiguous", "record_format", "unknown_record_version", "record_compressed", "record_unreadable", "settings_failed",
+          "no_conversation_yet", "expired", "record_not_found", "record_ambiguous", "record_format", "unknown_record_version", "record_compressed", "record_unreadable", "settings_failed",
           "xvfb_unavailable", "no_display",
           "worktree_needs_folder", "not_git_repo", "invalid_branch", "branch_exists", "worktree_failed", "worktree_dirty",
           "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_python_missing", "remote_timeout", "remote_output_too_large", "remote_failed", "remote_full", "record_held", "unknown_call", "read_only",
@@ -181,7 +181,7 @@ CALL_ENTRY_BODY = _obj({
     "speaker_label": {"type": STR, "min_length": 1, "max_length": MAX_NAME},
     "provider": {"type": STR, "enum": ["codex", "claude", "owner", "host", "synthetic"]},
     "kind": {"type": STR, "min_length": 1, "max_length": 24},
-    "round": {"type": INT, "minimum": 0, "maximum": 16},
+    "round": {"type": INT, "minimum": 0},
     "text": {"type": STR, "max_bytes": MAX_INPUT_TEXT},
 })
 
@@ -197,8 +197,7 @@ CALL_SUMMARY_BODY = _obj({
     "status": {"type": STR, "enum": ["active", "idle", "paused", "closed"]},
     "active": {"type": BOOL},
     "paused": {"type": BOOL},
-    "round": {"type": INT, "minimum": 0, "maximum": 16},
-    "max_rounds": {"type": INT, "minimum": 1, "maximum": 16},
+    "round": {"type": INT, "minimum": 0},
     "owner_authorized": {"type": BOOL},
     "entry_count": {"type": INT, "minimum": 0},
     "updated_at": {"type": INT, "minimum": 0},

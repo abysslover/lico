@@ -345,7 +345,7 @@ fn mcp_rename(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>
     if !crate::wire::valid_name(raw) {
         return Err("bad_request: name may be at most 60 characters, with no control or invisible characters".into());
     }
-    let done = crate::folders::rename(shared, caller, raw).map_err(|code| crate::call_limits::refusal(shared, caller, code))?;
+    let done = crate::folders::rename(shared, caller, raw).map_err(|code| crate::call_limits::refusal(code))?;
     Ok(json!({"renamed": true, "session": caller, "name": done["name"]}).to_string())
 }
 

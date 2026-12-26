@@ -274,17 +274,39 @@ fn the_hint_after_an_inline_mention_names_the_tool_for_claude_and_codex_and_a_pa
 }
 
 #[test]
-fn a_chain_of_agents_stops_at_the_fifth_step_and_the_words_name_both_numbers() {
+fn two_agents_write_to_each_other_as_often_as_they_need_and_the_steps_are_only_counted() {
     let w = pair();
-    w.with(ONE, |s| s.incoming_hops = 3);
-    assert!(call(&w, ONE, &ask(TWO, "fourth")).is_ok());
-    assert_eq!(w.with(TWO, |s| s.incoming_hops), 4);
-    assert!(w.delivered(ONE).unwrap().contains("approved and done"), "the notice of the fourth, to the one who asked");
-    let text = call(&w, TWO, &ask(ONE, "fifth")).unwrap_err();
-    assert!(text.starts_with("chain_depth: ") && text.contains("5") && text.contains("4") && text.contains("person"), "{text}");
-    assert!(w.delivered(ONE).is_none() && w.with(ONE, |s| s.approvals.is_empty()), "nothing reached it and no question was asked");
-    w.with(TWO, |s| s.incoming_hops = 0); // a person wrote to it
-    assert!(call(&w, TWO, &ask(ONE, "answer")).is_ok());
+    for step in 1..=12 {
+        let (from, to) = if step % 2 == 1 { (ONE, TWO) } else { (TWO, ONE) };
+        assert!(call(&w, from, &ask(to, "and on")).is_ok(), "step {step}");
+        assert!(w.delivered(to).unwrap().ends_with("\nand on") && w.delivered(from).unwrap().contains("approved and done"), "step {step}");
+        assert_eq!(w.with(to, |s| s.incoming_hops), step);
+    }
+}
+
+#[test]
+fn after_a_hang_up_neither_agent_writes_to_the_other_until_the_person_writes_to_it() {
+    let w = pair();
+    let person = |id: &str| w.with(id, |s| s.record_input("p", "go on", lico_core::session::Origin::Person, 1));
+    person(ONE);
+    crate::call_room::grant_bidirectional_keep(&w.shared, ONE, TWO);
+    assert!(call(&w, ONE, &ask(TWO, "a")).is_ok());
+    let room = crate::call_room::peek_pair_call_id(&w.shared, ONE, TWO).unwrap();
+    crate::call_room::op_hangup(&w.shared, &room).unwrap();
+    while w.delivered(TWO).is_some() || w.delivered(ONE).is_some() {}
+    for (from, to) in [(ONE, TWO), (TWO, ONE), (ONE, TWO)] {
+        let said = call(&w, from, &ask(to, "once more")).unwrap_err();
+        assert!(said.starts_with("call_paused: ") && said.contains("until the owner writes to you"), "{said}");
+    }
+    assert!(w.delivered(TWO).is_none() && w.delivered(ONE).is_none(), "nothing reached either, and the room is still hung up");
+    assert_eq!(crate::call_room::op_get(&w.shared, &room).unwrap()["call"]["status"], "paused");
+    person(TWO);
+    assert!(call(&w, ONE, &ask(TWO, "still not")).is_err(), "the person wrote to the other one");
+    assert!(call(&w, TWO, &ask(ONE, "asked to")).is_ok());
+    assert!(call(&w, ONE, &ask(TWO, "and the answer")).is_ok(), "the exchange is open again for both");
+    // a room that was closed is a hang-up too
+    crate::call_room::op_close(&w.shared, &room).unwrap();
+    assert!(call(&w, TWO, &ask(ONE, "behind the person's back")).unwrap_err().starts_with("call_paused: "));
 }
 
 #[test]
@@ -306,9 +328,8 @@ fn the_twenty_first_call_in_a_minute_is_refused_with_the_seconds_to_wait_whateve
 
 #[test]
 fn every_refusal_starts_with_its_name_and_one_that_is_not_known_still_says_so() {
-    let w = pair();
     for code in ["unknown_session", "session_disconnected", "session_exited", "busy", "too_large", "bad_request", "queue_full"] {
-        let text = refusal(&w.shared, ONE, code);
+        let text = refusal(code);
         assert!(text.starts_with(&format!("{code}: ")) && text.len() > code.len() + 10, "{text}");
     }
 }

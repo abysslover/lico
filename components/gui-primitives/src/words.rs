@@ -26,7 +26,6 @@ pub fn known(code: &str) -> Option<&'static str> {
         "no_conversation_yet" => "nothing was said in that conversation yet",
         "archived" => "that conversation is in the archive; take it out first",
         "chat_running_elsewhere" => "that conversation is open in another terminal",
-        "chain_depth" => "too many agents have started one another; write to one of them yourself",
         "send_limit" => "too many conversations that agents made are open; close one first",
         "option_unavailable" => "that is not possible here",
         "unknown_request" | "unknown_approval" => "that question does not wait any more",

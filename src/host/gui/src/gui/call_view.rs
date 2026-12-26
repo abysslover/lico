@@ -41,7 +41,6 @@ pub struct CallDetail {
     pub paused: bool,
     pub owner_authorized: bool,
     pub round: u32,
-    pub max_rounds: u32,
     pub updated_at: u64,
     pub entries: Vec<CallDetailEntry>,
 }
@@ -116,7 +115,6 @@ fn parse_call_detail(v: &Value) -> Option<CallDetail> {
         paused: c["paused"] == json!(true),
         owner_authorized: c["owner_authorized"] == json!(true),
         round: c["round"].as_u64().unwrap_or(0) as u32,
-        max_rounds: c["max_rounds"].as_u64().unwrap_or(4) as u32,
         updated_at: c["updated_at"].as_u64().unwrap_or(0),
         entries,
     })
@@ -135,14 +133,13 @@ fn format_call_lines(detail: &CallDetail, asks: bool) -> VecDeque<(i64, String)>
         (false, true) => "asks you first",
     };
     push(format!(
-        "[tool] \u{21c4} Call Room '{}' ({}) / {} ({}) \u{2194} {} ({}) / {auth_tag} / max {} auto rounds",
+        "[tool] \u{21c4} Call Room '{}' ({}) / {} ({}) \u{2194} {} ({}) / {auth_tag}",
         detail.title,
         &detail.call_id[..detail.call_id.len().min(7)],
         detail.label_a,
         detail.provider_a,
         detail.label_b,
-        detail.provider_b,
-        detail.max_rounds
+        detail.provider_b
     ));
     if detail.entries.is_empty() {
         push("No messages in this Call Room yet. Type below (@AgentName or @all) to start talking.".into());
@@ -167,7 +164,7 @@ fn format_call_lines(detail: &CallDetail, asks: bool) -> VecDeque<(i64, String)>
                 let speaker = format!("{} / {prov}", entry.sender_label.replace('\'', ""));
                 if entry.kind == "peer_reply" {
                     let r_sfx = if entry.round > 0 {
-                        format!(" | round {}/{}", entry.round, detail.max_rounds)
+                        format!(" | round {}", entry.round)
                     } else {
                         String::new()
                     };
@@ -337,7 +334,7 @@ impl App {
         let _ = self.spawn_host_call(json!({"op": "call.hangup", "call": cid}), 6, |_| {
             AsyncJob::CallAction
         });
-        self.ui.flash = Some("Paused auto rounds.".into());
+        self.ui.flash = Some("Stopped. These two do not write to each other again until you write to one of them.".into());
         self.dirty = true;
     }
 
@@ -403,7 +400,7 @@ impl App {
             let state_txt = if det.paused {
                 "paused".to_string()
             } else if det.active {
-                format!("active round {}/{}", det.round.max(1), det.max_rounds)
+                format!("active round {}", det.round.max(1))
             } else {
                 "idle".to_string()
             };
@@ -665,7 +662,6 @@ impl App {
                     "paused": d.paused,
                     "owner_authorized": d.owner_authorized,
                     "round": d.round,
-                    "max_rounds": d.max_rounds,
                     "entry_count": d.entries.len(),
                 })
             });

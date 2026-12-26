@@ -1,4 +1,4 @@
-//! Per-session call rate limits (`Window`), message card formatting (`card_line`, `card_tail`), chain depth (`MAX_HOPS`), and shared call-refusal / provider-participation helpers (M28-P10-S13).
+//! Per-session call rate limits (`Window`), message card formatting (`card_line`, `card_tail`), and shared call-refusal / provider-participation helpers (M28-P10-S13).
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, OnceLock};
@@ -6,10 +6,6 @@ use std::time::{Duration, Instant};
 
 use lico_text::sanitize;
 use lico_util::size::size_text;
-
-use lico_core::core::{self, Shared};
-
-pub const MAX_HOPS: u32 = 4;
 
 /// Calls per minute of one session. Every `send`, `create`, `history`, `capture`, `clipboard_read` and `clipboard_write` counts, a refused one too; `sessions` and `read_handoff` do not.
 pub const PER_MINUTE: usize = 20;
@@ -113,7 +109,7 @@ pub fn mention_hint(provider: &str, tlabel: &str, tid: &str, title: &str, call7:
 }
 
 /// What the model reads for a refusal: the name of the error, then what to do about it.
-pub fn refusal(shared: &Shared, caller: &str, code: &str) -> String {
+pub fn refusal(code: &str) -> String {
     let what = match code {
         "unknown_session" => "there is no session with that id; ask the sessions tool for the ids".to_string(),
         "session_disconnected" => "that session has no running program; the person can resume it. When its program runs in a terminal tab, `sessions` lists it under `terminals`: send to that id".into(),
@@ -121,10 +117,6 @@ pub fn refusal(shared: &Shared, caller: &str, code: &str) -> String {
         "busy" => "the host could not take the text just now; try again in a moment".into(),
         "too_large" => "the text is too large; split it, or write it to a file and ask the person to hand it over".into(),
         "bad_request" => "send needs `to` (a session id from the sessions tool) and `text` (not empty, and not only characters that draw nothing)".into(),
-        "chain_depth" => {
-            let hops = core::find(shared, caller).map_or(0, |found| found.lock().unwrap().incoming_hops) + 1;
-            format!("this would be step {hops} in a row of sessions that pass text on without a person, and the limit is {MAX_HOPS}; stop here and tell the person")
-        }
         _ => "the host refused it".into(),
     };
     format!("{code}: {what}")

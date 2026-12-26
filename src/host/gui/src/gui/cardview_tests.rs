@@ -179,7 +179,7 @@ fn y_n_and_s_in_the_view_answer_with_the_text_that_was_read_and_say_what_came_of
         ('n', "deny", false, answered("declined"), "Declined: nothing was sent."),
         ('S', "allow", true, answered("done"), "Allowed for the session: the text was sent, and later sends to that session are not asked."),
         ('y', "allow", true, json!({"ok": 1, "session": "session-s0", "approval_id": 7, "state": "answered", "outcome": "not_done", "reason": "session_exited"}), "Allowed for the session, but not sent: that session has ended."),
-        ('y', "allow", true, json!({"ok": 1, "session": "session-s0", "approval_id": 7, "state": "answered", "outcome": "not_done", "reason": "chain_depth"}), "Allowed for the session, but not sent: the chain of agents is too long; a person has to start it again."),
+        ('y', "allow", true, json!({"ok": 1, "session": "session-s0", "approval_id": 7, "state": "answered", "outcome": "not_done", "reason": "too_large"}), "Allowed for the session, but not sent: the text is too large for the host."),
     ];
     for (key, what, keep, reply, said) in cases {
         let dir = Scratch::new("cardview");

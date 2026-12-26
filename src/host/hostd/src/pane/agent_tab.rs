@@ -54,13 +54,7 @@ pub(crate) fn run(shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Ma
     if text.len() > MOST {
         return Err(format!("too_large: at most {} KiB go into a terminal; write the text to a file and send its path", MOST >> 10));
     }
-    let (label, hops) = crate::core::find(shared, caller).map_or((caller.to_string(), 0), |found| {
-        let s = found.lock().unwrap_or_else(|p| p.into_inner());
-        (session_label(&s), s.incoming_hops)
-    });
-    if hops + 1 > crate::call_limits::MAX_HOPS {
-        return Err(crate::call_limits::refusal(shared, caller, "chain_depth"));
-    }
+    let label = crate::core::find(shared, caller).map_or(caller.to_string(), |found| session_label(&found.lock().unwrap_or_else(|p| p.into_inner())));
     let head = header(Some((&label, caller)), &hhmm_now(), "text", &lico_util::size::size_text(text.len()));
     call(shared, "terminal.input", request(json!({"tab": tab, "text": format!("{head}\n{}\r", defused(text.trim_end()))})))?;
     of(shared).note(tab, &who(shared, caller), "typed", Instant::now());

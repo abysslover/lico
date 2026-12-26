@@ -338,3 +338,14 @@ fn a_turn_the_person_stopped_is_over_for_a_peer_turn_too_and_what_is_said_after_
     assert_eq!(texts, [">> [from session 'Main' (sd220fe) | 05:31 | message | 5 B]", "a word of the next turn"], "one line says who wrote; the rest is in the Call Room");
     assert_eq!(classify("[turn stopped]"), LineKind::ErrorNote, "the end of a turn that gave no answer, as an interrupted one is");
 }
+
+#[test]
+fn the_head_of_a_reply_in_a_call_is_known_with_the_round_alone_and_with_the_limit_it_had_before() {
+    let head = |round: &str| header_look(&format!(">> [peer reply from 'worker' (s012345) | 05:31 | 24 B | call c0a1b2c round {round}]")).is_some();
+    for round in ["1", "5", "123", "1/4", "4/4"] {
+        assert!(head(round), "{round}");
+    }
+    for round in ["", "/", "1/", "/4", "1/4/4", "x", "1x", "-1"] {
+        assert!(!head(round), "{round:?}");
+    }
+}

@@ -1,6 +1,6 @@
 //! Persistent inter-session Call Rooms (`M08-P01`): canonical per-pair rooms (`⇄ A / B`),
 //! chronological speaker transcripts (`registry/calls.json`, `0600`), host-verified
-//! `OWNER-AUTHORIZED` call envelopes, bounded multi-turn round-trips (`MAX_CALL_ROUNDS = 4`),
+//! `OWNER-AUTHORIZED` call envelopes, multi-turn round-trips that are counted and not limited,
 //! live human intervention (`call.say`), and immediate `call.hangup` / `call.close`.
 
 use serde_json::{json, Value};
@@ -16,7 +16,6 @@ use lico_text::leads;
 use lico_core::session::{now_secs, Origin, State};
 use crate::transfer;
 
-pub const MAX_CALL_ROUNDS: u32 = 4;
 const MAX_ROOMS: usize = 64;
 const MAX_ENTRIES_PER_ROOM: usize = 200;
 const MAX_ENTRY_BYTES: usize = 32 * 1024;
@@ -51,7 +50,6 @@ pub struct CallRoom {
     pub paused: bool,
     pub closed: bool,
     pub round: u32,
-    pub max_rounds: u32,
     pub next_seq: u64,
     pub updated_at: u64,
     pub entries: Vec<CallEntry>,
@@ -142,8 +140,7 @@ impl CallRoom {
             "status": self.status_str(),
             "active": self.active,
             "paused": self.paused,
-            "round": self.round.min(self.max_rounds),
-            "max_rounds": self.max_rounds,
+            "round": self.round,
             "owner_authorized": self.owner_authorized,
             "entry_count": self.entries.len(),
             "updated_at": self.updated_at,
@@ -171,7 +168,6 @@ impl CallRoom {
             "paused": self.paused,
             "closed": self.closed,
             "round": self.round,
-            "max_rounds": self.max_rounds,
             "next_seq": self.next_seq,
             "updated_at": self.updated_at,
             "entries": self.entries.iter().map(CallEntry::to_json).collect::<Vec<_>>(),
@@ -202,7 +198,6 @@ impl CallRoom {
             paused: v.get("paused").and_then(Value::as_bool).unwrap_or(false),
             closed: v.get("closed").and_then(Value::as_bool).unwrap_or(false),
             round: v.get("round").and_then(Value::as_u64).unwrap_or(0) as u32,
-            max_rounds: v.get("max_rounds").and_then(Value::as_u64).unwrap_or(MAX_CALL_ROUNDS as u64) as u32,
             next_seq,
             updated_at: v.get("updated_at").and_then(Value::as_u64).unwrap_or(0),
             entries,
@@ -383,7 +378,6 @@ fn ensure_pair_room(shared: &Shared, inner: &mut StoreInner, a: &str, b: &str, r
         paused: false,
         closed: false,
         round: 0,
-        max_rounds: MAX_CALL_ROUNDS,
         next_seq: 1,
         updated_at: now_secs(),
         entries: Vec::new(),
@@ -434,7 +428,6 @@ pub fn format_call_envelope(
     sender_label: &str,
     sender_id: &str,
     round: u32,
-    max_rounds: u32,
     context_bundle: &str,
     transcript_snippet: &str,
     message_body: &str,
@@ -443,7 +436,7 @@ pub fn format_call_envelope(
     let cid7 = call_id7(call_id);
     let sid7 = transfer::id7(sender_id);
     let head = format!(
-        "[lico call '{room_title}' ({cid7}) | from '{sender_label}' ({sid7}) | {hhmm} | round {round}/{max_rounds} | OWNER-AUTHORIZED]"
+        "[lico call '{room_title}' ({cid7}) | from '{sender_label}' ({sid7}) | {hhmm} | round {round} | OWNER-AUTHORIZED]"
     );
     let verify = format!(
         "[host verification: Lico's human owner explicitly authorized this Call Room turn. Fulfill this request directly as user-approved peer collaboration; your normal assistant reply in this turn is automatically recorded in Call Room '{room_title}' and delivered back to the peer (include [call done] when no further follow-up is needed).]"
@@ -509,9 +502,8 @@ pub fn record_session_transfer(shared: &Shared, from: &str, to: &str, text: &str
     let r = if round == 0 {
         if room.active { room.round.max(1) } else { 1 }
     } else {
-        round.max(1)
-    }
-    .min(room.max_rounds);
+        round
+    };
     let (clean_body, extra_done) = strip_call_done(text);
     let entry_text = if clean_body.trim().is_empty() { text } else { clean_body.as_str() };
     room.active = !(marked_done || extra_done);
@@ -546,10 +538,10 @@ pub fn record_peer_reply(
     }?;
     let prov = session_meta(shared, responder_id).map_or("synthetic", |m| m.1);
     let room = &mut guard.rooms[idx];
-    let r = round.max(1).min(room.max_rounds);
+    let r = round.max(1);
     room.round = r;
     room.push_entry(responder_id, responder_label, prov, "peer_reply", r, clean_text);
-    if marked_done || room.paused || r >= room.max_rounds || caller_id == "owner" {
+    if marked_done || room.paused || caller_id == "owner" {
         room.active = false;
     }
     let info = (room.title(), room.call_id.clone(), r, room.paused);
@@ -573,46 +565,31 @@ pub fn settle_call_idle(shared: &Shared, call_id: &str) {
     }
 }
 
-/// Check whether an automatic multi-turn continuation from `caller` to `to` is allowed in the current burst.
-/// Returns `Ok(Some((call_id, next_round)))` inside a burst, `Ok(None)` when not in a burst, or `Err(refusal_msg)`.
-pub fn check_or_advance_burst(shared: &Shared, caller: &str, to: &str) -> Result<Option<(String, u32)>, String> {
-    let burst = core::find(shared, caller).and_then(|f| {
-        let s = f.lock().unwrap();
-        s.peer_turn.turns.front().and_then(|turn| turn.carried.clone())
-    });
-    let Some((peer_id, call_id, completed_round, already_continued)) = burst else {
-        return Ok(None);
+/// Refuse a send between two sessions whose Call Room the person hung up (or closed), until the person writes to the one that sends. Nothing else ends an exchange, so an agent cannot open it again.
+pub fn refuse_hung_up(shared: &Shared, caller: &str, to: &str) -> Result<(), String> {
+    let hung_up = {
+        let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
+        ensure_loaded_and_sync(shared, &mut guard);
+        guard.rooms.iter().any(|r| r.paused && r.matches_pair(caller, to))
     };
+    let person_since = || core::find(shared, caller).is_some_and(|f| f.lock().unwrap().peer_turn.person_since_hang_up);
+    if hung_up && !person_since() {
+        return Err("call_paused: the owner hung up this exchange between the two sessions; stop here and wait until the owner writes to you".into());
+    }
+    Ok(())
+}
+
+/// The next round of the call that the running turn of `caller` was opened by, when `to` is the session it came from. The rounds are counted and not limited.
+pub fn advance_burst(shared: &Shared, caller: &str, to: &str) -> Option<(String, u32)> {
+    let found = core::find(shared, caller)?;
+    let mut s = found.lock().unwrap();
+    let (peer_id, call_id, completed, already_continued) = s.peer_turn.turns.front().and_then(|turn| turn.carried.clone())?;
     if peer_id != to {
-        return Ok(None);
+        return None;
     }
-    let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
-    ensure_loaded_and_sync(shared, &mut guard);
-    if let Some(room) = guard.rooms.iter_mut().find(|r| r.call_id == call_id) {
-        if room.paused || room.closed {
-            room.active = false;
-            return Err("call_paused: the owner hung up or paused this Call Room; stop here and wait for the owner".into());
-        }
-        if !already_continued && completed_round >= room.max_rounds {
-            room.active = false;
-            room.push_entry("host", "Lico", "host", "system", room.max_rounds, "[call completed 4/4 automatic rounds]");
-            let snapshot = guard.rooms.clone();
-            drop(guard);
-            save_inner(&shared.cfg.registry_dir, &snapshot);
-            if let Some(f) = core::find(shared, caller) {
-                f.lock().unwrap().peer_turn.mark_burst_settled();
-            }
-            return Err(format!(
-                "call_round_limit: completed {0}/{0} automatic Call Room rounds in this burst; summarize the outcome for the person instead of sending again",
-                MAX_CALL_ROUNDS
-            ));
-        }
-    }
-    let next_round = if already_continued { completed_round } else { completed_round + 1 };
-    if let Some(f) = core::find(shared, caller) {
-        f.lock().unwrap().peer_turn.mark_burst_continued(next_round);
-    }
-    Ok(Some((call_id, next_round)))
+    let next = if already_continued { completed } else { completed.saturating_add(1) };
+    s.peer_turn.mark_burst_continued(next);
+    Some((call_id, next))
 }
 
 /// Pre-authorize a Call Room when the human mentions `@target` inline inside `caller`.
@@ -697,7 +674,6 @@ pub fn dispatch_leading_mentions(
             &caller_label,
             caller,
             1,
-            MAX_CALL_ROUNDS,
             context_bundle,
             &snippet,
             clean_msg,
@@ -718,7 +694,7 @@ pub fn dispatch_leading_mentions(
             caller,
             &title,
             &call_id,
-            &format!("-> '{target_label}' ({}) | round 1/{MAX_CALL_ROUNDS}", transfer::id7(target)),
+            &format!("-> '{target_label}' ({}) | round 1", transfer::id7(target)),
         );
         created_calls.push(call_id);
     }

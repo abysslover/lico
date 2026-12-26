@@ -277,13 +277,10 @@ fn a_create_counts_in_the_same_minute_as_a_send_and_a_refused_one_counts() {
 }
 
 #[test]
-fn a_chain_that_is_too_long_is_refused_at_the_call_in_the_words_of_send_and_the_person_is_not_asked() {
+fn a_session_deep_in_a_chain_of_agents_may_ask_for_another_one_like_any_other() {
     let w = room();
-    w.with(ONE, |s| s.incoming_hops = 3);
-    waits(&w, ONE, json!({"prompt": "the fourth step"}));
-    w.with(ONE, |s| s.incoming_hops = 4);
-    let got = make(&w, ONE, json!({"prompt": "the fifth step"}));
-    assert!(got.as_ref().is_err_and(|e| e.starts_with("chain_depth: this would be step 5 in a row") && e.contains("limit is 4") && e.contains("tell the person")), "{got:?}");
+    w.with(ONE, |s| s.incoming_hops = 9);
+    waits(&w, ONE, json!({"prompt": "the tenth step"}));
     assert_eq!(cards(&w, ONE).as_array().unwrap().len(), 1);
 }
 
@@ -513,13 +510,9 @@ fn a_caller_in_a_scratch_folder_makes_a_session_in_a_scratch_folder_too() {
 }
 
 #[test]
-fn the_chain_and_the_caps_are_asked_again_at_the_yes_and_nothing_is_made_when_they_stop_it() {
+fn the_caps_are_asked_again_at_the_yes_and_nothing_is_made_when_they_stop_it() {
     let w = room();
     let (seen, inbox) = (Mutex::default(), Mutex::default());
-    w.with(ONE, |s| s.incoming_hops = 4);
-    let got = perform_with(&w.shared, ONE, "", "p", &starter(&w, NEW, &seen, &inbox));
-    assert!(got.as_ref().is_err_and(|e| e.starts_with("chain_depth: this would be step 5")), "{got:?}");
-    w.with(ONE, |s| s.incoming_hops = 0);
     for id in &EXTRA[..4] {
         mark(&w, id, ONE);
     }

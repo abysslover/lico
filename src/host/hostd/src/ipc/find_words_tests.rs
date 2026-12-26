@@ -139,16 +139,22 @@ fn marked(mark: &str) -> Reply {
     Ok(obj(json!({"mark": mark})))
 }
 
-#[test]
-fn work_that_is_back_in_time_is_answered_as_it_is_and_gives_back_its_place() {
-    let place = Arc::new(());
-    let reply = within(Duration::from_secs(20), place.clone(), || marked("work"), || marked("late")).unwrap();
-    assert_eq!(reply["mark"], json!("work"), "a thread that is back in time gives its own reply");
-    let ended = Instant::now() + Duration::from_secs(5);
-    while Arc::strong_count(&place) > 1 && Instant::now() < ended {
-        std::thread::sleep(Duration::from_millis(10));
+/// A place that takes a while to be given back, as on a computer with much to do.
+struct SlowPlace(Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for SlowPlace {
+    fn drop(&mut self) {
+        std::thread::sleep(Duration::from_millis(100));
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
     }
-    assert_eq!(Arc::strong_count(&place), 1, "the place among the readers is given back when the thread ends");
+}
+
+#[test]
+fn work_that_is_back_in_time_is_answered_as_it_is_and_its_place_is_free_before_the_reply_is_there() {
+    let free = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reply = within(Duration::from_secs(20), SlowPlace(free.clone()), || marked("work"), || marked("late")).unwrap();
+    assert!(free.load(std::sync::atomic::Ordering::SeqCst), "a search that follows at once finds the place among the readers free");
+    assert_eq!(reply["mark"], json!("work"), "a thread that is back in time gives its own reply");
 }
 
 #[test]

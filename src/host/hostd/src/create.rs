@@ -3,7 +3,7 @@
 //! approval card on the caller's row (`pending`), and the session is made once for each human `allow`. Arbitrary `cwd`, `mode`, `account`, `model`, `effort`, and `from` arguments from the agent are ignored (`mode` is always `"auto"`, matching Lico's
 //! standard bypass + in-window prompt-tool session mode). Same-provider creation inherits the caller's account, model, and effort; cross-provider creation (`Claude` -> `Codex`
 //! or `Codex` -> `Claude`) resolves the target provider's matching default account and uses that provider's default model/effort. Every running agent-created session counts
-//! against `PER_CALLER` (4) and `IN_ALL` (8), and advances chain depth (`MAX_HOPS` = 4) whether or not an initial prompt is sent.
+//! against `PER_CALLER` (4) and `IN_ALL` (8), and counts the new session one step further than its maker (`hops`) whether or not an initial prompt is sent.
 
 use serde_json::{json, Map, Value};
 use std::sync::atomic::AtomicUsize;
@@ -16,7 +16,7 @@ use crate::kept::Settings;
 use lico_text::leads;
 use crate::pending::{self, Asked, Request};
 use crate::session::State;
-use crate::transfer::{self, By, MAX_HOPS};
+use crate::transfer::{self, By};
 
 /// Sessions of one caller that are running, and of all callers.
 pub const PER_CALLER: usize = 4;
@@ -208,20 +208,16 @@ fn wanted(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window:
     }
     let name = plain(name);
     let found = core::find(shared, caller).ok_or("session_exited: this session has ended")?;
-    let (caller_provider, parent_cwd, caller_account, hops, caller_settings) = {
+    let (caller_provider, parent_cwd, caller_account, caller_settings) = {
         let s = found.lock().unwrap();
         let provider = if matches!(s.provider, "claude" | "codex") { s.provider } else { "claude" };
         (
             provider,
             s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone()),
             s.account.clone().filter(|_| provider == s.provider), // (the account of a program that is neither of the two, `agy`, is no account of the provider it is taken for)
-            s.incoming_hops,
             s.settings.clone(),
         )
     };
-    if hops + 1 > MAX_HOPS {
-        return Err(call_limits::refusal(shared, caller, "chain_depth"));
-    }
     within_caps(shared, caller)?;
     let target_kind = requested_kind.unwrap_or(caller_provider);
     let cwd = if scope == "global" { None } else { parent_cwd };
@@ -373,7 +369,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
         let s = found.lock().unwrap();
         !s.purged && s.state == State::Running
     });
-    let Some(found) = found else { return Err(call_limits::refusal(shared, caller, "session_exited")) };
+    let Some(found) = found else { return Err(call_limits::refusal("session_exited")) };
     let (caller_provider, parent_cwd, caller_account, hops, label, caller_settings) = {
         let s = found.lock().unwrap();
         let parent_cwd = s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone());
@@ -387,9 +383,6 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
             s.settings.clone(),
         )
     };
-    if hops + 1 > MAX_HOPS {
-        return Err(call_limits::refusal(shared, caller, "chain_depth"));
-    }
     within_caps(shared, caller)?;
     let target_kind = requested_kind.unwrap_or(caller_provider);
     let cwd = if scope == "global" { None } else { parent_cwd };
@@ -412,7 +405,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
     if already_open && !prompt.is_empty() {
         return Err(format!("conflict: the latest chat there is already open in session {id}, which this call did not make; nothing was sent. Send to it with its id (that asks the person)."));
     }
-    let Some(new) = core::find(shared, &id) else { return Err(call_limits::refusal(shared, caller, "unknown_session")) };
+    let Some(new) = core::find(shared, &id) else { return Err(call_limits::refusal("unknown_session")) };
     let place = match (scope, &cwd) {
         ("global", _) => "in global scope".to_string(),
         (_, Some(folder)) => format!("in '{folder}'"),
@@ -450,7 +443,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
         }
         Err(code) => {
             let _ = core::session_purge(shared, &id, generation);
-            Err(call_limits::refusal(shared, caller, code))
+            Err(call_limits::refusal(code))
         }
     }
 }

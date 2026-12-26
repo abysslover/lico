@@ -3,9 +3,8 @@
 //! The host writes the header, never the sender: `[from session 'NAME' (ID7) | HH:MM | KIND | SIZE]`, or `[from the person | …]` when no session sent it. Up to 4096 bytes the text
 //! follows the header in the same input; more is stored as a file in the receiver's own folder (`handoff`) and the input names it, shows its first lines and says how to read it.
 //! A line of the text that begins like a header gets a space (`leads::defuse`), so that no line but the host's own does, in what the program receives and in the history.
-//! The reply says how the text was delivered and what the receiver was doing, never where the file is. A chain of sessions that each forward the one before is cut after
-//! four steps unless a person is in it (`MAX_HOPS`); a receiver keeps the deepest count it was given in the last ten minutes (`HOPS_MEMORY`), so a third session's short
-//! text does not start the count again. Each transfer is one line in the host's log: who, whom, how much, how; never the text.
+//! The reply says how the text was delivered and what the receiver was doing, never where the file is. How many sessions in a row passed a text on
+//! without a person is counted for the reply and the log (`hops`) and limits nothing (M33-P08, the owner's words of 2026-12-27); the person stops an exchange with Hang up (`call_room`). Each transfer is one line in the host's log: who, whom, how much, how; never the text.
 //!
 //! The whole conversation of a session (`hand_over`, S05) is a transfer too: the host reads the program's own record (`lico-claude-record`), and the text is always a file in the receiver's folder.
 //! Only a person asks for it, and the session whose conversation it is must be named: nobody can have it read for them by saying so in a tool call.
@@ -23,7 +22,7 @@ use lico_util::size::size_text;
 use lico_util::time::{civil, utc_offset};
 
 pub use crate::transfer_words::{
-    failure_line, header, id7, label, line_count, lines_word, log_line, notice, session_label, By, INLINE_MAX, MAX_BODY, MAX_HOPS,
+    failure_line, header, id7, label, line_count, lines_word, log_line, notice, session_label, By, INLINE_MAX, MAX_BODY,
 };
 #[cfg(any(test, feature = "testing"))]
 pub use crate::transfer_words::{first_lines, FIRST_BYTES};
@@ -89,9 +88,6 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
         (Some(sender), By::Session) => sender.hops + 1,
         _ => 0, // a person is in it: the count starts again
     };
-    if hops > MAX_HOPS {
-        return Err("chain_depth");
-    }
     let (receiver, receiver_label, provider) = receiver_of(shared, to)?;
     let now = lico_core::session::now_secs() as i64;
     let at = civil(now, utc_offset(now));

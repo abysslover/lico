@@ -231,12 +231,12 @@ fn a_cancelled_call_is_taken_out_of_every_place_that_names_it_and_no_other_call_
     turn.deferred_replies.extend(["c2", "c3"].map(|id| DeferredReply { request_id: format!("r-{id}"), send_text: "sent".into(), shown_text: "shown".into(), reply_slot: Some(slot(id, 1)) }));
     turn.turns.extend([of_call("c2", 1), of_call("c3", 1)]);
     turn.begin_call("b", Some("c2".into()), 1);
-    turn.cancel_call("c2");
+    turn.hang_up("c2");
     assert_eq!((waiting(&turn), turn.queue.len()), (["-", "-", "c", "-", "c3"].map(String::from).to_vec(), 0), "a turn stays a turn, of no call");
     assert!(turn.next_reply_slot.is_none(), "the slot kept for the next input was of that call");
     assert_eq!(turn.deferred_replies.iter().map(|reply| reply.reply_slot.clone()).collect::<Vec<_>>(), [None, Some(slot("c3", 1))], "a reply that waits is still sent, to no call");
     assert_eq!((turn.active.clone(), turn.reply_buf.as_str()), (open("a", Some("c1"), 1, false), "half an answer to a"), "the running turn is of another call: it goes on");
-    turn.cancel_call("c1");
+    turn.hang_up("c1");
     assert!(turn.active.is_none() && turn.reply_buf.is_empty(), "the rest of that turn is for nobody, and not for the next caller");
     assert_eq!((finish(&mut turn), finish(&mut turn)), ("nothing".to_string(), "nothing".to_string()));
     assert!(turn.is_answering("c"), "which has its own turn");
@@ -280,13 +280,12 @@ fn an_input_carries_the_reply_slot_that_was_kept_for_it_and_the_turns_are_bounde
 fn a_turn_whose_call_goes_on_in_another_round_does_not_tell_that_the_call_is_settled() {
     let mut turn = PeerTurn::default();
     turn.mark_burst_continued(7);
-    turn.mark_burst_settled();
     turn.turns = [of_call("c5", 2), of_call("c6", 1)].into();
     turn.mark_burst_continued(7);
     assert_eq!((turn.turns[0].carried.clone(), turn.turns[1].carried.clone()), (carried("c5", 7, true), carried("c6", 1, false)), "the turn that ends next, with the round it goes on in");
     assert_eq!(finish(&mut turn), "nothing");
-    turn.mark_burst_settled();
-    assert_eq!(turn.turns[0].carried, carried("c6", 1, true), "its round stays what it was");
+    turn.mark_burst_continued(1);
+    assert_eq!(turn.turns[0].carried, carried("c6", 1, true));
     assert_eq!(told(turn.drop_active("me")), "nothing", "a turn that was stopped does not end it either");
 }
 
@@ -334,7 +333,7 @@ fn a_question_that_brings_a_reply_ends_the_call_of_that_reply_with_its_turn() {
 
 #[test]
 fn a_question_taken_back_before_its_input_leaves_the_next_one_its_answer() {
-    let cancel: fn(&mut PeerTurn) = |turn| turn.cancel_call("c1");
+    let cancel: fn(&mut PeerTurn) = |turn| turn.hang_up("c1");
     let failed: fn(&mut PeerTurn) = |turn| turn.rollback_failed_send("a");
     for take_back in [cancel, failed] {
         let mut turn = PeerTurn::default();
@@ -368,4 +367,20 @@ fn of_a_long_turn_the_end_is_kept_and_nothing_goes_while_it_fits() {
     assert_eq!(turn.last_words.len(), MAX_LAST_WORDS + 1, "both lines fit to the letter");
     turn.push_line("c");
     assert!(!turn.last_words.contains('a') && turn.last_words.ends_with("b\nc"), "the start goes first");
+}
+
+#[test]
+fn only_a_word_of_the_person_after_a_hang_up_lets_the_session_write_again() {
+    let mut turn = PeerTurn::default();
+    assert!(!turn.person_since_hang_up, "a program that just began has heard nobody");
+    turn.on_record_input(true);
+    assert!(turn.person_since_hang_up);
+    turn.hang_up("c1");
+    assert!(!turn.person_since_hang_up, "what the person wrote before the hang-up does not count");
+    turn.on_record_input(false);
+    turn.on_record_question();
+    assert!(!turn.person_since_hang_up, "nor do a notice of the host and the question of a session");
+    turn.on_record_input(true);
+    turn.on_record_input(false);
+    assert!(turn.person_since_hang_up, "and it stays so");
 }

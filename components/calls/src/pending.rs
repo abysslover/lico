@@ -142,7 +142,7 @@ fn answer_at(shared: &Arc<Shared>, session: &str, generation: i64, id: i64, answ
         ("declined", None, record.declined_words())
     } else {
         match lico_core::hooks::perform(shared, &lico_core::hooks::PerformRequest { caller: session, id, tool: record.tool, target: &record.target, who: &record.who, text: &record.text })
-            .unwrap_or_else(|| Err(lico_host_guard::call_limits::refusal(shared, session, "refused")))
+            .unwrap_or_else(|| Err(lico_host_guard::call_limits::refusal("refused")))
         {
             Ok(done) if lico_core::pending_state::starts_later(record.tool) => ("done", None, format!("approved: {done}")), // a yes that allows or starts, not a thing already done
             Ok(done) => ("done", None, format!("approved and done: {done}")),
@@ -493,16 +493,7 @@ mod tests {
     #[test]
     fn what_cannot_happen_any_more_when_the_person_says_yes_is_not_done_and_the_asker_is_told_why() {
         let r = room();
-        // the depth is read again at the decision: the count of the asker is whatever the texts it received made it (the deepest of the last ten minutes)
-        r.w.with(ONE, |s| s.incoming_hops = 3);
-        let deep = r.pend(ONE, TWO, "deep");
-        r.w.with(ONE, |s| s.incoming_hops = 4);
-        let got = r.decide(ONE, deep, "allow", false).unwrap();
-        assert_eq!((got["outcome"].as_str(), got["reason"].as_str()), (Some("not_done"), Some("chain_depth")));
-        let told = r.inbox(ONE);
-        assert!(head_and_body(&told[0]).1.starts_with("not done: chain_depth: ") && told[0].contains("step 5"), "{told:?}");
-        // and the receiver is read again: it was running when asked
-        r.w.with(ONE, |s| s.incoming_hops = 0);
+        // the receiver is read again at the decision: it was running when asked
         let gone = r.pend(ONE, TWO, "gone");
         r.w.with(TWO, |s| s.set_state(State::Disconnected));
         let got = r.decide(ONE, gone, "allow", false).unwrap();

@@ -338,15 +338,20 @@ def test_mcp_instructions_bounded_four_round_burst_and_call_done_early_settlemen
             assert "OWNER-AUTHORIZED" in instructions and "[peer reply from ...]" in instructions and "[call done]" in instructions
             assert rpc(cfg_b, "initialize", {"protocolVersion": "2025-11-25"})[0] == 200
 
-            # 2. Owner starts an authorized Call Room (`call.start`) and triggers an autonomous multi-turn
-            #    exchange (`AUTO_CHAIN_TO:<s_b>`): `Pri-Lico` and `Pri-Avatar` automatically exchange rounds
-            #    1/4, 2/4, 3/4, and 4/4 with zero approval prompts, and round 5 is deterministically refused
-            #    with `call_round_limit`!
+            # 2. Owner starts an authorized Call Room (`call.start`) and speaks in it (`call.say`); `[call done]` settles the exchange.
             started = world.conn.call(op="call.start", **{"from": s_a, "to": s_b})
             assert started["ok"] == 1
             call_id = started["call"]["call_id"]
             assert started["call"]["owner_authorized"] is True
+            said = world.conn.call(op="call.say", call=call_id, to=s_b, text="한 번만 더 확인하고 [call done]으로 마무리해줘.")
+            assert said["ok"] == 1
+            wait_for(
+                lambda: any("[call done]" in r for r in records(world.log, s_b))
+                and world.conn.call(op="call.get", call=call_id)["call"]["active"] is False
+            )
+            assert world.conn.call(op="call.get", call=call_id)["call"]["paused"] is False
 
+            # 3. An exchange that never ends by itself (`AUTO_CHAIN_TO:<s_b>`) goes on past the fourth round with zero approval prompts: the rounds are counted, not limited.
             assert world.conn.call(
                 op="input",
                 session=s_a,
@@ -354,28 +359,19 @@ def test_mcp_instructions_bounded_four_round_burst_and_call_done_early_settlemen
                 request_id="burst-start",
                 text=f"tool:send {json.dumps({'to': s_b, 'text': f'AUTO_CHAIN_TO:{s_b}'})}",
             )["ok"] == 1
-
-            wait_for(
-                lambda: any("call_round_limit:" in r for r in records(world.log, s_a))
-            )
+            wait_for(lambda: any(f"call {call_id[:7]} round 7]" in r for r in records(world.log, s_a)))
+            assert world.conn.call(op="call.hangup", call=call_id)["call"]["status"] == "paused"
             a_recs = records(world.log, s_a)
-            for expected_round in (1, 2, 3, 4):
-                assert any(f"call {call_id[:7]} round {expected_round}/4]" in r for r in a_recs), (expected_round, a_recs)
+            for expected_round in range(1, 8):
+                assert any(f"call {call_id[:7]} round {expected_round}]" in r for r in a_recs), (expected_round, a_recs)
             assert status_of(world.conn, s_a).get("approvals") is None
-            det = world.conn.call(op="call.get", call=call_id)["call"]
-            assert det["round"] == 4 and det["active"] is False
-            assert any("4/4 automatic rounds" in e["text"] for e in det["entries"])
 
-            # 3. Human speaks in the Call Room (`call.say`) -> resets burst counter so agents can collaborate again,
-            #    and `[call done]` settles the active exchange cleanly!
-            said = world.conn.call(op="call.say", call=call_id, to=s_b, text="한 번만 더 확인하고 [call done]으로 마무리해줘.")
-            assert said["ok"] == 1
-            wait_for(
-                lambda: any("[call done]" in r for r in records(world.log, s_b))
-                and world.conn.call(op="call.get", call=call_id)["call"]["active"] is False
-            )
-            det_after = world.conn.call(op="call.get", call=call_id)["call"]
-            assert det_after["active"] is False and det_after["paused"] is False
+            # 4. Hang up ends it, and an agent does not open it again: only the person does.
+            reply = rpc(cfg_b, "tools/call", {"name": "send", "arguments": {"to": s_a, "text": "once more"}})[1]["result"]
+            assert reply["isError"] is True and reply["content"][0]["text"].startswith("call_paused: "), reply
+            assert world.conn.call(op="call.get", call=call_id)["call"]["paused"] is True
+            said = world.conn.call(op="call.say", call=call_id, to=s_b, text="이제 다시 해도 돼.")
+            assert said["ok"] == 1 and said["call"]["paused"] is False
         finally:
             host.stop()
 

@@ -128,14 +128,14 @@ fn what_the_receiver_is_doing_is_read_before_the_text_reaches_it() {
 }
 
 #[test]
-fn a_chain_of_sessions_is_cut_after_four_steps_and_a_person_in_it_starts_the_count_again() {
+fn the_steps_of_a_chain_of_sessions_are_counted_and_not_limited_and_a_person_in_it_starts_the_count_again() {
     let w = world(&[ONE, TWO]);
     w.with(ONE, |s| (s.incoming_hops, s.hops_set_at) = (3, lico_core::session::now_secs()));
     let reply = send(&w.shared, Some(ONE), TWO, "text", "fourth", By::Session).unwrap();
     assert_eq!(reply["hops"], 4);
     assert_eq!(w.with(TWO, |s| s.incoming_hops), 4, "the receiver remembers how far the text came");
-    assert_eq!(send(&w.shared, Some(TWO), ONE, "text", "fifth", By::Session), Err("chain_depth"));
-    assert!(w.delivered(ONE).is_none() && w.files(ONE).is_empty(), "nothing is queued or stored for it");
+    assert_eq!(send(&w.shared, Some(TWO), ONE, "text", "fifth", By::Session).unwrap()["hops"], 5);
+    assert!(w.delivered(ONE).unwrap().ends_with("\nfifth"));
     let by_person = send(&w.shared, Some(TWO), ONE, "text", "the person sends it on", By::Person).unwrap();
     assert_eq!(by_person["hops"], 0);
     assert_eq!(w.with(ONE, |s| s.incoming_hops), 0);
@@ -165,7 +165,7 @@ fn a_third_sessions_nudge_does_not_lower_the_count_of_a_chain_that_is_still_goin
     assert_eq!(send(&w.shared, Some(THREE), TWO, "text", "a nudge of its own", By::Session).unwrap()["hops"], 1);
     assert_eq!(w.with(TWO, |s| s.incoming_hops), 3, "the nudge carries 1 and the chain is 3 deep");
     assert_eq!(send(&w.shared, Some(TWO), ONE, "text", "fourth", By::Session).unwrap()["hops"], 4);
-    assert_eq!(send(&w.shared, Some(ONE), TWO, "text", "fifth", By::Session), Err("chain_depth"), "the pair stops where it would have stopped without the nudge");
+    assert_eq!(send(&w.shared, Some(ONE), TWO, "text", "fifth", By::Session).unwrap()["hops"], 5, "the pair counts on as without the nudge");
 }
 
 #[test]

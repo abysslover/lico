@@ -86,8 +86,9 @@ fn too_late(terms: &Terms) -> Reply {
 fn within<K: Send + 'static>(wait: Duration, keep: K, work: impl FnOnce() -> Reply + Send + 'static, late: impl FnOnce() -> Reply) -> Reply {
     let (sender, receiver) = mpsc::channel();
     let spawned = std::thread::Builder::new().name("find-words".into()).spawn(move || {
-        let _keep = keep;
-        let _ = sender.send(work());
+        let reply = work();
+        drop(keep); // before the reply goes out: whoever has it may search again at once, and must not find this place still taken
+        let _ = sender.send(reply);
     });
     if spawned.is_err() {
         return Err("busy");

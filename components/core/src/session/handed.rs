@@ -90,7 +90,7 @@ fn pending_from(from: &Value, held: &Arc<AtomicUsize>) -> Pending {
 fn peer(p: &PeerTurn) -> Value {
     json!({
         "active": p.active, "fresh": p.fresh, "also": p.also, "queue": p.queue, "reply": p.reply_buf, "assistant": p.assistant_buf, "sent": p.sent_in_turn, "aside": p.aside, "over": p.over,
-        "last": p.last_words, "told": p.told_of_dashboard,
+        "last": p.last_words, "told": p.told_of_dashboard, "spoke": p.person_since_hang_up,
         "turns": p.turns.iter().map(|t| json!({"carried": t.carried, "ask": t.ask, "person": t.person})).collect::<Vec<_>>(),
         "next": p.next_reply_slot,
         "deferred": p.deferred_replies.iter().map(|d| json!({"id": d.request_id, "send": d.send_text, "shown": d.shown_text, "slot": d.reply_slot})).collect::<Vec<_>>(),
@@ -112,6 +112,7 @@ fn peer_from(from: &Value) -> PeerTurn {
         last_words: said!(from, "last"),
         said: None,
         told_of_dashboard: said!(from, "told"),
+        person_since_hang_up: said!(from, "spoke"),
         turns: list("turns").iter().map(|t| Turn { carried: said!(t, "carried"), ask: said!(t, "ask"), person: said!(t, "person") }).collect(),
         next_reply_slot: said!(from, "next"),
         deferred_replies: list("deferred").iter().map(|d| DeferredReply { request_id: said!(d, "id"), send_text: said!(d, "send"), shown_text: said!(d, "shown"), reply_slot: said!(d, "slot") }).collect(),
@@ -179,7 +180,7 @@ mod tests {
         assert_eq!(new.hand_over(), said, "every word of it");
         assert_eq!((new.busy, new.busy_since, new.background, new.resting), (true, 77, 2, true));
         assert!(new.input_state("r1") == Some(InputState::Observed) && new.input_state("r2") == Some(InputState::Accepted) && new.input_state("r3").is_none(), "an input that was taken is not taken twice");
-        assert!(new.peer_turn.is_answering("s2") && new.peer_turn.reply_buf == "the answer so far");
+        assert!(new.peer_turn.is_answering("s2") && new.peer_turn.person_since_hang_up && new.peer_turn.reply_buf == "the answer so far");
         assert_eq!(now_held.load(Ordering::Relaxed), 4, "the text that waits is counted again");
         assert!(new.pending.grants.take("capture", "screen", 1001) && new.pending.keeps == vec![("history", "s3".to_string())]);
         let mut bare = session(&dir);

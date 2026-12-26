@@ -312,18 +312,15 @@ def test_a_closed_caller_cannot_be_answered_until_it_is_back_and_then_one_yes_ma
     assert len(running_made(world)) == 1
 
 
-def test_a_create_is_a_step_on_the_chain_the_new_session_makes_the_next_and_the_fifth_is_refused_without_a_card(world):
+def test_a_session_made_by_a_session_makes_the_next_one_past_the_fourth_step_and_sends_too(world):
     root, root_generation = world.session(name="root")
     chain = [(root, root_generation)]
-    for step in range(4):
+    for step in range(5):
         caller, generation = chain[-1]
         chain.append(made(world, caller, generation, prompt=f"step {step + 1}"))
     last, last_generation = chain[-1]
-    failed, answer = call(world.config(last), "create", prompt="the fifth step")
-    assert failed and answer.startswith("chain_depth: this would be step 5 in a row") and "limit is 4" in answer and "person" in answer, answer
-    assert status_of(world.conn, last).get("approvals") is None
-    failed, answer = call(world.config(last), "send", to=root, text="a send is the fifth step too")
-    assert failed and answer.startswith("chain_depth: "), answer
+    failed, answer = call(world.config(last), "send", to=root, text="a send is the sixth step")
+    assert not failed, answer
     assert world.conn.call(op="input", session=last, generation=last_generation, request_id="p-1", text="carry on")["ok"] == 1        # a person writes to the last one
     assert made(world, last, last_generation, prompt="after the person")
 

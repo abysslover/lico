@@ -60,9 +60,9 @@ fn ask(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &M
     };
     let before = number(arguments, "before").map(|n| n.map(|n| n.min(i64::MAX as u64) as i64));
     let (Some(raw_target), Some(wanted), Ok(before)) = (raw_target, wanted, before) else { return Err(needs()) };
-    let target_owned = crate::mention::resolve_agent_target(shared, caller, raw_target).map_err(|code| call_limits::refusal(shared, caller, code))?;
+    let target_owned = crate::mention::resolve_agent_target(shared, caller, raw_target).map_err(|code| call_limits::refusal(code))?;
     let target = target_owned.as_str();
-    let label = described(shared, target).filter(|(_, readable)| *readable).map(|(label, _)| label).ok_or_else(|| call_limits::refusal(shared, caller, "unknown_session"))?;
+    let label = described(shared, target).filter(|(_, readable)| *readable).map(|(label, _)| label).ok_or_else(|| call_limits::refusal("unknown_session"))?;
     if pending::may(shared, caller, "history", target) {
         return read(shared, caller, target, wanted, before);
     }
@@ -117,7 +117,7 @@ pub fn perform(shared: &Shared, caller: &str, target: &str, text: &str) -> Resul
 
 /// The last `wanted` records of `target` (of those before record `before`, when it is given) as the words the agent reads: the text itself, or the notice of a file when it is long.
 fn read(shared: &Shared, caller: &str, target: &str, wanted: usize, before: Option<i64>) -> Result<String, String> {
-    let gone = || call_limits::refusal(shared, caller, "unknown_session");
+    let gone = || call_limits::refusal("unknown_session");
     let (view, oldest, last, label) = {
         let found = core::find(shared, target).ok_or_else(gone)?;
         let s = found.lock().unwrap();

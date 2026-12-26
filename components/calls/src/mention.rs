@@ -4,7 +4,7 @@
 //! - Leading mentions (`@Pri-Avatar 오늘 날씨 알려줘`, `@"Pri Avatar": ...`, `@s3f20f6 ...`) in
 //!   human session prompts: immediately authorizes the pair (`owner_authorized = true`), attaches
 //!   up to the last 8 user/assistant turns (`<= 16 KiB`) from the calling session + Call Room
-//!   transcript, records a clickable Call Room jump card in the caller, and dispatches Round 1/4.
+//!   transcript, records a clickable Call Room jump card in the caller, and dispatches round 1.
 //! - Inline mentions (`Pri-Lico야, @Pri-Avatar 에게 물어봐줘`): immediately connects & pre-authorizes
 //!   the Call Room (`keep = true` both ways, zero approval modal) and informs the caller's LLM of
 //!   the target session ID and active owner authorization.

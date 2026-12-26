@@ -76,6 +76,8 @@ pub struct PeerTurn {
     pub(crate) said: Option<String>,
     /// The host has told the agent once, since the person wrote or a card was made, that a question in the text belongs on the Dashboard (M31-P15).
     pub told_of_dashboard: bool,
+    /// The person wrote to this session after they last hung up one of its calls: only then may it send to that session again.
+    pub person_since_hang_up: bool,
 }
 
 /// What is kept of the end of a turn's words: at least the half of it.
@@ -114,6 +116,7 @@ impl PeerTurn {
     pub fn on_record_input(&mut self, person: bool) {
         let carried = if person { None } else { self.next_reply_slot.take().map(|(p, c, r)| (p, c, r, false)) };
         self.told_of_dashboard &= !person;
+        self.person_since_hang_up |= person;
         self.push_turn(Turn { carried, ask: None, person });
     }
 
@@ -182,10 +185,6 @@ impl PeerTurn {
         if let Some((_, _, r, cont)) = self.turns.front_mut().and_then(|turn| turn.carried.as_mut()) { (*r, *cont) = (round, true); }
     }
 
-    pub fn mark_burst_settled(&mut self) {
-        if let Some((_, _, _, cont)) = self.turns.front_mut().and_then(|turn| turn.carried.as_mut()) { *cont = true; }
-    }
-
     pub fn begin_call(&mut self, caller_id: &str, call_id: Option<String>, round: u32) {
         if self.active.is_none() && self.turns.is_empty() {
             self.active = Some((caller_id.to_string(), call_id, round.max(1), false));
@@ -215,7 +214,9 @@ impl PeerTurn {
         }
     }
 
-    pub fn cancel_call(&mut self, call_id: &str) {
+    /// The person ended the call: nothing of it goes on, and the session may not begin it again by itself.
+    pub fn hang_up(&mut self, call_id: &str) {
+        self.person_since_hang_up = false;
         let of_it = |ask: &Ask| ask.1.as_deref() == Some(call_id);
         self.queue.retain(|ask| !of_it(ask));
         self.also.retain(|(ask, _, _)| !of_it(ask));

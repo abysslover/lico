@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.83 — 2026-12-27 (`M33-P08`)
+
+- **Sessions write to each other as often as they need.** The limit of 4 steps in a row without a person (`chain_depth`) and the limit of 4 automatic rounds in a Call Room (`call_round_limit`) are gone. The rounds are still counted and shown.
+- **Hang up holds.** An agent could open the room again with its next message; now neither session sends to the other until you write to the one that sends, or in the room.
+- A search asked right after the answer of the one before could be refused as `busy`: the place of a search is now free before its answer goes out.
+- `lico-core 0.0.32`, `lico-calls 0.0.18`, `lico-host-guard 0.0.10`, `lico-gui-transcript 0.0.8`, `lico-gui-primitives 0.0.14`.
+
 ## 0.10.82 — 2026-12-26 (`M33-P07`)
 
 - **Words typed in any new browser tab are searched with Google** (or with your `browser_search`). The tab for this machine (`New local browser tab`) refused them; now the search opens in an ordinary tab, and the tab for this machine still reaches no other site.

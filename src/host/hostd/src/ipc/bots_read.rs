@@ -329,11 +329,11 @@ fn chats_apart(shared: &Arc<Shared>, bot: &Bot, terms: &Terms, limit: usize, dea
     let (shared, dir, terms) = (shared.clone(), bot.dir.clone(), terms.clone());
     let former = former_of(&shared, bot);
     let spawned = std::thread::Builder::new().name("bot-find-chats".into()).spawn(move || {
-        let _reading = reading;
         let answer = match listed(&shared) {
             Ok(items) => search_in_folder(&shared, &items, &Ask { dir: Some(&dir), former: &former, from: 0, terms: &terms, limit, deadline }, &HistTuning::host(), bots_chats::now_ms()),
             Err(_) => Chats { cut: Some("list"), ..Chats::default() },
         };
+        drop(reading); // before the answer goes out: the next search may come at once (`find_words::within`)
         let _ = sender.send(answer);
     });
     if let Err(error) = spawned {
