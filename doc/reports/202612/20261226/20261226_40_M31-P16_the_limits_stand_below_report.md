@@ -1,7 +1,8 @@
 # M31-P16 Report: The Limits Stand Below
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #96, main at 2d75fe0e
+- Version: 1.0.1
 - Plan: [M31-P16 plan](../../../plans/202612/20261226/20261226_39_M31-P16_the_limits_stand_below_plan.md) (1.0.0)
 - Branch: `phase/M31-P16-the-limits-stand-below`
 
