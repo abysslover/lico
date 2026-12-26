@@ -100,7 +100,7 @@ fn particle(s: &str) -> &str {
 }
 
 /// The length of the path in `path:LINE`, `path:LINE:COLUMN`, `path:LINE-LINE`, `path#L12` and `path#L12-L20`, and the (first) line and the column.
-fn position(s: &str) -> (usize, Option<u32>, Option<u32>) {
+pub(crate) fn position(s: &str) -> (usize, Option<u32>, Option<u32>) {
     if let Some((path, at)) = s.rsplit_once("#L") {
         let digits = at.len() - at.trim_start_matches(|c: char| c.is_ascii_digit()).len();
         if let (Ok(line), true) = (at[..digits].parse(), at[digits..].chars().all(|c| c.is_ascii_digit() || "-LC".contains(c))) {
@@ -135,7 +135,7 @@ fn is_path(p: &str) -> bool {
 }
 
 /// A path with `%20` and the like as the characters they stand for; as it was written when that is no text.
-fn plain(path: &str) -> String {
+pub(crate) fn plain(path: &str) -> String {
     let bytes = path.as_bytes();
     let (mut out, mut i) = (Vec::with_capacity(bytes.len()), 0);
     while i < bytes.len() {
@@ -491,7 +491,7 @@ impl App {
     }
 
     /// The menu of a file's name, where the pointer is; `line` is the one the name carried.
-    pub(super) fn file_menu_open(&mut self, path: PathBuf, line: Option<u32>) {
+    pub(crate) fn file_menu_open(&mut self, path: PathBuf, line: Option<u32>) {
         let entry = |kind, label: &str| Item { kind, label: label.into() };
         let items = vec![entry(Line::OpenFile, "Open file"), entry(Line::OpenFolder, "Open folder"), entry(Line::CopyPath, "Copy path")];
         let at = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
@@ -515,6 +515,7 @@ impl App {
                 self.files_point_at(&name);
             }
             _ if super::super::imagepeek::is_picture(path) || (line.is_none() && opens_outside(&text)) => self.sidebar_open_external(&text, &name),
+            _ if self.files_read_on(&text, line) => {}
             _ => {
                 self.files_open_preview_from(None, &dir, &text, false);
                 if let Some(n) = line {

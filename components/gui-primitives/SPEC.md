@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.9: the specification
+# lico-gui-primitives 0.0.10: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -11,7 +11,7 @@
 | `theme` | `Choice` (`Dark`, `Light`, `System`), `Mode` (`Dark`, `Light`), `resolve`, `tone_with`, `set_mode`, `mode`, `Scope`, `scoped`, `tone`, `tone_ink`, `parse_system` |
 | `look` | `Table`, `Scope`, `scoped`, `chosen`, `parse` |
 | `scroll` | `Cause` (18 variants, `Cause::ALL`, `Cause::name`), `Extent`, `Key`, `LineRec`, `Overlay`, `Composed`, `Now`, `Shift`, `decide` |
-| `controls` | `Rect`, `Action`, `Hit`, `Controls` (`begin`, `label_buffer`, `glyph_spans`, `width`, `text`, `button`, `row`, `target`, `hit_at`), `fill`, `wrap_cols` |
+| `controls` | `Rect`, `Action`, `Dress`, `Hit`, `Controls` (`begin`, `label_buffer`, `glyph_spans`, `width`, `text`, `dressed_width`, `dressed`, `button`, `row`, `target`, `hit_at`), `fill`, `wrap_cols` |
 | `icons` | `Icon` (31 variants, `Icon::ALL`, `Icon::name`, `Icon::of_agent`), `draw` |
 
 ## Invariants
@@ -35,6 +35,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.10: `Dress`, `Controls::dressed` and `dressed_width`, letters that are bold, italic or larger; `FileSpot::Shape` and `FileSpot::Link` (M33).
 
 0.0.9: Eight icons of the files window, `Action::Files` and `FileSpot` (M32).
 

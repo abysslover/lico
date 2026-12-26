@@ -31,7 +31,7 @@ impl App {
         let area_rows = ((height as f32 - chat_top) / lh) as usize;
         let pv = self.prompt_view(cols, area_rows); // the input box and the line under it, or the one line of a panel
         let n_prompt = pv.rows.len() + pv.note.is_some() as usize;
-        if self.ui.panel.is_some() { (self.ui.panel_rows, self.ui.panel_cols) = (area_rows.saturating_sub(4 + n_prompt), cols); }
+        if self.ui.panel.is_some() { (self.ui.panel_rows, self.ui.panel_cols) = (area_rows.saturating_sub(4 + n_prompt), cols); self.files_fit(); }
         let (panel_view, over_chat) = (self.full_panel_view(), self.over_chat());
         let show_telem = self.show_telemetry_bar(); let has_header = !self.status_at_bottom(panel_view.is_some()); // M24-P11f: the status of a conversation stands in the strip at the bottom, not in a line at its top
         let header = panel_view.as_ref().map_or_else(|| self.header_text(), |v| self.panel_header(v.0.clone()));

@@ -770,6 +770,10 @@ pub(super) mod confirm;
 pub(super) mod ctxask;
 #[path = "files_host.rs"]
 mod files_host;
+#[path = "files_page.rs"]
+pub(super) mod files_page;
+#[path = "files_page_paint.rs"]
+mod files_page_paint;
 #[path = "files_paint.rs"]
 pub(super) mod files_paint;
 #[path = "files_press.rs"]

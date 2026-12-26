@@ -11,7 +11,8 @@ use winit::keyboard::{Key, NamedKey};
 use super::super::controls::FileSpot;
 use super::super::dirmenu::Kind as MenuKind;
 use super::super::App;
-use super::files_render::{calc_page_size, refusal_text, wrap_preview};
+use super::files_page::Land;
+use super::files_render::{calc_page_size, refusal_text};
 use super::Step;
 
 pub const HOST_POPUP_MAX_VIS: usize = 12;
@@ -33,7 +34,15 @@ pub struct FilePreview {
     pub size: u64,
     pub binary: bool,
     pub truncated: bool,
+    pub text: String,
+    /// The person wants to see it as it is written, though it could be shown as a page.
+    pub written: bool,
+    /// The page (`files_page.rs`), when it is shown as one.
+    pub shape: Option<lico_markdown::Page>,
+    /// The rows as they are said, the line of the file each is of, and the cells they were laid out for.
     pub lines: Vec<String>,
+    pub from: Vec<usize>,
+    pub cols: usize,
     pub top: usize,
 }
 
@@ -72,6 +81,10 @@ pub struct Explorer {
     pub refresh_count: u64,
     pub last_opened: Option<String>,
     pub preview_from_sidebar: bool,
+    /// Where the file that is being opened begins, the files a link was followed from (path, row, as written) and the heading of a file that the menu asks about.
+    pub land: Option<Land>,
+    pub read: Vec<(String, usize, bool)>,
+    pub asked: Option<(String, String)>,
 }
 
 impl Explorer {
@@ -100,6 +113,9 @@ impl Explorer {
             refresh_count: 0,
             last_opened: None,
             preview_from_sidebar: false,
+            land: None,
+            read: Vec::new(),
+            asked: None,
         }
     }
 
@@ -111,6 +127,8 @@ impl Explorer {
         self.entries = parse_entries(reply);
         self.truncated = reply["truncated"] == json!(true);
         self.preview = None;
+        self.preview_from_sidebar = false;
+        self.read.clear();
         self.unreachable = false;
         self.loading = None;
         self.load_count += 1;
@@ -312,11 +330,12 @@ impl App {
         }
     }
 
-    /// The viewer of a file shows it from line `n` (what a long line that wraps above it takes is counted by the rows the viewer shows: it starts a little early), never past the last page.
+    /// The viewer of a file shows it from line `n` and never past the last page.
     pub(crate) fn files_preview_to_line(&mut self, n: u32) {
         let page = calc_page_size(self.ui.panel_rows);
         if let Some(pv) = self.ui.panel.as_mut().and_then(|p| p.files.as_mut()).and_then(|ex| ex.preview.as_mut()) {
-            pv.top = (n.max(1) as usize - 1).min(pv.lines.len().saturating_sub(page));
+            pv.top = pv.row_at(n.max(1) as usize - 1);
+            pv.hold(page);
         }
     }
 
@@ -395,21 +414,8 @@ impl App {
             self.dirty = true;
             return false;
         }
-        let binary = reply["binary"] == json!(true);
-        let lines = if binary { Vec::new() } else { wrap_preview(reply["text"].as_str().unwrap_or(""), max_cols) };
         if let Some(ex) = p.files.as_mut() {
-            let prev_top = ex.preview.as_ref().filter(|pv| pv.path == path).map_or(0, |pv| pv.top);
-            let max_top = lines.len().saturating_sub(ps);
-            ex.preview = Some(FilePreview {
-                path: reply["path"].as_str().unwrap_or(path).to_string(),
-                name: reply["name"].as_str().unwrap_or("").to_string(),
-                size: reply["size"].as_u64().unwrap_or(0),
-                binary,
-                truncated: reply["truncated"] == json!(true),
-                lines,
-                top: prev_top.min(max_top),
-            });
-            ex.load_count += 1;
+            ex.take_preview(&reply, path, max_cols, ps);
         }
         p.last_error.clear();
         p.notice.clear();
@@ -575,6 +581,7 @@ impl App {
                     (Key::Character(c), _) if c.as_str() == "]" => self.files_step_page(1),
                     (_, Some('h')) => self.toggle_files_host_popup(),
                     (_, Some('n')) => self.files_new_session_here(),
+                    (_, Some('t')) => self.files_spot(FileSpot::Shape),
                     _ => {}
                 },
                 _ => {}

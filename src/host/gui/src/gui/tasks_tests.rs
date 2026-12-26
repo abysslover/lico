@@ -37,7 +37,7 @@ fn a_task_says_its_kind_how_long_it_runs_and_its_command() {
 fn a_click_on_the_number_opens_the_list_over_the_strip_and_the_next_click_hides_it() {
     let mut a = with(json!([{"what": "sleep 60", "kind": "command", "since": 900}, {"what": "make", "kind": "command", "since": 800, "ended": 950}]), 1);
     frame(&mut a);
-    assert_eq!(a.ui.telemetry_geom.status_text, "claude | no account | idle | BG: 1", "the words are the ones of the strip");
+    assert_eq!(a.ui.telemetry_geom.status_text, "idle | BG: 1", "the words are the ones of the strip");
     let button = a.ui.tasks.button.expect("the words are a button");
     assert!(!a.tasks_press(button[0] - 2.0, button[1] + 1.0) && !a.tasks_open());
     let (x, y) = middle(button);

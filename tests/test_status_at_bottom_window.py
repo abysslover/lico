@@ -1,5 +1,5 @@
 """M24-P11f in the window: the status of a conversation stands at the bottom only. The first line of the conversation is the first row under a border of its own (a rule of two units in a
-lighter tone and a margin of four under the tab bar: `layout.chat_top`), the strip above the path bar begins with what the top line said (provider, account, state: `telemetry.status_text`)
+lighter tone and a margin of four under the tab bar: `layout.chat_top`), the strip above the path bar begins with the state (`telemetry.status_text`) and leaves out what is on the screen already
 and keeps the folder's room (a session with no folder says its place once, in the path bar: M25-P25), and the dump's `header` still carries the text of the status. A private Xvfb and the simulated agent."""
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ def test_the_conversation_has_no_line_of_status_at_its_top_and_the_strip_at_the_
 
             # the status is in the strip at the bottom, first; the dump's `header` still says it
             t = u["telemetry"]
-            assert t["shown"] and t["status_text"].startswith("claude | Work | ") and "idle" in t["status_text"], t["status_text"]
+            assert t["shown"] and t["status_text"].startswith("idle") and "claude" not in t["status_text"] and "Work" not in t["status_text"], t["status_text"]
             assert u["header"].startswith("claude | Work | "), u["header"]
             # the session has no folder (a Bot session): its place is said once (M25-P25), by the path bar; M27-P04: the strip never shows a folder
             assert u["path_bar"]["text"] == "lico://bots" and t["cwd_rect"] is None and t["cwd_text"] == "", (u["path_bar"], t["cwd_text"], t["cwd_rect"])

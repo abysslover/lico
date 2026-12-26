@@ -178,7 +178,7 @@ impl App {
     }
 
     /// The menu of an address, where the pointer is.
-    pub(super) fn web_menu_open(&mut self, url: String) {
+    pub(crate) fn web_menu_open(&mut self, url: String) {
         let line = |kind, label: &str| Item { kind, label: label.into() };
         let mut items = vec![line(Line::OpenOutside, "Open in your own browser"), line(Line::CopyAddress, "Copy address")];
         if place(&url) != Place::Outside {

@@ -53,6 +53,9 @@ struct Line {
 impl App {
     pub(crate) fn files_paint(&mut self, buf: &mut [u32], width: usize, height: usize, (list_w, bottom): (usize, f32), s: f32) {
         self.ui.toolbar_geom.files.clear();
+        if self.files_ref().is_some_and(|ex| ex.preview.is_some()) {
+            return self.files_page_paint(buf, width, height, list_w, s);
+        }
         let Some(ex) = self.files_ref().filter(|ex| ex.lists()) else { return };
         let cw = self.char_w() * s;
         let (x0, x1) = (list_w as f32 + 4.0 * s, width as f32 - 8.0 * s);

@@ -3,8 +3,8 @@
 use serde_json::{json, Value};
 
 use super::super::App;
-use super::files_render::{calc_page_size, refusal_text, wrap_preview};
-use super::files_ui::{FilePreview, PrevHostSnap, HOST_POPUP_MAX_VIS};
+use super::files_render::{calc_page_size, refusal_text};
+use super::files_ui::{PrevHostSnap, HOST_POPUP_MAX_VIS};
 use super::{AsyncJob, Step};
 
 impl App {
@@ -392,24 +392,14 @@ impl App {
                     let err = reply["error"].as_str().unwrap_or("unknown").to_string();
                     p.last_error = err.clone();
                     p.notice = refusal_text(&err);
+                    if let Some(ex) = p.files.as_mut() {
+                        ex.not_taken();
+                    }
                     self.dirty = true;
                     return;
                 }
-                let binary = reply["binary"] == json!(true);
-                let lines = if binary { Vec::new() } else { wrap_preview(reply["text"].as_str().unwrap_or(""), max_cols) };
                 if let Some(ex) = p.files.as_mut() {
-                    let prev_top = ex.preview.as_ref().filter(|pv| pv.path == path).map_or(0, |pv| pv.top);
-                    let max_top = lines.len().saturating_sub(ps);
-                    ex.preview = Some(FilePreview {
-                        path: reply["path"].as_str().unwrap_or(&path).to_string(),
-                        name: reply["name"].as_str().unwrap_or("").to_string(),
-                        size: reply["size"].as_u64().unwrap_or(0),
-                        binary,
-                        truncated: reply["truncated"] == json!(true),
-                        lines,
-                        top: prev_top.min(max_top),
-                    });
-                    ex.load_count += 1;
+                    ex.take_preview(&reply, &path, max_cols, ps);
                 }
                 p.last_error.clear();
                 p.notice = if refreshed { "Refreshed.".into() } else { String::new() };

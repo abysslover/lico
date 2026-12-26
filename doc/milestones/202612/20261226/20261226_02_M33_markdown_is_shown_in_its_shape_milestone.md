@@ -1,7 +1,7 @@
 # M33 - Markdown Is Shown In Its Shape
 
-- Status: not_started
-- Version: 1.0.0
+- Status: in_progress
+- Version: 1.0.1
 - Project: Lico
 - Updated: 2026-12-26
 - Follows: M32
@@ -27,4 +27,4 @@ A Markdown file opened in Lico is shown as it is meant to be read: headings, bol
 
 | Phase | What | What the owner can inspect | Status |
 |---|---|---|---|
-| M33-P01 | The component `lico-markdown` and the view in the files window | a `.md` file of a project | not_started |
+| M33-P01 | The component `lico-markdown` and the view in the files window | a `.md` file of a project | built (`lico 0.10.76`), the inspection is open |

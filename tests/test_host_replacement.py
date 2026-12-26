@@ -191,7 +191,8 @@ def test_a_terminal_and_the_tool_connection_and_the_loopback_door_are_the_same_a
             conn.call(op="terminal.input", tab=tab, text="cd / && printf 'be%s\\n' fore && X=kept\r")
             wait_for(lambda: "before" in shown(), timeout=15)
             token, port = Path(f"{directory}/token").read_text(), host.http_port
-            programs = set(children_of(host.pid))
+            # the measuring session, claude, agy and the shell; a helper that the host starts for a moment is not one of them
+            programs = wait_for(lambda: len(now := set(children_of(host.pid))) == 4 and now, timeout=15)
             assert renew(conn, to=other)["renewing"] is True
             conn = wait_for(lambda: answers(host.socket, fnv(other)), timeout=20)
             now = conn.call(op="status")

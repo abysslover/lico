@@ -54,16 +54,16 @@ impl App {
         self.ui.panel.as_ref().filter(|p| p.step == Step::Files).and_then(|p| p.files.as_ref())
     }
 
-    /// A folder is shown in the files window: Alt with the arrows and the side buttons of the mouse walk there and not in the left column.
+    /// A folder or a file is shown in the files window: Alt with the arrows and the side buttons of the mouse walk there and not in the left column.
     pub(crate) fn files_listed(&self) -> bool {
-        self.files_ref().is_some_and(Explorer::lists)
+        self.files_ref().is_some_and(|ex| ex.lists() || ex.preview.is_some())
     }
 
-    fn files_mut(&mut self) -> Option<&mut Explorer> {
+    pub(super) fn files_mut(&mut self) -> Option<&mut Explorer> {
         self.ui.panel.as_mut().filter(|p| p.step == Step::Files).and_then(|p| p.files.as_mut())
     }
 
-    fn files_say(&mut self, words: String) {
+    pub(super) fn files_say(&mut self, words: String) {
         if let Some(p) = self.ui.panel.as_mut() {
             p.notice = words;
         }
@@ -71,7 +71,7 @@ impl App {
     }
 
     /// The window goes to another folder; coming up out of a folder, the list stands on it.
-    fn files_go(&mut self, to: &str, step: fn(&mut Explorer, &str)) {
+    pub(super) fn files_go(&mut self, to: &str, step: fn(&mut Explorer, &str)) {
         let Some((from, trail)) = self.files_ref().map(|ex| (ex.cwd.clone(), ex.trail.clone())) else { return };
         if let Some(ex) = self.files_mut() {
             step(ex, to);
@@ -92,6 +92,9 @@ impl App {
     /// A press on a place of the files window.
     pub(crate) fn files_spot(&mut self, spot: FileSpot) {
         self.dirty = true;
+        if self.files_ref().is_some_and(|ex| ex.preview.is_some()) {
+            return self.files_page_spot(spot);
+        }
         let Some(ex) = self.files_ref().filter(|ex| ex.lists()) else { return };
         let went: fn(&mut Explorer, &str) = |ex, to| {
             let from = ex.cwd.clone();
@@ -99,7 +102,7 @@ impl App {
         };
         match spot {
             FileSpot::Entry(i) => self.files_press_entry(i),
-            FileSpot::Ground => {}
+            FileSpot::Ground | FileSpot::Shape | FileSpot::Link(_) => {}
             FileSpot::Up => {
                 if let Some(up) = ex.parent.clone() {
                     self.files_go(&up, went);
@@ -270,8 +273,11 @@ impl App {
         true
     }
 
-    /// Out of a file that was shown: to the list it was opened from, or to the conversation.
+    /// Out of a file that was shown: to the one a link was followed from, to the list it was opened from, or to the conversation.
     pub(super) fn files_leave_preview(&mut self) {
+        if self.files_read_back() {
+            return;
+        }
         if self.files_ref().is_some_and(|ex| ex.preview_from_sidebar) {
             self.panel_close();
             self.sync_view_after_panel_close();
@@ -292,6 +298,10 @@ impl App {
         let at = match self.ui.controls.hit_at(x, y) {
             Some(Action::Files(FileSpot::Entry(i))) => Some(i),
             Some(Action::Files(FileSpot::Ground)) => None,
+            Some(Action::Files(spot @ FileSpot::Link(_))) => {
+                self.files_spot(spot); // a link asks with either button
+                return true;
+            }
             _ => return false,
         };
         let Some(ex) = self.files_mut().filter(|ex| ex.lists()) else { return false };
@@ -397,8 +407,12 @@ impl App {
             Some(Action::Files(spot)) => Some(*spot),
             _ => None,
         };
-        let changed = over != self.ui.toolbar_geom.file_hover;
-        self.ui.toolbar_geom.file_hover = over;
+        let was = std::mem::replace(&mut self.ui.toolbar_geom.file_hover, over);
+        let changed = over != was;
+        let hand = |spot| matches!(spot, Some(FileSpot::Link(_)));
+        if let Some(window) = self.window.as_ref().filter(|_| hand(over) != hand(was)) {
+            window.set_cursor(if hand(over) { winit::window::CursorIcon::Pointer } else { winit::window::CursorIcon::Default });
+        }
         changed
     }
 
@@ -414,6 +428,8 @@ impl App {
                 FileSpot::Heading(i) => ("heading", ["name", "size", "changed"].get(*i).copied().unwrap_or_default().to_string()),
                 FileSpot::Entry(i) => ("entry", ex.entries.get(*i).map(|e| e.name.clone()).unwrap_or_default()),
                 FileSpot::Ground => ("ground", String::new()),
+                FileSpot::Shape => ("shape", String::new()),
+                FileSpot::Link(n) => ("link", self.files_link_to(*n).unwrap_or_default().to_string()),
             };
             json!({"what": what, "name": name, "rect": rect})
         });

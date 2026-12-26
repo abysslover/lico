@@ -152,7 +152,7 @@ def test_gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here():
         sub = proj / "sub"
         sub.mkdir(parents=True, exist_ok=True)
         (proj / "initial.txt").write_text("first file\n", encoding="utf-8")
-        (sub / "readme.md").write_text("# Subfolder Guide\nLine two of preview.\n", encoding="utf-8")
+        (sub / "readme.md").write_text("# Subfolder Guide\nLine **two** of [the first](../initial.txt).\n", encoding="utf-8")
         (sub / "report.html").write_text("<!doctype html><h1>Inspection OK</h1>\n", encoding="utf-8")
         (sub / "slides.pdf").write_bytes(b"%PDF-1.7\n")
         (sub / "raw_blob.bin").write_bytes(b"\x7fELF\x00\x01\x02")
@@ -260,10 +260,24 @@ def test_gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here():
             assert [e["name"] for e in u_sub["panel"]["files"]["entries"]] == ["raw_blob.bin", "readme.md", "report.html", "slides.pdf"]
             assert "V view HTML source" not in "\n".join(u_sub["panel"]["body"])
 
-            # 5. Two clicks on 'readme.md' -> in-window text preview; Escape returns to sub/ directory listing
+            # 5. Two clicks on 'readme.md' -> Markdown as a page (M33), as it is written by a key; a link of it asks, and Back is the page it was followed from; Escape returns to sub/ directory listing
+            def reads(name: str, *lines: str) -> dict:
+                return wait_for(lambda: (p := w.ui()["panel"]) and p["files"]["mode"] == "preview" and p["files"]["preview"]["name"] == name and set(lines) <= set(p["body"]) and p["files"])
+
             open_entry(w, "readme.md")
-            u_prev = wait_for(lambda: (u := w.ui())["panel"]["files"]["mode"] == "preview" and u)
-            assert any("# Subfolder Guide" in line for line in u_prev["panel"]["body"])
+            page = ("Subfolder Guide", "Line two of the first.")
+            assert reads("readme.md", *page)["preview"]["page"] is True
+            _fast_key(w, "t")
+            assert reads("readme.md", "# Subfolder Guide", "Line **two** of [the first](../initial.txt).")["preview"]["page"] is False
+            w.click(*files_spot(w, "shape"))
+            reads("readme.md", *page)
+            w.click(*files_spot(w, "link", "../initial.txt"))
+            menu = wait_for(lambda: (m := w.ui()["chatmenu"]) and m["open"] and m["items"][0]["rect"] and m)
+            assert [i["label"] for i in menu["items"]] == ["Open file", "Open folder", "Copy path"]
+            _fast_key(w, "Return")
+            reads("initial.txt", "first file")
+            w.click(*files_spot(w, "back"))
+            reads("readme.md", *page)
             _fast_key(w, "Escape")
             u_back = wait_for(lambda: (u := w.ui())["panel"]["files"]["mode"] == "dir" and u)
             assert u_back["panel"]["files"]["cwd"] == str(sub.resolve())

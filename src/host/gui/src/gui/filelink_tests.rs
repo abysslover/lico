@@ -418,7 +418,7 @@ fn a_stationary_click_on_a_name_opens_its_menu_and_any_other_click_keeps_its_mea
     assert!(panel.step == crate::gui::panel::Step::Files && panel.files.is_some(), "the file viewer");
     assert_eq!(a.files_json()["cwd"], dir.to_str().expect("a path"), "the viewer is in the folder of the file, as when a file is clicked in the list");
     // the viewer's own text is no conversation: a name in it is no link, though the file is there
-    let preview = crate::gui::panel::files_ui::FilePreview { path: "/p.txt".into(), name: "p.txt".into(), size: 1, binary: false, truncated: false, lines: vec!["see notes.md here".into()], top: 0 };
+    let preview = crate::gui::panel::files_ui::FilePreview::new(&json!({"path": "/p.txt", "name": "p.txt", "size": 1, "text": "see notes.md here"}), "/p.txt", 0);
     a.ui.panel.as_mut().and_then(|p| p.files.as_mut()).expect("the viewer").preview = Some(preview);
     let mut shown = vec![0u32; W * H];
     assert!(a.compose(&mut shown, W, H, 0).is_some());
@@ -439,7 +439,7 @@ fn the_viewer_starts_at_the_line_after_the_name_and_never_past_the_last_page() {
     let (mut a, _) = scene(1.0, W, &[LINE], &dir);
     a.files_open_preview_from(None, "/", "/nope.txt", false);
     let lines: Vec<String> = (0..500).map(|i| format!("line {i}")).collect();
-    let preview = crate::gui::panel::files_ui::FilePreview { path: "/p.txt".into(), name: "p.txt".into(), size: 1, binary: false, truncated: false, lines, top: 0 };
+    let preview = crate::gui::panel::files_ui::FilePreview::new(&json!({"path": "/p.txt", "name": "p.txt", "size": 1, "text": lines.join("\n")}), "/p.txt", 0);
     a.ui.panel.as_mut().and_then(|p| p.files.as_mut()).expect("the viewer").preview = Some(preview);
     a.ui.panel_rows = 40;
     let page = a.files_json()["page_size"].as_u64().expect("the page size of the viewer") as usize;

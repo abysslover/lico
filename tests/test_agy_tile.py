@@ -80,7 +80,7 @@ def test_the_agy_picture_is_second_and_starts_a_session_that_asks_in_the_folder_
             tab_of = wait_for(lambda: next((t for t in w.ui()["tabs"]["items"] if t["session"] == made["session"]), None))
             assert tab_of["picture"] == "agy", "the tab says it is agy's (not Codex's) by its picture: " + tab_of["picture"]
             bar = wait_for(lambda: (t := w.ui()["telemetry"]) and t["shown"] and t["status_text"] and t)
-            assert bar["status_text"].startswith("agy | ") and "account" not in bar["status_text"], "no account of Lico's is named: " + bar["status_text"]
+            assert "agy" not in bar["status_text"] and "account" not in bar["status_text"], "the tab has its picture, and no account of Lico's is named: " + bar["status_text"]
             wait_for(lambda: w.ui()["telemetry"]["model_text"] == "gemini-4-neon-high")       # the model the program names on session/new (the simulator's) is the one the strip shows
             shot(w, "12_agy_started_from_new_session.png")
 

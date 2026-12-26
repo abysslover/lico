@@ -1,0 +1,18 @@
+[package]
+name = "lico-markdown"
+version = "0.0.1"
+edition = "2021"
+description = "Markdown as it is meant to be read: a text is taken apart into blocks and words with a style, and laid out into rows of cells, without pixels or a window."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+
+[package.metadata.lico]
+purpose = "Take a Markdown text apart (blocks: headings, paragraphs, lists, quotes, tables, code, rules; words: bold, italic, struck, code, links) and lay it out into rows of cells of a given width, each row with the line of the text it comes from. It draws nothing, reads no file and opens no link."
+spec = "SPEC.md"
+depends = []
+external = []
+budget = { mib = 256, seconds = 30 }

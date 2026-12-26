@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.10.75"
+version = "0.10.76"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -885,7 +885,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.10.75"
+version = "0.10.76"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -900,6 +900,7 @@ dependencies = [
  "lico-gui-transcript",
  "lico-host",
  "lico-host-fs",
+ "lico-markdown",
  "lico-memguard",
  "lico-reach",
  "lico-screen",
@@ -942,7 +943,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "cosmic-text",
 ]
@@ -972,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.10.75"
+version = "0.10.76"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -1080,6 +1081,10 @@ dependencies = [
  "lico-toolloop",
  "serde_json",
 ]
+
+[[package]]
+name = "lico-markdown"
+version = "0.0.1"
 
 [[package]]
 name = "lico-memguard"

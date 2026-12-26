@@ -80,7 +80,7 @@ def test_a_signed_in_account_has_a_green_key_a_lost_one_a_red_key_in_the_list_of
             # the strip of the session in front: green for the account that is signed in
             bring_to_front(w, made["Fine-S"])
             t = wait_for(lambda: (x := _telemetry(w)) and x["key"] == "in" and x)
-            assert inside(t["key_rect"], t["rect"]) and t["status_text"].startswith("claude | Fine"), t
+            assert inside(t["key_rect"], t["rect"]) and t["status_text"].startswith("idle"), t
             ink = _grays(w, [t["key_rect"][0] - 4, t["key_rect"][1], t["key_rect"][2] + 4, t["key_rect"][3]])
             assert max(ink) - min(ink) > 60, "the picture of the key is drawn on the strip"
             gap = _grays(w, [t["key_rect"][2], t["key_rect"][1], t["key_rect"][2] + 3, t["key_rect"][3]])

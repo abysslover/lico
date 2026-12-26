@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.76 — 2026-12-26 (`M33-P01`)
+
+- **A Markdown file opened in the files window is shown as a page:** headings, bold and italic words, lists, quotes, tables, code and links in their shape. `Show as written` (key T) shows the text with its signs, at the same place.
+- **Links in the page work:** the same menu as in a conversation, a heading is gone to, another Markdown file opens here, and Back returns to the place.
+- **The strip at the bottom says less:** the provider, the account and the time of work are gone, because the tab and the line over the box to write in show them already. The state, `BG: n`, the mode, the model and its effort stay.
+- `lico-markdown 0.0.1` (new, no dependencies), `lico-gui-primitives 0.0.10`.
+
 ## 0.10.75 — 2026-12-26 (`M32-P01`)
 
 - **The window that `Open folder` shows is a files window now:** a list with a picture, the name, the size and the time of the last change, ordered by a press on a heading. One click selects, two clicks open; a file opens in the program your system has for it, and a Markdown file in Lico. Back, forward, up and each folder of the path are buttons.

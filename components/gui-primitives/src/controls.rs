@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap};
+use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight, Wrap};
 
 use crate::pixels::{blit, rect};
 use crate::{wide, FONT_PX};
@@ -119,6 +119,19 @@ pub enum FileSpot {
     Entry(usize),
     /// The empty place under the entries.
     Ground,
+    /// The button that shows a page as it is written, and back (`M33`).
+    Shape,
+    /// Link `.0` of the page that is shown.
+    Link(usize),
+}
+
+/// The letters of a text that is not in the window's own plain ones (`M33`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Dress {
+    pub bold: bool,
+    pub italic: bool,
+    /// How large they are, in hundredths.
+    pub large: u16,
 }
 
 pub struct Hit {
@@ -130,6 +143,7 @@ pub struct Hit {
 pub struct Controls {
     pub hits: Vec<Hit>,
     labels: HashMap<String, (Buffer, f32)>,
+    dressed: HashMap<(String, Dress), (Buffer, f32)>,
     pub scale: f32,
     pub font_px: f32,
     /// How many labels were shaped since the start (a label whose text and scale are unchanged is shaped once and reused).
@@ -146,6 +160,10 @@ impl Controls {
         let fp = if font_px <= 0.0 { FONT_PX } else { font_px };
         if (self.scale - scale).abs() > f32::EPSILON || (self.font_px - fp).abs() > f32::EPSILON || self.labels.len() > 600 {
             self.labels.clear();
+            self.dressed.clear();
+        }
+        if self.dressed.len() > 600 {
+            self.dressed.clear();
         }
         self.scale = scale;
         self.font_px = fp;
@@ -189,6 +207,32 @@ impl Controls {
         let w = entry.1;
         blit(&mut entry.0, fs, swash, buf, width, height, x as i32, y as i32, clip_x, ink);
         w
+    }
+
+    fn dress(&mut self, fs: &mut FontSystem, text: &str, dress: Dress) -> &mut (Buffer, f32) {
+        let (s, shapes) = (self.scale * dress.large as f32 / 100.0, &mut self.shapes);
+        let fp = if self.font_px <= 0.0 { FONT_PX } else { self.font_px };
+        self.dressed.entry((text.to_string(), dress)).or_insert_with(|| {
+            let mut b = Buffer::new(fs, Metrics::new(fp * s, (fp + 4.0) * s));
+            b.set_wrap(Wrap::None);
+            b.set_size(Some(4000.0), Some((fp + 4.0) * s));
+            let attrs = Attrs::new().family(Family::Monospace).weight(if dress.bold { Weight::BOLD } else { Weight::NORMAL }).style(if dress.italic { Style::Italic } else { Style::Normal });
+            b.set_text(text, &attrs, Shaping::Advanced, None);
+            b.shape_until_scroll(fs, true);
+            *shapes += 1;
+            let width = b.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
+            (b, width)
+        })
+    }
+
+    /// The width a text takes when it is drawn in these letters.
+    pub fn dressed_width(&mut self, fs: &mut FontSystem, text: &str, dress: Dress) -> f32 {
+        self.dress(fs, text, dress).1
+    }
+
+    /// `text`, in other letters.
+    pub fn dressed(&mut self, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, x: f32, y: f32, clip_x: i32, text: &str, dress: Dress, ink: Color) {
+        blit(&mut self.dress(fs, text, dress).0, fs, swash, buf, width, height, x as i32, y as i32, clip_x, ink);
     }
 
     /// A filled box with its label inside, and the action a click on it means.

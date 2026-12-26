@@ -43,7 +43,7 @@ def click(display, x, y, button=1, repeat=1):
 
 
 def files_spot(w, what, name=""):
-    """The middle of a place of the files window (`back`, `up`, `crumb`, `heading`, `entry`, `ground`), as the last frame drew it."""
+    """The middle of a place of the files window (`back`, `up`, `crumb`, `heading`, `entry`, `ground`; of a file `back`, `shape`, `link`), as the last frame drew it."""
     r = wait_for(lambda: (p := w.ui()["panel"]) and p["files"] and next((s["rect"] for s in p["files"]["spots"] if (s["what"], s["name"]) == (what, name)), None))
     return (r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0
 

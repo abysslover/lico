@@ -12,21 +12,22 @@ fn running(provider: &str, account: &str, activity: &str, mode: &str) -> Row {
 }
 
 #[test]
-fn the_state_part_says_provider_account_state_mode_and_issue_and_the_border_is_six_units() {
-    assert_eq!(state_part(&running("claude", "work", "idle", "auto"), "Work", 1_000), "claude | Work | idle | mode auto");
-    assert_eq!(state_part(&running("claude", "work", "idle", "default"), "Work", 1_000), "claude | Work | idle | mode asks");
-    assert_eq!(state_part(&running("claude", "work", "idle", ""), "Work", 1_000), "claude | Work | idle", "a mode the host did not report is not said");
+fn the_state_part_says_state_mode_and_issue_and_not_what_is_on_the_screen_already_and_the_border_is_six_units() {
+    assert_eq!(state_part(&running("claude", "work", "idle", "auto")), "idle | mode auto", "no provider (the tab has its picture) and no account");
+    assert_eq!(state_part(&running("claude", "work", "idle", "default")), "idle | mode asks");
+    assert_eq!(state_part(&running("claude", "work", "idle", "")), "idle", "a mode the host did not report is not said");
     let mut b = running("claude", "work", "idle", "auto");
     b.background = 2;
-    assert_eq!(state_part(&b, "Work", 1_000), "claude | Work | idle | BG: 2 | mode auto", "a session that is idle and still has two tasks in the background says so (M31-P07r)");
-    assert_eq!(state_forms(&b, "Work", 1_000), ["claude | Work | idle | BG: 2 | mode auto", "claude | Work | idle | BG: 2", "idle | BG: 2"], "a narrow strip keeps it");
+    assert_eq!(state_part(&b), "idle | BG: 2 | mode auto", "a session that is idle and still has two tasks in the background says so (M31-P07r)");
+    assert_eq!(state_forms(&b), ["idle | BG: 2 | mode auto", "idle | BG: 2"], "a narrow strip keeps it");
     let mut r = running("codex", "home", "working", "default");
     r.issue = "login needed".into();
     r.busy_since = 963;
-    assert_eq!(state_part(&r, "Home", 1_000), "codex | Home | working 37 s | mode asks | account issue: login needed", "the clock of an open turn, the issue last");
-    assert_eq!(state_part(&running("local", "", "idle", "auto"), "no account", 1_000), "Local | idle", "a local session has no account and no provider mode");
-    assert_eq!(state_part(&running("agy", "", "idle", "default"), "no account", 1_000), "agy | idle | mode asks", "an agy session has no account of Lico's: the program signs in by itself");
-    assert_eq!(state_part(&running("agy", "g1", "idle", "default"), "Google", 1_000), "agy | Google | idle | mode asks", "an agy session on an account of agy says it, like the others");
+    assert_eq!(state_part(&r), "working | mode asks | account issue: login needed", "how long it works is said under the conversation; the issue last");
+    assert_eq!(state_part(&running("local", "", "idle", "auto")), "idle", "a local session has no provider mode");
+    let mut far = running("codex", "home", "idle", "auto");
+    far.ssh_host = "lab".into();
+    assert_eq!(state_forms(&far), ["ssh: lab | idle | mode auto", "idle"], "a session on another computer says which");
     assert_eq!((edge(true, 1.0), edge(true, 2.0), edge(false, 2.0)), (6.0, 12.0, 0.0), "a rule of 2 and a margin of 4, none without the bars");
     assert_eq!(rule_rows(100.0, 1.5), [100.0, 103.0]);
 }
@@ -35,11 +36,9 @@ fn the_state_part_says_provider_account_state_mode_and_issue_and_the_border_is_s
 fn a_strip_too_narrow_for_the_whole_state_takes_a_shorter_form_so_that_the_folder_keeps_its_room() {
     let mut r = running("claude", "work", "idle", "auto");
     r.issue = "login".into();
-    let forms = state_forms(&r, "Work", 1_000);
-    assert_eq!(forms, ["claude | Work | idle | mode auto | account issue: login", "claude | Work | idle | account issue: login", "idle | account issue: login"], "the issue is never left out");
-    assert_eq!(state_forms(&running("local", "", "idle", "auto"), "", 1_000), ["Local | idle", "idle"]);
-    assert_eq!(state_forms(&running("agy", "", "idle", "auto"), "no account", 1_000), ["agy | idle | mode auto", "agy | idle", "idle"]);
-    assert_eq!(state_forms(&running("codex", "home", "idle", ""), "Home", 1_000), ["codex | Home | idle", "idle"], "forms that come out the same are one");
+    assert_eq!(state_forms(&r), ["idle | mode auto | account issue: login", "idle | account issue: login"], "the issue is never left out");
+    assert_eq!(state_forms(&running("codex", "home", "idle", "")), ["idle"], "forms that come out the same are one");
+    let forms = ["idle | a long part | mode auto", "idle | mode auto", "idle"].map(String::from);
     let cols = |f: &str| f.chars().count() + SEP_COLS;
     // the whole form takes `cols(forms[0])` columns, the next one fewer: each edge in columns, with and without notices after it
     assert_eq!(pick_form(&forms, 0, cols(&forms[0])), forms[0]);
@@ -129,14 +128,14 @@ fn the_strip_says_the_state_first_then_the_notices_and_a_session_the_host_does_n
     let (mut a, _) = conversation(1.0);
     let g = &a.ui.telemetry_geom;
     assert!(g.shown, "the strip of a conversation is drawn");
-    assert_eq!((g.status_text.as_str(), g.notice_text.as_str()), ("claude | work | idle | mode auto", ""));
+    assert_eq!((g.status_text.as_str(), g.notice_text.as_str()), ("idle | mode auto", ""));
     a.ui.host_notice = Some("The host was replaced; reconnecting...".into());
     a.ui.flash = Some("Copied 3 lines".into());
     let mut buf = vec![0u32; W * H];
     assert!(a.compose(&mut buf, W, H, 1).is_some());
     assert_eq!(a.ui.telemetry_geom.notice_text, "The host was replaced; reconnecting... | Copied 3 lines", "the host's notice and then the message, as the top line had them");
     let shown = a.telemetry_json()["status_text"].as_str().unwrap_or_default().to_string();
-    assert!(shown.ends_with("idle") && shown.len() < "claude | work | idle | mode auto".len(), "the notices take their columns first, the state takes a shorter form: {shown:?}");
+    assert_eq!(shown, "idle", "the notices take their columns first, the state takes a shorter form");
     a.ui.rows.clear();
     assert!(a.compose(&mut buf, W, H, 1).is_some());
     let g = &a.ui.telemetry_geom;

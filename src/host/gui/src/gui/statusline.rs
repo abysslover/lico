@@ -2,9 +2,10 @@
 //!
 //! The top line of a conversation said `claude | Work | claude-sonnet | idle 14:03:09 | mode: auto (permissions skipped) | ... | dir: ... | 5h 80%`: one more
 //! thin bar of the tone of the tab bar over the first line, saying again what the strip at the bottom says (model, tokens, quota, folder). It is gone: the
-//! conversation starts under a border, and what only the top line said (the provider, the account, the state with its clock, the mode, an account issue, and
+//! conversation starts under a border, and what only the top line said (the state, the mode, an account issue, and
 //! the host's notice and the one-line messages) stands at the left of the strip above the path bar. A view that has a title or a control of its own at the top
-//! (a panel, the browser, a terminal, the Call Room) keeps its line.
+//! (a panel, the browser, a terminal, the Call Room) keeps its line. Since M33 the strip does not say what stands on the screen already: the provider (the picture on the
+//! tab), the account, and how long the session has worked (the line under the conversation).
 
 use cosmic_text::Color;
 
@@ -43,21 +44,15 @@ pub(crate) fn mode_word(mode: &str) -> Option<&'static str> {
     }
 }
 
-/// Who a session is run for, as the strip says it: `provider | account`; an agy session of the person's own home (the program signs in by itself, M25) has no account of Lico's, so it is `agy`
-/// alone, and one that runs on an account of agy (M25-P11) says it like the others.
-fn who_part(row: &Row, label: &str) -> String {
-    if row.provider == "agy" && row.account.is_empty() { "agy".to_string() } else { format!("{} | {label}", row.provider) }
+/// The computer a session runs on when it is another one; nothing for one of this computer.
+fn far_part(row: &Row) -> String {
+    if row.ssh_host.is_empty() { String::new() } else { format!("ssh: {} | ", row.ssh_host) }
 }
 
-/// What the top line said of the session, without what the strip says: `provider | account | state with its clock | mode | account issue`; a local
-/// session has no account and no provider mode, an agy session no account.
-pub(crate) fn state_part(row: &Row, label: &str, now: u64) -> String {
-    let state = row.state_with_clock(now);
-    if row.provider == "local" {
-        return format!("Local | {state}");
-    }
-    let mode = mode_word(&row.mode).map_or_else(String::new, |m| format!(" | mode {m}"));
-    format!("{} | {state}{}{mode}{}", who_part(row, label), row.background_part(), issue_part(row))
+/// What the strip says of the session beside its model: `state | background tasks | mode | account issue`; a local session has no mode of a provider.
+pub(crate) fn state_part(row: &Row) -> String {
+    let mode = mode_word(&row.mode).filter(|_| row.provider != "local").map_or_else(String::new, |m| format!(" | mode {m}"));
+    format!("{}{}{}{mode}{}", far_part(row), row.state_text(), row.background_part(), issue_part(row))
 }
 
 fn issue_part(row: &Row) -> String {
@@ -68,21 +63,11 @@ fn issue_part(row: &Row) -> String {
     }
 }
 
-/// The forms of the state part, the longest first: the whole, without the mode, and the state alone (with the issue, which is never left out). A strip
-/// that is too narrow for the whole takes a shorter one, so that the folder keeps its room.
-pub(crate) fn state_forms(row: &Row, label: &str, now: u64) -> Vec<String> {
-    let state = format!("{}{}", row.state_with_clock(now), row.background_part());
-    let mut forms = vec![state_part(row, label, now)];
-    let mut push = |form: String| {
-        if forms.last() != Some(&form) {
-            forms.push(form);
-        }
-    };
-    if row.provider != "local" {
-        push(format!("{} | {state}{}", who_part(row, label), issue_part(row)));
-    }
-    push(format!("{state}{}", issue_part(row)));
-    forms
+/// The forms of the state part, the longest first: the whole, and the state alone (with the issue, which is never left out). A strip that is too narrow for
+/// the whole takes the shorter one, so that the folder keeps its room.
+pub(crate) fn state_forms(row: &Row) -> Vec<String> {
+    let (whole, short) = (state_part(row), format!("{}{}{}", row.state_text(), row.background_part(), issue_part(row)));
+    if whole == short { vec![whole] } else { vec![whole, short] }
 }
 
 /// The separator between the parts of the strip and the columns it takes, and the columns the folder keeps at least.
@@ -127,7 +112,7 @@ impl App {
     /// The forms of the state part of the strip for the selected session, the longest first; a session the host does not list says so.
     pub(crate) fn status_forms(&self) -> Vec<String> {
         match self.selected_row() {
-            Some(r) => state_forms(r, &self.row_label(r), self.clock_now()),
+            Some(r) => state_forms(r),
             None if self.session.is_empty() => Vec::new(),
             None => vec![format!("{} | not listed", self.session)],
         }

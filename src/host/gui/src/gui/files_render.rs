@@ -8,7 +8,7 @@ use super::files_ui::{Explorer, FileItem, HOST_POPUP_MAX_VIS};
 use super::Step;
 
 pub(super) const DEFAULT_PAGE_SIZE: usize = 18;
-const WIDE: usize = 96;
+pub(super) const WIDE: usize = 96;
 /// The lines above the entries: the path with its buttons, and the headings of the columns.
 pub(super) const HEAD: usize = 2;
 
@@ -51,14 +51,15 @@ pub(super) fn format_bytes(bytes: u64) -> String {
     }
 }
 
-pub(super) fn wrap_preview(text: &str, max_cols: usize) -> Vec<String> {
+/// The rows of a text as it is written, each with its line of the text.
+pub(super) fn wrap_preview(text: &str, max_cols: usize) -> Vec<(usize, String)> {
     let limit = if max_cols >= 32 { max_cols.min(WIDE) } else { WIDE };
     let mut parts: Vec<&str> = text.split('\n').collect();
     if parts.len() > 1 && parts.last() == Some(&"") {
         parts.pop();
     }
     let mut out = Vec::new();
-    for part in parts {
+    for (n, part) in parts.into_iter().enumerate() {
         let (mut line, mut cols) = (String::new(), 0);
         for c in part.chars().flat_map(|c| if c == '\t' { vec![' '; 4] } else { vec![c] }) {
             if c.is_control() || hidden(c) {
@@ -66,13 +67,13 @@ pub(super) fn wrap_preview(text: &str, max_cols: usize) -> Vec<String> {
             }
             let w = if wide(c) { 2 } else { 1 };
             if cols + w > limit {
-                out.push(std::mem::take(&mut line));
+                out.push((n, std::mem::take(&mut line)));
                 cols = 0;
             }
             line.push(c);
             cols += w;
         }
-        out.push(line);
+        out.push((n, line));
     }
     out
 }
@@ -277,11 +278,12 @@ impl App {
                 body.push(String::new());
                 body.push(clip_cols(
                     &format!(
-                        "Page {page_num} / {total_pages}  (lines {}-{} of {}{})   |   PgUp/PgDn or [/] or wheel   F5 refresh   N new session",
+                        "Page {page_num} / {total_pages}  (lines {}-{} of {}{})   |   PgUp/PgDn or [/] or wheel   {}F5 refresh   N new session",
                         pv.top + 1,
                         end,
                         pv.lines.len(),
-                        if pv.truncated { ", first 64 KiB" } else { "" }
+                        if pv.truncated { ", first 64 KiB" } else { "" },
+                        if pv.is_page() { "T as written or as a page   " } else { "" }
                     ),
                     max_cols,
                 ));
@@ -339,6 +341,7 @@ impl App {
                 "binary": pv.binary,
                 "truncated": pv.truncated,
                 "lines_total": pv.lines.len(),
+                "page": pv.shape.is_some(),
                 "top": pv.top,
             })
         });
