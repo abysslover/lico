@@ -1,7 +1,8 @@
 # M33-P01 Report: Markdown As A Page
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #101, main at c5ef9ebb
+- Version: 1.0.1
 - Plan: [M33-P01 plan](../../../plans/202612/20261226/20261226_51_M33-P01_markdown_as_a_page_plan.md) (1.0.0)
 - Branch: `phase/M33-P01-markdown-page`
 - Release: `lico 0.10.76`, `lico-markdown 0.0.1` (new), `lico-gui-primitives 0.0.10`
