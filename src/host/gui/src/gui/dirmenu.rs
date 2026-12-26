@@ -19,6 +19,10 @@ pub(crate) enum Kind {
     Delete,
     Extract,
     Compress,
+    /// The lines that only the menu of the files window has (`M32`, `files_press.rs`).
+    Open,
+    Look,
+    CopyPath,
 }
 
 /// One line of the menu: what it does, its words, and why it cannot be used now (None: it can).
@@ -44,6 +48,8 @@ pub struct DirMenu {
     pub sel: usize,
     pub rect: Rect,
     pub rects: Vec<Rect>,
+    /// It is the menu of the files window and not of the left column.
+    pub files: bool,
 }
 
 /// What the menu is about: the folder its items work in, the folder the list shows (where the row stands) and the row the pointer was on (name and kind), if any.
@@ -184,6 +190,9 @@ impl App {
             return was;
         }
         let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
+        if self.files_menu_at(x, y) {
+            return true;
+        }
         let in_list = self.ui.sidebar.geom.list_rect.is_some_and(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
         if !in_list || !self.sidebar_shown() || self.ui.sidebar.collapsed || self.ui.sidebar.tab != 0 || self.ui.menu_open.is_some() {
             return was;
@@ -197,7 +206,7 @@ impl App {
         let sel = first_enabled(&items).unwrap_or(0);
         self.ui.sidebar.host_popup_open = false;
         self.ui.sidebar.nav.popup_open = false;
-        self.ui.sidebar.dirmenu = Some(DirMenu { at: (x, y), target, items, sel, rect: [0.0; 4], rects: Vec::new() });
+        self.ui.sidebar.dirmenu = Some(DirMenu { at: (x, y), target, items, sel, rect: [0.0; 4], rects: Vec::new(), files: false });
         self.dirty = true;
         true
     }
@@ -254,7 +263,11 @@ impl App {
             self.ui.flash = Some(format!("{}: {why}.", item.label));
             return;
         }
+        if menu.files {
+            return self.files_menu_run(item.kind, &menu.target);
+        }
         match item.kind {
+            Kind::Open | Kind::Look | Kind::CopyPath => {}
             Kind::OpenTerminal => match self.ui.sidebar.ssh_host.clone() {
                 Some(host) => self.terminal_open_ssh(host, Some(menu.target.folder)),
                 None => self.terminal_open(Some(menu.target.folder)),
@@ -267,7 +280,7 @@ impl App {
     }
 
     /// Extract or Compress on the row the menu was opened on: one archive at a time, made off the window's thread; the flash says it began and, when the answer comes, how it ended.
-    fn archive_start(&mut self, extract: bool, target: &Target) {
+    pub(super) fn archive_start(&mut self, extract: bool, target: &Target) {
         let Some((name, _)) = target.row.clone() else { return };
         if self.ui.sidebar.archive_busy {
             return;
@@ -302,11 +315,12 @@ impl App {
             _ => format!("{}: {}.", if extract { "Not extracted" } else { "Not compressed" }, reply["why"].as_str().unwrap_or("it did not finish")),
         });
         self.sidebar_refresh();
+        self.files_again(reply["made"].as_str());
         self.dirty = true;
     }
 
     /// The question of Rename and of Delete about the row the menu was opened on: the name on the input line with the old one in it, or the confirmation that says what goes.
-    fn entry_ask(&mut self, act: Act, target: &Target) {
+    pub(super) fn entry_ask(&mut self, act: Act, target: &Target) {
         let (Some((name, _)), Some(path)) = (target.row.clone(), target.entry()) else { return };
         let detail = if act == Act::DeleteEntry {
             match super::dirops::describe(std::path::Path::new(&path)) {
@@ -334,8 +348,9 @@ impl App {
     pub(crate) fn rename_entry_submit(&mut self, ask: &Ask, text: &str) {
         match super::dirops::rename(std::path::Path::new(&ask.cwd), &ask.title, text) {
             Ok(to) => {
-                self.panel_close();
-                self.ui.flash = Some(format!("Renamed to: {}", to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+                let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.files_ask_end(Some(&name));
+                self.ui.flash = Some(format!("Renamed to: {name}"));
                 self.sidebar_refresh();
             }
             Err(why) => {
@@ -355,7 +370,7 @@ impl App {
     }
 
     /// The question of New folder: the name is typed on the input line (the way a session is renamed, so the Korean input works the same), Enter makes the folder.
-    fn new_folder_ask(&mut self, folder: String) {
+    pub(super) fn new_folder_ask(&mut self, folder: String) {
         let ask = Ask { act: Act::NewFolder, session: String::new(), generation: 0, title: String::new(), working: false, cwd: folder, worktree_branch: String::new(), worktree_repo: String::new(), worktree_exists: false, dirty_confirm: false, detail: String::new() };
         self.panel_open(Step::Rename);
         if let Some(p) = self.ui.panel.as_mut() {
@@ -367,8 +382,9 @@ impl App {
     pub(crate) fn new_folder_submit(&mut self, ask: &Ask, text: &str) {
         match super::dirops::make_dir(std::path::Path::new(&ask.cwd), text) {
             Ok(made) => {
-                self.panel_close();
-                self.ui.flash = Some(format!("Folder made: {}", made.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+                let name = made.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.files_ask_end(Some(&name));
+                self.ui.flash = Some(format!("Folder made: {name}"));
                 self.sidebar_refresh();
             }
             Err(why) => {
@@ -397,8 +413,9 @@ impl App {
     /// Draws the menu at the pointer, kept inside the left column and the window, and records where its lines are (for the clicks, the hover and the dump).
     pub(crate) fn draw_dirmenu(&mut self, buf: &mut [u32], width: usize, height: usize) {
         let Some(menu) = self.ui.sidebar.dirmenu.as_ref() else { return };
+        let files = menu.files;
         let (at, labels, sel) = (menu.at, menu.items.iter().map(|i| (i.label.to_string(), i.enabled())).collect::<Vec<_>>(), menu.sel);
-        let column = self.effective_list_w(self.ui.scale.max(1.0)) as f32;
+        let column = if files { width as f32 } else { self.effective_list_w(self.ui.scale.max(1.0)) as f32 };
         let drawn = self.draw_popup_lines(buf, width, height, at, &labels, sel, [0.0, 0.0, column.min(width as f32), height as f32], Action::DirMenuItem);
         if let (Some((rect, rects)), Some(m)) = (drawn, self.ui.sidebar.dirmenu.as_mut()) {
             (m.rect, m.rects) = (rect, rects);

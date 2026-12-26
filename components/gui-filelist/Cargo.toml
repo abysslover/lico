@@ -1,0 +1,19 @@
+[package]
+name = "lico-gui-filelist"
+version = "0.0.1"
+edition = "2021"
+description = "The model of a window that lists the files of a folder: path parts, order, history of folders, scrolling, double click, kinds and dates, without pixels or a window."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+lico-util = { path = "../util" }
+
+[package.metadata.lico]
+purpose = "Decide what a files window shows and does, as pure functions and small states: the parts of a path and which of them fit (crumbs, fit), the picture of an entry (sort_of), what opening one does (opening), the order of the columns (Order), the folders visited (Trail), the lines on screen (scrolled, following, thumb), the second click (Press) and when a file was changed (changed)."
+spec = "SPEC.md"
+depends = ["lico-util"]
+external = []
+budget = { mib = 256, seconds = 30 }

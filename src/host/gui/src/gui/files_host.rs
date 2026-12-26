@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 use super::super::App;
 use super::files_render::{calc_page_size, refusal_text, wrap_preview};
-use super::files_ui::{parse_entries, FilePreview, PrevHostSnap, HOST_POPUP_MAX_VIS};
+use super::files_ui::{FilePreview, PrevHostSnap, HOST_POPUP_MAX_VIS};
 use super::{AsyncJob, Step};
 
 impl App {
@@ -182,7 +182,7 @@ impl App {
                 ex.entries.clear();
                 ex.parent = None;
                 ex.preview = None;
-                ex.cursor = 0;
+                (ex.cursor, ex.top, ex.trail) = (0, 0, Default::default()); // (a folder visited on another computer is no folder here)
             }
         }
         match next_host {
@@ -216,7 +216,7 @@ impl App {
                     ex.parent = prev.parent;
                     ex.entries = prev.entries;
                     ex.truncated = prev.truncated;
-                    ex.cursor = prev.cursor;
+                    (ex.cursor, ex.top, ex.trail) = (prev.cursor, 0, Default::default());
                     ex.preview = None;
                     ex.pending_req = 0;
                     ex.loading = None;
@@ -351,7 +351,7 @@ impl App {
                         if is_empty && (transport_dead || err == "folder_unreadable") {
                             if let Some(ex) = p.files.as_mut() {
                                 ex.unreachable = true;
-                                ex.cursor = 0;
+                                (ex.cursor, ex.top) = (0, 0);
                             }
                             p.notice.clear();
                         } else {
@@ -361,19 +361,9 @@ impl App {
                     self.dirty = true;
                     return;
                 }
-                let entries = parse_entries(&reply);
-                let canon = reply["cwd"].as_str().unwrap_or(&dir).to_string();
                 if let Some(p) = self.ui.panel.as_mut() {
                     if let Some(ex) = p.files.as_mut() {
-                        ex.cwd = canon;
-                        ex.parent = reply["parent"].as_str().map(str::to_string);
-                        ex.entries = entries;
-                        ex.truncated = reply["truncated"] == json!(true);
-                        ex.preview = None;
-                        ex.unreachable = false;
-                        ex.load_count += 1;
-                        let max_idx = ex.nav_len().saturating_sub(1);
-                        ex.cursor = if keep_cursor { ex.cursor.min(max_idx) } else { 0 };
+                        ex.take_listing(&reply, &dir, keep_cursor);
                     }
                     p.last_error.clear();
                     p.notice = if refreshed { "Refreshed.".into() } else { String::new() };
@@ -382,7 +372,7 @@ impl App {
             }
             AsyncJob::FilesPreview { req_id, ssh_host, path, refreshed } => {
                 let max_cols = self.files_row_cols();
-                let ps = calc_page_size(self.ui.panel_rows, true);
+                let ps = calc_page_size(self.ui.panel_rows);
                 let matched = self
                     .ui
                     .panel

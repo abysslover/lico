@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.9,
-    "peak_mib": 65.6,
-    "wall_s": 1.07
+    "compile_s": 5.6,
+    "peak_mib": 64.7,
+    "wall_s": 0.99
   },
   "date": "2026-12-26",
-  "hash": "4e2fa70aa1cdb6dbe6f7fdcd194bd7b49df502ea411a531c4e2efd64096fce81",
+  "hash": "e46b6571f77c0964b5e98a35279c987f7730a9cb309c1e206dead926e79088a7",
   "inputs": {
     "dependencies": [
       {
@@ -26,7 +26,7 @@
         "name": "lico-core"
       },
       {
-        "hash": "8b32ddf10caaf289ed52388f4665dcb357cb24185f939c644691de148a1847ed",
+        "hash": "8f5875b3c37648962c9038f64f00382c70c44513764e1ac40949123e2013cb50",
         "name": "lico-host-fs"
       },
       {
@@ -46,7 +46,7 @@
         "name": "lico-sayings"
       },
       {
-        "hash": "e7587627279ba53ea1a17027f6f3721d2aca9e17b29bfe1c76b78455fedec8dd",
+        "hash": "4215739939271ab72a340702dccb66f7b543ffbf0ce1b67c70ba67c8a0783846",
         "name": "lico-ssh"
       },
       {
@@ -210,7 +210,7 @@
     "ignored": 0,
     "passed": 87
   },
-  "surface_hash": "ff77f8e54d480740583fb0c899c6b014287afa9218519f2b8fcbdd9896ab1717",
+  "surface_hash": "d83c13371d2b45eb5d217fdb718ced9c5e640fd1099ecb0bbbfae4b2a2b423aa",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.19"
 }

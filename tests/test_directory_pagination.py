@@ -63,7 +63,7 @@ def test_large_directory_pagination_toolbar_keys_wheel_and_top_row_visibility():
             env_extra={"LICO_NO_AUTO_OPEN": "1"},
             before_window=setup,
         ) as w:
-            # Restores directly into big_dir at font_px=20; top row (raw index 0 = '[+ New session...]') MUST be visible!
+            # Restores directly into big_dir at font_px=20; top row (the path) MUST be visible!
             u1 = wait_for(
                 lambda: (u := w.ui())["panel"] is not None
                 and u["panel"]["files"] is not None
@@ -109,17 +109,17 @@ def test_large_directory_pagination_toolbar_keys_wheel_and_top_row_visibility():
             _fast_key(w, "Page_Up")
             u_p1 = wait_for(lambda: (u := w.ui())["panel"]["files"]["page"] == 1 and u)
 
-            # Mouse wheel down (button 5) moves cursor down; wheel up (button 4) moves cursor back up
-            c0 = u_p1["panel"]["files"]["cursor"]
+            # M32: the wheel moves the list and leaves the selected entry selected, as in a files window
+            c0, first = u_p1["panel"]["files"]["cursor"], [s["name"] for s in u_p1["panel"]["files"]["spots"] if s["what"] == "entry"]
+            assert c0 == 0 and first[0] == long_name
             _wheel(w, 600.0, 260.0, 5, clicks=2)
-            u_wd = wait_for(lambda: (u := w.ui())["panel"]["files"]["cursor"] > c0 and u)
-            _wheel(w, 600.0, 260.0, 4, clicks=2)
-            u_wu = wait_for(lambda: (u := w.ui())["panel"]["files"]["cursor"] == 0 and u)
+            moved = wait_for(lambda: (f := w.ui()["panel"]["files"]) and (names := [s["name"] for s in f["spots"] if s["what"] == "entry"]) and names[0] != long_name and f)
+            assert moved["cursor"] == c0
+            _wheel(w, 600.0, 260.0, 4, clicks=4)
+            wait_for(lambda: [s["name"] for s in w.ui()["panel"]["files"]["spots"] if s["what"] == "entry"] == first)
 
-            # Open the multi-page file (0000_extremely_long_filename_...) and paginate its preview via Next > and wheel!
-            file_line = next(i for i, line in enumerate(u_wu["panel"]["body"]) if "0000_extremely_long_filename_" in line)
-            y0, y1, _ = next(l for l in u_wu["layout"]["lines"] if l[2] == file_line)
-            w.click(520.0, (y0 + y1) / 2.0)
+            # Show the text of the multi-page file (Space on the selected entry) and paginate it via Next > and wheel!
+            _fast_key(w, "space")
             u_pv1 = wait_for(lambda: (u := w.ui())["panel"]["files"]["mode"] == "preview" and u)
             assert u_pv1["panel"]["files"]["page"] == 1
             assert u_pv1["panel"]["files"]["total_pages"] >= 3

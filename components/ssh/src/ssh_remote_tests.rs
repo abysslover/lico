@@ -171,7 +171,7 @@ fn folder_list_and_read_apply_host_port_classification() {
          while [ $# -gt 0 ]; do cmd=\"$1\"; shift; done\n\
          case \"$cmd\" in\n\
            *scandir*)\n\
-             printf 'LICO_JSON={\"cwd\":\"/work\",\"parent\":\"/\",\"items\":[[\"notes.html\",\"file\",12],[\"doc.pdf\",\"file\",99],[\"sub\",\"dir\",0]]}\\n' ;;\n\
+             printf 'LICO_JSON={\"cwd\":\"/work\",\"parent\":\"/\",\"items\":[[\"notes.html\",\"file\",12],[\"doc.pdf\",\"file\",99,1700000000],[\"sub\",\"dir\",0]]}\\n' ;;\n\
            *)\n\
              printf 'LICO_JSON={\"path\":\"/work/a.txt\",\"cwd\":\"/work\",\"size\":5,\"hex\":\"68656c6c6f\"}\\n' ;;\n\
          esac\n",
@@ -184,6 +184,8 @@ fn folder_list_and_read_apply_host_port_classification() {
     assert_eq!(listed["entries"][0]["name"], "sub");
     assert_eq!(listed["entries"][1]["external"], true);
     assert_eq!(listed["entries"][2]["is_html"], true);
+    assert_eq!(listed["entries"][1]["modified"], 1_700_000_000);
+    assert!(listed["entries"][2].get("modified").is_none(), "what the other side does not say is not made up");
 
     let read = folder_read(&shared, "gpu-box", "/work/a.txt", &port).unwrap();
     assert_eq!(read["text"], "hello");

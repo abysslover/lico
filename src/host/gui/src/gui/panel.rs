@@ -128,6 +128,7 @@ impl App {
             AsyncJob::Browser(job) => self.on_browser_async(job, done.reply),
             AsyncJob::Terminal(job) => self.on_terminal_async(job, done.reply),
             AsyncJob::Archive { .. } => self.on_archive_async(done.job, done.reply),
+            AsyncJob::Unopened { path } => self.on_unopened(&path),
             AsyncJob::Placed(copying) => self.on_placed(copying, &done.reply),
             AsyncJob::Slash { session } => self.on_slash_async(&session, &done.reply),
             AsyncJob::Choices { req_id } => self.on_choices_async(req_id, done.reply),
@@ -157,6 +158,7 @@ impl App {
 
     pub(crate) fn panel_open(&mut self, step: Step) {
         self.search_close();
+        self.ui.files_back = None;
         self.panel_close(); // one panel at a time: the one that was open gives back the draft it took and ends its sign-in
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
         let stash = self.ed.take();
@@ -524,7 +526,7 @@ impl App {
                             p.notice.clear();
                         }
                     }
-                    _ => self.panel_close(),
+                    _ => self.files_ask_end(None),
                 }
                 true
             }
@@ -768,6 +770,10 @@ pub(super) mod confirm;
 pub(super) mod ctxask;
 #[path = "files_host.rs"]
 mod files_host;
+#[path = "files_paint.rs"]
+pub(super) mod files_paint;
+#[path = "files_press.rs"]
+mod files_press;
 #[path = "files_render.rs"]
 mod files_render;
 #[path = "files_ui.rs"]

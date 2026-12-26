@@ -54,6 +54,16 @@ pub enum Icon {
     Fold,
     /// Center bar with outward chevrons for expanded answers (`M29-P10`).
     Unfold,
+    /// The pictures of the files window (`M32`): a chevron pointing up (the folder above), a folder, a sheet with a turned corner, the same with lines of text, a framed hill (a picture), a play
+    /// triangle in a frame (a film), a note (a sound) and a box with a lid (an archive).
+    Up,
+    Folder,
+    Sheet,
+    TextSheet,
+    Picture,
+    Film,
+    Sound,
+    Box,
 }
 
 impl Icon {
@@ -91,6 +101,14 @@ impl Icon {
             Icon::ChatDetail => "chat_detail",
             Icon::Fold => "fold",
             Icon::Unfold => "unfold",
+            Icon::Up => "up",
+            Icon::Folder => "folder",
+            Icon::Sheet => "sheet",
+            Icon::TextSheet => "text_sheet",
+            Icon::Picture => "picture",
+            Icon::Film => "film",
+            Icon::Sound => "sound",
+            Icon::Box => "box",
         }
     }
 
@@ -104,7 +122,7 @@ impl Icon {
         }
     }
 
-    pub const ALL: [Icon; 31] = [Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::Fold, Icon::Unfold];
+    pub const ALL: [Icon; 39] = [Icon::Up, Icon::Folder, Icon::Sheet, Icon::TextSheet, Icon::Picture, Icon::Film, Icon::Sound, Icon::Box, Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::Fold, Icon::Unfold];
 }
 
 type Put<'a> = dyn FnMut(f32, f32, f32, f32, u32) + 'a;
@@ -149,6 +167,22 @@ fn draw_chat_bubble(put: &mut Put, x0: f32, y0: f32, x1: f32, y1: f32, side: f32
             put(ix0, l1, ix1, l1 + lt, ink);
             put(ix0, l2, (ix0 + (ix1 - ix0) * 0.72).round().max(ix0 + lt), l2 + lt, ink);
         }
+    }
+}
+
+/// A sheet of paper that is taller than wide, its upper right corner turned down; `lines` for one with writing on it.
+fn draw_sheet(put: &mut Put, (x0, y0, x1, y1): (f32, f32, f32, f32), side: f32, ink: u32, ground: u32, lines: bool) {
+    let (left, right, fold) = ((x0 + side * 0.12).round(), (x1 - side * 0.12).round(), side * 0.28);
+    polygon(put, &[(left, y0), (right - fold, y0), (right, y0 + fold), (right, y1), (left, y1)], ink);
+    if lines {
+        let (h, pad) = ((side * 0.08).round().max(1.0), side * 0.14);
+        for k in 0..3 {
+            let y = (y0 + side * (0.40 + 0.18 * k as f32)).round();
+            put((left + pad).round(), y, (right - pad).round(), y + h, ground);
+        }
+    } else {
+        let edge = (side * 0.10).round().max(1.0);
+        polygon(put, &[(left + edge, y0 + edge), (right - fold - edge * 0.5, y0 + edge), (right - edge, y0 + fold + edge * 0.5), (right - edge, y1 - edge), (left + edge, y1 - edge)], ground);
     }
 }
 
@@ -492,6 +526,51 @@ pub fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: Rect, i
         Icon::ChatDetail => draw_chat_bubble(&mut put, x0, y0, x1, y1, side, ink, ground, true),
         Icon::Fold => draw_fold_toggle(&mut put, x0, y0, x1, y1, cx, cy, side, ink, false),
         Icon::Unfold => draw_fold_toggle(&mut put, x0, y0, x1, y1, cx, cy, side, ink, true),
+        Icon::Up => {
+            let (reach, vh) = (side * 0.44, side * 0.24);
+            stroke(&mut put, (cx - reach, cy + vh), (cx, cy - vh), t, ink);
+            stroke(&mut put, (cx, cy - vh), (cx + reach, cy + vh), t, ink);
+        }
+        Icon::Folder => {
+            // a body with a tab on its left shoulder, and a line of the ground's colour where the front begins
+            let (top, tab) = ((y0 + side * 0.12).round(), (side * 0.16).round().max(2.0));
+            put(x0, top, (x0 + side * 0.42).round(), top + tab, ink);
+            put(x0, top + tab, x1, (y1 - side * 0.10).round(), ink);
+            let line = (side * 0.07).round().max(1.0);
+            put(x0, (top + tab * 2.0).round(), x1, (top + tab * 2.0).round() + line, ground);
+        }
+        Icon::Sheet | Icon::TextSheet => draw_sheet(&mut put, (x0, y0, x1, y1), side, ink, ground, icon == Icon::TextSheet),
+        Icon::Picture | Icon::Film => {
+            let (top, end, edge) = ((y0 + side * 0.10).round(), (y1 - side * 0.10).round(), (side * 0.11).round().max(1.0));
+            put(x0, top, x1, end, ink);
+            put(x0 + edge, top + edge, x1 - edge, end - edge, ground);
+            if icon == Icon::Film {
+                polygon(&mut put, &[(cx - side * 0.14, cy - side * 0.20), (cx + side * 0.22, cy), (cx - side * 0.14, cy + side * 0.20)], ink);
+            } else {
+                let foot = end - edge;
+                polygon(&mut put, &[(x0 + edge, foot), (x0 + side * 0.40, cy - side * 0.04), (x0 + side * 0.60, cy + side * 0.16), (x0 + side * 0.70, cy + side * 0.08), (x1 - edge, foot)], ink);
+                disc(&mut put, (x0 + side * 0.68, top + side * 0.27), side * 0.08, ink);
+            }
+        }
+        Icon::Sound => {
+            // two heads joined by a beam over two stems
+            let (r, stem) = (side * 0.15, (side * 0.09).round().max(1.0));
+            let (left, right) = ((x0 + side * 0.32).round(), x1 - stem);
+            let foot = y1 - r;
+            for x in [left, right] {
+                disc(&mut put, (x + stem - r, foot), r, ink);
+                put(x, y0, x + stem, foot, ink);
+            }
+            put(left, y0, x1, (y0 + side * 0.18).round(), ink);
+        }
+        Icon::Box => {
+            // a lid that is wider than the box under it, and a label on the front
+            let (lid, gap) = ((side * 0.26).round(), (side * 0.07).round().max(1.0));
+            let (top, end) = ((y0 + side * 0.06).round(), (y1 - side * 0.06).round());
+            put(x0, top, x1, top + lid, ink);
+            put((x0 + side * 0.07).round(), top + lid + gap, (x1 - side * 0.07).round(), end, ink);
+            put((cx - side * 0.16).round(), top + lid + gap * 2.0, (cx + side * 0.16).round(), top + lid + gap * 2.0 + (side * 0.12).round().max(1.0), ground);
+        }
     }
 }
 

@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use winit::event::{ElementState, MouseButton};
 use x11rb::protocol::xproto::Atom;
 
+use super::super::controls::FileSpot;
+
 /// The text of a selection (`CLIPBOARD` or `PRIMARY`) as UTF-8, asked for through our own helper window on a connection of its own, within 500 ms.
 /// An incremental transfer or more than `limit` bytes is refused rather than cut. On `display` (`None`: `$DISPLAY`; the unit tests name a private one).
 pub(in crate::gui) fn fetch_selection(display: Option<&str>, name: &[u8], limit: usize) -> Result<String, &'static str> {
@@ -413,6 +415,10 @@ impl super::super::App {
     /// A press of the middle button over the input box: the same paste as Shift+Insert (the primary selection, text only, at the caret, never sent).
     /// Anywhere else, on the release and for the other buttons nothing happens here (false: as before this existed). It does not touch the selected lines.
     pub(super) fn middle_press(&mut self, state: ElementState, button: MouseButton) -> bool {
+        if let (ElementState::Pressed, None, true, Some(spot)) = (state, self.ui.menu_open, self.files_listed(), match button { MouseButton::Back => Some(FileSpot::Back), MouseButton::Forward => Some(FileSpot::Forward), _ => None }) {
+            self.files_spot(spot);
+            return true;
+        }
         if state == ElementState::Pressed && !self.ui.menu_open.is_some() && self.sidebar_shown() && self.ui.sidebar.tab == 0 {
             match button {
                 MouseButton::Back => { self.sidebar_nav_step(-1); return true; }

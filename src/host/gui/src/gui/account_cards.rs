@@ -192,7 +192,7 @@ impl App {
         }
     }
 
-    pub(super) fn line_range(&self, line: usize) -> Option<(f32, f32)> {
+    pub(crate) fn line_range(&self, line: usize) -> Option<(f32, f32)> {
         self.ui.hit_lines.iter().find(|l| l.2 == line).map(|l| (l.0, l.1))
     }
 

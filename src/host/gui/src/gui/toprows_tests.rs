@@ -204,7 +204,7 @@ fn files_toolbar_keeps_theme_at_14px_and_fits_all_panel_buttons_at_20px() {
     use crate::gui::panel::{files_ui::{Explorer, FileItem}, Step};
     let mut app = app(1.0, false);
     let mut ex = Explorer::new(None, Vec::new(), "/tmp".into());
-    ex.entries = (1..=60).map(|i| FileItem { name: format!("f{i}.txt"), kind: "file".into(), size: 1, is_html: false, external: false }).collect();
+    ex.entries = (1..=60).map(|i| FileItem { name: format!("f{i}.txt"), kind: "file".into(), size: 1, is_html: false, external: false, modified: None }).collect();
     app.panel_open(Step::Files);
     app.ui.panel.as_mut().unwrap().files = Some(ex);
     let mut buf = vec![0u32; 1200 * 800];

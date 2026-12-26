@@ -16,6 +16,7 @@ from lico_measure.p02 import LICO, ProtoConn as Conn, cli, start
 from lico_measure.rig import Xvfb, private_dir, short_base
 from lico_protocol import v1
 from tests.account_helpers import account
+from tests.gui_helpers import open_entry
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.http_helpers import _http
 from tests.adapter_helpers import claude_args
@@ -73,10 +74,10 @@ class _GuiInstance:
     def key(self, *keys: str) -> None:
         subprocess.run(["xdotool", "key", *keys], env=self.env, check=True)
 
-    def click(self, x: float, y: float) -> None:
+    def click(self, x: float, y: float, times: int = 1) -> None:
         wid_out = subprocess.check_output(["xdotool", "search", "--onlyvisible", "--name", "."], env=self.env, text=True).split()
         wid = wid_out[-1]
-        subprocess.run(["xdotool", "mousemove", "--window", wid, str(int(x)), str(int(y)), "click", "1"], env=self.env, check=True)
+        subprocess.run(["xdotool", "mousemove", "--window", wid, str(int(x)), str(int(y)), "click", "--repeat", str(times), "--delay", "80", "1"], env=self.env, check=True)
 
     def keep(self, name: str) -> None:
         """A picture of the window, kept for the owner when the folder for the pictures is set."""
@@ -204,13 +205,10 @@ def test_gui_restores_browsed_working_directory_across_window_and_host_restart()
                 assert g1.ui()["panel"] is None
                 g1.key("ctrl+e")
                 u_proj = wait_for(lambda: (u := g1.ui())["panel"] is not None and u["panel"]["files"]["cwd"] == str(proj.resolve()) and u)
-                pkg_idx = next(i for i, line in enumerate(u_proj["panel"]["body"]) if "[dir]   packages/" in line)
-                y0, y1, _ = next(l for l in u_proj["layout"]["lines"] if l[2] == pkg_idx)
-                g1.click(520.0, (y0 + y1) / 2.0)
-                u_pkg = wait_for(lambda: (u := g1.ui())["panel"]["files"]["cwd"] == str((proj / "packages").resolve()) and u)
-                core_idx = next(i for i, line in enumerate(u_pkg["panel"]["body"]) if "[dir]   core/" in line)
-                y0, y1, _ = next(l for l in u_pkg["layout"]["lines"] if l[2] == core_idx)
-                g1.click(520.0, (y0 + y1) / 2.0)
+                assert "packages" in [e["name"] for e in u_proj["panel"]["files"]["entries"]]
+                open_entry(g1, "packages")
+                wait_for(lambda: (u := g1.ui())["panel"]["files"]["cwd"] == str((proj / "packages").resolve()) and u)
+                open_entry(g1, "core")
                 u_core = wait_for(lambda: (u := g1.ui())["panel"]["files"]["cwd"] == str(nested.resolve()) and u)
                 assert u_core["workspace_state"]["last_cwd"] == str(nested.resolve())
                 assert u_core["workspace_state"]["last_view"] == "files"

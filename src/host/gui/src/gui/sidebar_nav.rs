@@ -696,6 +696,7 @@ impl App {
             && self.ui.mods.alt_key()
             && !self.ui.mods.control_key()
             && !self.ui.mods.shift_key()
+            && !self.files_listed()
         {
             match &event.logical_key {
                 Key::Named(NamedKey::ArrowLeft) => {

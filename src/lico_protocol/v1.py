@@ -403,7 +403,7 @@ REPLIES = {
                          "entries": {"type": "array", "items": _obj({"name": {"type": STR, "min_length": 1, "max_length": 255},
                                                                      "kind": {"type": STR, "enum": ["dir", "file", "link"]},
                                                                      "size": {"type": INT, "minimum": 0}, "is_html": {"type": BOOL},
-                                                                     "external": {"type": BOOL}})},
+                                                                     "external": {"type": BOOL}}, {"modified": {"type": INT, "minimum": 0}})},
                          "truncated": {"type": BOOL}, "show_hidden": {"type": BOOL}},
                         {**COMMON_REPLY_OPTIONAL, "ssh_host": {"type": [STR, "null"], "min_length": 1, "max_length": 128, "charset": "model"}, "workspace": {"type": STR, "max_length": 4096 + 130}}),
     "files.place": _obj({"v": _V, "ok": _OK, "paths": {"type": "array", "items": {"type": STR, "max_length": MAX_PATH}}}, {**COMMON_REPLY_OPTIONAL, "ssh_host": {"type": STR, "min_length": 1, "max_length": 128, "charset": "model"}}),

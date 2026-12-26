@@ -81,6 +81,7 @@ impl App {
         self.account_paint(buf, width, height, list_w, s);
         self.choices_paint(buf, width, height, list_w, s);
         self.board_paint(buf, width, height, list_w, s);
+        self.files_paint(buf, width, height, (list_w, prompt_fallback), s);
     }
 
     /// The wizard's icons, over the blank lines of its first step (from the top of the first to the bottom of the last that is on screen), each a target of its own.

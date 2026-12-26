@@ -276,7 +276,7 @@ impl App {
             Some(Action::DirMenuItem(idx)) => self.dirmenu_hover(*idx),
             Some(Action::ChatMenuItem(idx)) => self.chatmenu_hover(*idx),
             _ => false,
-        };
+        } | self.files_hover(&hit);
         let chat = match hit {
             Some(Action::SidebarChatEntry(i)) => Some(i),
             _ => None,

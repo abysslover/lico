@@ -1,0 +1,30 @@
+# M33 - Markdown Is Shown In Its Shape
+
+- Status: not_started
+- Version: 1.0.0
+- Project: Lico
+- Updated: 2026-12-26
+- Follows: M32
+- Approved: the owner's message of 2026-12-26: the window that `Open folder` shows becomes a simple files window that opens files with the program of the system, a basic view of Markdown files, each as a milestone and a component of its own
+- Next gate: G3 (owner inspection in the installed window)
+
+## Goal
+
+A Markdown file opened in Lico is shown as it is meant to be read: headings, bold and italic words, lists, tables, code and links, and not their signs.
+
+## Done when
+
+1. Headings, bold and italic words, lists, quotes, tables, code blocks and lines between parts are shown in their shape.
+2. A link to a file or an address opens as the same link in a conversation does.
+3. The text as it is written stays one key or click away.
+4. A file that is not well formed is shown as far as it can be and never stops the window.
+
+## Out of scope
+
+- HTML inside Markdown, pictures loaded from the network, formulas, an editor.
+
+## Phases
+
+| Phase | What | What the owner can inspect | Status |
+|---|---|---|---|
+| M33-P01 | The component `lico-markdown` and the view in the files window | a `.md` file of a project | not_started |

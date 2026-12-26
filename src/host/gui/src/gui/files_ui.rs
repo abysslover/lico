@@ -1,12 +1,15 @@
 //! In-window Working Directory File Viewer (`M04-P04`, paged navigation `M05-P02`, unified open `M05-P03`,
-//! hidden-file `.dotfiles` toggle `M06-P01`; `Host` combo-box & async SSH live in `files_host.rs`).
+//! hidden-file `.dotfiles` toggle `M06-P01`; `Host` combo-box & async SSH live in `files_host.rs`). Since `M32` it is a files window: what it shows and does is decided by `lico-gui-filelist`, a press is
+//! in `files_press.rs`, the drawing in `files_paint.rs`.
 
-use std::process::{Command, Stdio};
+use lico_gui_filelist::{following, scrolled, Facts, Order, Press, Trail};
 
 use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
+use super::super::controls::FileSpot;
+use super::super::dirmenu::Kind as MenuKind;
 use super::super::App;
 use super::files_render::{calc_page_size, refusal_text, wrap_preview};
 use super::Step;
@@ -20,6 +23,7 @@ pub struct FileItem {
     pub size: u64,
     pub is_html: bool,
     pub external: bool,
+    pub modified: Option<i64>,
 }
 
 #[derive(Clone, Debug)]
@@ -58,6 +62,11 @@ pub struct Explorer {
     pub entries: Vec<FileItem>,
     pub truncated: bool,
     pub cursor: usize,
+    /// The first entry on the screen, the order of the list, the folders visited and the last press on an entry.
+    pub top: usize,
+    pub order: Order,
+    pub trail: Trail,
+    pub press: Press,
     pub preview: Option<FilePreview>,
     pub load_count: u64,
     pub refresh_count: u64,
@@ -82,6 +91,10 @@ impl Explorer {
             entries: Vec::new(),
             truncated: false,
             cursor: 0,
+            top: 0,
+            order: Order::default(),
+            trail: Trail::default(),
+            press: Press::default(),
             preview: None,
             load_count: 0,
             refresh_count: 0,
@@ -89,23 +102,46 @@ impl Explorer {
             preview_from_sidebar: false,
         }
     }
-}
 
-fn spawn_external(program: &str, target: &str) -> bool {
-    match Command::new(program)
-        .arg(target)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        Ok(mut child) => {
-            std::thread::spawn(move || {
-                let _ = child.wait();
-            });
-            true
+    /// The listing the host sent takes the place of the one that was shown, in the order the person chose.
+    pub(super) fn take_listing(&mut self, reply: &Value, dir: &str, keep_cursor: bool) {
+        let stood = self.selected_entry().filter(|_| keep_cursor).map(|e| e.name.clone());
+        self.cwd = reply["cwd"].as_str().unwrap_or(dir).to_string();
+        self.parent = reply["parent"].as_str().map(str::to_string);
+        self.entries = parse_entries(reply);
+        self.truncated = reply["truncated"] == json!(true);
+        self.preview = None;
+        self.unreachable = false;
+        self.loading = None;
+        self.load_count += 1;
+        self.press.forget();
+        self.arrange();
+        self.cursor = if keep_cursor { self.cursor.min(self.nav_len().saturating_sub(1)) } else { 0 };
+        self.top = if keep_cursor { scrolled(self.top, 0, self.nav_len(), 1) } else { 0 };
+        if let Some(name) = stood {
+            self.point_at(&name);
         }
-        Err(_) => false,
+    }
+
+    pub(super) fn arrange(&mut self) {
+        let order = self.order;
+        let facts = |e: &FileItem| (e.kind == "dir", e.size, e.modified);
+        self.entries.sort_by(|a, b| {
+            let ((fa, sa, ma), (fb, sb, mb)) = (facts(a), facts(b));
+            order.compare(&Facts { name: &a.name, folder: fa, size: sa, changed: ma }, &Facts { name: &b.name, folder: fb, size: sb, changed: mb })
+        });
+    }
+
+    /// The list stands on the entry `name`; it stays where it is when there is none.
+    pub(super) fn point_at(&mut self, name: &str) {
+        if let Some(i) = self.entries.iter().position(|e| e.name == name) {
+            self.cursor = i;
+        }
+    }
+
+    /// The lines on the screen move so that the selected one is among them.
+    pub(super) fn show_cursor(&mut self, page: usize) {
+        self.top = following(self.top, self.cursor, self.nav_len(), page);
     }
 }
 
@@ -122,6 +158,7 @@ pub(crate) fn parse_entries(reply: &Value) -> Vec<FileItem> {
                 size: e["size"].as_u64().unwrap_or(0),
                 is_html,
                 external: e["external"] == json!(true) || is_html,
+                modified: e["modified"].as_i64(),
             }
         })
         .collect()
@@ -136,10 +173,10 @@ impl App {
             return (false, false);
         }
         if let Some(pv) = &ex.preview {
-            let ps = calc_page_size(self.ui.panel_rows, true);
+            let ps = calc_page_size(self.ui.panel_rows);
             return (pv.top > 0, pv.top + ps < pv.lines.len());
         }
-        let ps = calc_page_size(self.ui.panel_rows, false);
+        let ps = calc_page_size(self.ui.panel_rows);
         let (_, _, page_idx, total_pages) = ex.page_window(ps);
         (page_idx > 0, page_idx + 1 < total_pages)
     }
@@ -160,24 +197,18 @@ impl App {
             return;
         };
         if let Some(pv) = ex.preview.as_mut() {
-            let ps = calc_page_size(panel_rows, true);
+            let ps = calc_page_size(panel_rows);
             let max_top = pv.lines.len().saturating_sub(ps) as isize;
             pv.top = (pv.top as isize).saturating_add(dir.saturating_mul(ps as isize)).clamp(0, max_top) as usize;
             self.dirty = true;
             return;
         }
-        let ps = calc_page_size(panel_rows, false);
-        let (_, _, page_idx, total_pages) = ex.page_window(ps);
+        let ps = calc_page_size(panel_rows);
         let max_idx = ex.nav_len().saturating_sub(1);
-        if dir > 0 {
-            if page_idx + 1 < total_pages {
-                ex.cursor = ((page_idx + 1) * ps).min(max_idx);
-            } else {
-                ex.cursor = max_idx;
-            }
-        } else if page_idx > 0 {
-            ex.cursor = (page_idx - 1) * ps;
-        } else {
+        let by = dir.saturating_mul(ps as isize);
+        ex.top = scrolled(ex.top, by, ex.nav_len(), ps);
+        ex.cursor = ex.cursor.saturating_add_signed(by).clamp(ex.top, ex.top + ps - 1).min(max_idx);
+        if ex.top == 0 && dir < 0 {
             ex.cursor = 0;
         }
         self.dirty = true;
@@ -199,8 +230,10 @@ impl App {
         let in_preview = self.ui.panel.as_ref().and_then(|p| p.files.as_ref()).is_some_and(|ex| ex.preview.is_some());
         if in_preview {
             self.files_scroll_preview(step);
-        } else {
-            self.files_move_cursor(step);
+        } else if let Some(ex) = self.ui.panel.as_mut().and_then(|p| p.files.as_mut()) {
+            let ps = calc_page_size(self.ui.panel_rows);
+            ex.top = scrolled(ex.top, step, ex.nav_len(), ps);
+            self.dirty = true;
         }
         true
     }
@@ -281,7 +314,7 @@ impl App {
 
     /// The viewer of a file shows it from line `n` (what a long line that wraps above it takes is counted by the rows the viewer shows: it starts a little early), never past the last page.
     pub(crate) fn files_preview_to_line(&mut self, n: u32) {
-        let page = calc_page_size(self.ui.panel_rows, true);
+        let page = calc_page_size(self.ui.panel_rows);
         if let Some(pv) = self.ui.panel.as_mut().and_then(|p| p.files.as_mut()).and_then(|ex| ex.preview.as_mut()) {
             pv.top = (n.max(1) as usize - 1).min(pv.lines.len().saturating_sub(page));
         }
@@ -301,10 +334,10 @@ impl App {
 
     /// The list stands on the entry `name`, on whichever page it is; it stays where it is when the folder does not show it (a hidden file).
     pub(crate) fn files_point_at(&mut self, name: &str) {
+        let ps = calc_page_size(self.ui.panel_rows);
         if let Some(ex) = self.ui.panel.as_mut().and_then(|p| p.files.as_mut()) {
-            if let Some(i) = ex.entries.iter().position(|e| e.name == name) {
-                ex.cursor = i + ex.first_entry();
-            }
+            ex.point_at(name);
+            ex.show_cursor(ps);
         }
     }
 
@@ -327,19 +360,9 @@ impl App {
             self.dirty = true;
             return false;
         }
-        let entries = parse_entries(&reply);
         let canon = reply["cwd"].as_str().unwrap_or(dir).to_string();
         if let Some(ex) = p.files.as_mut() {
-            ex.cwd = canon.clone();
-            ex.parent = reply["parent"].as_str().map(str::to_string);
-            ex.entries = entries;
-            ex.truncated = reply["truncated"] == json!(true);
-            ex.preview = None;
-            ex.unreachable = false;
-            ex.loading = None;
-            ex.load_count += 1;
-            let max_idx = ex.nav_len().saturating_sub(1);
-            ex.cursor = if keep_cursor { ex.cursor.min(max_idx) } else { 0 };
+            ex.take_listing(&reply, dir, keep_cursor);
         }
         p.last_error.clear();
         p.notice.clear();
@@ -348,7 +371,7 @@ impl App {
         true
     }
 
-    fn files_load_preview(&mut self, path: &str, delegate_binary: bool) -> bool {
+    pub(super) fn files_load_preview(&mut self, path: &str, delegate_binary: bool) -> bool {
         let ssh_host = self.ui.panel.as_ref().and_then(|p| p.files.as_ref()).and_then(|ex| ex.ssh_host.clone());
         if let Some(host) = ssh_host {
             self.files_start_remote_preview(&host, path, false);
@@ -357,7 +380,7 @@ impl App {
         let req = json!({"op": "folder.read", "path": path});
         let reply = self.host_call_within(req, 4);
         let max_cols = self.files_row_cols();
-        let ps = calc_page_size(self.ui.panel_rows, true);
+        let ps = calc_page_size(self.ui.panel_rows);
         if reply["ok"] == json!(1) && reply["binary"] == json!(true) && delegate_binary {
             let full = reply["path"].as_str().unwrap_or(path).to_string();
             let name = reply["name"].as_str().unwrap_or(path).to_string();
@@ -486,124 +509,13 @@ impl App {
         }
     }
 
-    fn open_external_target(&mut self, target: &str, display_name: &str) {
-        let custom = std::env::var("LICO_OPEN_CMD").ok().filter(|s| !s.trim().is_empty());
-        let notice = if let Some(cmd) = custom {
-            if spawn_external(&cmd, target) {
-                format!("Opened with system default: {display_name}")
-            } else {
-                format!("Could not run {cmd} for {display_name}.")
-            }
-        } else if std::env::var_os("LICO_NO_AUTO_OPEN").is_some() {
-            format!("System open suppressed (LICO_NO_AUTO_OPEN): {display_name}")
-        } else if spawn_external("xdg-open", target) {
-            format!("Opened with system default: {display_name}")
-        } else {
-            format!("xdg-open is not available: {target}")
-        };
-        if let Some(p) = self.ui.panel.as_mut() {
-            if let Some(ex) = p.files.as_mut() {
-                ex.last_opened = Some(target.to_string());
-            }
-            p.notice = notice;
-        }
-        self.dirty = true;
-    }
-
-    fn files_activate(&mut self) {
-        let Some(ex) = self.ui.panel.as_ref().filter(|p| p.step == Step::Files).and_then(|p| p.files.as_ref()) else {
-            return;
-        };
-        if ex.loading.is_some() && ex.entries.is_empty() && ex.preview.is_none() {
-            self.toggle_files_host_popup();
-            return;
-        }
-        if ex.unreachable {
-            if ex.cursor == 0 {
-                self.toggle_files_host_popup();
-            } else {
-                let _ = self.restore_prev_files_host();
-            }
-            return;
-        }
-        if ex.cursor == 0 {
-            let (cwd, ssh_host) = (ex.cwd.clone(), ex.ssh_host.clone());
-            self.form_open_at_host(cwd, ssh_host);
-            return;
-        }
-        if let (1, Some(parent)) = (ex.cursor, ex.parent.clone()) {
-            let _ = self.files_load_dir(&parent, false);
-            return;
-        }
-        let Some(item) = ex.selected_entry().cloned() else { return };
-        let ssh_host = ex.ssh_host.clone();
-        let full = if ex.cwd == "/" { format!("/{}", item.name) } else { format!("{}/{}", ex.cwd, item.name) };
-        match item.kind.as_str() {
-            "dir" => {
-                let _ = self.files_load_dir(&full, false);
-            }
-            "link" => {
-                if let Some(p) = self.ui.panel.as_mut() {
-                    p.notice = "Broken or special symbolic link cannot be opened.".into();
-                }
-                self.dirty = true;
-            }
-            _ if item.external => {
-                if let Some(h) = ssh_host {
-                    if let Some(p) = self.ui.panel.as_mut() {
-                        p.notice = format!("Remote non-text file on ssh:{h} ({}) — local system opener applies only to local files.", item.name);
-                    }
-                    self.dirty = true;
-                } else {
-                    self.open_external_target(&full, &item.name);
-                }
-            }
-            _ => {
-                let _ = self.files_load_preview(&full, true);
-            }
-        }
-    }
-
-    pub(crate) fn files_click(&mut self, line: usize) -> bool {
-        let ps = calc_page_size(self.ui.panel_rows, false);
-        let Some(ex) = self.ui.panel.as_ref().filter(|p| p.step == Step::Files).and_then(|p| p.files.as_ref()) else {
-            return false;
-        };
-        if ex.preview.is_some() {
-            if line == 0 {
-                let from_sb = ex.preview_from_sidebar;
-                if from_sb {
-                    self.panel_close();
-                    self.sync_view_after_panel_close();
-                } else if let Some(p) = self.ui.panel.as_mut() {
-                    if let Some(ex) = p.files.as_mut() {
-                        ex.preview = None;
-                    }
-                    p.notice.clear();
-                }
-                self.dirty = true;
-                return true;
-            }
-            return false;
-        }
-        let (start, end, _, _) = ex.page_window(ps);
-        if line >= end.saturating_sub(start) {
-            return false;
-        }
-        let target = start + line;
-        if let Some(p) = self.ui.panel.as_mut() {
-            if let Some(ex) = p.files.as_mut() {
-                ex.cursor = target;
-            }
-        }
-        self.files_activate();
-        true
-    }
-
     pub(crate) fn files_key(&mut self, event: &KeyEvent) -> bool {
         let is_files = self.ui.panel.as_ref().is_some_and(|p| p.step == Step::Files);
         if !is_files {
             return false;
+        }
+        if self.dirmenu_key(event) {
+            return true;
         }
         if self.files_host_popup_open() {
             match &event.logical_key {
@@ -631,6 +543,9 @@ impl App {
             }
             return true;
         }
+        if self.ui.mods.alt_key() && !self.ui.mods.control_key() && self.files_walk_key(event) {
+            return true;
+        }
         if self.ui.mods.control_key() || self.ui.mods.alt_key() {
             return false;
         }
@@ -648,24 +563,7 @@ impl App {
         let in_preview = self.ui.panel.as_ref().and_then(|p| p.files.as_ref()).is_some_and(|ex| ex.preview.is_some());
         if in_preview {
             match &event.logical_key {
-                Key::Named(NamedKey::Escape | NamedKey::Backspace) if !event.repeat => {
-                    let from_sb = self
-                        .ui
-                        .panel
-                        .as_ref()
-                        .and_then(|p| p.files.as_ref())
-                        .is_some_and(|ex| ex.preview_from_sidebar);
-                    if from_sb {
-                        self.panel_close();
-                        self.sync_view_after_panel_close();
-                    } else if let Some(p) = self.ui.panel.as_mut() {
-                        if let Some(ex) = p.files.as_mut() {
-                            ex.preview = None;
-                        }
-                        p.notice.clear();
-                    }
-                    self.dirty = true;
-                }
+                Key::Named(NamedKey::Escape | NamedKey::Backspace) if !event.repeat => self.files_leave_preview(),
                 Key::Named(NamedKey::ArrowUp) => self.files_scroll_preview(-1),
                 Key::Named(NamedKey::ArrowDown) => self.files_scroll_preview(1),
                 Key::Named(NamedKey::PageUp) => self.files_step_page(-1),
@@ -693,11 +591,14 @@ impl App {
                 let is_unreach = self.ui.panel.as_ref().and_then(|p| p.files.as_ref()).is_some_and(|ex| ex.unreachable);
                 if is_unreach {
                     let _ = self.restore_prev_files_host();
-                } else if let Some(parent) = self.ui.panel.as_ref().and_then(|p| p.files.as_ref()).and_then(|ex| ex.parent.clone()) {
-                    let _ = self.files_load_dir(&parent, false);
+                } else {
+                    self.files_spot(FileSpot::Up);
                 }
             }
             Key::Named(NamedKey::Enter) if !event.repeat => self.files_activate(),
+            Key::Named(NamedKey::Space) if !event.repeat => self.files_show_here(),
+            Key::Named(NamedKey::F2) if !event.repeat => self.files_ask(MenuKind::Rename),
+            Key::Named(NamedKey::Delete) if !event.repeat => self.files_ask(MenuKind::Delete),
             Key::Named(NamedKey::ArrowUp) => self.files_move_cursor(-1),
             Key::Named(NamedKey::ArrowDown) => self.files_move_cursor(1),
             Key::Named(NamedKey::PageUp) => self.files_step_page(-1),
@@ -718,15 +619,17 @@ impl App {
     }
 
     fn files_move_cursor(&mut self, delta: isize) {
+        let ps = calc_page_size(self.ui.panel_rows);
         if let Some(ex) = self.ui.panel.as_mut().and_then(|p| p.files.as_mut()) {
             let max_idx = ex.nav_len().saturating_sub(1) as isize;
             ex.cursor = (ex.cursor as isize).saturating_add(delta).clamp(0, max_idx) as usize;
+            ex.show_cursor(ps);
             self.dirty = true;
         }
     }
 
     fn files_scroll_preview(&mut self, delta: isize) {
-        let ps = calc_page_size(self.ui.panel_rows, true);
+        let ps = calc_page_size(self.ui.panel_rows);
         if let Some(pv) = self.ui.panel.as_mut().and_then(|p| p.files.as_mut()).and_then(|ex| ex.preview.as_mut()) {
             let max_top = pv.lines.len().saturating_sub(ps) as isize;
             pv.top = (pv.top as isize).saturating_add(delta).clamp(0, max_top) as usize;

@@ -310,7 +310,7 @@ impl App {
         let Some(ask) = self.ui.panel.as_ref().and_then(|p| p.ask.clone()) else { return };
         match self.ask_do(&ask, "", None, false) {
             Ok(done) => {
-                self.panel_close();
+                self.files_ask_end(None);
                 self.ui.flash = Some(done);
             }
             Err((_, text)) => self.notice(format!("Not done: {text}.")),
@@ -384,7 +384,7 @@ impl App {
             (true, false, 'k') | (true, true, 'k') => self.confirm_worktree("keep", false),
             (true, false, 'r') => self.confirm_worktree("remove", false),
             (true, true, 'd') => self.confirm_worktree("remove", true),
-            (_, _, 'n') => self.panel_close(),
+            (_, _, 'n') => self.files_ask_end(None),
             _ => {}
         }
     }
@@ -400,7 +400,7 @@ impl App {
             (true, _, Some('K')) => self.confirm_worktree("keep", false),
             (true, false, Some('R')) => self.confirm_worktree("remove", false),
             (true, true, Some('D')) => self.confirm_worktree("remove", true),
-            (_, _, Some('N')) => self.panel_close(),
+            (_, _, Some('N')) => self.files_ask_end(None),
             _ => return false,
         }
         true

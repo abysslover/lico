@@ -1,6 +1,6 @@
 [package]
 name = "lico-host-fs"
-version = "0.0.9"
+version = "0.0.10"
 edition = "2021"
 description = "Host filesystem safety, settings, directory/file preview, capture temp files, and git worktree management."
 publish = false

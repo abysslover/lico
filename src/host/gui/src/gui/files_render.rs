@@ -9,13 +9,14 @@ use super::Step;
 
 pub(super) const DEFAULT_PAGE_SIZE: usize = 18;
 const WIDE: usize = 96;
+/// The lines above the entries: the path with its buttons, and the headings of the columns.
+pub(super) const HEAD: usize = 2;
 
-pub(super) fn calc_page_size(panel_rows: usize, in_preview: bool) -> usize {
+pub(super) fn calc_page_size(panel_rows: usize) -> usize {
     if panel_rows == 0 {
         return DEFAULT_PAGE_SIZE;
     }
-    let reserve = if in_preview { 9 } else { 7 };
-    panel_rows.saturating_sub(reserve).clamp(5, 36)
+    panel_rows.saturating_sub(9).clamp(5, 36)
 }
 
 pub(super) fn clip_cols(text: &str, max_cols: usize) -> String {
@@ -136,7 +137,7 @@ impl Explorer {
         } else if self.unreachable {
             1 + usize::from(self.prev_host.is_some())
         } else {
-            1 + usize::from(self.parent.is_some()) + self.entries.len()
+            self.entries.len()
         }
     }
 
@@ -144,43 +145,27 @@ impl Explorer {
         let ps = page_size.max(1);
         let total = self.nav_len();
         let total_pages = total.div_ceil(ps).max(1);
-        let page_idx = (self.cursor / ps).min(total_pages - 1);
-        let start = page_idx * ps;
+        let start = lico_gui_filelist::scrolled(self.top, 0, total, ps);
+        let page_idx = start.div_ceil(ps).min(total_pages - 1);
         let end = (start + ps).min(total);
         (start, end, page_idx, total_pages)
     }
 
     pub(super) fn row_label(&self, nav_idx: usize, max_cols: usize) -> String {
         let mark = if nav_idx == self.cursor { '>' } else { ' ' };
-        let raw = if nav_idx == 0 {
-            format!("{mark} [+ New session in this directory]   (N or click)")
-        } else {
-            let mut rest = nav_idx - 1;
-            if self.parent.is_some() {
-                if rest == 0 {
-                    return clip_cols(&format!("{mark} [..]  (parent directory)"), max_cols);
-                }
-                rest -= 1;
-            }
-            let Some(item) = self.entries.get(rest) else { return String::new() };
-            match item.kind.as_str() {
-                "dir" => format!("{mark} [dir]   {}/", item.name),
-                "link" => format!("{mark} [link]  {}  (symlink)", item.name),
-                _ if item.is_html => format!("{mark} [html]  {}  ({})  [system default]", item.name, format_bytes(item.size)),
-                _ if item.external => format!("{mark} [open]  {}  ({})  [system default]", item.name, format_bytes(item.size)),
-                _ => format!("{mark} [file]  {}  ({})", item.name, format_bytes(item.size)),
-            }
+        let Some(item) = self.entries.get(nav_idx) else { return String::new() };
+        let raw = match item.kind.as_str() {
+            "dir" => format!("{mark} [dir]   {}/", item.name),
+            "link" => format!("{mark} [link]  {}  (symlink)", item.name),
+            _ if item.is_html => format!("{mark} [html]  {}  ({})  [system default]", item.name, format_bytes(item.size)),
+            _ if item.external => format!("{mark} [open]  {}  ({})  [system default]", item.name, format_bytes(item.size)),
+            _ => format!("{mark} [file]  {}  ({})", item.name, format_bytes(item.size)),
         };
         clip_cols(&raw, max_cols)
     }
 
-    /// The place of the first file or folder in the list, after the line of a new session and the one of the parent.
-    pub(super) fn first_entry(&self) -> usize {
-        1 + usize::from(self.parent.is_some())
-    }
-
     pub(crate) fn selected_entry(&self) -> Option<&FileItem> {
-        self.cursor.checked_sub(self.first_entry()).and_then(|i| self.entries.get(i))
+        self.entries.get(self.cursor)
     }
 }
 
@@ -278,7 +263,7 @@ impl App {
         }
 
         if let Some(pv) = &ex.preview {
-            let ps = calc_page_size(self.ui.panel_rows, true);
+            let ps = calc_page_size(self.ui.panel_rows);
             let mut body = vec!["[<- Back to directory]   (Backspace or Esc)".into(), String::new()];
             if pv.binary {
                 body.push("(binary file — text preview is shown only for UTF-8 files)".into());
@@ -304,25 +289,25 @@ impl App {
             return (format!("File{host_prefix}: {}  ({})", pv.path, format_bytes(pv.size)), body);
         }
 
-        let ps = calc_page_size(self.ui.panel_rows, false);
+        let ps = calc_page_size(self.ui.panel_rows);
         let (start, end, page_idx, total_pages) = ex.page_window(ps);
-        let mut body: Vec<String> = (start..end).map(|i| ex.row_label(i, max_cols)).collect();
+        let mut body = vec![clip_cols(&format!("[<] [>] [^]   {}", ex.cwd), max_cols), clip_cols("Name   Size   Changed", max_cols)]; // the lines the path and the headings are drawn on (`HEAD`)
+        body.extend((start..end).map(|i| ex.row_label(i, max_cols)));
+        if ex.entries.is_empty() {
+            body.push("This folder is empty.".into());
+        }
         body.push(String::new());
         let hidden_tag = if self.ui.show_hidden { "hidden: shown" } else { "hidden: off" };
         body.push(clip_cols(
             &format!(
-                "Page {} / {total_pages}  ({} entries{}, {hidden_tag})  |  H host  . or Ctrl+H hidden  PgUp/PgDn  F5 refresh  N new  Enter open",
+                "Page {} / {total_pages}  ({} entries{}, {hidden_tag})  |  H host  . or Ctrl+H hidden  PgUp/PgDn  F5 refresh  N new  Enter open  Space look",
                 page_idx + 1,
                 ex.entries.len(),
                 if ex.truncated { ", first 10000 shown" } else { "" }
             ),
             max_cols,
         ));
-        let heading = if total_pages > 1 {
-            format!("Files{host_prefix}: {}  [Page {} / {total_pages}]", ex.cwd, page_idx + 1)
-        } else {
-            format!("Files{host_prefix}: {}", ex.cwd)
-        };
+        let heading = format!("Files{host_prefix}: {}", ex.cwd);
         (heading, body)
     }
 
@@ -334,15 +319,15 @@ impl App {
             .entries
             .iter()
             .take(1000)
-            .map(|e| json!({"name": e.name, "kind": e.kind, "size": e.size, "is_html": e.is_html, "external": e.external}))
+            .map(|e| json!({"name": e.name, "kind": e.kind, "size": e.size, "is_html": e.is_html, "external": e.external, "modified": e.modified}))
             .collect();
         let (page, total_pages, page_size, vis_start, vis_end) = if let Some(pv) = &ex.preview {
-            let ps = calc_page_size(self.ui.panel_rows, true);
+            let ps = calc_page_size(self.ui.panel_rows);
             let tp = pv.lines.len().div_ceil(ps).max(1);
             let pg = (pv.top / ps).min(tp - 1) + 1;
             (pg, tp, ps, pv.top, (pv.top + ps).min(pv.lines.len()))
         } else {
-            let ps = calc_page_size(self.ui.panel_rows, false);
+            let ps = calc_page_size(self.ui.panel_rows);
             let (s, e, p_idx, tp) = ex.page_window(ps);
             (p_idx + 1, tp, ps, s, e)
         };
@@ -386,6 +371,8 @@ impl App {
             "load_count": ex.load_count,
             "refresh_count": ex.refresh_count,
             "last_opened": ex.last_opened,
+            "can": {"back": ex.trail.can_back(), "forward": ex.trail.can_forward(), "up": ex.parent.is_some()},
+            "spots": self.files_spots_json(ex),
             "preview": preview,
         })
     }

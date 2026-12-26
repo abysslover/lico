@@ -1,0 +1,56 @@
+{
+  "component": "lico-gui-filelist",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 30
+    },
+    "compile_s": 5.6,
+    "peak_mib": 0.0,
+    "wall_s": 0.0
+  },
+  "date": "2026-12-26",
+  "hash": "ca6a04b718adf8ea1744e36a4c51c6de4c9c1b218b9e3319c184a29d121f6ca2",
+  "inputs": {
+    "dependencies": [
+      {
+        "hash": "628dec620ee10635e317d5676303ef3f7c1f170d5689e63b721a71f8b8f84a83",
+        "name": "lico-util"
+      }
+    ],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "ea5458d452a91152de789c44bbff10cd93b6a87b10e3c160e0fbbac03d33f3ee"
+      ],
+      [
+        "SPEC.md",
+        "b070b86d194bce98c885b128ee243360390d5471da112c2f30d751706aaf7719"
+      ],
+      [
+        "src/lib.rs",
+        "a96bee4d66543892b1b83d923527c808c620b35b99d0e246784b2710371de543"
+      ],
+      [
+        "src/tests.rs",
+        "ff8ca82a36bcb2ecac3401da768ecd33ff519da78246a8921ebec22152cd114e"
+      ],
+      [
+        "tests/contract.rs",
+        "8f9c2803d11d119a2f145df61d24922361ff41dc3cecbdbe8f9fb80086ee35d9"
+      ]
+    ],
+    "lock": "",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 12,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 12
+  },
+  "surface_hash": "ca6a04b718adf8ea1744e36a4c51c6de4c9c1b218b9e3319c184a29d121f6ca2",
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

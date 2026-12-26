@@ -185,7 +185,7 @@ fn a_frame_draws_the_menu_inside_the_window_and_makes_each_line_a_target() {
 fn any_other_popup_that_is_open_gets_the_click_and_the_chat_gets_no_menu() {
     type Open = fn(&mut crate::gui::App);
     let others: [(&str, Open); 3] = [
-        ("the Directories menu", |a| a.ui.sidebar.dirmenu = Some(super::super::dirmenu::DirMenu { at: (0.0, 0.0), target: Default::default(), items: Vec::new(), sel: 0, rect: [0.0; 4], rects: Vec::new() })),
+        ("the Directories menu", |a| a.ui.sidebar.dirmenu = Some(super::super::dirmenu::DirMenu { at: (0.0, 0.0), target: Default::default(), items: Vec::new(), sel: 0, rect: [0.0; 4], rects: Vec::new(), files: false })),
         ("the popup of the host", |a| a.ui.sidebar.host_popup_open = true),
         ("the popup of the navigation", |a| a.ui.sidebar.nav.popup_open = true),
     ];

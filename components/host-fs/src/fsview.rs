@@ -23,6 +23,12 @@ struct EntryItem {
     size: u64,
     is_html: bool,
     external: bool,
+    modified: Option<u64>,
+}
+
+/// When it was changed, in unix seconds; none when the file system does not say or it was before 1970.
+fn modified(meta: &std::fs::Metadata) -> Option<u64> {
+    meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs())
 }
 
 pub fn is_html_name(name: &str) -> bool {
@@ -126,10 +132,15 @@ pub fn folder_list(shared: &Shared, cwd: &str, show_hidden: bool) -> Reply {
             continue;
         }
         let Ok(ft) = entry.file_type() else { continue };
+        let mut changed = None;
         let (kind, size, is_html, external) = if ft.is_symlink() {
             match Ok(entry.path()).and_then(|at| if lico_reach::answers(&at, lico_reach::GLANCE) { std::fs::metadata(at) } else { Err(std::io::ErrorKind::TimedOut.into()) }) {
-                Ok(tmeta) if tmeta.is_dir() => ("dir", 0, false, false),
+                Ok(tmeta) if tmeta.is_dir() => {
+                    changed = modified(&tmeta);
+                    ("dir", 0, false, false)
+                }
                 Ok(tmeta) if tmeta.is_file() => {
+                    changed = modified(&tmeta);
                     let link_t = std::fs::read_link(entry.path()).ok();
                     let tname = link_t.as_ref().and_then(|p| p.file_name()).and_then(|n| n.to_str()).unwrap_or("");
                     (
@@ -142,14 +153,16 @@ pub fn folder_list(shared: &Shared, cwd: &str, show_hidden: bool) -> Reply {
                 _ => ("link", 0, false, false),
             }
         } else if ft.is_dir() {
+            changed = entry.metadata().ok().as_ref().and_then(modified);
             ("dir", 0, false, false)
         } else if ft.is_file() {
-            let len = entry.metadata().map_or(0, |m| m.len());
-            ("file", len, is_html_name(&name), uses_system_opener(&name))
+            let meta = entry.metadata().ok();
+            changed = meta.as_ref().and_then(modified);
+            ("file", meta.map_or(0, |m| m.len()), is_html_name(&name), uses_system_opener(&name))
         } else {
             continue;
         };
-        items.push(EntryItem { name, kind, size, is_html, external });
+        items.push(EntryItem { name, kind, size, is_html, external, modified: changed });
     }
 
     items.sort_by(|a, b| {
@@ -164,7 +177,13 @@ pub fn folder_list(shared: &Shared, cwd: &str, show_hidden: bool) -> Reply {
     items.truncate(MAX_ENTRIES);
     let entries: Vec<Value> = items
         .into_iter()
-        .map(|e| json!({"name": e.name, "kind": e.kind, "size": e.size, "is_html": e.is_html, "external": e.external}))
+        .map(|e| {
+            let mut entry = json!({"name": e.name, "kind": e.kind, "size": e.size, "is_html": e.is_html, "external": e.external});
+            if let Some(at) = e.modified {
+                entry["modified"] = json!(at);
+            }
+            entry
+        })
         .collect();
 
     Ok(obj(json!({

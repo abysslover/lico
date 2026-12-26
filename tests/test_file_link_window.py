@@ -111,8 +111,7 @@ def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_
             # the folder of a file, by the right button: its list, on the file
             choose(last(blob), "Open folder", button=3)
             files = wait_for(viewer("dir"))
-            above = 1 + int(bool(files["parent"]))  # the lines of a new session and of the parent folder
-            assert files["cwd"] == str(root.resolve()) and files["entries"][files["cursor"] - above]["name"] == blob.name, files
+            assert files["cwd"] == str(root.resolve()) and files["entries"][files["cursor"]]["name"] == blob.name, files
             w.key("Escape")
             wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 12)
 

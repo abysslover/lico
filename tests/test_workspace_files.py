@@ -17,7 +17,7 @@ from lico_measure.p02 import LICO, ProtoConn as Conn, cli, start
 from lico_measure.rig import private_dir
 from lico_protocol import v1
 from tests.account_helpers import account
-from tests.gui_helpers import menu_click
+from tests.gui_helpers import files_spot, menu_click, open_entry
 from tests.adapter_helpers import status_of
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.http_helpers import _http
@@ -30,11 +30,6 @@ def _centre(rect: list[float]) -> tuple[float, float]:
 
 def _tool_btn(u: dict, btn_id: str) -> dict:
     return next(b for b in u["toolbar"]["buttons"] if b["id"] == btn_id)
-
-
-def _line_centre(u: dict, line_idx: int) -> tuple[float, float]:
-    y0, y1, _ = next(l for l in u["layout"]["lines"] if l[2] == line_idx)
-    return 520.0, (y0 + y1) / 2.0
 
 
 def _fast_key(w: ProductWindow, *keys: str) -> None:
@@ -252,9 +247,11 @@ def test_gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here():
             u_tb_ref = wait_for(lambda: (u := w.ui())["panel"]["files"]["refresh_count"] == 2 and u)
             assert "added_via_toolbar.txt" in [e["name"] for e in u_tb_ref["panel"]["files"]["entries"]]
 
-            # 4. Click '[dir]   sub/' (line 2: line 0 is '+ New session', line 1 is '..') -> enters sub/
-            sub_idx = next(i for i, line in enumerate(u_tb_ref["panel"]["body"]) if "[dir]   sub/" in line)
-            w.click(*_line_centre(u_tb_ref, sub_idx))
+            # 4. M32: one click on 'sub' selects it and stays, two clicks enter it
+            w.click(*files_spot(w, "entry", "added_via_toolbar.txt"))
+            wait_for(lambda: (f := w.ui()["panel"]["files"]) and f["entries"][f["cursor"]]["name"] == "added_via_toolbar.txt")
+            assert not opened_log.exists() and w.ui()["panel"]["files"]["mode"] == "dir"
+            open_entry(w, "sub")
             u_sub = wait_for(
                 lambda: (u := w.ui())["panel"]["files"]["cwd"] == str(sub.resolve())
                 and len(u["layout"]["lines"]) >= 4
@@ -263,20 +260,17 @@ def test_gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here():
             assert [e["name"] for e in u_sub["panel"]["files"]["entries"]] == ["raw_blob.bin", "readme.md", "report.html", "slides.pdf"]
             assert "V view HTML source" not in "\n".join(u_sub["panel"]["body"])
 
-            # 5. Click 'readme.md' -> in-window text preview; Escape returns to sub/ directory listing
-            md_idx = next(i for i, line in enumerate(u_sub["panel"]["body"]) if "readme.md" in line)
-            w.click(*_line_centre(u_sub, md_idx))
+            # 5. Two clicks on 'readme.md' -> in-window text preview; Escape returns to sub/ directory listing
+            open_entry(w, "readme.md")
             u_prev = wait_for(lambda: (u := w.ui())["panel"]["files"]["mode"] == "preview" and u)
             assert any("# Subfolder Guide" in line for line in u_prev["panel"]["body"])
             _fast_key(w, "Escape")
             u_back = wait_for(lambda: (u := w.ui())["panel"]["files"]["mode"] == "dir" and u)
             assert u_back["panel"]["files"]["cwd"] == str(sub.resolve())
 
-            # 6. Click 'report.html', 'slides.pdf', and binary 'raw_blob.bin' -> all invoke LICO_OPEN_CMD; 'v' does NOT preview HTML source
+            # 6. Two clicks on 'report.html', 'slides.pdf', and binary 'raw_blob.bin' -> all invoke LICO_OPEN_CMD; 'v' does NOT preview HTML source
             for target_name in ("report.html", "slides.pdf", "raw_blob.bin"):
-                cur_ui = w.ui()
-                t_idx = next(i for i, line in enumerate(cur_ui["panel"]["body"]) if target_name in line)
-                w.click(*_line_centre(cur_ui, t_idx))
+                open_entry(w, target_name)
                 expected = str((sub / target_name).resolve())
                 wait_for(lambda exp=expected: opened_log.exists() and exp in opened_log.read_text(encoding="utf-8"))
                 u_opened = wait_for(lambda exp=expected: (u := w.ui())["panel"]["files"]["last_opened"] == exp and u)
@@ -306,3 +300,101 @@ def test_gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here():
             new_sid = u_created["selected"]
             assert status_of(conn, new_sid)["cwd"] == str(sub.resolve())
             wait_for(lambda: w.ui()["header"].endswith("/alpha/sub"))
+
+
+def test_the_files_window_walks_orders_asks_and_says_when_the_system_cannot_open_a_file():
+    """M32: buttons and path, the order by a heading, the menu of the right button whose questions come back to the window, and a file no program of the system takes."""
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        proj, inner = root / "alpha", root / "alpha" / "inner"
+        inner.mkdir(parents=True)
+        for name, size, at in (("a.txt", 5, 3_000), ("b.log", 900, 1_000), ("c.dat", 50, 2_000)):
+            (proj / name).write_bytes((b"words\n" * size)[:size] if name != "c.dat" else b"\x00" * size)
+            os.utime(proj / name, (at, at))
+        opener = root / "refuse.sh"
+        opener.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+        opener.chmod(0o700)
+
+        def setup(w: ProductWindow) -> None:
+            assert Conn(w.socket).call(op="settings.set", last_cwd=str(proj), last_view="files")["ok"] == 1
+
+        with ProductWindow(host_binary=LICO, env_extra={"LICO_OPEN_CMD": str(opener)}, before_window=setup) as w:
+
+            def shown(want) -> dict:
+                return wait_for(lambda: (p := w.ui()["panel"]) and (f := p["files"]) and f["mode"] == "dir" and f["spots"] and want(f) and f)
+
+            def names(f: dict) -> list[str]:
+                return [e["name"] for e in f["entries"]]
+
+            def menu(what: str, name: str, label: str) -> None:
+                w.click(*files_spot(w, what, name), 3)
+                m = wait_for(lambda: (m := w.ui()["sidebar"]["dirmenu"]) and m["open"] and all(i["rect"] for i in m["items"]) and m)
+                w.click(*_centre(next(i["rect"] for i in m["items"] if i["label"] == label)))
+
+            def said(words: str) -> dict:
+                return wait_for(lambda: (p := w.ui()["panel"]) and any(words in line for line in p["body"]) and p)
+
+            # the order by a heading; folders stay first, and a second press turns it round
+            first = shown(lambda f: f["cwd"] == str(proj.resolve()))
+            assert names(first) == ["inner", "a.txt", "b.log", "c.dat"] and [e["modified"] for e in first["entries"]][1:] == [3_000, 1_000, 2_000]
+            w.click(*files_spot(w, "heading", "size"))
+            shown(lambda f: names(f) == ["inner", "b.log", "c.dat", "a.txt"])
+            w.click(*files_spot(w, "heading", "changed"))
+            shown(lambda f: names(f) == ["inner", "a.txt", "c.dat", "b.log"])
+            w.click(*files_spot(w, "heading", "changed"))
+            shown(lambda f: names(f) == ["inner", "b.log", "c.dat", "a.txt"])
+            w.click(*files_spot(w, "heading", "name"))
+
+            # into a folder, back, forward, up, and by a part of the path
+            open_entry(w, "inner")
+            empty = shown(lambda f: f["cwd"] == str(inner.resolve()))
+            assert empty["entries"] == [] and empty["can"] == {"back": True, "forward": False, "up": True}
+            w.click(*files_spot(w, "back"))
+            back = shown(lambda f: f["cwd"] == str(proj.resolve()))
+            assert back["entries"][back["cursor"]]["name"] == "inner" and back["can"]["forward"] is True, "the list stands on the folder it came out of"
+            w.click(*files_spot(w, "forward"))
+            shown(lambda f: f["cwd"] == str(inner.resolve()))
+            w.click(*files_spot(w, "up"))
+            shown(lambda f: f["cwd"] == str(proj.resolve()))
+            w.click(*files_spot(w, "crumb", root.resolve().name))
+            up = shown(lambda f: f["cwd"] == str(root.resolve()))
+            assert up["entries"][up["cursor"]]["name"] == "alpha"
+            _fast_key(w, "alt+Left")
+            shown(lambda f: f["cwd"] == str(proj.resolve()))
+            w.click(*files_spot(w, "entry", "a.txt"), 9)  # (the side buttons of a mouse: forward, then back)
+            shown(lambda f: f["cwd"] == str(root.resolve()))
+            w.click(*files_spot(w, "entry", "alpha"), 8)
+            shown(lambda f: f["cwd"] == str(proj.resolve()))
+
+            # the menu of the right button: a new folder in an empty one, another name, and away with it; each time the window is there again, on what was made
+            open_entry(w, "inner")
+            shown(lambda f: f["cwd"] == str(inner.resolve()))
+            menu("ground", "", "New folder")
+            wait_for(lambda: (p := w.ui()["panel"]) and p["text_entry"])
+            w.type_text("made")
+            _fast_key(w, "Return")
+            shown(lambda f: names(f) == ["made"] and f["cursor"] == 0 and f["cwd"] == str(inner.resolve()))
+            menu("entry", "made", "Rename")
+            wait_for(lambda: (p := w.ui()["panel"]) and p["text_entry"])
+            _fast_key(w, "Escape")
+            shown(lambda f: names(f) == ["made"])
+            _fast_key(w, "F2")
+            wait_for(lambda: (p := w.ui()["panel"]) and p["text_entry"])
+            w.type_text("2")
+            _fast_key(w, "Return")
+            renamed = shown(lambda f: len(f["entries"]) == 1 and names(f) != ["made"])
+            assert (inner / names(renamed)[0]).is_dir() and not (inner / "made").exists()
+            menu("entry", names(renamed)[0], "Delete")
+            wait_for(lambda: (p := w.ui()["panel"]) and not p["files"])
+            _fast_key(w, "y")
+            shown(lambda f: f["entries"] == [] and f["cwd"] == str(inner.resolve()))
+            assert list(inner.iterdir()) == []
+            _fast_key(w, "BackSpace")
+
+            # no program of the system takes the file: a text is shown here, of anything else it is said
+            shown(lambda f: f["cwd"] == str(proj.resolve()))
+            open_entry(w, "a.txt")
+            assert said("its text is shown here")["files"]["preview"]["name"] == "a.txt"
+            _fast_key(w, "Escape")
+            open_entry(w, "c.dat")
+            assert said("has no program that opens c.dat")["files"]["mode"] == "dir"

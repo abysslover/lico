@@ -68,6 +68,9 @@ pub struct ToolbarGeom {
     pub choices: Vec<(&'static str, usize, [f32; 4])>,
     /// The boxes of the board as the window drew them last: the part (`tab`), its index and its box (`M27-P04c`, see `board_cards.rs`).
     pub board: Vec<(&'static str, usize, [f32; 4])>,
+    /// The places of the files window as it was drawn last, and the one the pointer is over (`M32`, see `files_paint.rs`).
+    pub files: Vec<(super::controls::FileSpot, [f32; 4])>,
+    pub file_hover: Option<super::controls::FileSpot>,
 }
 
 impl ToolbarGeom {

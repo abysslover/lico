@@ -187,13 +187,15 @@ pub fn folder_list(shared: &Shared, host: &str, cwd: &str, show_hidden: bool, po
         "        if e.is_symlink():\n",
         "            try:\n",
         "                st = e.stat(follow_symlinks=True)\n",
-        "                if stat.S_ISDIR(st.st_mode): items.append([n, 'dir', 0])\n",
-        "                elif stat.S_ISREG(st.st_mode): items.append([n, 'file', int(st.st_size)])\n",
+        "                if stat.S_ISDIR(st.st_mode): items.append([n, 'dir', 0, int(st.st_mtime)])\n",
+        "                elif stat.S_ISREG(st.st_mode): items.append([n, 'file', int(st.st_size), int(st.st_mtime)])\n",
         "                else: items.append([n, 'link', 0])\n",
         "            except OSError:\n",
         "                items.append([n, 'link', 0])\n",
-        "        elif e.is_dir(follow_symlinks=False): items.append([n, 'dir', 0])\n",
-        "        elif e.is_file(follow_symlinks=False): items.append([n, 'file', int(e.stat(follow_symlinks=False).st_size)])\n",
+        "        elif e.is_dir(follow_symlinks=False): items.append([n, 'dir', 0, int(e.stat(follow_symlinks=False).st_mtime)])\n",
+        "        elif e.is_file(follow_symlinks=False):\n",
+        "            st = e.stat(follow_symlinks=False)\n",
+        "            items.append([n, 'file', int(st.st_size), int(st.st_mtime)])\n",
         "    except OSError:\n",
         "        continue\n",
         "p = os.path.dirname(canon) if canon != '/' else None\n",
@@ -227,7 +229,7 @@ pub fn folder_list(shared: &Shared, host: &str, cwd: &str, show_hidden: bool, po
                 .as_str()
                 .filter(|s| s.starts_with('/') && *s != canon && valid_path_shape(s))
                 .map(str::to_string);
-            let mut rows: Vec<(String, &'static str, u64, bool, bool)> = Vec::new();
+            let mut rows: Vec<(String, &'static str, u64, bool, bool, Option<u64>)> = Vec::new();
             for item in parsed["items"].as_array().into_iter().flatten() {
                 let Some(arr) = item.as_array() else { continue };
                 let Some(name) = arr.first().and_then(Value::as_str) else { continue };
@@ -252,7 +254,7 @@ pub fn folder_list(shared: &Shared, host: &str, cwd: &str, show_hidden: bool, po
                 } else {
                     (false, false)
                 };
-                rows.push((name.to_string(), kind, size, html, ext));
+                rows.push((name.to_string(), kind, size, html, ext, arr.get(3).and_then(Value::as_u64)));
             }
             rows.sort_by(|a, b| {
                 let da = u8::from(a.1 != "dir");
@@ -266,8 +268,12 @@ pub fn folder_list(shared: &Shared, host: &str, cwd: &str, show_hidden: bool, po
             rows.truncate(max_entries);
             let entries: Vec<Value> = rows
                 .into_iter()
-                .map(|(name, kind, size, is_html, external)| {
-                    json!({"name": name, "kind": kind, "size": size, "is_html": is_html, "external": external})
+                .map(|(name, kind, size, is_html, external, modified)| {
+                    let mut entry = json!({"name": name, "kind": kind, "size": size, "is_html": is_html, "external": external});
+                    if let Some(at) = modified {
+                        entry["modified"] = json!(at);
+                    }
+                    entry
                 })
                 .collect();
             return Ok(obj(json!({

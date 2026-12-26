@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.75 — 2026-12-26 (`M32-P01`)
+
+- **The window that `Open folder` shows is a files window now:** a list with a picture, the name, the size and the time of the last change, ordered by a press on a heading. One click selects, two clicks open; a file opens in the program your system has for it, and a Markdown file in Lico. Back, forward, up and each folder of the path are buttons.
+- **The right button renames, deletes, makes a new folder**, copies the path, packs and unpacks, and the files window is there again afterwards.
+- A file that no program takes is no longer silent: a text is shown in Lico, of anything else it is said. Space shows the text of any file in Lico.
+- `lico-gui-filelist 0.0.1` (new), `lico-gui-primitives 0.0.9`, `lico-host-fs 0.0.10`, `lico-ssh 0.0.14`. `folder.list` says `modified`.
+
 ## 0.10.74 — 2026-12-26 (`M31-P20`)
 
 - **The colours and the space between the lines can be changed while the window runs.** The file `look.json` in the state folder, for example `{"colors": {"#101418": "#0b0e12"}, "line_gap": 2}`, is taken up within about a second, with no build and no new start. Without the file nothing changes; a file with a mistake is not used, and the window says why. `lico-gui-primitives 0.0.8`.

@@ -101,6 +101,24 @@ pub enum Action {
     StopRealScreen,
     /// The button beside the line that says that the session works: its turn is to end (`M31-P07r`).
     StopTurn,
+    /// A place of the files window (`M32`).
+    Files(FileSpot),
+}
+
+/// What can be pressed in the files window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileSpot {
+    Back,
+    Forward,
+    Up,
+    /// Part `.0` of the path.
+    Crumb(usize),
+    /// The heading of column `.0`.
+    Heading(usize),
+    /// Entry `.0` of the list.
+    Entry(usize),
+    /// The empty place under the entries.
+    Ground,
 }
 
 pub struct Hit {

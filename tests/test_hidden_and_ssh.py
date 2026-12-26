@@ -15,7 +15,7 @@ from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn, cli, start
 from lico_measure.rig import private_dir
 from lico_protocol import v1
-from tests.gui_helpers import menu_reveal
+from tests.gui_helpers import menu_reveal, open_entry
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.http_helpers import _http
 
@@ -26,11 +26,6 @@ def _centre(rect: list[float]) -> tuple[float, float]:
 
 def _tool_btn(u: dict, btn_id: str) -> dict:
     return next(b for b in u["toolbar"]["buttons"] if b["id"] == btn_id)
-
-
-def _line_centre(u: dict, line_idx: int) -> tuple[float, float]:
-    y0, y1, _ = next(l for l in u["layout"]["lines"] if l[2] == line_idx)
-    return 520.0, (y0 + y1) / 2.0
 
 
 def _fast_key(w: ProductWindow, *keys: str) -> None:
@@ -269,8 +264,9 @@ def test_gui_hidden_files_toggle_via_toolbar_key_and_menu_persists():
             _fast_key(w, "period")
             u_on2 = wait_for(lambda: (u := w.ui())["panel"]["files"]["show_hidden"] is True and u)
 
-            # Row 0: `+ New`, Row 1: `..`, Row 2: `.git/`, Row 3: `src/`, Row 4: `.hidden_note.md`
-            w.click(*_line_centre(u_on2, 4))
+            # M32: one click selects, two open; Markdown is shown in the window
+            assert [e["name"] for e in u_on2["panel"]["files"]["entries"]][2] == ".hidden_note.md"
+            open_entry(w, ".hidden_note.md")
             u_prev = wait_for(lambda: (u := w.ui())["panel"]["files"]["mode"] == "preview" and u)
             assert u_prev["panel"]["files"]["preview"]["name"] == ".hidden_note.md"
             assert any("Dotfile preview works." in line for line in u_prev["panel"]["body"])

@@ -427,14 +427,11 @@ def test_gui_remote_files_host_switch_preview_html_notice_and_new_here_remote_se
             assert host_btn2["label"] == "Host: gpu-box v" and host_btn2["active"] is True
 
             # 5. Enter `projects` -> `experiment`, preview `README.md`, then verify `.html` shows remote notice
-            # Cursor 0 is `[+ New session]`, Cursor 1 is `[..]`, Cursor 2 is `projects/`
-            w.key("Down")
-            w.key("Down")
+            # M32: the list holds the entries and nothing else; `projects` is the first
+            wait_for(lambda: w.ui()["panel"]["files"]["entries"][0]["name"] == "projects")
             w.key("Return")
             wait_for(lambda: (u := w.ui())["panel"]["files"]["cwd"] == str(uhome / "projects") and u)
 
-            w.key("Down")
-            w.key("Down")
             w.key("Return")
             u_exp = wait_for(lambda: (u := w.ui())["panel"]["files"]["cwd"] == str(exp_dir) and u)
             assert [e["name"] for e in u_exp["panel"]["files"]["entries"]] == [
@@ -444,8 +441,7 @@ def test_gui_remote_files_host_switch_preview_html_notice_and_new_here_remote_se
                 "report.html",
             ]
 
-            # Entries: 0=[+New], 1=[..], 2=sub/, 3=escape_link, 4=README.md, 5=report.html
-            for _ in range(4):
+            for _ in range(2):  # sub, escape_link, README.md
                 w.key("Down")
             w.key("Return")
             u_pv = wait_for(lambda: (u := w.ui())["panel"]["files"]["mode"] == "preview" and u)
@@ -454,11 +450,11 @@ def test_gui_remote_files_host_switch_preview_html_notice_and_new_here_remote_se
 
             w.key("BackSpace")
             wait_for(lambda: (u := w.ui())["panel"]["files"]["mode"] == "dir" and u)
-            w.key("Down")  # move from README.md (4) to report.html (5)
+            w.key("Down")  # from README.md to report.html
             w.key("Return")
             u_html = wait_for(
                 lambda: (u := w.ui())["panel"] is not None
-                and any("Remote non-text file on ssh:gpu-box" in line for line in u["panel"]["body"])
+                and any("cannot be opened: it is on another computer" in line for line in u["panel"]["body"])
                 and u
             )
             assert any("report.html" in line for line in u_html["panel"]["body"])

@@ -74,5 +74,4 @@ def test_a_picture_is_shown_while_the_pointer_is_on_its_name_and_a_click_opens_t
             files = wait_for(lambda: (p := w.ui()["panel"]) and p.get("open") and p["files"] and p["files"]["entries"] and p["files"])
             assert files["cwd"] == str(root.resolve()), files["cwd"]
             names = [e["name"] for e in files["entries"]]
-            above = 1 + int(bool(files["parent"]))  # the lines of a new session and of the parent folder
-            assert names[files["cursor"] - above] == picture.name, "the list stands on the file"
+            assert names[files["cursor"]] == picture.name, "the list stands on the file"
