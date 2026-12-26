@@ -1,7 +1,7 @@
 # M33 - Markdown Is Shown In Its Shape
 
 - Status: in_progress
-- Version: 1.0.3
+- Version: 1.0.4
 - Project: Lico
 - Updated: 2026-12-26
 - Follows: M32
@@ -30,3 +30,4 @@ A Markdown file opened in Lico is shown as it is meant to be read: headings, bol
 | M33-P01 | The component `lico-markdown` and the view in the files window | a `.md` file of a project | built (`lico 0.10.76`), the inspection is open |
 | M33-P02 | The names in a decision card are links and show their pictures (added by the owner's message of 2026-12-26) | a question that names a picture | built (`lico 0.10.77`), the inspection is open |
 | M33-P03 | The line over the input says what a conversation waits for, also after its turn (added by the owner's message of 2026-12-26) | a conversation with a background task | built (`lico 0.10.78`), the inspection is open |
+| M33-P04 | The codes of the host are said in plain words (added by the owner's words of 2026-12-26) | a refusal of the host | built (`lico 0.10.79`), the inspection is open |

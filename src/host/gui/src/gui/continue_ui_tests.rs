@@ -150,7 +150,7 @@ fn a_refusal_of_the_host_is_said_in_the_bottom_lines_words_and_makes_nothing() {
     assert_eq!(host.join().unwrap().len(), 1);
     assert_eq!(a.ui.flash.as_deref(), Some("Continue in: this session has nothing recorded yet"));
     assert!(a.ui.continued.is_empty() && a.ui.panel.is_none() && a.session == "session-s0", "nothing was made and the open session is as it was");
-    for (code, words) in [("option_unavailable", ONLY), ("busy", "the host is busy with other continuations; try again"), ("host_unreachable", "the host did not answer in time"), ("odd", "not continued (odd)")] {
+    for (code, words) in [("option_unavailable", ONLY), ("busy", "the host is busy with other continuations; try again"), ("host_unreachable", "the host did not answer in time"), ("odd", "something went wrong (odd)")] {
         assert_eq!(refusal(code), words, "{code}");
     }
 }

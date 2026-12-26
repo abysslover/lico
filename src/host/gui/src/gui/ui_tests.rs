@@ -151,7 +151,7 @@ fn the_account_icon_comes_first_is_lit_only_when_the_host_says_there_is_no_accou
     assert!(app.ui.panel.is_some());
     app.toolbar_click("new_terminal");
     assert!(app.ui.panel.is_none(), "clicking the terminal toolbar icon closes an open panel");
-    assert!(app.ui.flash.as_deref().is_some_and(|f| f.contains("terminal refused")), "{:?}", app.ui.flash);
+    assert!(app.ui.flash.as_deref().is_some_and(|f| f.contains("the terminal was not opened")), "{:?}", app.ui.flash);
 }
 
 #[test]

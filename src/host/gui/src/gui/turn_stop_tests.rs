@@ -34,5 +34,5 @@ fn every_answer_of_the_host_is_said_in_words() {
     for code in ["busy", "option_unavailable", "read_only", "session_disconnected", "session_exited"] {
         assert!(!said(&json!({"ok": 0, "error": code})).contains('_'), "{code}");
     }
-    assert_eq!(said(&json!({"ok": 0, "error": "host_timeout"})), "Not stopped: host_timeout");
+    assert_eq!(said(&json!({"ok": 0, "error": "host_timeout"})), "Not stopped: Lico's background program did not answer in time.");
 }

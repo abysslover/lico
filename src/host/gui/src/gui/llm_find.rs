@@ -88,7 +88,7 @@ pub(super) enum Press {
 /// What was found, in one line, and how many other ports there were.
 pub(super) fn summary(reply: &Value) -> String {
     if reply["supported"] != json!(true) {
-        return format!("This machine's listening ports cannot be read here ({}).", reply["reason"].as_str().unwrap_or("unknown"));
+        return format!("This machine's listening ports cannot be read here: {}.", lico_gui_primitives::words::clause(reply["reason"].as_str().unwrap_or("unknown")));
     }
     let servers = rows::items(reply).len();
     let others = reply["endpoints"].as_array().into_iter().flatten().filter(|e| !rows::is_server(e)).count();
@@ -714,7 +714,7 @@ mod tests {
     fn the_summary_counts_the_servers_and_the_other_ports() {
         let s = summary(&reply());
         assert_eq!(s, "2 servers found; 1 other port did not answer like one (1 not looked at: too many). 5 listening, 4 looked at, 321 ms.");
-        assert!(summary(&json!({"supported": false, "reason": "proc_unreadable"})).contains("cannot be read here (proc_unreadable)"));
+        assert!(summary(&json!({"supported": false, "reason": "proc_unreadable"})).contains("cannot be read here: this computer does not show its running programs."));
     }
 
     #[test]

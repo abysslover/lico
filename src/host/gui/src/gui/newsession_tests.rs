@@ -340,7 +340,7 @@ fn what_the_look_finds_is_kept_in_the_form_the_first_server_and_its_first_model_
     assert!(app.ui.panel.as_ref().unwrap().notice.contains("2 servers"), "{}", app.ui.panel.as_ref().unwrap().notice);
     app.on_local_scan(0, json!({"ok": 0, "error": "busy"}));
     assert_eq!(form(&app)["servers"].as_array().unwrap().len(), 2);
-    assert!(app.ui.panel.as_ref().unwrap().notice.contains("Could not look for servers: busy"));
+    assert!(app.ui.panel.as_ref().unwrap().notice.contains("Could not look for servers: it is busy just now"));
     app.on_local_scan(0, json!({"ok": 1, "endpoints": []}));
     assert_eq!(form(&app)["servers"].as_array().unwrap().len(), 0);
     assert!(app.ui.panel.as_ref().unwrap().notice.contains("No model server was found"));
@@ -484,7 +484,7 @@ fn the_candidates_are_listed_under_the_rows_and_a_click_on_one_chooses_it() {
 #[test]
 fn a_start_the_host_could_not_make_is_a_sentence_and_a_word_the_window_does_not_know_is_said_as_it_came() {
     assert_eq!(refusal("busy"), "The host could not start it just now.", "a program that did not start (agy) is the host's `busy`");
-    assert_eq!(refusal("some_new_code"), "some_new_code");
+    assert_eq!(refusal("some_new_code"), "Something went wrong (some_new_code).");
 }
 
 #[test]

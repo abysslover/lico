@@ -94,7 +94,7 @@ pub(super) fn refusal_text(code: &str) -> String {
         "file_missing" => "That file no longer exists (press F5 to refresh).".into(),
         "file_not_regular" => "Only regular files are previewed (symlinks and special files are skipped).".into(),
         "file_unreadable" => "That file could not be read.".into(),
-        other => format!("Could not read ({other})."),
+        other => lico_gui_primitives::words::sentence(other),
     }
 }
 

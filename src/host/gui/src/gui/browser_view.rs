@@ -293,7 +293,7 @@ impl App {
             "engine_unsafe" => "the engine's folder can be written by others: it is not run".to_string(),
             "engine_not_pinned" => "the engine file is not the pinned release: it is not run".to_string(),
             "engine_failed" | "engine_fence" => "the engine could not start".to_string(),
-            other => format!("refused: {other}"),
+            other => lico_gui_primitives::words::clause(other),
         };
         self.ui.flash = Some(why);
         self.dirty = true;
@@ -509,7 +509,7 @@ impl App {
             h = format!("{h} | {text}");
         }
         if phase == "failed" {
-            h = format!("{h} | {} (open an address to start the engine again)", t.row["reason"].as_str().unwrap_or("the browser engine stopped"));
+            h = format!("{h} | {} (open an address to start the engine again)", lico_gui_primitives::words::tail(t.row["reason"].as_str().unwrap_or("the browser engine stopped")));
         }
         if t.row["no_font"] == json!(true) {
             h = format!("{h} | no Korean font found");

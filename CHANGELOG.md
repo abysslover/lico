@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.79 — 2026-12-26 (`M33-P04`)
+
+- **The window says why something did not work in plain words, not in codes:** `That folder is not there any more.` in place of `Cannot read (folder_missing)`, in the left column, the files window, the account screens and everywhere else. In the narrow left column the sentence goes on in the next row.
+- At the bottom an account that needs you says so: `account: sign in again`.
+- `lico-gui-primitives 0.0.11`, `lico-gui-terminal 0.0.5`.
+
 ## 0.10.78 — 2026-12-26 (`M33-P03`)
 
 - **The line over the box to write in says what a conversation waits for** also when its turn has ended and only a task in the background runs: `… waiting for the task that it started (12 m)`. Before, only the strip at the bottom said `waiting`.

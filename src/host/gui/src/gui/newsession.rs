@@ -192,7 +192,7 @@ fn refusal(code: &str) -> String {
         "option_unavailable" => "The installed program does not offer that model or effort.".into(),
         "bad_request" => "The host does not understand this request: it is an older build.".into(),
         "busy" => "The host could not start it just now.".into(),
-        other => local_rows::record_refusal(other).unwrap_or(other).to_string(),
+        other => local_rows::record_refusal(other).map_or_else(|| lico_gui_primitives::words::sentence(other), str::to_string),
     }
 }
 
@@ -255,7 +255,7 @@ impl App {
         let (of_model, of_effort) = if kind == "codex" { (codex_models, codex_efforts) } else { (&mut models, &mut efforts) };
         let (model, effort) = (chosen("model", of_model), chosen("effort", of_effort));
         p.notice = match (options["ok"] == json!(1), options["issue"].as_str()) {
-            (false, _) => format!("Could not ask the host for the choices: {}", options["error"].as_str().unwrap_or("unknown")),
+            (false, _) => format!("Could not ask the host for the choices: {}.", lico_gui_primitives::words::clause(options["error"].as_str().unwrap_or("unknown"))),
             (true, Some("help_unreadable")) => "The claude program's own help could not be read: only the default model and effort are offered.".into(),
             (true, Some(_)) => "The claude program's help was not recognised: only the default model and effort are offered.".into(),
             _ => String::new(),

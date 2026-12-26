@@ -586,7 +586,7 @@ fn a_refused_input_says_in_one_sentence_what_the_host_answered_and_always_that_t
 
 #[test]
 fn a_code_the_table_does_not_know_is_shown_as_the_word_the_host_used() {
-    assert_eq!(input_refusal("some_new_code"), "Not sent: the host answered some_new_code. The text is back in the box.");
+    assert_eq!(input_refusal("some_new_code"), "Not sent: something went wrong (some_new_code). The text is back in the box.");
 }
 
 #[test]

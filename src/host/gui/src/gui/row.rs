@@ -219,7 +219,7 @@ impl Row {
 
     pub fn header_line(&self, label: &str, now: u64, menu: bool, fallback_quota: Option<(Option<u8>, Option<u8>)>) -> String {
         let model = if self.model.is_empty() { "model not reported".to_string() } else { self.model.clone() };
-        let issue = if self.issue.is_empty() { String::new() } else { format!(" | account issue: {}", self.issue) };
+        let issue = if self.issue.is_empty() { String::new() } else { format!(" | account: {}", lico_gui_primitives::words::known(&self.issue).unwrap_or(&self.issue)) };
         let issue = if self.held_by.is_empty() { issue } else { format!("{issue} | {}", self.read_only_text()) };
         let mode = match self.mode.as_str() {
             "auto" => " | mode: auto (permissions skipped)",

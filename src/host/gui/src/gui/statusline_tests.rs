@@ -23,7 +23,7 @@ fn the_state_part_says_state_mode_and_issue_and_not_what_is_on_the_screen_alread
     let mut r = running("codex", "home", "working", "default");
     r.issue = "login needed".into();
     r.busy_since = 963;
-    assert_eq!(state_part(&r), "working | mode asks | account issue: login needed", "how long it works is said under the conversation; the issue last");
+    assert_eq!(state_part(&r), "working | mode asks | account: login needed", "how long it works is said under the conversation; the issue last");
     assert_eq!(state_part(&running("local", "", "idle", "auto")), "idle", "a local session has no provider mode");
     let mut far = running("codex", "home", "idle", "auto");
     far.ssh_host = "lab".into();
@@ -36,7 +36,7 @@ fn the_state_part_says_state_mode_and_issue_and_not_what_is_on_the_screen_alread
 fn a_strip_too_narrow_for_the_whole_state_takes_a_shorter_form_so_that_the_folder_keeps_its_room() {
     let mut r = running("claude", "work", "idle", "auto");
     r.issue = "login".into();
-    assert_eq!(state_forms(&r), ["idle | mode auto | account issue: login", "idle | account issue: login"], "the issue is never left out");
+    assert_eq!(state_forms(&r), ["idle | mode auto | account: login", "idle | account: login"], "the issue is never left out");
     assert_eq!(state_forms(&running("codex", "home", "idle", "")), ["idle"], "forms that come out the same are one");
     let forms = ["idle | a long part | mode auto", "idle | mode auto", "idle"].map(String::from);
     let cols = |f: &str| f.chars().count() + SEP_COLS;

@@ -222,7 +222,7 @@ def test_a_session_on_the_persons_own_login_opens_no_sign_in_screen_and_shows_no
             w.proc.stdin.flush()
             bring_to_front(w, made["session"])
             assert conn.call(op="input", session=made["session"], generation=made["generation"], request_id="n1", text="loggedout")["ok"] == 1
-            wait_for(lambda: "account issue: authentication_failed" in w.ui()["header"])      # the status line says it, as it always did
+            wait_for(lambda: "account: sign in again" in w.ui()["header"])      # the status line says it, as it always did
             for _ in range(8):
                 time.sleep(0.5)
                 assert w.ui()["panel"] is None, "the person's own login is not signed in to from Lico"

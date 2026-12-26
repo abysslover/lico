@@ -148,7 +148,7 @@ impl App {
             let err = reply["error"].as_str().unwrap_or("unknown").to_string();
             if let Some(p) = self.ui.panel.as_mut() {
                 p.last_error = err.clone();
-                p.notice = format!("Could not rename the account: {err}");
+                p.notice = format!("Could not rename the account: {}.", lico_gui_primitives::words::clause(&err));
             }
         }
     }
@@ -244,7 +244,7 @@ impl App {
                 p.notice = match err.as_str() {
                     "busy" | "no_conversation_yet" => "Not rebound: this session has no conversation to move yet, or is still running.".into(),
                     "stale_generation" => "Not rebound: the session changed since this panel opened; reopen it and try again.".into(),
-                    other => format!("Not rebound: {other}"),
+                    other => format!("Not rebound: {}.", lico_gui_primitives::words::clause(other)),
                 };
             }
         }
@@ -291,7 +291,7 @@ impl App {
             });
         } else {
             let err = reply["error"].as_str().unwrap_or("unknown");
-            self.ui.flash = Some(format!("Permission mode: {err}"));
+            self.ui.flash = Some(format!("Permission mode not changed: {}.", lico_gui_primitives::words::clause(err)));
         }
         self.dirty = true;
     }

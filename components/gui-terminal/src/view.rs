@@ -159,9 +159,8 @@ fn refusal(error: &str) -> String {
     match error {
         "tab_limit" => "eight terminals are open: close one first".into(),
         "shell_missing" => "no shell was found to start".into(),
-        e if e.starts_with("folder_") => format!("that folder cannot be used for a terminal ({e})"),
         "spawn_failed" | "pty_failed" => "the shell could not be started".into(),
-        other => format!("terminal refused: {other}"),
+        other => format!("the terminal was not opened: {}", lico_gui_primitives::words::clause(other)),
     }
 }
 

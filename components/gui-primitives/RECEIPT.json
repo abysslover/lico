@@ -5,23 +5,23 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.0,
+    "compile_s": 2.2,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
   "date": "2026-12-26",
-  "hash": "d61aa07e899dec22513a684712312d51be447a3ad2c004edaca0113e1c7d35b2",
+  "hash": "782ebe514a3641124ce4962912e0d7cd86471f59f34651b0d893bffe5854e0b8",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "258da877e40d3e0b9a222ed6e8209ca90a54daf4bcdbd302479cbdd214011f11"
+        "ea64874e8e9cfa561ae4e0b1adadca25e4303f78d37faa2032d5b554e094cf96"
       ],
       [
         "SPEC.md",
-        "f5ba66e41f079ceba5b254a406b1c299fa4d2a51f04bf2f8899b5876ecc153e7"
+        "5c958fc56b5b5f2918d9218d5dfa451784ccf4a2dd31aef068ddc24428b8ab40"
       ],
       [
         "src/controls.rs",
@@ -37,7 +37,7 @@
       ],
       [
         "src/lib.rs",
-        "508f2760d7c6aa737338848f2cc180b52ae47314cc710683c256f80920e758a5"
+        "d03490b29ad9620879df6f3a5f2ed7a7755fae93eb4990a58f39427f6fc6f273"
       ],
       [
         "src/look.rs",
@@ -64,6 +64,10 @@
         "69c5d478f071558be7fc161734abd7d2c05b80ebaeea75fe21111dc843b08a59"
       ],
       [
+        "src/words.rs",
+        "3fc02b92b9bbdc279d8a8525b4e56d59d02c67930fd5bbc36a152b544bd4620d"
+      ],
+      [
         "tests/contract.rs",
         "2016dcbe640fcb5937fef44c6719c25358cc0c52a10c41929d61e9d246eeac04"
       ]
@@ -72,12 +76,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 40,
+    "count": 41,
     "failed": 0,
     "ignored": 0,
-    "passed": 40
+    "passed": 41
   },
-  "surface_hash": "b5f74f9049afa026cf375356721f8c67aeda38f5aef32e2681725c5d6ff1e789",
+  "surface_hash": "69e44ecbb58fdad5f0588cdd4a99dc352eafe7b60bf5690a2d63a7a1394af33b",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.10"
+  "version": "0.0.11"
 }

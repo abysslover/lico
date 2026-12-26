@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.0,
+    "compile_s": 2.2,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
   "date": "2026-12-26",
-  "hash": "79001741e631c041803651dd8684d648c52277d65bd7cc9e75289b7ac2a6bdd6",
+  "hash": "3f917e878c37a3620fd9272f2be30b78a413006177e56f4a5b2c34cf407b1220",
   "inputs": {
     "dependencies": [
       {
-        "hash": "b5f74f9049afa026cf375356721f8c67aeda38f5aef32e2681725c5d6ff1e789",
+        "hash": "69e44ecbb58fdad5f0588cdd4a99dc352eafe7b60bf5690a2d63a7a1394af33b",
         "name": "lico-gui-primitives"
       },
       {
@@ -30,11 +30,11 @@
     "files": [
       [
         "Cargo.toml",
-        "acc8087aae8d0caa80b4177d915c6bdef3734909b242bbad01779a4268022cf6"
+        "002bc1069d7bf47b87749c39a4eaa708b38b9f6556ef7a1a7bff6a10101777cb"
       ],
       [
         "SPEC.md",
-        "4ed15ec8185dba3fa015bab4213ea879fdcb6ff9ee318acd9b104147c8308a61"
+        "cd1964e58967c31d7817592277cdc959f2e0f530da58d3c873a8da6b97b36021"
       ],
       [
         "src/agy.rs",
@@ -70,11 +70,11 @@
       ],
       [
         "src/view.rs",
-        "79db3f0972330fbe747b01a9d3d7eff9932a9edfd9b47b5b61a590ccd09223d2"
+        "fdca9d8fa51aa6aa4e13caa5fe9dff7e141e74a9f135ab13743b6f6e69e58cbb"
       ],
       [
         "src/view_tests.rs",
-        "8293891283d2982538ed1a6fefbca5aa40d2b4f9ec8663e732274a7d0ccf3097"
+        "16fbfb103e426a52b1c1fdc49117cf5d34dcba562b028c0c0bc78d7fbb1e9097"
       ],
       [
         "tests/contract.rs",
@@ -90,7 +90,7 @@
     "ignored": 0,
     "passed": 68
   },
-  "surface_hash": "a57ea8b46cf095e8bcc07e916cbd7bd7036074863c88f98a2c464a4e137fffea",
+  "surface_hash": "0083186bb8183b3f10db70094b7fad05505dd90e1f4f1283c2287ceebc195280",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.4"
+  "version": "0.0.5"
 }

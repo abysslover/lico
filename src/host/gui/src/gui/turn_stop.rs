@@ -26,7 +26,7 @@ pub(crate) fn said(reply: &Value) -> String {
         "option_unavailable" => "A turn of this session cannot be stopped.".into(),
         "read_only" => "Another program drives this conversation: stop it there.".into(),
         "session_disconnected" | "session_exited" => "The session is closed: nothing runs.".into(),
-        other => format!("Not stopped: {other}"),
+        other => format!("Not stopped: {}.", lico_gui_primitives::words::clause(other)),
     }
 }
 

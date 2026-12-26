@@ -218,11 +218,11 @@ fn what_stops_a_switch_is_said_in_a_sentence_and_nothing_is_said_when_it_can_be_
 }
 
 #[test]
-fn each_word_of_the_host_has_a_sentence_and_an_unknown_one_is_told_as_it_is() {
+fn each_word_of_the_host_has_a_sentence_and_another_one_has_the_words_of_the_table() {
     for (word, part) in [("busy", "turn is running"), ("stale_generation", "started again"), ("option_unavailable", "does not offer"), ("session_exited", "has ended"), ("session_disconnected", "not connected"), ("unknown_session", "is gone"), ("host_timeout", "did not answer"), ("host_unreachable", "did not answer")] {
         assert!(error_sentence(word).contains(part), "{word}: {}", error_sentence(word));
     }
-    assert_eq!(error_sentence("bad_request"), "Not changed: bad_request.");
+    assert_eq!(error_sentence("bad_request"), "Not changed: Lico could not carry that out as it was asked.");
 }
 
 // the window with a host that answers from a script

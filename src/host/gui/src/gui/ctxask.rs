@@ -164,7 +164,7 @@ impl App {
                     None if reply["ok"] == json!(1) => "The session goes on in an empty context.".into(),
                     Some("no_conversation_yet") => "Not done: nothing was said in this session yet.".into(),
                     Some("read_only") => "Not done: another program drives this conversation.".into(),
-                    code => format!("Not done: the host answered {}. If the session is closed, Ctrl+R brings it back.", code.unwrap_or("nothing")),
+                    code => format!("Not done: {}. If the session is closed, Ctrl+R brings it back.", lico_gui_primitives::words::clause(code.unwrap_or("host_unreachable"))),
                 });
                 self.send("{\"op\":\"status\"}");
             }

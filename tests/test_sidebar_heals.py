@@ -9,12 +9,14 @@ column stayed so; now it asks again once a second and fills in when the socket o
 from __future__ import annotations
 
 import os
+import re
 import signal
 import time
 from pathlib import Path
 
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO
+from lico_protocol import v1
 from tests.adapter_helpers import usual_umask, wait_for
 
 
@@ -38,3 +40,11 @@ def test_the_left_column_whose_first_listing_found_no_host_asks_again_and_fills_
             assert filled["total_entries"] > 0, "the listing came with the folder: both are set when the answer is handled"
             drawn = wait_for(lambda: (sb := w.ui()["sidebar"]) and sb["entries"] and sb, timeout=10)   # the lines are reported once they are drawn, a frame later
             assert len(drawn["entries"]) > 0 and drawn["cwd"] == filled["cwd"]
+
+
+def test_every_code_of_the_protocol_has_plain_words_in_the_window():
+    """M33-P04, the owner's words of 2026-12-26, "코드를 쉬운말로 수정": a person is not shown `folder_missing`."""
+    table = Path("components/gui-primitives/src/words.rs").read_text(encoding="utf-8")
+    said = {code: words for codes, words in re.findall(r'^ +("[a-z_" |]+") => "([^"]+)",$', table, re.M) for code in re.findall(r"[a-z_]+", codes)}
+    assert not [code for code in v1.ERRORS if code not in said], "a code without words"
+    assert not [words for words in said.values() if re.search(r"[a-z]_[a-z]", words)], "words that hold a code"

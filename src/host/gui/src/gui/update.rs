@@ -261,7 +261,7 @@ fn why(error: &str) -> &str {
         "bad_request" => "it has no conversation to resume yet",
         "stale_generation" => "it changed meanwhile",
         "unknown_session" => "the new host does not know it",
-        other => other,
+        other => lico_gui_primitives::words::known(other).unwrap_or(other),
     }
 }
 

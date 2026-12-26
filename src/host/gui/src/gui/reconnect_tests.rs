@@ -174,7 +174,7 @@ fn a_refused_resume_gives_the_text_back_with_a_sentence_and_sends_no_input() {
         ("stale_generation", "Not sent: the session changed meanwhile; look at it and send again. The text is back in the box."),
         ("busy", "Not sent: the session could not be reconnected: the host could not take it just now. The text is back in the box."),
         ("folder_gone", "Not sent: the session could not be reconnected: the folder of the session is not usable any more. The text is back in the box."),
-        ("some_new_code", "Not sent: the session could not be reconnected: the host answered some_new_code. The text is back in the box."),
+        ("some_new_code", "Not sent: the session could not be reconnected: something went wrong (some_new_code). The text is back in the box."),
     ];
     for (code, said) in table {
         let (mut app, mut host) = window();

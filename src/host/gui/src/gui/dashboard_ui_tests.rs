@@ -115,7 +115,7 @@ fn only_a_page_of_cards_is_shown_and_the_pages_turn_by_clicks_on_the_edge_lines(
 fn a_refusal_of_the_host_is_said_in_plain_words() {
     assert_eq!(refusal("stale"), "This card changed. Look again.");
     assert_eq!(refusal("host_timeout"), "The host did not answer in time.");
-    assert_eq!(refusal("weird"), "not sent (weird)");
+    assert_eq!(refusal("weird"), "Not sent: something went wrong (weird).");
 }
 
 #[test]

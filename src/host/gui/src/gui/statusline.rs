@@ -59,7 +59,7 @@ fn issue_part(row: &Row) -> String {
     if row.issue.is_empty() {
         String::new()
     } else {
-        format!(" | account issue: {}", row.issue)
+        format!(" | account: {}", lico_gui_primitives::words::known(&row.issue).unwrap_or(&row.issue))
     }
 }
 

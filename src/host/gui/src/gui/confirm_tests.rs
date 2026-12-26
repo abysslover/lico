@@ -155,7 +155,7 @@ fn a_deleted_session_leaves_the_screen_the_list_the_draft_and_the_bookkeeping_an
 #[test]
 fn a_close_the_host_refuses_for_want_of_a_conversation_is_said_in_the_windows_words() {
     assert_eq!(why("no_conversation_yet"), "this session has no conversation to come back to yet");
-    assert_eq!(why("bad_request"), "the host answered bad_request"); // a malformed request is no longer taken for it
+    assert_eq!(why("bad_request"), "Lico could not carry that out as it was asked"); // a malformed request is no longer taken for it
 }
 
 #[test]
@@ -236,7 +236,7 @@ fn a_refused_deletion_says_who_has_the_chat_open_and_a_deletion_whose_record_sta
     assert_eq!(why("record_held"), "another Lico has this conversation open right now; close it there, or try again in a minute");
     assert_eq!(deleted(&json!({"ok": 1, "session": "session-s0"})), "Session deleted.");
     assert_eq!(deleted(&json!({"ok": 1, "session": "session-s0", "kept_there": {"ssh_host": "gpu-box", "error": "ssh_unreachable"}})), "Session deleted here. Its conversation stays on gpu-box: that computer did not answer.");
-    assert_eq!(deleted(&json!({"ok": 1, "session": "session-s0", "kept_there": {"ssh_host": "gpu-box", "error": "remote_python_missing"}})), "Session deleted here. Its conversation stays on gpu-box: that computer answered remote_python_missing.");
+    assert_eq!(deleted(&json!({"ok": 1, "session": "session-s0", "kept_there": {"ssh_host": "gpu-box", "error": "remote_python_missing"}})), "Session deleted here. Its conversation stays on gpu-box: that computer has no python3, which Lico needs there.");
     // the question stays open with the reason when the host refuses (here: no host answers at all)
     let mut app = open("disconnected", "idle", "/srv/work");
     (app.ui.rows[0].provider, app.ui.rows[0].ssh_host) = ("local".into(), "gpu-box".into());

@@ -94,7 +94,7 @@ pub(crate) fn refusal(code: &str) -> String {
         "record_compressed" => "the record of this conversation is compressed in a way Lico does not decode".into(),
         "unknown_account" => "the account of this conversation is gone".into(),
         "host_unreachable" | "host_timeout" => "the host did not answer in time".into(),
-        other => format!("not continued ({other})"),
+        other => lico_gui_primitives::words::clause(other),
     }
 }
 

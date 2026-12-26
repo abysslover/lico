@@ -321,7 +321,7 @@ impl App {
             f.scan_req = 0;
             f.scan_host = None;
             if reply["ok"] != json!(1) {
-                p.notice = format!("Could not look for servers: {}", reply["error"].as_str().unwrap_or("unknown"));
+                p.notice = format!("Could not look for servers: {}.", lico_gui_primitives::words::clause(reply["error"].as_str().unwrap_or("unknown")));
                 return;
             }
             let host = f.local_host().map(str::to_string);

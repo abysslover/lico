@@ -95,7 +95,7 @@ pub(super) fn chats_error_text(code: &str) -> String {
         "record_not_found" => "That conversation is no longer on that computer.".into(),
         "record_format" => "That conversation has no note of its server and model on that computer, so it cannot be opened from here.".into(),
         "ssh_unreachable" => "That computer cannot be reached now.".into(),
-        other => super::local_rows::record_refusal(other).map_or_else(|| other.to_string(), str::to_string),
+        other => super::local_rows::record_refusal(other).map_or_else(|| lico_gui_primitives::words::sentence(other), str::to_string),
     }
 }
 
@@ -105,7 +105,7 @@ fn put_away_error(code: &str) -> String {
         "busy" => "It is at work now. Archive it when the answer is done.".into(),
         "bot_pinned" => "This is a pinned Bot, which always lives. Unpin it first.".into(),
         "unknown_op" => chats_error_text(code),
-        other => format!("Could not change the archive: {other}"),
+        other => format!("Could not change the archive: {}.", lico_gui_primitives::words::clause(other)),
     }
 }
 
@@ -392,7 +392,7 @@ impl App {
                 self.ui.sidebar.chats.pending_req = 0;
                 self.ui.sidebar.chats.loading = false;
                 if reply["ok"] != json!(1) {
-                    self.ui.sidebar.chats.error = Some(chats_error_text(reply["error"].as_str().unwrap_or("unknown")));
+                    self.ui.sidebar.chats.error = Some(reply["error"].as_str().unwrap_or("unknown").to_string()); // the code: it is said in words where it is drawn
                     self.dirty = true;
                     return;
                 }
@@ -587,7 +587,7 @@ impl App {
         } else if chats_loading && items.is_empty() {
             controls.text(fs, swash, buf, width, height, 6.0 * s, y, x_right as i32, "Loading chats...", muted);
         } else if let Some(ref err) = chats_err.filter(|_| items.is_empty()) {
-            controls.text(fs, swash, buf, width, height, 6.0 * s, y, x_right as i32, &clip_cols(&format!("Cannot read ({err})"), max_cols), Color::rgb(0xF0, 0x76, 0x76));
+            super::sidebar_render::said_in_rows(controls, fs, swash, buf, (width, height), [6.0 * s, y, x_right, nav_y], lh, &chats_error_text(err), max_cols);
         } else if items.is_empty() {
             let msg = if filter.trim().is_empty() {
                 "(no chats yet)"
@@ -748,15 +748,15 @@ mod tests {
     }
 
     #[test]
-    fn a_host_that_does_not_know_the_operation_is_explained_and_other_codes_pass_through() {
+    fn a_host_that_does_not_know_the_operation_is_explained_and_other_codes_are_said_in_words() {
         let text = chats_error_text("unknown_op");
         assert!(text.contains("another build") && text.contains("lico host stop"), "{text}");
-        assert_eq!(chats_error_text("folder_missing"), "folder_missing");
+        assert_eq!(chats_error_text("folder_missing"), "That folder is not there any more.");
     }
 
     #[test]
     fn a_conversation_that_cannot_be_archived_is_said_in_words() {
-        for code in ["busy", "bot_pinned", "unknown_op"] {
+        for code in ["busy", "bot_pinned", "unknown_op", "archive_unwritable"] {
             let words = put_away_error(code);
             assert!(words.ends_with('.') && !words.contains(code), "{code}: {words}");
         }

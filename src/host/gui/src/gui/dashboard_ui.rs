@@ -135,7 +135,7 @@ pub(crate) fn refusal(code: &str) -> String {
         "unknown_option" | "bad_option" => "That option is not on this card. Look again.".into(),
         "unknown_project_or_card" | "not_found" => "That card is gone. Look again.".into(),
         "host_unreachable" | "host_timeout" => "The host did not answer in time.".into(),
-        other => format!("not sent ({other})"),
+        other => format!("Not sent: {}.", lico_gui_primitives::words::clause(other)),
     }
 }
 

@@ -383,7 +383,7 @@ impl App {
         let reply = self.host_call(json!({"op": "account.login.start", "account": account, "method": method}));
         if let Some(p) = self.ui.panel.as_mut() {
             p.step = Step::Login;
-            p.notice = if reply["ok"] == json!(1) { String::new() } else { format!("Could not start the sign-in: {}", reply["error"].as_str().unwrap_or("unknown")) };
+            p.notice = if reply["ok"] == json!(1) { String::new() } else { format!("Could not start the sign-in: {}.", lico_gui_primitives::words::clause(reply["error"].as_str().unwrap_or("unknown"))) };
             p.login = json!({"state": "starting"});
             p.opened = false; // a new attempt
         }
@@ -610,7 +610,7 @@ impl App {
                         p.notice = "Account added. Press S to sign in.".into();
                     }
                 } else if let Some(p) = self.ui.panel.as_mut() {
-                    p.notice = format!("Could not create the account: {}", reply["error"].as_str().unwrap_or("unknown"));
+                    p.notice = format!("Could not create the account: {}.", lico_gui_primitives::words::clause(reply["error"].as_str().unwrap_or("unknown")));
                 }
             }
             Step::Login => {
@@ -722,7 +722,7 @@ impl App {
                 let reply = self.host_call(json!({"op": "account.default", "account": account}));
                 self.load_accounts();
                 if let Some(p) = self.ui.panel.as_mut() {
-                    p.notice = if reply["ok"] == json!(1) { "Now the default.".into() } else { format!("Not changed: {}", reply["error"].as_str().unwrap_or("unknown")) };
+                    p.notice = if reply["ok"] == json!(1) { "Now the default.".into() } else { format!("Not changed: {}.", lico_gui_primitives::words::clause(reply["error"].as_str().unwrap_or("unknown"))) };
                 }
             }
             'd' | 'e' => {
@@ -750,7 +750,7 @@ impl App {
                         p.notice = "Removed. The provider's own login was not revoked.".into();
                     }
                 } else if let Some(p) = self.ui.panel.as_mut() {
-                    p.notice = format!("Not removed: {}", reply["error"].as_str().unwrap_or("unknown"));
+                    p.notice = format!("Not removed: {}.", lico_gui_primitives::words::clause(reply["error"].as_str().unwrap_or("unknown")));
                 }
             }
             _ => {}

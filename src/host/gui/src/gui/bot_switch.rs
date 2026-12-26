@@ -110,7 +110,7 @@ pub(crate) fn words(pin: bool, code: &str) -> String {
         "unknown_session" | "unknown_bot" => "the session is gone".to_string(),
         "stale_generation" | "generation_mismatch" => "the session has changed; try again".to_string(),
         "host_unreachable" | "host_timeout" => "the host did not answer in time".to_string(),
-        other => format!("not done ({other})"),
+        other => lico_gui_primitives::words::clause(other),
     };
     format!("{what}: {why}")
 }
@@ -182,7 +182,7 @@ mod tests {
             assert!(line.starts_with("Pin: ") && !line.contains(code), "{code}: {line}");
         }
         assert_eq!(words(false, "busy"), "Unpin: wait until the answer is done");
-        assert_eq!(words(true, "odd_code"), "Pin: not done (odd_code)");
+        assert_eq!(words(true, "odd_code"), "Pin: something went wrong (odd_code)");
     }
 
     #[test]

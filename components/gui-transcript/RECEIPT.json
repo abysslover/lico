@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.0,
+    "compile_s": 2.2,
     "peak_mib": 18.0,
-    "wall_s": 0.25
+    "wall_s": 0.26
   },
   "date": "2026-12-26",
-  "hash": "7842f2878ce42e879dfd3c8877be7e6016079da4d892d23f6c53f3614eb71d24",
+  "hash": "6e105178d4356284cab44e021bf8327aba9064cccc358ebfbf351d39938b8e6a",
   "inputs": {
     "dependencies": [
       {
@@ -18,7 +18,7 @@
         "name": "lico-core"
       },
       {
-        "hash": "b5f74f9049afa026cf375356721f8c67aeda38f5aef32e2681725c5d6ff1e789",
+        "hash": "69e44ecbb58fdad5f0588cdd4a99dc352eafe7b60bf5690a2d63a7a1394af33b",
         "name": "lico-gui-primitives"
       },
       {
@@ -102,7 +102,7 @@
     "ignored": 0,
     "passed": 93
   },
-  "surface_hash": "80952bd595b693fc867aac0c9333dd53ae7350408ae458690ae53a638e18922f",
+  "surface_hash": "89738d03b0f0d775f0247e665a2421cc828a86f1be983b55497a0f6f85ed0c45",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.7"
 }

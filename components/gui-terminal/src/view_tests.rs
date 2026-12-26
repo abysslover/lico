@@ -140,7 +140,7 @@ fn a_refused_open_says_why_in_the_words_of_the_window() {
     assert_eq!(a.flash.as_deref(), Some("eight terminals are open: close one first"));
     assert!(a.term.tabs.is_empty() && !view::active(&a));
     view::on_async(&mut a, TermJob::Open, json!({"ok": 0, "error": "folder_missing"}));
-    assert!(a.flash.as_deref().unwrap().contains("folder cannot be used"), "{:?}", a.flash);
+    assert!(a.flash.as_deref().unwrap().contains("that folder is not there any more"), "{:?}", a.flash);
 }
 
 #[test]

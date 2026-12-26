@@ -158,7 +158,7 @@ fn error_sentence(error: &str) -> String {
         "unknown_session" => "The session is gone.".into(),
         "read_only" => "Another program has this conversation open: it is read only here.".into(),
         "host_timeout" | "host_unreachable" => "The host did not answer in time.".into(),
-        other => format!("Not changed: {other}."),
+        other => format!("Not changed: {}.", lico_gui_primitives::words::clause(other)),
     }
 }
 

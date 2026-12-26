@@ -253,19 +253,19 @@ changes = 5
 [[solid]]
 file = "components/gui-primitives/src/theme.rs"
 source = "ac53faaf599d87434d2cdc7e48c3492aa2b2b0dd7de7c8338dce0448327e5a74"
-tests = "7c1eb1934447b903d9c8aae248a89be3148ca507176b4ab6d18beb36606f5851"
+tests = "ee4253b7defd8fea58705725ae701632597938920110a947782a7d7348b05e3b"
 changes = 9
 
 [[solid]]
 file = "components/gui-terminal/src/agy.rs"
 source = "e3e548ca7f264a9a18fe1a89efcb550a364aba0af883fbf264182b71adeade5a"
-tests = "3463bcaf75a201dcfa1a1110e65fee534c2d798d2d8a20f7f122536814f8d6e9"
+tests = "d8baee650ab8564bbff16efb3c224b39307efeb225c110388c6d64612bdc2125"
 changes = 2
 
 [[solid]]
 file = "components/gui-terminal/src/keys.rs"
 source = "09bd55524eee0a4554efd2f0f11ada2eb5c3879abc6e1a69e2071fb1db34c6fa"
-tests = "3463bcaf75a201dcfa1a1110e65fee534c2d798d2d8a20f7f122536814f8d6e9"
+tests = "d8baee650ab8564bbff16efb3c224b39307efeb225c110388c6d64612bdc2125"
 changes = 6
 
 [[solid]]

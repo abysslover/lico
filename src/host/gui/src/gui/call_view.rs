@@ -363,7 +363,7 @@ impl App {
                     if self.ui.calls.active_call.as_deref() == Some(call_id.as_str()) && self.ed.is_empty() {
                         self.ed.put(&text);
                     }
-                    self.ui.flash = Some(format!("Call Room send refused: {err}"));
+                    self.ui.flash = Some(format!("Not sent to the Call Room: {}.", lico_gui_primitives::words::clause(err)));
                     self.dirty = true;
                 }
             }

@@ -478,7 +478,7 @@ fn choosing_the_terminal_toolbar_icon_opens_a_shell_at_once_with_no_step_and_no_
     let mut app = opened(false, &[]);
     app.toolbar_click("new_terminal");
     assert!(app.ui.panel.is_none(), "the panel is gone: the Terminal icon has no step after it");
-    assert!(app.ui.flash.as_deref().is_some_and(|f| f.contains("terminal refused")), "(no host answers here, and the window says so): {:?}", app.ui.flash);
+    assert!(app.ui.flash.as_deref().is_some_and(|f| f.contains("the terminal was not opened")), "(no host answers here, and the window says so): {:?}", app.ui.flash);
     let mut with_accounts = both();
     with_accounts.toolbar_click("new_terminal");
     assert!(with_accounts.ui.panel.is_none(), "the same with accounts: nothing is asked");

@@ -54,7 +54,7 @@ fn deleted(reply: &serde_json::Value) -> String {
     let there = &reply["kept_there"];
     match (there["ssh_host"].as_str(), there["error"].as_str()) {
         (Some(host), Some("ssh_unreachable")) => format!("Session deleted here. Its conversation stays on {host}: that computer did not answer."),
-        (Some(host), code) => format!("Session deleted here. Its conversation stays on {host}: that computer answered {}.", code.unwrap_or("nothing")),
+        (Some(host), code) => format!("Session deleted here. Its conversation stays on {host}: {}.", lico_gui_primitives::words::clause(code.unwrap_or("remote_timeout"))),
         _ => "Session deleted.".into(),
     }
 }
@@ -67,7 +67,7 @@ fn why(error: &str) -> String {
         "record_held" => "another Lico has this conversation open right now; close it there, or try again in a minute".into(),
         "unknown_session" => "the host does not know it any more".into(),
         "host_unreachable" | "host_timeout" => "the host did not answer".into(),
-        other => format!("the host answered {other}"),
+        other => lico_gui_primitives::words::clause(other),
     }
 }
 

@@ -68,7 +68,7 @@ pub fn failure(error: &str) -> String {
         folder if folder.starts_with("folder_") => "the folder of the session is not usable any more".into(),
         "host_unreachable" => "the host did not answer".into(),
         "host_timeout" => "the host did not answer in time; the text may have been delivered, so look at the other session before sending it again".into(),
-        other => format!("the host answered {other}"),
+        other => lico_gui_primitives::words::clause(other),
     }
 }
 
@@ -96,7 +96,7 @@ pub fn input_refusal(error: &str) -> String {
         "session_disconnected" => "that session was closed meanwhile; press Enter again to reconnect it and send".into(),
         "stale_generation" => "the session changed meanwhile; look at it and send again".into(),
         "version_unsupported" | "unknown_op" => "this window and the host do not understand each other (they are not the same build); restart the window".into(),
-        other => format!("the host answered {other}"),
+        other => lico_gui_primitives::words::clause(other),
     };
     format!("Not sent: {sentence}. The text is back in the box.")
 }

@@ -109,7 +109,7 @@ fn each_word_of_the_host_has_a_sentence_and_an_unknown_one_is_told_as_it_is() {
     for (word, part) in [("bad_request", "one to eight words"), ("busy", "busy"), ("record_not_found", "gone"), ("host_timeout", "did not answer"), ("host_unreachable", "did not answer")] {
         assert!(refusal(word).contains(part), "{word}: {}", refusal(word));
     }
-    assert_eq!(refusal("weird"), "not searched (weird)");
+    assert_eq!(refusal("weird"), "Not searched: something went wrong (weird).");
 }
 
 // the lines

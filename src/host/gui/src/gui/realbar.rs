@@ -143,7 +143,7 @@ impl App {
             }
         } else {
             let err = reply["error"].as_str().unwrap_or("failed");
-            self.ui.flash = Some(format!("Virtual display: {err}."));
+            self.ui.flash = Some(format!("Virtual display: {}.", lico_gui_primitives::words::clause(err)));
         }
         self.dirty = true;
     }

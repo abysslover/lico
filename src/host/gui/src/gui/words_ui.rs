@@ -91,7 +91,7 @@ pub(crate) fn refusal(code: &str) -> String {
         "remote_python_missing" => "That computer has no python3, which the search there needs.".into(),
         "record_refused" => "The folder of the chats on that computer is open to other people, so it is not read.".into(),
         "remote_failed" => "That computer could not search its chats.".into(),
-        other => format!("not searched ({other})"),
+        other => format!("Not searched: {}.", lico_gui_primitives::words::clause(other)),
     }
 }
 

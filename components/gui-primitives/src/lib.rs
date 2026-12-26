@@ -7,6 +7,7 @@ pub mod look;
 pub mod pixels;
 pub mod scroll;
 pub mod theme;
+pub mod words;
 
 /// Default monospace font size in logical pixels.
 pub const FONT_PX: f32 = 14.0;
