@@ -13,6 +13,6 @@ fn the_shared_table_of_provider_text_gives_the_records_it_lists() {
     };
     let rows: Vec<_> = table["rows"].as_array().unwrap().iter().chain(table["long"].as_array().unwrap()).collect();
     assert!(rows.len() > 90);
-    let wrong: Vec<&str> = rows.into_iter().filter(|row| agent_record(&text(&row["line"]), 4096) != text(&row["record"])).map(|row| row["why"].as_str().unwrap()).collect();
+    let wrong: Vec<&str> = rows.into_iter().filter(|row| agent_record(&text(&row["line"]), lico_core::wire::MAX_INPUT_TEXT) != text(&row["record"])).map(|row| row["why"].as_str().unwrap()).collect();
     assert_eq!(wrong, Vec::<&str>::new());
 }

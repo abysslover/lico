@@ -16,6 +16,19 @@ fn a_session_is_orange_from_400_mb_and_red_from_500_by_its_largest_single_proces
 }
 
 #[test]
+fn a_conversation_is_orange_from_160k_tokens_and_red_from_200k_and_sooner_in_a_small_window() {
+    let l = ContextLimits::default();
+    assert_eq!((l.warn, l.limit), (160_000, 200_000));
+    let of = |used, size| l.level(used, size);
+    assert_eq!((of(159_999, None), of(160_000, None), of(199_999, None), of(200_000, None)), (Level::Ok, Level::Orange, Level::Orange, Level::Red));
+    assert_eq!((of(199_999, Some(1_000_000)), of(200_000, Some(1_000_000))), (Level::Orange, Level::Red), "the tokens count, not the part of the window");
+    let small = Some(100_000);
+    assert_eq!((of(69_999, small), of(70_000, small), of(89_999, small), of(90_000, small)), (Level::Ok, Level::Orange, Level::Orange, Level::Red));
+    let pair = |warn, limit| ContextLimits { warn, limit }.valid();
+    assert!(pair(1, 2) && !pair(0, 2) && !pair(2, 2) && !pair(3, 2));
+}
+
+#[test]
 fn the_machine_is_orange_under_20_percent_available_and_red_under_10() {
     let total = 20 * 1024 * 1024; // divisible by 20, so that 20 and 10 percent are whole numbers
     assert_eq!(machine_level(total / 5, total), Level::Ok, "exactly 20 percent is not under it");

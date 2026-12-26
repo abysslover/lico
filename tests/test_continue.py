@@ -12,6 +12,7 @@ from pathlib import Path
 
 from lico_measure.p02 import HOSTD_DIR, ProtoConn as Conn, cli, read_log, start
 from lico_measure.rig import REPO, private_dir
+from lico_protocol import v1
 
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.domain_helpers import (
@@ -116,5 +117,85 @@ def test_what_cannot_be_continued_is_refused_by_name_over_the_socket_the_http_do
             status, over_http = _http(host.http_port, "POST", "/v1", token, {"op": "session.continue", "session": said, "kind": "agy"})
             assert status == 200 and over_http["ok"] == 1 and over_http["from"] == said and over_http["kind"] == "agy", (status, over_http)
             assert json.loads(cli(host, "session", "continue", said, "claude").stdout)["kind"] == "claude"
+        finally:
+            host.stop()
+
+
+# ---- the same session in an empty context (`session.renew`, M31-P07v): "Exit and Continue" of `doc/runbooks/session_exit_and_restart.md`
+
+def test_a_session_goes_on_in_an_empty_context_as_the_same_session_and_its_program_is_told_the_last_turns():
+    with private_dir() as directory:
+        folder = Path(directory) / "work"
+        folder.mkdir()
+        (folder / "STATE.md").write_text("the parser is half done\n")
+        host, log = three_programs(directory)
+        try:
+            conn = Conn(host.socket)
+            for kind in ("claude", "codex", "agy"):
+                sid = session_with_a_turn(conn, log, folder, kind, f"writer-{kind}")
+                before, count = provider_of(conn, sid), len(conn.call(op="status")["sessions"])
+                assert conn.call(op="session.renew", session=sid, generation=before["generation"] + 5)["error"] == "stale_generation"
+                reply = conn.call(op="session.renew", session=sid, generation=before["generation"])
+                assert reply["ok"] == 1 and v1.validate_response("session.renew", reply) == [], (kind, reply)
+                after = provider_of(conn, sid)
+                assert reply["session"] == sid and after["generation"] == reply["generation"] == before["generation"] + 1, "the same session, a new execution"
+                assert [after.get(k) for k in ("name", "cwd", "provider", "mode", "model")] == [before.get(k) for k in ("name", "cwd", "provider", "mode", "model")], (before, after)
+                assert after["state"] == "running" and len(conn.call(op="status")["sessions"]) == count, "no session was made or left"
+                wait_for(lambda: any("Then wait for the person." in line for line in lines(log, sid)), timeout=20)
+                record = lines(log, sid)
+                told = [l for l in record[next(i for i, l in enumerate(record) if l.startswith("[new context]")):] if l.startswith(">> ")]
+                assert told[0].startswith(">> [from lico | ") and told[0].endswith("| new context]"), told[:2]
+                answer = f"echo: {told[0][3:]}"                                 # the record shows the beginning of a long input; the double says back all it was told
+                text = "\n".join(record[record.index(answer):])
+                assert "  fix the build" in text and "  echo: fix the build" in text and "The person:" in text and "  the parser is half done" in text and str(folder.resolve()) in text and reply["path"] in text, text
+                assert "echo: fix the build" in Path(reply["path"]).read_text() and oct(Path(reply["path"]).stat().st_mode & 0o777) == "0o600"
+                assert any(l.startswith("[host notice]") for l in record), "the hand-over is a notice: the chat shows the line of the new context, not the text"
+        finally:
+            host.stop()
+
+
+def test_a_renewal_of_a_turn_that_runs_says_go_on_and_what_cannot_be_renewed_is_refused_with_nothing_ended():
+    with private_dir() as directory:
+        folder = Path(directory) / "work"
+        folder.mkdir()
+        host, log = three_programs(directory)
+        try:
+            conn = Conn(host.socket)
+            fresh = conn.call(op="session.create", kind="claude", cwd=str(folder))
+            refused = conn.call(op="session.renew", session=fresh["session"], generation=fresh["generation"])
+            assert refused["error"] == "no_conversation_yet" and provider_of(conn, fresh["session"])["state"] == "running", refused
+            assert conn.call(op="session.renew", session="s0000000000000000", generation=1)["error"] == "unknown_session"
+            sid = session_with_a_turn(conn, log, folder, "agy", "writer")
+            person_says(conn, sid, provider_of(conn, sid)["generation"], "stall")
+            wait_for(lambda: any("stalling" in line for line in lines(log, sid)), timeout=20)
+            assert cli(host, "session", "renew", sid).returncode == 0
+            wait_for(lambda: any("Your turn was cut by this." in line for line in lines(log, sid)), timeout=20)
+        finally:
+            host.stop()
+
+
+def test_compact_waits_for_the_end_of_the_turn_is_said_in_the_record_and_the_same_program_goes_on():
+    with private_dir() as directory:
+        folder = Path(directory) / "work"
+        folder.mkdir()
+        host, log = three_programs(directory)
+        try:
+            conn = Conn(host.socket)
+            fill = {"claude": "tokens:301000:10:0:1050000", "codex": "tokens:301000:10:301000:1050000", "agy": "fill:301000"}
+            for kind in ("claude", "codex", "agy"):
+                sid = session_with_a_turn(conn, log, folder, kind, f"writer-{kind}")
+                generation = provider_of(conn, sid)["generation"]
+                person_says(conn, sid, generation, fill[kind])
+                wait_for(lambda: (provider_of(conn, sid).get("context") or {}).get("used") == 301000, timeout=20)
+                person_says(conn, sid, generation, "/compact")
+                wait_for(lambda: any(line.startswith("[compacted]") for line in lines(log, sid)), timeout=20)
+                held = (provider_of(conn, sid).get("context") or {}).get("used")
+                assert held == {"claude": 9000, "codex": 5600, "agy": None}[kind], "agy says it with its next answer"
+                assert provider_of(conn, sid)["generation"] == generation and provider_of(conn, sid)["state"] == "running"
+            person_says(conn, sid, generation, "stall")
+            wait_for(lambda: any("stalling" in line for line in lines(log, sid)), timeout=20)
+            reply = conn.call(op="input", session=sid, generation=generation, request_id="later", text="/compact")
+            assert reply["ok"] == 1
+            assert conn.call(op="input.status", session=sid, request_id="later")["state"] == "accepted", "it is no word into the turn that runs"
         finally:
             host.stop()

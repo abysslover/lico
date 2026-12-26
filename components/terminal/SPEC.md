@@ -1,4 +1,4 @@
-# lico-terminal 0.0.2: the specification
+# lico-terminal 0.0.3: the specification
 
 **Purpose.** Open a shell on a pty, keep the emulator (`lico-vt`) that reads what the shell writes, and answer seven operations on the terminals of one host: a table of at most eight terminals, each with a reader, a scrollback and a seq that tells a watcher what changed; a close that hangs the group up first and ends it after a second; and a short list of names of the host's environment for the shell, and nothing else. It knows nothing of sessions, accounts, sockets or the host's lists of operations; the folder a terminal opens in is checked by whoever hosts it.
 
@@ -41,8 +41,12 @@ The codes above, as `&'static str`; the component never panics on a request that
 
 ## Versioning
 
-A change of an operation's fields or replies, of the environment list, of the limits, or of how a close ends a group is a new version; the host pins `=0.0.2` (the path dependency and the receipt).
+A change of an operation's fields or replies, of the environment list, of the limits, or of how a close ends a group is a new version; the host pins `=0.0.3` (the path dependency and the receipt).
 
 ## Tests
 
 Unit tests (`src/tests.rs`, 31, and `src/tests/agent_tests.rs`, 6; moved whole with the code): the encoding of keys and the mouse, the environment, the choice of the shell, the validators, and the real thing, a pty with a small shell script on the other side, run one at a time because they count the pty descriptors of the process. The contract (`tests/contract.rs`, 8, the public names only): the seven operations round trip through `run`; the folder is the one the host checks and its refusal is the reply and starts nothing; the ninth terminal and the room a close makes; `close_all` releases a waiting watch; the names and the limits written out; the validator accepts exactly the fields of each operation; the short environment; the shell asked for is never replaced. The two tests that need the host's own hubs (its list of operations and the socket-only door, and the handle that is not the host's `Shared`) are the host's (`terminal_hubs_tests`).
+
+## Changes
+
+0.0.3: the folder is looked at before the table of the terminals is taken (M31-P07w).

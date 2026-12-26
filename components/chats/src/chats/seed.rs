@@ -347,19 +347,31 @@ pub(crate) fn turn_lines(is_user: bool, text: &str) -> Vec<String> {
     lines_of(is_user, text, MAX_LINES_PER_TURN)
 }
 
+/// The same for a page of agy's store, where a saying has `lico_agy_store::LINES` numbers: a longer one says in its last line how much is not there.
+pub(crate) fn page_lines(is_user: bool, text: &str) -> Vec<String> {
+    lines_of(is_user, text, lico_agy_store::LINES)
+}
+
 fn lines_of(is_user: bool, text: &str, most: usize) -> Vec<String> {
-    text.lines()
-        .take(most)
+    let total = text.lines().count();
+    let shown = if total > most { most - 1 } else { total };
+    let mut lines: Vec<String> = text
+        .lines()
+        .take(shown)
         .enumerate()
         .map(|(idx, raw_line)| {
             if is_user {
                 let prefix = if idx == 0 { ">> " } else { ">>   " };
-                clip(&sanitize(&format!("{prefix}{raw_line}")), 4096)
+                clip(&sanitize(&format!("{prefix}{raw_line}")), lico_core::wire::MAX_INPUT_TEXT)
             } else {
-                lico_text::leads::agent_record(raw_line, 4096)
+                lico_text::leads::agent_record(raw_line, lico_core::wire::MAX_INPUT_TEXT)
             }
         })
-        .collect()
+        .collect();
+    if shown < total {
+        lines.push(format!("{}({} more lines of this are not shown here)", if is_user { ">>   " } else { "" }, total - shown));
+    }
+    lines
 }
 
 /// Writes the last sayings of the conversation `conversation`, which is brought back, into the log of `s` as the session would have recorded them (at most `MAX_SEED_TURNS`), and
@@ -455,21 +467,22 @@ mod tests {
     #[test]
     fn a_conversation_brought_back_shows_its_last_sayings_cut_short_and_one_kept_nowhere_else_is_shown_whole() {
         let dir = std::env::temp_dir().join(format!("lico_show_whole_{}", lico_util::random::random_hex(6)));
-        let long: String = (0..40).map(|n| format!("line {n}\n")).collect();
+        let long: String = (0..MAX_LINES_PER_TURN + 40).map(|n| format!("line {n}\n")).collect();
         let turns: Vec<Turn> = (0..60u64).map(|n| (n % 2 == 0, if n == 59 { long.clone() } else { format!("saying {n}") }, (n % 3 != 1).then_some(1_600_000_000 + n * 60))).collect();
 
         let mut cut = Session::new("s1".into(), false, &dir, 0, 100);
         cut.lines_in_memory();
         show_turns(&mut cut, "c1", &turns);
         let shown = lines_of_session(&cut);
-        assert_eq!(shown.len(), 1 + (MAX_SEED_TURNS - 1) + MAX_LINES_PER_TURN, "the last 24 sayings, the long one cut at 16 lines");
+        assert_eq!(shown.len(), 1 + (MAX_SEED_TURNS - 1) + MAX_LINES_PER_TURN, "the last 24 sayings, the long one cut");
+        assert_eq!(shown.last().unwrap().0, "(41 more lines of this are not shown here)", "and it says so");
         assert_eq!((shown[0].0.as_str(), shown[1].0.as_str()), ("[provider reconnected] resumed c1", ">> saying 36"));
 
         let mut whole = Session::new("s2".into(), false, &dir, 0, 100);
         whole.lines_in_memory();
         show_whole(&mut whole, "c1", &turns);
         let shown = lines_of_session(&whole);
-        assert_eq!(shown.len(), 1 + 59 + 40, "every saying and every line of the long one");
+        assert_eq!(shown.len(), 1 + 59 + MAX_LINES_PER_TURN + 40, "every saying and every line of the long one");
         assert_eq!((shown[1].clone(), shown[2].clone()), ((">> saying 0".to_string(), 1_600_000_000), ("saying 1".to_string(), 1_600_000_000)), "a saying without a time takes the time of the one before it");
         assert_eq!(shown[3], (">> saying 2".to_string(), 1_600_000_120));
         assert_eq!((shown[60].0.as_str(), shown[99].0.as_str(), shown[99].1), ("line 0", "line 39", 1_600_000_000 + 59 * 60));
@@ -477,8 +490,18 @@ mod tests {
     }
 
     #[test]
-    fn the_numbers_of_a_step_of_agy_hold_the_lines_the_seeding_keeps_of_a_saying() {
-        assert_eq!(lico_agy_store::LINES, MAX_LINES_PER_TURN);
+    fn a_long_paragraph_is_brought_back_whole_of_the_person_and_of_the_program() {
+        let long = "한글 문단 ".repeat(3000);
+        assert_eq!(turn_lines(true, &long), [format!(">> {long}")]);
+        assert_eq!(turn_lines(false, &long), [long]);
+    }
+
+    #[test]
+    fn a_page_of_agys_store_has_no_more_lines_for_a_saying_than_the_step_has_numbers_and_says_what_is_left_out() {
+        let text = |n: usize| (0..n).map(|k| format!("l{k}\n")).collect::<String>();
+        assert_eq!(page_lines(true, &text(16)).last().unwrap(), ">>   l15");
+        let cut = page_lines(true, &text(20));
+        assert_eq!((cut.len(), cut[15].as_str()), (lico_agy_store::LINES, ">>   (5 more lines of this are not shown here)"));
     }
 
     /// A home whose sessions tree holds the frames `bytes` as the compressed record of `id`.

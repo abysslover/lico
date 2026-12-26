@@ -5,6 +5,8 @@ use serde_json::Value;
 use super::super::{clean, editor};
 use super::icons::Icon;
 
+#[path = "ctxrow.rs"]
+pub(crate) mod ctxrow;
 #[path = "memrow.rs"]
 pub(crate) mod memrow;
 
@@ -23,6 +25,8 @@ pub struct Row {
     pub chosen_model: String,
     pub effort: String,
     pub tokens: Option<(u64, u64)>,
+    /// How full the conversation is (M31-P07f): the tokens it holds and the size of its window, none while the program has not said it.
+    pub fill: Option<(u64, Option<u64>)>,
     pub state: String,
     pub state_at: u64,
     pub activity: String,
@@ -37,6 +41,7 @@ pub struct Row {
     pub virtual_display: String, // `:N` when a private virtual display runs for this session, else empty
     pub issue: String,
     pub mode: String,
+    pub background: u32,    // the background tasks that run, as the program says (Claude): 0 when none, or when it does not say
     pub busy_since: u64,    // the host's start of the open turn (unix seconds), 0 when none
     pub last_event_at: u64, // when the provider last said anything
     pub stalled: bool,      // the host's own judgement: working, nothing to answer, and silent for its stall time
@@ -156,6 +161,9 @@ pub fn clock_compact(secs: u64) -> String {
     }
 }
 
+/// What stands in the place of the program that holds a conversation when the person archived it (`M31-P07o`): the session is read-only the same way.
+pub const ARCHIVED: &str = "보관됨";
+
 impl Row {
     /// The row of one entry of the host's status; none for a session without a provider (the synthetic ones are not shown here).
     pub fn of_status(entry: &Value) -> Option<Row> {
@@ -173,15 +181,16 @@ impl Row {
         let tokens = entry["tokens"]
             .as_object()
             .and_then(|t| Some((t.get("input")?.as_u64()?, t.get("output")?.as_u64()?)));
+        let fill = entry["context"]["used"].as_u64().filter(|&used| used > 0).map(|used| (used, entry["context"]["size"].as_u64().filter(|&size| size > 0)));
         Some(Row {
-            session: text("session"), provider: text("provider"), bot: clean(&text("bot")), bot_pinned_at: number("bot_pinned_at"), held_by: clean(entry["held_by"]["name"].as_str().unwrap_or("")), account: text("account"), native: clean(&text("native")), ssh_host: clean(&text("ssh_host")), local_endpoint: clean(&text("local_endpoint")),
+            fill, session: text("session"), provider: text("provider"), bot: clean(&text("bot")), bot_pinned_at: number("bot_pinned_at"), held_by: clean(entry["held_by"]["name"].as_str().unwrap_or(if entry["archived"] == true { ARCHIVED } else { "" })), account: text("account"), native: clean(&text("native")), ssh_host: clean(&text("ssh_host")), local_endpoint: clean(&text("local_endpoint")),
             model: clean(&text("model")), chosen_model: clean(&text("chosen_model")), effort: clean(&text("chosen_effort")), tokens,
             state: text("state"), state_at,
             activity: text("activity"), generation: entry["generation"].as_i64().unwrap_or(1),
             tab_closed: entry["tab_closed"].as_bool().unwrap_or(false),
             approvals, asks, makes, reads, real_screens, screen_tools,
             virtual_display: clean(&text("virtual_display")), issue: text("account_issue"), mode: text("mode"),
-            busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
+            background: number("background") as u32, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
             workspace: entry["workspace"].as_str().map(str::to_string), cwd: clean(&text("cwd")), name: clean(&text("name")), auto_title: clean(&text("auto_title")), last_active_at,
             finished_seq: entry["finished_seq"].as_i64().filter(|&n| n >= 0),
             worktree_branch: clean(entry["worktree"]["branch"].as_str().unwrap_or("")),
@@ -228,7 +237,7 @@ impl Row {
             return format!("Local | {model} | {}{extra}", self.state_with_clock(now)); // no account, and no provider permission mode: the host asks for the person's decision per tool
         }
         let who = if self.provider == "agy" && self.account.is_empty() { "agy".to_string() } else { format!("{} | {label}", self.provider) }; // an agy session of the person's own home has no account of Lico's
-        format!("{who} | {model} | {}{mode}{issue}{extra}", self.state_with_clock(now))
+        format!("{who} | {model} | {}{}{mode}{issue}{extra}", self.state_with_clock(now), self.background_part())
     }
 
     /// What the status says of a conversation that another process drives (`M25-P30`): the one word the owner named, and who holds it.
@@ -319,6 +328,11 @@ impl Row {
             (Some(w), None) => format!("working {}", clock_text(w)),
             _ => self.state_text(),
         }
+    }
+
+    /// ` | BG: 2`: the background tasks that run beside the turn, also of a session that is idle; nothing when there are none.
+    pub fn background_part(&self) -> String {
+        if self.background == 0 || self.state != "running" { String::new() } else { format!(" | BG: {}", self.background) }
     }
 
     /// The state and the age for the narrow list: the clock of an open turn in place of the coarse age.

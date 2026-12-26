@@ -523,11 +523,12 @@ fn the_underline_and_the_names_of_the_dump_are_of_the_line_that_holds_the_name_a
     for width in (420..=700).step_by(3) {
         let (m, _) = scene(1.0, width, &[&text], &dir);
         let buffer = &m.view.as_ref().expect("a view").buffer;
-        let at = buffer.lines[0].text().find(&long).expect("the name");
-        for sp in spans(buffer, 0, at, at + long.len()) {
+        let on = buffer.lines.iter().position(|line| line.text().contains(&long)).expect("the name, whole (in a narrow window the line is drawn row by row, and the name stays in one piece)");
+        let at = buffer.lines[on].text().find(&long).expect("the name");
+        for sp in spans(buffer, on, at, at + long.len()) {
             assert!(sp.x1 - sp.x0 >= 3.0, "a stretch as wide as a glyph at least at width {width}: {} {}", sp.x0, sp.x1);
         }
-        single += buffer.layout_runs().filter(|r| r.line_i == 0 && r.glyphs.iter().filter(|g| g.start >= at && g.end <= at + long.len()).count() == 1).count();
+        single += buffer.layout_runs().filter(|r| r.line_i == on && r.glyphs.iter().filter(|g| g.start >= at && g.end <= at + long.len()).count() == 1).count();
     }
     assert!(single > 0, "the widths tried leave a row of one glyph at the end of the name");
     let _ = std::fs::remove_dir_all(dir);
@@ -556,4 +557,14 @@ fn the_underline_is_in_the_ink_it_is_given_in_each_channel_and_toned_for_the_lig
     assert_eq!(light, 0xFF00_0000 | (tone_with(Mode::Light, 0xFF10_2030) & 0x00FF_FFFF), "the light theme tones it as it tones the text");
     assert_ne!(light, dark, "and it is another colour");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_film_a_page_and_a_document_open_in_the_persons_own_program_and_a_program_or_a_text_never_does() {
+    for out in ["/a/clip.mp4", "/a/page.html", "/a/B.HTM", "/a/paper.pdf", "/a/song.mp3", "/a/table.xlsx"] {
+        assert!(super::opens_outside(out), "{out}");
+    }
+    for stays in ["/a/notes.txt", "/a/main.rs", "/a/tool.exe", "/a/Tool.AppImage", "/a/lib.so", "/a/x.deb", "/a/noending", "/a/run.sh"] {
+        assert!(!super::opens_outside(stays), "{stays}");
+    }
 }

@@ -29,7 +29,7 @@ mod compose;
 pub(crate) mod row;
 #[path = "reconnect.rs"]
 pub(super) mod reconnect;
-pub(crate) use row::{clock_text, icon_argb, icon_of, memrow, Row};
+pub(crate) use row::{clock_text, ctxrow, icon_argb, icon_of, memrow, Row};
 #[path = "clip.rs"]
 pub(super) mod clip;
 #[path = "search.rs"]
@@ -43,14 +43,14 @@ pub(crate) mod folder_tabs; // the strip shows the tabs of the folder of the lef
 #[path = "telemetry.rs"]
 mod telemetry;
 #[path = "toolbar.rs"]
-pub(super) mod toolbar;
-#[path = "statusline.rs"] mod statusline; #[path = "filelink.rs"] mod filelink; use super::menu::MenuGeom;
+pub(crate) mod toolbar;
+#[path = "statusline.rs"] pub(crate) mod statusline; #[path = "filelink.rs"] mod filelink; use super::menu::MenuGeom;
 use super::scroll::{self, Cause, Composed, Extent, LineRec, Overlay};
 use super::{clean, fill_rect, json_escape, App, BACKGROUND};
 
 pub const LIST_W: usize = 330; // wide enough for the longest state and the memory figure at the right end of a row
-pub(super) const HISTORY_PAGE: i64 = 100;
-const SCROLLBACK_CAP: usize = 2000; // lines kept while reading older history; beyond it the newest are let go
+pub(super) const HISTORY_PAGE: i64 = 200; // the most the host gives in one answer
+pub(super) const SCROLLBACK_CAP: usize = 5000; // lines kept while reading older history; beyond it the newest are let go
 pub(crate) const COPY_LIMIT: usize = 60 * 1024; // one X11 property transfer, no INCR
 
 #[derive(Clone)]
@@ -95,9 +95,10 @@ pub struct UiState {
     pub list_swash: Option<SwashCache>,
     pub surface: Option<Surface<Arc<Window>, Arc<Window>>>,
     pub scroll: usize,
+    pub scroll_cut: usize, // of the line that ends at the bottom of the screen, how many of its pieces are below it (`long_line.rs`)
     pub behind: bool, // the live tail is not buffered while far into older history
     pub oldest_known: i64,
-    pub history_pending: bool, pub fill: (usize, usize), pub unfilled: bool, pub ask_mark: Option<usize>, // the rows and columns the transcript was laid out in; a screen that is not full (`scroll_rows.rs`)
+    pub history_pending: bool, pub fill: (usize, usize), pub unfilled: bool, pub ask_mark: Option<usize>, pub ask_more: usize, // the rows and columns the transcript was laid out in; a screen that is not full (`scroll_rows.rs`)
     pub history_requests: u64,
     pub history_lines: u64,
     pub sel: Option<(usize, usize)>,
@@ -111,7 +112,7 @@ pub struct UiState {
     pub list_items: Vec<ListItem>,
     pub menu: bool, // the bar is shown (the product window; the measurement client only with --menu)
     pub menu_open: Option<usize>,
-    pub chatmenu: Option<super::chatmenu::ChatMenu>, pub continued: Vec<super::continue_ui::Made>, // the right-click menu of the chat (`M25-P14c`); the continuations this window asked for (`M25-P19b`)
+    pub(crate) questions: super::question::State, pub(crate) over: super::overchat::State, pub(crate) chat_bar: super::chatbar::State, pub(crate) peek: super::imagepeek::State, pub chatmenu: Option<super::chatmenu::ChatMenu>, pub continued: Vec<super::continue_ui::Made>, // the right-click menu of the chat (`M25-P14c`); the continuations this window asked for (`M25-P19b`)
     pub menu_sel: usize,
     pub menu_geom: MenuGeom,
     pub toolbar_geom: toolbar::ToolbarGeom,
@@ -126,7 +127,9 @@ pub struct UiState {
     pub paste_pending: bool,
     pub drag: super::drop_ui::Dragging,
     pub numbered: Vec<String>, // the sessions in the order of the list: Alt+1..9 pick by this number
-    pub host_notice: Option<String>, // the host runs another build than this window (or was replaced): one line, always shown
+    pub host_notice: Option<String>, // the host runs another build than this window (or was replaced): one line
+    pub host_silent: u64, // the seconds since the host last said its state, though it was asked each second (`host_silence`)
+    pub host_notice_ends: Option<u64>, // the tick at which that line goes away; none: it stays until another line takes its place
     pub flash: Option<String>, // a one-line notice outside the panels, until the next key
     pub panel: Option<super::panel::Panel>, // new session, accounts and sign-in, in place of the transcript
     pub scale: f32, // the display scale factor; every size here is a logical size times this
@@ -138,7 +141,7 @@ pub struct UiState {
     pub card_seen: Option<(String, i64, Instant)>, // the card of the host's own that was last drawn: its session, its id, and the instant of its first frame
     pub clicked: Option<(std::time::Instant, String)>, // the last click on a row of the list: a second one soon after is a double click
     pub mem: memrow::Look, // the host's and the window's own memory, and the row under the mouse
-    pub clipboard_write: bool, pub agent_panes_off: bool, pub agent_panes_paused: Option<u64>, pub pane_cues: Vec<super::pane_cue::PaneCue>, // the host's setting `clipboard_write` (whether the agent tool is offered); `agent_panes` false: the person switched the agents' control of the panes off (on is the default), or paused it for `agent_panes_paused` more seconds (`M24-P07`); what agents did lately in which pane tab, as the last `status` said (`M24-P05b`)
+    pub clipboard_write: bool, pub agent_talk_asks: bool, pub agent_panes_off: bool, pub agent_panes_paused: Option<u64>, pub pane_cues: Vec<super::pane_cue::PaneCue>, // the host's setting `clipboard_write` (whether the agent tool is offered); `agent_panes` false: the person switched the agents' control of the panes off (on is the default), or paused it for `agent_panes_paused` more seconds (`M24-P07`); what agents did lately in which pane tab, as the last `status` said (`M24-P05b`)
     pub notifications_off: bool, pub group_by_workspace: bool, pub font_px: u8, pub show_events: bool, pub chat_detail: bool, pub show_hidden: bool, // view settings
     pub line_styles: Vec<u8>, // per-buffer-line style tag (`0` non-transcript, `1 + (role & STYLE_MASK)` transcript)
     pub seen_finished: HashMap<String, i64>, // last seen `finished_seq` per viewed session
@@ -178,7 +181,12 @@ impl App {
         }
         // a stable order: sessions keep the host's order, groups appear in the order of their first session
         let stood = self.selected_row().map(|_| self.active_session_scope());
+        let told = |rows: &[Row]| rows.iter().map(|r| (r.session.clone(), r.name.clone(), r.auto_title.clone(), r.state.clone(), r.tab_closed)).collect::<Vec<_>>();
+        let chats_changed = told(&self.ui.rows) != told(&rows);
         self.ui.rows = rows;
+        if chats_changed {
+            self.chats_follow();
+        }
         if stood.is_some_and(|was| self.selected_row().is_some() && was != self.active_session_scope()) {
             self.sidebar_sync_to_active_session(); // the conversation in front was moved (pinned in a folder, let go, its folder renamed): the left side and the address follow it
         }
@@ -195,6 +203,8 @@ impl App {
             self.generation = row.generation; // the target's generation, so an input or an answer is never aimed at a stale one
         }
         self.refresh_list();
+        self.questions_sync(&value["decisions"]); // a question an agent asked comes up (`M31-P07m`)
+        self.context_watch(); // the conversation in front went over the person's limit (`M31-P07v`)
         self.signin_watch(); // a failed login opens the sign-in of the session in front, once (`M25-P23b`)
         self.maybe_restore_workspace();
         self.maybe_init_sidebar();
@@ -217,8 +227,11 @@ impl App {
         self.ui.history_pending = false;
         self.ui.oldest_known = value["oldest"].as_i64().unwrap_or(0);
         let Some(view) = self.view.as_mut() else { return };
-        let entries: Vec<(i64, String)> = value["lines"].as_array().into_iter().flatten().filter_map(|e| Some((e[0].as_i64()?, clean(e[1].as_str()?)))).collect();
+        let entries: Vec<(i64, String)> = value["lines"].as_array().into_iter().flatten().filter_map(|e| Some((e[0].as_i64()?, super::clean_line(e[1].as_str()?)))).collect();
         self.ui.history_lines += entries.len() as u64;
+        if entries.is_empty() {
+            self.ui.oldest_known = view.lines.front().map_or(0, |f| f.0); // a page with nothing in it: nothing is above, whatever number was named
+        }
         for (seq, text) in entries.into_iter().rev() {
             if view.lines.front().map_or(true, |f| seq < f.0) {
                 view.lines.push_front((seq, text));
@@ -227,15 +240,17 @@ impl App {
         if view.lines.len() > SCROLLBACK_CAP {
             while view.lines.len() > SCROLLBACK_CAP {
                 view.lines.pop_back(); // the newest are let go; the live tail comes back when the view returns to the bottom
+                self.ui.scroll = self.ui.scroll.saturating_sub(1); // counted from the last line held: what is on the screen does not move
             }
             self.ui.behind = true;
         }
         self.dirty = true;
+        self.fill_on();
     }
 
     pub(crate) fn ui_tick(&mut self) {
         self.ui.ticks += 1;
-        self.panel_tick();
+        self.panel_tick(); self.host_notice_tick(); self.host_silence_tick();
         self.card_tick(); self.times_tick(); self.theme_tick(); self.sidebar_heal();
         self.send("{\"op\":\"status\"}");
         if self.ui.ticks % 5 == 1 {
@@ -249,7 +264,7 @@ impl App {
         if let Some(cs) = self.active_call_status_line(panel_shown) {
             return Some(cs);
         }
-        if panel_shown || self.ui.scroll != 0 || self.ui.behind {
+        if panel_shown || self.looks_back() || self.ui.behind {
             return None;
         }
         let row = self.selected_row()?;
@@ -306,7 +321,7 @@ impl App {
             return;
         }
         view.lines.push_back((seq, text));
-        if self.ui.scroll > 0 {
+        if self.ui.scroll > 0 || self.ui.scroll_cut > 0 {
             self.ui.scroll += 1; // reading older lines: what is on screen does not move
         }
         while view.lines.len() > SCROLLBACK_CAP {
@@ -321,10 +336,11 @@ impl App {
     }
 
     pub(crate) fn scroll_by(&mut self, lines: isize) {
+        self.ui.chat_bar.want = None;
         let Some(view) = self.view.as_ref() else { return };
         let len = view.lines.len();
         let next = (self.ui.scroll as isize + lines).clamp(0, len.saturating_sub(1) as isize) as usize;
-        self.ui.scroll = next;
+        (self.ui.scroll, self.ui.scroll_cut) = (next, 0);
         if next + 2 * 30 >= len {
             self.ask_older(); // near the top of what is held (`scroll_rows.rs`)
         }
@@ -385,7 +401,7 @@ impl App {
                 self.dirty |= self.tab_drag_move();
                 self.browser_pointer();
                 self.dirty |= self.hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved();
-                if self.ed_mouse_drag(position.x as f32, position.y as f32) {
+                if self.chat_bar_drag(position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
                     return true;
                 }
                 self.main_mouse_drag(position.x as f32, position.y as f32);
@@ -410,7 +426,7 @@ impl App {
                     } else {
                         if !matches!(&hit, Some(Action::SidebarFilter)) { self.ui.sidebar.filter_focused = false; }
                         match hit {
-                            Some(ref a) if self.bot_switch_click(a) || self.llm_click(a) || self.sandbox_click(a) || self.path_click(a) || self.window_btn_click(a) || self.sidebar_click(a) || self.wizard_click(a) || self.account_click(a) || self.signin_click(a) || self.choices_click(a) || self.board_click(a) => {}
+                            Some(ref a) if self.bot_switch_click(a) || self.llm_click(a) || self.sandbox_click(a) || self.path_click(a) || self.window_btn_click(a) || self.sidebar_click(a) || self.wizard_click(a) || self.account_click(a) || self.signin_click(a) || self.choices_click(a) || self.board_click(a) || self.over_chat_click(a) => {}
                             Some(Action::Menu(m)) => self.menu_open_at(m),
                             Some(Action::Toolbar(id)) => self.toolbar_click(id),
                             Some(Action::Tab(id)) => { self.tab_drag_arm(&id, x, y); self.row_click(id) }
@@ -425,22 +441,24 @@ impl App {
                             Some(Action::BrowserTab(id)) => self.browser_activate(&id),
                             Some(Action::CloseBrowserTab(id)) => self.browser_close_ui(&id), Some(Action::TerminalTab(id)) => self.terminal_activate(&id), Some(Action::CloseTerminalTab(id)) => self.terminal_close_ui(&id),
                             Some(Action::FocusSessionDir) => self.focus_active_session_dir(),
+                            Some(Action::Context(id)) => self.context_open(&id),
                             Some(Action::Allow) => self.answer_approval(true),
                             Some(Action::Deny) => self.answer_approval(false),
                             Some(Action::ReadCard) => self.card_open(),
-                            Some(Action::BotSwitch(_) | Action::AccountAct(_) | Action::LoginAct(_) | Action::SignIn(_) | Action::ChatMenuItem(_) | Action::ChoiceModel(_) | Action::ChoiceEffort(_) | Action::ChoiceWho(_) | Action::BoardTab(_) | Action::ProviderPick(_) | Action::ModalBackdrop | Action::LlmScan | Action::LlmClose | Action::LlmAllUsers | Action::LlmMore | Action::LlmHostPrev | Action::LlmHostNext | Action::LlmHostPopup | Action::LlmHostItem(_) | Action::LlmPick(_) | Action::SandboxAct(_) | Action::SandboxPick(_) | Action::WizardPick(_) | Action::WizardChoose(..) | Action::WizardChipStep(..) | Action::WizardHostPopup | Action::WizardHostItem(_) | Action::PathCopy | Action::WindowMax) => {}
+                            Some(Action::BotSwitch(_) | Action::AccountAct(_) | Action::LoginAct(_) | Action::SignIn(_) | Action::ChatMenuItem(_) | Action::ChoiceModel(_) | Action::ChoiceEffort(_) | Action::ChoiceWho(_) | Action::BoardTab(_) | Action::OverChat(_) | Action::ProviderPick(_) | Action::ModalBackdrop | Action::LlmScan | Action::LlmClose | Action::LlmAllUsers | Action::LlmMore | Action::LlmHostPrev | Action::LlmHostNext | Action::LlmHostPopup | Action::LlmHostItem(_) | Action::LlmPick(_) | Action::SandboxAct(_) | Action::SandboxPick(_) | Action::WizardPick(_) | Action::WizardChoose(..) | Action::WizardChipStep(..) | Action::WizardHostPopup | Action::WizardHostItem(_) | Action::PathCopy | Action::WindowMax) => {}
                             Some(Action::StopRealScreen) => self.stop_real_screen(),
+                            Some(Action::StopTurn) => self.turn_stop(),
                             Some(Action::Item(..) | Action::HostItem(..) | Action::SidebarHostItem(..) | Action::SidebarTab(..) | Action::SidebarBotEntry(..) | Action::SidebarHost | Action::SidebarDotfiles | Action::SidebarRefresh | Action::SidebarNewHere | Action::SidebarFilter | Action::SidebarFilterClear | Action::SidebarParent | Action::SidebarEntry(..) | Action::SidebarChatEntry(..) | Action::SidebarPage(..) | Action::SidebarNavBack | Action::SidebarNavForward | Action::SidebarBookmarkToggle | Action::SidebarBookmarksBtn | Action::SidebarBookmarkItem(..) | Action::SidebarBookmarkRemove(..) | Action::DirMenuItem(..)) => {}
                             None if x < self.effective_list_w(self.ui.scale) as f32 => {}
                             None if self.browser_mouse_button(true) || self.terminal_mouse_button(true) => {}
-                            None if self.ed_mouse_press(x, y) => {}
+                            None if self.chat_bar_press(x, y) || self.ed_mouse_press(x, y) => {}
                             None => self.main_mouse_press(x, y),
                         }
                     }
                     self.dirty = true;
                 } else {
                     self.tab_drag_drop();
-                    if !self.browser_mouse_button(false) && !self.terminal_mouse_button(false) { self.main_mouse_release(); }
+                    if !self.browser_mouse_button(false) && !self.terminal_mouse_button(false) { if !self.chat_bar_release() { self.main_mouse_release(); } }
                 }
                 true
             }
@@ -479,7 +497,10 @@ impl App {
                         if self.ui.sel.is_some() {
                             self.ui.sel = None; // Esc with a selection only drops the selection
                         } else if self.ed.clear_selection() {
-                        } else if !self.drop_chip() && self.ed.is_empty() && self.preedit.is_empty() && (self.active_call_open() || !self.session.is_empty()) { // a picture waiting in the box goes first
+                        } else if self.drop_chip() || !self.ed.is_empty() || !self.preedit.is_empty() || event.repeat { // a picture waiting in the box goes first; a key held down does one thing
+                        } else if self.turn_runs() {
+                            self.turn_stop(); // the session works: Esc ends the turn and nothing else (`M31-P07r`)
+                        } else if self.active_call_open() || !self.session.is_empty() {
                             self.go_start(); // an empty input line: back to the start screen (the session keeps running)
                         }
                         self.dirty = true;
@@ -499,10 +520,11 @@ impl App {
     pub(crate) fn switch_to(&mut self, id: &str) {
         self.park_active_call_draft();
         self.tab_opened_again(id);
-        self.ui.scroll = 0;
+        (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
         self.ui.sel = None;
         self.ui.behind = false;
         self.ui.history_pending = false;
+        self.ui.chat_bar.want = None;
         self.show(id, None);
         self.sync_active_tab_scroll();
         self.remember_session_view(id);
@@ -516,7 +538,7 @@ impl App {
     /// Back to the start screen: no session is shown, nothing is ended.
     pub(crate) fn go_start(&mut self) {
         self.park_active_call_draft();
-        self.ui.scroll = 0;
+        (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
         self.ui.sel = None;
         self.ui.behind = false;
         self.ui.history_pending = false;
@@ -603,7 +625,7 @@ impl App {
         let shown_lines = self.shown_lines_dump();
         let memory = json!({"total": memrow::total(&self.ui.rows, &self.ui.mem), "hover": self.ui.mem.hover});
         let mut dump = json!({
-            "ev": "ui", "rows": rows, "selected": self.session, "header": self.header_text(), "activity_line": self.status_line(self.panel_view().is_some()).unwrap_or_default(),
+            "ev": "ui", "rows": rows, "selected": self.session, "header": self.header_text(), "activity_line": self.status_line(self.full_panel_view().is_some()).unwrap_or_default(),
             "approval_bar": self.approval_row_any_panel().and_then(|r| r.approvals.first().map(|(id, prompt)| format!("approval {id}: {prompt}"))),
             "card_seen": self.ui.card_seen.is_some(), "card_ready": self.card_ready(),
             "scroll": self.ui.scroll, "behind": self.ui.behind, "lines_buffered": view.map_or(0, |v| v.lines.len()), "shown_lines": shown_lines,
@@ -617,7 +639,7 @@ impl App {
             "layout": layout,
         });
         dump["drag"] = self.ui.drag.json(); dump["state_line"] = self.ui.said.json();
-        dump["screen"] = json!(self.screen_dump()); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["continue"] = self.continue_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["sandbox"] = self.sandbox_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
+        dump["screen"] = json!(self.screen_dump()); dump["turn_stop"] = self.turn_stop_json(); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["chat_bar"] = self.chat_bar_json(); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["continue"] = self.continue_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["sandbox"] = self.sandbox_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
         println!("{dump}");
         let _ = std::io::stdout().flush();
         let _ = json_escape; // (kept for the line-oriented commands)

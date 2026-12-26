@@ -57,7 +57,7 @@ pub(crate) fn state_part(row: &Row, label: &str, now: u64) -> String {
         return format!("Local | {state}");
     }
     let mode = mode_word(&row.mode).map_or_else(String::new, |m| format!(" | mode {m}"));
-    format!("{} | {state}{mode}{}", who_part(row, label), issue_part(row))
+    format!("{} | {state}{}{mode}{}", who_part(row, label), row.background_part(), issue_part(row))
 }
 
 fn issue_part(row: &Row) -> String {
@@ -71,7 +71,7 @@ fn issue_part(row: &Row) -> String {
 /// The forms of the state part, the longest first: the whole, without the mode, and the state alone (with the issue, which is never left out). A strip
 /// that is too narrow for the whole takes a shorter one, so that the folder keeps its room.
 pub(crate) fn state_forms(row: &Row, label: &str, now: u64) -> Vec<String> {
-    let state = row.state_with_clock(now);
+    let state = format!("{}{}", row.state_with_clock(now), row.background_part());
     let mut forms = vec![state_part(row, label, now)];
     let mut push = |form: String| {
         if forms.last() != Some(&form) {
@@ -106,6 +106,17 @@ pub(crate) fn strip_form<'a>(forms: &'a [String], notices: &[String], strip_px: 
     pick_form(forms, extra, room.saturating_sub(rest))
 }
 
+/// How long the line of a finished restart is shown, in ticks of the window (one a second); and how long when it names something that was lost.
+const NEWS_TICKS: u64 = 20;
+const NEWS_OF_A_LOSS_TICKS: u64 = 60;
+/// How many seconds the host may leave the question for its state open before the window says so.
+const SILENCE_TICKS: u64 = 6;
+
+/// What is said of a host that has not answered for `secs` seconds (`M31-P07w`: the window was empty and said nothing); none while that is no news.
+pub(crate) fn host_silence(secs: u64) -> Option<String> {
+    (secs >= SILENCE_TICKS).then(|| format!("Lico's host has not answered for {secs} s. Nothing is lost: the conversations come back when it answers. A network folder that is not connected can be the cause."))
+}
+
 impl App {
     /// True when the conversation of this window has no line of status at its top: the window has its bars and a workbench, and no panel (the start
     /// page is one, with its title), browser, terminal or Call Room has the top line for its own.
@@ -122,10 +133,47 @@ impl App {
         }
     }
 
+    /// A line about the host that holds until another one takes its place: what is being done, or what the person has to do.
+    pub(crate) fn host_says(&mut self, line: String) {
+        self.ui.host_notice = Some(line);
+        self.ui.host_notice_ends = None;
+        self.dirty = true;
+    }
+
+    /// A line about what was done with the host: it is news for a while and then only stands in the way of the state and the other messages
+    /// (`M31-P07m`). One that names something lost is given longer.
+    pub(crate) fn host_did(&mut self, line: String) {
+        let lost = ["could not be", "not kept"].iter().any(|w| line.contains(w));
+        self.host_says(line);
+        self.ui.host_notice_ends = Some(self.ui.ticks + if lost { NEWS_OF_A_LOSS_TICKS } else { NEWS_TICKS });
+    }
+
+    /// Once a second, when the state is asked for: one more second without an answer.
+    pub(crate) fn host_silence_tick(&mut self) {
+        self.ui.host_silent += 1;
+        self.dirty |= self.ui.host_silent >= SILENCE_TICKS;
+    }
+
+    /// The host said its state.
+    pub(crate) fn host_answered(&mut self) {
+        self.dirty |= self.ui.host_silent >= SILENCE_TICKS;
+        self.ui.host_silent = 0;
+    }
+
+    /// Once a second: the news of the host goes away when its time is over.
+    pub(crate) fn host_notice_tick(&mut self) {
+        if self.ui.host_notice_ends.is_some_and(|end| self.ui.ticks >= end) {
+            self.ui.host_notice = None;
+            self.ui.host_notice_ends = None;
+            self.dirty = true;
+        }
+    }
+
     /// The host's notice and the one-line message, in the order the top line had them.
     pub(crate) fn notice_list(&self) -> Vec<String> {
         let words = self.continue_words(); // what the strip says of a continuation (`M25-P19b`)
-        [self.ui.host_notice.as_ref(), self.ui.flash.as_ref(), words.as_ref()].into_iter().flatten().cloned().collect()
+        let silence = host_silence(self.ui.host_silent);
+        [silence.as_ref(), self.ui.host_notice.as_ref(), self.ui.flash.as_ref(), words.as_ref()].into_iter().flatten().cloned().collect()
     }
 
     /// The rule under the tab bar, from the list's edge to the window's: `y` is the line where the tab bar ends.

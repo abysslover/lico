@@ -1,4 +1,4 @@
-# lico-local 0.0.9: the specification
+# lico-local 0.0.10: the specification
 
 **Purpose.** Run a model server on this machine as a session of its own: ask it over loopback (OpenAI or Ollama), keep the conversation in an owner-only record that survives a stop and a resume, run the tool loop with a limit on rounds, calls, time and answer size, fit the conversation to the model's window by whole turns and say so, send a key only when the server asks for one and never write it anywhere, and say in plain words how a turn ended. It owns no session, account, socket, log or keyring: whatever has to reach the person (a line, a tool, the end of a turn) goes through the port `Surface` that the host implements for one session.
 
@@ -44,7 +44,7 @@ None cross the boundary as a type: `start` answers with the host's own words (`b
 
 ## Versioning
 
-A change of what is sent to a server, of the record format, of the words of an end line, of the limits or of what `Surface` is asked is a new version. The host pins `=0.0.9` (the path dependency and the receipt). 0.0.9 (M30-P02): `Surface::earlier` is also given the times, and a record in a place (`RecordAt::Place`) is written with the time of each message (`lico_convo::Convo::append_at`); a record that is a file of this computer is written as before, without times.
+A change of what is sent to a server, of the record format, of the words of an end line, of the limits or of what `Surface` is asked is a new version. The host pins `=0.0.10` (the path dependency and the receipt). 0.0.10 (M31-P07r): `interrupt` ends the turn that runs and the worker takes the next message; `stop` ends the session, as before. 0.0.9 (M30-P02): `Surface::earlier` is also given the times, and a record in a place (`RecordAt::Place`) is written with the time of each message (`lico_convo::Convo::append_at`); a record that is a file of this computer is written as before, without times.
 
 ## Tests
 

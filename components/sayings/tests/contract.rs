@@ -1,7 +1,7 @@
 //! The contract of `lico-sayings` (SPEC.md): what a saying is in a record of Claude Code or Codex, through the public names only. The lines are written here; no real conversation is read.
 
 use lico_sayings::injected::{not_a_title_line, orchestration_wakeup, person_text};
-use lico_sayings::{claude_msg_text, codex_msg_text, is_codex_system_text, read_turns, Sayings, Turn};
+use lico_sayings::{claude_msg_text, claude_update, codex_msg_text, is_codex_system_text, read_turns, Sayings, Turn};
 use serde_json::{json, Value};
 use std::io::Cursor;
 
@@ -26,6 +26,18 @@ fn a_claude_line_says_what_was_typed_or_answered_and_a_sidechain_or_a_meta_line_
     assert_eq!(claude_msg_text(&claude("user", json!("  indented words ")), true).as_deref(), Some("  indented words "), "the person's text is kept as typed");
     assert_eq!(claude_msg_text(&claude("assistant", json!([{"type": "text", "text": "a"}, {"type": "tool_use", "name": "x"}, {"type": "text", "text": "b"}])), false).as_deref(), Some("a\nb"), "the blocks of text are joined, a tool call says nothing");
     assert_eq!(claude_msg_text(&claude("assistant", json!([{"type": "tool_use", "name": "x"}, {"type": "thinking", "thinking": "..."}])), false), None, "no text, no saying");
+    let update = |display: Value, words: &str| {
+        let mut line = claude("assistant", json!([{"type": "thinking", "thinking": words}, {"type": "tool_use", "name": "x"}]));
+        line["thinkingDisplay"] = display;
+        line
+    };
+    assert_eq!(claude_msg_text(&update(json!("updates"), "I look at it now.\n\n"), false).as_deref(), Some("I look at it now."), "what it says before a tool, in a message whose thinking is shown as updates");
+    for (display, words) in [(json!("updates"), ""), (json!("summarized"), "a thought"), (json!("omitted"), "a thought"), (Value::Null, "a thought")] {
+        assert_eq!(claude_msg_text(&update(display.clone(), words), false), None, "{display} {words:?}: thinking is not said");
+    }
+    let block = json!({"type": "thinking", "thinking": " words "});
+    assert_eq!(claude_update(&json!({"thinking_display": "updates"}), &block), Some("words"), "on the pipe the message names it with an underscore");
+    assert_eq!(claude_update(&json!({"thinking_display": "updates"}), &json!({"type": "text", "text": "words"})), None, "a text is a text");
     assert_eq!(claude_msg_text(&claude("user", json!([{"type": "tool_result", "content": "out"}])), true), None, "the result of a tool is not what the person said");
     assert_eq!(claude_msg_text(&claude("user", json!([{"type": "tool_result", "content": "out"}, {"type": "image", "source": {}}])), true), None, "a picture is no words either");
     assert_eq!(claude_msg_text(&claude("user", json!([{"type": "text", "text": "  "}, {"type": "text", "text": "words"}])), true).as_deref(), Some("words"), "a block of white space is skipped");

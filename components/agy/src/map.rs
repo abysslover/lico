@@ -13,6 +13,8 @@ use lico_text::{clip, sanitize};
 use lico_text::lines;
 
 pub const MAX_RECORD: usize = 4096;
+/// The longest line of what the agent says, in bytes: a line of `MAX_PENDING_LINE` characters fits (`M31-P07q`; it was `MAX_RECORD`).
+const MAX_SAID: usize = 64 * 1024;
 pub const MAX_PROMPT: usize = 200;
 const MAX_RESULT_LINES: usize = 20;
 const MAX_PATCHES: usize = 8;
@@ -95,7 +97,7 @@ impl Mapped {
     }
 
     fn emit_agent(&mut self, line: &str) {
-        self.records.push(Rec::Agent { raw: line.to_string(), text: lico_text::leads::agent_record(line, MAX_RECORD) });
+        self.records.push(Rec::Agent { raw: line.to_string(), text: lico_text::leads::agent_record(line, MAX_SAID) });
     }
 
     /// `prefix` and `text` as one line, and the note of a text the reader cut as a line of its own.

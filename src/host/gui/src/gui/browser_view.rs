@@ -163,7 +163,7 @@ impl App {
                 self.ed.park(&old, &pending);
             }
         }
-        self.ui.scroll = 0;
+        (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
         self.ui.sel = None;
         self.ui.composed = None;
         self.load_fonts();

@@ -1,6 +1,6 @@
 [package]
 name = "lico-driver"
-version = "0.0.5"
+version = "0.0.7"
 edition = "2021"
 description = "The driver port of the Lico host: how a kind of session that is not a provider program, and an adapter's own operations, plug into the hubs of the host without the hubs naming them."
 publish = false

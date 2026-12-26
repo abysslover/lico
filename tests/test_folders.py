@@ -4,7 +4,10 @@ M29-P19: the host says the folder a tab belongs to in one word, `workspace` (the
 no folder); the last test asks a real host for that word in every place it says it: the line of a session, the answer of `folder.list`, the line of a terminal."""
 import json
 import subprocess
+import time
 from pathlib import Path
+
+import pytest
 
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
@@ -13,6 +16,7 @@ from lico_protocol import v1
 from tests.adapter_helpers import argv_of, claude_host, lines_of, new_claude, sent_users, status_of, user_text
 from tests.adapter_helpers import codex_host, new_session, sent, wait_for
 from tests.account_helpers import hard_stop, registered
+from tests.domain_helpers import NO_FUSE, SilentMount
 
 
 def long_text(size):
@@ -246,3 +250,55 @@ def test_the_host_says_the_folder_of_a_session_of_a_listed_folder_and_of_a_termi
             assert conn.call(op="terminal.close", tab=other["tab"])["ok"] == 1
         finally:
             host.stop()
+
+
+SILENT = "folder_not_answering"
+
+
+@pytest.mark.skipif(NO_FUSE, reason="this machine lets no person make a mount of their own (fusermount3 and /dev/fuse)")
+def test_a_network_folder_that_stops_answering_is_refused_alone_and_the_host_goes_on_also_when_it_starts_again():
+    """2026-12-26: one session had its folder on an `sshfs` mount that had stopped; the host looked at it with a lock in its hand after a restart and answered nobody any more."""
+    with private_dir() as directory:
+        far, near = Path(directory).resolve() / "far", Path(directory).resolve() / "near"
+        far.mkdir()
+        near.mkdir()
+        (near / "link").symlink_to(far / "work")
+        with SilentMount(far, ["work", "work/deep"]) as mount:
+            host, *_ = claude_host(directory)
+            try:
+                conn = Conn(host.socket)
+                there, _ = new_claude(conn, name="there", cwd=str(far / "work" / "deep"))
+                here, _ = new_claude(conn, name="here", cwd=str(near))
+                wait_for(lambda: {there, here} <= registered(directory).keys())
+
+                def nobody_waits():
+                    asked = [dict(op="status"), dict(op="resources"), dict(op="session.chats", all=True), dict(op="folder.list", cwd=str(near)), dict(op="terminal.open", cwd=str(near), shell="/bin/sh"),
+                             dict(op="session.create", kind="claude", cwd=str(near)), dict(op="session.options")]
+                    for request in asked:
+                        begun = time.monotonic()
+                        reply = Conn(host.socket, timeout=8).call(**request)
+                        assert reply["ok"] == 1 and time.monotonic() - begun < 6, (request, reply)
+                    assert str(far / "work") not in reply["recent"], "a folder that cannot be used now is not offered"
+                    for request in [dict(op="folder.list", cwd=str(far / "work")), dict(op="folder.list", cwd=str(near / "link")), dict(op="terminal.open", cwd=str(far / "work"), shell="/bin/sh"),
+                                    dict(op="session.create", kind="claude", cwd=str(far / "work")), dict(op="session.chats", cwd=str(far / "work")), dict(op="project.show", dir=str(far / "work"))]:
+                        begun = time.monotonic()
+                        reply = Conn(host.socket, timeout=8).call(**request)
+                        assert (reply["ok"], reply["error"]) == (0, SILENT) and time.monotonic() - begun < 2, (request, reply)       # known to be silent: nobody waits again
+                        assert SILENT in v1.ERRORS
+
+                time.sleep(0.3)                                    # the last answer of the mount is no longer fresh
+                mount.stop()
+                nobody_waits()
+                mount.go()
+                hard_stop(host)
+                mount.stop()
+                host, *_ = claude_host(directory)                  # a new host knows nothing of the folder yet
+                conn = Conn(host.socket, timeout=5)
+                line = wait_for(lambda: status_of(conn, there))
+                assert line["workspace"] == str(far / "work" / "deep"), "until the folder answers it is its own workspace"
+                nobody_waits()
+                mount.go()                                         # and the folder is a folder again, with no restart
+                wait_for(lambda: conn.call(op="folder.list", cwd=str(far / "work"))["ok"] == 1)
+            finally:
+                mount.go()
+                host.stop()

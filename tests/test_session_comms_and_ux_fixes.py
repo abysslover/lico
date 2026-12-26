@@ -62,6 +62,7 @@ def test_bidirectional_claude_and_codex_mcp_session_comms_and_mcp_tool_records()
         host, log = start(directory, extra=extra, sessions=0, producing=0, history=0, retain=10000)
         try:
             conn = Conn(host.socket)
+            conn.call(op="settings.set", agent_talk=False)  # the test is about the question
             c_made = conn.call(op="session.create", kind="claude", name="claude_peer")
             x_made = conn.call(op="session.create", kind="codex", name="codex_peer")
             assert c_made["ok"] == 1 and x_made["ok"] == 1
@@ -166,7 +167,10 @@ def test_local_exit_and_quit_dismiss_tabs_preserve_chats_purge_blank_tabs_and_re
             # Focus conversation-bearing s2 and type `/exit`: hides tab, switches to s1, never sends `/exit`!
             w.proc.stdin.write(f"show {s2}\n")
             w.proc.stdin.flush()
-            wait_for(lambda: u if (u := w.ui()) and u["selected"] == s2 and any(r["session"] == s2 for r in u["rows"]) else None)
+            ui_open = wait_for(lambda: u if (u := w.ui()) and u["selected"] == s2 and any(r["session"] == s2 for r in u["rows"]) else None)
+            # The Chats list stands open while the session is closed: it must show the closed conversation with no visit to another tab (M31-P07f).
+            w.click(*_centre(ui_open["sidebar"]["chats_tab_rect"]))
+            wait_for(lambda: any(e["open_session"] == s2 and e["open_state"] == "running" for e in w.ui()["sidebar"]["chats_entries"]) or None)
             w.type_text("/exit")
             w.key("Return")
             wait_for(lambda: (st := status_of(conn, s2)).get("state") == "disconnected" and st.get("tab_closed") is True or None)
@@ -178,12 +182,10 @@ def test_local_exit_and_quit_dismiss_tabs_preserve_chats_purge_blank_tabs_and_re
             ui_after = wait_for(lambda: u if (u := w.ui()) and u["selected"] == s1 and all(t["session"] != s2 for t in u["tabs"]["items"]) else None)
             assert [t["session"] for t in ui_after["tabs"]["items"]] == [s1]
 
-            # Switch left sidebar to `[ Chats ]`: s2 is preserved there, and clicking it reopens its tab!
-            chats_tab_rect = ui_after["sidebar"]["chats_tab_rect"]
-            w.click(*_centre(chats_tab_rect))
+            # The open Chats list keeps s2, as a disconnected one, and clicking it reopens its tab!
             ui_chats = wait_for(
                 lambda: u
-                if (u := w.ui()) and u["sidebar"]["tab"] == "chats" and any(it.get("open_session") == s2 for it in u["sidebar"]["chats_entries"])
+                if (u := w.ui()) and u["sidebar"]["tab"] == "chats" and any(it["open_session"] == s2 and it["open_state"] == "disconnected" for it in u["sidebar"]["chats_entries"])
                 else None
             )
             s2_item = next(it for it in ui_chats["sidebar"]["chats_entries"] if it.get("open_session") == s2)

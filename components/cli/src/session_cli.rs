@@ -423,6 +423,7 @@ fn is_host_or_tool_note(line: &str) -> bool {
             "[input ",
             "[peer ",
             "[pasted ",
+            "[auto-allowed]",
             "[image ",
             "[call ",
             "[lico call ",

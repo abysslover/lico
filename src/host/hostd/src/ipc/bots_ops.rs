@@ -137,7 +137,7 @@ fn move_to(shared: &Arc<Shared>, found: &Arc<Mutex<crate::session::Session>>, to
 
 /// The folder the person used last that is still there (the first of the list `folders` keeps in `recent_folders.json`): where a pin with no folder named puts a session that is in no folder.
 fn newest_recent_folder(shared: &Shared) -> Option<String> {
-    crate::folders::stored(shared).0.into_iter().find(|f| Path::new(f).is_dir())
+    crate::folders::stored(shared).0.into_iter().find(|f| lico_reach::is_dir(Path::new(f), lico_reach::PATIENCE) == Some(true))
 }
 
 /// `bot.pin` of a session that is there already (M25-P37): it becomes the Bot of the folder `dir` (none named: the folder it is in, else the folder the person used last), moving there if it is
@@ -265,7 +265,7 @@ fn why(code: &str) -> String {
         "option_unavailable" => "this session cannot be moved into another folder (it is in a git worktree or on another machine); the person can pin it from the folder it is in",
         "read_only" => "another program holds this conversation",
         "session_exited" => "the program of this session has ended",
-        "folder_missing" | "folder_not_absolute" | "folder_not_directory" | "folder_unreadable" | "folder_protected" => "that is not a folder the host can use; ask the person which folder (`dir`)",
+        "folder_missing" | "folder_not_absolute" | "folder_not_directory" | "folder_unreadable" | "folder_not_answering" | "folder_protected" => "that is not a folder the host can use; ask the person which folder (`dir`)",
         "unknown_bot" => "this session is not a pinned Bot",
         "not_in_folder" => "that conversation was not held in this Bot's folder or below it",
         "record_not_found" => "no conversation has that name here; use a name that `find` gave (provider:id)",
@@ -397,7 +397,7 @@ pub(super) fn list(shared: &Arc<Shared>) -> Reply {
     let items: Vec<Value> = found
         .iter()
         .map(|b| {
-            let mut item = b.json(!Path::new(&b.dir).is_dir());
+            let mut item = b.json(lico_reach::is_dir(Path::new(&b.dir), lico_reach::PATIENCE) == Some(false));
             if let Some(note) = bot_memory::meta(state, &b.id) {
                 item["memory_bytes"] = json!(note.bytes);
                 item["memory_at"] = json!(note.at);
@@ -475,7 +475,7 @@ pub(super) fn keep_alive(shared: &Arc<Shared>) {
     LAST_SCAN.store(now, Ordering::Relaxed);
     let Ok(state) = state_dir(shared) else { return };
     let Ok(found) = bots::load(state) else { return };
-    for bot in found.iter().filter(|b| !b.paused && Path::new(&b.dir).is_dir()) {
+    for bot in found.iter().filter(|b| !b.paused && lico_reach::is_dir(Path::new(&b.dir), lico_reach::PATIENCE) == Some(true)) {
         let Some(session) = core::find(shared, &bot.session) else { continue };
         let Ok(_not_moving) = MOVING.try_lock() else { return }; // a session is being moved (M25-P37): not lost, and looked at again at the next scan
         let (running, resumable, generation) = {

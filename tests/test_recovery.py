@@ -7,11 +7,14 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
 from lico_measure.p02 import HOSTD, ProtoConn as Conn, read_log
 
 from lico_measure.rig import private_dir
 from tests.account_helpers import account, hard_stop, registered, registry_file, sessions, status_of as _unused  # noqa: F401  (account helper)
 from tests.adapter_helpers import codex_host, sent, texts, wait_for
+from tests.domain_helpers import lines, person_says, three_programs
 
 
 def test_host_restart_recovers_sessions_as_disconnected_with_bindings_and_history():
@@ -225,3 +228,34 @@ def test_purge_removes_the_set_aside_damaged_files_of_the_session_too():
             assert not list(Path(log).glob(f"{sid}.*"))
         finally:
             host.stop()
+
+
+# ---- a turn cut by a new version of the host goes on (M31-P07l); the three programs are the doubles of the adapters ----
+@pytest.fixture(scope="module")
+def host_and_log():
+    with private_dir() as directory:
+        host, log = three_programs(directory)
+        try:
+            yield directory, host, log
+        finally:
+            host.stop()
+
+
+@pytest.mark.parametrize("kind", ["claude", "codex", "agy"])
+def test_a_session_resumed_with_carry_on_is_told_to_go_on_and_starts_a_turn_and_one_resumed_without_it_is_left_alone(host_and_log, kind):
+    directory, host, log = host_and_log
+    conn = Conn(host.socket)
+    made = conn.call(op="session.create", kind=kind, cwd=str(directory))
+    assert made["ok"] == 1, made
+    sid = made["session"]
+    ended = lambda: sum("[turn completed]" in line for line in lines(log, sid))
+    notices = lambda: sum("| restart]" in line and ">> [from lico |" in line for line in lines(log, sid))
+    person_says(conn, sid, made["generation"], "hello")
+    wait_for(lambda: ended() == 1, timeout=15)
+    for told, more in enumerate(({}, {"carry_on": True})):
+        generation = next(s for s in conn.call(op="status")["sessions"] if s["session"] == sid)["generation"]
+        assert conn.call(op="session.close", session=sid, generation=generation)["ok"] == 1
+        back = conn.call(op="session.resume", session=sid, generation=generation, **more)
+        assert back["ok"] == 1, back
+        wait_for(lambda: ended() == 1 + told, timeout=15)
+        assert notices() == told, "only the session that was cut is told, once"

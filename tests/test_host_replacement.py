@@ -160,15 +160,19 @@ def test_a_running_turn_is_waited_for_and_then_the_host_is_replaced_without_cutt
             assert "interrupted" not in w.ui()["header"]                                # the turn had ended by then: nothing was lost
 
 
-def test_a_turn_that_does_not_end_is_cut_after_the_limit_and_the_line_counts_it():
+def test_a_turn_that_does_not_end_is_cut_after_the_limit_and_the_session_is_told_to_go_on_and_the_line_counts_it():
     with private_dir() as directory:
         env = {"LICO_UPDATE_TURN_WAIT_MS": "600"}
-        with ProductWindow(host_binary=older_build(directory), path_prefix=fake_codex(directory), before_window=start_turn(1, 120), env_extra=env) as w:
+        with ProductWindow(host_binary=older_build(directory), path_prefix=fake_codex(directory), before_window=start_turn(2, 120), env_extra=env) as w:
             old = w.old_pid
             wait_for(lambda: (s := status(w)) and s.get("pid") != old and s.get("build") == fnv(LICO), timeout=30)
-            wait_for(lambda: header_has(w, f"{restarted(fnv(w.host_binary))}; resumed 1 session; 1 turn was interrupted."), timeout=30)
+            wait_for(lambda: header_has(w, f"{restarted(fnv(w.host_binary))}; resumed 2 sessions; 1 turn was interrupted and goes on by itself."), timeout=30)
             found = sessions_of(w)[w.made[0]["session"]]
-            assert found["state"] == "running" and found["generation"] == w.made[0]["generation"] + 1 and found.get("activity") == "idle"   # back, without the turn
+            assert found["state"] == "running" and found["generation"] == w.made[0]["generation"] + 1
+            conn = Conn(w.socket)
+            told = lambda m: [line[1] for line in conn.call(op="snapshot", session=m["session"])["lines"] if "| restart]" in line[1]]
+            wait_for(lambda: any("echo: [from lico |" in line for line in told(w.made[0])), timeout=15)       # the program was told, by the host, and answered with nobody typing
+            assert not told(w.made[1]), "a session that was idle is left alone"
 
 
 def test_an_approval_that_was_waiting_is_not_kept_and_the_line_says_so():
@@ -182,7 +186,7 @@ def test_an_approval_that_was_waiting_is_not_kept_and_the_line_says_so():
         with ProductWindow(host_binary=older_build(directory), path_prefix=fake_codex(directory), before_window=hook, env_extra=env) as w:
             old = w.old_pid
             wait_for(lambda: (s := status(w)) and s.get("pid") != old and s.get("build") == fnv(LICO), timeout=30)
-            wait_for(lambda: header_has(w, f"{restarted(fnv(w.host_binary))}; resumed 1 session; 1 turn was interrupted; 1 approval waiting for an answer was not kept."), timeout=30)
+            wait_for(lambda: header_has(w, f"{restarted(fnv(w.host_binary))}; resumed 1 session; 1 turn was interrupted and goes on by itself; 1 approval waiting for an answer was not kept."), timeout=30)
             assert not sessions_of(w)[w.made[0]["session"]].get("approvals")                       # the provider does not ask again after a resume (measured with codex and claude)
 
 

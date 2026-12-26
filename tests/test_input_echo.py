@@ -10,7 +10,6 @@ from tests.adapter_helpers import codex_host, new_session, wait_for
 from tests.test_folders import long_text
 from tests.account_helpers import hard_stop
 
-FOLD_LINES, FOLD_BYTES = 12, 2048          # the host's ECHO_LINES and ECHO_BYTES
 
 
 def echoes_of(log, sid):
@@ -56,7 +55,8 @@ def test_an_accepted_input_is_echoed_once_before_the_answer_for_all_three_kinds_
                 stop()
 
 
-def test_a_64_kib_input_gives_twelve_lines_and_one_marker_with_exact_counts_and_a_single_long_line_is_cut_with_a_marker():
+def test_what_a_person_typed_is_recorded_whole_up_to_the_longest_input_there_is():
+    """The owner's report of 2026-12-26 (M31-P07q): a long text lost its end after 12 lines or 2 KiB, and nothing could bring it back."""
     with private_dir() as directory:
         host, log, received = claude_host(directory)
         try:
@@ -64,25 +64,19 @@ def test_a_64_kib_input_gives_twelve_lines_and_one_marker_with_exact_counts_and_
             sid, generation = new_claude(conn, mode="default")
             text = long_text(v1.MAX_INPUT_TEXT)
             assert conn.call(op="input", session=sid, generation=generation, request_id="big-1", text=text)["ok"] == 1
-            wait_for(lambda: len(echoes_of(log, sid)) >= FOLD_LINES + 1)
-            lines = text.split("\n")
-            shown = sum(len(line.encode()) + 1 for line in lines[:FOLD_LINES])
-            total = text.count("\n") + (0 if text.endswith("\n") else 1)
-            got = [t for _, t in echoes_of(log, sid)]
-            assert got == [f">> {line.replace(chr(9), chr(32))}" for line in lines[:FOLD_LINES]] + [
-                f">> [{total - FOLD_LINES} more lines, {len(text.encode()) - shown} bytes not shown; the agent received all of it]"], got[-1]
-            wait_for(lambda: [user_text(m) for m in sent_users(received)] == [text])   # the agent still gets the whole text, not the fold (it may come after the echo)
-            # one very long line: cut at the byte cap on a character, and the marker says so
+            lines = text.removesuffix("\n").split("\n")
+            wait_for(lambda: len(echoes_of(log, sid)) >= len(lines))
+            assert [t for _, t in echoes_of(log, sid)] == [f">> {line.replace(chr(9), chr(32))}" for line in lines]
+            wait_for(lambda: [user_text(m) for m in sent_users(received)] == [text])   # the agent gets the same text (it may come after the echo)
+            # one very long line is one record
             line = "é" * (v1.MAX_INPUT_TEXT // 2)
             assert conn.call(op="input", session=sid, generation=generation, request_id="big-2", text=line)["ok"] == 1
-            wait_for(lambda: len(echoes_of(log, sid)) >= FOLD_LINES + 3)
-            got = [t for _, t in echoes_of(log, sid)][FOLD_LINES + 1:]
-            assert got == [f">> {'é' * (FOLD_BYTES // 2)}",
-                           f">> [a long line is cut after {FOLD_BYTES} bytes; {len(line.encode()) - FOLD_BYTES} bytes not shown; the agent received all of it]"]
+            wait_for(lambda: len(echoes_of(log, sid)) >= len(lines) + 1)
+            assert [t for _, t in echoes_of(log, sid)][len(lines):] == [f">> {line}"]
             # what sanitize removes from every other record is removed from the echo too, and the agent still gets the original bytes
             odd = "a\tb\u202ec\u2028d"
             assert conn.call(op="input", session=sid, generation=generation, request_id="big-3", text=odd)["ok"] == 1
-            wait_for(lambda: len(echoes_of(log, sid)) >= FOLD_LINES + 4)
+            wait_for(lambda: len(echoes_of(log, sid)) >= len(lines) + 2)
             assert echoes_of(log, sid)[-1][1] == ">> a bcd"
             wait_for(lambda: [user_text(m) for m in sent_users(received)][-1:] == [odd])
         finally:
@@ -141,18 +135,18 @@ def test_the_echo_survives_a_host_restart_and_a_second_reader_sees_it_in_the_his
 
 
 def test_the_text_of_an_input_is_in_the_host_log_only_as_the_echo_and_a_purge_removes_every_copy():
-    """F9: the first twelve lines of every accepted input are kept in the host's log (the owner's own file) until the history window rolls over or the
+    """F9: the text of every accepted input is kept in the host's log (the owner's own file) until the history window rolls over or the
     session is purged; a purge leaves no copy of the text in the log directory."""
     canary = "F9CANARY7q3x"
     for name, make in (("claude", claude), ("codex", codex)):
         with private_dir() as directory:
             conn, sid, generation, log, stop = make(directory)
             try:
-                text = "\n".join(f"line {n} {canary}" for n in range(FOLD_LINES + 8))
+                text = "\n".join(f"line {n} {canary}" for n in range(20))
                 assert conn.call(op="input", session=sid, generation=generation, request_id="r-1", text=text)["ok"] == 1
-                wait_for(lambda: "more lines" in (echoes_of(log, sid) or [(0, "")])[-1][1])
+                wait_for(lambda: len(echoes_of(log, sid)) == 20)
                 copies = lambda: sum(data.count(canary.encode()) for _, data in files_under(log))
-                assert copies() >= FOLD_LINES, name                      # the check is not vacuous: the echo is in the log while the session lives
+                assert copies() >= 20, name                      # the check is not vacuous: the echo is in the log while the session lives
                 assert conn.call(op="session.purge", session=sid, generation=generation)["ok"] == 1
                 assert copies() == 0, name
             finally:

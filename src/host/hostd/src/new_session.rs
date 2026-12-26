@@ -19,7 +19,11 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
     if asked_latest && (chosen.resume_id.is_some() || chosen.cwd.is_none()) {
         return Err("bad_request"); // a chat id and "the latest" exclude each other, and the latest is of a folder
     }
-    if chosen.without_program && (kind != "agy" || chosen.resume_id.is_none() || asked_latest) {
+    let archived = chosen.resume_id.as_deref().is_some_and(|conversation| crate::chats::archived::is(kind, conversation));
+    if archived && !chosen.without_program {
+        return Err("archived"); // read, not gone on with (`M31-P07o`)
+    }
+    if chosen.without_program && ((kind != "agy" && !archived) || chosen.resume_id.is_none() || asked_latest) {
         return Err("option_unavailable"); // `start: false` is for a conversation of agy that is opened from its card (`M25-P32`)
     }
     // a conversation named with no account is continued in the home that keeps it (`M31-P02`): the one home of this machine that has it, else the rule of a new session
@@ -60,7 +64,7 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
             return Err("chat_running_elsewhere");
         }
     }
-    if let (Some(conversation), true) = (chosen.resume_id.as_deref(), driver_kind) {
+    if let (Some(conversation), true) = (chosen.resume_id.as_deref(), driver_kind || archived) {
         // a conversation of a program in a folder is held by one session at a time: a running one is shown again, a disconnected one is resumed in place
         if let Some((open, state)) = holder_of(shared, kind, conversation) {
             if let Some(mut reply) = reopen(shared, &open, state, !chosen.without_program)? {
@@ -257,6 +261,7 @@ pub(crate) fn start_provider_session(shared: &Arc<Shared>, kind: &str, bound: Op
         chosen.cwd = Some(wt.to_string_lossy().into_owned());
     }
     let resume_id = chosen.resume_id.take();
+    let without_program = std::mem::take(&mut chosen.without_program); // an archived conversation is only shown (`M31-P07o`)
     let session = Arc::new(Mutex::new(Session::new(id, false, &shared.cfg.log_dir, shared.cfg.retain, shared.cfg.window)));
     {
         let mut s = session.lock().unwrap();
@@ -273,7 +278,14 @@ pub(crate) fn start_provider_session(shared: &Arc<Shared>, kind: &str, bound: Op
             crate::chats::seed_resumed_transcript(shared, &mut s, rid, &crate::chats_port::HostAccountsPort);
         }
     }
-    let started = crate::program::of_kind(kind).start(&crate::program::handle(shared), &session, resume_id);
+    let started = if without_program {
+        let mut s = session.lock().unwrap();
+        s.set_state(State::Disconnected);
+        s.set_busy(false);
+        Ok(())
+    } else {
+        crate::program::of_kind(kind).start(&crate::program::handle(shared), &session, resume_id)
+    };
     if let Err(code) = started {
         let mut s = session.lock().unwrap();
         s.purged = true;

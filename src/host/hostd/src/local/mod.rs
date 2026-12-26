@@ -66,7 +66,8 @@ pub fn key_command(args: &[String]) -> i32 {
     }
 }
 
-const MAX_RECORD: usize = 4096;
+/// The longest line of what the agent says: a paragraph is one line, and what is over the bound is nowhere to be seen (`M31-P07q`; it was `MAX_RECORD`).
+const MAX_SAID: usize = lico_core::wire::MAX_INPUT_TEXT;
 
 /// Registers the session kind `local` with the host, with the keys in the person's keyring (called once, from the root, like the terminal's and the browser's operations).
 pub fn register() {
@@ -220,6 +221,10 @@ impl Link for TunneledLink {
         self.inner.send_input_with_images(request_id, text, images)
     }
 
+    fn interrupt(&mut self) -> Result<(), &'static str> {
+        self.inner.interrupt()
+    }
+
     fn stop(&mut self) {
         self.inner.stop();
         self.drop_tunnel();
@@ -311,7 +316,7 @@ impl Surface for HostSurface {
             return;
         }
         s.peer_turn.push_line(line);
-        s.append(lico_text::leads::agent_record(line, MAX_RECORD).into_bytes());
+        s.append(lico_text::leads::agent_record(line, MAX_SAID).into_bytes());
     }
 
     fn tools(&self, vision: bool) -> Vec<ToolDef> {

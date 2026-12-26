@@ -11,10 +11,9 @@ use super::sidebar::BOTS_PATH;
 use super::sidebar_chats::ChatEntry;
 use super::sidebar_render::{clip_cols, tail_path};
 use super::ui::icons::{self, Icon};
-use super::ui::{icon_argb, icon_of, memrow, Row};
+use super::ui::{ctxrow, icon_argb, icon_of, memrow, Row};
 use super::App;
 
-const GREEN: Color = Color::rgb(0x68, 0xE0, 0xA8);
 const GOLD: Color = Color::rgb(0xFA, 0xD2, 0x6E);
 const GREY: Color = Color::rgb(0x98, 0xA6, 0xB8);
 /// The key of a lost login: the red of the window's other things that went wrong.
@@ -63,6 +62,17 @@ pub(super) fn age_label(now: u64, updated_at: u64) -> String {
         d if d < 365 * 86_400 => format!("{}mo", d / (30 * 86_400)),
         d => format!("{}y", d / (365 * 86_400)),
     }
+}
+
+/// The day an archived conversation was last spoken in (`12-26`; `2025-12` of another year): an age would go on growing, and the person archived it to have it stand still (`M31-P07w`).
+pub(super) fn day_label(now: u64, at: u64, offset: i64) -> String {
+    let (day, today) = (lico_util::time::civil(at as i64, offset), lico_util::time::civil(now as i64, offset));
+    if day.year == today.year { format!("{:02}-{:02}", day.month, day.day) } else { format!("{}-{:02}", day.year, day.month) }
+}
+
+/// The time of a card: the age, and the day for one that is archived.
+fn time_label(now: u64, it: &ChatEntry) -> String {
+    if it.archived && it.updated_at > 0 { day_label(now, it.updated_at, lico_util::time::utc_offset(it.updated_at as i64)) } else { age_label(now, it.updated_at) }
 }
 
 pub(super) fn age_class(now: u64, updated_at: u64) -> AgeClass {
@@ -116,7 +126,7 @@ impl State {
     /// The colour of the picture: the memory colours of the tab list for an open chat (green while it is fine).
     pub(super) fn ink(self) -> Color {
         match self {
-            State::Open(level) => memrow::ink(level, GREEN),
+            State::Open(level) => memrow::ink(level, memrow::GREEN),
             State::Closed => GOLD,
             State::Ended | State::None => GREY,
         }
@@ -140,7 +150,7 @@ pub(super) fn state_of(it: &ChatEntry, row: Option<&Row>, now: u64) -> State {
 
 /// What tells the list that a card has to be drawn again: the session, its state and its level, for every row.
 pub(super) fn rows_sig(rows: &[Row], now: u64) -> String {
-    rows.iter().map(|r| format!("{}:{}:{}:{}", r.session, r.state, memrow::level(r) as u8, u8::from(memrow::stalled(r, now)))).collect::<Vec<_>>().join(",")
+    rows.iter().map(|r| format!("{}:{}:{}:{}", r.session, r.state, memrow::level(r) as u8 + 4 * ctxrow::level(r).map_or(0, |l| 1 + l as u8), u8::from(memrow::stalled(r, now)))).collect::<Vec<_>>().join(",")
 }
 
 /// Who a card belongs to, when that is worth a word: another account of the provider, or an ssh host. The provider's own default home says nothing.
@@ -213,9 +223,12 @@ pub(super) fn hint_of(it: &ChatEntry, state: State, row: Option<&Row>, now: u64,
 
 /// The hint row of a session after its title: the time, the state in words with its memory figure, the folder, who, the id.
 fn session_rest(it: &ChatEntry, state: State, row: Option<&Row>, now: u64) -> String {
-    let mut rest = vec![age_words(now, it.updated_at)];
+    let mut rest = vec![if it.archived { format!("last spoken in on {}", time_label(now, it)) } else { age_words(now, it.updated_at) }];
     if it.deleted {
         rest.push("deleted: the record of the conversation is gone".into());
+    }
+    if it.archived {
+        rest.push("archived: a click opens it to be read, the right button takes it out".into());
     }
     if it.subagents > 0 {
         rest.push(format!("{} sub-agent{}", it.subagents, if it.subagents == 1 { "" } else { "s" }));
@@ -228,8 +241,10 @@ fn session_rest(it: &ChatEntry, state: State, row: Option<&Row>, now: u64) -> St
                 lico_memguard::Level::Orange => ", memory high",
                 lico_memguard::Level::Red => ", memory over the limit",
             };
+            rest.extend(row.and_then(ctxrow::hint));
             rest.push(format!("open{}{tail}", figure.map(|f| format!(", {f}")).unwrap_or_default()));
         }
+        State::Closed if it.archived => {}
         State::Closed => rest.push("tab closed, a click opens it again".into()),
         State::Ended => rest.push("ended".into()),
         State::None if it.running_elsewhere => rest.push("written by another program, cannot be resumed here".into()),
@@ -253,6 +268,8 @@ pub(super) struct Layout {
     pub key: Rect,
     /// The number of sub-agents (`M25-P27`): left of the time, a little apart from it; all zero for a conversation with none.
     pub count: Rect,
+    /// The square of the context (`M31-P07v`): left of the state's picture; all zero while it is not known how much the conversation holds.
+    pub context: Rect,
 }
 
 /// The parts of a card `card` at scale `s`, lines `lh` high, with a time column `time_w` wide: the icon over both lines at the left, the title and the folder in the lines beside it, the time
@@ -276,7 +293,17 @@ pub(super) fn layout(card: Rect, s: f32, lh: f32, time_w: f32) -> Layout {
         glyph,
         key: [0.0; 4],
         count: [0.0; 4],
+        context: [0.0; 4],
     }
+}
+
+/// The layout of a card whose conversation's size is known: the square stands left of the state's picture, and the folder gives the room up.
+pub(super) fn squared(mut lay: Layout, s: f32) -> Layout {
+    let side = lay.glyph[2] - lay.glyph[0];
+    let right = lay.glyph[0] - 4.0 * s;
+    lay.context = [right - side, lay.glyph[1], right, lay.glyph[3]];
+    lay.folder[2] = lay.folder[2].min((lay.context[0] - 6.0 * s).max(lay.folder[0]));
+    lay
 }
 
 /// What a card says of its sub-agents: their number, `99+` when more, nothing when none.
@@ -301,7 +328,7 @@ pub(super) fn counted(mut lay: Layout, w: f32, s: f32) -> Layout {
 pub(super) fn keyed(mut lay: Layout, card: Rect, s: f32) -> Layout {
     let h = card[3] - card[1];
     let size = (h - 8.0 * s).max(8.0);
-    let right = if lay.count[2] > 0.0 { lay.count[0] } else { lay.time[0].min(lay.glyph[0]) } - 4.0 * s;
+    let right = if lay.count[2] > 0.0 { lay.count[0] } else { lay.time[0].min(if lay.context[2] > 0.0 { lay.context[0] } else { lay.glyph[0] }) } - 4.0 * s;
     let top = card[1] + (h - size) * 0.5;
     lay.key = [right - size, top, right, top + size];
     let edge = (lay.key[0] - 4.0 * s).max(lay.title[0]);
@@ -352,9 +379,11 @@ pub(super) struct Shown {
     pub age_class: &'static str,
     pub state: &'static str,
     pub memory: Option<&'static str>,
+    pub context: Option<&'static str>, // the colour of the square: how much the conversation holds against the person's limit
     pub lost: bool, // the account of the chat has lost its login: the key is drawn and a click on it opens the sign-in (`M25-P23b`)
     pub count: String, // the number of sub-agents as drawn (`M25-P27`), empty for none
     pub deleted: bool, // the card of sub-agents whose conversation's record is gone: its second line starts with `Deleted` and a click opens nothing
+    pub archived: bool, // put away: its second line starts with `Archived` and its title is dim
 }
 
 impl Shown {
@@ -367,6 +396,8 @@ impl Shown {
         v["age_class"] = json!(self.age_class);
         v["state"] = json!(self.state);
         v["memory"] = json!(self.memory);
+        v["context"] = json!(self.context);
+        v["context_rect"] = json!(self.layout.context);
         v["icon_rect"] = json!(self.layout.icon);
         v["title_rect"] = json!(self.layout.title);
         v["time_rect"] = json!(self.layout.time);
@@ -377,40 +408,47 @@ impl Shown {
         v["count"] = json!(self.count);
         v["count_rect"] = json!(self.layout.count);
         v["deleted"] = json!(self.deleted);
+        v["archived"] = json!(self.archived);
     }
 }
 
 /// Draws a card (`r`, on `fill`) and says what it drew. `col_w` is the width of one column at the window's scale.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, r: Rect, ground: u32, it: &ChatEntry, state: State, lost: bool, now: u64, s: f32, lh: f32, col_w: f32) -> Shown {
-    let time_w = controls.width(fs, "12mo");
+pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, r: Rect, ground: u32, it: &ChatEntry, state: State, context: Option<lico_memguard::Level>, lost: bool, now: u64, s: f32, lh: f32, col_w: f32) -> Shown {
+    let time_w = controls.width(fs, if it.archived { "2025-12" } else { "12mo" });
     let count = count_text(it.subagents);
     let lay = if count.is_empty() { layout(r, s, lh, time_w) } else { counted(layout(r, s, lh, time_w), controls.width(fs, &count), s) };
+    let lay = if context.is_some() { squared(lay, s) } else { lay };
     let lay = if lost { keyed(lay, r, s) } else { lay };
     let ink = Color::rgb(0xEA, 0xF0, 0xF7);
     icons::draw(buf, width, height, icon_of(&it.provider), lay.icon, icon_argb(&it.provider), ground);
     let cols = |r: Rect| ((r[2] - r[0]).max(24.0) / col_w) as usize;
+    let title_ink = if it.deleted || it.archived { GREY } else { ink };
     let (title_shown, title_line2) = title_lines(&it.title, cols(lay.title), cols(lay.folder));
-    controls.text(fs, swash, buf, width, height, lay.title[0], lay.title[1], lay.title[2] as i32, &title_shown, if it.deleted { GREY } else { ink });
+    controls.text(fs, swash, buf, width, height, lay.title[0], lay.title[1], lay.title[2] as i32, &title_shown, title_ink);
     if !count.is_empty() {
         controls.text(fs, swash, buf, width, height, lay.count[0], lay.count[1], lay.count[2] as i32 + 1, &count, GREY);
     }
-    let (age, class) = (age_label(now, it.updated_at), age_class(now, it.updated_at));
+    let (age, class) = (time_label(now, it), if it.archived { AgeClass::Old } else { age_class(now, it.updated_at) });
     let w = controls.width(fs, &age);
     controls.text(fs, swash, buf, width, height, lay.time[2] - w, lay.time[1], r[2] as i32, &age, class.ink());
     // a title that does not fit one line goes on to the second (the person asked to see the title); one that does leaves it to the folder
-    let folder_shown = match (title_line2.is_empty(), it.deleted) {
+    let folder_shown = match (title_line2.is_empty() || it.archived, it.deleted) {
+        _ if it.archived => format!("Archived  {}", folder_line(it, cols(lay.folder).saturating_sub(10))).trim_end().to_string(),
         (true, true) => format!("Deleted {}", folder_line(it, cols(lay.folder).saturating_sub(8))).trim_end().to_string(),
         (true, false) => folder_line(it, cols(lay.folder)),
         (false, _) => String::new(),
     };
-    let (second, second_ink) = if title_line2.is_empty() { (&folder_shown, GREY) } else { (&title_line2, ink) };
+    let (second, second_ink) = if title_line2.is_empty() || it.archived { (&folder_shown, GREY) } else { (&title_line2, ink) };
     controls.text(fs, swash, buf, width, height, lay.folder[0], lay.folder[1], lay.folder[2] as i32, second, second_ink);
     draw_glyph(buf, width, height, state, lay.glyph, ground);
+    if let Some(level) = context {
+        ctxrow::draw(buf, width, height, lay.context, level);
+    }
     if lost {
         icons::draw(buf, width, height, Icon::Key, lay.key, argb(LOST), ground);
     }
-    Shown { layout: lay, icon: icon_of(&it.provider).name(), title_shown, title_line2, folder_shown, age, age_class: class.name(), state: state.name(), memory: state.memory_name(), lost, count, deleted: it.deleted }
+    Shown { layout: lay, icon: icon_of(&it.provider).name(), title_shown, title_line2, folder_shown, age, age_class: class.name(), state: state.name(), memory: state.memory_name(), context: context.map(ctxrow::name), lost, count, deleted: it.deleted, archived: it.archived }
 }
 
 impl App {

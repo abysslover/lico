@@ -2,7 +2,7 @@
 //!
 //! A host of another build than the window is replaced by the window itself, with or without sessions: wait for what is running (a turn up to a
 //! minute, a sign-in up to five), stop the old host over its own socket (never by process name), start one of this build, and resume the provider
-//! sessions that were alive under a new generation. What the person reads is a header line: what was done, and anything that was not restored.
+//! sessions that were alive under a new generation; one whose turn was cut is told to go on (M31-P07l). What the person reads is a header line: what was done, and anything that was not restored.
 //! The work is done on a thread of its own, so a waiting turn never keeps the window from showing.
 
 use std::io::{BufRead, BufReader, Write};
@@ -263,11 +263,12 @@ fn why(error: &str) -> &str {
     }
 }
 
-/// The provider sessions that were running are resumed one by one, each with the generation the new host reports. Returns (resumed, failures).
-fn resume(socket: &str, alive: &[String]) -> (usize, Vec<String>) {
-    let mut resumed = 0;
+/// The provider sessions that were running are resumed one by one, each with the generation the new host reports. One of `cut` was in the middle of a turn: the
+/// host tells it to go on. Returns (resumed, failures, told to go on).
+fn resume(socket: &str, alive: &[String], cut: &[String]) -> (usize, Vec<String>, usize) {
+    let (mut resumed, mut told) = (0, 0);
     let mut failures = Vec::new();
-    let Some(now) = status_of(socket) else { return (0, vec!["the new host does not answer".to_string()]) };
+    let Some(now) = status_of(socket) else { return (0, vec!["the new host does not answer".to_string()], 0) };
     for id in alive {
         let Some(entry) = provider_sessions(&now).find(|e| e["session"].as_str() == Some(id.as_str())) else {
             failures.push(why("unknown_session").to_string());
@@ -275,9 +276,15 @@ fn resume(socket: &str, alive: &[String]) -> (usize, Vec<String>) {
         };
         match entry["state"].as_str() {
             Some("disconnected") => {
-                let request = json!({"op": "session.resume", "session": id, "generation": entry["generation"]}).to_string();
-                match call(socket, &request, Duration::from_secs(30)) {
-                    Some(r) if r["ok"] == json!(1) => resumed += 1,
+                let mut request = json!({"op": "session.resume", "session": id, "generation": entry["generation"]});
+                if cut.contains(id) {
+                    request["carry_on"] = json!(true);
+                }
+                match call(socket, &request.to_string(), Duration::from_secs(30)) {
+                    Some(r) if r["ok"] == json!(1) => {
+                        resumed += 1;
+                        told += usize::from(cut.contains(id));
+                    }
                     Some(r) => failures.push(why(r["error"].as_str().unwrap_or("unknown")).to_string()),
                     None => failures.push("the new host did not answer".to_string()),
                 }
@@ -286,7 +293,7 @@ fn resume(socket: &str, alive: &[String]) -> (usize, Vec<String>) {
             _ => failures.push(why("exited").to_string()),
         }
     }
-    (resumed, failures)
+    (resumed, failures, told)
 }
 
 /// Replace the host that `seen` describes. `tell` reports to the window (it is called from this thread).
@@ -344,7 +351,8 @@ pub(super) fn run(socket: &str, seen: Value, start_host: &dyn Fn() -> Result<Str
         status = s;
     }
     let alive: Vec<String> = provider_sessions(&status).filter(|e| e["state"] == json!("running")).filter_map(|e| e["session"].as_str().map(str::to_string)).collect();
-    let interrupted = provider_sessions(&status).filter(|e| in_the_middle(e)).count();
+    let cut: Vec<String> = provider_sessions(&status).filter(|e| in_the_middle(e)).filter_map(|e| e["session"].as_str().map(str::to_string)).collect();
+    let interrupted = cut.len();
     let approvals: usize = provider_sessions(&status).filter_map(|e| e["approvals"].as_array().map(Vec::len)).sum();
     say("Restarting the host with this build...");
     let was = status["build"].as_str().map(str::to_string); // the id of the host that is being stopped, as its status reported it
@@ -364,7 +372,7 @@ pub(super) fn run(socket: &str, seen: Value, start_host: &dyn Fn() -> Result<Str
     match stopped {
         Stopped::Here => {
             trace(&format!("resuming {} session(s) that were alive", alive.len()));
-            let (resumed, failures) = resume(socket, &alive);
+            let (resumed, failures, told) = resume(socket, &alive, &cut);
             trace(&format!("resumed {resumed}, failures {failures:?}"));
             let mut line = format!("Restarted the host ({}); resumed {}", lico_host::ident::builds(was.as_deref()), plural(resumed, "session"));
             if !failures.is_empty() {
@@ -374,6 +382,9 @@ pub(super) fn run(socket: &str, seen: Value, start_host: &dyn Fn() -> Result<Str
             }
             if interrupted > 0 {
                 line.push_str(&format!("; {} {} interrupted", plural(interrupted, "turn"), if interrupted == 1 { "was" } else { "were" }));
+                if told > 0 {
+                    line.push_str(if told < interrupted { " (those resumed go on by themselves)" } else if told == 1 { " and goes on by itself" } else { " and go on by themselves" });
+                }
             }
             if approvals > 0 {
                 line.push_str(&format!("; {} waiting for an answer {} not kept", plural(approvals, "approval"), if approvals == 1 { "was" } else { "were" }));

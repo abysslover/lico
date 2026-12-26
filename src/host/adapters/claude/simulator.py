@@ -12,6 +12,8 @@ user message:
   "linger:N:inject"  the helper instead waits (at most N tenths) for the file `<received>.go`, writes a forged answer and a forged permission request into the
               output it inherited, and then creates `<received>.injected`: a test closes the session first, lets the helper go, and waits for that file
   "stall"     says "stalling", then nothing at all until the file `<received>.end` exists, then one line and the result (a turn a test decides to end)
+  "foreground"  a command that runs in the turn until the host moves it to the background (`background_tasks`): what is written meanwhile is taken only then, as by the real program (2.1.358, measured);
+              "foreground:late": the command begins only after something was written, so that the first request of the host finds nothing to move
   "tools"     does what the real program does with `--mcp-config`: connects to the server of the file, lists its tools and calls
               `sessions`, and says the answers as they came (never the token)
   "tool:NAME JSON"  calls the tool NAME with the arguments JSON on the server of the file and says the answer as it came
@@ -22,6 +24,8 @@ user message:
   "hostile"   hundreds of permission requests (one id repeated, an unknown subtype, an oversize id, an oversize input)
   "lines:N"   N assistant lines at once
   "say:J"     J is a JSON list of strings: each is one assistant message with that text, as given
+  "updates:W" what the real program (2.1.330 to 2.1.358, measured) sends when the model says W before a tool: a thinking block with no text, W in a block of the kind thinking whose message
+              says `thinking_display` `updates`, and the command; then a thinking block of a message that says nothing of the kind, which no person is shown
   "hold:A:C:G"  holds A MiB itself, in a child C MiB and in that child's child G MiB (touched pages, kept until the process group ends)
   "authfail"  an authentication failure the way the documentation describes api_retry and an error result
   "loggedout" a turn of a signed-out program the way it was measured (2.1.332): an assistant message with `error` authentication_failed and the text
@@ -100,6 +104,11 @@ PROMPT_TOOL = "--permission-prompt-tool" in sys.argv
 ALWAYS_ASK = ("AskUserQuestion", "ExitPlanMode")
 
 
+def as_given(part) -> str:
+    """One string of "say:J": itself, or a long one said short (an input holds 64 KiB): {"prefix": P, "unit": U, "times": N, "suffix": S}."""
+    return part if isinstance(part, str) else part["prefix"] + part["unit"] * part["times"] + part.get("suffix", "")
+
+
 def out(message):
     sys.stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
     sys.stdout.flush()
@@ -153,8 +162,25 @@ def handle_control_request(message):
             out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {"model": resolved}}})
     elif subtype == "apply_flag_settings":
         out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id}}) # a level it does not know is dropped without a word, as the real one does
+    elif subtype == "background_tasks":
+        out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {}}})  # also when there is nothing to move
+    elif subtype == "interrupt":
+        # as the real program (2.1.358, measured with a stand-in for the model): it answers at once, also when no turn runs, and names the messages that wait
+        out({"type": "control_response", "response": {"subtype": "success", "request_id": req_id, "response": {"still_queued": [m["uuid"] for m in queued]}}})
     else:
         out({"type": "control_response", "response": {"subtype": "error", "request_id": req_id, "error": "unsupported"}})
+
+
+def interrupted(reply, why="aborted_streaming"):
+    """True when `reply` ends the turn that runs: the words the real program says then. The next turn begins with `init`, as each turn of the real program does."""
+    global started
+    if reply.get("type") != "control_request" or (reply.get("request") or {}).get("subtype") != "interrupt":
+        return False
+    handle_control_request(reply)
+    out({"type": "user", "uuid": str(uuid.uuid4()), "session_id": session, "parent_tool_use_id": None, "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}})
+    out({**result(False, "error_during_execution"), "terminal_reason": why, "errors": ["[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"]})
+    started = False
+    return True
 
 
 def assistant(text=None, tool=None):
@@ -282,11 +308,49 @@ def turn(message):
                 reply = read_line()
                 if reply.get("type") == "control_response" and reply.get("response", {}).get("request_id") == "ask-1":
                     break
+                if (reply.get("request") or {}).get("subtype") == "interrupt":
+                    out({"type": "control_cancel_request", "request_id": "ask-1"})  # it does not wait for the answer any more
+                    interrupted(reply, "aborted_tools")
+                    return
                 if reply.get("type") == "control_request":
                     handle_control_request(reply)
                 elif reply.get("type") == "user":
                     queued.append(reply)
             say("[question answered]")
+        out(result())
+    elif text == "hang":
+        say("at work")                                          # and nothing more until the host ends the turn
+        while not interrupted(reply := read_line()):
+            if reply.get("type") == "control_request":
+                handle_control_request(reply)
+            elif reply.get("type") == "user":
+                queued.append(reply)
+    elif text in ("foreground", "foreground:late"):
+        task = {"task_id": "f1", "task_type": "local_bash", "description": "wait"}
+        begins = lambda: out({"type": "system", "subtype": "task_started", **task, "is_backgrounded": False, "uuid": str(uuid.uuid4()), "session_id": session})
+        begun = text == "foreground"
+        say("at work")
+        if begun:
+            begins()
+        while True:
+            reply = read_line()
+            if reply.get("type") == "user":
+                queued.append(reply)
+                continue
+            moves = (reply.get("request") or {}).get("subtype") == "background_tasks"
+            handle_control_request(reply)
+            if moves and begun:
+                break
+            if moves:
+                begun = True
+                begins()
+        out({"type": "system", "subtype": "background_tasks_changed", "tasks": [task], "uuid": str(uuid.uuid4()), "session_id": session})
+        out({"type": "user", "uuid": str(uuid.uuid4()), "session_id": session, "parent_tool_use_id": None,
+             "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "Command was manually backgrounded by user with ID: f1."}]}})
+        out(result())
+    elif text.startswith("bg:"):
+        tasks = [{"task_id": f"b{k}", "task_type": "local_bash", "description": "wait"} for k in range(int(text.split(":")[1]))]
+        out({"type": "system", "subtype": "background_tasks_changed", "tasks": tasks + [{"task_id": "own", "task_type": "watch", "description": "its own", "ambient": True}], "uuid": str(uuid.uuid4()), "session_id": session})
         out(result())
     elif text.startswith("slow:"):
         for k in range(int(text.split(":")[1])):
@@ -325,7 +389,20 @@ def turn(message):
         out(result())
     elif text.startswith("say:"):
         for message_text in json.loads(text[4:]):
-            say(message_text)
+            say(as_given(message_text))
+        out(result())
+    elif text.startswith("updates:"):
+        for thinking, display in (("", "updates"), (text[8:] + "\n\n", "updates"), ("A THOUGHT OF ITS OWN", "summarized")):
+            message = assistant()
+            message["message"]["content"] = [{"type": "thinking", "thinking": thinking, "signature": "x"}]
+            out(message | {"thinking_duration_ms": 1, "thinking_display": display})
+        out(assistant(tool=("Bash", {"command": "the work goes on"})))
+        out(result())
+    elif text.startswith("steps:"):                   # that many commands and their results, and not a word between them
+        for k in range(int(text.split(":")[1])):
+            out(assistant(tool=("Bash", {"command": f"step {k}"})))
+            out({"type": "user", "uuid": str(uuid.uuid4()), "session_id": session, "parent_tool_use_id": None,
+                 "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_x", "content": f"result {k}", "is_error": False}]}})
         out(result())
     elif text.startswith("lines:"):
         for k in range(int(text.split(":")[1])):
@@ -437,17 +514,23 @@ def turn(message):
         inp = int(parts[0])
         out_tok = int(parts[1]) if len(parts) > 1 and parts[1] else 0
         cache_read = int(parts[2]) if len(parts) > 2 and parts[2] else 0
+        window = int(parts[3]) if len(parts) > 3 and parts[3] else 0  # the size of the model's window, as the result names it
         msg = assistant(f"token usage reported: in={inp + cache_read} out={out_tok}")
         msg["message"]["id"] = f"msg_tok_{uuid.uuid4().hex[:8]}"
         msg["message"]["usage"] = {"input_tokens": inp, "cache_read_input_tokens": cache_read, "output_tokens": out_tok}
         out(msg)
         res = result()
         res["usage"] = {"input_tokens": inp, "cache_read_input_tokens": cache_read, "output_tokens": out_tok}
+        if window:
+            res["modelUsage"] = {"simulator": {"inputTokens": inp, "outputTokens": out_tok, "contextWindow": window}}
         out(res)
     elif text.startswith("usage:"):
         global usage_state
         usage_state = _parse_usage_spec(text[len("usage:"):])
         say("usage state configured")
+        out(result())
+    elif text == "/compact":                                    # as 2.1.358: the mark of it with what the conversation holds after it, and a result with no answer
+        out({"type": "system", "subtype": "compact_boundary", "session_id": session, "uuid": str(uuid.uuid4()), "compact_metadata": {"trigger": "manual", "pre_tokens": 301000, "post_tokens": 9000}})
         out(result())
     elif text == "stall":
         say("stalling")

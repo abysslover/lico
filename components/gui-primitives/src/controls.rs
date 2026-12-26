@@ -72,6 +72,10 @@ pub enum Action {
     ChoiceWho(usize),
     /// A click on tab `.0` of the Dashboard's drawn tabs (`M27-P04c`).
     BoardTab(usize),
+    /// A click on line `.0` of a question that lies over the conversation (`M31-P07m`).
+    OverChat(usize),
+    /// The square of a session, or the `Ctx` of the status line: how much its conversation holds and what can be done about it.
+    Context(String),
     /// A click on box `.1` of the row at line `.0` of the wizard's second or third step (`M22-P07`).
     WizardChoose(usize, usize),
     SidebarFilter,
@@ -95,6 +99,8 @@ pub enum Action {
     ReadCard,
     ModalBackdrop,
     StopRealScreen,
+    /// The button beside the line that says that the session works: its turn is to end (`M31-P07r`).
+    StopTurn,
 }
 
 pub struct Hit {

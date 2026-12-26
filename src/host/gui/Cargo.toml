@@ -1,6 +1,6 @@
 [package]
 name = "lico-gui"
-version = "0.10.41"
+version = "0.10.60"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -12,6 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 lico-host = { path = "../hostd" }
+lico-reach = { path = "../../../components/reach" }
 lico-util = { path = "../../../components/util" }
 lico-search = { path = "../../../components/search" }
 lico-text = { path = "../../../components/text" }

@@ -25,19 +25,16 @@ impl Drop for ToolKey {
     }
 }
 
-/// The tool `bot` for this start of the program (M25-P40): for a session of the Bots place or a pinned Bot, the key that reaches that one tool and the server entry that makes the program start `mcp-stdio` of
-/// this very executable with the file of the key. The program asks no permission for a tool of a server it started (measured), so the key reaches nothing else. Nothing for a session that is offered no
-/// tool, when the executable is not where the host started from, or when no key can be made: the start then goes on as it did before, and the note does not name a tool the program was not given.
-fn bot_server(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Option<(ToolKey, Value)> {
-    let (id, generation, folder) = {
+/// The tool server for this start of the program (M25-P40, M31-P06b): a limited key, and the server entry that makes the program start `mcp-stdio` of this very executable with the file of the key. The program
+/// asks no permission for a tool of a server it started (measured), so the key reaches only the tools of talk and, for a session that is offered them, `bot` and `decision` (`mcp::Reach::Limited`; the host
+/// decides for each request). Nothing when the executable is not where the host started from, or when no key can be made: the start then goes on as it did before, and the note names no tool.
+fn lico_server(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Option<(ToolKey, Value)> {
+    let (id, generation) = {
         let s = session.lock().unwrap();
-        (s.id.clone(), s.generation, s.settings.cwd.clone())
+        (s.id.clone(), s.generation)
     };
     let program = shared.cfg.job_bin.to_str().filter(|p| std::path::Path::new(p).is_absolute() && std::path::Path::new(p).is_file())?;
-    if !crate::tools::offers_the_bot_tool_to(shared, &id, folder.as_deref()) {
-        return None; // asked of the session in hand: the one whose program is being started is not in the registry yet
-    }
-    let grant = crate::tools::issue_bot_only(shared, &id, generation).ok()?;
+    let grant = crate::tools::issue_limited(shared, &id, generation).ok()?;
     let key = ToolKey(grant.key);
     let file = grant.path.to_str()?;
     Some((key, json!({"name": SERVER, "command": program, "args": ["mcp-stdio", file], "env": []})))
@@ -100,7 +97,7 @@ impl Surface for HostSurface {
             Some(id) => Some(crate::accounts::of(&self.shared).lock().unwrap().homes(id).ok_or("unknown_account")?.home), // an account that was removed under a session: it is not started in another home
             None => None,
         };
-        let servers = match bot_server(&self.shared, &self.session) {
+        let servers = match lico_server(&self.shared, &self.session) {
             Some((key, server)) => {
                 *self.tool.lock().unwrap() = Some(key); // a refusal from here to the end of the process drops the surface, and the key ends with it
                 vec![server]
@@ -164,6 +161,7 @@ impl Surface for HostSurface {
                     }
                     Effect::Model(model) => s.model = Some(model),
                     Effect::Usage { input, output } => crate::tokens::observe_agy(&s.id, input, output),
+                    Effect::Fill { used, size } => crate::tokens::observe_fill(&s.id, used, size),
                     Effect::Offer(offer) => s.offered = offer,
                     Effect::Chosen { token, what, value, result } => {
                         if let Ok(answer) = &result {
@@ -173,6 +171,15 @@ impl Surface for HostSurface {
                             }
                         }
                         lico_offered::answer(&token, result);
+                    }
+                    Effect::Compacted => {
+                        crate::tokens::forget_fill(&s.id);
+                        s.append(crate::tokens::COMPACTED.as_bytes().to_vec());
+                    }
+                    Effect::Joined => {
+                        wire.turn_ended();
+                        crate::tokens::agy_turn_ended(&s.id); // the program counts the tokens of the later prompt from nothing
+                        s.peer_turn.merge_steered_turn();
                     }
                     Effect::Turn { ok, more } => {
                         wire.turn_ended();

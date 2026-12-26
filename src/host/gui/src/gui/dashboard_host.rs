@@ -22,8 +22,11 @@ const MOST_ROWS: usize = 30;
 impl App {
     /// The button of the bar: opens the Dashboard of the folder, or closes it when it is open (one for each project: it never opens a second).
     pub(crate) fn dashboard_toggle(&mut self) {
-        if self.dashboard_ref().is_some() {
+        if self.dashboard_ref().is_some_and(|d| !d.solo) {
             self.panel_close();
+            return;
+        }
+        if self.dashboard_ref().is_none() && self.question_from_the_icon() {
             return;
         }
         let Some(dir) = self.project_dir() else {
@@ -51,6 +54,11 @@ impl App {
     pub(crate) fn dashboard_load(&mut self) {
         self.dashboard_fit();
         let Some(d) = self.dashboard_ref() else { return };
+        if d.solo {
+            self.dashboard_refresh_open_card();
+            self.dirty = true;
+            return;
+        }
         let mut request = json!({"op": "decision.list", "dir": d.dir, "tab": TABS[d.tab.min(TABS.len() - 1)].0, "limit": d.per()});
         if let Some(cursor) = d.trail.last() {
             request["cursor"] = json!(cursor);
@@ -226,10 +234,21 @@ impl App {
             (true, true) => format!("Changed to {word}. The session is told in one line."),
             (true, false) => format!("Changed to {word}. The session is not told."),
         };
+        if d.solo {
+            self.question_next(Some(&card.asker));
+            self.ui.flash = Some(line);
+            return;
+        }
         if let Some(dd) = self.dashboard_mut() {
             (dd.chosen, dd.changing, dd.expanded) = (None, false, None);
         }
         self.dashboard_load();
+        if !change && self.dashboard_ref().is_some_and(|d| d.tab_counts()[0] == 0) && self.ui.rows.iter().any(|r| r.session == card.asker) {
+            self.panel_close(); // the last open card of the project: to the conversation that asked, where the answer arrives (M31-P07m)
+            self.go_to_the_asker(&card.asker);
+            self.ui.flash = Some(line);
+            return;
+        }
         self.dashboard_say(&line);
     }
 

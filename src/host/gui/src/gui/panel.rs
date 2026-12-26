@@ -122,6 +122,7 @@ impl App {
             AsyncJob::SidebarDir { .. } => self.on_sidebar_async(done.job, done.reply),
             AsyncJob::SidebarNavSave => self.on_sidebar_nav_saved(done.reply),
             AsyncJob::SidebarChats { .. } | AsyncJob::ChatResume { .. } => self.on_chats_async(done.job, done.reply),
+            AsyncJob::PutAway { archived } => self.on_put_away(archived, &done.reply),
             AsyncJob::LlmFind { .. } | AsyncJob::LocalScan { .. } => self.on_llm_async(done.job, done.reply),
             AsyncJob::Sandbox { req_id, op } => self.on_sandbox_async(req_id, op, done.reply),
             AsyncJob::Browser(job) => self.on_browser_async(job, done.reply),
@@ -284,7 +285,7 @@ impl App {
             Step::Keys => {
                 body.extend([
                     "Ctrl+N new session   Ctrl+A accounts   Ctrl+E working directory files (F5 refresh)   Ctrl+Q quit", "F10 or Alt+F, Alt+S, Alt+V, Alt+H  the menus (arrows, Enter, Esc)", "Ctrl+Tab, Ctrl+Shift+Tab  next, previous session   Alt+1 to Alt+9  session by number   Drag a tab with the mouse to move it",
-                    "Esc (empty input line)  back to the start screen", "Y allow, N deny the pending approval (input line empty); S allow for the session, V read it all (a request of Lico's own)", "Ctrl+V pastes text, or a PNG picture into a Claude session (Esc removes it)   Ctrl+Shift+P captures the screen into a Claude session   Shift+Insert or the middle button pastes the selected text   Ctrl+C (or Ctrl+Shift+C) copy selected lines or prompt text   Ctrl+X cut prompt selection   Ctrl+Z, Ctrl+Y undo and redo   Ctrl+U clear the line",
+                    "Esc (empty input line)  stops the turn that runs; when none runs, back to the start screen", "Y allow, N deny the pending approval (input line empty); S allow for the session, V read it all (a request of Lico's own)", "Ctrl+V pastes text, or a PNG picture into a Claude session (Esc removes it)   Ctrl+Shift+P captures the screen into a Claude session   Shift+Insert or the middle button pastes the selected text   Ctrl+C (or Ctrl+Shift+C) copy selected lines or prompt text   Ctrl+X cut prompt selection   Ctrl+Z, Ctrl+Y undo and redo   Ctrl+U clear the line",
                     "Page Up, Page Down, End  scroll the output   Ctrl+F  find in conversation   Ctrl+Shift+F  search all sessions",
                     "Ctrl+Shift+G  group by account or workspace   Ctrl+=, Ctrl+-, Ctrl+0  text size (12 to 20 px)",
                     "F2 rename   Ctrl+Shift+W close   Ctrl+Delete delete   Ctrl+Shift+B rebind account   Ctrl+Shift+M toggle permission mode",
@@ -328,7 +329,7 @@ impl App {
 
     pub(crate) fn panel_json(&self) -> Value {
         match (self.panel_view(), self.ui.panel.as_ref()) {
-            (Some((title, body)), Some(p)) => json!({"open": true, "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json(), "dashboard": self.dashboard_json()}),
+            (Some((title, body)), Some(p)) => json!({"open": true, "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json(), "dashboard": self.dashboard_json(), "over_chat": self.over_chat_json()}),
             _ => Value::Null,
         }
     }
@@ -761,8 +762,8 @@ pub(super) mod cardview;
 pub(crate) mod choices_ui;
 #[path = "confirm.rs"]
 pub(super) mod confirm;
-#[path = "memask.rs"]
-pub(super) mod memask;
+#[path = "ctxask.rs"]
+pub(super) mod ctxask;
 #[path = "files_host.rs"]
 mod files_host;
 #[path = "files_render.rs"]

@@ -14,6 +14,7 @@ use lico_llm_wire::{ImagePart, Message, StopReason, StreamError, ToolCall, ToolD
 use lico_toolloop::{run_turn, Config, Env, Failed, LimitKind, Limits, ModelError, Out, Outcome, Ports, RecordPort, ToolOutcome, ToolPort, TurnEnd};
 use serde_json::{json, Map, Value};
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -164,12 +165,12 @@ impl Local {
             response_format: target.response_format.clone(),
         }));
         let vision_override = target.vision;
-        let cancel = http::Cancel::new();
+        let (cancel, closing) = (http::Cancel::new(), Arc::new(AtomicBool::new(false)));
         let (tx, rx) = mpsc::sync_channel::<Job>(QUEUE);
         let model = model::HostModel::new(target, connect_addr, cwd, self.keys.clone(), cancel.clone(), surface.clone(), opts.clone());
-        let worker = Worker { surface, convo, timed, model, cancel: cancel.clone() };
+        let worker = Worker { surface, convo, timed, model, cancel: cancel.clone(), closing: closing.clone() };
         std::thread::Builder::new().name("local-session".into()).spawn(move || worker.run(rx)).map_err(|_| "busy")?;
-        Ok(Box::new(Handle { tx: Some(tx), cancel, path, vision_override, opts }))
+        Ok(Box::new(Handle { tx: Some(tx), cancel, closing, path, vision_override, opts }))
     }
 }
 
@@ -180,7 +181,10 @@ struct Job {
 
 struct Handle {
     tx: Option<SyncSender<Job>>,
+    /// Ends the turn that runs.
     cancel: http::Cancel,
+    /// The session ends: the worker takes no other turn.
+    closing: Arc<AtomicBool>,
     /// The record when it is a file of this computer.
     path: Option<std::path::PathBuf>,
     vision_override: Option<bool>,
@@ -205,8 +209,13 @@ impl Link for Handle {
         }
     }
     fn stop(&mut self) {
+        self.closing.store(true, Ordering::SeqCst); // before the cancel: the worker clears that one after each turn, and looks at this one then
         self.cancel.cancel();
         self.tx = None; // the worker ends after the turn it is in (which the cancel ends) and does not wait for more
+    }
+    fn interrupt(&mut self) -> Result<(), &'static str> {
+        self.cancel.cancel();
+        Ok(())
     }
     fn purge(&mut self) {
         if let Some(path) = &self.path {
@@ -243,6 +252,7 @@ struct Worker {
     timed: bool,
     model: model::HostModel,
     cancel: http::Cancel,
+    closing: Arc<AtomicBool>,
 }
 
 struct Clock<'a> {
@@ -315,10 +325,11 @@ impl ToolPort for Tools {
 impl Worker {
     fn run(mut self, rx: Receiver<Job>) {
         while let Ok(job) = rx.recv() {
-            if self.cancel.is_cancelled() {
+            if self.closing.load(Ordering::SeqCst) {
                 break;
             }
             self.turn(job);
+            self.cancel.clear(); // a stop is for the turn it was asked in
         }
     }
 

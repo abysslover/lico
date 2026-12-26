@@ -5,23 +5,23 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 10.1,
-    "peak_mib": 3.6,
-    "wall_s": 7.1
+    "compile_s": 7.8,
+    "peak_mib": 3.8,
+    "wall_s": 0.44
   },
   "date": "2026-12-25",
-  "hash": "f6e4438769166861805fed21b599ca77c7deb84298547867145436e184f84dc3",
+  "hash": "c7733e23b8d0b897851e344ab568dabbccdfe33a08454eee378f7ecef529005d",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "2b15b7d69c555946e91d884cfc1759594f6cad0754f0f27fc32cb5e1d06418b1"
+        "24b1fba4440de021fc0feb5adb71346fa8d26ec56c475cd2d6bf2e395cf97110"
       ],
       [
         "SPEC.md",
-        "c0dbd428f62ca8f4c0a219b46255cee87bf4daa129e3b4927f878530c57b622e"
+        "7301183efbab1aa9e29d8e8c2e4f1f942e471f9811053170983039caebbe37f6"
       ],
       [
         "src/bot_cli.rs",
@@ -37,7 +37,7 @@
       ],
       [
         "src/bots.rs",
-        "5086503e38b1147c1948dc618035be23f982f89905cb8e56dba37e0f5770a250"
+        "687396d31408658df6c6a70fa15a47f16dbc4b7613bafbc095a1b94c14c34d4e"
       ],
       [
         "src/bots_former_tests.rs",
@@ -61,7 +61,7 @@
     "ignored": 0,
     "passed": 57
   },
-  "surface_hash": "5358acae80aef5991356d9bee967fca823ee1fc8600b61f835e1e42ae87f03e6",
+  "surface_hash": "042484900843edfd5f9f7bd21b791e532a77123f27d19a44e5961978637a7b34",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.2"
+  "version": "0.0.3"
 }

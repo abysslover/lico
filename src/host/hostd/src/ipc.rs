@@ -14,6 +14,7 @@ use crate::core::{self, Shared, MAX_REQUEST, OPS};
 use crate::session::{encode, obj, Sub};
 use crate::wire::{int, peer_is_owner, text, valid_label, valid_request_id, valid_text, MAX_INPUT_TEXT};
 
+pub(crate) use decision_tick::open_questions; // what the list of the sessions says of the open cards (M31-P07m)
 mod decision_tick; // the host's telling of the person's answers, once a second (`ipc/decision_tick.rs`, M27-P02)
 mod decisions; // the tool `decision` and the telling of the person's answers (`ipc/decisions.rs`, M27-P02): a part of this module too, so the cycle of the hubs does not grow
 mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pinned Bots (`ipc/bots_ops.rs`, M25-P28a): a part of this module too
@@ -25,6 +26,7 @@ mod bots_pieces; // the long records read in pieces as the host uses them: what 
 pub(crate) use bots_refresh::heard as slash_heard; // what `input::send` tells the listeners of a person's text once it was sent (M25-P28c-3)
 pub(crate) use decisions::{offered as offers_the_decision_tool, tool as decision_tool, with_waiting_line}; // the tool `decision` of a session that runs in a folder (M27-P02)
 pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
+mod renewed; // `session.renew`: a session goes on in an empty context
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
 pub(crate) mod roles; // the planner and the executor of agy's Orchestrator: the settings file of a home (`ipc/roles.rs`, `M31-P07`); the start of the host says the person's home
@@ -76,8 +78,9 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "call.start" => &["from", "to"],
         "call.say" => &["call", "text"],
         "ssh.check" => &["host"],
-        "session.resume" | "session.purge" | "session.close" => &["session", "generation"],
+        "session.resume" | "session.purge" | "session.close" | "session.interrupt" | "session.renew" => &["session", "generation"],
         "session.rename" => &["session", "name"],
+        "session.archive" => &["provider", "provider_session", "archived"],
         "session.place" => &["session"], // and a `before`: the session it is put before (none: the last place)
         "session.mode" => &["session", "generation", "mode"],
         "session.choices" => &["session"],
@@ -117,10 +120,13 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             (_, "op") => true,
             (_, "v") => value.as_i64() == Some(1),
             (_, "id") => valid_str(value, 64),
-            ("snapshot" | "subscribe" | "unsubscribe" | "input" | "input.status" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.choices" | "session.choose" | "session.rename" | "session.place" | "session.continue" | "history" | "stamps" | "display.ensure" | "display.status" | "display.stop" | "real_screen.stop" | "session.search", "session") => valid_str(value, 64),
+            ("snapshot" | "subscribe" | "unsubscribe" | "input" | "input.status" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.interrupt" | "session.renew" | "session.choices" | "session.choose" | "session.rename" | "session.place" | "session.continue" | "history" | "stamps" | "display.ensure" | "display.status" | "display.stop" | "real_screen.stop" | "session.search", "session") => valid_str(value, 64),
             ("subscribe" | "view.attach", "after") => in_range(value, -1, i64::MAX),
             ("session.place", "before") => valid_str(value, 64),
-            ("snapshot" | "subscribe" | "input" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.choose", "generation") => in_range(value, 1, i64::MAX),
+            ("session.archive", "provider") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
+            ("session.archive", "provider_session") => matches!(value, Value::String(s) if lico_util::shape::valid_provider_session(s)),
+            ("session.archive", "archived") => value.is_boolean(),
+            ("snapshot" | "subscribe" | "input" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.interrupt" | "session.renew" | "session.choose", "generation") => in_range(value, 1, i64::MAX),
             ("subscribe", "snapshot") => value.is_boolean(),
             ("session.create" | "session.mode", "mode") => matches!(value.as_str(), Some("auto" | "default")),
             ("session.create", "kind") => matches!(value.as_str(), Some("synthetic" | "codex" | "claude")) || value.as_str().is_some_and(|k| lico_driver::get(k).is_some()),
@@ -169,7 +175,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create", "cwd") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
             ("session.create", "worktree_branch") => matches!(value, Value::String(s) if crate::worktree::valid_branch_shape(s)),
             ("session.close" | "session.purge", "worktree") => matches!(value.as_str(), Some("keep" | "remove")),
-            ("session.close" | "session.purge", "force_dirty") => value.is_boolean(),
+            ("session.close" | "session.purge", "force_dirty") | ("session.resume", "carry_on") => value.is_boolean(),
             ("session.close", "hide_tab") => value.is_boolean(),
             ("session.close", "by") => matches!(value.as_str(), Some("person" | "guard")),
             ("session.create" | "session.rename", "name") => matches!(value, Value::String(s) if crate::wire::valid_name(s)),
@@ -203,7 +209,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("clipboard.done", "error") => valid_str(value, 32),
             ("clipboard.done", "bytes") => in_range(value, 0, i64::MAX),
             ("clipboard.done", "width" | "height") => in_range(value, 1, 8000),
-            ("settings.set", "clipboard_write" | "agent_panes" | "agent_panes_pause" | "notifications" | "fold_answers" | "show_hidden") => value.is_boolean(),
+            ("settings.set", "clipboard_write" | "agent_panes" | "agent_panes_pause" | "agent_talk" | "notifications" | "fold_answers" | "show_hidden") => value.is_boolean(),
             ("settings.set", "native_claude" | "native_codex") => matches!(value.as_str(), Some("on" | "off" | "ask")),
             ("settings.set", "group_by") => matches!(value.as_str(), Some("account" | "workspace")),
             ("settings.set", "theme") => matches!(value.as_str(), Some("dark" | "light" | "system")),
@@ -256,6 +262,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
                 "clipboard_write",
                 "agent_panes",
                 "agent_panes_pause",
+                "agent_talk",
                 "notifications",
                 "fold_answers",
                 "group_by",
@@ -368,6 +375,8 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
                 crate::lifecycle::guard_tick(shared, reply);
                 if let Some(dir) = shared.cfg.registry_dir.parent() {
                     let l = crate::guard::limits(dir);
+                    let c = crate::guard::context_limits(dir);
+                    reply.insert("context_limits".into(), json!({"warn": c.warn, "limit": c.limit}));
                     reply.insert("memory_limits".into(), json!({"warn_mb": l.warn_mb, "limit_mb": l.limit_mb, "stall_s": crate::guard::stall_secs(dir)}));
                     if let Some((available, total)) = crate::guard::machine_memory() {
                         reply.insert("machine_memory".into(), json!({"available_kb": available, "total_kb": total}));
@@ -379,10 +388,21 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "session.list" => core::session_list(shared),
         "resources" => core::resources(shared),
         "session.resume" => {
-            let r = crate::held::refuse_resume(shared, session).and_then(|()| core::session_resume(shared, session, generation.unwrap_or(0))); // a program is not started on a conversation another process drives (M25-P32)
+            let r = crate::held::refuse_resume(shared, session).and_then(|()| crate::put_away::refuse_resume(shared, session)).and_then(|()| core::session_resume(shared, session, generation.unwrap_or(0))); // a program is not started on a conversation another process drives (M25-P32)
             if r.is_ok() {
                 crate::guard::clear(session);
                 bots_ops::resumed(shared, session); // a pinned Bot the person brought back is kept alive again
+                if request.get("carry_on") == Some(&json!(true)) {
+                    crate::input::carry_on(shared, session); // its turn was cut by the replacement of the host (M31-P07l) or by the person's choice in the question of memory (M31-P07p)
+                }
+            }
+            r
+        }
+        "session.renew" => {
+            let r = renewed::run(shared, session, generation.unwrap_or(0));
+            if r.is_ok() {
+                crate::guard::clear(session);
+                bots_ops::resumed(shared, session);
             }
             r
         }
@@ -421,7 +441,9 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             )
         }),
         "session.rename" => crate::folders::rename(shared, session, text(request, "name")),
+        "session.archive" => crate::put_away::archive(shared, text(request, "provider"), text(request, "provider_session"), request.get("archived") == Some(&json!(true))),
         "session.place" => crate::place::place(shared, session, request.get("before").and_then(Value::as_str)),
+        "session.interrupt" => crate::input::interrupt(shared, session, generation.unwrap_or(0)),
         "session.mode" => crate::admin::session_mode(shared, session, generation.unwrap_or(0), text(request, "mode")),
         "session.choices" => choices::choices(shared, session),
         // a role of agy's Orchestrator is a change of the settings of a home, and is asked for in a call of its own: with a model or an effort it would be half done when one is refused
@@ -743,6 +765,7 @@ mod tests {
             ("session.create", json!({"kind": "claude"})),
             ("session.rename", json!({"session": "s", "name": "n"})),
             ("session.place", json!({"session": "s", "before": "t"})),
+            ("session.archive", json!({"provider": "claude", "provider_session": "c-1", "archived": true})),
             ("account.login.input", json!({"account": "a", "code": "c"})),
             ("approval.answer", json!({"session": "s", "generation": 1, "approval_id": 1, "answer": "allow"})),
             ("hello", json!({})),

@@ -1,9 +1,10 @@
 //! `M24-P11e`: a file name in a conversation that is really there is a link. With the pointer over it the name is underlined and the pointer is a hand; a click opens the file in the
-//! window's file viewer (a folder as a list), at the line when the name carries one (`src/a.rs:12`).
+//! window's file viewer (a folder as a list), at the line when the name carries one (`src/a.rs:12`). A web page, a film, a sound, a PDF or an office
+//! file opens in the person's own program for it, as it does from the list of folders; a page with a line number is read as text at that line (M31-P07k). A picture has a menu instead, and is shown beside its name (`imagepeek.rs`).
 //!
 //! The name is read from the text of the line under the pointer in the last frame's layout (nothing is sent anywhere); the machine is asked whether it is there (`std::fs::metadata`
 //! on a short-lived thread that the window waits 30 ms for, so that a network mount that does not answer never freezes it); what the agent wrote is data: a click opens a read-only
-//! view, nothing is run, and a file that is not text is shown as such in the viewer (it is not handed to the system's program, as a click in the list of folders does).
+//! view, and a program or another file that is not text is shown as such in the viewer: it is never handed to the system, which could run it.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -136,6 +137,15 @@ pub(crate) fn probe(path: &Path) -> Option<Kind> {
     }
 }
 
+/// The kinds the list of folders hands to the system that are programs or parts of one: a name an agent wrote is never handed over for them.
+const PROGRAMS: [&str; 9] = ["exe", "appimage", "deb", "rpm", "dmg", "so", "dylib", "dll", "wasm"];
+
+/// A file that the person's own program for its kind shows (a browser, a player, a reader).
+fn opens_outside(path: &str) -> bool {
+    let ending = path.rsplit_once('.').map_or_else(String::new, |(_, e)| e.to_ascii_lowercase());
+    lico_host_fs::fsview::uses_system_opener(path) && !PROGRAMS.contains(&ending.as_str())
+}
+
 /// Where names are looked for: the folder of the session (relative names) and the home folder (`~/`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Ctx {
@@ -256,6 +266,17 @@ impl State {
         }
     }
 
+    /// The file under the pointer.
+    pub(crate) fn file(&self) -> Option<&Path> {
+        self.hover.as_ref().filter(|h| h.kind == Kind::File).map(|h| h.path.as_path())
+    }
+
+    /// The box of the name under the pointer in the last frame, from the underline of its rows (`lh`: the height of a row).
+    pub(crate) fn place(&self, lh: f32) -> Option<[f32; 4]> {
+        let (first, last) = (self.drawn.first()?, self.drawn.last()?);
+        Some([first[0], first[1] - lh, last[2], last[3] + lh / 4.0])
+    }
+
     pub(crate) fn json(&self) -> Value {
         json!({
             "armed": self.ctx.is_some(),
@@ -323,6 +344,7 @@ impl App {
             }
         }
         json["names"] = Value::Array(found);
+        json["peek"] = self.image_peek_json();
         json
     }
 
@@ -345,7 +367,7 @@ impl App {
         }
     }
 
-    /// A stationary click with no Shift on a name that is there: the file opens in the viewer (at its line), a folder as a list; the selected line is dropped. False for a click
+    /// A stationary click with no Shift on a name that is there: the file opens in the viewer (at its line), a web page, a film or a document in the person's own program, a folder as a list; the selected line is dropped. False for a click
     /// elsewhere, which keeps its other meanings.
     pub(crate) fn file_link_click(&mut self) -> bool {
         let _ = self.file_link_moved();
@@ -353,6 +375,12 @@ impl App {
         let path = h.path.to_string_lossy().into_owned();
         match h.kind {
             Kind::Folder => self.files_open_at(&path),
+            Kind::File if super::super::imagepeek::is_picture(&h.path) => self.picture_menu_open(h.path),
+            Kind::File if h.line.is_none() && opens_outside(&path) => {
+                let name = h.path.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                self.sidebar_open_external(&path, &name);
+                self.dirty = true;
+            }
             Kind::File => {
                 let dir = h.path.parent().map_or_else(|| "/".to_string(), |d| d.to_string_lossy().into_owned());
                 self.files_open_preview_from(None, &dir, &path, false);

@@ -11,6 +11,10 @@
 //! - agy (ACP): the `usage_update` of a turn (`_meta.antigravity.turnUsage`, counted from the start of the turn), kept as the turn that runs and added to the
 //!   total when the turn ends (M31-P07d).
 //!
+//! How full the conversation is (M31-P07f) is a figure of its own: what the last request of the conversation itself carried, and the size of the model's window as the program says it
+//! (Claude Code: `usage` of the last answer that is no sub-agent's, `modelUsage.<model>.contextWindow` of the result, `compact_boundary`; Codex: `last.totalTokens` and `modelContextWindow`;
+//! agy: `used` and `size` of a `usage_update`). A window the program has not named stays unknown: no size is guessed from the name of a model.
+//!
 //! Unreported is never guessed: `annotate` omits `"tokens"` until a provider emits at least one usage
 //! payload (or persisted counts are restored from `sessions.json`).
 
@@ -31,6 +35,9 @@ struct TokenEntry {
     codex_thread_in: u64,
     codex_thread_out: u64,
     agy_turn: (u64, u64),
+    /// What the conversation holds now and the size of its window (0: not known), and the model of the last answer (Claude Code names the window by the model).
+    fill: (u64, u64),
+    fill_model: String,
 }
 
 impl TokenEntry {
@@ -108,6 +115,73 @@ pub fn observe_claude_assistant(session: &str, message: &Value) {
     };
     entry.open_claude_msgs.insert(key, (inp, out));
     entry.seen = true;
+    // a sub-agent has a conversation of its own, and a line the program made up itself carries no request
+    if message["parent_tool_use_id"].is_null() && inp > 0 {
+        let model = inner["model"].as_str().unwrap_or("");
+        if entry.fill_model != model {
+            (entry.fill.1, entry.fill_model) = (if entry.fill_model.is_empty() { entry.fill.1 } else { 0 }, model.to_string()); // another model, another window
+        }
+        entry.fill.0 = inp;
+    }
+}
+
+/// The size of the window of `model` in the `modelUsage` of a result: the entry of that name, of that name with the mark of the long window, or whose plain name it is. Where two are it, the
+/// smallest one that holds what is used.
+fn window_of(usage: &Value, model: &str, used: u64) -> Option<u64> {
+    let of_it = |(name, about): (&String, &Value)| {
+        let it = name == model || name.strip_suffix("[1m]") == Some(model) || about["canonicalModel"] == model;
+        it.then(|| about["contextWindow"].as_u64()).flatten().filter(|&size| size > 0)
+    };
+    let sizes: Vec<u64> = usage.as_object()?.iter().filter_map(of_it).collect();
+    sizes.iter().copied().filter(|&size| size >= used).min().or(sizes.into_iter().max())
+}
+
+/// Claude Code made the conversation shorter (`compact_boundary`): what it holds now is what the program says, or not known until the next answer.
+pub fn observe_claude_compacted(session: &str, message: &Value) {
+    let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(entry) = guard.get_mut(session) {
+        entry.fill.0 = compacted_to(message).unwrap_or(0);
+        lico_core::flags::mark_dirty();
+    }
+}
+
+/// What a `compact_boundary` says the conversation holds after it (the stream and the record of the program spell it differently).
+pub fn compacted_to(message: &Value) -> Option<u64> {
+    ["/compact_metadata/post_tokens", "/compactMetadata/postTokens"].iter().find_map(|at| message.pointer(at)?.as_u64())
+}
+
+/// What the conversation holds and the size of its window, as a program says both (agy), or as they were kept; 0 is not known and changes nothing.
+pub fn observe_fill(session: &str, used: u64, size: u64) {
+    if session.is_empty() || (used == 0 && size == 0) {
+        return;
+    }
+    let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
+    let fill = &mut guard.entry(session.to_string()).or_default().fill;
+    *fill = (if used > 0 { used } else { fill.0 }, if size > 0 { size } else { fill.1 });
+    lico_core::flags::mark_dirty();
+}
+
+/// What the record of a session says when its program made the conversation shorter, by itself or because it was asked to.
+pub const COMPACTED: &str = "[compacted] The conversation so far was shortened to its gist. The session goes on, and what it runs in the background runs on.";
+
+/// What the conversation holds is not known until the next answer: it was made shorter, or another one was begun in its place. The size of the window stays.
+pub fn forget_fill(session: &str) {
+    if let Some(entry) = store().lock().unwrap_or_else(|e| e.into_inner()).get_mut(session) {
+        entry.fill.0 = 0;
+        lico_core::flags::mark_dirty();
+    }
+}
+
+/// What the conversation holds now and the size of its window (none: the program has not said it); nothing while it is not known what it holds.
+pub fn fill(session: &str) -> Option<(u64, Option<u64>)> {
+    let guard = store().lock().unwrap_or_else(|e| e.into_inner());
+    let (used, size) = guard.get(session)?.fill;
+    (used > 0).then_some((used, (size > 0).then_some(size)))
+}
+
+/// `fill` as the status and `sessions.json` say it: `{"used": N, "size": M or null}`.
+pub fn fill_json(session: &str) -> Option<Value> {
+    fill(session).map(|(used, size)| json!({"used": used, "size": size}))
 }
 
 /// Reconcile turn usage on a Claude `"result"` stream event.
@@ -124,6 +198,10 @@ pub fn observe_claude_result(session: &str, message: &Value) {
     }) else {
         return;
     };
+    if let Some(size) = window_of(&message["modelUsage"], &entry.fill_model, entry.fill.0) {
+        entry.fill.1 = size;
+        lico_core::flags::mark_dirty();
+    }
     let (open_in, open_out) = entry.open_claude_sum();
     entry.open_claude_msgs.clear();
     if let Some((turn_in, turn_out)) = res_pair {
@@ -164,6 +242,8 @@ pub fn observe_codex(session: &str, method: &str, params: &Value) {
             .pointer("/tokenUsage/total")
             .or_else(|| params.pointer("/token_usage/total"))
             .unwrap_or(&params["tokenUsage"]);
+        let said = |at: &str| params.pointer(at).and_then(Value::as_u64).unwrap_or(0);
+        observe_fill(session, said("/tokenUsage/last/totalTokens"), said("/tokenUsage/modelContextWindow"));
         if let Some((inp, out)) = extract_usage_pair(total_obj) {
             let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
             let entry = guard.entry(session.to_string()).or_default();
@@ -237,6 +317,9 @@ pub fn annotate(entry: &mut Value, session: &str) {
     if let Some((inp, out)) = persisted_pair(session) {
         entry["tokens"] = json!({"input": inp, "output": out});
     }
+    if let Some(fill) = fill_json(session) {
+        entry["context"] = fill;
+    }
 }
 
 /// Remove stored token telemetry when a session is purged.
@@ -283,6 +366,38 @@ mod tests {
         );
         assert_eq!(persisted_pair(sid), Some((1370, 110)));
         forget(sid);
+    }
+
+    #[test]
+    fn how_full_a_conversation_is_follows_the_last_request_of_the_conversation_itself_and_the_window_the_program_names() {
+        let sid = "s_fill_claude_test";
+        forget(sid);
+        let answer = |id: &str, model: &str, read: u64, parent: Value| json!({"type": "assistant", "parent_tool_use_id": parent, "message": {"id": id, "model": model, "usage": {"input_tokens": 2, "cache_read_input_tokens": read, "output_tokens": 9}}});
+        observe_claude_assistant(sid, &answer("m1", "big", 99_998, Value::Null));
+        assert_eq!(fill(sid), Some((100_000, None)), "no size before the program names one");
+        observe_claude_assistant(sid, &answer("m2", "small", 5_000, json!("toolu_1")));
+        observe_claude_assistant(sid, &answer("m3", "<synthetic>", 0, Value::Null).as_object().map(|m| { let mut m = m.clone(); m["message"]["usage"] = json!({"input_tokens": 0, "output_tokens": 0}); Value::Object(m) }).unwrap());
+        assert_eq!(fill(sid), Some((100_000, None)), "a sub-agent and a line of the program's own are not the conversation");
+        observe_claude_result(sid, &json!({"type": "result", "modelUsage": {"small": {"contextWindow": 200_000}, "big[1m]": {"contextWindow": 1_000_000}}}));
+        assert_eq!(fill(sid), Some((100_000, Some(1_000_000))), "the window of the model that answered, not of the sub-agent's");
+        let mut entry = json!({});
+        annotate(&mut entry, sid);
+        assert_eq!(entry["context"], json!({"used": 100_000, "size": 1_000_000}));
+        observe_claude_compacted(sid, &json!({"type": "system", "subtype": "compact_boundary", "compact_metadata": {"trigger": "manual", "pre_tokens": 100_000, "post_tokens": 7_000}}));
+        assert_eq!(fill(sid), Some((7_000, Some(1_000_000))));
+        observe_claude_compacted(sid, &json!({"compact_metadata": {"trigger": "manual", "pre_tokens": 100_000}}));
+        assert_eq!(fill(sid), None, "not known until the next answer");
+        observe_claude_assistant(sid, &answer("m4", "small", 8_000, Value::Null));
+        assert_eq!(fill(sid), Some((8_002, None)), "another model has another window");
+        forget(sid);
+
+        let codex = "s_fill_codex_test";
+        forget(codex);
+        observe_codex(codex, "thread/tokenUsage/updated", &json!({"tokenUsage": {"total": {"inputTokens": 900_000, "outputTokens": 10}, "last": {"totalTokens": 136_000}, "modelContextWindow": 272_000}}));
+        assert_eq!(fill(codex), Some((136_000, Some(272_000))), "the last request, not the sum of all");
+        observe_fill(codex, 0, 0);
+        assert_eq!(fill(codex), Some((136_000, Some(272_000))), "nothing said changes nothing");
+        forget(codex);
     }
 
     #[test]

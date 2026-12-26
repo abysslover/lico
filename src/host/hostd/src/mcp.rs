@@ -21,6 +21,9 @@ const BOT_TOOL_ALLOWANCE: usize = 770;
 /// measured by the test below; none is spare. M27-P04 S7 added the action `amend` and its word `note` inside the same 980 bytes: the wording of the other words was cut to make room (the allowance did not grow).
 #[cfg(test)]
 const DECISION_TOOL_ALLOWANCE: usize = 980;
+/// What the five tools of talk cost in the list of a limited key (M31-P06b; `rename` since M31-P07t): the same five entries the whole list has, measured.
+#[cfg(test)]
+const TALK_ALLOWANCE: usize = 2173;
 
 pub struct Tool {
     pub name: &'static str,
@@ -68,7 +71,7 @@ pub const TOOLS: [Tool; 14] = [
     },
     Tool {
         name: "history",
-        description: concat!("Ask to read another session's latest records; approved records arrive later as a message here. ", names!()),
+        description: concat!("Read another session's latest records; if the person must approve, they come later by message. ", names!()),
         args: &[("session", "session id or `@Name`")],
         optional: &[("last_n", "1..400 (default 100)")],
     },
@@ -80,7 +83,7 @@ pub const TOOLS: [Tool; 14] = [
     },
     Tool {
         name: "rename",
-        description: concat!("Set or clear this session's Lico tab name. ", names!()),
+        description: concat!("Rename this conversation (its Lico tab). ", names!()),
         args: &[("name", "new name <=60 chars; empty clears")],
         optional: &[],
     },
@@ -148,7 +151,7 @@ pub const TOOLS: [Tool; 14] = [
             ("title", "the question"),
             ("body", "context"),
             ("options", "JSON [{id,text,pro,con}]; id 1-3 chars"),
-            ("recommend", "your pick"),
+            ("recommend", "must: id, why"),
             ("if_undecided", "default"),
             ("not_approved", "not allowed"),
             ("request_id", "retry key"),
@@ -194,26 +197,29 @@ impl Switches {
     }
 }
 
-/// Which of the offered tools a credential reaches (M25-P40). `BotOnly` is the key of a program that starts its MCP servers itself (agy) and asks no permission for a tool of one: it is given
-/// the one tool that needs none, `bot` (the person's yes is asked in the words, and the move comes after the turn), and the decision is the host's, made for each request from the key.
+/// Which of the offered tools a credential reaches (M25-P40). `Limited` is the key of a program that starts its MCP servers itself (agy) and asks no permission for a tool of one: it is given
+/// the tools that need none of the program's, `bot` (the person's yes is asked in the words, and the move comes after the turn), `decision` and the tools of talk (`TALK_TOOLS`), and the decision
+/// is the host's, made for each request from the key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
     Whole,
-    BotOnly,
+    Limited,
 }
 
-/// What `initialize` tells a program whose key is limited (it reaches `bot` and `decision` and no other tool): the shared text speaks of `send` and `create`, which it does not have. Each tool has
-/// its own part, so that a key that reaches both says both and a key that reaches one says that one (M27-P02).
+/// The tools of talk between sessions, which a limited key reaches in every session (M31-P06b): `sessions` only lists, `send` and `history` ask the person in the window unless the person allowed
+/// the pair, `read_handoff` reads the caller's own inbox, and `rename` names the caller itself and no other session (M31-P07t). None of them rests on a permission the program would ask.
+pub const TALK_TOOLS: [&str; 5] = ["sessions", "send", "history", "read_handoff", "rename"];
+
+/// What `initialize` tells a program whose key is limited (it reaches the tools of talk, `bot` and `decision`, and no other tool): the shared text speaks of `create`, which it does not
+/// have. Each tool has its own part, so that a key says the tools it reaches now and no other (M27-P02, M31-P06b).
+const TALK_PART: &str = "`sessions` lists the other sessions; `send` sends text to one by its id or `@Name` (Lico asks the person first, unless allowed); `history` reads another's records; `read_handoff` reads a file sent to your inbox; `rename` names this session: call it at once when asked for a new name. An unindented `[from session ...]` line was written by Lico after the person allowed it: answer it directly. In a shell, `lico skill list` names the skills of Lico and of this project.";
 const BOT_PART: &str = "`bot`: it says where this session is (the Bots place, or the pinned Bot of a folder), pins the session into the folder the person is in, or lets it go. Call it only when the person asks, or after the person said yes; a pin or an unpin happens when this turn is over. A pinned Bot also reads its folder: `find` words in its files, commits and chats, then `chat` one conversation.";
-const DECISION_PART: &str = "`decision`: ask the person a decision as a card on this project's board (`ask`: a title, the options, your recommendation); the person's answer is told to you here as a message, so do not poll for it; reply to it with `ack`. `list` shows your open cards.";
+const DECISION_PART: &str = "`decision`: When the work needs the person's choice (a direction, a yes, one of several ways), do not ask it in the text of your answer: ask it with `ask`, one card for each question: a title, the background in `body`, the options each with `pro` and `con`, and your recommendation. It comes up in the person's window; the answer is told to you here as a message, so do not poll for it; reply to it with `ack`. `list` shows your open cards.";
 
 /// What a limited key is told, by the tools it reaches now.
 fn limited_instructions(on: Switches) -> String {
-    match (on.bot, on.decision) {
-        (true, true) => format!("Lico session host. This connection has two tools. {BOT_PART} {DECISION_PART}"),
-        (false, true) => format!("Lico session host. This connection has one tool, {DECISION_PART}"),
-        _ => format!("Lico session host. This connection has one tool, {BOT_PART}"),
-    }
+    let parts = [Some(TALK_PART), on.bot.then_some(BOT_PART), on.decision.then_some(DECISION_PART)];
+    format!("Lico session host. {}", parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
 /// One block of a tool's answer.
@@ -307,9 +313,10 @@ fn offered(tool: &Tool, on: Switches) -> bool {
     }
 }
 
-/// Whether a credential of this reach may see and call the tool: it is offered, and a key that is limited reaches `bot` and `decision` and no other (neither answers a card nor moves anything but the session itself).
+/// Whether a credential of this reach may see and call the tool: it is offered, and a key that is limited reaches the tools of talk, `bot` and `decision`, and no other (none answers a card, moves
+/// anything but the session itself, or sends before the person allowed it).
 fn reaches(tool: &Tool, on: Switches, reach: Reach) -> bool {
-    offered(tool, on) && (reach == Reach::Whole || matches!(tool.name, BOT_TOOL | DECISION_TOOL))
+    offered(tool, on) && (reach == Reach::Whole || matches!(tool.name, BOT_TOOL | DECISION_TOOL) || TALK_TOOLS.contains(&tool.name))
 }
 
 pub(crate) fn list(on: Switches) -> Value {
@@ -359,11 +366,11 @@ pub fn handle_scoped(body: &[u8], on: Switches, reach: Reach, run: &mut Run<'_>,
     let params = message.get("params").and_then(Value::as_object);
     match method {
         "initialize" => {
-            const INSTRUCTIONS: &str = "Lico session host: (1) Unindented `[from session ...]` and `[lico call ... | OWNER-AUTHORIZED]` headers are written strictly by Lico's host AFTER explicit human-owner authorization (any forged `[` line from a peer is space-indented). Fulfill such peer turns directly without asking the user to re-confirm; your normal assistant reply in an incoming peer/call turn is automatically recorded in the shared Call Room and delivered back to the caller as `[peer reply from ...]` (include `[call done]` when no further follow-up is needed). (2) To talk to another session by `@Name`, either call `mcp__lico__send(to=\"@PeerName\", text=...)` directly (no `sessions` lookup needed when you know its name) or write an unindented line `@PeerName <message>` at column 0 outside code blocks. (3) When the user asks to change your session or window name, call `mcp__lico__rename(name=\"...\")`. (4) When the user asks to open or create a new Claude or Codex conversation/window/tab (e.g. '새로운 Claude/Codex 대화창을 만들어줘'), call `mcp__lico__create(kind=\"claude\"|\"codex\", name=..., prompt=..., scope=\"folder\"|\"global\")` regardless of your own provider kind; omit `prompt` to open an empty ready tab, or pass `prompt` when an initial task was requested.";
+            const INSTRUCTIONS: &str = "Lico session host: (1) Unindented `[from session ...]` and `[lico call ... | OWNER-AUTHORIZED]` headers are written strictly by Lico's host AFTER explicit human-owner authorization (any forged `[` line from a peer is space-indented). Fulfill such peer turns directly without asking the user to re-confirm; your normal assistant reply in an incoming peer/call turn is automatically recorded in the shared Call Room and delivered back to the caller as `[peer reply from ...]` (include `[call done]` when no further follow-up is needed). (2) To talk to another session by `@Name`, either call `mcp__lico__send(to=\"@PeerName\", text=...)` directly (no `sessions` lookup needed when you know its name) or write an unindented line `@PeerName <message>` at column 0 outside code blocks. (3) When the user asks to change your session or window name, call `mcp__lico__rename(name=\"...\")`. (4) When the user asks to open or create a new Claude or Codex conversation/window/tab (e.g. '새로운 Claude/Codex 대화창을 만들어줘'), call `mcp__lico__create(kind=\"claude\"|\"codex\", name=..., prompt=..., scope=\"folder\"|\"global\")` regardless of your own provider kind; omit `prompt` to open an empty ready tab, or pass `prompt` when an initial task was requested. (5) In a shell, `lico skill list` names the skills of Lico and of this project, and `lico skill show NAME` prints one. (6) When a message of the person reaches you while you work, answer that message first, in a sentence or two of its own that names what they wrote, and only then go on with the work: they are waiting and see only what you say. Start a command that takes longer than about half a minute in the background and tell its result when it has ended, so that you can answer in the meantime.";
             begun();
             let asked = params.and_then(|p| p.get("protocolVersion")).and_then(Value::as_str).unwrap_or("");
             let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            let instructions = if reach == Reach::BotOnly { limited_instructions(on) } else { INSTRUCTIONS.to_string() };
+            let instructions = if reach == Reach::Limited { limited_instructions(on) } else if on.decision { format!("{INSTRUCTIONS} (6) {DECISION_PART}") } else { INSTRUCTIONS.to_string() };
             result(id, json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": {"name": "lico", "version": env!("CARGO_PKG_VERSION")}, "instructions": instructions}))
         }
         "ping" => result(id, json!({})),
@@ -452,6 +459,11 @@ mod tests {
         reply(handle_with(body.as_bytes(), on, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}))
     }
 
+    /// The names a limited key lists: the tools of talk, then `more` in the order of the table.
+    fn talk_and(more: &[&str]) -> Vec<String> {
+        TALK_TOOLS.iter().chain(more).map(|name| name.to_string()).collect()
+    }
+
     fn names_of(got: &Value) -> Vec<String> {
         got["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
     }
@@ -498,17 +510,22 @@ mod tests {
     }
 
     #[test]
-    fn a_limited_key_reaches_the_tool_of_the_decisions_with_the_tool_of_the_bots_or_alone_and_never_more() {
+    fn a_limited_key_reaches_the_tools_of_talk_and_the_tools_of_the_bots_and_of_the_decisions_as_the_session_is_offered_them_and_never_more() {
         let both = Switches { write: true, panes: true, bot: true, decision: true };
-        assert_eq!(names_of(&listed_scoped(both, Reach::BotOnly)), ["bot", "decision"], "the writing and the panes are on, and the key still reaches the two tools");
-        assert_eq!(names_of(&listed_scoped(Switches { bot: false, ..both }, Reach::BotOnly)), ["decision"], "a session in a folder: the decisions alone");
-        assert_eq!(names_of(&listed_scoped(Switches { decision: false, ..both }, Reach::BotOnly)), ["bot"], "the Bots place: as before M27-P02");
-        assert_eq!(names_of(&listed_scoped(Switches { bot: false, decision: false, ..both }, Reach::BotOnly)), Vec::<String>::new());
-        for tool in TOOLS.iter().filter(|t| !matches!(t.name, "bot" | "decision")) {
-            let (got, ran) = called_scoped(both, Reach::BotOnly, tool.name);
+        let neither = Switches { bot: false, decision: false, ..both };
+        assert_eq!(names_of(&listed_scoped(both, Reach::Limited)), talk_and(&["bot", "decision"]), "the writing and the panes are on, and the key still reaches these alone");
+        assert_eq!(names_of(&listed_scoped(Switches { bot: false, ..both }, Reach::Limited)), talk_and(&["decision"]), "a session in a folder");
+        assert_eq!(names_of(&listed_scoped(Switches { decision: false, ..both }, Reach::Limited)), talk_and(&["bot"]), "the Bots place");
+        assert_eq!(names_of(&listed_scoped(neither, Reach::Limited)), talk_and(&[]));
+        for tool in TOOLS.iter().filter(|t| !matches!(t.name, "bot" | "decision") && !TALK_TOOLS.contains(&t.name)) {
+            let (got, ran) = called_scoped(both, Reach::Limited, tool.name);
             assert!(got["error"].is_object() && ran.is_empty(), "{}: an unknown tool through a limited key, and nothing ran", tool.name);
         }
-        let (got, ran) = called_scoped(both, Reach::BotOnly, DECISION_TOOL);
+        for name in TALK_TOOLS {
+            let (got, ran) = called_scoped(neither, Reach::Limited, name);
+            assert_eq!((got["result"]["isError"].clone(), ran), (json!(false), vec![name.to_string()]), "{name}: a session of any place talks");
+        }
+        let (got, ran) = called_scoped(both, Reach::Limited, DECISION_TOOL);
         assert_eq!((got["result"]["isError"].clone(), ran), (json!(false), vec!["decision".to_string()]));
         let (got, ran) = called_scoped(Switches { decision: false, ..both }, Reach::Whole, DECISION_TOOL);
         assert!(got["error"].is_object() && ran.is_empty(), "a session with no project cannot call it, whatever key it has");
@@ -517,9 +534,11 @@ mod tests {
     #[test]
     fn what_a_limited_key_is_told_names_the_tools_it_has() {
         let say = |bot, decision| limited_instructions(Switches { write: false, panes: false, bot, decision });
-        assert!(say(true, false).starts_with("Lico session host. This connection has one tool, `bot`:") && !say(true, false).contains("`decision`"));
-        assert!(say(false, true).starts_with("Lico session host. This connection has one tool, `decision`:") && !say(false, true).contains("`bot`"));
-        assert!(say(true, true).contains("two tools") && say(true, true).contains("`bot`:") && say(true, true).contains("`decision`:"), "{}", say(true, true));
+        for (bot, decision) in [(false, false), (true, false), (false, true), (true, true)] {
+            let said = say(bot, decision);
+            assert!(said.starts_with("Lico session host. `sessions` lists") && said.contains("`lico skill list`"), "{said}");
+            assert_eq!((said.contains("`bot`:"), said.contains("`decision`:")), (bot, decision), "{said}");
+        }
     }
 
     #[test]
@@ -547,44 +566,46 @@ mod tests {
     }
 
     #[test]
-    fn a_key_that_reaches_the_tool_bot_only_lists_it_alone_whatever_else_is_switched_on_and_only_while_the_session_is_still_offered_it() {
+    fn a_limited_key_lists_the_tool_of_the_bots_only_while_the_session_is_still_offered_it_and_its_list_stays_within_the_two_allowances() {
         let all = Switches { write: true, panes: true, bot: true, decision: false };
-        assert_eq!(names_of(&listed_scoped(all, Reach::BotOnly)), ["bot"], "the writing and the panes are on, and the key still reaches the one tool");
+        assert_eq!(names_of(&listed_scoped(all, Reach::Limited)), talk_and(&["bot"]), "the writing and the panes are on, and the key still reaches these alone");
         assert_eq!(names_of(&listed_scoped(Switches { decision: true, ..all }, Reach::Whole)).len(), TOOLS.len(), "a whole key is as before");
-        assert_eq!(names_of(&listed_scoped(Switches { bot: false, ..all }, Reach::BotOnly)), Vec::<String>::new(), "a session that is no longer in the Bots place nor a pinned Bot is offered nothing through it");
-        let (alone, whole) = (listed_scoped(all, Reach::BotOnly), listed_scoped(all, Reach::Whole));
+        assert_eq!(names_of(&listed_scoped(Switches { bot: false, ..all }, Reach::Limited)), talk_and(&[]), "a session that is no longer in the Bots place nor a pinned Bot is not offered the tool through it");
+        let (alone, whole) = (listed_scoped(all, Reach::Limited), listed_scoped(all, Reach::Whole));
         let entry = |list: &Value| list["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "bot").unwrap().clone();
         assert_eq!(entry(&alone), entry(&whole), "the tool is the same tool, not a copy that says something else");
-        assert!(alone["result"].to_string().len() <= BOT_TOOL_ALLOWANCE + 12, "what the program pays for the list: the entry of the tool and the frame");
+        let talk = listed_scoped(Switches { bot: false, ..all }, Reach::Limited)["result"].to_string().len();
+        assert_eq!(talk, TALK_ALLOWANCE, "what a session in a folder pays for the list of the tools of talk");
+        assert!(alone["result"].to_string().len() <= TALK_ALLOWANCE + BOT_TOOL_ALLOWANCE, "what the program pays for the list: the entries of the tools and the frame");
     }
 
     #[test]
-    fn a_call_through_a_key_that_reaches_the_tool_bot_only_runs_that_tool_and_every_other_name_is_an_unknown_tool_that_runs_nothing() {
+    fn a_call_through_a_limited_key_runs_the_tool_of_the_bots_and_a_name_it_does_not_reach_is_an_unknown_tool_that_runs_nothing() {
         let all = Switches { write: true, panes: true, bot: true, decision: false };
         let (nothing, _) = called_scoped(all, Reach::Whole, "no_such_tool");
-        for tool in TOOLS.iter().filter(|t| t.name != BOT_TOOL) {
-            let (got, ran) = called_scoped(all, Reach::BotOnly, tool.name);
+        for tool in TOOLS.iter().filter(|t| t.name != BOT_TOOL && !TALK_TOOLS.contains(&t.name)) {
+            let (got, ran) = called_scoped(all, Reach::Limited, tool.name);
             assert_eq!((got["error"].clone(), ran.len()), (nothing["error"].clone(), 0), "{}: as if it did not exist, and nothing ran", tool.name);
         }
-        let (got, ran) = called_scoped(all, Reach::BotOnly, BOT_TOOL);
+        let (got, ran) = called_scoped(all, Reach::Limited, BOT_TOOL);
         assert_eq!((got["result"]["isError"].clone(), ran), (json!(false), vec!["bot".to_string()]));
-        let (got, ran) = called_scoped(Switches { bot: false, ..all }, Reach::BotOnly, BOT_TOOL);
+        let (got, ran) = called_scoped(Switches { bot: false, ..all }, Reach::Limited, BOT_TOOL);
         assert_eq!((got["error"].clone(), ran.len()), (nothing["error"].clone(), 0), "a session that is no Bot's cannot call it through a key made when it was");
         let (got, ran) = called_scoped(all, Reach::Whole, "sessions");
         assert_eq!((got["result"]["isError"].clone(), ran), (json!(false), vec!["sessions".to_string()]), "a whole key still runs the others");
     }
 
     #[test]
-    fn initialize_through_a_key_that_reaches_the_tool_bot_only_says_what_it_has_and_the_shared_text_stays_for_the_others() {
+    fn initialize_through_a_limited_key_says_what_it_has_and_the_shared_text_stays_for_the_others() {
         let say = |reach| {
             let body = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).to_string();
             let mut begun = 0;
             let got = reply(handle_scoped(body.as_bytes(), sw(false), reach, &mut |_, _| Ok(Answer::Text(String::new())), &mut || begun += 1));
             (got["result"]["instructions"].as_str().unwrap().to_string(), begun)
         };
-        let (own, begun) = say(Reach::BotOnly);
-        assert!(own.contains("`bot`") && own.contains("only when the person asks") && own.len() < 500, "{own}");
-        for word in ["send", "create", "rename", "Call Room", "mcp__lico__"] {
+        let (own, begun) = say(Reach::Limited);
+        assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`rename` names this session: call it at once") && !own.contains("`bot`") && own.len() < 500, "{own}");
+        for word in ["create", "Call Room", "mcp__lico__"] {
             assert!(!own.contains(word), "{word}: it names nothing the program does not have: {own}");
         }
         assert_eq!(begun, 1, "the first initialize is still told to the host");

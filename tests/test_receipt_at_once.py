@@ -209,7 +209,7 @@ def test_git_index_digests_tracks_clean_files_and_invalidates_every_change_form(
     _git(repo, "add", "f.txt")
     _git(repo, "commit", "-q", "-m", "two")
     import subprocess
-    subprocess.run(["git", "-C", str(repo), "merge", "branch"], capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "branch"], capture_output=True)
     assert "f.txt" not in receipts.git_index_digests(["f.txt"], root=repo)
 
     # Statement-only AST walker finds imports inside match/try/if/class/def and ignores unused modules in python_deps.
@@ -259,6 +259,7 @@ def test_uses_binaries_and_suite_skips_build_when_no_test_needs_binaries(tmp_pat
     monkeypatch.setattr(receipts, "DIRECTORY", tmp_path / "receipts")
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     monkeypatch.setenv("LICO_JOB_TMP", str(tmp_path / "jobs"))
+    monkeypatch.delenv("LICO_BUILD_PROFILE", raising=False)  # the run that holds this test may be one of the release build
     monkeypatch.setattr(testmap, "changed", lambda base=None, root=None: [])
     builds = []
     monkeypatch.setattr(suite, "ensure_build", lambda files: builds.append(1) or ("build: ran", 0.0))

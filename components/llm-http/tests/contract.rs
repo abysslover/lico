@@ -405,3 +405,13 @@ fn the_crate_has_no_dependency_and_no_tls_proxy_name_lookup_or_environment() {
         }
     }
 }
+
+#[test]
+fn a_flag_that_ended_one_call_is_good_for_the_next_after_it_is_cleared_and_its_copies_follow() {
+    let flag = Cancel::new();
+    let copy = flag.clone();
+    copy.cancel();
+    assert!(flag.is_cancelled() && copy.is_cancelled());
+    flag.clear();
+    assert!(!flag.is_cancelled() && !copy.is_cancelled());
+}

@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.4: the specification
+# lico-gui-primitives 0.0.7: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -31,3 +31,8 @@
   - `scroll.rs` (5): upward shift geometry, bottom-only additions, all 17 non-shift `Cause` branches, dropped-line overhang bounds, and prompt/header overhang clamping.
   - `icons_tests.rs` (16): bounds clipping, visual/name uniqueness across all 31 icons, bar counts/holes on `Level`, speech bubble interior detail comparison, fold/unfold bars, centering, piece counts, `of_agent`, and too-small rectangles.
 - Contract tests (`tests/contract.rs`): root constants and `wide()`, `pixels::blend`/`rect`/`keep_rows`/`blit_with`/`line_extent`, `controls::Controls` caching/hit-testing/`wrap_cols`, `theme`, `scroll`, and `icons`.
+- 0.0.6 (M31-P07r): `Action::StopTurn`.
+
+## Changes
+
+0.0.7: `Action::Context` (M31-P07v).

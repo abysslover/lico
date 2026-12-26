@@ -24,6 +24,8 @@ use crate::session::{InputState, Session, State, MAX_APPROVALS};
 
 const MAX_LINE: usize = 256 * 1024;
 const MAX_RECORD: usize = 4096;
+/// The longest line of what the agent says: a paragraph is one line, and what is over the bound is nowhere to be seen (`M31-P07q`; it was `MAX_RECORD`).
+const MAX_SAID: usize = lico_core::wire::MAX_INPUT_TEXT;
 const MAX_PROMPT: usize = 200;
 const MAX_RESULT_LINES: usize = 20;
 const MAX_TRACKED_INPUTS: usize = 1024; // user messages written and not yet acknowledged
@@ -40,6 +42,7 @@ pub struct Link {
     pending_inputs: HashMap<String, String>, // uuid given to the provider -> host request id, until replayed
     approvals: HashMap<i64, (String, Value)>, // approval number -> (provider request id, the tool input to hand back)
     usage_seq: u64,
+    words_wait: bool, // the person wrote while a turn runs, and the program has not taken it yet (`make_way`)
     turn_issue: Option<&'static str>, // what the assistant message of the turn in progress named as an issue of the account (`account_issue`), until the result of the turn
 }
 
@@ -87,6 +90,24 @@ pub fn control(s: &mut Session, token: &str, what: &str, value: &str) -> Result<
     send(link, json!({"type": "control_request", "request_id": token, "request": request}), None)
 }
 
+/// Ends the turn that runs. Measured with 2.1.358: the program answers at once, takes back a permission it waits for (`control_cancel_request`), ends the turn with a result whose
+/// `terminal_reason` begins with `aborted`, keeps its background tasks, and goes on with the messages that wait.
+fn interrupt(s: &mut Session) -> Result<(), &'static str> {
+    let link = claude_ref(&s.claude).ok_or("session_disconnected")?;
+    send(link, json!({"type": "control_request", "request_id": format!("lico-stop-{}", lico_util::random::random_hex(4)), "request": {"subtype": "interrupt"}}), None)
+}
+
+/// The commands of the turn that runs go on in the background (what `Ctrl+B` does in the program's own window), so that the turn goes on and the program reads what the person wrote. Measured with
+/// 2.1.358 (M31-P07u): the words reached the model 0.1 s later and not at the end of the command, the command went on, and its end was told to the agent; with no command it changes nothing.
+fn make_way(link: &mut Link) {
+    let _ = send(link, json!({"type": "control_request", "request_id": format!("lico-way-{}", lico_util::random::random_hex(4)), "request": {"subtype": "background_tasks"}}), None);
+}
+
+/// How many background tasks run, from the program's word that they changed, which names all of them; the ones it keeps for itself (`ambient`) are not the person's.
+fn background_of(message: &Value) -> u32 {
+    message["tasks"].as_array().map_or(0, |all| all.iter().filter(|t| t["ambient"] != true).count() as u32)
+}
+
 fn record(s: &mut Session, line: &str) {
     s.append(clip(&sanitize(line), MAX_RECORD).into_bytes());
 }
@@ -101,7 +122,7 @@ fn record_text(s: &mut Session, prefix: &str, text: &str) {
 /// A line of what the agent said: tagged when it begins like a record of the host (see `leads`).
 fn record_agent(s: &mut Session, line: &str) {
     s.peer_turn.push_line(line);
-    s.append(lico_text::leads::agent_record(line, MAX_RECORD).into_bytes());
+    s.append(lico_text::leads::agent_record(line, MAX_SAID).into_bytes());
 }
 
 pub fn note(s: &mut Session, line: &str) {
@@ -123,8 +144,8 @@ fn new_uuid() -> String {
 }
 
 /// One host input is one user message; the provider queues it behind a turn that is running.
-/// `picture`: a pasted picture; the message then holds the image block FIRST and the text after it.
-pub fn send_input(s: &mut Session, request_id: &str, text: &str, picture: Option<crate::program::Picture>) -> Result<(), &'static str> {
+/// `pictures`: the pasted pictures; the message then holds an image block for each, in their order, FIRST and the text after them.
+pub fn send_input(s: &mut Session, request_id: &str, text: &str, pictures: Vec<crate::program::Picture>) -> Result<(), &'static str> {
     let session_id = s.codex_thread.clone();
     let link = claude_mut(&mut s.claude).ok_or("session_disconnected")?;
     if link.pending_inputs.len() >= MAX_TRACKED_INPUTS {
@@ -132,8 +153,8 @@ pub fn send_input(s: &mut Session, request_id: &str, text: &str, picture: Option
     }
     let uuid = new_uuid();
     // the picture's text is MOVED into the message by assignment: `json!` would copy a 4 MiB string (and a content vector) at each nesting
-    let mut content = Vec::with_capacity(2);
-    if let Some(p) = picture {
+    let mut content = Vec::with_capacity(pictures.len() + 1);
+    for p in pictures {
         let mut image = json!({"type": "image", "source": {"type": "base64", "media_type": p.mime}});
         image["source"]["data"] = Value::String(p.base64);
         content.push(image);
@@ -220,11 +241,16 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         .and_then(|acc| crate::accounts::of(shared).lock().unwrap().ssh_host(acc).map(|h| (acc.to_string(), h)));
     // a conversation that is taken up again goes on with the model it last ran on, unless one was chosen (`M31-P03`): its record on this machine says which.
     // The choice of the session stays none, so the new-session screen offers no model the person did not choose.
-    let model_opt = model_opt.or_else(|| {
+    let last = (model_opt.is_none() || crate::tokens::fill(&id).is_none()).then(|| {
         let (conversation, folder) = (resume.as_deref().filter(|_| remote_acct.is_none())?, session.lock().unwrap().settings.cwd.clone()?);
         let home = bound.as_deref().or_else(|| crate::native::id_of("claude"));
-        crate::chats::model_of(shared, "claude", home, &folder, conversation, &crate::chats_port::HostAccountsPort)
+        crate::chats::last_of(shared, "claude", home, &folder, conversation, &crate::chats_port::HostAccountsPort)
     });
+    let last = last.flatten().unwrap_or_default();
+    if crate::tokens::fill(&id).is_none() {
+        crate::tokens::observe_fill(&id, last.used, 0); // how full the conversation was when it was last answered (M31-P07f); the size of the window comes with the first result
+    }
+    let model_opt = model_opt.or(last.model);
     let mut broker: Option<std::sync::Arc<std::sync::atomic::AtomicBool>> = None;
     let stop_broker = |broker: &Option<std::sync::Arc<std::sync::atomic::AtomicBool>>| {
         if let Some(stop) = broker {
@@ -370,7 +396,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         s.process_group = true;
         s.broker_stop = broker;
         s.provider = "claude";
-        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, turn_issue: None };
+        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, words_wait: false, turn_issue: None };
         request_models(&mut link);
         request_usage(&mut link);
         s.claude = Some(Box::new(link));
@@ -502,14 +528,16 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             if !model.is_empty() {
                 s.model = Some(sanitize(&model));
             }
+            s.set_busy(true); // the program says this at the beginning of every turn, also of one that a finished background task or a waiting message began (measured with 2.1.358)
             record(&mut s, &format!("[session started] model={model}"));
         }
         Some("assistant") => {
             crate::tokens::observe_claude_assistant(&s.id, message);
             for block in message["message"]["content"].as_array().into_iter().flatten() {
+                let update = lico_sayings::claude_update(message, block); // what it says before its tools comes as `thinking`: dropped, an answer in the middle of the work was never seen (`M31-P07w`)
                 match block["type"].as_str() {
-                    Some("text") => {
-                        let (text, note) = lines::split_cut(block["text"].as_str().unwrap_or(""));
+                    kind if kind == Some("text") || update.is_some() => {
+                        let (text, note) = lines::split_cut(update.or(block["text"].as_str()).unwrap_or(""));
                         for line in text.split('\n') {
                             record_agent(&mut s, line.trim_end_matches('\r'));
                         }
@@ -549,6 +577,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             if let Some(uuid) = message["uuid"].as_str() {
                 let acknowledged = claude_mut(&mut s.claude).and_then(|link| link.pending_inputs.remove(uuid));
                 if let Some(request_id) = acknowledged {
+                    if let Some(link) = claude_mut(&mut s.claude).filter(|link| link.pending_inputs.is_empty()) { link.words_wait = false; }
                     s.advance_input(&request_id, InputState::Observed);
                     return;
                 }
@@ -571,12 +600,21 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
                 record(&mut s, &format!("[account issue] {issue}"));
             }
         }
+        Some("system") if message["subtype"] == "compact_boundary" => {
+            crate::tokens::observe_claude_compacted(&s.id, message);
+            record(&mut s, crate::tokens::COMPACTED);
+        }
+        Some("system") if message["subtype"] == "background_tasks_changed" => s.background = background_of(message),
+        Some("system") if message["subtype"] == "task_started" && message["is_backgrounded"] == false => {
+            if let Some(link) = claude_mut(&mut s.claude).filter(|link| link.words_wait) { make_way(link); } // it began after the words were sent
+        }
         Some("result") => {
             crate::tokens::observe_claude_result(&s.id, message);
             s.set_busy(false);
             // an authentication or limit failure is shown against the account; nothing is retried under another one
             let named = claude_mut(&mut s.claude).and_then(|link| link.turn_issue.take());
-            let issue = crate::account_issue::of_result(message, named);
+            let stopped = message["terminal_reason"].as_str().is_some_and(|why| why.starts_with("aborted")); // the person ended it: neither a failure nor the account's
+            let issue = if stopped { None } else { crate::account_issue::of_result(message, named) };
             if let Some(issue) = issue {
                 s.account_issue = Some(issue.to_string());
                 crate::signin::issue_seen(s.account.as_deref(), issue);
@@ -588,7 +626,10 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
                 s.account_issue = None;
                 crate::signin::turn_worked(s.account.as_deref()); // a turn that went through is an account that is signed in
             }
-            if message["is_error"] == true || message["subtype"] != "success" {
+            if stopped {
+                record(&mut s, "[turn stopped]");
+                s.peer_turn.drop_active();
+            } else if message["is_error"] == true || message["subtype"] != "success" {
                 record(&mut s, &format!("[turn failed] {}", clip(&crate::account_issue::failed_word(message, issue), 60)));
                 for error in message["errors"].as_array().into_iter().flatten().take(MAX_RESULT_LINES) {
                     record_text(&mut s, "[error] ", error.as_str().unwrap_or(""));
@@ -610,6 +651,16 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
         Some("control_request") => {
             if control_request(&mut s, message) {
                 notify_event = Some((true, s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
+            }
+        }
+        Some("control_cancel_request") => {
+            // the program does not wait for this permission any more: its card goes, and nothing is answered
+            let gone = message["request_id"].as_str().and_then(|id| claude_ref(&s.claude)?.approvals.iter().find(|(_, (known, _))| known == id).map(|(n, _)| *n));
+            if let Some(number) = gone {
+                if let Some(link) = claude_mut(&mut s.claude) {
+                    link.approvals.remove(&number);
+                }
+                s.approvals.retain(|(n, _)| *n != number);
             }
         }
         Some("rate_limit_event") => {
@@ -670,14 +721,23 @@ impl crate::program::Program for Claude {
     fn note(&self, s: &mut Session, line: &str) {
         note(s, line);
     }
-    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, picture: Option<crate::program::Picture>) -> Result<(), &'static str> {
-        send_input(s, request_id, text, picture)
+    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, pictures: Vec<crate::program::Picture>) -> Result<(), &'static str> {
+        send_input(s, request_id, text, pictures)
     }
     fn answer(&self, s: &mut Session, number: i64, allow: bool) -> Result<(), &'static str> {
         answer(s, number, allow)
     }
     fn control(&self, s: &mut Session, token: &str, what: &str, value: &str) -> Result<(), &'static str> {
         control(s, token, what, value)
+    }
+    fn interrupt(&self, s: &mut Session) -> Result<(), &'static str> {
+        interrupt(s)
+    }
+    fn make_way(&self, s: &mut Session) {
+        if let Some(link) = claude_mut(&mut s.claude) {
+            link.words_wait = true;
+            make_way(link);
+        }
     }
     fn start(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
         start_with_resume(&host(shared)?, session, resume)

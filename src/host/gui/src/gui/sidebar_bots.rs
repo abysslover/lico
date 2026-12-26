@@ -74,7 +74,7 @@ pub(crate) fn lines(rows: &[Row], missing: &[String]) -> Vec<BotLine> {
 impl App {
     /// The tab opens: which folders of the Bots are gone is looked at once.
     pub(crate) fn bots_tab_opened(&mut self) {
-        self.ui.sidebar.bots.missing = self.ui.rows.iter().filter(|r| !r.bot.is_empty() && !r.cwd.is_empty() && r.ssh_host.is_empty() && !std::path::Path::new(&r.cwd).is_dir()).map(|r| r.cwd.clone()).collect();
+        self.ui.sidebar.bots.missing = self.ui.rows.iter().filter(|r| !r.bot.is_empty() && !r.cwd.is_empty() && r.ssh_host.is_empty() && lico_reach::is_dir(std::path::Path::new(&r.cwd), lico_reach::GLANCE) == Some(false)).map(|r| r.cwd.clone()).collect();
     }
 
     /// A click on a line: the Directories tab shows the project's directory and the Bot's tab is focused. The last line makes a global Bot.

@@ -1,6 +1,6 @@
 [package]
 name = "lico-host-fs"
-version = "0.0.6"
+version = "0.0.8"
 edition = "2021"
 description = "Host filesystem safety, settings, directory/file preview, capture temp files, and git worktree management."
 publish = false
@@ -9,6 +9,7 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
+lico-reach = { path = "../reach" }
 lico-core = { path = "../core" }
 lico-driver = { path = "../driver" }
 lico-util = { path = "../util" }
@@ -21,6 +22,6 @@ lico-png = { path = "../png" }
 [package.metadata.lico]
 purpose = "Provide host-side safe file open/write, PNG header dimension parsing, canonical folder protection checks, owner-only host settings persistence, session settings record serialization, bounded capture temp-file management, git worktree lifecycle, and on-demand directory/file preview."
 spec = "SPEC.md"
-depends = ["lico-core", "lico-driver", "lico-util"]
+depends = ["lico-core", "lico-driver", "lico-reach", "lico-util"]
 external = ["git"]
 budget = { mib = 256, seconds = 30 }

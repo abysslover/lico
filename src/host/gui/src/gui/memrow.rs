@@ -33,7 +33,12 @@ pub struct Look {
 pub struct Cell {
     pub text: String,
     pub ink: Color,
+    /// The level of the conversation, for the square left of the figure (`ctxrow`).
+    pub context: Option<lico_memguard::Level>,
 }
+
+/// The colour of a mark that has nothing to say against it.
+pub const GREEN: Color = Color::rgb(0x68, 0xE0, 0xA8);
 
 /// "<1M", "62M", "350M" (to the nearest ten, so that a figure that wobbles by a few MiB does not redraw the list), "1.2G", "12G".
 pub fn short(kb: u64) -> String {
@@ -134,12 +139,12 @@ pub fn ink(level: lico_memguard::Level, normal: Color) -> Color {
 
 /// The figure of a row, none while the host has not given one (a session that is not running holds nothing).
 pub fn cell(row: &Row) -> Option<Cell> {
-    (row.memory_kb > 0).then(|| Cell { text: short(if row.rss_kb > 0 { row.rss_kb } else { row.memory_kb }), ink: ink(if stalled(row, now_secs()) { level(row).max(lico_memguard::Level::Orange) } else { level(row) }, Color::rgb(0x9A, 0xA4, 0xB0)) })
+    (row.memory_kb > 0).then(|| Cell { text: short(if row.rss_kb > 0 { row.rss_kb } else { row.memory_kb }), ink: ink(if stalled(row, now_secs()) { level(row).max(lico_memguard::Level::Orange) } else { level(row) }, Color::rgb(0x9A, 0xA4, 0xB0)), context: super::ctxrow::level(row) })
 }
 
 /// The row's text with its figure: what tells the list that it has to be drawn again.
 pub fn sig(text: &str, cell: &Option<Cell>) -> String {
-    format!("{text}{}", cell.as_ref().map_or(String::new(), |c| format!("\t{}", c.text)))
+    format!("{text}{}", cell.as_ref().map_or(String::new(), |c| format!("\t{}\t{}", c.text, c.context.map_or("", super::ctxrow::name))))
 }
 
 /// Draw the figure at the right end of a row (the row's own text stops before it: the list is wide enough for both).
@@ -148,6 +153,11 @@ pub fn draw(controls: &mut Controls, fs: &mut FontSystem, swash: &mut SwashCache
     if let Some(c) = cell {
         let w = controls.width(fs, &c.text);
         controls.text(fs, swash, buf, width, height, r[2] - 4.0 * controls.scale - w, r[1], r[2] as i32, &c.text, c.ink);
+        if let Some(level) = c.context {
+            let side = (r[3] - r[1]) * 0.55;
+            let (right, top) = (r[2] - 8.0 * controls.scale - w, r[1] + ((r[3] - r[1]) - side) * 0.5);
+            super::ctxrow::draw(buf, width, height, [right - side, top, right, top + side], level);
+        }
     }
 }
 
@@ -242,10 +252,11 @@ impl Look {
     /// A status reply: the host's figure, and this window's own (read every third time; one small file).
     pub fn read(&mut self, status: &Value) {
         set_limits(status);
+        super::ctxrow::set_limits(status);
         let m = &status["machine_memory"];
         self.machine = m["total_kb"].as_u64().filter(|t| *t > 0).map(|t| (m["available_kb"].as_u64().unwrap_or(0), t));
         let kb = |k: &str| status["host_memory"][k].as_u64().unwrap_or(0);
-        self.host = Figure { private_kb: kb("private_kb"), rss_kb: kb("rss_kb"), max_rss_kb: kb("rss_kb"), processes: 1 };
+        self.host = Figure { private_kb: kb("private_kb"), rss_kb: kb("rss_kb"), max_rss_kb: kb("rss_kb"), main_rss_kb: kb("rss_kb"), processes: 1 };
         if self.reads % 3 == 0 {
             self.window = lico_host::memory::own();
         }

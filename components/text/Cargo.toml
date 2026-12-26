@@ -1,6 +1,6 @@
 [package]
 name = "lico-text"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 description = "The text of what the programs say, before it is shown or kept: cleaning of untrusted text (escape sequences, control and hidden characters), the cut at a byte bound, the bounded line reader of a program's output, and the rule that tells a line of an agent from the host's own."
 publish = false

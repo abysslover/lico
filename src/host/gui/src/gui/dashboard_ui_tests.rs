@@ -31,7 +31,7 @@ fn an_open_card_shows_its_options_with_for_and_against_and_one_send_and_nothing_
     let mut d = Dashboard { cards: vec![card(7, "open", "")], expanded: Some(7), ..Dashboard::default() };
     let rows = d.rows(2_000, &name);
     let texts: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
-    assert!(texts.iter().any(|t| t.contains("A  Do it") && t.contains("recommended")), "{texts:?}");
+    assert!(texts.iter().any(|t| t.contains("A  Do it") && t.contains("Recommended")), "{texts:?}");
     assert!(texts.iter().any(|t| t.contains("For: fast")) && texts.iter().any(|t| t.contains("Against: risky")));
     assert!(texts.contains(&"        Write a note if you like, choose an option, then press Send."));
     assert_eq!(rows.iter().filter(|r| r.1 == Row::Send).count(), 1, "one Send, in the card");

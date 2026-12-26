@@ -13,7 +13,7 @@ use super::controls::{Action, Rect};
 use super::panel::sendto::extract_call_id7;
 use super::panel::AsyncJob;
 use super::sidebar_render::clip_cols;
-use super::{clean, emit_ime, App, View};
+use super::{clean_line, emit_ime, App, View};
 
 #[derive(Clone, Debug)]
 pub struct CallDetailEntry {
@@ -126,7 +126,7 @@ fn format_call_lines(detail: &CallDetail) -> VecDeque<(i64, String)> {
     let mut lines = VecDeque::new();
     let mut seq: i64 = 1;
     let mut push = |text: String| {
-        lines.push_back((seq, clean(&text)));
+        lines.push_back((seq, clean_line(&text)));
         seq += 1;
     };
     let auth_tag = if detail.owner_authorized { "owner-authorized" } else { "pending-auth" };
@@ -229,7 +229,7 @@ impl App {
             self.ui.calls.open_tabs.push(call_id.to_string());
         }
         self.ui.calls.active_call = Some(call_id.to_string());
-        self.ui.scroll = 0;
+        (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
         self.ui.sel = None;
         self.ui.behind = false;
         self.ui.history_pending = false;
@@ -414,7 +414,7 @@ impl App {
     }
 
     pub(crate) fn active_call_status_line(&self, panel_shown: bool) -> Option<String> {
-        if panel_shown || self.ui.scroll != 0 {
+        if panel_shown || self.looks_back() {
             return None;
         }
         let cid = self.ui.calls.active_call.as_ref()?;

@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::block_fold::{apply as apply_block_fold, foldable, Entry, MAX_FOLDED};
+use super::long_line;
 use super::blocks::{block_span, gutter_px, kind_of, Kind};
 use super::tool_fold::{apply as apply_tool_fold, card_head_seq_for_raw, MAX_EXPANDED};
 use super::transcript::{compute_visible_transcript_with, filter_chat_only};
@@ -78,7 +79,13 @@ impl App {
         self.dirty = true;
     }
 
-    pub(crate) fn visible_transcript_lines(&self, raw_end: usize) -> Vec<(usize, i64, String, u16)> {
+    /// The transcript as it is drawn: a line that takes many rows is several entries (`long_line.rs`), so that the screen can begin and end within it.
+    pub(crate) fn visible_transcript_lines(&self, raw_end: usize) -> Vec<Entry> {
+        long_line::split(self.whole_transcript_lines(raw_end), self.ui.fill.1)
+    }
+
+    /// The same with every line as one entry: what is copied and what a click takes.
+    pub(crate) fn whole_transcript_lines(&self, raw_end: usize) -> Vec<Entry> {
         let Some(view) = self.view.as_ref() else { return Vec::new() };
         let base = compute_visible_transcript_with(&view.lines, raw_end, self.ui.show_events, &GuiTranscriptHost);
         if self.ui.show_events || self.active_call_open() {
@@ -94,7 +101,7 @@ impl App {
 
     pub(crate) fn shown_lines_dump(&self) -> Vec<String> {
         let Some(view) = self.view.as_ref() else { return Vec::new() };
-        self.visible_transcript_lines(view.lines.len())
+        self.whole_transcript_lines(view.lines.len())
             .into_iter()
             .map(|(_, _, text, _)| text)
             .collect()
@@ -172,7 +179,7 @@ impl App {
 
     /// The visible lines, and the first and last of those of the block of the person, a peer or the agent that holds the line `raw_idx`.
     fn block_of(&self, raw_idx: usize, total: usize) -> Option<(Vec<Entry>, usize, usize)> {
-        let vis = self.visible_transcript_lines(total);
+        let vis = self.whole_transcript_lines(total);
         let pos = vis.iter().position(|line| line.0 == raw_idx)?;
         let roles: Vec<u16> = vis.iter().map(|line| line.3).collect();
         if !matches!(kind_of(roles[pos]), Kind::User | Kind::Peer | Kind::Response) {

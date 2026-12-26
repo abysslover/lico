@@ -66,8 +66,9 @@ def map_stream(messages: list[dict]) -> Mapped:
             _emit(out, "[session started] model=" + str(message.get("model", ""))[:60])
         elif kind == "assistant":
             for block in message.get("message", {}).get("content", []):
-                if block.get("type") == "text":
-                    for line in block.get("text", "").split("\n"):
+                update = block.get("thinking", "").strip() if block.get("type") == "thinking" and message.get("thinking_display") == "updates" else ""    # a word to the person before a tool
+                if block.get("type") == "text" or update:
+                    for line in (update or block.get("text", "")).split("\n"):
                         _emit_agent(out, line.rstrip("\r"))
                 elif block.get("type") == "tool_use":
                     tool_input = block.get("input", {})

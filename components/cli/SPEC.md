@@ -1,4 +1,4 @@
-# lico-cli 0.0.9: the specification
+# lico-cli 0.0.13: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -49,8 +49,12 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 
 ## Versioning
 
-`0.0.9` (`Cargo.toml` and `RECEIPT.json`): `skill_cli` added (M31-P06a): the skills of the person and of the project, and the program's own skill `lico` whose text is `skill/lico/SKILL.md`. 0.0.8: `session choose` takes `--planner NAME` and `--executor NAME` (the two roles of agy's Orchestrator, sent as `planner` and `executor` of `session.choose`; the host checks the values) and the usage text has their line (M31-P07). 0.0.7: `session send` takes the name of a session, or the first 7 or more characters of its id, where it took an id (`session_name`, private; the names are read from `status`, asked only when a word is not an id), and `--from` with `--wait` prints the answer of the turn the text starts (`SendMode::PeerWait`); the request sent is the `transfer.send` it was (M31-P05). 0.0.6: the usage text of `find --ssh-host` names what is searched there since M30-P09; no call changed. 0.0.5: `find` takes `--ssh-host HOST`, once (M30-P03). 0.0.4: `cli::USAGE` says how a Local LLM chat kept on another computer is listed (`chat list --ssh-host HOST --cwd DIR`) and opened by its name (`session create --kind local --ssh-host HOST --resume NAME`) (M30-P02). 0.0.3: `session place ID [BEFORE]` added to the commands and to `cli::USAGE` (M29-P18).
+`0.0.12` (`Cargo.toml` and `RECEIPT.json`): the skill `lico` begins with what a person asks and the one thing to do for it, the new name of a conversation first (M31-P07t). 0.0.11: `[auto-allowed] ...` is no part of an answer (M31-P07s). 0.0.10: `settings` takes `--agent-talk on|off` (M31-P07j). 0.0.9: `skill_cli` added (M31-P06a): the skills of the person and of the project, and the program's own skill `lico` whose text is `skill/lico/SKILL.md`. 0.0.8: `session choose` takes `--planner NAME` and `--executor NAME` (the two roles of agy's Orchestrator, sent as `planner` and `executor` of `session.choose`; the host checks the values) and the usage text has their line (M31-P07). 0.0.7: `session send` takes the name of a session, or the first 7 or more characters of its id, where it took an id (`session_name`, private; the names are read from `status`, asked only when a word is not an id), and `--from` with `--wait` prints the answer of the turn the text starts (`SendMode::PeerWait`); the request sent is the `transfer.send` it was (M31-P05). 0.0.6: the usage text of `find --ssh-host` names what is searched there since M30-P09; no call changed. 0.0.5: `find` takes `--ssh-host HOST`, once (M30-P03). 0.0.4: `cli::USAGE` says how a Local LLM chat kept on another computer is listed (`chat list --ssh-host HOST --cwd DIR`) and opened by its name (`session create --kind local --ssh-host HOST --resume NAME`) (M30-P02). 0.0.3: `session place ID [BEFORE]` added to the commands and to `cli::USAGE` (M29-P18).
 
 ## Tests
 
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
+
+## Changes
+
+0.0.13: `lico session renew ID` (M31-P07v).

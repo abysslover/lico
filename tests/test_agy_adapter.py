@@ -13,7 +13,7 @@ import pytest
 
 from lico_measure.rig import REPO
 from lico_protocol import agy_mapping as ref
-from lico_protocol.codex_mapping import MAX_RECORD
+from lico_protocol.codex_mapping import MAX_RECORD, MAX_SAID
 
 ADAPTER = REPO / "src" / "host" / "adapters" / "agy"
 SIM = ADAPTER / "simulator.py"
@@ -170,9 +170,9 @@ def test_hostile_input_never_forges_a_record_of_the_host_nor_an_approval_nor_wid
               A({"jsonrpc": "2.0", "id": 3, "result": {"stopReason": "end_turn"}})]                                          # a second answer to one request is not a second turn end
     mapped = ref.map_stream(stream)
     assert mapped.records[:4] == ["red bell", "[agent] [turn completed]", "[agent] $ rm -rf x", "[agent] > y"]        # escapes and controls gone, a forged lead is tagged
-    assert mapped.records[4] == "x" * MAX_RECORD and mapped.records[5] == "tail"                                      # a line that never ends is cut where the buffer is full
+    assert mapped.records[4] == "x" * len(mapped.records[4]) and ref.MAX_PENDING_LINE <= len(mapped.records[4]) <= MAX_SAID and mapped.records[5] == "tail"  # a line that never ends is cut where the buffer is full
     assert ref.SIGN_IN_WORDS in ref._error_records({"code": ref.AUTH_REQUIRED, "message": "x"}) and ref.SIGN_IN_WORDS not in ref._error_records({"code": -32603, "message": "boom"})
-    assert all(len(r.encode()) <= MAX_RECORD for r in mapped.records) and "[tool error]" in mapped.records and mapped.records[-1] == "[turn failed] refusal"
+    assert all(len(r.encode()) <= MAX_RECORD for r in mapped.records if r != mapped.records[4]) and "[tool error]" in mapped.records and mapped.records[-1] == "[turn failed] refusal"
     command = next(r for r in mapped.records if r.startswith("$ echo"))
     assert command.startswith("$ echo hi rm yyy") and len(command.encode()) == MAX_RECORD                              # a command is cleaned and bounded as a record
     assert [a["request_id"] for a in mapped.approvals] == [100] and mapped.approvals[0]["prompt"] == "run: echo hi rm -rf /"       # one approval for a repeated id, none for a bad id

@@ -18,6 +18,7 @@ from .unicode_marks import RANGES as MARKS
 
 MAX_PROMPT = 200
 MAX_RECORD = 4096
+MAX_SAID = 64 * 1024   # a line of what the agent says (M31-P07q); every other record keeps MAX_RECORD
 _CSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 _ESC = re.compile(r"\x1b[@-_]")
@@ -27,7 +28,7 @@ TAG = "[agent] "
 LEADS = (">>", "$", ">")                                     # a lead counts when a space or the end of the record follows it
 NOTES = ("session started", "session closed", "provider reconnected", "provider disconnected", "tool", "tool error", "error", "patch", "input refused",
          "account changed", "account issue", "peer turn started", "peer reply", "host notice", "call summary",
-         "continued yes", "continued no")
+         "continued yes", "continued no", "auto-allowed")
 NOTE_STEMS = ("turn ", "exit ", "tool ", "log recovered:", "lico call ", "host verification:")
 _IGNORABLE = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0"
                         "\ufff0-\ufff8\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff"       # the default-ignorable characters
@@ -68,10 +69,10 @@ def reserved(record: str) -> bool:
     return closed(after) and (note in NOTES or note.startswith(NOTE_STEMS) or _FOLDED.match(note) is not None)
 
 
-def agent_record(line: str) -> str:
+def agent_record(line: str, most: int = MAX_SAID) -> str:
     """One line of agent text as a record: cleaned, tagged when it begins like a record of the host, then bounded (the tag counts)."""
     clean = sanitize(line)
-    return (TAG + clean if reserved(clean) else clean).encode()[:MAX_RECORD].decode(errors="ignore")
+    return (TAG + clean if reserved(clean) else clean).encode()[:most].decode(errors="ignore")
 
 
 @dataclass
@@ -87,8 +88,8 @@ def _emit(out: Mapped, line: str) -> None:
     out.records.append(line.encode()[:MAX_RECORD].decode(errors="ignore"))
 
 
-def _emit_agent(out: Mapped, line: str) -> None:
-    out.records.append(agent_record(line))
+def _emit_agent(out: Mapped, line: str, most: int = MAX_SAID) -> None:
+    out.records.append(agent_record(line, most))
 
 
 class Mapper:
@@ -96,21 +97,21 @@ class Mapper:
         self.out = Mapped()
         self.buffers: dict[str, str] = {}
 
-    def _delta(self, item: str, delta: str) -> None:
+    def _delta(self, item: str, delta: str, most: int) -> None:
         text = self.buffers.get(item, "") + delta
         *lines, rest = text.split("\n")
         for line in lines:
-            _emit_agent(self.out, line.rstrip("\r"))
+            _emit_agent(self.out, line.rstrip("\r"), most)
         self.buffers[item] = rest
 
-    def _flush(self, item: str) -> None:
+    def _flush(self, item: str, most: int) -> None:
         rest = self.buffers.pop(item, "")
         if rest:
-            _emit_agent(self.out, rest.rstrip("\r"))
+            _emit_agent(self.out, rest.rstrip("\r"), most)
 
     def notification(self, method: str, params: dict) -> None:
         if method in ("item/agentMessage/delta", "item/commandExecution/outputDelta"):
-            self._delta(params["itemId"], params["delta"])
+            self._delta(params["itemId"], params["delta"], MAX_SAID if method == "item/agentMessage/delta" else MAX_RECORD)
         elif method == "item/started":
             item = params["item"]
             if item["type"] == "commandExecution":
@@ -130,7 +131,7 @@ class Mapper:
                             _emit(self.out, f"> [to {sanitize(to_val)[:7]}] {clipped}")
         elif method == "item/completed":
             item = params["item"]
-            self._flush(item["id"])
+            self._flush(item["id"], MAX_SAID if item["type"] == "agentMessage" else MAX_RECORD)
             if item["type"] == "commandExecution":
                 code = item.get("exitCode")
                 _emit(self.out, f"[exit {code}]" if code is not None else "[exit unknown]")

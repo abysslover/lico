@@ -65,7 +65,7 @@ pub fn above(shared: &Shared, found: &Arc<Mutex<Session>>, session: &str, before
         let Ok(page) = lico_agy_store::read_page(&path, start, PAGE_LIMITS) else { return Some(empty()) };
         let mut lines: Vec<Value> = Vec::new();
         for said in &page.said {
-            for (line, text) in super::seed::turn_lines(said.user, &said.text).into_iter().enumerate() {
+            for (line, text) in super::seed::page_lines(said.user, &said.text).into_iter().enumerate() {
                 if let Some(seq) = lico_agy_store::seq_of(said.idx, line, cursor) {
                     lines.push(json!([seq, text]));
                 }

@@ -22,7 +22,7 @@ mod login_cards;
 #[path = "choices_cards.rs"]
 mod choices_cards;
 #[path = "board_cards.rs"]
-mod board_cards;
+pub(crate) mod board_cards;
 #[cfg(test)]
 #[path = "toprows_tests.rs"]
 mod toprows_tests;
@@ -173,6 +173,9 @@ impl App {
         };
         let mut dashboard = icon_btn("Dashboard", "dashboard", Cmd::Dashboard, Icon::Dashboard);
         dashboard.reason = dashboard_reason;
+        if let Some(word) = self.questions_word() {
+            (dashboard.label, dashboard.active, dashboard.reason) = (word, true, None); // a question waits: the icon is lit, in every folder (`M31-P07m`)
+        }
         // Account, (Bot, New session), (Search words, Open browser, Open terminal), Dashboard, and Theme alone at the right edge
         let mut out = vec![
             accounts,
@@ -305,7 +308,7 @@ impl App {
             })
             .collect();
         let hover = self.ui.toolbar_geom.hover.and_then(|id| self.toolbar_entries().into_iter().find(|b| b.id == id)).map(|b| b.label);
-        json!({"shown": self.ui.menu, "buttons": buttons, "hover": hover, "host_popup": self.files_host_popup_json()})
+        json!({"shown": self.ui.menu, "buttons": buttons, "hover": hover, "questions": self.questions_badge_json(), "host_popup": self.files_host_popup_json()})
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -331,7 +334,7 @@ impl App {
             return;
         }
         let host_popup = if menu_open.is_none() { self.files_host_popup_draw_state() } else { None };
-        let (maximized, over_icon) = (self.window_is_maximized(), self.ui.win_btn.hover);
+        let (maximized, over_icon) = (self.window_is_maximized(), self.ui.win_btn.hover); let badge = self.questions_badge();
         let s = self.ui.scale.max(1.0);
         let line_h = self.line_h();
         let lh = line_h * s;
@@ -459,6 +462,12 @@ impl App {
                 controls.text(fs, swash, buf, width, height, lx, by0 + (side - lh) * 0.5, width as i32, &label, dim);
             }
         }
+
+        // the number of the questions that wait, over the corner of the Dashboard icon (`M31-P07m`)
+        self.ui.questions.badge = badge.zip(self.ui.toolbar_geom.rect_of("dashboard")).map(|(number, r)| {
+            let pill = super::super::question::paint_badge(controls, (&mut *fs, &mut *swash), (&mut *buf, width, height), r, s, &number);
+            (number, pill)
+        });
 
         // 3. Open dropdown menu OR Files Host combo-box popup (on top of toolbar and main area)
         if let Some(m) = menu_open {

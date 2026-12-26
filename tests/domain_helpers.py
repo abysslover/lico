@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
+import shutil
 import socket
+import stat
+import struct
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from lico_measure.p02 import HOSTD_DIR, ProtoConn as Conn, read_log, start
@@ -224,7 +229,7 @@ def lines(log, sid):
 
 
 def person_says(conn, sid, generation, text):
-    reply = conn.call(op="input", session=sid, generation=generation, request_id="r-" + text[:8].replace(" ", "-"), text=text)
+    reply = conn.call(op="input", session=sid, generation=generation, request_id="r-" + "".join(c if c.isalnum() else "-" for c in text[:8]), text=text)
     assert reply["ok"] == 1, reply
     return reply
 
@@ -371,3 +376,78 @@ def _make_remote_workbench_rig(root: Path) -> tuple[Path, Path, Path]:
     )
     os.chmod(mock_ssh, 0o700)
     return ssh_cfg, mock_ssh, remote_root
+
+
+FUSE_IN, FUSE_OUT = struct.Struct("<IIQQIIII"), struct.Struct("<IiQ")     # len opcode unique nodeid uid gid pid pad; len error unique
+NO_FUSE = shutil.which("fusermount3") is None or not os.access("/dev/fuse", os.R_OK | os.W_OK)
+
+
+class SilentMount:
+    """A network folder whose other side can stop answering (M31-P07w): a file system of a few empty folders on a real mount of this kernel, spoken by hand over `/dev/fuse`. After `stop()` whoever
+    looks at it waits, and can be neither woken nor killed, until `go()` or the end; `asked` counts the questions that wait."""
+
+    def __init__(self, at: Path, folders: list[str]) -> None:
+        self.at, self.flowing, self.asked = str(at), threading.Event(), 0
+        self.flowing.set()
+        self.names = {"": 1} | {name: number for number, name in enumerate(folders, 2)}
+        self.nodes = {number: name for name, number in self.names.items()}
+        ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+        with ours, theirs:
+            subprocess.run(["fusermount3", "-o", "fsname=silent,subtype=silent", "--", self.at], env={**os.environ, "_FUSE_COMMFD": str(theirs.fileno())}, pass_fds=[theirs.fileno()], check=True)
+            self.fd = socket.recv_fds(ours, 1, 1)[1][0]
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def __enter__(self) -> "SilentMount":
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        subprocess.run(["fusermount3", "-u", "-z", "--", self.at], check=False)
+        self.flowing.set()
+
+    def stop(self) -> None:
+        self.flowing.clear()
+
+    def go(self) -> None:
+        self.flowing.set()
+
+    def _serve(self) -> None:
+        while True:
+            try:
+                got = os.read(self.fd, 1 << 20)
+            except OSError:                                       # unmounted
+                return
+            _, code, unique, node, *_ = FUSE_IN.unpack_from(got)
+            if code != 26 and not self.flowing.is_set():
+                self.asked += 1
+                self.flowing.wait()
+            error, out = self._answer(code, node, got[FUSE_IN.size:])
+            if error is not None:
+                try:
+                    os.write(self.fd, FUSE_OUT.pack(FUSE_OUT.size + len(out), -error, unique) + out)
+                except OSError:                                   # the one who asked has gone
+                    pass
+
+    def _attr(self, node: int) -> bytes:
+        return struct.pack("<QQQQQQIIIIIIIIII", node, 0, 0, 0, 0, 0, 0, 0, 0, stat.S_IFDIR | 0o755, 2, os.getuid(), os.getgid(), 0, 4096, 0)
+
+    def _answer(self, code: int, node: int, body: bytes) -> tuple[int | None, bytes]:
+        if code == 26:                                            # INIT: 7.31
+            return 0, struct.pack("<IIIIHHIIHHI28x", 7, 31, 65536, 0, 12, 10, 65536, 1, 0, 0, 0)
+        if code in (2, 42):                                       # FORGET, BATCH_FORGET: no answer
+            return None, b""
+        if code == 1:                                             # LOOKUP; nothing is remembered by the kernel
+            number = self.names.get((self.nodes[node] + "/" + body.split(b"\0")[0].decode()).lstrip("/"))
+            return (0, struct.pack("<QQQQII", number, 0, 0, 0, 0, 0) + self._attr(number)) if number else (errno.ENOENT, b"")
+        if code == 3:                                             # GETATTR
+            return 0, struct.pack("<QII", 0, 0, 0) + self._attr(node)
+        if code == 27:                                            # OPENDIR
+            return 0, struct.pack("<QII", 0, 0, 0)
+        if code == 28:                                            # READDIR
+            offset, out = struct.unpack_from("<QQ", body)[1], b""
+            inside = [n for n in self.names if n and os.path.dirname(n) == self.nodes[node]]
+            for at, name in enumerate(inside[offset:], offset + 1):
+                raw = os.path.basename(name).encode()
+                item = struct.pack("<QQII", self.names[name], at, len(raw), 4) + raw
+                out += item + b"\0" * (-len(item) % 8)
+            return 0, out
+        return (0, b"") if code in (29, 25, 34) else (errno.ENOSYS, b"")   # RELEASEDIR, FLUSH, ACCESS

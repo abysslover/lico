@@ -123,25 +123,25 @@ fn a_screen_scrolled_up_near_the_top_of_what_is_held_asks_again_as_each_page_arr
 }
 
 #[test]
-fn the_window_stops_asking_by_itself_when_it_holds_twelve_hundred_lines_but_a_scroll_of_the_person_still_asks() {
-    let mut a = conversation(71); // 71 * 17 = 1207 lines held
+fn the_window_stops_asking_by_itself_when_it_holds_four_thousand_lines_but_a_scroll_of_the_person_still_asks() {
+    let mut a = conversation(236); // 236 * 17 = 4012 lines held
     a.ui.fill = (200, 100);
     a.ui.unfilled = true;
     a.ui.oldest_known = -1;
     a.fill_older();
-    assert_eq!(a.ui.history_requests, 0, "1,200 lines are held: nothing is asked by itself, however empty the screen");
+    assert_eq!(a.ui.history_requests, 0, "4,000 lines are held: nothing is asked by itself, however empty the screen");
     a.scroll_rows(3);
     assert_eq!(a.ui.history_requests, 1, "the person's own scroll asks as it always did");
-    let mut b = conversation(70); // 1190 lines
+    let mut b = conversation(235); // 3995 lines
     b.ui.fill = (200, 100);
     b.ui.unfilled = true;
     b.ui.oldest_known = -1;
     b.fill_older();
-    assert_eq!(b.ui.history_requests, 1, "fewer than 1,200 lines: the screen is filled");
+    assert_eq!(b.ui.history_requests, 1, "fewer than 4,000 lines: the screen is filled");
 }
 
 #[test]
-fn a_page_that_puts_nothing_new_on_the_screen_is_not_followed_by_another_until_a_row_is_added() {
+fn a_screen_with_room_reads_on_through_pages_that_show_nothing_and_a_full_one_does_not() {
     let mut a = app(1.0, false);
     a.ui.block_fold.start_open = false;
     a.view.as_mut().unwrap().lines = (0..40).map(|i| (100 + i as i64, format!("one long answer, line {i}"))).collect();
@@ -153,12 +153,37 @@ fn a_page_that_puts_nothing_new_on_the_screen_is_not_followed_by_another_until_a
     assert_eq!(a.ui.history_requests, 1);
     a.ui_history(&page(&[(97, "one long answer, line a"), (98, "one long answer, line b"), (99, "one long answer, line c")], 96));
     assert_eq!(a.screen_dump().len(), 1, "the three lines went into the block that was the first row");
+    assert_eq!(a.ui.history_requests, 2, "nothing was added to the screen: the next page is asked at once, with no frame between");
+    a.ui_history(&page(&[(94, ">> a question before it"), (95, "its answer")], 90));
+    assert_eq!(a.ui.history_requests, 2, "a row was added: it is drawn first");
+    a.ui.unfilled = false;
     a.fill_older();
+    assert_eq!(a.ui.history_requests, 2, "and when the screen is full nothing more is asked");
+    a.ui.unfilled = true;
+    a.fill_older();
+    a.ui_history(&page(&[], 90));
+    assert_eq!(a.ui.history_requests, 3, "a page with nothing in it ends the reading, whatever number the host names as the oldest");
+    a.fill_older();
+    assert_eq!(a.ui.history_requests, 3);
+}
+
+#[test]
+fn a_step_of_the_person_reads_on_through_pages_that_show_nothing_until_a_row_is_added() {
+    let mut a = app(1.0, false);
+    a.ui.block_fold.start_open = false;
+    a.view.as_mut().unwrap().lines = (0..40).map(|i| (1000 + i as i64, format!("one long answer, line {i}"))).collect();
+    a.ui.fill = (10, 100);
+    a.ui.oldest_known = -1;
     a.scroll_rows(3);
-    assert_eq!(a.ui.history_requests, 1, "nothing was added to the screen: neither the frame nor the person's step asks again");
-    a.ui_history(&page(&[(94, ">> a question before it"), (95, "its answer")], 93));
+    assert_eq!(a.ui.history_requests, 1);
+    for n in 1..=5i64 {
+        a.ui_history(&page(&[(1000 - n, "one long answer, a line above")], 0));
+        a.fill_older();
+        assert_eq!(a.ui.history_requests, 1 + n as u64, "the page went into the folded row: the next one is asked for the same step");
+    }
+    a.ui_history(&page(&[(990, ">> a question before it"), (991, "[turn started]")], 0));
     a.fill_older();
-    assert_eq!(a.ui.history_requests, 2, "a row was added: the next page is asked");
+    assert_eq!((a.ui.history_requests, a.ui.ask_more), (6, 0), "a row was added: the step has what it asked for");
 }
 
 #[test]
@@ -168,8 +193,30 @@ fn a_row_that_wraps_counts_for_the_rows_it_takes() {
     let rows = [entry(&wide), entry("five"), entry("five"), entry(&"y".repeat(25))];
     assert_eq!(rows.iter().map(|e| rows_of(e, 20)).collect::<Vec<_>>(), [3, 1, 1, 2]);
     assert_eq!(fill_count(&rows, 5, 20), 3, "3 + 1 + 1 fills five rows");
-    assert_eq!(fill_count(&rows, 6, 20), 4);
+    assert_eq!(fill_count(&rows, 6, 20), 3, "the fourth would go over: a frame that ends with it has no room for the first, which was then never seen");
+    assert_eq!(fill_count(&rows, 7, 20), 4);
+    assert_eq!(fill_count(&rows, 2, 20), 1, "one that is higher than the screen is a stop all the same");
     assert_eq!(fill_count(&rows, 100, 20), 4, "all of them, when they do not fill the screen");
     assert_eq!(rows_of(&entry(""), 20), 1, "an empty line has a row");
     assert_eq!(rows_of(&entry("\u{d55c}".repeat(10).as_str()), 20), 1, "wide letters count two columns each");
+}
+
+#[test]
+fn a_conversation_at_work_is_opened_with_what_was_said_before_the_tools_began() {
+    let mut a = app(1.0, false);
+    a.view.as_mut().unwrap().lines = (0..40).map(|i| (3000 + i, if i % 2 == 0 { format!("$ step {i}") } else { "[exit 0]".to_string() })).collect();
+    a.ui.fill = (10, 100);
+    a.ui.oldest_known = -1;
+    a.ui.unfilled = true;
+    assert_eq!(a.screen_dump().len(), 0, "the last forty lines are the tools': the chat shows none of them");
+    a.fill_older();
+    let mut before = 3000;
+    while a.ui.history_pending && before > 1000 {
+        before -= 200;
+        let tools: Vec<(i64, &str)> = (before..before + 200).map(|n| (n, if n % 2 == 0 { "$ step" } else { "[exit 0]" })).collect();
+        a.ui_history(&page(&tools, 0));
+    }
+    assert_eq!((before, a.ui.history_requests), (1000, 11), "two thousand lines of the tools are read through, one page after another");
+    a.ui_history(&page(&[(998, ">> the question"), (999, "what I am going to do")], 0));
+    assert_eq!(a.screen_dump(), [">> the question", "what I am going to do"]);
 }

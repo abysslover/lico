@@ -438,12 +438,12 @@ impl super::super::App {
     pub(crate) fn selection_text(&self) -> Option<String> {
         let (a, b) = self.ui.sel?;
         let (lo, hi) = (a.min(b), a.max(b));
-        if let Some((_, body)) = self.panel_view() {
+        if let Some((_, body)) = self.full_panel_view() {
             let lines: Vec<&str> = (lo..=hi).filter_map(|i| body.get(i).map(String::as_str)).collect();
             return if lines.is_empty() { None } else { Some(lines.join("\n")) };
         }
         let view = self.view.as_ref()?;
-        let vis = self.visible_transcript_lines(view.lines.len());
+        let vis = self.whole_transcript_lines(view.lines.len());
         let picked: Vec<&(usize, i64, String, u16)> = vis.iter().filter(|(raw_idx, _, _, _)| *raw_idx >= lo && *raw_idx <= hi).collect();
         let has_unfolded = picked.iter().any(|(_, _, _, r)| r & crate::gui::transcript::ROLE_TOOL_FOLDED == 0);
         let lines: Vec<String> = picked
@@ -466,7 +466,7 @@ impl super::super::App {
     /// Left-button press inside the right-hand main area (`x >= list_w`, outside controls and editor).
     pub(crate) fn main_mouse_press(&mut self, x: f32, y: f32) {
         let idx = self.line_at(y);
-        let in_panel = self.panel_view().is_some();
+        let in_panel = self.full_panel_view().is_some();
         let shift = self.ui.mods.shift_key();
         if in_panel {
             if shift {

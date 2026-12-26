@@ -165,11 +165,16 @@ fn refusal(error: &str) -> String {
     }
 }
 
+/// A folder that is there and answers: the window does not wait for one of the network that does not (`M31-P07w`).
+fn answering_dir(dir: &str) -> bool {
+    lico_reach::is_dir(std::path::Path::new(dir), lico_reach::GLANCE) == Some(true)
+}
+
 /// Resolves the local folder a terminal starts in from sidebar, active local session, or saved folder.
 pub fn start_dir(ctx: &StartContext<'_>) -> Option<String> {
     let session = ctx.session_cwd.filter(|_| ctx.session_ssh.unwrap_or("").is_empty());
     let shown = Some(ctx.sidebar_cwd).filter(|_| ctx.sidebar_ssh.is_none() && !ctx.sidebar_unreachable);
-    [shown, session, Some(ctx.saved_cwd)].into_iter().flatten().find(|d| !d.is_empty() && std::path::Path::new(d).is_dir()).map(str::to_string)
+    [shown, session, Some(ctx.saved_cwd)].into_iter().flatten().find(|d| !d.is_empty() && answering_dir(d)).map(str::to_string)
 }
 
 /// Resolves `(ssh_host, cwd)` for `Open terminal`: remote sidebar folder, local sidebar folder, selected SSH session's folder, or `start_dir`.
@@ -177,7 +182,7 @@ pub fn start_target(ctx: &StartContext<'_>) -> (Option<String>, Option<String>) 
     if let Some(host) = ctx.sidebar_ssh.filter(|_| !ctx.sidebar_unreachable) {
         return (Some(host.to_string()), (!ctx.sidebar_cwd.is_empty()).then(|| ctx.sidebar_cwd.to_string()));
     }
-    if ctx.sidebar_ssh.is_none() && !ctx.sidebar_unreachable && !ctx.sidebar_cwd.is_empty() && std::path::Path::new(ctx.sidebar_cwd).is_dir() {
+    if ctx.sidebar_ssh.is_none() && !ctx.sidebar_unreachable && !ctx.sidebar_cwd.is_empty() && answering_dir(ctx.sidebar_cwd) {
         return (None, Some(ctx.sidebar_cwd.to_string()));
     }
     if let (Some(host), Some(provider)) = (ctx.session_ssh.filter(|h| !h.is_empty()), ctx.session_provider) {

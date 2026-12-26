@@ -20,7 +20,7 @@ MAX_REQUEST = 4 * MAX_INPUT_TEXT     # the text JSON-escaped (up to 3 times its 
 ERRORS = ("bad_request", "unknown_op", "unknown_session", "stale_generation", "version_unsupported", "too_large",
           "session_exited", "session_disconnected", "unknown_request", "unknown_approval", "unknown_view", "busy",
           "unknown_account", "credential_store_unavailable", "build_changed", "stopping",
-          "folder_not_absolute", "folder_missing", "folder_not_directory", "folder_unreadable", "folder_protected", "option_unavailable",
+          "folder_not_absolute", "folder_missing", "folder_not_directory", "folder_unreadable", "folder_not_answering", "folder_protected", "option_unavailable",
           "no_conversation_yet", "chain_depth", "expired", "record_not_found", "record_ambiguous", "record_format", "unknown_record_version", "record_compressed", "record_unreadable", "settings_failed",
           "xvfb_unavailable", "no_display",
           "worktree_needs_folder", "not_git_repo", "invalid_branch", "branch_exists", "worktree_failed", "worktree_dirty",
@@ -55,6 +55,8 @@ INVENTORY = {
     "account.default": {"state": "host", "mutates": True},
     "session.rebind": {"state": "host", "mutates": True},
     "session.mode": {"state": "host", "mutates": True},
+    "session.interrupt": {"state": "host", "mutates": True},
+    "session.renew": {"state": "host", "mutates": True},
     "session.choices": {"state": "host", "mutates": False},
     "session.choose": {"state": "host", "mutates": True},
     "session.continue": {"state": "host", "mutates": True},
@@ -68,6 +70,7 @@ INVENTORY = {
     "session.options": {"state": "host", "mutates": False},
     "session.rename": {"state": "host", "mutates": True},
     "session.place": {"state": "host", "mutates": True},
+    "session.archive": {"state": "host", "mutates": True},
     "session.close": {"state": "host", "mutates": True},
     "transfer.send": {"state": "host", "mutates": True},
     "settings.set": {"state": "host", "mutates": True},
@@ -95,9 +98,10 @@ ORACLE_OPS = tuple(op for op, meta in INVENTORY.items() if meta["state"] == "ora
 
 # what an agent and all its descendants hold of their own (RssAnon + RssShmem), their VmRSS, and how many processes that is; kB
 MEMORY = {"type": "object", "required": {"private_kb": {"type": INT, "minimum": 0}, "rss_kb": {"type": INT, "minimum": 0}, "processes": {"type": INT, "minimum": 1}},
-          "optional": {"max_rss_kb": {"type": INT, "minimum": 0}}}
+          "optional": {"max_rss_kb": {"type": INT, "minimum": 0}, "main_rss_kb": {"type": INT, "minimum": 0}}}
 
 TOKENS = _obj({"input": {"type": INT, "minimum": 0}, "output": {"type": INT, "minimum": 0}})
+CONTEXT = _obj({"used": {"type": INT, "minimum": 0}, "size": {"type": [INT, "null"], "minimum": 1}})   # how full the conversation is: the tokens of its last request, and what the model holds (null: not told)
 
 USAGE = {
     "type": "object",
@@ -146,6 +150,7 @@ SETTINGS_BODY = _obj(
         "show_hidden": {"type": BOOL},
         "fold_answers": {"type": BOOL},    # whether the transcript begins an agent answer and a peer text folded (M25-P09, default false since M29-P10): off by default, the host says it only when it is on
         "agent_panes": {"type": BOOL},    # whether an agent is offered the `pane` tool (M24-P05b): on by default, the host always says; false while paused (M24-P07) too
+        "agent_talk": {"type": BOOL},    # false: a send to and a read of another session ask the person (M31-P07j); allowed by default, the host says it only when it is not
         "agent_panes_paused": {"type": INT, "minimum": 1, "maximum": 300},    # only while the person has paused it (the stop key, M24-P07): the seconds left
         "native_claude": {"type": STR, "enum": ["on", "off"]},
         "native_codex": {"type": STR, "enum": ["on", "off"]},
@@ -248,12 +253,13 @@ REPLIES = {
                      "local_vision": {"type": BOOL},
                      "local_thinking": {"type": BOOL},
                      "local_response_format": {"type": STR, "enum": ["text", "json_object"]},
-                     "provider": {"type": STR, "enum": ["codex", "claude", "agy", "local"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
+                     "provider": {"type": STR, "enum": ["codex", "claude", "agy", "local"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "background": {"type": INT, "minimum": 1}, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
                      "scratch": {"type": BOOL}, "cwd": {"type": STR, "max_length": MAX_PATH}, "workspace": {"type": STR, "max_length": 4096 + 130}, "name": {"type": STR, "max_length": MAX_NAME},
                      "auto_title": {"type": STR, "max_length": MAX_NAME}, "last_active_at": {"type": INT, "minimum": 0}, "tab_closed": {"type": BOOL}, "closed_by": {"type": STR, "max_length": 10}, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "bot_pinned_at": {"type": INT, "minimum": 0}, "bot_dir_missing": {"type": BOOL}, "native": {"type": STR, "max_length": 200},
-                     "account_usage": USAGE, "tokens": TOKENS,
+                     "account_usage": USAGE, "tokens": TOKENS, "context": CONTEXT,
                      "finished_seq": {"type": INT, "minimum": -1},
                      "worktree": _obj({"repo": {"type": STR, "max_length": MAX_PATH}, "branch": {"type": STR, "max_length": 80}, "exists": {"type": BOOL}}),
+                     "archived": {"type": BOOL},   # the person put the conversation away: the session is read-only (M31-P07o)
                      "held_by": _obj({"name": {"type": STR, "max_length": 32}, "pid": {"type": INT, "minimum": 1}}),   # another process drives the conversation of this session: the session is read-only (M25-P30)
                      "memory": MEMORY,   # of a running session, from the second status call on
                      "virtual_display": {"type": STR, "max_length": 16},
@@ -262,10 +268,11 @@ REPLIES = {
                          "approval_id": {"type": INT, "minimum": 1}, "prompt": {"type": STR, "max_length": 200}},
                          "optional": {"tool": {"type": STR, "enum": ["send", "create", "history", "capture", "clipboard_read", "clipboard_write", "computer"]}}}},    # a question the host asks for an agent's request; the program's own has none
                      "allowed": {"type": "array", "items": {"type": "object", "required": {"tool": {"type": STR, "enum": ["send", "history"]}, "to": {"type": STR, "max_length": 64}}}}}}}},    # what the person said yes to for as long as the session lives
-                  {**COMMON_REPLY_OPTIONAL, "build": {"type": STR, "max_length": 32}, "logins_running": {"type": INT, "minimum": 0}, "host_memory": MEMORY, "machine_memory": {"type": "object", "required": {"available_kb": {"type": INT, "minimum": 0}, "total_kb": {"type": INT, "minimum": 1}}}, "memory_limits": {"type": "object", "required": {"warn_mb": {"type": INT, "minimum": 1}, "limit_mb": {"type": INT, "minimum": 2}}, "optional": {"stall_s": {"type": INT, "minimum": 0}}},
+                  {**COMMON_REPLY_OPTIONAL, "build": {"type": STR, "max_length": 32}, "logins_running": {"type": INT, "minimum": 0}, "host_memory": MEMORY, "machine_memory": {"type": "object", "required": {"available_kb": {"type": INT, "minimum": 0}, "total_kb": {"type": INT, "minimum": 1}}}, "context_limits": {"type": "object", "required": {"warn": {"type": INT, "minimum": 1}, "limit": {"type": INT, "minimum": 2}}}, "memory_limits": {"type": "object", "required": {"warn_mb": {"type": INT, "minimum": 1}, "limit_mb": {"type": INT, "minimum": 2}}, "optional": {"stall_s": {"type": INT, "minimum": 0}}},
                    "calls": {"type": "array", "items": CALL_SUMMARY_BODY},
                    "settings": SETTINGS_BODY,
                    "real_screen": {"type": "array", "items": _obj({"session": {"type": STR}, "name": {"type": STR, "max_length": MAX_NAME}, "seconds_left": {"type": INT, "minimum": 1}})},
+                   "decisions": {"type": "array", "items": _obj({"dir": {"type": STR, "max_length": MAX_PATH}, "card": {"type": INT, "minimum": 1}, "title": {"type": STR, "max_length": 800}, "asker": {"type": STR, "max_length": 64}})},    # the open cards of every project: the window brings them up (M31-P07m)
                    "pane_cues": {"type": "array", "items": _obj({"tab": {"type": STR, "max_length": 16}, "by": {"type": STR, "max_length": MAX_NAME}, "did": {"type": STR, "max_length": 32}, "ms": {"type": INT, "minimum": 0}})}}),    # which pane tab an agent acted in lately and how long ago (M24-P05b); empty when none did
     "session.create": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}},
                            {**COMMON_REPLY_OPTIONAL, "resumed": {"type": BOOL}, "already_open": {"type": BOOL}, "note": {"type": STR, "max_length": 400},
@@ -277,6 +284,7 @@ REPLIES = {
                                                   "updated_at": {"type": INT, "minimum": 0}})}),
     "session.rename": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "name": {"type": [STR, "null"], "max_length": MAX_NAME}}, COMMON_REPLY_OPTIONAL),
     "session.place": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "place": {"type": INT, "minimum": 0}}, COMMON_REPLY_OPTIONAL),
+    "session.archive": _obj({"v": _V, "ok": _OK, "provider": {"type": STR}, "provider_session": {"type": STR}, "archived": {"type": BOOL}}, COMMON_REPLY_OPTIONAL),
     "session.options": _obj({"v": _V, "ok": _OK, "models": {"type": "array", "items": {"type": STR}}, "efforts": {"type": "array", "items": {"type": STR}},
                              "issue": {"type": [STR, "null"]}, "recent": {"type": "array", "items": {"type": STR, "max_length": MAX_PATH}}},
                             {**COMMON_REPLY_OPTIONAL, "last": {"type": "object", "required": {}, "optional": {   # how the last session was started; an older host has none
@@ -320,6 +328,8 @@ REPLIES = {
     "session.close": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}}, COMMON_REPLY_OPTIONAL),
     "session.rebind": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}},
                            COMMON_REPLY_OPTIONAL),
+    "session.renew": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "path": {"type": STR}}, COMMON_REPLY_OPTIONAL),    # the session goes on in an empty context (M31-P07v); `path`: the whole record
+    "session.interrupt": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "state": {"type": STR, "enum": ["stopping", "idle"]}}, COMMON_REPLY_OPTIONAL),
     "session.mode": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1},
                           "mode": {"type": STR, "enum": ["auto", "default"]}},
                          COMMON_REPLY_OPTIONAL),
@@ -444,7 +454,7 @@ REPLIES = {
             "turns": {"type": [INT, "null"], "minimum": 0},
             "running_elsewhere": {"type": BOOL},
             "live_reason": {"type": [STR, "null"], "enum": ["recent_write", "process_has_session", "process_in_folder", None]},
-        }, {"subagents": {"type": INT, "minimum": 0}, "deleted": {"type": BOOL}})},   # M25-P27: how many sub-agents the conversation had (every provider, 0 where none or not told); a card of sub-agents whose parent's record is gone
+        }, {"subagents": {"type": INT, "minimum": 0}, "deleted": {"type": BOOL}, "archived": {"type": BOOL}})},   # M25-P27: how many sub-agents the conversation had (every provider, 0 where none or not told); a card of sub-agents whose parent's record is gone
     }, {**COMMON_REPLY_OPTIONAL, "truncated": {"type": BOOL}, "others": {"type": "object", "required": {"total": {"type": INT, "minimum": 0}, "by_account": {"type": "array", "items": {"type": "object",
          "required": {"account": {"type": [STR, "null"]}, "label": {"type": STR, "max_length": 200}, "chats": {"type": INT, "minimum": 0}}, "optional": {}}}}, "optional": {}}}),
     "display.ensure": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "display": {"type": STR, "max_length": 16}, "geometry": {"type": STR, "max_length": 32}},
@@ -481,7 +491,7 @@ REQUESTS = {
     "subscribe": _obj({"session": {"type": STR, "max_length": 64}, "after": {"type": INT, "minimum": -1}},
                       {**_COMMON_REQ, "generation": {"type": INT, "minimum": 1}, "snapshot": {"type": BOOL}}),
     "unsubscribe": _obj({"session": {"type": STR, "max_length": 64}}, _COMMON_REQ),
-    "session.resume": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}, _COMMON_REQ),
+    "session.resume": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}, {**_COMMON_REQ, "carry_on": {"type": BOOL}}),  # `carry_on`: its turn was cut by a new version of the host, and it is told to go on (M31-P07l)
     "session.purge": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},
                           {**_COMMON_REQ, "worktree": {"type": STR, "enum": ["keep", "remove"]}, "force_dirty": {"type": BOOL}}),
     "session.close": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},
@@ -501,6 +511,7 @@ REQUESTS = {
                             "start": {"type": BOOL}}),
     "session.rename": _obj({"session": {"type": STR, "max_length": 64}, "name": {"type": STR, "max_length": MAX_NAME, "no_control": True, "no_hidden": True, "no_blank": "trimmed"}}, _COMMON_REQ),
     "session.place": _obj({"session": {"type": STR, "max_length": 64}}, {**_COMMON_REQ, "before": {"type": STR, "max_length": 64}}),
+    "session.archive": _obj({"provider": {"type": STR, "enum": ["claude", "codex", "agy"]}, "provider_session": {"type": STR, "max_length": 64}, "archived": {"type": BOOL}}, _COMMON_REQ),
     "session.options": _obj({}, _COMMON_REQ),
     "session.choices": _obj({"session": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.choose": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},
@@ -517,6 +528,8 @@ REQUESTS = {
     **BOT_REQUESTS,
     "session.rebind": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                             "account": {"type": STR, "max_length": 64}}, _COMMON_REQ),
+    "session.renew": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}, _COMMON_REQ),
+    "session.interrupt": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}, _COMMON_REQ),
     "session.mode": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                           "mode": {"type": STR, "enum": ["auto", "default"]}}, _COMMON_REQ),
     "account.create": _obj({"provider": {"type": STR, "enum": ["codex", "claude", "agy"]},
@@ -557,6 +570,7 @@ REQUESTS = {
             **_COMMON_REQ,
             "clipboard_write": {"type": BOOL},
             "agent_panes": {"type": BOOL},
+            "agent_talk": {"type": BOOL},
             "agent_panes_pause": {"type": BOOL},   # true: pause the control of the panes for five minutes (the window's stop key, M24-P07); false: end a pause
             "notifications": {"type": BOOL},
             "group_by": {"type": STR, "enum": ["account", "workspace"]},
@@ -722,6 +736,7 @@ def validate_request(op: str, message: dict) -> list[str]:
             "clipboard_write",
             "agent_panes",
             "agent_panes_pause",
+            "agent_talk",
             "notifications",
             "group_by",
             "native_claude",

@@ -177,7 +177,7 @@ impl Program for Resumes {
         "codex"
     }
     fn note(&self, _: &mut Session, _: &str) {}
-    fn send_input(&self, _: &mut Session, _: &str, _: &str, _: Option<Picture>) -> crate::program::Reply {
+    fn send_input(&self, _: &mut Session, _: &str, _: &str, _: Vec<Picture>) -> crate::program::Reply {
         Ok(())
     }
     fn answer(&self, _: &mut Session, _: i64, _: bool) -> crate::program::Reply {

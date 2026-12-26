@@ -1,6 +1,6 @@
 [package]
 name = "lico-gui-transcript"
-version = "0.0.5"
+version = "0.0.6"
 edition = "2021"
 description = "Pure GUI transcript model: line classification and styling, conversation block boundaries and timestamp formatting, collapsible tool/command card folding, conversation block folding state, and stamps query cache and gutter painting, without window or host state."
 publish = false

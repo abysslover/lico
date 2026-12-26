@@ -1,0 +1,73 @@
+use super::*;
+
+fn row(id: &str, provider: &str, used: u64, activity: &str, background: u32) -> Row {
+    Row { session: id.into(), provider: provider.into(), state: "running".into(), activity: activity.into(), fill: Some((used, Some(1_050_000))), background, ..Default::default() }
+}
+
+fn offered(row: &Row) -> (String, Vec<(&'static str, bool)>) {
+    let (said, choices) = question(row, 200_000);
+    (said, choices.iter().map(|c| (c.key, c.best)).collect())
+}
+
+#[test]
+fn the_question_comes_once_each_time_a_conversation_goes_over_and_memory_asks_nothing() {
+    let (mut heavy, over) = (row("c_s1", "claude", 100_000, "idle", 0), row("c_s1", "claude", 301_000, "idle", 0));
+    heavy.max_rss_kb = 4 << 20;
+    assert!(!first_red(&heavy), "four GiB of memory are no question");
+    assert!(!first_red(&row("c_s1", "claude", 170_000, "idle", 0)), "near the limit is not over it");
+    assert!(first_red(&over) && !first_red(&over));
+    first_red(&heavy);
+    assert!(first_red(&over), "it was made shorter and has grown again");
+}
+
+#[test]
+fn a_session_that_is_being_compacted_is_left_alone_until_its_program_says_another_figure() {
+    COMPACTING.lock().unwrap().insert("c_s2".into(), 301_000);
+    assert!(!may_ask(&row("c_s2", "agy", 301_000, "idle", 0)), "agy says the new figure with its next answer");
+    assert!(!may_ask(&Row { fill: None, ..row("c_s2", "agy", 0, "idle", 0) }));
+    assert!(may_ask(&row("c_s2", "agy", 230_000, "idle", 0)));
+    let mut held = row("c_s3", "claude", 301_000, "idle", 0);
+    held.held_by = "claude (pid 7)".into();
+    assert!(!may_ask(&held), "its conversation is another program's to end");
+}
+
+#[test]
+fn what_runs_in_the_background_or_a_turn_at_work_is_best_compacted_and_a_quiet_session_best_begun_anew() {
+    let (said, choices) = offered(&row("c", "claude", 301_400, "idle", 0));
+    assert_eq!(said, "This conversation holds 301k tokens; your limit is 200k.");
+    assert_eq!(choices, [("C", false), ("E", true), ("X", false), ("N", false)]);
+    assert_eq!(offered(&row("c", "claude", 301_400, "idle", 2)).1, [("C", true), ("E", false), ("X", false), ("N", false)]);
+    assert_eq!(offered(&row("c", "agy", 301_400, "working", 0)).1, [("C", true), ("E", false), ("X", false), ("N", false)]);
+    assert_eq!(offered(&row("c", "local", 301_400, "idle", 0)).1, [("X", false), ("N", false)], "a local model has neither");
+    let mut bot = row("c", "claude", 301_400, "idle", 0);
+    bot.bot = "b1".into();
+    assert_eq!(offered(&bot).1, [("C", false), ("E", true), ("N", false)], "a pinned Bot always lives");
+    assert_eq!(offered(&row("c", "claude", 12_000, "idle", 0)).0, "This conversation holds 12k tokens, less than your limit of 200k.");
+}
+
+#[test]
+fn what_ends_with_the_program_is_said() {
+    let means = |r: &Row, key: &str| question(r, 200_000).1.into_iter().find(|c| c.key == key).unwrap().means;
+    assert!(means(&row("c", "claude", 301_000, "idle", 2), "E").ends_with("2 background tasks end with it."));
+    assert!(means(&row("c", "claude", 301_000, "idle", 1), "X").ends_with("1 background task ends with it."));
+    assert!(means(&row("c", "claude", 301_000, "idle", 0), "E").ends_with("Same name, folder and model."));
+    assert!(means(&row("c", "agy", 301_000, "idle", 0), "E").ends_with("What it runs in the background ends with it."), "agy does not say how many there are");
+    assert!(means(&row("c", "claude", 301_000, "working", 0), "E").ends_with("is cut and taken up again.") && means(&row("c", "claude", 301_000, "working", 0), "X").ends_with("is cut."));
+    assert!(means(&row("c", "claude", 301_000, "working", 1), "C").contains("keep running"));
+}
+
+#[test]
+fn the_question_lies_over_the_conversation_and_a_press_on_any_line_of_a_choice_takes_it() {
+    let mut a = crate::gui::scroll_oracle::app(1.0, false);
+    a.ui.rows = vec![row("session-s0", "claude", 301_000, "idle", 0)];
+    a.session = "session-s0".into();
+    a.ask_open(Act::Context);
+    assert!(a.over_chat() && a.full_panel_view().is_none(), "the conversation stays in sight");
+    let (heading, lines) = a.over_chat_lines().unwrap();
+    assert_eq!(heading, "Context");
+    a.context_pick_line(0);
+    assert!(a.context_asked().is_some(), "the sentence is no choice");
+    let at = lines.iter().position(|l| l.row == crate::gui::dashboard_ui::Row::Part("N".into())).unwrap();
+    a.context_pick_line(at);
+    assert!(a.context_asked().is_none() && !a.over_chat());
+}

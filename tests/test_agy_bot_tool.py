@@ -1,9 +1,10 @@
 """M25-P40: an agy session of the Bots place (or a pinned Bot) has the tool `bot`, so that it can pin itself after a yes as a Claude session does.
+M31-P06b, M31-P07t: every agy session has the five tools of talk (`sessions`, `send`, `history`, `read_handoff`, `rename`), and one in a folder the tool `decision`.
 
 Measured with the real program on 2026-12-01 (M25-P39, the plan's table): agy starts a stdio MCP server that the host gives it in the open call (`mcpServers`), asks `server/discover`,
 `initialize`, `notifications/initialized`, `tools/list`, `notifications/roots/list_changed`, then calls the tool with `tools/call`, and asks NO permission for it. So the host gives it one server,
-`lico mcp-stdio FILE` (the hidden role of the one executable, `mcp_stdio.rs`), which relays each line to the host's loopback tool server with the credential in the file, and the credential carries a scope: `bot`
-and nothing else. Tried here with the double of the program through the real host (the double starts the server as the real program does and calls the tool when the prompt says `tool:{...}`):
+`lico mcp-stdio FILE` (the hidden role of the one executable, `mcp_stdio.rs`), which relays each line to the host's loopback tool server with the credential in the file, and the credential carries a scope: the
+tools of talk, `bot` and `decision` as the session is offered them, and nothing else. Tried here with the double of the program through the real host (the double starts the server as the real program does and calls the tool when the prompt says `tool:{...}`):
 who is given the server, what the program sees through it, that a pin by the tool moves the session after the turn, that the scope cannot be widened by name, and that the key, the file and the relay end with
 the program. The real program with this relay is the owner's own try (G3), as the plan says.
 """
@@ -25,6 +26,7 @@ from tests.test_pinned_bot import entry, folders, pin
 from tests.domain_helpers import config_of, rpc
 
 TOOL = "mcp_lico_bot"
+TALK = ["sessions", "send", "history", "read_handoff", "rename"]
 REQUESTS = itertools.count(1)  # a request id is plain letters, digits and dashes: the words of a prompt that asks for a tool are not one
 
 
@@ -113,8 +115,8 @@ def test_an_agy_session_of_the_bots_place_is_given_the_tool_server_and_the_tool_
             assert asked == ["server/discover", "initialize", "notifications/initialized", "tools/list", "notifications/roots/list_changed", "tools/call"], asked
             got = {e["sent"]["method"]: e["got"] for e in mcp_log(directory) if "got" in e}
             assert got["server/discover"]["error"]["code"] == -32601, "the host does not know that method, and says so with the id of the request"
-            assert got["initialize"]["result"]["serverInfo"]["name"] == "lico" and "one tool" in got["initialize"]["result"]["instructions"], got["initialize"]
-            assert [t["name"] for t in got["tools/list"]["result"]["tools"]] == ["bot"], got["tools/list"]
+            assert got["initialize"]["result"]["serverInfo"]["name"] == "lico" and "`sessions` lists" in got["initialize"]["result"]["instructions"], got["initialize"]
+            assert [t["name"] for t in got["tools/list"]["result"]["tools"]] == [*TALK, "bot"], got["tools/list"]
             assert got["tools/call"]["result"]["isError"] is not True, got["tools/call"]
             # the note of the place names the tool as the program shows it, since this start was given it
             first = prompts(directory, 0)[0]
@@ -161,19 +163,25 @@ def test_a_pin_by_the_tool_moves_the_session_when_the_turn_is_over_with_a_new_ke
             host.stop()
 
 
-def test_an_agy_session_in_a_folder_that_is_no_bots_is_given_no_tool_server_and_told_nothing():
+def test_an_agy_session_in_a_folder_that_is_no_bots_has_the_tools_of_talk_and_not_the_tool_bot_and_is_told_nothing():
     with private_dir() as directory:
         b, = folders(directory, "beta")
         host, log = three_programs(directory)
         try:
             conn = Conn(host.socket)
             sid = new(conn, "agy", cwd=str(b))
-            said = asks(conn, log, sid, {"action": "status"})
-            assert said == "no tool server `lico` was given", said
-            assert servers_of(directory, 0) == [], "the open call carries an empty list, as before this phase"
+            other = new(conn, "claude", cwd=str(b))
+            said = asks(conn, log, sid, {}, tool="sessions")
+            assert said.startswith("mcp_lico_sessions -> {"), said
+            assert [s["id"] for s in json.loads(said.split(" -> ", 1)[1])["sessions"]] == [other], "the other session, and not itself"
+            assert asks(conn, log, sid, {"action": "status"}) == TOOL + " -> error: unknown tool", "it is no Bot's"
+            said = asks(conn, log, sid, {"name": "CVE-Critique", "session": other}, tool="rename")  # it names itself and no other session, whatever else the call says
+            assert json.loads(said.split("mcp_lico_rename -> ", 1)[1]) == {"renamed": True, "session": sid, "name": "CVE-Critique"}, said
+            assert (entry(conn, sid).get("name"), entry(conn, other).get("name")) == ("CVE-Critique", None)
+            assert [s["name"] for s in servers_of(directory, 0)] == ["lico"]
+            listed = rpc(config_of(directory, sid), "tools/list", {})[1]["result"]["tools"]
+            assert [t["name"] for t in listed] == [*TALK, "decision"], listed
             assert [block["type"] for block in prompts(directory, 0)[0]] == ["text"], "it is told nothing (M25-P39)"
-            assert not (Path(directory) / "tools" / f"{sid}.mcp.json").exists(), "no key was made for it"
-            assert not (Path(directory) / "agy_received.txt.mcp").exists()
         finally:
             host.stop()
 
@@ -193,13 +201,13 @@ def test_a_bot_made_by_pinning_a_folder_has_the_tool_from_its_very_first_start()
             assert (status["place"], status["pinned"], status["address"]) == ("bot", True, made["address"]), status
             note = prompts(directory, 0)[0][0]["resource"]["text"]
             assert "this session is the pinned Bot of the folder" in note and made["address"] in note and TOOL + '(action="unpin")' in note, note
-            plain = new(conn, "agy", cwd=str(b))  # another folder, started after the pin ended: not a Bot's, so no tool
-            assert asks(conn, log, plain, {"action": "status"}) == "no tool server `lico` was given"
+            plain = new(conn, "agy", cwd=str(b))  # another folder, started after the pin ended: not a Bot's, so not this tool
+            assert asks(conn, log, plain, {"action": "status"}) == TOOL + " -> error: unknown tool"
         finally:
             host.stop()
 
 
-def test_the_key_of_an_agy_session_lists_the_tool_bot_alone_and_every_other_tool_is_an_unknown_one_whatever_its_name():
+def test_the_key_of_an_agy_session_lists_the_tools_of_talk_and_bot_and_every_other_tool_is_an_unknown_one_whatever_its_name():
     with private_dir() as directory:
         a, = folders(directory, "alpha")
         host, log = three_programs(directory)
@@ -213,18 +221,18 @@ def test_the_key_of_an_agy_session_lists_the_tool_bot_alone_and_every_other_tool
             names = [t["name"] for t in rpc(whole, "tools/list", {})[1]["result"]["tools"]]
             assert len(names) >= 8 and "bot" not in names, names
             status, listed = rpc(limited, "tools/list", {})
-            assert status == 200 and [t["name"] for t in listed["result"]["tools"]] == ["bot"], listed
+            assert status == 200 and [t["name"] for t in listed["result"]["tools"]] == [*TALK, "bot"], listed
             before = len(conn.call(op="session.list")["sessions"])
-            for name in names:
+            for name in set(names) - set(TALK):
                 status, body = rpc(limited, "tools/call", {"name": name, "arguments": {"kind": "claude", "name": "made-by-name", "text": "hi", "session": plain}})
                 assert status == 200 and body["error"] == {"code": -32602, "message": "unknown tool"}, (name, body)
             assert len(conn.call(op="session.list")["sessions"]) == before, "`create` did not run: a name is not a way round the scope"
             status, body = rpc(limited, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})
             said = body["result"]["instructions"]
-            assert "one tool" in said and not any(word in said for word in ("send", "create", "rename", "mcp__lico__")), ("no word of a tool it has not", said)
+            assert "`sessions` lists" in said and "`rename` names this session" in said and not any(word in said for word in ("create", "mcp__lico__")), ("no word of a tool it has not", said)
             shared = rpc(whole, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})[1]["result"]["instructions"]
-            assert "mcp__lico__send" in shared and "one tool" not in shared, "the others keep their text"
-            assert rpc(limited, "tools/list", {})[1]["result"]["tools"][0]["name"] == "bot", "the key still serves what it should after those requests"
+            assert "mcp__lico__send" in shared and "`sessions` lists" not in shared, "the others keep their text"
+            assert rpc(limited, "tools/list", {})[1]["result"]["tools"][-1]["name"] == "bot", "the key still serves what it should after those requests"
         finally:
             host.stop()
 

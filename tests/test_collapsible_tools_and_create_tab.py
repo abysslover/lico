@@ -56,6 +56,11 @@ def _dual_args(root: Path, state_dir: Path) -> list[str]:
     ]
 
 
+def _marked(lines):
+    """The lines that show the marker, without what the test typed itself: a person's text is shown as it was typed (whole since M31-P07q), and there the marker stands inside the JSON of the double's order."""
+    return [ln for ln in lines if "[call done" in ln.lower() and not ln.startswith(">> ")]
+
+
 def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create_tabs():
     cap_env = os.environ.get("LICO_CAPTURE_M09_DIR", "").strip()
     cap_dir = Path(cap_env) if cap_env else None
@@ -74,6 +79,7 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
             reader = PixelReader(w.xvfb.display)
             try:
                 conn = Conn(w.socket)
+                conn.call(op="settings.set", agent_talk=False)  # the test is about the question
                 acc_claude = account(conn, "Claude-Main", "claude")
                 acc_codex = account(conn, "Codex-Main", "codex")
 
@@ -109,7 +115,7 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
                     "출처: 날씨 조회 도구(web weather)의 서울 실시간/시간별 예보. "
                     "조회 결과에 원문 URL이 제공되지 않아 출처 링크는 첨부할 수 없습니다. [call done]"
                 )
-                assert len(weather_201) == 201  # clips at 200 chars (`LINE_CHARS`) to trailing `[call done`
+                assert len(weather_201) == 201  # (a line was cut at 200 characters until M31-P07q, which left `[call done` at its end)
                 send_arg_json = json.dumps({"to": "AT_PLACEHOLDER", "text": weather_201}, ensure_ascii=False).replace(
                     "AT_PLACEHOLDER", r"\u0040Claude-L"
                 )
@@ -134,7 +140,7 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
                     and u
                 )
                 assert not any("[tool]" in ln for ln in u_codex_chat["shown_lines"]), u_codex_chat["shown_lines"]
-                assert not any("[call done" in ln.lower() for ln in u_codex_chat["shown_lines"]), u_codex_chat["shown_lines"]
+                assert not _marked(u_codex_chat["shown_lines"]), u_codex_chat["shown_lines"]
                 vbtn = next(b for b in u_codex_chat["toolbar"]["buttons"] if b["id"] == "chat_verbosity")
                 tbtn = next(b for b in u_codex_chat["toolbar"]["buttons"] if b["id"] == "theme")
                 assert vbtn["rect"][2] < tbtn["rect"][0] and vbtn["icon"] == "chat_only"
@@ -145,10 +151,9 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
                     and any(ln.startswith("\u25b8 [tool] mcp__lico__send") for ln in u["shown_lines"])
                     and u
                 )
-                assert not any("[call done" in ln.lower() for ln in u_codex["shown_lines"]), u_codex["shown_lines"]
+                assert not _marked(u_codex["shown_lines"]), u_codex["shown_lines"]
 
-                #    (b) Switch back to `Claude-L` and emit the 201-char line directly (`say:[weather_201]`), which
-                #        `LINE_CHARS` (200) clips to `... [call done` in `.seg`, and verify GUI hides `[call done` cleanly!
+                #    (b) Switch back to `Claude-L` and emit the 201-char line directly (`say:[weather_201]`), and verify GUI hides `[call done]` cleanly!
                 w.click(*w.tab_body(s_claude))
                 wait_for(lambda: w.ui()["selected"] == s_claude)
                 assert conn.call(
@@ -163,7 +168,7 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
                     and any("오늘 서울 날씨" in ln for ln in u["shown_lines"])
                     and u
                 )
-                assert not any("[call done" in ln.lower() for ln in u_clean["shown_lines"]), u_clean["shown_lines"]
+                assert not _marked(u_clean["shown_lines"]), u_clean["shown_lines"]
 
                 # 2. Default-collapsed (`▸ ...`) tool/command cards + distinct indigo-violet palette + click expand/collapse:
                 #    Run `fixture` on `Claude-L` (emits `$ ls -la` + output + normal prose).

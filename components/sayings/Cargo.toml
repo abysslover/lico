@@ -1,6 +1,6 @@
 [package]
 name = "lico-sayings"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 description = "What a saying is in a record of Claude Code or Codex: whose it is, what it says and when, with what a program wrote for the person (command markup, task notices, Orca's wake-up sentence, Codex's own prompts) left out, collected line by line with a byte bound that counts what it dropped."
 publish = false

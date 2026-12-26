@@ -32,8 +32,8 @@ impl Program for Fake {
     fn note(&self, _: &mut Session, line: &str) {
         self.said(format!("note {line}"));
     }
-    fn send_input(&self, _: &mut Session, request_id: &str, text: &str, picture: Option<Picture>) -> Reply {
-        self.said(format!("send {request_id} {text} picture={}", picture.is_some()));
+    fn send_input(&self, _: &mut Session, request_id: &str, text: &str, pictures: Vec<Picture>) -> Reply {
+        self.said(format!("send {request_id} {text} picture={}", !pictures.is_empty()));
         Ok(())
     }
     fn answer(&self, _: &mut Session, number: i64, allow: bool) -> Reply {
@@ -158,7 +158,7 @@ fn a_failed_provider_start_purges_the_session_and_removes_its_scratch_workspace(
     impl Program for Fail {
         fn kind(&self) -> &'static str { "claude" }
         fn note(&self, _: &mut Session, _: &str) {}
-        fn send_input(&self, _: &mut Session, _: &str, _: &str, _: Option<Picture>) -> Reply { Ok(()) }
+        fn send_input(&self, _: &mut Session, _: &str, _: &str, _: Vec<Picture>) -> Reply { Ok(()) }
         fn answer(&self, _: &mut Session, _: i64, _: bool) -> Reply { Ok(()) }
         fn start(&self, _: &Opaque, session: &Arc<Mutex<Session>>, _: Option<String>) -> Reply {
             let sid = session.lock().unwrap().id.clone();

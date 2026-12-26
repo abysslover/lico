@@ -176,6 +176,7 @@ mod tests {
         skill(&home, BASIC_NAME, "edited by hand");
         keep_basic(&home).unwrap();
         assert_eq!(std::fs::read_to_string(home.join(BASIC_NAME).join("SKILL.md")).unwrap(), BASIC, "the program's own text comes back");
+        assert!(BASIC.contains("change the name of this conversation") && BASIC.contains("`lico session rename \"$LICO_SESSION\" \"NEW NAME\"`"), "it says how a session is renamed (M31-P07t)");
         assert!(description_of(BASIC).starts_with("Use when the name LICO_SESSION is set"), "the text of the program has a head that says what it is for");
         assert_eq!(answer(&["show", "lico"], Some(&home), &deep).unwrap(), BASIC);
 

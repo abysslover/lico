@@ -21,8 +21,8 @@ pub const MAX_REQUEST: usize = 4 * crate::wire::MAX_INPUT_TEXT; // the text JSON
 pub const OPS: &[&str] = &[
     "hello", "status", "snapshot", "subscribe", "unsubscribe", "session.create", "session.list", "session.resume", "session.purge", "input",
     "input.status", "approval.answer", "approval.text", "view.attach", "view.detach", "resources", "account.create", "account.list", "account.default", "session.rebind", "account.credential", "account.affected", "account.remove", "history", "stamps",
-    "account.login.start", "account.login.input", "account.login.status", "account.login.cancel", "host.stop", "session.options", "session.rename", "session.place", "session.continue", "bot.pin", "bot.unpin", "bot.move", "bot.list", "bot.find", "bot.session", "find.words", "bot.memory", "bot.refresh", "session.close", "transfer.send", "clipboard.write", "clipboard.done", "picture.slot", "settings.set", "display.ensure", "display.status", "display.stop", "real_screen.stop",
-    "folder.git", "folder.list", "folder.read", "files.place", "session.search", "session.chats", "llm.discover", "account.rename", "session.mode", "session.choices", "session.choose", "capabilities", "ssh.hosts", "ssh.check", "call.list", "call.get", "call.start", "call.say", "call.hangup", "call.close",
+    "account.login.start", "account.login.input", "account.login.status", "account.login.cancel", "host.stop", "session.options", "session.rename", "session.place", "session.archive", "session.continue", "bot.pin", "bot.unpin", "bot.move", "bot.list", "bot.find", "bot.session", "find.words", "bot.memory", "bot.refresh", "session.close", "transfer.send", "clipboard.write", "clipboard.done", "picture.slot", "settings.set", "display.ensure", "display.status", "display.stop", "real_screen.stop",
+    "folder.git", "folder.list", "folder.read", "files.place", "session.search", "session.chats", "llm.discover", "account.rename", "session.mode", "session.interrupt", "session.renew", "session.choices", "session.choose", "capabilities", "ssh.hosts", "ssh.check", "call.list", "call.get", "call.start", "call.say", "call.hangup", "call.close",
     "browser.open", "browser.list", "browser.close", "browser.shot", "browser.show", "browser.resize", "browser.hide", "browser.go", "browser.nav", "browser.watch", "browser.input", "browser.reopen", "browser.forget",
     "terminal.open", "terminal.list", "terminal.close", "terminal.input", "terminal.resize", "terminal.watch", "terminal.text",
     "project.show", "project.move", "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
@@ -270,6 +270,9 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
     }
     if !s.provider.is_empty() && s.state == State::Running {
         entry["activity"] = json!(if s.busy { "working" } else { "idle" });
+        if s.background > 0 {
+            entry["background"] = json!(s.background);
+        }
         if s.busy {
             // the host's own clock for the open turn; a turn that waits for a person's answer is not a hang
             let quiet = crate::session::now_secs().saturating_sub(s.last_event_at);

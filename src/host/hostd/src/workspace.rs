@@ -7,7 +7,8 @@
 use crate::core::Shared;
 use lico_driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 /// The longest word taken: a path of the longest length and the name of a machine before it.
@@ -16,6 +17,8 @@ const MAX_WORD: usize = 4096 + 130;
 const MAX_ROOTS: usize = 4096;
 
 static ROOTS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+/// The folders of the network that are looked at now, on a thread of their own.
+static LOOKING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 fn trimmed(dir: &str) -> &str {
     let cut = dir.trim_end_matches('/');
@@ -29,27 +32,57 @@ fn root_on_disk(dir: &str) -> String {
     found.to_str().map_or_else(|| trimmed(dir).to_string(), str::to_string)
 }
 
-fn root(dir: &str, again: bool, read: &dyn Fn(&str) -> String) -> String {
+fn known(dir: &str) -> Option<String> {
+    ROOTS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|roots| roots.get(dir).cloned())
+}
+
+/// Looks at the folder and remembers what was found. The table is not held while the disk is read: a folder that does not answer keeps nobody else waiting (`M31-P07w`).
+fn look(dir: &str, read: &dyn Fn(&str) -> String) -> String {
+    let found = read(dir);
     let mut roots = ROOTS.lock().unwrap_or_else(|e| e.into_inner());
     let roots = roots.get_or_insert_with(HashMap::new);
-    if !again {
-        if let Some(known) = roots.get(dir) {
-            return known.clone();
-        }
-    }
     if roots.len() >= MAX_ROOTS {
         roots.clear();
     }
-    let found = read(dir);
     roots.insert(dir.to_string(), found.clone());
     found
+}
+
+/// Looks at a folder of the network on a thread of its own, one thread for a folder; what it finds is said from the next status on. One that does not answer is asked again by a later status.
+fn look_apart(dir: &str) {
+    if !LOOKING.lock().unwrap_or_else(|e| e.into_inner()).insert(dir.to_string()) {
+        return;
+    }
+    let owned = dir.to_string();
+    let started = std::thread::Builder::new().name("lico-folder".into()).spawn(move || {
+        if lico_reach::answers(Path::new(&owned), lico_reach::PATIENCE) {
+            look(&owned, &root_on_disk);
+        }
+        LOOKING.lock().unwrap_or_else(|e| e.into_inner()).remove(&owned);
+    });
+    if started.is_err() {
+        LOOKING.lock().unwrap_or_else(|e| e.into_inner()).remove(dir);
+    }
+}
+
+/// The root of `dir`: what is remembered, else what the disk says. A status line asks with its session held, so a folder of the network is itself until a look at it has come back.
+fn root(dir: &str) -> String {
+    if let Some(found) = known(dir) {
+        return found;
+    }
+    if lico_reach::far(Path::new(dir)) {
+        look_apart(dir);
+        return trimmed(dir).to_string();
+    }
+    look(dir, &root_on_disk)
 }
 
 fn word(ssh_host: Option<&str>, dir: &str, again: bool) -> String {
     match (ssh_host.filter(|h| !h.is_empty()), dir) {
         (_, "") => String::new(),
         (Some(host), _) => format!("{host}:"),
-        (None, dir) => root(dir, again, &root_on_disk),
+        (None, dir) if again => look(dir, &root_on_disk), // the folder was listed a moment ago: it answers
+        (None, dir) => root(dir),
     }
 }
 

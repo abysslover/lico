@@ -345,8 +345,8 @@ fn a_real_record_of_claude_code_2_1_311_is_read_whole_and_its_head_names_that_ve
 fn a_real_record_of_claude_code_2_1_310_is_still_read_whole_and_its_head_names_that_version() {
     let doc = real(RECORD_2_1_310);
     assert_eq!(head(&doc)[0], "Conversation record, read by Lico from the program's own record of the session (Claude Code 2.1.310).");
-    assert!(head(&doc)[1].starts_with("Messages shown: 8 (2 user, 4 assistant, 2 tool results), from "), "the two messages that hold only thinking are not shown: {:?}", head(&doc));
-    assert!(head(&doc).iter().any(|l| l.starts_with("Not shown: ") && l.contains("block thinking 2")), "{:?}", head(&doc));
+    assert!(head(&doc)[1].starts_with("Messages shown: 9 (2 user, 5 assistant, 2 tool results), from "), "the message that holds only thinking is not shown, the one that says something to the person before its tool is: {:?}", head(&doc));
+    assert!(head(&doc).iter().any(|l| l.starts_with("Not shown: ") && l.contains("block thinking 1")), "{:?}", head(&doc));
     assert!(!body(&doc).contains(" UTC\n\n"), "no heading without a line under it: {}", body(&doc));
     let text = body(&doc);
     assert!(text.contains("  [tool_use mcp__lico__send]\n    message: Reply with the single word pong.\n    session_id: s8c0676afd40e6ac2\n"), "{text}");

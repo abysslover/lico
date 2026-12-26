@@ -1,4 +1,4 @@
-# lico-llm-http 0.2.0 — specification
+# lico-llm-http 0.2.1 — specification
 
 Draft written with the P04 plan (M16-P04); no separate owner stop (lead's mail 137). Marks: **PROPOSED**, **KNOWN FROM DOCUMENTATION** (HTTP/1.1 message framing, RFC 9112), **SEEN IN CODE** (the discovery probe's rules, which this client does not copy).
 
@@ -41,4 +41,4 @@ A small HTTP/1.1 client for a Local LLM server on this machine: one request, the
 
 ## Versioning and budget
 
-`0.2.0` (`send_with_head` added in M16-P06, found needed by the host adapter: the status must be known before the body is read) while the formats have not met a real server. Budget: the default 256 MiB and 30 s.
+`0.2.1` (M31-P07r): `Cancel::clear` makes a flag good for the next call. `0.2.0` (`send_with_head` added in M16-P06, found needed by the host adapter: the status must be known before the body is read) while the formats have not met a real server. Budget: the default 256 MiB and 30 s.

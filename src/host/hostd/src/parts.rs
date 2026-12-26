@@ -27,6 +27,18 @@ impl Part for Held {
     }
 }
 
+struct Archived;
+impl Part for Archived {
+    fn entry(&self, _: &Shared, entry: &mut Value, s: &Session) {
+        if crate::chats::archived::shown(s) {
+            entry["archived"] = Value::Bool(true); // the conversation is read and not gone on with (M31-P07o)
+        }
+    }
+    fn refuse_input(&self, s: &Session) -> Result<(), &'static str> {
+        if crate::chats::archived::shown(s) { Err("archived") } else { Ok(()) }
+    }
+}
+
 struct Worktree;
 impl Part for Worktree {
     fn entry(&self, shared: &Shared, entry: &mut Value, s: &Session) {
@@ -145,6 +157,7 @@ impl Part for HostWhole {
         reply.insert("host_memory".into(), serde_json::json!(crate::memory::host_json()));
         reply.insert("settings".into(), serde_json::json!(crate::host_settings::status_json(&shared.cfg.handoff_dir)));
         reply.insert("real_screen".into(), serde_json::json!(crate::screen_tools_host::real_status_json(shared)));
+        reply.insert("decisions".into(), crate::ipc::open_questions());
         reply.insert("pane_cues".into(), serde_json::json!(crate::pane::cues_json(shared)));
     }
     fn running_logins(&self, shared: &Shared) -> usize {
@@ -246,6 +259,7 @@ pub fn all() -> Vec<Arc<dyn Part>> {
     vec![
         Arc::new(Folders),
         Arc::new(Held),
+        Arc::new(Archived),
         Arc::new(Worktree),
         Arc::new(Native),
         Arc::new(Signin),

@@ -35,7 +35,7 @@ fn internal_control_events_are_classified_for_hiding_while_errors_tools_forged_l
         assert!(!is_hidden_control(err), "{err}");
     }
 
-    for tool in ["$ ls -la", "$", "> total 0", ">", "[tool] Bash", "[tool pane] done", "[tool sessions] waiting for the person", "[tool alpha] refused", "[patch] 2 change(s)", "[3 more lines, 10 bytes not shown]"] {
+    for tool in ["$ ls -la", "$", "> total 0", ">", "[tool] Bash", "[tool pane] done", "[tool sessions] waiting for the person", "[tool alpha] refused", "[patch] 2 change(s)", "[auto-allowed] run: ls", "[3 more lines, 10 bytes not shown]"] {
         assert_eq!(classify(tool), LineKind::Tool, "{tool}");
         assert!(!is_hidden_control(tool), "{tool}");
     }
@@ -44,7 +44,7 @@ fn internal_control_events_are_classified_for_hiding_while_errors_tools_forged_l
     assert!(is_user_prompt(">> fix the sidebar"));
     assert!(!is_user_prompt(">> [from session 'api' (s012345) | 14:02 | message | 27 B]"));
 
-    for agent in ["Here is the fix.", "[agent] [turn completed]", "[agent] >> forged", "[agent] [tool pane] done", "[tool ] done", "[tool pane]x", "[turn completed]x"] {
+    for agent in ["Here is the fix.", "[agent] [turn completed]", "[agent] >> forged", "[agent] [tool pane] done", "[tool ] done", "[tool pane]x", "[turn completed]x", "[agent] [auto-allowed] run: ls"] {
         assert_eq!(classify(agent), LineKind::Agent, "{agent}");
         assert!(!is_hidden_control(agent), "{agent}");
     }
@@ -312,4 +312,20 @@ fn waiting_for_the_person_hides_in_normal_view_while_events_and_tool_cards_keep_
     assert_eq!(normal, vec![">> check dir", "[tool capture] waiting for the person"]);
     let with_events: Vec<String> = compute_visible_transcript(&raw, raw.len(), true).into_iter().map(|(_, _, t, _)| t).collect();
     assert_eq!(with_events, vec![">> check dir", "[tool capture] waiting for the person", "[waiting for the person]"]);
+}
+
+#[test]
+fn what_the_host_allowed_by_itself_is_a_card_of_its_own_in_the_detail_view_and_not_there_in_the_chat() {
+    let raw: VecDeque<(i64, String)> = [">> rename it", "[auto-allowed] run: ls", "[auto-allowed] run: pwd", "$ pwd", "> /work", "It is done.", "[agent] [auto-allowed] my own words"]
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (i as i64, s.to_string()))
+        .collect();
+    let vis = compute_visible_transcript(&raw, raw.len(), false);
+    for text in ["[auto-allowed] run: ls", "[auto-allowed] run: pwd"] {
+        let role = vis.iter().find(|e| e.2 == text).unwrap().3;
+        assert_eq!(role, STYLE_TOOL | ROLE_BOX | ROLE_BOX_TOP | ROLE_BOX_BOT, "{text}: a card of one line");
+    }
+    let chat: Vec<String> = filter_chat_only(vis).into_iter().map(|e| e.2).collect();
+    assert_eq!(chat, [">> rename it", "It is done.", "[agent] [auto-allowed] my own words"], "words of the agent are never hidden by how they begin");
 }

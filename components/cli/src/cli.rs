@@ -59,6 +59,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session options                models and efforts the installed Claude Code offers, and the recent folders\n\
   session rename ID [NAME]       give a session a name (no name = take it away)\n\
   session place ID [BEFORE]      put the tab of a session before the tab of BEFORE (no BEFORE = last)\n\
+  session renew ID   the program starts again with an empty context and is told the last turns of the conversation (its background work ends)\n\
   session close ID [--keep-worktree|--remove-worktree] [--force-dirty]\n\
                                  end a session's process and keep it, disconnected (`session resume` brings it back)\n\
   session resume ID              bring a disconnected session back (a new generation)\n\
@@ -84,7 +85,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   call list [--all] | call show ID | call start --from S1 --to S2 [TEXT|-]\n\
   call say ID TEXT|- [--to SESSION] | call hangup ID | call close ID\n\
                                  manage persistent inter-session Call Rooms (`⇄ A / B`)\n\
-  settings [--clipboard-write on|off] [--agent-panes on|off] [--notifications on|off] [--group-by account|workspace] [--font-size 12..20] [--native-claude on|off|ask] [--native-codex on|off|ask]\n\
+  settings [--clipboard-write on|off] [--agent-panes on|off] [--agent-talk on|off] [--notifications on|off] [--group-by account|workspace] [--font-size 12..20] [--native-claude on|off|ask] [--native-codex on|off|ask]\n\
            [--show-hidden on|off] [--last-cwd DIR] [--last-view start|files|session] [--last-session ID]\n\
                                  show or update host and window settings\n\
   session show ID                one session
@@ -473,6 +474,11 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
                 let request = crate::settings_cli::request(&args, flag).unwrap_or_else(|_| die(1, USAGE));
                 expect_ok(call(&mut connect(&socket), request));
             }
+        }
+        ["session", "renew", id] => {
+            let mut conn = connect(&socket);
+            let generation = session_generation(&mut conn, id);
+            expect_ok(call(&mut conn, json!({"op": "session.renew", "session": id, "generation": generation})));
         }
         ["session", op @ ("purge" | "delete" | "close"), id, rest @ ..] => {
             let host_op = if *op == "close" { "session.close" } else { "session.purge" };

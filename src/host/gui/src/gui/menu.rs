@@ -76,6 +76,7 @@ pub enum Cmd {
     Words,
     ToggleClipWrite,
     TogglePanes,
+    ToggleTalk,
     ToggleNotifications,
     /// The conversation begins with the answers folded, or with every block open (`M25-P09`).
     ToggleFoldAnswers,
@@ -127,7 +128,7 @@ pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
         Cmd::FindLlm | Cmd::SandboxRunner | Cmd::ToggleVirtualDisplay => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
         Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleEvents => "Show",
-        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
+        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
         _ => return None,
     })
 }
@@ -312,6 +313,12 @@ impl App {
                         reason: panel_reason,
                     },
                     Entry {
+                        label: format!("Talk between sessions: {}", if self.ui.agent_talk_asks { "ask me" } else { "always allowed" }),
+                        key: "",
+                        cmd: Cmd::ToggleTalk,
+                        reason: panel_reason,
+                    },
+                    Entry {
                         label: format!("Desktop notifications: {}", if self.ui.notifications_off { "off" } else { "on" }),
                         key: "",
                         cmd: Cmd::ToggleNotifications,
@@ -467,6 +474,7 @@ impl App {
             Cmd::FontReset => self.step_font_px(0),
             Cmd::ToggleClipWrite => self.toggle_clipboard_write(),
             Cmd::TogglePanes => self.toggle_agent_panes(),
+            Cmd::ToggleTalk => self.toggle_agent_talk(),
             Cmd::ToggleNotifications => self.toggle_notifications(),
             Cmd::ToggleFoldAnswers => self.toggle_fold_answers(),
             Cmd::FindLlm => self.llm_find_open(),
@@ -577,6 +585,20 @@ impl App {
         } else {
             self.ui.flash = Some("Could not change the setting.".into());
         }
+    }
+
+    /// The setting `agent_talk` (`M31-P07j`): whether sessions send to and read one another with no question.
+    fn toggle_agent_talk(&mut self) {
+        let reply = self.host_call(serde_json::json!({"op": "settings.set", "agent_talk": self.ui.agent_talk_asks}));
+        if reply["ok"] == serde_json::json!(1) {
+            self.sync_settings(&reply["settings"]);
+            self.send("{\"op\":\"status\"}");
+        }
+        self.ui.flash = Some(match (reply["ok"] == serde_json::json!(1), self.ui.agent_talk_asks) {
+            (false, _) => "Could not change the setting.".into(),
+            (_, true) => "You are asked before a session writes to another or reads it.".into(),
+            (_, false) => "Sessions write to and read one another without asking you.".into(),
+        });
     }
 
     fn toggle_notifications(&mut self) {

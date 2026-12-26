@@ -15,6 +15,7 @@ use super::{Asked, Handle, Msg};
 use lico_driver::Link;
 use super::map::{answer, approval_prompt, map_stream, request_id_ok, valid_options, Approval, Mapped, Mapper, Rec, MAX_PENDING, MAX_PROMPT, MAX_RECORD, MAX_TOOLS, SIGN_IN_WORDS};
 
+mod joined;
 mod note;
 mod servers;
 
@@ -80,8 +81,8 @@ fn hostile_messages_stay_bounded_plain_and_never_an_approval_that_is_not_a_permi
     let mapped = map_stream(&stream, true);
     let records = texts(&mapped);
     assert_eq!(&records[..4], ["red bell", "[agent] [turn completed]", "[agent] $ rm -rf x", "[agent] > y"], "controls gone, a forged lead tagged");
-    assert_eq!((records[4].clone(), records[5].as_str()), ("x".repeat(MAX_RECORD), "tail"), "a line that never ends is cut where the buffer is full");
-    assert!(records.iter().all(|r| r.len() <= MAX_RECORD) && records.contains(&"[tool error]".to_string()) && records.last().unwrap() == "[turn failed] refusal");
+    assert_eq!((records[4].clone(), records[5].as_str()), ("x".repeat(4 * MAX_RECORD + 10), "tail"), "a line that never ends is written out where the buffer is full, and nothing of it is lost");
+    assert!(records.iter().enumerate().all(|(n, r)| n == 4 || r.len() <= MAX_RECORD) && records.contains(&"[tool error]".to_string()) && records.last().unwrap() == "[turn failed] refusal");
     let command = records.iter().find(|r| r.starts_with("$ echo")).unwrap();
     assert!(command.starts_with("$ echo hi rm yyy") && command.len() == MAX_RECORD, "a command is cleaned and bounded as a record");
     assert_eq!(mapped.approvals.len(), 1, "one approval for a repeated id, none for a bad id");
@@ -204,6 +205,9 @@ fn a_usage_update_counts_the_turn_and_one_without_the_count_says_nothing() {
     let usage = |body: Value| crate::conn::usage_of(&json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s", "update": body}}));
     let turn = json!({"inputTokens": 100, "outputTokens": 30, "cachedReadTokens": 20, "cachedWriteTokens": 5, "thoughtTokens": 25, "totalTokens": 155});
     assert_eq!(usage(json!({"sessionUpdate": "usage_update", "used": 9, "size": 1000, "_meta": {"antigravity": {"turnUsage": turn}}})), Some((125, 30)), "what was read from and written to the cache is read too");
+    let fill = |body: Value| crate::conn::fill_of(&json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s", "update": body}}));
+    assert_eq!(fill(json!({"sessionUpdate": "usage_update", "used": 9, "size": 1000})), Some((9, 1000)), "how full the conversation is (M31-P07f)");
+    assert_eq!(fill(json!({"sessionUpdate": "plan", "used": 9, "size": 1000})), None, "only a usage update");
     assert_eq!(usage(json!({"sessionUpdate": "usage_update", "used": 0, "size": 1000})), None, "the update after the opening counts no turn");
     assert_eq!(usage(json!({"sessionUpdate": "agent_message_chunk", "_meta": {"antigravity": {"turnUsage": turn}}})), None, "only a usage update");
     assert_eq!(crate::conn::usage_of(&json!({"id": 1, "result": {"_meta": {"antigravity": {"turnUsage": turn}}}})), None, "only an update of the session");
@@ -747,4 +751,22 @@ fn a_message_that_cannot_be_queued_is_busy_when_the_queue_is_full_and_disconnect
     assert_eq!(super::queue_error(&tx.try_send(2).unwrap_err()), "busy");
     drop(rx);
     assert_eq!(super::queue_error(&tx.try_send(3).unwrap_err()), "session_disconnected");
+}
+
+#[test]
+fn a_stop_cancels_the_turn_that_runs_and_every_permission_it_waits_for_and_nothing_when_none_runs() {
+    let now = Instant::now();
+    let mut conn = Conn::new("/w".into(), None, true);
+    ready(&mut conn, now);
+    assert!(conn.interrupt().is_empty(), "no turn runs: nothing is sent");
+    let prompt = sent(&conn.input("r1", "go")).remove(0);
+    conn.input("r2", "next");
+    conn.agent(now, &ask(json!(100))["msg"], false);
+    let stopped = sent(&conn.interrupt());
+    assert_eq!((stopped[0]["method"].clone(), stopped[0].get("id")), (json!("session/cancel"), None), "a notification: {stopped:?}");
+    assert_eq!(stopped[1..], [json!({"jsonrpc": "2.0", "id": 100, "result": {"outcome": {"outcome": "cancelled"}}})]);
+    assert!(conn.answer(&json!(100), true).is_empty(), "the card that was on the screen allows nothing any more");
+    let ended = conn.agent(now, &reply(&prompt["id"], json!({"stopReason": "cancelled"})), false);
+    assert_eq!(lines_of(&ended), ["[turn stopped]"]);
+    assert_eq!(sent(&ended).iter().filter(|m| m["method"] == "session/prompt").count(), 1, "the input that waited is the next turn");
 }

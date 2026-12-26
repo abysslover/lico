@@ -3,18 +3,21 @@ screen by whole rows of that, so the rows that were in sight stay, a block is ne
 store before it is needed. The store is made with the real SQLite library, the program is the simulator, and what the window shows is read from its own state dump (`screen`), not from the pixels."""
 
 import json
+import os
 import time
 from pathlib import Path
 
-from lico_measure.p02 import ProtoConn as Conn
+from lico_measure.captures import ProductWindow
+from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import Client, Xvfb, private_dir
 
 from tests import agy_store_db as db
 from tests.test_agy_resume import CONVERSATION, EARLIER, opened as resumes
 from tests.test_agy_session import agy_host, folder_in
 from tests.test_agy_store_resume import put_store
-from tests.adapter_helpers import wait_for
-from tests.gui_helpers import click, start_client, ui, xdo
+from tests.adapter_helpers import usual_umask, wait_for
+from tests.domain_helpers import program_args
+from tests.gui_helpers import click, last_in, start_client, ui, xdo
 
 FOLDED = "▸"
 ANSWER_LINES = 16
@@ -131,3 +134,51 @@ def test_wheel_and_page_keys_move_by_rows_as_shown_keep_what_is_in_sight_and_the
             if host:
                 host.stop()
             xvfb.stop()
+
+
+def test_a_conversation_at_work_is_opened_with_its_last_sayings_the_box_at_the_bottom_and_a_bar_that_can_be_dragged():
+    """M31-P07n (the owner's words and picture of 2026-12-25): a session that had worked for long was opened with nothing but the line that it works, and the box stood right under that line."""
+    with usual_umask(), private_dir() as directory:
+        with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=last_in(lambda w: Path(w.directory))) as w:
+            conn, work = Conn(w.socket), str(Path(w.directory))
+            made = [conn.call(op="session.create", kind="claude", cwd=work, name=name) for name in ("short", "long")]
+            short, long = (m["session"] for m in made)
+
+            def tell(m, text, n):
+                assert conn.call(op="input", session=m["session"], generation=m["generation"], request_id=f"r{n}", text=text)["ok"] == 1
+
+            idle = lambda sid: next(s for s in conn.call(op="status")["sessions"] if s["session"] == sid).get("activity") == "idle"
+            tell(made[0], "say:" + json.dumps(["just one answer"]), 0)
+            for n in range(1, 4):
+                tell(made[1], "say:" + json.dumps([f"earlier answer {n}.{k}" for k in range(20)]), n)
+                wait_for(lambda: idle(long))
+            for n in range(4, 7):
+                tell(made[1], "steps:300", n)     # what the tools did: about 1,800 lines the chat does not show
+                wait_for(lambda: idle(long))
+            tell(made[1], "quiet:600", 7)
+
+            box = lambda: w.ui()["editor"]["rect"]
+            w.click(*w.tab_body(short))
+            u = wait_for(lambda: (u := w.ui())["selected"] == short and "just one answer" in u["shown_lines"] and u)
+            at = box()
+            assert at[1] > u["layout"]["window_size"][1] * 0.8 and u["chat_bar"]["track"] is None, (at, u["chat_bar"], "a short conversation has the box at the bottom as well, and no bar")
+            if os.environ.get("LICO_M25_SCREENS"):
+                w.png(Path(os.environ["LICO_M25_SCREENS"]) / "chat_1_short.png")
+
+            w.click(*w.tab_body(long))
+            u = wait_for(lambda: (u := w.ui())["selected"] == long and not u["unfilled"] and not u["history_pending"] and u)
+            assert "earlier answer 3.19" in u["screen"] and len(u["screen"]) >= u["fill"][0] - 1, u["screen"][-5:]
+            assert box() == at, "the box is where it was"
+            bar = u["chat_bar"]
+            assert bar["track"] and bar["thumb"][3] >= bar["track"][3] - 2, bar
+            if os.environ.get("LICO_M25_SCREENS"):
+                w.png(Path(os.environ["LICO_M25_SCREENS"]) / "chat_2_long.png")
+
+            x = (bar["track"][0] + bar["track"][2]) / 2
+            w.click(x, bar["track"][1] + 2)
+            wait_for(lambda: (u := w.ui())["screen"][0].startswith(">> say:") and "earlier answer 3.19" not in u["screen"] and not u["history_pending"])     # the first saying, which had not been read when the bar was pressed
+            assert box() == at, "the lines moved and the box did not"
+            w.key(*"hello")
+            assert wait_for(lambda: w.ui()["input"] == "hello") and w.ui()["scroll"] > 0, "a word can be written wherever the person looks"
+            if os.environ.get("LICO_M25_SCREENS"):
+                w.png(Path(os.environ["LICO_M25_SCREENS"]) / "chat_3_up.png")

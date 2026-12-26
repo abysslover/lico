@@ -16,7 +16,7 @@ mod editor;
 mod events;
 mod fonts;
 mod mention_popup;
-mod menu; mod pane_cue; mod scroll_rows; #[cfg(test)] mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
+mod menu; mod pane_cue; mod scroll_rows; mod long_line; mod turn_stop; #[cfg(test)] mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
 mod panel;
 mod signin_ui; // a lost login: the key on the cards, the sign-in screen it opens and the way back (`M25-P23b`)
 mod picture; mod drop_ui; // a pasted picture; what is dragged onto the window (`M29-P14`)
@@ -27,7 +27,7 @@ mod sidebar;
 mod sidebar_calls;
 mod sidebar_heal; // a listing the host did not answer is asked again (M25-P33)
 mod sidebar_nav; mod dirmenu; use lico_gui_files::{archive, dirops, sidebar_tabs}; // the file operations of the Directories menu
-mod chatmenu; mod continue_ui; mod words_ui; mod dashboard_ui; mod dashboard_host; mod board_ui; mod sandbox_ui; mod sandbox_rows; // the right-click menu of the chat: Model and Effort (`M25-P14c`); the window's side of continuing a conversation in another program (`M25-P19b`)
+mod chatbar; mod chatmenu; mod imagepeek; mod continue_ui; mod words_ui; mod dashboard_ui; mod dashboard_host; mod question; mod overchat; mod board_ui; mod sandbox_ui; mod sandbox_rows; // the right-click menu of the chat: Model and Effort (`M25-P14c`); the window's side of continuing a conversation in another program (`M25-P19b`)
 mod jobs;
 mod llm_find;
 mod llm_rows;
@@ -81,6 +81,7 @@ enum Ev {
     Paste(picture::Pasted), // the answer to a paste key: the selection's text or a picture, or why there is none
     Drag(lico_screen::clipboard::drag::Signal), // something is dragged over the window, or was let go on it
     Async(panel::AsyncDone), // non-blocking host RPC result (e.g. SSH remote files, login status check, session start)
+    Peek(imagepeek::Peeked), // the picture of the name under the pointer (`M31-P07g`)
     Host(update::Update), // the worker that brings the host to this build reports
     SockEnded(u64), // the reader of the host connection with this serial ended: the host is gone, or was replaced
 }
@@ -136,9 +137,18 @@ struct App {
 /// Text from an agent is shown, never obeyed: control characters (escape, bell,
 /// backspace, carriage return) and the bidirectional overrides are dropped.
 fn clean(text: &str) -> String {
+    clean_to(text, LINE_CHARS)
+}
+
+/// A line of a conversation, cleaned the same way and whole: it was cut at `LINE_CHARS`, and what came after could not be seen anywhere (`M31-P07q`).
+fn clean_line(text: &str) -> String {
+    clean_to(text, usize::MAX)
+}
+
+fn clean_to(text: &str, most: usize) -> String {
     text.chars()
         .filter(|c| !c.is_control() && !matches!(*c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{2028}' | '\u{2029}' | '\u{200E}' | '\u{200F}' | '\u{061C}'))
-        .take(LINE_CHARS)
+        .take(most)
         .collect()
 }
 
@@ -161,10 +171,9 @@ impl App {
     /// The host was replaced: a connection to the new one, a view of the open session attached again (from its latest screen: the new host's
     /// record is the one that counts), and the line that says what was done.
     fn reconnect(&mut self, line: String) {
-        self.ui.host_notice = Some(line);
-        self.dirty = true;
+        self.host_did(line);
         let (Ok(sock), Some(proxy)) = (UnixStream::connect(&self.socket), self.ui.proxy.clone()) else {
-            self.ui.host_notice = Some("The new host cannot be reached; close the window and run `lico gui` again.".to_string());
+            self.host_says("The new host cannot be reached; close the window and run `lico gui` again.".to_string());
             return;
         };
         let Ok(reader) = sock.try_clone() else { return };
@@ -199,8 +208,7 @@ impl App {
         if !self.follow {
             return;
         }
-        self.ui.host_notice = Some("The host was replaced; reconnecting...".to_string());
-        self.dirty = true;
+        self.host_says("The host was replaced; reconnecting...".to_string());
         if let Some(proxy) = self.ui.proxy.clone() {
             let socket = self.socket.clone();
             thread::spawn(move || {
@@ -291,7 +299,7 @@ impl App {
         self.view = Some(View {
             lines: VecDeque::new(), surface, buffer, swash: SwashCache::new(), session_rgb: rgb, seq_rgb: 0xFF00_0000,
         });
-        self.session = id.to_string(); self.ui.oldest_known = -1; self.ui.ask_mark = None; // what is above the first line is not known yet: the first scroll to the top asks
+        self.session = id.to_string(); self.ui.oldest_known = -1; (self.ui.ask_mark, self.ui.ask_more) = (None, 0); // what is above the first line is not known yet: the first scroll to the top asks
         self.card_forget(); // a card of this session has not been on screen yet
         let remembered = self.meta.iter().find(|m| m.id == id).map(|m| m.cursor).unwrap_or(-1);
         // an explicit cursor replays after it; otherwise ask for the latest screen
@@ -329,10 +337,10 @@ impl App {
 
     fn append_text(&mut self, seq: i64, text: &str) {
         if self.ui.enabled {
-            return self.push_line(seq, clean(text));
+            return self.push_line(seq, clean_line(text));
         }
         let Some(view) = self.view.as_mut() else { return };
-        view.lines.push_back((seq, clean(text)));
+        view.lines.push_back((seq, clean_line(text)));
         while view.lines.len() > VISIBLE_LINES {
             view.lines.pop_front();
         }
@@ -368,6 +376,7 @@ impl App {
     }
 
     fn on_status(&mut self, line: &str) {
+        self.host_answered();
         let mut rest = line;
         let mut meta = Vec::new();
         while let Some(i) = rest.find("\"session\":\"") {
@@ -688,15 +697,13 @@ impl ApplicationHandler<Ev> for App {
             Ev::Tick => self.ui_tick(), Ev::Fast => self.times_fast(), Ev::Theme(dark) => self.on_system_theme(dark),
             Ev::Paste(answer) => self.on_paste_answer(answer),
             Ev::Drag(signal) => self.on_drag(signal),
-            Ev::Async(done) => self.on_async_done(done),
+            Ev::Async(done) => self.on_async_done(done), Ev::Peek(peeked) => self.on_image_peek(peeked),
             Ev::Host(update::Update::Line(line)) => {
-                self.ui.host_notice = Some(line);
-                self.dirty = true;
+                self.host_says(line);
             }
             Ev::Host(update::Update::Stopped(line)) => {
                 // the worker is done and nothing was replaced; if the connection ended meanwhile, the host that took its place is looked for
-                self.ui.host_notice = Some(line);
-                self.dirty = true;
+                self.host_says(line);
                 self.updating = false;
                 if std::mem::take(&mut self.ended_meanwhile) {
                     self.on_sock_end();

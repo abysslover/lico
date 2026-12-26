@@ -215,7 +215,7 @@ fn a_long_record_is_read_in_pages_newest_first_and_comes_out_whole_and_in_order(
     let a = id(71);
     let w = world(&[]);
     long_source(&w, &a, 2500, false);
-    let from = source_of(&w.shared, &a, "codex").unwrap();
+    let from = source_of(&w.shared, &a).unwrap();
     let (records, first) = read_records(&from).unwrap();
     assert_eq!((records.len(), first), (2500, 0));
     assert!(records.iter().enumerate().all(|(n, r)| r.0 == n as i64 && r.1 == format!("line {n}").into_bytes()), "in order, none missing, none twice");

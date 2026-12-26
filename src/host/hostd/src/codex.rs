@@ -22,6 +22,8 @@ use lico_text::{clip, sanitize};
 
 const MAX_PROVIDER_LINE: usize = 256 * 1024;
 const MAX_RECORD: usize = 4096;
+/// The longest line of what the agent says: a paragraph is one line, and what is over the bound is nowhere to be seen (`M31-P07q`; it was `MAX_RECORD`).
+const MAX_SAID: usize = lico_core::wire::MAX_INPUT_TEXT;
 const MAX_PROMPT: usize = 200;
 const MAX_OPEN_ITEMS: usize = 64; // partial lines kept at once
 const READY_WAIT: Duration = Duration::from_secs(10);
@@ -33,12 +35,15 @@ enum Pending {
     RateLimits,
     Models, // `model/list` (M25-P14): what the program offers for the model and the effort of a session
     Turn(String),
+    Compact(String), // `thread/compact/start` (M31-P07v)
+    Interrupt, // `turn/interrupt` (M31-P07r): the turn's own end says what came of it
     Steer(String, String), // request id and its text: a refused steer starts a turn instead
 }
 
 pub struct Link {
     tx: SyncSender<(String, Option<String>)>,
     pub active_turn: Option<String>,
+    shorten: Option<String>, // `/compact` was asked for while a turn runs (its request id): sent when the turn ends, as the program would end the turn for it (measured with 0.179.0)
     next_rpc: i64,
     pending: HashMap<i64, Pending>,
     pub approval_map: HashMap<i64, Value>,
@@ -80,7 +85,7 @@ fn record_agent(s: &mut Session, line: &str, is_agent_msg: bool) {
     if is_agent_msg {
         s.peer_turn.push_line(line);
     }
-    s.append(lico_text::leads::agent_record(line, MAX_RECORD).into_bytes());
+    s.append(lico_text::leads::agent_record(line, if is_agent_msg { MAX_SAID } else { MAX_RECORD }).into_bytes());
 }
 
 // ------------------------------------------------------------------- sending
@@ -149,6 +154,13 @@ pub fn send_input(s: &mut Session, request_id: &str, text: &str) -> Result<(), &
     if !link.ready {
         return Err("busy");
     }
+    if text.trim() == "/compact" {
+        if link.active_turn.is_some() {
+            link.shorten = Some(request_id.to_string());
+            return Ok(());
+        }
+        return rpc(link, "thread/compact/start", json!({"threadId": thread}), Pending::Compact(request_id.to_string()), Some(request_id.to_string()));
+    }
     let input = json!([{"type": "text", "text": text, "text_elements": []}]);
     match link.active_turn.clone() {
         Some(turn) => rpc(link, "turn/steer", json!({"threadId": thread, "expectedTurnId": turn, "input": input}), Pending::Steer(request_id.to_string(), text.to_string()), Some(request_id.to_string())),
@@ -164,6 +176,14 @@ pub fn answer(s: &mut Session, number: i64, allow: bool) -> Result<(), &'static 
     send(link, json!({"id": request_id, "result": {"decision": decision}}), None)?;
     link.approval_map.remove(&number);
     Ok(())
+}
+
+/// Ends the turn that runs; the program then says `turn/completed` with the status `interrupted`. A turn that was asked for and has not begun has no number yet: `busy`.
+fn interrupt(s: &mut Session) -> Result<(), &'static str> {
+    let thread = s.codex_thread.clone().ok_or("busy")?;
+    let link = codex_mut(&mut s.codex).ok_or("session_disconnected")?;
+    let turn = link.active_turn.clone().ok_or("busy")?;
+    rpc(link, "turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Interrupt, None)
 }
 
 // ----------------------------------------------------------------- the process
@@ -260,7 +280,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         return Err("busy");
     };
     let (tx, rx) = mpsc::sync_channel::<(String, Option<String>)>(1024);
-    let mut link = Link { tx, active_turn: None, next_rpc: 0, pending: HashMap::new(), approval_map: HashMap::new(), buffers: HashMap::new(), ready: false, refused: false };
+    let mut link = Link { tx, active_turn: None, shorten: None, next_rpc: 0, pending: HashMap::new(), approval_map: HashMap::new(), buffers: HashMap::new(), ready: false, refused: false };
     let init = json!({"clientInfo": {"name": "lico", "title": "Lico", "version": env!("CARGO_PKG_VERSION")}, "capabilities": {}});
     if rpc(&mut link, "initialize", init, Pending::Init, None).is_err() {
         unsafe { kill(-(pid as i32), 9) };
@@ -493,6 +513,17 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
                 }
             }
         }
+        Pending::Interrupt => {
+            if let Some(reason) = failed {
+                record(s, &format!("[error] the turn was not stopped: {reason}"));
+            }
+        }
+        Pending::Compact(rid) => {
+            s.advance_input(&rid, if failed.is_some() { InputState::Failed } else { InputState::Observed });
+            if let Some(reason) = failed {
+                record(s, &format!("[error] the conversation was not made shorter: {reason}"));
+            }
+        }
         Pending::Steer(rid, text) if failed.is_some() => {
             // the turn ended before the steer arrived and the provider refused it, so nothing was
             // applied: the input starts a turn of its own (and is still never sent twice)
@@ -581,9 +612,9 @@ fn delta(s: &mut Session, item: &str, text: &str, is_agent_msg: bool) {
     let whole = format!("{}{}", link.buffers.get(item).map(String::as_str).unwrap_or(""), text);
     let mut parts: Vec<&str> = whole.split('\n').collect();
     let mut rest = parts.pop().unwrap_or("").to_string();
-    // a partial line is kept only up to one record; a longer one is written out now
+    // a partial line is kept only up to one record (half of one for what the agent says, so that the piece that takes it over the bound is not cut); a longer one is written out now
     let mut lines: Vec<String> = parts.into_iter().map(|p| p.trim_end_matches('\r').to_string()).collect();
-    if rest.len() >= MAX_RECORD {
+    if rest.len() >= if is_agent_msg { MAX_SAID / 2 } else { MAX_RECORD } {
         lines.push(std::mem::take(&mut rest));
     }
     link.buffers.insert(item.to_string(), rest);
@@ -630,6 +661,7 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
             let item_type = text("/item/type");
             flush(s, &text("/item/id"), item_type == "agentMessage");
             match item_type.as_str() {
+                "contextCompaction" => record(s, crate::tokens::COMPACTED),
                 "commandExecution" => match params.pointer("/item/exitCode").and_then(Value::as_i64) {
                     Some(code) => record(s, &format!("[exit {code}]")),
                     None => record(s, "[exit unknown]"),
@@ -663,6 +695,9 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
             crate::tokens::observe_codex(&s.id, method, params);
             if let Some(link) = codex_mut(&mut s.codex) {
                 link.active_turn = None;
+                if let (Some(rid), Some(thread)) = (link.shorten.take(), params.get("threadId").cloned()) {
+                    let _ = rpc(link, "thread/compact/start", json!({"threadId": thread}), Pending::Compact(rid.clone()), Some(rid));
+                }
                 let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
             }
             s.set_busy(false);
@@ -700,11 +735,14 @@ impl crate::program::Program for Codex {
     fn note(&self, s: &mut Session, line: &str) {
         note(s, line);
     }
-    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, _picture: Option<crate::program::Picture>) -> Result<(), &'static str> {
+    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, _pictures: Vec<crate::program::Picture>) -> Result<(), &'static str> {
         send_input(s, request_id, text)
     }
     fn answer(&self, s: &mut Session, number: i64, allow: bool) -> Result<(), &'static str> {
         answer(s, number, allow)
+    }
+    fn interrupt(&self, s: &mut Session) -> Result<(), &'static str> {
+        interrupt(s)
     }
     fn start(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
         start_with_resume(&host(shared)?, session, resume)

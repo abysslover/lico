@@ -13,7 +13,7 @@ use super::controls::{self, Action, Rect};
 use super::panel::AsyncJob;
 use super::sidebar::{norm_path, SidebarGeom, BOTS_PATH};
 use super::sidebar_render::{clip_cols, tail_path};
-use super::ui::memrow;
+use super::ui::{ctxrow, memrow};
 use super::App;
 
 #[derive(Clone, Debug)]
@@ -32,6 +32,7 @@ pub struct ChatEntry {
     pub running_elsewhere: bool,
     pub subagents: u32, // how many sub-agents the conversation had (`M25-P27`)
     pub deleted: bool,  // the sub-agents of a conversation whose record is gone: nothing to open
+    pub archived: bool, // put away by the person (`M31-P07o`): a click opens it to be read and starts nothing
 }
 
 #[derive(Clone, Default)]
@@ -79,11 +80,22 @@ pub(super) fn calc_chats_ps(tab_y1: f32, hint_y: f32, lh: f32, s: f32, ssh: bool
 pub(super) fn chats_error_text(code: &str) -> String {
     match code {
         "chat_running_elsewhere" => "That chat is running in another terminal; it cannot be resumed from here. Use the + button for a new session.".into(),
+        "archived" => "That conversation is archived. Right-click its card in Chats and take it out to go on with it.".into(),
         "unknown_op" => "This host is another build than this window and does not know chats; run `lico host stop`, then reopen the window.".into(),
         "record_not_found" => "That conversation is no longer on that computer.".into(),
         "record_format" => "That conversation has no note of its server and model on that computer, so it cannot be opened from here.".into(),
         "ssh_unreachable" => "That computer cannot be reached now.".into(),
         other => super::local_rows::record_refusal(other).map_or_else(|| other.to_string(), str::to_string),
+    }
+}
+
+/// What the window says when a conversation could not be put away or taken out.
+fn put_away_error(code: &str) -> String {
+    match code {
+        "busy" => "It is at work now. Archive it when the answer is done.".into(),
+        "bot_pinned" => "This is a pinned Bot, which always lives. Unpin it first.".into(),
+        "unknown_op" => chats_error_text(code),
+        other => format!("Could not change the archive: {other}"),
     }
 }
 
@@ -111,6 +123,7 @@ fn parse_chat_items(reply: &Value) -> Vec<ChatEntry> {
                 running_elsewhere: it["running_elsewhere"] == json!(true),
                 subagents: it["subagents"].as_u64().unwrap_or(0).min(u64::from(u32::MAX)) as u32,
                 deleted: it["deleted"] == json!(true),
+                archived: it["archived"] == json!(true),
             })
         })
         .collect()
@@ -171,6 +184,13 @@ impl App {
         };
         if force || self.ui.sidebar.chats.load_count == 0 || self.ui.sidebar.chats.scope_key != key {
             self.chats_start_fetch(0, false);
+        }
+    }
+
+    /// A session was made, named, opened, closed or deleted by anybody (another program's command, an agent, this window): the Chats list that is open is read again, on the page it shows (M31-P07i).
+    pub(crate) fn chats_follow(&mut self) {
+        if self.sidebar_shown() && self.ui.sidebar.tab == 1 && self.ui.sidebar.chats.load_count > 0 {
+            self.chats_start_fetch(self.ui.sidebar.chats.page, false);
         }
     }
 
@@ -289,7 +309,7 @@ impl App {
                 if row_state == "disconnected" {
                     self.panel_close();
                     self.switch_to(sid);
-                    if entry.provider != "agy" {
+                    if entry.provider != "agy" && !entry.archived {
                         self.resume_session(); // a conversation of agy opened from its card has no program until the first input (`M25-P32`)
                     }
                     return;
@@ -309,25 +329,45 @@ impl App {
         if let Some(ref acc) = entry.account {
             req["account"] = json!(acc);
         }
-        if entry.provider == "agy" && entry.ssh_host.is_none() {
+        if (entry.provider == "agy" && entry.ssh_host.is_none()) || entry.archived {
             req["start"] = json!(false); // the host shows what was said from the program's store and starts the program at the first input (`M25-P32`)
         }
         let created_cwd = resume_folder(&entry);
         if let Some(ref c) = created_cwd {
             req["cwd"] = json!(c);
         }
-        self.ui.flash = Some(if entry.provider == "local" { "Opening the conversation kept on that computer...".into() } else { format!("Resuming {} session...", entry.provider) });
+        self.ui.flash = Some(if entry.archived { "Opening the archived conversation to be read...".into() } else if entry.provider == "local" { "Opening the conversation kept on that computer...".into() } else { format!("Resuming {} session...", entry.provider) });
         self.dirty = true;
 
+        let reading = entry.archived;
         let local_created_cwd = if entry.ssh_host.is_some() { None } else { created_cwd };
         let has_proxy = self.ui.proxy.is_some();
         let req_id = self.spawn_host_call(req, 8, move |req_id| AsyncJob::ChatResume {
             req_id,
             created_cwd: local_created_cwd,
+            reading,
         });
         if has_proxy {
             self.ui.sidebar.chats.resume_pending_req = req_id;
         }
+    }
+
+    /// The line `Archive` or `Take out of the archive` of a card's menu (`M31-P07o`).
+    pub(crate) fn put_away(&mut self, (provider, conversation, archived): (String, String, bool)) {
+        let request = json!({"op": "session.archive", "provider": provider, "provider_session": conversation, "archived": !archived});
+        self.spawn_host_call(request, 15, move |_| AsyncJob::PutAway { archived: !archived });
+    }
+
+    /// The host's answer to `session.archive`: said in a line, and the list and the tabs are read again.
+    pub(crate) fn on_put_away(&mut self, archived: bool, reply: &Value) {
+        self.ui.flash = Some(match reply["ok"] == json!(1) {
+            true if archived => "Archived: a click opens it to be read, and nothing is started.".into(),
+            true => "Taken out of the archive.".into(),
+            false => put_away_error(reply["error"].as_str().unwrap_or("unknown")),
+        });
+        self.send("{\"op\":\"status\"}");
+        self.chats_start_fetch(self.ui.sidebar.chats.page, false);
+        self.dirty = true;
     }
 
     pub(crate) fn on_chats_async(&mut self, job: AsyncJob, reply: Value) {
@@ -361,7 +401,7 @@ impl App {
                 }
                 self.dirty = true;
             }
-            AsyncJob::ChatResume { req_id, created_cwd } => {
+            AsyncJob::ChatResume { req_id, created_cwd, reading } => {
                 if has_proxy && self.ui.sidebar.chats.resume_pending_req != req_id {
                     return;
                 }
@@ -370,11 +410,11 @@ impl App {
                     let id = reply["session"].as_str().unwrap_or("").to_string();
                     self.panel_close();
                     self.send("{\"op\":\"status\"}");
-                    self.ui.scroll = 0;
+                    (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
                     self.show(&id, None);
                     self.ui.tab_ensure_visible = true;
                     self.persist_workspace(created_cwd.as_deref(), Some("session"), Some(&id));
-                    self.ui.flash = Some("Resumed chat.".into());
+                    self.ui.flash = Some(if reading { "Archived: to be read only." } else { "Resumed chat." }.into());
                     if self.ui.sidebar.tab == 1 {
                         self.chats_start_fetch(self.ui.sidebar.chats.page, false);
                     }
@@ -452,6 +492,7 @@ impl App {
         let now = self.clock_now();
         let cur_session = self.session.clone();
         let states: Vec<State> = self.ui.sidebar.chats.items.iter().map(|it| chatcard::state_of(it, it.open_session.as_ref().and_then(|sid| self.ui.rows.iter().find(|r| &r.session == sid)), now)).collect();
+        let contexts: Vec<Option<lico_memguard::Level>> = self.ui.sidebar.chats.items.iter().map(|it| self.ui.rows.iter().find(|r| Some(&r.session) == it.open_session.as_ref()).and_then(ctxrow::level)).collect();
         let losts: Vec<bool> = self.ui.sidebar.chats.items.iter().map(|it| it.account.as_deref().is_some_and(|a| self.signin_lost(a))).collect(); // the account of the card has lost its login (`M25-P23b`)
 
         let Some(fs) = self.font_system.as_mut() else { return };
@@ -564,10 +605,15 @@ impl App {
                 }
 
                 let state = states.get(idx).copied().unwrap_or(State::None);
+                let context = contexts.get(idx).copied().flatten();
                 let lost = losts.get(idx).copied().unwrap_or(false);
-                let card = chatcard::draw_card(controls, fs, swash, buf, width, height, r, fill, it, state, lost, now, s, lh, char_w * s);
+                let card = chatcard::draw_card(controls, fs, swash, buf, width, height, r, fill, it, state, context, lost, now, s, lh, char_w * s);
 
                 controls.target(r, Action::SidebarChatEntry(idx));
+                if let (true, Some(open)) = (context.is_some(), it.open_session.as_ref()) {
+                    let c = card.layout.context;
+                    controls.target([c[0] - 3.0 * s, r[1], c[2] + 2.0 * s, r[3]], Action::Context(open.clone())); // on top of the card: the square asks what is to be done about the conversation
+                }
                 if let (true, Some(account)) = (lost, it.account.as_ref()) {
                     controls.target(card.layout.key, Action::SignIn(account.clone())); // on top of the card: the key opens the sign-in of the account, not the chat
                 }
@@ -638,7 +684,7 @@ impl App {
 /// The folder a card's session is asked to start in: none for a Home chat; none too for a conversation of `agy` whose folder is gone, which the host brings back in a workspace of its
 /// own (`M25-P05`: never in a folder the window picks by guess); the other providers keep the folder the card knows and the host refuses one that is gone, as it always did.
 fn resume_folder(entry: &ChatEntry) -> Option<String> {
-    let gone = entry.provider == "agy" && !entry.cwd.as_deref().is_some_and(|d| std::path::Path::new(d).is_dir());
+    let gone = entry.provider == "agy" && !entry.cwd.as_deref().is_some_and(|d| lico_reach::is_dir(std::path::Path::new(d), lico_reach::GLANCE) != Some(false));
     if entry.global || gone { None } else { entry.cwd.clone() }
 }
 
@@ -682,7 +728,7 @@ mod tests {
             open_state: None,
             running_elsewhere: false,
             subagents: 0,
-            deleted: false,
+            deleted: false, archived: false,
         };
         assert_eq!(resume_folder(&card("agy", &here, false)), Some(here.clone()), "a folder that is there is the one");
         assert_eq!(resume_folder(&card("agy", "/no/such/folder/here", false)), None, "agy: the host gives a workspace of its own");
@@ -695,6 +741,14 @@ mod tests {
         let text = chats_error_text("unknown_op");
         assert!(text.contains("another build") && text.contains("lico host stop"), "{text}");
         assert_eq!(chats_error_text("folder_missing"), "folder_missing");
+    }
+
+    #[test]
+    fn a_conversation_that_cannot_be_archived_is_said_in_words() {
+        for code in ["busy", "bot_pinned", "unknown_op"] {
+            let words = put_away_error(code);
+            assert!(words.ends_with('.') && !words.contains(code), "{code}: {words}");
+        }
     }
 
     #[test]

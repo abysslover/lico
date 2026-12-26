@@ -26,6 +26,37 @@ static COMPACTING: Mutex<Option<HashMap<String, (i64, bool)>>> = Mutex::new(None
 /// When each session was last compacted by the host.
 static COMPACTED: Mutex<Option<HashMap<String, i64>>> = Mutex::new(None);
 
+/// The open cards of each project, read again when its board changed (M31-P07m).
+static OPEN: Mutex<Vec<(String, u64, Vec<serde_json::Value>)>> = Mutex::new(Vec::new());
+/// The most open cards the list of the sessions names.
+const MAX_OPEN: usize = 50;
+
+/// The open cards of all projects, the oldest first in each: the window brings them up.
+pub(crate) fn open_questions() -> serde_json::Value {
+    OPEN.lock().unwrap().iter().flat_map(|(_, _, cards)| cards.iter().cloned()).take(MAX_OPEN).collect()
+}
+
+/// Reads the open cards of a project when its board changed; a new one is told on the desktop when no window shows the session that asks (the first read after a start tells nothing).
+fn look(shared: &Shared, boards: &lico_board::Boards, project: &lico_board::project::Project) {
+    let rev = boards.rev(&project.id);
+    let before = OPEN.lock().unwrap().iter().find(|o| o.0 == project.id).cloned();
+    if before.as_ref().is_some_and(|b| b.1 == rev) {
+        return;
+    }
+    let Ok(cards) = boards.with(&project.id, |b| b.cards_of(None, Some("open"), 200)) else { return };
+    let last = before.as_ref().map(|b| b.2.iter().filter_map(|c| c["card"].as_i64()).max().unwrap_or(0));
+    for card in cards.iter().filter(|c| last.is_some_and(|last| c.id > last)) {
+        if let Some(found) = core::find(shared, &super::decisions::session_of(&card.asker)) {
+            let (id, name, cwd) = { let s = found.lock().unwrap(); (s.id.clone(), s.settings.name.clone(), s.settings.cwd.clone()) };
+            crate::notify::on_question(shared, &id, name.as_deref(), cwd.as_deref());
+        }
+    }
+    let rows = cards.iter().map(|c| serde_json::json!({"dir": project.dir, "card": c.id, "title": c.title, "asker": c.asker})).collect();
+    let mut open = OPEN.lock().unwrap();
+    open.retain(|o| o.0 != project.id);
+    open.push((project.id.clone(), rev, rows));
+}
+
 /// What the host sees of the session of a delivery.
 fn stand_of(shared: &Shared, state: &std::path::Path, session: &str, now: i64) -> Stand {
     let Some(found) = core::find(shared, session) else { return Stand::Gone };
@@ -44,7 +75,7 @@ fn stand_of(shared: &Shared, state: &std::path::Path, session: &str, now: i64) -
     if busy {
         return Stand::Busy;
     }
-    let over_limit = crate::guard::is_red(session);
+    let over_limit = crate::tokens::fill(session).is_some_and(|(used, size)| crate::guard::context_limits(state).level(used, size) == lico_memguard::Level::Red); // the person's limit is of the conversation (M31-P07v)
     let spaced = COMPACTED.lock().unwrap().as_ref().and_then(|m| m.get(session)).is_none_or(|at| now - at >= COMPACT_SPACING_MS);
     let can_compact = !over_limit && spaced && COMPACTING_PROGRAMS.contains(&provider) && lico_bots::bots::of_session(state, session).is_none();
     Stand::Idle { over_limit, can_compact }
@@ -70,6 +101,7 @@ pub(super) fn tick(shared: &Arc<Shared>) {
         if !boards.path(&project.id).exists() {
             continue; // a project that never had a card has no board: none is made for the telling
         }
+        look(shared, &boards, &project);
         let Ok(live) = boards.with(&project.id, |b| b.deliveries_live()) else { continue };
         for d in live {
             work(shared, state, &project.id, &d, now);

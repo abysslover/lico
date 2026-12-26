@@ -111,7 +111,7 @@ impl Wire {
         let _ = self.writer.try_send(message.to_string());
     }
 
-    /// A turn ended: one input less is taken and not yet answered.
+    /// A turn ended, or the words of an input joined the one that runs: one input less is taken and not yet answered.
     pub fn turn_ended(&self) {
         let _ = self.pending.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
     }
@@ -229,9 +229,10 @@ impl Agy {
 }
 
 enum Msg {
-    Input { request_id: String, text: String },
+    Input { request_id: String, text: String, joins: bool },
     Answer { request_id: Value, allow: bool },
     Choose { token: String, what: String, value: String },
+    Interrupt,
     Line(Line),
     Closed,
     Stop,
@@ -256,8 +257,8 @@ fn queue_error<T>(error: &mpsc::TrySendError<T>) -> &'static str {
     }
 }
 
-impl Link for Handle {
-    fn send_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str> {
+impl Handle {
+    fn take(&mut self, request_id: &str, text: &str, joins: bool) -> Result<(), &'static str> {
         if !self.alive.load(Ordering::SeqCst) {
             return Err("session_disconnected");
         }
@@ -265,13 +266,23 @@ impl Link for Handle {
             self.pending.fetch_sub(1, Ordering::SeqCst);
             return Err("busy");
         }
-        match self.tx.try_send(Msg::Input { request_id: request_id.to_string(), text: text.to_string() }) {
+        match self.tx.try_send(Msg::Input { request_id: request_id.to_string(), text: text.to_string(), joins }) {
             Ok(()) => Ok(()),
             Err(error) => {
                 self.pending.fetch_sub(1, Ordering::SeqCst);
                 Err(queue_error(&error))
             }
         }
+    }
+}
+
+impl Link for Handle {
+    fn send_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str> {
+        self.take(request_id, text, false)
+    }
+
+    fn join_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str> {
+        self.take(request_id, text, true)
     }
 
     fn stop(&mut self) {
@@ -297,6 +308,13 @@ impl Link for Handle {
             }
             Err(error) => Err(queue_error(&error)),
         }
+    }
+
+    fn interrupt(&mut self) -> Result<(), &'static str> {
+        if !self.alive.load(Ordering::SeqCst) {
+            return Err("session_disconnected");
+        }
+        self.tx.try_send(Msg::Interrupt).map_err(|error| queue_error(&error))
     }
 
     fn choose(&mut self, token: &str, what: &str, value: &str) -> Result<(), &'static str> {
@@ -337,12 +355,13 @@ impl Actor {
                 None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
             let (effects, heard) = match got {
-                Ok(Msg::Input { request_id, text }) => {
+                Ok(Msg::Input { request_id, text, joins }) => {
                     self.give_note();
-                    (self.conn.input(&request_id, &text), false)
+                    (if joins { self.conn.join(&request_id, &text) } else { self.conn.input(&request_id, &text) }, false)
                 }
                 Ok(Msg::Answer { request_id, allow }) => (self.conn.answer(&request_id, allow), false),
                 Ok(Msg::Choose { token, what, value }) => (self.conn.choose(&token, &what, &value), false),
+                Ok(Msg::Interrupt) => (self.conn.interrupt(), false),
                 Ok(Msg::Line(Line::Text { text, bytes })) => match serde_json::from_str::<Value>(&text) {
                     Ok(message) => (self.conn.agent(Instant::now(), &message, lines::has_cut(&message)), true),
                     Err(_) if bytes > MAX_LINE => (self.conn.omitted(bytes), true), // too long to hold, and what was held is not a whole message

@@ -77,5 +77,5 @@ def test_claude_agent_text_that_begins_like_a_host_record_is_tagged_in_one_messa
 @pytest.mark.parametrize("adapter", [codex_records, claude_records])
 @pytest.mark.parametrize("row", range(len(LONG)))
 def test_the_record_bound_counts_the_tag(adapter, row):
-    line, record = LONG[row]
-    assert adapter([line + "\n"] if adapter is codex_records else [line]) == [record]
+    given = TABLE["long"][row]["line"]                              # (the double makes the line: an input holds 64 KiB, and the bound is that)
+    assert adapter([given | {"suffix": "\n"}] if adapter is codex_records else [given]) == [LONG[row][1]]

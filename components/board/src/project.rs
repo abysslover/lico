@@ -36,6 +36,9 @@ pub fn valid_id(id: &str) -> bool {
 
 /// The folder a session's work belongs to: the nearest folder at or above `dir` that holds `.git` (a folder or a file, as a worktree has), else `dir` itself; both as the real path.
 pub fn root_of(dir: &Path) -> Result<PathBuf, Error> {
+    if !lico_reach::answers(dir, lico_reach::PATIENCE) {
+        return Err(Error::Refused(lico_reach::SILENT));
+    }
     let real = std::fs::canonicalize(dir).map_err(|_| Error::Refused("dir_missing"))?;
     if !real.is_dir() {
         return Err(Error::Refused("not_a_dir"));
@@ -127,6 +130,9 @@ pub fn for_folder(state: &Path, dir: &Path) -> Result<Project, Error> {
 /// Say where the folder of project `id` is now: the board and the id stay, the folder it leaves goes to `former`. Refused when the new folder is already another project's, or is not a folder.
 /// Moving to the folder it is in changes nothing (`Ok(None)`); otherwise the project as it is now.
 pub fn move_to(state: &Path, id: &str, new_dir: &Path) -> Result<Option<Project>, Error> {
+    if !lico_reach::answers(new_dir, lico_reach::PATIENCE) {
+        return Err(Error::Refused(lico_reach::SILENT));
+    }
     let root = std::fs::canonicalize(new_dir).map_err(|_| Error::Refused("dir_missing"))?;
     if !root.is_dir() {
         return Err(Error::Refused("not_a_dir"));

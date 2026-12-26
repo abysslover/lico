@@ -5,23 +5,28 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.1,
-    "peak_mib": 17.2,
+    "compile_s": 7.0,
+    "peak_mib": 17.8,
     "wall_s": 1.36
   },
   "date": "2026-12-25",
-  "hash": "52dc03173e9ee56d03f1c399060cff06708f3270fa07e409a25cd8be270f1c48",
+  "hash": "84b47ca5cc69b612d2ab10e2e520654f1f0802addc8970f1be6c59ecaa23a395",
   "inputs": {
-    "dependencies": [],
+    "dependencies": [
+      {
+        "hash": "c808f9feee38c17084ce1a1a97cdac66831380578832496e62f171a0b6aca107",
+        "name": "lico-reach"
+      }
+    ],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "8cca667c5cfed66c757d6d508d8a4126efd1b850da7163d5648f626f2bbfee34"
+        "6b276dd5a02519c32cede4293c63cc125f8067e2aef531b0e16272e7202e88ea"
       ],
       [
         "SPEC.md",
-        "0ef39b9c2c098fdd0f5ce55543a0b44d142555161edd0f0e0ddff2cd339327e5"
+        "c081e2704bc5afa5345e1571d565b90a42185f4b6e63cec2b9bbbdfcb1e9bff7"
       ],
       [
         "src/answer.rs",
@@ -61,7 +66,7 @@
       ],
       [
         "src/project.rs",
-        "2c46892fb4da92f2d3a840b5b12ac7ac4175ff5a13ee20f8dc5764b873f05790"
+        "6a80a1fe3f40c47c5c1ac678a3ba89f733ae5cb66b386dbc88717dde12ce1d97"
       ],
       [
         "src/project_tests.rs",
@@ -113,11 +118,11 @@
       ],
       [
         "src/tools_decision/mod.rs",
-        "4f1e7e87b6fd1daa9d12dedd46af786b489f0ac409420c0be589b436db3acdb8"
+        "4df8f770ece5e2eb0429f7af5967da51a18d58931db9832c7154d46677e1a0f4"
       ],
       [
         "src/tools_decision/tests.rs",
-        "11a1c0c11873221568a1e471176d974daea6d999babc772bef3d5f84b5648bb2"
+        "ec0503ec2ffffd2c443cd2e5d42c3f488c617ebf26d53910249872327384002c"
       ],
       [
         "src/view.rs",
@@ -132,12 +137,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 117,
+    "count": 118,
     "failed": 0,
     "ignored": 1,
-    "passed": 116
+    "passed": 117
   },
-  "surface_hash": "af9dbfb629e912714c8aa3b9f7f5fdc120120d3a1192d5c04eeedfc08044546e",
+  "surface_hash": "5705689eb9020b79dccc66e80da67fe9c658574db487c87249b2a1ca9dd323cc",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.1"
+  "version": "0.0.3"
 }

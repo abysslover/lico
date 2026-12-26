@@ -1,4 +1,4 @@
-# lico-gui-terminal 0.0.2: the specification
+# lico-gui-terminal 0.0.3: the specification
 
 **Purpose.** Provide the GUI terminal tab component: wire screen parser, colour/attribute styling, grid/cell/selection geometry (`screen`), shell vs Lico key routing (`keys`), local `agy` binary discovery (`agy`), terminal tab state machine, blocking watch helper, and host port trait (`view`, `TermHost`), and software pixel grid painting (`paint`), with zero dependency on `lico-gui`, `lico-host`, or `winit`.
 
@@ -60,3 +60,7 @@ The code was extracted from `src/host/gui/src/gui/terminal/` (`mod.rs`, `agy.rs`
 ## Tests
 
 Unit tests (`src/agy_tests.rs`, 2; `src/keys_tests.rs`, 11; `src/screen_tests.rs`, 25; `src/view_tests.rs`, 27; total 65) plus public contract tests (`tests/contract.rs`).
+
+## Changes
+
+0.0.3: a terminal does not start in a folder that does not answer (M31-P07w).

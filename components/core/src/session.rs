@@ -15,6 +15,7 @@ pub use crate::log::{Log, LogView, Recovery};
 pub const SNAPSHOT_LINES: usize = 40;
 pub const MAX_TRACKED_INPUTS: usize = 65536;
 pub const MAX_APPROVALS: usize = 64;
+const _: () = assert!(crate::echo::PERSON_BYTES == crate::wire::MAX_INPUT_TEXT, "all of what a person typed is recorded");
 
 pub fn obj(value: Value) -> serde_json::Map<String, Value> {
     value.as_object().cloned().unwrap_or_default()
@@ -213,6 +214,7 @@ pub struct Session {
     pub busy: bool, // a turn is in progress, as the provider reported it (never inferred from silence)
     pub busy_since: u64, // when the open turn began (unix seconds); meaningful while `busy`
     pub last_event_at: u64, // when the provider last sent anything (unix seconds); meaningful while `busy`
+    pub background: u32, // the background tasks that run now, as the program last said (Claude's `background_tasks_changed`, M31-P07r); 0 when it says nothing of them
     pub model: Option<String>, // the model the provider reported, never guessed
     pub account_issue: Option<String>, // what the provider reported about the account (authentication, limit); cleared by a successful turn
     pub broker_stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>, // ends the key broker of this session's provider
@@ -292,7 +294,7 @@ impl Session {
             agent_pid: 0,
             account: None,
             credential_generation: 0,
-            busy: false,
+            busy: false, background: 0,
             busy_since: 0,
             last_event_at: 0,
             model: None,
@@ -347,6 +349,7 @@ impl Session {
             self.last_active_at = now.max(self.last_active_at);
             if state != State::Running {
                 self.peer_turn.reset_process();
+                self.background = 0; // they ended with the process
             }
             if state == State::Exited {
                 self.drop_requests(); // nobody is left to tell what became of them

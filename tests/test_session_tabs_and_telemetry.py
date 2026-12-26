@@ -143,6 +143,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             assert global_tab["global"] is True and global_tab["picture"] == "bot"
             assert ug["telemetry"]["cwd_text"] == "" and ug["telemetry"]["cwd_rect"] is None  # M27-P04: the strip shows no folder and no place word for a session on this machine
             assert ug["telemetry"]["tokens_text"] == "Tok: in:-- out:--"
+            assert (ug["telemetry"]["context_text"], ug["telemetry"]["context_level"]) == ("Ctx:--", "unknown")
 
             # 3. Emit live token + quota events on Claude & Codex sessions and verify telemetry bar
             assert conn.call(
@@ -150,7 +151,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
                 session=s_claude,
                 generation=int(made["g_claude"]),
                 request_id="tok-c1",
-                text="tokens:1200:85:94500",
+                text="tokens:1200:85:94500:200000",
             )["ok"] == 1
             wait_for(lambda: status_of(conn, s_claude)["activity"] == "idle")
             assert conn.call(
@@ -170,7 +171,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
                 session=s_codex,
                 generation=int(made["g_codex"]),
                 request_id="tok-x1",
-                text="tokens:2510000:4200",
+                text="tokens:2510000:4200:250000:272000",
             )["ok"] == 1
             wait_for(lambda: status_of(conn, s_codex)["activity"] == "idle")
             assert conn.call(
@@ -190,6 +191,8 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             st1_by_id = {s["session"]: s for s in st1["sessions"]}
             assert st1_by_id[s_claude]["tokens"] == {"input": 95700, "output": 85}
             assert st1_by_id[s_codex]["tokens"] == {"input": 2510000, "output": 4200}
+            assert st1_by_id[s_claude]["context"] == {"used": 95700, "size": 200000}  # M31-P07f: how full the conversation is
+            assert st1_by_id[s_codex]["context"] == {"used": 250000, "size": 272000}
 
             # Open About panel, then click Claude tab directly -> closes panel & switches to Claude!
             w.key("alt+m")  # M24-P04: About Lico is on the menu More
@@ -209,6 +212,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             )
             assert uc["telemetry"]["tokens"] == {"input": 95700, "output": 85}
             assert uc["telemetry"]["tokens_text"] == "Tok: in:95.7k out:85"
+            assert (uc["telemetry"]["context_text"], uc["telemetry"]["context_level"]) == ("Ctx:48% (95.7k/200k)", "ok")
             assert "5h:93%" in uc["telemetry"]["quota_text"] and "Wk:78%" in uc["telemetry"]["quota_text"]
             assert uc["telemetry"]["quota_level"] == "ok"
             assert uc["telemetry"]["cwd_text"] == "" and uc["telemetry"]["cwd_rect"] is None  # M27-P04: the folder is the path bar's alone
@@ -225,6 +229,10 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
                 and u
             )
             assert ux["telemetry"]["tokens_text"] == "Tok: in:2.51M out:4.2k"
+            assert (ux["telemetry"]["context_text"], ux["telemetry"]["context_level"]) == ("Ctx:92% (250k/272k)", "critical")
+            wait_for(lambda: (p := w.ui()["panel"]) and p["title"] == "Context")     # it is over the person's limit: the question comes (M31-P07v)
+            w.key("n")
+            wait_for(lambda: w.ui()["panel"] is None)
             assert "Wk:8%" in ux["telemetry"]["quota_text"]
             assert ux["telemetry"]["quota_level"] == "critical"
 

@@ -9,8 +9,9 @@ use crate::capture::AGENT_MAX_SIDE;
 use crate::clipboard::ClipError;
 use lico_frame::Limits;
 use lico_host_fs::picture_head::picture_head;
-use lico_host_fs::safe_open::MAX_IMAGE_FILE;
+use lico_host_fs::safe_open::{open_chosen, read_checked, Fault, MAX_IMAGE_FILE};
 use lico_png::PngEncoder;
+use std::path::Path;
 
 /// The largest file of a picture that is looked at.
 pub const SOURCE_MAX: usize = 32 * 1024 * 1024;
@@ -57,6 +58,46 @@ fn smaller(bytes: &[u8]) -> Result<Image, ClipError> {
         }
     }
     Err(ClipError::new("too_large", "the smallest copy is still over the limit"))
+}
+
+/// A picture made to be looked at in a window: `width` x `height` pixels of 3 bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct View {
+    pub width: u32,
+    pub height: u32,
+    pub rgb: Vec<u8>,
+    /// The size of the picture itself, as it is meant to be seen, and of its file.
+    pub whole: (u32, u32),
+    pub bytes: u64,
+}
+
+/// The picture in the file at `path`, no larger than `room` and never larger than it is; or why there is none, in words for the person. The file is opened as one the
+/// person chose (`open_chosen`), and the limits are those of `fit`.
+pub fn view(path: &Path, room: (u32, u32)) -> Result<View, &'static str> {
+    let made = viewed(path, room);
+    lico_util::heap::trim_heap(); // the pixels go back at once
+    made
+}
+
+fn viewed(path: &Path, room: (u32, u32)) -> Result<View, &'static str> {
+    let bytes = open_chosen(path).and_then(|file| read_checked(file, SOURCE_MAX as u64)).map_err(|fault| match fault {
+        Fault::TooBig(_) => "This picture is too large to show here.",
+        _ => "This file cannot be read.",
+    })?;
+    let limits = Limits { max_input: SOURCE_MAX, max_pixels: PIXELS_MAX, max_chunks: CHUNKS_MAX };
+    let whole = lico_frame::decode(&bytes, &limits).map_err(|e| match e {
+        lico_frame::Error::TooBig => "This picture is too large to show here.",
+        lico_frame::Error::NotAnImage | lico_frame::Error::Unsupported(_) => "Lico cannot show this kind of picture. Click its name to open it.",
+        _ => "This picture is damaged.",
+    })?;
+    let turn = orientation(&bytes).unwrap_or(1);
+    let on_its_side = (5..=8).contains(&turn);
+    let (w, h) = (whole.width, whole.height);
+    let room = if on_its_side { (room.1, room.0) } else { room };
+    let part = (f64::from(room.0) / f64::from(w)).min(f64::from(room.1) / f64::from(h)).min(1.0);
+    let (sw, sh) = ((f64::from(w) * part).max(1.0) as usize, (f64::from(h) * part).max(1.0) as usize);
+    let (rgb, width, height) = turned(shrunk(&whole, sw, sh), sw, sh, turn);
+    Ok(View { width: width as u32, height: height as u32, rgb, whole: if on_its_side { (h, w) } else { (w, h) }, bytes: bytes.len() as u64 })
 }
 
 /// The picture at `w` x `h`, 3 bytes a pixel; what is see-through becomes white.

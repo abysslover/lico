@@ -20,6 +20,7 @@ from tests.adapter_helpers import (
     let_the_old_helper_write,
     new_session,
     sent,
+    status_of,
     texts,
     usual_umask,
     wait_for,
@@ -412,5 +413,22 @@ def test_a_session_of_the_persons_own_home_is_given_the_three_names_of_the_deskt
             assert not set(names) & set(given), sorted(set(names) & set(given))                 # the account's private home, and no part of the person's session
             assert given["LICO_SESSION"] == bound                                              # the id of its own session is told to the program of an account too
             assert str(Path(directory) / "accounts") in given["CODEX_HOME"]
+        finally:
+            host.stop()
+
+
+def test_a_codex_turn_is_stopped_by_its_own_number_and_the_next_one_works():
+    with private_dir() as directory:
+        host, log, received = codex_host(directory)
+        try:
+            conn, sid, generation = new_session(host)
+            wait_for(lambda: conn.call(op="input", session=sid, generation=generation, request_id="a", text="hang").get("ok") == 1)
+            wait_for(lambda: "at work" in texts(log, sid))
+            assert conn.call(op="session.interrupt", session=sid, generation=generation).get("state") == "stopping"
+            wait_for(lambda: "[turn interrupted]" in texts(log, sid))
+            asked = [m for m in sent(received) if m.get("method") == "turn/interrupt"]
+            assert len(asked) == 1 and set(asked[0]["params"]) == {"threadId", "turnId"} and status_of(conn, sid)["activity"] == "idle"
+            assert conn.call(op="input", session=sid, generation=generation, request_id="b", text="after")["ok"] == 1
+            wait_for(lambda: "echo: after" in texts(log, sid))
         finally:
             host.stop()

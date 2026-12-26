@@ -291,7 +291,7 @@ impl App {
         }
         self.send("{\"op\":\"status\"}");
         if self.session != new {
-            self.ui.scroll = 0;
+            (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
             self.show(&new, None);
         }
     }

@@ -34,10 +34,13 @@ def slash_host(directory, spacing_ms, patience_ms):
 
 
 def says(conn, log, sid, text, **more):
-    """The person sends `text` to the session, and the double has echoed exactly it (what reached the program is what was typed)."""
+    """The person sends `text` to the session, and the double has echoed exactly it (what reached the program is what was typed). `/compact` alone is not echoed: the double, as the program,
+    shortens the conversation for exactly that text, and the host writes that it did (M31-P07v)."""
+    done = (lambda: sum(line.startswith("[compacted] ") for line in lines(log, sid))) if text == "/compact" else (lambda: lines(log, sid).count(f"echo: {text}"))
+    before = done()
     reply = conn.call(op="input", session=sid, generation=entry(conn, sid)["generation"], request_id=f"slash-{next(REQUESTS)}", text=text, **more)
     assert reply["ok"] == 1 and reply["duplicate"] is False, reply
-    wait_for(lambda: f"echo: {text}" in lines(log, sid), timeout=20)
+    wait_for(lambda: done() > before, timeout=20)
 
 
 def asks(log, sid):

@@ -47,6 +47,7 @@ def test_the_codex_mapping_gives_the_records_for_agent_text_whole_and_in_pieces_
     assert codex_records([text + "\n"]) == want
     assert codex_records([text[k:k + 3] for k in range(0, len(text), 3)]) == want          # the last line has no line end: it is written when the item ends
     assert codex_records([text + "\n"], command=True) == want + ["[exit 0]"]
+    assert codex_records(["b" * 5000 + "\n"], command=True) == ["b" * 4096, "[exit 0]"], "a line of a command's output keeps the bound of the other records"
 
 
 def test_the_claude_mapping_gives_the_records_for_assistant_text_in_one_message_and_in_many():

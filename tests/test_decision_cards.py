@@ -78,7 +78,7 @@ def test_an_answer_reaches_the_asker_in_seconds_and_its_acknowledgements_are_on_
     work = repo_named(directory, "repo")
     sid, _ = new_claude(conn, cwd=str(work))
     number = asked(directory, sid, title="Ship the build?", body="tests are green", options=OPTIONS, recommend="A, it is small", request_id="r1")
-    assert asked(directory, sid, title="Ship the build?", options=OPTIONS, request_id="r1") == number, "a retried ask is the same card"
+    assert asked(directory, sid, title="Ship the build?", options=OPTIONS, recommend="A, it is small", request_id="r1") == number, "a retried ask is the same card"
     assert get(host, work, number)["state"] == "open" and get(host, work, number)["asker"] == sid
     text, error = tool(directory, sid, action="answer", card=str(number), option="A")
     assert error, "no action of the tool answers a card"
@@ -108,7 +108,7 @@ def test_another_session_cannot_withdraw_or_acknowledge_a_card_it_did_not_ask(wo
     work = repo_named(directory, "repo")
     first, _ = new_claude(conn, cwd=str(work))
     second, _ = new_claude(conn, cwd=str(work))
-    number = asked(directory, first, title="Which?", options=OPTIONS)
+    number = asked(directory, first, title="Which?", options=OPTIONS, recommend="B")
     for action in ("withdraw", "ack"):
         text, error = tool(directory, second, action=action, card=str(number))
         assert error, (action, text)
@@ -208,7 +208,7 @@ def test_an_answer_is_told_once_a_change_as_one_line_without_the_card_an_untold_
     work = repo_named(directory, "repo")
     end = Path(f"{received}.end")
     sid, generation = new_claude(conn, cwd=str(work))
-    number = asked(directory, sid, title="Ship the build?", options=json.dumps([{"id": "A", "text": "ship it"}, {"id": "B", "text": "wait"}, {"id": "C", "text": "later"}]))
+    number = asked(directory, sid, title="Ship the build?", options=json.dumps([{"id": "A", "text": "ship it", "pro": "fast"}, {"id": "B", "text": "wait", "pro": "safe"}, {"id": "C", "text": "later", "con": "slow"}]), recommend="A")
 
     answered = conn.call(op="decision.answer", dir=str(work), card=number, option="A", via="window")
     assert answered["ok"] == 1 and answered["revision"] == 1, answered

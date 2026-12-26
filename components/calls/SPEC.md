@@ -1,4 +1,4 @@
-# lico-calls 0.0.6: the specification
+# lico-calls 0.0.14: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -23,7 +23,7 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 | `call_room` | `MAX_CALL_ROUNDS`, `CallEntry`, `CallRoom`, `of`, `call_id7`, `strip_call_done`, `strip_call_done_display_line`, `status_json`, `op_list`, `op_get`, `dispatch_op`, `sync_labels`, `check_or_advance_burst`, `is_owner_authorized`, `peek_pair_call_id`, `record_session_transfer`, `record_peer_reply`, `settle_call_idle`, `connect_inline_mention`, `dispatch_leading_mentions`, `append_call_summary_card` |
 | `calls` | `send`, `perform_send`, `before_peer_deliver`, `format_explicit_peer_reply`, `after_peer_deliver`, `dispatch_assistant_mentions`, `deliver_peer_reply`, `flush_deferred` |
 | `pending` | `PER_SESSION`, `TOTAL_TEXT`, `MAX_KEPT`, `PAGE`, `held_text`, `now`, `Request`, `Asked`, `kept`, `ask`, `answer`, `text_page`, `notify`, `sweep`, `sweep_all`, `annotate` |
-| `input` | `send`, `send_with_attachments`, `status`, `approval_answer`, `send_pending_notice` |
+| `input` | `send`, `send_with_attachments`, `status`, `approval_answer`, `interrupt`, `send_pending_notice`, `carry_on` |
 | `history` | `DEFAULT`, `MOST`, `BYTES`, `history`, `perform` |
 | `continuation` | `HEAD_RESERVE`, `Head`, `Times`, `Built`, `Verdict`, `build`, `read` |
 
@@ -31,7 +31,7 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 
 - **I1 (Zero host dependency).** `lico-calls` has zero dependency on `lico-host` or `lico-gui` and never modifies `lico-core`; host-owned notifications, folder renames, Claude homes, and pasted picture helpers cross `CallsHost`.
 - **I2 (Header and defuse integrity).** Every host header is written by the host; user/agent text lines starting with `[from ` are defused (`leads::defuse`), and transfer chain depth is bounded by `MAX_HOPS` with `HOPS_MEMORY` hysteresis.
-- **I3 (Human approval gate).** `calls::send` and `history::history` never act without prior human approval (`pending`) or an explicit `keep` / `OWNER-AUTHORIZED` call room grant, and `hand_over` rejects agent callers.
+- **I3 (Human approval gate).** `calls::send` and `history::history` never act without the person's word: the setting that allows the talk between sessions (`talk_allowed`), prior human approval (`pending`), or an explicit `keep` / `OWNER-AUTHORIZED` call room grant, and `hand_over` rejects agent callers.
 - **I4 (Bounded persistence).** Call rooms persist to `registry/calls.json` with `0600` permissions, bounded room/entry counts, and bounded prompt envelopes.
 
 ## Dependencies
@@ -40,8 +40,12 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 
 ## Versioning
 
-`0.0.6` (`Cargo.toml` and `RECEIPT.json`). 0.0.6 (M29-P21): the title of a Call Room and the note of a connection join their parts with a slash (`A / B`, `connected @B / owner-authorized`); the middle dot is written nowhere. 0.0.5 (M29-P20): an input or a leading mention of the person in a session whose tab was dismissed makes it a tab again through `lico_core::core::open_tab`, so the session stands last in the list.
+`0.0.13` (`Cargo.toml` and `RECEIPT.json`): what the person writes reaches a turn that runs (`Link::join_input`, `Program::make_way`), and what another session writes does unless that turn already answers a session (M31-P07u). 0.0.12: `[auto-allowed] ...` is a tool line in a conversation that is continued (M31-P07s). 0.0.11: `input::interrupt` ends the turn that runs in a session (M31-P07r). 0.0.10: the words of `input::carry_on` also fit a program that was started again to give its memory back (M31-P07p). 0.0.9: `input::send_with_attachments` gives Claude up to four pictures with one message, in their order; it refused more than one (M31-P07o). 0.0.8: `input::carry_on` added, the notice to a session whose turn a new version of the host cut (M31-P07l). 0.0.7: `CallsHost::talk_allowed` added, `false` unless the host says otherwise: a `send` and a `history` go through with no question while the person's setting `agent_talk` allows it, and a Call Room does not become the person's own by it (M31-P07j). 0.0.6 (M29-P21): the title of a Call Room and the note of a connection join their parts with a slash (`A / B`, `connected @B / owner-authorized`); the middle dot is written nowhere. 0.0.5 (M29-P20): an input or a leading mention of the person in a session whose tab was dismissed makes it a tab again through `lico_core::core::open_tab`, so the session stands last in the list.
 
 ## Tests
 
 Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pending`, `mention`, and `history`, plus public contract tests in `tests/contract.rs`.
+
+## Changes
+
+0.0.14: `continuation::handoff`: the words that a new context of the same session begins with; `/compact` waits for the end of the turn (M31-P07v).

@@ -414,6 +414,30 @@ fn a_stop_cancels_a_running_stream_within_about_a_second_keeps_the_record_and_a_
 }
 
 #[test]
+fn an_interrupt_ends_the_turn_that_runs_and_the_session_answers_the_next_message() {
+    let slow = Reply::sse(openai_sse(&[text("slow\n"), Piece::End])).ending(Ending::Silent(1));
+    let fake = Fake::start(Script::new().times(1, "POST", CHAT, Behaviour::Answer(slow)).on("POST", CHAT, sse(&[text("here"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
+    let rig = rig("interrupt", fake.addr(), Api::OpenAi, 0);
+    let mut link = start(&rig, &Arc::new(MemKeys::default()));
+    link.send_input("r1", "go on").unwrap();
+    let end = Instant::now() + Duration::from_secs(5);
+    while chat_reqs(&fake).is_empty() {
+        assert!(Instant::now() < end, "the turn did not start");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let asked = Instant::now();
+    assert_eq!(link.interrupt(), Ok(()));
+    rig.wait_turns(1);
+    assert!(asked.elapsed() < Duration::from_millis(2500), "the turn did not end in time: {:?}", asked.elapsed());
+    assert_eq!(rig.last_lines(), ["[turn stopped]"]);
+    link.send_input("r2", "and now").unwrap();
+    rig.wait_turns(2);
+    assert_ne!(rig.last_lines(), ["[turn stopped]"], "the stop was for the turn it was asked in");
+    assert_eq!(chat_reqs(&fake).len(), 2);
+    link.stop();
+}
+
+#[test]
 fn a_full_queue_says_busy_and_a_second_start_on_the_same_record_shows_the_model_the_earlier_turns() {
     // sixteen messages wait while one is in the turn; the next one is refused
     let fake = Fake::start(Script::new().on("POST", CHAT, Behaviour::Answer(Reply::sse(openai_sse(&[text("slow\n"), Piece::End])).ending(Ending::Silent(2))))).unwrap();

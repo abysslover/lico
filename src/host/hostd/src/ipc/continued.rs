@@ -50,15 +50,15 @@ struct Link {
 }
 
 /// What the request needs of the source session, taken in one look.
-struct Source {
-    id: String,
-    label: String,
-    provider: &'static str,
-    folder: Option<String>,
+pub(super) struct Source {
+    pub(super) id: String,
+    pub(super) label: String,
+    pub(super) provider: &'static str,
+    pub(super) folder: Option<String>,
     name: Option<String>,
     mode: &'static str,
-    oldest: i64,
-    last: i64,
+    pub(super) oldest: i64,
+    pub(super) last: i64,
     view: crate::session::LogView,
 }
 
@@ -66,16 +66,13 @@ fn program(kind: &str) -> Option<&'static str> {
     ["claude", "codex", "agy"].into_iter().find(|p| *p == kind)
 }
 
-fn source_of(shared: &Shared, id: &str, kind: &'static str) -> Result<Source, &'static str> {
+pub(super) fn source_of(shared: &Shared, id: &str) -> Result<Source, &'static str> {
     let found = core::find(shared, id).ok_or("unknown_session")?;
     let s = found.lock().unwrap();
     if s.purged {
         return Err("unknown_session");
     }
     let provider = program(s.provider).ok_or("option_unavailable")?; // a terminal, a local model, the browser: nothing of theirs is continued
-    if provider == kind {
-        return Err("bad_request"); // the picture screen offers the other programs only
-    }
     Ok(Source {
         id: s.id.clone(),
         label: transfer::session_label(&s),
@@ -90,7 +87,7 @@ fn source_of(shared: &Shared, id: &str, kind: &'static str) -> Result<Source, &'
 }
 
 /// The records of the source, newest page first until the raw bound, oldest first in the answer. The first sequence read comes with them.
-fn read_records(source: &Source) -> Result<(Vec<(i64, Vec<u8>)>, i64), &'static str> {
+pub(super) fn read_records(source: &Source) -> Result<(Vec<(i64, Vec<u8>)>, i64), &'static str> {
     let _reading = transfer::take(&READING, READERS).ok_or("busy")?;
     let floor = source.oldest.max(0);
     let (mut pages, mut bytes, mut until) = (Vec::new(), 0usize, source.last + 1);
@@ -105,7 +102,7 @@ fn read_records(source: &Source) -> Result<(Vec<(i64, Vec<u8>)>, i64), &'static 
 }
 
 /// The recorded and the estimated times of the sequences `first..=last` of a session, paged as the `stamps` request is (at most `MAX_REPLY` runs a call).
-fn times_of(shared: &Shared, id: &str, first: i64, last: i64) -> Result<(Vec<(i64, u64)>, Vec<(i64, u64)>), &'static str> {
+pub(super) fn times_of(shared: &Shared, id: &str, first: i64, last: i64) -> Result<(Vec<(i64, u64)>, Vec<(i64, u64)>), &'static str> {
     let found = core::find(shared, id).ok_or("unknown_session")?;
     let (mut runs, mut approx): (BTreeMap<i64, u64>, BTreeMap<i64, u64>) = (BTreeMap::new(), BTreeMap::new());
     let mut from = first;
@@ -190,7 +187,10 @@ fn watch(shared: Arc<Shared>, id: String, code: String, mut cursor: i64, place: 
 /// Continue session `source` in a new session of `kind` (or, with `again`, in the one an earlier request made).
 pub(super) fn run(shared: &Arc<Shared>, source: &str, kind: &str, again: Option<&str>) -> Reply {
     let kind = program(kind).ok_or("bad_request")?;
-    let from = source_of(shared, source, kind)?;
+    let from = source_of(shared, source)?;
+    if from.provider == kind {
+        return Err("bad_request"); // the picture screen offers the other programs only; in the same program a session is renewed (`renewed.rs`)
+    }
     let target = again.map(|id| claimed(shared, id, &from.id, kind)).transpose()?;
     let place = Waiting::take().ok_or("busy")?;
     let (records, first) = read_records(&from)?;

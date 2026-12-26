@@ -165,7 +165,7 @@ fn the_start_says_initialize_with_the_version_the_host_gave_then_opens_the_conve
     assert_eq!(methods(&opened), ["initialize", "session/new"], "no prompt before the person speaks");
     let messages = sent(&opened);
     assert_eq!(messages[0]["params"]["clientInfo"], json!({"name": "lico", "version": "9.9.9"}), "the version of the program, not of the component");
-    assert_eq!(messages[1]["params"], json!({"cwd": work.to_string_lossy(), "mcpServers": [server]}));
+    assert_eq!(messages[1]["params"], json!({"cwd": work.to_string_lossy(), "mcpServers": [server], "_meta": {"antigravity": {"eagerMcpServers": ["lico"]}}}));
     assert!(opened.contains(&Effect::Session("sess-1".into())) && opened.contains(&Effect::Model("gemini-4-neon-high".into())));
     assert_eq!(host.attached.lock().unwrap().len(), 1, "the process is the session's once");
     link.send_input("r1", "hello").unwrap();
@@ -272,6 +272,22 @@ fn a_switch_goes_to_the_program_and_its_answer_comes_back_as_an_effect_for_the_t
     let Some(Effect::Chosen { token, what, value, result }) = all.iter().find(|e| matches!(e, Effect::Chosen { .. })) else { unreachable!() };
     assert_eq!((token.as_str(), what.as_str(), value.as_str()), ("lico-opt-1", "model", "neon"));
     assert_eq!(result.as_ref().unwrap()["configOptions"][0]["currentValue"], "neon");
+    link.stop();
+}
+
+#[test]
+fn words_that_join_reach_the_program_while_its_turn_runs_and_others_wait_for_its_end() {
+    let work = dir("join");
+    let chunk = json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "sess-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "waiting\n"}}}});
+    let host = seen(Ok(begin(&work)), Policy::Ask(1));
+    let mut link = Agy::new(program(&work, "", &format!("3) {} ;;\n  4) {}; {} ;;", say(chunk), turn_end(3), turn_end(4))), Vec::new()).start(host.clone()).unwrap();
+    link.send_input("r1", "go").unwrap();
+    waited_for(&host, "the first turn to be taken up", |e| matches!(e, Effect::Observed(_)));
+    link.send_input("r2", "of its own").unwrap();
+    link.join_input("r3", "joined").unwrap();
+    let all = waited_for(&host, "the end of the turn", |e| matches!(e, Effect::Turn { .. }));
+    let order: Vec<Effect> = all.into_iter().filter(|e| matches!(e, Effect::Submitted(_) | Effect::Joined | Effect::Turn { .. })).take(4).collect();
+    assert_eq!(order, [Effect::Submitted("r1".into()), Effect::Submitted("r3".into()), Effect::Joined, Effect::Turn { ok: true, more: true }]);
     link.stop();
 }
 

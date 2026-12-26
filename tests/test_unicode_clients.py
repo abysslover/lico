@@ -83,7 +83,7 @@ def test_untrusted_output_cannot_act_on_the_display_or_clipboard(name):
             # the host's own record of the output carries none of the control sequences
             records = texts(log, sid)
             assert not any(c in line for line in records for c in DANGEROUS)
-            assert all(len(line.encode()) <= 4096 for line in records)         # a very long line is cut
+            assert all(len(line.encode()) <= 64 * 1024 for line in records)    # a line has a bound
             # the client did not obey any of them: nothing owns the clipboard, the title is unchanged
             assert reader.selection_owner("CLIPBOARD") == 0 and reader.selection_owner("PRIMARY") == 0
             assert window_title(xvfb.display) == title_before and "pwned" not in window_title(xvfb.display)

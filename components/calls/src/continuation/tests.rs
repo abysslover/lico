@@ -199,6 +199,7 @@ fn the_conventions_of_the_window_for_what_a_line_is_are_the_ones_used_here() {
         ("[tool pane] done", Kind::Tool),
         ("[tool error]", Kind::Other),
         ("[patch] a.rs", Kind::Tool),
+        ("[auto-allowed] run: ls", Kind::Tool),
         ("[3 more lines]", Kind::Tool),
         ("[a long line is cut]", Kind::Tool),
         ("$ ls", Kind::Tool),

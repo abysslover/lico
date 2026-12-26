@@ -45,6 +45,7 @@ def host_of(directory, *more):
 def world():
     with private_dir() as directory:
         host, log, received = host_of(directory)
+        ProtoConn(host.socket).call(op="settings.set", agent_talk=False)  # these tests are about the question; the default (M31-P07j) has a test of its own
         try:
             yield World(directory, host, log, received)
         finally:
@@ -558,6 +559,7 @@ def test_nothing_the_host_made_under_the_folders_it_was_given_is_open_to_a_group
 def test_the_flag_that_once_let_a_test_send_without_the_question_opens_nothing():
     with private_dir() as directory:
         host, log, received = host_of(directory, "--tool-send-without-approval")
+        ProtoConn(host.socket).call(op="settings.set", agent_talk=False)
         try:
             world = World(directory, host, log, received)
             caller, generation = world.session(name="writer")
@@ -568,5 +570,24 @@ def test_the_flag_that_once_let_a_test_send_without_the_question_opens_nothing()
             assert call(world.config(caller), "sessions")[0] is False, "the list is not behind the question"
             assert decide(world, caller, generation, number, "allow")["outcome"] == "done"
             wait_for(lambda: heads(log, target))
+        finally:
+            host.stop()
+
+
+def test_by_default_a_send_and_a_history_go_through_with_no_question_and_the_setting_brings_the_question_back():
+    with private_dir() as directory:
+        host, log, received = host_of(directory)
+        try:
+            world, conn = World(directory, host, log, received), ProtoConn(host.socket)
+            caller, _ = world.session(name="writer")
+            target, _ = world.session(name="docs")
+            assert "agent_talk" not in conn.call(op="status")["settings"], "allowed is the default: nothing to say"
+            for tool, more in (("send", {"to": target, "text": "hello"}), ("history", {"session": target})):
+                failed, text = call(world.config(caller), tool, **more)
+                assert failed is False and "approval" not in text, (tool, text)
+            wait_for(lambda: heads(log, target))
+            conn.call(op="settings.set", agent_talk=False)
+            assert conn.call(op="status")["settings"]["agent_talk"] is False
+            asked(world, caller, target, "once more")
         finally:
             host.stop()

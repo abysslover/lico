@@ -5,5 +5,5 @@ pub mod injected;
 mod messages;
 mod said;
 
-pub use messages::{claude_msg_text, codex_msg_text, is_codex_system_text};
+pub use messages::{claude_msg_text, claude_update, codex_msg_text, is_codex_system_text};
 pub use said::{read_turns, Sayings, Turn};

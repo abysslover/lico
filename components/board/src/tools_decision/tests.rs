@@ -17,10 +17,10 @@ fn call(b: &mut Board, who: &str, v: Value) -> Result<Value, String> {
     run(b, who, &args(v)).map(|text| serde_json::from_str(&text).unwrap())
 }
 
-const OPTIONS: &str = r#"[{"id":"A","text":"yes, deploy now","pro":"fast"},{"id":"B","text":"no"}]"#;
+const OPTIONS: &str = r#"[{"id":"A","text":"yes, deploy now","pro":"fast"},{"id":"B","text":"no","con":"another day"}]"#;
 
 fn ask(b: &mut Board, who: &str, title: &str) -> i64 {
-    call(b, who, json!({"action": "ask", "title": title, "options": OPTIONS})).unwrap()["card"].as_i64().unwrap()
+    call(b, who, json!({"action": "ask", "title": title, "options": OPTIONS, "recommend": "A"})).unwrap()["card"].as_i64().unwrap()
 }
 
 #[test]
@@ -41,6 +41,22 @@ fn the_asker_is_the_caller_whatever_the_arguments_say() {
     let mut b = board();
     let id = call(&mut b, "s1", json!({"action": "ask", "title": "t", "asker": "s2", "session": "s2"})).unwrap()["card"].as_i64().unwrap();
     assert_eq!(b.card_get(id).unwrap().asker, "s1", "there is no argument that names who asks");
+}
+
+#[test]
+fn a_question_with_options_says_what_speaks_for_each_and_which_one_the_asker_would_take() {
+    let mut b = board();
+    let mut ask = |options: &str, recommend: &str| call(&mut b, "s1", json!({"action": "ask", "title": "t", "options": options, "recommend": recommend}));
+    for bad in ["", "I would wait", "AB. both", "C"] {
+        let said = ask(OPTIONS, bad).unwrap_err();
+        assert!(said.starts_with("recommend: ") && said.contains("(A, B)"), "{bad:?}: {said}");
+    }
+    let said = ask(r#"[{"id":"A","text":"yes","pro":"fast"},{"id":"B","text":"no"}]"#, "A").unwrap_err();
+    assert!(said.starts_with("options: ") && said.ends_with("B has neither"), "{said}");
+    for good in ["A", "b: it can wait", "A\u{c548}\u{c774} \u{b0ab}\u{c2b5}\u{b2c8}\u{b2e4}"] {
+        assert!(ask(OPTIONS, good).is_ok(), "{good}");
+    }
+    assert!(ask("", "").is_ok(), "a question in the person's own words needs neither");
 }
 
 #[test]
@@ -88,7 +104,7 @@ fn only_the_asker_acks_withdraws_or_replaces_and_the_other_hears_that_the_card_i
 fn a_replace_gives_the_new_number_and_the_old_one_is_withdrawn() {
     let mut b = board();
     let id = ask(&mut b, "s1", "Deploy?");
-    let got = call(&mut b, "s1", json!({"action": "replace", "card": id.to_string(), "title": "Deploy the staging build?", "options": OPTIONS})).unwrap();
+    let got = call(&mut b, "s1", json!({"action": "replace", "card": id.to_string(), "title": "Deploy the staging build?", "options": OPTIONS, "recommend": "A"})).unwrap();
     assert_eq!((got["replaces"].as_i64(), got["state"].as_str()), (Some(id), Some("open")));
     assert_eq!(b.card_get(id).unwrap().state, "withdrawn");
     assert_eq!(b.card_get(got["card"].as_i64().unwrap()).unwrap().replaces, id);

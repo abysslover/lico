@@ -568,7 +568,7 @@ impl App {
         }
     }
 
-    fn sidebar_open_external(&mut self, target: &str, display_name: &str) {
+    pub(super) fn sidebar_open_external(&mut self, target: &str, display_name: &str) {
         let custom = std::env::var("LICO_OPEN_CMD").ok().filter(|s| !s.trim().is_empty());
         let notice = if let Some(cmd) = custom {
             if spawn_external_cmd(&cmd, target) {

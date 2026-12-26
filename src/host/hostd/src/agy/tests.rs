@@ -122,7 +122,7 @@ fn a_session_bound_to_an_account_is_started_in_the_home_of_that_account() {
 }
 
 #[test]
-fn the_tool_bot_is_given_to_the_bots_place_with_a_key_that_ends_with_the_surface_and_named_in_the_note_only_then() {
+fn every_session_is_given_the_tool_server_with_a_key_that_ends_with_the_surface_and_the_note_names_the_tool_bot_in_the_bots_place_only() {
     let mut shared = world("tool");
     let state = shared.cfg.registry_dir.parent().unwrap().to_path_buf();
     Arc::get_mut(&mut shared).unwrap().cfg.job_bin = std::env::current_exe().unwrap();
@@ -143,9 +143,9 @@ fn the_tool_bot_is_given_to_the_bots_place_with_a_key_that_ends_with_the_surface
     std::fs::create_dir_all(&folder).unwrap();
     let plain = session_of(&shared, "s6a6a6a6", 0);
     plain.lock().unwrap().settings.cwd = Some(folder.to_string_lossy().into_owned());
-    let none = surface(&shared, &plain);
-    assert!(none.begin().unwrap().servers.is_empty(), "a session in a folder that is no Bot's is offered no tool");
-    assert!(none.note().is_none_or(|note| !note.contains("mcp_lico_bot")), "and is told of none");
+    let host = surface(&shared, &plain);
+    assert_eq!(host.begin().unwrap().servers.len(), 1, "a session in a folder that is no Bot's has the tools of talk (M31-P06b)");
+    assert!(host.note().is_none(), "and is told nothing of a place");
 }
 
 #[test]
@@ -253,6 +253,25 @@ fn a_turn_ends_one_input_less_not_busy_when_none_follows_and_what_was_asked_is_o
     host.apply(&wire.wire, 100, false, vec![Effect::Turn { ok: false, more: false }]);
     assert!(!session.lock().unwrap().busy);
     assert_eq!(wire.pending.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[test]
+fn words_that_joined_the_turn_are_one_input_less_and_the_turn_goes_on_with_its_tokens_kept() {
+    let shared = world("joined");
+    let session = session_of(&shared, "sjjjjjjj", 100);
+    let host = surface(&shared, &session);
+    let wire = loose(2);
+    let before = {
+        let mut s = session.lock().unwrap();
+        s.set_busy(true);
+        s.peer_turn.turn_fifo.extend([None, None]);
+        s.finished_seq
+    };
+    host.apply(&wire.wire, 100, false, vec![Effect::Usage { input: 100, output: 10 }, Effect::Joined, Effect::Usage { input: 30, output: 5 }]);
+    let s = session.lock().unwrap();
+    assert_eq!((s.busy, s.finished_seq, s.peer_turn.turn_fifo.len()), (true, before, 1), "no end of a turn: nothing says that the session is done");
+    assert_eq!(wire.pending.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(crate::tokens::persisted_pair(&s.id), Some((130, 15)));
 }
 
 #[test]

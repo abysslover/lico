@@ -128,6 +128,8 @@ pub(crate) enum Look {
     Row { mark: Mark, cells: Vec<String>, open: bool, focused: bool },
     /// A round choice with its words and the small tag after them (`recommended`, `Your answer`, `Earlier`).
     Radio { on: bool, label: String, tag: String, focused: bool },
+    /// A further line of the choice above it (what speaks for it, against it): it is part of the same box (`M31-P07n`).
+    More(String),
     /// A tick box.
     Check { on: bool, label: String, focused: bool },
     /// A button with its words.
@@ -150,7 +152,7 @@ impl Look {
                 }
             }
             Look::Row { focused, .. } | Look::Radio { focused, .. } | Look::Check { focused, .. } | Look::Button { focused, .. } | Look::Pager { focused, .. } => *focused = true,
-            Look::Plain | Look::Counts | Look::Head(_) | Look::Said(_) | Look::Note => {}
+            Look::Plain | Look::Counts | Look::Head(_) | Look::Said(_) | Look::More(_) | Look::Note => {}
         }
     }
 }

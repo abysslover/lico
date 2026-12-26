@@ -40,8 +40,27 @@ fn why(error: Error) -> String {
     }
 }
 
+/// A question with options helps the person only when it says what speaks for and against each and which one the asker would take (the owner's words of 2026-12-25). Options that are no
+/// valid list are left to the board, which says so.
+fn weighed(options: &str, recommend: &str) -> Result<(), String> {
+    let list: Vec<Value> = serde_json::from_str(options).unwrap_or_default();
+    let ids: Vec<&str> = list.iter().filter_map(|o| o["id"].as_str()).filter(|id| !id.is_empty()).collect();
+    if ids.is_empty() || ids.len() < list.len() {
+        return Ok(());
+    }
+    if let Some(bare) = list.iter().find(|o| ["pro", "con"].iter().all(|k| o[*k].as_str().unwrap_or_default().trim().is_empty())) {
+        return Err(format!("options: say what speaks for (`pro`) or against (`con`) every option; {} has neither", bare["id"].as_str().unwrap_or_default()));
+    }
+    let named = |id: &&str| recommend.get(..id.len()).is_some_and(|head| head.eq_ignore_ascii_case(id)) && !recommend[id.len()..].starts_with(|c: char| c.is_ascii_alphanumeric());
+    if !ids.iter().any(named) {
+        return Err(format!("recommend: begin with the id of the option you would take ({}) and say why, as in `{}. it is the smallest change`", ids.join(", "), ids[0]));
+    }
+    Ok(())
+}
+
 fn ask_of<'a>(arguments: &'a Map<String, Value>, asker: &'a str) -> Result<Ask<'a>, String> {
     let options = arg(arguments, "options")?;
+    weighed(options, arg(arguments, "recommend")?)?;
     Ok(Ask {
         title: arg(arguments, "title")?,
         body: arg(arguments, "body")?,

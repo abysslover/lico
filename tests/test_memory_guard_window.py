@@ -1,5 +1,5 @@
-"""M19-P01: the memory guard in the window. A simulator session holds a known amount in its agent; its figure turns orange at 400 MB and red at 500 MB by the largest process, and a click
-on a RED session asks once whether to end it and resume it (the conversation resumes; tool jobs that were running are lost). Pictures go to LICO_M19_SCREENS when it is set."""
+"""The marks of a session in the window: memory (M19-P01), which is information, and context (M31-P07v), which asks. A simulator session holds a known amount in its agent, or says how many tokens its
+conversation holds; over the person's limit of 200,000 the square is red and a question comes over the conversation. Pictures go to LICO_M19_SCREENS when it is set."""
 import os
 from pathlib import Path
 
@@ -36,6 +36,8 @@ def run(mib, check, auto_close=False, stall_s=None, env_extra=None):
         looks = {"LICO_MEMORY_EVERY_MS": "500"}   # the host looks at the memory twice a second here, not every three seconds (the knob only ever shortens)
         with ProductWindow(host_binary=LICO, host_args=args, before_window=session, env_extra={**looks, **(env_extra or {})}) as w:
             conn, sid, generation = Conn(w.socket), made["sid"], made["generation"]
+            if not mib:                                       # the context is what is looked at, not the memory
+                return check(w, conn, sid, None)
             begin(conn, sid, generation, f"hold:{mib}:0:0")
             if auto_close:
                 # with the short quiet time the guard may close the session before a poll here has seen the red figure (the host looks every three seconds, the guard acts at the next look at the status): the check waits for the resume itself, from the generation the session started with
@@ -65,61 +67,107 @@ def settle(w):
         time.sleep(1.2)
 
 
-def test_a_session_holding_45_mb_is_orange_and_a_click_asks_nothing():
-    def check(w, conn, sid, figure):
-        assert 40 * 1024 <= figure["max_rss_kb"] < 60 * 1024, figure
-        w.click(*centre(tab_rect(w, sid)))
-        wait_for(lambda: w.ui()["selected"] == sid)
-        wait_for(lambda: "M" in w.ui()["memory"]["total"] and int(w.ui()["memory"]["total"].split("sessions ")[1].split("M")[0]) >= 20)
-        settle(w)
-        assert w.ui()["panel"] is None, "orange asks nothing"
-        shot(w, "1_orange.png")
-    run(22, check)
-
-
-def test_a_click_on_a_red_session_asks_once_n_keeps_it_y_ends_and_resumes_it_to_a_clean_process_and_the_session_is_left_alone_meanwhile():
-    """One test for the whole red flow (each heavy session holds over 500 MB: the suite's memory bound is why they are not one test each)."""
+def test_much_memory_colours_the_round_mark_and_asks_nothing_and_a_close_by_the_guard_is_its_own():
+    """Memory is information (the owner's words of 2026-12-26): a session that holds much of it does so for its work, and nothing is asked."""
     def check(w, conn, sid, figure):
         import time
         assert figure["max_rss_kb"] >= 60 * 1024, figure
-        assert conn.call(op="status")["memory_limits"] == {"warn_mb": 40, "limit_mb": 60, "stall_s": 3}, "the host sends the owner's limits, and the stall time, in every status reply"
+        status = conn.call(op="status")
+        assert status["memory_limits"] == {"warn_mb": 40, "limit_mb": 60, "stall_s": 3}, "the host sends the owner's limits, and the stall time, in every status reply"
+        assert status["context_limits"] == {"warn": 160000, "limit": 200000}
         window_sees(w, 60)
         w.click(*centre(tab_rect(w, sid)))
-        panel = wait_for(lambda: w.ui()["panel"], timeout=30)
-        text = str(panel)
-        assert "limit 60" in text and "End it and continue" in text and "tool jobs that were running are lost" in text, text
-        settle(w)
-        shot(w, "2_red_question.png")
-        w.key("n")                                         # cancel: the session opens as usual and stays as it is (no switch is on: nothing else touches it)
-        wait_for(lambda: w.ui()["panel"] is None, timeout=30)
-        assert status_of(conn, sid)["state"] == "running" and status_of(conn, sid)["memory"]["max_rss_kb"] >= 60 * 1024
-        w.click(*centre(tab_rect(w, sid)))
+        wait_for(lambda: w.ui()["selected"] == sid)
         time.sleep(0.8)
-        assert w.ui()["panel"] is None, "once for each red episode"
+        assert w.ui()["panel"] is None, "a red memory mark asks nothing"
         settle(w)
-        shot(w, "3_red_after_cancel.png")
-        # the guard's own close records who closed it and a resume clears it; the figure drops, so the red episode ends
+        shot(w, "1_red_memory_asks_nothing.png")
+        # the guard's own close records who closed it and a resume clears it
         reply = conn.call(op="session.close", session=sid, generation=status_of(conn, sid)["generation"], by="guard")
         assert reply["ok"] == 1 and status_of(conn, sid)["closed_by"] == "guard", reply
         reply = conn.call(op="session.resume", session=sid, generation=reply["generation"])
         assert reply["ok"] == 1 and "closed_by" not in status_of(conn, sid), reply
-        wait_for(lambda: (m := status_of(conn, sid).get("memory")) and m["max_rss_kb"] < 40 * 1024 and m, timeout=40)
     run(70, check, stall_s=3)
 
 
-def test_y_on_the_question_ends_the_session_and_resumes_it_to_a_clean_process():
-    def check(w, conn, sid, figure):
-        before = status_of(conn, sid)
-        window_sees(w, 60)
+def line_of(w, words):
+    """The place of the line of the question that holds `words`, once the question is painted: the window says what it asks a frame before it has drawn it."""
+    body = w.ui()["panel"]["body"]
+    at = next(i for i, text in enumerate(body) if words in text)
+    return centre(wait_for(lambda: next((line["rect"] for line in w.ui()["panel"]["over_chat"] if line["line"] == at), None)))
+
+
+def fill(conn, sid, tokens, rid):
+    """A turn after which the conversation holds `tokens` of a window of 1.05M (the simulator says it as the program does)."""
+    begin(conn, sid, status_of(conn, sid)["generation"], f"tokens:{tokens}:10:0:1050000", rid=rid)
+    wait_for(lambda: (status_of(conn, sid).get("context") or {}).get("used") == tokens)
+
+
+def asked(w):
+    return wait_for(lambda: (p := w.ui()["panel"]) and p["title"] == "Context" and p, timeout=30)
+
+
+def card_of(w, sid, level):
+    """The card of the session in the Chats tab, once its square says `level`."""
+    return wait_for(lambda: next((c for c in w.ui()["sidebar"].get("chats_entries", []) if c["open_session"] == sid and c["context"] == level), None), timeout=30)
+
+
+def test_a_conversation_over_the_persons_limit_has_a_red_square_and_asks_what_to_do_once():
+    """The case the owner showed: 301k of a window of 1.05M are 29 percent, and over his limit of 200k."""
+    def check(w, conn, sid, _):
+        import time
         w.click(*centre(tab_rect(w, sid)))
-        wait_for(lambda: w.ui()["panel"], timeout=30)
-        w.key("y")
-        wait_for(lambda: w.ui()["panel"] is None, timeout=30)
-        after = wait_for(lambda: (s := status_of(conn, sid)) and s["state"] == "running" and s.get("memory") and s["memory"]["max_rss_kb"] < 40 * 1024 and s, timeout=40)
-        assert after["generation"] > before["generation"] and "closed_by" not in after, (before["generation"], after)
+        wait_for(lambda: w.ui()["selected"] == sid)
+        w.click(*centre(w.ui()["sidebar"]["chats_tab_rect"]))
+        fill(conn, sid, 170000, "f1")
+        square = card_of(w, sid, "orange")
+        assert square["memory"] == "ok" and square["context_rect"][2] <= square["glyph_rect"][0] and square["folder_rect"][2] <= square["context_rect"][0], square
+        assert w.ui()["panel"] is None, "near the limit asks nothing"
+        fill(conn, sid, 301000, "f2")
+        text = str(asked(w))                                  # it comes by itself for the session in front
+        assert "This conversation holds 301k tokens; your limit is 200k." in text, text
+        for line in ("C  Compact", "E  Exit and Continue   (recommended)", "X  Exit", "N  Not now"):
+            assert line in text, text
+        assert any("token usage reported" in row for row in w.ui()["screen"]), "the conversation stays in sight behind the question"
+        wait_for(lambda: (t := w.ui()["telemetry"]) and (t["context_text"], t["context_level"]) == ("Ctx:29% (301k/1.05M)", "critical"), timeout=30)
         settle(w)
-        shot(w, "4_after_end_and_resume.png")
-    run(70, check)
+        shot(w, "2_context_question.png")
+        w.key("n")
+        wait_for(lambda: w.ui()["panel"] is None, timeout=30)
+        card = card_of(w, sid, "red")
+        time.sleep(1.2)
+        assert w.ui()["panel"] is None, "once each time it goes over"
+        settle(w)
+        shot(w, "3_red_square.png")
+        w.click(*centre(card["context_rect"]))                # the square asks again whenever the person wants
+        asked(w)
+        w.key("c")
+        wait_for(lambda: any(row.startswith("[compacted]") for row in w.ui()["screen"]), timeout=30)
+        assert status_of(conn, sid)["context"]["used"] == 9000 and status_of(conn, sid)["generation"] == 1, "nothing was ended"
+        card_of(w, sid, "ok")
+    run(0, check)
+
+
+def test_exit_and_continue_goes_on_in_an_empty_context_and_exit_ends_the_session_and_keeps_the_conversation():
+    def check(w, conn, sid, _):
+        w.click(*centre(tab_rect(w, sid)))
+        wait_for(lambda: w.ui()["selected"] == sid)
+        fill(conn, sid, 301000, "f1")
+        asked(w)
+        before = status_of(conn, sid)
+        w.click(*line_of(w, "The program starts again with an empty context"))     # the line under the choice is part of it
+        wait_for(lambda: w.ui()["panel"] is None, timeout=30)
+        after = wait_for(lambda: (s := status_of(conn, sid)) and s["state"] == "running" and s["generation"] > before["generation"] and s, timeout=30)
+        assert after["name"] == before["name"] and (after.get("context") or {}).get("used", 0) != 301000, after
+        wait_for(lambda: any(row.startswith("[new context]") for row in w.ui()["screen"]), timeout=30)
+        settle(w)
+        shot(w, "4_after_exit_and_continue.png")
+        fill(conn, sid, 250000, "f2")
+        asked(w)
+        w.key("x")
+        wait_for(lambda: status_of(conn, sid)["state"] == "disconnected", timeout=30)
+        wait_for(lambda: all(t["session"] != sid for t in w.ui()["tabs"]["items"]), timeout=30)
+    run(0, check)
 
 
 def test_with_the_owners_switch_on_an_idle_red_session_is_closed_and_resumed_by_the_guard_and_nothing_else_is_touched():

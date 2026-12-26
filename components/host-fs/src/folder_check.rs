@@ -6,7 +6,7 @@ use lico_core::core::Shared;
 use lico_util::shape::valid_path_shape;
 use std::path::Path;
 
-/// The folder a person picked, checked: absolute, present, a directory, listable, and neither equal to nor inside
+/// The folder a person picked, checked: absolute, answering, present, a directory, listable, and neither equal to nor inside
 /// (symbolic links resolved) any directory of the host's own state or the scratch workspaces. A folder that
 /// contains them (a home folder) is allowed. Returns the canonical path.
 pub fn check_folder(shared: &Shared, text: &str) -> Result<String, &'static str> {
@@ -16,6 +16,9 @@ pub fn check_folder(shared: &Shared, text: &str) -> Result<String, &'static str>
     let path = Path::new(text);
     if !path.is_absolute() {
         return Err("folder_not_absolute");
+    }
+    if !lico_reach::answers(path, lico_reach::PATIENCE) {
+        return Err(lico_reach::SILENT); // a folder of the network whose other side is gone: only it is refused (`M31-P07w`)
     }
     let canonical = std::fs::canonicalize(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "folder_missing" } else { "folder_unreadable" })?;
     if !canonical.is_dir() {

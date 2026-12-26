@@ -1,4 +1,4 @@
-# lico-bots 0.0.2 - specification
+# lico-bots 0.0.3 - specification
 
 Written for: `lico-bots 0.0.1` (M28-P04). The code is the three modules that lived in the host library as `bots`, `bot_memory` and `bot_cli`, moved verbatim with their 49 unit tests (`bots` 27, `bot_memory` 14, `bot_cli` 8). One assertion of one test, the one that reads `slash::ask_text`, went to the host as a test of its own (`slash_tests`).
 

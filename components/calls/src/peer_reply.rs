@@ -41,7 +41,7 @@ pub fn flush_deferred(s: &mut Session) {
             link.send_input(&item.request_id, &item.send_text).map(|()| s.set_busy(true))
         } else if let Some(program) = lico_core::program::of_link(s) {
             let busy = s.codex.is_some(); // a Codex turn is marked busy here; a Claude turn marks itself
-            program.send_input(s, &item.request_id, &item.send_text, None).map(|()| if busy { s.set_busy(true) })
+            program.send_input(s, &item.request_id, &item.send_text, Vec::new()).map(|()| if busy { s.set_busy(true) })
         } else if let Some(tx) = s.input_tx.as_ref() {
             let line = format!("I {} {}", item.request_id, lico_util::hex::hex(item.send_text.as_bytes()));
             match tx.try_send(line) {

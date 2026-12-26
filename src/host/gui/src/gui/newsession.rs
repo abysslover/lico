@@ -185,6 +185,7 @@ fn refusal(code: &str) -> String {
         "folder_missing" => "That folder does not exist.".into(),
         "folder_not_directory" => "That path is not a folder.".into(),
         "folder_unreadable" => "That folder cannot be read.".into(),
+        "folder_not_answering" => super::files_render::SILENT.into(),
         "folder_protected" => "Lico keeps its own files there: choose another folder.".into(),
         "ssh_unreachable" => "Could not connect to that SSH host (unreachable, removed, or SSH auth failed).".into(),
         "worktree_needs_folder" => "Choose a git repository folder before asking for a worktree.".into(),
@@ -734,7 +735,7 @@ impl App {
             let id = reply["session"].as_str().unwrap_or("").to_string();
             self.panel_close();
             self.send("{\"op\":\"status\"}");
-            self.ui.scroll = 0;
+            (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
             self.show(&id, None);
             self.persist_workspace(created_cwd.as_deref(), Some("session"), Some(&id));
             if let Some(warning) = crate::gui::ui::memrow::new_session_warning(&self.ui.mem) {

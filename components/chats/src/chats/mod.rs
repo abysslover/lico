@@ -3,6 +3,7 @@
 //! for both local and `[ssh: <host>]` accounts (`M07-P03`).
 
 mod agy;
+pub mod archived;
 pub mod agy_history;
 pub mod follow;
 mod held;
@@ -12,6 +13,7 @@ mod kin;
 mod latest;
 mod live;
 mod model;
+pub use model::Last;
 mod others;
 mod seed;
 mod turns;
@@ -68,7 +70,7 @@ const MAX_HEAD_BYTES: u64 = 64 * 1024;
 const MAX_CODEX_HEAD_BYTES: u64 = 512 * 1024;
 pub(super) const MAX_SEED_BYTES: u64 = 256 * 1024;
 pub(super) const MAX_SEED_TURNS: usize = 24;
-pub(super) const MAX_LINES_PER_TURN: usize = 16;
+pub(super) const MAX_LINES_PER_TURN: usize = 2000; // the bytes of the end that is read bound it first; 16 lines hid most of a long saying (`M31-P07q`)
 
 #[derive(Clone, Debug)]
 pub struct ChatItem {
@@ -102,6 +104,12 @@ fn matches_query(it: &ChatItem, query: &str) -> bool {
         || it.provider_session.to_lowercase().contains(query)
         || it.provider.to_lowercase().contains(query)
         || it.account_label.as_deref().is_some_and(|l| l.to_lowercase().contains(query))
+        || (query == "archived" && archived::is(&it.provider, &it.provider_session)) // the word a card of one says: all that are archived
+}
+
+/// When a chat was last written: by its record or, when later, by the session of Lico that has it. An archived one is only looked at there, which does not make it new (`M31-P07o`).
+fn later(it: &ChatItem, by_session: u64) -> u64 {
+    if archived::is(&it.provider, &it.provider_session) { it.updated_at } else { it.updated_at.max(by_session) }
 }
 
 /// A remembered page as an item of the list: the provider `browser`, the address as its session, the title (the address when the page had none), the time it was last shown.
@@ -253,6 +261,7 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
     let mut open_by_prov: HashMap<(String, String, String), (String, &'static str, Option<String>, u64)> = HashMap::new();
     let sessions_list = shared.sessions.read().unwrap().clone();
     let mut host_candidates: Vec<ChatItem> = Vec::new();
+    let mut named: HashMap<String, String> = HashMap::new(); // the names the person gave, by session
     for arc_s in &sessions_list {
         let s = arc_s.lock().unwrap();
         if s.purged || !matches!(s.provider, "claude" | "codex" | "agy") { // (`agy`, M25-P05: a session of Lico's is listed like the others, with no account)
@@ -266,6 +275,9 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
             .filter(|id| valid_provider_session(id))
             .unwrap_or_else(|| s.id.clone());
         let explicit_or_auto = s.settings.name.clone().or_else(|| s.auto_title.clone());
+        if let Some(name) = s.settings.name.as_deref().and_then(derive_auto_title) {
+            named.insert(s.id.clone(), name);
+        }
         let updated = s.last_active_at.max(s.state_at);
         let map_key = (s.provider.to_string(), acc_key.clone(), prov_sid.clone());
         let replace = match open_by_prov.get(&map_key) {
@@ -460,7 +472,7 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
         merged
             .entry(key)
             .and_modify(|existing| {
-                existing.updated_at = existing.updated_at.max(cand.updated_at);
+                existing.updated_at = later(existing, cand.updated_at);
                 existing.open_session = cand.open_session.clone();
                 existing.open_state = cand.open_state;
             })
@@ -479,7 +491,7 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
             item.open_session = Some(sid.clone());
             item.open_state = Some(st);
             item.deleted = false; // a tab of Lico holds it: there is something to open
-            item.updated_at = item.updated_at.max(*upd);
+            item.updated_at = later(item, *upd);
             if let Some(t) = custom_title.as_deref().and_then(derive_auto_title) {
                 item.title = t;
             }
@@ -501,13 +513,23 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
     }
     // the conversations of `agy` (M23-P04b) join it the same way: the window asks, for this machine's list and no account; the file is read at each ask
     if request.get("agy").and_then(Value::as_bool).unwrap_or(false) && scope == Scope::All && account_filter.is_none() {
-        for mut it in agy::home().map(|home| agy::load(&home)).unwrap_or_default().into_iter().map(agy::item).filter(|it| matches_query(it, &query_norm)) {
-            // a conversation that a session of Lico's holds is one card, with that session on it (`M25-P05`): the file gives the rest
-            if let Some(held) = all_items.iter().position(|x| x.provider == "agy" && x.provider_session == it.provider_session) {
-                let held = all_items.swap_remove(held);
-                (it.open_session, it.open_state, it.updated_at) = (held.open_session, held.open_state, it.updated_at.max(held.updated_at));
+        for mut it in agy::home().map(|home| agy::load(&home)).unwrap_or_default().into_iter().map(agy::item) {
+            // a conversation that a session of Lico's holds is one card, with that session on it (`M25-P05`) and the name the person gave it (M31-P07i): the file gives the rest
+            let held = open_by_prov.iter().find(|(key, _)| key.0 == "agy" && key.2 == it.provider_session).map(|(_, held)| held);
+            if let Some((sid, st, _, updated)) = held {
+                (it.open_session, it.open_state, it.updated_at) = (Some(sid.clone()), Some(*st), later(&it, *updated));
+                it.title = named.get(sid).cloned().unwrap_or(it.title);
             }
-            all_items.push(it);
+            if matches_query(&it, &query_norm) {
+                all_items.retain(|x| x.provider != "agy" || x.provider_session != it.provider_session);
+                all_items.push(it);
+            }
+        }
+    }
+    for it in &mut all_items {
+        let spoken = || it.file.as_deref().and_then(model::spoken).unwrap_or(it.updated_at).min(it.updated_at);
+        if let Some(at) = archived::settled(&it.provider, &it.provider_session, &spoken) {
+            it.updated_at = at; // an archived one keeps the time it was last spoken in (`M31-P07w`)
         }
     }
     all_items.sort_by(|a, b| {
@@ -593,9 +615,9 @@ pub fn homes_of(shared: &Shared, provider: &str, cwd: &str, session: &str, port:
     homes
 }
 
-/// The model the Claude Code conversation `session` last ran on, read from its record on this machine in the home of `account` (`M31-P03`); none for another
-/// provider, a record that is not here or cannot be read, and a record that names none.
-pub fn model_of(shared: &Shared, provider: &str, account: Option<&str>, cwd: &str, session: &str, port: &dyn AccountsPort) -> Option<String> {
+/// What the end of the record of the Claude Code conversation `session` says, on this machine in the home of `account`: the model it last ran on (`M31-P03`) and how much it held then
+/// (`M31-P07f`); none for another provider and a record that is not here or cannot be read.
+pub fn last_of(shared: &Shared, provider: &str, account: Option<&str>, cwd: &str, session: &str, port: &dyn AccountsPort) -> Option<Last> {
     let mut request = Map::new();
     request.insert("cwd".into(), json!(cwd));
     let found = if provider == "claude" { collect(shared, &request, port).ok()? } else { return None };
@@ -621,6 +643,7 @@ pub(super) fn item_json(it: &ChatItem) -> Value {
         "live_reason": it.live,
         "subagents": it.subagents,
         "deleted": it.deleted,
+        "archived": archived::is(&it.provider, &it.provider_session),
     })
 }
 

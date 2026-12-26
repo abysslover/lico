@@ -184,3 +184,26 @@ def test_a_click_on_an_agy_card_resumes_the_conversation_as_a_session_that_asks_
             w.click(*centre(card_of(w, A)["rect"]))
             wait_for(lambda: w.ui()["selected"] == made["session"])
             assert len(conn.call(op="status")["sessions"]) == 2 and len(started_as(received)) == 2
+
+
+def test_a_session_made_by_a_command_with_a_name_is_in_the_open_list_under_that_name_at_once_and_a_new_name_too():
+    """M31-P07i (the owner's report of 2026-12-25): with the Chats list open, `session.create` with a name and a conversation to resume, then `session.rename`, asked for by another program."""
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        proj = (root / "proj").resolve()
+        proj.mkdir()
+        received = root / "agy_received.txt"
+        Path(f"{received}.sessions").write_text(json.dumps({A: [{"role": "user", "text": "You are the main of this project"}]}), encoding="utf-8")
+        with ProductWindow(**rig(root, host_args=simulator_args(received))) as w:
+            conn = Conn(w.socket)
+            write_history(Path(w.directory), [prompt("You are the main of this project", 1_760_000_010_000, str(proj), A)])
+            assert [c["title"] for c in agy_cards(w)] == ["You are the main of this project"]
+
+            def shown() -> list:
+                return [(c["title"], c["open_session"]) for c in w.ui()["sidebar"]["chats_entries"] if c["provider"] == "agy"]
+
+            made = conn.call(op="session.create", kind="agy", cwd=str(proj), resume_id=A, name="CVE-Critique")
+            assert made["ok"] == 1, made
+            wait_for(lambda: shown() == [("CVE-Critique", made["session"])])
+            assert conn.call(op="session.rename", session=made["session"], name="Another name")["ok"] == 1
+            wait_for(lambda: shown() == [("Another name", made["session"])])

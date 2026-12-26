@@ -62,7 +62,7 @@ fn ask(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window: &M
     let target_owned = crate::mention::resolve_agent_target(shared, caller, raw_target).map_err(|code| call_limits::refusal(shared, caller, code))?;
     let target = target_owned.as_str();
     let label = described(shared, target).filter(|(_, readable)| *readable).map(|(label, _)| label).ok_or_else(|| call_limits::refusal(shared, caller, "unknown_session"))?;
-    if pending::kept(shared, caller, "history", target) {
+    if pending::may(shared, caller, "history", target) {
         return read(shared, caller, target, wanted);
     }
     let who = format!("reading of the history of session '{label}' ({})", transfer::id7(target));

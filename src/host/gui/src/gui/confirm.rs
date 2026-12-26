@@ -21,8 +21,8 @@ pub enum Act {
     Close,
     CloseTab,
     Delete,
-    /// The memory guard's question on a red session: end it and resume it in one step (M19-P01).
-    MemoryResume,
+    /// The question of a conversation that is over the person's limit (`ctxask.rs`).
+    Context,
     /// The name of a new folder, asked on the input line by the Directories menu (`M24-P10a`); `Ask::cwd` is the folder it is made in.
     NewFolder,
     /// The new name of a row of the Directories list, asked on the input line (`M24-P10b`); `Ask::cwd` is the folder the list shows and `Ask::title` the old name.
@@ -44,8 +44,6 @@ pub struct Ask {
     pub worktree_repo: String,
     pub worktree_exists: bool,
     pub dirty_confirm: bool,
-    /// For `MemoryResume`: the largest process of the session in MB, as the question says it.
-    pub mb: u64,
     /// For `DeleteEntry`: what the row is (a folder with its items, a file with its size, a link), worked out once when the question was asked. For `Delete`: the
     /// computer that keeps the conversation (a Local LLM chat whose work is done on another computer), empty when this computer keeps it.
     pub detail: String,
@@ -81,8 +79,8 @@ impl App {
             (Act::Close, Some("running")) | (Act::CloseTab | Act::Rename | Act::Delete | Act::NewFolder | Act::RenameEntry | Act::DeleteEntry, _) => None,
             (Act::Close, Some("disconnected")) => Some("the session is already closed"),
             (Act::Close, Some(_)) => Some("the session has ended"),
-            (Act::MemoryResume, Some("running")) => None,
-            (Act::MemoryResume, Some(_)) => Some("the session is not running"),
+            (Act::Context, Some("running")) => None,
+            (Act::Context, Some(_)) => Some("the session is not running"),
         }
     }
 
@@ -120,7 +118,7 @@ impl App {
         if double {
             self.run_cmd(Cmd::Rename);
         } else {
-            self.memory_question(&id);
+            self.context_question(&id);
         }
     }
 
@@ -154,9 +152,8 @@ impl App {
             cwd: row.cwd.clone(),
             worktree_branch: row.worktree_branch.clone(),
             worktree_repo: row.worktree_repo.clone(),
-            worktree_exists: row.worktree_exists && act != Act::MemoryResume, // the question has one answer: the worktree is kept
+            worktree_exists: row.worktree_exists && act != Act::Context, // the question has one answer: the worktree is kept
             dirty_confirm: false,
-            mb: row.max_rss_kb / 1024,
             detail: match act {
                 Act::Rename if !row.bot.is_empty() => "bot".to_string(), // a Bot session: the hint says an empty name goes back to Bot
                 Act::Delete if row.provider == "local" => row.ssh_host.clone(), // its record is in the home of that computer, for every Lico that opened it
@@ -181,13 +178,13 @@ impl App {
     }
 
     /// The host does it; the window follows: a deleted session leaves the list, the screen and the draft box, a closed one stays.
-    fn ask_do(&mut self, ask: &Ask, name: &str, worktree: Option<&str>, force_dirty: bool) -> Result<String, (String, String)> {
+    pub(super) fn ask_do(&mut self, ask: &Ask, name: &str, worktree: Option<&str>, force_dirty: bool) -> Result<String, (String, String)> {
         let mut request = match ask.act {
             Act::Rename => json!({"op": "session.rename", "session": ask.session, "name": name}),
             Act::Close => json!({"op": "session.close", "session": ask.session, "generation": ask.generation}),
             Act::CloseTab => json!({"op": "session.close", "session": ask.session, "generation": ask.generation, "hide_tab": true}),
             Act::Delete => json!({"op": "session.purge", "session": ask.session, "generation": ask.generation}),
-            Act::MemoryResume => return self.memory_resume(ask),
+            Act::Context => return Err((String::new(), "the question has its own answers".into())),
             Act::NewFolder | Act::RenameEntry => return Err((String::new(), "a folder or a file is changed by the window, not by the host".into())),
             Act::DeleteEntry => return self.delete_entry_do(ask),
         };
@@ -236,7 +233,7 @@ impl App {
             (Act::CloseTab, Some("keep")) => "Tab closed (worktree kept). Conversation stays in Chats.".into(),
             (Act::CloseTab, _) => "Tab closed. Conversation stays in Chats.".into(),
             (Act::Delete, Some("remove")) => "Session deleted and worktree removed (branch kept).".into(),
-            (Act::MemoryResume, _) => String::new(),
+            (Act::Context, _) => String::new(),
             (Act::NewFolder | Act::RenameEntry | Act::DeleteEntry, _) => String::new(),
             (Act::Delete, Some("keep")) => "Session deleted (worktree kept).".into(),
             (Act::Delete, _) => deleted(&reply),
@@ -278,6 +275,7 @@ impl App {
             }
         }
         self.refresh_list();
+        self.chats_sync_if_open(true); // an open Chats list shows the closed conversation at once, at the place its last word gives it
     }
 
     /// The host deleted a session: the screen leaves it if it was shown, and the list, the draft box and the bookkeeping of the window forget it.
@@ -375,6 +373,9 @@ impl App {
 
     /// Y (or K/R/D on a worktree session) does it, N keeps the session as it is; any other key does nothing.
     pub(crate) fn confirm_key(&mut self, key: char) {
+        if self.context_asked().is_some() {
+            return self.context_key(key);
+        }
         let Some((wt, dirty)) = self.ui.panel.as_ref().and_then(|p| p.ask.as_ref().map(|a| (a.worktree_exists, a.dirty_confirm))) else {
             return;
         };
@@ -409,8 +410,9 @@ impl App {
     pub(crate) fn ask_view(&self, p: &Panel) -> (String, Vec<String>) {
         let Some(ask) = p.ask.as_ref() else { return (String::new(), Vec::new()) };
         let named = format!("\"{}\"", ask.title);
-        if ask.act == Act::MemoryResume {
-            return super::memask::view(ask);
+        if ask.act == Act::Context {
+            let (heading, lines) = self.context_lines(ask);
+            return (heading, lines.into_iter().map(|l| l.text).collect());
         }
         if ask.act != Act::Rename && ask.worktree_exists {
             let verb = match ask.act {
@@ -457,7 +459,7 @@ impl App {
                 ("Rename".into(), vec![format!("Type the new name of {named}."), format!("Enter saves, Esc cancels. {empty}"), "At most 60 characters. Other windows and the command line show the name too.".into()])
             }
             Act::Close | Act::CloseTab => ("Close session".into(), vec![format!("Stop the work of {named} and close it?"), "The turn that is running ends and what it has not said yet is lost.".into(), "The session and its conversation stay; Chats / Ctrl+R brings it back.".into(), String::new(), "Y  stop and close".into(), "N  keep it running".into()]),
-            Act::MemoryResume => super::memask::view(ask),
+            Act::Context => (String::new(), Vec::new()), // (answered above)
             Act::NewFolder => crate::gui::dirmenu::new_folder_view(ask),
             Act::RenameEntry => crate::gui::dirmenu::rename_entry_view(ask),
             Act::DeleteEntry => crate::gui::dirmenu::delete_entry_view(ask),

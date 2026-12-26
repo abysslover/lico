@@ -168,7 +168,7 @@ impl Pair {
 
 /// Lines of every kind: plain, wrapped, Korean, emoji, stacked accents that reach rows above their own, Hebrew, brackets and descenders.
 fn text(n: i64) -> String {
-    match n % 12 {
+    let line = match n % 12 {
         0 => format!("{n}: plain ASCII line with a few words and a number {}", n * 7),
         1 => format!("{n}: fn main() {{ let g = [1, 2, 3]; println!(\"{{:?}}\", g); }} // gjpqy"),
         2 => format!("{n}: 파일을 읽었습니다. 안녕하세요, 테스트 줄입니다 {}", n * 3),
@@ -181,7 +181,8 @@ fn text(n: i64) -> String {
         9 => format!("{n}: ───── box ┌──┐ │ │ └──┘ ▓▒░ ♥ ★"),
         10 => format!("{n}: a very long hangul line {}", "가나다라마바사아자차카타파하 ".repeat(8)),
         _ => format!("{n}: short"),
-    }
+    };
+    line.chars().take(200).collect() // (twelve of them leave old lines on the screen at every scale; a longer one is a step of its own)
 }
 
 fn lines(from: i64, count: usize) -> Vec<String> {
@@ -189,8 +190,8 @@ fn lines(from: i64, count: usize) -> Vec<String> {
 }
 
 fn script(scale: f32) {
-    // the window has about 40 rows at every scale, so that a burst of twelve lines leaves old lines on the screen (M24-P09: the toolbar is 36 px taller at scale 2, so the window is 40 px taller)
-    let size = if scale == 1.0 { (1000, 620) } else if scale == 2.0 { (1500, 1440) } else { (1100, 800) };
+    // the window has about 40 rows at every scale, so that a burst of twelve lines leaves old lines on the screen (M24-P09: the toolbar is 36 px taller at scale 2, so the window is 40 px taller; M31-P07q: a line of more than four rows ends each at a word, which is one row more there, and it is 72 px taller again)
+    let size = if scale == 1.0 { (1000, 620) } else if scale == 2.0 { (1500, 1512) } else { (1100, 800) };
     let mut p = Pair::new(size, scale);
     p.full("the first frame", Cause::First);
     p.push(&lines(0, 60));
@@ -207,6 +208,15 @@ fn script(scale: f32) {
         p.push(&lines(next, 1));
         next += 1;
         p.shift(&format!("one line ({next})"));
+    }
+    // a paragraph of many rows, which is drawn row by row (`long_line.rs`), and what follows it
+    p.push(&[format!("{next}: {}", "a paragraph 한 문단 with an accent e\u{301} ".repeat(14))]);
+    next += 1;
+    p.shift("a paragraph of many rows");
+    for _ in 0..4 {
+        p.push(&lines(next, 1));
+        next += 1;
+        p.shift(&format!("a line after the paragraph ({next})"));
     }
 
     // a menu opens in the middle of a burst, output goes on behind it, it closes
@@ -556,8 +566,9 @@ fn look(side: &Side, color: u32) -> u32 {
 fn gutter_plain(side: &Side) -> bool {
     let gutter = drawn(side).0 as usize;
     let (width, height) = side.size;
+    let bar = (super::chatbar::BAR * side.app.ui.scale).ceil() as usize; // the scroll bar stands in the last free column of the gutter (`M31-P07n`)
     side.app.ui.hit_lines.iter().all(|&(y0, y1, _, _)| {
-        (y0.floor().max(0.0) as usize..(y1.ceil() as usize).min(height)).all(|y| side.buf[y * width + width - gutter..(y + 1) * width].iter().all(|&px| px == look(side, BACKGROUND)))
+        (y0.floor().max(0.0) as usize..(y1.ceil() as usize).min(height)).all(|y| side.buf[y * width + width - gutter..(y + 1) * width - bar].iter().all(|&px| px == look(side, BACKGROUND)))
     })
 }
 

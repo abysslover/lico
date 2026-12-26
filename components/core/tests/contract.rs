@@ -135,7 +135,7 @@ impl Program for Named {
         self.0
     }
     fn note(&self, _: &mut Session, _: &str) {}
-    fn send_input(&self, _: &mut Session, _: &str, _: &str, _: Option<Picture>) -> program::Reply {
+    fn send_input(&self, _: &mut Session, _: &str, _: &str, _: Vec<Picture>) -> program::Reply {
         Ok(())
     }
     fn answer(&self, _: &mut Session, _: i64, _: bool) -> program::Reply {

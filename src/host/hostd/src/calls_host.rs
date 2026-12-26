@@ -13,6 +13,10 @@ impl CallsHost for HostCalls {
         crate::notify::on_approval_needed(shared, session_id, name, cwd);
     }
 
+    fn talk_allowed(&self, shared: &Shared) -> bool {
+        crate::notify::talk_allowed(shared)
+    }
+
     fn rename_session(&self, shared: &Shared, session: &str, name: &str) -> Reply {
         crate::folders::rename(shared, session, name)
     }

@@ -1,0 +1,18 @@
+[package]
+name = "lico-reach"
+version = "0.0.1"
+edition = "2021"
+description = "Whether a folder answers: a path on a network mount is asked by a small program of its own, so that no thread of Lico waits for ever for a mount whose other side is gone."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+
+[package.metadata.lico]
+purpose = "Whether a folder can be looked at without waiting for ever: a path is followed against the list of mounts, and one that enters a network mount is asked by a small program of its own, at most one for a mount, for as long as the caller says."
+spec = "SPEC.md"
+depends = []
+external = []
+budget = { mib = 256, seconds = 30 }

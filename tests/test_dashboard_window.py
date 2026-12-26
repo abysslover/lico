@@ -57,7 +57,7 @@ def a_project(w: ProductWindow) -> tuple[Path, str]:
     sid = made["session"]
     wait_for(lambda: (state_dir(w) / "tools" / f"{sid}.mcp.json").exists())
     asked(state_dir(w), sid, title="Ship the build?", body="tests are green", options=OPTIONS, recommend="A. it is small", request_id="r1")
-    asked(state_dir(w), sid, title="Rename the module?", body="", options=OPTIONS, request_id="r2")
+    asked(state_dir(w), sid, title="Rename the module?", body="", options=OPTIONS, recommend="B. nobody asked for it", request_id="r2")
     wait_for(lambda: len(w.ui()["rows"]) == 1)
     u = wait_for(lambda: (u := w.ui()) and u["tabs"]["items"] and u)
     t = u["tabs"]["items"][0]
@@ -106,7 +106,7 @@ def test_the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card
             wait_for(lambda: dashboard(w)["expanded"] == first)
             body = w.ui()["panel"]["body"]
             assert any("Write a note if you like, choose an option, then press Send." in line for line in body), body
-            assert any("recommended" in line and "( ) A" in line for line in body), body
+            assert any("Recommended" in line and "( ) A" in line for line in body), body
             shot(w, "dashboard_2_open_card.png")
             click_line(w, "( ) A")
             wait_for(lambda: dashboard(w)["chosen"] == "A")
@@ -174,3 +174,63 @@ def test_the_tabs_are_boxes_inside_the_window_and_an_answer_made_elsewhere_reach
             assert states["unanswered"] == 1 and states["recorded"] + states["decided"] == 1 and states["all"] == 2, states
             click_tab(w, "unanswered")
             wait_for(lambda: titles(w) == ["Rename the module?"])
+
+
+def press(w: ProductWindow, text: str) -> None:
+    """A click on the line of the question over the conversation that holds `text`."""
+    index = next(i for i, line in enumerate(w.ui()["panel"]["body"]) if text in line)
+    w.click(*centre(next(p["rect"] for p in w.ui()["panel"]["over_chat"] if p["line"] == index)))
+
+
+def test_a_question_of_an_agent_comes_up_by_itself_when_nothing_is_typed_and_is_answered_there_and_later_puts_it_off():
+    """M31-P07m: the window that asks, with the background, the options with what speaks for and against each, and a recommendation (the owner's words of 2026-12-25)."""
+    with usual_umask(), private_dir() as directory:
+        with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=IN_THE_PROJECT) as w:
+            work = Path(w.directory) / "work" / "repo"
+            made = Conn(w.socket).call(op="session.create", kind="claude", cwd=str(work))
+            sid = made["session"]
+            wait_for(lambda: (state_dir(w) / "tools" / f"{sid}.mcp.json").exists())
+            w.click(*w.tab_body(sid))
+            wait_for(lambda: w.ui()["selected"] == sid)
+            Conn(w.socket).call(op="input", session=sid, generation=made["generation"], request_id="t1", text="hello")
+            wait_for(lambda: w.ui()["shown_lines"])
+            icon = lambda: next(b for b in w.ui()["toolbar"]["buttons"] if b["id"] == "dashboard")
+            badge = lambda: w.ui()["toolbar"]["questions"]
+            w.key(*"draft")
+            background = "The engine runs on two kinds of phones.\nBoth were measured last week."
+            asked(state_dir(w), sid, title="Which engine first?", body=background, options=OPTIONS, recommend="A. it is small", request_id="q1")
+            asked(state_dir(w), sid, title="Which phone?", body="", options=OPTIONS, recommend="B. it is cheaper", request_id="q2")
+            wait_for(lambda: "2 questions wait for you" in json.dumps(icon()))
+            other = Conn(w.socket).call(op="session.create", kind="claude", cwd=str(work.parent), name="elsewhere")
+            Conn(w.socket).call(op="input", session=other["session"], generation=other["generation"], request_id="t2", text="another work")
+            other = other["session"]
+            wait_for(lambda: any(r["session"] == other for r in w.ui()["rows"]))
+            pill, at = wait_for(lambda: (b := badge()) and b["number"] == "2" and b)["rect"], icon()["rect"]
+            assert at[0] < pill[0] < pill[2] <= at[2] + 4 and pill[1] < at[1] < pill[3] < at[3], "the number is on the upper right corner of the icon"
+            assert w.ui()["panel"] is None, "a screen never comes up over words that are being typed"
+            w.proc.stdin.write(f"show {other}\n")
+            w.proc.stdin.flush()
+            wait_for(lambda: w.ui()["selected"] == other)
+            first = wait_for(lambda: (p := w.ui()["panel"]) and p["dashboard"] and p["dashboard"]["solo"] and p)
+            text = "\n".join(first["body"])
+            assert first["title"].startswith("Question for you") and all(word in text for word in ("Which engine first?", *background.split("\n"), "Recommended", "For:", "Against:", "[ Later ]")), text
+            assert wait_for(lambda: "another work" in json.dumps(w.ui()["shown_lines"])), "the conversation stays in sight behind the question"
+            shot(w, "question_1.png")
+            press(w, "Against: slow")
+            wait_for(lambda: dashboard(w)["chosen"] == "B")                                    # any line of an option chooses it, not only the dot
+            shot(w, "question_3_chosen.png")
+            press(w, "For: fast")
+            wait_for(lambda: dashboard(w)["chosen"] == "A")
+            press(w, "[ Send ]")
+            wait_for(lambda: card_of(w, work, 1)["state"] == "answered")
+            wait_for(lambda: (p := w.ui()["panel"]) and "Which phone?" in "\n".join(p["body"])), "the next question follows"
+            assert w.ui()["selected"] == sid, "over the conversation that asked, which the window went to"
+            wait_for(lambda: "the person chose A" in json.dumps(w.ui()["shown_lines"])), "where the answer is seen to arrive"
+            press(w, "[ Later ]")
+            wait_for(lambda: w.ui()["panel"] is None and "1 question waits for you" in json.dumps(icon()) and badge()["number"] == "1")
+            shot(w, "question_2_later.png")
+            time.sleep(2.5)                                                                    # two more lists of the host have come: what was put off stays off
+            assert w.ui()["panel"] is None
+            assert card_of(w, work, 2)["state"] == "open"
+            assert Conn(w.socket).call(op="decision.answer", dir=str(work), card=2, option="A", via="terminal")["ok"] == 1
+            wait_for(lambda: badge() is None and "wait" not in icon()["label"])

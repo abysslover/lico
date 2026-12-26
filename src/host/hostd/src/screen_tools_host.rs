@@ -144,6 +144,7 @@ pub(crate) fn vdisplay_info(session: &str) -> Option<(String, Figure)> {
                 private_kb: m.private_kb,
                 rss_kb: m.rss_kb,
                 max_rss_kb: m.max_rss_kb,
+                main_rss_kb: 0, // (a display is no program of a session)
                 processes: m.processes,
             },
         )

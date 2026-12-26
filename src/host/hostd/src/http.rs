@@ -37,7 +37,7 @@ pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 pub(crate) fn status_of(code: &str) -> u16 {
     match code {
         "bad_request" | "version_unsupported" | "option_unavailable" => 400,
-        "folder_not_absolute" | "folder_missing" | "folder_not_directory" | "folder_unreadable" | "folder_protected" => 400,
+        "folder_not_absolute" | "folder_missing" | "folder_not_directory" | "folder_unreadable" | "folder_not_answering" | "folder_protected" => 400,
         "file_not_regular" | "file_unreadable" => 400,
         "worktree_needs_folder" | "not_git_repo" | "invalid_branch" => 400,
         "unknown_op" | "unknown_session" | "unknown_account" | "unknown_view" | "unknown_request" | "unknown_approval" | "unknown_call" | "file_missing" => 404,

@@ -9,6 +9,94 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.60 — 2026-12-26 (`M31-P07w`)
+
+- **A network folder that does not answer no longer stops Lico.** It is refused alone, and everything else goes on, also when Lico starts at that moment. The window says when its host does not answer.
+- **What Claude says in the middle of its work is shown.** Its answers before a tool came in a form that Lico took for thinking and dropped.
+- **An archived chat keeps its time**: the day it was last spoken in. `lico-reach 0.0.1`, `lico-host-fs 0.0.8`, `lico-board 0.0.3`, `lico-terminal 0.0.3`, `lico-gui-files 0.0.2`, `lico-gui-terminal 0.0.3`, `lico-sayings 0.0.3`, `lico-claude-record 0.0.2`, `lico-chats 0.0.14`.
+
+## 0.10.59 — 2026-12-26 (`M31-P07v`, delivered with 0.10.60)
+
+- **A square says how much a conversation holds**, beside the memory disc. From 200k tokens it is red and Lico asks: Compact, Exit and Continue, Exit, or Not now. Memory is information only. See [ending and restarting a session](doc/runbooks/session_exit_and_restart.md). `lico session renew ID`. `lico-memguard 0.1.1`, `lico-host-guard 0.0.4`, `lico-calls 0.0.14`, `lico-core 0.0.23`, `lico-agy 0.0.9`, `lico-cli 0.0.13`, `lico-gui-primitives 0.0.7`.
+
+## 0.10.58 — 2026-12-26 (`M31-P07u`)
+
+- **What you write reaches an agent that waits.** An agy session that waited for its swarm, or a Claude session with a long command, kept your words until the work ended. Now they are read at once, the work goes on, and its end is told to the agent. `lico-driver 0.0.7`, `lico-core 0.0.22`, `lico-calls 0.0.13`, `lico-agy 0.0.8`.
+
+## 0.10.57 — 2026-12-26 (`M31-P07t`)
+
+- **A session renames itself at once.** An agy session has the tool `rename` (its own name only), and agy shows its model the tools of Lico from the first turn (before, it had to look for them). The skill `lico` begins with what a person asks and the one thing to do for it. `lico-agy 0.0.7`, `lico-cli 0.0.12`.
+
+## 0.10.56 — 2026-12-26 (`M31-P07s`)
+
+- **What was allowed by itself is not in the chat view.** The lines `[auto-allowed] ...` of an agy session were taken for words of the agent. They are steps of its work now: shown in the detail view, left out of the chat view. `lico-text 0.0.3`, `lico-gui-transcript 0.0.6`, `lico-calls 0.0.12`, `lico-cli 0.0.11`.
+
+## 0.10.55 — 2026-12-26 (`M31-P07r`)
+
+- **The running turn can be stopped.** `Stop (Esc)` beside "working", or Esc with an empty box, ends the turn of a Claude, Codex, agy or local session. The session goes on, its background tasks run on, and a text that waited is answered at once. New operation `session.interrupt`.
+- **`BG: n` in the strip.** A Claude session says how many tasks it has in the background, also when it is idle.
+- **A turn that Claude begins by itself is shown as working**, not as idle.
+- `lico-core 0.0.21`, `lico-calls 0.0.11`, `lico-driver 0.0.6`, `lico-agy 0.0.6`, `lico-local 0.0.10`, `lico-llm-http 0.2.1`, `lico-gui-primitives 0.0.6`.
+
+## 0.10.54 — 2026-12-26 (`M31-P07q`)
+
+- **What was written is shown whole.** The window cut each line of a conversation at 200 characters, and the host recorded only twelve lines or 2 KiB of what a person typed and 4 KiB of a paragraph of the agent. Now all of it is there, and the wheel goes through a long paragraph row by row. A conversation that is brought back has whole sayings, not 16 lines of each. `lico-core 0.0.20`, `lico-chats 0.0.13`, `lico-agy 0.0.5`.
+- **A question does not come up again after its Dashboard was closed.** What was in sight there counts as seen; the number on the icon stays.
+
+## 0.10.53 — 2026-12-26 (`M31-P07p`)
+
+- **The memory question no longer hides the conversation.** A click on a red session asks in a box over it: compact and go on (background jobs and sub-agents keep running), exit and go on (a fresh program, same name, model and conversation), or not now. One is recommended, and each says what ends. The status of the host has `main_rss_kb`. `lico-calls 0.0.10`.
+
+## 0.10.52 — 2026-12-26 (`M31-P07o`)
+
+- **Several pictures in one message.** A picture that is pasted, dropped or captured stands beside those that wait, up to four; it took the place of the one before. Escape takes the last away. `lico-core 0.0.19`, `lico-calls 0.0.9`.
+- **An archive in Chats.** The right button on a card puts a conversation away. A click on it then opens it to be read: no program starts, nothing can be sent, and the card keeps its time. The same menu takes it out again, and the word `archived` in the filter shows all of them. New operation `session.archive`. `lico-chats 0.0.12`.
+
+## 0.10.51 — 2026-12-26 (`M31-P07n`)
+
+- **A conversation opens with its last sayings.** A session that had worked for long opened with nothing but the line that it works: the window gave up after one page of tool lines. It reads on until the screen is full.
+- **The box to write in stands at the bottom, always.** Under a short conversation as well, and while looking at earlier sayings. A message sent from there brings the end back.
+- **A scroll bar** at the right edge of the conversation, to press and to drag.
+- **A decision shows its recommendation.** `decision` refuses options without one, and options with nothing for or against them. The recommended option is green, and a click anywhere in an option chooses it. The conversation behind a question is no longer dimmed again with each frame. `lico-board 0.0.2`.
+
+## 0.10.50 — 2026-12-25 (`M31-P07m`)
+
+- **A question of an agent comes up over the conversation.** Background, options with what speaks for and against each, and the recommendation, in a box over the conversation, when nobody types. `Later` puts it off; an orange number on the Dashboard icon says how many wait. After an answer the window goes to the conversation that asked. The sessions are told to ask this way.
+- **The line of a restart goes away.** "Restarted the host ..." stayed in the strip for as long as the window was open; it is shown for 20 seconds, or 60 when something was lost. `lico-gui-primitives 0.0.5`.
+
+## 0.10.49 — 2026-12-25 (`M31-P07l`)
+
+- **A turn cut by a new version goes on by itself.** When a new version replaces the host, a session that was in the middle of its work is told by the host to go on. The person has to speak to none of them. `lico-calls 0.0.8`.
+
+## 0.10.48 — 2026-12-25 (`M31-P07k`)
+
+- **A web page opens in the browser.** A click on the name of an `.html` or `.htm` file in a conversation opens the person's browser (it was shown as text). A name with a line number is read as text at that line. A film, a sound, a PDF, an office file and an archive open in the system's program for them; a program never does.
+
+## 0.10.47 — 2026-12-25 (`M31-P07j`)
+
+- **A session writes to another with no question.** `send` and `history` between sessions are allowed by default. `More > Settings > Talk between sessions` (or `lico settings --agent-talk off`) brings the approval window back. A new session, the screen, the clipboard, the mouse and the keyboard are asked as before. `lico-calls 0.0.7`, `lico-host-fs 0.0.7`, `lico-cli 0.0.10`.
+
+## 0.10.46 — 2026-12-25 (`M31-P07i`)
+
+- **A named session is in the list at once.** The card of an agy conversation has the name the person gave its session (it had the first words of the conversation), and an open Chats list is read again when a session is made, named, opened, closed or deleted by anybody, a command included. `lico-chats 0.0.11`.
+
+## 0.10.45 — 2026-12-25 (`M31-P07h`)
+
+- **The wheel reaches the earlier sayings after a visit to another conversation.** The window reads the pages above when the person looks up; a page that showed nothing (tool lines, a long folded answer) ended the reading. A step of the wheel now reads on until something is shown.
+
+## 0.10.44 — 2026-12-25 (`M31-P07g`)
+
+- **A picture is shown beside its name.** With the pointer on the path of a PNG or a baseline JPEG in a conversation the picture stands beside the path, with its size, and goes when the pointer leaves. A left click on the path of a picture opens a menu: Copy path, Open with default app, Show in folder. Other kinds of pictures have the menu and a line that says they cannot be shown. `lico-screen 0.0.7`.
+
+## 0.10.43 — 2026-12-25 (`M31-P07f`)
+
+- **How full the conversation is.** The strip under a conversation shows `Ctx:62% (124k/200k)`: the tokens of its last request and what the model holds, yellow from 70 %, red from 90 %, for Claude Code, Codex and agy. After a resume the first figure is there at once and the size after the first turn; a compaction lowers it.
+- **A conversation closed with `/exit` stays in the open Chats list.** The list was not fetched again after a close. `lico-host-guard 0.0.3`, `lico-agy 0.0.4`, `lico-chats 0.0.10`.
+
+## 0.10.42 — 2026-12-25 (`M31-P06b`)
+
+- **An agy session has the tools of the sessions.** Every agy session, and not only one of the Bots place or a pinned Bot, is given Lico's tool server: `sessions`, `send`, `history` and `read_handoff`, and in a folder `decision`. The text of the connection says so and names `lico skill list`. The tools that make or rename a session or use the screen stay out of it. `lico-bots 0.0.3`.
+
 ## 0.10.41 — 2026-12-25 (`M31-P06a`)
 
 - **Skills an agent in Lico reads.** `lico skill list` and `lico skill show NAME` read two places: the person's, `skills/NAME/SKILL.md` in the settings folder of Lico, and the project's, `.lico/skills/NAME/SKILL.md` in the project folder (found from any folder below it; it hides the person's of the same name). The skill `lico` is the program's own: it tells an agent that it runs inside Lico, how to see the sessions and how to ask another one by its name, and it is written again whenever the program's text changed. The command needs no host. The three programs do not read these places by themselves yet. `lico-cli 0.0.9`.

@@ -262,7 +262,7 @@ fn after_a_deletion_the_card_of_a_removed_conversation_is_gone_and_the_card_of_o
         open_state: open.map(|_| "disconnected".to_string()),
         running_elsewhere: false,
         subagents: 0,
-        deleted: false,
+        deleted: false, archived: false,
     };
     let mut app = open("disconnected", "idle", "/srv/work");
     let shown = |app: &App| app.ui.sidebar.chats.items.iter().map(|it| (it.provider_session.clone(), it.open_session.clone(), it.open_state.clone())).collect::<Vec<_>>();

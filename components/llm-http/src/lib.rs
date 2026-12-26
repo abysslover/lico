@@ -71,6 +71,10 @@ impl Cancel {
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
+    /// Makes the flag good for another call: the call it ended is over (M31-P07r).
+    pub fn clear(&self) {
+        self.0.store(false, Ordering::Relaxed);
+    }
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }

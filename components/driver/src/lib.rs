@@ -98,6 +98,10 @@ impl Target {
 pub trait Link: Send {
     /// Queues one input of the person (or a notice of the host); never blocks and never takes the session's lock, which the caller holds.
     fn send_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str>;
+    /// Queues one input that is to reach the program now, also while a turn runs (M31-P07u): a kind whose program takes words into its running turn gives them to it, and any other treats them as `send_input`.
+    fn join_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str> {
+        self.send_input(request_id, text)
+    }
     /// Whether this session kind can receive image attachments with user input.
     fn takes_images(&self) -> bool {
         false
@@ -122,6 +126,10 @@ pub trait Link: Send {
     /// Never blocks and never takes the session's lock. A kind that puts nothing to the person has no approval to answer.
     fn answer(&mut self, _approval_id: i64, _allow: bool) -> Result<(), &'static str> {
         Err("unknown_approval")
+    }
+    /// The turn that runs now is to end (M31-P07r); the session and the inputs that wait stay. Never blocks and never takes the session's lock. A kind that cannot refuses.
+    fn interrupt(&mut self) -> Result<(), &'static str> {
+        Err("option_unavailable")
     }
     /// A switch of the program's model (`what` is `model`) or effort (`effort`) to `value` (M25-P14): the request goes to the program and its answer is given to `offered::answer` with `token`.
     /// Never blocks and never takes the session's lock. A kind whose program has no such choice (a local model server) refuses.

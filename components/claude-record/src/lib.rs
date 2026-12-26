@@ -252,6 +252,12 @@ fn result_text(content: &Value, tally: &mut Tally) -> String {
     }
 }
 
+/// A word to the person in a block of the kind `thinking`: the text of one whose message says that its thinking is shown as `updates` (`M31-P07w`; the rule of `lico-sayings`, whose word this is).
+fn update_of<'a>(record: &Value, block: &'a Value) -> Option<&'a str> {
+    let updates = record.get("thinkingDisplay").and_then(Value::as_str) == Some("updates");
+    block.get("thinking").and_then(Value::as_str).map(str::trim).filter(|text| updates && !text.is_empty())
+}
+
 /// One message of the record: its header and the blocks of its content. Messages of another agent's thread and ones the program made for itself are counted, not shown.
 fn message(record: &Value, kind: &str, out: &mut Out, tally: &mut Tally) -> Result<(), Fault> {
     if record.get("isSidechain") == Some(&Value::Bool(true)) {
@@ -291,6 +297,7 @@ fn message(record: &Value, kind: &str, out: &mut Out, tally: &mut Tally) -> Resu
                         text += &format!("{INDENT}[tool_result{}]\n", if block.get("is_error") == Some(&Value::Bool(true)) { " error" } else { "" });
                         text += &result_text(block.get("content").unwrap_or(&Value::Null), tally);
                     }
+                    Some("thinking") if update_of(record, block).is_some() => text += &lines_of(update_of(record, block).unwrap_or(""), 1, tally),
                     other => {
                         tally.skip(other.unwrap_or(""), "block ");
                         counted += 1;

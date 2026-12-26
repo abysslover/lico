@@ -1,6 +1,6 @@
 [package]
 name = "lico-terminal"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 description = "The terminals of a Lico host: a shell on a pty, the emulator that reads what it writes, and the seven operations (open, list, close, input, resize, watch, text) on a table of at most eight, with a short environment for the shell and a close that hangs the group up first."
 publish = false

@@ -11,25 +11,44 @@ type Entry = (usize, i64, String, u16);
 
 /// How many rows are "two screens" when the height of the screen is not known yet.
 const NEAR_TOP: usize = 15;
-/// The window asks by itself (a screen that is not full, a screen scrolled up near the top of what is held) only while it holds fewer lines than this: a screen of rows that are each a long folded
-/// answer is filled by a few hundred lines, and no screen needs more. What the person scrolls to is read as it always was, a page at a time, with no such limit.
-const AUTO_FILL_LINES: usize = 1200;
+/// The window asks by itself (a screen that is not full, a screen scrolled up near the top of what is held) only while it holds fewer lines than this. The chat does not show the lines of the tools,
+/// and a program that works for long writes hundreds of them between two sayings: over eight conversations of 2026-12-25 the 45 last sayings of a screen took up to 2,167 lines (`M31-P07n`).
+/// What the person scrolls to is read as it always was, a page at a time, with no such limit.
+const AUTO_FILL_LINES: usize = 4000;
 
 /// How many rows of the screen an entry takes: its width in columns over the width of the screen, at least one.
 fn rows_of(entry: &Entry, cols: usize) -> usize {
     (super::ui::display_cols(&entry.2).max(1) + cols.max(1) - 1) / cols.max(1)
 }
 
-/// The fewest entries, counted from the first, that fill `rows_avail` rows (all of them when they do not fill it): the screen cannot end above the last of these.
+/// How many entries, counted from the first, fill `rows_avail` rows (all of them when they do not fill it): the screen cannot end above the last of these. One that would go over is not
+/// counted, as a frame leaves it out: with it, the first entry had no room at the top and was never seen.
 fn fill_count(shown: &[Entry], rows_avail: usize, cols: usize) -> usize {
     let mut used = 0;
     for (n, entry) in shown.iter().enumerate() {
         used += rows_of(entry, cols);
         if used >= rows_avail {
-            return n + 1;
+            return if used > rows_avail { n.max(1) } else { n + 1 };
         }
     }
     shown.len()
+}
+
+/// How many of `entries` take `rows` rows together; the last one may go over.
+fn steps<'a>(entries: impl Iterator<Item = &'a Entry>, rows: usize, cols: usize) -> usize {
+    let (mut used, mut taken) = (0, 0);
+    for entry in entries {
+        if used >= rows {
+            break;
+        }
+        (used, taken) = (used + rows_of(entry, cols), taken + 1);
+    }
+    taken
+}
+
+/// How many entries at the end are of one line.
+fn pieces_ending(shown: &[Entry]) -> usize {
+    shown.last().map_or(0, |last| shown.iter().rev().take_while(|entry| entry.0 == last.0).count())
 }
 
 impl App {
@@ -39,11 +58,35 @@ impl App {
         let shown = self.visible_transcript_lines(total);
         let end = total - self.ui.scroll.min(total);
         let count = shown.partition_point(|entry| entry.0 < end);
-        Some((shown, total, count))
+        let cut = self.ui.scroll_cut.min(pieces_ending(&shown[..count]).saturating_sub(1));
+        Some((shown, total, count - cut))
     }
 
-    /// Moves the screen up (`rows > 0`) or down by that many rows as shown. Up never goes past the point where the screen is still full, and never moves the screen down by itself.
+    /// Whether the end of the conversation is below the screen.
+    pub(crate) fn looks_back(&self) -> bool {
+        self.ui.scroll > 0 || self.ui.scroll_cut > 0
+    }
+
+    /// The entries of the first `raw_end` lines, without those of the last line that are below the screen: a line of many rows is several entries, and the screen may end between two of them.
+    pub(crate) fn shown_above(&self, raw_end: usize) -> Vec<Entry> {
+        let mut shown = self.visible_transcript_lines(raw_end);
+        let cut = self.ui.scroll_cut.min(pieces_ending(&shown).saturating_sub(1));
+        shown.truncate(shown.len() - cut);
+        shown
+    }
+
+    /// A step of the wheel: as many entries as take that many rows, at least one, so that a step over long lines does not jump past what was not read.
     pub(crate) fn scroll_rows(&mut self, rows: isize) {
+        let Some((shown, _, count)) = self.stops().filter(|_| self.ui.fill.1 > 0) else { return self.scroll_entries(rows) };
+        let cols = self.ui.fill.1;
+        let far = rows.unsigned_abs();
+        let taken = if rows > 0 { steps(shown[..count].iter().rev(), far, cols) } else { steps(shown[count..].iter(), far, cols) };
+        self.scroll_entries(if taken == 0 { rows } else { taken as isize * rows.signum() });
+    }
+
+    /// Moves the screen up (`entries > 0`) or down by that many entries as shown. Up never goes past the point where the screen is still full, and never moves the screen down by itself.
+    pub(crate) fn scroll_entries(&mut self, rows: isize) {
+        self.ui.chat_bar.want = None; // (a step of the person, or of the bar, which sets it again)
         if rows == 0 {
             return self.scroll_by(0); // (a small step of a touch pad: nothing moves, the top may still ask for the page above)
         }
@@ -54,10 +97,19 @@ impl App {
         if rows > 0 {
             want = want.max(floor);
         }
-        let end = shown.get(want).map_or(total, |entry| entry.0);
+        let within = want > 0 && shown.get(want).is_some_and(|entry| entry.0 == shown[want - 1].0); // the screen ends inside a long line
+        let end = shown.get(want).map_or(total, |entry| entry.0 + usize::from(within));
+        let cut = if within { shown[want..].iter().take_while(|entry| entry.0 == shown[want].0).count() } else { 0 };
         let back = (total - end) as isize - self.ui.scroll as isize;
-        self.scroll_by(back);
-        if rows > 0 && want.saturating_sub(floor) < 2 * rows_avail.max(NEAR_TOP) {
+        let near = rows > 0 && want.saturating_sub(floor) < 2 * rows_avail.max(NEAR_TOP);
+        if near {
+            (self.ui.ask_more, self.ui.ask_mark) = (AUTO_FILL_LINES, None); // the person looks up: pages are read until one shows something, however many go into a folded or hidden block
+        }
+        if rows < 0 || back != 0 || cut != self.ui.scroll_cut {
+            self.scroll_by(back); // (a step up that moves nothing is not a return to the bottom)
+            self.ui.scroll_cut = cut;
+        }
+        if near {
             self.ask_older(); // within two screens of the top of what is held: the page above is on its way before it is needed (`fill_older` goes on asking as pages arrive)
         }
     }
@@ -76,7 +128,7 @@ impl App {
             }
             (used, taken) = (used + rows, taken + 1);
         }
-        self.scroll_rows(if up { taken } else { -taken });
+        self.scroll_entries(if up { taken } else { -taken });
     }
 
     /// Asks the host for the page above the first line held, unless one is on its way or the host said that nothing is above it (or nothing is held yet).
@@ -87,7 +139,7 @@ impl App {
             return;
         }
         // A page that put nothing new on the screen (its lines went into the folded block that was already the first row: one answer of thousands of lines) is not followed by another until a row is added:
-        // a screen that only such an answer fills would otherwise read the whole transcript.
+        // a screen that only such an answer fills would otherwise read the whole transcript. (A step of the person takes the mark away: see `scroll_rows` and `read_on`.)
         let entries = self.visible_transcript_lines(view.lines.len()).len();
         if self.ui.ask_mark.is_some_and(|mark| entries <= mark) {
             return;
@@ -116,16 +168,49 @@ impl App {
     /// After a frame: a screen that is not full, with more above it, asks for the page above; so does a screen that has been scrolled up to within two screens of the top of what is held
     /// (a page is 12 sayings, less than a screen of rows: it asks again when one arrives, until it is two screens ahead or nothing is above), as long as fewer than `AUTO_FILL_LINES` lines are held. At the bottom, with a full screen, nothing is asked.
     pub(crate) fn fill_older(&mut self) {
+        self.chat_bar_follow();
+        if self.read_on() {
+            return;
+        }
         let held = self.view.as_ref().map_or(0, |view| view.lines.len());
-        if held < AUTO_FILL_LINES && self.can_ask() && (self.ui.unfilled || (self.ui.scroll > 0 && self.near_top())) {
+        if held < AUTO_FILL_LINES && self.can_ask() && (self.ui.unfilled || (self.looks_back() && self.near_top())) {
+            if self.ui.unfilled {
+                self.ui.ask_mark = None; // a screen with room is filled, however many pages show nothing (`M31-P07n`: a conversation at work was opened with no saying in it)
+            }
             self.ask_older();
         }
+    }
+
+    /// After a page of a screen that was not full: when it put no row on the screen the next one is asked for at once, with no frame between (there is nothing new to draw).
+    pub(crate) fn fill_on(&mut self) {
+        let held = self.view.as_ref().map_or(0, |view| view.lines.len());
+        if self.ui.unfilled && self.ui.ask_more == 0 && self.ui.ask_mark.is_some_and(|mark| self.visible_transcript_lines(held).len() <= mark) {
+            self.fill_older();
+        }
+    }
+
+    /// After a page the person's step asked for (M31-P07h): when it put no row on the screen (its lines are the tool lines the chat does not show, or went into a folded block) the next one is asked
+    /// for, until a row is added or `AUTO_FILL_LINES` lines were read for the step; the next step reads on. It stops before the window would let its newest lines go. True when a page was asked for.
+    fn read_on(&mut self) -> bool {
+        if self.ui.ask_more == 0 || !self.can_ask() {
+            return false;
+        }
+        let held = self.view.as_ref().map_or(0, |view| view.lines.len());
+        let added = self.ui.ask_mark.is_some_and(|mark| self.visible_transcript_lines(held).len() > mark);
+        let page = super::ui::HISTORY_PAGE as usize;
+        if added || held + page > super::ui::SCROLLBACK_CAP {
+            self.ui.ask_more = 0;
+            return false;
+        }
+        (self.ui.ask_more, self.ui.ask_mark) = (self.ui.ask_more.saturating_sub(page), None);
+        self.ask_older();
+        true
     }
 
     /// For the state dump: the entries as shown that end at the bottom of the screen, the last 80 (a folded block is one).
     pub(crate) fn screen_dump(&self) -> Vec<String> {
         let Some(total) = self.view.as_ref().map(|view| view.lines.len()) else { return Vec::new() };
-        let shown = self.visible_transcript_lines(total - self.ui.scroll.min(total));
+        let shown = self.shown_above(total - self.ui.scroll.min(total));
         shown.iter().skip(shown.len().saturating_sub(80)).map(|entry| entry.2.clone()).collect()
     }
 }

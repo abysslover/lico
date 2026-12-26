@@ -189,12 +189,12 @@ fn the_session_menu_has_continue_in_and_send_again_with_the_reasons_when_they_ca
 }
 
 #[test]
-fn a_right_click_on_a_chats_card_of_an_agent_opens_a_menu_of_one_line_and_the_line_opens_the_screen_for_its_session() {
+fn a_right_click_on_a_chats_card_of_an_agent_opens_a_menu_whose_first_line_opens_the_screen_for_its_session() {
     let mut a = three();
     a.session = "session-s1".into(); // a terminal is open: the chat's own menu has no say here
     let entry = |provider: &str, open: Option<&str>| crate::gui::sidebar_chats::ChatEntry {
         provider: provider.into(), provider_session: "c1".into(), account: None, account_label: None, ssh_host: None, cwd: None, global: false, title: "t".into(), updated_at: 1,
-        open_session: open.map(String::from), open_state: None, running_elsewhere: false, subagents: 0, deleted: false,
+        open_session: open.map(String::from), open_state: None, running_elsewhere: false, subagents: 0, deleted: false, archived: false,
     };
     a.ui.sidebar.chats.items = vec![entry("claude", Some("session-s0")), entry("browser", None), entry("codex", None)];
     for i in 0..3 {
@@ -206,7 +206,7 @@ fn a_right_click_on_a_chats_card_of_an_agent_opens_a_menu_of_one_line_and_the_li
     };
     assert!(right_at(&mut a, 30.0));
     let menu = a.ui.chatmenu.as_ref().expect("the menu");
-    assert_eq!(menu.items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), ["Continue in..."]);
+    assert_eq!(menu.items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), ["Continue in...", "Archive (ends its program)"], "its program runs: the line says what archiving does to it");
     a.chatmenu_run(0);
     assert_eq!(a.ui.panel.as_ref().and_then(|p| p.cont.as_ref()).map(|c| (c.from.as_str(), c.provider.as_str())), Some(("session-s0", "claude")));
     a.panel_close();
@@ -263,7 +263,7 @@ fn a_card_on_another_machine_or_with_a_gone_record_has_the_menu_and_says_why_it_
     a.session = "session-s1".into();
     let entry = |ssh: Option<&str>, deleted: bool| crate::gui::sidebar_chats::ChatEntry {
         provider: "claude".into(), provider_session: "c1".into(), account: Some("a1".into()), account_label: None, ssh_host: ssh.map(String::from), cwd: None, global: false, title: "t".into(), updated_at: 1,
-        open_session: None, open_state: None, running_elsewhere: false, subagents: 0, deleted,
+        open_session: None, open_state: None, running_elsewhere: false, subagents: 0, deleted, archived: false,
     };
     a.ui.sidebar.chats.items = vec![entry(Some("gpu-box"), false), entry(None, true), entry(None, false)];
     for i in 0..3 {

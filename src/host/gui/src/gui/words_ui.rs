@@ -163,7 +163,7 @@ impl Hit {
             open_state: None,
             running_elsewhere: false,
             subagents: 0,
-            deleted: false,
+            deleted: false, archived: false,
         }
     }
 }

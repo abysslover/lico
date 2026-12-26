@@ -46,6 +46,7 @@ def test_the_text_behind_a_card_is_read_page_by_page_in_the_window_and_y_s_and_n
 
         def sessions(w):
             conn = Conn(w.socket)
+            conn.call(op="settings.set", agent_talk=False)  # the test is about the question
             made["writer"], _ = new_claude(conn, name="writer")
             made["docs"], _ = new_claude(conn, name="docs")
             made["notes"], _ = new_claude(conn, name="notes")
@@ -188,6 +189,7 @@ def test_a_key_typed_while_a_card_comes_up_is_typing_and_a_key_after_the_dwell_i
 
         def sessions(w):
             conn = Conn(w.socket)
+            conn.call(op="settings.set", agent_talk=False)  # the test is about the question
             made["writer"], _ = new_claude(conn, name="writer")
             made["docs"], _ = new_claude(conn, name="docs")
             made["notes"], _ = new_claude(conn, name="notes")
@@ -267,6 +269,7 @@ def test_the_text_of_a_card_never_runs_under_the_allow_and_deny_buttons_whatever
 
         def sessions(w):
             conn = Conn(w.socket)
+            conn.call(op="settings.set", agent_talk=False)  # the test is about the question
             made["writer"], made["generation"] = new_claude(conn, name="writer")
             made["docs"], _ = new_claude(conn, name="docs")
 

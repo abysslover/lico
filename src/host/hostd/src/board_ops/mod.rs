@@ -134,7 +134,7 @@ fn card_json(card: &Card) -> Value {
 }
 
 fn dir_missing(p: &project::Project) -> bool {
-    !Path::new(&p.dir).is_dir()
+    lico_reach::is_dir(Path::new(&p.dir), lico_reach::PATIENCE) == Some(false) // one that does not answer is not known to be gone
 }
 
 /// The operations of the board over the boards of one state folder.

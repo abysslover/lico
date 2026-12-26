@@ -71,6 +71,11 @@ replay = []
 mcp_ready = False
 
 
+def as_given(part) -> str:
+    """One string of "say:J": itself, or a long one said short (an input holds 64 KiB): {"prefix": P, "unit": U, "times": N, "suffix": S}."""
+    return part if isinstance(part, str) else part["prefix"] + part["unit"] * part["times"] + part.get("suffix", "")
+
+
 def _mcp_server():
     url = ""
     token_var = ""
@@ -173,6 +178,17 @@ def handle(message):
         out({"id": rid, "result": {"thread": thread_object(tid)}})
         if method == "thread/start":
             notify("thread/started", {"thread": thread_object(tid)})
+    elif method == "thread/compact/start":                      # as 0.179.0: a turn of its own, and a turn that runs is ended for it (the host therefore waits)
+        out({"id": rid, "result": {}})
+        turn_counter += 1
+        if active["turn"]:
+            notify("turn/completed", {"threadId": active["thread"], "turn": {"id": active["turn"], "items": [], "status": "interrupted"}})
+        tid = f"tu-{turn_counter}"
+        notify("turn/started", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "inProgress"}})
+        notify("thread/tokenUsage/updated", {"threadId": active["thread"], "turnId": tid, "tokenUsage": {"total": {"inputTokens": 1, "cachedInputTokens": 0, "outputTokens": 1}, "last": {"totalTokens": 5600}, "modelContextWindow": 272000}})
+        notify("item/completed", {"threadId": active["thread"], "turnId": tid, "completedAtMs": 2, "item": {"id": "shorter", "type": "contextCompaction"}})
+        notify("turn/completed", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "completed"}})
+        active["turn"] = None
     elif method == "turn/start":
         turn_counter += 1
         tid = f"tu-{turn_counter}"
@@ -217,10 +233,13 @@ def handle(message):
             parts = text[len("tokens:"):].split(":")
             inp = int(parts[0])
             out_tok = int(parts[1]) if len(parts) > 1 and parts[1] else 0
-            notify("thread/tokenUsage/updated", {"threadId": active["thread"], "turnId": tid, "tokenUsage": {"total": {"inputTokens": inp, "cachedInputTokens": 0, "outputTokens": out_tok}}})
+            last, window = (int(parts[2]), int(parts[3])) if len(parts) > 3 else (inp + out_tok, None)  # what the last request held, and the size of the window
+            notify("thread/tokenUsage/updated", {"threadId": active["thread"], "turnId": tid, "tokenUsage": {"total": {"inputTokens": inp, "cachedInputTokens": 0, "outputTokens": out_tok}, "last": {"totalTokens": last}, "modelContextWindow": window}})
             notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "tok", "delta": f"token usage reported: in={inp} out={out_tok}\n"})
             notify("turn/completed", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "completed"}})
             active["turn"] = None
+        elif text == "hang":                                        # at work until the host sends `turn/interrupt`
+            notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "hang", "delta": "at work\n"})
         elif text == "stall":
             notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "stall", "delta": "stalling\n"})
             while not os.path.exists(f"{args.received}.end"):
@@ -236,7 +255,7 @@ def handle(message):
             active["turn"] = None
         elif text.startswith("say:"):
             for chunk in json.loads(text[4:]):
-                notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "say", "delta": chunk})
+                notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "say", "delta": as_given(chunk)})
             notify("item/completed", {"threadId": active["thread"], "turnId": tid, "completedAtMs": 2, "item": {"id": "say", "type": "agentMessage", "text": ""}})
             notify("turn/completed", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "completed"}})
             active["turn"] = None

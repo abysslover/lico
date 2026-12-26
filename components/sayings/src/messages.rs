@@ -15,6 +15,15 @@ pub fn is_codex_system_text(text: &str) -> bool {
         || crate::injected::orchestration_wakeup(t)
 }
 
+/// What the program says to the person before it goes on with its tools, in a block of the kind `thinking` (`M31-P07w`). Claude Code 2.1.358 asks the model for `updates` of its thinking: the
+/// thinking itself then has no text, and what has one is a word to the person, which its own window shows like any other. The message says so (`thinking_display` on the pipe, `thinkingDisplay` in
+/// the record); the text of a thinking block of any other message is the program's own and is never shown.
+pub fn claude_update<'a>(message: &Value, block: &'a Value) -> Option<&'a str> {
+    let updates = ["thinking_display", "thinkingDisplay"].iter().any(|key| message.get(key).and_then(Value::as_str) == Some("updates"));
+    let text = block.get("thinking").and_then(Value::as_str).filter(|_| updates && block.get("type").and_then(Value::as_str) == Some("thinking"))?.trim();
+    (!text.is_empty()).then_some(text)
+}
+
 /// The words of a Claude Code `user` or `assistant` line, `None` when it says none: a sidechain or meta line, markup of a program, a block that is only a tool result. Only what stands for the
 /// person (`is_user`) is judged by `injected::person_text`; an agent's answer is kept as it is.
 pub fn claude_msg_text(v: &Value, is_user: bool) -> Option<String> {
@@ -41,6 +50,7 @@ pub fn claude_msg_text(v: &Value, is_user: bool) -> Option<String> {
                     }
                 } else if kind != "tool_result" {
                     has_non_tool = true;
+                    parts.extend(claude_update(v, b).filter(|_| !is_user).map(str::to_string));
                 }
             }
             if is_user && !has_non_tool {

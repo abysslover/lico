@@ -43,7 +43,7 @@ fn a_picture_becomes_the_chip_of_a_claude_or_local_chat_and_the_text_in_the_box_
             assert_eq!(a.ed.pictures.chip_line("s").as_deref(), Some("[picture 1 KiB, 64x48] - Esc removes it"), "{provider}");
             assert_eq!((a.ed.text(), note(&a)), ("what is this", None));
             let_go(&mut a, Dropped::Picture(image(5000)));
-            assert_eq!(note(&a).as_deref(), Some("The picture was replaced."));
+            assert_eq!((a.ed.pictures.chip_line("s").as_deref(), note(&a)), (Some("[2 pictures: 1 KiB, 64x48 | 5 KiB, 64x48] - Esc removes the last"), None), "a second one stands beside the first");
         }
     }
 }

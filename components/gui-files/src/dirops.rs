@@ -25,11 +25,20 @@ pub fn name_problem(name: &str) -> Option<&'static str> {
     }
 }
 
+/// Why nothing is done in a folder of the network that does not answer (`M31-P07w`): the window waits a moment for it and no longer.
+fn silent(folder: Option<&Path>) -> Result<(), String> {
+    match folder {
+        Some(folder) if !lico_reach::answers(folder, lico_reach::GLANCE) => Err("the folder does not answer (a network disk that is not connected now?)".into()),
+        _ => Ok(()),
+    }
+}
+
 /// Makes the folder `name` inside `parent`; the path of the new folder, or why it was not made. Nothing existing is touched.
 pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf, String> {
     if let Some(why) = name_problem(name) {
         return Err(why.into());
     }
+    silent(Some(parent))?;
     if !parent.is_dir() {
         return Err("the folder is gone".into());
     }
@@ -56,6 +65,7 @@ pub fn rename(parent: &Path, old: &str, new: &str) -> Result<PathBuf, String> {
     if new == old {
         return Err("that is its name already".into());
     }
+    silent(Some(parent))?;
     let from = parent.join(old);
     if std::fs::symlink_metadata(&from).is_err() {
         return Err("it is gone".into());
@@ -73,6 +83,7 @@ pub fn rename(parent: &Path, old: &str, new: &str) -> Result<PathBuf, String> {
 
 /// Removes a file, a link or a folder with all that is in it. A link is removed as a link, never followed: what it points to is not touched, in the folder itself and in every folder below it.
 pub fn remove(path: &Path) -> Result<(), String> {
+    silent(path.parent())?;
     let Ok(meta) = std::fs::symlink_metadata(path) else { return Err("it is gone".into()) };
     let done = if meta.file_type().is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
     match done {
@@ -89,6 +100,7 @@ pub fn describe(path: &Path) -> Result<String, String> {
 
 /// `describe` with the count's bound given (the tests use a small one).
 pub fn describe_limited(path: &Path, limit: usize) -> Result<String, String> {
+    silent(path.parent())?;
     let Ok(meta) = std::fs::symlink_metadata(path) else { return Err("it is gone".into()) };
     let kind = meta.file_type();
     if kind.is_symlink() {
@@ -143,6 +155,9 @@ pub fn human_bytes(n: u64) -> String {
 /// Whether `entry` (a path as the list shows it: the folder, then the name) may not be renamed or deleted: the root, the person's home folder and every folder above it. The entry's own last name is never resolved, so a link that points at one of them is only a link; the folder it stands in is, so the same folder reached by another way in is still protected.
 pub fn protected(entry: &Path, home: Option<&Path>) -> bool {
     let (Some(parent), Some(name)) = (entry.parent(), entry.file_name()) else { return true };
+    if silent(Some(parent)).is_err() {
+        return true; // what cannot be resolved is not offered for a delete
+    }
     let at = parent.canonicalize().map_or_else(|_| entry.to_path_buf(), |p| p.join(name));
     home.and_then(|h| h.canonicalize().ok()).is_some_and(|h| h.starts_with(&at))
 }

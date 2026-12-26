@@ -1,6 +1,6 @@
 [package]
 name = "lico-gui-primitives"
-version = "0.0.4"
+version = "0.0.7"
 edition = "2021"
 description = "Layer-0 GUI primitives for Lico: pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached cosmic-text label/button/row controls, and drawn pixel icons."
 publish = false

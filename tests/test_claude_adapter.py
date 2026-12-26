@@ -62,6 +62,22 @@ def test_claude_adapter_pins_the_version_and_marks_unverified_and_maps_fixtures_
             host.stop()
 
 
+def test_what_claude_says_before_a_tool_is_shown_and_its_thinking_is_not():
+    """The words come in a block of the kind `thinking` (M31-P07w): dropped, an answer to the person in the middle of the work was never seen."""
+    with private_dir() as directory:
+        host, log, _ = claude_host(directory)
+        try:
+            conn = Conn(host.socket)
+            sid, generation = new_claude(conn, mode="auto")
+            conn.call(op="input", session=sid, generation=generation, request_id="up", text="updates:네, 그 말씀부터 답합니다.")
+            wait_for(lambda: "[turn completed]" in records(log, sid))
+            said = records(log, sid)
+            assert said[said.index("$ the work goes on") - 1] == "네, 그 말씀부터 답합니다.", said
+            assert not any("THOUGHT" in line for line in said), said
+        finally:
+            host.stop()
+
+
 def test_claude_input_and_approval_reach_the_provider_exactly_once_and_a_stale_target_is_refused():
     secret = "canary-key-claude-account-5d83"
     with PrivateKeyring() as keyring, private_dir() as directory:

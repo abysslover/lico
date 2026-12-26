@@ -16,6 +16,10 @@ fn the_state_part_says_provider_account_state_mode_and_issue_and_the_border_is_s
     assert_eq!(state_part(&running("claude", "work", "idle", "auto"), "Work", 1_000), "claude | Work | idle | mode auto");
     assert_eq!(state_part(&running("claude", "work", "idle", "default"), "Work", 1_000), "claude | Work | idle | mode asks");
     assert_eq!(state_part(&running("claude", "work", "idle", ""), "Work", 1_000), "claude | Work | idle", "a mode the host did not report is not said");
+    let mut b = running("claude", "work", "idle", "auto");
+    b.background = 2;
+    assert_eq!(state_part(&b, "Work", 1_000), "claude | Work | idle | BG: 2 | mode auto", "a session that is idle and still has two tasks in the background says so (M31-P07r)");
+    assert_eq!(state_forms(&b, "Work", 1_000), ["claude | Work | idle | BG: 2 | mode auto", "claude | Work | idle | BG: 2", "idle | BG: 2"], "a narrow strip keeps it");
     let mut r = running("codex", "home", "working", "default");
     r.issue = "login needed".into();
     r.busy_since = 963;
@@ -237,4 +241,49 @@ fn the_strip_under_a_call_room_does_not_say_the_state_that_the_room_keeps_in_its
     let g = &a.ui.telemetry_geom;
     assert!(g.shown, "the strip stands under a Call Room as well");
     assert_eq!((g.status_text.as_str(), g.notice_text.as_str()), ("", ""), "the line of the Call Room has the state and the notices, not the strip");
+}
+
+/// The seconds of the window, without what a tick asks the host (nobody reads the other end of this socket, and it fills).
+fn ticks(a: &mut App, n: usize) {
+    for _ in 0..n {
+        a.ui.ticks += 1;
+        a.host_notice_tick();
+    }
+}
+
+#[test]
+fn a_host_that_does_not_answer_is_said_with_the_seconds_and_no_more_once_it_answers() {
+    let (mut a, _) = conversation(1.0);
+    (0..5).for_each(|_| a.host_silence_tick());
+    assert_eq!(a.notice_list(), Vec::<String>::new(), "a slow answer is no news");
+    a.dirty = false;
+    (0..4).for_each(|_| a.host_silence_tick());
+    assert!(a.notice_list()[0].starts_with("Lico's host has not answered for 9 s. Nothing is lost"), "{:?}", a.notice_list());
+    assert!(a.dirty, "each second is drawn");
+    a.on_status(r#"{"ok":1,"sessions":[]}"#);
+    assert_eq!(a.notice_list(), Vec::<String>::new());
+}
+
+#[test]
+fn the_news_of_a_restart_goes_away_after_a_while_and_a_loss_is_shown_longer_and_what_the_person_must_do_stays() {
+    let (mut a, _) = conversation(1.0);
+    a.host_did("Restarted the host (new build abc, was def); resumed 9 sessions; 2 turns were interrupted and go on by themselves.".into());
+    a.ui.flash = Some("Copied 3 lines".into());
+    ticks(&mut a, 19);
+    assert_eq!(a.notice_list().len(), 2, "it is still news");
+    a.dirty = false;
+    ticks(&mut a, 1);
+    assert_eq!(a.notice_list(), ["Copied 3 lines"], "the news is gone and the other message stays");
+    assert!(a.dirty, "the frame without it is drawn");
+
+    a.host_did("Restarted the host (new build abc, was def); resumed 8 sessions; 1 could not be resumed (no account).".into());
+    ticks(&mut a, 59);
+    assert!(a.ui.host_notice.is_some(), "a loss is shown longer");
+    ticks(&mut a, 1);
+    assert_eq!(a.ui.host_notice, None);
+
+    a.host_did("The host ended and a new one answers (new build).".into());
+    a.host_says("The new host cannot be reached; close the window and run `lico gui` again.".into());
+    ticks(&mut a, 200);
+    assert!(a.ui.host_notice.is_some(), "a line that asks for something does not take over the end of the one before it");
 }

@@ -228,3 +228,12 @@ fn the_rename_line_opens_the_field_window_of_f2_for_the_session_with_the_name_it
     assert_eq!(panel.ask.as_ref().map(|k| k.act), Some(crate::gui::panel::confirm::Act::Rename));
     assert!(a.ui.chatmenu.is_none(), "the menu closed first");
 }
+
+#[test]
+fn the_menu_of_a_card_says_what_archiving_does_and_offers_nothing_of_it_where_it_cannot_be_done() {
+    let labels = |archived, runs| card_items(archived, runs).into_iter().map(|i| i.label).collect::<Vec<_>>();
+    assert_eq!(labels(None, false), ["Continue in..."], "a record on another computer, or one that is gone");
+    assert_eq!(labels(Some(false), false), ["Continue in...", "Archive (read only)"]);
+    assert_eq!(labels(Some(false), true), ["Continue in...", "Archive (ends its program)"]);
+    assert_eq!(labels(Some(true), false), ["Continue in...", "Take out of the archive"]);
+}

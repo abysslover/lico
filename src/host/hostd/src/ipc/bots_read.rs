@@ -450,8 +450,10 @@ pub(super) fn find(shared: &Arc<Shared>, bot: &Bot, query: &str, kind: Option<&s
     let (terms, kinds) = (Terms::parse(query)?, Kinds::parse(kind).ok_or("bad_request")?);
     let limit = limit.unwrap_or(bot_find::DEFAULT_LIMIT).clamp(1, bot_find::MAX_LIMIT);
     let root = Path::new(&bot.dir);
-    if !root.is_dir() {
-        return Err("folder_missing");
+    match lico_reach::is_dir(root, lico_reach::PATIENCE) {
+        None => return Err(lico_reach::SILENT),
+        Some(false) => return Err("folder_missing"),
+        Some(true) => {}
     }
     let _searching = transfer::take(&FINDING, FINDERS).ok_or("busy")?;
     let deadline = Instant::now() + bot_find::TIME;

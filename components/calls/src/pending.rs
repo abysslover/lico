@@ -49,6 +49,12 @@ pub fn kept(shared: &Shared, caller: &str, tool: &str, target: &str) -> bool {
     core::find(shared, caller).is_some_and(|found| found.lock().unwrap().pending.keeps.iter().any(|(kept, to)| *kept == tool && to == target))
 }
 
+/// Whether `caller` may use `send` or `history` towards this target now with no card: the person's standing word in the settings (M31-P07j), or their yes for this session. Only the second makes a Call
+/// Room theirs (`call_room` asks `kept`), so switching the setting off has every session ask again.
+pub fn may(shared: &Shared, caller: &str, tool: &str, target: &str) -> bool {
+    crate::port::host().talk_allowed(shared) || kept(shared, caller, tool, target)
+}
+
 /// Put a request on the row of `caller`: a card the person can answer, and the text kept until they do. An identical request that already waits is that one.
 /// Err: the refusal, in the words the model reads.
 pub fn ask(shared: &Shared, caller: &str, request: &Request, now: u64, held: &Arc<AtomicUsize>) -> Result<Asked, String> {

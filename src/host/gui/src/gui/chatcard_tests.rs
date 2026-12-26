@@ -9,7 +9,7 @@ const DAY: u64 = 86_400;
 fn chat(session: &str, updated_at: u64) -> ChatEntry {
     ChatEntry {
         provider: "claude".into(), provider_session: session.into(), account: None, account_label: None, ssh_host: None, cwd: None, global: false,
-        title: "t".into(), updated_at, open_session: None, open_state: None, running_elsewhere: false, subagents: 0, deleted: false,
+        title: "t".into(), updated_at, open_session: None, open_state: None, running_elsewhere: false, subagents: 0, deleted: false, archived: false,
     }
 }
 
@@ -325,4 +325,16 @@ fn the_hint_says_the_sub_agents_and_the_deleted_card_in_words_after_the_time() {
     it.deleted = true;
     let said = hint_of(&it, State::None, None, NOW, 200);
     assert!(order(&said, &["10m ago", "deleted: the record of the conversation is gone", "3 sub-agents", "#cl-1"]), "{said}");
+}
+
+#[test]
+fn an_archived_card_says_the_day_it_was_last_spoken_in_and_the_day_does_not_move() {
+    let mut it = chat("cl-1", NOW - 600);
+    it.archived = true;
+    let day = |now: u64| day_label(now, 1_798_240_663, 9 * 3600);
+    assert_eq!((day(1_798_240_670).as_str(), day(1_798_240_663 + 4 * 86_400).as_str()), ("12-26", "12-26"), "an age would have grown from now to 4d");
+    assert_eq!(day(1_798_240_663 + 30 * 86_400), "2026-12", "in another year the year is said");
+    let (now, later) = (hint_of(&it, State::None, None, NOW, 200), hint_of(&it, State::None, None, NOW + 3_600, 200));
+    assert!(now.contains("last spoken in on ") && !now.contains(" ago"), "{now}");
+    assert_eq!(now, later, "an hour later the card says the same");
 }

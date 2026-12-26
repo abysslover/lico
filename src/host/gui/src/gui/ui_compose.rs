@@ -32,7 +32,7 @@ impl App {
         let pv = self.prompt_view(cols, area_rows); // the input box and the line under it, or the one line of a panel
         let n_prompt = pv.rows.len() + pv.note.is_some() as usize;
         if self.ui.panel.is_some() { (self.ui.panel_rows, self.ui.panel_cols) = (area_rows.saturating_sub(4 + n_prompt), cols); }
-        let panel_view = self.panel_view();
+        let (panel_view, over_chat) = (self.full_panel_view(), self.over_chat());
         let show_telem = self.show_telemetry_bar(); let has_header = !self.status_at_bottom(panel_view.is_some()); // M24-P11f: the status of a conversation stands in the strip at the bottom, not in a line at its top
         let header = panel_view.as_ref().map_or_else(|| self.header_text(), |v| self.panel_header(v.0.clone()));
         let menu_open = self.ui.menu_open;
@@ -67,7 +67,7 @@ impl App {
             None => {
                 let total_raw = self.view.as_ref().map_or(0, |v| v.lines.len());
                 let re = total_raw.saturating_sub(self.ui.scroll.min(total_raw));
-                (self.visible_transcript_lines(re), re)
+                (self.shown_above(re), re)
             }
         };
         let fs = self.font_system.as_mut()?;
@@ -96,7 +96,7 @@ impl App {
         // shaped layout: the buffer's lines are taken apart and put back by (style_tag, text), and only new text is shaped.
         let mut prev_styles = std::mem::take(&mut self.ui.line_styles);
         let faces = &mut self.ui.faces;
-        let mut build = |first: usize, end: usize, text: &mut String, buffer: &mut Buffer, fs: &mut FontSystem| {
+        let mut build = |first: usize, end: usize, blank: usize, text: &mut String, buffer: &mut Buffer, fs: &mut FontSystem| {
             let mut pool: HashMap<(u8, String), Vec<BufferLine>> = HashMap::new();
             for (idx, line) in std::mem::take(&mut buffer.lines).into_iter().enumerate() {
                 let tag = prev_styles.get(idx).copied().unwrap_or(0);
@@ -107,13 +107,16 @@ impl App {
                 let tag = if is_tx { 1 + (l.3 & super::super::transcript::STYLE_MASK) as u8 } else { 0 };
                 (tag, l.3, l.2.as_str())
             }));
+            wanted.extend(std::iter::repeat_n((0u8, 0u16, " "), blank)); // (a space: an empty line would have no height)
             wanted.extend(status.as_deref().map(|s| (0u8, 0u16, s)));
             wanted.extend(pv.rows.iter().chain(&pv.note).map(|s| (0u8, 0u16, s.as_str())));
             prev_styles.clear();
             prev_styles.reserve(wanted.len());
             for (tag, role, line_text) in wanted {
                 prev_styles.push(tag);
-                let line = pool.get_mut(&(tag, line_text.to_string())).and_then(Vec::pop).unwrap_or_else(|| {
+                let kept = pool.get_mut(&(tag, line_text.to_string())).and_then(Vec::pop);
+                let kept = kept.or_else(|| buffer.lines.last().filter(|l| line_text == " " && l.text() == " ").cloned()); // (the blank rows are one line, many times)
+                let line = kept.unwrap_or_else(|| {
                     let attrs = faces.line(fs, line_text);
                     let attrs = if tag > 0 { super::super::transcript::tint_role(attrs, line_text, role) } else { attrs };
                     BufferLine::new(line_text, LineEnding::None, attrs, Shaping::Advanced)
@@ -134,17 +137,30 @@ impl App {
             let buffer = Buffer::new(fs, Metrics::new(fp * s, lh));
             super::super::View { lines: Default::default(), surface: None, buffer, swash: SwashCache::new(), session_rgb: 0xFF00_0000, seq_rgb: 0xFF00_0000 }
         });
-        build(first, end, &mut text, &mut view.buffer, fs);
-        // the estimate of wrapped rows can be short: if the layout is taller than the area, drop the trailing (panel) or oldest (transcript) line
-        for _ in 0..6 {
+        // The box to write in stands at the bottom however little was said (`M31-P07n`): blank rows between the last line and the box take the room that is left.
+        let full = rows_avail + base + n_prompt + status.is_some() as usize;
+        let guess = if is_tx { rows_avail.saturating_sub(used) } else { 0 };
+        let mut blank = if self.ui.chat_bar.blank.0 == guess { self.ui.chat_bar.blank.1 } else { guess }; // (what the same guess came to in the frame before: an unchanged frame is built once)
+        build(first, end, blank, &mut text, &mut view.buffer, fs);
+        // the estimate of wrapped rows can be off: the blank rows give or take the difference, and when none is left the trailing (panel) or oldest (transcript) line is dropped
+        for _ in 0..8 {
             let runs = view.buffer.layout_runs().count();
-            if runs <= rows_avail + base + n_prompt + status.is_some() as usize || first >= end {
+            if runs < full && is_tx {
+                blank += full - runs;
+            } else if runs > full && blank > 0 {
+                blank = blank.saturating_sub(runs - full);
+            } else if runs <= full || first >= end {
                 break;
+            } else if is_tx {
+                first += 1;
+            } else {
+                end -= 1;
             }
-            if is_tx { first += 1; } else { end -= 1; }
-            build(first, end, &mut text, &mut view.buffer, fs);
+            build(first, end, blank, &mut text, &mut view.buffer, fs);
         }
         self.ui.line_styles = prev_styles;
+        self.ui.chat_bar.laid = (first, end, lines.len());
+        self.ui.chat_bar.blank = (guess, blank);
         self.ui.window_span = (lines.get(first).map_or(raw_end, |l| l.0), if is_tx { raw_end } else { end });
         let laid_out = Instant::now();
         // click boxes of the lines on screen, from the layout that was just made
@@ -172,8 +188,8 @@ impl App {
             .map(|i| {
                 let (key, role) = if i + n_prompt >= line_count {
                     (scroll::Key::Prompt, 0)
-                } else if status.is_some() && i + n_prompt + 1 == line_count {
-                    (scroll::Key::Status, 0)
+                } else if i + n_prompt + (status.is_some() as usize) + blank >= line_count {
+                    (scroll::Key::Status, 0) // (and the blank rows above it)
                 } else if i >= base && first + (i - base) < end {
                     let entry = &lines[first + (i - base)];
                     (scroll::Key::Transcript(entry.1), entry.3)
@@ -214,10 +230,10 @@ impl App {
             overlay: Overlay {
                 menu: overlay_menu,
                 selection: self.ui.sel.is_some() || !self.ed.sel_rects.is_empty() || self.ui.links.hover.is_some(), search: self.ui.search.open || search_bar.is_some(),
-                panel: panel_view.is_some(),
+                panel: panel_view.is_some() || over_chat, // a question over the conversation dims it: rows kept from the last frame would be dimmed again
                 approval: bar.is_some(),
                 preedit: !self.preedit.is_empty(),
-                scrollback: self.ui.scroll != 0,
+                scrollback: self.ui.scroll != 0 || self.ui.scroll_cut != 0,
             },
             lines: recs,
         };
@@ -334,8 +350,9 @@ impl App {
         self.draw_mention_popup(&mut buf, width, height, list_w);
         self.draw_sidebar_host_popup(&mut buf, width, height);
         self.draw_wizard_host_popup(&mut buf, width, height);
-        self.draw_sidebar_bookmarks_popup(&mut buf, width, height); self.draw_dirmenu(&mut buf, width, height); self.draw_chatmenu(&mut buf, width, height);
+        self.draw_sidebar_bookmarks_popup(&mut buf, width, height); self.draw_dirmenu(&mut buf, width, height); self.draw_image_peek(&mut buf, width, height, (list_w as f32, chat_top, hint_y)); self.draw_chatmenu(&mut buf, width, height);
         self.draw_approval_modal(&mut buf, width, height, list_w, top, chat_top, hint_y);
+        self.draw_over_chat(&mut buf, width, height, list_w, chat_top, if show_telem { telem_y_f } else { hint_y });
         self.draw_llm_find(&mut buf, width, height, top, chat_top, hint_y);
         self.draw_sandbox_modal(&mut buf, (width, height), [top, chat_top, hint_y]);
         self.draw_top_bars(&mut buf, width, height, list_w as f32, menu_h, bar_h, menu_open, menu_sel, &menu_entries, &tool_entries);

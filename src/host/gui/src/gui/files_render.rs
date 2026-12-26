@@ -76,6 +76,9 @@ pub(super) fn wrap_preview(text: &str, max_cols: usize) -> Vec<String> {
     out
 }
 
+/// What is said of a folder that does not answer (`M31-P07w`).
+pub(super) const SILENT: &str = "That folder does not answer: it is on another computer or a network disk that is not connected now. Everything else goes on working.";
+
 pub(super) fn refusal_text(code: &str) -> String {
     match code {
         "ssh_unreachable" | "host_timeout" | "host_unreachable" => {
@@ -84,6 +87,7 @@ pub(super) fn refusal_text(code: &str) -> String {
         "folder_missing" => "That folder no longer exists.".into(),
         "folder_not_directory" => "That path is not a directory.".into(),
         "folder_unreadable" => "That directory cannot be read.".into(),
+        "folder_not_answering" => SILENT.into(),
         "folder_protected" => "Lico keeps its own private state there.".into(),
         "file_missing" => "That file no longer exists (press F5 to refresh).".into(),
         "file_not_regular" => "Only regular files are previewed (symlinks and special files are skipped).".into(),

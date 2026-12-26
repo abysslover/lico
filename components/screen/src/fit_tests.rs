@@ -97,3 +97,25 @@ fn a_photo_is_turned_the_way_its_camera_said() {
     }
     assert_eq!(orientation(&[0xFF, 0xD8, 0xFF, 0xDA, 0, 2]), None);
 }
+
+#[test]
+fn a_picture_file_is_shown_no_larger_than_the_room_and_a_file_that_cannot_be_says_why() {
+    let dir = std::env::temp_dir().join(format!("lico-fit-view-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = |name: &str, bytes: &[u8]| {
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+    let png = encoded(&quarters(400, 200, 0), 400, 200).unwrap();
+    let path = file("a.png", &png);
+    let small = view(&path, (100, 100)).unwrap();
+    assert_eq!((small.width, small.height, small.whole, small.bytes), (100, 50, (400, 200), png.len() as u64));
+    assert_eq!(seen(&encoded(&small.rgb, 100, 50).unwrap()), [0, 1, 2, 3]);
+    let same = view(&path, (1000, 1000)).unwrap();
+    assert_eq!((same.width, same.height, same.rgb == quarters(400, 200, 0)), (400, 200, true));
+    assert!(view(&file("b.gif", b"GIF89a\x2C\x01\x64\x00rest"), (9, 9)).unwrap_err().starts_with("Lico cannot show"));
+    assert_eq!(view(&file("c.png", &png[..png.len() / 2]), (9, 9)), Err("This picture is damaged."));
+    assert_eq!(view(&dir.join("none.png"), (9, 9)), Err("This file cannot be read."));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

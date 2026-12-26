@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::host_settings::{notifications_enabled, settings_path};
+use crate::host_settings::{agent_talk_allowed, notifications_enabled, settings_path};
 use crate::core::Shared;
 
 const LABEL_CHARS: usize = 40;
@@ -27,10 +27,22 @@ pub fn on_turn_finished(shared: &Shared, session_id: &str, name: Option<&str>, c
     }
 }
 
+/// Whether the talk between sessions (`send` and `history`) goes through with no question to the person: the setting `agent_talk`, read at each call (M31-P07j).
+pub fn talk_allowed(shared: &Shared) -> bool {
+    agent_talk_allowed(&settings_path(&shared.cfg.handoff_dir))
+}
+
 /// Called after dropping the session lock when a session adds a pending approval.
 pub fn on_approval_needed(shared: &Shared, session_id: &str, name: Option<&str>, cwd: Option<&str>) {
     if !has_gui_view(shared, session_id) {
         fire(&shared.cfg.handoff_dir, session_id, name, cwd, "needs approval");
+    }
+}
+
+/// A session asked the person a question with the tool `decision` (M31-P07m).
+pub fn on_question(shared: &Shared, session_id: &str, name: Option<&str>, cwd: Option<&str>) {
+    if !has_gui_view(shared, session_id) {
+        fire(&shared.cfg.handoff_dir, session_id, name, cwd, "asks you a question");
     }
 }
 

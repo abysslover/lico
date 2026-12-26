@@ -127,7 +127,7 @@ pub fn folder_list(shared: &Shared, cwd: &str, show_hidden: bool) -> Reply {
         }
         let Ok(ft) = entry.file_type() else { continue };
         let (kind, size, is_html, external) = if ft.is_symlink() {
-            match std::fs::metadata(entry.path()) {
+            match Ok(entry.path()).and_then(|at| if lico_reach::answers(&at, lico_reach::GLANCE) { std::fs::metadata(at) } else { Err(std::io::ErrorKind::TimedOut.into()) }) {
                 Ok(tmeta) if tmeta.is_dir() => ("dir", 0, false, false),
                 Ok(tmeta) if tmeta.is_file() => {
                     let link_t = std::fs::read_link(entry.path()).ok();

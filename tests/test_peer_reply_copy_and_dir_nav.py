@@ -59,6 +59,7 @@ def test_approved_peer_send_hides_unsolicited_turn_in_receiver_and_auto_routes_r
 
         with ProductWindow(host_binary=LICO, host_args=host_args, host_sessions=0) as w:
             conn = Conn(w.socket)
+            conn.call(op="settings.set", agent_talk=False)  # the test is about the question
             c_acc = account(conn, "ClaudeAcc", "claude")
             x_acc = account(conn, "CodexAcc", "codex")
             c_made = conn.call(op="session.create", kind="claude", account=c_acc, mode="auto", name="ClaudeMain")

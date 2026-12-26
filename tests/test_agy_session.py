@@ -370,3 +370,29 @@ def test_a_session_of_agy_needs_a_folder_that_is_there_when_one_is_named_and_tak
             wait_for(lambda: not os.path.exists(workspace))
         finally:
             host.stop()
+
+
+def test_words_reach_an_agy_turn_that_waits_and_a_stop_ends_that_turn_with_nothing_left_behind():
+    """The owner's case (M31-P07u): the agent waits for its swarm, its turn stays open for hours, and what the person writes must reach it at once."""
+    with private_dir() as directory:
+        host, log, received = agy_host(directory)
+        try:
+            conn = Conn(host.socket)
+            sid, generation = new_agy(conn, folder_in(directory))
+            say(conn, sid, generation, "a", "stall")
+            wait_for(lambda: "stalling" in records(log, sid))
+            say(conn, sid, generation, "b", "are you there")
+            say(conn, sid, generation, "c", "and this")
+            wait_for(lambda: "echo: and this" in records(log, sid))
+            said = records(log, sid)
+            assert said.index("echo: are you there") < said.index("echo: and this") and not [r for r in said if r.startswith("[turn ")], said
+            assert status_of(conn, sid)["activity"] == "working", "the wait goes on"
+            wait_for(lambda: conn.call(op="input.status", session=sid, request_id="c")["state"] == "observed")
+            assert conn.call(op="session.interrupt", session=sid, generation=generation).get("state") == "stopping"
+            wait_for(lambda: status_of(conn, sid).get("activity") == "idle")
+            assert [r for r in records(log, sid) if r.startswith("[turn ")] == ["[turn stopped]"]
+            say(conn, sid, generation, "d", "after")
+            wait_for(lambda: "[turn completed]" in records(log, sid))
+            assert len(sent(received, "session/cancel")) == 1 and len(sent(received, "session/prompt")) == 4
+        finally:
+            host.stop()

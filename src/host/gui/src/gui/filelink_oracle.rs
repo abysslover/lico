@@ -5,7 +5,7 @@ use super::*;
 use crate::gui::ui::Row;
 
 fn linked(n: i64) -> String {
-    format!("notes.md {}", text(n))
+    format!("notes.md {}", text(n)).chars().take(200).collect()
 }
 
 #[test]

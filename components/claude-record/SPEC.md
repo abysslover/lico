@@ -1,4 +1,4 @@
-# lico-claude-record 0.0.1: the specification
+# lico-claude-record 0.0.2: the specification
 
 **Purpose.** The whole conversation of a Claude Code session, read from the program's own record and turned into the text a receiver reads: who said what and when, every tool call and its result whole, an image by its size, and what was left out said in the head by name and count, so that a shortened record never looks whole. It finds the one file of a session id under a home, reads it line by line with a bound, and never writes. It owns no account, no session and no policy: which home a session has is a question for the host's accounts (`claude_home` in the host).
 
@@ -32,8 +32,12 @@ The code is `provider_record` of the host library, moved with its tests (M28-P05
 
 ## Versioning
 
-A program version added to `READ_VERSIONS`, a change of what is shown, cut or said in the head, or of a bound, is a new version of the component; the host and the window pin `=0.0.1` (the path dependency and the receipt).
+A program version added to `READ_VERSIONS`, a change of what is shown, cut or said in the head, or of a bound, is a new version of the component; the host and the window pin `=0.0.2` (the path dependency and the receipt).
 
 ## Tests
 
 The unit tests next to the code (the text, the head, the counts, the cut strings, the refusals, finding the file and the links, the line reader, 20,000 lines, two records of the real program 2.1.310 and 2.1.311 scrubbed, `fixtures/README.md` says how) and `tests/contract.rs` (through the public names). The tests that go through the host's transfer, and the one that pins `READ_VERSIONS` against the adapter's capabilities note, are host tests (`transfer/conversation_tests.rs`), because a test of a component reads nothing outside it.
+
+## Changes
+
+0.0.2: what Claude says to the person before a tool is shown; its thinking is counted, as before (M31-P07w).

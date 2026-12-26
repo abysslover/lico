@@ -1,6 +1,6 @@
-# lico-board 0.0.1 - specification
+# lico-board 0.0.3 - specification
 
-Written for: `lico-board 0.0.1` (M28-P03). The code is the three modules that lived in the host library as `board`, `tools_decision` and `decision_tell`, moved verbatim with their 112 unit tests (84, 13 and 15).
+Written for: `lico-board 0.0.2` (M28-P03; 0.0.2, M31-P07n: `ask` and `replace` with options are refused unless each option has `pro` or `con` and `recommend` begins with the id of one). The code is the three modules that lived in the host library as `board`, `tools_decision` and `decision_tell`, moved verbatim with their 112 unit tests (84, 13 and 15).
 
 ## Purpose
 
@@ -53,3 +53,7 @@ Adding a name is a patch. Changing the schema version, a file the component writ
 ## Contract tests
 
 `tests/contract.rs` has five tests: the names the host uses with their shapes, the owner-only file and the path of a card from ask to answer to told, the refusals of a wrong or second answer, the stale write, and the shared boards with their revision. The behaviour behind the names is pinned by the 112 unit tests that live with their module (`store` 14, `cards` 9, `answer` 10, `revise` 8, `search` 7, `tabs` 7, `project` 9, `rev` 8, `db` 12, `tools_decision` 13, `decision_tell` 15).
+
+## Changes
+
+0.0.3: a project whose folder does not answer is refused with `folder_not_answering` and nobody waits (M31-P07w).

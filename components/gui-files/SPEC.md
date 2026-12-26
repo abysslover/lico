@@ -1,4 +1,4 @@
-# lico-gui-files 0.0.1: the specification
+# lico-gui-files 0.0.2: the specification
 
 **Purpose.** Provide pure GUI helpers for folder validation and filesystem operations (`dirops`), archive listing/vetting and `zip`/`unzip`/`tar` execution (`archive`), and sidebar tab labels and palette colors (`sidebar_tabs`), with zero dependency on `lico-gui`, `lico-host`, or any window/UI state.
 
@@ -59,3 +59,7 @@ Operations return `Result<_, String>` or `Option<&'static str>` with plain user-
 ## Tests
 
 Unit tests (`src/archive_tests.rs`, 15; `src/dirops_tests.rs`, 13; `src/sidebar_tabs.rs`, 5) plus public contract tests (`tests/contract.rs`).
+
+## Changes
+
+0.0.2: nothing is done in a folder that does not answer (M31-P07w).

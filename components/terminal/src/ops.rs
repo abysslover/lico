@@ -217,6 +217,12 @@ impl Terminals {
     }
 
     fn open(&self, request: &Map<String, Value>, host: &Host<'_>) -> Reply {
+        // the folder is looked at before the table of the terminals is taken: a look may wait (a folder of the network), and nobody else waits with it (`M31-P07w`)
+        let folder = match (request.get("ssh_host"), request.get("cwd").and_then(Value::as_str)) {
+            (Some(_), _) => String::new(),
+            (None, Some(path)) => (host.folder)(path)?,
+            (None, None) => (host.folder)(host.var("HOME").unwrap_or_default())?,
+        };
         let mut tabs = self.tabs.lock().unwrap_or_else(|e| e.into_inner());
         if tabs.len() >= MAX_TERMINALS {
             return Err("tab_limit");
@@ -232,10 +238,7 @@ impl Terminals {
             tabs.push(t);
             return Ok(obj(json!({"tab": id, "pid": pid, "cwd": cwd, "shell": shell, "ssh_host": ssh_host, "cols": cols, "rows": rows})));
         }
-        let cwd = match request.get("cwd").and_then(Value::as_str) {
-            Some(path) => (host.folder)(path)?,
-            None => (host.folder)(host.var("HOME").unwrap_or_default())?,
-        };
+        let cwd = folder;
         let shell = choose_shell(request.get("shell").and_then(Value::as_str), host.var("SHELL"), &executable_file)?;
         let mut command = Command::new(&shell);
         command.env_clear().current_dir(&cwd).envs(child_env(host.vars.iter().cloned()));

@@ -60,7 +60,7 @@ def test_a_session_shows_what_its_agent_its_child_and_its_grandchild_hold_in_the
 
             expected = held["rss_kb"] >> 10                                             # MiB; the row shows the RSS of the whole tree (M19-P01) and rounds a figure above 100 to the nearest ten
             near = lambda text: (m := re.search(r"(\d+)M", text)) and abs(int(m.group(1)) - expected) <= 15        # the nearest ten, and a wobble of the figure between two reads
-            wait_for(lambda: re.search(r"\t\d+M", w.ui()["list_text"]) and near(w.ui()["list_text"].split("\t")[-1]))
+            wait_for(lambda: (m := re.search(r"\t(\d+M)\t", w.ui()["list_text"])) and near(m.group(1)))      # after it the level of the conversation (M31-P07v)
             total = wait_for(lambda: near(w.ui()["memory"]["total"]) and w.ui()["memory"]["total"])
             assert total.startswith("mem sessions ") and " host " in total and " window " in total, total
 

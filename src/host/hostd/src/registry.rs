@@ -109,6 +109,9 @@ pub fn save(shared: &Shared) {
             if let Some((inp, out)) = crate::tokens::persisted_pair(&s.id) {
                 record.insert("tokens".into(), json!({"input": inp, "output": out}));
             }
+            if let Some(fill) = crate::tokens::fill_json(&s.id) {
+                record.insert("context".into(), fill);
+            }
             if s.tab_closed {
                 record.insert("tab_closed".into(), json!(true));
             }
@@ -134,6 +137,10 @@ pub fn recover(shared: &Arc<Shared>) -> Result<usize, String> {
         let accounts = crate::accounts::of(shared).lock().unwrap();
         load(&shared.cfg.registry_dir, &accounts)?
     };
+    for value in read(&shared.cfg.registry_dir)? {
+        let said = |key: &str| value["context"][key].as_u64().unwrap_or(0);
+        crate::tokens::observe_fill(value["session"].as_str().unwrap_or(""), said("used"), said("size")); // how full each conversation was (M31-P07f); a record without it says nothing
+    }
     let count = entries.len();
     for entry in entries {
         if let Some((inp, out)) = entry.tokens {

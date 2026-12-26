@@ -1,7 +1,8 @@
 //! The conversation with `agy acp` as a state machine with no input or output of its own: what comes in (the start, an input of the person, a message of the program, the end of its
 //! output, the clock) goes in as a call, and what is to happen comes out as effects that the shell (`lib.rs`) applies to the process and to the session. That keeps the order of the
 //! protocol testable without a process: nothing is sent before `initialize` is answered, a conversation is opened (`session/new`, or `session/resume` and `session/load` for a stored
-//! one) before the first prompt, one prompt is in flight at a time and the inputs wait behind it, and a request that must be answered has a deadline.
+//! one) before the first prompt, an input that is to join the turn that runs is sent into it as soon as the program can take it (M31-P07u) and any other waits for the end of that turn, and a
+//! request that must be answered has a deadline.
 
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -32,8 +33,14 @@ pub enum Effect {
     Model(String),
     /// What the turn has used so far, as the program counts it (M31-P07d): the tokens read (with those read from and written to its cache) and the tokens written.
     Usage { input: u64, output: u64 },
+    /// What the conversation holds and the size of its window, as the program says it (M31-P07f; 0: it does not know).
+    Fill { used: u64, size: u64 },
     /// A turn ended: how (`ok` only for a turn that was completed), and whether another input is already going out.
     Turn { ok: bool, more: bool },
+    /// The words of one input went into the turn that runs (M31-P07u): the program closed the earlier prompt and goes on under the later one, so there is one input less and no end of a turn.
+    Joined,
+    /// The program answered `/compact`: the conversation is its gist now, and how much that is comes with the next answer (M31-P07v).
+    Compacted,
     /// A permission request that waits for the person (only when the conversation was made to ask).
     Approval(Approval),
     /// What the program offers for its model and its effort, and what it runs on (M25-P14): from the answer that opened the conversation.
@@ -70,7 +77,18 @@ impl Way {
     }
 }
 
+/// An input that was taken and not yet sent. `joins`: it is to go into the turn that runs, and not to wait for its end.
+struct Waiting {
+    request_id: String,
+    text: String,
+    joins: bool,
+}
+
+/// A prompt that was sent and not yet answered.
 struct Flight {
+    /// The id of the request, and the words, kept until the program took them (it refuses a prompt while a permission waits, and the words are then sent again).
+    id: Value,
+    text: String,
     request_id: String,
     observed: bool,
     /// The note this prompt carried (M25-P39): given back when the program refused the prompt, which then was never in its conversation.
@@ -100,6 +118,13 @@ pub(crate) fn usage_of(message: &Value) -> Option<(u64, u64)> {
     turn.get("inputTokens").and(turn.get("outputTokens")).map(|_| (input, count("outputTokens")))
 }
 
+/// What the conversation holds and the size of its window, when a message of the program is a usage update (`used` and `size` of ACP).
+pub(crate) fn fill_of(message: &Value) -> Option<(u64, u64)> {
+    let update = message.get("params").filter(|_| message.get("method").and_then(Value::as_str) == Some("session/update"))?.get("update")?;
+    let said = |key: &str| update.get(key).and_then(Value::as_u64).unwrap_or(0);
+    (update.get("sessionUpdate").and_then(Value::as_str) == Some("usage_update")).then(|| (said("used"), said("size")))
+}
+
 pub struct Conn {
     mapper: Mapper,
     phase: Phase,
@@ -111,8 +136,11 @@ pub struct Conn {
     can_load: bool,
     way: Way,
     open_id: Option<Value>,
-    queue: VecDeque<(String, String)>,
-    flight: Option<Flight>,
+    queue: VecDeque<Waiting>,
+    /// The turn that runs: one prompt, and for the moment until the program closes the earlier one, the one that joins it.
+    flights: Vec<Flight>,
+    /// The program refused to take words into its turn: they are tried again when it goes on.
+    refused: bool,
     deadline: Option<(Instant, &'static str)>,
     /// The permission requests that wait for the person.
     held: Vec<Approval>,
@@ -142,7 +170,8 @@ impl Conn {
             way: Way::New,
             open_id: None,
             queue: VecDeque::new(),
-            flight: None,
+            flights: Vec::new(),
+            refused: false,
             deadline: None,
             held: Vec::new(),
             choosing: HashMap::new(),
@@ -196,32 +225,72 @@ impl Conn {
         out
     }
 
-    /// The input of the person: it waits behind the turn that is running, and behind the opening of the conversation.
+    /// An input that is a turn of its own: it waits behind the turn that is running, and behind the opening of the conversation.
     pub fn input(&mut self, request_id: &str, text: &str) -> Vec<Effect> {
+        self.take(request_id, text, false)
+    }
+
+    /// An input that goes into the turn that runs, so that an agent that waits for its own work hears the person at once (M31-P07u); with no turn, it begins one.
+    pub fn join(&mut self, request_id: &str, text: &str) -> Vec<Effect> {
+        self.take(request_id, text, true)
+    }
+
+    fn take(&mut self, request_id: &str, text: &str, joins: bool) -> Vec<Effect> {
         let mut out = Vec::new();
         if self.phase == Phase::Dead {
             out.push(Effect::Failed(request_id.to_string()));
             return out;
         }
-        self.queue.push_back((request_id.to_string(), text.to_string()));
+        self.queue.push_back(Waiting { request_id: request_id.to_string(), text: text.to_string(), joins });
         self.pump(&mut out);
         out
     }
 
+    /// Sends the next input when the program can take it. Into a turn that runs, that is when it took up the prompt before (two sent at once reach its model in any order) and waits for no
+    /// permission (it refuses words then): both measured with agy 1.6.4.
     fn pump(&mut self, out: &mut Vec<Effect>) {
-        if self.phase != Phase::Ready || self.flight.is_some() {
-            return;
-        }
-        let Some((request_id, text)) = self.queue.pop_front() else { return };
+        let at = match self.flights.as_slice() {
+            _ if self.phase != Phase::Ready => None,
+            [] => Some(0),
+            [running] if running.observed && self.held.is_empty() && !self.refused => self.queue.iter().position(|waiting| waiting.joins),
+            _ => None,
+        };
+        let Some(Waiting { request_id, text, .. }) = at.and_then(|at| self.queue.remove(at)) else { return };
         let mut blocks = vec![json!({"type": "text", "text": text})];
         let note = self.note.take().filter(|_| self.can_embed);
         if let Some(note) = &note {
             blocks.insert(0, json!({"type": "resource", "resource": {"uri": lico_agy_store::NOTE_URI, "mimeType": "text/plain", "text": note}}));
         }
         let params = json!({"sessionId": self.session_id(), "prompt": blocks});
-        self.request(out, "session/prompt", params);
-        self.flight = Some(Flight { request_id: request_id.clone(), observed: false, note });
+        let id = self.request(out, "session/prompt", params);
+        self.flights.push(Flight { id, text, request_id: request_id.clone(), observed: false, note });
         out.push(Effect::Submitted(request_id));
+    }
+
+    /// The answer to one of two prompts that are open (`at`): the program took the later one into its turn and closed the earlier, or it refused the later one, which then waits and is sent again.
+    fn joined(&mut self, out: &mut Vec<Effect>, at: usize, message: &Value, cut: bool) {
+        let failed = message.get("error").is_some_and(Value::is_object);
+        let flight = self.flights.remove(at);
+        if failed && at == 1 {
+            self.mapper.drop_request(&flight.id);
+            self.note = flight.note.or(self.note.take());
+            self.queue.push_front(Waiting { request_id: flight.request_id, text: flight.text, joins: true });
+            self.refused = true;
+            return;
+        }
+        if failed {
+            self.mapper.agent_message(message, cut); // the turn before failed: that is said, and the later prompt goes on
+        } else {
+            self.mapper.drop_request(&flight.id); // the turn goes on: no line says that it ended
+            self.mapper.flush();
+        }
+        self.drain_records(out);
+        for taken in self.flights.iter_mut().filter(|f| !f.observed) {
+            taken.observed = true; // the earlier prompt is closed because this one was taken
+            out.push(Effect::Observed(taken.request_id.clone()));
+        }
+        out.push(Effect::Joined);
+        self.pump(out);
     }
 
     fn session_id(&self) -> String {
@@ -233,6 +302,10 @@ impl Conn {
         self.way = way;
         self.deadline = Some((now + OPEN_WAIT, way.method()));
         let mut params = json!({"cwd": self.cwd, "mcpServers": self.servers});
+        let names: Vec<&Value> = self.servers.iter().filter_map(|server| server.get("name")).collect();
+        if !names.is_empty() {
+            params["_meta"] = json!({"antigravity": {"eagerMcpServers": names}}); // else agy 1.6.4 shows its model no tool of the server, only `call_mcp_tool` (measured, M31-P07t)
+        }
         if way != Way::New {
             params["sessionId"] = json!(self.stored.clone().unwrap_or_default());
         }
@@ -266,7 +339,7 @@ impl Conn {
             "effort" => "thought_level",
             _ => return vec![Effect::Chosen { token: token.to_string(), what: what.to_string(), value: value.to_string(), result: Err("bad request".to_string()) }],
         };
-        if self.phase != Phase::Ready || self.flight.is_some() {
+        if self.phase != Phase::Ready || !self.flights.is_empty() {
             out.push(Effect::Chosen { token: token.to_string(), what: what.to_string(), value: value.to_string(), result: Err("busy".to_string()) });
             return out;
         }
@@ -279,7 +352,7 @@ impl Conn {
     /// The inputs that were taken and never written to the program did not reach it: they are failed, so that the person may send them again. (One that was written stays as it
     /// is: whether the program took it up is not known, and an ambiguous input is never sent a second time by the host.)
     fn fail_queue(&mut self, out: &mut Vec<Effect>) {
-        out.extend(self.queue.drain(..).map(|(request_id, _)| Effect::Failed(request_id)));
+        out.extend(self.queue.drain(..).map(|waiting| Effect::Failed(waiting.request_id)));
     }
 
     fn drain_records(&mut self, out: &mut Vec<Effect>) {
@@ -300,10 +373,16 @@ impl Conn {
             self.open(&mut out, now, Way::Load);
             return out;
         }
+        let closes = message.get("id").filter(|_| self.flights.len() == 2 && message.get("method").is_none());
+        if let Some(at) = closes.and_then(|id| self.flights.iter().position(|f| &f.id == id)) {
+            self.joined(&mut out, at, message, cut);
+            return out;
+        }
         self.mapper.agent_message(message, cut);
         let mapped = self.mapper.take();
         let took_up = took_up(message);
         out.extend(usage_of(message).map(|(input, output)| Effect::Usage { input, output }));
+        out.extend(fill_of(message).map(|(used, size)| Effect::Fill { used, size }));
         out.extend(mapped.records.into_iter().map(Effect::Rec));
         for approval in mapped.approvals {
             self.held.push(approval.clone());
@@ -313,10 +392,13 @@ impl Conn {
             self.send(&mut out, response);
         }
         if took_up {
-            if let Some(flight) = self.flight.as_mut().filter(|f| !f.observed) {
-                flight.observed = true;
-                out.push(Effect::Observed(flight.request_id.clone()));
+            if let [flight] = self.flights.as_mut_slice() { // with two open, what is said may still be of the earlier one
+                if !std::mem::replace(&mut flight.observed, true) {
+                    out.push(Effect::Observed(flight.request_id.clone()));
+                }
             }
+            self.refused = false;
+            self.pump(&mut out);
         }
         for answered in mapped.answered {
             if self.phase == Phase::Dead {
@@ -324,7 +406,7 @@ impl Conn {
             }
             self.answered(&mut out, now, &answered.method, &answered.id, (answered.failed, &answered.reason), &answered.result);
         }
-        if self.flight.is_none() && self.phase != Phase::Dead {
+        if self.flights.is_empty() && self.phase != Phase::Dead {
             self.mapper.flush(); // words after the end of a turn are not held back for the next one
             self.drain_records(&mut out);
         }
@@ -387,13 +469,16 @@ impl Conn {
                 }
             }
             (Phase::Ready, "session/prompt") => {
-                let Some(flight) = self.flight.take() else { return };
+                let Some(flight) = self.flights.pop() else { return };
                 let ok = !failed && result.get("stopReason").and_then(Value::as_str) == Some("end_turn");
                 if !flight.observed {
                     if failed {
                         self.note = flight.note; // the program never took the prompt up, so it never had the note: the next prompt carries it
                     }
                     out.push(if failed { Effect::Failed(flight.request_id) } else { Effect::Observed(flight.request_id) }); // an input the program refused was never taken up
+                }
+                if ok && flight.text.trim() == "/compact" {
+                    out.push(Effect::Compacted);
                 }
                 self.end_turn(out, ok);
             }
@@ -404,6 +489,7 @@ impl Conn {
     fn end_turn(&mut self, out: &mut Vec<Effect>, ok: bool) {
         self.held.clear(); // a request the turn left unanswered is over with it: the program does not wait for it any more
         self.mapper.forget_pending();
+        self.refused = false;
         out.push(Effect::Turn { ok, more: !self.queue.is_empty() });
         self.pump(out);
     }
@@ -415,6 +501,25 @@ impl Conn {
         let approval = self.held.remove(at);
         if self.phase != Phase::Dead && self.mapper.waiting(request_id) {
             self.send(&mut out, super::map::answer(&approval, allow));
+        }
+        self.refused = false;
+        self.pump(&mut out); // words that waited for this answer
+        out
+    }
+
+    /// Ends the turn that runs (`session/cancel`, a notification): the program answers the prompt with `cancelled`, and the inputs that wait go on. The protocol asks for an answer to every
+    /// permission that is open then: each is answered `cancelled`, which allows nothing.
+    pub fn interrupt(&mut self) -> Vec<Effect> {
+        let mut out = Vec::new();
+        if self.phase != Phase::Ready || self.flights.is_empty() {
+            return out;
+        }
+        let params = json!({"sessionId": self.session_id()});
+        self.send(&mut out, json!({"jsonrpc": "2.0", "method": "session/cancel", "params": params}));
+        for approval in std::mem::take(&mut self.held) {
+            if self.mapper.waiting(&approval.request_id) {
+                self.send(&mut out, json!({"jsonrpc": "2.0", "id": approval.request_id, "result": {"outcome": {"outcome": "cancelled"}}}));
+            }
         }
         out
     }

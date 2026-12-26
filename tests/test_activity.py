@@ -1,7 +1,11 @@
 """015.1: a turn that is open shows that it is alive. The host says since when it works, when the provider last spoke, and whether it has been silent
-for too long; the window shows a clock in the header, in the session list and as the last line, which changes while nothing arrives."""
+for too long; the window shows a clock in the header, in the session list and as the last line, which changes while nothing arrives. M31-P07r: the person ends a turn that runs and the session goes on, and the background tasks
+of a session are counted; the Claude simulator says what the real program (2.1.358) said when it was measured with a stand-in for its model."""
+import os
 import re
+import subprocess
 import time
+from pathlib import Path
 
 from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import Xvfb, private_dir
@@ -10,7 +14,9 @@ from lico_protocol import v1
 from tests.adapter_helpers import claude_host, new_claude, records, status_of
 from tests.adapter_helpers import wait_for
 from tests.gui_helpers import ui
-from tests.gui_helpers import client_on, differing_rows, pixels, show
+from tests.gui_helpers import centre, click_at, client_on, differing_rows, pixels, show, xdo
+
+SCREENS = Path(os.environ["LICO_P07R_SCREENS"]) if os.environ.get("LICO_P07R_SCREENS") else None
 
 
 def begin(conn, sid, generation, text, rid="t"):
@@ -170,6 +176,125 @@ def test_the_window_says_that_a_working_session_has_been_silent():
             assert re.search(r"silent \d+s", quiet["list_text"]), quiet["list_text"]
             speaking = ui(client, lambda u: "no output for" not in u["header"] and "idle" in u["header"], timeout=15)    # the turn ends with a line
             assert speaking["activity_line"] == ""
+        finally:
+            if client and client.proc.poll() is None:
+                client.kill()
+            if host:
+                host.stop()
+            xvfb.stop()
+
+
+def stop(conn, sid, generation):
+    reply = conn.call(op="session.interrupt", session=sid, generation=generation)
+    assert reply.get("error") or v1.validate_response("session.interrupt", reply) == [], reply
+    return reply.get("state") or reply.get("error")
+
+
+def works(conn, sid):
+    return status_of(conn, sid).get("activity") == "working"
+
+
+def test_a_claude_turn_is_stopped_what_was_written_meanwhile_goes_on_and_a_permission_it_waited_for_is_gone():
+    with private_dir() as directory:
+        host, log, _ = claude_host(directory)
+        try:
+            conn = Conn(host.socket)
+            sid, generation = new_claude(conn)
+            assert stop(conn, sid, generation) == "idle", "nothing runs: no error, and nothing is sent"
+            assert stop(conn, sid, generation + 1) == "stale_generation" and stop(conn, "nobody", 1) == "unknown_session"
+            begin(conn, sid, generation, "hang", "a")
+            wait_for(lambda: "at work" in records(log, sid))
+            begin(conn, sid, generation, "slow:12", "b")                                   # it waits behind the turn that runs
+            assert stop(conn, sid, generation) == "stopping"
+            wait_for(lambda: "tick 2" in records(log, sid))
+            assert works(conn, sid), "the text that waited is being answered: the session is at work, not idle"
+            wait_for(lambda: "[turn completed]" in records(log, sid))
+            said = records(log, sid)
+            assert said.count("[turn stopped]") == 1 and said.index("[turn stopped]") < said.index("tick 0") and not any(l.startswith(("[turn failed]", "[error]", "[account issue]")) for l in said), said
+            assert not works(conn, sid) and "account_issue" not in status_of(conn, sid)
+            begin(conn, sid, generation, "askuser", "c")
+            wait_for(lambda: status_of(conn, sid).get("approvals"))
+            assert stop(conn, sid, generation) == "stopping"
+            wait_for(lambda: records(log, sid).count("[turn stopped]") == 2)
+            assert not status_of(conn, sid).get("approvals") and not works(conn, sid)
+        finally:
+            host.stop()
+
+
+def test_what_the_person_writes_reaches_a_claude_turn_whose_command_runs_and_the_command_goes_on_in_the_background():
+    """M31-P07u, the owner's words: an agent that waits for its work must not keep the person's words from it."""
+    with private_dir() as directory:
+        host, log, received = claude_host(directory)
+        asked = lambda: Path(received).read_text(encoding="utf-8").count('"subtype":"background_tasks"')
+        try:
+            conn = Conn(host.socket)
+            sid, generation = new_claude(conn)
+            begin(conn, sid, generation, "hello", "h")
+            wait_for(lambda: completed(log, sid) == 1)
+            assert asked() == 0, "nothing ran when the words were sent"
+            for mode, requests in (("foreground", 1), ("foreground:late", 3)):
+                before = records(log, sid).count("at work")
+                begin(conn, sid, generation, mode, mode.replace(":", "-"))
+                wait_for(lambda: records(log, sid).count("at work") == before + 1)
+                begin(conn, sid, generation, "are you there " + mode, "w" + str(before))
+                wait_for(lambda: "echo: are you there " + mode in records(log, sid))
+                assert asked() == requests, "once when the words are sent, and once more when a command begins while they wait"
+                assert status_of(conn, sid).get("background") == 1, "the command goes on"
+        finally:
+            host.stop()
+
+
+def test_the_background_tasks_of_a_session_are_in_its_status_until_the_program_says_that_they_ended_or_ends_itself():
+    with private_dir() as directory:
+        host, log, _ = claude_host(directory)
+        try:
+            conn = Conn(host.socket)
+            sid, generation = new_claude(conn)
+            assert "background" not in status_of(conn, sid)
+            begin(conn, sid, generation, "bg:3", "a")
+            wait_for(lambda: status_of(conn, sid).get("background") == 3 and not works(conn, sid))    # the one the program keeps for itself is not counted
+            assert v1.validate_response("status", conn.call(op="status")) == []
+            begin(conn, sid, generation, "bg:0", "b")
+            wait_for(lambda: "background" not in status_of(conn, sid))
+            begin(conn, sid, generation, "bg:1", "c")
+            wait_for(lambda: status_of(conn, sid).get("background") == 1)
+            assert conn.call(op="session.close", session=sid, generation=generation)["ok"] == 1
+            assert "background" not in status_of(conn, sid)
+            assert stop(conn, sid, status_of(conn, sid)["generation"]) == "session_disconnected"
+        finally:
+            host.stop()
+
+
+def test_the_button_and_the_escape_key_stop_the_turn_in_the_window_and_the_strip_counts_the_background_tasks():
+    with private_dir() as directory:
+        xvfb = Xvfb()
+        host = client = None
+        try:
+            host, log, received = claude_host(directory)
+            conn = Conn(host.socket)
+            sid, generation = new_claude(conn)
+            begin(conn, sid, generation, "bg:2", "a")
+            wait_for(lambda: status_of(conn, sid).get("background") == 2)
+            client = client_on(host, xvfb.display)
+            show(client, sid, 2)
+            idle = ui(client, lambda u: "idle | BG: 2" in u["header"])
+            assert idle["turn_stop"] == {"runs": False, "rect": None}
+            for n, press in enumerate(("button", "key"), 1):
+                begin(conn, sid, generation, "hang", f"h{n}")
+                state = ui(client, lambda u: u["turn_stop"]["rect"] and u["activity_line"])
+                if SCREENS and n == 1:
+                    SCREENS.mkdir(parents=True, exist_ok=True)
+                    subprocess.run(["import", "-window", "root", str(SCREENS / "stop.png")], env=dict(os.environ, DISPLAY=xvfb.display), check=True)
+                if press == "button":
+                    click_at(xvfb.display, *centre(state["turn_stop"]["rect"]))
+                else:
+                    xdo(xvfb.display, "key", "Escape")
+                wait_for(lambda: records(log, sid).count("[turn stopped]") == n)
+                after = ui(client, lambda u: u["turn_stop"] == {"runs": False, "rect": None})           # the button goes with the frame that has no working line
+                assert after["selected"] == sid, "the conversation stays open"
+            assert Path(received).read_text(encoding="utf-8").count('"subtype":"interrupt"') == 2
+            xdo(xvfb.display, "key", "Escape")                                               # nothing runs: Esc goes to the start screen, as before
+            ui(client, lambda u: u["selected"] == "")
         finally:
             if client and client.proc.poll() is None:
                 client.kill()

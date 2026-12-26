@@ -38,12 +38,17 @@ fn a_session_of_a_program_says_its_program_and_whether_it_works_only_while_it_ru
     let said = entry(&shared, Vec::new());
     assert_eq!((said["provider"].clone(), said["mode"].clone(), said["activity"].clone()), (json!("claude"), json!("auto"), json!("idle")));
     assert!(said.get("tab_closed").is_none() && said.get("stalled").is_none() && said.get("busy_since").is_none());
+    assert!(said.get("background").is_none(), "no background task: nothing is said of them");
+    session.lock().unwrap().background = 2;
+    let said = entry(&shared, Vec::new());
+    assert_eq!((said["activity"].clone(), said["background"].clone()), (json!("idle"), json!(2)), "an idle session with two tasks in the background");
     session.lock().unwrap().tab_closed = true;
     assert_eq!(entry(&shared, Vec::new())["tab_closed"], json!(true));
     session.lock().unwrap().set_state(State::Disconnected);
     let said = entry(&shared, Vec::new());
     assert_eq!((said["state"].clone(), said["provider"].clone()), (json!("disconnected"), json!("claude")));
     assert!(said.get("activity").is_none(), "a program that is gone neither works nor idles");
+    assert_eq!((said.get("background"), session.lock().unwrap().background), (None, 0), "its background tasks ended with it");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

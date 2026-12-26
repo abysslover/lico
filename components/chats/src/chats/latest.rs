@@ -42,7 +42,8 @@ pub fn latest_chat(shared: &Shared, provider: &str, account: Option<&str>, cwd: 
         request.insert("ssh_host".into(), json!(host));
     }
     let collected = collect(shared, &request, port)?;
-    Ok(pick(&collected.items, provider, account).map(|it| {
+    let going_on: Vec<ChatItem> = collected.items.into_iter().filter(|it| !super::archived::is(&it.provider, &it.provider_session)).collect(); // an archived chat is not gone on with (`M31-P07o`)
+    Ok(pick(&going_on, provider, account).map(|it| {
         let mut one = [it.clone()];
         super::live::mark(&mut one);
         Latest {

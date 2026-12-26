@@ -54,11 +54,16 @@ pub(crate) enum Row {
     Nothing,
     Card(usize),
     Option(String),
+    /// A further line of an option: a press on it chooses the option, the arrows go past it.
+    Part(String),
     Send,
     Change,
     Tell,
     Earlier,
     Later,
+    /// The next part of a long background, and `Later` (the screen of one question, `question.rs`).
+    ReadOn,
+    PutOff,
     /// The line of the four tabs: Left and Right choose one when the arrows are on it, a press goes to the next.
     Tabs,
 }
@@ -100,6 +105,9 @@ pub struct Dashboard {
     /// How many cards a page holds (what the height holds; none: `VISIBLE`) and the number of the request the host holds until the board changes (none: 0).
     pub per_page: usize,
     pub held: u64,
+    /// The screen of one question that came up by itself (`question.rs`): the expanded card alone, and which part of its background is shown.
+    pub solo: bool,
+    pub part: usize,
 }
 
 /// `text` on one line, cut at `SHOWN` characters.
@@ -187,6 +195,7 @@ impl Dashboard {
     }
 
     /// The lines of the screen and what each stands for. `now` counts the ages from; `name` gives the words of a session for the id that asked.
+    #[cfg(test)]
     pub(crate) fn rows(&self, now: u64, name: &dyn Fn(&str) -> String) -> Vec<(String, Row)> {
         self.lines(now, name).into_iter().map(|l| (l.text, l.row)).collect()
     }
@@ -270,7 +279,7 @@ impl Dashboard {
             } else {
                 "( )"
             };
-            let rec = if card.recommendation.starts_with(&format!("{}.", o.id)) || card.recommendation.starts_with(&format!("{} ", o.id)) { "   recommended" } else { "" };
+            let rec = if card.recommends(&o.id) { "   Recommended" } else { "" };
             let tail = match (self.earlier.as_deref() == Some(o.id.as_str()) && answered, self.changing) {
                 (true, true) => "   Earlier",
                 (true, false) => "   Your answer",
@@ -280,11 +289,8 @@ impl Dashboard {
             let label = format!("{}  {}", o.id.to_uppercase(), shown(&o.text));
             let tag = format!("{}{}", rec.trim(), if rec.is_empty() || tail.is_empty() { "" } else { ",  " }) + tail.trim();
             lines.push(Line { text: format!("      {mark} {label}{rec}{tail}"), row, look: Look::Radio { on, label, tag, focused: false } });
-            if !o.pro.is_empty() {
-                said(lines, format!("              For: {}", shown(&o.pro)));
-            }
-            if !o.con.is_empty() {
-                said(lines, format!("              Against: {}", shown(&o.con)));
+            for (word, text) in [("For", &o.pro), ("Against", &o.con)].into_iter().filter(|(_, text)| !text.is_empty()) {
+                lines.push(part(o, choosing, format!("              {word}: {}", shown(text))));
             }
         }
         if choosing {
@@ -331,11 +337,23 @@ impl Dashboard {
 
     /// The indexes of the lines the arrows can stop on.
     pub(crate) fn stops(rows: &[(String, Row)]) -> Vec<usize> {
-        rows.iter().enumerate().filter(|(_, r)| r.1 != Row::Nothing).map(|(i, _)| i).collect()
+        rows.iter().enumerate().filter(|(_, r)| !matches!(r.1, Row::Nothing | Row::Part(_))).map(|(i, _)| i).collect()
     }
 }
 
+/// A further line of the option `o`: a press on it is a press on the option while a choice can be made.
+pub(super) fn part(o: &Opt, choosing: bool, text: String) -> Line {
+    Line { row: if choosing { Row::Part(o.id.clone()) } else { Row::Nothing }, look: Look::More(text.clone()), text }
+}
+
 impl CardView {
+    /// Whether the asker's recommendation is this option: it begins with its id, large or small, alone or as in `Option B`, `(B)` and their Korean forms.
+    pub(super) fn recommends(&self, id: &str) -> bool {
+        let words = self.recommendation.trim_start_matches(|c: char| !c.is_alphanumeric());
+        let words = ["option ", "\u{c635}\u{c158} ", "\u{c120}\u{d0dd}\u{c9c0} "].iter().find_map(|w| words.get(..w.len()).filter(|head| head.eq_ignore_ascii_case(w)).map(|_| &words[w.len()..])).unwrap_or(words);
+        words.get(..id.len()).is_some_and(|head| head.eq_ignore_ascii_case(id)) && !words[id.len()..].starts_with(|c: char| c.is_ascii_alphanumeric())
+    }
+
     /// The index in `TABS` of the tab (not `All`) that holds the card, as the host decides it.
     fn mark_tab(&self) -> usize {
         match (self.state.as_str(), self.delivery.as_str()) {
@@ -379,12 +397,17 @@ impl App {
     pub(crate) fn dashboard_view(&self, p: &Panel) -> (String, Vec<String>) {
         let Some(d) = p.dashboard.as_ref() else { return ("Dashboard".into(), Vec::new()) };
         let name = |id: &str| self.session_word(id);
-        (format!("Dashboard  {}", d.dir), d.rows(self.clock_now(), &name).into_iter().map(|r| r.0).collect())
+        (format!("{}  {}", if d.solo { "Question for you" } else { "Dashboard" }, d.dir), self.dashboard_lines(d, &name).into_iter().map(|l| l.text).collect())
     }
 
     pub(crate) fn dashboard_rows(&self) -> Vec<(String, Row)> {
         let name = |id: &str| self.session_word(id);
-        self.dashboard_ref().map(|d| d.rows(self.clock_now(), &name)).unwrap_or_default()
+        self.dashboard_ref().map(|d| self.dashboard_lines(d, &name).into_iter().map(|l| (l.text, l.row)).collect()).unwrap_or_default()
+    }
+
+    /// The lines of the open Dashboard, or of the one question that came up.
+    fn dashboard_lines(&self, d: &Dashboard, name: &dyn Fn(&str) -> String) -> Vec<Line> {
+        if d.solo { d.solo_lines(self.clock_now(), name, self.ui.over.size) } else { d.lines(self.clock_now(), name) }
     }
 
     /// What a press on line `line` does: a card opens or folds, an option is chosen, `Send` sends, `Change answer` offers the options again, the tick box turns, the pages turn.
@@ -393,7 +416,7 @@ impl App {
         match row {
             Row::Nothing => return false,
             Row::Card(i) => self.dashboard_expand(i),
-            Row::Option(id) => {
+            Row::Option(id) | Row::Part(id) => {
                 if let Some(d) = self.dashboard_mut() {
                     d.chosen = Some(id);
                 }
@@ -410,6 +433,12 @@ impl App {
                     d.tell = !d.tell;
                 }
             }
+            Row::ReadOn => {
+                if let Some(d) = self.dashboard_mut() {
+                    d.part += 1;
+                }
+            }
+            Row::PutOff => self.questions_put_off(),
             Row::Earlier => self.dashboard_turn(false),
             Row::Later => self.dashboard_turn(true),
             Row::Tabs => {
@@ -452,6 +481,12 @@ impl App {
                 let to = focus.and_then(|f| stops.iter().copied().rev().find(|s| *s < f));
                 self.dashboard_focus(to);
             }
+            Key::Named(NamedKey::Escape) if self.dashboard_ref().is_some_and(|d| d.solo) => self.questions_put_off(),
+            Key::Named(NamedKey::PageDown | NamedKey::PageUp) if self.dashboard_ref().is_some_and(|d| d.solo) => {
+                if let Some(d) = self.dashboard_mut() {
+                    d.part += 1;
+                }
+            }
             Key::Named(NamedKey::PageDown) => self.dashboard_turn(true),
             Key::Named(NamedKey::PageUp) => self.dashboard_turn(false),
             Key::Named(NamedKey::Enter) if focus.is_some() => {
@@ -483,11 +518,22 @@ impl App {
         self.dashboard_activate(line)
     }
 
-    /// How each line of the open Dashboard is drawn over its text (none when no Dashboard is open).
+    /// How each line of the open Dashboard is drawn over its text (none when no Dashboard is open, or when it lies over the conversation).
     pub(crate) fn dashboard_looks(&self) -> Option<Vec<Look>> {
-        let d = self.dashboard_ref()?;
+        let d = self.dashboard_ref().filter(|d| !d.solo)?;
         let name = |id: &str| self.session_word(id);
-        Some(d.lines(self.clock_now(), &name).into_iter().map(|l| l.look).collect())
+        Some(self.dashboard_lines(d, &name).into_iter().map(|l| l.look).collect())
+    }
+
+    /// The heading and the lines of the question that lies over the conversation (`overchat.rs`).
+    pub(crate) fn over_chat_lines(&self) -> Option<(String, Vec<Line>)> {
+        if let Some(ask) = self.context_asked() {
+            return Some(self.context_lines(ask));
+        }
+        let d = self.dashboard_ref().filter(|d| d.solo)?;
+        let name = |id: &str| self.session_word(id);
+        let more = self.ui.questions.open.len();
+        Some((if more > 1 { format!("Question for you   (1 of {more})") } else { "Question for you".into() }, self.dashboard_lines(d, &name)))
     }
 
     /// A click on a tab of the drawn row of tabs.
@@ -507,7 +553,7 @@ impl App {
         let rect = |i: usize| self.ui.toolbar_geom.board.iter().find(|(n, k, _)| *n == "tab" && *k == i).map(|(_, _, r)| json!(r));
         let tabs: Vec<Value> = TABS.iter().enumerate().map(|(i, (id, word))| json!({"id": id, "name": word, "count": counts[i], "active": i == d.tab, "rect": rect(i)})).collect();
         json!({
-            "dir": d.dir, "open": open, "waiting": waiting, "answered": answered, "cards": cards, "expanded": d.expanded, "chosen": d.chosen, "changing": d.changing, "tell": d.tell, "focus": d.focus, "top": d.top, "line": d.line,
+            "dir": d.dir, "solo": d.solo, "open": open, "waiting": waiting, "answered": answered, "cards": cards, "expanded": d.expanded, "chosen": d.chosen, "changing": d.changing, "tell": d.tell, "focus": d.focus, "top": d.top, "line": d.line,
             "tab": TABS[d.tab.min(TABS.len() - 1)].0, "tabs": tabs, "rev": d.rev, "page": d.trail.len(), "more": d.next.is_some(), "per_page": d.per(), "watching": d.held != 0, "pictured": !self.ui.toolbar_geom.board.is_empty(),
         })
     }

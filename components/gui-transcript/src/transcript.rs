@@ -112,7 +112,7 @@ pub fn classify(text: &str) -> LineKind {
             {
                 return LineKind::ErrorNote;
             }
-            if matches!(note, "tool" | "patch") || is_named_tool_note(note) || fold_marker(note) {
+            if matches!(note, "tool" | "patch" | "auto-allowed") || is_named_tool_note(note) || fold_marker(note) {
                 return LineKind::Tool;
             }
         }
@@ -180,6 +180,7 @@ fn starts_new_card(text: &str) -> bool {
         || named_tool_bracket_end(text).is_some()
         || text == "[patch]"
         || text.starts_with("[patch] ")
+        || text.starts_with("[auto-allowed] ") // what the host allowed the program of itself (agy, M31-P07s): a step of its work, as the tool line that follows it
 }
 
 pub fn default_role(text: &str) -> u16 {
@@ -428,6 +429,7 @@ fn badge_span(style: u16, is_peer: bool, text: &str) -> Option<(usize, Color)> {
         STYLE_CMD if text.starts_with("$ ") || text == "$" => Some((1, CMD_BADGE_INK)),
         STYLE_TOOL if text.starts_with("[tool]") => Some((6, TOOL_BADGE_INK)),
         STYLE_TOOL if text.starts_with("[patch]") => Some((7, TOOL_BADGE_INK)),
+        STYLE_TOOL if text.starts_with("[auto-allowed]") => Some((14, TOOL_BADGE_INK)),
         STYLE_TOOL if text.starts_with("> ") || text == ">" => Some((1, TOOL_BADGE_INK)),
         STYLE_TOOL => named_tool_bracket_end(text).map(|end| (end, TOOL_BADGE_INK)),
         STYLE_TOOL_FOLD | STYLE_TOOL_HEAD | STYLE_EXIT_ERR

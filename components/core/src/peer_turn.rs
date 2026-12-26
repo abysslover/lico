@@ -70,10 +70,8 @@ impl PeerTurn {
     }
 
     pub fn merge_steered_turn(&mut self) {
-        if self.turn_fifo.len() >= 2 {
-            if let Some(Some(steered)) = self.turn_fifo.pop_back() {
-                if let Some(front @ None) = self.turn_fifo.front_mut() { *front = Some(steered); }
-            }
+        if let Some(Some(steered)) = self.turn_fifo.remove(1) { // the next after the running one: inputs that still wait keep their turns (M31-P07u)
+            if let Some(front @ None) = self.turn_fifo.front_mut() { *front = Some(steered); }
         }
     }
 

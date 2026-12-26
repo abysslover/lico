@@ -1,0 +1,51 @@
+{
+  "component": "lico-reach",
+  "cost": {
+    "budget": {
+      "mib": 256,
+      "seconds": 30
+    },
+    "compile_s": 7.0,
+    "peak_mib": 6.4,
+    "wall_s": 1.03
+  },
+  "date": "2026-12-25",
+  "hash": "c808f9feee38c17084ce1a1a97cdac66831380578832496e62f171a0b6aca107",
+  "inputs": {
+    "dependencies": [],
+    "externals": [],
+    "files": [
+      [
+        "Cargo.toml",
+        "1e3ad96d062ad6f88caf114962a8a031e5c3502c9e4037f2b84a15c8d0c299f9"
+      ],
+      [
+        "SPEC.md",
+        "d27c2511bd6230a79c5b9d9a00bb186a72d86f8d9accca91c15aa59e9ed200df"
+      ],
+      [
+        "src/lib.rs",
+        "32bb6e96ef6266ba0cbc263a1989ccfd64510dcb163d846772ad569bb1601e02"
+      ],
+      [
+        "src/tests.rs",
+        "1ac006af1e63b1c9952d3d52ad74d01bd5cb3b5341ed0a60ad62aeaedbb1feb9"
+      ],
+      [
+        "tests/contract.rs",
+        "0cfe298724a6d05a509bebb34bdcd59b7d34ce16072207c806972b7dc19d7cba"
+      ]
+    ],
+    "lock": "",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
+  },
+  "result": {
+    "count": 7,
+    "failed": 0,
+    "ignored": 0,
+    "passed": 7
+  },
+  "surface_hash": "c808f9feee38c17084ce1a1a97cdac66831380578832496e62f171a0b6aca107",
+  "tool": "lico-xtask 0.1.0",
+  "version": "0.0.1"
+}

@@ -9,6 +9,11 @@ use std::sync::Arc;
 use lico_core::core::{check_generation, find, Reply, Shared};
 use lico_core::session::{obj, InputState, Origin, State};
 
+/// The command that makes the conversation shorter (M31-P07v). It is not a word into the turn that runs: agy ends its work at it (measured with 1.6.4), so it waits for the end of the turn.
+fn compacts(text: &str) -> bool {
+    text.trim_start().strip_prefix("/compact").is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+}
+
 /// Dispatch an input at most once per `request_id`; `attachment` names a pasted PNG (`pasted::with_cleanup` removes the file).
 pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachment: Option<&str>) -> Reply {
     let attachments: Vec<String> = attachment.into_iter().map(str::to_string).collect();
@@ -44,7 +49,10 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
                 let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
                 return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
             }
-            s.driver.as_mut().unwrap().send_input(request_id, send_text)?;
+            // the person's words reach a turn that runs; those of another session do too, unless that turn already answers a session: each is owed an answer of its own (M31-P07u)
+            let joins = !compacts(text) && (origin == Origin::Person || s.peer_turn.turn_fifo.iter().all(Option::is_none));
+            let link = s.driver.as_mut().unwrap();
+            if joins { link.join_input(request_id, send_text)?; } else { link.send_input(request_id, send_text)?; }
             s.set_busy(true);
             s.record_input(request_id, text, origin, lico_core::session::now_secs());
         } else {
@@ -68,18 +76,20 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             s.record_input(request_id, &shown, origin, lico_core::session::now_secs());
         }
     } else if let Some(program) = lico_core::program::of_link(&s) {
-        if attachments.len() > 1 {
-            return Err("attachment_unsupported");
+        let (host, takes) = (crate::port::host(), lico_core::program::takes_picture(&s));
+        let mut pictures = Vec::with_capacity(attachments.len());
+        for name in attachments {
+            pictures.extend(host.pasted_take(shared, Some(name), takes)?);
         }
-        let attachment = attachments.first().map(String::as_str);
-        let picture = crate::port::host().pasted_take(shared, attachment, lico_core::program::takes_picture(&s))?;
-        let shown_buf = lico_core::program::takes_picture(&s).then(|| crate::port::host().pasted_echo(text, picture.as_ref()));
+        let shown_buf = takes.then(|| host.pasted_echo_many(text, &pictures));
         let shown = shown_buf.as_deref().unwrap_or(text);
-        if picture.is_none() && crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, shown, origin) {
+        if pictures.is_empty() && crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, shown, origin) {
             let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
             return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
         }
-        program.send_input(&mut s, request_id, send_text, picture)?; // `shown` is `text` unless a picture went with it (only Claude takes one)
+        let runs = s.busy;
+        program.send_input(&mut s, request_id, send_text, pictures)?; // `shown` is `text` unless pictures went with it (only Claude takes one)
+        if runs && origin == Origin::Person && !compacts(text) { program.make_way(&mut s); }
         s.record_input(request_id, shown, origin, lico_core::session::now_secs());
     } else {
         if has_attachment {
@@ -135,10 +145,43 @@ pub fn approval_answer(shared: &Arc<Shared>, session: &str, generation: i64, app
     Ok(obj(json!({"session": s.id, "approval_id": approval_id, "state": "answered"})))
 }
 
+/// Ends the turn that runs in a session (M31-P07r); the session goes on, and an input that waits is taken up next. `state` is `stopping` when the program was told, `idle` when no turn runs
+/// (it may have ended while the person reached for the key: that is no error). The turn is over when the program says so, as every turn is.
+pub fn interrupt(shared: &Shared, session: &str, generation: i64) -> Reply {
+    let found = find(shared, session).ok_or("unknown_session")?;
+    let mut s = found.lock().unwrap();
+    check_generation(&s, Some(generation))?;
+    match s.state {
+        State::Disconnected => return Err("session_disconnected"),
+        State::Exited => return Err("session_exited"),
+        _ => {}
+    }
+    lico_core::hooks::refuse_input(&s)?; // a turn of another process on this conversation is not ours to end (M25-P30)
+    let state = if !s.busy {
+        "idle"
+    } else {
+        if let Some(program) = lico_core::program::of_link(&s) {
+            program.interrupt(&mut s)?;
+        } else {
+            s.driver.as_mut().ok_or("option_unavailable")?.interrupt()?;
+        }
+        "stopping"
+    };
+    Ok(obj(json!({"session": s.id, "generation": s.generation, "state": state})))
+}
+
 /// Sends the host's notice for a decided or expired pending request to `session`.
 pub fn send_pending_notice(shared: &Shared, session: &str, id: i64, words: &str) {
     let text = format!("[from lico | {} | approval {id}]\n{words}", crate::transfer_words::hhmm_now());
     if let Err(code) = send(shared, session, None, &format!("n-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None) {
         eprintln!("lico-host: notice dropped session={session} approval={id} cause={code}");
+    }
+}
+
+/// Tells a session whose turn was cut because its program was started again (a new version of the host, M31-P07l; memory given back, M31-P07p) that it goes on: the person has to say nothing. A notice of the host, as the decided requests have.
+pub fn carry_on(shared: &Shared, session: &str) {
+    let text = format!("[from lico | {} | restart]\nLico started your program again while you were working (a new version, or to give its memory back), and your turn was cut. Go on with that work from where it stopped, without waiting for the person: look first at what is already done, and start again a command of yours that ended with the turn. A request that waited for the person's yes was not kept: ask it again if you still need it.", crate::transfer_words::hhmm_now());
+    if let Err(code) = send(shared, session, None, &format!("n-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None) {
+        eprintln!("lico-host: notice of the restart dropped session={session} cause={code}");
     }
 }

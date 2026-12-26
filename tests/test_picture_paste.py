@@ -193,13 +193,15 @@ def test_ctrl_v_of_a_png_shows_a_chip_enter_sends_it_to_claude_before_the_text_a
             assert w.ui()["selected"] == ids["b"] and editor(w)["picture"] is None and editor(w)["chip"] is None
             w.click(*row_centre(w, sid))
             assert editor(w)["picture"]["bytes"] == len(png)
-            # a second picture replaces the first
+            # a second picture stands beside the first (M31-P07o), and Escape takes the last one away
             png2, _ = make_png(50, 20)
             owners.png(png2)
             press_paste(w)
             state = wait_for(lambda: editor(w) if editor(w)["picture"] and editor(w)["picture"]["width"] == 50 else None)
-            assert state["note"] == "The picture was replaced." and state["picture"]["height"] == 20, state
-            # Escape of a selection of lines goes first; with the chip gone and an empty box the next Escape goes to the start screen
+            assert state["note"] is None and state["chip"] == "[2 pictures: 1 KiB, 40x30 | 1 KiB, 50x20] - Esc removes the last", state
+            w.key("Escape")
+            assert editor(w)["picture"]["width"] == 40 and editor(w)["chip"] == "[picture 1 KiB, 40x30] - Esc removes it", editor(w)
+            # with the last chip gone and an empty box the next Escape goes to the start screen
             w.key("Escape")
             assert editor(w)["picture"] is None and w.ui()["selected"] == sid
             w.key("Escape")
@@ -211,9 +213,22 @@ def test_ctrl_v_of_a_png_shows_a_chip_enter_sends_it_to_claude_before_the_text_a
             menu_paste(w)
             state = wait_for(lambda: editor(w) if editor(w)["picture"] else None)
             assert state["chip"] == "[picture 1 KiB, 40x30] - Esc removes it", state
+            # two pictures and a line are one message, the first pasted first, and no file of them stays
+            owners.png(png2)
+            press_paste(w)
+            wait_for(lambda: editor(w) if editor(w)["picture"]["width"] == 50 else None)
+            if SCREENS:
+                w.png(SCREENS / "two_pictures.png")
+            before = len(picture_sent(received))
+            fast_type(w, "compare the two")
+            w.key("Return")
+            sent = wait_for(lambda: (all_of := picture_sent(received)) and len(all_of) > before and all_of[-1])["message"]["content"]
+            assert [base64.b64decode(b["source"]["data"]) for b in sent if b["type"] == "image"] == [png, png2] and "compare the two" in sent[-1]["text"], [b["type"] for b in sent]
+            wait_for(lambda: editor(w)["picture"] is None or None)
+            wait_for(lambda: not list(pasted_dir(w).glob("*.png")) or None)
 
 
-def test_a_picture_that_cannot_be_taken_gives_its_sentence_and_no_chip_and_the_limit_of_six_mib_holds():
+def test_a_picture_that_cannot_be_taken_gives_its_sentence_and_no_chip_and_the_limits_of_four_and_of_twelve_mib_hold():
     ids = {}
     with private_dir() as directory:
         args, received = claude_args(directory)
@@ -249,26 +264,28 @@ def test_a_picture_that_cannot_be_taken_gives_its_sentence_and_no_chip_and_the_l
             owners.nothing()
             press_paste(w)
             assert shown(w, "Nothing to paste.")
-            # exactly 3 MiB is taken; 3 MiB in the second session is taken (6 MiB in all); a third picture is not
+            # exactly 3 MiB is taken, four times (12 MiB in all): a fifth is one too many for the message, and one of another session too many for the window
             three = forged_head(40, 30) + os.urandom(MIB3 - len(forged_head(40, 30)))
             owners.png(three)
             press_paste(w)
             state = wait_for(lambda: editor(w) if editor(w)["picture"] else None)
             assert state["picture"]["bytes"] == MIB3 and state["chip"] == "[picture 3072 KiB, 40x30] - Esc removes it", state
-            w.click(*row_centre(w, ids["b"]))
+            for n in (2, 3, 4):
+                press_paste(w)
+                wait_for(lambda: (editor(w)["chip"] or "").startswith(f"[{n} pictures: ") or None)
             press_paste(w)
-            wait_for(lambda: editor(w)["picture"] or None)
+            assert shown(w, "A message takes four pictures: send these first, or press Esc to remove the last.")
             w.click(*row_centre(w, synthetic))
             assert w.ui()["selected"] == synthetic
             press_paste(w)
             assert shown(w, "This chat does not take pictures.") and editor(w)["picture"] is None
-            # the third session cannot add a picture while the other two hold 6 MiB; a replacement of one of the two is judged without the old one
+            # another session cannot add a picture while the first holds 12 MiB
             w.click(*row_centre(w, ids["c"]))
             owners.png(make_png(40, 30)[0])
             press_paste(w)
-            assert shown(w, "Send or remove the waiting picture of another session first.") and editor(w)["picture"] is None
-            w.click(*row_centre(w, ids["b"]))
-            w.key("Escape")                                                                # the chip of the second session goes: its 3 MiB are free again
+            assert shown(w, "Too many pictures wait in this window: send or remove some first.") and editor(w)["picture"] is None
+            w.click(*row_centre(w, ids["a"]))
+            w.key("Escape")                                                                # the last picture of the first session goes: its 3 MiB are free again
             w.click(*row_centre(w, ids["c"]))
             press_paste(w)
             assert wait_for(lambda: editor(w)["picture"] or None)

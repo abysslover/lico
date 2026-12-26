@@ -45,6 +45,9 @@ pub(crate) fn place(shared: &Shared, session: &str, paths: &Value) -> Reply {
 
 fn outgoing(shared: &Shared, path: &Path) -> Result<Outgoing, &'static str> {
     let name = path.file_name().and_then(|n| n.to_str()).ok_or("file_not_regular")?.to_string();
+    if !lico_reach::answers(path, lico_reach::PATIENCE) {
+        return Err(lico_reach::SILENT);
+    }
     let real = std::fs::canonicalize(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "file_missing" } else { "file_unreadable" })?;
     if is_own_state(shared, &real) {
         return Err("folder_protected");

@@ -20,8 +20,14 @@ pub(crate) enum Kind {
     Effort,
     /// The one line of the menu of a Chats card (`M25-P19b`): the conversation goes on in another program.
     Continue,
+    /// The second line of that menu (`M31-P07o`): the conversation is put away, or taken out again.
+    Archive,
     /// The third line of the chat's menu (`M27-P04`): the same field window as F2.
     Rename,
+    /// The three lines of the menu of a picture's name (`M31-P07g`, `imagepeek.rs`).
+    CopyPath,
+    OpenDefault,
+    ShowFolder,
 }
 
 /// One line of the menu: what it opens and its words.
@@ -43,6 +49,10 @@ pub struct ChatMenu {
     pub card: Option<String>,
     /// When the card's conversation is not open in Lico (`M25-P20`): what the host needs to read the program's own record of it, or why it cannot be continued from here.
     pub outside: Option<Result<super::continue_ui::Outside, &'static str>>,
+    /// The conversation of the card: its program, its name, and whether it is archived now.
+    pub filed: Option<(String, String, bool)>,
+    /// The picture whose name was clicked: the menu is that name's.
+    pub picture: Option<std::path::PathBuf>,
 }
 
 /// The two lines for a session that runs `model` with `effort` (either may be unknown: the line is then only the name of the row).
@@ -68,12 +78,33 @@ pub(crate) fn step(len: usize, from: usize, down: bool) -> usize {
 /// The row of the window that a line opens.
 pub(crate) fn group_of(kind: Kind) -> Group {
     match kind {
-        Kind::Model | Kind::Continue | Kind::Rename => Group::Model, // (`Continue` and `Rename` open another screen: `chatmenu_run` does not ask)
         Kind::Effort => Group::Effort,
+        _ => Group::Model, // (only `Model` asks: the other lines open another screen or none)
     }
 }
 
+/// A card under the pointer: the session it is open in (empty for none), how its record is read when it is not, and the conversation when it can be archived.
+type CardAt = (String, Option<Result<super::continue_ui::Outside, &'static str>>, Option<(String, String, bool)>);
+
+/// The lines of the menu of a card: `archived` is none for one that cannot be put away; `runs`: its program is running, and archiving ends it, which the line says.
+pub(crate) fn card_items(archived: Option<bool>, runs: bool) -> Vec<Item> {
+    let mut lines = vec![Item { kind: Kind::Continue, label: "Continue in...".into() }];
+    if let Some(archived) = archived {
+        let label = match (archived, runs) {
+            (true, _) => "Take out of the archive",
+            (false, true) => "Archive (ends its program)",
+            (false, false) => "Archive (read only)",
+        };
+        lines.push(Item { kind: Kind::Archive, label: label.into() });
+    }
+    lines
+}
+
 impl App {
+    fn card_runs(&self, open: &str) -> bool {
+        self.ui.rows.iter().any(|r| r.session == open && r.state == "running")
+    }
+
     pub(crate) fn chatmenu_close(&mut self) -> bool {
         let was = self.ui.chatmenu.take().is_some();
         self.dirty |= was;
@@ -101,11 +132,11 @@ impl App {
             return was;
         }
         let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
-        if let Some((open, outside)) = self.chatmenu_card_at(x, y) {
+        if let Some((open, outside, filed)) = self.chatmenu_card_at(x, y) {
             if self.chatmenu_blocked() {
                 return was;
             }
-            self.ui.chatmenu = Some(ChatMenu { at: (x, y), items: vec![Item { kind: Kind::Continue, label: "Continue in...".into() }], sel: 0, rect: [0.0; 4], rects: Vec::new(), card: Some(open), outside });
+            self.ui.chatmenu = Some(ChatMenu { at: (x, y), items: card_items(filed.as_ref().map(|f| f.2), self.card_runs(&open)), sel: 0, rect: [0.0; 4], rects: Vec::new(), card: Some(open), outside, filed, picture: None });
             self.dirty = true;
             return true;
         }
@@ -117,14 +148,14 @@ impl App {
         let Some(row) = self.selected_row() else { return was };
         let model = if row.chosen_model.is_empty() { row.model.clone() } else { row.chosen_model.clone() };
         let items = items(&model, &row.effort);
-        self.ui.chatmenu = Some(ChatMenu { at: (x, y), items, sel: 0, rect: [0.0; 4], rects: Vec::new(), card: None, outside: None });
+        self.ui.chatmenu = Some(ChatMenu { at: (x, y), items, sel: 0, rect: [0.0; 4], rects: Vec::new(), card: None, outside: None, filed: None, picture: None });
         self.dirty = true;
         true
     }
 
     /// The Chats card under the pointer, when it is a card of Claude, Codex or agy: the session it is open in (empty when it is not open in Lico) and, then, the conversation as the host reads it
     /// from the program's own files (`M25-P20`), or why it cannot be (a record on another machine, a record that is gone); none anywhere else.
-    fn chatmenu_card_at(&self, x: f32, y: f32) -> Option<(String, Option<Result<super::continue_ui::Outside, &'static str>>)> {
+    fn chatmenu_card_at(&self, x: f32, y: f32) -> Option<CardAt> {
         let Some(Action::SidebarChatEntry(i)) = self.ui.controls.hit_at(x, y) else { return None };
         let entry = self.ui.sidebar.chats.items.get(i)?;
         if !super::continue_ui::PROGRAMS.contains(&entry.provider.as_str()) {
@@ -140,7 +171,8 @@ impl App {
                 account: entry.account.clone(),
             }),
         });
-        Some((open, outside))
+        let filed = (entry.ssh_host.is_none() && !entry.deleted).then(|| (entry.provider.clone(), entry.provider_session.clone(), entry.archived)); // (a record on another computer is not put away here)
+        Some((open, outside, filed))
     }
 
     /// A left click while the menu is open: on a line it runs it, anywhere else it closes the menu and goes no further. False when no menu is open.
@@ -196,7 +228,13 @@ impl App {
                     Some(conversation) => self.continue_open_outside(conversation),
                     None => self.continue_open(&menu.card.clone().unwrap_or_default()),
                 },
+                Kind::Archive => {
+                    if let Some(filed) = menu.filed {
+                        self.put_away(filed);
+                    }
+                }
                 Kind::Rename => self.ask_open(super::panel::confirm::Act::Rename),
+                Kind::CopyPath | Kind::OpenDefault | Kind::ShowFolder => self.picture_menu_run(item.kind, &menu.picture.clone().unwrap_or_default()),
                 kind => self.choices_open(group_of(kind), None),
             }
         }

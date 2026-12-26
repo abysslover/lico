@@ -1,4 +1,4 @@
-# lico-sayings 0.0.2: the specification
+# lico-sayings 0.0.3: the specification
 
 **Purpose.** Decide, for a record of Claude Code or Codex, what a saying is: whose it is, what it says and when it was said; leave out what a program wrote for the person (the markup of a slash command and its output, a background task's notice, a teammate's relay, Orca's wake-up sentence typed into a terminal, and the prompts Codex writes for itself); and collect the sayings of a stream of lines with a byte bound that counts what it dropped. It reads one parsed line at a time and owns no file, session, account, socket or policy. It is written for the readers of the Chats list, the opening of a tab, the follower, the hand-over and the adapters of the records, which all ask the same question and must not give different answers.
 
@@ -36,8 +36,12 @@ The public names are exactly these.
 
 ## Versioning
 
-A change of what counts as a saying, of what is left out, or of what `Turn` holds is a new version. The host pins `=0.0.2` (the path dependency and the receipt). 0.0.2 (M30-P09): `injected::written_by_a_program` gives the rule of the start of a text by itself, for a text whose beginning is all that is at hand; what counts as a saying did not change. Adding a program to read is a new version and a new `provider` name.
+A change of what counts as a saying, of what is left out, or of what `Turn` holds is a new version. The host pins `=0.0.3` (the path dependency and the receipt). 0.0.2 (M30-P09): `injected::written_by_a_program` gives the rule of the start of a text by itself, for a text whose beginning is all that is at hand; what counts as a saying did not change. Adding a program to read is a new version and a new `provider` name.
 
 ## Tests
 
 The unit tests next to the code (the markup, the commands and the wake-up sentence; a Claude message; the wake-up sentence as Codex system text; the transcript of a resumed Claude chat and of a resumed Codex chat; the time of each saying) and `tests/contract.rs` (a Claude line, a Codex message, the system text of Codex, the three names of `injected`, the order and the time of the sayings, the lines that are passed over, the fallback to events, the bound and its count). The tests that join a rule with the title of a chat (`derive_auto_title`) or with the tail of a record (`tail_of`) belong to the host.
+
+## Changes
+
+0.0.3: `claude_update`: what Claude says to the person before a tool comes in a block of the kind `thinking` and is a saying (M31-P07w).

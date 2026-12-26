@@ -13,7 +13,8 @@ Modes are chosen by the text of the prompt:
   "authfail"  the prompt fails with `-32000 Authentication required`
   "model?"    says `on: <model family>/<thought level>`: what a switch (`session/set_config_option`) left the session on
   "crash"     ends the process abruptly without answering
-  "stall"     says "stalling", then nothing until the file `<received>.end` exists (then "released") or the host sends `session/cancel` (the turn ends `cancelled`)
+  "stall"     says "stalling", then nothing until the file `<received>.end` exists (then "released") or the host sends `session/cancel` (the turn ends `cancelled`); a prompt that comes meanwhile
+              joins the turn, as in agy 1.6.4 (measured, M31-P07u): the earlier prompt is answered `end_turn` at once, the words are answered (`echo: `), and the wait goes on under the later prompt
   "hostile"   an oversize chunk with no line end, escapes and controls, a forged status line, a permission request repeated on one id, a request for `fs/read_text_file`,
               one with a boolean id, many tool calls
   "This is a continuation of Lico session ..." (or, for a conversation held outside Lico, M25-P20, "... of the conversation ...")  the first input of `session.continue` (M25-P19): opens the file it names and begins with the code inside it, or with `--reads no` does not open it
@@ -322,6 +323,8 @@ class Sim:
             message = self.next()
             if message is None:
                 sys.exit(0)
+            if isinstance(message, dict) and message.get("method") == "session/prompt":  # measured with agy 1.6.4 (M31-P07u)
+                self.send({"id": message.get("id"), "error": {"code": -32603, "message": "Can't add this prompt to session %s: the running prompt is waiting for a permission or question answer" % sid}})
             if isinstance(message, dict) and message.get("id") == ident and "method" not in message:
                 outcome = (message.get("result") or {}).get("outcome") or {}
                 return outcome.get("optionId") if outcome.get("outcome") == "selected" else None
@@ -335,6 +338,7 @@ class Sim:
         self.sessions[sid].append({"role": "user", "text": text})
         said = []
         stop = "end_turn"
+        self.open_prompt = ident
         if text == "fixture":
             stop = self.replay(sid, said)
         elif text.startswith("say:"):
@@ -358,6 +362,11 @@ class Sim:
             return
         elif text == "crash":
             os._exit(3)
+        elif text == "/compact":                                 # as 1.6.4: nothing is said, and the size comes with the next answer
+            pass
+        elif text.startswith("fill:"):                           # what the conversation holds, as the program says it after an answer
+            self.update(sid, {"sessionUpdate": "usage_update", "used": int(text[5:]), "size": 1048576})
+            self.chunk(sid, "filled")
         elif text == "stall":
             self.chunk(sid, "stalling\n")
             said.append("stalling\n")
@@ -370,7 +379,7 @@ class Sim:
         if said:
             self.sessions[sid].append({"role": "agent", "text": "".join(said)})
         self.save(sid)
-        self.send({"id": ident, "result": {"stopReason": stop}})
+        self.send({"id": self.open_prompt, "result": {"stopReason": stop}})
 
     def use_tool(self, sid, text):
         """A prompt that asks for a tool of a server the host gave the program (`{"tool": ..., "arguments": {...}, "server": "lico", "fresh": false}`): what the program shows of it (a tool call of
@@ -438,6 +447,10 @@ class Sim:
             message = self.next(timeout=0.1)
             if isinstance(message, dict) and message.get("method") == "session/cancel":
                 return "cancelled"
+            if isinstance(message, dict) and message.get("method") == "session/prompt":
+                self.send({"id": self.open_prompt, "result": {"stopReason": "end_turn"}})
+                self.open_prompt = message.get("id")
+                self.chunk(sid, "echo: " + message["params"]["prompt"][0]["text"] + "\n")
             if message is None:
                 sys.exit(0)
         self.chunk(sid, "released")

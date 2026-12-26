@@ -1,6 +1,6 @@
 ---
 name: lico
-description: Use when the name LICO_SESSION is set (you were started by Lico, not by a terminal program). How to find your own session, list the other sessions, send a message to another session by its name and read its answer, and read the skills of Lico and of the project.
+description: Use when the name LICO_SESSION is set (you were started by Lico, not by a terminal program). How to find your own session, change the name of this conversation, list the other sessions, send a message to another session by its name and read its answer, and read the skills of Lico and of the project.
 ---
 
 # Working inside Lico
@@ -8,6 +8,20 @@ description: Use when the name LICO_SESSION is set (you were started by Lico, no
 You run inside Lico when `LICO_SESSION` is set. Its value is the id of your own session. The command is `lico`; `lico --help` lists everything it does.
 
 The names of a terminal program you may remember from an earlier turn of this conversation (handles that begin with `term_`, run ids, its own commands) do not exist here. A session that still runs in another program is not a session of Lico: it cannot be reached with the commands below. Say so instead of trying the old commands.
+
+## What the person asks, and the one thing to do
+
+Do the one thing, then say in one sentence that it is done. Do not search for a way first. When Lico gave you its tools (the server `lico`), use the tool; the command is for a program that has no such tool.
+
+| The person asks | Tool of `lico` | Command |
+|---|---|---|
+| change the name of this conversation, session, window or tab | `rename` with `name` | `lico session rename "$LICO_SESSION" "NEW NAME"` |
+| which sessions there are | `sessions` | `lico status` |
+| tell or ask another session something | `send` with `to` and `text` | `lico session send NAME --from "$LICO_SESSION" --wait TEXT` |
+| read what another session said | `history` with `session` | `lico history ID BEFORE LIMIT` |
+| which skills there are | (none) | `lico skill list` |
+
+A name has at most 60 characters, and an empty one clears it. If the one thing is refused, say what was answered and stop: do not try other ways round it.
 
 ## Who am I, who else is here
 

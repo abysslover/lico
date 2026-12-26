@@ -186,7 +186,7 @@ impl App {
             let len = view.lines.len();
             if let Some(pos) = view.lines.iter().position(|(s, _)| *s == seq) {
                 let target_end = (pos + 4).min(len);
-                self.ui.scroll = len.saturating_sub(target_end);
+                (self.ui.scroll, self.ui.scroll_cut) = (len.saturating_sub(target_end), 0);
             }
         }
         self.dirty = true;

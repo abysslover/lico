@@ -15,6 +15,7 @@
   {"why": "a note: turn", "line": "[turn interrupted]", "record": "[agent] [turn interrupted]"},
   {"why": "a note: exit", "line": "[exit 0]", "record": "[agent] [exit 0]"},
   {"why": "a note: exit", "line": "[exit unknown]", "record": "[agent] [exit unknown]"},
+  {"why": "a note: what the host allowed", "line": "[auto-allowed] run: ls", "record": "[agent] [auto-allowed] run: ls"},
   {"why": "a note: session", "line": "[session started] model=m", "record": "[agent] [session started] model=m"},
   {"why": "a note: session", "line": "[session closed]", "record": "[agent] [session closed]"},
   {"why": "a note: provider", "line": "[provider reconnected]", "record": "[agent] [provider reconnected]"},
@@ -133,8 +134,8 @@
   {"why": "the last row is a lead: the in-pieces test ends its item without a line end, and the end of the item writes this line (the Codex flush)", "line": ">> last", "record": "[agent] >> last"}
 ],
 "long": [
-  {"why": "the bound counts the tag: 5000 bytes after a command lead", "line": {"prefix": "$ ", "unit": "a", "times": 5000}, "record": {"prefix": "[agent] $ ", "unit": "a", "times": 4086}},
-  {"why": "the cut falls inside a character: it moves back (1362 characters of 3 bytes)", "line": {"prefix": "$ ", "unit": "\ud55c", "times": 2000}, "record": {"prefix": "[agent] $ ", "unit": "\ud55c", "times": 1362}},
-  {"why": "a line that is not tagged is cut at the bound too", "line": {"prefix": "", "unit": "b", "times": 5000}, "record": {"prefix": "", "unit": "b", "times": 4096}}
+  {"why": "the bound counts the tag: 70000 bytes after a command lead", "line": {"prefix": "$ ", "unit": "a", "times": 70000}, "record": {"prefix": "[agent] $ ", "unit": "a", "times": 65526}},
+  {"why": "the cut falls inside a character: it moves back (21841 characters of 3 bytes)", "line": {"prefix": "$ a", "unit": "\ud55c", "times": 22000}, "record": {"prefix": "[agent] $ a", "unit": "\ud55c", "times": 21841}},
+  {"why": "a line that is not tagged is cut at the bound too", "line": {"prefix": "", "unit": "b", "times": 70000}, "record": {"prefix": "", "unit": "b", "times": 65536}}
 ]
 }

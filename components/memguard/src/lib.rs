@@ -41,6 +41,38 @@ impl Limits {
     }
 }
 
+/// What the person wants a conversation to hold at most, in tokens, and from where they are told that it comes near (M31-P07v).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContextLimits {
+    pub warn: u64,
+    pub limit: u64,
+}
+
+impl Default for ContextLimits {
+    fn default() -> ContextLimits {
+        ContextLimits { warn: 160_000, limit: 200_000 }
+    }
+}
+
+impl ContextLimits {
+    pub fn valid(&self) -> bool {
+        self.warn > 0 && self.warn < self.limit
+    }
+
+    /// The level of a conversation that holds `used` tokens of a model whose window is `size` (none: not known). A window smaller than the person's limit is full before that limit is
+    /// reached, so 70 and 90 percent of it count where they are less.
+    pub fn level(&self, used: u64, size: Option<u64>) -> Level {
+        let part = |percent: u64| size.map_or(u64::MAX, |size| size.saturating_mul(percent) / 100);
+        if used >= self.limit.min(part(90)) {
+            Level::Red
+        } else if used >= self.warn.min(part(70)) {
+            Level::Orange
+        } else {
+            Level::Ok
+        }
+    }
+}
+
 /// The machine against `MemAvailable`: orange under 20 percent available, red under 10; no total, no judgement.
 pub fn machine_level(available_kb: u64, total_kb: u64) -> Level {
     if total_kb == 0 {

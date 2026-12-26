@@ -1,6 +1,6 @@
 //! The model a Claude Code conversation last ran on, read from the end of its record (`M31-P03`): a conversation that is taken over goes on with it, unless the
 //! person chose another. Claude Code writes the model on every line of the assistant (measured with 2.1.358: `message.model`, the full name of the model; a line the
-//! program made up itself names `<synthetic>`). The record is read backwards in pieces, so a long conversation costs what its last answer is long.
+//! program made up itself names `<synthetic>`), and with it the tokens the request carried (`message.usage`), which is how full the conversation was (`M31-P07f`). The record is read backwards in pieces, so a long conversation costs what its last answer is long.
 
 use serde_json::Value;
 use std::io::{Read, Seek, SeekFrom};
@@ -18,8 +18,20 @@ fn has(line: &[u8], word: &[u8]) -> bool {
     line.windows(word.len()).any(|part| part == word)
 }
 
-/// The model of one line of a record: of an answer of the conversation itself (not of a sub-agent kept in the same record) that names a real one.
-fn of_line(line: &[u8]) -> Option<String> {
+/// What the end of a record says: the model of the last answer, and the tokens the conversation held at it (0: not known), or after it was made shorter.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Last {
+    pub model: Option<String>,
+    pub used: u64,
+}
+
+/// What one line of a record says: an answer of the conversation itself (not of a sub-agent kept in the same record) that names a real model, or the mark of a compaction.
+fn of_line(line: &[u8]) -> Option<Last> {
+    if has(line, b"\"compact_boundary\"") {
+        let said: Value = serde_json::from_slice(line).ok()?;
+        let used = said.pointer("/compactMetadata/postTokens").and_then(Value::as_u64)?;
+        return (said["type"] == "system").then_some(Last { model: None, used });
+    }
     if !has(line, b"\"assistant\"") || !has(line, b"\"model\"") {
         return None; // most lines, and the long ones (what a tool gave back), are not read as JSON at all
     }
@@ -27,11 +39,13 @@ fn of_line(line: &[u8]) -> Option<String> {
     if said["type"] != "assistant" || said["isSidechain"] == true {
         return None;
     }
-    said["message"]["model"].as_str().filter(|name| valid(name)).map(str::to_string)
+    let model = said["message"]["model"].as_str().filter(|name| valid(name))?.to_string();
+    let count = |key: &str| said["message"]["usage"][key].as_u64().unwrap_or(0);
+    Some(Last { model: Some(model), used: count("input_tokens") + count("cache_creation_input_tokens") + count("cache_read_input_tokens") })
 }
 
-/// The model of the last answer in the record `file`, or none: no such line, a file that is not a plain one, a read that failed.
-pub(super) fn last(file: &Path) -> Option<String> {
+/// The lines of the record `file`, the last first, each given to `take` until it says that it has enough; `None` for a file that is not a plain one and for a read that failed.
+fn backwards(file: &Path, take: &mut dyn FnMut(&[u8]) -> bool) -> Option<()> {
     let (mut record, len, _) = super::open_regular_nofollow(file)?;
     let (mut end, mut carried): (u64, Vec<u8>) = (len, Vec::new()); // `carried`: the end of a line whose beginning is further back
     while end > 0 && len - end < FURTHEST {
@@ -42,14 +56,45 @@ pub(super) fn last(file: &Path) -> Option<String> {
         piece.extend_from_slice(&carried);
         let whole_from = if start == 0 { Some(0) } else { piece.iter().position(|&b| b == b'\n').map(|at| at + 1) };
         if let Some(from) = whole_from {
-            if let Some(model) = piece[from..].split(|&b| b == b'\n').rev().find_map(of_line) {
-                return Some(model);
+            if piece[from..].split(|&b| b == b'\n').rev().any(&mut *take) {
+                return Some(());
             }
             piece.truncate(from);
         }
         (end, carried) = (start, piece);
     }
-    None
+    Some(())
+}
+
+/// What the end of the record `file` says, or none: no answer that names a model, a file that is not a plain one, a read that failed.
+pub(super) fn last(file: &Path) -> Option<Last> {
+    let mut shorter = None; // the conversation was made shorter after its last answer: it holds what the mark says
+    let mut found = None;
+    backwards(file, &mut |line| {
+        match of_line(line) {
+            Some(said) if said.model.is_some() => found = Some(Last { used: shorter.unwrap_or(said.used), ..said }),
+            Some(said) => shorter = shorter.or(Some(said.used)),
+            None => {}
+        }
+        found.is_some()
+    })?;
+    found
+}
+
+/// When the conversation of the record `file` was last spoken in, by the person or the agent: the time of the last line that is a message. What a program writes for itself when it starts or ends
+/// (its costs, its settings) is none, though it changes the time of the file.
+pub(super) fn spoken(file: &Path) -> Option<u64> {
+    let mut found = None;
+    backwards(file, &mut |line| {
+        if !has(line, b"\"timestamp\"") || !(has(line, b"\"user\"") || has(line, b"\"assistant\"")) {
+            return false;
+        }
+        let said: Value = serde_json::from_slice(line).unwrap_or_default();
+        let message = matches!(said["type"].as_str(), Some("user" | "assistant")) || (said["type"] == "response_item" && said["payload"]["type"] == "message");
+        found = said["timestamp"].as_str().filter(|_| message).and_then(lico_util::time::parse_iso8601_ts);
+        found.is_some()
+    })?;
+    found
 }
 
 #[cfg(test)]
@@ -71,10 +116,22 @@ mod tests {
         let (first, second) = (answer("claude-first-1", ""), answer("claude-second-2.5_x", ""));
         let (made_up, of_a_helper, as_an_option) = (answer("<synthetic>", ""), answer("claude-helper-3", r#","isSidechain":true"#), answer("--dangerously", ""));
         let record = write("a.jsonl", &[&first, asked, &second, &long, asked, &made_up, &of_a_helper, &as_an_option, r#"{"type":"assistant","message":{"model":"claude-cut"#]);
-        assert_eq!(last(&record).as_deref(), Some("claude-second-2.5_x"), "not a made-up line, not a sub-agent, not a name that reads as an option, not a line cut short, not a text of the person");
-        assert_eq!(last(&write("b.jsonl", &[&first, &long, &long])).as_deref(), Some("claude-first-1"), "an answer further back than two long lines");
+        let model = |file: &Path| last(file).and_then(|l| l.model);
+        assert_eq!(model(&record).as_deref(), Some("claude-second-2.5_x"), "not a made-up line, not a sub-agent, not a name that reads as an option, not a line cut short, not a text of the person");
+        assert_eq!(model(&write("b.jsonl", &[&first, &long, &long])).as_deref(), Some("claude-first-1"), "an answer further back than two long lines");
         assert_eq!(last(&write("c.jsonl", &[asked, &made_up])), None, "no answer names a model");
         assert_eq!(last(&write("d.jsonl", &[])), None);
+        let full = first.replace(r#""role":"assistant","#, r#""role":"assistant","usage":{"input_tokens":2,"cache_creation_input_tokens":1000,"cache_read_input_tokens":90000,"output_tokens":7},"#);
+        let mark = r#"{"type":"system","subtype":"compact_boundary","compactMetadata":{"preTokens":91002,"postTokens":7000}}"#;
+        assert_eq!(last(&write("e.jsonl", &[&full, asked, &long])).unwrap().used, 91_002, "what the last request carried");
+        assert_eq!(last(&write("f.jsonl", &[&full, mark, &long])), Some(Last { model: Some("claude-first-1".into()), used: 7_000 }), "made shorter after its last answer");
+        assert_eq!(last(&write("g.jsonl", &[mark, &full])).unwrap().used, 91_002, "an answer after it says it again");
+        let spoken_in = |lines: &[&str]| spoken(&write("t.jsonl", lines));
+        let at = |text: &str| lico_util::time::parse_iso8601_ts(text);
+        let (words, cost) = (r#"{"type":"assistant","timestamp":"2026-12-26T01:02:03.004Z","message":{"role":"assistant"}}"#, r#"{"type":"cost-state","timestamp":"2026-12-26T09:00:00Z","of":"assistant"}"#);
+        assert_eq!(spoken_in(&[words, cost, r#"{"type":"tools-used","tools":["Bash"]}"#]), at("2026-12-26T01:02:03Z"), "what the program wrote for itself is not a word");
+        assert_eq!(spoken_in(&[words, r#"{"timestamp":"2026-12-26T02:00:00Z","type":"response_item","payload":{"type":"message","role":"user"}}"#]), at("2026-12-26T02:00:00Z"), "Codex");
+        assert_eq!((spoken_in(&[cost]), spoken(&dir.join("none.jsonl"))), (None, None));
         std::os::unix::fs::symlink(&record, dir.join("link.jsonl")).unwrap();
         assert_eq!((last(&dir.join("link.jsonl")), last(&dir.join("none.jsonl")), last(&dir)), (None, None, None), "a link is not followed");
         assert!(valid("claude-fable-5-2") && !valid("") && !valid(&"m".repeat(61)) && !valid("claude fable") && !valid("m[1m]"));

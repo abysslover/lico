@@ -1,19 +1,19 @@
 //! Color-coded bottom session telemetry strip and multi-account status summary (`M07-P01`).
 //!
 //! Renders a single compact telemetry row directly beneath the session prompt (`> `):
-//!   `Model (Effort)  |  Tok: in:... out:...  |  5h:XX% (reset) / Wk:YY% (reset)  |  Working Directory / Global`
+//!   `Model (Effort)  |  Ctx:62% (124k/200k)  |  Tok: in:... out:...  |  5h:XX% (reset) / Wk:YY% (reset)  |  Working Directory / Global`
 //! without allocating any extra rendering surface or polling providers.
 
 use cosmic_text::{Color, SwashCache};
 use serde_json::{json, Value};
 
-use super::super::controls::{self, Action};
+use super::super::controls::{self, Action, Rect};
 use super::super::editor;
 use super::super::menu::{group_of, RowKind, TITLES};
 use super::super::signin_ui::{self, Mark};
 use super::super::App;
 use super::icons::{self, Icon};
-use super::Row;
+use super::{ctxrow, Row};
 
 #[derive(Default)]
 pub struct TelemetryGeom {
@@ -21,6 +21,9 @@ pub struct TelemetryGeom {
     pub rect: Option<[f32; 4]>,
     pub cwd_rect: Option<[f32; 4]>,
     pub model_text: String,
+    pub fill_text: String,
+    pub fill_level: &'static str,
+    pub fill_rect: Option<Rect>, // where a click asks what is to be done about the conversation
     pub tokens_text: String,
     pub quota_text: String,
     pub quota_level: &'static str,
@@ -67,6 +70,22 @@ pub fn fmt_reset(now: u64, resets_at: Option<u64>) -> String {
     } else {
         format!(" ({}m)", (rem / 60).max(1))
     }
+}
+
+/// How full the conversation is (M31-P07f): the words, their level and its colour. The words say the part of the model's window; the colour follows the person's own limit, as the square of the session
+/// does (M31-P07v): 301k in a window of a million are 29 percent, and over a limit of 200k. Without a size there is no part to say, so the tokens alone stand there.
+pub(crate) fn fill_part(fill: Option<(u64, Option<u64>)>) -> (String, &'static str, Color) {
+    let Some((used, size)) = fill else { return ("Ctx:--".into(), "unknown", Color::rgb(0x88, 0x94, 0xA4)) };
+    let (level, ink) = match ctxrow::level_of((used, size)) {
+        lico_memguard::Level::Red => ("critical", Color::rgb(0xF6, 0x6E, 0x6E)),
+        lico_memguard::Level::Orange => ("low", Color::rgb(0xF5, 0xBD, 0x58)),
+        lico_memguard::Level::Ok => ("ok", Color::rgb(0x6B, 0xDC, 0x9B)),
+    };
+    let words = match size {
+        None => format!("Ctx:{}", fmt_tokens(used)),
+        Some(size) => format!("Ctx:{}% ({}/{})", (used as f64 * 100.0 / size.max(1) as f64).round() as u64, fmt_tokens(used), fmt_tokens(size)),
+    };
+    (words, level, ink)
 }
 
 fn title_case(word: &str) -> String {
@@ -135,6 +154,8 @@ impl App {
         }
         let escape = if self.ui.panel.is_some() {
             Some("Esc back out")
+        } else if self.turn_runs() && self.ed.is_empty() {
+            Some("Esc stop")
         } else if !self.session.is_empty() {
             Some("Esc session list")
         } else {
@@ -204,7 +225,7 @@ impl App {
     }
 
     pub(crate) fn show_telemetry_bar(&self) -> bool {
-        self.ui.workbench && self.ui.menu && !self.session.is_empty() && self.ui.panel.is_none()
+        self.ui.workbench && self.ui.menu && !self.session.is_empty() && (self.ui.panel.is_none() || self.over_chat())
     }
 
     pub(crate) fn focus_active_session_dir(&mut self) {
@@ -241,6 +262,7 @@ impl App {
                     "chosen_model": if r.chosen_model.is_empty() { Value::Null } else { json!(r.chosen_model) },
                     "effort": if r.effort.is_empty() { Value::Null } else { json!(r.effort) },
                     "tokens": r.tokens.map(|(i, o)| json!({"input": i, "output": o})),
+                    "context": r.fill.map(|(used, size)| json!({"used": used, "size": size})),
                     "global": r.is_global(),
                     "bot": if r.bot.is_empty() { Value::Null } else { json!(r.bot) },
                     "cwd": if r.cwd.is_empty() { Value::Null } else { json!(r.cwd) },
@@ -273,6 +295,9 @@ impl App {
             "shown": g.shown,
             "model_text": g.model_text,
             "tokens": row.and_then(|r| r.tokens.map(|(i, o)| json!({"input": i, "output": o}))),
+            "context_text": g.fill_text,
+            "context_level": g.fill_level,
+            "context_rect": g.fill_rect,
             "tokens_text": g.tokens_text,
             "quota_text": g.quota_text,
             "quota_level": if g.quota_level.is_empty() { "unknown" } else { g.quota_level },
@@ -375,6 +400,7 @@ impl App {
             return;
         }
         let listed = parts.is_some();
+        let (fill_text, fill_level, fill_col) = fill_part(self.selected_row().and_then(|r| r.fill));
         let (model_text, tokens_text, quota_text, quota_level, quota_col, raw_cwd, global) = parts.unwrap_or_else(|| (String::new(), String::new(), String::new(), "", Color::rgb(0, 0, 0), String::new(), false));
         let s = self.ui.scale.max(1.0);
         let char_w = self.char_w() * s;
@@ -386,7 +412,14 @@ impl App {
         let hide_place = place_is_said_by_the_bar(global, &ssh_host);
         // the longest form of the state part that leaves the notices their columns and the folder its own
         let cols = |text: &str| super::display_cols(text);
-        let status_text = super::statusline::strip_form(&forms, &notices, (width - list_w) as f32 - key_w, s, char_w, listed.then(|| [cols(&model_text), cols(&tokens_text), cols(&quota_text)])).to_string();
+        let form = |fill: &str| {
+            // (the columns kept for the folder are free when the path bar says it: how full the conversation is takes them before it takes any of the state's)
+            let fill = (cols(fill) + cols(super::statusline::SEP)).saturating_sub(if hide_place { super::statusline::CWD_COLS } else { 0 });
+            super::statusline::strip_form(&forms, &notices, (width - list_w) as f32 - key_w, s, char_w, listed.then(|| [cols(&model_text), fill + cols(&tokens_text), cols(&quota_text)])).to_string()
+        };
+        let short = fill_text.split(" (").next().unwrap_or_default();
+        let status_text = form(short);
+        let fill_text = if form(&fill_text) == status_text { fill_text } else { short.to_string() }; // the two sizes stand beside the percentage only when the state gives up nothing for them
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;
@@ -428,6 +461,11 @@ impl App {
         }
         x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, &model_text, model_col);
         x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, sep, sep_col);
+        let fill_w = controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, &fill_text, fill_col);
+        let fill_rect = [x, telem_y, x + fill_w, hint_y];
+        controls.target(fill_rect, Action::Context(self.session.clone()));
+        x += fill_w;
+        x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, sep, sep_col);
         x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, &tokens_text, tok_col);
         x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, sep, sep_col);
         x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, &quota_text, quota_col);
@@ -451,6 +489,9 @@ impl App {
             rect: Some(bar_rect),
             cwd_rect,
             model_text,
+            fill_text,
+            fill_level,
+            fill_rect: Some(fill_rect),
             tokens_text,
             quota_text,
             quota_level,
@@ -525,6 +566,23 @@ mod tests {
     fn a_bot_session_says_bots_in_the_bottom_bar_with_its_address_here_and_its_host_on_ssh() {
         assert_eq!(bots_place(""), "Bots  lico://bots");
         assert_eq!(bots_place("gpu-box"), "Bots [ssh:gpu-box]");
+    }
+
+    #[test]
+    fn the_strip_says_how_full_the_conversation_is_in_the_colours_of_the_persons_limit_and_no_part_without_a_size() {
+        let said = |fill| { let (text, level, _) = fill_part(fill); (text, level) };
+        let table = [
+            (None, "Ctx:--", "unknown"),
+            (Some((234_000, None)), "Ctx:234k", "critical"),
+            (Some((124_000, Some(200_000))), "Ctx:62% (124k/200k)", "ok"),
+            (Some((140_000, Some(200_000))), "Ctx:70% (140k/200k)", "low"),
+            (Some((301_000, Some(1_050_000))), "Ctx:29% (301k/1.05M)", "critical"),
+            (Some((165_000, Some(1_050_000))), "Ctx:16% (165k/1.05M)", "low"),
+            (Some((182_000, Some(200_000))), "Ctx:91% (182k/200k)", "critical"),
+        ];
+        for (fill, text, level) in table {
+            assert_eq!(said(fill), (text.to_string(), level));
+        }
     }
 
     #[test]

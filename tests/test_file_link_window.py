@@ -1,5 +1,5 @@
 """M24-P11e in the window: a file name in the conversation that is really there is underlined under the pointer and a click opens it in the file viewer (at its line when the name carries
-one); a folder opens as a list; a name that is not there is no link; a click elsewhere keeps the meaning it had. A private Xvfb and the simulated agent, which says the message again."""
+one), a web page in the browser (M31-P07k); a folder opens as a list; a name that is not there is no link; a click elsewhere keeps the meaning it had. A private Xvfb and the simulated agent, which says the message again."""
 
 from __future__ import annotations
 
@@ -18,6 +18,10 @@ def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_
     with usual_umask(), private_dir() as directory:
         root = Path(directory)
         notes, sub, gone, blob = root / "notes.txt", root / "sub", root / "gone.txt", root / "blob.bin"
+        page, opened, opener = root / "page.html", root / "opened.txt", root / "opener.sh"
+        page.write_text("<!doctype html><h1>Hello</h1>\n")
+        opener.write_text(f"#!/bin/sh\nprintf '%s' \"$1\" > {opened}\n")
+        opener.chmod(0o755)
         notes.write_text("".join(f"row {n}\n" for n in range(1, 61)))
         sub.mkdir()
         (sub / "inner.txt").write_text("inner\n")
@@ -31,23 +35,23 @@ def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_
             acc = account(conn, "Work", "claude")
             sid, gen = new_claude(conn, account=acc, mode="auto", name="links")
             # (the simulated agent shows a message up to some 200 characters: one message for the three names and one for the fourth)
-            for n, text in enumerate([f"see {notes}:12 and {sub} and {gone} please", f"and {blob} please"], 1):
+            for n, text in enumerate([f"see {notes}:12 and {sub} and {gone} please", f"and {blob} and {page} and {page}:1 please"], 1):
                 assert conn.call(op="input", session=sid, generation=gen, request_id=f"q{n}", text=text)["ok"] == 1
                 wait_for(lambda: status_of(conn, sid)["activity"] == "idle" and records(log_dir, sid).count("[turn completed]") >= n)
             made.update(sid=sid)
 
-        with ProductWindow(host_binary=LICO, host_args=[*args, "--log-dir", str(log_dir)], before_window=setup) as w:
+        with ProductWindow(host_binary=LICO, host_args=[*args, "--log-dir", str(log_dir)], env_extra={"LICO_OPEN_CMD": str(opener)}, before_window=setup) as w:
             sid = str(made["sid"])
             w.proc.stdin.write("load\n")
             w.proc.stdin.flush()
             u0 = wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1 and u)
             tab0 = u0["tabs"]["items"][0]
             w.click(*w.tab_body(tab0["session"]))
-            u = wait_for(lambda: (x := w.ui())["selected"] == sid and len(x["links"]["names"]) >= 8 and x)
+            u = wait_for(lambda: (x := w.ui())["selected"] == sid and len(x["links"]["names"]) >= 12 and x)
             assert u["links"]["armed"] and u["links"]["hover"] is None, "a name is found in the text, and nothing is hovered while the pointer is elsewhere"
 
-            def last(path: Path) -> dict:
-                found = [n for n in w.ui()["links"]["names"] if n["name"] == str(path)]
+            def last(path: Path, line: int | None = None) -> dict:
+                found = [n for n in w.ui()["links"]["names"] if n["name"] == str(path) and (line is None or n["line"] == line)]
                 assert len(found) == 2, f"the message and the agent's reply both name {path}: {found}"
                 return found[-1]
 
@@ -85,19 +89,28 @@ def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_
 
             # back to the conversation, and a click on the folder opens its list
             w.key("Escape")
-            u = wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 8 and x)
+            u = wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 12 and x)
             w.click(*middle(last(sub)))
             files = wait_for(viewer("dir"))
             assert files["cwd"] == str(sub.resolve()) and [e["name"] for e in files["entries"]] == ["inner.txt"], files
             w.key("Escape")
-            wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 8)
+            wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 12)
 
             # a file that is not text opens in the viewer too, which says so; nothing is handed to a program of the system
             w.click(*middle(last(blob)))
             files = wait_for(viewer("preview"))
             assert files["preview"]["path"] == str(blob.resolve()) and files["preview"]["binary"] is True, files["preview"]
             w.key("Escape")
-            wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 8)
+            wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 12)
+
+            # a web page is handed to the person's browser and the conversation stays; with a line number it is text at that line
+            w.click(*middle(min((n for n in w.ui()["links"]["names"] if n["name"] == str(page) and n["line"] is None), key=lambda n: n["rect"][1])))
+            wait_for(lambda: opened.exists() and opened.read_text() == str(page))
+            assert not (w.ui()["panel"] or {}).get("open"), "no viewer lies over the conversation"
+            w.click(*middle(last(page, 1)))
+            assert wait_for(viewer("preview"))["preview"]["path"] == str(page.resolve())
+            w.key("Escape")
+            wait_for(lambda: (x := w.ui()) and not (x["panel"] or {}).get("open") and len(x["links"]["names"]) >= 12)
 
             # a click on the same line away from the name is the block's, as before
             rect = last(notes)["rect"]

@@ -23,12 +23,19 @@ pub trait Program: Send + Sync {
     /// A line of the host's own in the record of the session (`[account changed]`, `[session closed]`, ...).
     fn note(&self, s: &mut Session, line: &str);
     /// One host input; `picture` only for a program that takes one (the host asks `takes_picture` first).
-    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, picture: Option<Picture>) -> Reply;
+    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, pictures: Vec<Picture>) -> Reply;
     /// The answer of the person to an approval of the program.
     fn answer(&self, s: &mut Session, number: i64, allow: bool) -> Reply;
     /// A switch of the model or the effort of a running session (the token is the id of the request). A program that cannot says `session_disconnected`, as before.
     fn control(&self, _s: &mut Session, _token: &str, _what: &str, _value: &str) -> Reply {
         Err("session_disconnected")
+    }
+    /// The person's words were sent while a turn runs, and the program hears them only between two steps of its work: a step that takes long is to go on in the background now, so that it hears
+    /// them at once (M31-P07u). Nothing is ended. A program that takes words into its turn by itself does nothing.
+    fn make_way(&self, _s: &mut Session) {}
+    /// The turn that runs now is to end (M31-P07r). The session, its conversation, its background tasks and the inputs that wait for the program stay. The turn is over when the program says so.
+    fn interrupt(&self, _s: &mut Session) -> Reply {
+        Err("option_unavailable")
     }
     /// A new process for a session, resuming `resume` when it is given.
     fn start(&self, shared: &Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Reply;

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from lico_measure.p02 import ProtoConn
 from lico_measure.rig import private_dir
 from lico_measure.sweep import end_all
 from lico_protocol import v1
@@ -29,6 +30,7 @@ FRONT = "The host's record of that session, the lines its window shows, one reco
 def world():
     with private_dir() as directory:
         host, log, received = host_of(directory)
+        ProtoConn(host.socket).call(op="settings.set", agent_talk=False)  # these tests are about the question; the default (M31-P07j) has a test of its own
         try:
             yield World(directory, host, log, received)
         finally:

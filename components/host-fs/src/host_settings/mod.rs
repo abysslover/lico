@@ -40,6 +40,8 @@ pub struct Patch<'a> {
     /// `true`: pause the agents' control of the panes for `PAUSE_SECS` (the window's stop key, `M24-P07`); `false`: end a pause.
     pub agent_panes_pause: Option<bool>,
     pub notifications: Option<bool>,
+    /// Sessions send to and read one another with no question to the person (`M31-P07j`).
+    pub agent_talk: Option<bool>,
     /// The conversation begins with the answers folded (`M25-P09`).
     pub fold_answers: Option<bool>,
     pub group_by: Option<&'a str>,
@@ -64,6 +66,7 @@ impl<'a> Patch<'a> {
         Self {
             clipboard_write: map.get("clipboard_write").and_then(Value::as_bool),
             agent_panes: map.get("agent_panes").and_then(Value::as_bool),
+            agent_talk: map.get("agent_talk").and_then(Value::as_bool),
             agent_panes_pause: map.get("agent_panes_pause").and_then(Value::as_bool),
             notifications: map.get("notifications").and_then(Value::as_bool),
             fold_answers: map.get("fold_answers").and_then(Value::as_bool),
@@ -250,6 +253,15 @@ pub fn agent_panes_enabled(path: &Path) -> bool {
     agent_panes_state(path) == PanesState::On
 }
 
+/// Whether sessions may send to and read one another with no question to the person (`M31-P07j`, the owner's word of 2026-12-25: always allowed by default). No file, no such key or `true` is yes; any
+/// doubt about a file that is there (not the owner-only JSON object it must be, a value that is no boolean) is no: the person is asked.
+pub fn agent_talk_allowed(path: &Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        _ => read_object(path).is_some_and(|map| matches!(map.get("agent_talk"), None | Some(Value::Bool(true)))),
+    }
+}
+
 /// Whether desktop notifications (`notify-send`) are on, judged now from `path`. Default `true`; `false` when set to boolean `false` in a valid file.
 pub fn notifications_enabled(path: &Path) -> bool {
     read_object(path).map_or(true, |map| map.get("notifications") != Some(&Value::Bool(false)))
@@ -355,6 +367,9 @@ pub fn status_json(handoff_dir: &Path) -> Value {
         "group_by": group_by_value(&path),
         "font_px": font_px_value(&path),
     });
+    if !agent_talk_allowed(&path) {
+        out["agent_talk"] = Value::Bool(false); // only when it is not the default
+    }
     if show_hidden_enabled(&path) {
         out["show_hidden"] = Value::Bool(true);
     }
@@ -421,6 +436,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         && patch.agent_panes.is_none()
         && patch.agent_panes_pause.is_none()
         && patch.notifications.is_none()
+        && patch.agent_talk.is_none()
         && patch.fold_answers.is_none()
         && patch.group_by.is_none()
         && patch.font_px.is_none()
@@ -511,6 +527,9 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
             map.remove("agent_panes_paused_until");
         }
         _ => {} // a pause asked while off for good is not written: it would wait in the file and come back when the person switches it on
+    }
+    if let Some(allowed) = patch.agent_talk {
+        map.insert("agent_talk".into(), Value::Bool(allowed));
     }
     if let Some(enabled) = patch.notifications {
         map.insert("notifications".into(), Value::Bool(enabled));

@@ -92,14 +92,21 @@ impl App {
     /// One `input` for `session` at `generation`, with a request id of its own (`gui-<process>-<n>`, an `r` after the number when the session was
     /// reconnected for it); the text waits under that id until the host has answered, and goes back to its box if the host refuses it.
     pub(crate) fn send_input(&mut self, session: &str, generation: i64, text: String, after_reconnect: bool) {
-        self.send_input_with(session, generation, text, after_reconnect, None);
+        self.send_input_with(session, generation, text, after_reconnect, &[]);
     }
 
     /// `send_input`, with the NAME of a picture file that the host handed out (`picture.slot`) as the member `attachment`; gives back the request id.
-    pub(crate) fn send_input_with(&mut self, session: &str, generation: i64, text: String, after_reconnect: bool, attachment: Option<&str>) -> String {
+    pub(crate) fn send_input_with(&mut self, session: &str, generation: i64, text: String, after_reconnect: bool, pictures: &[String]) -> String {
+        if session == self.session && self.looks_back() {
+            self.scroll_by(-(self.ui.scroll as isize)); // the person wrote while looking up: the end comes back, where the words and the answer arrive
+        }
         self.sent_count += 1;
         let request_id = format!("gui-{}-{}{}", std::process::id(), self.sent_count, if after_reconnect { "r" } else { "" });
-        let named = attachment.map(|name| format!(",\"attachment\":\"{name}\"")).unwrap_or_default();
+        let named = match pictures {
+            [] => String::new(),
+            [name] => format!(",\"attachment\":\"{name}\""),
+            names => format!(",\"attachments\":{}", serde_json::json!(names)),
+        };
         let msg = format!(
             "{{\"op\":\"input\",\"id\":\"{request_id}\",\"session\":\"{session}\",\"generation\":{generation},\"request_id\":\"{request_id}\",\"text\":\"{}\"{named}}}",
             json_escape(&text)

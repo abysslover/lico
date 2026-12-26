@@ -7,17 +7,20 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from pathlib import Path
 
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
+from lico_protocol import v1
 from tests.account_helpers import account
 from tests.test_activity import begin
 from tests.adapter_helpers import status_of
-from tests.domain_helpers import _records
+from tests.domain_helpers import _records, _seed_claude_jsonl
 from tests.adapter_helpers import usual_umask, wait_for
-from tests.adapter_helpers import claude_args
+from tests.adapter_helpers import claude_args, new_claude
+from tests.adapter_helpers import records as _log_of
 from tests.test_running_elsewhere_window import _centre
 
 SCREENS = Path(os.environ["LICO_M22_SCREENS"]) if os.environ.get("LICO_M22_SCREENS") else None
@@ -115,3 +118,89 @@ def test_the_disc_turns_red_from_the_limit_and_the_card_follows_the_tab_list_not
         assert tab, "the tab of the same session is in the tab list"
         shot(w, "3_red_disc.png")
     run(45, check)
+
+
+# ---- the archive (M31-P07o, the owner's words of 2026-12-25): the right button on a card puts the conversation away; a click on it then opens it to be read, starts no program and does not make it
+# the newest; nothing can be sent to it; and the same menu takes it out again
+
+OLD, SAID = "c1111111-aaaa-4bbb-8ccc-000000000001", "the reply that was given long ago"
+
+
+def shown_card(w, session: str) -> dict:
+    """The card of a conversation, once the list that is shown has it."""
+    return wait_for(lambda: next((c for c in w.ui()["sidebar"]["chats_entries"] if session in (c["provider_session"], c["open_session"])), None))
+
+
+def pick_line(w, session: str, line: str) -> None:
+    w.click(*_centre(shown_card(w, session)["rect"]), button=3)
+    items = wait_for(lambda: (m := w.ui()["chatmenu"])["open"] and m["items"][0]["rect"] and m["items"])
+    w.click(*_centre(next(i for i in items if i["label"].startswith(line))["rect"]))
+
+
+def test_a_chat_is_put_away_from_its_card_opened_only_to_be_read_and_taken_out_again():
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        args, _received = claude_args(root)
+        proj = (root / "proj").resolve()
+        proj.mkdir(mode=0o700)
+        made: dict[str, str] = {}
+        spoken = int(time.time()) - 3 * 86400
+
+        def setup(w: ProductWindow) -> None:
+            conn = Conn(w.socket)
+            acc = account(conn, "Work", "claude")
+            made["record"] = _seed_claude_jsonl(Path(w.directory) / "state" / "lico" / "accounts" / acc / "claude", "p", OLD, str(proj), "An old question", SAID, spoken)
+            made["here"], gen = new_claude(conn, account=acc, mode="auto", name="here", cwd=str(proj))
+            assert conn.call(op="input", session=made["here"], generation=gen, request_id="q1", text="a word")["ok"] == 1
+            wait_for(lambda: status_of(conn, made["here"]).get("activity") == "idle" and "[turn completed]" in _log_of(root / "logs", made["here"]))
+
+        with ProductWindow(host_binary=LICO, host_args=[*args, "--log-dir", str(root / "logs")], before_window=setup) as w:
+            conn = Conn(w.socket)
+            w.proc.stdin.write("load\n")
+            w.proc.stdin.flush()
+            w.click(*wait_for(lambda: (r := w.ui()["sidebar"].get("chats_tab_rect")) and _centre(r)))
+            assert shown_card(w, OLD)["age"] == "3d" and not shown_card(w, OLD)["archived"]
+
+            # a conversation of no tab: put away, and a click shows what was said and starts nothing
+            pick_line(w, OLD, "Archive (read only)")
+            card = wait_for(lambda: (c := shown_card(w, OLD))["archived"] and c)
+            day = time.strftime("%m-%d" if time.localtime(spoken).tm_year == time.localtime().tm_year else "%Y-%m", time.localtime(spoken))
+            assert card["age"] == day, (card["age"], day)                       # the day it was last spoken in: an age would grow (M31-P07w)
+            with open(made["record"], "a") as f:                                        # what the program writes for itself when it starts and ends
+                f.write('{"type":"cost-state","totalCostUSD":1}\n')
+            assert next(i for i in conn.call(op="session.chats", all=True)["items"] if i["provider_session"] == OLD)["updated_at"] == spoken
+            assert card["folder_shown"].startswith("Archived"), card
+            shot(w, "archived_card.png")
+            w.click(*_centre(card["rect"]))
+            u = wait_for(lambda: (x := w.ui()) and any(SAID in row for row in x["screen"]) and x)
+            sid = u["selected"]
+            entry = status_of(conn, sid)
+            assert entry["state"] == "disconnected" and entry["archived"] is True, entry
+            assert wait_for(lambda: "읽기 전용 (보관됨)" in w.ui()["header"])
+            shot(w, "archived_open.png")
+            w.key("h", "i", "Return")
+            assert w.ui()["editor"]["text"] == "" and status_of(conn, sid)["state"] == "disconnected"
+            assert conn.call(op="input", session=sid, generation=entry["generation"], request_id="r1", text="hi")["error"] == "session_disconnected"
+            assert conn.call(op="session.resume", session=sid, generation=entry["generation"])["error"] == "archived"
+            assert conn.call(op="session.create", kind="claude", mode="auto", cwd=str(proj), resume_id=OLD, account=entry["account"])["error"] == "archived"
+            assert shown_card(w, OLD)["age"] == day, "looking at it does not make it new"
+
+            # a conversation whose program runs: the line says that it ends, and its tab goes
+            pick_line(w, made["here"], "Archive (ends its program)")
+            wait_for(lambda: status_of(conn, made["here"]).get("archived") and status_of(conn, made["here"])["state"] == "disconnected")
+            w.click(*_centre(wait_for(lambda: (c := shown_card(w, made["here"]))["archived"] and c)["rect"]))
+            wait_for(lambda: w.ui()["selected"] == made["here"])
+            assert status_of(conn, made["here"])["state"] == "disconnected", "a click by mistake starts nothing"
+
+            # taken out: a click goes on with it as before
+            pick_line(w, made["here"], "Take out")
+            wait_for(lambda: not shown_card(w, made["here"])["archived"] or None)
+            w.click(*_centre(shown_card(w, made["here"])["rect"]))
+            wait_for(lambda: status_of(conn, made["here"])["state"] == "running")
+            assert "archived" not in status_of(conn, made["here"])
+
+            listed = conn.call(op="session.chats", all=True, query="archived")
+            assert [i["provider_session"] for i in listed["items"]] == [OLD], listed
+            said = conn.call(op="session.archive", provider="claude", provider_session=OLD, archived=True)                # again: nothing changes
+            assert said["ok"] == 1 and v1.validate_response("session.archive", said) == [], said
+            assert conn.call(op="session.archive", provider="claude", provider_session="../x", archived=True)["ok"] == 0

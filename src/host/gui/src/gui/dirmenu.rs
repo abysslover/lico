@@ -320,7 +320,7 @@ impl App {
         } else {
             String::new()
         };
-        let ask = Ask { act, session: String::new(), generation: 0, title: name.clone(), working: false, cwd: target.parent.clone(), worktree_branch: String::new(), worktree_repo: String::new(), worktree_exists: false, dirty_confirm: false, mb: 0, detail };
+        let ask = Ask { act, session: String::new(), generation: 0, title: name.clone(), working: false, cwd: target.parent.clone(), worktree_branch: String::new(), worktree_repo: String::new(), worktree_exists: false, dirty_confirm: false, detail };
         self.panel_open(if act == Act::RenameEntry { Step::Rename } else { Step::Confirm });
         if let Some(p) = self.ui.panel.as_mut() {
             p.ask = Some(ask);
@@ -356,7 +356,7 @@ impl App {
 
     /// The question of New folder: the name is typed on the input line (the way a session is renamed, so the Korean input works the same), Enter makes the folder.
     fn new_folder_ask(&mut self, folder: String) {
-        let ask = Ask { act: Act::NewFolder, session: String::new(), generation: 0, title: String::new(), working: false, cwd: folder, worktree_branch: String::new(), worktree_repo: String::new(), worktree_exists: false, dirty_confirm: false, mb: 0, detail: String::new() };
+        let ask = Ask { act: Act::NewFolder, session: String::new(), generation: 0, title: String::new(), working: false, cwd: folder, worktree_branch: String::new(), worktree_repo: String::new(), worktree_exists: false, dirty_confirm: false, detail: String::new() };
         self.panel_open(Step::Rename);
         if let Some(p) = self.ui.panel.as_mut() {
             p.ask = Some(ask);

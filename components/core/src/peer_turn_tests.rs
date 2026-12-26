@@ -249,6 +249,9 @@ fn an_input_that_steered_the_running_turn_gives_its_call_to_that_turn_and_is_no_
     turn.turn_fifo = [carried("c1", 1, false), carried("c2", 3, false)].into();
     turn.merge_steered_turn();
     assert_eq!(turn.turn_fifo, [carried("c1", 1, false)], "the running turn keeps its own call");
+    turn.turn_fifo = [None, None, carried("c2", 3, false)].into();
+    turn.merge_steered_turn();
+    assert_eq!(turn.turn_fifo, [None, carried("c2", 3, false)], "it is the next one that joined: an input that still waits keeps its call and its turn");
 }
 
 #[test]

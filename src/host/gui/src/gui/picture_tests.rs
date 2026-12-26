@@ -99,48 +99,52 @@ fn the_chip_line_names_the_size_the_way_the_host_rounds_it_and_the_dump_has_the_
 }
 
 #[test]
-fn a_second_picture_replaces_the_first_and_each_session_has_its_own_chip() {
+fn pictures_stand_side_by_side_up_to_four_and_each_session_has_its_own() {
     let mut store = Pictures::default();
     assert_eq!(store.put("a", pic(100)), Put::Added);
     assert_eq!(store.put("b", pic(200)), Put::Added);
-    assert_eq!(store.put("a", pic(300)), Put::Replaced);
-    assert_eq!(store.held(), 500, "the replaced picture is not kept");
-    assert!(store.remove("a") && !store.remove("a"));
+    assert_eq!(store.put("a", pic(300)), Put::Added);
+    assert_eq!(store.chip_line("a").as_deref(), Some("[2 pictures: 1 KiB, 64x48 | 1 KiB, 64x48] - Esc removes the last"));
+    assert_eq!((store.put("a", pic(1)), store.put("a", pic(1)), store.put("a", pic(1))), (Put::Added, Put::Added, Put::Many), "a message takes four");
+    assert_eq!(store.held(), 602);
+    assert!(store.remove("a") && store.remove("a") && store.held() == 600, "the last one goes first");
+    assert!(store.remove("a") && store.remove("a") && !store.remove("a"));
     assert!(!store.has("a") && store.has("b") && store.held() == 200);
 }
 
 #[test]
-fn the_window_holds_six_mib_of_pictures_in_all_chips_and_pictures_on_their_way_together() {
+fn the_window_holds_twelve_mib_of_pictures_in_all_chips_and_pictures_on_their_way_together() {
     let mut store = Pictures::default();
     assert_eq!(store.put("a", pic(2 * MIB)), Put::Added);
-    assert_eq!(store.put("b", pic(4 * MIB)), Put::Added, "exactly 6 MiB fits");
+    assert_eq!(store.put("b", pic(10 * MIB)), Put::Added, "exactly 12 MiB fits");
     assert_eq!(store.put("c", pic(1)), Put::Full);
-    assert!(!store.has("c") && store.held() == 6 * MIB, "a refused picture is refused whole");
-    assert_eq!(store.put("a", pic(2 * MIB)), Put::Replaced, "a replacement counts the new picture, not both");
-    assert_eq!(store.put("a", pic(2 * MIB + 1)), Put::Full, "one byte over");
-    assert!(store.has("a") && store.held() == 6 * MIB, "the old chip is kept when the new one is refused");
-    assert!(store.launch("b", "slot-1") && store.held() == 6 * MIB, "a picture on its way still counts");
+    assert!(!store.has("c") && store.held() == 12 * MIB, "a refused picture is refused whole");
+    assert_eq!(store.put("a", pic(1)), Put::Full, "one byte over");
+    assert!(store.has("a") && store.held() == 12 * MIB, "what waits is kept when a new one is refused");
+    assert!(store.launch("b", "slot-1") && store.held() == 12 * MIB, "a picture on its way still counts");
     assert_eq!(store.put("c", pic(1)), Put::Full);
     store.take_flying("slot-1");
     assert_eq!(store.put("c", pic(1)), Put::Added);
 }
 
 #[test]
-fn a_picture_on_its_way_changes_its_key_comes_back_to_its_session_unless_a_newer_chip_is_there_and_is_let_go_with_the_host() {
+fn a_picture_on_its_way_changes_its_key_comes_back_to_its_session_before_the_newer_ones_and_is_let_go_with_the_host() {
     let mut store = Pictures::default();
     store.put("a", pic(10));
     assert!(store.launch("a", "slot-1") && !store.has("a") && !store.launch("a", "slot-2"));
     store.rekey("slot-1", "gui-1");
-    assert_eq!(store.bytes_of("slot-1"), None);
-    assert_eq!(store.bytes_of("gui-1").map(<[u8]>::len), Some(10));
-    let (session, picture) = store.take_flying("gui-1").unwrap();
-    assert_eq!(session, "a");
-    assert!(store.restore(&session, picture) && store.has("a"));
+    assert_eq!(store.next_bytes("slot-1"), None);
+    assert_eq!(store.next_bytes("gui-1").map(<[u8]>::len), Some(10));
+    let flight = store.take_flying("gui-1").unwrap();
+    assert_eq!(flight.session, "a");
+    assert!(store.restore("a", flight.pictures) && store.has("a"));
     store.launch("a", "gui-2");
     store.put("a", pic(20)); // a newer picture while the first is on its way
-    let (_, old) = store.take_flying("gui-2").unwrap();
-    assert!(!store.restore("a", old), "the older one is dropped");
-    assert_eq!(store.held(), 20);
+    let old = store.take_flying("gui-2").unwrap().pictures;
+    assert!(store.restore("a", old), "both have room");
+    assert_eq!((store.held(), store.dump("a").0["bytes"].as_i64()), (30, Some(20)), "the newer one is after it");
+    assert!(!store.restore("a", vec![pic(1), pic(2), pic(4)]), "four at the most: the last of the three has no room");
+    assert_eq!(store.held(), 33);
     store.launch("a", "gui-3");
     store.put("b", pic(5));
     store.launch("b", "gui-4");
@@ -272,21 +276,27 @@ fn a_session_that_is_not_claude_takes_no_picture_and_says_so() {
 }
 
 #[test]
-fn a_second_picture_replaces_the_first_and_says_so_and_a_picture_past_six_mib_is_refused_whole() {
+fn a_second_picture_stands_beside_the_first_and_a_fifth_or_one_past_twelve_mib_is_refused_whole() {
     let (mut app, _host) = window();
     paste(&mut app, 1000);
     paste(&mut app, 2000);
     assert_eq!(app.editor_json()["picture"]["bytes"], 2000);
-    assert_eq!(note(&app).as_deref(), Some("The picture was replaced."));
-    app.ed.pictures.remove("s-claude");
-    paste(&mut app, 3 * MIB);
+    assert_eq!((note(&app), app.ed.pictures.held()), (None, 3000), "both wait");
+    paste(&mut app, 1);
+    paste(&mut app, 1);
+    paste(&mut app, 1);
+    assert_eq!(note(&app).as_deref(), Some(MANY));
+    while app.ed.pictures.remove("s-claude") {}
+    for _ in 0..3 {
+        paste(&mut app, 3 * MIB);
+    }
     app.session = "s-two".into();
     paste(&mut app, 3 * MIB);
-    assert!(app.ed.pictures.has("s-two") && app.ed.pictures.held() == 6 * MIB);
+    assert!(app.ed.pictures.has("s-two") && app.ed.pictures.held() == 12 * MIB);
     app.session = "s-old".into();
     paste(&mut app, 1);
     assert!(!app.ed.pictures.has("s-old"));
-    assert_eq!(note(&app).as_deref(), Some("Send or remove the waiting picture of another session first."));
+    assert_eq!(note(&app).as_deref(), Some(ANOTHER_WAITS));
 }
 
 #[test]
@@ -350,10 +360,32 @@ fn the_slot_answer_writes_the_picture_and_sends_the_input_with_the_name_not_the_
     assert!(!input.to_string().contains(dir.0.to_str().unwrap()), "no path goes to the host in the input");
     let request = input["request_id"].as_str().unwrap().to_string();
     assert!(request.starts_with("gui-") && !app.pending_inputs.contains_key(&id) && app.pending_inputs.contains_key(&request));
-    assert_eq!(app.ed.pictures.bytes_of(&request).map(<[u8]>::len), Some(5000), "the picture waits under the request id");
+    assert_eq!(app.ed.pictures.next_bytes(&request).map(<[u8]>::len), Some(5000), "the picture waits under the request id");
     app.on_sock_line(&format!(r#"{{"v":1,"ok":1,"id":"{request}","session":"s-claude","request_id":"{request}","state":"accepted","duplicate":false}}"#));
     assert!(app.pending_inputs.is_empty() && app.ed.pictures.held() == 0, "taken: the picture is dropped from memory");
     assert_eq!(app.editor_json()["picture"], Value::Null);
+}
+
+#[test]
+fn two_pictures_get_a_place_each_and_go_with_one_message_in_the_order_they_were_pasted() {
+    let (mut app, mut host) = window();
+    let (one, two) = (Scratch::new("picture_one"), Scratch::new("picture_two"));
+    let (first, second) = (place(&one), two.0.join(NAME.replace('0', "f")));
+    std::fs::rename(place(&two), &second).unwrap();
+    paste(&mut app, 100);
+    paste(&mut app, 200);
+    type_and_enter(&mut app, "look at both");
+    let id = slot_id(&asked(&mut host));
+    app.on_picture_reply(&slot_ok(&id, &first));
+    assert_eq!(slot_id(&asked(&mut host)), id, "the second picture asks for a place of its own, and nothing is sent before it has one");
+    let other = second.file_name().unwrap().to_str().unwrap().to_string();
+    app.on_picture_reply(&json!({"v": 1, "ok": 1, "id": id, "name": other, "path": second.to_str().unwrap()}).to_string());
+    assert_eq!((std::fs::read(&first).unwrap().len(), std::fs::read(&second).unwrap().len()), (100, 200));
+    let input = asked(&mut host).remove(0);
+    assert_eq!((&input["op"], &input["attachments"], &input["text"]), (&json!("input"), &json!([NAME, other]), &json!("look at both")));
+    assert!(input.get("attachment").is_none());
+    app.on_sock_line(&json!({"v": 1, "ok": 0, "id": input["request_id"], "error": "attachment_gone"}).to_string());
+    assert_eq!((app.ed.text(), app.ed.pictures.held()), ("look at both", 300), "a refusal brings the words and both pictures back");
 }
 
 #[test]
@@ -489,7 +521,7 @@ fn a_refused_input_gives_text_and_chip_back_with_the_sentence_for_its_word() {
 }
 
 #[test]
-fn a_refused_input_whose_session_has_a_newer_chip_drops_the_old_picture_and_says_so() {
+fn a_refused_input_whose_session_has_newer_pictures_keeps_four_and_says_so() {
     let (mut app, mut host) = window();
     let dir = Scratch::new("picture_newer");
     let path = place(&dir);
@@ -498,10 +530,12 @@ fn a_refused_input_whose_session_has_a_newer_chip_drops_the_old_picture_and_says
     let id = slot_id(&asked(&mut host));
     app.on_picture_reply(&slot_ok(&id, &path));
     let request = asked(&mut host)[0]["request_id"].as_str().unwrap().to_string();
-    paste(&mut app, 2000); // a newer picture while the first is on its way
+    for _ in 0..4 {
+        paste(&mut app, 2000); // newer pictures while the first is on its way
+    }
     app.on_sock_line(&format!(r#"{{"v":1,"ok":0,"id":"{request}","error":"attachment_gone"}}"#));
-    assert!(note(&app).unwrap().ends_with("A newer picture was pasted meanwhile, so this one was dropped."), "{:?}", note(&app));
-    assert_eq!((app.editor_json()["picture"]["bytes"].as_i64(), app.ed.pictures.held(), app.ed.text()), (Some(2000), 2000, "the text"));
+    assert!(note(&app).unwrap().ends_with(NEWER), "{:?}", note(&app));
+    assert_eq!((app.editor_json()["picture"]["bytes"].as_i64(), app.ed.pictures.held(), app.ed.text()), (Some(2000), 8000, "the text"));
 }
 
 #[test]
@@ -550,7 +584,7 @@ fn screen_capture_to_input_checks_session_provider_and_places_or_refuses_chip() 
     app.ui.paste_pending = true;
     app.on_paste_answer(Pasted::Captured(Ok(pic(2048))));
     assert_eq!(app.editor_json()["picture"]["bytes"], 2048);
-    assert_eq!(note(&app).as_deref(), Some("The picture was replaced."));
+    assert_eq!((note(&app), app.ed.pictures.held()), (None, 4096 + 2048), "beside the first");
 
     app.ui.paste_pending = true;
     app.on_paste_answer(Pasted::Captured(Err("Could not capture the screen.")));

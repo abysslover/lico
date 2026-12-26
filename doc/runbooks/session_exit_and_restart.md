@@ -1,0 +1,74 @@
+# Ending and restarting a session (세션 종료 및 재시작)
+
+Version: 1.0.0
+
+This page is kept up to date. It says what the two marks of a session mean, what the ways to end or shorten a session do, and when to take which.
+
+## The two marks
+
+| Mark | Says | Colours | What to do |
+|---|---|---|---|
+| Square (left) | **Ctx**: how much the conversation holds, what the program sends to the model with each request | green; orange from 160k tokens; **red from 200k** | red asks for an action: shorten or renew the session |
+| Disc (right) | the memory of the session's processes | green; orange from 400 MB; red from 500 MB | nothing: heavy work takes memory. It is information, and nothing is closed for it |
+
+The line under the conversation says the same as `Ctx: 25% (251k/1.00M)`, in the colour of the square. The colour follows **the tokens in use, not the percentage**: a model with a window of a million is red at 200k too. For a model with a small window, 70 and 90 percent of the window count when they are less.
+
+## The four ways
+
+When the session in front is red and nothing else is open or typed, Lico asks once. A click on the square, or on `Ctx:`, asks again at any time.
+
+| Way | Key | The conversation | The program and its background work | Take it when |
+|---|---|---|---|---|
+| **Compact** | `C` | goes on, shortened to its gist | **lives on** | something runs or is waited for that cannot be started again |
+| **Exit and Continue** | `E` | a new, empty context that begins with a hand-over of the one before | ends, and a new program starts | nothing runs in the background: the cleanest way to go on |
+| **Exit** | `X` | ends; it stays in Chats and can be opened again | ends | the work is done, or you go on later |
+| **Not now** | `N` | unchanged | unchanged | you decide later |
+
+**Why Compact exists.** A background process, a sub-agent or an answer that a session waits for belongs to the running program. A restart ends it, and it cannot be brought back. Compact is the one way that keeps it. In every other case Exit and Continue gives the better context.
+
+## What Exit and Continue hands over
+
+The session keeps its tab, name, folder, account and model. The new context begins with:
+
+- the time, the name of the session, its folder, and how many tokens the earlier conversation held,
+- the documents that are in the folder (`AGENTS.md`, `CLAUDE.md`, `README.md`), and the beginning of the ones that say where the work stands (`goal.txt`, `continue.md`, `STATE.md`, `PLAN.md`),
+- the last tools that were used,
+- the last sayings of the person and of the program, twelve at most, long ones cut,
+- the path of the file with the whole record, to be searched when something is missing.
+
+It says too that all background work has ended. If a turn was cut, the program goes on with the last request; otherwise it says in three lines where the work stands and waits.
+
+A hand-over is only as good as what is written down: before Exit and Continue, let the session write its state into `STATE.md` or `continue.md`.
+
+If the new program does not start, the session is left closed on its earlier conversation, and opening it again brings that back.
+
+## The programs
+
+| Program | Compact | While a turn runs |
+|---|---|---|
+| Claude Code | its own `/compact` | waits for the end of the turn |
+| Codex | `thread/compact/start` | waits for the end of the turn |
+| agy | its own `/compact`; the new size is known with the next answer (`--` until then) | waits for the end of the turn |
+
+## A decision that waits
+
+Lico never wakes a session over the limit by itself, and never shortens one by itself. When a decision card of such a session is answered, the answer waits until the session was shortened or renewed.
+
+## Changing the limits
+
+`memory.json` in the state folder, for the owner only:
+
+```json
+{"context_limit": 200000, "context_warn": 160000, "limit_mb": 500, "warn_mb": 400}
+```
+
+Without `context_warn`, four fifths of the limit count.
+
+## By command
+
+| What | Command | Operation |
+|---|---|---|
+| Exit and Continue | `lico session renew ID` | `session.renew` |
+| Exit | `lico session close ID` | `session.close` |
+| Compact | `lico session send ID /compact` | `input` |
+| Open again | `lico session resume ID` | `session.resume` |

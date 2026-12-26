@@ -63,6 +63,8 @@ pub struct Figure {
     pub rss_kb: u64,
     /// The VmRSS of the largest single process of the tree: what the memory guard's colour follows.
     pub max_rss_kb: u64,
+    /// The VmRSS of the program itself, the root of the tree (`M31-P07p`): when it is less than the largest, what is over the limit is a job the session started.
+    pub main_rss_kb: u64,
     pub processes: u32,
 }
 
@@ -88,7 +90,7 @@ pub fn split(status: &str) -> (u64, u64) {
 /// The figure of this very process (the host's, or the window's): one small read.
 pub fn own() -> Figure {
     let (private_kb, rss_kb) = fs::read_to_string("/proc/self/status").map_or((0, 0), |t| split(&t));
-    Figure { private_kb, rss_kb, max_rss_kb: rss_kb, processes: 1 }
+    Figure { private_kb, rss_kb, max_rss_kb: rss_kb, main_rss_kb: rss_kb, processes: 1 }
 }
 
 /// Pin glibc's `M_MMAP_THRESHOLD` (`-3`) to `128 KiB` so large transient buffers (`>= 128 KiB`: pasted PNGs, INCR chunks, base64 payloads, file handoffs)
@@ -108,7 +110,7 @@ pub fn init_allocator() {
 
 
 pub fn json_of(f: &Figure) -> Value {
-    json!({"private_kb": f.private_kb, "rss_kb": f.rss_kb, "max_rss_kb": f.max_rss_kb, "processes": f.processes})
+    json!({"private_kb": f.private_kb, "rss_kb": f.rss_kb, "max_rss_kb": f.max_rss_kb, "main_rss_kb": f.main_rss_kb, "processes": f.processes})
 }
 
 fn parent_of(pid: u32) -> Option<u32> {
@@ -171,6 +173,9 @@ fn walk_with(roots: &[u32], files: bool) -> BTreeMap<u32, Figure> {
                 let (private, rss) = split(&text);
                 (figure.private_kb, figure.rss_kb, figure.processes) = (figure.private_kb + private, figure.rss_kb + rss, figure.processes + 1);
                 figure.max_rss_kb = figure.max_rss_kb.max(rss);
+                if pid == root {
+                    figure.main_rss_kb = rss;
+                }
             }
             stack.extend(kids(pid));
         }
@@ -339,6 +344,7 @@ mod tests {
         let _ = child.wait();
         assert!(f.processes >= 2, "this process and its child: {f:?}");
         assert!(f.max_rss_kb > 0 && f.max_rss_kb < f.rss_kb, "the largest is one of the processes, the sum is more: {f:?}");
+        assert_eq!(f.main_rss_kb, f.max_rss_kb, "and it is the program itself");
         assert!(f.max_rss_kb >= own().rss_kb / 2, "this test process is the larger one: {f:?}");
     }
 
@@ -361,7 +367,7 @@ mod tests {
 
         {
             let mut c = cache();
-            c.figures.insert(pid1, Figure { private_kb: 100, rss_kb: 200, max_rss_kb: 150, processes: 2 });
+            c.figures.insert(pid1, Figure { private_kb: 100, rss_kb: 200, max_rss_kb: 150, main_rss_kb: 120, processes: 2 });
         }
 
         let mut s = found.lock().unwrap();
@@ -370,20 +376,20 @@ mod tests {
 
         let mut entry = json!({});
         annotate(&mut entry, &s, None);
-        assert_eq!(entry["memory"], json!({"private_kb": 100, "rss_kb": 200, "max_rss_kb": 150, "processes": 2}));
+        assert_eq!(entry["memory"], json!({"private_kb": 100, "rss_kb": 200, "max_rss_kb": 150, "main_rss_kb": 120, "processes": 2}));
         assert!(cache().asked.contains(&pid1));
 
         let mut entry_hi = json!({});
-        annotate(&mut entry_hi, &s, Some(Figure { private_kb: 40, rss_kb: 80, max_rss_kb: 300, processes: 1 }));
-        assert_eq!(entry_hi["memory"], json!({"private_kb": 140, "rss_kb": 280, "max_rss_kb": 300, "processes": 3}));
+        annotate(&mut entry_hi, &s, Some(Figure { private_kb: 40, rss_kb: 80, max_rss_kb: 300, main_rss_kb: 300, processes: 1 }));
+        assert_eq!(entry_hi["memory"], json!({"private_kb": 140, "rss_kb": 280, "max_rss_kb": 300, "main_rss_kb": 120, "processes": 3}));
 
         let mut entry_lo = json!({});
-        annotate(&mut entry_lo, &s, Some(Figure { private_kb: 10, rss_kb: 20, max_rss_kb: 50, processes: 1 }));
-        assert_eq!(entry_lo["memory"], json!({"private_kb": 110, "rss_kb": 220, "max_rss_kb": 150, "processes": 3}));
+        annotate(&mut entry_lo, &s, Some(Figure { private_kb: 10, rss_kb: 20, max_rss_kb: 50, main_rss_kb: 50, processes: 1 }));
+        assert_eq!(entry_lo["memory"], json!({"private_kb": 110, "rss_kb": 220, "max_rss_kb": 150, "main_rss_kb": 120, "processes": 3}));
 
         s.agent_pid = pid2;
         let mut entry_uncached = json!({});
-        annotate(&mut entry_uncached, &s, Some(Figure { private_kb: 10, rss_kb: 20, max_rss_kb: 50, processes: 1 }));
+        annotate(&mut entry_uncached, &s, Some(Figure { private_kb: 10, rss_kb: 20, max_rss_kb: 50, main_rss_kb: 50, processes: 1 }));
         assert!(entry_uncached.get("memory").is_none());
         assert!(cache().asked.contains(&pid2));
 

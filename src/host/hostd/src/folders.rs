@@ -413,6 +413,11 @@ pub fn claude_help(shared: &Shared) -> Help {
     help
 }
 
+/// Whether a folder can be used now: it is there, and it answers (one of the network may not, `M31-P07w`).
+fn there(folder: &str) -> bool {
+    lico_reach::is_dir(Path::new(folder), lico_reach::PATIENCE) == Some(true)
+}
+
 /// `session.options`: what the new-session screen offers, and what the last session was started with. Folders that are
 /// no longer directories are left out of both.
 pub fn options(shared: &Shared) -> Reply {
@@ -423,8 +428,8 @@ pub fn options(shared: &Shared) -> Reply {
         }
     }
     let (folders, mut last) = stored(shared);
-    let recent: Vec<String> = folders.into_iter().filter(|f| Path::new(f).is_dir()).collect();
-    if last.get("cwd").and_then(Value::as_str).map_or(false, |f| !Path::new(f).is_dir()) {
+    let recent: Vec<String> = folders.into_iter().filter(|f| there(f)).collect();
+    if last.get("cwd").and_then(Value::as_str).map_or(false, |f| !there(f)) {
         last.remove("cwd");
     }
     Ok(obj(json!({"models": help.models, "efforts": help.efforts, "issue": help.issue, "recent": recent, "last": last})))

@@ -64,7 +64,7 @@ pub fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, 
     let label = receiver_label(shared, caller, to).map_err(|code| refusal(shared, caller, code))?;
     let burst_step = crate::call_room::check_or_advance_burst(shared, caller, to)?;
     let burst_allowed = burst_step.as_ref().is_some_and(|(cid, _)| crate::call_room::is_owner_authorized(shared, cid));
-    if pending::kept(shared, caller, "send", to) || peer_reply_authorized(shared, caller, to) || burst_allowed {
+    if pending::may(shared, caller, "send", to) || peer_reply_authorized(shared, caller, to) || burst_allowed {
         AUTHORIZED_SEND.with(|c| c.set(true));
         BURST_ROUND.with(|c| c.set(burst_step.as_ref().map_or(0, |(_, r)| *r)));
         CALL_DONE_FLAG.with(|c| c.set(marked_done));
@@ -126,7 +126,7 @@ fn peer_reply_authorized(shared: &Shared, caller: &str, to: &str) -> bool {
         (s.busy && s.peer_turn.is_answering(to), s.peer_turn.active_call_id())
     });
     let call_ok = call_id.as_deref().is_some_and(|cid| crate::call_room::is_owner_authorized(shared, cid));
-    answering && (call_ok || pending::kept(shared, to, "send", caller))
+    answering && (call_ok || pending::may(shared, to, "send", caller))
 }
 
 pub fn before_peer_deliver(shared: &Shared, deliver: &PeerDeliver<'_>) -> Option<(Option<String>, u32)> {

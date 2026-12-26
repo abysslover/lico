@@ -66,6 +66,7 @@ mod new_session;
 mod notify;
 #[cfg(test)]
 mod lead_table_tests;
+mod put_away;
 mod registry;
 pub mod sandbox_ops;
 mod screen_tools_host;

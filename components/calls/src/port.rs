@@ -9,6 +9,10 @@ use lico_core::program::Picture;
 /// Host-supplied callbacks for approval notifications, session folder rename, Claude account home resolution, and pasted image attachments.
 pub trait CallsHost: Send + Sync {
     fn on_approval_needed(&self, shared: &Shared, session_id: &str, name: Option<&str>, cwd: Option<&str>);
+    /// Whether sessions may send to and read one another with no question to the person (the setting `agent_talk`, M31-P07j).
+    fn talk_allowed(&self, _shared: &Shared) -> bool {
+        false
+    }
     fn rename_session(&self, shared: &Shared, session: &str, name: &str) -> Reply;
     fn claude_home(&self, shared: &Shared, account: Option<&str>) -> Option<PathBuf>;
     fn pasted_take(&self, shared: &Shared, attachment: Option<&str>, supported: bool) -> Result<Option<Picture>, &'static str>;

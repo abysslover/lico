@@ -2,15 +2,15 @@
 //!
 //! Ctrl+V in the input box of a session asks for the TEXT of the CLIPBOARD first (as it always did); only when there is none it asks for a PNG picture
 //! (2 s). One over 3 MiB or 8000 pixels on a side is made smaller on the paste thread, as a dropped one is (M29-P16). A picture becomes a CHIP of the open session, and only a Claude or a local model session takes one. One chip per session, shown on
-//! the line under the box; Escape removes it; Enter with text sends it:
+//! the line under the box; a further one stands beside it, up to four (M31-P07o); Escape removes the last; Enter with text sends them:
 //!
-//! 1. the chip moves to the pictures "on their way" and the window asks `picture.slot` (id `slot-<pid>-<n>`); the text waits in `pending_inputs` under that id;
-//! 2. the host answers with a place: the window writes the PNG into the empty file it was handed (`open::write_slot`: no create, no link, a file of ours) and
-//!    sends `input` with `attachment` = the NAME (never the path); the picture now waits under the request id of that input;
+//! 1. the chips move to the pictures "on their way" and the window asks `picture.slot` (id `slot-<pid>-<n>`); the text waits in `pending_inputs` under that id;
+//! 2. (once for each picture, one after another) the host answers with a place: the window writes the PNG into the empty file it was handed (`open::write_slot`: no create, no link, a file of ours) and
+//!    sends `input` with `attachment` = the NAME (`attachments` for several; never the path); the picture now waits under the request id of that input;
 //! 3. the `input` answer ends it: ok drops the picture from memory, a refusal gives the text AND the chip back with a sentence.
 //!
 //! The window deletes nothing itself: the host removes the file after any answer to an `input` that named it, and sweeps a slot that was never named.
-//! The window holds at most 6 MiB of pictures in all (chips of every session and pictures on their way). Nothing about the pixels is ever dumped.
+//! The window holds at most 12 MiB of pictures in all (chips of every session and pictures on their way). Nothing about the pixels is ever dumped.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -27,13 +27,15 @@ use lico_screen::fit::{Image, SOURCE_MAX};
 use lico_host_fs::safe_open;
 
 /// The most bytes of pictures the window holds in all: the chips of all sessions and the pictures on their way.
-pub(crate) const MEMORY_MAX: usize = 6 * 1024 * 1024;
+pub(crate) const MEMORY_MAX: usize = 12 * 1024 * 1024;
+/// The most pictures one message takes (the host's own limit of `attachments`).
+pub(crate) const MOST: usize = 4;
 /// The whole read of a picture, from the connection to the last chunk.
 const READ_TIME: Duration = Duration::from_secs(2);
 
 const NO_PICTURES: &str = "This chat does not take pictures.";
-const REPLACED: &str = "The picture was replaced.";
-const ANOTHER_WAITS: &str = "Send or remove the waiting picture of another session first.";
+const MANY: &str = "A message takes four pictures: send these first, or press Esc to remove the last.";
+const ANOTHER_WAITS: &str = "Too many pictures wait in this window: send or remove some first.";
 const TOO_LARGE: &str = "Paste refused: the picture is too large to make smaller.";
 const BAD_IMAGE: &str = "Paste refused: that is not a usable PNG picture.";
 const FORMAT: &str = "Nothing to paste: only text and PNG pictures can be pasted.";
@@ -45,7 +47,7 @@ const BUSY: &str = "Too many pictures are waiting, try again in a moment.";
 const NO_PLACE: &str = "The host could not make a place for the picture.";
 const NOT_WRITTEN: &str = "The picture could not be written to the host's folder.";
 const GONE_SESSION: &str = "The session is gone; the picture could not be sent.";
-const NEWER: &str = "A newer picture was pasted meanwhile, so this one was dropped.";
+const NEWER: &str = "Newer pictures were pasted meanwhile, so not all of the earlier ones came back.";
 
 /// What the paste thread found: the text of the selection, (only in the box of a session, only from the CLIPBOARD, only when there was no text) a picture, or a screen capture.
 pub(crate) enum Pasted {
@@ -82,92 +84,116 @@ pub(crate) struct Picture {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Put {
     Added,
-    Replaced,
+    /// The message has as many as it takes.
+    Many,
+    /// The window holds as much as it may.
     Full,
 }
 
-/// The chips by SESSION id (a chip stays with its session when another one is opened), and the pictures on their way by the id they wait under.
+/// The pictures of one message on their way: whose they are, and the names of the places those written so far got.
+pub(crate) struct Flight {
+    pub session: String,
+    pub pictures: Vec<Picture>,
+    names: Vec<String>,
+}
+
+fn bytes_in(pictures: &[Picture]) -> usize {
+    pictures.iter().map(|p| p.bytes.len()).sum()
+}
+
+/// The chips by SESSION id, the first pasted first (they stay with their session when another one is opened), and the pictures on their way by the id they wait under.
 #[derive(Default)]
 pub(crate) struct Pictures {
-    chips: HashMap<String, Picture>,
-    flying: HashMap<String, (String, Picture)>,
+    chips: HashMap<String, Vec<Picture>>,
+    flying: HashMap<String, Flight>,
 }
 
 impl Pictures {
     /// The bytes held, chips and pictures on their way together.
     pub(crate) fn held(&self) -> usize {
-        self.chips.values().map(|p| p.bytes.len()).sum::<usize>() + self.flying.values().map(|(_, p)| p.bytes.len()).sum::<usize>()
+        self.chips.values().map(|p| bytes_in(p)).sum::<usize>() + self.flying.values().map(|f| bytes_in(&f.pictures)).sum::<usize>()
     }
 
-    /// The chip of `session`: a second picture replaces the first; one that would take the window past 6 MiB is refused whole.
+    /// One more picture for the next message of `session`, after those that wait; one too many for the message or for the window is refused whole.
     pub(crate) fn put(&mut self, session: &str, picture: Picture) -> Put {
-        let old = self.chips.get(session).map_or(0, |p| p.bytes.len());
-        if self.held() - old + picture.bytes.len() > MEMORY_MAX {
+        if self.chips.get(session).is_some_and(|all| all.len() >= MOST) {
+            return Put::Many;
+        }
+        if self.held() + picture.bytes.len() > MEMORY_MAX {
             return Put::Full;
         }
-        if self.chips.insert(session.to_string(), picture).is_some() {
-            lico_util::heap::trim_heap();
-            Put::Replaced
-        } else {
-            Put::Added
-        }
+        self.chips.entry(session.to_string()).or_default().push(picture);
+        Put::Added
     }
 
     pub(crate) fn has(&self, session: &str) -> bool {
         self.chips.contains_key(session)
     }
 
-    /// The chip of `session` removed (and its memory freed): true when there was one.
+    /// The last picture of `session` removed (and its memory freed): true when there was one.
     pub(crate) fn remove(&mut self, session: &str) -> bool {
-        let removed = self.chips.remove(session).is_some();
-        if removed {
-            lico_util::heap::trim_heap();
+        let Some(all) = self.chips.get_mut(session) else { return false };
+        all.pop();
+        if all.is_empty() {
+            self.chips.remove(session);
         }
-        removed
+        lico_util::heap::trim_heap();
+        true
     }
 
     /// The session is gone: its chip and its pictures on their way go with it.
     pub(crate) fn forget(&mut self, session: &str) {
         let had_chip = self.chips.remove(session).is_some();
         let before = self.flying.len();
-        self.flying.retain(|_, (owner, _)| owner != session);
+        self.flying.retain(|_, flight| flight.session != session);
         if had_chip || self.flying.len() != before {
             lico_util::heap::trim_heap();
         }
     }
 
-    /// The chip of `session` goes on its way under `id`.
+    /// The pictures of `session` go on their way under `id`.
     pub(crate) fn launch(&mut self, session: &str, id: &str) -> bool {
-        let Some(picture) = self.chips.remove(session) else { return false };
-        self.flying.insert(id.to_string(), (session.to_string(), picture));
+        let Some(pictures) = self.chips.remove(session) else { return false };
+        self.flying.insert(id.to_string(), Flight { session: session.to_string(), pictures, names: Vec::new() });
         true
     }
 
-    /// The picture on its way under `from` waits under `to` from now on (the id of the slot becomes the request id of the input).
+    /// What is on its way under `from` waits under `to` from now on (the id of the slot becomes the request id of the input).
     pub(crate) fn rekey(&mut self, from: &str, to: &str) {
         if let Some(entry) = self.flying.remove(from) {
             self.flying.insert(to.to_string(), entry);
         }
     }
 
-    pub(crate) fn bytes_of(&self, id: &str) -> Option<&[u8]> {
-        self.flying.get(id).map(|(_, p)| p.bytes.as_slice())
+    /// The bytes of the next picture under `id` that has no place yet.
+    pub(crate) fn next_bytes(&self, id: &str) -> Option<&[u8]> {
+        self.flying.get(id).and_then(|f| f.pictures.get(f.names.len())).map(|p| p.bytes.as_slice())
     }
 
-    /// The picture that waited under `id`, with its session; the memory is free again unless the caller puts it back.
-    pub(crate) fn take_flying(&mut self, id: &str) -> Option<(String, Picture)> {
+    /// That picture was written into the place `name`: the names of all of them when it was the last, none when another waits for its place.
+    fn placed(&mut self, id: &str, name: String) -> Option<Vec<String>> {
+        let flight = self.flying.get_mut(id)?;
+        flight.names.push(name);
+        (flight.names.len() >= flight.pictures.len()).then(|| std::mem::take(&mut flight.names))
+    }
+
+    /// What waited under `id`, with its session; the memory is free again unless the caller puts it back.
+    pub(crate) fn take_flying(&mut self, id: &str) -> Option<Flight> {
         self.flying.remove(id)
     }
 
-    /// A refused picture goes back to its session; false (and the picture is dropped) when that session has a newer chip by now.
-    pub(crate) fn restore(&mut self, session: &str, picture: Picture) -> bool {
-        if self.chips.contains_key(session) {
-            drop(picture);
+    /// Refused pictures go back to their session, in front of what was pasted there meanwhile; false when there was not room for all of them (those left over are dropped).
+    pub(crate) fn restore(&mut self, session: &str, mut pictures: Vec<Picture>) -> bool {
+        let newer = self.chips.remove(session).unwrap_or_default();
+        let room = MOST.saturating_sub(newer.len());
+        let all = pictures.len() <= room;
+        pictures.truncate(room);
+        pictures.extend(newer);
+        self.chips.insert(session.to_string(), pictures);
+        if !all {
             lico_util::heap::trim_heap();
-            return false;
         }
-        self.chips.insert(session.to_string(), picture);
-        true
+        all
     }
 
     /// The host was replaced: what was on its way is let go (the host's own rules remove the files it was told about).
@@ -185,14 +211,17 @@ impl Pictures {
 
     /// The line under the box while the session has a chip.
     pub(crate) fn chip_line(&self, session: &str) -> Option<String> {
-        let p = self.chips.get(session)?;
-        let smaller = if p.smaller { ", made smaller" } else { "" };
-        Some(format!("[picture {} KiB, {}x{}{smaller}] - Esc removes it", Self::kib(p.bytes.len()), p.width, p.height))
+        let all = self.chips.get(session)?;
+        let one = |p: &Picture| format!("{} KiB, {}x{}{}", Self::kib(p.bytes.len()), p.width, p.height, if p.smaller { ", made smaller" } else { "" });
+        Some(match all.as_slice() {
+            [only] => format!("[picture {}] - Esc removes it", one(only)),
+            _ => format!("[{} pictures: {}] - Esc removes the last", all.len(), all.iter().map(one).collect::<Vec<_>>().join(" | ")),
+        })
     }
 
-    /// `picture` (the size, never the pixels) and `chip` (the line) of the dump.
+    /// `picture` (the size of the last one, never the pixels) and `chip` (the line) of the dump.
     pub(crate) fn dump(&self, session: &str) -> (Value, Value) {
-        match self.chips.get(session) {
+        match self.chips.get(session).and_then(|all| all.last()) {
             Some(p) => (json!({"bytes": p.bytes.len(), "width": p.width, "height": p.height}), json!(self.chip_line(session))),
             None => (Value::Null, Value::Null),
         }
@@ -284,7 +313,7 @@ impl App {
                 drop(self.ed.take_note()); // the line of the new chip is shown, not what an earlier paste said (a refusal would hide the chip until the next key)
                 None
             }
-            Put::Replaced => Some(REPLACED),
+            Put::Many => Some(MANY),
             Put::Full => Some(ANOTHER_WAITS),
         }
     }
@@ -314,7 +343,7 @@ impl App {
         self.dirty = true;
     }
 
-    /// Escape: the chip of the open session is removed (the text in the box stays). True when there was one.
+    /// Escape: the last picture of the open session is removed (the text in the box stays). True when there was one.
     pub(crate) fn drop_chip(&mut self) -> bool {
         !self.session.is_empty() && self.ed.pictures.remove(&self.session)
     }
@@ -374,10 +403,16 @@ impl App {
             return true;
         };
         match self.place_picture(line, &id, &session) {
-            Ok((name, generation)) => {
-                let request_id = self.send_input_with(&session, generation, text, false, Some(&name));
-                self.ed.pictures.rekey(&id, &request_id);
-            }
+            Ok((name, generation)) => match self.ed.pictures.placed(&id, name) {
+                Some(names) => {
+                    let request_id = self.send_input_with(&session, generation, text, false, &names);
+                    self.ed.pictures.rekey(&id, &request_id);
+                }
+                None => {
+                    self.pending_inputs.insert(id.clone(), (session, text)); // the next picture of the message asks for its own place
+                    self.send(&format!("{{\"op\":\"picture.slot\",\"id\":\"{id}\"}}"));
+                }
+            },
             Err(why) => {
                 let why = self.chip_back(&id, &session, why.to_string());
                 self.give_back_to(&session, &text, why);
@@ -398,15 +433,15 @@ impl App {
             return Err(NO_PLACE); // the name is what the host will look for in its own folder; a shape the host would refuse is not sent
         }
         let generation = self.row_of(session).map(|r| r.generation).ok_or(GONE_SESSION)?;
-        let bytes = self.ed.pictures.bytes_of(id).ok_or(NO_PLACE)?;
+        let bytes = self.ed.pictures.next_bytes(id).ok_or(NO_PLACE)?;
         safe_open::write_slot(Path::new(path), bytes).map_err(|_| NOT_WRITTEN)?;
         Ok((name.to_string(), generation))
     }
 
     /// The picture that waited under `id` goes back to `session` as its chip; `why` gets the sentence about a newer chip when that could not be done.
     fn chip_back(&mut self, id: &str, session: &str, why: String) -> String {
-        let Some((_, picture)) = self.ed.pictures.take_flying(id) else { return why };
-        if self.ed.pictures.restore(session, picture) { why } else { format!("{why} {NEWER}") }
+        let Some(flight) = self.ed.pictures.take_flying(id) else { return why };
+        if self.ed.pictures.restore(session, flight.pictures) { why } else { format!("{why} {NEWER}") }
     }
 
     /// The `input` was taken: the picture it carried is dropped from memory (the host removed the file).

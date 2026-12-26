@@ -1,4 +1,4 @@
-# lico-gui-transcript 0.0.5: the specification
+# lico-gui-transcript 0.0.6: the specification
 
 **Purpose.** Provide the pure transcript model (`transcript`, `header`), conversation block boundaries and timestamp formatting (`blocks`), collapsible tool/command card folding (`tool_fold`), conversation block folding state (`block_fold`), and timestamp query cache and gutter painting (`times`), with zero dependency on `lico-gui`, `lico-host`, or window/event-loop state.
 
@@ -63,7 +63,7 @@ All pure computations are total or return `Option`/`bool`; malformed `stamps` re
 
 ## Versioning
 
-`0.0.5` (`Cargo.toml` and `RECEIPT.json`). 0.0.5 (M29-P21): the one line of a folded tool call joins its head and its count with a slash (`[tool] name  / 3 lines`, `/ error (3 lines)`); the middle dot is written nowhere.
+`0.0.6` (`Cargo.toml` and `RECEIPT.json`). 0.0.6 (M31-P07s): `[auto-allowed] ...` is a tool line and a card of its own, so the chat view leaves it out. 0.0.5 (M29-P21): the one line of a folded tool call joins its head and its count with a slash (`[tool] name  / 3 lines`, `/ error (3 lines)`); the middle dot is written nowhere.
 
 ## Tests
 
