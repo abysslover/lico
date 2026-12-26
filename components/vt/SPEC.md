@@ -1,4 +1,6 @@
-# lico-vt 0.1.1 — specification
+# lico-vt 0.1.2 — specification
+
+0.1.2 (M31-P12): `Term::keep` and `Term::kept`: the whole state as bytes and back, so that a terminal goes on in another build of the host. Two names are added and none changes; the step is a patch, since a minor one needs the word of the owner.
 
 0.1.1 (M29-P21): the last character of the DEC special graphics set (`~`, the centred dot) is drawn as the bullet U+2022, since the project writes the middle dot U+00B7 nowhere; nothing of the contract changes.
 
@@ -16,6 +18,7 @@ Take the bytes that a program writes to its terminal and keep the screen they de
 | `feed(&mut self, &[u8])` | what the program wrote; any cutting of the stream into calls gives the same state as one call; an empty call changes nothing |
 | `resize(&mut self, cols, rows)` | the new size (clamped as above); see "Resize" |
 | `take_reply(&mut self) -> Vec<u8>` | the bytes the program asked for (the answers of "Replies"), oldest first, and the buffer is empty after the call; the caller writes them to the program's input |
+| `keep(&self) -> Vec<u8>`, `Term::kept(&[u8]) -> Option<Term>` | all of the state (both screens, the scrollback, the cursor, the modes, a sequence or a character that is half read) as bytes, and the terminal that they say; nothing when the bytes are not one, whatever they are; a terminal that was kept and one that was not give the same for all that follows |
 | `size() -> (u16, u16)` | `(cols, rows)` |
 | `cursor() -> (u16, u16)` | the cursor's `(row, col)` on the screen shown, whether it is hidden or not |
 | `view(&self, scroll: usize) -> View` | the rows to show, `scroll` rows above the bottom (clamped to what the scrollback holds, and to 0 on the alternate screen) |
@@ -89,7 +92,7 @@ Take the bytes that a program writes to its terminal and keep the screen they de
 7. **Deterministic:** the same bytes and calls give the same result; no clock, no random.
 8. **A reply is only what "Replies" lists:** no byte a program writes makes the component write anything else to the program, and a pasted text cannot carry an escape sequence.
 
-## Contract tests (`tests/contract.rs`, `tests/screen.rs`, `tests/keys.rs`, `tests/invariants.rs`)
+## Contract tests (`tests/contract.rs`, `tests/screen.rs`, `tests/keys.rs`, `tests/kept.rs`, `tests/invariants.rs`)
 
 One test per public name, per section above and per invariant; each test's name says the sentence it proves. A mutation harness breaks the code in 25 or more places and every break must fail a test (recorded in the plan's results).
 

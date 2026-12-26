@@ -38,6 +38,11 @@ impl Attrs {
         self.0
     }
 
+    /// The flags of `bits`; none when one of them is no flag.
+    pub(crate) fn of_bits(bits: u16) -> Option<Attrs> {
+        (bits < 1 << 10).then_some(Attrs(bits))
+    }
+
     pub(crate) fn with(self, other: Attrs) -> Attrs {
         Attrs(self.0 | other.0)
     }

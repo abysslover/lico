@@ -67,6 +67,7 @@ INVENTORY = {
     "history": {"state": "host", "mutates": False},
     "stamps": {"state": "host", "mutates": False},
     "host.stop": {"state": "host", "mutates": True},
+    "host.renew": {"state": "host", "mutates": True},    # the host becomes another build of its program and what it runs goes on (M31-P12)
     "session.options": {"state": "host", "mutates": False},
     "session.rename": {"state": "host", "mutates": True},
     "session.place": {"state": "host", "mutates": True},
@@ -270,7 +271,7 @@ REPLIES = {
                          "approval_id": {"type": INT, "minimum": 1}, "prompt": {"type": STR, "max_length": 200}},
                          "optional": {"tool": {"type": STR, "enum": ["send", "create", "history", "capture", "clipboard_read", "clipboard_write", "computer"]}}}},    # a question the host asks for an agent's request; the program's own has none
                      "allowed": {"type": "array", "items": {"type": "object", "required": {"tool": {"type": STR, "enum": ["send", "history"]}, "to": {"type": STR, "max_length": 64}}}}}}}},    # what the person said yes to for as long as the session lives
-                  {**COMMON_REPLY_OPTIONAL, "build": {"type": STR, "max_length": 32}, "logins_running": {"type": INT, "minimum": 0}, "host_memory": MEMORY, "machine_memory": {"type": "object", "required": {"available_kb": {"type": INT, "minimum": 0}, "total_kb": {"type": INT, "minimum": 1}}}, "context_limits": {"type": "object", "required": {"warn": {"type": INT, "minimum": 1}, "limit": {"type": INT, "minimum": 2}}}, "memory_limits": {"type": "object", "required": {"warn_mb": {"type": INT, "minimum": 1}, "limit_mb": {"type": INT, "minimum": 2}}, "optional": {"stall_s": {"type": INT, "minimum": 0}}},
+                  {**COMMON_REPLY_OPTIONAL, "build": {"type": STR, "max_length": 32}, "renews": {"type": INT, "enum": [1]}, "logins_running": {"type": INT, "minimum": 0}, "host_memory": MEMORY, "machine_memory": {"type": "object", "required": {"available_kb": {"type": INT, "minimum": 0}, "total_kb": {"type": INT, "minimum": 1}}}, "context_limits": {"type": "object", "required": {"warn": {"type": INT, "minimum": 1}, "limit": {"type": INT, "minimum": 2}}}, "memory_limits": {"type": "object", "required": {"warn_mb": {"type": INT, "minimum": 1}, "limit_mb": {"type": INT, "minimum": 2}}, "optional": {"stall_s": {"type": INT, "minimum": 0}}},
                    "calls": {"type": "array", "items": CALL_SUMMARY_BODY},
                    "settings": SETTINGS_BODY,
                    "opened": _obj({"session": {"type": STR, "max_length": 64}, "at": {"type": INT, "minimum": 0}}, {"view": {"type": STR, "max_length": 64}}),   # the session of the last system notice the person clicked (M31-P07x)

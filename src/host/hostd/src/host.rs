@@ -2,10 +2,12 @@
 //! the durable log independently of any GUI, and serves protocol v1 on an
 //! owner-only Unix socket, plus an optional loopback HTTP listener.
 
-use crate::{accounts, chats, core, http_api, ipc, registry, session, signin};
+use crate::{accounts, chats, core, http_api, ipc, registry, renew, session, signin};
+use lico_procs::DOORS;
 use serde_json::json;
 use std::collections::HashMap;
 use std::io::Write;
+use std::os::fd::{AsRawFd, IntoRawFd};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -46,12 +48,20 @@ fn refuse(message: &str) -> ! {
 }
 
 pub fn run(args: Vec<String>) {
+    if !renew::answered(&args) {
+        lico_procs::run_as_spawner(move || serve(args)) // the main thread starts every program: they go on when it becomes another build (M31-P12)
+    }
+}
+
+fn serve(args: Vec<String>) {
     let arg = |name: &str, default: &str| args.windows(2).rfind(|w| w[0] == name).map_or(default.to_string(), |w| w[1].clone());
     let socket = arg("--socket", "");
     if socket.is_empty() {
-        eprintln!("usage: lico-host --socket PATH [--log-dir DIR] [--agent PATH] [--sessions N] [--producing N] [--rate R] [--history N] [--retain N] [--window N] [--queue-bytes N] [--payload N] [--max-connections N] [--max-sessions N] [--codex PATH] [--codex-arg ARG]... [--agy PATH] [--agy-arg ARG]... [--text | --realistic-text] [--http-port P|auto --http-token-file FILE]");
+        eprintln!("usage: lico-host --socket PATH [--log-dir DIR] [--agent PATH] [--sessions N] [--producing N] [--rate R] [--history N] [--retain N] [--window N] [--queue-bytes N] [--payload N] [--max-connections N] [--max-sessions N] [--codex PATH] [--codex-arg ARG]... [--agy PATH] [--agy-arg ARG]... [--text | --realistic-text] [--no-renew] [--http-port P|auto --http-token-file FILE]");
         std::process::exit(2);
     }
+    // the build before this one left its programs, its listeners and its lock (`host.renew`): nothing of them is made anew
+    let mut taken = renew::taken(&args).map(|taken| taken.unwrap_or_else(|why| refuse(why)));
     let socket_dir = std::path::Path::new(&socket).parent().map(|p| p.to_path_buf()).unwrap_or_default();
     // every directory of the host defaults to a place under --state-dir, or else beside the socket
     let state_dir = arg("--state-dir", "");
@@ -98,7 +108,7 @@ pub fn run(args: Vec<String>) {
         text: args.iter().any(|a| a == "--text" || a == "--realistic-text"),
         realistic_text: args.iter().any(|a| a == "--realistic-text"),
     };
-    {
+    let lock = {
         use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
         // the socket lives in a directory only its owner can enter
         match std::fs::metadata(&socket_dir) {
@@ -107,17 +117,19 @@ pub fn run(args: Vec<String>) {
         }
         // one host per socket: a live one is never replaced from behind (it would lose its socket and its segments). A host of any build answers on
         // the socket; two that start at the same moment are told apart by a lock that lives as long as the process.
-        if std::os::unix::net::UnixStream::connect(&socket).is_ok() {
-            refuse("a host is already running on this socket");
-        }
-        {
+        let lock = if let Some(taken) = &taken {
+            taken.lock
+        } else {
+            if std::os::unix::net::UnixStream::connect(&socket).is_ok() {
+                refuse("a host is already running on this socket");
+            }
             use std::os::unix::fs::OpenOptionsExt;
             let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(format!("{socket}.lock")).unwrap_or_else(|_| refuse("cannot open the lock beside the socket"));
-            if unsafe { flock(std::os::fd::AsRawFd::as_raw_fd(&lock), 2 | 4) } != 0 {
+            if unsafe { flock(lock.as_raw_fd(), 2 | 4) } != 0 {
                 refuse("a host is already starting on this socket");
             }
-            std::mem::forget(lock); // closed (and so released) only when the process ends
-        }
+            lock.into_raw_fd() // closed (and so released) only when the process ends
+        };
         // the segments of registered sessions are kept (they are recovered below); the segments of anything else
         // (synthetic sessions of an earlier run) are removed, and a directory that holds other files is never touched
         let keep = registry::registered_ids(&cfg.registry_dir).unwrap_or_else(|why| refuse(&why));
@@ -142,18 +154,21 @@ pub fn run(args: Vec<String>) {
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&cfg.workspace_root).expect("workspace root");
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&cfg.handoff_dir).expect("handoff dir");
         crate::handoff::sweep(&cfg.handoff_dir, session::now_secs()); // received files older than their time go at start, and the oldest of all when the folders of all sessions together are over their budget
-        crate::pasted::prepare(&cfg.handoff_dir).expect("pasted dir"); // 0700, and every file a window left in it is removed
-        crate::capture_files::prepare(&cfg.handoff_dir).expect("captures dir"); // 0700 and empty: what an earlier host left of a capture goes
-        crate::tools::reset(base.join("tools")).expect("tools dir");
+        if taken.is_none() {
+            crate::pasted::prepare(&cfg.handoff_dir).expect("pasted dir"); // 0700, and every file a window left in it is removed
+            crate::capture_files::prepare(&cfg.handoff_dir).expect("captures dir"); // 0700 and empty: what an earlier host left of a capture goes
+            crate::tools::reset(base.join("tools")).expect("tools dir");
+        }
         let _ = std::fs::set_permissions(&log_dir, std::fs::Permissions::from_mode(0o700));
-    }
+        lock
+    };
     // the loopback port is taken here, before any session starts and before the ready line: `auto` asks the system for a free one, and a port that is taken
     // ends the host with a word instead of leaving one that said `ready` and has no listener
     let http_port = arg("--http-port", "0");
     let wanted_port = wanted_http_port(&http_port).unwrap_or_else(|why| refuse(why));
-    let http_listener = wanted_port.map(|wanted| http_api::bind(wanted).unwrap_or_else(|why| refuse(&format!("cannot take the loopback port 127.0.0.1:{wanted}: {why}"))));
+    let left = taken.as_mut().map(|taken| taken.http.take());
+    let http_listener = if left.is_some() { None } else { wanted_port }.map(|wanted| http_api::bind(wanted).unwrap_or_else(|why| refuse(&format!("cannot take the loopback port 127.0.0.1:{wanted}: {why}"))));
     raise_descriptor_limit();
-    core::init_spawner();
     let sessions: usize = arg("--sessions", "1").parse().expect("sessions");
     let producing: usize = arg("--producing", "1").parse().expect("producing");
     let rate: u64 = arg("--rate", "100").parse::<f64>().expect("rate") as u64;
@@ -166,6 +181,11 @@ pub fn run(args: Vec<String>) {
     let shared = Arc::new(Shared { cfg, sessions: RwLock::new(Vec::new()), views: Mutex::new(HashMap::new()), started: Instant::now(), pending_creates: AtomicUsize::new(0), accounts: crate::slot::Slot::with(Mutex::new(accounts::Accounts::load(&accounts_dir).unwrap_or_else(|why| refuse(&why)))), logins: Default::default(), clip: Default::default(), calls: Default::default(), panes: Default::default() });
     crate::notify::register(&shared, &socket);
     registry::recover(&shared).unwrap_or_else(|why| refuse(&why)); // sessions of an earlier run come back as disconnected
+    let left_socket = taken.map(|taken| {
+        let socket = taken.socket.try_clone().expect("the socket of the build before");
+        taken.go_on(&shared, base.join("tools")).expect("what the build before left");
+        socket
+    });
     chats::prewarm(&shared, std::sync::Arc::new(crate::chats_port::HostAccountsPort)); // the chat indexes of the homes that exist are built in the background, so the first list is ready
     if let Some(state) = shared.cfg.registry_dir.parent() { chats::archived::open(state); } // before any session is listed or resumed
     chats::follow::start(shared.clone(), std::sync::Arc::new(crate::chats_port::HostAccountsPort)); // what another process says in a conversation that Lico shows is added to the tab (M25-P32)
@@ -177,6 +197,7 @@ pub fn run(args: Vec<String>) {
         let shared = shared.clone();
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_secs(1));
+            let Some(_pass) = DOORS.enter() else { lico_procs::rest() }; // after the sleep: a change of the build waits for the work alone
             crate::vdisplay::sweep_idle();
             crate::ipc::keep_bots_alive(&shared); // a pinned Bot that is not running is brought back (M25-P28a)
             let sessions: Vec<_> = shared.sessions.read().unwrap().clone();
@@ -188,24 +209,25 @@ pub fn run(args: Vec<String>) {
             }
         });
     }
-    for index in 0..sessions {
+    for index in 0..if left_socket.is_some() { 0 } else { sessions } {
         let live = index < producing;
         if core::start_session(&shared, live, if live { rate } else { 0 }, history, size, !live).is_err() {
             refuse("cannot start the first sessions");
         }
     }
     let ids: Vec<String> = shared.sessions.read().unwrap().iter().map(|s| s.lock().unwrap().id.clone()).collect();
-    let _ = std::fs::remove_file(&socket);
-    let previous = unsafe { umask(0o077) }; // never group- or world-accessible, even briefly
-    let listener = UnixListener::bind(&socket).expect("bind");
-    unsafe { umask(previous) };
-    {
+    let ready_again = left_socket.is_some(); // its socket and its token are the ones the windows know, and nobody reads a second ready line
+    let listener = left_socket.unwrap_or_else(|| {
         use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::remove_file(&socket);
+        let previous = unsafe { umask(0o077) }; // never group- or world-accessible, even briefly
+        let listener = UnixListener::bind(&socket).expect("bind");
+        unsafe { umask(previous) };
         std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600)).expect("socket mode");
-    }
+        listener
+    });
     // the control credential for the loopback listener goes to a private file, never to a log, argv or the ready line
-    let mut ready = json!({"ready": 1, "pid": std::process::id(), "sessions": ids});
-    if let Some(listener) = http_listener {
+    let http = left.flatten().or_else(|| http_listener.map(|listener| {
         use std::os::unix::fs::OpenOptionsExt;
         let token_file = arg("--http-token-file", "");
         assert!(!token_file.is_empty(), "--http-token-file is required with --http-port");
@@ -213,17 +235,29 @@ pub fn run(args: Vec<String>) {
         let _ = std::fs::remove_file(&token_file); // never reuse an existing file or follow a link planted there
         let mut file = std::fs::OpenOptions::new().create_new(true).write(true).mode(0o600).open(&token_file).expect("token file");
         file.write_all(token.as_bytes()).expect("token file");
-        ready["http_port"] = json!(listener.local_addr().expect("loopback address").port());
-        lico_driver::note_listening(listener.local_addr().expect("loopback address").port()); // no page may reach this door through an adapter
-        let shared = shared.clone();
+        (listener, token)
+    }));
+    let mut ready = json!({"ready": 1, "pid": std::process::id(), "sessions": ids});
+    let http = http.map(|(listener, token)| {
+        let port = listener.local_addr().expect("loopback address").port();
+        ready["http_port"] = json!(port);
+        lico_driver::note_listening(port); // no page may reach this door through an adapter
+        let (shared, said, fd) = (shared.clone(), token.clone(), listener.as_raw_fd());
         thread::spawn(move || http_api::serve(listener, shared, token));
-    }
-    println!("{ready}");
-    let _ = std::io::stdout().flush();
+        (fd, said)
+    });
     let cap: usize = arg("--max-connections", "256").parse().expect("max-connections");
+    if !args.iter().any(|a| a == "--no-renew") {
+        renew::serve(renew::Standing { args, lock, socket: listener.as_raw_fd(), http });
+    }
+    if !ready_again {
+        println!("{ready}");
+        let _ = std::io::stdout().flush();
+    }
     let active = Arc::new(AtomicUsize::new(0));
-    for stream in listener.incoming() {
-        let Ok(mut stream) = stream else {
+    loop {
+        let Some(_pass) = DOORS.next(listener.as_raw_fd()) else { lico_procs::rest() }; // what waits here is taken by the next build
+        let Ok((mut stream, _)) = listener.accept() else {
             thread::sleep(std::time::Duration::from_millis(50)); // out of descriptors or a failed accept: do not spin
             continue;
         };

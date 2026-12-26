@@ -7,20 +7,59 @@ use std::process::{Child, Command};
 use std::sync::{mpsc, Mutex};
 use std::thread;
 
-type SpawnJob = (Command, mpsc::Sender<std::io::Result<Child>>);
-static SPAWNER: std::sync::OnceLock<Mutex<mpsc::Sender<SpawnJob>>> = std::sync::OnceLock::new();
+mod hand;
+pub use hand::{adopt, carried, carry, children, pipes, reap, rest, Gate, Input, Output, Pass, Pipes, DOORS, LAST, LINE_WAIT, PIPES};
+
+enum Job {
+    Spawn(Command, mpsc::Sender<std::io::Result<Child>>),
+    Become(Command, Vec<i32>, mpsc::Sender<std::io::Error>),
+}
+static SPAWNER: std::sync::OnceLock<Mutex<mpsc::Sender<Job>>> = std::sync::OnceLock::new();
+
+fn serve(jobs: mpsc::Receiver<Job>) {
+    for job in jobs {
+        match job {
+            Job::Spawn(mut command, reply) => drop(reply.send(command.spawn())),
+            Job::Become(command, keep, reply) => drop(reply.send(hand::become_another(command, &keep))),
+        }
+    }
+}
 
 /// Agents are all spawned from one long-lived thread: the parent-death signal follows the
 /// thread that created the child, so an agent created from a request thread would be killed
 /// when that thread (a closed connection) ends.
 pub fn init_spawner() {
-    let (tx, rx) = mpsc::channel::<SpawnJob>();
-    thread::spawn(move || {
-        for (mut command, reply) in rx {
-            let _ = reply.send(command.spawn());
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || serve(rx));
+    let _ = SPAWNER.set(Mutex::new(tx));
+}
+
+/// Makes the calling thread, which must be the main thread of the process, the one that spawns, and runs `body` on a thread of its own (M31-P12): the children of a main thread go on when it
+/// becomes another program (`renew`). Never returns: when `body` does, the process goes on with the threads it started.
+pub fn run_as_spawner(body: impl FnOnce() + Send + 'static) -> ! {
+    let (tx, rx) = mpsc::channel();
+    let _ = SPAWNER.set(Mutex::new(tx));
+    let started = thread::Builder::new().name("lico-host".into()).stack_size(8 * 1024 * 1024).spawn(move || {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).is_err() {
+            std::process::exit(101); // as a panic of the main thread ends a process
         }
     });
-    let _ = SPAWNER.set(Mutex::new(tx));
+    started.expect("the first thread of the host");
+    serve(rx);
+    rest()
+}
+
+/// Becomes `command` in place: the same pid, the same children, and the descriptors `keep` open in it. Returns only when it could not, with the reason; the process is then as it was.
+pub fn renew(command: Command, keep: Vec<i32>) -> std::io::Error {
+    let (reply, wait) = mpsc::channel();
+    match send(Job::Become(command, keep, reply)) {
+        Ok(()) => wait.recv().unwrap_or_else(|_| std::io::Error::other("spawner stopped")),
+        Err(error) => error,
+    }
+}
+
+fn send(job: Job) -> std::io::Result<()> {
+    SPAWNER.get().expect("spawner").lock().unwrap().send(job).map_err(|_| std::io::Error::other("spawner stopped"))
 }
 
 pub fn spawn_provider_process(mut command: Command) -> std::io::Result<Child> {
@@ -80,15 +119,19 @@ pub fn end_listed_groups() {
     }
 }
 
+/// Ends and reaps those of `children` that no `note_provider` named: what the build before had started for itself and nobody waits for any more (M31-P12).
+pub fn end_unnamed(children: &[u32]) {
+    let named: Vec<u32> = PROVIDERS.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(pid, _)| *pid).collect();
+    for pid in children.iter().copied().filter(|pid| *pid > 1 && !named.contains(pid)) {
+        let leads = stat_start_group(pid).is_some_and(|(_, group)| group == pid);
+        unsafe { kill(if leads { -(pid as i32) } else { pid as i32 }, 9) };
+        thread::spawn(move || reap(pid));
+    }
+}
+
 pub fn spawn_agent(command: Command) -> std::io::Result<Child> {
     let (reply, wait) = mpsc::channel();
-    SPAWNER
-        .get()
-        .expect("spawner")
-        .lock()
-        .unwrap()
-        .send((command, reply))
-        .map_err(|_| std::io::Error::other("spawner stopped"))?;
+    send(Job::Spawn(command, reply))?;
     wait.recv().map_err(|_| std::io::Error::other("spawner stopped"))?
 }
 

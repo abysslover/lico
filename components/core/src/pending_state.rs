@@ -61,6 +61,11 @@ impl Record {
     }
 }
 
+/// The word of a tool that is put to the person, as the program holds it; none for any other word (M31-P12: a request that was handed over names its tool in text).
+pub fn known_tool(tool: &str) -> Option<&'static str> {
+    ["send", "history", "create", "llm_endpoints", "capture", "clipboard_read", "clipboard_write", "computer"].into_iter().find(|t| *t == tool)
+}
+
 /// Whether `tool` is one whose yes allows a later call instead of doing the thing (the words of the notice differ).
 pub fn starts_later(tool: &str) -> bool {
     matches!(tool, "capture" | "clipboard_read" | "clipboard_write" | "computer")

@@ -14,19 +14,20 @@
 mod conn;
 mod map;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::io::Write;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use conn::Conn;
-use lico_driver::{Link, Target};
+use lico_driver::{Given, HandOver, Link, Target};
+use lico_procs::{Input, Output, Pipes};
 use lico_text::lines::{self, Line};
 
 pub use conn::Effect;
@@ -140,6 +141,10 @@ pub trait Surface: Send + Sync {
     fn apply(&self, wire: &Wire, pid: u32, heard: bool, effects: Vec<Effect>) -> Applied;
     /// The process `pid` is gone (its output ended and it was reaped), after the last effects were applied.
     fn ended(&self, pid: u32);
+    /// What the host itself keeps for the program and needs again when another build of it goes on with the program (M31-P12): given back as `host` of what `Agy::take_over` is given.
+    fn said(&self) -> Value {
+        Value::Null
+    }
 }
 
 pub struct Agy {
@@ -197,35 +202,68 @@ impl Agy {
             stop(&mut child); // the session was purged while this process started: it is stopped, never attached
             return Err("busy");
         }
-        let (tx, rx) = mpsc::sync_channel::<Msg>(QUEUE);
-        let (wtx, wrx) = mpsc::sync_channel::<String>(QUEUE);
-        let alive = Arc::new(AtomicBool::new(true));
-        let pending = Arc::new(AtomicUsize::new(0));
-        let asked: Asked = Arc::new(Mutex::new(BTreeMap::new()));
-        let mut stdin = stdin;
-        thread::spawn(move || {
-            for line in wrx {
-                if stdin.write_all(line.as_bytes()).and_then(|_| stdin.write_all(b"\n")).and_then(|_| stdin.flush()).is_err() {
-                    return;
-                }
-            }
-        });
-        let reader_tx = tx.clone();
-        thread::spawn(move || {
-            for line in lines::lines(stdout, MAX_LINE) {
-                if reader_tx.send(Msg::Line(line)).is_err() {
-                    return;
-                }
-            }
-            let _ = reader_tx.send(Msg::Closed);
-        });
         let mut conn = Conn::new(begin.workspace.to_string_lossy().into_owned(), begin.stored, true); // a request is held for the person; the host decides who answers it (`apply`)
         conn.set_servers(begin.servers);
         conn.set_client_version(begin.client_version);
-        let actor = Actor { surface, pid, wire: Wire { writer: wtx, pending: pending.clone(), asked: asked.clone() }, alive: alive.clone(), first_input: true, conn };
-        thread::spawn(move || actor.run(child, rx));
-        Ok(Box::new(Handle { tx, alive, pending, asked }))
+        let kept = Kept { conn, first_input: true, pending: 0, asked: BTreeMap::new() };
+        Ok(serve(surface, pid, kept, lico_procs::pipes(stdin, stdout)))
     }
+
+    /// The program `pid` that the build of the host before this one started goes on: `said` is what `Link::hand_over` gave there, and `surface` was made of `Surface::said`.
+    pub fn take_over(&self, surface: Arc<dyn Surface>, pid: u32, said: &Value, input: File, output: File) -> Result<Box<dyn Link>, &'static str> {
+        let kept = Kept::of(said).ok_or("session_disconnected")?;
+        if !surface.attach(pid) {
+            return Err("busy");
+        }
+        Ok(serve(surface, pid, kept, lico_procs::pipes(input, output)))
+    }
+}
+
+/// What a conversation is between two messages: of a program that was just started, or of one that goes on.
+struct Kept {
+    conn: Conn,
+    first_input: bool,
+    pending: usize,
+    asked: BTreeMap<i64, Value>,
+}
+
+impl Kept {
+    fn of(said: &Value) -> Option<Kept> {
+        Some(Kept {
+            conn: Conn::of(&said["conn"])?,
+            first_input: said["first_input"].as_bool()?,
+            pending: said["pending"].as_u64()? as usize,
+            asked: serde_json::from_value::<Vec<(i64, Value)>>(said["asked"].clone()).ok()?.into_iter().collect(),
+        })
+    }
+}
+
+/// The three threads of a program: one writes what it is given, one reads what it says, and the actor of the conversation decides what comes of it.
+fn serve(surface: Arc<dyn Surface>, pid: u32, kept: Kept, (pipes, mut input, output): (Pipes, Input, Output)) -> Box<dyn Link> {
+    let (tx, rx) = mpsc::sync_channel::<Msg>(QUEUE);
+    let (writer, to_write) = mpsc::sync_channel::<String>(QUEUE);
+    let alive = Arc::new(AtomicBool::new(true));
+    let pending = Arc::new(AtomicUsize::new(kept.pending));
+    let asked: Asked = Arc::new(Mutex::new(kept.asked));
+    thread::spawn(move || {
+        for line in to_write {
+            if input.line(&line).is_err() {
+                return;
+            }
+        }
+    });
+    let reader_tx = tx.clone();
+    thread::spawn(move || {
+        for line in lines::lines(output, MAX_LINE) {
+            if reader_tx.send(Msg::Line(line)).is_err() {
+                return;
+            }
+        }
+        let _ = reader_tx.send(Msg::Closed);
+    });
+    let actor = Actor { surface, pid, wire: Wire { writer, pending: pending.clone(), asked: asked.clone() }, alive: alive.clone(), first_input: kept.first_input, conn: kept.conn };
+    thread::spawn(move || actor.run(rx));
+    Box::new(Handle { tx, alive, pending, asked, pipes })
 }
 
 enum Msg {
@@ -236,6 +274,8 @@ enum Msg {
     Line(Line),
     Closed,
     Stop,
+    /// All that was said and asked before it is dealt with: the conversation as words, and then this side of it rests (none: it is not open, and goes on here).
+    HandOver(SyncSender<Option<Value>>),
 }
 
 /// The approvals of the session that were put to the person: the number the session lists, and the request of the program it stands for.
@@ -246,6 +286,7 @@ struct Handle {
     alive: Arc<AtomicBool>,
     pending: Arc<AtomicUsize>,
     asked: Asked,
+    pipes: Pipes,
 }
 
 /// Why a message could not be queued for the actor of the conversation: the queue is full (try again) or the actor is gone.
@@ -277,6 +318,20 @@ impl Handle {
 }
 
 impl Link for Handle {
+    fn hand_over(&mut self) -> Option<HandOver> {
+        let (tx, pipes) = (self.tx.clone(), self.pipes.clone());
+        Some(Box::new(move |until| {
+            let left = || until.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
+            if !pipes.read_out(until) {
+                return None;
+            }
+            let (reply, answer) = mpsc::sync_channel(1);
+            tx.try_send(Msg::HandOver(reply)).ok()?;
+            let said = answer.recv_timeout(left()).ok()??;
+            pipes.written_out(until).then(|| Given { said, input: pipes.input, output: pipes.output })
+        }))
+    }
+
     fn send_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str> {
         self.take(request_id, text, false)
     }
@@ -346,8 +401,8 @@ impl Actor {
         }
     }
 
-    fn run(mut self, mut child: Child, rx: Receiver<Msg>) {
-        let effects = self.conn.start(Instant::now());
+    fn run(mut self, rx: Receiver<Msg>) {
+        let effects = self.conn.start(Instant::now()); // (nothing for one that goes on)
         let mut fatal = self.apply(effects, false);
         while !fatal {
             let got = match self.conn.due() {
@@ -368,6 +423,15 @@ impl Actor {
                     Err(_) => (Vec::new(), false),
                 },
                 Ok(Msg::Line(Line::Skipped { bytes })) => (self.conn.omitted(bytes), true),
+                Ok(Msg::HandOver(reply)) => {
+                    let said = self.said();
+                    let over = said.is_some() && self.wire.writer.try_send(lico_procs::LAST.to_string()).is_ok();
+                    let _ = reply.send(said.filter(|_| over));
+                    if over {
+                        lico_procs::rest() // the program is another build's now: nothing of it is let go of here
+                    }
+                    (Vec::new(), false)
+                }
                 Ok(Msg::Stop) | Ok(Msg::Closed) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => (self.conn.expired(Instant::now()), false),
             };
@@ -378,8 +442,15 @@ impl Actor {
         let tail = self.conn.closed(); // what was said and not yet ended as a line
         self.apply(tail, false);
         unsafe { kill(-(self.pid as i32), 9) }; // its output ended (or it is to end): nothing of it, helpers included, is kept alive
-        let _ = child.wait();
+        lico_procs::reap(self.pid);
         self.surface.ended(self.pid);
+    }
+
+    fn said(&self) -> Option<Value> {
+        Some(json!({
+            "conn": self.conn.said()?, "host": self.surface.said(), "first_input": self.first_input, "pending": self.wire.pending.load(Ordering::SeqCst),
+            "asked": self.wire.asked.lock().unwrap().iter().collect::<Vec<_>>(),
+        }))
     }
 
     /// Gives what the conversation decided to the host, in order, and says whether the connection cannot go on; the answers the host decided at once go back to the conversation and what

@@ -68,6 +68,7 @@ mod notify;
 mod lead_table_tests;
 mod put_away;
 mod registry;
+mod renew; // the host becomes another build of itself and its programs go on (M31-P12)
 pub mod sandbox_ops;
 mod screen_tools_host;
 #[cfg(test)]

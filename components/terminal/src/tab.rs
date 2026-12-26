@@ -6,10 +6,10 @@ use super::agent;
 use super::encode;
 use super::pty::{self, Master, ReadResult, WriteError};
 use lico_procs as procs;
+use lico_util::base64::{base64_decode, base64_encode};
 use lico_vt::Term;
 use serde_json::{json, Value};
-use std::os::unix::process::ExitStatusExt;
-use std::process::{Child, Command};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -47,46 +47,61 @@ pub struct Tab {
     state: Mutex<State>,
     changed: Condvar,
     closed: AtomicBool,
-}
-
-/// The shell's end as a number: its code, or 128 plus the signal that ended it.
-fn exit_code(child: &mut Child) -> i32 {
-    match child.wait() {
-        Ok(status) => status.code().or_else(|| status.signal().map(|s| 128 + s)).unwrap_or(-1),
-        Err(_) => -1,
-    }
+    /// Nobody reads its pty (any more): the reader has ended, or it rests because another build of the host goes on with the terminal.
+    unread: AtomicBool,
 }
 
 /// Starts `command` on a new pty of `cols` x `rows`. `cwd`, `shell`, and optional `ssh_host` are what the row shows (the command already has them).
 pub fn start(id: String, command: Command, cwd: String, shell: String, ssh_host: Option<String>, cols: u16, rows: u16) -> Result<Arc<Tab>, &'static str> {
     let (master, slave) = pty::open_pair(cols, rows).map_err(|_| "pty_failed")?;
-    let mut child = pty::spawn(command, slave).map_err(|_| "spawn_failed")?;
-    let pid = child.id();
+    let pid = pty::spawn(command, slave).map_err(|_| "spawn_failed")?.id();
     let started = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let tab = Arc::new(Tab {
-        id,
-        cwd,
-        shell,
-        ssh_host,
+    let state = State { term: Term::with_scrollback(cols, rows, SCROLLBACK), change: 1, running: true, exit: None };
+    serve(Tab { id, cwd, shell, ssh_host, pid, started, start: procs::start_time(pid).unwrap_or_default(), master, state: Mutex::new(state), changed: Condvar::new(), closed: AtomicBool::new(false), unread: AtomicBool::new(false) })
+}
+
+/// The two threads of a terminal: its reader, and the one that waits for the end of its shell (none for a shell that has ended).
+fn serve(tab: Tab) -> Result<Arc<Tab>, &'static str> {
+    let tab = Arc::new(tab);
+    let reader = tab.clone();
+    std::thread::Builder::new().name(format!("term-read-{}", tab.id)).spawn(move || {
+        reader.read_loop();
+        reader.unread.store(true, Ordering::SeqCst);
+    }).map_err(|_| "spawn_failed")?;
+    if tab.lock().running {
+        let waiter = tab.clone();
+        let wait = move || waiter.ended(procs::reap(waiter.pid).unwrap_or(-1)); // its code, or 128 plus the signal that ended it
+        std::thread::Builder::new().name(format!("term-wait-{}", tab.id)).spawn(wait).map_err(|_| "spawn_failed")?;
+    }
+    Ok(tab)
+}
+
+/// The terminal that `Tab::hand_over` said, in the next build of the host (M31-P12): its shell and its pty are the same. A screen that this build cannot read begins empty; the shell goes on.
+pub fn take_over(said: &Value) -> Option<Arc<Tab>> {
+    let text = |key: &str| said[key].as_str().map(str::to_string);
+    let master = Master::adopt(i32::try_from(said["fd"].as_i64()?).ok()?)?;
+    let (cols, rows) = (u16::try_from(said["cols"].as_u64()?).ok()?, u16::try_from(said["rows"].as_u64()?).ok()?);
+    let term = said["screen"].as_str().and_then(base64_decode).and_then(|bytes| Term::kept(&bytes)).unwrap_or_else(|| Term::with_scrollback(cols, rows, SCROLLBACK));
+    let pid = u32::try_from(said["pid"].as_u64()?).ok().filter(|pid| *pid > 1)?;
+    if said["running"] == true {
+        lico_procs::note_provider(pid); // it ends with the host, as one that this build had started
+    }
+    let state = State { term, change: said["change"].as_u64()? + 1, running: said["running"].as_bool()?, exit: said["exit"].as_i64().map(|code| code as i32) };
+    serve(Tab {
+        id: text("id")?,
+        cwd: text("cwd")?,
+        shell: text("shell")?,
+        ssh_host: text("ssh_host"),
         pid,
-        started,
-        start: procs::start_time(pid).unwrap_or_default(),
+        started: said["started"].as_u64()?,
+        start: text("start")?,
         master,
-        state: Mutex::new(State { term: Term::with_scrollback(cols, rows, SCROLLBACK), change: 1, running: true, exit: None }),
+        state: Mutex::new(state),
         changed: Condvar::new(),
         closed: AtomicBool::new(false),
-    });
-    let reader = tab.clone();
-    std::thread::Builder::new().name(format!("term-read-{}", tab.id)).spawn(move || reader.read_loop()).map_err(|_| "spawn_failed")?;
-    let waiter = tab.clone();
-    std::thread::Builder::new()
-        .name(format!("term-wait-{}", tab.id))
-        .spawn(move || {
-            let code = exit_code(&mut child);
-            waiter.ended(code);
-        })
-        .map_err(|_| "spawn_failed")?;
-    Ok(tab)
+        unread: AtomicBool::new(false),
+    })
+    .ok()
 }
 
 impl Tab {
@@ -96,6 +111,22 @@ impl Tab {
 
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)
+    }
+
+    /// All of the terminal for the next build of the host, once its reader rests (the gate `PIPES` is shut) or has ended; none when it does not by then.
+    pub fn hand_over(&self, until: Instant) -> Option<Value> {
+        while !self.unread.load(Ordering::SeqCst) {
+            if Instant::now() >= until {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let st = self.lock();
+        let (cols, rows) = st.term.size();
+        Some(json!({
+            "id": self.id, "cwd": self.cwd, "shell": self.shell, "ssh_host": self.ssh_host, "pid": self.pid, "started": self.started, "start": self.start, "fd": self.master.number(),
+            "change": st.change, "running": st.running, "exit": st.exit, "cols": cols, "rows": rows, "screen": base64_encode(&st.term.keep()),
+        }))
     }
 
     fn ended(&self, code: i32) {
@@ -126,6 +157,10 @@ impl Tab {
         loop {
             if self.is_closed() {
                 return;
+            }
+            if procs::PIPES.is_shut() {
+                self.unread.store(true, Ordering::SeqCst);
+                procs::rest();
             }
             if !self.master.wait_readable(200) {
                 if !self.lock().running && quiet_since.get_or_insert_with(Instant::now).elapsed() >= LINGER {

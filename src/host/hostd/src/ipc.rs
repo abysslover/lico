@@ -4,11 +4,14 @@
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 use std::io::{Read, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
+
+use lico_procs::{Pass, DOORS};
 
 use crate::core::{self, Shared, MAX_REQUEST, OPS};
 use crate::session::{encode, obj, Sub};
@@ -545,7 +548,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
     Some(result)
 }
 
-fn handle(shared: &Arc<Shared>, sub: &Arc<Sub>, raw: &[u8]) {
+fn handle(shared: &Arc<Shared>, sub: &Arc<Sub>, raw: &[u8], pass: &mut Option<Pass>) {
     let parsed: Option<Value> = serde_json::from_slice(raw).ok();
     let Some(Value::Object(request)) = parsed else { return fail(sub, "bad_request", None) };
     let rid = request.get("id").cloned();
@@ -560,6 +563,9 @@ fn handle(shared: &Arc<Shared>, sub: &Arc<Sub>, raw: &[u8]) {
     }
     if !valid_request(&op, &request) {
         return fail(sub, "bad_request", rid.as_ref());
+    }
+    if op.ends_with(".watch") {
+        *pass = None; // it waits until something happens: nobody waits for its end
     }
     let result = if let Some(reply) = dispatch_request(shared, &op, &request, false) {
         reply
@@ -662,6 +668,7 @@ pub fn connection(stream: UnixStream, shared: Arc<Shared>) {
         sub.push(encode(body));
     };
     'read: loop {
+        let mut pass = Some(DOORS.next(input.as_raw_fd()).unwrap_or_else(|| lico_procs::rest())); // the host becomes another build: the connection ends with it
         let n = match input.read(&mut chunk) {
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Ok(0) | Err(_) => break,
@@ -674,7 +681,7 @@ pub fn connection(stream: UnixStream, shared: Arc<Shared>) {
                 too_large(&sub);
                 break 'read;
             }
-            handle(&shared, &sub, &raw[..raw.len() - 1]);
+            handle(&shared, &sub, &raw[..raw.len() - 1], &mut pass);
             if sub.closed.load(Ordering::Relaxed) {
                 break 'read;
             }
@@ -700,99 +707,5 @@ pub(crate) fn keep_bots_alive(shared: &Arc<Shared>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::{json, Map, Value};
-
-    #[test]
-    fn session_close_takes_who_closed_it_and_nothing_else_new() {
-        let map = |v: Value| v.as_object().cloned().unwrap();
-        let ok = |v: Value| crate::ipc::valid_request("session.close", &map(v));
-        assert!(ok(json!({"op": "session.close", "session": "s1", "generation": 1})));
-        assert!(ok(json!({"op": "session.close", "session": "s1", "generation": 1, "by": "guard"})));
-        assert!(ok(json!({"op": "session.close", "session": "s1", "generation": 1, "by": "person", "hide_tab": true})));
-        assert!(!ok(json!({"op": "session.close", "session": "s1", "generation": 1, "by": "robot"})));
-        assert!(!ok(json!({"op": "session.close", "session": "s1", "generation": 1, "by": 1})));
-        assert!(!crate::ipc::valid_request("session.resume", &map(json!({"op": "session.resume", "session": "s1", "generation": 1, "by": "guard"}))), "only close takes it");
-    }
-
-    #[test]
-    fn the_request_takes_a_theme_of_three_words_alone_or_with_another_setting() {
-        let map = |v: Value| v.as_object().cloned().unwrap();
-        let ok = |value: Value| crate::ipc::valid_request("settings.set", &map(value));
-        for word in ["dark", "light", "system"] {
-            assert!(ok(json!({"op": "settings.set", "theme": word})), "{word}");
-        }
-        assert!(ok(json!({"op": "settings.set", "theme": "light", "font_px": 16})), "with another setting");
-        for bad in [json!("Dark"), json!(""), json!("auto"), json!(1), json!(true), json!(null), json!(["light"])] {
-            assert!(!ok(json!({"op": "settings.set", "theme": bad})), "{bad}");
-        }
-        assert!(!ok(json!({"op": "settings.set"})), "a request that sets nothing is still refused");
-        for word in ["chat", "detail"] {
-            assert!(ok(json!({"op": "settings.set", "chat_verbosity": word})), "{word}");
-        }
-        assert!(!ok(json!({"op": "settings.set", "chat_verbosity": "verbose"})));
-    }
-
-    #[test]
-    fn the_member_attachment_is_valid_on_input_and_on_no_other_op() {
-        const A: &str = "0123456789abcdef0123456789abcdef.png";
-        let request = |op: &str, extra: Value| -> Map<String, Value> {
-            let mut m = Map::new();
-            m.insert("op".into(), json!(op));
-            for (k, v) in extra.as_object().unwrap() {
-                m.insert(k.clone(), v.clone());
-            }
-            m
-        };
-        let input = json!({"session": "s", "generation": 1, "request_id": "r", "text": "t"});
-        let with = |name: Value| {
-            let mut m = input.as_object().unwrap().clone();
-            m.insert("attachment".into(), name);
-            request("input", Value::Object(m))
-        };
-        assert!(crate::ipc::valid_request("input", &with(json!(A))));
-        for bad in [json!(""), json!(&A[..35]), json!(format!("{A}x")), json!(1), json!(null), json!(["x"]), json!(A.to_uppercase()), json!(format!("../{}", &A[3..]))] {
-            assert!(!crate::ipc::valid_request("input", &with(bad.clone())), "{bad}");
-        }
-        let mut no_text = input.as_object().unwrap().clone();
-        no_text.remove("text");
-        no_text.insert("attachment".into(), json!(A));
-        assert!(!crate::ipc::valid_request("input", &request("input", Value::Object(no_text))), "the text stays required");
-        let mut empty = input.as_object().unwrap().clone();
-        empty.insert("text".into(), json!(""));
-        empty.insert("attachment".into(), json!(A));
-        assert!(!crate::ipc::valid_request("input", &request("input", Value::Object(empty))), "and non-empty");
-        let others = [
-            ("transfer.send", json!({"to": "s", "kind": "text", "text": "t"})),
-            ("transfer.send", json!({"to": "s", "kind": "conversation", "from": "s"})),
-            ("clipboard.write", json!({"kind": "text", "text": "t"})),
-            ("clipboard.write", json!({"kind": "image", "path": "/x.png"})),
-            ("input.status", json!({"session": "s", "request_id": "r"})),
-            ("snapshot", json!({"session": "s"})),
-            ("session.create", json!({"kind": "claude"})),
-            ("session.rename", json!({"session": "s", "name": "n"})),
-            ("session.place", json!({"session": "s", "before": "t"})),
-            ("session.archive", json!({"provider": "claude", "provider_session": "c-1", "archived": true})),
-            ("account.login.input", json!({"account": "a", "code": "c"})),
-            ("approval.answer", json!({"session": "s", "generation": 1, "approval_id": 1, "answer": "allow"})),
-            ("hello", json!({})),
-        ];
-        for (op, body) in others {
-            assert!(crate::ipc::valid_request(op, &request(op, body.clone())), "{op}: the request is valid without the member");
-            let mut m = request(op, body);
-            m.insert("attachment".into(), json!(A));
-            assert!(!crate::ipc::valid_request(op, &m), "{op} takes no attachment");
-        }
-        assert!(crate::ipc::valid_request("picture.slot", &request("picture.slot", json!({}))));
-        assert!(crate::ipc::valid_request("picture.slot", &request("picture.slot", json!({"id": "x", "v": 1}))));
-        for extra in [json!({"name": "x"}), json!({"path": "/x"}), json!({"attachment": A}), json!({"session": "s"})] {
-            assert!(!crate::ipc::valid_request("picture.slot", &request("picture.slot", extra.clone())), "{extra}");
-        }
-        let multi = json!({"session": "s", "generation": 1, "request_id": "r", "text": "t", "attachments": [A, A]});
-        assert!(crate::ipc::valid_request("input", &request("input", multi)));
-        let too_many = json!({"session": "s", "generation": 1, "request_id": "r", "text": "t", "attachments": [A, A, A, A, A]});
-        assert!(!crate::ipc::valid_request("input", &request("input", too_many)));
-        let both = json!({"session": "s", "generation": 1, "request_id": "r", "text": "t", "attachment": A, "attachments": [A]});
-        assert!(!crate::ipc::valid_request("input", &request("input", both)));
-    }
-}
+#[path = "ipc/shape_tests.rs"]
+mod tests;

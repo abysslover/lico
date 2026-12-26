@@ -14,8 +14,10 @@ from lico_measure.rig import private_dir
 
 from tests.gui_helpers import menu_reveal, open_form
 from tests.adapter_helpers import CLAUDE_FIXTURE, CLAUDE_SIM, CODEX_FIXTURE as FIXTURE, CODEX_SIM as SIM, new_claude, sent_users, user_text, wait_for
+from tests.test_agy_session import new_agy, simulator_args
 from tests.test_stale_host import alive, fnv, older_build, status as status_now
 
+STOPPED = ["--no-renew"]    # a host that is stopped and started anew, as every one was before M31-P12 (and as one is that cannot become another build in place)
 
 
 def restarted(old, n=None):
@@ -82,7 +84,7 @@ def test_a_window_of_a_newer_build_replaces_the_host_by_itself_and_resumes_the_s
             make_sessions(2, crashed=1)(w)
             w.providers_before = children_of(w.old_pid)                              # the old host's provider processes, by pid
             assert len(w.providers_before) >= 2
-        with ProductWindow(host_binary=older_build(directory), path_prefix=fake_codex(directory), before_window=hook) as w:
+        with ProductWindow(host_binary=older_build(directory), host_args=STOPPED, path_prefix=fake_codex(directory), before_window=hook) as w:
             old = w.old_pid
             wait_for(lambda: (s := status(w)) and s.get("pid") != old and s.get("build") == fnv(LICO), timeout=30)
             assert not alive(old)                                                    # asked over its socket, not killed by name
@@ -102,6 +104,148 @@ def test_a_window_of_a_newer_build_replaces_the_host_by_itself_and_resumes_the_s
             for m in w.made:
                 conn.call(op="input", session=m["session"], generation=m["generation"] + 1, request_id="after", text="after the update")
             wait_for(lambda: all(any("echo: after the update" in line[1] for line in conn.call(op="snapshot", session=m["session"])["lines"]) for m in w.made), timeout=15)
+
+
+def updated(old, n):
+    """The notice of a host that became this build in place: `n` sessions never stopped."""
+    return f"Updated the host (new build {fnv(LICO)[:8]}, was {old[:8]}); {n} session{'s go' if n != 1 else ' goes'} on."
+
+
+def renew(conn, to=LICO, **over):
+    return conn.call(**{"op": "host.renew", "build": conn.call(op="status")["build"], "exe": str(to), "to": fnv(to), **over})
+
+
+def lines_of(conn, session):
+    return [line[1] for line in conn.call(op="snapshot", session=session)["lines"]]
+
+
+def test_a_host_becomes_the_newer_build_in_place_and_every_program_goes_on_with_its_turn_and_its_approval():
+    with private_dir() as directory:
+        def hook(w):
+            make_sessions(3)(w)
+            conn = Conn(w.socket)
+            slow, asks, _ = w.made
+            conn.call(op="input", session=slow["session"], generation=slow["generation"], request_id="t-1", text="slow:40")
+            conn.call(op="input", session=asks["session"], generation=asks["generation"], request_id="t-2", text="fixture")
+            wait_for(lambda: sessions_of(w)[slow["session"]].get("activity") == "working" and sessions_of(w)[asks["session"]].get("approvals"), timeout=15)
+            w.programs = sorted(children_of(w.old_pid))
+            assert len(w.programs) == 3
+        with ProductWindow(host_binary=older_build(directory), path_prefix=fake_codex(directory), before_window=hook) as w:
+            wait_for(lambda: status(w).get("build") == fnv(LICO), timeout=30)
+            wait_for(lambda: header_has(w, updated(fnv(w.host_binary), 3)), timeout=15)
+            assert status(w)["pid"] == w.old_pid and sorted(children_of(w.old_pid)) == w.programs, "the same process and the same programs"
+            found, conn = sessions_of(w), Conn(w.socket)
+            slow, asks, idle = w.made
+            assert all(found[m["session"]]["generation"] == m["generation"] and found[m["session"]]["state"] == "running" for m in w.made)
+            assert found[slow["session"]]["activity"] == "working", "its turn runs on"
+            for prompt in ("run: ls -la", "change files"):                              # the one that waited before the change, and the next one the turn comes to
+                waits = wait_for(lambda: [a for a in sessions_of(w)[asks["session"]].get("approvals", []) if a["prompt"].startswith(prompt)], timeout=15)
+                assert conn.call(op="approval.answer", session=asks["session"], generation=asks["generation"], approval_id=waits[0]["approval_id"], answer="allow")["ok"] == 1
+            wait_for(lambda: all(sessions_of(w)[m["session"]].get("activity") == "idle" for m in w.made), timeout=20)
+            again = conn.call(op="input", session=slow["session"], generation=slow["generation"], request_id="t-1", text="slow:40")
+            assert again["duplicate"] is True, "an input that was taken before is not taken twice"
+            conn.call(op="input", session=idle["session"], generation=idle["generation"], request_id="after", text="after the update")
+            wait_for(lambda: any("echo: after the update" in line for line in lines_of(conn, idle["session"])), timeout=15)
+            for m in w.made:
+                assert not any("provider disconnected" in line or "| restart]" in line for line in lines_of(conn, m["session"]))
+
+
+def test_a_program_that_stops_in_the_middle_of_a_line_is_started_again_and_the_others_go_on():
+    with private_dir() as directory:
+        folder, half = fake_codex(directory), Path(directory) / "half"
+        script = Path(folder) / "codex"
+        half.write_text("")
+        # the first program to start waits for the word and then says half a line and nothing more
+        script.write_text(script.read_text().replace("exec ", f'if rm {half} 2>/dev/null; then ( while [ ! -e {half}.now ]; do sleep 0.05; done; printf \'{{"half":\' ) & fi\nexec ', 1))
+
+        def hook(w):
+            make_sessions(2)(w)
+            Path(f"{half}.now").write_text("")
+            time.sleep(0.3)                                                             # the half line has no sign of its own that a client could wait for
+        with ProductWindow(host_binary=older_build(directory), path_prefix=folder, before_window=hook) as w:
+            wait_for(lambda: header_has(w, updated(fnv(w.host_binary), 1)[:-1] + "; 1 session started again."), timeout=30)
+            found, (cut, kept) = sessions_of(w), w.made
+            assert status(w)["pid"] == w.old_pid and all(found[m["session"]]["state"] == "running" for m in w.made)
+            assert found[cut["session"]]["generation"] == cut["generation"] + 1 and found[kept["session"]]["generation"] == kept["generation"]
+            assert len(children_of(w.old_pid)) == 2, "the one that was given up is gone"
+
+
+def test_a_terminal_and_the_tool_connection_and_the_loopback_door_are_the_same_after_the_change():
+    import http.client
+
+    with private_dir() as directory:
+        extra = [*simulator_args(Path(directory) / "agy_received.txt"), "--claude", sys.executable, "--claude-arg", "-I", "--claude-arg", str(CLAUDE_SIM), "--claude-arg", "--fixture", "--claude-arg", str(CLAUDE_FIXTURE),
+                 "--http-port", "auto", "--http-token-file", f"{directory}/token"]
+        other = older_build(directory)
+        host, log = start(directory, extra=extra, sessions=1, producing=0, history=0)
+        try:
+            conn = Conn(host.socket)
+            sid, generation = new_claude(conn, name="lead")
+            (Path(directory) / "work").mkdir()
+            agy, first = new_agy(conn, Path(directory) / "work")
+            assert conn.call(op="input", session=agy, generation=first, request_id="a-0", text="alpha")["ok"] == 1
+            wait_for(lambda: any("echo: alpha" in line for line in lines_of(conn, agy)), timeout=15)
+            server = json.loads((Path(directory) / "tools" / f"{sid}.mcp.json").read_text())["mcpServers"]["lico"]      # the double never reads it, so it is still there
+            tab = conn.call(op="terminal.open", cwd=directory, shell="/bin/sh")["tab"]
+            shown = lambda: conn.call(op="terminal.text", tab=tab, **{"from": [0, 0], "to": [1000, 0]})["text"]
+            conn.call(op="terminal.input", tab=tab, text="cd / && printf 'be%s\\n' fore && X=kept\r")
+            wait_for(lambda: "before" in shown(), timeout=15)
+            token, port = Path(f"{directory}/token").read_text(), host.http_port
+            programs = set(children_of(host.pid))
+            assert renew(conn, to=other)["renewing"] is True
+            conn = wait_for(lambda: answers(host.socket, fnv(other)), timeout=20)
+            now = conn.call(op="status")
+            assert now["pid"] == host.pid and sorted(s["session"] for s in now["sessions"]) == sorted([sid, agy]), "the measuring session is of no registry: it ended"
+            assert len(programs - set(children_of(host.pid))) == 1
+            conn.call(op="terminal.input", tab=tab, text="echo $X-$PWD\r")
+            wait_for(lambda: "kept-/" in (text := shown()) and "before" in text, timeout=15)
+            conn.call(op="input", session=sid, generation=generation, request_id="r-1", text="after")
+            wait_for(lambda: any("echo: after" in line for line in lines_of(conn, sid)), timeout=15)
+            conn.call(op="input", session=agy, generation=first, request_id="a-1", text="beta")
+            wait_for(lambda: any("echo: beta" in line for line in lines_of(conn, agy)), timeout=15)
+            tools = http.client.HTTPConnection("127.0.0.1", int(server["url"].split(":")[2].split("/")[0]), timeout=5)
+            tools.request("POST", "/mcp", body=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), headers={**server["headers"], "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+            answer = tools.getresponse()
+            assert answer.status == 200 and json.loads(answer.read())["result"]["tools"], "the address and the key that the program was started with"
+            web = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            web.request("GET", "/v1/capabilities", headers={"Authorization": f"Bearer {token}"})
+            assert web.getresponse().status == 200
+            # and once more, from the build that was itself handed the programs
+            assert renew(conn, to=LICO)["renewing"] is True
+            conn = wait_for(lambda: answers(host.socket, fnv(LICO)), timeout=20)
+            wait_for(lambda: "before" in shown(), timeout=15)
+            conn.call(op="input", session=sid, generation=generation, request_id="r-2", text="twice")
+            wait_for(lambda: any("echo: twice" in line for line in lines_of(conn, sid)), timeout=15)
+            assert conn.call(op="host.stop", force=True)["ok"] == 1
+            wait_for(lambda: host.proc.poll() is not None and not any(alive(pid) for pid in programs), timeout=10)
+        finally:
+            host.stop()
+
+
+def answers(socket, build):
+    """A connection to a host of `build` that answers there now."""
+    try:
+        conn = Conn(socket)
+        return conn if conn.call(op="status")["build"] == build else None
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def test_a_renewal_that_cannot_be_done_is_refused_before_anything_is_touched():
+    with private_dir() as directory:
+        host, log = start(directory, sessions=1, producing=0, history=0)
+        try:
+            conn = Conn(host.socket)
+            before = conn.call(op="status")
+            assert before["renews"] == 1
+            assert renew(conn, build="0000000000000000")["error"] == "build_changed"
+            assert renew(conn, to="/bin/true")["error"] == "option_unavailable"                      # it does not read the words of this build
+            assert conn.call(op="host.renew", build=before["build"], exe=str(LICO), to="0000000000000000")["error"] == "option_unavailable"      # another content than the one that was named
+            assert conn.call(op="host.renew", build=before["build"], exe="lico", to=fnv(LICO))["error"] == "bad_request"
+            after = conn.call(op="status")
+            assert (after["pid"], after["build"], len(after["sessions"])) == (before["pid"], before["build"], 1) and after["sessions"][0]["state"] == "running"
+        finally:
+            host.stop()
 
 
 def test_the_stop_that_names_a_build_only_stops_that_build():
@@ -161,7 +305,7 @@ def start_turn(count, seconds):
 def test_a_running_turn_is_waited_for_and_then_the_host_is_replaced_without_cutting_it():
     with private_dir() as directory:
         env = {"LICO_UPDATE_TURN_WAIT_MS": "30000"}
-        with ProductWindow(host_binary=older_build(directory), path_prefix=fake_codex(directory), before_window=start_turn(2, 1.5), env_extra=env) as w:
+        with ProductWindow(host_binary=older_build(directory), host_args=STOPPED, path_prefix=fake_codex(directory), before_window=start_turn(2, 1.5), env_extra=env) as w:
             old = w.old_pid
             wait_for(lambda: header_has(w, "after the running turn"), timeout=10)
             assert alive(old) and status(w)["pid"] == old                              # nothing is cut while the turn runs
@@ -173,7 +317,7 @@ def test_a_running_turn_is_waited_for_and_then_the_host_is_replaced_without_cutt
 def test_a_turn_that_does_not_end_is_cut_after_the_limit_and_the_session_is_told_to_go_on_and_the_line_counts_it():
     with private_dir() as directory:
         env = {"LICO_UPDATE_TURN_WAIT_MS": "600"}
-        with ProductWindow(host_binary=older_build(directory), path_prefix=fake_codex(directory), before_window=start_turn(2, 120), env_extra=env) as w:
+        with ProductWindow(host_binary=older_build(directory), host_args=STOPPED, path_prefix=fake_codex(directory), before_window=start_turn(2, 120), env_extra=env) as w:
             old = w.old_pid
             wait_for(lambda: (s := status(w)) and s.get("pid") != old and s.get("build") == fnv(LICO), timeout=30)
             wait_for(lambda: header_has(w, f"{restarted(fnv(w.host_binary))}; resumed 2 sessions; 1 turn was interrupted and goes on by itself."), timeout=30)
@@ -199,7 +343,7 @@ def test_what_waited_for_the_end_of_a_turn_is_sent_again_to_the_program_that_is_
                     wait_for(lambda: sessions_of(w)[w.sid]["activity"] == "idle" and sessions_of(w)[w.sid].get("finished_seq"))
             assert wait_for(lambda: sessions_of(w)[w.sid].get("compaction")) == "waits"
             wait_for(lambda: len(registered(w)[w.sid].get("waiting", [])) == 2)
-        with ProductWindow(host_binary=older_build(directory), path_prefix=programs, before_window=hook, env_extra={"LICO_UPDATE_TURN_WAIT_MS": "600"}) as w:
+        with ProductWindow(host_binary=older_build(directory), host_args=STOPPED, path_prefix=programs, before_window=hook, env_extra={"LICO_UPDATE_TURN_WAIT_MS": "600"}) as w:
             old = w.old_pid
             wait_for(lambda: (s := status(w)) and s.get("pid") != old and s.get("build") == fnv(LICO), timeout=30)
             conn = Conn(w.socket)
@@ -222,7 +366,7 @@ def test_an_approval_that_was_waiting_is_not_kept_and_the_line_says_so():
             Conn(w.socket).call(op="input", session=first["session"], generation=first["generation"], request_id="a-1", text="fixture")
             wait_for(lambda: sessions_of(w)[first["session"]].get("approvals"), timeout=15)
         env = {"LICO_UPDATE_TURN_WAIT_MS": "600"}
-        with ProductWindow(host_binary=older_build(directory), path_prefix=fake_codex(directory), before_window=hook, env_extra=env) as w:
+        with ProductWindow(host_binary=older_build(directory), host_args=STOPPED, path_prefix=fake_codex(directory), before_window=hook, env_extra=env) as w:
             old = w.old_pid
             wait_for(lambda: (s := status(w)) and s.get("pid") != old and s.get("build") == fnv(LICO), timeout=30)
             wait_for(lambda: header_has(w, f"{restarted(fnv(w.host_binary))}; resumed 1 session; 1 turn was interrupted and goes on by itself; 1 approval waiting for an answer was not kept."), timeout=30)
@@ -242,7 +386,7 @@ def sign_in_started(w):
 def test_a_sign_in_in_progress_keeps_the_host_and_the_line_says_why():
     with private_dir() as directory:
         env = {"LICO_UPDATE_LOGIN_WAIT_MS": "600"}
-        with ProductWindow(host_binary=older_build(directory), host_args=LOGIN, before_window=sign_in_started, env_extra=env) as w:
+        with ProductWindow(host_binary=older_build(directory), host_args=[*LOGIN, *STOPPED], before_window=sign_in_started, env_extra=env) as w:
             old = w.old_pid
             wait_for(lambda: header_has(w, "a sign-in was still in progress"), timeout=15)
             header = w.ui()["header"]
@@ -254,7 +398,7 @@ def test_a_sign_in_in_progress_keeps_the_host_and_the_line_says_why():
 def test_a_sign_in_that_ends_during_the_wait_lets_the_replacement_go_on():
     with private_dir() as directory:
         env = {"LICO_UPDATE_LOGIN_WAIT_MS": "30000"}
-        with ProductWindow(host_binary=older_build(directory), host_args=LOGIN, before_window=sign_in_started, env_extra=env) as w:
+        with ProductWindow(host_binary=older_build(directory), host_args=[*LOGIN, *STOPPED], before_window=sign_in_started, env_extra=env) as w:
             old = w.old_pid
             wait_for(lambda: header_has(w, "after the sign-in in progress"), timeout=15)
             assert alive(old)
@@ -482,7 +626,8 @@ def reached(what, condition, timeout, w, second):
         raise AssertionError(f"not reached within {timeout} s: {what}\n{explain(w, second)}") from None
 
 
-def test_two_windows_at_once_make_one_host_and_one_set_of_resumes():
+@pytest.mark.parametrize("in_place", [False, True], ids=["stopped", "in_place"])
+def test_two_windows_at_once_make_one_host_and_one_set_of_resumes(in_place):
     other = []
 
     def hook(w):
@@ -492,17 +637,17 @@ def test_two_windows_at_once_make_one_host_and_one_set_of_resumes():
     with private_dir() as directory:
         env = {"LICO_UPDATE_TURN_WAIT_MS": "30000", "LICO_UPDATE_TRACE": str(Path(directory) / "first.trace")}
         try:
-            with ProductWindow(host_binary=older_build(directory), path_prefix=fake_codex(directory), before_window=hook, env_extra=env) as w:
+            with ProductWindow(host_binary=older_build(directory), host_args=[] if in_place else STOPPED, path_prefix=fake_codex(directory), before_window=hook, env_extra=env) as w:
                 old, second = w.old_pid, other[0]
-                reached("the host is the new build", lambda: (s := status(w)) and s.get("pid") != old and s.get("build") == fnv(LICO), 40, w, second)
+                reached("the host is the new build", lambda: (s := status(w)) and (s.get("pid") == old) is in_place and s.get("build") == fnv(LICO), 40, w, second)
                 alive_ids = [m["session"] for m in w.made]
                 reached("every session is running again", lambda: all(sessions_of(w).get(i, {}).get("state") == "running" for i in alive_ids), 40, w, second)
                 time.sleep(0.4)                                                                 # a second set of resumes would show by now
                 found = sessions_of(w)
                 for m in w.made:
-                    assert found[m["session"]]["generation"] == m["generation"] + 1, f"resumed more than once\n{explain(w, second)}"   # once, by the window that stopped the old host
-                assert not alive(old) and len(host_processes(w)) == 1, f"the old host is alive or there is not one host\n{explain(w, second)}"
-                kinds = {"restarted": restarted(fnv(w.host_binary), 2), "replaced by another window": "replaced by another window", "host ended": "The host ended and a new one answers"}
+                    assert found[m["session"]]["generation"] == m["generation"] + (not in_place), f"resumed more than once\n{explain(w, second)}"   # once, by the window that stopped the old host, or not at all
+                assert alive(old) is in_place and len(host_processes(w)) == 1, f"the old host is alive or there is not one host\n{explain(w, second)}"
+                kinds = {"done": (updated if in_place else restarted)(fnv(w.host_binary), 2), "replaced by another window": "replaced by another window", "host ended": "The host ended and a new one answers"}
                 reached("a header says what happened", lambda: any(header_has(w, text) for text in kinds.values()), 20, w, second)
                 print("FIRST_WINDOW_HEADER", [kind for kind, text in kinds.items() if header_has(w, text)], "second:", second.header())      # tallied by the loaded runs (pytest -s)
         finally:
@@ -511,29 +656,32 @@ def test_two_windows_at_once_make_one_host_and_one_set_of_resumes():
                 p.proc.wait(timeout=10)
 
 
-def test_a_window_that_is_already_open_follows_a_host_that_another_window_replaced_and_starts_nothing():
+@pytest.mark.parametrize("in_place", [False, True], ids=["stopped", "in_place"])
+def test_a_window_that_is_already_open_follows_a_host_that_another_window_replaced_and_starts_nothing(in_place):
     import subprocess
     with private_dir() as directory:
         newer = older_build(directory)                                              # another build than window A: window B runs it and replaces A's host
-        with ProductWindow(host_binary=LICO, path_prefix=fake_codex(directory), before_window=make_sessions(2)) as a:
+        with ProductWindow(host_binary=LICO, host_args=[] if in_place else STOPPED, path_prefix=fake_codex(directory), before_window=make_sessions(2)) as a:
             h1 = a.old_pid
             wait_for(lambda: len(a.ui()["rows"]) == 2, timeout=15)
             assert status(a)["pid"] == h1 and "Restarted" not in a.ui()["header"]      # same build: window A did nothing at its start
             b = subprocess.Popen([str(newer), "gui"], env=a.env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
             try:
-                wait_for(lambda: (s := status(a)) and s.get("pid") not in (None, h1) and s.get("build") == fnv(newer), timeout=40)
+                wait_for(lambda: (s := status(a)) and s.get("build") == fnv(newer), timeout=40)
                 h2 = status(a)["pid"]
+                assert (h2 == h1) is in_place
+                more = 0 if in_place else 1                                            # a program that goes on keeps its generation
                 ids = [m["session"] for m in a.made]
                 wait_for(lambda: all(sessions_of(a).get(i, {}).get("state") == "running" for i in ids), timeout=40)
-                # A is attached to the new host: its own list shows the new generations (+1), which only H2 reports
-                wait_for(lambda: sorted(r["generation"] for r in a.ui()["rows"]) == sorted(m["generation"] + 1 for m in a.made), timeout=20)
-                assert "The host was replaced" in a.ui()["header"]
+                # A is attached to the new host: its own list shows the generations that H2 reports
+                wait_for(lambda: sorted(r["generation"] for r in a.ui()["rows"]) == sorted(m["generation"] + more for m in a.made), timeout=20)
+                wait_for(lambda: header_has(a, "The host was replaced; this window is attached to the new one."), timeout=20)
                 time.sleep(0.6)                                                        # window A has a different build than H2 and must leave it alone
-                assert status(a)["pid"] == h2 and not alive(h1) and len(host_processes(a)) == 1
+                assert status(a)["pid"] == h2 and alive(h1) is in_place and len(host_processes(a)) == 1
                 assert a.alive() and a.proc.poll() is None
                 for m in a.made:
                     found = sessions_of(a)[m["session"]]
-                    assert found["generation"] == m["generation"] + 1                  # resumed once, by window B only
+                    assert found["generation"] == m["generation"] + more               # resumed once, by window B only
             finally:
                 b.terminate()
                 b.wait(timeout=10)

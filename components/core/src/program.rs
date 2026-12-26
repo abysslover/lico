@@ -3,9 +3,13 @@
 //! `calls`, `folders`, `admin`, ...) reach a program only through `of_kind` and `of_link`, never by the name of an adapter. The shared state of the host is handed over as an
 //! `Opaque` (as the driver port does) so that this module names the session and nothing above it.
 
-use crate::session::Session;
+use crate::session::{InputState, Session};
 use lico_driver::Opaque;
+use lico_procs::{Input, Output, Pipes, LAST};
+use serde_json::Value;
+use std::sync::mpsc::{Receiver, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::time::Instant;
 
 /// A picture that is ready to send: its kind (`image/png`, `image/jpeg`, `image/webp` or `image/gif`), its size on disk and its base64 text.
 pub struct Picture {
@@ -43,6 +47,47 @@ pub trait Program: Send + Sync {
     fn resume(&self, shared: &Opaque, session: &Arc<Mutex<Session>>) -> Reply;
     /// A disconnected session started again after a setting changed, with no note of a reconnection.
     fn restart_after_change(&self, shared: &Opaque, session: &Arc<Mutex<Session>>) -> Reply;
+    /// The host is about to become another build of itself (M31-P12; the gate of the pipes is shut): what the next build needs to go on with the program of the session as it runs, and its two
+    /// pipes. The session is not locked by the caller and has no link afterwards. None: it cannot be done by then, and the program is ended and brought back as before.
+    fn hand_over(&self, _session: &Arc<Mutex<Session>>, _until: Instant) -> Option<lico_driver::Given> {
+        None
+    }
+    /// The other side of it: the program `pid`, which the build before started, is the session's again.
+    fn take_over(&self, _shared: &Opaque, _session: &Arc<Mutex<Session>>, _pid: u32, _given: &Value, _input: std::fs::File, _output: std::fs::File) -> Reply {
+        Err("session_disconnected")
+    }
+}
+
+/// A line for a program, and the input it carries, which is `submitted` once the line is written.
+pub type Out = (String, Option<String>);
+
+/// The body of the thread that writes to a program: it ends when the program takes no more, and rests at `LAST`.
+pub fn write_out(session: Arc<Mutex<Session>>, lines: Receiver<Out>, mut input: Input) {
+    for (line, request_id) in lines {
+        if input.line(&line).is_err() {
+            return;
+        }
+        if let Some(id) = request_id {
+            session.lock().unwrap().advance_input(&id, InputState::Submitted);
+        }
+    }
+}
+
+/// The steps of `hand_over` for a program with one thread at each pipe. `link` takes the link out of the session: its two pipes, the way to its writer, and what is to be said of it (none: it
+/// is not one that can go over). All that the program had said is in the session by then, and all that it was given is written when this returns.
+pub fn hand_over_link(session: &Arc<Mutex<Session>>, until: Instant, pipes: fn(&Session) -> Option<Pipes>, link: fn(&mut Session) -> Option<(SyncSender<Out>, Value)>) -> Option<lico_driver::Given> {
+    let pipes = pipes(&session.lock().unwrap())?;
+    if !pipes.read_out(until) {
+        return None;
+    }
+    let (tx, said) = link(&mut session.lock().unwrap())?;
+    tx.try_send((LAST.to_string(), None)).ok()?;
+    pipes.written_out(until).then(|| lico_driver::Given { said, input: pipes.input, output: pipes.output })
+}
+
+/// The two pipes a build was left, for the threads that serve them.
+pub fn taken_pipes(input: std::fs::File, output: std::fs::File) -> (Pipes, Input, Output) {
+    lico_procs::pipes(input, output)
 }
 
 fn registry() -> &'static RwLock<Vec<Arc<dyn Program>>> {

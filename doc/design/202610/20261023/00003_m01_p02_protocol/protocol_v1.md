@@ -1,6 +1,6 @@
 # Lico control protocol v1 (M01-P02 S01)
 
-Version: 0.1.37
+Version: 0.1.38
 
 Status: proposed with M01-P02; the Python reference in `src/lico_host` is the
 oracle and `src/lico_protocol/v1.py` holds the machine-readable schemas.
@@ -47,6 +47,7 @@ session id exists beyond `unknown_session`, and a rejected request has no effect
 | `account.login.input` | host | no | the code a person pasted, written to the login process's standard input only when it asked for one (`no_code_expected` otherwise); never stored or logged |
 | `account.login.cancel` | host | yes | end the login process |
 | `host.stop` | host | yes | end this host (the explicit way to replace one of another build): refused with `busy` while sessions or a sign-in exist unless `force` is true; with `build` (a build id as `status` reports it) it ends only a host of that build and answers `build_changed` otherwise, so a window that saw an old host cannot end the new one another window started; a second stop while one is under way answers `stopping`; `status` carries `build` (a hash of the running executable) and `logins_running` so a window can tell whether it and the host are the same build |
+| `host.renew` | host | yes | with `build`, `exe` and `to`: the host of the build `build` becomes the program `exe`, whose build is `to`, in place: the pid, the programs of the sessions, the terminals, the socket and the loopback port stay (M31-P12). Answered with `{"renewing": true}` before it begins; `build_changed` for another build of either, `busy` while a sign-in runs, `option_unavailable` for a program that cannot take over, `stopping` while it stops. Only on the socket; a host that serves it says `"renews": 1` in its status |
 | `account.default` | host | yes | make an account its provider's default; this affects only sessions created afterwards |
 | `account.credential` | host | yes | attach a credential of the credential store to an account (its `ref` from `lico-cred`, which must belong to this account and its provider; otherwise `bad_request`); the account's credential generation rises; a Claude session of that account gets its key only through a helper that reads the keyring |
 | `account.affected` | host | no | the sessions bound to an account with their states, named before anything is removed |

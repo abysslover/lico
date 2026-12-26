@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.67 — 2026-12-26 (`M31-P12`)
+
+- **Running programs go on through a new version of Lico.** The background host becomes the new version in place: Claude, Codex, agy and the shells of your terminals run on, a turn is not cut, and an approval that waited still waits. No answer is given for about 0.01 to 0.2 seconds. The window says `Updated the host (...); 3 sessions go on.` and waits for no turn any more.
+- **A program that cannot go over** (it stopped in the middle of a line) is started again and told to go on, as every one was before; the line counts it.
+- Not yet: the change to this version is of the old kind, since 0.10.66 does not know the new one. The browser of Lico, the virtual screens and the sessions of a local model begin anew. `lico-procs 0.0.2`, `lico-core 0.0.27`, `lico-driver 0.0.8`, `lico-agy 0.0.12`, `lico-terminal 0.0.4`, `lico-vt 0.1.2`.
+
 ## 0.10.66 — 2026-12-26 (`M31-P11`)
 
 - **A clean Dashboard.** One line for each card: a coloured dot, the title, your answer, who asked and when. A press shows that card alone, with a box for your note and `Send`; `< Back` or Esc goes back. The counts in words, the headings, the instructions and the input line at the bottom are gone.

@@ -18,6 +18,7 @@ use crate::session::{obj, Session, State};
 
 /// Operations bound to a stateful Unix-socket subscriber or local file attachment slot; `POST /v1` over HTTP refuses them with `bad_request`.
 pub const SOCKET_ONLY_OPS: &[&str] = &[
+    "host.renew", // it names a program that the host becomes (M31-P12)
     "subscribe",
     "unsubscribe",
     "view.attach",

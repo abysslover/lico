@@ -4,6 +4,7 @@
 
 mod csi;
 mod grid;
+mod kept;
 mod keys;
 mod parser;
 mod term;

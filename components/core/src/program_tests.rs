@@ -101,3 +101,41 @@ fn the_handle_of_the_shared_state_is_the_same_value() {
     assert_eq!(*handle.downcast::<u32>().unwrap(), 7);
     assert_eq!(Arc::strong_count(&shared), 1, "the handle was consumed by the downcast: no copy is left behind");
 }
+
+#[test]
+fn an_input_counts_as_written_only_when_the_program_took_its_line_and_the_writer_ends_with_the_program() {
+    let (mut program, to_program) = std::io::pipe().unwrap();
+    let (unused, _open) = std::io::pipe().unwrap();
+    let (_, input, _output) = lico_procs::pipes(to_program, unused);
+    let session = Arc::new(Mutex::new(session()));
+    for id in ["heard", "lost"] {
+        session.lock().unwrap().track_input(id);
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let writer = { let session = session.clone(); std::thread::spawn(move || write_out(session, rx, input)) };
+    tx.send(("one".to_string(), Some("heard".to_string()))).unwrap();
+    let mut line = [0u8; 4];
+    std::io::Read::read_exact(&mut program, &mut line).unwrap();
+    assert_eq!(&line, b"one\n");
+    drop(program);
+    tx.send(("two".to_string(), Some("lost".to_string()))).unwrap();
+    writer.join().unwrap(); // the way to it is still open: it ended because nobody reads any more
+    let s = session.lock().unwrap();
+    assert!(s.input_state("heard") == Some(InputState::Submitted));
+    assert!(s.input_state("lost") == Some(InputState::Accepted), "it is not said to be written");
+}
+
+#[test]
+fn a_program_that_ended_does_not_go_over_and_its_link_stays_for_the_one_who_ends_it() {
+    let (from_program, _) = std::io::pipe().unwrap();
+    let (_, to_program) = std::io::pipe().unwrap();
+    let (pipes, _input, output) = lico_procs::pipes(to_program, from_program);
+    drop(output); // its reader has ended
+    let mut s = session();
+    s.codex = Some(Box::new(pipes));
+    let session = Arc::new(Mutex::new(s));
+    let of = |s: &Session| s.codex.as_ref()?.downcast_ref::<Pipes>().cloned();
+    let given = hand_over_link(&session, Instant::now() + std::time::Duration::from_secs(5), of, |_| panic!("the link is not taken"));
+    assert!(given.is_none());
+    assert!(session.lock().unwrap().codex.is_some());
+}

@@ -215,6 +215,25 @@ impl Mapper {
         Mapper { out: Mapped::default(), buffer: String::new(), methods: HashMap::new(), loading: HashSet::new(), tools: HashMap::new(), pending: HashSet::new(), ask, said: false, rests: false }
     }
 
+    /// All that is kept between two messages, as words (`handed.rs`).
+    pub fn said(&self) -> Value {
+        json!({"buffer": self.buffer, "methods": self.methods, "loading": self.loading, "tools": self.tools, "pending": self.pending, "ask": self.ask, "said": self.said, "rests": self.rests})
+    }
+
+    pub fn of(said: &Value) -> Option<Mapper> {
+        Some(Mapper {
+            out: Mapped::default(),
+            buffer: said["buffer"].as_str()?.to_string(),
+            methods: serde_json::from_value(said["methods"].clone()).ok()?,
+            loading: serde_json::from_value(said["loading"].clone()).ok()?,
+            tools: serde_json::from_value(said["tools"].clone()).ok()?,
+            pending: serde_json::from_value(said["pending"].clone()).ok()?,
+            ask: said["ask"].as_bool()?,
+            said: said["said"].as_bool()?,
+            rests: said["rests"].as_bool()?,
+        })
+    }
+
     /// How many tool calls the agent waits for (M31-P10): its model ended an answer with words, and what it started before still runs. Measured with agy 1.6.4: the turn stays open, and the program
     /// calls its model again when such a call ends.
     pub fn rests(&self) -> usize {

@@ -31,13 +31,14 @@ def test_capabilities_matches_across_socket_cli_and_http():
             assert v1.validate_response("capabilities", sock_cap) == []
             assert sock_cap["id"] == "cap-sock"
             assert sock_cap["protocol"] == 1
-            assert sock_cap["version"] == "0.10.66"
+            assert sock_cap["version"] == "0.10.67"
             assert "capabilities" in sock_cap["ops"]
             assert "account.rename" in sock_cap["ops"]
             assert "session.mode" in sock_cap["ops"]
             for call_op in ("call.list", "call.get", "call.start", "call.say", "call.hangup", "call.close"):
                 assert call_op in sock_cap["ops"], call_op
             assert sock_cap["socket_only_ops"] == [
+                "host.renew",
                 "subscribe",
                 "unsubscribe",
                 "view.attach",

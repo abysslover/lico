@@ -6,6 +6,7 @@ use lico_driver::{Opaque, Ops};
 use lico_terminal::{Host, Terminals, NAMES};
 use serde_json::{Map, Value};
 use std::sync::Arc;
+use std::time::Instant;
 
 pub(crate) struct Port(Arc<Terminals>);
 
@@ -36,6 +37,12 @@ impl Ops for Port {
     }
     fn stop(&self) {
         self.0.close_all()
+    }
+    fn hand_over(&self, until: Instant) -> Option<(Value, Vec<i32>)> {
+        Some(self.0.hand_over(until))
+    }
+    fn take_over(&self, said: &Value) {
+        self.0.take_over(said)
     }
 }
 

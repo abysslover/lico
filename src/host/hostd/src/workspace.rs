@@ -196,6 +196,14 @@ impl Ops for Tagged {
     fn stop(&self) {
         self.inner.stop()
     }
+    fn hand_over(&self, until: std::time::Instant) -> Option<(Value, Vec<i32>)> {
+        let (said, open) = self.inner.hand_over(until)?;
+        Some((json!({"tabs": said, "workspaces": *self.kept.lock().unwrap_or_else(|e| e.into_inner())}), open))
+    }
+    fn take_over(&self, said: &Value) {
+        self.inner.take_over(&said["tabs"]);
+        *self.kept.lock().unwrap_or_else(|e| e.into_inner()) = serde_json::from_value(said["workspaces"].clone()).unwrap_or_default();
+    }
 }
 
 #[cfg(test)]

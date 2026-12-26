@@ -11,18 +11,17 @@
 use serde_json::{json, Value};
 use std::any::Any;
 use std::collections::HashMap;
-use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
-use std::thread;
 
 use lico_text::{clip, sanitize};
 use crate::core::{self, Shared};
-use lico_text::lines::{self, Line};
-use crate::session::{InputState, Session, State, MAX_APPROVALS};
+use lico_text::lines;
+use crate::session::{Session, State, MAX_APPROVALS};
 
 mod context;
+mod served;
 
 const MAX_LINE: usize = 256 * 1024;
 const MAX_RECORD: usize = 4096;
@@ -40,7 +39,10 @@ extern "C" {
 }
 
 pub struct Link {
-    tx: SyncSender<(String, Option<String>)>,
+    tx: SyncSender<crate::program::Out>,
+    pipes: lico_procs::Pipes,
+    key: Option<String>, // of the tool connection of this process
+    broker: Option<(String, String)>, // the name of its key broker and the reference of the key: the next build of the host serves it under the same name (M31-P12)
     pending_inputs: HashMap<String, String>, // uuid given to the provider -> host request id, until replayed
     approvals: HashMap<i64, (String, Value)>, // approval number -> (provider request id, the tool input to hand back)
     usage_seq: u64,
@@ -266,8 +268,8 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         crate::tokens::observe_fill(&id, last.used, 0); // how full the conversation was when it was last answered (M31-P07f); the size of the window comes with the first result
     }
     let model_opt = model_opt.or(last.model);
-    let home = remote_acct.is_none().then(|| crate::claude_home::home_of(shared, bound.as_deref(), &crate::chats_port::HostAccountsPort)).flatten();
-    let settings_file = home.map(|home| home.join("settings.json"));
+    let settings_file = remote_acct.is_none().then(|| served::settings_file(shared, bound.as_deref())).flatten();
+    let mut broker_of = None;
     let mut broker: Option<std::sync::Arc<std::sync::atomic::AtomicBool>> = None;
     let stop_broker = |broker: &Option<std::sync::Arc<std::sync::atomic::AtomicBool>>| {
         if let Some(stop) = broker {
@@ -337,7 +339,8 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                     // the key reaches the provider only through a helper that asks this session's broker: the command names a
                     // private socket, never the key, and the provider gets no part of the keyring's bus
                     let name = format!("lico-broker-{}", lico_util::random::random_hex(12));
-                    let stop = crate::broker::serve(shared.cfg.cred_bin.clone(), shared.cfg.cred_args.clone(), shared.cfg.cred_dir.clone(), name.clone(), reference).map_err(|_| "busy")?;
+                    let stop = crate::broker::serve(shared.cfg.cred_bin.clone(), shared.cfg.cred_args.clone(), shared.cfg.cred_dir.clone(), name.clone(), reference.clone()).map_err(|_| "busy")?;
+                    broker_of = Some((name.clone(), reference));
                     broker = Some(stop);
                     let helper = format!("{} {} --data-dir {} broker --name {}", shell_quote(&shared.cfg.cred_bin.to_string_lossy()), shared.cfg.cred_args.join(" "), shell_quote(&shared.cfg.cred_dir.to_string_lossy()), name);
                     given.insert("apiKeyHelper".into(), json!(helper));
@@ -396,14 +399,15 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         }
     };
     let pid = child.id();
-    let (Some(stdout), Some(mut stdin)) = (child.stdout.take(), child.stdin.take()) else {
+    let (Some(stdout), Some(stdin)) = (child.stdout.take(), child.stdin.take()) else {
         stop_broker(&broker);
         release_grant(&grant_key);
         unsafe { kill(-(pid as i32), 9) };
         let _ = child.wait();
         return Err("busy");
     };
-    let (tx, rx) = mpsc::sync_channel::<(String, Option<String>)>(1024);
+    let (pipes, input, output) = lico_procs::pipes(stdin, stdout);
+    let (tx, rx) = mpsc::sync_channel(served::QUEUE);
     {
         let mut s = session.lock().unwrap();
         if s.purged {
@@ -419,7 +423,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         s.process_group = true;
         s.broker_stop = broker;
         s.provider = "claude";
-        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, context: context::Context::new(settings_file), words_wait: false, turn_issue: None };
+        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, context: context::Context::new(settings_file), words_wait: false, turn_issue: None, pipes, key: grant_key.clone(), broker: broker_of };
         request_models(&mut link);
         request_usage(&mut link);
         context::started(&s.id, &mut link);
@@ -429,49 +433,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
             s.codex_thread = Some(provider_session.clone());
         }
     }
-    let writer_session = session.clone();
-    thread::spawn(move || {
-        for (line, request_id) in rx {
-            if stdin.write_all(line.as_bytes()).and_then(|_| stdin.write_all(b"\n")).and_then(|_| stdin.flush()).is_err() {
-                return;
-            }
-            if let Some(rid) = request_id {
-                writer_session.lock().unwrap().advance_input(&rid, InputState::Submitted);
-            }
-        }
-    });
-    let reader_session = session.clone();
-    let reader_shared = shared.clone();
-    thread::spawn(move || {
-        for line in lines::lines(stdout, MAX_LINE) {
-            match line {
-                Line::Text { text, bytes } => match serde_json::from_str::<Value>(&text) {
-                    Ok(message) => handle(&reader_shared, &reader_session, pid, &message),
-                    Err(_) if bytes > MAX_LINE => omitted(&reader_session, pid, bytes), // too long to hold, and what was held is not a whole message
-                    Err(_) => {}
-                },
-                Line::Skipped { bytes } => omitted(&reader_session, pid, bytes),
-            }
-        }
-        unsafe { kill(-(pid as i32), 9) }; // its output ended: nothing of it, helpers included, is kept alive
-        let _ = child.wait();
-        if let Some(k) = &grant_key {
-            crate::tools::release(k); // only its own key: what a resume made after it stays
-        }
-        let mut s = reader_session.lock().unwrap();
-        let mine = s.agent_pid == pid; // a close or a purge zeroed it, and a resume may have put its own process there
-        if mine {
-            s.agent_pid = 0; // reaped: the number may now belong to another process
-        }
-        if mine && s.state == State::Running && s.claude.is_some() {
-            s.set_state(State::Disconnected);
-            s.set_busy(false);
-            s.stop_broker();
-            s.claude = None; // its approvals and unanswered requests are stale now
-            s.drop_program_approvals();
-            record(&mut s, "[provider disconnected]");
-        }
-    });
+    served::serve(shared, session, pid, grant_key, rx, input, output);
     Ok(())
 }
 
@@ -785,6 +747,12 @@ impl crate::program::Program for Claude {
     }
     fn restart_after_change(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
         restart_after_change(&host(shared)?, session)
+    }
+    fn hand_over(&self, session: &Arc<Mutex<Session>>, until: std::time::Instant) -> Option<lico_driver::Given> {
+        served::hand_over(session, until)
+    }
+    fn take_over(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, pid: u32, given: &Value, input: std::fs::File, output: std::fs::File) -> Result<(), &'static str> {
+        served::take_over(&host(shared)?, session, pid, given, input, output)
     }
 }
 

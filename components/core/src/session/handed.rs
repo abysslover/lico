@@ -1,0 +1,182 @@
+//! What a session holds in memory alone, as one build of the host says it to the next (M31-P12): a host that becomes another build in place keeps its programs, and with them the turn that
+//! runs, the cards that wait for the person, the inputs that were taken once already and the exchange with another session. What the registry keeps comes from the registry and is not said
+//! here. A word that a later build adds is absent for an earlier one, and then has its usual value.
+
+use super::{InputState, Looked, Session};
+use crate::grants::Grant;
+use crate::peer_turn::{DeferredReply, PeerTurn, Turn};
+use crate::pending_state::{known_tool, Held, Pending, Record};
+use lico_offered::{Command, Model, Offered, Said};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+/// The value under a name as the type the place wants, or the usual one of that type.
+macro_rules! said {
+    ($from:expr, $name:literal) => {
+        serde_json::from_value($from[$name].clone()).unwrap_or_default()
+    };
+}
+
+impl Session {
+    /// Everything of this session that is in memory alone. The program's own link is its adapter's to say.
+    pub fn hand_over(&self) -> Value {
+        json!({
+            "busy": self.busy, "busy_since": self.busy_since, "last_event_at": self.last_event_at, "resting": self.resting, "background": self.background, "compacting": self.compacting,
+            "model": self.model, "account_issue": self.account_issue, "state_at": self.state_at, "finished_seq": self.finished_seq,
+            "unshown": self.unshown, "looked": [json!(self.looked.failed), json!(self.looked.shown)],
+            "approvals": self.approvals, "approval_counter": self.approval_counter,
+            "salt": self.salt, "inputs": self.input_order.iter().filter_map(|key| Some((*key, *self.inputs.get(key)? as u8))).collect::<Vec<_>>(),
+            "pending": pending(&self.pending), "peer": peer(&self.peer_turn), "offered": offered(&self.offered),
+        })
+    }
+
+    /// Takes over what `hand_over` of the build before said. `held` counts the text that waits for the person over all sessions.
+    pub fn take_over(&mut self, from: &Value, held: &Arc<AtomicUsize>) {
+        self.set_busy(said!(from, "busy"));
+        (self.busy_since, self.last_event_at) = (said!(from, "busy_since"), said!(from, "last_event_at"));
+        (self.resting, self.background, self.compacting) = (said!(from, "resting"), said!(from, "background"), said!(from, "compacting"));
+        (self.model, self.account_issue) = (said!(from, "model"), said!(from, "account_issue"));
+        self.finished_seq = from["finished_seq"].as_i64().unwrap_or(-1).min(self.last_seq());
+        self.unshown = said!(from, "unshown");
+        self.looked = Looked { busy: false, failed: said!(from["looked"], 0), shown: said!(from["looked"], 1) };
+        (self.approvals, self.approval_counter) = (said!(from, "approvals"), said!(from, "approval_counter"));
+        if let Some(salt) = from["salt"].as_u64() {
+            self.salt = salt;
+            let inputs: Vec<(u64, u8)> = said!(from, "inputs");
+            for (key, state) in inputs {
+                self.input_order.push_back(key);
+                self.inputs.insert(key, state_of(state));
+            }
+        }
+        self.pending = pending_from(&from["pending"], held);
+        self.peer_turn = peer_from(&from["peer"]);
+        self.offered = offered_from(&from["offered"]);
+        if let Some(at) = from["state_at"].as_u64() {
+            self.state_at = at;
+        }
+    }
+}
+
+fn state_of(number: u8) -> InputState {
+    [InputState::Accepted, InputState::Submitted, InputState::Observed].into_iter().find(|s| *s as u8 == number).unwrap_or(InputState::Failed)
+}
+
+fn pending(p: &Pending) -> Value {
+    json!({
+        "records": p.records.iter().map(|r| json!([r.id, r.tool, r.target, r.who, r.text, r.expires])).collect::<Vec<_>>(),
+        "keeps": p.keeps, "grants": p.grants.list.iter().map(|g| json!([g.tool, g.target, g.expires])).collect::<Vec<_>>(),
+    })
+}
+
+fn pending_from(from: &Value, held: &Arc<AtomicUsize>) -> Pending {
+    let mut p = Pending::default();
+    let records: Vec<(i64, String, String, String, String, u64)> = said!(from, "records");
+    for (id, tool, target, who, text, expires) in records {
+        let Some(tool) = known_tool(&tool) else { continue };
+        let bytes = text.len();
+        held.fetch_add(bytes, Ordering::Relaxed);
+        p.records.push(Record { id, tool, target, who, text, expires, _held: Held { total: held.clone(), bytes } });
+    }
+    let keeps: Vec<(String, String)> = said!(from, "keeps");
+    p.keeps = keeps.into_iter().filter_map(|(tool, target)| Some((known_tool(&tool)?, target))).collect();
+    let grants: Vec<(String, String, u64)> = said!(from, "grants");
+    p.grants.list = grants.into_iter().filter_map(|(tool, target, expires)| Some(Grant { tool: known_tool(&tool)?, target, expires })).collect();
+    p
+}
+
+fn peer(p: &PeerTurn) -> Value {
+    json!({
+        "active": p.active, "fresh": p.fresh, "also": p.also, "queue": p.queue, "reply": p.reply_buf, "assistant": p.assistant_buf, "sent": p.sent_in_turn, "aside": p.aside, "over": p.over,
+        "turns": p.turns.iter().map(|t| json!({"carried": t.carried, "ask": t.ask, "person": t.person})).collect::<Vec<_>>(),
+        "next": p.next_reply_slot,
+        "deferred": p.deferred_replies.iter().map(|d| json!({"id": d.request_id, "send": d.send_text, "shown": d.shown_text, "slot": d.reply_slot})).collect::<Vec<_>>(),
+    })
+}
+
+fn peer_from(from: &Value) -> PeerTurn {
+    let list = |name: &str| from[name].as_array().cloned().unwrap_or_default();
+    PeerTurn {
+        active: said!(from, "active"),
+        fresh: said!(from, "fresh"),
+        also: said!(from, "also"),
+        queue: said!(from, "queue"),
+        reply_buf: said!(from, "reply"),
+        assistant_buf: said!(from, "assistant"),
+        sent_in_turn: said!(from, "sent"),
+        aside: said!(from, "aside"),
+        over: said!(from, "over"),
+        turns: list("turns").iter().map(|t| Turn { carried: said!(t, "carried"), ask: said!(t, "ask"), person: said!(t, "person") }).collect(),
+        next_reply_slot: said!(from, "next"),
+        deferred_replies: list("deferred").iter().map(|d| DeferredReply { request_id: said!(d, "id"), send_text: said!(d, "send"), shown_text: said!(d, "shown"), reply_slot: said!(d, "slot") }).collect(),
+    }
+}
+
+fn offered(o: &Offered) -> Value {
+    json!({
+        "ready": o.ready, "models": o.models.iter().map(|m| (&m.id, &m.name, &m.efforts)).collect::<Vec<_>>(), "model": o.model, "effort": o.effort,
+        "commands": o.said.commands.iter().map(|c| (&c.insert, &c.about, &c.hint)).collect::<Vec<_>>(), "ultracode": o.said.ultracode, "defaults": o.said.defaults,
+    })
+}
+
+fn offered_from(from: &Value) -> Offered {
+    let models: Vec<(String, String, Vec<String>)> = said!(from, "models");
+    let commands: Vec<(String, String, String)> = said!(from, "commands");
+    Offered {
+        ready: said!(from, "ready"),
+        models: models.into_iter().map(|(id, name, efforts)| Model { id, name, efforts }).collect(),
+        model: said!(from, "model"),
+        effort: said!(from, "effort"),
+        said: Said {
+            commands: commands.into_iter().map(|(insert, about, hint)| Command { insert, about, hint }).collect(),
+            ultracode: said!(from, "ultracode"),
+            defaults: said!(from, "defaults"),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::Origin;
+
+    fn session(dir: &std::path::Path) -> Session {
+        Session::new("s0000000000000051".to_string(), false, dir, 100, 100)
+    }
+
+    #[test]
+    fn what_a_session_holds_in_memory_is_the_same_after_it_was_handed_over() {
+        let dir = std::env::temp_dir().join(format!("lico_handed_{}", lico_util::random::random_hex(6)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut old = session(&dir);
+        old.set_busy(true);
+        (old.busy_since, old.background, old.resting, old.model) = (77, 2, true, Some("m".into()));
+        old.peer_turn.begin_call("s2", Some("c1".into()), 2);
+        old.record_input("r1", "a question", Origin::Session(1), 5);
+        old.advance_input("r1", InputState::Observed);
+        old.record_input("r2", "wait", Origin::Person, 6);
+        old.peer_turn.push_line("the answer so far");
+        old.approvals.push((3, "run: ls".into()));
+        old.approval_counter = 3;
+        let held = Arc::new(AtomicUsize::new(4));
+        old.pending.records.push(Record { id: 2, tool: "send", target: "s2".into(), who: "w".into(), text: "four".into(), expires: 9, _held: Held { total: held.clone(), bytes: 4 } });
+        old.pending.keeps.push(("history", "s3".into()));
+        old.pending.grants.give("capture", "screen", 1000);
+        old.offered = Offered { ready: true, models: vec![Model { id: "a".into(), name: "A".into(), efforts: vec!["low".into()] }], model: None, effort: Some("low".into()), said: Said { commands: vec![Command { insert: "/x".into(), about: "b".into(), hint: String::new() }], ultracode: Some(false), defaults: vec![("a".into(), "low".into())] } };
+        let said = old.hand_over();
+        let now_held = Arc::new(AtomicUsize::new(0));
+        let mut new = session(&dir);
+        new.next_seq = old.next_seq;
+        new.take_over(&serde_json::from_str(&said.to_string()).unwrap(), &now_held);
+        assert_eq!(new.hand_over(), said, "every word of it");
+        assert_eq!((new.busy, new.busy_since, new.background, new.resting), (true, 77, 2, true));
+        assert!(new.input_state("r1") == Some(InputState::Observed) && new.input_state("r2") == Some(InputState::Accepted) && new.input_state("r3").is_none(), "an input that was taken is not taken twice");
+        assert!(new.peer_turn.is_answering("s2") && new.peer_turn.reply_buf == "the answer so far");
+        assert_eq!(now_held.load(Ordering::Relaxed), 4, "the text that waits is counted again");
+        assert!(new.pending.grants.take("capture", "screen", 1001) && new.pending.keeps == vec![("history", "s3".to_string())]);
+        let mut bare = session(&dir);
+        bare.take_over(&json!({}), &now_held);
+        assert!(!bare.busy && bare.finished_seq == -1 && bare.approvals.is_empty(), "nothing said is the usual state");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

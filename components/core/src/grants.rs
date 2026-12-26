@@ -11,15 +11,15 @@ pub const VALID_SECS: u64 = 600;
 pub const MAX_GRANTS: usize = 4;
 
 #[derive(Debug)]
-struct Grant {
-    tool: &'static str,
-    target: String,
-    expires: u64,
+pub(crate) struct Grant {
+    pub tool: &'static str,
+    pub target: String,
+    pub expires: u64,
 }
 
 #[derive(Debug, Default)]
 pub struct Grants {
-    list: Vec<Grant>,
+    pub(crate) list: Vec<Grant>,
 }
 
 impl Grants {

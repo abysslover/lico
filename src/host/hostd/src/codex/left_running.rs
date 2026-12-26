@@ -4,6 +4,8 @@
 
 use std::collections::HashMap;
 
+use serde_json::{json, Value};
+
 /// The most commands followed at once, and the most ends told in one message.
 const MOST: usize = 64;
 /// The end of a command's output that is told: the last lines, up to these many characters.
@@ -34,6 +36,25 @@ pub(super) struct Commands {
 }
 
 impl Commands {
+    /// All of it as words, for the host that goes on with the program (M31-P12).
+    pub(super) fn said(&self) -> Value {
+        json!({
+            "open": self.open.iter().map(|(id, o)| (id, &o.command, o.outlived, o.left, o.quiet)).collect::<Vec<_>>(),
+            "ended": self.ended.iter().map(|end| (&end.text, end.answers)).collect::<Vec<_>>(),
+            "tell": self.tell,
+        })
+    }
+
+    pub(super) fn of(said: &Value) -> Option<Commands> {
+        let open: Vec<(String, String, bool, bool, bool)> = serde_json::from_value(said["open"].clone()).ok()?;
+        let ended: Vec<(String, u32)> = serde_json::from_value(said["ended"].clone()).ok()?;
+        Some(Commands {
+            open: open.into_iter().map(|(id, command, outlived, left, quiet)| (id, Open { command, outlived, left, quiet })).collect(),
+            ended: ended.into_iter().map(|(text, answers)| End { text, answers }).collect(),
+            tell: serde_json::from_value(said["tell"].clone()).ok()?,
+        })
+    }
+
     pub(super) fn started(&mut self, id: &str, command: &str) {
         if self.open.len() < MOST {
             self.open.insert(id.to_string(), Open { command: command.to_string(), outlived: false, left: false, quiet: false });

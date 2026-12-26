@@ -6,6 +6,7 @@ use serde_json::{json, Map, Value};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 /// The most terminals the host holds: the same bound as the browser's tabs.
 pub const MAX_TERMINALS: usize = 8;
@@ -247,6 +248,31 @@ impl Terminals {
         let pid = t.pid;
         tabs.push(t);
         Ok(obj(json!({"tab": id, "pid": pid, "cwd": cwd, "shell": shell, "cols": cols, "rows": rows})))
+    }
+
+    /// Every terminal for the next build of the host (M31-P12; the gate `PIPES` is shut), and the numbers of their masters, which are to stay open. One whose reader does not come to rest by
+    /// `until` is closed.
+    pub fn hand_over(&self, until: Instant) -> (Value, Vec<i32>) {
+        let all: Vec<Arc<tab::Tab>> = std::mem::take(&mut *self.tabs.lock().unwrap_or_else(|e| e.into_inner()));
+        let (mut said, mut open) = (Vec::new(), Vec::new());
+        for t in all {
+            match t.hand_over(until) {
+                Some(words) => {
+                    open.extend(words["fd"].as_i64().map(|fd| fd as i32));
+                    said.push(words);
+                    std::mem::forget(t); // its pty stays open, also when no thread of it is left to hold it
+                }
+                None => t.close(),
+            }
+        }
+        (json!({"tabs": said, "next": self.next.load(Ordering::SeqCst)}), open)
+    }
+
+    /// The other side of `hand_over`, before the first operation.
+    pub fn take_over(&self, said: &Value) {
+        let tabs: Vec<Arc<tab::Tab>> = said["tabs"].as_array().into_iter().flatten().filter_map(tab::take_over).collect();
+        self.next.fetch_max(said["next"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(1), Ordering::SeqCst);
+        self.tabs.lock().unwrap_or_else(|e| e.into_inner()).extend(tabs);
     }
 
     /// Ends every terminal (the host is stopping).

@@ -56,18 +56,18 @@ pub struct PeerTurn {
     /// The session the running turn answers, and whether it was answered with a message already.
     pub active: Option<(String, Option<String>, u32, bool)>,
     /// `active` was opened before the input of its question was taken.
-    fresh: bool,
+    pub(crate) fresh: bool,
     /// The other sessions whose words went into the running turn: where the part of the reply after them begins, and whether it was answered already.
-    also: Vec<(Ask, usize, bool)>,
+    pub(crate) also: Vec<(Ask, usize, bool)>,
     /// The questions whose input is not with the program yet.
     pub queue: VecDeque<Ask>,
     pub reply_buf: String,
     pub assistant_buf: String,
     pub sent_in_turn: bool,
     /// The person wrote into the running turn: what is said now is for the person, until the work goes on.
-    aside: bool,
+    pub(crate) aside: bool,
     /// Calls that ended inside the running turn.
-    over: Vec<String>,
+    pub(crate) over: Vec<String>,
     pub turns: VecDeque<Turn>,
     pub next_reply_slot: Option<(String, String, u32)>,
     pub deferred_replies: VecDeque<DeferredReply>,

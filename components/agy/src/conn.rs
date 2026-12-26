@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 use super::map::{Approval, Mapper, Rec};
 use lico_text::lines;
 
+#[path = "handed.rs"]
+mod handed;
+
 /// The version of the Agent Client Protocol this host speaks (the record `capabilities.json` pins it).
 pub const PROTOCOL: u64 = 1;
 /// How long `initialize` may take, and how long opening a conversation may take (a stored one is read from disk).

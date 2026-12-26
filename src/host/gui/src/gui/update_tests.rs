@@ -147,3 +147,38 @@ fn a_host_that_answers_the_stop_with_an_error_and_has_been_replaced_by_another_s
     assert!(!signalled, "the process of the old pid was signalled although another host answers there ({})", said(&stopped));
     host.join().unwrap();
 }
+
+/// What `renew` says of a host whose answers are these (M31-P12).
+fn renewed_by(status: Option<Value>, answer: Option<Value>) -> &'static str {
+    let path = socket_path();
+    let over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stays = over.clone();
+    let host = old_host(&path, status, answer, move || !stays.load(Ordering::SeqCst));
+    let said = match renew(path.to_str().unwrap(), "aa", "/nowhere/lico", "bb") {
+        Renewed::Here => "here",
+        Renewed::Elsewhere => "elsewhere",
+        Renewed::Ended => "ended",
+        Renewed::Not => "not",
+    };
+    over.store(true, Ordering::SeqCst);
+    host.join().unwrap();
+    said
+}
+
+#[test]
+fn a_host_that_becomes_this_build_in_place_is_told_from_one_that_another_window_changed_and_from_one_that_cannot() {
+    let new = || Some(json!({"v": 1, "ok": 1, "pid": NO_PROCESS, "build": "bb"}));
+    assert_eq!(renewed_by(new(), Some(json!({"v": 1, "ok": 1, "renewing": true}))), "here");
+    assert_eq!(renewed_by(new(), Some(json!({"v": 1, "ok": 0, "error": "build_changed"}))), "elsewhere", "another window was first");
+    assert_eq!(renewed_by(new(), Some(json!({"v": 1, "ok": 0, "error": "option_unavailable"}))), "not", "the old way is taken");
+    assert_eq!(renewed_by(new(), None), "not", "no answer is no yes");
+}
+
+#[test]
+fn the_word_after_a_change_in_place_counts_the_sessions_that_went_on_and_those_that_were_started_again() {
+    let line = |kept, resumed, failures: &[&str]| renewed_line(Some("0123456789"), kept, &(resumed, failures.iter().map(|f| f.to_string()).collect(), 0));
+    let builds = lico_host::ident::builds(Some("0123456789"));
+    assert_eq!(line(3, 3, &[]), format!("Updated the host ({builds}); 3 sessions go on."));
+    assert_eq!(line(1, 2, &[]), format!("Updated the host ({builds}); 1 session goes on; 1 session started again."));
+    assert_eq!(line(0, 0, &["not_found", "not_found"]), format!("Updated the host ({builds}); 0 sessions go on; 2 could not be resumed (not_found)."));
+}

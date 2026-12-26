@@ -94,8 +94,24 @@ impl Target {
     }
 }
 
+/// What the next build of the host needs to go on with a program that runs (M31-P12): what its adapter says of it, and the numbers of the two descriptors that are to stay open.
+pub struct Given {
+    pub said: Value,
+    /// The program's input and its output.
+    pub input: i32,
+    pub output: i32,
+}
+
+/// The work that makes a `Given`: it is done with nothing locked, by the time it is given at the latest.
+pub type HandOver = Box<dyn FnOnce(std::time::Instant) -> Option<Given> + Send>;
+
 /// What a session of a driver kind holds while it is alive.
 pub trait Link: Send {
+    /// The host is about to become another build of itself, and the pipes of its programs are shut to further lines: how what runs goes over. None (a kind whose work is in the host itself): it is
+    /// ended and brought back.
+    fn hand_over(&mut self) -> Option<HandOver> {
+        None
+    }
     /// Queues one input of the person (or a notice of the host); never blocks and never takes the session's lock, which the caller holds.
     fn send_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str>;
     /// Queues one input that is to reach the program now, also while a turn runs (M31-P07u): a kind whose program takes words into its running turn gives them to it, and any other treats them as `send_input`.
@@ -153,6 +169,10 @@ pub trait Driver: Send + Sync {
     }
     /// Starts the session's work (also after a restart or a resume); `shared` and `session` are the host's `Arc<Shared>` and `Arc<Mutex<Session>>`.
     fn start(&self, shared: &Opaque, session: &Opaque) -> Result<Box<dyn Link>, &'static str>;
+    /// The program `pid` that the build before started goes on as the session's (see `Link::hand_over`).
+    fn take_over(&self, _shared: &Opaque, _session: &Opaque, _pid: u32, _said: &Value, _input: std::fs::File, _output: std::fs::File) -> Result<Box<dyn Link>, &'static str> {
+        Err("session_disconnected")
+    }
 }
 
 /// Whether `kind` is one the driver of a model server is registered under: `local`, or the name a test registers its own under (`local-...`, so that tests do not share
@@ -212,6 +232,14 @@ pub trait Ops: Send + Sync {
     fn call(&self, shared: &Opaque, op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, &'static str>;
     /// The host is stopping: end whatever this adapter runs (processes, threads, files it made).
     fn stop(&self);
+    /// The host is about to become another build of itself: what the next one needs to go on with what this adapter runs, and the numbers of the descriptors that are to stay open. An adapter
+    /// that hands nothing over ends what it runs.
+    fn hand_over(&self, _until: std::time::Instant) -> Option<(Value, Vec<i32>)> {
+        self.stop();
+        None
+    }
+    /// The other side of it, once, before any operation.
+    fn take_over(&self, _said: &Value) {}
 }
 
 static OPS: Mutex<Vec<Arc<dyn Ops>>> = Mutex::new(Vec::new());
@@ -230,6 +258,11 @@ fn serving(op: &str) -> Option<Arc<dyn Ops>> {
 /// `Some(valid)` when an adapter serves `op`, `None` when none does.
 pub fn ops_valid(op: &str, request: &Map<String, Value>) -> Option<bool> {
     serving(op).map(|o| o.valid(op, request))
+}
+
+/// Whether an adapter serves `op`.
+pub fn ops_served(op: &str) -> bool {
+    serving(op).is_some()
 }
 
 /// `Some(reply)` when an adapter serves `op`, `None` when none does.
@@ -257,6 +290,28 @@ pub fn stop_all() {
     let all: Vec<Arc<dyn Ops>> = OPS.lock().unwrap().clone();
     for ops in all {
         ops.stop();
+    }
+}
+
+/// `Ops::hand_over` of every adapter: what each said, by the first of its names, and all the descriptors.
+pub fn hand_over_all(until: std::time::Instant) -> (Map<String, Value>, Vec<i32>) {
+    let all: Vec<Arc<dyn Ops>> = OPS.lock().unwrap().clone();
+    let (mut said, mut open) = (Map::new(), Vec::new());
+    for ops in all {
+        if let Some((words, fds)) = ops.hand_over(until) {
+            said.insert(ops.names()[0].to_string(), words);
+            open.extend(fds);
+        }
+    }
+    (said, open)
+}
+
+/// `Ops::take_over` of every adapter that is still there under a name it had.
+pub fn take_over_all(said: &Map<String, Value>) {
+    for (name, words) in said {
+        if let Some(ops) = serving(name) {
+            ops.take_over(words);
+        }
     }
 }
 

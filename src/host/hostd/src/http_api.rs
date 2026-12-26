@@ -4,10 +4,13 @@
 
 use serde_json::{json, Map, Value};
 use std::net::{TcpListener, TcpStream};
+use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use lico_procs::DOORS;
 
 use crate::core::{self, Shared};
 use crate::http::{constant_time_eq, drain, error, header, read_body, read_head, respond, status_of, take, Bucket, Request};
@@ -520,8 +523,9 @@ pub fn serve(listener: TcpListener, shared: Arc<Shared>, token: String) {
     let token = Arc::new(token);
     let active = Arc::new(AtomicUsize::new(0));
     let buckets = Arc::new((Mutex::new(Bucket { tokens: BURST, at: Instant::now() }), Mutex::new(Bucket { tokens: FAILED_AUTH_PER_SECOND, at: Instant::now() })));
-    for stream in listener.incoming() {
-        let Ok(stream) = stream else {
+    loop {
+        let Some(pass) = DOORS.next(listener.as_raw_fd()) else { lico_procs::rest() }; // the next build of the host takes what waits here
+        let Ok((stream, _)) = listener.accept() else {
             thread::sleep(Duration::from_millis(50)); // out of descriptors or a failed accept: do not spin
             continue;
         };
@@ -533,6 +537,7 @@ pub fn serve(listener: TcpListener, shared: Arc<Shared>, token: String) {
         active.fetch_add(1, Ordering::Relaxed);
         let (shared, token, buckets, active) = (shared.clone(), token.clone(), buckets.clone(), active.clone());
         thread::spawn(move || {
+            let _pass = pass;
             serve_one(stream, shared, port, token, buckets);
             active.fetch_sub(1, Ordering::Relaxed);
         });

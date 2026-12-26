@@ -115,6 +115,16 @@ pub fn open_pair(cols: u16, rows: u16) -> io::Result<(Master, File)> {
 }
 
 impl Master {
+    /// The master that the build of the host before this one left open (M31-P12), and its number for the next.
+    pub fn adopt(fd: i32) -> Option<Master> {
+        let file = File::from(lico_procs::adopt(fd)?);
+        Some(Master { file, writing: Mutex::new(()) })
+    }
+
+    pub fn number(&self) -> i32 {
+        self.file.as_raw_fd()
+    }
+
     pub fn set_size(&self, cols: u16, rows: u16) -> io::Result<()> {
         let ws = WinSize { rows, cols, xpixel: 0, ypixel: 0 };
         // SAFETY: `ws` lives through the call and has the layout the request wants.

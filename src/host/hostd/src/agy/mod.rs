@@ -9,6 +9,7 @@
 use lico_agy::{Agy, Applied, Begin, Effect, Rec, Surface, Wire, SERVER};
 use lico_driver::{Driver, Link, Opaque, Target};
 use serde_json::{json, Value};
+use std::fs::File;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -75,6 +76,13 @@ impl Driver for Port {
         let shared: Arc<Shared> = shared.clone().downcast().map_err(|_| "bad_request")?;
         let session: Arc<Mutex<Session>> = session.clone().downcast().map_err(|_| "bad_request")?;
         self.agy.start(Arc::new(HostSurface { shared, session, tool: Mutex::new(None) }))
+    }
+
+    fn take_over(&self, shared: &Opaque, session: &Opaque, pid: u32, said: &Value, input: File, output: File) -> Result<Box<dyn Link>, &'static str> {
+        let shared: Arc<Shared> = shared.clone().downcast().map_err(|_| "bad_request")?;
+        let session: Arc<Mutex<Session>> = session.clone().downcast().map_err(|_| "bad_request")?;
+        let tool = said["host"].as_str().map(|key| ToolKey(key.to_string()));
+        self.agy.take_over(Arc::new(HostSurface { shared, session, tool: Mutex::new(tool) }), pid, said, input, output)
     }
 }
 
@@ -227,6 +235,10 @@ impl Surface for HostSurface {
             crate::notify::on_approval_needed(&self.shared, &id, name.as_deref(), cwd.as_deref());
         }
         done
+    }
+
+    fn said(&self) -> Value {
+        json!(self.tool.lock().unwrap().as_ref().map(|key| &key.0))
     }
 
     fn ended(&self, pid: u32) {

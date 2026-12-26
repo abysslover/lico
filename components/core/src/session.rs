@@ -212,7 +212,7 @@ pub struct Session {
     pub bytes_total: i64,
     log: Log,
     pub subs: Vec<Arc<Sub>>,
-    hasher: RandomState,
+    salt: u64, // of the keys below: nobody outside can choose two requests with one key
     inputs: HashMap<u64, InputState>,
     input_order: VecDeque<u64>,
     pub log_failed: bool,
@@ -298,7 +298,7 @@ impl Session {
             next_seq: 0,
             bytes_total: 0, log,
             subs: Vec::new(),
-            hasher: RandomState::new(),
+            salt: RandomState::new().hash_one(0u8),
             inputs: HashMap::new(),
             input_order: VecDeque::new(),
             log_failed: false,
@@ -507,7 +507,7 @@ impl Session {
 
     // ---- input bookkeeping: a request id is dispatched at most once within the tracked window
     fn key(&self, request_id: &str) -> u64 {
-        self.hasher.hash_one(request_id)
+        crate::wire::fnv1a([&self.salt.to_le_bytes()[..], request_id.as_bytes()].concat().as_slice()).0 // the same in every build of the host (M31-P12)
     }
 
     pub fn input_state(&self, request_id: &str) -> Option<InputState> {
@@ -633,6 +633,7 @@ impl Session {
         }
     }
 }
+mod handed;
 #[cfg(test)] #[path = "session_log_tests.rs"] mod log_tests;
 #[cfg(test)] #[path = "session_queue_tests.rs"] mod queue_tests;
 #[cfg(test)] #[path = "session_rules_tests.rs"] mod rules_tests;

@@ -88,7 +88,7 @@ def alive(pid):
 
 def test_an_idle_host_of_another_build_is_replaced_by_the_window():
     with private_dir() as directory:
-        with ProductWindow(host_binary=older_build(directory)) as w:
+        with ProductWindow(host_binary=older_build(directory), host_args=["--no-renew"]) as w:
             old = w.old_pid
             wait_for(lambda: status(w)["pid"] != old, timeout=15)
             assert not alive(old)                                             # asked over its socket, not killed by name
@@ -98,7 +98,7 @@ def test_an_idle_host_of_another_build_is_replaced_by_the_window():
 
 def test_a_host_of_another_build_with_a_session_is_replaced_too_and_the_stop_command_still_refuses_without_force():
     with private_dir() as directory:
-        with ProductWindow(host_binary=older_build(directory), host_sessions=1) as w:
+        with ProductWindow(host_binary=older_build(directory), host_sessions=1, host_args=["--no-renew"]) as w:
             old = w.old_pid
             wait_for(lambda: status(w)["pid"] != old, timeout=15)             # sessions do not keep an old host alive any more (S04)
             assert not alive(old) and status(w)["build"] == fnv(LICO)

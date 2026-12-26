@@ -1,6 +1,6 @@
 [package]
 name = "lico-procs"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 description = "The processes a host starts for the programs it hosts: one long-lived thread that spawns every provider, a provider with its own process group that dies with its host, the list of providers with their start times, and the signal that reaches a group only while the pid is still the process that was noted."
 publish = false

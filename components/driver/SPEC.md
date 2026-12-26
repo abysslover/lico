@@ -1,4 +1,4 @@
-# lico-driver 0.0.7: the specification
+# lico-driver 0.0.8: the specification
 
 **Purpose.** Let a kind of session that is not a provider program (today: `local`, a model server on this machine; and `agy`) plug into the hubs of the host, and let an adapter (the terminal, the browser, the decision board) serve operations besides its sessions, through registries the hubs ask, so that the hubs name neither the driver nor the adapter, and so that the port names nothing of the program: the host's own types cross it as type-erased handles that the one who knows them downcasts. It owns three process-wide lists (the drivers by kind, the adapters' operations, the ports the host listens on) and the two small value types a local session needs (`Target`, `Api`). It runs nothing, starts no thread, reads no file.
 
@@ -14,9 +14,11 @@ The code is the host's `driver` module (`M16-P06`, `M17-P06`), moved without a c
 | `PaneHost`, `InputImage`, `parse_pane_host`, `parse_response_format` | Terminal host routing (`Auto`/`Local`/`Ssh`), image attachment carrier, and parsers. |
 | `trait Link` | What a session of a driver kind holds while it is alive: `send_input(request_id, text)`, `join_input(request_id, text)` (`send_input`), `stop()`, `purge()`; defaults: `takes_images()` (`false`), `send_input_with_images` (refuses non-empty images), `alive()` (`true`), `answer(approval_id, allow)` (`Err("unknown_approval")`), `choose(token, what, value)` (`Err("option_unavailable")`). |
 | `trait Driver` | `kind()`, `accepts(Option<&Target>)`, `start(&Opaque, &Opaque) -> Result<Box<dyn Link>, &'static str>`, `takes_folder()` (false), and `accepts_cwd()` (false). |
+| `Given { said, input, output }`, `HandOver` | What the next build of the host needs to go on with a program that runs (`Link::hand_over` gives the work that makes it, `Driver::take_over` is the other side), and the numbers of its two pipes. None: the program is ended and started again. |
 | `register(Arc<dyn Driver>)`, `get(kind)` | The driver of a kind; a second registration of a kind replaces the first. |
 | `trait Ops` | `names()`, `valid(op, request)`, `call(shared, op, request)`, `stop()`: the operations an adapter serves besides its sessions. |
 | `register_ops(Arc<dyn Ops>)`, `ops_valid(op, request)`, `ops_call(shared, op, request)`, `stop_all()` | An adapter is registered; a request whose name an adapter lists is asked of it (`Some(valid)`, `Some(reply)`; `None` when none serves the name), for the socket and for `POST /v1` alike; the host's stop tells every adapter. |
+| `ops_served(op)`, `hand_over_all(until)`, `take_over_all(&said)` | Whether an adapter serves `op`; what every adapter says for the next build with the descriptors that stay open, and its other side, by the first name of each. |
 | `note_listening(port)`, `listening()` | The host tells the port which TCP port its loopback door listens on; an adapter that lets a page reach loopback must never let it reach these. |
 | `parse_endpoint(text)`, `parse_api(text)` | `ADDRESS:PORT` with a loopback address and a port from 1 to 65535 (else none); `openai` or `ollama` (else none). |
 | `local_kind(kind)` | Whether `kind` is one the driver of a model server is registered under: `local`, or a name that begins with `local-` (a test registers its own under such a name). No other kind takes a `Target`. The hubs ask the port, never the adapter (0.0.5, M30-P08). |
@@ -44,7 +46,7 @@ None cross the boundary as a type: a driver's and an adapter's failures are `&'s
 
 ## Versioning
 
-A change of a trait (a method added without a default, a changed signature), of the rule that replaces a registration, of the defaults, or of what counts as an endpoint is a new version. Adding a name is a patch (0.0.7, M31-P07u: `Link::join_input`, an input that is to reach the program also while a turn runs; default: `send_input`; 0.0.6, M31-P07r: `Link::interrupt`, which ends the turn that runs; default: `option_unavailable`) (0.0.5, M30-P08: `local_kind`, which the hubs asked of the adapter by name before). The host, the window and the executable pin `=0.0.3` (the path dependency and the receipt).
+A change of a trait (a method added without a default, a changed signature), of the rule that replaces a registration, of the defaults, or of what counts as an endpoint is a new version. Adding a name is a patch (0.0.8, M31-P12: `Given`, `HandOver`, `Link::hand_over`, `Driver::take_over`, `Ops::hand_over`, `Ops::take_over`, `ops_served`, `hand_over_all`, `take_over_all`, by which what runs goes on in another build of the host; the default hands nothing over; 0.0.7, M31-P07u: `Link::join_input`, an input that is to reach the program also while a turn runs; default: `send_input`; 0.0.6, M31-P07r: `Link::interrupt`, which ends the turn that runs; default: `option_unavailable`) (0.0.5, M30-P08: `local_kind`, which the hubs asked of the adapter by name before). The host, the window and the executable pin `=0.0.3` (the path dependency and the receipt).
 
 ## Tests
 

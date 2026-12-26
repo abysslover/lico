@@ -7,6 +7,7 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -14,9 +15,14 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use lico_procs::DOORS;
+
 use crate::core::{self, Shared};
 use crate::http::{self, Bucket};
 use crate::mcp::{self, Answer, Outcome};
+
+mod handed; // the listener and the keys for the next build of the host (M31-P12)
+pub use handed::{hand_over, take_over};
 
 const MAX_BODY: usize = 128 * 1024;
 const TOO_LARGE: &str = "too_large: the request is over 128 KiB; split the text into parts, or write it to a file and ask the person to hand it over";
@@ -201,6 +207,7 @@ struct State {
     table: Table,
     dir: Option<PathBuf>,
     port: Option<u16>,
+    listener: Option<Arc<TcpListener>>,
 }
 
 fn state() -> MutexGuard<'static, State> {
@@ -245,15 +252,17 @@ pub fn issue_codex(shared: &Arc<Shared>, session: &str, generation: u64) -> Resu
 fn ensure_listener(state: &mut State, shared: &Arc<Shared>) -> Result<u16, &'static str> {
     match state.port {
         Some(port) => Ok(port),
-        None => {
-            let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|_| "busy")?;
-            let port = listener.local_addr().map_err(|_| "busy")?.port();
-            let shared = shared.clone();
-            thread::Builder::new().stack_size(STACK).spawn(move || serve(listener, shared, port)).map_err(|_| "busy")?;
-            state.port = Some(port);
-            Ok(port)
-        }
+        None => listen(state, shared, TcpListener::bind(("127.0.0.1", 0)).map_err(|_| "busy")?),
     }
+}
+
+fn listen(state: &mut State, shared: &Arc<Shared>, listener: TcpListener) -> Result<u16, &'static str> {
+    let port = listener.local_addr().map_err(|_| "busy")?.port();
+    let (listener, shared) = (Arc::new(listener), shared.clone());
+    let accepts = listener.clone();
+    thread::Builder::new().stack_size(STACK).spawn(move || serve(&accepts, shared, port)).map_err(|_| "busy")?;
+    (state.port, state.listener) = (Some(port), Some(listener));
+    Ok(port)
 }
 
 /// Whether the program of `session` is on the tool connection now, so that a notice can send it to `read_handoff`. A program that has the tool `bot` alone is not: it has no `read_handoff`.
@@ -472,15 +481,16 @@ fn serve_one(mut stream: TcpStream, shared: &Arc<Shared>, port: u16, limits: &Li
     }
 }
 
-fn serve(listener: TcpListener, shared: Arc<Shared>, port: u16) {
+fn serve(listener: &TcpListener, shared: Arc<Shared>, port: u16) {
     let active = Arc::new(AtomicUsize::new(0));
     let limits = Arc::new(Limits {
         rate: Mutex::new(Bucket { tokens: BURST, at: Instant::now() }),
         failed: Mutex::new(Bucket { tokens: FAILED_PER_SECOND, at: Instant::now() }),
         noted: Mutex::new(Bucket { tokens: NOTED_BURST, at: Instant::now() }),
     });
-    for stream in listener.incoming() {
-        let Ok(mut stream) = stream else {
+    loop {
+        let Some(pass) = DOORS.next(listener.as_raw_fd()) else { lico_procs::rest() }; // the next build of the host takes what waits here
+        let Ok((mut stream, _)) = listener.accept() else {
             thread::sleep(Duration::from_millis(50)); // out of descriptors or a failed accept: do not spin
             continue;
         };
@@ -491,6 +501,7 @@ fn serve(listener: TcpListener, shared: Arc<Shared>, port: u16) {
         active.fetch_add(1, Ordering::Relaxed);
         let (shared, limits, counter) = (shared.clone(), limits.clone(), active.clone());
         let spawned = thread::Builder::new().stack_size(STACK).spawn(move || {
+            let _pass = pass;
             serve_one(stream, &shared, port, &limits);
             counter.fetch_sub(1, Ordering::Relaxed);
         });

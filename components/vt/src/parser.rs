@@ -1,5 +1,6 @@
 //! The byte stream: UTF-8 as it arrives and the state machine of the escape sequences (the shape of the DEC parser: ground, escape, CSI, strings).
 
+use crate::kept::{Get, Put};
 use crate::term::{Charset, Term};
 use crate::{MAX_OSC, MAX_PARAMS, MAX_TITLE};
 
@@ -14,6 +15,8 @@ pub(crate) enum State {
     /// DCS, SOS, PM and APC: skipped to their end.
     Str,
 }
+
+const STATES: [State; 7] = [State::Ground, State::Escape, State::EscInter, State::Csi, State::CsiIgnore, State::Osc, State::Str];
 
 /// A parameter of a CSI sequence; `colon`: it was separated from the one before by `:` (a sub-parameter), not by `;`.
 #[derive(Clone, Copy, Default, Debug)]
@@ -45,6 +48,32 @@ pub(crate) struct Parser {
 impl Parser {
     pub fn new() -> Parser {
         Parser { state: State::Ground, need: 0, acc: 0, lo: 0x80, hi: 0xBF, params: Vec::new(), prefix: 0, inter: [0; 2], ninter: 0, seen: false, full: false, osc: Vec::new(), osc_over: false }
+    }
+
+    /// What is half read, for `Term::keep`.
+    pub fn keep(&self, to: &mut Put) {
+        to.n(STATES.iter().position(|state| *state == self.state).unwrap_or(0) as u64);
+        [self.need, self.lo, self.hi, self.prefix, self.inter[0], self.inter[1], self.ninter].into_iter().for_each(|b| to.short(b as u16));
+        to.n(self.acc as u64);
+        [self.seen, self.full, self.osc_over].into_iter().for_each(|yes| to.yes(yes));
+        to.n(self.params.len() as u64);
+        for param in &self.params {
+            to.short(param.v);
+            to.yes(param.colon);
+        }
+        to.bytes(&self.osc);
+    }
+
+    pub fn kept(from: &mut Get) -> Option<Parser> {
+        let state = STATES[from.count(STATES.len() - 1)?];
+        let mut byte = || from.short().and_then(|n| u8::try_from(n).ok());
+        let (need, lo, hi, prefix, inter, ninter) = (byte()?, byte()?, byte()?, byte()?, [byte()?, byte()?], byte()?);
+        let acc = u32::try_from(from.n()?).ok()?;
+        let (seen, full, osc_over) = (from.yes()?, from.yes()?, from.yes()?);
+        let params = (0..from.count(MAX_PARAMS)?).map(|_| Some(Param { v: from.short()?, colon: from.yes()? })).collect::<Option<Vec<_>>>()?;
+        let osc = from.bytes(MAX_OSC)?.to_vec();
+        // (a character of three more bytes at the most, its bits still fit; a sequence has a parameter from its beginning)
+        (need <= 3 && acc < 1 << 21 && ninter <= 2 && !(state == State::Csi && params.is_empty())).then_some(Parser { state, need, acc, lo, hi, params, prefix, inter, ninter, seen, full, osc, osc_over })
     }
 
     fn start_csi(&mut self) {

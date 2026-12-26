@@ -7,7 +7,6 @@
 use serde_json::{json, Value};
 use std::any::Any;
 use std::collections::HashMap;
-use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
@@ -17,10 +16,11 @@ use std::time::{Duration, Instant};
 mod after_turn;
 mod left_running;
 mod offers;
+mod served;
 use after_turn::go_on;
 
 use crate::core::{self, Shared};
-use lico_text::lines::{self, Line};
+use lico_text::lines;
 use crate::session::MAX_APPROVALS;
 use crate::session::{InputState, Session, State};
 use lico_text::{clip, sanitize};
@@ -47,7 +47,10 @@ enum Pending {
 }
 
 pub struct Link {
-    tx: SyncSender<(String, Option<String>)>,
+    tx: SyncSender<crate::program::Out>,
+    pipes: lico_procs::Pipes,
+    key: Option<String>, // of the tool connection of this process
+    cwd: String,
     pub active_turn: Option<String>,
     shorten: Vec<String>, // `/compact` was asked for while a turn runs (the request ids): sent when the turn ends, as the program would end the turn for it (measured with 0.179.0)
     compacting: bool, // the program was asked to make the conversation shorter and has not ended that turn: it takes no words into it
@@ -280,7 +283,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         }
     };
     let pid = child.id();
-    let (Some(stdout), Some(mut stdin)) = (child.stdout.take(), child.stdin.take()) else {
+    let (Some(stdout), Some(stdin)) = (child.stdout.take(), child.stdin.take()) else {
         unsafe { kill(-(pid as i32), 9) };
         let _ = child.wait();
         if let Some(ref k) = mcp_key {
@@ -288,8 +291,9 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         }
         return Err("busy");
     };
-    let (tx, rx) = mpsc::sync_channel::<(String, Option<String>)>(1024);
-    let mut link = Link { tx, active_turn: None, shorten: Vec::new(), compacting: false, held: Vec::new(), next_rpc: 0, pending: HashMap::new(), approval_map: HashMap::new(), buffers: HashMap::new(), commands: left_running::Commands::default(), ready: false, refused: false };
+    let (pipes, input, output) = lico_procs::pipes(stdin, stdout);
+    let (tx, rx) = mpsc::sync_channel(served::QUEUE);
+    let mut link = served::link(tx, pipes, mcp_key.clone(), cwd.clone());
     let init = json!({"clientInfo": {"name": "lico", "title": "Lico", "version": env!("CARGO_PKG_VERSION")}, "capabilities": {}});
     if rpc(&mut link, "initialize", init, Pending::Init, None).is_err() {
         unsafe { kill(-(pid as i32), 9) };
@@ -321,49 +325,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         }
         crate::tokens::on_codex_spawn(&s.id);
     }
-    let writer_session = session.clone();
-    thread::spawn(move || {
-        for (line, request_id) in rx {
-            if stdin.write_all(line.as_bytes()).and_then(|_| stdin.write_all(b"\n")).and_then(|_| stdin.flush()).is_err() {
-                return;
-            }
-            if let Some(rid) = request_id {
-                writer_session.lock().unwrap().advance_input(&rid, InputState::Submitted);
-            }
-        }
-    });
-    let reader_session = session.clone();
-    let reader_shared = shared.clone();
-    let reader_key = mcp_key.clone();
-    thread::spawn(move || {
-        for line in lines::lines(stdout, MAX_PROVIDER_LINE) {
-            match line {
-                Line::Text { text, bytes } => match serde_json::from_str::<Value>(&text) {
-                    Ok(message) => handle_message(&reader_shared, &reader_session, pid, &message, &cwd),
-                    Err(_) if bytes > MAX_PROVIDER_LINE => omitted(&reader_session, pid, bytes), // too long to hold, and what was held is not a whole message
-                    Err(_) => {}
-                },
-                Line::Skipped { bytes } => omitted(&reader_session, pid, bytes),
-            }
-        }
-        unsafe { kill(-(pid as i32), 9) }; // its output ended: nothing of it, helpers included, is kept alive
-        let _ = child.wait();
-        if let Some(ref k) = reader_key {
-            crate::tools::release(k);
-        }
-        let mut s = reader_session.lock().unwrap();
-        let mine = s.agent_pid == pid; // a close or a purge zeroed it, and a resume may have put its own process there
-        if mine {
-            s.agent_pid = 0; // reaped: the number may now belong to another process
-        }
-        if mine && s.state == State::Running && s.codex.is_some() {
-            s.set_state(State::Disconnected);
-            s.set_busy(false);
-            s.codex = None; // its approvals and unanswered requests are stale now
-            s.drop_program_approvals();
-            record(&mut s, "[provider disconnected]");
-        }
-    });
+    served::serve(shared, session, pid, mcp_key, cwd, rx, input, output);
     let deadline = Instant::now() + READY_WAIT;
     while Instant::now() < deadline {
         let (ready, refused) = codex_ref(&session.lock().unwrap().codex).map_or((false, false), |l| (l.ready, l.refused));
@@ -782,6 +744,12 @@ impl crate::program::Program for Codex {
             s.codex_thread.clone()
         };
         start_with_resume(&host(shared)?, session, thread)
+    }
+    fn hand_over(&self, session: &Arc<Mutex<Session>>, until: Instant) -> Option<lico_driver::Given> {
+        served::hand_over(session, until)
+    }
+    fn take_over(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, pid: u32, given: &Value, input: std::fs::File, output: std::fs::File) -> Result<(), &'static str> {
+        served::take_over(&host(shared)?, session, pid, given, input, output)
     }
 }
 

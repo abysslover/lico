@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.10.66"
+version = "0.10.67"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "lico-agy"
-version = "0.0.11"
+version = "0.0.12"
 dependencies = [
  "lico-agy-store",
  "lico-driver",
@@ -828,7 +828,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.26"
+version = "0.0.27"
 dependencies = [
  "lico-agy-store",
  "lico-bots",
@@ -851,7 +851,7 @@ dependencies = [
 
 [[package]]
 name = "lico-driver"
-version = "0.0.7"
+version = "0.0.8"
 dependencies = [
  "serde_json",
 ]
@@ -885,7 +885,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.10.66"
+version = "0.10.67"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.10.66"
+version = "0.10.67"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -1103,7 +1103,7 @@ dependencies = [
 
 [[package]]
 name = "lico-procs"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "lico-testkit",
 ]
@@ -1208,7 +1208,7 @@ dependencies = [
 
 [[package]]
 name = "lico-terminal"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "lico-procs",
  "lico-testkit",
@@ -1246,7 +1246,7 @@ version = "0.0.5"
 
 [[package]]
 name = "lico-vt"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "lico-ws"

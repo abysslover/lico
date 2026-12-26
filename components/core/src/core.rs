@@ -21,7 +21,7 @@ pub const MAX_REQUEST: usize = 4 * crate::wire::MAX_INPUT_TEXT; // the text JSON
 pub const OPS: &[&str] = &[
     "hello", "status", "snapshot", "subscribe", "unsubscribe", "session.create", "session.list", "session.resume", "session.purge", "input",
     "input.status", "approval.answer", "approval.text", "view.attach", "view.detach", "resources", "account.create", "account.list", "account.default", "session.rebind", "account.credential", "account.affected", "account.remove", "history", "stamps",
-    "account.login.start", "account.login.input", "account.login.status", "account.login.cancel", "host.stop", "session.options", "session.rename", "session.place", "session.archive", "session.continue", "bot.pin", "bot.unpin", "bot.move", "bot.list", "bot.find", "bot.session", "find.words", "bot.memory", "bot.refresh", "session.close", "transfer.send", "clipboard.write", "clipboard.done", "picture.slot", "settings.set", "display.ensure", "display.status", "display.stop", "real_screen.stop",
+    "account.login.start", "account.login.input", "account.login.status", "account.login.cancel", "host.stop", "host.renew", "session.options", "session.rename", "session.place", "session.archive", "session.continue", "bot.pin", "bot.unpin", "bot.move", "bot.list", "bot.find", "bot.session", "find.words", "bot.memory", "bot.refresh", "session.close", "transfer.send", "clipboard.write", "clipboard.done", "picture.slot", "settings.set", "display.ensure", "display.status", "display.stop", "real_screen.stop",
     "folder.git", "folder.list", "folder.read", "files.place", "session.search", "session.chats", "llm.discover", "account.rename", "session.mode", "session.interrupt", "session.renew", "session.choices", "session.choose", "capabilities", "ssh.hosts", "ssh.check", "call.list", "call.get", "call.start", "call.say", "call.hangup", "call.close",
     "browser.open", "browser.list", "browser.close", "browser.shot", "browser.show", "browser.resize", "browser.hide", "browser.go", "browser.nav", "browser.watch", "browser.input", "browser.reopen", "browser.forget",
     "terminal.open", "terminal.list", "terminal.close", "terminal.input", "terminal.resize", "terminal.watch", "terminal.text",
@@ -303,6 +303,9 @@ pub fn status(shared: &Shared) -> Reply {
     let list: Vec<Arc<Mutex<Session>>> = shared.sessions.read().unwrap().clone();
     let entries: Vec<Value> = list.iter().map(|s| status_entry(shared, &s.lock().unwrap())).collect();
     let mut reply = obj(json!({"pid": std::process::id(), "build": build_id(), "sessions": entries}));
+    if lico_driver::ops_served("host.renew") {
+        reply.insert("renews".into(), json!(1)); // it can become another build in place, and its programs go on (M31-P12)
+    }
     crate::hooks::status_host(shared, &mut reply); // `logins_running`, `calls`, `host_memory`, `settings`, `real_screen`, `pane_cues` (the parts of `parts.rs`)
     Ok(reply)
 }

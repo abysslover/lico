@@ -3,6 +3,8 @@
 //! A host of another build than the window is replaced by the window itself, with or without sessions: wait for what is running (a turn up to a
 //! minute, a sign-in up to five), stop the old host over its own socket (never by process name), start one of this build, and resume the provider
 //! sessions that were alive under a new generation; one whose turn was cut is told to go on (M31-P07l). What the person reads is a header line: what was done, and anything that was not restored.
+//! A host that can become another build in place (`renews` in its status, M31-P12) is asked for that instead: nothing is waited for but a sign-in, the programs go on, and only one that
+//! could not go over is resumed.
 //! The work is done on a thread of its own, so a waiting turn never keeps the window from showing.
 
 use std::io::{BufRead, BufReader, Write};
@@ -296,6 +298,61 @@ fn resume(socket: &str, alive: &[String], cut: &[String]) -> (usize, Vec<String>
     (resumed, failures, told)
 }
 
+/// Whether the host can become another build in place.
+fn renews(status: &Value) -> bool {
+    status["renews"] == json!(1)
+}
+
+/// What came of the request that the host becomes this build.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Renewed {
+    /// It answers as this build.
+    Here,
+    /// Another window got there first.
+    Elsewhere,
+    /// It could not, and has ended: this window starts one and resumes the sessions.
+    Ended,
+    /// It refused, or it goes on as the build it was: it is stopped and another one started, as before.
+    Not,
+}
+
+fn renew(socket: &str, was: &str, exe: &str, ours: &str) -> Renewed {
+    let reply = call(socket, &json!({"op": "host.renew", "build": was, "exe": exe, "to": ours}).to_string(), Duration::from_secs(15));
+    trace(&format!("host.renew answered {}", reply.as_ref().map_or("nothing".to_string(), |r| r.to_string())));
+    let here = match reply {
+        Some(r) if r["ok"] == json!(1) => true,
+        Some(r) if matches!(r["error"].as_str(), Some("build_changed" | "stopping")) => false,
+        _ => return Renewed::Not,
+    };
+    // the socket stays open all the while: a status asked in the middle is answered by the new build
+    let from = Instant::now();
+    while from.elapsed() < Duration::from_secs(40) {
+        match status_of(socket) {
+            Some(s) if s["build"].as_str() == Some(ours) => return if here { Renewed::Here } else { Renewed::Elsewhere },
+            Some(_) if from.elapsed() > Duration::from_secs(5) => break, // its doors were not shut, or it came back as what it was
+            None if UnixStream::connect(socket).is_err() => return if here { Renewed::Ended } else { Renewed::Not },
+            _ => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+    Renewed::Not
+}
+
+/// The word for the person after a renewal: `kept` sessions never stopped, and what `resume` did with the others.
+fn renewed_line(was: Option<&str>, kept: usize, (resumed, failures, _): &(usize, Vec<String>, usize)) -> String {
+    let mut line = format!("Updated the host ({}); {} {} on", lico_host::ident::builds(was), plural(kept, "session"), if kept == 1 { "goes" } else { "go" });
+    let again = resumed.saturating_sub(kept);
+    if again > 0 {
+        line.push_str(&format!("; {} started again", plural(again, "session")));
+    }
+    if !failures.is_empty() {
+        let mut reasons: Vec<&str> = failures.iter().map(String::as_str).collect();
+        reasons.dedup();
+        line.push_str(&format!("; {} could not be resumed ({})", failures.len(), reasons.join(", ")));
+    }
+    line.push('.');
+    line
+}
+
 /// Replace the host that `seen` describes. `tell` reports to the window (it is called from this thread).
 pub(super) fn run(socket: &str, seen: Value, start_host: &dyn Fn() -> Result<String, String>, report: &dyn Fn(Update)) {
     let tell = &|update: Update| {
@@ -323,7 +380,7 @@ pub(super) fn run(socket: &str, seen: Value, start_host: &dyn Fn() -> Result<Str
     // 1. what is running is waited for: a turn for a limited time, a sign-in is never ended
     loop {
         let logins = status["logins_running"].as_u64().unwrap_or(0);
-        if provider_sessions(&status).any(in_the_middle) {
+        if !renews(&status) && provider_sessions(&status).any(in_the_middle) {
             turn_since.get_or_insert_with(Instant::now);
         } else {
             turn_since = None;
@@ -353,11 +410,31 @@ pub(super) fn run(socket: &str, seen: Value, start_host: &dyn Fn() -> Result<Str
     let alive: Vec<String> = provider_sessions(&status).filter(|e| e["state"] == json!("running")).filter_map(|e| e["session"].as_str().map(str::to_string)).collect();
     let cut: Vec<String> = provider_sessions(&status).filter(|e| in_the_middle(e)).filter_map(|e| e["session"].as_str().map(str::to_string)).collect();
     let interrupted = cut.len();
+    let was = status["build"].as_str().map(str::to_string); // the id of the host that is being replaced, as its status reported it
+    let children = status["pid"].as_u64().map(children_of).unwrap_or_default();
+    let mut ended = false;
+    if renews(&status) {
+        say("Updating the host; what runs goes on...");
+        let renewed = renew(socket, was.as_deref().unwrap_or(""), &std::env::current_exe().unwrap_or_default().to_string_lossy(), ours);
+        trace(&format!("renew outcome: {}", match renewed { Renewed::Here => "this host is of this build now", Renewed::Elsewhere => "another window did", Renewed::Ended => "the host ended", Renewed::Not => "it was not done; the host is stopped instead" }));
+        match renewed {
+            Renewed::Here => {
+                let kept = provider_sessions(&status_of(socket).unwrap_or_default()).filter(|e| e["state"] == json!("running") && e["session"].as_str().is_some_and(|id| alive.iter().any(|a| a == id))).count();
+                let again = resume(socket, &alive, &cut);
+                tell(Update::Replaced(renewed_line(was.as_deref(), kept, &again)));
+                return;
+            }
+            Renewed::Elsewhere => {
+                tell(Update::Replaced("The host was replaced by another window (new build).".into()));
+                return;
+            }
+            Renewed::Ended => ended = true,
+            Renewed::Not => {}
+        }
+    }
     let approvals: usize = provider_sessions(&status).filter_map(|e| e["approvals"].as_array().map(Vec::len)).sum();
     say("Restarting the host with this build...");
-    let was = status["build"].as_str().map(str::to_string); // the id of the host that is being stopped, as its status reported it
-    let children = status["pid"].as_u64().map(children_of).unwrap_or_default();
-    let stopped = stop(socket, &status);
+    let stopped = if ended { Stopped::Here } else { stop(socket, &status) };
     trace(&format!("stop outcome: {}", match &stopped { Stopped::Here => "this window ended it".to_string(), Stopped::Elsewhere => "another window did".to_string(), Stopped::Ended => "it ended without an answer".to_string(), Stopped::Failed(why) => format!("failed: {why}") }));
     let stuck = if matches!(stopped, Stopped::Here) { end_leftovers(&children) } else { Vec::new() };
     if let Stopped::Failed(why) = &stopped {
