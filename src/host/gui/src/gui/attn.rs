@@ -85,9 +85,9 @@ impl App {
         if self.ui.font_px == 0 { FONT_PX } else { self.ui.font_px as f32 }
     }
 
-    /// Logical line height (`font_px + 4.0`, so `18.0` at default `14.0` px).
+    /// Logical line height (`font_px + 4.0`, so `18.0` at default `14.0` px, and what the person's look adds).
     pub(crate) fn line_h(&self) -> f32 {
-        self.font_px() + 4.0
+        self.font_px() + 4.0 + f32::from(self.ui.look.line_gap)
     }
 
     /// Approximate logical column advance (`8.5` at `14.0` px, scaled proportionally).
@@ -101,17 +101,22 @@ impl App {
         let prev = if self.ui.font_px == 0 { DEFAULT_FONT_PX as u8 } else { self.ui.font_px };
         self.ui.font_px = clamped;
         if clamped != prev {
-            self.ui.fonts_gen += 1;
-            self.ui.list_sig.clear();
-            self.ui.composed = None;
-            let s = self.ui.scale.max(1.0);
-            let (fp, lh) = (self.font_px() * s, self.line_h() * s);
-            if let Some(view) = self.view.as_mut() {
-                view.buffer.lines.clear();
-                view.buffer.set_metrics(Metrics::new(fp, lh));
-            }
-            self.dirty = true;
+            self.text_size_changed();
         }
+    }
+
+    /// The letters or the lines have another height: everything is shaped again.
+    pub(crate) fn text_size_changed(&mut self) {
+        self.ui.fonts_gen += 1;
+        self.ui.list_sig.clear();
+        self.ui.composed = None;
+        let s = self.ui.scale.max(1.0);
+        let (fp, lh) = (self.font_px() * s, self.line_h() * s);
+        if let Some(view) = self.view.as_mut() {
+            view.buffer.lines.clear();
+            view.buffer.set_metrics(Metrics::new(fp, lh));
+        }
+        self.dirty = true;
     }
 
     /// The person clicked a system notice (M31-P07x): the one window the host names (any, when it names none) comes to the front with that session. An older click is not opened: this window was not

@@ -3,6 +3,7 @@
 
 pub mod controls;
 pub mod icons;
+pub mod look;
 pub mod pixels;
 pub mod scroll;
 pub mod theme;

@@ -531,8 +531,7 @@ pub(super) fn try_ensure_host() -> Result<String, (String, i32)> {
     if UnixStream::connect(&socket).is_ok() {
         return Ok(socket);
     }
-    let state = std::env::var("XDG_STATE_HOME").ok().map(std::path::PathBuf::from).or_else(|| std::env::var("HOME").ok().map(|h| std::path::Path::new(&h).join(".local/state"))).map(|p| p.join("lico"));
-    let Some(state) = state else {
+    let Some(state) = super::look::state_folder() else {
         return Err(("neither XDG_STATE_HOME nor HOME is set, so there is nowhere to keep the host's state".to_string(), 2));
     };
     {

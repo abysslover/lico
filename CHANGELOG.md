@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.74 — 2026-12-26 (`M31-P20`)
+
+- **The colours and the space between the lines can be changed while the window runs.** The file `look.json` in the state folder, for example `{"colors": {"#101418": "#0b0e12"}, "line_gap": 2}`, is taken up within about a second, with no build and no new start. Without the file nothing changes; a file with a mistake is not used, and the window says why. `lico-gui-primitives 0.0.8`.
+- For the development: a demo window that stays, goes over to each new build by itself and shows its picture on a page of this machine (`python -m lico_measure.demo run`, M31-P19).
+
 ## 0.10.73 — 2026-12-26 (`M31-P18`)
 
 - **Pages with 3D (WebGL) can be shown in a browser tab of Lico.** The pinned engine draws none; an engine you built with WebGL is named in the owner-only `browser.json` with the word `gpu`, and the sandbox opens the graphics card (NVIDIA) to it and nothing else. Without that word nothing changes.

@@ -11,6 +11,8 @@ use std::cell::Cell;
 
 use cosmic_text::Color;
 
+use crate::look;
+
 /// What the person chose with the icon: `Dark` is the look the window has always had and the one it starts in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Choice {
@@ -120,16 +122,13 @@ impl Drop for Scope {
 /// A colour as it is painted now.
 #[inline]
 pub fn tone(color: u32) -> u32 {
-    tone_with(mode(), color)
+    tone_with(mode(), look::chosen(color))
 }
 
 /// The ink of a glyph as it is painted now (its alpha is kept).
 #[inline]
 pub fn tone_ink(ink: Color) -> Color {
-    if mode() == Mode::Dark {
-        return ink;
-    }
-    let t = tone_with(Mode::Light, 0xFF00_0000 | (ink.r() as u32) << 16 | (ink.g() as u32) << 8 | ink.b() as u32);
+    let t = tone(0xFF00_0000 | (ink.r() as u32) << 16 | (ink.g() as u32) << 8 | ink.b() as u32);
     Color::rgba((t >> 16) as u8, (t >> 8) as u8, t as u8, ink.a())
 }
 

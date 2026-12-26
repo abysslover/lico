@@ -96,7 +96,7 @@ pub struct UiState {
     pub surface: Option<Surface<Arc<Window>, Arc<Window>>>,
     pub scroll: usize,
     pub scroll_cut: usize, // of the line that ends at the bottom of the screen, how many of its pieces are below it (`long_line.rs`)
-    pub behind: bool, pub newest: super::newest::Newest, pub helpers: super::helpers::Board, pub tasks: super::tasks::Board, pub limits: super::limits::Limits, pub goal: Option<super::controls::Rect>, pub parted: super::parted::Parted, // what is held does not end at the newest line: the newest ones are aside (`newest.rs`)
+    pub behind: bool, pub newest: super::newest::Newest, pub helpers: super::helpers::Board, pub tasks: super::tasks::Board, pub limits: super::limits::Limits, pub look: super::look::Look, pub goal: Option<super::controls::Rect>, pub parted: super::parted::Parted, // what is held does not end at the newest line: the newest ones are aside (`newest.rs`)
     pub oldest_known: i64,
     pub history_pending: bool, pub history_before: i64, pub fill: (usize, usize), pub unfilled: bool, pub ask_mark: Option<usize>, pub ask_more: usize, // the rows and columns the transcript was laid out in; a screen that is not full (`scroll_rows.rs`)
     pub history_requests: u64,
@@ -193,7 +193,7 @@ impl App {
             self.sidebar_sync_to_active_session(); // the conversation in front was moved (pinned in a folder, let go, its folder renamed): the left side and the address follow it
         }
         self.ui.stats.listings += 1;
-        self.limits_said(&value);
+        self.limits_said(&value); self.look_follow();
         self.ui.mem.read(&value);
         self.sync_settings(&value["settings"]);
         self.sync_calls_from_status(&value); self.sync_pane_cues(&value);
@@ -634,7 +634,7 @@ impl App {
             "start_screen": if self.ui.panel.is_none() && self.session.is_empty() && !self.active_call_open() { self.start_lines().join("\n") } else { String::new() },
             "layout": layout,
         });
-        dump["drag"] = self.ui.drag.json(); dump["state_line"] = self.ui.said.json();
+        dump["drag"] = self.ui.drag.json(); dump["look"] = self.look_json(); dump["state_line"] = self.ui.said.json();
         dump["screen"] = json!(self.screen_dump()); dump["turn_stop"] = self.turn_stop_json(); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["chat_bar"] = self.chat_bar_json(); dump["newest"] = self.newest_json(); dump["helpers"] = self.helpers_json(); dump["tasks"] = self.tasks_json(); dump["limits"] = self.limits_json(); dump["goal"] = self.goal_json(); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["continue"] = self.continue_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["sandbox"] = self.sandbox_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
         println!("{dump}");
         let _ = std::io::stdout().flush();

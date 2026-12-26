@@ -6,6 +6,7 @@
 
 A step: {"tab": "claude-work"}   {"click": [x, y], "button": 1}   {"hover": [x, y]}   {"key": "ctrl+n"}   {"type": "words"}   {"send": ["claude-work", "words"]}
         {"ui": "limits.text"} says a part of the window's own account     {"again": true} forgets the steps and begins anew     {"png": "FILE"} copies the picture
+        {"look": {"colors": {"#101418": "#0b0e12"}, "line_gap": 2}} is the `look.json` of the demo: the look changes at once and without a build
 
 After each step and each new build the picture is `private/demo/now.png`, and the page of the demo shows it without a reload. When the program is built again the window is started from the new
 build and the steps so far are done again, so the same view is seen in the new build. Nothing is shown on the person's screen and no real program, account or conversation is used: the
@@ -150,6 +151,21 @@ def one_step(window: captures.ProductWindow, sessions: dict[str, str], step: dic
         conn.call(op="input", session=now["session"], generation=now["generation"], request_id=f"demo-{time.monotonic_ns()}", text=words)
         conn.close()
         window.settle(window.frames(), 1.5)
+    elif "look" in step:
+        place = Path(window.directory) / "state" / "lico" / "look.json"
+        before = window.ui()["look"]["read"]
+        part = place.with_suffix(".new")
+        part.write_text(json.dumps(step["look"]))
+        part.chmod(0o600)
+        part.replace(place)
+        end = time.monotonic() + 10.0  # (the window looks at the file with each status of the host)
+        while (now := window.ui()["look"])["read"] == before:
+            if time.monotonic() >= end:
+                raise TimeoutError("the window did not take up the look")
+            time.sleep(0.05)
+        window.settle(window.frames(), 0.5)
+        if now["trouble"]:
+            raise ValueError(now["trouble"])
     elif "ui" in step:
         found = window.ui()
         for part in filter(None, str(step["ui"]).split(".")):

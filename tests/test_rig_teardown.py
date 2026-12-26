@@ -191,10 +191,13 @@ def test_the_demo_window_goes_over_to_a_new_build_with_the_same_view_and_leaves_
         first = json.loads(proc.stdout.readline())
         assert demo.ask(folder, {"key": "ctrl+n"})["ok"] == 1 and demo.ask(folder, {"ui": "panel.title"})["said"] == "New session"
         assert demo.ask(folder, {"tab": "no such"})["ok"] == 0, "a step that cannot be done is an answer and not the end"
+        assert demo.ask(folder, {"look": {"colors": {"#101418": "#123456"}, "line_gap": 3}})["ok"] == 1 and demo.ask(folder, {"ui": "look.line_gap"})["said"] == 3, "M31-P20: a look without a build"
+        assert "line_gap" in str(demo.ask(folder, {"look": {"line_gap": 99}})) and demo.ask(folder, {"ui": "look.line_gap"})["said"] == 3, "a bad file changes nothing"
         subprocess.run(["cp", str(LICO), str(folder / "new")], check=True)
         (folder / "new").replace(program)
         second = json.loads(proc.stdout.readline())
         assert second["picture"] > first["picture"] and demo.ask(folder, {"ui": "panel.title"})["said"] == "New session"
+        assert demo.ask(folder, {"ui": "look.line_gap"})["said"] == 3, "the look goes over to the new build"
         with urllib.request.urlopen(f"{address}next?after=0", timeout=10) as page:
             assert json.loads(page.read())["said"] == second["of"]
         with urllib.request.urlopen(f"{address}now.png", timeout=10) as picture:
