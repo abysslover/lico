@@ -1,8 +1,8 @@
 # M31-P11 Report: A clean Dashboard
 
 - Status: done (2026-12-26)
-- Published: pending
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #91, main at d98cf088
+- Version: 1.0.1
 - Plan: [M31-P11 plan](../../../plans/202612/20261226/20261226_29_M31-P11_a_clean_dashboard_plan.md) (1.0.0)
 - Branch: `phase/M31-P11-clean-dashboard`
 - Verdict: pending (the owner's try)
