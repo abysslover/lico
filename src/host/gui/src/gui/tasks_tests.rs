@@ -68,3 +68,41 @@ fn a_long_list_is_read_with_the_wheel_and_a_number_nothing_is_known_of_opens_not
     frame(&mut b);
     assert!(b.ui.telemetry_geom.status_text.ends_with("BG: 2") && b.ui.tasks.button.is_none(), "the number is said, and it is no button");
 }
+
+#[test]
+fn a_conversation_that_waits_for_its_task_says_so_over_the_input_also_when_its_turn_has_ended() {
+    let line = |a: &App| a.status_line(false);
+    let mut a = with(json!([{"what": "make", "kind": "command", "since": 280}, {"what": "ls", "kind": "command", "since": 10, "ended": 20}]), 1);
+    assert_eq!(line(&a), None, "nothing is waited for");
+    a.ui.rows[0].waits = true;
+    for activity in ["idle", "working"] {
+        a.ui.rows[0].activity = activity.into();
+        assert_eq!(line(&a).as_deref(), Some("… waiting for the task that it started (12 m)"), "{activity}");
+    }
+    a.ui.rows[0].activity = "idle".into();
+    frame(&mut a);
+    assert!(!a.turn_runs(), "no turn runs, so nothing is there to stop");
+    a.ui.rows[0].background = 2;
+    a.ui.fixed_now = Some(300);
+    assert_eq!(line(&a).as_deref(), Some("… waiting for 2 tasks that it started"));
+    a.ui.fixed_now = Some(280 + 3720);
+    assert_eq!(line(&a), Some(format!("… waiting for 2 tasks that it started ({})", clock_text(3720))));
+    a.ui.rows[0].goal = "paused".into();
+    assert_eq!(line(&a).as_deref(), Some("The goal is paused"), "the line with the button of the goal stays");
+    a.ui.rows[0].goal = String::new();
+    a.ui.rows[0].held_by = "claude".into();
+    assert_eq!(line(&a), None, "another program has the conversation");
+}
+
+#[test]
+fn the_window_is_drawn_again_when_the_waiting_begins_ends_or_is_a_minute_older_and_not_every_second() {
+    let mut a = app(1.0, false);
+    a.session = "s1".into();
+    let status = |waits: bool| json!({"sessions": [{"session": "s1", "provider": "claude", "state": "running", "activity": "idle", "background": 1, "waiting": waits, "background_tasks": [{"what": "make", "kind": "command", "since": 990}]}]}).to_string(); // one minute of the clock, 1_020 to 1_079: the line of the limits is drawn again with each
+    for (now, waits, draws) in [(1_020, false, true), (1_021, true, true), (1_049, true, false), (1_050, true, true), (1_078, true, false), (1_079, false, true)] {
+        a.ui.fixed_now = Some(now);
+        a.dirty = false;
+        a.ui_status(&status(waits));
+        assert_eq!(a.dirty, draws, "{now} {waits}");
+    }
+}

@@ -36,6 +36,11 @@ impl App {
         self.selected_row().map(|r| (r.goal.clone(), r.held_by.clone()))
     }
 
+    /// The goal stands still and nothing works: the line is the goal's, with its button.
+    pub(crate) fn goal_stands(&self) -> bool {
+        stands(self.goal()).is_some() && !self.turn_runs()
+    }
+
     /// The line under the conversation: beside the words of a turn that works for the goal, or alone while the goal stands still.
     pub(crate) fn goal_line(&self, turn: Option<String>) -> Option<String> {
         match turn {
@@ -48,7 +53,7 @@ impl App {
     /// The button on that line (`row`: its top and bottom), after the words.
     pub(crate) fn draw_goal(&mut self, buf: &mut [u32], width: usize, height: usize, list_w: usize, s: f32, row: Option<(f32, f32)>) {
         self.ui.goal = None;
-        let stopped = stands(self.goal()).is_some() && !self.turn_runs() && !self.active_call_open() && !self.page_active() && self.newest_line().is_none();
+        let stopped = self.goal_stands() && !self.active_call_open() && !self.page_active() && self.newest_line().is_none();
         let Some((top, bottom)) = row.filter(|_| stopped) else { return };
         let Some(line) = self.status_line(false) else { return };
         let left = list_w as f32 + 4.0 * s;

@@ -186,7 +186,7 @@ impl App {
         let chats_changed = told(&self.ui.rows) != told(&rows);
         let front = self.front_state();
         self.ui.rows = rows; self.part_with_the_gone();
-        self.dirty |= front != self.front_state();
+        self.dirty |= front != self.front_state(); self.waiting_follow();
         if chats_changed {
             self.chats_follow();
         }
@@ -278,8 +278,7 @@ impl App {
         let turn = match (row.working_for(now), row.silent_for(now)) {
             (Some(w), Some(q)) => Some(format!("… no output for {} (working {})", clock_text(q), clock_text(w))),
             (Some(w), None) => Some(format!("… working ({}){}", clock_text(w), self.steps_so_far())),
-            _ if row.waits && self.turn_runs() => Some(format!("… waiting for {} that it started", if row.background == 1 { "the task".to_string() } else { format!("{} tasks", row.background) })),
-            _ => None,
+            _ => self.waiting_line(),
         };
         self.goal_line(self.helpers_line(turn))
     }

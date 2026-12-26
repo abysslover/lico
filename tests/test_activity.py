@@ -280,6 +280,7 @@ def test_the_button_and_the_escape_key_stop_the_turn_in_the_window_and_the_strip
             show(client, sid, 2)
             idle = ui(client, lambda u: "waiting | BG: 2" in u["header"])
             assert idle["turn_stop"] == {"runs": False, "rect": None}
+            assert idle["activity_line"].startswith("… waiting for 2 tasks that it started"), idle["activity_line"]   # M33-P03: its turn has ended, and the line over the input says what it waits for
             for n, press in enumerate(("button", "key"), 1):
                 begin(conn, sid, generation, "hang", f"h{n}")
                 state = ui(client, lambda u: u["turn_stop"]["rect"] and u["activity_line"])

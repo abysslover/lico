@@ -263,14 +263,14 @@ def test_mention_popup_shared_context_call_room_tab_sidebar_say_copy_and_hangup(
 
                 # 8. Click `Hang up` in the Call Room header and verify the room pauses (`paused == True`)!
                 w.click(*_centre(u_back["calls"]["hangup_rect"]))
-                u_paused = wait_for(
+                wait_for(
                     lambda: (u := w.ui())
                     and u["calls"]["detail"] is not None
                     and u["calls"]["detail"]["paused"] is True
                     and u["calls"]["detail"]["status"] == "paused"
+                    and any(t["call_id"] == call_id and t["status"] == "paused" for t in u["tabs"]["call_items"])  # the tab follows the next status of the host, the room its own answer
                     and u
                 )
-                assert any(t["call_id"] == call_id and t["status"] == "paused" for t in u_paused["tabs"]["call_items"])
 
                 # 9. Verify CLI (`lico call list|show|say|hangup|close`) and loopback HTTP (`/v1/calls...`) parity!
                 cli_list = json.loads(

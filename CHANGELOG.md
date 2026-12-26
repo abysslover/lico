@@ -9,6 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.78 — 2026-12-26 (`M33-P03`)
+
+- **The line over the box to write in says what a conversation waits for** also when its turn has ended and only a task in the background runs: `… waiting for the task that it started (12 m)`. Before, only the strip at the bottom said `waiting`.
+
 ## 0.10.77 — 2026-12-26 (`M33-P02`)
 
 - **The name of a picture in a decision card shows the picture** while the pointer is on it, as in a conversation: in the question that comes up by itself and in the Dashboard, also when the path takes several rows.

@@ -58,11 +58,38 @@ pub(crate) struct Board {
     pub(crate) button: Option<Rect>,
     rect: Option<Rect>,
     rows: Vec<String>,
+    /// The words of `waiting_line` at the last status.
+    waiting: Option<String>,
 }
 
 impl App {
     pub(crate) fn tasks(&self) -> &[Task] {
         self.selected_row().filter(|r| r.state == "running").map_or(&[], |r| &r.tasks)
+    }
+
+    /// What the line over the input says of a conversation that works at nothing and goes on by itself when what it started ends: also after its turn has ended (M33-P03). The time is the one of the
+    /// task that runs longest, in minutes: a server that never ends must not make the window draw every second. A goal that stands still and the helpers of agy have words of their own.
+    pub(crate) fn waiting_line(&self) -> Option<String> {
+        let row = self.selected_row().filter(|r| r.state == "running" && r.waits && r.approvals.is_empty() && r.held_by.is_empty())?;
+        let since = row.tasks.iter().filter(|t| t.ended.is_none() && t.since > 0).map(|t| t.since).min();
+        let said_by_helpers = since.is_none() && !row.helpers.is_empty();
+        if self.active_call_open() || self.page_active() || self.goal_stands() || said_by_helpers {
+            return None;
+        }
+        let what = if row.background == 1 { "the task".to_string() } else { format!("{} tasks", row.background) };
+        let time = match since.map_or(0, |at| self.clock_now().saturating_sub(at)) {
+            0..=59 => String::new(),
+            secs @ 60..=3599 => format!(" ({} m)", secs / 60),
+            secs => format!(" ({})", clock_text(secs)),
+        };
+        Some(format!("… waiting for {what} that it started{time}"))
+    }
+
+    /// A new status: the window is drawn again when the words are others than at the last one, so also when a minute has passed.
+    pub(crate) fn waiting_follow(&mut self) {
+        let line = self.waiting_line();
+        self.dirty |= line != self.ui.tasks.waiting;
+        self.ui.tasks.waiting = line;
     }
 
     pub(crate) fn tasks_open(&self) -> bool {
