@@ -1,7 +1,8 @@
 # M33-P03 Report: What A Conversation Waits For, Over The Input
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #103, main at 1f69c2b4
+- Version: 1.0.1
 - Plan: [M33-P03 plan](../../../plans/202612/20261226/20261226_55_M33-P03_waiting_over_the_input_plan.md) (1.0.0)
 - Branch: `phase/M33-P03-waiting-over-the-input`
 - Release: `lico 0.10.78`
