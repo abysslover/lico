@@ -1,7 +1,8 @@
 # M31-P20 Report: The Look From A File
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #99, main at fd2ad110
+- Version: 1.0.1
 - Plan: [M31-P20 plan](../../../plans/202612/20261226/20261226_47_M31-P20_the_look_from_a_file_plan.md) (1.0.0)
 - Branch: `phase/M31-P20-live-look`
 - Release: `lico 0.10.74`, `lico-gui-primitives 0.0.8`
