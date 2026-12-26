@@ -1,7 +1,8 @@
 # M33-P08 Report: Sessions Write To Each Other Without A Limit
 
 - Status: done (2026-12-27)
-- Version: 1.0.1
+- Published: 2026-12-27, pull request #108, main at f574a6e2
+- Version: 1.0.2
 - Plan: [M33-P08 plan](../../../plans/202612/20261227/20261227_01_M33-P08_no_limit_between_sessions_plan.md) (1.0.0)
 - Branch: `phase/M33-P08-no-limit-between-sessions`
 - Release: `lico 0.10.83`
