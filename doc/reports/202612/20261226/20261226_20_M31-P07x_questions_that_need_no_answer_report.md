@@ -1,7 +1,8 @@
 # M31-P07x Report: Questions that need no answer
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #86, main at 80fd141b
+- Version: 1.0.1
 - Plan: [M31-P07x plan](../../../plans/202612/20261226/20261226_19_M31-P07x_questions_that_need_no_answer_plan.md) (1.0.0)
 - Branch: `phase/M31-P07x-questions-that-need-no-answer`
 - Verdict: pending (the owner's try)
