@@ -1,7 +1,8 @@
 # M31-P14 Report: The Fast Loop
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #94, main at 60c622a6
+- Version: 1.0.1
 - Plan: [M31-P14 plan](../../../plans/202612/20261226/20261226_35_M31-P14_the_fast_loop_plan.md) (1.0.0)
 - Branch: `phase/M31-P14-the-fast-loop`
 
