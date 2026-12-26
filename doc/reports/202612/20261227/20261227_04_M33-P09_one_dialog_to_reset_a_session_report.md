@@ -1,7 +1,8 @@
 # M33-P09 Report: One Dialog To Reset A Session
 
 - Status: done (2026-12-27)
-- Version: 1.0.0
+- Published: 2026-12-27, pull request #109, main at 3445e5a9
+- Version: 1.0.1
 - Plan: [M33-P09 plan](../../../plans/202612/20261227/20261227_03_M33-P09_one_dialog_to_reset_a_session_plan.md) (1.0.0)
 - Branch: `phase/M33-P09-one-dialog-to-reset-a-session`
 - Release: `lico 0.10.84`
