@@ -6,11 +6,12 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 import pytest
 
-from lico_measure import ime
+from lico_measure import demo, ime
 from lico_measure.captures import LICO, ProductWindow
 from lico_measure.keyring_rig import PrivateKeyring
 from lico_measure.rig import REPO, short_base
@@ -176,3 +177,41 @@ def test_term_while_a_product_window_is_up_leaves_no_host_no_display_and_no_runt
         kill_by_pid([seen[name] for name in ("host", "window", "xvfb") if name in seen])
         if seen:
             subprocess.run(["rm", "-rf", seen["runtime"], seen["directory"]])
+
+
+def test_the_demo_window_goes_over_to_a_new_build_with_the_same_view_and_leaves_nothing_when_it_is_told_to_end():
+    """M31-P19: a build puts a new file at the place of the program; the demo starts from it, does the steps so far again, and its page has the new picture."""
+    folder = short_base("demo") / f"{os.getpid():x}"
+    folder.mkdir(mode=0o700, parents=True)
+    program = folder / "lico"
+    subprocess.run(["cp", str(LICO), str(program)], check=True)
+    proc = subprocess.Popen([sys.executable, "-m", "lico_measure.demo", "run", "--binary", str(program), "--folder", str(folder), "--port", "0"], cwd=REPO, stdout=subprocess.PIPE, text=True)
+    try:
+        address = proc.stdout.readline().strip()
+        first = json.loads(proc.stdout.readline())
+        assert demo.ask(folder, {"key": "ctrl+n"})["ok"] == 1 and demo.ask(folder, {"ui": "panel.title"})["said"] == "New session"
+        assert demo.ask(folder, {"tab": "no such"})["ok"] == 0, "a step that cannot be done is an answer and not the end"
+        subprocess.run(["cp", str(LICO), str(folder / "new")], check=True)
+        (folder / "new").replace(program)
+        second = json.loads(proc.stdout.readline())
+        assert second["picture"] > first["picture"] and demo.ask(folder, {"ui": "panel.title"})["said"] == "New session"
+        with urllib.request.urlopen(f"{address}next?after=0", timeout=10) as page:
+            assert json.loads(page.read())["said"] == second["of"]
+        with urllib.request.urlopen(f"{address}now.png", timeout=10) as picture:
+            assert picture.read(8) == b"\x89PNG\r\n\x1a\n"
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=15) == 0
+        assert not (folder / "demo.sock").exists()
+        assert not [p for p in Path("/proc").glob("[0-9]*/cmdline") if str(program).encode() in _bytes(p)], "a program of the demo is still there"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        subprocess.run(["rm", "-rf", str(folder)])
+
+
+def _bytes(path):
+    try:
+        return path.read_bytes()
+    except OSError:
+        return b""
