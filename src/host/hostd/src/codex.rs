@@ -637,7 +637,7 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
             "commandExecution" => {
                 record_text(s, "$ ", &text("/item/command"));
                 if let Some(link) = codex_mut(&mut s.codex) {
-                    link.commands.started(&text("/item/id"), &text("/item/command"));
+                    link.commands.started(&text("/item/id"), &text("/item/command"), crate::session::now_secs());
                 }
             }
             "fileChange" => {

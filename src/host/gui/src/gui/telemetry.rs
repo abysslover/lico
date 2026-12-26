@@ -25,8 +25,6 @@ pub struct TelemetryGeom {
     pub fill_level: &'static str,
     pub fill_rect: Option<Rect>, // where a click asks what is to be done about the conversation
     pub tokens_text: String,
-    pub quota_text: String,
-    pub quota_level: &'static str,
     pub cwd_text: String,
     pub global: bool,
     /// `M24-P11f`: the state part at the left of the strip (provider, account, state, mode, issue) and the notices after it, as drawn.
@@ -300,8 +298,6 @@ impl App {
             "context_level": g.fill_level,
             "context_rect": g.fill_rect,
             "tokens_text": g.tokens_text,
-            "quota_text": g.quota_text,
-            "quota_level": if g.quota_level.is_empty() { "unknown" } else { g.quota_level },
             "cwd_text": g.cwd_text,
             "global": g.global,
             "status_text": g.status_text,
@@ -313,7 +309,7 @@ impl App {
         })
     }
 
-    fn session_telemetry_parts(&self, row: &Row) -> (String, String, String, &'static str, Color, String, bool) {
+    fn session_telemetry_parts(&self, row: &Row) -> (String, String, String, bool) {
         let base_model = if !row.model.is_empty() {
             row.model.clone()
         } else if !row.chosen_model.is_empty() {
@@ -332,35 +328,6 @@ impl App {
             None => "Tok: in:-- out:--".to_string(),
         };
 
-        let now = self.clock_now();
-        let fb_pct = self.ui.quotas.get(&row.account).copied();
-        let fb_res = self.ui.quota_resets.get(&row.account).copied();
-        let w_pct = row.weekly_remaining_pct.or_else(|| fb_pct.and_then(|q| q.0));
-        let s_pct = row.short_remaining_pct.or_else(|| fb_pct.and_then(|q| q.1));
-        let w_res = row.weekly_resets_at.or_else(|| fb_res.and_then(|q| q.0));
-        let s_res = row.short_resets_at.or_else(|| fb_res.and_then(|q| q.1));
-
-        let mut qparts = Vec::new();
-        if let Some(s) = s_pct {
-            qparts.push(format!("5h:{s}%{}", fmt_reset(now, s_res)));
-        }
-        if let Some(w) = w_pct {
-            qparts.push(format!("Wk:{w}%{}", fmt_reset(now, w_res)));
-        }
-        let quota_text = if qparts.is_empty() { "Wk:--".to_string() } else { qparts.join(" / ") };
-        let min_pct = match (w_pct, s_pct) {
-            (Some(w), Some(s)) => Some(w.min(s)),
-            (Some(w), None) => Some(w),
-            (None, Some(s)) => Some(s),
-            (None, None) => None,
-        };
-        let (quota_level, quota_col) = match min_pct {
-            Some(p) if p < 10 => ("critical", Color::rgb(0xF6, 0x6E, 0x6E)),
-            Some(p) if p < 25 => ("low", Color::rgb(0xF5, 0xBD, 0x58)),
-            Some(_) => ("ok", Color::rgb(0x6B, 0xDC, 0x9B)),
-            None => ("unknown", Color::rgb(0x88, 0x94, 0xA4)),
-        };
-
         let global = row.is_global();
         let cwd_text = if row.provider == "local" {
             "Local (no files)".to_string()
@@ -377,7 +344,7 @@ impl App {
             format!("{host_prefix}{base}{branch}")
         };
 
-        (model_text, tokens_text, quota_text, quota_level, quota_col, cwd_text, global)
+        (model_text, tokens_text, cwd_text, global)
     }
 
     pub(crate) fn draw_telemetry_bar(
@@ -390,6 +357,7 @@ impl App {
         hint_y: f32,
     ) {
         self.ui.telemetry_geom = TelemetryGeom::default();
+        self.ui.tasks.button = None;
         if !self.show_telemetry_bar() || list_w >= width || hint_y <= telem_y {
             return;
         }
@@ -401,8 +369,9 @@ impl App {
             return;
         }
         let listed = parts.is_some();
+        let opens = !self.tasks().is_empty(); // M31-P16: `BG: 2` in the state opens the list of what runs
         let (fill_text, fill_level, fill_col) = fill_part(self.selected_row().and_then(|r| r.fill), self.selected_row().and_then(|r| r.compacts_at));
-        let (model_text, tokens_text, quota_text, quota_level, quota_col, raw_cwd, global) = parts.unwrap_or_else(|| (String::new(), String::new(), String::new(), "", Color::rgb(0, 0, 0), String::new(), false));
+        let (model_text, tokens_text, raw_cwd, global) = parts.unwrap_or_default();
         let s = self.ui.scale.max(1.0);
         let char_w = self.char_w() * s;
         // M25-P25: the key of the login of the session's account (red lost, green signed in, none when not known) stands first; the place of a Bot session is left out when the path bar says it
@@ -413,20 +382,23 @@ impl App {
         let hide_place = place_is_said_by_the_bar(global, &ssh_host);
         // the longest form of the state part that leaves the notices their columns and the folder its own
         let cols = |text: &str| super::display_cols(text);
-        let form = |fill: &str, model: &str| {
-            // (the columns kept for the folder are free when the path bar says it: how full the conversation is takes them before it takes any of the state's)
-            let fill = (cols(fill) + cols(super::statusline::SEP)).saturating_sub(if hide_place { super::statusline::CWD_COLS } else { 0 });
-            super::statusline::strip_form(&forms, &notices, (width - list_w) as f32 - key_w, s, char_w, listed.then(|| [cols(model), fill + cols(&tokens_text), cols(&quota_text)])).to_string()
+        let form_of = |forms: &[String], fill: &str, model: &str| {
+            // (the columns kept for the folder are free when the path bar says it: how full the conversation is and the tokens take them before they take any of the state's)
+            let fill = (cols(fill) + cols(super::statusline::SEP) + cols(&tokens_text)).saturating_sub(if hide_place { super::statusline::CWD_COLS } else { 0 });
+            super::statusline::strip_form(forms, &notices, (width - list_w) as f32 - key_w, s, char_w, listed.then(|| [cols(model), fill])).to_string()
         };
+        let form = |fill: &str, model: &str| form_of(&forms, fill, model);
         let short = fill_text.split(" (").next().unwrap_or_default();
         // an effort that nobody chose stands beside the model only when the state gives up nothing for it
         let bare = match self.selected_row().filter(|r| r.effort_own).and_then(|_| model_text.rsplit_once(" (")) {
             Some((name, effort)) if !effort.starts_with("default") => name.to_string(),
             _ => model_text.clone(),
         };
-        let status_text = form(short, &bare);
-        let model_text = if form(short, &model_text) == status_text { model_text } else { bare };
-        let fill_text = if form(&fill_text, &model_text) == status_text { fill_text } else { short.to_string() }; // the two sizes stand beside the percentage only when the state gives up nothing for them
+        // the two sizes stand beside the percentage when the state alone has room with them (M31-P16: before the names of the program and the account), or gives up nothing for them
+        let sized = form(&fill_text, &bare);
+        let least_fits = forms.last().is_some_and(|least| !form_of(&[least.clone(), String::new()], &fill_text, &bare).is_empty());
+        let (status_text, fill_text) = if least_fits || sized == form(short, &bare) { (sized, fill_text) } else { (form(short, &bare), short.to_string()) };
+        let model_text = if form(&fill_text, &model_text) == status_text { model_text } else { bare };
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;
@@ -459,7 +431,15 @@ impl App {
         }
         let head_texts = [(status_text.as_str(), super::statusline::STATE_INK)].into_iter().chain(notices.iter().map(|n| (n.as_str(), super::statusline::WARM_INK)));
         for (text, ink) in head_texts.filter(|(text, _)| !text.is_empty()) {
-            x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, text, ink);
+            let (before, mark, after) = if opens && ink == super::statusline::STATE_INK { super::super::tasks::around_mark(text).unwrap_or((text, "", "")) } else { (text, "", "") };
+            x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, before, ink);
+            if !mark.is_empty() {
+                let at = [x - 3.0 * s, telem_y + s, x + controls.width(fs, mark) + 3.0 * s, hint_y];
+                controls::fill(buf, width, height, at, super::super::tasks::FILL);
+                self.ui.tasks.button = Some(at);
+                x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, mark, super::super::tasks::INK);
+            }
+            x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, after, ink);
             x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, sep, sep_col);
         }
         if !listed {
@@ -474,8 +454,6 @@ impl App {
         x += fill_w;
         x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, sep, sep_col);
         x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, &tokens_text, tok_col);
-        x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, sep, sep_col);
-        x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, &quota_text, quota_col);
         if !hide_place {
             x += controls.text(fs, swash, buf, width, height, x, telem_y + s, clip_r, sep, sep_col);
         }
@@ -500,8 +478,6 @@ impl App {
             fill_level,
             fill_rect: Some(fill_rect),
             tokens_text,
-            quota_text,
-            quota_level,
             cwd_text: if hide_place { String::new() } else { raw_cwd },
             global,
             status_text,
@@ -509,43 +485,6 @@ impl App {
             key: mark.name(),
             key_rect,
         };
-    }
-
-    /// Renders a compact right-aligned multi-account quota summary on the bottom status bar when space permits.
-    pub(crate) fn draw_global_quota_summary(&mut self, buf: &mut [u32], width: usize, height: usize, hint_y: f32, left_used_px: f32) {
-        if !self.ui.workbench || !self.ui.menu || self.ui.quotas.is_empty() {
-            return;
-        }
-        let mut entries: Vec<(String, Option<u8>, Option<u8>)> = self
-            .ui
-            .quotas
-            .iter()
-            .map(|(acc, &(w, s))| (self.label_of(acc), w, s))
-            .collect();
-        entries.sort_by(|a, b| a.0.cmp(&b.0));
-        let parts: Vec<String> = entries
-            .into_iter()
-            .take(3)
-            .filter_map(|(lbl, w, s)| match (s, w) {
-                (Some(sv), Some(wv)) => Some(format!("{lbl} 5h:{sv}% Wk:{wv}%")),
-                (None, Some(wv)) => Some(format!("{lbl} Wk:{wv}%")),
-                (Some(sv), None) => Some(format!("{lbl} 5h:{sv}%")),
-                (None, None) => None,
-            })
-            .collect();
-        if parts.is_empty() {
-            return;
-        }
-        let summary = parts.join("  /  ");
-        let s = self.ui.scale.max(1.0);
-        let Some(fs) = self.font_system.as_mut() else { return };
-        let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
-        let controls = &mut self.ui.controls;
-        let tw = controls.width(fs, &summary);
-        let x = width as f32 - 8.0 * s - tw;
-        if x > left_used_px + 24.0 * s {
-            controls.text(fs, swash, buf, width, height, x, hint_y, width as i32, &summary, Color::rgb(0x8E, 0xA8, 0xC4));
-        }
     }
 }
 
@@ -616,7 +555,7 @@ mod tests {
         a.session = "s".into();
         a.ui.rows = vec![crate::gui::ui::Row { session: "s".into(), provider: "local".into(), chosen_model: "qwen-small".into(), state: "running".into(), ..Default::default() }];
         let parts = a.session_telemetry_parts(&a.ui.rows[0].clone());
-        assert_eq!((parts.0.as_str(), parts.5.as_str()), ("qwen-small", "Local (no files)"));
+        assert_eq!((parts.0.as_str(), parts.2.as_str()), ("qwen-small", "Local (no files)"));
         a.focus_active_session_dir();
         assert_eq!(a.ui.flash.as_deref(), Some("A local session has no folder."));
     }

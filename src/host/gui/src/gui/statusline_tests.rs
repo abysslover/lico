@@ -168,8 +168,8 @@ fn the_strip_gives_each_part_its_columns_and_the_state_takes_the_longest_form_th
     assert_eq!(display_cols(SEP), SEP_COLS, "the separator of the strip is as wide as the number says");
     let forms = ["claude | Work | idle | mode auto".to_string(), "claude | Work | idle".to_string(), "idle".to_string()];
     assert_eq!(forms.iter().map(|f| display_cols(f)).collect::<Vec<_>>(), [32, 20, 4]);
-    let listed = Some([10, 8, 6]); // the model, the tokens and the quota: 24 columns, 3 separators of 5 and 20 for the folder keep 59 of the strip
-    let at = |px: f32, notices: &[&str], parts: Option<[usize; 3]>| {
+    let listed = Some([15, 14]); // the model and the tokens: 29 columns, 2 separators of 5 and 20 for the folder keep 59 of the strip
+    let at = |px: f32, notices: &[&str], parts: Option<[usize; 2]>| {
         let notices: Vec<String> = notices.iter().map(|n| n.to_string()).collect();
         strip_form(&forms, &notices, px, 1.0, 10.0, parts).to_string()
     };

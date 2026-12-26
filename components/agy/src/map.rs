@@ -19,6 +19,7 @@ pub const MAX_PROMPT: usize = 200;
 const MAX_RESULT_LINES: usize = 20;
 const MAX_PATCHES: usize = 8;
 const MAX_NAME: usize = 60;
+const MAX_TITLE: usize = 200;
 const MAX_ID: usize = 128;
 const MAX_OPTIONS: usize = 8;
 /// Approvals waiting at once; a request over this is cancelled at once.
@@ -201,6 +202,8 @@ pub struct Mapper {
     loading: HashSet<String>,
     /// Tool call id -> its result has been recorded.
     tools: HashMap<String, bool>,
+    /// What the calls that run are, in the program's words.
+    titles: HashMap<String, String>,
     /// Agent request ids (as JSON text) of permission requests waiting for the person.
     pending: HashSet<String>,
     /// Whether a permission request may be put to a person; when not, each one is refused with a line that says why.
@@ -212,12 +215,12 @@ pub struct Mapper {
 
 impl Mapper {
     pub fn new(ask: bool) -> Mapper {
-        Mapper { out: Mapped::default(), buffer: String::new(), methods: HashMap::new(), loading: HashSet::new(), tools: HashMap::new(), pending: HashSet::new(), ask, said: false, rests: false }
+        Mapper { out: Mapped::default(), buffer: String::new(), methods: HashMap::new(), loading: HashSet::new(), tools: HashMap::new(), titles: HashMap::new(), pending: HashSet::new(), ask, said: false, rests: false }
     }
 
     /// All that is kept between two messages, as words (`handed.rs`).
     pub fn said(&self) -> Value {
-        json!({"buffer": self.buffer, "methods": self.methods, "loading": self.loading, "tools": self.tools, "pending": self.pending, "ask": self.ask, "said": self.said, "rests": self.rests})
+        json!({"buffer": self.buffer, "methods": self.methods, "loading": self.loading, "tools": self.tools, "titles": self.titles, "pending": self.pending, "ask": self.ask, "said": self.said, "rests": self.rests})
     }
 
     pub fn of(said: &Value) -> Option<Mapper> {
@@ -227,6 +230,7 @@ impl Mapper {
             methods: serde_json::from_value(said["methods"].clone()).ok()?,
             loading: serde_json::from_value(said["loading"].clone()).ok()?,
             tools: serde_json::from_value(said["tools"].clone()).ok()?,
+            titles: serde_json::from_value(said["titles"].clone()).unwrap_or_default(),
             pending: serde_json::from_value(said["pending"].clone()).ok()?,
             ask: said["ask"].as_bool()?,
             said: said["said"].as_bool()?,
@@ -240,9 +244,18 @@ impl Mapper {
         if self.rests { self.tools.values().filter(|done| !**done).count() } else { 0 }
     }
 
+    /// The calls that `rests` counts: the number of each and what it is.
+    pub fn running(&self) -> Vec<(String, String)> {
+        let calls = self.tools.iter().filter(|(_, done)| self.rests && !**done);
+        let mut all: Vec<_> = calls.map(|(id, _)| (id.clone(), self.titles.get(id).cloned().unwrap_or_default())).collect();
+        all.sort();
+        all
+    }
+
     /// The turn is over: what it left open is not waited for.
     pub fn turn_over(&mut self) {
         self.tools.clear();
+        self.titles.clear();
         self.goes_on();
     }
 
@@ -327,11 +340,15 @@ impl Mapper {
         self.tools.insert(call_id.to_string(), false);
         let command = update.get("rawInput").and_then(|raw| raw.get("command")).and_then(Value::as_str);
         match (update.get("kind").and_then(Value::as_str), command) {
-            (Some("execute"), Some(command)) => self.out.emit_text("$ ", command),
+            (Some("execute"), Some(command)) => {
+                self.titles.insert(call_id.to_string(), first_chars(command, MAX_TITLE));
+                self.out.emit_text("$ ", command)
+            }
             _ => {
                 let title = update.get("title").filter(|t| t.as_str().is_some_and(|t| !t.trim().is_empty()));
                 let name = clip_name(title.or(update.get("kind")), MAX_NAME);
                 self.out.emit(&format!("[tool] {name}"));
+                self.titles.insert(call_id.to_string(), name);
             }
         }
         self.tool_update(update);
@@ -346,6 +363,7 @@ impl Mapper {
         }
         self.flush();
         self.tools.insert(call_id.to_string(), true);
+        self.titles.remove(call_id);
         if status == Some("failed") {
             self.out.emit("[tool error]");
         }

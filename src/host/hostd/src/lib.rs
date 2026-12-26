@@ -58,6 +58,7 @@ pub mod ident;
 pub mod ipc;
 mod llm;
 mod lifecycle;
+mod limits; // what is left of the limits of every program, for the last line of the window (M31-P16)
 pub mod local;
 mod login;
 mod mcp;

@@ -1,6 +1,6 @@
 # Lico control protocol v1 (M01-P02 S01)
 
-Version: 0.1.39
+Version: 0.1.40
 
 Status: proposed with M01-P02; the Python reference in `src/lico_host` is the
 oracle and `src/lico_protocol/v1.py` holds the machine-readable schemas.
@@ -332,3 +332,11 @@ characters); a finished goal and none are both absent. There is no operation of 
 `thread/settings/update`) and is not sent as words. `session.interrupt` pauses an active goal before it ends the turn.
 
 A conversation that another process has may be opened (`session.create` with `resume`): the session is there, `disconnected` and with `held_by`, and no program is started for it until the other lets go.
+
+## The background tasks and the limits (note 0.1.40, M31-P16)
+
+A running session whose program names its background tasks carries `"background_tasks": [{"what", "kind", "since", "ended"?}]` in `status`: the ones that run (at most 24), then the last
+five that ended (`ended` is there only for those). `what` is the command or the title, `kind` one of `command`, `agent`, `tool`, `task`, and both times are seconds of the epoch.
+
+The top level of `status` carries `"limits": [{"provider", "account"?, "label"?, "usage"}]`: what is left of the limits of each program, once for each account that is known, in the order
+Claude Code, Codex, agy. `usage` has the fields of `account_usage`, or is null while the program has not said it. The host keeps the last word of each program in the owner-only file `limits.json` of its state folder.

@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.71 — 2026-12-26 (`M31-P16`)
+
+- **What is left of the limits stands on the last line of the window, for Claude Code, Codex and agy.** It is always there, in the colour of what is left and with the time until it begins anew: `claude Wk:87% (2d5h)  /  codex 5h:40% (1h12m) Wk:69% (3d2h)  /  agy ...`. The strip under the conversation says it no more and has room for the rest. The last known numbers are there at once after a restart.
+- **A click on `BG: 1` shows what runs in the background:** the command, how long it runs, and the last five that ended. Esc or a second click hides the list.
+
 ## 0.10.70 — 2026-12-26 (`M31-P15`)
 
 - **Every session knows the Dashboard (대시보드).** Claude, Codex and agy are told at their start that a question of their work goes there as a card. A session that asks in the text of its answer instead, with no open card, is told once to put it on the Dashboard; the line is in the conversation as `[from lico | time | dashboard]`.

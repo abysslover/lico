@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 6.7,
-    "peak_mib": 179.6,
-    "wall_s": 10.47
+    "compile_s": 6.0,
+    "peak_mib": 225.7,
+    "wall_s": 11.17
   },
   "date": "2026-12-26",
-  "hash": "b4be280e9d729fe5d89b2709747f1a3eac4a1b5658550b6d2ff024c44979509e",
+  "hash": "5282b83f1520986b37b967d7f6209de96a879618a35c8d76a8f0618a0f035e38",
   "inputs": {
     "dependencies": [
       {
@@ -18,7 +18,7 @@
         "name": "lico-frame"
       },
       {
-        "hash": "adc546dcb7b2dedece9495890ecd3e153e7037c6bc626b413d920ba62e0442c4",
+        "hash": "8b32ddf10caaf289ed52388f4665dcb357cb24185f939c644691de148a1847ed",
         "name": "lico-host-fs"
       },
       {
@@ -164,7 +164,7 @@
     "ignored": 0,
     "passed": 62
   },
-  "surface_hash": "b4be280e9d729fe5d89b2709747f1a3eac4a1b5658550b6d2ff024c44979509e",
+  "surface_hash": "5282b83f1520986b37b967d7f6209de96a879618a35c8d76a8f0618a0f035e38",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.7"
 }

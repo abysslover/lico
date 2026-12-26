@@ -71,6 +71,8 @@ const QUEUE: usize = 1024;
 /// The whole environment of the program: the directories it looks in for its own sign-in and settings are the person's own, and nothing else is passed.
 const KEPT_ENV: [&str; 7] = ["PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"];
 /// What is always put after the arguments the host was given: the mode of the program, and no telemetry. `--dangerously-skip-permissions` is never passed.
+/// The most that is read of the program's words about the limits.
+const USAGE_MOST: u64 = 256 * 1024;
 const FIXED_ARGS: [&str; 2] = ["acp", "--disable-telemetry"];
 /// The name of the one MCP server the host gives the program (M25-P40), and so the first part of the name the program shows the tool under: `mcp_<server>_<tool>` (measured with the real program, M25-P39).
 pub const SERVER: &str = "lico";
@@ -168,8 +170,15 @@ impl Agy {
     /// The command of one session. `home` is the home of the account the session is bound to (`M25-P11`): the program then runs in it, as the sign-in of that account does, and no place of the
     /// person's own (the `XDG_*` names) reaches it, so that what it keeps under its home is the account's and nothing else is read. With no account the person's own places are passed as before.
     fn command(&self, workspace: &Path, home: Option<&Path>, session: &str) -> Command {
+        let mut command = self.program_in(workspace, home, &FIXED_ARGS);
+        command.env("LICO_SESSION", session);
+        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        command
+    }
+
+    fn program_in(&self, folder: &Path, home: Option<&Path>, words: &[&str]) -> Command {
         let mut command = Command::new(&self.program);
-        command.args(&self.args).args(FIXED_ARGS).current_dir(workspace).env_clear();
+        command.args(&self.args).args(words).current_dir(folder).env_clear();
         let passed: &[&str] = if home.is_some() { &["PATH", "LANG"] } else { &KEPT_ENV };
         for key in passed {
             if let Some(value) = std::env::var_os(key) {
@@ -179,9 +188,26 @@ impl Agy {
         if let Some(home) = home {
             command.env("HOME", home);
         }
-        command.env("LICO_SESSION", session);
-        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         command
+    }
+
+    /// What is left of the person's limits, in the program's own words (`agy usage --json`, M31-P16). Measured with 1.6.4: it takes about four seconds, starts no conversation and spends no turn.
+    /// None when it does not answer within `wait`, or with something that is no JSON.
+    pub fn usage(&self, home: Option<&Path>, wait: Duration) -> Option<Value> {
+        let mut command = self.program_in(&std::env::temp_dir(), home, &["usage", "--json"]);
+        command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+        let mut child = lico_procs::spawn_provider_process(command).ok()?;
+        let stdout = child.stdout.take()?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut said = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut std::io::Read::take(stdout, USAGE_MOST), &mut said);
+            let _ = tx.send(said);
+        });
+        let said = rx.recv_timeout(wait).ok();
+        unsafe { kill(-(child.id() as i32), 9) }; // its own group: nothing it started stays
+        let _ = child.wait();
+        serde_json::from_slice(&said?).ok()
     }
 
     /// Starts the program for one session and returns the handle the driver port gives to the host. The surface is held no longer than the start: it is dropped when the start is refused and

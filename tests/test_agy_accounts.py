@@ -188,3 +188,31 @@ def test_the_two_roles_of_the_orchestrator_are_read_from_and_written_to_the_sett
             assert not [m for m in lines_of(received) if m.get("method") == "session/set_config_option"], "nothing is said to the program: it has no option for a role"
         finally:
             host.stop()
+
+
+def test_the_limits_of_agy_are_asked_of_its_own_command_and_the_last_word_of_a_program_outlives_the_host():
+    """M31-P16: `agy usage` is asked beside the session, for the account and for the person's own sign-in; the last line of the window shows it at once after a restart."""
+    with private_dir() as directory:
+        folder = folder_in(directory)
+        host, _, _ = host_with(directory)
+        try:
+            conn = Conn(host.socket)
+            who = account(conn, "One", provider="agy")
+            new_agy(conn, folder)
+
+            def told(conn=conn):
+                reply = conn.call(op="status")
+                assert v1.validate_response("status", reply) == []
+                return next((x for x in reply.get("limits", []) if x.get("account") == who and x["usage"]), None)
+
+            said = wait_for(told)
+            assert (said["provider"], said["usage"]["weekly_remaining_pct"], said["usage"]["short_remaining_pct"]) == ("agy", 86, 98), said
+            assert said["usage"]["weekly_resets_at"] > said["usage"]["short_resets_at"] > 0
+            kept = wait_for(lambda: next(Path(directory).rglob("limits.json"), None))
+            assert kept.stat().st_mode & 0o777 == 0o600
+            host.stop()
+            host, _, _ = host_with(directory)
+            again = Conn(host.socket)
+            assert wait_for(lambda: told(again))["usage"]["weekly_remaining_pct"] == 86
+        finally:
+            host.stop()

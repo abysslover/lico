@@ -2,7 +2,7 @@
 //! runs, the cards that wait for the person, the inputs that were taken once already and the exchange with another session. What the registry keeps comes from the registry and is not said
 //! here. A word that a later build adds is absent for an earlier one, and then has its usual value.
 
-use super::{InputState, Looked, Session};
+use super::{tasks::Tasks, InputState, Looked, Session};
 use crate::grants::Grant;
 use crate::peer_turn::{DeferredReply, PeerTurn, Turn};
 use crate::pending_state::{known_tool, Held, Pending, Record};
@@ -22,7 +22,7 @@ impl Session {
     /// Everything of this session that is in memory alone. The program's own link is its adapter's to say.
     pub fn hand_over(&self) -> Value {
         json!({
-            "busy": self.busy, "busy_since": self.busy_since, "last_event_at": self.last_event_at, "resting": self.resting, "background": self.background, "compacting": self.compacting,
+            "busy": self.busy, "busy_since": self.busy_since, "last_event_at": self.last_event_at, "resting": self.resting, "background": self.background, "tasks": self.tasks.said(), "compacting": self.compacting,
             "model": self.model, "account_issue": self.account_issue, "state_at": self.state_at, "finished_seq": self.finished_seq,
             "unshown": self.unshown, "looked": [json!(self.looked.failed), json!(self.looked.shown)],
             "approvals": self.approvals, "approval_counter": self.approval_counter,
@@ -36,6 +36,7 @@ impl Session {
         self.set_busy(said!(from, "busy"));
         (self.busy_since, self.last_event_at) = (said!(from, "busy_since"), said!(from, "last_event_at"));
         (self.resting, self.background, self.compacting) = (said!(from, "resting"), said!(from, "background"), said!(from, "compacting"));
+        self.tasks = Tasks::of(&from["tasks"]);
         (self.model, self.account_issue) = (said!(from, "model"), said!(from, "account_issue"));
         self.finished_seq = from["finished_seq"].as_i64().unwrap_or(-1).min(self.last_seq());
         self.unshown = said!(from, "unshown");

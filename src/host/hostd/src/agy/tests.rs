@@ -64,7 +64,7 @@ fn session_of(shared: &Arc<Shared>, id: &str, pid: u32) -> Arc<Mutex<Session>> {
 }
 
 fn surface(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> HostSurface {
-    HostSurface { shared: shared.clone(), session: session.clone(), tool: Mutex::new(None) }
+    HostSurface { shared: shared.clone(), session: session.clone(), agy: Arc::new(Agy::new("/bin/false".into(), Vec::new())), tool: Mutex::new(None) }
 }
 
 fn lines(session: &Arc<Mutex<Session>>) -> Vec<String> {

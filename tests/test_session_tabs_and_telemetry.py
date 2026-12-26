@@ -213,12 +213,23 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             assert uc["telemetry"]["tokens"] == {"input": 95700, "output": 85}
             assert uc["telemetry"]["tokens_text"] == "Tok: in:95.7k out:85"
             assert (uc["telemetry"]["context_text"], uc["telemetry"]["context_level"]) == ("Ctx:48% (95.7k/200k)", "ok")
-            assert "5h:93%" in uc["telemetry"]["quota_text"] and "Wk:78%" in uc["telemetry"]["quota_text"]
-            assert uc["telemetry"]["quota_level"] == "ok"
+            limits = {entry["who"]: entry["parts"] for entry in uc["limits"]["list"]}                       # M31-P16: on the last line of the window, once for each program
+            assert [(text.split(" ")[0], level) for text, level in limits["claude"]] == [("5h:93%", "ok"), ("Wk:78%", "ok")], limits
+            assert [(text.split(" ")[0], level) for text, level in limits["codex"]] == [("5h:85%", "ok"), ("Wk:8%", "critical")], limits
             assert uc["telemetry"]["cwd_text"] == "" and uc["telemetry"]["cwd_rect"] is None  # M27-P04: the folder is the path bar's alone
             assert uc["path_bar"]["text"] == str(proj), uc["path_bar"]
             if made["effort"]:
                 assert f"({made['effort'].capitalize()})" in uc["telemetry"]["model_text"]
+
+            # M31-P16: a click on the number of the background tasks says what they are, over the strip; Esc hides that and nothing else
+            assert conn.call(op="input", session=s_claude, generation=status_of(conn, s_claude)["generation"], request_id="bg", text="bg:2")["ok"] == 1
+            known = wait_for(lambda: (u := w.ui())["tasks"]["button"] and "BG: 2" in u["telemetry"]["status_text"] and u)
+            w.click(*_centre(known["tasks"]["button"]))
+            opened = wait_for(lambda: (u := w.ui())["tasks"]["open"] and len(u["tasks"]["rows"]) == 2 and u)
+            assert all(row.startswith("command | runs ") and row.endswith(" | wait") for row in opened["tasks"]["rows"]), opened["tasks"]
+            assert opened["tasks"]["rect"][3] <= opened["telemetry"]["rect"][1], "the strip stays in sight"
+            w.key("Escape")
+            assert wait_for(lambda: not (u := w.ui())["tasks"]["open"] and u)["selected"] == s_claude
 
             # Switch to Codex tab and check critical quota level + M-scale token formatting
             w.click(*_centre(w.tab(s_codex)["rect"]))
@@ -233,8 +244,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             wait_for(lambda: (p := w.ui()["panel"]) and p["title"] == "Context")     # it is over the person's limit: the question comes (M31-P07v)
             w.key("n")
             wait_for(lambda: w.ui()["panel"] is None)
-            assert "Wk:8%" in ux["telemetry"]["quota_text"]
-            assert ux["telemetry"]["quota_level"] == "critical"
+            assert ux["limits"]["text"] == uc["limits"]["text"], "it is about the accounts: another conversation changes nothing"
 
             # M27-P04: the strip's folder segment is gone (the path bar says the folder); the View menu's `Working directory files` opens the files at `proj`
             assert ux["telemetry"]["cwd_rect"] is None

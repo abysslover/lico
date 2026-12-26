@@ -187,7 +187,7 @@ fn serve(args: Vec<String>) {
         socket
     });
     chats::prewarm(&shared, std::sync::Arc::new(crate::chats_port::HostAccountsPort)); // the chat indexes of the homes that exist are built in the background, so the first list is ready
-    if let Some(state) = shared.cfg.registry_dir.parent() { chats::archived::open(state); } // before any session is listed or resumed
+    if let Some(state) = shared.cfg.registry_dir.parent() { chats::archived::open(state); crate::quota::open(state); } // before any session is listed or resumed
     chats::follow::start(shared.clone(), std::sync::Arc::new(crate::chats_port::HostAccountsPort)); // what another process says in a conversation that Lico shows is added to the tab (M25-P32)
     signin::refresh_all(&shared); // each account is asked once whether it is signed in (in the background; M25-P23)
     lico_archive::start_schedule(); // the copy of every conversation the programs keep: one pass a minute after start, then every half hour (only when a folder is set; M25-P29)
@@ -199,6 +199,7 @@ fn serve(args: Vec<String>) {
             std::thread::sleep(Duration::from_secs(1));
             let Some(_pass) = DOORS.enter() else { lico_procs::rest() }; // after the sleep: a change of the build waits for the work alone
             crate::vdisplay::sweep_idle();
+            crate::quota::keep();
             crate::ipc::keep_bots_alive(&shared); // a pinned Bot that is not running is brought back (M25-P28a)
             let sessions: Vec<_> = shared.sessions.read().unwrap().clone();
             for session in sessions {

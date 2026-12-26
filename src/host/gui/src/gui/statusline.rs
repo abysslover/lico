@@ -96,12 +96,12 @@ pub(crate) fn pick_form(forms: &[String], extra: usize, room: usize) -> &str {
     forms.iter().find(|f| cost(f) <= room).or(forms.last()).map_or("", String::as_str)
 }
 
-/// The form of the state part for a strip `strip_px` wide at scale `s` whose columns are `char_w` pixels: the strip keeps 12 units at its ends; the model, the
-/// tokens and the quota (`parts`, in columns; none for a session the host does not list) take theirs with their separators and the folder keeps `CWD_COLS`;
+/// The form of the state part for a strip `strip_px` wide at scale `s` whose columns are `char_w` pixels: the strip keeps 12 units at its ends; the model and
+/// the tokens (`parts`, in columns; none for a session the host does not list) take theirs with their separators and the folder keeps `CWD_COLS`;
 /// the notices take their columns before the state takes any.
-pub(crate) fn strip_form<'a>(forms: &'a [String], notices: &[String], strip_px: f32, s: f32, char_w: f32, parts: Option<[usize; 3]>) -> &'a str {
+pub(crate) fn strip_form<'a>(forms: &'a [String], notices: &[String], strip_px: f32, s: f32, char_w: f32, parts: Option<[usize; 2]>) -> &'a str {
     let room = ((strip_px - 12.0 * s) / char_w.max(1.0)) as usize;
-    let rest = parts.map_or(0, |p| p.iter().sum::<usize>() + 3 * SEP_COLS + CWD_COLS);
+    let rest = parts.map_or(0, |p| p.iter().sum::<usize>() + 2 * SEP_COLS + CWD_COLS);
     let extra: usize = notices.iter().map(|n| super::display_cols(n) + SEP_COLS).sum();
     pick_form(forms, extra, room.saturating_sub(rest))
 }

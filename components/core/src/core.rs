@@ -276,6 +276,9 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
         if s.background > 0 {
             entry["background"] = json!(s.background);
         }
+        if let Some(list) = s.tasks.json() {
+            entry["background_tasks"] = list;
+        }
         if if s.busy { s.resting } else { s.background > 0 } {
             entry["waiting"] = json!(true); // the agent works at nothing and goes on by itself when what it started ends (M31-P10)
         }

@@ -43,19 +43,19 @@ fn lico_server(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Option<(T
 
 /// The component `lico-agy` on the driver port: the two downcasts of the host's handles, and the surface of the session.
 pub struct Port {
-    agy: Agy,
+    agy: Arc<Agy>,
     kind: &'static str,
 }
 
 impl Port {
     pub fn new(program: PathBuf, args: Vec<String>) -> Port {
-        Port { agy: Agy::new(program, args), kind: "agy" }
+        Port { agy: Arc::new(Agy::new(program, args)), kind: "agy" }
     }
 
     /// A driver of another kind name (a test registers its own, so that tests do not share one).
     #[cfg(test)]
     fn with_kind(program: PathBuf, args: Vec<String>, kind: &'static str) -> Port {
-        Port { agy: Agy::new(program, args), kind }
+        Port { agy: Arc::new(Agy::new(program, args)), kind }
     }
 }
 
@@ -75,14 +75,14 @@ impl Driver for Port {
     fn start(&self, shared: &Opaque, session: &Opaque) -> Result<Box<dyn Link>, &'static str> {
         let shared: Arc<Shared> = shared.clone().downcast().map_err(|_| "bad_request")?;
         let session: Arc<Mutex<Session>> = session.clone().downcast().map_err(|_| "bad_request")?;
-        self.agy.start(Arc::new(HostSurface { shared, session, tool: Mutex::new(None) }))
+        self.agy.start(Arc::new(HostSurface { shared, session, agy: self.agy.clone(), tool: Mutex::new(None) }))
     }
 
     fn take_over(&self, shared: &Opaque, session: &Opaque, pid: u32, said: &Value, input: File, output: File) -> Result<Box<dyn Link>, &'static str> {
         let shared: Arc<Shared> = shared.clone().downcast().map_err(|_| "bad_request")?;
         let session: Arc<Mutex<Session>> = session.clone().downcast().map_err(|_| "bad_request")?;
         let tool = said["host"].as_str().map(|key| ToolKey(key.to_string()));
-        self.agy.take_over(Arc::new(HostSurface { shared, session, tool: Mutex::new(tool) }), pid, said, input, output)
+        self.agy.take_over(Arc::new(HostSurface { shared, session, agy: self.agy.clone(), tool: Mutex::new(tool) }), pid, said, input, output)
     }
 }
 
@@ -90,6 +90,7 @@ impl Driver for Port {
 struct HostSurface {
     shared: Arc<Shared>,
     session: Arc<Mutex<Session>>,
+    agy: Arc<Agy>,
     tool: Mutex<Option<ToolKey>>,
 }
 
@@ -150,6 +151,7 @@ impl Surface for HostSurface {
         let mut done = Applied::default();
         let mut asked_of = None;
         let mut peer_done = None;
+        let mut limits_of = None; // the conversation is open or a turn is over: the program is asked what is left (M31-P16)
         let mut turn_ended: Option<(String, Option<String>, Option<String>)> = None;
         {
             let mut s = self.session.lock().unwrap();
@@ -177,7 +179,10 @@ impl Surface for HostSurface {
                     Effect::Model(model) => s.model = Some(model),
                     Effect::Usage { input, output } => crate::tokens::observe_agy(&s.id, input, output),
                     Effect::Fill { used, size } => crate::tokens::observe_fill(&s.id, used, size),
-                    Effect::Offer(offer) => s.offered = lico_offered::Offered { said: std::mem::take(&mut s.offered.said), ..offer },
+                    Effect::Offer(offer) => {
+                        limits_of = Some(s.account.clone());
+                        s.offered = lico_offered::Offered { said: std::mem::take(&mut s.offered.said), ..offer };
+                    }
                     Effect::Commands(commands) => s.offered.said.commands = commands,
                     Effect::Chosen { token, what, value, result } => {
                         if let Ok(answer) = &result {
@@ -198,6 +203,7 @@ impl Surface for HostSurface {
                         s.peer_turn.merge_steered_turn();
                     }
                     Effect::Turn { ok, more } => {
+                        limits_of = Some(s.account.clone());
                         wire.turn_ended();
                         crate::tokens::agy_turn_ended(&s.id);
                         if !more {
@@ -229,12 +235,22 @@ impl Surface for HostSurface {
                         s.add_approval(number, approval.prompt);
                         asked_of = Some((s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
                     }
-                    Effect::Rests(calls) => (s.resting, s.background) = (calls > 0, calls as u32),
+                    Effect::Rests(calls) => {
+                        (s.resting, s.background) = (!calls.is_empty(), calls.len() as u32);
+                        let one = |(id, what)| crate::session::tasks::Task { id, what, kind: "tool", since: 0 };
+                        s.tasks.run_now(calls.into_iter().map(one).collect(), crate::session::now_secs());
+                    }
                     Effect::Fatal => done.fatal = true,
                 }
             }
         }
         crate::calls::deliver_peer_reply(&self.shared, peer_done);
+        if let Some(account) = limits_of {
+            let home = account.as_deref().and_then(|id| crate::accounts::of(&self.shared).lock().unwrap().homes(id)).map(|homes| homes.home);
+            if account.is_none() || home.is_some() {
+                crate::limits::ask_agy(&self.agy, account.as_deref(), home);
+            }
+        }
         if let Some((id, name, cwd)) = turn_ended {
             crate::notify::on_turn_finished(&self.shared, &id, name.as_deref(), cwd.as_deref());
         }

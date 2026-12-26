@@ -83,7 +83,15 @@ pub(crate) struct Board {
     rows: Vec<String>,
 }
 
-fn inside(r: Option<Rect>, (x, y): (f32, f32)) -> bool {
+/// A line of a list over the conversation: a name, how it stands (with its colour), and words.
+pub(crate) struct ListLine {
+    pub(crate) name: String,
+    pub(crate) state: String,
+    pub(crate) tone: Color,
+    pub(crate) text: String,
+}
+
+pub(crate) fn inside(r: Option<Rect>, (x, y): (f32, f32)) -> bool {
     r.is_some_and(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3])
 }
 
@@ -139,41 +147,48 @@ impl App {
     }
 
     /// The list, its last row on the line at `bottom`.
-    fn draw_helpers_list(&mut self, buf: &mut [u32], width: usize, height: usize, [left, bottom]: [f32; 2], s: f32) {
-        let (now, lh, char_w) = (self.clock_now(), self.line_h() * s, self.char_w() * s);
-        let list = self.helpers().to_vec();
+    fn draw_helpers_list(&mut self, buf: &mut [u32], width: usize, height: usize, at: [f32; 2], s: f32) {
+        let now = self.clock_now();
+        let tone = |doing| match doing {
+            Doing::Works => Color::rgb(0x7E, 0xE0, 0x9A),
+            Doing::Waits => Color::rgb(0xFF, 0xC8, 0x6B),
+            Doing::Done => Color::rgb(0x98, 0xA8, 0xBA),
+        };
+        let lines: Vec<ListLine> = self.helpers().iter().map(|h| ListLine { name: h.name.clone(), state: state_words(h, now), tone: tone(h.doing), text: h.text.clone() }).collect();
+        if let Some((rect, top, rows)) = self.draw_list_over(buf, (width, height), at, s, "Helpers of this conversation", &lines, self.ui.helpers.top) {
+            (self.ui.helpers.rect, self.ui.helpers.top, self.ui.helpers.rows) = (Some(rect), top, rows);
+        }
+    }
+
+    /// A list over the conversation, its last row at `bottom`, from the line `top` on when not all have room: where it stands, the first line it shows, and the lines it shows in words.
+    pub(crate) fn draw_list_over(&mut self, buf: &mut [u32], (width, height): (usize, usize), [left, bottom]: [f32; 2], s: f32, title: &str, list: &[ListLine], top: usize) -> Option<(Rect, usize, Vec<String>)> {
+        let (lh, char_w) = (self.line_h() * s, self.char_w() * s);
         let room = ((bottom - 120.0 * s) / lh).max(1.0) as usize;
         let shown = list.len().min(MOST).min(room);
-        let first = self.ui.helpers.top.min(list.len() - shown);
-        self.ui.helpers.top = first;
+        let first = top.min(list.len() - shown);
         let pop = [left + 4.0 * s, bottom - (shown as f32 + 1.0) * lh - 10.0 * s, (left + 1000.0 * s).min(width as f32 - 12.0 * s), bottom - 2.0 * s];
-        let Some(fs) = self.font_system.as_mut() else { return };
+        let fs = self.font_system.as_mut()?;
         let swash = self.ui.list_swash.get_or_insert_with(super::SwashCache::new);
         let controls = &mut self.ui.controls;
         controls::fill(buf, width, height, [pop[0] - 1.0, pop[1] - 1.0, pop[2] + 1.0, pop[3] + 1.0], 0xFF38_B2AC);
         controls::fill(buf, width, height, pop, 0xFF13_1E2A);
         controls::fill(buf, width, height, [pop[0], pop[1], pop[2], pop[1] + lh + 2.0 * s], 0xFF18_2938);
         let cols = ((pop[2] - pop[0] - 16.0 * s) / char_w).max(16.0) as usize;
-        let title = if list.len() > shown { format!("Helpers of this conversation: {} to {} of {}  -  the wheel shows more  -  Esc hides", first + 1, first + shown, list.len()) } else { "Helpers of this conversation  -  Esc hides".into() };
+        let title = if list.len() > shown { format!("{title}: {} to {} of {}  -  the wheel shows more  -  Esc hides", first + 1, first + shown, list.len()) } else { format!("{title}  -  Esc hides") };
         controls.text(fs, swash, buf, width, height, pop[0] + 8.0 * s, pop[1] + s, pop[2] as i32, &clip_cols(&title, cols), Color::rgb(0x64, 0xE2, 0xCB));
-        let (name_cols, state_cols) = ((cols / 4).clamp(8, 28), (cols / 4).clamp(10, 24));
+        let longest = |of: fn(&ListLine) -> &str| list.iter().map(|line| super::ui::display_cols(of(line))).max().unwrap_or(0);
+        let (name_cols, state_cols) = (longest(|line| &line.name).min((cols / 4).clamp(8, 28)), longest(|line| &line.state).min((cols / 4).clamp(10, 24)));
         let mut rows = Vec::new();
-        for (i, h) in list.iter().skip(first).take(shown).enumerate() {
+        for (i, line) in list.iter().skip(first).take(shown).enumerate() {
             let y = pop[1] + lh + 5.0 * s + i as f32 * lh;
-            let state = state_words(h, now);
-            let tone = match h.doing {
-                Doing::Works => Color::rgb(0x7E, 0xE0, 0x9A),
-                Doing::Waits => Color::rgb(0xFF, 0xC8, 0x6B),
-                Doing::Done => Color::rgb(0x98, 0xA8, 0xBA),
-            };
             let (x0, x1) = (pop[0] + 8.0 * s, pop[0] + 8.0 * s + (name_cols + 2) as f32 * char_w);
             let x2 = x1 + (state_cols + 2) as f32 * char_w;
-            controls.text(fs, swash, buf, width, height, x0, y, x1 as i32, &clip_cols(&h.name, name_cols), Color::rgb(0xEC, 0xF3, 0xFA));
-            controls.text(fs, swash, buf, width, height, x1, y, x2 as i32, &clip_cols(&state, state_cols), tone);
-            controls.text(fs, swash, buf, width, height, x2, y, pop[2] as i32, &clip_cols(&h.text, cols.saturating_sub(name_cols + state_cols + 4)), Color::rgb(0xB8, 0xC4, 0xD2));
-            rows.push(format!("{} | {state} | {}", h.name, h.text));
+            controls.text(fs, swash, buf, width, height, x0, y, x1 as i32, &clip_cols(&line.name, name_cols), Color::rgb(0xEC, 0xF3, 0xFA));
+            controls.text(fs, swash, buf, width, height, x1, y, x2 as i32, &clip_cols(&line.state, state_cols), line.tone);
+            controls.text(fs, swash, buf, width, height, x2, y, pop[2] as i32, &clip_cols(&line.text, cols.saturating_sub(name_cols + state_cols + 4)), Color::rgb(0xB8, 0xC4, 0xD2));
+            rows.push(format!("{} | {} | {}", line.name, line.state, line.text));
         }
-        (self.ui.helpers.rect, self.ui.helpers.rows) = (Some(pop), rows);
+        Some((pop, first, rows))
     }
 
     /// A press on the button or in the list. True when it was one: what lies under the list is not pressed.

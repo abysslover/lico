@@ -488,6 +488,13 @@ def main():
     if args.version:
         print(VERSION)
         return
+    if rest[-2:] == ["usage", "--json"]:                          # `agy usage --json`, as 1.6.4 answers it (measured 2026-12-26)
+        now, stamp = time.time(), lambda at: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at))
+        bucket = lambda window, left, after: {"id": window, "window": window, "remaining_fraction": left, "reset_time": stamp(now + after)}
+        groups = [{"name": "Gemini Models", "buckets": [bucket("weekly", 0.86, 2 * 86400 + 14 * 3600 + 60), bucket("5h", 0.98, 4 * 3600 + 54 * 60 + 30)]},
+                  {"name": "Claude and GPT models", "buckets": [bucket("weekly", 0.0, 86400)]}]
+        print(json.dumps({"command": {"name": "usage", "data": {"groups": groups}}, "num_turns": 0}))
+        return
     if args.received:
         with open(args.received, "a", encoding="utf-8") as f:
             f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "env": sorted(os.environ)}) + "\n")

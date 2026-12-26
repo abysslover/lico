@@ -45,6 +45,7 @@ pub struct Row {
     pub waits: bool, // the agent works at nothing now and goes on by itself when what it started ends (M31-P10)
     pub(crate) goal: String, // of a Codex conversation (M31-P13): `active`, or why it stands still
     pub(crate) helpers: Vec<super::super::helpers::Helper>, // the sub-agents and the swarm of an agy conversation (M31-P07z)
+    pub(crate) tasks: Vec<super::super::tasks::Task>, // what runs beside the conversation, and the last ones that ended (M31-P16)
     pub compaction: String, // `waits`: the conversation is made shorter when this turn ends; `runs`: it is being made shorter; else empty (M31-P07x)
     pub compacts_awaited: bool, // the program was asked for that and has not answered yet
     pub compacts_at: Option<u64>, // from how many tokens on the program makes the conversation shorter by itself, as the person set it there
@@ -197,7 +198,7 @@ impl Row {
             approvals, asks, makes, reads, real_screens, screen_tools,
             virtual_display: clean(&text("virtual_display")), issue: text("account_issue"), mode: text("mode"),
             compaction: text("compaction"), compacts_awaited: entry["context"]["compacts_awaited"] == true, compacts_at: entry["context"]["compacts_at"].as_u64().filter(|&at| at > 0),
-            goal: super::super::goal::of(entry), helpers: super::super::helpers::of(entry), background: number("background") as u32, waits: entry["waiting"] == true, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
+            goal: super::super::goal::of(entry), helpers: super::super::helpers::of(entry), tasks: super::super::tasks::of(entry), background: number("background") as u32, waits: entry["waiting"] == true, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
             workspace: entry["workspace"].as_str().map(str::to_string), cwd: clean(&text("cwd")), name: clean(&text("name")), auto_title: clean(&text("auto_title")), last_active_at,
             finished_seq: entry["finished_seq"].as_i64().filter(|&n| n >= 0),
             worktree_branch: clean(entry["worktree"]["branch"].as_str().unwrap_or("")),

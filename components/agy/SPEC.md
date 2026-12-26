@@ -1,4 +1,4 @@
-# lico-agy 0.0.12: the specification
+# lico-agy 0.0.13: the specification
 
 **Purpose.** Run `agy acp` (Antigravity's program) as a session: start it as the person with a minimal environment and never the flag that skips its permissions, speak the Agent Client Protocol to it in the order the protocol needs (nothing before `initialize` is answered, the conversation opened before the first prompt, the person's words sent into the turn that runs and other inputs queued behind it, a deadline for what must be answered), map what it says to plain transcript lines and approvals with a cap on every size, keep a queue of 16, answer an approval once and never wider than that one request, switch the model and the effort, and end the process group with the conversation. It owns no session, account, registry, notice or tool: whatever has to reach the host goes through the port `Surface`, which the host implements for one session.
 
@@ -57,6 +57,8 @@ A change of what is sent to the program (a request, its order, its `clientInfo`)
 Unit tests (`src/tests.rs` and `src/tests/`, 48): the mapping (bounds, records, approvals, answers), the order of the conversation without a process, the deadlines (20 s and 60 s), the note and the servers of a conversation, the environment of the program and the queue of the handle, and an id the program uses again in a later turn. The contract (`tests/contract.rs`, 19): a shell script as the program and a recording surface as the host: the order of the start and the version, the arguments and the folder of the program, the note with the first prompt only, a turn in order, an approval put to the person and answered once, an approval decided at once, a request that the reader cut refused, a switch, the queue of 16 and a full queue that uses up nothing, a refused start, the end of the output (what was said and not ended, the inputs that never reached the program, a switch nobody answered), the stop of the handle, the environment, a line too long (held and cut, and one that is no whole message). What the host does with a batch of effects (the log, the state, the approvals, the key of the tool, the process that becomes the session's, the Port, one real round through the component with a shell script) and the mapping against the three files the Python reference is held to are tests of the host (13).
 
 ## Changes
+
+0.0.13: `Agy::usage` asks the program for its limits with `agy usage --json`, which is no turn; `Effect::Rests` names the calls that run on, each with its title (M31-P16).
 
 0.0.12: `Agy::take_over` and `Link::hand_over`: a program goes on through a change of the host's build, with its turn, its approvals and the inputs that wait; `Surface::said` is what the host's side needs again (M31-P12).
 

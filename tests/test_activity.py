@@ -253,13 +253,14 @@ def test_the_background_tasks_of_a_session_are_in_its_status_until_the_program_s
             assert "background" not in status_of(conn, sid)
             begin(conn, sid, generation, "bg:3", "a")
             wait_for(lambda: status_of(conn, sid).get("background") == 3 and not works(conn, sid))    # the one the program keeps for itself is not counted
+            assert [t["what"] for t in status_of(conn, sid)["background_tasks"]] == ["wait"] * 3                # M31-P16: what they are, for the list of the window
             assert v1.validate_response("status", conn.call(op="status")) == []
             begin(conn, sid, generation, "bg:0", "b")
             wait_for(lambda: "background" not in status_of(conn, sid))
             begin(conn, sid, generation, "bg:1", "c")
             wait_for(lambda: status_of(conn, sid).get("background") == 1)
             assert conn.call(op="session.close", session=sid, generation=generation)["ok"] == 1
-            assert "background" not in status_of(conn, sid)
+            assert "background" not in status_of(conn, sid) and "background_tasks" not in status_of(conn, sid)
             assert stop(conn, sid, status_of(conn, sid)["generation"]) == "session_disconnected"
         finally:
             host.stop()

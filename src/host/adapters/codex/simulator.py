@@ -289,8 +289,8 @@ def handle(message):
             u7 = int(parts[0])
             u5 = int(parts[1]) if len(parts) > 1 and parts[1] else 10
             active["rate_limits"] = {
-                "primary": {"usedPercent": u5, "windowDurationMins": 300, "resetsAt": 1794400000},
-                "secondary": {"usedPercent": u7, "windowDurationMins": 10080, "resetsAt": 1794950000},
+                "primary": {"usedPercent": u5, "windowDurationMins": 300, "resetsAt": int(time.time()) + 72 * 60 + 30},
+                "secondary": {"usedPercent": u7, "windowDurationMins": 10080, "resetsAt": int(time.time()) + 77 * 3600 + 30},
             }
             notify("account/rateLimits/updated", {"rateLimits": active["rate_limits"]})
             notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "rl", "delta": f"quota updated: 7d used {u7}%\n"})

@@ -179,6 +179,7 @@ impl Part for HostWhole {
         reply.insert("settings".into(), serde_json::json!(crate::host_settings::status_json(&shared.cfg.handoff_dir)));
         reply.insert("real_screen".into(), serde_json::json!(crate::screen_tools_host::real_status_json(shared)));
         reply.insert("decisions".into(), crate::ipc::open_questions());
+        reply.insert("limits".into(), crate::limits::json(shared));
         reply.insert("pane_cues".into(), serde_json::json!(crate::pane::cues_json(shared)));
     }
     fn running_logins(&self, shared: &Shared) -> usize {

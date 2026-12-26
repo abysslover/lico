@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "lico"
-version = "0.10.70"
+version = "0.10.71"
 dependencies = [
  "lico-gui",
  "lico-host",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "lico-agy"
-version = "0.0.12"
+version = "0.0.13"
 dependencies = [
  "lico-agy-store",
  "lico-driver",
@@ -828,7 +828,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.29"
+version = "0.0.30"
 dependencies = [
  "lico-agy-store",
  "lico-bots",
@@ -885,7 +885,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui"
-version = "0.10.70"
+version = "0.10.71"
 dependencies = [
  "cosmic-text",
  "lico-browser-view",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host"
-version = "0.10.70"
+version = "0.10.71"
 dependencies = [
  "lico-agy",
  "lico-agy-store",
@@ -1026,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-guard"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "lico-core",
  "lico-host-guard",

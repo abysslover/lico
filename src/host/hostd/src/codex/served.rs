@@ -182,7 +182,7 @@ mod tests {
         one.pending = [(1, Pending::RateLimits), (2, Pending::Turn("r3".into())), (3, Pending::Compact(vec!["r4".into(), "r5".into()])), (4, Pending::Steer("r6".into(), "more".into())), (5, Pending::Interrupt), (6, Pending::Goal(goal::Step::On)), (8, Pending::Goal(goal::Step::Asked("r7".into(), true))), (9, Pending::Goal(goal::Step::Settings(Some("r8".into()), "a line".into())))].into();
         one.approval_map.insert(7, json!({"id": 3}));
         one.buffers.insert("i".into(), "half a li".into());
-        one.commands.started("c", "sleep 100");
+        one.commands.started("c", "sleep 100", 5);
         one.commands.answered();
         one.commands.turn_over(true);
         let words = said(&one);
@@ -192,7 +192,7 @@ mod tests {
             v
         };
         assert_eq!(sorted(said(&two)), sorted(words.clone()));
-        assert_eq!((two.ready, two.commands.left(), two.goal_waits), (true, 1, true));
+        assert_eq!((two.ready, two.commands.left().len(), two.goal_waits), (true, 1, true));
         let mut unknown = words;
         unknown["pending"] = json!([[1, ["other"]]]);
         assert!(of(&unknown, mpsc::sync_channel(1).0, pipes()).is_none(), "a request this build does not know is not taken for another");

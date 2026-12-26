@@ -1,4 +1,4 @@
-# lico-core 0.0.29: the specification
+# lico-core 0.0.30: the specification
 
 **Purpose.** Hold the kernel of the host: the shared state and the operations on it (status, snapshot, input, create, close, delete, resume, stop, views), the session with its record, states, approvals and subscriptions, the two ports the host owns with their registries (`Program` for the provider programs, `Part` for the parts that take a share in the life of a session), the safe cell `Slot` in which each module of the host keeps its own value in the shared state, and the plain-data leaves the kernel is made of. It owns no provider, account, tool, window, sign-in, clipboard or call room: the host adds those through the two ports and the slots.
 
@@ -49,6 +49,8 @@ Dependency inversion with two ports the component owns (`Program`, `Part`) and a
 Unit tests (175: the operations of `core` with sessions that hold their lock (the stop also asks the parts to keep the registry, seen from a child process), the log of a session in files and in memory (`log_tests`, 4) and the echo of an input, the cards of the approvals and `waits_for_person`, `starts_later`, the two registries with fake programs and parts, the slot, the wire helpers, the flags, the stamps) and `tests/contract.rs` (11: the public names and each invariant through the public API only). The tests that need a module of the host (`hooks_tests`, `program_calls_tests`, `slot_tests`) stay in the host.
 
 ## Changes
+
+0.0.30: `session::tasks`: what a session runs beside its turns, one by one, with the last five that ended; `background_tasks` in the status; the list goes over to another build of the host (M31-P16).
 
 0.0.29: a turn keeps the end of what it said, and gives it once when it is over and answered no session (`PeerTurn::take_said`, `told_of_dashboard`, both of which go over to another build of the host); `Part::turn_over` and `hooks::turn_over` (M31-P15).
 

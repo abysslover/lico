@@ -26,7 +26,6 @@ impl App {
         let main_w = width.saturating_sub(list_w); let (gutter, col_px) = self.times_gutter(main_w, s); // M24-P11b: the room at the right for the time of each block of a session
         self.refresh_list();
         // what the main area says: the target beside the input, an approval modal if pending, the transcript window, the draft
-        let hint = self.hint_text(width, s);
         let text_w = main_w.saturating_sub((4 + 4) * s as usize + gutter); // the text starts 4 logical pixels right of the list and keeps 4 from the window edge
         let cols = (text_w as f32 / (self.char_w() * s)).max(10.0) as usize;
         let area_rows = ((height as f32 - chat_top) / lh) as usize;
@@ -38,7 +37,7 @@ impl App {
         let header = panel_view.as_ref().map_or_else(|| self.header_text(), |v| self.panel_header(v.0.clone()));
         let menu_open = self.ui.menu_open;
         let sb_mode = self.sidebar_shown();
-        let overlay_menu = menu_open.is_some() || self.files_host_popup_open() || self.sidebar_host_popup_open() || self.sidebar_bookmarks_popup_open() || self.active_call_open() || self.mention_popup_shown() || self.helpers_open() || self.ui.sandbox.is_some();
+        let overlay_menu = menu_open.is_some() || self.files_host_popup_open() || self.sidebar_host_popup_open() || self.sidebar_bookmarks_popup_open() || self.active_call_open() || self.mention_popup_shown() || self.helpers_open() || self.tasks_open() || self.ui.sandbox.is_some();
         let menu_sel = self.ui.menu_sel;
         let menu_entries = menu_open.map(|m| self.menu_rows(m)).unwrap_or_default();
         let tool_entries = if self.ui.menu { self.toolbar_entries() } else { Vec::new() };
@@ -340,7 +339,6 @@ impl App {
         // the permanent hint line, over whatever reaches the bottom row
         let hint_y = hint_y_f;
         controls::fill(&mut buf, width, height, [0.0, hint_y, width as f32, height as f32], 0xFF18_1E26);
-        let hint_w = controls.text(fs, swash, &mut buf, width, height, 4.0 * s, last_row_y, i32::MAX, &hint, hint_ink);
         if !sb_mode {
             memrow::draw_total(controls, fs, swash, &mut buf, width, height, [4.0 * s, hint_y - lh, list_w as f32 - 2.0, y], &total, hint_ink);
         }
@@ -350,7 +348,7 @@ impl App {
         }
         self.draw_telemetry_bar(&mut buf, width, height, list_w, telem_y_f, hint_y);
         self.draw_path_bar(&mut buf, width, height, hint_y, lh, s, show_telem.then_some([list_w as f32, telem_y_f, width as f32, hint_y]));
-        self.draw_global_quota_summary(&mut buf, width, height, last_row_y, 4.0 * s + hint_w);
+        self.draw_last_line(&mut buf, width, height, last_row_y, s);
         self.paint_main_overlays(&mut buf, width, height, list_w, s, (&frame, chat_top + lh, hint_y_f));
         self.draw_tab_bar(&mut buf, width, height, list_w, top, top + tab_h); self.draw_chat_edge(&mut buf, width, height, list_w, top + tab_h, s);
         self.draw_call_room_controls(&mut buf, width, height, list_w, chat_top);
@@ -360,6 +358,7 @@ impl App {
         self.draw_sidebar_bookmarks_popup(&mut buf, width, height); self.draw_dirmenu(&mut buf, width, height); self.draw_image_peek(&mut buf, width, height, (list_w as f32, chat_top, hint_y)); self.draw_chatmenu(&mut buf, width, height);
         self.draw_approval_modal(&mut buf, width, height, list_w, top, chat_top, hint_y);
         self.draw_over_chat(&mut buf, width, height, list_w, chat_top, if show_telem { telem_y_f } else { hint_y });
+        self.draw_tasks(&mut buf, width, height, [list_w as f32, telem_y_f], s);
         self.draw_llm_find(&mut buf, width, height, top, chat_top, hint_y);
         self.draw_sandbox_modal(&mut buf, (width, height), [top, chat_top, hint_y]);
         self.draw_top_bars(&mut buf, width, height, list_w as f32, menu_h, bar_h, menu_open, menu_sel, &menu_entries, &tool_entries);

@@ -10,6 +10,10 @@
 //! at least one rate-limit window for that account.
 
 use std::collections::HashMap;
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -39,7 +43,7 @@ fn now_secs() -> u64 {
 pub fn session_key(provider: &str, account: Option<&str>) -> String {
     match account.filter(|a| !a.is_empty()) {
         Some(id) => id.to_string(),
-        None if matches!(provider, "claude" | "codex") => format!("__unbound_{provider}__"),
+        None if matches!(provider, "claude" | "codex" | "agy") => format!("__unbound_{provider}__"),
         None => String::new(),
     }
 }
@@ -265,6 +269,13 @@ pub fn observe_claude_usage(key: &str, payload: &Value) {
         }
     }
 
+    put(key, weekly, short);
+}
+
+type Window = Option<(u8, Option<u64>)>;
+
+/// What a program said of its two windows; one it said nothing of stays as it was.
+fn put(key: &str, weekly: Window, short: Window) {
     if weekly.is_none() && short.is_none() {
         return;
     }
@@ -283,6 +294,53 @@ pub fn observe_claude_usage(key: &str, payload: &Value) {
         }
     }
     entry.updated_at = now_secs();
+}
+
+/// Record what `agy usage --json` said (M31-P16): groups of models with a window of a week and one of five hours each. The first group is agy's own models (Gemini), which a conversation
+/// uses unless the person chose another.
+pub fn observe_agy(key: &str, payload: &Value) {
+    let buckets = payload["command"]["data"]["groups"][0]["buckets"].as_array();
+    let window = |name: &str| {
+        let bucket = buckets?.iter().find(|b| b["window"] == name && b["disabled"] != true)?;
+        let left = bucket["remaining_fraction"].as_f64().filter(|f| f.is_finite())?;
+        Some(((left * 100.0).round().clamp(0.0, 100.0) as u8, bucket["reset_time"].as_str().and_then(parse_iso8601_ts)))
+    };
+    if !key.is_empty() {
+        put(key, window("weekly"), window("5h"));
+    }
+}
+
+/// Where the limits are kept over the end of the host, and what was last written there.
+static KEPT: Mutex<Option<(PathBuf, String)>> = Mutex::new(None);
+
+/// What the host before this one knew, from `limits.json` of its state folder (percentages and times, nothing of a sign-in), so that the window says it from its first moment on.
+pub fn open(state: &Path) {
+    let path = state.join("limits.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let known: HashMap<String, Value> = serde_json::from_str(&text).unwrap_or_default();
+    let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
+    for (key, said) in known {
+        let pct = |name: &str| said[name].as_u64().map(|n| n.min(100) as u8);
+        let entry = QuotaEntry { weekly_remaining_pct: pct("weekly_remaining_pct"), weekly_resets_at: said["weekly_resets_at"].as_u64(), short_remaining_pct: pct("short_remaining_pct"), short_resets_at: said["short_resets_at"].as_u64(), updated_at: said["updated_at"].as_u64().unwrap_or(0) };
+        guard.entry(key).or_insert(entry);
+    }
+    *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = Some((path, text));
+}
+
+/// Writes what is known when it changed since the last time (the host calls this about once a second).
+pub fn keep() {
+    let keys: Vec<String> = store().lock().unwrap_or_else(|e| e.into_inner()).keys().cloned().collect();
+    let all: std::collections::BTreeMap<String, Value> = keys.into_iter().map(|key| (key.clone(), usage_json(&key))).filter(|(_, said)| !said.is_null()).collect();
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((path, last)) = kept.as_mut() else { return };
+    let text = json!(all).to_string();
+    if text != *last && !(all.is_empty() && last.is_empty()) {
+        let part = path.with_extension("part");
+        let written = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&part).and_then(|mut file| file.write_all(text.as_bytes()));
+        if written.and_then(|()| std::fs::rename(&part, &*path)).is_ok() {
+            *last = text;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -312,6 +370,45 @@ mod tests {
         assert_eq!(u["short_resets_at"], json!(1_794_459_600));
         assert_eq!(u["weekly_resets_at"], json!(1_794_902_400));
         forget("ut-cusage-1");
+    }
+
+    #[test]
+    fn agy_says_a_week_and_five_hours_of_its_own_models_and_a_word_it_does_not_know_changes_nothing() {
+        let bucket = |window: &str, left: f64, more: &str| -> Value { serde_json::from_str(&format!(r#"{{"id": "x", "window": "{window}", "remaining_fraction": {left}{more}}}"#)).unwrap() };
+        let said = |buckets: Vec<Value>| json!({"command": {"data": {"groups": [{"name": "Gemini Models", "buckets": buckets}, {"name": "Claude and GPT models", "buckets": [bucket("weekly", 0.0, "")]}]}}});
+        observe_agy("ut-agy", &said(vec![bucket("weekly", 0.864, r#", "reset_time": "2026-11-17T08:00:00Z""#), bucket("5h", 0.98, "")]));
+        let u = usage_json("ut-agy");
+        assert_eq!((&u["weekly_remaining_pct"], &u["weekly_resets_at"], &u["short_remaining_pct"], u.get("short_resets_at")), (&json!(86), &json!(1_794_902_400), &json!(98), None));
+        observe_agy("ut-agy", &said(vec![bucket("weekly", 0.5, r#", "disabled": true"#), bucket("5h", 7.0, "")]));
+        observe_agy("ut-agy", &json!({"error": "not signed in"}));
+        let u = usage_json("ut-agy");
+        assert_eq!((&u["weekly_remaining_pct"], &u["short_remaining_pct"]), (&json!(86), &json!(100)));
+        observe_agy("", &said(vec![bucket("5h", 1.0, "")]));
+        assert_eq!(session_key("agy", None), "__unbound_agy__");
+        assert_eq!((session_key("local", None), usage_json("")), (String::new(), Value::Null));
+        forget("ut-agy");
+    }
+
+    #[test]
+    fn the_limits_outlive_the_host_and_what_was_heard_since_is_not_taken_back() {
+        let state = std::env::temp_dir().join(format!("lico_limits_{}", lico_util::random::random_hex(6)));
+        std::fs::create_dir_all(&state).unwrap();
+        let file = state.join("limits.json");
+        std::fs::write(&file, r#"{"ut-kept": {"updated_at": 5, "weekly_remaining_pct": 40, "weekly_resets_at": 9}, "ut-heard": {"updated_at": 5, "short_remaining_pct": 1}}"#).unwrap();
+        put("ut-heard", None, Some((70, None)));
+        open(&state);
+        assert_eq!(usage_json("ut-kept"), json!({"updated_at": 5, "weekly_remaining_pct": 40, "weekly_resets_at": 9}));
+        assert_eq!(usage_json("ut-heard")["short_remaining_pct"], 70);
+        put("ut-kept", Some((39, None)), None);
+        keep();
+        let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!((&kept["ut-kept"]["weekly_remaining_pct"], &kept["ut-kept"]["weekly_resets_at"], &kept["ut-heard"]["short_remaining_pct"]), (&json!(39), &json!(9), &json!(70)));
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&file).unwrap().permissions()) & 0o777, 0o600);
+        *KEPT.lock().unwrap() = None;
+        for key in ["ut-kept", "ut-heard"] {
+            forget(key);
+        }
+        std::fs::remove_dir_all(&state).unwrap();
     }
 
     #[test]

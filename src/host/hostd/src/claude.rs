@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use lico_text::{clip, sanitize};
 use crate::core::{self, Shared};
 use lico_text::lines;
-use crate::session::{Session, State, MAX_APPROVALS};
+use crate::session::{tasks::Task, Session, State, MAX_APPROVALS};
 
 mod context;
 mod served;
@@ -120,9 +120,16 @@ fn make_way(link: &mut Link) {
     let _ = send(link, json!({"type": "control_request", "request_id": format!("lico-way-{}", lico_util::random::random_hex(4)), "request": {"subtype": "background_tasks"}}), None);
 }
 
-/// How many background tasks run, from the program's word that they changed, which names all of them; the ones it keeps for itself (`ambient`) are not the person's.
-fn background_of(message: &Value) -> u32 {
-    message["tasks"].as_array().map_or(0, |all| all.iter().filter(|t| t["ambient"] != true).count() as u32)
+/// The background tasks that run, from the program's word that they changed, which names all of them; the ones it keeps for itself (`ambient`) are not the person's.
+fn background_of(message: &Value) -> Vec<Task> {
+    let kind = |t: &Value| match t["task_type"].as_str() {
+        Some("local_bash") => "command",
+        Some(kind) if kind.contains("agent") => "agent",
+        _ => "task",
+    };
+    let text = |t: &Value, key: &str| t[key].as_str().unwrap_or("").to_string();
+    let one = |t: &Value| Task { id: text(t, "task_id"), what: text(t, "description"), kind: kind(t), since: t["start_time"].as_u64().unwrap_or(0) / 1000 };
+    message["tasks"].as_array().into_iter().flatten().filter(|t| t["ambient"] != true).map(one).collect()
 }
 
 fn record(s: &mut Session, line: &str) {
@@ -537,7 +544,10 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
                         }
                     }
                     Some("tool_use") => match (block["name"].as_str(), block["input"]["command"].as_str()) {
-                        (Some("Bash"), Some(command)) => record_text(&mut s, "$ ", command),
+                        (Some("Bash"), Some(command)) => {
+                            if let Some(call) = block["id"].as_str() { s.tasks.command_called(call, command); }
+                            record_text(&mut s, "$ ", command)
+                        }
                         (name, _) => {
                             record(&mut s, &format!("[tool] {}", clip(name.unwrap_or(""), 60)));
                             if name == Some("mcp__lico__send") {
@@ -606,9 +616,14 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             s.compacting = false;
             record(&mut s, crate::tokens::COMPACTED);
         }
-        Some("system") if message["subtype"] == "background_tasks_changed" => s.background = background_of(message),
-        Some("system") if message["subtype"] == "task_started" && message["is_backgrounded"] == false => {
-            if let Some(link) = claude_mut(&mut s.claude).filter(|link| link.words_wait) { make_way(link); } // it began after the words were sent
+        Some("system") if message["subtype"] == "background_tasks_changed" => {
+            let tasks = background_of(message);
+            s.background = tasks.len() as u32;
+            s.tasks.run_now(tasks, crate::session::now_secs());
+        }
+        Some("system") if message["subtype"] == "task_started" => {
+            if let (Some(call), Some(task)) = (message["tool_use_id"].as_str(), message["task_id"].as_str()) { s.tasks.call_became(call, task); }
+            if let Some(link) = claude_mut(&mut s.claude).filter(|link| link.words_wait && message["is_backgrounded"] == false) { make_way(link); } // it began after the words were sent
         }
         Some("result") => {
             crate::tokens::observe_claude_result(&s.id, message);

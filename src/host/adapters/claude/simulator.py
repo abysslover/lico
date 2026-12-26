@@ -526,12 +526,12 @@ def turn(message):
         u7_raw = float(parts[0])
         u7_frac = u7_raw if u7_raw <= 1.0 else u7_raw / 100.0
         out({"type": "rate_limit_event", "uuid": str(uuid.uuid4()), "session_id": session,
-             "rate_limit_info": {"status": "allowed" if u7_frac < 0.8 else "allowed_warning", "rateLimitType": "seven_day", "utilization": u7_frac, "resetsAt": 1794950000}})
+             "rate_limit_info": {"status": "allowed" if u7_frac < 0.8 else "allowed_warning", "rateLimitType": "seven_day", "utilization": u7_frac, "resetsAt": int(time.time()) + 77 * 3600 + 30}})
         if len(parts) > 1 and parts[1]:
             u5_raw = float(parts[1])
             u5_frac = u5_raw if u5_raw <= 1.0 else u5_raw / 100.0
             out({"type": "rate_limit_event", "uuid": str(uuid.uuid4()), "session_id": session,
-                 "rate_limit_info": {"status": "allowed", "rateLimitType": "five_hour", "utilization": u5_frac, "resetsAt": 1794400000}})
+                 "rate_limit_info": {"status": "allowed", "rateLimitType": "five_hour", "utilization": u5_frac, "resetsAt": int(time.time()) + 72 * 60 + 30}})
         say(f"quota updated: 7d used {int(round(u7_frac * 100))}%")
         out(result())
     elif text.startswith("tokens:"):

@@ -52,8 +52,8 @@ pub enum Effect {
     Commands(Vec<lico_offered::Command>),
     /// The answer of the program to a switch of the model or of the effort (`what` is `model` or `effort`, `value` what was asked): the host call waits for `token`.
     Chosen { token: String, what: String, value: String, result: Result<Value, String> },
-    /// The turn is open and the agent works at nothing: it waits for these many tool calls that run in the background (M31-P10; 0: it works again, or the turn ends).
-    Rests(usize),
+    /// The turn is open and the agent works at nothing: it waits for these tool calls, which run in the background (M31-P10): the number of each and what it is. None: it works again, or the turn ends.
+    Rests(Vec<(String, String)>),
     /// The connection cannot go on: the program is ended.
     Fatal,
 }
@@ -518,7 +518,7 @@ impl Conn {
     fn say_rest(&mut self, out: &mut Vec<Effect>) {
         let rests = self.mapper.rests();
         if std::mem::replace(&mut self.rests, rests) != rests {
-            out.push(Effect::Rests(rests));
+            out.push(Effect::Rests(self.mapper.running()));
         }
     }
 

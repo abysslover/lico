@@ -132,7 +132,7 @@ def test_the_strip_of_a_bots_place_session_shows_no_folder_and_no_place_word():
             # session that the left side does not follow is not pinned here: the old test reached the global scope by the pill `Bots  lico://bots`, which is gone.
             strip = home["telemetry"]
             assert strip["cwd_text"] == "" and strip["cwd_rect"] is None and strip["global"] is True, strip
-            assert strip["quota_text"] != "" and strip["model_text"] != "", "the rest of the strip is as it was"
+            assert strip["tokens_text"] != "" and strip["model_text"] != "", "the rest of the strip is as it was"
             assert home["path_bar"]["text"], "the bar is never empty"
             shot(w, "p25_4_bots_left_on_a_folder.png")
 
@@ -141,5 +141,5 @@ def test_the_strip_of_a_bots_place_session_shows_no_folder_and_no_place_word():
             home = wait_for(lambda: (x := w.ui()) and x["sidebar"]["tab"] == "bots" and x)
             strip = home["telemetry"]
             assert strip["cwd_text"] == "" and strip["cwd_rect"] is None and strip["global"] is True, strip
-            assert strip["quota_text"] != "" and strip["model_text"] != "", "the rest of the strip is as it was"
+            assert strip["tokens_text"] != "" and strip["model_text"] != "", "the rest of the strip is as it was"
             shot(w, "p25_5_bots_once.png")

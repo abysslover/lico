@@ -6,6 +6,8 @@ use std::collections::HashMap;
 
 use serde_json::{json, Value};
 
+use crate::session::tasks::Task;
+
 /// The most commands followed at once, and the most ends told in one message.
 const MOST: usize = 64;
 /// The end of a command's output that is told: the last lines, up to these many characters.
@@ -14,6 +16,8 @@ const COMMAND: usize = 300;
 
 struct Open {
     command: String,
+    /// When it began (unix seconds; 0: not known).
+    since: u64,
     /// It still ran when the answer that called it was complete: the call came back without its end.
     outlived: bool,
     /// A turn ended while it ran.
@@ -40,6 +44,7 @@ impl Commands {
     pub(super) fn said(&self) -> Value {
         json!({
             "open": self.open.iter().map(|(id, o)| (id, &o.command, o.outlived, o.left, o.quiet)).collect::<Vec<_>>(),
+            "since": self.open.iter().map(|(id, o)| (id.as_str(), o.since)).collect::<HashMap<_, _>>(), // (a word of its own: a build before this one said the five above)
             "ended": self.ended.iter().map(|end| (&end.text, end.answers)).collect::<Vec<_>>(),
             "tell": self.tell,
         })
@@ -48,16 +53,17 @@ impl Commands {
     pub(super) fn of(said: &Value) -> Option<Commands> {
         let open: Vec<(String, String, bool, bool, bool)> = serde_json::from_value(said["open"].clone()).ok()?;
         let ended: Vec<(String, u32)> = serde_json::from_value(said["ended"].clone()).ok()?;
+        let since: HashMap<String, u64> = serde_json::from_value(said["since"].clone()).unwrap_or_default();
         Some(Commands {
-            open: open.into_iter().map(|(id, command, outlived, left, quiet)| (id, Open { command, outlived, left, quiet })).collect(),
+            open: open.into_iter().map(|(id, command, outlived, left, quiet)| { let since = since.get(&id).copied().unwrap_or(0); (id, Open { command, since, outlived, left, quiet }) }).collect(),
             ended: ended.into_iter().map(|(text, answers)| End { text, answers }).collect(),
             tell: serde_json::from_value(said["tell"].clone()).ok()?,
         })
     }
 
-    pub(super) fn started(&mut self, id: &str, command: &str) {
+    pub(super) fn started(&mut self, id: &str, command: &str, now: u64) {
         if self.open.len() < MOST {
-            self.open.insert(id.to_string(), Open { command: command.to_string(), outlived: false, left: false, quiet: false });
+            self.open.insert(id.to_string(), Open { command: command.to_string(), since: now, outlived: false, left: false, quiet: false });
         }
     }
 
@@ -96,9 +102,11 @@ impl Commands {
         }
     }
 
-    /// How many run beside the turns.
-    pub(super) fn left(&self) -> u32 {
-        self.open.values().filter(|open| open.left).count() as u32
+    /// The ones that run beside the turns, the longest running first.
+    pub(super) fn left(&self) -> Vec<Task> {
+        let mut left: Vec<Task> = self.open.iter().filter(|(_, open)| open.left).map(|(id, open)| Task { id: id.clone(), what: open.command.clone(), kind: "command", since: open.since }).collect();
+        left.sort_by(|a, b| (a.since, &a.id).cmp(&(b.since, &b.id)));
+        left
     }
 
     /// What the agent is to be told now, once.
@@ -138,14 +146,20 @@ mod tests {
     #[test]
     fn a_command_that_ends_after_the_turn_is_told_once_and_counted_until_then() {
         let mut c = Commands::default();
-        c.started("c0", "sleep 5; echo DONE");
-        assert_eq!(c.left(), 0, "the turn that started it still runs");
+        c.started("c0", "sleep 5; echo DONE", 7);
+        assert_eq!(c.left(), [], "the turn that started it still runs");
         c.answered();
         c.answered();
         c.turn_over(true);
-        assert_eq!((c.left(), c.to_tell()), (1, None));
+        assert_eq!((c.left().len(), c.to_tell()), (1, None));
+        let left = |c: &Commands| c.left().into_iter().map(|t| (t.what, t.since)).collect::<Vec<_>>();
+        assert_eq!(left(&c), [("sleep 5; echo DONE".to_string(), 7)]);
+        let mut said = c.said();
+        assert_eq!(left(&Commands::of(&said).unwrap()), left(&c));
+        said.as_object_mut().unwrap().remove("since");
+        assert_eq!(left(&Commands::of(&said).unwrap()), [("sleep 5; echo DONE".to_string(), 0)], "a build of before says no start");
         c.ended("c0", Some(4), "BEGIN\nDONE\n", false);
-        assert_eq!(c.left(), 0);
+        assert_eq!(c.left().len(), 0);
         assert_eq!(c.to_tell().as_deref(), Some("The command you left running has ended: exit 4.\nCommand: sleep 5; echo DONE\nIts output:\n    BEGIN\n    DONE"));
         assert_eq!(c.to_tell(), None);
         c.ended("c0", Some(0), "", false);
@@ -156,12 +170,12 @@ mod tests {
     fn an_end_in_the_turn_is_told_only_when_no_later_answer_of_the_model_can_know_it() {
         // the order of the real program: a call's own answer is counted after its command, and the next answer knows the result
         let mut c = Commands::default();
-        c.started("c0", "ls");
+        c.started("c0", "ls", 7);
         c.ended("c0", Some(0), "a", true);
         c.answered();
         c.turn_over(true);
         assert_eq!(c.to_tell(), None, "it ended within its call, however often the program counts");
-        c.started("c0", "make");
+        c.started("c0", "make", 7);
         c.answered();
         c.ended("c0", Some(0), "a", true);
         c.answered();
@@ -169,14 +183,14 @@ mod tests {
         c.turn_over(true);
         assert_eq!(c.to_tell(), None, "the agent asked for it once more and was told");
         // it ended while the last answer was on its way
-        c.started("c1", "make");
+        c.started("c1", "make", 7);
         c.answered();
         c.ended("c1", Some(0), "", true);
         c.answered();
         c.turn_over(true);
         assert!(c.to_tell().is_some_and(|t| t.contains("Command: make")));
         // a program that counts no tokens says nothing of it: no guess
-        c.started("c2", "ls");
+        c.started("c2", "ls", 7);
         c.ended("c2", Some(0), "", true);
         c.turn_over(true);
         assert_eq!(c.to_tell(), None);
@@ -185,14 +199,14 @@ mod tests {
     #[test]
     fn what_a_stopped_turn_left_running_is_counted_and_wakes_nobody() {
         let mut c = Commands::default();
-        c.started("c0", "sleep 9");
-        c.started("c1", "true");
+        c.started("c0", "sleep 9", 7);
+        c.started("c1", "true", 7);
         c.answered();
         c.ended("c1", Some(0), "", true);
         c.turn_over(false);
-        assert_eq!((c.left(), c.to_tell()), (1, None));
+        assert_eq!((c.left().len(), c.to_tell()), (1, None));
         c.ended("c0", Some(0), "", false);
-        assert_eq!((c.left(), c.to_tell()), (0, None));
+        assert_eq!((c.left().len(), c.to_tell()), (0, None));
     }
 
     #[test]

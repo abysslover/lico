@@ -225,6 +225,7 @@ pub struct Session {
     pub last_event_at: u64, // when the provider last sent anything (unix seconds); meaningful while `busy`
     pub resting: bool, // the turn is open and the agent works at nothing: it waits for work of its own that runs beside it, as the program shows (agy, M31-P10); over with the turn
     pub background: u32, // the background tasks that run now, as the program last said (Claude's `background_tasks_changed`, M31-P07r); 0 when it says nothing of them
+    pub tasks: tasks::Tasks, // the same tasks one by one, with the last ones that ended (M31-P16)
     pub model: Option<String>, // the model the provider reported, never guessed
     pub account_issue: Option<String>, // what the provider reported about the account (authentication, limit); cleared by a successful turn
     pub broker_stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>, // ends the key broker of this session's provider
@@ -306,7 +307,7 @@ impl Session {
             agent_pid: 0,
             account: None,
             credential_generation: 0,
-            busy: false, resting: false, background: 0,
+            busy: false, resting: false, background: 0, tasks: tasks::Tasks::default(),
             busy_since: 0,
             last_event_at: 0,
             model: None,
@@ -385,6 +386,7 @@ impl Session {
             if state != State::Running {
                 self.peer_turn.reset_process();
                 self.background = 0; // they ended with the process
+                self.tasks.clear();
             }
             if state == State::Exited {
                 self.drop_requests(); // nobody is left to tell what became of them
@@ -634,6 +636,7 @@ impl Session {
     }
 }
 mod handed;
+pub mod tasks;
 #[cfg(test)] #[path = "session_log_tests.rs"] mod log_tests;
 #[cfg(test)] #[path = "session_queue_tests.rs"] mod queue_tests;
 #[cfg(test)] #[path = "session_rules_tests.rs"] mod rules_tests;

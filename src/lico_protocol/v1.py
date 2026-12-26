@@ -105,6 +105,8 @@ TOKENS = _obj({"input": {"type": INT, "minimum": 0}, "output": {"type": INT, "mi
 CONTEXT = _obj({"used": {"type": INT, "minimum": 0}, "size": {"type": [INT, "null"], "minimum": 1}}, {"compacts_at": {"type": INT, "minimum": 1}, "compacts_awaited": {"type": BOOL}})   # how full the conversation is: the tokens of its last request, and what the model holds (null: not told)
 HELPER = _obj({"name": {"type": STR, "max_length": 48}, "what": {"type": STR, "enum": ["swarm", "sub-agent"]}, "state": {"type": STR, "enum": ["works", "waits", "done"]}, "at": {"type": INT, "minimum": 0}, "text": {"type": STR, "max_length": 200}})   # one helper of an agy conversation (M31-P07z)
 
+BACKGROUND_TASK = _obj({"what": {"type": STR, "max_length": 240}, "kind": {"type": STR, "enum": ["command", "agent", "tool", "task"]}, "since": {"type": INT, "minimum": 0}}, {"ended": {"type": INT, "minimum": 0}})   # what runs beside the turns, and the last ones that ended (M31-P16)
+
 USAGE = {
     "type": "object",
     "required": {"updated_at": {"type": INT, "minimum": 0}},
@@ -116,6 +118,7 @@ USAGE = {
     },
 }
 USAGE_OR_NULL = {**USAGE, "type": ["object", "null"]}
+LIMIT = _obj({"provider": {"type": STR, "enum": ["claude", "codex", "agy"]}, "usage": USAGE_OR_NULL}, {"account": {"type": STR}, "label": {"type": STR, "max_length": 200}})   # the last line of the window (M31-P16)
 
 
 MAX_DIR_NAV = 48
@@ -256,7 +259,7 @@ REPLIES = {
                      "local_vision": {"type": BOOL},
                      "local_thinking": {"type": BOOL},
                      "local_response_format": {"type": STR, "enum": ["text", "json_object"]},
-                     "provider": {"type": STR, "enum": ["codex", "claude", "agy", "local"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "background": {"type": INT, "minimum": 1}, "waiting": {"type": BOOL}, "helpers": {"type": "array", "items": HELPER}, "compaction": {"type": STR, "enum": ["waits", "runs"]}, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
+                     "provider": {"type": STR, "enum": ["codex", "claude", "agy", "local"]}, "model": {"type": STR, "max_length": 60}, "mode": {"type": STR, "enum": ["auto", "default"]}, "activity": {"type": STR, "enum": ["working", "idle"]}, "account_issue": {"type": STR}, "state_at": {"type": INT, "minimum": 0}, "busy_since": {"type": INT, "minimum": 0}, "background": {"type": INT, "minimum": 1}, "background_tasks": {"type": "array", "items": BACKGROUND_TASK}, "waiting": {"type": BOOL}, "helpers": {"type": "array", "items": HELPER}, "compaction": {"type": STR, "enum": ["waits", "runs"]}, "last_event_at": {"type": INT, "minimum": 0}, "stalled": {"type": BOOL}, "credential_generation": {"type": INT, "minimum": 1},
                      "scratch": {"type": BOOL}, "cwd": {"type": STR, "max_length": MAX_PATH}, "workspace": {"type": STR, "max_length": 4096 + 130}, "name": {"type": STR, "max_length": MAX_NAME},
                      "auto_title": {"type": STR, "max_length": MAX_NAME}, "last_active_at": {"type": INT, "minimum": 0}, "tab_closed": {"type": BOOL}, "closed_by": {"type": STR, "max_length": 10}, "bot": {"type": STR, "min_length": 12, "max_length": 12}, "bot_pinned_at": {"type": INT, "minimum": 0}, "bot_dir_missing": {"type": BOOL}, "native": {"type": STR, "max_length": 200},
                      "account_usage": USAGE, "tokens": TOKENS, "context": CONTEXT,
@@ -274,7 +277,7 @@ REPLIES = {
                      "allowed": {"type": "array", "items": {"type": "object", "required": {"tool": {"type": STR, "enum": ["send", "history"]}, "to": {"type": STR, "max_length": 64}}}}}}}},    # what the person said yes to for as long as the session lives
                   {**COMMON_REPLY_OPTIONAL, "build": {"type": STR, "max_length": 32}, "renews": {"type": INT, "enum": [1]}, "logins_running": {"type": INT, "minimum": 0}, "host_memory": MEMORY, "machine_memory": {"type": "object", "required": {"available_kb": {"type": INT, "minimum": 0}, "total_kb": {"type": INT, "minimum": 1}}}, "context_limits": {"type": "object", "required": {"warn": {"type": INT, "minimum": 1}, "limit": {"type": INT, "minimum": 2}}}, "memory_limits": {"type": "object", "required": {"warn_mb": {"type": INT, "minimum": 1}, "limit_mb": {"type": INT, "minimum": 2}}, "optional": {"stall_s": {"type": INT, "minimum": 0}}},
                    "calls": {"type": "array", "items": CALL_SUMMARY_BODY},
-                   "settings": SETTINGS_BODY,
+                   "settings": SETTINGS_BODY, "limits": {"type": "array", "items": LIMIT},
                    "opened": _obj({"session": {"type": STR, "max_length": 64}, "at": {"type": INT, "minimum": 0}}, {"view": {"type": STR, "max_length": 64}}),   # the session of the last system notice the person clicked (M31-P07x)
                    "real_screen": {"type": "array", "items": _obj({"session": {"type": STR}, "name": {"type": STR, "max_length": MAX_NAME}, "seconds_left": {"type": INT, "minimum": 1}})},
                    "decisions": {"type": "array", "items": _obj({"dir": {"type": STR, "max_length": MAX_PATH}, "card": {"type": INT, "minimum": 1}, "title": {"type": STR, "max_length": 800}, "asker": {"type": STR, "max_length": 64}})},    # the open cards of every project: the window brings them up (M31-P07m)
