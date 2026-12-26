@@ -1,7 +1,8 @@
 # M32-P01 Report: A Files Window
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #100, main at 3b3b681f
+- Version: 1.0.1
 - Plan: [M32-P01 plan](../../../plans/202612/20261226/20261226_49_M32-P01_a_files_window_plan.md) (1.0.0)
 - Branch: `phase/M32-P01-files-window`
 - Release: `lico 0.10.75`, `lico-gui-filelist 0.0.1` (new), `lico-gui-primitives 0.0.9`, `lico-host-fs 0.0.10`, `lico-ssh 0.0.14`
