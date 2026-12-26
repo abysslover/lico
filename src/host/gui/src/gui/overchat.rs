@@ -98,7 +98,7 @@ impl App {
     /// The heading and the lines of the question of the context (`ctxask.rs` says what it offers).
     pub(crate) fn context_lines(&self, ask: &Ask) -> (String, Vec<Line>) {
         let plain = |text: String| Line { text, row: Row::Nothing, look: Look::Plain };
-        let Some(row) = self.ui.rows.iter().find(|r| r.session == ask.session) else { return ("Context".into(), vec![plain("  This session is gone.".into())]) };
+        let Some(row) = self.ui.rows.iter().find(|r| r.session == ask.session) else { return ("Reset session".into(), vec![plain("  This session is gone.".into())]) };
         let (said, choices) = question(row, ctxrow::limits().limit);
         let cols = match self.ui.over.size.1 {
             0 => 70, // before the first frame
@@ -106,16 +106,20 @@ impl App {
         };
         let _language = lang::scoped(self.ui.language); // (the rows of an explanation are as many for a press as they are for the eye)
         let mut lines = vec![plain(format!("  {said}")), plain("  Every answer reads all of it again: a long one is slower and costs more.".into()), plain(" ".into())];
-        for Choice { key, label, means, best } in choices {
+        for Choice { key, label, means, best, over } in choices {
+            if let Some(over) = over {
+                lines.push(plain(" ".into()));
+                lines.extend(wrap_cols(&lang::say(over), cols).into_iter().filter(|said| !said.is_empty()).map(|said| plain(format!("  {said}"))));
+            }
             let tag = if best { "Recommended".to_string() } else { String::new() };
             let text = format!("  {key}  {label}{}", if best { "   (recommended)" } else { "" });
             lines.push(Line { text, row: Row::Option(key.into()), look: Look::Radio { on: false, label: label.into(), tag, focused: false } });
-            for means in wrap_cols(&lang::say(&means), cols) {
+            for means in wrap_cols(&lang::say(&means), cols).into_iter().filter(|m| !m.is_empty()) {
                 let text = format!("        {means}");
                 lines.push(Line { row: Row::Part(key.into()), look: Look::More(text.clone()), text });
             }
         }
-        ("Context".into(), lines)
+        ("Reset session".into(), lines)
     }
 
     /// A press on a line of that question: a choice is done at once.

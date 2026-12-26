@@ -167,6 +167,21 @@ impl Board {
         tx_card(&self.conn, id)
     }
 
+    /// The session `from` ended and its work goes on in `to`: what is still open, or answered and not finished, is `to`'s from now on, so that the answer reaches the one that does the work. How many cards.
+    pub fn hand_over(&mut self, from: &str, to: &str) -> Result<usize, Error> {
+        let tx = self.conn.transaction()?;
+        let live = "asker = ?1 AND (state = 'open' OR id IN (SELECT card FROM deliveries WHERE lineage = ?1 AND state <> 'done'))";
+        let ids = tx.prepare(&format!("SELECT id FROM cards WHERE {live}"))?.query_map([from], |r| r.get(0))?.collect::<Result<Vec<i64>, _>>()?;
+        let now = now_ms();
+        for id in &ids {
+            tx.execute("UPDATE cards SET asker = ?1 WHERE id = ?2", params![to, id])?;
+            tx.execute("UPDATE deliveries SET lineage = ?1 WHERE card = ?2", params![to, id])?;
+            log(&tx, now, "card.handed_over", Some(*id), to, from)?;
+        }
+        tx.commit()?;
+        Ok(ids.len())
+    }
+
     /// The cards of one asker (`Some`) or of every asker, of one state or of all, in the order they were made, at most `limit` (1..=200).
     pub fn cards_of(&self, asker: Option<&str>, state: Option<&str>, limit: i64) -> Result<Vec<Card>, Error> {
         let mut stmt = self.conn.prepare(&format!("SELECT {CARD_COLUMNS} FROM cards WHERE (?1 IS NULL OR asker = ?1) AND (?2 IS NULL OR state = ?2) ORDER BY id DESC LIMIT ?3"))?;

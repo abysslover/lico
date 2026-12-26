@@ -1,4 +1,4 @@
-# lico-cli 0.0.17: the specification
+# lico-cli 0.0.18: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -57,6 +57,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.18: `lico session renew ID [PROGRAM]` goes on in a new session of another program (M33-P09).
 
 0.0.17: the skill `lico` says that a choice of the person goes on the Dashboard, and how (M31-P15).
 

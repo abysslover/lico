@@ -1,6 +1,6 @@
-//! The right-click menu of the chat (`M25-P14c`): a right click in the conversation of a Claude, Codex or agy session opens a small menu of three lines, `Model: <the one that runs>`,
-//! `Effort: <the one that runs>` and `Rename` (`M27-P04`: the field window of F2); a click, Enter or Space on the first two opens the window of the model and the effort (`panel/choices_ui.rs`) with the keys on that row; Escape, a click elsewhere or another
-//! mouse button closes it. A terminal, a browser tab, a local model, an ended session, an open screen and any other popup get no menu. The values on the lines are what the window already knows of
+//! The right-click menu of the chat (`M25-P14c`): a right click in the conversation of a Claude, Codex or agy session opens a small menu of four lines, `Model: <the one that runs>`,
+//! `Effort: <the one that runs>`, `Rename` (`M27-P04`: the field window of F2) and `Reset session...` (`M33-P09`: the one dialog that compacts, ends and goes on, `ctxask.rs`; a local model has these two); a click, Enter or Space on the first two opens the window of the model and the effort (`panel/choices_ui.rs`) with the keys on that row; Escape, a click elsewhere or another
+//! mouse button closes it. A terminal, a browser tab, an ended session, an open screen and any other popup get no menu. The values on the lines are what the window already knows of
 //! the session (what the program reported and what was chosen); the window then asks the host for the live ones.
 
 use winit::event::{ElementState, KeyEvent, MouseButton};
@@ -24,6 +24,8 @@ pub(crate) enum Kind {
     Archive,
     /// The third line of the chat's menu (`M27-P04`): the same field window as F2.
     Rename,
+    /// The last line of the chat's menu (`M33-P09`): compact, exit, or exit and go on, in one dialog.
+    Reset,
     /// The three lines of the menu of a file's name (`M31-P17`, `filelink.rs`).
     OpenFile,
     OpenFolder,
@@ -61,7 +63,7 @@ pub struct ChatMenu {
     pub web: Option<String>,
 }
 
-/// The two lines for a session that runs `model` with `effort` (either may be unknown: the line is then only the name of the row).
+/// The lines for a session that runs `model` with `effort` (either may be unknown: the line is then only the name of the row).
 pub(crate) fn items(model: &str, effort: &str) -> Vec<Item> {
     let line = |name: &str, value: &str| {
         let value = value.trim();
@@ -73,7 +75,14 @@ pub(crate) fn items(model: &str, effort: &str) -> Vec<Item> {
             format!("{name}: {value}")
         }
     };
-    vec![Item { kind: Kind::Model, label: line("Model", model) }, Item { kind: Kind::Effort, label: line("Effort", effort) }, Item { kind: Kind::Rename, label: "Rename".into() }]
+    let mut lines = vec![Item { kind: Kind::Model, label: line("Model", model) }, Item { kind: Kind::Effort, label: line("Effort", effort) }];
+    lines.extend(plain_items());
+    lines
+}
+
+/// The lines every session with a conversation has, a local model's too.
+fn plain_items() -> [Item; 2] {
+    [Item { kind: Kind::Rename, label: "Rename".into() }, Item { kind: Kind::Reset, label: "Reset session...".into() }]
 }
 
 /// The line after `from` going down or up; `from` at the ends (the selection stops there).
@@ -154,12 +163,12 @@ impl App {
         if in_chat && !self.chatmenu_blocked() && self.link_menu() {
             return true;
         }
-        if !in_chat || self.chatmenu_blocked() || self.choices_reason().is_some() {
-            return was;
-        }
-        let Some(row) = self.selected_row() else { return was };
-        let model = if row.chosen_model.is_empty() { row.model.clone() } else { row.chosen_model.clone() };
-        let items = items(&model, &row.effort);
+        let Some(row) = self.selected_row().filter(|_| in_chat && !self.chatmenu_blocked()) else { return was };
+        let items = match self.choices_reason() {
+            None => items(if row.chosen_model.is_empty() { &row.model } else { &row.chosen_model }, &row.effort),
+            Some(_) if row.provider == "local" && row.state != "exited" => plain_items().into(),
+            Some(_) => return was,
+        };
         self.ui.chatmenu = Some(ChatMenu { at: (x, y), items, ..ChatMenu::default() });
         self.dirty = true;
         true
@@ -246,6 +255,7 @@ impl App {
                     }
                 }
                 Kind::Rename => self.ask_open(super::panel::confirm::Act::Rename),
+                Kind::Reset => self.context_open(&self.session.clone()),
                 Kind::OpenFile | Kind::OpenFolder | Kind::CopyPath => {
                     let (path, line) = menu.file.unwrap_or_default();
                     self.file_menu_run(item.kind, &path, line);

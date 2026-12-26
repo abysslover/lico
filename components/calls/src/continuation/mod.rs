@@ -122,6 +122,7 @@ fn program(provider: &str) -> &str {
         "claude" => "Claude",
         "codex" => "Codex",
         "agy" => "agy",
+        "local" => "a local model",
         other => other,
     }
 }
@@ -344,6 +345,7 @@ pub fn verdict(records: &[(i64, Vec<u8>)], code: &str) -> Verdict {
 }
 
 pub mod handoff;
+pub mod naming;
 
 #[cfg(test)]
 mod tests;

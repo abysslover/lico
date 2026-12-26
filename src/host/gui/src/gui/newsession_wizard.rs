@@ -132,6 +132,9 @@ impl Form {
             .into_iter()
             .filter(|r| page_of(*r) == w.page && !(w.home && matches!(r, Field::Folder | Field::Recent(_) | Field::Worktree | Field::Branch)))
             .collect();
+        if self.going_on.is_some() {
+            rows.retain(|r| *r != Field::Name); // the name goes on too
+        }
         if w.page == 1 {
             rows.extend([Field::Back, Field::Next]);
         } else {
@@ -156,6 +159,7 @@ fn focus_of(p: &Panel, f: &Form, page: usize) -> Field {
         1 if f.local => Field::Server,
         1 if f.wiz.is_some_and(|w| w.home) => Field::Account,
         1 => Field::Folder,
+        _ if f.going_on.is_some() => Field::Start,
         _ => Field::Name,
     }
 }
@@ -165,6 +169,21 @@ impl App {
     pub(crate) fn form_open_wizard(&mut self, home: bool) {
         self.form_open(); // the accounts, the choices of the program, what the last session used: the form's own
         self.wizard_begin(home);
+    }
+
+    /// `Continue in a local LLM` (`M33-P09`): the steps of a local session, from the server on; what is started there is the conversation of `from`, which ends then.
+    pub(crate) fn form_go_on_local(&mut self, from: (String, i64)) {
+        self.panel_close();
+        self.form_open_wizard(false);
+        let mut look = false;
+        self.with_form(|p, f| {
+            f.going_on = Some(from);
+            look = set_provider(p, f, "local") || !f.scanned;
+        });
+        self.wizard_go(1);
+        if look {
+            self.form_scan();
+        }
     }
 
     /// The form that is open becomes the wizard, on its first step with the focus on the icon of the provider it opened on, or else on the first one that can be chosen.
@@ -364,9 +383,18 @@ impl App {
     }
 
     pub(super) fn wizard_back(&mut self) {
+        let from = self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).and_then(|f| f.going_on.clone());
         if let Some(page) = self.wizard_page().filter(|n| *n > 0) {
+            if let Some((session, _)) = from.filter(|_| page == 1) {
+                return self.context_open(&session); // back to the dialog it came from
+            }
             self.wizard_go(page - 1);
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wizard_back_for_tests(&mut self) {
+        self.wizard_back();
     }
 
     /// Esc: a step back; false on the first step (and in the one-page form), where Esc is the panel's own and closes it.
@@ -425,8 +453,8 @@ impl App {
 
     /// The text of the title: only what is being made. An icon of the first step makes the session at once, so no step is counted in the title (the owner's words of 2026-11-27); the step stays in the state (`step_title`).
     pub(crate) fn form_title(&self, p: &Panel) -> String {
-        let Some((w, _)) = p.form.as_ref().and_then(|f| Some((f.wiz?, f))) else { return "New session".into() };
-        (if w.home { "New Bot session" } else { "New session" }).into()
+        let Some((w, f)) = p.form.as_ref().and_then(|f| Some((f.wiz?, f))) else { return "New session".into() };
+        (if f.going_on.is_some() { "Continue in a local LLM" } else if w.home { "New Bot session" } else { "New session" }).into()
     }
 
     /// The step and what it asks for, as the state says it (`wizard.title`, `wizard.name`): the window does not draw it.

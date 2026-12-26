@@ -1,4 +1,4 @@
-# lico-board 0.0.5 - specification
+# lico-board 0.0.6 - specification
 
 Written for: `lico-board 0.0.2` (M28-P03; 0.0.2, M31-P07n: `ask` and `replace` with options are refused unless each option has `pro` or `con` and `recommend` begins with the id of one). The code is the three modules that lived in the host library as `board`, `tools_decision` and `decision_tell`, moved verbatim with their 112 unit tests (84, 13 and 15).
 
@@ -14,7 +14,7 @@ The modules are `pub`; what a caller outside the component may name is below (SE
 |---|---|---|
 | root | `Error` (and `Error::code`), `Boards` (`new`, `path`, `with`, `rev`, `wait_change`, `forget`, `purge`, `aside`, `state`), `boards_for`, `release_all`, `now_ms`; with the feature `testing`: `testing::scratch` | the boards a host has open (one connection for each project, one writer at a time), the revision a window waits on, the one set of boards for each state folder |
 | `store` | `Board` and its verbs `open`, `changes`, `check`, `counts`, `card_get`, `card_list`, `card_put`, `card_withdraw`, `event_add`, `note_get`, `note_put`; `Card`, `NewCard`, `Note`, `Counts`; the limits `MAX_TITLE`, `MAX_BODY`, `MAX_OPTIONS`, `MAX_EVENT_BODY`, `MAX_NOTE`, `MAX_CARDS` | one open board and its cards, events and notes, every write carrying the version it read |
-| `cards` | `Ask`, `ask`, `replace`, `withdraw_own`, `cards_of`, `option_ids`, `OTHER`; `MAX_ASK_OPTIONS`, `MAX_OPTION_TEXT`, `MAX_NOTE_TEXT`, `MAX_OPEN_PER_ASKER` | what an agent asks, with retry protection by request key |
+| `cards` | `Ask`, `ask`, `replace`, `withdraw_own`, `hand_over`, `cards_of`, `option_ids`, `OTHER`; `MAX_ASK_OPTIONS`, `MAX_OPTION_TEXT`, `MAX_NOTE_TEXT`, `MAX_OPEN_PER_ASKER` | what an agent asks, with retry protection by request key |
 | `answer` | `Answer`, `Delivery`; `answer`, `answer_get`, `delivery_get`, `deliveries_live`, `deliveries_of`, `delivery_told`, `delivery_change_told`, `delivery_wait`, `ack`, `waiting_not_shown` | the person's answer and the delivery of it to the asker |
 | `revise` | `change`, `amend`, `answers_of`; `MAX_AMEND_NOTE` | a changed answer and an amended card |
 | `search` | `Hit`, `query_of`, `search`; `MAX_WORDS`, `MAX_LIMIT` | the words search of one board |
@@ -28,7 +28,7 @@ The modules are `pub`; what a caller outside the component may name is below (SE
 
 ## Invariants
 
-All of them are what the 113 unit tests pin today and none changes with the move.
+All of them are what the 114 unit tests pin today and none changes with the move.
 
 1. **The file is private**: 0600 in a folder 0700; a wider mode is narrowed on open; the journal mode and the check on open are fixed; a file that is not a database or fails its check is set aside by the person's say-so and never replaced silently by an empty one; a database made by a newer program is refused (`board_newer`).
 2. **Answers and events are append-only**, by triggers of the database: no statement, from any caller, changes or deletes them; a card is never deleted.
@@ -53,9 +53,11 @@ Adding a name is a patch. Changing the schema version, a file the component writ
 
 ## Contract tests
 
-`tests/contract.rs` has five tests: the names the host uses with their shapes, the owner-only file and the path of a card from ask to answer to told, the refusals of a wrong or second answer, the stale write, and the shared boards with their revision. The behaviour behind the names is pinned by the 113 unit tests that live with their module (`store` 14, `cards` 9, `answer` 10, `revise` 8, `search` 7, `tabs` 8, `project` 9, `rev` 8, `db` 12, `tools_decision` 13, `decision_tell` 15).
+`tests/contract.rs` has five tests: the names the host uses with their shapes, the owner-only file and the path of a card from ask to answer to told, the refusals of a wrong or second answer, the stale write, and the shared boards with their revision. The behaviour behind the names is pinned by the 114 unit tests that live with their module (`store` 14, `cards` 10, `answer` 10, `revise` 8, `search` 7, `tabs` 8, `project` 9, `rev` 8, `db` 12, `tools_decision` 13, `decision_tell` 15).
 
 ## Changes
+
+0.0.6: `cards::hand_over`: what a session asked and is not finished belongs to the session that goes on with its work (M33-P09).
 
 0.0.5: `asked_in_text`: what an agent is told of the Dashboard when it starts, whether the end of an answer asks the person to decide, and the reminder (M31-P15).
 

@@ -339,7 +339,7 @@ REPLIES = {
     "session.close": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}}, COMMON_REPLY_OPTIONAL),
     "session.rebind": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}},
                            COMMON_REPLY_OPTIONAL),
-    "session.renew": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "path": {"type": STR}}, COMMON_REPLY_OPTIONAL),    # the session goes on in an empty context (M31-P07v); `path`: the whole record
+    "session.renew": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "path": {"type": STR}, "kind": {"type": STR}}, {**COMMON_REPLY_OPTIONAL, "name": {"type": STR}}),    # the session goes on in an empty context (M31-P07v); `path`: the whole record
     "session.interrupt": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "state": {"type": STR, "enum": ["stopping", "idle"]}}, COMMON_REPLY_OPTIONAL),
     "session.mode": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1},
                           "mode": {"type": STR, "enum": ["auto", "default"]}},
@@ -539,7 +539,9 @@ REQUESTS = {
     **BOT_REQUESTS,
     "session.rebind": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                             "account": {"type": STR, "max_length": 64}}, _COMMON_REQ),
-    "session.renew": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}, _COMMON_REQ),
+    "session.renew": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},  # `kind`: in a new session of that program, and this one ends (M33-P09); the rest: the server and the model of a local one
+                          {**_COMMON_REQ, "kind": {"type": STR, "enum": ["claude", "codex", "agy", "local"]}, "endpoint": {"type": STR, "min_length": 1, "max_length": 256}, "api": {"type": STR, "max_length": 32},
+                           "model": {"type": STR, "min_length": 1, "max_length": 200}, "context_tokens": {"type": INT, "minimum": 0}, "ssh_host": {"type": STR, "max_length": 256}}),
     "session.interrupt": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}, _COMMON_REQ),
     "session.mode": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                           "mode": {"type": STR, "enum": ["auto", "default"]}}, _COMMON_REQ),

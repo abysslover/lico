@@ -41,10 +41,10 @@ fn a_session_that_is_being_compacted_is_left_alone_until_its_program_says_anothe
 fn what_runs_in_the_background_or_a_turn_at_work_is_best_compacted_and_a_quiet_session_best_begun_anew() {
     let (said, choices) = offered(&row("c", "claude", 301_400, "idle", 0));
     assert_eq!(said, "This conversation holds 301k tokens; your limit is 300k.");
-    assert_eq!(choices, [("C", false), ("E", true), ("X", false), ("N", false)]);
-    assert_eq!(offered(&row("c", "claude", 301_400, "idle", 2)).1, [("C", true), ("E", false), ("X", false), ("N", false)]);
-    assert_eq!(offered(&row("c", "agy", 301_400, "working", 0)).1, [("C", true), ("E", false), ("X", false), ("N", false)]);
-    assert_eq!(offered(&row("c", "local", 301_400, "idle", 0)).1, [("X", false), ("N", false)], "a local model has neither");
+    assert_eq!(choices, [("C", false), ("E", true), ("1", false), ("2", false), ("3", false), ("X", false), ("N", false)]);
+    assert_eq!(offered(&row("c", "claude", 301_400, "idle", 2)).1, [("C", true), ("E", false), ("1", false), ("2", false), ("3", false), ("X", false), ("N", false)]);
+    assert_eq!(offered(&row("c", "agy", 301_400, "working", 0)).1, [("C", true), ("E", false), ("1", false), ("2", false), ("3", false), ("X", false), ("N", false)]);
+    assert_eq!(offered(&row("c", "local", 301_400, "idle", 0)).1, [("E", true), ("1", false), ("2", false), ("3", false), ("X", false), ("N", false)], "a local model has no compaction");
     let mut bot = row("c", "claude", 301_400, "idle", 0);
     bot.bot = "b1".into();
     assert_eq!(offered(&bot).1, [("C", false), ("E", true), ("N", false)], "a pinned Bot always lives");
@@ -55,7 +55,7 @@ fn what_runs_in_the_background_or_a_turn_at_work_is_best_compacted_and_a_quiet_s
 fn a_compaction_that_waits_is_said_and_not_offered_again() {
     let (said, choices) = offered(&Row { compaction: "waits".into(), ..row("c", "claude", 301_000, "working", 0) });
     assert!(said.ends_with("It is compacted when this turn ends: you asked for it."), "{said}");
-    assert_eq!(choices, [("E", false), ("X", false), ("N", false)]);
+    assert_eq!(choices, [("E", false), ("1", false), ("2", false), ("3", false), ("X", false), ("N", false)]);
     let (said, choices) = offered(&Row { compacts_at: Some(267_000), ..row("c", "claude", 230_000, "idle", 0) });
     assert_eq!(said, "This conversation holds 230k tokens; its program compacts it by itself at 267k.");
     assert_eq!(choices[0].0, "C", "a click on the square offers it all the same");
@@ -80,10 +80,33 @@ fn the_question_lies_over_the_conversation_and_a_press_on_any_line_of_a_choice_t
     a.ask_open(Act::Context);
     assert!(a.over_chat() && a.full_panel_view().is_none(), "the conversation stays in sight");
     let (heading, lines) = a.over_chat_lines().unwrap();
-    assert_eq!(heading, "Context");
+    assert_eq!(heading, "Reset session");
     a.context_pick_line(0);
     assert!(a.context_asked().is_some(), "the sentence is no choice");
     let at = lines.iter().position(|l| l.row == crate::gui::dashboard_ui::Row::Part("N".into())).unwrap();
     a.context_pick_line(at);
     assert!(a.context_asked().is_none() && !a.over_chat());
+}
+
+#[test]
+fn every_program_but_its_own_is_offered_under_one_sentence_and_a_closed_session_has_nothing_to_end() {
+    let labels = |r: &Row| question(r, 300_000).1.into_iter().filter(|c| c.key.parse::<u8>().is_ok()).map(|c| (c.key, c.label, c.over.is_some())).collect::<Vec<_>>();
+    assert_eq!(labels(&row("c", "claude", 1, "idle", 0)), [("1", "Continue in Codex", true), ("2", "Continue in agy", false), ("3", "Continue in a local LLM", false)]);
+    assert_eq!(labels(&row("c", "local", 1, "idle", 0)), [("1", "Continue in Claude", true), ("2", "Continue in Codex", false), ("3", "Continue in agy", false)]);
+    let closed = Row { state: "disconnected".into(), ..row("c", "codex", 1, "idle", 0) };
+    assert_eq!(offered(&closed).1.iter().map(|c| c.0).collect::<Vec<_>>(), ["E", "1", "2", "3", "N"]);
+}
+
+#[test]
+fn a_local_model_is_chosen_in_the_steps_of_a_local_session_and_back_leads_to_the_dialog() {
+    let mut a = crate::gui::scroll_oracle::app(1.0, false);
+    a.ui.rows = vec![Row { generation: 4, ..row("session-s0", "claude", 1_000, "idle", 0) }];
+    a.session = "session-s0".into();
+    a.ask_open(Act::Context);
+    a.context_key('3');
+    let form = |a: &crate::gui::App| a.ui.panel.as_ref().and_then(|p| p.form.as_ref()).map(|f| (f.local, f.going_on.clone()));
+    assert_eq!(form(&a), Some((true, Some(("session-s0".into(), 4)))));
+    assert_eq!(a.form_title(a.ui.panel.as_ref().unwrap()), "Continue in a local LLM");
+    a.wizard_back_for_tests();
+    assert!(form(&a).is_none() && a.context_asked().is_some());
 }

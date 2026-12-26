@@ -299,7 +299,7 @@ def test_a_right_click_in_the_chat_opens_a_menu_of_three_lines_and_a_line_opens_
             point = chat_point(w)
             w.click(*point, button=3)
             shown = wait_for(lambda: (m := chatmenu(w)) and m["open"] and m["rect"][2] > m["rect"][0] and m)
-            assert [i["label"].split(":")[0] for i in shown["items"]] == ["Model", "Effort", "Rename"] and shown["selected"] == 0  # M27-P04: Rename is the third line
+            assert [i["label"].split(":")[0] for i in shown["items"]] == ["Model", "Effort", "Rename", "Reset session..."] and shown["selected"] == 0  # M27-P04: Rename is the third line
             assert all(i["rect"] and i["rect"][2] > i["rect"][0] for i in shown["items"]), shown
             shot(w, "model_chat_menu.png")
             # the click on the line of the effort opens the window with the keys on the efforts' row, and the menu is gone

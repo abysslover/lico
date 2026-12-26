@@ -18,15 +18,18 @@ from tests.adapter_helpers import usual_umask, wait_for
 from tests.domain_helpers import (
     ADAPTERS,
     PAIRS,
+    config_of,
     lines,
     person_says,
     program_args,
     provider_of,
+    rpc,
     session_with_a_turn,
     three_programs,
     verdict,
 )
 from tests.http_helpers import _http
+from tests.ssh_rig_helpers import dual_chat_server
 
 
 def test_all_six_ordered_pairs_make_a_new_session_with_the_name_the_folder_the_file_and_a_yes():
@@ -169,7 +172,7 @@ def test_a_renewal_of_a_turn_that_runs_says_go_on_and_what_cannot_be_renewed_is_
             person_says(conn, sid, provider_of(conn, sid)["generation"], "stall")
             wait_for(lambda: any("stalling" in line for line in lines(log, sid)), timeout=20)
             assert cli(host, "session", "renew", sid).returncode == 0
-            wait_for(lambda: any("Your turn was cut by this." in line for line in lines(log, sid)), timeout=20)
+            wait_for(lambda: any("The turn was cut by this." in line for line in lines(log, sid)), timeout=20)
         finally:
             host.stop()
 
@@ -197,5 +200,117 @@ def test_compact_waits_for_the_end_of_the_turn_is_said_in_the_record_and_the_sam
             reply = conn.call(op="input", session=sid, generation=generation, request_id="later", text="/compact")
             assert reply["ok"] == 1
             assert conn.call(op="input.status", session=sid, request_id="later")["state"] == "accepted", "it is no word into the turn that runs"
+        finally:
+            host.stop()
+
+
+# ---- the session goes on in another program, and ends (`session.renew` with `kind`, M33-P09)
+
+def moved_to(conn, sid, kind, **more):
+    """The reply for a session that went on in `kind`, checked for what is the same with every program: a new session with its name and folder in its place, and the earlier one closed."""
+    before = conn.call(op="status")["sessions"]
+    request = {"op": "session.renew", "session": sid, "generation": provider_of(conn, sid)["generation"], "kind": kind, **more}
+    assert v1.validate_request("session.renew", request) == [], request
+    reply = conn.call(**request)
+    assert reply["ok"] == 1 and v1.validate_response("session.renew", reply) == [] and reply["kind"] == kind and reply["session"] != sid, reply
+    old, new = [next(s for s in before if s["session"] == sid), provider_of(conn, reply["session"])]
+    assert (new["provider"], new["state"], new["name"], new["cwd"]) == (kind, "running", old["name"], old["cwd"]) and reply["name"] == old["name"], (old, new)
+    assert provider_of(conn, sid)["state"] == "disconnected", "it ends, and its conversation stays"
+    return reply["session"]
+
+
+def test_a_session_goes_on_in_every_other_program_with_its_name_and_its_folder_and_ends():
+    with private_dir() as directory:
+        folder = Path(directory) / "work"
+        folder.mkdir()
+        host, log = three_programs(directory)
+        words = {"claude": "Claude", "codex": "Codex", "agy": "agy"}
+        try:
+            conn = Conn(host.socket)
+            for source, target in PAIRS:
+                sid = session_with_a_turn(conn, log, folder, source, f"{source}-to-{target}")
+                new = moved_to(conn, sid, target)
+                wait_for(lambda: any("echo: [from lico |" in line for line in lines(log, new)), timeout=20)
+                text = "\n".join(lines(log, new))
+                assert f"in {words[target]}, as the person chose. It ran in {words[source]} until now" in text and "  fix the build" in text and "  echo: fix the build" in text, text
+        finally:
+            host.stop()
+
+
+def test_the_answer_to_a_decision_reaches_the_session_that_goes_on_with_the_work():
+    with private_dir() as directory:
+        folder = Path(directory) / "work"
+        folder.mkdir()
+        host, log = three_programs(directory)
+        try:
+            conn = Conn(host.socket)
+            sid = session_with_a_turn(conn, log, folder, "claude", "writer")
+            options = json.dumps([{"id": "A", "text": "ship it", "pro": "fast"}, {"id": "B", "text": "wait", "con": "slow"}])
+            status, body = rpc(config_of(directory, sid), "tools/call", {"name": "decision", "arguments": {"action": "ask", "title": "Ship the build?", "options": options, "recommend": "A, it is small"}})
+            assert status == 200 and not body["result"]["isError"], body
+            card = json.loads(body["result"]["content"][0]["text"])["card"]
+            new = moved_to(conn, sid, "codex")
+            wait_for(lambda: provider_of(conn, new)["activity"] == "idle" and any("echo: [from lico |" in line for line in lines(log, new)), timeout=20)
+            answered = conn.call(op="decision.answer", dir=str(folder), card=card, option="A", note="")
+            assert answered["ok"] == 1, answered
+            wait_for(lambda: any(f"| decision {card}]" in line for line in lines(log, new)), timeout=20)
+            assert not any(f"| decision {card}]" in line for line in lines(log, sid)), "the one that ended hears nothing"
+        finally:
+            host.stop()
+
+
+def test_a_local_model_takes_a_conversation_over_and_gives_it_back():
+    with private_dir() as directory:
+        folder = Path(directory) / "work"
+        folder.mkdir()
+        host, log = three_programs(directory)
+        server = dual_chat_server(("tiny-llama",), "it is taken over")
+        where = {"endpoint": f"127.0.0.1:{server.port}", "api": "openai", "model": "tiny-llama"}
+        try:
+            conn = Conn(host.socket)
+            sid = session_with_a_turn(conn, log, folder, "claude", "writer")
+            assert conn.call(op="session.renew", session=sid, generation=provider_of(conn, sid)["generation"], kind="local")["error"] == "bad_request", "which model is the person's to say"
+            assert provider_of(conn, sid)["state"] == "running", "nothing ended"
+            local = moved_to(conn, sid, "local", **where)
+            wait_for(lambda: any("it is taken over" in line for line in lines(log, local)), timeout=20)
+            told = json.dumps(server.bodies[0]["messages"])
+            assert "fix the build" in told and str(Path(directory) / "state") not in told, "it opens no file: no path of the record is named"
+            wait_for(lambda: provider_of(conn, local)["activity"] == "idle")
+            same = conn.call(op="session.renew", session=local, generation=provider_of(conn, local)["generation"])
+            assert same["ok"] == 1 and same["kind"] == "local", same
+            wait_for(lambda: len(server.bodies) >= 2 and provider_of(conn, same["session"])["activity"] == "idle", timeout=20)
+            back = moved_to(conn, same["session"], "codex")
+            wait_for(lambda: any("It ran in a local model until now" in line for line in lines(log, back)), timeout=20)
+        finally:
+            host.stop()
+            server.close()
+
+
+def test_a_session_without_a_name_gets_one_in_the_way_the_person_names_the_others_and_a_pinned_bot_stays():
+    with private_dir() as directory:
+        projects = Path(directory) / "projects"
+        host, log = three_programs(directory)
+        try:
+            conn = Conn(host.socket)
+
+            def unnamed(folder):
+                (projects / folder).mkdir(parents=True)
+                made = conn.call(op="session.create", kind="claude", cwd=str(projects / folder))
+                person_says(conn, made["session"], made["generation"], "fix the build")
+                wait_for(lambda: any("echo: fix the build" in line for line in lines(log, made["session"])), timeout=20)
+                return made
+            made = unnamed("17_lico")
+            assert conn.call(op="session.renew", session=made["session"], generation=made["generation"])["name"] == "Lico", "nothing to learn from: the project of its folder"
+            for folder, name in (("03_word_list", "My-WordList-Review"), ("SEG_eyes", "My-SEG-Review")):
+                (projects / folder).mkdir()
+                assert conn.call(op="session.create", kind="claude", cwd=str(projects / folder), name=name)["ok"] == 1
+            made = unnamed("21_garden")
+            assert conn.call(op="session.renew", session=made["session"], generation=made["generation"], kind="agy")["name"] == "My-Garden-Review"
+            (projects / "bot").mkdir()
+            pinned = conn.call(op="bot.pin", dir=str(projects / "bot"), kind="claude")
+            person_says(conn, pinned["session"], provider_of(conn, pinned["session"])["generation"], "fix the build")
+            wait_for(lambda: any("echo: fix the build" in line for line in lines(log, pinned["session"])), timeout=20)
+            refused = conn.call(op="session.renew", session=pinned["session"], generation=provider_of(conn, pinned["session"])["generation"], kind="codex")
+            assert refused["error"] == "bot_pinned" and provider_of(conn, pinned["session"])["state"] == "running", refused
         finally:
             host.stop()

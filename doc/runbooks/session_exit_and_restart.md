@@ -1,6 +1,6 @@
 # Ending and restarting a session (세션 종료 및 재시작)
 
-Version: 1.1.0
+Version: 1.2.0
 
 This page is kept up to date. It says what the two marks of a session mean, what the ways to end or shorten a session do, and when to take which.
 
@@ -19,14 +19,15 @@ Claude Code can shorten a conversation by itself (`autoCompactEnabled` and `auto
 
 agy, Codex, and Claude Code without that setting follow the limit of 300k.
 
-## The four ways
+## The ways
 
-When the session in front is red and nothing else is open or typed, Lico asks once. A click on the square, or on `Ctx:`, asks again at any time.
+When the session in front is red and nothing else is open or typed, Lico asks once. The same dialog opens at any time with the right mouse button in the chat, **Reset session...** (세션 초기화...), and with a click on the square or on `Ctx:`.
 
 | Way | Key | The conversation | The program and its background work | Take it when |
 |---|---|---|---|---|
 | **Compact** | `C` | goes on, shortened to its gist | **lives on** | something runs or is waited for that cannot be started again |
 | **Exit and Continue** | `E` | a new, empty context that begins with a hand-over of the one before | ends, and a new program starts | nothing runs in the background: the cleanest way to go on |
+| **Continue in** Claude, Codex, agy or a local LLM | `1` `2` `3` | a new session of the same name and folder, which begins with the hand-over | end; the new session takes the place of the tab | another program shall do the rest |
 | **Exit** | `X` | ends; it stays in Chats and can be opened again | ends | the work is done, or you go on later |
 | **Not now** | `N` | unchanged | unchanged | you decide later |
 
@@ -49,6 +50,10 @@ It says too that all background work has ended. If a turn was cut, the program g
 A hand-over is only as good as what is written down: before Exit and Continue, let the session write its state into `STATE.md` or `continue.md`.
 
 If the new program does not start, the session is left closed on its earlier conversation, and opening it again brings that back.
+
+**In another program** the new session has the name, the folder and the permission mode of the earlier one, and the default model, effort and account of its program. The earlier session ends only when the new one has been told; before that nothing of it changes. What it asked on the Dashboard and is not finished belongs to the new session. A local LLM asks for the server and the model first, and gets fewer turns when it holds little. A pinned Bot goes on in its own program only.
+
+**A session without a name** gets one: the project of its folder, and what you write before or behind the names of at least two other projects.
 
 ## The programs
 
@@ -77,6 +82,7 @@ Without `context_warn`, four fifths of the limit count.
 | What | Command | Operation |
 |---|---|---|
 | Exit and Continue | `lico session renew ID` | `session.renew` |
+| Continue in another program | `lico session renew ID codex` (`claude`, `agy`) | `session.renew` with `kind` |
 | Exit | `lico session close ID` | `session.close` |
 | Compact | `lico session send ID /compact` | `input` |
 | Open again | `lico session resume ID` | `session.resume` |

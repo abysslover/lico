@@ -33,6 +33,23 @@ pub(super) fn folder_of(shared: &Shared, session: &str) -> Option<String> {
     s.settings.cwd.clone()
 }
 
+/// The work of `from` goes on in `to`, in the same folder (`M33-P09`): what it asked and is not finished is the new session's, and the answer comes to it.
+pub(super) fn hand_over(shared: &Shared, from: &str, to: &str) {
+    let (Some(folder), Ok(state)) = (folder_of(shared, from), state_dir(shared)) else { return };
+    let boards = lico_board::boards_for(state);
+    let moved = lico_board::project::for_folder(state, Path::new(&folder)).and_then(|project| {
+        if !boards.path(&project.id).exists() {
+            return Ok(0);
+        }
+        boards.with(&project.id, |b| b.hand_over(&lineage_of(from), &lineage_of(to)))
+    });
+    match moved {
+        Ok(0) => {}
+        Ok(cards) => eprintln!("lico-host: renewed: decisions handed over from={from} to={to} cards={cards}"),
+        Err(error) => eprintln!("lico-host: renewed: the decisions were not handed over ({})", error.code()),
+    }
+}
+
 /// Whether the tool `decision` is offered to the session: it runs in a folder of this machine.
 pub(crate) fn offered(shared: &Shared, session: &str) -> bool {
     folder_of(shared, session).is_some()

@@ -59,7 +59,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session options                models and efforts the installed Claude Code offers, and the recent folders\n\
   session rename ID [NAME]       give a session a name (no name = take it away)\n\
   session place ID [BEFORE]      put the tab of a session before the tab of BEFORE (no BEFORE = last)\n\
-  session renew ID   the program starts again with an empty context and is told the last turns of the conversation (its background work ends)\n\
+  session renew ID [claude|codex|agy]   goes on in an empty context that is told the last turns (background work ends); with another program: in a new session of it\n\
   session close ID [--keep-worktree|--remove-worktree] [--force-dirty]\n\
                                  end a session's process and keep it, disconnected (`session resume` brings it back)\n\
   session resume ID              bring a disconnected session back (a new generation)\n\
@@ -487,10 +487,13 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
                 expect_ok(call(&mut connect(&socket), request));
             }
         }
-        ["session", "renew", id] => {
+        ["session", "renew", id, program @ ..] if program.len() < 2 => {
             let mut conn = connect(&socket);
-            let generation = session_generation(&mut conn, id);
-            expect_ok(call(&mut conn, json!({"op": "session.renew", "session": id, "generation": generation})));
+            let mut request = json!({"op": "session.renew", "session": id, "generation": session_generation(&mut conn, id)});
+            if let Some(kind) = program.first() {
+                request["kind"] = json!(kind);
+            }
+            expect_ok(call(&mut conn, request));
         }
         ["session", op @ ("purge" | "delete" | "close"), id, rest @ ..] => {
             let host_op = if *op == "close" { "session.close" } else { "session.purge" };

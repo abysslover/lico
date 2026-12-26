@@ -391,8 +391,24 @@ pub(super) fn local_cwd_for<'a>(f: &'a Form, server_ssh_host: Option<&str>) -> O
     server_ssh_host.map(|_| "~")
 }
 
+/// The request when a conversation goes on in the chosen model (`M33-P09`): its name and its folder are the host's to give, the server and the model are the person's.
+pub(super) fn going_on_request(f: &Form) -> Option<Value> {
+    let (session, generation) = f.going_on.as_ref()?;
+    let mut request = f.servers.get(f.server).map_or_else(|| json!({"kind": "local"}), |s| local_rows::request(s, &f.local_model, "", 0, None));
+    (request["op"], request["session"], request["generation"]) = (json!("session.renew"), json!(session), json!(generation));
+    Some(request)
+}
+
+/// How long the window waits for a start: going on ends a program besides.
+pub(super) fn start_seconds(request: &Value, usual: u64) -> u64 {
+    if request["op"] == json!("session.renew") { super::super::ctxask::RENEW_SECONDS } else { usual }
+}
+
 /// Explanatory footer line shared by the wizard and one-page Local LLM form.
 pub(super) fn context_footer(f: &Form) -> String {
+    if f.going_on.is_some() {
+        return "The conversation goes on in the model that is chosen here, and the session it was in ends.".into();
+    }
     match (f.local_host(), local_cwd_for(f, f.local_host())) {
         (Some(h), Some(dir)) => format!("Context directory: ssh:{h}:{dir} (no built-in file access or shell; terminal panes open here)."),
         (None, Some(dir)) => format!("Context directory: {dir} (no built-in file access or shell; terminal panes open here)."),

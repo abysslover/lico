@@ -1,6 +1,7 @@
 //! The question of a conversation that is over the person's limit (M31-P07v; the owner's words of 2026-12-26, `doc/runbooks/session_exit_and_restart.md`). It is about the context, never about memory: a
 //! session that uses much memory does so for its work. It comes once for each time a conversation goes over, when the session is opened or is the one in front, and again whenever the person clicks the
-//! square or the `Ctx` of the status line. Over the conversation, which stays in sight: compact and go on, end and go on in an empty context, end, or nothing now.
+//! square, the `Ctx` of the status line or `Reset session...` of the chat's menu (M33-P09). Over the conversation, which stays in sight: compact and go on, end and go on in an empty context (in the same
+//! program or in another one), end, or nothing now.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -23,7 +24,16 @@ const RENEW: &str = "E";
 const EXIT: &str = "X";
 const LATER: &str = "N";
 /// The program is ended and another one started, which opens its conversation.
-const RENEW_SECONDS: u64 = 40;
+pub(crate) const RENEW_SECONDS: u64 = 40;
+/// The programs a session can go on in, with their words, and the keys of those that are not its own, in this order.
+const PROGRAMS: [(&str, &str); 4] = [("claude", "Continue in Claude"), ("codex", "Continue in Codex"), ("agy", "Continue in agy"), ("local", "Continue in a local LLM")];
+const NUMBERS: [&str; 3] = ["1", "2", "3"];
+const ELSEWHERE: &str = "Or go on in another program: a new session of the same name in the same folder is told the last turns, and this one ends.";
+
+/// The other programs a conversation of `provider` can go on in, each with its key.
+fn others(provider: &str) -> impl Iterator<Item = (&'static str, &'static str, &'static str)> + '_ {
+    NUMBERS.iter().zip(PROGRAMS.iter().filter(move |(kind, _)| *kind != provider)).map(|(key, (kind, label))| (*key, *kind, *label))
+}
 
 /// One choice: its key, its words, what it means, and whether it is the one to take.
 #[derive(Debug, PartialEq)]
@@ -32,6 +42,12 @@ pub(crate) struct Choice {
     pub label: &'static str,
     pub means: String,
     pub best: bool,
+    /// What is said over this choice and those after it (nothing: only room).
+    pub over: Option<&'static str>,
+}
+
+fn choice(key: &'static str, label: &'static str, means: String, best: bool) -> Choice {
+    Choice { key, label, means, best, over: None }
 }
 
 /// What the question says of `row`: the sentence and the choices.
@@ -57,17 +73,23 @@ pub(crate) fn question(row: &Row, limit: u64) -> (String, Vec<Choice>) {
     let cut = if working { " The answer that is being written is cut" } else { "" };
     let keeps = working || row.background > 0;
     let mut choices = Vec::new();
-    if matches!(row.provider.as_str(), "claude" | "codex" | "agy") {
+    let runs_now = row.state == "running"; // (one that was closed has nothing to compact or to end)
+    if runs_now && matches!(row.provider.as_str(), "claude" | "codex" | "agy") && row.compaction.is_empty() {
         let when = if working { "When the answer that is being written is done, the" } else { "The" };
-        if row.compaction.is_empty() { choices.push(Choice { key: COMPACT, label: "Compact", means: format!("{when} conversation is shortened to its gist and goes on. Background tasks, sub-agents and waits keep running."), best: keeps }); }
+        choices.push(choice(COMPACT, "Compact", format!("{when} conversation is shortened to its gist and goes on. Background tasks, sub-agents and waits keep running."), keeps));
+    }
+    if PROGRAMS.iter().any(|(kind, _)| *kind == row.provider) {
         let taken_up = if cut.is_empty() { String::new() } else { format!("{cut} and taken up again.") };
-        choices.push(Choice { key: RENEW, label: "Exit and Continue", means: format!("The program starts again with an empty context and is told the last turns. Same name, folder and model.{runs}{taken_up}"), best: !keeps });
+        choices.push(choice(RENEW, "Exit and Continue", format!("The program starts again with an empty context and is told the last turns. Same name, folder and model.{runs}{taken_up}"), !keeps));
+        if row.bot.is_empty() {
+            choices.extend(others(&row.provider).enumerate().map(|(i, (key, _, label))| Choice { over: (i == 0).then_some(ELSEWHERE), ..choice(key, label, String::new(), false) }));
+        }
     }
-    if row.bot.is_empty() {
+    if runs_now && row.bot.is_empty() {
         let ends = if cut.is_empty() { String::new() } else { format!("{cut}.") };
-        choices.push(Choice { key: EXIT, label: "Exit", means: format!("The session ends. Its conversation stays in Chats, where a click opens it again.{runs}{ends}"), best: false }); // (a pinned Bot always lives)
+        choices.push(Choice { over: Some(""), ..choice(EXIT, "Exit", format!("The session ends. Its conversation stays in Chats, where a click opens it again.{runs}{ends}"), false) }); // (apart from the programs above it) // (a pinned Bot always lives)
     }
-    choices.push(Choice { key: LATER, label: "Not now", means: "Nothing changes. A click on the square asks again.".into(), best: false });
+    choices.push(choice(LATER, "Not now", "Nothing changes.".into(), false));
     (said, choices)
 }
 
@@ -143,6 +165,22 @@ impl App {
         self.context_pick(&key.to_ascii_uppercase().to_string());
     }
 
+    /// The conversation goes on in a new session of `kind`, which comes to the front; when that cannot be, this session is as it was.
+    fn go_on_in(&mut self, ask: &Ask, kind: &str) {
+        let reply = self.host_call_within(json!({"op": "session.renew", "session": ask.session, "generation": ask.generation, "kind": kind}), RENEW_SECONDS);
+        self.panel_close();
+        self.send("{\"op\":\"status\"}");
+        if let Some(new) = reply["session"].as_str().filter(|_| reply["ok"] == json!(1)) {
+            self.show(new, None);
+        }
+        self.ui.flash = Some(match reply["error"].as_str() {
+            None if reply["ok"] == json!(1) => "The conversation goes on here, in a new session.".into(),
+            Some("no_conversation_yet") => "Not done: nothing was said in this session yet.".into(),
+            Some("read_only") => "Not done: another program drives this conversation.".into(),
+            code => format!("Not done: {}. This session is as it was.", lico_gui_primitives::words::clause(code.unwrap_or("host_unreachable"))),
+        });
+    }
+
     pub(crate) fn context_pick(&mut self, key: &str) {
         let Some(ask) = self.context_asked().cloned() else { return };
         let row = self.ui.rows.iter().find(|r| r.session == ask.session);
@@ -167,6 +205,15 @@ impl App {
                     code => format!("Not done: {}. If the session is closed, Ctrl+R brings it back.", lico_gui_primitives::words::clause(code.unwrap_or("host_unreachable"))),
                 });
                 self.send("{\"op\":\"status\"}");
+            }
+            _ if offered && NUMBERS.contains(&key) => {
+                let provider = row.map(|r| r.provider.clone()).unwrap_or_default();
+                let chosen = others(&provider).find(|o| o.0 == key);
+                match chosen {
+                    Some((_, "local", _)) => self.form_go_on_local((ask.session, ask.generation)), // which server and which model: the steps of a new session ask it
+                    Some((_, kind, _)) => self.go_on_in(&ask, kind),
+                    None => {}
+                }
             }
             EXIT if offered => {
                 self.panel_close();

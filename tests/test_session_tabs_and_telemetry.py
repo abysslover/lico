@@ -241,7 +241,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             )
             assert ux["telemetry"]["tokens_text"] == "Tok: in:2.51M out:4.2k"
             assert (ux["telemetry"]["context_text"], ux["telemetry"]["context_level"]) == ("Ctx:92% (250k/272k)", "critical")
-            wait_for(lambda: (p := w.ui()["panel"]) and p["title"] == "Context")     # it is over the person's limit: the question comes (M31-P07v)
+            wait_for(lambda: (p := w.ui()["panel"]) and p["title"] == "Reset session")     # it is over the person's limit: the question comes (M31-P07v)
             w.key("n")
             wait_for(lambda: w.ui()["panel"] is None)
             assert ux["limits"]["text"] == uc["limits"]["text"], "it is about the accounts: another conversation changes nothing"

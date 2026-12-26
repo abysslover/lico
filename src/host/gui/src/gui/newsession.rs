@@ -96,6 +96,8 @@ pub struct Form {
     pub(super) wiz: Option<wizard::Wiz>,
     /// The wizard makes the Bot of this folder (`M27-P04`, the robot of the toolbar): the folder is fixed, the start is `bot.pin`, and only Claude, Codex and agy can be picked.
     pub(super) bot_dir: Option<String>,
+    /// The session (and its generation) that goes on in the local model that is chosen here, and then ends (`M33-P09`).
+    pub(super) going_on: Option<(String, i64)>,
 }
 
 impl Form {
@@ -152,6 +154,9 @@ impl Panel {
 
 /// The request the form makes: a folder and a name only when given (a name may be any text, `default` too), a model and an effort only when not the default.
 fn request_of(p: &Panel, f: &Form) -> Value {
+    if let Some(renew) = local::going_on_request(f) {
+        return renew;
+    }
     if f.local {
         return f.servers.get(f.server).map_or_else(|| json!({"op": "session.create", "kind": "local"}), |s| local_rows::request(s, &f.local_model, &f.name, 0, local::local_cwd_for(f, s.ssh_host.as_deref())));
     }
@@ -271,7 +276,7 @@ impl App {
             host_popup_open: false, host_popup_sel: local_host_idx, host_popup_top: 0, scan_host: None, sidebar_host, sidebar_cwd,
             local_model: if kept_matches { kept.as_ref().map_or_else(String::new, |s| s.models[0].clone()) } else { String::new() },
             servers: if kept_matches { kept.iter().cloned().collect() } else { Vec::new() },
-            server: 0, kept, scanned: false, scan_req: 0, wiz: None, bot_dir: None,
+            server: 0, kept, scanned: false, scan_req: 0, wiz: None, bot_dir: None, going_on: None,
         });
         self.form_check_git();
         self.form_resume();
@@ -697,7 +702,7 @@ impl App {
             }
             self.dirty = true;
             let has_proxy = self.ui.proxy.is_some();
-            let timeout = if request.get("kind") == Some(&json!("local")) { 14 } else { 8 };
+            let timeout = local::start_seconds(&request, if request.get("kind") == Some(&json!("local")) { 14 } else { 8 });
             let req_id = self.spawn_host_call(request, timeout, |req_id| super::AsyncJob::SessionStart { req_id, created_cwd: None });
             if has_proxy {
                 self.with_form(|_, f| {
@@ -709,7 +714,7 @@ impl App {
             return;
         }
         let created_cwd = request.get("cwd").and_then(Value::as_str).map(str::to_string);
-        let reply = self.host_call(request);
+        let reply = self.host_call_within(request.clone(), local::start_seconds(&request, 8));
         self.finish_form_start(created_cwd, reply);
     }
 

@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.14: the specification
+# lico-gui-primitives 0.0.15: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.15: The Korean texts of the dialog Reset session (M33-P09).
 
 0.0.14: The words of `chain_depth` are gone, and the texts of a hang-up say what it does (M33-P08).
 

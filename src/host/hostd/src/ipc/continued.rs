@@ -55,8 +55,8 @@ pub(super) struct Source {
     pub(super) label: String,
     pub(super) provider: &'static str,
     pub(super) folder: Option<String>,
-    name: Option<String>,
-    mode: &'static str,
+    pub(super) name: Option<String>,
+    pub(super) mode: &'static str,
     pub(super) oldest: i64,
     pub(super) last: i64,
     view: crate::session::LogView,
@@ -72,7 +72,7 @@ pub(super) fn source_of(shared: &Shared, id: &str) -> Result<Source, &'static st
     if s.purged {
         return Err("unknown_session");
     }
-    let provider = program(s.provider).ok_or("option_unavailable")?; // a terminal, a local model, the browser: nothing of theirs is continued
+    let provider = program(s.provider).or((s.provider == "local").then_some("local")).ok_or("option_unavailable")?; // a terminal, the browser: nothing of theirs is continued
     Ok(Source {
         id: s.id.clone(),
         label: transfer::session_label(&s),
@@ -188,6 +188,7 @@ fn watch(shared: Arc<Shared>, id: String, code: String, mut cursor: i64, place: 
 pub(super) fn run(shared: &Arc<Shared>, source: &str, kind: &str, again: Option<&str>) -> Reply {
     let kind = program(kind).ok_or("bad_request")?;
     let from = source_of(shared, source)?;
+    program(from.provider).ok_or("option_unavailable")?; // a local model's conversation goes on where the session is ended for it (`renewed.rs`)
     if from.provider == kind {
         return Err("bad_request"); // the picture screen offers the other programs only; in the same program a session is renewed (`renewed.rs`)
     }

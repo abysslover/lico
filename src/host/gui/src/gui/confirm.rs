@@ -79,8 +79,8 @@ impl App {
             (Act::Close, Some("running")) | (Act::CloseTab | Act::Rename | Act::Delete | Act::NewFolder | Act::RenameEntry | Act::DeleteEntry, _) => None,
             (Act::Close, Some("disconnected")) => Some("the session is already closed"),
             (Act::Close, Some(_)) => Some("the session has ended"),
-            (Act::Context, Some("running")) => None,
-            (Act::Context, Some(_)) => Some("the session is not running"),
+            (Act::Context, Some("exited")) => Some("the session has ended"),
+            (Act::Context, Some(_)) => None,
         }
     }
 

@@ -10,16 +10,16 @@ fn labels(items: &[Item]) -> Vec<String> {
 }
 
 #[test]
-fn the_menu_has_a_line_for_the_model_one_for_the_effort_each_with_what_runs_and_a_rename_line() {
+fn the_menu_has_the_model_and_the_effort_each_with_what_runs_a_rename_line_and_one_that_resets() {
     let list = items("Opus", "high");
-    assert_eq!(labels(&list), ["Model: Opus", "Effort: high", "Rename"]);
-    assert_eq!(list.iter().map(|i| i.kind).collect::<Vec<_>>(), [Kind::Model, Kind::Effort, Kind::Rename]);
+    assert_eq!(labels(&list), ["Model: Opus", "Effort: high", "Rename", "Reset session..."]);
+    assert_eq!(list.iter().map(|i| i.kind).collect::<Vec<_>>(), [Kind::Model, Kind::Effort, Kind::Rename, Kind::Reset]);
 }
 
 #[test]
 fn a_value_that_is_not_known_leaves_the_name_alone_and_a_long_one_is_cut_with_dots() {
-    assert_eq!(labels(&items("", "")), ["Model", "Effort", "Rename"]);
-    assert_eq!(labels(&items("  ", "medium")), ["Model", "Effort: medium", "Rename"], "spaces are no value");
+    assert_eq!(labels(&items("", "")), ["Model", "Effort", "Rename", "Reset session..."]);
+    assert_eq!(labels(&items("  ", "medium")), ["Model", "Effort: medium", "Rename", "Reset session..."], "spaces are no value");
     let long = "m".repeat(60);
     let cut = &items(&long, "")[0].label;
     assert!(cut.starts_with("Model: mmm") && cut.ends_with("..."), "{cut}");
@@ -66,7 +66,7 @@ fn a_right_click_in_the_chat_of_an_agent_session_opens_the_menu_at_the_pointer_w
         let (x, y) = in_chat(&a);
         assert!(right_at(&mut a, x, y), "{provider}");
         let menu = a.ui.chatmenu.as_ref().expect("the menu");
-        assert_eq!((menu.at, labels(&menu.items), menu.sel), (((x as f32), (y as f32)), vec!["Model: Opus".to_string(), "Effort: high".to_string(), "Rename".to_string()], 0), "{provider}");
+        assert_eq!((menu.at, labels(&menu.items), menu.sel), (((x as f32), (y as f32)), vec!["Model: Opus".to_string(), "Effort: high".to_string(), "Rename".to_string(), "Reset session...".to_string()], 0), "{provider}");
     }
     let mut a = chat("claude", "running");
     a.ui.rows[0].chosen_model = "sonnet".into();
@@ -76,8 +76,19 @@ fn a_right_click_in_the_chat_of_an_agent_session_opens_the_menu_at_the_pointer_w
 }
 
 #[test]
-fn a_terminal_a_local_session_an_ended_session_and_an_open_screen_get_no_menu() {
-    for (provider, state) in [("terminal", "running"), ("local", "running"), ("", "running"), ("claude", "exited")] {
+fn a_local_model_has_the_lines_that_are_not_about_a_program_and_the_last_one_opens_the_dialog() {
+    let mut a = chat("local", "running");
+    let (x, y) = in_chat(&a);
+    assert!(right_at(&mut a, x, y));
+    assert_eq!(labels(&a.ui.chatmenu.as_ref().unwrap().items), ["Rename", "Reset session..."]);
+    a.session = "session-s0".into();
+    a.chatmenu_run(1);
+    assert!(a.context_asked().is_some() && a.ui.chatmenu.is_none(), "one line, one dialog");
+}
+
+#[test]
+fn a_terminal_an_ended_session_and_an_open_screen_get_no_menu() {
+    for (provider, state) in [("terminal", "running"), ("", "running"), ("claude", "exited"), ("local", "exited")] {
         let mut a = chat(provider, state);
         let (x, y) = in_chat(&a);
         assert!(!right_at(&mut a, x, y) && a.ui.chatmenu.is_none(), "{provider} {state}");
@@ -151,7 +162,7 @@ fn the_hover_moves_the_selection_only_over_a_line_that_exists_and_says_so_only_w
     right_at(&mut a, x, y);
     assert!(a.chatmenu_hover(1) && a.ui.chatmenu.as_ref().unwrap().sel == 1);
     assert!(!a.chatmenu_hover(1), "no change");
-    assert!(!a.chatmenu_hover(3) && a.ui.chatmenu.as_ref().unwrap().sel == 1, "there is no fourth line");
+    assert!(!a.chatmenu_hover(4) && a.ui.chatmenu.as_ref().unwrap().sel == 1, "there is no fifth line");
 }
 
 #[test]
@@ -166,7 +177,7 @@ fn a_frame_draws_the_menu_inside_the_window_and_makes_each_line_a_target() {
     let mut buf = vec![0u32; W * H];
     a.compose(&mut buf, W, H, 0);
     let menu = a.ui.chatmenu.as_ref().unwrap();
-    assert_eq!(menu.rects.len(), 3);
+    assert_eq!(menu.rects.len(), 4);
     assert!(menu.rect[0] >= 0.0 && menu.rect[2] <= W as f32 && menu.rect[1] >= 0.0 && menu.rect[3] <= H as f32, "kept inside the window: {:?}", menu.rect);
     assert!(menu.rects[0][3] <= menu.rects[1][1] + 0.5, "the lines are one under the other");
     let at = |r: &Rect| buf[((r[1] + r[3]) / 2.0) as usize * W + (r[2] - 6.0) as usize];
@@ -175,7 +186,7 @@ fn a_frame_draws_the_menu_inside_the_window_and_makes_each_line_a_target() {
         assert_eq!(a.ui.controls.hit_at((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0), Some(Action::ChatMenuItem(i)));
     }
     let dump = a.chatmenu_json();
-    assert_eq!((dump["open"].clone(), dump["items"].as_array().map(Vec::len)), (json!(true), Some(3)));
+    assert_eq!((dump["open"].clone(), dump["items"].as_array().map(Vec::len)), (json!(true), Some(4)));
     assert_eq!(dump["items"][0]["label"], "Model: Opus");
     a.chatmenu_close();
     assert_eq!(a.chatmenu_json(), json!({"open": false}));

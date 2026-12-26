@@ -137,6 +137,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create" | "session.mode", "mode") => matches!(value.as_str(), Some("auto" | "default")),
             ("session.create", "kind") => matches!(value.as_str(), Some("synthetic" | "codex" | "claude")) || value.as_str().is_some_and(|k| lico_driver::get(k).is_some()),
             ("session.continue", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
+            ("session.renew", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy" | "local")),
             ("session.continue", "again") => valid_str(value, 64),
             ("bot.pin", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
             ("bot.pin" | "bot.move", "dir") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
@@ -157,10 +158,10 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("bot.memory" | "bot.refresh", "bot") => matches!(value, Value::String(s) if lico_bots::bots::parse_memory_address(s).is_some()),
             ("bot.memory", "previous") => value.is_boolean(),
             ("session.continue", "conversation") => valid_conversation(value),
-            ("session.create", "endpoint") => matches!(value, Value::String(s) if lico_driver::parse_endpoint(s).is_some()),
-            ("session.create", "api") => matches!(value, Value::String(s) if lico_driver::parse_api(s).is_some()),
-            ("session.create", "context_tokens") => in_range(value, 512, 1_048_576),
-            ("session.create", "ssh_host") => matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
+            ("session.create" | "session.renew", "endpoint") => matches!(value, Value::String(s) if lico_driver::parse_endpoint(s).is_some()),
+            ("session.create" | "session.renew", "api") => matches!(value, Value::String(s) if lico_driver::parse_api(s).is_some()),
+            ("session.create" | "session.renew", "context_tokens") => in_range(value, 512, 1_048_576),
+            ("session.create" | "session.renew", "ssh_host") => matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
             ("session.create", "pane_host") => value.as_str().is_some_and(|s| lico_driver::parse_pane_host(s).is_some()),
             ("session.create", "vision" | "enable_thinking") => value.is_boolean(),
             ("session.create", "response_format") => value.as_str().is_some_and(|s| lico_driver::parse_response_format(s).is_some()),
@@ -185,7 +186,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.close", "hide_tab") => value.is_boolean(),
             ("session.close", "by") => matches!(value.as_str(), Some("person" | "guard")),
             ("session.create" | "session.rename", "name") => matches!(value, Value::String(s) if crate::wire::valid_name(s)),
-            ("session.create" | "session.choose", "model") | ("session.choose", "planner" | "executor") => matches!(value, Value::String(s) if crate::settings_record::valid_model(s)),
+            ("session.create" | "session.renew" | "session.choose", "model") | ("session.choose", "planner" | "executor") => matches!(value, Value::String(s) if crate::settings_record::valid_model(s)),
             ("session.create" | "session.choose", "effort") => matches!(value, Value::String(s) if crate::settings_record::valid_effort(s)),
             ("session.create", "resume_id") => valid_request_id(value),
             ("session.create", "resume_latest" | "start") => value.is_boolean(),
@@ -413,8 +414,8 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             r
         }
         "session.renew" => {
-            let r = renewed::run(shared, session, generation.unwrap_or(0));
-            if r.is_ok() {
+            let r = renewed::run(shared, session, generation.unwrap_or(0), request.get("kind").and_then(Value::as_str), crate::folders::settings_of_request(request));
+            if r.as_ref().is_ok_and(|said| said["session"] == *session) {
                 crate::guard::clear(session);
                 bots_ops::resumed(shared, session);
             }

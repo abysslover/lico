@@ -3,17 +3,22 @@
 //! files and in the Chats list. What the program ran in the background ends with it, which is why a conversation can also be compacted instead (`doc/runbooks/session_exit_and_restart.md`).
 //!
 //! Nothing is ended before the hand-over is made; when the new program does not start, the session is left closed on its earlier conversation, which a resume brings back.
+//!
+//! With a `kind` (M33-P09) the conversation goes on in another program, a local model included: a new session of the same name and folder begins with the same words, takes the place of the earlier one
+//! in the list, and only then the earlier one is closed. A session that nobody named gets the name of its project (`continuation::naming`), both ways.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use super::continued::{read_records, source_of, times_of};
-use crate::continuation::handoff::{last, words, Handoff};
+use super::continued::{read_records, source_of, times_of, Source};
+use crate::continuation::handoff::{last, words, Handoff, Last};
+use crate::continuation::naming::session_name;
 use crate::continuation::{self, Head, Times};
 use crate::core::{self, Reply, Shared};
+use crate::kept::Settings;
 use crate::session::{obj, Origin, Session, State};
 
 /// The documents a folder may have, and whether their beginning is shown: the ones that say where the work stands.
@@ -21,6 +26,11 @@ const DOCUMENTS: [(&str, bool); 7] = [("AGENTS.md", false), ("CLAUDE.md", false)
 const FILE_CAP: usize = 8 << 20;
 /// How long a program of a driver kind may take to open its new conversation before the model is put back.
 const OPEN_WAIT: Duration = Duration::from_secs(10);
+/// How much of the last sayings a local model is told: the most, and what a server that does not say how much it holds is told.
+const LOCAL_CHARS: usize = 14_000;
+const LOCAL_UNKNOWN: usize = 4_000;
+/// The line that stands where the new context begins; the chat shows it and not the words of the hand-over.
+const BEGINS: &str = "[new context] The conversation goes on from here with an empty context; its last turns were handed over.";
 
 /// The documents of `folder` that are plain files, with the beginning of the ones that say where the work stands.
 fn documents(folder: Option<&str>) -> Vec<(String, Option<String>)> {
@@ -58,20 +68,35 @@ fn choose_again(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, id: &str, mod
     }
 }
 
-pub(super) fn run(shared: &Arc<Shared>, session: &str, generation: i64) -> Reply {
-    crate::held::refuse_resume(shared, session)?;
-    crate::put_away::refuse_resume(shared, session)?;
-    let found = core::find(shared, session).ok_or("unknown_session")?;
-    {
-        let s = found.lock().unwrap();
-        core::check_generation(&s, Some(generation))?;
-        if s.state == State::Exited {
-            return Err("session_exited");
-        }
-        if s.codex_thread.is_none() {
-            return Err("no_conversation_yet");
-        }
+/// The name the session keeps, or the one of its project when nobody named it. A session with no folder of its own, or in the home of the person, belongs to no project.
+fn name_for(shared: &Shared, source: &Source) -> Option<String> {
+    if source.name.is_some() {
+        return source.name.clone();
     }
+    let folder = source.folder.as_deref().filter(|f| std::env::var("HOME").map_or(true, |home| Path::new(&home) != Path::new(f)))?;
+    let (mut known, mut open) = (Vec::new(), Vec::new());
+    for session in shared.sessions.read().unwrap().iter() {
+        let s = session.lock().unwrap();
+        let Some(name) = s.settings.name.clone().filter(|_| !s.purged && s.id != source.id) else { continue };
+        if s.state == State::Running {
+            open.push(name.clone());
+        }
+        known.extend(s.settings.cwd.clone().map(|cwd| (cwd, name)));
+    }
+    session_name(folder, &known, &open)
+}
+
+/// What is handed over, made while the earlier program still runs.
+struct Told {
+    source: Source,
+    name: Option<String>,
+    end: Last,
+    path: PathBuf,
+    held: Option<u64>,
+    documents: Vec<(String, Option<String>)>,
+}
+
+fn told(shared: &Arc<Shared>, session: &str) -> Result<Told, &'static str> {
     let source = source_of(shared, session)?;
     let (records, first) = read_records(&source)?;
     let end = last(&records);
@@ -93,7 +118,35 @@ pub(super) fn run(shared: &Arc<Shared>, session: &str, generation: i64) -> Reply
     crate::handoff::sweep(&shared.cfg.handoff_dir, now as u64);
     let held = crate::tokens::fill(&source.id).map(|(used, _)| used);
     let documents = documents(source.folder.as_deref());
+    Ok(Told { name: name_for(shared, &source), source, end, path, held, documents })
+}
 
+/// `session.renew`: the session goes on in an empty context, or, when `kind` names another program, in a new session of that program (`target`: the server and the model of a local one).
+pub(super) fn run(shared: &Arc<Shared>, session: &str, generation: i64, kind: Option<&str>, target: Settings) -> Reply {
+    crate::held::refuse_resume(shared, session)?;
+    crate::put_away::refuse_resume(shared, session)?;
+    let found = core::find(shared, session).ok_or("unknown_session")?;
+    let provider = {
+        let s = found.lock().unwrap();
+        core::check_generation(&s, Some(generation))?;
+        if s.state == State::Exited {
+            return Err("session_exited");
+        }
+        if s.provider != "local" && s.codex_thread.is_none() {
+            return Err("no_conversation_yet");
+        }
+        s.provider
+    };
+    match kind.unwrap_or(provider) {
+        "local" => elsewhere(shared, session, generation, "local", target),
+        kind if kind == provider => here(shared, &found, session, generation),
+        kind => elsewhere(shared, session, generation, kind, Settings::default()),
+    }
+}
+
+/// The same session, its program started again with no conversation.
+fn here(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, generation: i64) -> Reply {
+    let Told { source, name, end, path, held, documents } = told(shared, session)?;
     let (cut, earlier, chosen, model) = {
         let mut s = found.lock().unwrap();
         core::check_generation(&s, Some(generation))?; // it may have been closed or started again while the record was read
@@ -108,8 +161,8 @@ pub(super) fn run(shared: &Arc<Shared>, session: &str, generation: i64) -> Reply
         (cut, s.codex_thread.take(), chosen, model)
     };
     let started = match lico_driver::get(source.provider) {
-        Some(driver) => core::start_driver(&driver, shared, &found),
-        None => core::start_provider(shared, &found),
+        Some(driver) => core::start_driver(&driver, shared, found),
+        None => core::start_provider(shared, found),
     };
     if source.provider == "claude" {
         found.lock().unwrap().settings.model = chosen; // the choice of the session stays what the person made it; the conversation goes on with the model it runs on (M31-P03)
@@ -122,21 +175,92 @@ pub(super) fn run(shared: &Arc<Shared>, session: &str, generation: i64) -> Reply
     }
     crate::tokens::forget_fill(&source.id);
     match source.provider {
-        "agy" => choose_again(shared, &found, &source.id, model),
+        "agy" => choose_again(shared, found, &source.id, model),
         _ => found.lock().unwrap().model = model,
     }
-    core::open_tab(shared, &found);
-    let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: &source.label, provider: source.provider, folder: source.folder.as_deref(), held, documents: &documents, record: path.to_str(), cut }, &end);
+    core::open_tab(shared, found);
+    let label = name.as_deref().unwrap_or(&source.label);
+    let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: label, provider: source.provider, moved: None, folder: source.folder.as_deref(), held, documents: &documents, record: path.to_str(), cut }, &end);
     let generation = {
         let mut s = found.lock().unwrap();
-        s.append("[new context] The conversation goes on from here with an empty context; its last turns were handed over.".as_bytes().to_vec());
+        s.settings.name = name.clone();
+        s.append(BEGINS.as_bytes().to_vec());
         s.generation
     };
     crate::input::send(shared, &source.id, None, &format!("c-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None)?;
     crate::registry::save(shared);
     eprintln!("lico-host: renewed session={} program={} sayings={} held={}", source.id, source.provider, end.said.len(), held.unwrap_or(0));
     lico_util::heap::trim_heap();
-    Ok(obj(json!({"session": source.id, "generation": generation, "path": path.to_string_lossy()})))
+    Ok(answer(&source.id, generation, &path, source.provider, name))
+}
+
+fn answer(session: &str, generation: u64, path: &Path, kind: &str, name: Option<String>) -> serde_json::Map<String, serde_json::Value> {
+    let mut said = obj(json!({"session": session, "generation": generation, "path": path.to_string_lossy(), "kind": kind}));
+    if let Some(name) = name {
+        said.insert("name".into(), json!(name));
+    }
+    said
+}
+
+/// A new session of `kind` takes the place of this one, which is closed when the new one has been told. Whatever fails before that leaves the earlier session as it was.
+fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, kind: &str, target: Settings) -> Reply {
+    if shared.cfg.registry_dir.parent().is_some_and(|state| lico_bots::bots::of_session(state, session).is_some()) {
+        return Err("bot_pinned"); // a pinned Bot is its session
+    }
+    let found = core::find(shared, session).ok_or("unknown_session")?;
+    let mut chosen = target;
+    if kind == "local" && chosen.target.is_none() {
+        let s = found.lock().unwrap();
+        if s.provider != "local" {
+            return Err("bad_request"); // which server and which model is the person's to say
+        }
+        (chosen.target, chosen.model, chosen.effort) = (s.settings.target.clone(), s.settings.model.clone(), s.settings.effort.clone());
+    }
+    let Told { source, name, mut end, path, held, mut documents } = told(shared, session)?;
+    if let Some(target) = chosen.target.as_mut().filter(|_| source.provider != "local") {
+        target.pane_host = lico_driver::PaneHost::Local; // the folder is of this computer, wherever the model runs
+    }
+    let mut record = path.to_str();
+    if let Some(target) = &chosen.target {
+        let room = match target.context_tokens as usize {
+            0 => LOCAL_UNKNOWN,
+            holds => (holds / 2).min(LOCAL_CHARS),
+        };
+        end.fit(room);
+        documents.retain(|(_, beginning)| room >= LOCAL_UNKNOWN && beginning.is_some());
+        record = None; // it opens no file
+    }
+    (chosen.cwd, chosen.name) = (source.folder.clone(), name.clone());
+    let made = crate::new_session::session_create(shared, kind, 0, 0, shared.cfg.payload, None, source.mode, chosen)?;
+    let new = made.get("session").and_then(|v| v.as_str()).ok_or("busy")?.to_string();
+    let begun = core::find(shared, &new).ok_or("unknown_session")?;
+    let undo = |code: &'static str| {
+        let generation = begun.lock().unwrap().generation as i64;
+        let _ = core::session_purge(shared, &new, generation);
+        code
+    };
+    let (cut, repo) = {
+        let s = found.lock().unwrap();
+        (s.busy, s.settings.worktree_repo.is_some())
+    };
+    let label = name.as_deref().unwrap_or(&source.label);
+    let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: label, provider: source.provider, moved: Some(kind), folder: source.folder.as_deref(), held, documents: &documents, record, cut }, &end);
+    let now = {
+        let mut s = begun.lock().unwrap();
+        s.append(BEGINS.as_bytes().to_vec());
+        s.generation
+    };
+    crate::input::send(shared, &new, None, &format!("c-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None).map_err(undo)?;
+    super::decisions::hand_over(shared, &source.id, &new);
+    let _ = crate::place::place(shared, &new, Some(&source.id)); // (the tab stands where the earlier one stood)
+    found.lock().unwrap().waiting.clear();
+    if let Err(code) = crate::lifecycle::session_close_opts(shared, &source.id, generation, repo.then_some("keep"), false, true) {
+        eprintln!("lico-host: renewed: the earlier session was not closed session={} cause={code}", source.id); // both are there: the person sees it and closes it
+    }
+    crate::registry::save(shared);
+    eprintln!("lico-host: renewed from={} to={new} program={kind} sayings={} held={}", source.id, end.said.len(), held.unwrap_or(0));
+    lico_util::heap::trim_heap();
+    Ok(answer(&new, now, &path, kind, name))
 }
 
 #[cfg(test)]

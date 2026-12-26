@@ -113,7 +113,7 @@ def fill(conn, sid, tokens, rid):
 
 
 def asked(w):
-    return wait_for(lambda: (p := w.ui()["panel"]) and p["title"] == "Context" and p, timeout=30)
+    return wait_for(lambda: (p := w.ui()["panel"]) and p["title"] == "Reset session" and p, timeout=30)
 
 
 def card_of(w, sid, level):

@@ -160,3 +160,22 @@ fn the_cards_of_an_asker_are_listed_oldest_first_and_filtered_by_state() {
     assert_eq!(titles(b.cards_of(None, Some("open"), 10).unwrap()), ["card 0", "card 1", "card 3", "card 4"]);
     assert_eq!(titles(b.cards_of(None, None, 2).unwrap()), ["card 3", "card 4"], "a limit keeps the newest");
 }
+
+#[test]
+fn the_cards_of_a_session_that_goes_on_elsewhere_are_the_new_ones_until_they_are_finished() {
+    let mut b = board();
+    let id = |b: &mut Board, title: &str| b.ask(&ask(title, "s1", title)).unwrap().0.id;
+    let (open, answered, done) = (id(&mut b, "open"), id(&mut b, "answered"), id(&mut b, "done"));
+    let other = b.ask(&ask("another's", "s9", "r")).unwrap().0.id;
+    for card in [answered, done] {
+        b.answer(card, "A", "", "window").unwrap();
+    }
+    b.ack(done, "s1", "done").unwrap();
+    assert_eq!(b.hand_over("s1", "s2").unwrap(), 2);
+    let asker = |b: &Board, id: i64| b.card_get(id).unwrap().asker;
+    assert_eq!([open, answered, done, other].map(|c| asker(&b, c)), ["s2", "s2", "s1", "s9"]);
+    assert_eq!(b.delivery_get(answered).unwrap().lineage, "s2", "the answer is told to the session that goes on");
+    assert_eq!(b.ack(answered, "s1", "seen").err(), Some(Error::Refused("not_asker")));
+    b.ack(answered, "s2", "done").unwrap();
+    assert_eq!(b.hand_over("s1", "s2").unwrap(), 0, "nothing is left to hand over");
+}

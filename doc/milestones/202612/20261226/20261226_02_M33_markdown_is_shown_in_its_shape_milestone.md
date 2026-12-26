@@ -1,7 +1,7 @@
 # M33 - Markdown Is Shown In Its Shape
 
 - Status: in_progress
-- Version: 1.0.8
+- Version: 1.0.9
 - Project: Lico
 - Updated: 2026-12-27
 - Follows: M32
@@ -35,3 +35,4 @@ A Markdown file opened in Lico is shown as it is meant to be read: headings, bol
 | M33-P06 | The words of the window in English or Korean, changed by one press (added by the owner's words of 2026-12-26) | the window's own words | built (`lico 0.10.81`), the inspection is open |
 | M33-P07 | Words typed in any new browser tab are searched (added by the owner's words of 2026-12-26) | the tab for this machine | built (`lico 0.10.82`), the inspection is open |
 | M33-P08 | Sessions write to each other without a limit, and Hang up holds (added by the owner's words of 2026-12-27) | `calls`, `core` | built (`lico 0.10.83`), the inspection is open |
+| M33-P09 | One dialog resets a session: compact, exit, or go on in the same or another program (added by the owner's words of 2026-12-27) | `calls`, `board`, `cli` | built (`lico 0.10.84`), the inspection is open |

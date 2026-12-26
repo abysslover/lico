@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.84 — 2026-12-27 (`M33-P09`)
+
+- **Reset session... in the right-click menu of the chat** opens one dialog: compact, exit, exit and continue, or continue in Claude, Codex, agy or a local LLM. The square of a session opens the same dialog.
+- **Continue in another program** makes a new session of the same name in the same folder, tells it the last turns and puts it in the place of the tab; the earlier one ends only then. Its open decisions on the Dashboard go along. `lico session renew ID codex` does the same.
+- A session without a name gets the project of its folder, in the way you name your other projects.
+- `lico-calls 0.0.19`, `lico-board 0.0.6`, `lico-cli 0.0.18`, `lico-gui-primitives 0.0.15`.
+
 ## 0.10.83 — 2026-12-27 (`M33-P08`)
 
 - **Sessions write to each other as often as they need.** The limit of 4 steps in a row without a person (`chain_depth`) and the limit of 4 automatic rounds in a Call Room (`call_round_limit`) are gone. The rounds are still counted and shown.
