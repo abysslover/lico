@@ -51,9 +51,10 @@ fn a_name_is_a_path_that_starts_as_one_or_has_an_extension_with_the_marks_around
     for text in ["file.abcdefghi", "x.1", "0.8.2", "1.5", "v1.2.3", "a.b-c", "10:30", "10:30:45", "and/or", "the end.", "...", "/", "~/", "./", "a.", ".rs"] {
         assert!(found(text).is_empty(), "{text} is not a name: {:?}", found(text));
     }
-    for text in ["https://example.com/a.html", "see http://x.org/p.png", "file:///tmp/a.txt"] {
+    for text in ["https://example.com/a.html", "see http://x.org/p.png", "file://elsewhere/tmp/a.txt"] {
         assert!(found(text).is_empty(), "a web address is not a name: {text}");
     }
+    assert_eq!(one("file:///tmp/a.txt").0, "/tmp/a.txt", "the address of a file of this machine is its path");
     assert_eq!(one("file.abcdefgh").0, "file.abcdefgh", "eight letters are the longest extension");
     assert_eq!(one("a.b").0, "a.b", "one is the shortest");
 }
@@ -250,7 +251,7 @@ fn the_name_under_the_pointer_is_found_in_the_layout_only_when_it_is_there() {
     assert_eq!(hovered(&mut a, (10.0, y)), None, "in the list at the left");
     let last = a.ui.hit_lines.last().copied().expect("a line").1;
     assert_eq!(hovered(&mut a, (x, last as f64 + 20.0)), None, "in the rows under the conversation (the strip, the input box)");
-    // where there are no links: a panel, a session on another machine, a session with no folder keeps its rooted names only
+    // where there are no links: a panel; a session on another machine has web addresses alone, a session with no folder keeps its rooted names only
     assert!(a.file_link_ctx(true).is_none(), "a panel");
     a.ui.calls.active_call = Some("c1".into());
     assert!(a.file_link_ctx(false).is_none(), "the Call Room");
@@ -262,7 +263,10 @@ fn the_name_under_the_pointer_is_found_in_the_layout_only_when_it_is_there() {
     tabs.on_terminal_async(crate::gui::terminal::TermJob::Open, json!({"ok": 1, "tab": "t1", "pid": 7, "cwd": "/work/one", "shell": "/bin/sh", "cols": 80, "rows": 24}));
     assert!(tabs.terminal_active() && tabs.file_link_ctx(false).is_none(), "a terminal tab");
     a.ui.rows[0].ssh_host = "box".into();
-    assert!(a.file_link_ctx(false).is_none(), "a session on another machine");
+    assert!(a.file_link_ctx(false).is_some_and(|c| c.elsewhere), "a session on another machine: web addresses alone");
+    let mut buf = vec![0u32; W * H];
+    assert!(a.compose(&mut buf, W, H, 1).is_some());
+    assert_eq!(over(&mut a, "notes.md"), None, "its names are not the files of this machine");
     a.ui.rows[0].ssh_host.clear();
     a.ui.rows[0].cwd.clear();
     let mut buf = vec![0u32; W * H];
@@ -462,7 +466,7 @@ fn the_edges_of_a_row_and_of_a_glyph_belong_to_the_row_below_and_to_the_glyph_af
     assert_eq!(under(buffer, (last.x + last.w - 0.5, top + 1.0)), Some((named, 7)), "inside the last glyph of the name");
     assert_eq!(under(buffer, (last.x + last.w, top + 1.0)), Some((named, 8)), "the right edge of the last glyph is the space's left edge: {:?}", (last.x, last.w, space.x));
     // the rows of the conversation that count (hit_lines) are the same: the top edge is in, the bottom edge is out
-    let ctx = Some(Ctx { cwd: dir.to_string_lossy().into_owned(), home: String::new() });
+    let ctx = Some(Ctx { cwd: dir.to_string_lossy().into_owned(), home: String::new(), elsewhere: false });
     let pointer = |y: f32| ((ox + first.x + 1.0) as f64, y as f64);
     let (y_top, y_bottom) = (oy + top, oy + bottom);
     let mut st = State::default();

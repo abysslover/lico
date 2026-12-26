@@ -16,6 +16,9 @@ use serde_json::{json, Value};
 
 use super::super::App;
 
+#[path = "weblink.rs"]
+pub(crate) mod weblink;
+
 /// How long the window waits for the machine to say whether a name is there, how long an answer is kept, how many are kept and how many unanswered looks may be out at once.
 pub(crate) const BUDGET: Duration = Duration::from_millis(30);
 const KEEP: Duration = Duration::from_secs(5);
@@ -29,6 +32,8 @@ const MARKS: &[char] = &['"', '\'', '`', '<', '>', '(', ')', '[', ']', '{', '}',
 pub(crate) enum Kind {
     File,
     Folder,
+    /// A web address (`weblink.rs`): the name of the hover is the address.
+    Web,
 }
 
 /// A name found in the text of a line: its bytes there (the position after the path is part of it), the path as written and the line and column after it.
@@ -63,6 +68,10 @@ pub(crate) fn names(text: &str) -> Vec<Name> {
 /// one to three Korean letters glued to it are not part of it; `:LINE` and `:LINE:COLUMN` are the position.
 fn name_in(token: &str, base: usize) -> Option<Name> {
     let token = trim_end(token);
+    if let Some(path) = token.strip_prefix("file://").map(|p| p.strip_prefix("localhost").unwrap_or(p)).filter(|p| p.starts_with('/')) {
+        let (len, line, column) = position(path);
+        return (len > 1).then(|| Name { start: base, end: base + token.len(), path: plain(&path[..len]), line, column });
+    }
     let (path_len, line, column) = position(token);
     let path = &token[..path_len];
     is_path(path).then(|| Name { start: base, end: base + token.len(), path: path.to_string(), line, column })
@@ -85,8 +94,19 @@ fn particle(s: &str) -> &str {
     s
 }
 
-/// The length of the path in `path:LINE` and `path:LINE:COLUMN`, and the line and the column.
+/// The length of the path in `path:LINE`, `path:LINE:COLUMN`, `path:LINE-LINE`, `path#L12` and `path#L12-L20`, and the (first) line and the column.
 fn position(s: &str) -> (usize, Option<u32>, Option<u32>) {
+    if let Some((path, at)) = s.rsplit_once("#L") {
+        let digits = at.len() - at.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        if let (Ok(line), true) = (at[..digits].parse(), at[digits..].chars().all(|c| c.is_ascii_digit() || "-LC".contains(c))) {
+            return (path.len(), Some(line), None);
+        }
+    }
+    if let Some((path, (first, last))) = s.rsplit_once(':').and_then(|(path, lines)| Some((path, lines.split_once('-')?))) {
+        if let (Ok(line), Ok(_)) = (first.parse::<u32>(), last.parse::<u32>()) {
+            return (path.len(), Some(line), None);
+        }
+    }
     let (mut end, mut numbers) = (s.len(), Vec::new());
     while numbers.len() < 2 {
         match s[..end].rsplit_once(':') {
@@ -107,6 +127,34 @@ fn is_path(p: &str) -> bool {
     }
     let rooted = ["/", "~/", "./", "../"].iter().any(|r| p.starts_with(r) && p.len() > r.len());
     rooted || extension(p.rsplit('/').next().unwrap_or(p))
+}
+
+/// A path with `%20` and the like as the characters they stand for; as it was written when that is no text.
+fn plain(path: &str) -> String {
+    let bytes = path.as_bytes();
+    let (mut out, mut i) = (Vec::with_capacity(bytes.len()), 0);
+    while i < bytes.len() {
+        let coded = (bytes[i] == b'%').then(|| path.get(i + 1..i + 3)).flatten().filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit())).and_then(|h| u8::from_str_radix(h, 16).ok());
+        out.push(coded.unwrap_or(bytes[i]));
+        i += if coded.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8(out).ok().filter(|p| !p.contains('\0')).unwrap_or_else(|| path.to_string())
+}
+
+/// The names with a space in them, which only quotes around them tell: `the notes/of today.md` between two backticks or two double quotes.
+fn quoted(text: &str) -> Vec<Name> {
+    let mut found = Vec::new();
+    for mark in ['`', '"'] {
+        let at: Vec<usize> = text.match_indices(mark).map(|(i, _)| i).collect();
+        found.extend(at.chunks_exact(2).filter_map(|p| spaced(text, p[0] + 1, p[1])));
+    }
+    found
+}
+
+/// The bytes `start..end` of a text as one name, when there is a space in it.
+fn spaced(text: &str, start: usize, end: usize) -> Option<Name> {
+    let whole = &text[start..end];
+    whole.contains(' ').then(|| name_in(whole, start)).flatten()
 }
 
 /// The last part of a path has an extension: a stem, a full stop and one to eight ASCII letters and digits, at least one of them a letter (`0.8.2` and `1.5` are numbers).
@@ -151,6 +199,8 @@ fn opens_outside(path: &str) -> bool {
 pub(crate) struct Ctx {
     pub cwd: String,
     pub home: String,
+    /// The session runs on another computer: its files and its `localhost` are not of this one.
+    pub elsewhere: bool,
 }
 
 /// The name under the pointer: where it is in the layout (the line of the buffer and its bytes), what was written, where it is on the machine and what it is.
@@ -246,10 +296,34 @@ impl State {
             return None; // not a row of the conversation (the strip, the prompt, the bars)
         }
         let (line_i, at) = under(buffer, (x - self.origin.0, y - self.origin.1))?;
-        let name = names(buffer.lines.get(line_i)?.text()).into_iter().find(|n| (n.start..n.end).contains(&at))?;
-        let path = resolve(&name.path, &ctx.cwd, &ctx.home)?;
-        let kind = self.ask(&path, Instant::now(), BUDGET, probe)?;
-        Some(Hover { line_i, start: name.start, end: name.end, name: name.path, path, kind, line: name.line })
+        let text = buffer.lines.get(line_i)?.text();
+        // a title stands for what is in the brackets behind it, and both are the link
+        if let Some((whole, target)) = weblink::titled(text).into_iter().find(|(whole, _)| (whole.0..whole.1).contains(&at)) {
+            if let Some(found) = self.link_at(text, line_i, target.0, &ctx).filter(|h| (h.start, h.end) == target) {
+                return Some(Hover { start: whole.0, end: whole.1, ..found });
+            }
+        }
+        self.link_at(text, line_i, at, &ctx)
+    }
+
+    /// The link at byte `at` of a line: a web address, or the name of a file that is there.
+    fn link_at(&mut self, text: &str, line_i: usize, at: usize, ctx: &Ctx) -> Option<Hover> {
+        if let Some(a) = weblink::addresses(text).into_iter().find(|a| (a.start..a.end).contains(&at)) {
+            let there = ctx.elsewhere && weblink::place(&a.url) == weblink::Place::Here { local: true };
+            return (!there).then(|| Hover { line_i, start: a.start, end: a.end, name: a.url, path: PathBuf::new(), kind: Kind::Web, line: None });
+        }
+        if ctx.elsewhere {
+            return None;
+        }
+        let titles = weblink::titled(text).into_iter().filter_map(|(_, (start, end))| spaced(text, start, end));
+        let all: Vec<Name> = quoted(text).into_iter().chain(titles).chain(names(text)).filter(|n| (n.start..n.end).contains(&at)).collect();
+        all.into_iter().find_map(|name| {
+            [name.path.clone(), plain(&name.path)].into_iter().find_map(|written| {
+                let path = resolve(&written, &ctx.cwd, &ctx.home)?;
+                let kind = self.ask(&path, Instant::now(), BUDGET, probe)?;
+                Some(Hover { line_i, start: name.start, end: name.end, name: written, path, kind, line: name.line })
+            })
+        })
     }
 
     /// The underline of the name under the pointer: one pixel row (the scale) under its glyphs, on each row it is on, in the ink of the text (the colour the text is given: `rect` tones it
@@ -281,7 +355,7 @@ impl State {
         json!({
             "armed": self.ctx.is_some(),
             "hover": self.hover.as_ref().map(|h| json!({
-                "name": h.name, "path": h.path.to_string_lossy(), "kind": if h.kind == Kind::File { "file" } else { "folder" }, "line": h.line, "underline": self.drawn,
+                "name": h.name, "path": h.path.to_string_lossy(), "kind": match h.kind { Kind::File => "file", Kind::Folder => "folder", Kind::Web => "web" }, "line": h.line, "underline": self.drawn,
             })),
         })
     }
@@ -318,15 +392,15 @@ pub(crate) fn under(buffer: &Buffer, (x, y): (f32, f32)) -> Option<(usize, usize
 }
 
 impl App {
-    /// Where names are looked for in this frame: a conversation of the workbench with a session on this machine; none for a panel, the browser, a terminal tab, the Call Room or an
-    /// ssh session.
+    /// Where names are looked for in this frame: a conversation of the workbench (one on another computer has only web addresses); none for a panel, the browser, a terminal tab or the Call
+    /// Room.
     pub(crate) fn file_link_ctx(&self, panel: bool) -> Option<Ctx> {
         // (a browser tab and a terminal tab are shown only with no session selected: there is no row for them, so they have no names either)
         if !self.ui.workbench || panel || self.active_call_header().is_some() {
             return None;
         }
-        let row = self.selected_row().filter(|r| r.ssh_host.is_empty())?;
-        Some(Ctx { cwd: row.cwd.clone(), home: std::env::var("HOME").unwrap_or_default() })
+        let row = self.selected_row()?;
+        Some(Ctx { cwd: row.cwd.clone(), home: std::env::var("HOME").unwrap_or_default(), elsewhere: !row.ssh_host.is_empty() })
     }
 
     /// The dump's `links`: the hover and, for the names in the rows on the screen (looked at or not), where each stands in the window.
@@ -339,6 +413,11 @@ impl App {
                 for n in names(line.text()) {
                     if let Some(sp) = spans(&view.buffer, i, n.start, n.end).first() {
                         found.push(json!({"name": n.path, "line": n.line, "rect": [sp.x0 + ox, sp.top + oy, sp.x1 + ox, sp.bottom + oy]}));
+                    }
+                }
+                for a in weblink::addresses(line.text()) {
+                    if let Some(sp) = spans(&view.buffer, i, a.start, a.end).first() {
+                        found.push(json!({"name": a.url, "line": null, "rect": [sp.x0 + ox, sp.top + oy, sp.x1 + ox, sp.bottom + oy]}));
                     }
                 }
             }
@@ -374,6 +453,7 @@ impl App {
         let Some(h) = self.ui.links.hover.clone() else { return false };
         let path = h.path.to_string_lossy().into_owned();
         match h.kind {
+            Kind::Web => self.web_link_open(&h.name),
             Kind::Folder => self.files_open_at(&path),
             Kind::File if super::super::imagepeek::is_picture(&h.path) => self.picture_menu_open(h.path),
             Kind::File if h.line.is_none() && opens_outside(&path) => {

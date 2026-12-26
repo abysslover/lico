@@ -3,6 +3,7 @@ one), a web page in the browser (M31-P07k); a folder opens as a list; a name tha
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from lico_measure.captures import ProductWindow
@@ -12,6 +13,7 @@ from tests.account_helpers import account
 from tests.adapter_helpers import new_claude, records, status_of
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.adapter_helpers import claude_args
+from tests.test_browser_tab import fake_engine
 
 
 def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_it():
@@ -120,3 +122,59 @@ def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_
             w.click(*beside)
             after = wait_for(lambda: (x := w.ui()) and x["selection"] and x)
             assert not (after["panel"] or {}).get("open"), "no viewer for a click that is not on a name"
+
+
+def test_a_web_address_with_a_title_opens_in_a_browser_tab_of_the_window():
+    """M31-P09 (the owner's words of 2026-12-26): `[title] (http://localhost:8888/...)` was no link, and what opened, opened outside of Lico where no session can read it."""
+    page = "http://localhost:8888/report"
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        opened, opener, log_dir = root / "opened.txt", root / "opener.sh", root / "logs"
+        opener.write_text(f"#!/bin/sh\nprintf '%s' \"$1\" > {opened}\n")
+        opener.chmod(0o755)
+        args, _received = claude_args(root)
+        made: dict[str, object] = {}
+
+        def setup(w: ProductWindow) -> None:
+            fake_engine(w)
+            conn = Conn(w.socket)
+            sid, gen = new_claude(conn, account=account(conn, "Work", "claude"), mode="auto", name="links")
+            assert conn.call(op="input", session=sid, generation=gen, request_id="q1", text=f"[My report] ({page}) is ready")["ok"] == 1
+            wait_for(lambda: status_of(conn, sid)["activity"] == "idle" and "[turn completed]" in records(log_dir, sid))
+            made.update(sid=sid)
+
+        with ProductWindow(host_binary=LICO, host_args=[*args, "--log-dir", str(log_dir)], env_extra={"LICO_OPEN_CMD": str(opener)}, before_window=setup) as w:
+            sid, conn = str(made["sid"]), Conn(w.socket)
+            w.proc.stdin.write("load\n")
+            w.proc.stdin.flush()
+
+            def address() -> tuple[float, float]:
+                if w.ui()["selected"] != sid:  # (two clicks on a tab in a row are the change of its name)
+                    w.click(*w.tab_body(sid))
+                u = wait_for(lambda: (x := w.ui())["selected"] == sid and [n for n in x["links"]["names"] if n["name"] == page] and x)
+                r = [n for n in u["links"]["names"] if n["name"] == page][-1]["rect"]
+                return r[0] - 40.0, (r[1] + r[3]) / 2.0  # over the title, left of the address
+
+            w.move(*address())
+            hover = wait_for(lambda: (x := w.ui()["links"]["hover"]) and x)
+            assert (hover["name"], hover["kind"]) == (page, "web"), hover
+            if os.environ.get("LICO_M25_SCREENS"):
+                w.png(Path(os.environ["LICO_M25_SCREENS"]) / "web_link.png")
+
+            # the right button: both browsers, and the address
+            w.click(*address(), button=3)
+            menu = wait_for(lambda: (m := w.ui()["chatmenu"]) and m["open"] and m["items"][0]["rect"] and m)
+            assert [i["label"] for i in menu["items"]] == ["Open in Lico", "Open in your own browser", "Copy address"]
+            if os.environ.get("LICO_M25_SCREENS"):
+                w.png(Path(os.environ["LICO_M25_SCREENS"]) / "web_menu.png")
+            r = menu["items"][1]["rect"]
+            w.click((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
+            wait_for(lambda: opened.exists() and opened.read_text() == page)
+            assert conn.call(op="browser.list")["tabs"] == [], "and no tab of Lico"
+
+            # a click: a tab for this machine's services, which is in front; the second click shows the same tab again
+            for _ in range(2):
+                w.click(*address())
+                wait_for(lambda: (b := w.ui()["browser"])["shown"] and b["active"])
+                tabs = conn.call(op="browser.list")["tabs"]
+                assert [(t["local"], t["url"]) for t in tabs] == [(True, page)], tabs

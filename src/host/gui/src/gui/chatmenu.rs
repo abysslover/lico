@@ -28,6 +28,10 @@ pub(crate) enum Kind {
     CopyPath,
     OpenDefault,
     ShowFolder,
+    /// The three lines of the menu of a web address (`M31-P09`, `weblink.rs`).
+    OpenHere,
+    OpenOutside,
+    CopyAddress,
 }
 
 /// One line of the menu: what it opens and its words.
@@ -38,7 +42,7 @@ pub(crate) struct Item {
 }
 
 /// The open menu: where the pointer was, its lines, the selected one, and where the last frame drew it (the window's own record: the tests and the hit boxes read it).
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct ChatMenu {
     pub at: (f32, f32),
     pub items: Vec<Item>,
@@ -53,6 +57,8 @@ pub struct ChatMenu {
     pub filed: Option<(String, String, bool)>,
     /// The picture whose name was clicked: the menu is that name's.
     pub picture: Option<std::path::PathBuf>,
+    /// The web address that was clicked: the menu is that address's.
+    pub web: Option<String>,
 }
 
 /// The two lines for a session that runs `model` with `effort` (either may be unknown: the line is then only the name of the row).
@@ -136,19 +142,22 @@ impl App {
             if self.chatmenu_blocked() {
                 return was;
             }
-            self.ui.chatmenu = Some(ChatMenu { at: (x, y), items: card_items(filed.as_ref().map(|f| f.2), self.card_runs(&open)), sel: 0, rect: [0.0; 4], rects: Vec::new(), card: Some(open), outside, filed, picture: None });
+            self.ui.chatmenu = Some(ChatMenu { at: (x, y), items: card_items(filed.as_ref().map(|f| f.2), self.card_runs(&open)), card: Some(open), outside, filed, ..ChatMenu::default() });
             self.dirty = true;
             return true;
         }
         let top = self.ui.composed.as_ref().map_or(f32::MAX, |c| c.top as f32);
         let in_chat = x >= self.effective_list_w(self.ui.scale) as f32 && y >= top && !self.ed.contains(x, y) && self.ui.controls.hit_at(x, y).is_none();
+        if in_chat && !self.chatmenu_blocked() && self.link_menu() {
+            return true;
+        }
         if !in_chat || self.chatmenu_blocked() || self.choices_reason().is_some() {
             return was;
         }
         let Some(row) = self.selected_row() else { return was };
         let model = if row.chosen_model.is_empty() { row.model.clone() } else { row.chosen_model.clone() };
         let items = items(&model, &row.effort);
-        self.ui.chatmenu = Some(ChatMenu { at: (x, y), items, sel: 0, rect: [0.0; 4], rects: Vec::new(), card: None, outside: None, filed: None, picture: None });
+        self.ui.chatmenu = Some(ChatMenu { at: (x, y), items, ..ChatMenu::default() });
         self.dirty = true;
         true
     }
@@ -235,6 +244,7 @@ impl App {
                 }
                 Kind::Rename => self.ask_open(super::panel::confirm::Act::Rename),
                 Kind::CopyPath | Kind::OpenDefault | Kind::ShowFolder => self.picture_menu_run(item.kind, &menu.picture.clone().unwrap_or_default()),
+                Kind::OpenHere | Kind::OpenOutside | Kind::CopyAddress => self.web_menu_run(item.kind, &menu.web.clone().unwrap_or_default()),
                 kind => self.choices_open(group_of(kind), None),
             }
         }

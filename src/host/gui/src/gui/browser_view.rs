@@ -3,7 +3,7 @@
 //! compressed frame, the decoded picture of the SHOWN tab only (freed when the tab is hidden), and one blocking `browser.watch` at a time.
 //!
 //! Nothing polls: the next watch is sent after the paint of the frame that the last one brought, so a frame newer than the painter can use is never sent; at most one `show` or
-//! `resize` is in flight and the newest size wins. A new tab is made on the person's own action only (the `+B` buttons, the Session menu): never from a page or a link.
+//! `resize` is in flight and the newest size wins. A new tab is made on the person's own action only (the buttons, the Session menu, a click on an address in a conversation): never from a page.
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
@@ -25,6 +25,7 @@ use super::{emit_ime, App, View};
 /// What the host answered, or what the window asked, for one tab.
 pub(crate) enum BrowserJob {
     Open { local: bool },
+    Link { address: String, local: bool }, // (`Open` for a web address in a conversation)
     Op { tab: String, what: &'static str, area: (u32, u32) },
     Go { tab: String },
     /// Nothing to do with the answer (a close, a navigation key).
@@ -70,6 +71,7 @@ pub(crate) struct BrowserState {
     /// Where the frame is painted in the last frame of the window: x, y, width, height.
     pub rect: [i32; 4],
     pub listed: bool,
+    pub links: Vec<(String, String)>, // the addresses opened from a conversation, each with its tab (empty: it is being opened)
     pub help: bool,
     pub last_pixel: u32,
     /// The keys and the text go to the page (a click on the page, a new tab) or to the address bar (a click on it, Ctrl+L, a prompt).
@@ -331,6 +333,7 @@ impl App {
                 }
                 self.dirty = true; // the reconcile after the next frame may send a newer size
             }
+            BrowserJob::Link { address, local } => self.browser_linked(address, local, reply),
             BrowserJob::Done => {}
             BrowserJob::Forget => self.browser_forgot(&reply),
             BrowserJob::Input => {

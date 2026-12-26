@@ -58,7 +58,7 @@ impl App {
         let items = vec![line(Kind::CopyPath, "Copy path"), line(Kind::OpenDefault, "Open with default app"), line(Kind::ShowFolder, "Show in folder")];
         let at = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         self.ui.sel = None;
-        self.ui.chatmenu = Some(ChatMenu { at, items, sel: 0, rect: [0.0; 4], rects: Vec::new(), card: None, outside: None, filed: None, picture: Some(path) });
+        self.ui.chatmenu = Some(ChatMenu { at, items, picture: Some(path), ..ChatMenu::default() });
         self.dirty = true;
     }
 

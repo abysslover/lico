@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.64 — 2026-12-26 (`M31-P09`)
+
+- **A web address in a conversation is a link.** A click opens it in a browser tab of Lico, which your sessions can read; `[title](address)` is one link, and `localhost` works. What Lico's browser does not load opens in your own. A right click has both and `Copy address`.
+- **More ways to write a file's name are known**: `a.rs#L42`, `a.rs:10-20`, `file:///...`, `[title](path)`, `%20`, and names with a space between quotes.
+
 ## 0.10.63 — 2026-12-26 (`M31-P07z`)
 
 - **The helpers of an agy conversation are shown under it.** When agy gives work to sub-agents or a swarm, a line says how many work and how many wait, and `Show helpers` lists each with its state and its last words. The strip says `idle | BG: 2` when the conversation rests and its helpers go on. `lico-agy-store 0.0.2`, `lico-chats 0.0.17`.
