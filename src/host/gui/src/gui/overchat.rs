@@ -12,7 +12,7 @@ use super::panel::confirm::Ask;
 use super::panel::ctxask::{question, Choice};
 use super::ui::rect;
 use super::ui::row::ctxrow;
-use super::ui::toolbar::board_cards::Sheet;
+use super::ui::toolbar::board_cards::{drawn_words, Sheet};
 use super::App;
 
 const EDGE: u32 = 0xFFE5_A93C;
@@ -83,9 +83,12 @@ impl App {
                 }
             }
         }
-        let looks: Vec<Look> = lines.into_iter().map(|l| l.look).collect();
+        let looks: Vec<Look> = lines.iter().map(|l| l.look.clone()).collect();
         let sheet = Sheet { looks: &looks, specs: &[], ranges: &ranges, across: [x0 + pad, x1 - pad, x1 - edge], ground: MODAL_BG };
         self.looks_paint(buf, (width, height), s, sheet);
+        self.decision_drawn(buf, (width, height), &drawn_words(&lines, &ranges, x0 + pad, cw, s));
+        self.draw_image_peek(buf, width, height, (left, chat_top, bottom)); // (over the question, not under it)
+        self.draw_chatmenu(buf, width, height);
     }
 
     /// The heading and the lines of the question of the context (`ctxask.rs` says what it offers).

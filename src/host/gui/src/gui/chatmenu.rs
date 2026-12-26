@@ -137,6 +137,9 @@ impl App {
         if button != MouseButton::Right {
             return was;
         }
+        if self.card_name_press(true) {
+            return true;
+        }
         let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         if let Some((open, outside, filed)) = self.chatmenu_card_at(x, y) {
             if self.chatmenu_blocked() {

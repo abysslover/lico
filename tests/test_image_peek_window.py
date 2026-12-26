@@ -1,5 +1,6 @@
 """M31-P07g in the window: with the pointer on the name of a picture in the conversation the picture is shown beside the name, and only as long; a left click on the name opens the menu
-of every file (M31-P17), which gives the file to the system's program, shows its folder or copies the path. A private Xvfb and the simulated agent, which says the message again."""
+of every file (M31-P17), which gives the file to the system's program, shows its folder or copies the path. The same holds for a name in a decision card (M33-P02). A private Xvfb and the
+simulated agent, which says the message again."""
 
 from __future__ import annotations
 
@@ -11,7 +12,9 @@ from lico_measure.p02 import LICO, ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.account_helpers import account
 from tests.adapter_helpers import claude_args, new_claude, records, status_of, usual_umask, wait_for
+from tests.test_board_cli import repo_named
 from tests.test_clipboard_read import make_png
+from tests.test_decision_cards import OPTIONS, asked
 
 
 def test_a_picture_is_shown_while_the_pointer_is_on_its_name_and_a_click_opens_the_menu_of_its_path():
@@ -75,3 +78,37 @@ def test_a_picture_is_shown_while_the_pointer_is_on_its_name_and_a_click_opens_t
             assert files["cwd"] == str(root.resolve()), files["cwd"]
             names = [e["name"] for e in files["entries"]]
             assert names[files["cursor"]] == picture.name, "the list stands on the file"
+
+
+def test_a_picture_named_in_a_decision_card_is_shown_while_the_pointer_is_on_any_row_of_its_path():
+    """M33-P02 (the owner's words of 2026-12-26): the question of an agent names two pictures by their whole paths, which take more than one row."""
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        stills = root / ("a_folder_with_a_long_name_" * 3) / ("and_another_one_below_it_" * 2)
+        stills.mkdir(parents=True)
+        first, second = stills / "fast_bringB_622.png", stills / "s22_f0.png"
+        for picture in (first, second):
+            picture.write_bytes(make_png(1344, 768)[0])
+            picture.chmod(0o600)
+        args, _received = claude_args(root)
+        with ProductWindow(host_binary=LICO, host_args=[*args, "--log-dir", str(root / "logs")]) as w:
+            conn = Conn(w.socket)
+            work = repo_named(w.directory, "repo")
+            sid, _gen = new_claude(conn, account=account(conn, "Work", "claude"), mode="auto", name="director", cwd=str(work))
+            tools = Path(w.directory) / "state" / "lico"
+            wait_for(lambda: (tools / "tools" / f"{sid}.mcp.json").exists())
+            asked(tools, sid, title="Which still?", body=f"Two stills:\n{first}\n{second}", options=OPTIONS, recommend="A. it is small", request_id="q1")
+            wait_for(lambda: (p := w.ui()["panel"]) and p["dashboard"] and p["dashboard"]["solo"])
+            for picture in (first, second):
+                name = wait_for(lambda p=picture: next((n for n in w.ui()["links"]["names"] if n["name"] == str(p)), None))
+                assert name["rows"] > 1 and not name["chooses"], name
+                w.move(name["rect"][0] + 4.0, (name["rect"][1] + name["rect"][3]) / 2.0)
+                peek = wait_for(lambda p=picture: (k := w.ui()["links"]["peek"]) and k["path"] == str(p) and k["rect"] and k)
+                assert peek["whole"] == [1344, 768] and peek["why"] is None, peek
+            w.click(name["rect"][0] + 4.0, (name["rect"][1] + name["rect"][3]) / 2.0)
+            menu = wait_for(lambda: (m := w.ui()["chatmenu"]) and m["open"] and m["rect"][2] > 0 and m)
+            r = next(i["rect"] for i in menu["items"] if i["label"] == "Open folder")
+            w.click((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0)
+            wait_for(lambda: (p := w.ui()["panel"]) and p["files"] and p["files"]["cwd"] == str(stills.resolve()))
+            w.key("Escape")
+            wait_for(lambda: (p := w.ui()["panel"]) and p["dashboard"] and p["dashboard"]["solo"], timeout=15), "the question comes back after the folder"

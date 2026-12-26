@@ -11,7 +11,8 @@ use super::super::super::{App, BACKGROUND};
 use super::icons::{self, Icon};
 use super::login_cards::{DIM, OK};
 use super::picker::{FILL, GREY_INK, INK, LIT, RING};
-use super::super::super::dashboard_ui::{one_row, TABS};
+use super::super::super::dashboard_ui::{one_row, Line, Row, TABS};
+use super::super::filelink::cardlink::Drawn;
 use super::super::super::theme::tone;
 
 const FIELD: u32 = 0xFF13_1922;
@@ -46,6 +47,33 @@ pub(crate) fn disc(buf: &mut [u32], width: usize, height: usize, (cx, cy): (f32,
             }
         }
     }
+}
+
+/// Where the words of a round choice begin, and the radius of its circle, in a line between `y0` and `y1`.
+fn choice_words(x0: f32, (y0, y1): (f32, f32), cw: f32, s: f32) -> (f32, f32) {
+    let r = (y1 - y0 - 2.0 * s.round().max(1.0)) * 0.36;
+    (x0 + IN_CARD as f32 * cw + 2.0 * r + (8.0 * s).round(), r)
+}
+
+/// The words of a line of a card as they are drawn and where they begin; none for a line that is a control.
+fn words_of(line: &Line, x0: f32, y: (f32, f32), cw: f32, s: f32) -> Option<(f32, &str)> {
+    match &line.look {
+        Look::Plain => Some((x0, &line.text)),
+        Look::Dim(words) => Some((x0 + INDENT as f32 * cw, words)),
+        Look::More(words) => Some((x0, words)),
+        Look::Radio { label, .. } => Some((choice_words(x0, y, cw, s).0, label)),
+        _ => None,
+    }
+}
+
+/// The words of a card as they were drawn at `ranges`, from `x0` in cells of `cw`.
+pub(crate) fn drawn_words(lines: &[Line], ranges: &[Option<(f32, f32)>], x0: f32, cw: f32, s: f32) -> Vec<Drawn> {
+    let one = |(line, range): (&Line, &Option<(f32, f32)>)| {
+        let y = (*range)?;
+        let (x, words) = words_of(line, x0, y, cw, s)?;
+        Some(Drawn { words: words.to_string(), x, y, chooses: line.row != Row::Nothing })
+    };
+    lines.iter().zip(ranges).filter_map(one).collect()
 }
 
 fn mark_colour(mark: Mark) -> u32 {
@@ -114,6 +142,9 @@ impl App {
     /// The board over the text lines of the Dashboard (nothing on any other screen, and nothing when the columns do not fit in the window: then the text shows).
     pub(super) fn board_paint(&mut self, buf: &mut [u32], width: usize, height: usize, list_w: usize, s: f32) {
         self.ui.toolbar_geom.board.clear();
+        if self.dashboard_ref().is_none_or(|d| d.expanded.is_none()) {
+            self.ui.links.card_gone();
+        }
         let (looks, specs): (Vec<Look>, &[ColSpec]) = if let Some(l) = self.dashboard_looks() {
             (l, &DASHBOARD_COLS)
         } else if let Some(l) = self.words_looks() {
@@ -128,6 +159,10 @@ impl App {
         }
         let sheet = Sheet { looks: &looks, specs, ranges: &ranges, across: [x0, x1, width as f32], ground: BACKGROUND };
         self.looks_paint(buf, (width, height), s, sheet);
+        if let Some(lines) = self.dashboard_drawn() {
+            let rows = drawn_words(&lines, &ranges, x0, self.char_w() * s, s);
+            self.decision_drawn(buf, (width, height), &rows);
+        }
     }
 
     /// The looks of a sheet over their lines.
@@ -222,7 +257,7 @@ impl App {
                 }
                 Look::Radio { on, label, tag, focused } => {
                     let x = x0 + IN_CARD as f32 * cw;
-                    let r = h * 0.36;
+                    let (lx, r) = choice_words(x0, (y0, y1), cw, s);
                     controls::fill(buf, width, height, line, ground);
                     let best = boxes[i].is_some_and(|b| b.best);
                     if let Some(b) = &boxes[i] {
@@ -237,7 +272,6 @@ impl App {
                     if *on {
                         disc(buf, width, height, (cx, cy), r * 0.5, OK);
                     }
-                    let lx = x + 2.0 * r + pad;
                     let w = controls.text(fs, swash, buf, width, height, lx, ty, x1 as i32, label, Color(INK));
                     if !tag.is_empty() {
                         let tx = lx + w + pad;

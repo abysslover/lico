@@ -137,6 +137,20 @@ fn paste(buf: &mut [u32], width: usize, height: usize, (x0, y0): (i32, i32), v: 
 }
 
 #[cfg(test)]
+impl Peeked {
+    pub(crate) fn refused(path: &Path) -> Self {
+        Peeked { path: path.to_path_buf(), answer: Err("cannot show it") }
+    }
+}
+
+#[cfg(test)]
+impl State {
+    pub(crate) fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

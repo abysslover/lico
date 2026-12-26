@@ -10,6 +10,7 @@ use super::chatcard::age_label;
 use super::controls::{wrap_cols, Controls};
 use super::dashboard_ui::{part, CardView, Dashboard, Line, Row};
 use super::panel::Step;
+use super::ui::filelink::cardlink::Drawn;
 use super::ui::toolbar::board_cards::{disc, CARD_CELLS};
 use super::App;
 
@@ -41,6 +42,23 @@ fn wrapped(lead: &str, text: &str, cols: usize) -> Vec<String> {
     wrap_cols(&super::clean_line(text), cols.saturating_sub(lead.len() + 1)).into_iter().map(|row| format!("{lead}{row}")).collect()
 }
 
+/// The rows of a paragraph, each with whether it goes on in the middle of a word of the row before (the path of a file takes several).
+fn joined(rows: Vec<String>) -> Vec<(String, bool)> {
+    let whole: Vec<bool> = rows.iter().map(|row| row.trim().contains(' ')).collect();
+    rows.into_iter().enumerate().map(|(i, row)| (row, i > 0 && !whole[i - 1])).collect()
+}
+
+/// The rows at which the parts of a background of at most `room` rows begin: not in the middle of a word, unless one alone is longer than a part.
+fn parts(body: &[(String, bool)], room: usize) -> Vec<usize> {
+    let mut starts = vec![0];
+    let mut from = 0;
+    while from + room < body.len() {
+        from = (from + 1..=from + room).rev().find(|at| !body[*at].1).unwrap_or(from + room);
+        starts.push(from);
+    }
+    starts
+}
+
 impl Dashboard {
     /// The screen of one card, over the conversation or in the Dashboard: what is asked and by whom, the background (a part of it at a time when it is long), then the choices, or the answer it has.
     pub(crate) fn card_lines(&self, now: u64, name: &dyn Fn(&str) -> String, (rows, cols): (usize, usize)) -> Vec<Line> {
@@ -62,12 +80,14 @@ impl Dashboard {
         if high(&head) + high(&tail) + LEAST + 2 > rows {
             tail = self.foot(card, cols, 1); // (a low window: each text on one row, so that `Send` stays in sight)
         }
-        let body: Vec<String> = card.body.lines().map(str::trim_end).filter(|l| !l.is_empty()).flat_map(|l| wrapped("  ", l, cols)).collect();
+        let body: Vec<(String, bool)> = card.body.lines().map(str::trim_end).filter(|l| !l.is_empty()).flat_map(|l| joined(wrapped("  ", l, cols))).collect();
         let room = rows.saturating_sub(high(&head) + high(&tail) + 2).max(LEAST);
-        let pages = body.len().div_ceil(room).max(1);
+        let starts = parts(&body, room);
+        let pages = starts.len();
         let page = self.part % pages;
+        let end = starts.get(page + 1).copied().unwrap_or(body.len());
         let mut lines = head;
-        lines.extend(body.into_iter().skip(page * room).take(room).map(plain));
+        lines.extend(body.into_iter().take(end).skip(starts[page]).map(|(row, _)| plain(row)));
         if pages > 1 {
             lines.push(plain(" ".into()));
             lines.push(button(&format!("Read on ({} of {pages})", page + 1), Row::ReadOn));
@@ -208,7 +228,24 @@ fn rows_of(mark: &str, text: &str, cols: usize, most: usize) -> Vec<String> {
     rows.into_iter().take(most).enumerate().map(|(i, row)| format!("{LEAD}{}{row}{}", if i == 0 { mark } else { &under }, if cut && i + 1 == most { "\u{2026}" } else { "" })).collect()
 }
 
+impl CardView {
+    /// All the words of the card, for the names in them.
+    pub(crate) fn texts(&self) -> Vec<String> {
+        let options = self.options.iter().flat_map(|o| [&o.text, &o.pro, &o.con]);
+        [&self.title, &self.body, &self.recommendation, &self.if_undecided, &self.not_approved].into_iter().chain(options).cloned().collect()
+    }
+}
+
 impl App {
+    /// The names of files in the card that was just drawn in `rows` (`cardlink.rs`).
+    pub(crate) fn decision_drawn(&mut self, buf: &mut [u32], size: (usize, usize), rows: &[Drawn]) {
+        let Some(d) = self.dashboard_ref() else { return };
+        let Some(card) = d.cards.iter().find(|c| Some(c.id) == d.expanded) else { return self.ui.links.card_gone() };
+        let (dir, mut texts) = (d.dir.clone(), card.texts());
+        texts.push(d.earlier_note.clone());
+        self.card_names(buf, size, (dir, &texts), rows);
+    }
+
     /// The host's list came: the open questions of every project. A new one comes up when nothing else is being done in the window; one on the screen that was answered or withdrawn elsewhere goes.
     pub(crate) fn questions_sync(&mut self, value: &Value) {
         let Some(list) = value.as_array() else { return };

@@ -411,7 +411,7 @@ impl App {
                     let hit = self.ui.controls.hit_at(x, y);
                     if !matches!(&hit, Some(Action::Session(_) | Action::Tab(_))) { self.ui.clicked = None; }
                     if !matches!(hit, Some(Action::Item(..) | Action::Menu(_) | Action::Toolbar("copy"))) && (self.ui.menu_open.is_some() || hit.is_some() || !self.ed.contains(x, y)) { self.ed.clear_selection(); } // the menus and the Copy button act on the selection (Copy, Cut): a click on them keeps it (M22-P04a, M28-P09)
-                    if self.chatmenu_click(hit.clone()) {
+                    if self.chatmenu_click(hit.clone()) || (matches!(hit, None | Some(Action::ModalBackdrop | Action::OverChat(_))) && self.card_name_press(false)) {
                     } else if let Some(open) = self.ui.menu_open {
                         match hit {
                             Some(Action::Item(m, i)) => self.menu_row_run(m, i),

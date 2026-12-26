@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.77 — 2026-12-26 (`M33-P02`)
+
+- **The name of a picture in a decision card shows the picture** while the pointer is on it, as in a conversation: in the question that comes up by itself and in the Dashboard, also when the path takes several rows.
+- **A click on a name or a web address in a card opens its menu** (`Open file`, `Open folder`, `Copy path`). In the box of a choice a click chooses, and the right button opens the menu.
+- A long background is not parted in the middle of a path any more.
+
 ## 0.10.76 — 2026-12-26 (`M33-P01`)
 
 - **A Markdown file opened in the files window is shown as a page:** headings, bold and italic words, lists, quotes, tables, code and links in their shape. `Show as written` (key T) shows the text with its signs, at the same place.

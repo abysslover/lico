@@ -50,7 +50,7 @@ def test_the_single_executable_runs_every_role_alone_in_an_empty_directory():
         for form in ("version", "--version"):
             line = run(exe, env, form).stdout.strip()                       # the package version as it is, the commit it was built from, and the build id
             assert re.fullmatch(r"lico \S+ \(commit ([0-9a-f]{7,}(-dirty)?|unknown), build [0-9a-f]{16}\)", line), line
-            assert line.startswith("lico 0.10.76 (commit "), line             # 0.10.76: Markdown is shown as a page in the files window
+            assert line.startswith("lico 0.10.77 (commit "), line             # 0.10.77: the names in a decision card are links and show their pictures
         text = run(exe, env, "licenses").stdout
         assert "Permission is hereby granted, free of charge" in text and "THIRD-PARTY NOTICES" in text and len(text) > 100_000   # its own and every crate's, inside the file
         status = run(exe, env, "cred", "--data-dir", str(Path(directory) / "creds"), "status")

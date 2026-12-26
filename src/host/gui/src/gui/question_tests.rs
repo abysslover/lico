@@ -85,3 +85,18 @@ fn the_questions_of_the_project_whose_dashboard_is_open_do_not_come_up_when_it_i
     let still_new: Vec<i64> = a.ui.questions.open.iter().filter(|q| !a.ui.questions.shown.contains(q)).map(|q| q.card).collect();
     assert_eq!(still_new, [2], "the person was looking at the first one");
 }
+
+#[test]
+fn a_part_of_the_background_does_not_end_in_the_middle_of_the_path_of_a_file() {
+    let path = format!("/{}/end.png", "long_folder_name/".repeat(14).trim_end_matches('/'));
+    let body: String = (1..=12).map(|n| format!("row {n}\n{path}\n")).collect();
+    let mut d = asked(&body);
+    let mut whole = 0;
+    let pages = (0..60).find(|part| { d.part = *part; lines(&d, 30).iter().any(|l| l.text.contains("Read on (1 of")) && *part > 0 }).expect("it comes round");
+    for part in 0..pages {
+        d.part = part;
+        let shown: String = lines(&d, 30).iter().map(|l| l.text.trim()).collect();
+        whole += shown.matches(&path).count();
+    }
+    assert_eq!(whole, 12, "each path is whole on one part");
+}

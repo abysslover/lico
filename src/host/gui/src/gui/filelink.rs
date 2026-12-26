@@ -19,6 +19,8 @@ use serde_json::{json, Value};
 use super::super::chatmenu::{ChatMenu, Item, Kind as Line};
 use super::super::App;
 
+#[path = "cardlink.rs"]
+pub(crate) mod cardlink;
 #[path = "weblink.rs"]
 pub(crate) mod weblink;
 #[path = "filetitle.rs"]
@@ -232,6 +234,8 @@ pub(crate) struct State {
     /// The titles on the screen that stand for a file, by the line of the layout, and the file of the one under the pointer when it is not there.
     pub(crate) titles: HashMap<usize, Vec<filetitle::Title>>,
     gone: Option<String>,
+    /// The names of the decision card on the screen; while there is one, the conversation behind it has no links.
+    card: Option<cardlink::Card>,
 }
 
 impl State {
@@ -299,6 +303,11 @@ impl State {
 
     fn find(&mut self, buffer: &Buffer, hit_lines: &[(f32, f32, usize, u16)], pointer: (f64, f64)) -> Option<Hover> {
         self.gone = None;
+        if let Some(card) = self.card.take() {
+            let found = self.find_on_card(&card, (pointer.0 as f32, pointer.1 as f32));
+            self.card = Some(card);
+            return found;
+        }
         let ctx = self.ctx.clone()?;
         let (x, y) = (pointer.0 as f32, pointer.1 as f32);
         if !hit_lines.iter().any(|l| y >= l.0 && y < l.1) {
@@ -445,7 +454,7 @@ impl App {
                 }
             }
         }
-        json["names"] = Value::Array(found);
+        json["names"] = self.ui.links.card_json().unwrap_or(Value::Array(found));
         json["peek"] = self.image_peek_json();
         json
     }

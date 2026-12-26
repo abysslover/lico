@@ -494,9 +494,14 @@ impl App {
 
     /// How each line of the open Dashboard is drawn over its text (none when no Dashboard is open, or when it lies over the conversation).
     pub(crate) fn dashboard_looks(&self) -> Option<Vec<Look>> {
+        Some(self.dashboard_drawn()?.into_iter().map(|l| l.look).collect())
+    }
+
+    /// The lines of the open Dashboard, when it takes the place of the conversation.
+    pub(crate) fn dashboard_drawn(&self) -> Option<Vec<Line>> {
         let d = self.dashboard_ref().filter(|d| !d.solo)?;
         let name = |id: &str| self.session_word(id);
-        Some(self.dashboard_lines(d, &name).into_iter().map(|l| l.look).collect())
+        Some(self.dashboard_lines(d, &name))
     }
 
     /// The heading and the lines of the question that lies over the conversation (`overchat.rs`).
