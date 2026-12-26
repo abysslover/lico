@@ -7,6 +7,7 @@ use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
 use super::super::picture::fetch_pasted;
+use super::super::sidebar_render::clip_cols;
 use super::super::{emit_ime, jstr, App, Ev};
 use super::{Move, Prompt, MAX_ROWS, PASTE_FETCH};
 
@@ -54,7 +55,9 @@ impl App {
     pub(crate) fn prompt_view(&mut self, cols: usize, area_rows: usize) -> Prompt {
         let line = |text: String| Prompt { rows: vec![text], note: None, caret: None };
         if let Some(name) = self.read_only_by() {
-            line(format!("읽기 전용 ({name})")) // no box, no caret: what the program of another process says is read here, and nothing is sent to it
+            // no box, no caret: what the program of another process says is read here, and nothing is sent to it; the line under it says what brings the box back
+            let rows = vec![format!("읽기 전용 ({name})")];
+            Prompt { rows, note: self.selected_row().and_then(|r| r.read_only_note()).map(|note| clip_cols(note, cols)), caret: None }
         } else if self.terminal_active() {
             line(self.terminal_status_row()) // the one row under the grid: what the keys do, or that the shell ended
         } else if self.code_entry() {

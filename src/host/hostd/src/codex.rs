@@ -14,6 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod after_turn;
+mod goal;
 mod left_running;
 mod offers;
 mod served;
@@ -44,6 +45,7 @@ enum Pending {
     Compact(Vec<String>), // `thread/compact/start` (M31-P07v): every request it answers
     Interrupt, // `turn/interrupt` (M31-P07r): the turn's own end says what came of it
     Steer(String, String), // request id and its text: a refused steer starts a turn instead
+    Goal(goal::Step), // `thread/goal/*` and `thread/settings/update` (M31-P13)
 }
 
 pub struct Link {
@@ -61,6 +63,7 @@ pub struct Link {
     buffers: HashMap<String, String>,
     commands: left_running::Commands,
     pub ready: bool,
+    goal_waits: bool, // a goal at work was paused while the conversation is opened (M31-P13)
     refused: bool, // the program answered the thread it was asked for with an error: it will not go on (`M25-P35`)
 }
 
@@ -155,12 +158,17 @@ fn start_turn(link: &mut Link, mode: &str, choice: (Option<String>, Option<Strin
 
 /// One host input becomes one provider turn, or steers the turn that is running.
 pub fn send_input(s: &mut Session, request_id: &str, text: &str) -> Result<(), &'static str> {
+    if !codex_ref(&s.codex).ok_or("session_disconnected")?.ready {
+        return Err("busy");
+    }
+    goal::take(s, request_id, text).unwrap_or_else(|| words(s, request_id, text))
+}
+
+/// The words of an input as they stand, for the agent.
+fn words(s: &mut Session, request_id: &str, text: &str) -> Result<(), &'static str> {
     let thread = s.codex_thread.clone().ok_or("busy")?;
     let (mode, choice) = (s.mode, offers::chosen(s));
     let link = codex_mut(&mut s.codex).ok_or("session_disconnected")?;
-    if !link.ready {
-        return Err("busy");
-    }
     if crate::session::compacts(text) {
         link.shorten.push(request_id.to_string());
         return go_on(s);
@@ -195,6 +203,8 @@ fn interrupt(s: &mut Session) -> Result<(), &'static str> {
     let thread = s.codex_thread.clone().ok_or("busy")?;
     let link = codex_mut(&mut s.codex).ok_or("session_disconnected")?;
     let turn = link.active_turn.clone().ok_or("busy")?;
+    goal::stop(s, &thread)?;
+    let link = codex_mut(&mut s.codex).ok_or("session_disconnected")?;
     rpc(link, "turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Interrupt, None)
 }
 
@@ -294,7 +304,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
     let (pipes, input, output) = lico_procs::pipes(stdin, stdout);
     let (tx, rx) = mpsc::sync_channel(served::QUEUE);
     let mut link = served::link(tx, pipes, mcp_key.clone(), cwd.clone());
-    let init = json!({"clientInfo": {"name": "lico", "title": "Lico", "version": env!("CARGO_PKG_VERSION")}, "capabilities": {}});
+    let init = json!({"clientInfo": {"name": "lico", "title": "Lico", "version": env!("CARGO_PKG_VERSION")}, "capabilities": {"experimentalApi": true}}); // `thread/settings/update` (M31-P13)
     if rpc(&mut link, "initialize", init, Pending::Init, None).is_err() {
         unsafe { kill(-(pid as i32), 9) };
         let _ = child.wait();
@@ -403,7 +413,7 @@ fn handle_message(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, mess
     let mut notify_event: Option<(bool, String, Option<String>, Option<String>)> = None;
     let mut peer_done = None;
     match (method, message.get("id")) {
-        (None, Some(id)) => response(&mut s, id, message, cwd),
+        (None, Some(id)) => response(shared, &mut s, id, message, cwd),
         (Some(method), Some(id)) => {
             if server_request(&mut s, id.clone(), method, message.get("params").unwrap_or(&Value::Null)) {
                 notify_event = Some((true, s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
@@ -441,7 +451,7 @@ fn handle_message(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, mess
     }
 }
 
-fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
+fn response(shared: &Shared, s: &mut Session, id: &Value, message: &Value, cwd: &str) {
     let Some(rpc_id) = id.as_i64() else { return };
     let Some(link) = codex_mut(&mut s.codex) else { return };
     let Some(pending) = link.pending.remove(&rpc_id) else { return };
@@ -450,10 +460,9 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
         Pending::Init => {
             let _ = send(link, json!({"method": "initialized"}), None);
             let (mode, resumed) = (s.mode, s.codex_thread.clone());
-            let link = codex_mut(&mut s.codex).unwrap();
             let _ = match resumed {
-                Some(thread) => rpc(link, "thread/resume", thread_params(mode, cwd, Some(&thread)), Pending::ThreadResume, None),
-                None => rpc(link, "thread/start", thread_params(mode, cwd, None), Pending::ThreadStart, None),
+                Some(thread) => goal::open(s, &thread),
+                None => rpc(codex_mut(&mut s.codex).unwrap(), "thread/start", thread_params(mode, cwd, None), Pending::ThreadStart, None),
             };
         }
         Pending::ThreadStart | Pending::ThreadResume => {
@@ -466,12 +475,21 @@ fn response(s: &mut Session, id: &Value, message: &Value, cwd: &str) {
                     let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
                     offers::ask(link, cwd);
                 }
+                goal::opened(shared, s, thread);
             } else if let Some(reason) = failed {
                 // its own words (a provider that is no longer configured, a thread it cannot find) are said in the record, and the wait of the start ends here (`M25-P35`)
-                record(s, &format!("[Codex would not {}: {reason}]", if s.codex_thread.is_some() { "continue this conversation" } else { "start" }));
-                if let Some(link) = codex_mut(&mut s.codex) { link.refused = true; }
+                let words = if reason.contains("already has an active writer") {
+                    "[this conversation is open in another window, a codex in a terminal for example: close it there, and about a minute later what you write here goes on]".to_string()
+                } else {
+                    format!("[Codex would not {}: {reason}]", if s.codex_thread.is_some() { "continue this conversation" } else { "start" })
+                };
+                record(s, &words);
+                if !goal::not_opened(s) {
+                    if let Some(link) = codex_mut(&mut s.codex) { link.refused = true; }
+                }
             }
         }
+        Pending::Goal(step) => goal::answered(s, step, &message["result"], failed, cwd),
         Pending::Models if failed.is_none() => offers::models(s, &message["result"]),
         Pending::Skills if failed.is_none() => offers::skills(s, &message["result"]),
         Pending::Models | Pending::Skills => {}
@@ -694,6 +712,8 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
             let key = crate::quota::session_key(s.provider, s.account.as_deref());
             crate::quota::observe_codex(&key, params);
         }
+        "thread/goal/updated" => goal::said(s, &params["goal"]),
+        "thread/goal/cleared" => goal::said(s, &Value::Null),
         "error" => record_text(s, "[error] ", &text("/error/message")),
         "serverRequest/resolved" => {
             if let (Some(link), Some(resolved)) = (codex_mut(&mut s.codex), params.get("requestId")) {

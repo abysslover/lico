@@ -187,11 +187,11 @@ impl Terminals {
             }
             "terminal.input" => {
                 let t = self.find(request)?;
-                let bytes = match request.get("text").and_then(Value::as_str) {
-                    Some(s) => s.as_bytes().to_vec(),
-                    None => request.get("data").and_then(Value::as_str).and_then(lico_util::base64::base64_decode).ok_or("bad_request")?,
+                let written = match request.get("text").and_then(Value::as_str) {
+                    Some(s) => t.typed(s)?,
+                    None => t.input(&request.get("data").and_then(Value::as_str).and_then(lico_util::base64::base64_decode).ok_or("bad_request")?)?,
                 };
-                Ok(obj(json!({"written": t.input(&bytes)?})))
+                Ok(obj(json!({"written": written})))
             }
             "terminal.resize" => {
                 let t = self.find(request)?;

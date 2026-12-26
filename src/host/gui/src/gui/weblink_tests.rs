@@ -130,9 +130,9 @@ fn a_file_is_known_in_the_other_ways_agents_write_it() {
     assert_eq!(found("at a.rs#L42 now", "a.rs"), is("a.rs", "a.rs#L42", Some(42)));
     assert_eq!(found("at a.rs#L4-L20, now", "a.rs"), is("a.rs", "a.rs#L4-L20", Some(4)));
     assert_eq!(found("at a.rs:10-20 now", "a.rs"), is("a.rs", "a.rs:10-20", Some(10)));
-    assert_eq!(found("[the code](a.rs#L7)", "the code"), is("a.rs", "[the code](a.rs#L7)", Some(7)));
-    assert_eq!(found("[notes](my%20notes.md)", "notes]"), is("my notes.md", "[notes](my%20notes.md)", None));
-    assert_eq!(found("[notes](<my notes.md>)", "notes]"), is("my notes.md", "[notes](<my notes.md>)", None));
+    assert_eq!(found("[the code](a.rs#L7)", "the code"), is("a.rs", "the code", Some(7)), "the title is what is shown (`filetitle`)");
+    assert_eq!(found("[notes](my%20notes.md)", "notes"), is("my notes.md", "notes", None));
+    assert_eq!(found("[notes](<my notes.md>)", "notes"), is("my notes.md", "notes", None));
     assert_eq!(found("open `my notes.md` now", "my notes"), is("my notes.md", "my notes.md", None));
     assert_eq!(found("run `cat a.rs` now", "a.rs"), is("a.rs", "a.rs", None), "a command between the quotes: the file in it");
     let file = format!("{cwd}/보고서.md");

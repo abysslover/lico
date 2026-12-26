@@ -79,6 +79,7 @@ impl App {
             match jstr(line, "error") {
                 Some("bad_request") => "Resume session: the host does not know a conversation to resume yet.".to_string(),
                 Some("stale_generation") => "Resume session: the session changed; try again.".to_string(),
+                Some("read_only") => "Resume session: the conversation is open in another window; close it there first.".to_string(),
                 Some(other) => format!("Resume session: {other}"),
                 None => "Resume session: no answer".to_string(),
             }

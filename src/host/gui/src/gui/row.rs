@@ -43,6 +43,7 @@ pub struct Row {
     pub mode: String,
     pub background: u32,    // the background tasks that run, as the program says (Claude): 0 when none, or when it does not say
     pub waits: bool, // the agent works at nothing now and goes on by itself when what it started ends (M31-P10)
+    pub(crate) goal: String, // of a Codex conversation (M31-P13): `active`, or why it stands still
     pub(crate) helpers: Vec<super::super::helpers::Helper>, // the sub-agents and the swarm of an agy conversation (M31-P07z)
     pub compaction: String, // `waits`: the conversation is made shorter when this turn ends; `runs`: it is being made shorter; else empty (M31-P07x)
     pub compacts_awaited: bool, // the program was asked for that and has not answered yet
@@ -196,7 +197,7 @@ impl Row {
             approvals, asks, makes, reads, real_screens, screen_tools,
             virtual_display: clean(&text("virtual_display")), issue: text("account_issue"), mode: text("mode"),
             compaction: text("compaction"), compacts_awaited: entry["context"]["compacts_awaited"] == true, compacts_at: entry["context"]["compacts_at"].as_u64().filter(|&at| at > 0),
-            helpers: super::super::helpers::of(entry), background: number("background") as u32, waits: entry["waiting"] == true, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
+            goal: super::super::goal::of(entry), helpers: super::super::helpers::of(entry), background: number("background") as u32, waits: entry["waiting"] == true, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
             workspace: entry["workspace"].as_str().map(str::to_string), cwd: clean(&text("cwd")), name: clean(&text("name")), auto_title: clean(&text("auto_title")), last_active_at,
             finished_seq: entry["finished_seq"].as_i64().filter(|&n| n >= 0),
             worktree_branch: clean(entry["worktree"]["branch"].as_str().unwrap_or("")),
@@ -249,6 +250,15 @@ impl Row {
     /// What the status says of a conversation that another process drives (`M25-P30`): the one word the owner named, and who holds it.
     pub fn read_only_text(&self) -> String {
         format!("읽기 전용 ({})", self.held_by)
+    }
+
+    /// What a person can do about it: the line under that word. An archived conversation has none.
+    pub fn read_only_note(&self) -> Option<&'static str> {
+        match self.held_by.as_str() {
+            "" | ARCHIVED => None,
+            _ if self.provider == "codex" => Some("다른 창에서 열려 있습니다. 거기서 닫으면 1분쯤 뒤 여기서 이어 쓸 수 있습니다."), // its server lets a conversation go a minute after the last window (measured with 0.180.0)
+            _ => Some("다른 창에서 열려 있습니다. 거기서 닫으면 여기서 이어 쓸 수 있습니다."),
+        }
     }
 
     /// Explicit user name if set, else derived conversation title (`auto_title`), else empty.

@@ -261,7 +261,8 @@ pub(crate) fn start_provider_session(shared: &Arc<Shared>, kind: &str, bound: Op
         chosen.cwd = Some(wt.to_string_lossy().into_owned());
     }
     let resume_id = chosen.resume_id.take();
-    let without_program = std::mem::take(&mut chosen.without_program); // an archived conversation is only shown (`M31-P07o`)
+    // an archived conversation is only shown (`M31-P07o`), and so is one that another program has open, a terminal for example: its program starts with the first words after that one has let it go (M31-P13)
+    let without_program = std::mem::take(&mut chosen.without_program) || crate::held::refuse_if_held(kind, resume_id.as_deref()).is_err();
     let session = Arc::new(Mutex::new(Session::new(id, false, &shared.cfg.log_dir, shared.cfg.retain, shared.cfg.window)));
     {
         let mut s = session.lock().unwrap();

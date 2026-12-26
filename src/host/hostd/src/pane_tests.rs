@@ -400,3 +400,14 @@ fn caller_terminal_defaults_carry_ssh_host_and_cwd_from_session() {
     assert_eq!(Value::Object(caller_terminal_defaults(&w.shared, "s_local_cwd")), json!({"cwd": "/work/app"}));
     assert_eq!(Value::Object(caller_terminal_defaults(&w.shared, "s_plain")), json!({}));
 }
+
+#[test]
+fn a_call_of_talk_names_a_terminal_by_its_bare_id_and_a_session_by_everything_else() {
+    use super::agent_tab::named;
+    for (key, value) in [("to", "t2"), ("to", " t12 "), ("session", "t1")] {
+        assert!(named(&args(json!({key: value, "text": "x"}))), "{value}");
+    }
+    for value in ["@t2", "b1", "t", "team", "s0123456789abcdef", ""] {
+        assert!(!named(&args(json!({"to": value}))), "{value}");
+    }
+}

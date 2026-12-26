@@ -52,6 +52,7 @@ pub fn failure(error: &str) -> String {
         "unknown_session" => "the host does not know that session any more".into(),
         "session_disconnected" => "that session is closed (Ctrl+R in it brings it back)".into(),
         "session_exited" => "that session has ended".into(),
+        "read_only" => "that conversation is open in another window; close it there first".into(),
         "busy" => "the host could not take it just now".into(),
         "queue_full" => "that session's input queue is full; try again in a moment".into(),
         "chain_depth" => "the chain of agents is too long; a person has to start it again".into(),
@@ -91,7 +92,7 @@ pub fn failure_whole(error: &str) -> String {
 /// These are the codes an `input` can be answered with (`core::input`, the connection's checks of the request and of its size); the words of `failure` are reused.
 pub fn input_refusal(error: &str) -> String {
     let sentence = match error {
-        "unknown_session" | "session_exited" | "busy" | "too_large" | "bad_request" => failure(error),
+        "unknown_session" | "session_exited" | "read_only" | "busy" | "too_large" | "bad_request" => failure(error),
         "session_disconnected" => "that session was closed meanwhile; press Enter again to reconnect it and send".into(),
         "stale_generation" => "the session changed meanwhile; look at it and send again".into(),
         "version_unsupported" | "unknown_op" => "this window and the host do not understand each other (they are not the same build); restart the window".into(),

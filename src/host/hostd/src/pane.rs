@@ -18,6 +18,8 @@ use crate::mcp::{Answer, Block};
 use crate::pasted::base64;
 use crate::capture_files::captures_dir;
 
+pub(crate) mod agent_tab;
+
 const USAGE: &str = "bad_request: pane needs `action` (list, read, type, key, click, go or open) and, for a tab, `tab` (t1.. a terminal, b1.. a browser tab: the ids `pane list` gives)";
 /// The longest text one `type` call sends, in characters (as `computer` types).
 pub(crate) const MAX_TEXT: usize = 4096;
@@ -266,6 +268,7 @@ fn explain(code: &str) -> String {
     let hint = match code {
         "unknown_tab" => "there is no such tab (it was closed?): use `pane list`",
         "terminal_ended" => "the terminal's shell has ended",
+        "not_taken" => "the text did not come to stand in the box of the program, so no Enter was pressed (it may show a question, or still start): read the tab; when the text stands there after all, press Return",
         "busy" => "the terminal took no input for two seconds",
         "no_frame" => "the person's window is not showing this tab, so there is no picture yet",
         "tab_limit" => "the limit of open tabs is reached",
@@ -452,20 +455,25 @@ fn caller_terminal_defaults(shared: &Shared, caller: &str) -> Map<String, Value>
     fields
 }
 
-/// MCP `pane` tool handler.
-pub(crate) fn pane(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>) -> Result<Answer, String> {
-    counted(window(), caller, Instant::now())?;
+/// Refuses while the person has the agents' control of their panes switched off or paused.
+fn switched_on(shared: &Shared, caller: &str) -> Result<(), String> {
     match crate::host_settings::agent_panes_state(&crate::host_settings::settings_path(&shared.cfg.handoff_dir)) {
-        crate::host_settings::PanesState::On => {}
+        crate::host_settings::PanesState::On => Ok(()),
         crate::host_settings::PanesState::Paused { .. } => {
             audit(caller, "refused_paused", "-"); // read at each call like the switch: the stop key is at once, and the tool is not listed either (`mcp::offered`)
-            return Err(PAUSED.into());
+            Err(PAUSED.into())
         }
         crate::host_settings::PanesState::Off => {
             audit(caller, "refused_off", "-"); // the switch is read at each call: a person's stop is at once, and the tool is not listed either (`mcp::offered`)
-            return Err(SWITCHED_OFF.into());
+            Err(SWITCHED_OFF.into())
         }
     }
+}
+
+/// MCP `pane` tool handler.
+pub(crate) fn pane(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>) -> Result<Answer, String> {
+    counted(window(), caller, Instant::now())?;
+    switched_on(shared, caller)?;
     let planned = plan(arguments)?;
     let action = arguments.get("action").and_then(Value::as_str).unwrap_or("");
     audit(caller, action, arguments.get("tab").and_then(Value::as_str).unwrap_or("-"));

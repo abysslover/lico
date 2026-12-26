@@ -51,8 +51,8 @@ pub(crate) fn tool(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, V
 /// generation, kept as events of the board so that a restart does not repeat it. `llm` is the text another listener already made of it. Nothing is sent when nothing waits, and the person's own words are
 /// shown as typed (only the text the program reads carries the line). Called for a person's input only.
 pub(crate) fn with_waiting_line(shared: &Shared, session: &str, origin: crate::session::Origin, text: &str, llm: Option<String>) -> Option<String> {
-    if origin != crate::session::Origin::Person {
-        return llm;
+    if origin != crate::session::Origin::Person || text.trim_start().starts_with('/') {
+        return llm; // a command is one only when it begins the text: the line goes with the next words (M31-P13)
     }
     let Some(folder) = folder_of(shared, session) else { return llm };
     let Ok(state) = state_dir(shared) else { return llm };

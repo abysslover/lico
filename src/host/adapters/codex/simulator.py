@@ -43,6 +43,7 @@ parser.add_argument("--fixture", default="")
 parser.add_argument("--survive-eof", action="store_true")      # stay alive for a minute after the host's input ends (a provider that goes on with its turn)
 parser.add_argument("--grandchild", default="")                 # start a process of its own in the provider's group and write its pid here (a tool the provider started)
 parser.add_argument("--resume-delay", type=float, default=0.0)   # seconds before answering thread/resume (widens a race for a test)
+parser.add_argument("--persistent", action="store_true")         # a further model that has the effort `persistent` (M31-P13)
 parser.add_argument("--refuse-thread", action="store_true")      # answer thread/start and thread/resume as Codex does for a provider that is no longer configured (M25-P35)
 args, _ = parser.parse_known_args()
 LINGER = "import sys, time; time.sleep(int(sys.argv[1]) / 10)"
@@ -64,7 +65,8 @@ if log:
 if args.received and os.path.exists(args.received + ".die"):      # ends as soon as it starts (a test makes the file after the first turn)
     sys.exit(3)
 turn_counter = 0
-active = {"turn": None, "thread": "th-1"}
+active = {"turn": None, "thread": "th-1", "sandbox": "readOnly", "effort": "medium", "loaded": False}
+goal_file = args.received + ".goal"      # the goal of the conversation outlives the program, as in the real one
 scheduled = []          # (time, message)
 waiting = {}            # request id -> remaining fixture steps after it is answered
 replay = []
@@ -131,6 +133,34 @@ def thread_object(thread_id):
             "status": {"type": "idle"}, "turns": [], "updatedAt": 1}
 
 
+def goal_now():
+    try:
+        with open(goal_file, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def goal_put(goal):
+    with open(goal_file + ".new", "w", encoding="utf-8") as f:
+        json.dump(goal, f)
+    os.replace(goal_file + ".new", goal_file)
+    notify("thread/goal/updated", {"threadId": active["thread"], "turnId": active["turn"], "goal": goal})
+
+
+def goal_turn():
+    """As 0.180.0 (measured with a stand-in model): a goal that is active begins a turn by itself, with the settings that the conversation has at that moment. The file `<received>.goal_end` says how it ends."""
+    global turn_counter
+    goal = goal_now()
+    if not goal or goal["status"] != "active" or active["turn"] or not active["loaded"]:
+        return
+    turn_counter += 1
+    active["turn"] = tid = f"tu-{turn_counter}"
+    notify("turn/started", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "inProgress"}})
+    notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": f"goal-{tid}", "delta": f"goal turn: {active['sandbox']} {active['effort']}: {goal['objective']}\n"})
+    scheduled.append((time.monotonic(), ("goal", tid)))
+
+
 def advance():
     """Emit recorded server messages until one needs the host's answer."""
     while replay:
@@ -156,6 +186,7 @@ def handle(message):
             advance()
         return
     if method == "initialize":
+        active["experimental"] = bool((params.get("capabilities") or {}).get("experimentalApi"))
         out({"id": rid, "result": {"userAgent": "simulator/0.163.0", "codexHome": "<private>", "platformFamily": "unix", "platformOs": "linux"}})
     elif method == "initialized":
         return
@@ -165,7 +196,7 @@ def handle(message):
             return {"id": model, "model": model, "displayName": name, "hidden": hidden, "isDefault": False, "defaultReasoningEffort": default or efforts[-1],
                     "supportedReasoningEfforts": [{"reasoningEffort": e, "description": e} for e in efforts]}
         out({"id": rid, "result": {"data": [entry("sim-large", "Sim Large", ["low", "medium", "high", "xhigh", "max", "ultra"], default="medium"), entry("sim-mini", "Sim Mini", ["low", "medium"]),
-                                            entry("sim-hidden", "Sim Hidden", ["low"], True)], "nextCursor": None}})
+                                            entry("sim-hidden", "Sim Hidden", ["low"], True)] + ([entry("sim-long", "Sim Long", ["low", "medium", "persistent"], default="medium")] if args.persistent else []), "nextCursor": None}})
     elif method == "skills/list":
         # as the real program (0.180.0, measured without a sign-in): the skills of each folder asked for, with where each stands and whether it is on
         out({"id": rid, "result": {"data": [{"cwd": cwd, "skills": [{"name": "draw", "description": "Draw a picture.", "path": "/sim/draw/SKILL.md", "scope": "user", "enabled": True},
@@ -173,6 +204,9 @@ def handle(message):
     elif method in ("thread/start", "thread/resume"):
         if method == "thread/resume":
             time.sleep(args.resume_delay)
+        if method == "thread/resume" and os.path.exists(args.received + ".held_thread"):       # as 0.180.0 while another program has the conversation open
+            out({"id": rid, "error": {"code": -32600, "message": f"thread {params['threadId']} already has an active writer"}})
+            return
         if args.refuse_thread or (method == "thread/resume" and args.received and os.path.exists(args.received + ".refuse_resume")):
             out({"id": rid, "error": {"code": -32600, "message": "This chat uses model provider \u201cgone-provider\u201d, which is no longer configured. Restore this provider\u2019s configuration to continue.",
                                       "data": {"type": "modelProviderNotConfigured", "modelProvider": "gone-provider"}}})
@@ -182,6 +216,34 @@ def handle(message):
         out({"id": rid, "result": {"thread": thread_object(tid), "reasoningEffort": "medium"}})      # the effort it runs with when nobody chose one (0.180.0)
         if method == "thread/start":
             notify("thread/started", {"thread": thread_object(tid)})
+        active["loaded"] = True
+        goal_turn()                                             # before any setting that the host sends after the answer
+    elif method == "thread/settings/update":
+        if not active.get("experimental"):
+            out({"id": rid, "error": {"code": -32600, "message": "thread/settings/update requires experimentalApi capability"}})
+            return
+        active["sandbox"], active["effort"] = params["sandboxPolicy"]["type"], params.get("effort") or active["effort"]
+        out({"id": rid, "result": {}})
+    elif method == "thread/goal/get":
+        out({"id": rid, "result": {"goal": goal_now()}})
+    elif method == "thread/goal/clear":
+        had = goal_now() is not None
+        if had:
+            os.remove(goal_file)
+        out({"id": rid, "result": {"cleared": had}})
+        if had:
+            notify("thread/goal/cleared", {"threadId": active["thread"]})
+    elif method == "thread/goal/set":
+        goal = goal_now()
+        if not goal and not params.get("objective"):
+            out({"id": rid, "error": {"code": -32600, "message": f"cannot update goal for thread {params['threadId']}: no goal exists"}})
+            return
+        goal = goal or {"threadId": params["threadId"], "tokenBudget": None, "tokensUsed": 0, "timeUsedSeconds": 0, "createdAt": 1, "updatedAt": 1}
+        lifted = goal.get("status") != "usageLimited" or params.get("origin") == "user"          # only the person lifts the stop at the usage limit
+        goal = {**goal, "objective": params.get("objective") or goal["objective"], "status": (params.get("status") or "active") if lifted else "usageLimited"}
+        goal_put(goal)
+        out({"id": rid, "result": {"goal": goal}})
+        goal_turn()
     elif method == "thread/compact/start":                      # as 0.179.0: a turn of its own, and a turn that runs is ended for it (the host therefore waits)
         out({"id": rid, "result": {}})
         turn_counter += 1
@@ -197,6 +259,7 @@ def handle(message):
         turn_counter += 1
         tid = f"tu-{turn_counter}"
         active["turn"] = tid
+        active["sandbox"], active["effort"] = (params.get("sandboxPolicy") or {}).get("type", active["sandbox"]), params.get("effort") or active["effort"]
         text = "".join(i.get("text", "") for i in params.get("input", []))
         out({"id": rid, "result": {"turn": {"id": tid, "items": [], "status": "inProgress"}}})
         notify("turn/started", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "inProgress"}})
@@ -380,7 +443,7 @@ def handle(message):
     elif method == "turn/interrupt":
         out({"id": rid, "result": {}})
         notify("turn/completed", {"threadId": active["thread"], "turn": {"id": active["turn"], "items": [], "status": "interrupted"}})
-        scheduled[:] = [s for s in scheduled if s[1][0] == "left"]   # a stopped turn does not end the command it left running
+        scheduled[:] = [s for s in scheduled if s[1][0] in ("left", "goal")]   # a stopped turn does not end the command it left running
         active["turn"] = None
     elif method == "account/rateLimits/read":
         out({"id": rid, "result": {"rateLimits": active.get("rate_limits") or {}}})
@@ -425,6 +488,21 @@ while True:
                 continue
             ended = {**text[1], "source": "unifiedExecStartup", "status": "completed", "exitCode": 3, "aggregatedOutput": "one\nall made\n"}
             notify("item/completed", {"threadId": active["thread"], "turnId": text[0], "completedAtMs": 2, "item": ended})
+        elif kind == "goal":
+            end = f"{args.received}.goal_end"
+            if active["turn"] != text:                                     # it was stopped
+                goal_turn()
+                continue
+            if not os.path.exists(end):
+                scheduled.append((now + 0.02, item[1]))
+                continue
+            with open(end, encoding="utf-8") as f:
+                word = f.read().strip()
+            os.remove(end)
+            goal_put({**goal_now(), "status": word})
+            notify("turn/completed", {"threadId": active["thread"], "turn": {"id": text, "items": [], "status": "completed"}})
+            active["turn"] = None
+            goal_turn()
         elif kind == "delta":
             notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": active["turn"], "itemId": "slow", "delta": text})
         elif active["turn"]:

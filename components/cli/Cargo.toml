@@ -1,6 +1,6 @@
 [package]
 name = "lico-cli"
-version = "0.0.15"
+version = "0.0.16"
 edition = "2021"
 description = "The `lico` command-line client, socket request builders for subcommands, and the `mcp-stdio` tool relay, without host or window state."
 publish = false

@@ -185,3 +185,13 @@ fn what_is_asked_for_is_looked_up_by_the_program_and_the_id_and_an_odd_id_finds_
     assert!(entry.get("held_by").is_none(), "a session with no conversation yet is held by no one");
     assert_eq!(refuse_if_held("agy", None), Ok(()));
 }
+
+#[test]
+fn the_command_of_lico_that_opens_a_conversation_does_not_hold_it() {
+    let p = Proc::new();
+    p.add(10, 1, "lico", &["/usr/bin/lico", "session", "create", "--kind", "claude", "--resume", "cl-a1"], &[]);
+    p.add(11, 1, "timeout", &["timeout", "9", "lico", "session", "create", "--resume", "cl-a1"], &[]);
+    assert!(p.scan(&[]).is_empty());
+    p.add(12, 1, "claude", &["claude", "--resume", "cl-a1"], &[]);
+    assert_eq!(holder_in(&p.scan(&[]), "claude", "cl-a1").unwrap().pid, 12);
+}

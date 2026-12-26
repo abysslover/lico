@@ -4,6 +4,7 @@
 
 use super::agent;
 use super::encode;
+use super::typed;
 use super::pty::{self, Master, ReadResult, WriteError};
 use lico_procs as procs;
 use lico_util::base64::{base64_decode, base64_encode};
@@ -18,6 +19,8 @@ use std::time::{Duration, Instant};
 pub const SCROLLBACK: usize = 2000;
 /// How long an input waits for the pty to take it.
 pub const WRITE_PATIENCE: Duration = Duration::from_secs(2);
+/// How long an agent's program has to show a text in its box before the text is `not_taken` and gets no Enter.
+pub const SHOWN_WITHIN: Duration = Duration::from_secs(3);
 /// After a close's hang-up, how long the shell's group has before it is killed.
 pub const KILL_AFTER: Duration = Duration::from_secs(1);
 /// After the shell ended, how long the reader waits for more output before it stops (a background program may still hold the pty).
@@ -191,6 +194,35 @@ impl Tab {
         }
     }
 
+    /// Sends the words of a program to the terminal. An agent in the foreground gets them as a paste, and the Enter at their end once they stand in its box (`typed`); `not_taken` when they do not
+    /// come to stand there, and then no Enter is given. Everything else gets the bytes as they are.
+    pub fn typed(&self, text: &str) -> Result<usize, &'static str> {
+        let modes = self.lock().term.modes();
+        let Some(typed) = self.agent().and_then(|_| typed::for_agent(text, &modes)) else { return self.input(text.as_bytes()) };
+        let mut st = self.lock();
+        let mut seen = st.change;
+        drop(st);
+        self.input(&typed.paste)?;
+        if !typed.enter {
+            return Ok(text.len());
+        }
+        let until = Instant::now() + SHOWN_WITHIN;
+        st = self.lock();
+        while st.change == seen || !typed.stands(&words(&st.term)) {
+            seen = st.change;
+            let left = until.saturating_duration_since(Instant::now());
+            if self.is_closed() || !st.running {
+                return Err("terminal_ended");
+            }
+            if left.is_zero() {
+                return Err("not_taken");
+            }
+            st = self.changed.wait_timeout_while(st, left, |s| s.change == seen).unwrap_or_else(|e| e.into_inner()).0;
+        }
+        drop(st);
+        self.input(b"\r").map(|_| text.len())
+    }
+
     /// Sets the size of the pty (the program gets its window-size signal) and of the emulator; nothing happens, and no change is announced, when the size is the one it has.
     pub fn resize(&self, cols: u16, rows: u16) -> Result<(), &'static str> {
         if self.lock().term.size() == (cols, rows) {
@@ -276,4 +308,10 @@ impl Tab {
     pub fn text(&self, a: (usize, u16), b: (usize, u16)) -> String {
         self.lock().term.text_between(a, b)
     }
+}
+
+/// What the screen shows now, as text.
+fn words(term: &Term) -> String {
+    let top = term.view(0).top;
+    term.text_between((top, 0), (usize::MAX, u16::MAX))
 }

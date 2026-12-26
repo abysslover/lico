@@ -493,8 +493,8 @@ fn the_window_waits_for_a_record_to_be_read_longer_than_for_an_ordinary_reply() 
 
 /// What the hand-over panel says after each code the host (or the window, when it heard nothing) can answer: whether the panel may say that nothing was sent.
 /// A new code in `failure` has to be put here, and so has to choose.
-const HAND_OVER_REFUSALS: [(&str, bool); 18] = [
-    ("unknown_session", true), ("session_disconnected", true), ("session_exited", true), ("busy", true), ("queue_full", true), ("chain_depth", true), ("too_large", true),
+const HAND_OVER_REFUSALS: [(&str, bool); 19] = [
+    ("unknown_session", true), ("session_disconnected", true), ("session_exited", true), ("read_only", true), ("busy", true), ("queue_full", true), ("chain_depth", true), ("too_large", true),
     ("no_conversation_yet", true), ("record_not_found", true), ("record_ambiguous", true), ("record_format", true), ("bad_request", true), ("send_limit", true),
     ("unknown_account", true), ("option_unavailable", true), ("folder_gone", true),
     ("host_unreachable", true), // the window found no host or could not write the request: the host had nothing to act on
@@ -568,6 +568,7 @@ fn a_refused_input_says_in_one_sentence_what_the_host_answered_and_always_that_t
         ("unknown_session", "does not know that session"),
         ("session_disconnected", "press Enter again to reconnect it and send"),
         ("session_exited", "has ended"),
+        ("read_only", "open in another window"),
         ("stale_generation", "the session changed meanwhile; look at it and send again"),
         ("busy", "could not take it just now"),
         ("too_large", "too large"),

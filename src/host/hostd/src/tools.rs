@@ -363,7 +363,7 @@ fn offered(shared: &Shared, session: &str, folder: Option<Option<String>>) -> bo
 }
 
 /// The other sessions of the host that run a provider (not the caller, not a purged one), as `tools_sessions` words them.
-fn sessions(shared: &Shared, caller: &str) -> String {
+fn sessions(shared: &Arc<Shared>, caller: &str) -> String {
     let list: Vec<_> = shared.sessions.read().unwrap().clone();
     let bots = shared.cfg.registry_dir.parent().and_then(|state| lico_bots::bots::load(state).ok()).unwrap_or_default();
     let rows = list.iter().filter_map(|s| {
@@ -371,12 +371,13 @@ fn sessions(shared: &Shared, caller: &str) -> String {
         // a name was checked where it came in (create, rename, the registry): at most 60 characters, no control or hidden character
         (s.id != caller && !s.purged && !s.provider.is_empty()).then(|| crate::tools_sessions::row(&s.id, s.settings.name.as_deref(), &s.provider, core::state_name(&s), s.busy, s.settings.cwd.as_deref(), bots.iter().any(|b| b.session == s.id)))
     });
-    crate::tools_sessions::answer(rows.collect())
+    crate::tools_sessions::answer(rows.collect(), crate::pane::agent_tab::rows(shared))
 }
 
 pub(crate) fn run(shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Result<Answer, String> {
     match name {
         "sessions" => Ok(Answer::Text(sessions(shared, caller))),
+        "send" | "history" if crate::pane::agent_tab::named(arguments) => crate::pane::agent_tab::run(shared, caller, name, arguments),
         "send" => {
             let res = crate::calls::send(shared, caller, arguments);
             if res.is_ok() {

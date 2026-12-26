@@ -1,6 +1,6 @@
 ---
 name: lico
-description: Use when the name LICO_SESSION is set (you were started by Lico, not by a terminal program). How to find your own session, change the name of this conversation, list the other sessions, send a message to another session by its name and read its answer, and read the skills of Lico and of the project.
+description: Use when the name LICO_SESSION is set (you were started by Lico, not by a terminal program). How to find your own session, change the name of this conversation, list the other sessions, send a message to another session by its name and read its answer, talk to an agent (Codex, Claude, agy) that runs in a terminal tab of Lico, and read the skills of Lico and of the project.
 ---
 
 # Working inside Lico
@@ -19,6 +19,8 @@ Do the one thing, then say in one sentence that it is done. Do not search for a 
 | which sessions there are | `sessions` | `lico status` |
 | tell or ask another session something | `send` with `to` and `text` | `lico session send NAME --from "$LICO_SESSION" --wait TEXT` |
 | read what another session said | `history` with `session` | `lico history ID BEFORE LIMIT` |
+| tell something to an agent in a terminal tab | `send` with `to` = the tab (`t2`) and `text` | `lico terminal send t2 TEXT --enter` |
+| see what an agent in a terminal tab shows | `history` with `session` = the tab (`t2`) | `lico terminal show t2 --text` |
 | which skills there are | (none) | `lico skill list` |
 
 A name has at most 60 characters, and an empty one clears it. If the one thing is refused, say what was answered and stop: do not try other ways round it.
@@ -44,7 +46,18 @@ When you receive a text whose first line is `[from session 'NAME' (ID7) | ...]`,
 - `lico session watch ID --after N` prints what a session said after line N.
 - `lico history ID BEFORE LIMIT` prints earlier lines of a session.
 
-Do not send to a session that is `disconnected` and expect an answer: its program is not running.
+Do not send to a session that is `disconnected` and expect an answer: its program is not running. The agent you look for may run in a terminal tab instead: see the next part.
+
+## An agent in a terminal tab
+
+The person can start Codex, Claude or agy by hand in a terminal tab of Lico. Such an agent is not a session: `sessions` and `lico status` do not list it among the sessions, and a session with the same name may stand there as `disconnected`. It can be reached all the same, by the id of its tab (`t1`, `t2`, ...).
+
+1. Find the tab: the tool `sessions` lists such agents under `terminals` (`id`, `kind`, `folder`, `title`); the command is `lico terminal list` (`agent` names the program that runs there).
+2. Look at it: `history` with `session` = `t2`, or `lico terminal show t2 --text`. If it asks a question or shows a menu, do not send: your text would answer it.
+3. Send: `send` with `to` = `t2`, or `lico terminal send t2 TEXT --enter`. Both put the text in the box as a paste, wait until it stands there and then press Enter; there is no need for a second Enter or a pause. `send` writes the header that names you, the command does not: with the command, say in TEXT who you are.
+4. Look again after a while to read the answer: it is on the screen of the tab and is not sent back to you. If you need it as a message, ask the agent for it in TEXT.
+
+`not_taken` means the text did not appear in the box and no Enter was pressed: look at the screen before you try again. `no_agent` means that no agent runs in that tab now: a text of `send` is never typed into a shell.
 
 ## Wait for something
 

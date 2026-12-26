@@ -1,4 +1,4 @@
-# lico-host-guard 0.0.7: the specification
+# lico-host-guard 0.0.8: the specification
 
 **Purpose.** Host guardrails, telemetry, handoff storage, and local client/probe helpers extracted from `hostd`: memory guard (`guard`), per-account quota (`quota`), per-session token telemetry (`tokens`), slash command listener (`slash`), per-session call rate limits and refusal text (`call_limits`), Claude account issue classification (`account_issue`), abstract-socket credential key broker (`broker`), local host socket client (`client`), external conversation holder scanner (`held`), private handoff inbox storage and retention (`handoff`), bounded handoff reader (`inbox_read`), and isolated provider model probe (`offered_probe`).
 
@@ -39,6 +39,8 @@
 Unit tests live inside each module (`guard`, `quota`, `tokens`, `slash_tests`, `call_limits_tests`, `account_issue/tests`, `client_tests`, `held/tests`, `handoff`, `inbox_read/tests`, `offered_probe/tests`). Contract tests in `tests/contract.rs` verify public API surfaces across modules including `handoff::Scratch`, `call_limits`, `guard`, `quota`, `tokens`, `account_issue`, `slash`, `inbox_read`, and `offered_probe`.
 
 ## Changes
+
+0.0.8: A command of `lico` that names a conversation (`lico session create --resume ID`) does not hold it. The sentence of `session_disconnected` names the agents in terminals (M31-P13).
 
 0.0.7: `guard::over_limit`: whether a session is over the person's limit (M31-P10).
 

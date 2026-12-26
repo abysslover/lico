@@ -1,4 +1,4 @@
-# lico-cli 0.0.15: the specification
+# lico-cli 0.0.16: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -57,6 +57,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.16: the skill `lico` says how an agent in a terminal tab is found, read and written to (M31-P13).
 
 0.0.15: `lico wait file|change|process`: a command that ends when it happens; the kernel wakes it, and the host is not asked (M31-P10).
 

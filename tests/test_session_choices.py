@@ -164,7 +164,7 @@ def test_a_codex_session_lists_what_its_program_offers_and_every_turn_after_a_ch
             assert (first["provider"], first["effort"]) == ("codex", "medium"), "nobody chose one: what the program says it runs with (M31-P07y)"
             assert codex_status(conn, sid)["effort"] == "medium" and "chosen_effort" not in codex_status(conn, sid)
             commands = wait_for(lambda: conn.call(op="session.choices", session=sid).get("commands"))
-            assert [c["insert"] for c in commands] == ["$draw"], ("a skill that is switched off is not offered", commands)
+            assert [c["insert"] for c in commands] == ["/goal", "/compact", "$draw"], ("the commands that the host carries out, and no skill that is switched off (M31-P13)", commands)
             conn.call(op="input", session=sid, generation=gen, request_id="c1", text="hello")
             turn = wait_for(lambda: [m["params"] for m in codex_sent(received) if m.get("method") == "turn/start"])[0]
             assert "model" not in turn and "effort" not in turn, "no choice: the program's own"

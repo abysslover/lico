@@ -178,3 +178,47 @@ def test_a_web_address_with_a_title_opens_in_a_browser_tab_of_the_window():
                 wait_for(lambda: (b := w.ui()["browser"])["shown"] and b["active"])
                 tabs = conn.call(op="browser.list")["tabs"]
                 assert [(t["local"], t["url"]) for t in tabs] == [(True, page)], tabs
+
+
+def test_a_file_that_an_answer_names_by_a_title_is_shown_as_the_title_and_opens_with_a_click():
+    """M31-P13 (the owner's words of 2026-12-26, of the answers of agy): `[index.html](file:///...)` was a long address in the text, and nothing said that it can be opened."""
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        page, notes, opened, opener, log_dir = root / "index.html", root / "notes.md", root / "opened.txt", root / "opener.sh", root / "logs"
+        page.write_text("<!doctype html><h1>Hello</h1>\n")
+        notes.write_text("one\ntwo\n")
+        opener.write_text(f"#!/bin/sh\nprintf '%s' \"$1\" > {opened}\n")
+        opener.chmod(0o755)
+        args, _received = claude_args(root)
+        made: dict[str, object] = {}
+        lines = [f"- **page**: [index.html](file://{page})", f"- **notes**: [the notes](file://{notes})", f"- [lost](file://{root}/lost.png)"]
+
+        def setup(w: ProductWindow) -> None:
+            conn = Conn(w.socket)
+            sid, gen = new_claude(conn, account=account(conn, "Work", "claude"), mode="auto", name="titles")
+            for n, text in enumerate(lines, 1):
+                assert conn.call(op="input", session=sid, generation=gen, request_id=f"q{n}", text=text)["ok"] == 1
+                wait_for(lambda: status_of(conn, sid)["activity"] == "idle" and records(log_dir, sid).count("[turn completed]") >= n)
+            made.update(sid=sid)
+
+        with ProductWindow(host_binary=LICO, host_args=[*args, "--log-dir", str(log_dir)], env_extra={"LICO_OPEN_CMD": str(opener)}, before_window=setup) as w:
+            w.proc.stdin.write("load\n")
+            w.proc.stdin.flush()
+            wait_for(lambda: (u := w.ui()) and len(u["tabs"]["items"]) == 1)
+            w.click(*w.tab_body(made["sid"]))
+            titles = lambda: {n["title"]: n for n in w.ui()["links"]["names"] if n.get("title")}
+            found = wait_for(lambda: (t := titles()) and len(t) == 3 and t)
+            assert {t: n["name"] for t, n in found.items()} == {"index.html": str(page), "the notes": str(notes), "lost": f"{root}/lost.png"}
+            middle = lambda title: ((r := titles()[title]["rect"])[0] + 4.0, (r[1] + r[3]) / 2.0)
+
+            w.click(*middle("index.html"))
+            wait_for(lambda: opened.exists() and opened.read_text() == str(page))
+            w.click(*middle("lost"))
+            wait_for(lambda: f"There is no file at {root}/lost.png" in w.ui()["header"])
+            w.click(*middle("the notes"))
+            files = wait_for(lambda: (p := w.ui()["panel"]) and p.get("open") and p["files"] and p["files"]["mode"] == "preview" and p["files"])
+            assert files["preview"]["path"] == str(notes.resolve())
+            if shot := os.environ.get("LICO_SHOT"):
+                w.key("Escape")
+                wait_for(lambda: len(titles()) == 3)
+                w.png(Path(shot))

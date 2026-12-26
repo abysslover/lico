@@ -388,6 +388,7 @@ impl App {
                 v
             }
         };
+        self.part_for_room();
         if let Some(view) = self.view.as_mut() {
             view.lines = lines;
             self.ui.scroll = self.ui.scroll.min(view.lines.len().saturating_sub(1));

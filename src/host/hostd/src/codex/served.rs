@@ -12,7 +12,7 @@ use lico_procs::{Input, Output, Pipes};
 use lico_text::lines::{self, Line};
 use serde_json::{json, Value};
 
-use super::{codex_ref, handle_message, kill, left_running, omitted, record, Link, Pending, MAX_PROVIDER_LINE};
+use super::{codex_ref, goal, handle_message, kill, left_running, omitted, record, Link, Pending, MAX_PROVIDER_LINE};
 use crate::core::Shared;
 use crate::program::{hand_over_link, taken_pipes, write_out, Out};
 use crate::session::{Session, State};
@@ -37,6 +37,7 @@ pub(super) fn link(tx: SyncSender<Out>, pipes: Pipes, key: Option<String>, cwd: 
         buffers: HashMap::new(),
         commands: left_running::Commands::default(),
         ready: false,
+        goal_waits: false,
         refused: false,
     }
 }
@@ -93,7 +94,7 @@ fn said(link: &Link) -> Value {
     json!({
         "key": link.key, "cwd": link.cwd, "turn": link.active_turn, "shorten": link.shorten, "compacting": link.compacting, "held": link.held, "next": link.next_rpc,
         "pending": link.pending.iter().map(|(id, asked)| (id, words(asked))).collect::<Vec<_>>(),
-        "approvals": link.approval_map.iter().collect::<Vec<_>>(), "buffers": link.buffers, "commands": link.commands.said(),
+        "approvals": link.approval_map.iter().collect::<Vec<_>>(), "buffers": link.buffers, "commands": link.commands.said(), "goal_waits": link.goal_waits,
     })
 }
 
@@ -109,6 +110,7 @@ fn words(asked: &Pending) -> Vec<&str> {
         Pending::Compact(requests) => std::iter::once("compact").chain(requests.iter().map(String::as_str)).collect(),
         Pending::Interrupt => vec!["interrupt"],
         Pending::Steer(request, text) => vec!["steer", request, text],
+        Pending::Goal(step) => step.words(),
     }
 }
 
@@ -124,6 +126,7 @@ fn asked(words: &[String]) -> Option<Pending> {
         ("turn", [request]) => Pending::Turn(request.clone()),
         ("compact", requests) => Pending::Compact(requests.to_vec()),
         ("interrupt", []) => Pending::Interrupt,
+        ("goal", step) => Pending::Goal(goal::Step::of(step)?),
         ("steer", [request, text]) => Pending::Steer(request.clone(), text.clone()),
         _ => return None,
     })
@@ -142,6 +145,7 @@ fn of(said: &Value, tx: SyncSender<Out>, pipes: Pipes) -> Option<Link> {
     link.approval_map = approvals.into_iter().collect();
     link.buffers = serde_json::from_value(said["buffers"].clone()).ok()?;
     link.commands = left_running::Commands::of(&said["commands"])?;
+    link.goal_waits = said["goal_waits"].as_bool().unwrap_or(false); // a build before 0.10.68 does not say it
     link.ready = true;
     Some(link)
 }
@@ -172,10 +176,10 @@ mod tests {
             lico_procs::pipes(b, a).0
         };
         let mut one = link(mpsc::sync_channel(1).0, pipes(), Some("k".into()), "/w".into());
-        (one.active_turn, one.compacting, one.next_rpc, one.ready) = (Some("t1".into()), true, 9, true);
+        (one.active_turn, one.compacting, one.next_rpc, one.ready, one.goal_waits) = (Some("t1".into()), true, 9, true, true);
         one.shorten = vec!["r1".into()];
         one.held = vec![("r2".into(), "words".into())];
-        one.pending = [(1, Pending::RateLimits), (2, Pending::Turn("r3".into())), (3, Pending::Compact(vec!["r4".into(), "r5".into()])), (4, Pending::Steer("r6".into(), "more".into())), (5, Pending::Interrupt)].into();
+        one.pending = [(1, Pending::RateLimits), (2, Pending::Turn("r3".into())), (3, Pending::Compact(vec!["r4".into(), "r5".into()])), (4, Pending::Steer("r6".into(), "more".into())), (5, Pending::Interrupt), (6, Pending::Goal(goal::Step::On)), (8, Pending::Goal(goal::Step::Asked("r7".into(), true))), (9, Pending::Goal(goal::Step::Settings(Some("r8".into()), "a line".into())))].into();
         one.approval_map.insert(7, json!({"id": 3}));
         one.buffers.insert("i".into(), "half a li".into());
         one.commands.started("c", "sleep 100");
@@ -188,7 +192,7 @@ mod tests {
             v
         };
         assert_eq!(sorted(said(&two)), sorted(words.clone()));
-        assert_eq!((two.ready, two.commands.left()), (true, 1));
+        assert_eq!((two.ready, two.commands.left(), two.goal_waits), (true, 1, true));
         let mut unknown = words;
         unknown["pending"] = json!([[1, ["other"]]]);
         assert!(of(&unknown, mpsc::sync_channel(1).0, pipes()).is_none(), "a request this build does not know is not taken for another");

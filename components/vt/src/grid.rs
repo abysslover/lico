@@ -187,10 +187,11 @@ impl Term {
         self.push_scrollback_of(alt, r, cols);
     }
 
-    /// Scrolls the region up by `n` lines. Only the whole screen, the main one, gives its lines to the scrollback.
+    /// Scrolls the region up by `n` lines. A region that begins at the top of the main screen gives its lines to the scrollback, as xterm does: a program that keeps its own lines at the
+    /// bottom (Codex without the alternate screen) writes its conversation above them in this way.
     pub(crate) fn scroll_up(&mut self, n: usize) {
         let n = n.min(self.bottom as usize - self.top as usize + 1);
-        if self.top == 0 && self.bottom + 1 == self.rows && !self.modes.alt_screen {
+        if self.top == 0 && !self.modes.alt_screen {
             for r in 0..n {
                 self.push_scrollback(r);
             }

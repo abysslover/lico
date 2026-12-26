@@ -1,4 +1,4 @@
-# lico-offered 0.0.3: the specification
+# lico-offered 0.0.4: the specification
 
 **Purpose.** Say what a live session of Claude, Codex or agy offers for its model and its effort, from the three shapes the programs answer in, as one shape with caps and a rule for every text; check a choice before anything is sent; and keep the places where the answer of a program to a request of a switch is waited for, with the token that tells the reader thread of the program whose answer it is. It owns no process, session, socket or setting: the host runs the programs and keeps the choice.
 
@@ -15,6 +15,7 @@ The code is the host's `offered` module (`M25-P14`), moved without a change of b
 | `commands_of_claude(&Value)`, `commands_of_agy(&Value)`, `skills_of_codex(&Value) -> Vec<Command>` | The commands in the answer to `initialize`, in the update `available_commands_update`, and the skills that are on in the answer to `skills/list` (`$name`). |
 | `defaults_of_codex(&Value) -> Vec<(String, String)>`, `Said::default_of(model) -> Option<String>` | The effort each model takes by itself, and the one of a model. |
 | `settings_of_claude(&Value) -> (Option<String>, Option<bool>)` | The effort and Ultracode in the answer to `get_settings`. |
+| `Goal { .. }`, `goal_word(&str)`, `commands_of_codex(..)`, `persistent_models(..)`, `PERSISTENT` | The goal of a Codex conversation (its state, its words, its text for the record), what a line of the person asks of it, the commands the host offers for Codex, and the models with the effort `persistent`. |
 | `DEFAULT = "default"` | The model of Claude that takes the choice away (the program's own). |
 | `MAX_MODELS = 64` | The most models a list may have. |
 | `TOKEN = "lico-opt-"` | The start of every token of a request. |
@@ -64,12 +65,14 @@ None cross the boundary as a type: `check` answers with the host's own words (`b
 
 ## Versioning
 
-A change of a rule of a text, of a cap, of what a list holds for a shape, of the words of an error or of the token is a new version. The host pins `=0.0.3` (the path dependency and the receipt). 0.0.2: the module `roles` is added (the two roles of agy's Orchestrator, M31-P07); nothing that was there changed.
+A change of a rule of a text, of a cap, of what a list holds for a shape, of the words of an error or of the token is a new version. The host pins `=0.0.4` (the path dependency and the receipt). 0.0.2: the module `roles` is added (the two roles of agy's Orchestrator, M31-P07); nothing that was there changed.
 
 ## Tests
 
 Unit tests (`src/tests.rs`, 29): the rules of a level and of a name, the sorting, the lists of Claude (help and `initialize`), Codex and agy with the shapes the programs answered, the choices, the switches of agy and the waiters. The contract (`tests/contract.rs`, 11), through the public names only: the id rule, one list of each program, the caps (64 models, 8 efforts), the check (and the levels Claude takes when no model of the list is known), the switches of agy, the waiters with a second thread as the reader of the program (one answer, the first stands; the token is `lico-opt-` and a number; no answer leaves nothing behind). The one test that keeps the rule of the host's `valid_model` and the protocol's rule together is the host's own (`folders`), against the shared table of model names.
 
 ## Changes
+
+0.0.4: `Goal` (the goal of a Codex conversation in the shape of `thread/goal`, cleaned and capped, with the words said of it) and `Said.goal`; `goal_word`, what a line that begins with `/goal`, `/persistent` or `/persistence` asks for; `persistent_models`, the models that offer the effort `persistent`; `commands_of_codex`, the commands the host itself carries out for Codex (M31-P13).
 
 0.0.3: `Said` (commands and skills, Ultracode, the effort a model of Codex takes by itself) and its readers `commands_of_claude`, `commands_of_agy`, `skills_of_codex`, `defaults_of_codex`, `settings_of_claude`; the level `ultra`; `max` is a live level of Claude (measured with 2.1.358); `check_new`: a choice for a new conversation of Codex, by its shape alone when the program did not say what it has (M31-P07y).

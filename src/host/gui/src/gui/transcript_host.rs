@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::block_fold::{apply as apply_block_fold, foldable, Entry, MAX_FOLDED};
+use super::ui::filelink::filetitle;
 use super::long_line;
 use super::blocks::{block_span, gutter_px, kind_of, Kind};
 use super::tool_fold::{apply as apply_tool_fold, card_head_seq_for_raw, MAX_EXPANDED};
@@ -86,7 +87,9 @@ impl App {
 
     /// The transcript as it is drawn: a line that takes many rows is several entries (`long_line.rs`), so that the screen can begin and end within it.
     pub(crate) fn visible_transcript_lines(&self, raw_end: usize) -> Vec<Entry> {
-        long_line::split(self.whole_transcript_lines(raw_end), self.ui.fill.1)
+        let whole = self.whole_transcript_lines(raw_end);
+        let here = self.selected_row().is_some_and(|row| row.ssh_host.is_empty()) && !self.ui.show_events && !self.active_call_open(); // (where the names of files are links)
+        long_line::split(if here { filetitle::shorten(whole) } else { whole }, self.ui.fill.1)
     }
 
     /// The same with every line as one entry: what is copied and what a click takes.

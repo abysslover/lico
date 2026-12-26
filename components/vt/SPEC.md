@@ -1,4 +1,6 @@
-# lico-vt 0.1.2 — specification
+# lico-vt 0.1.3 — specification
+
+0.1.3 (M31-P13): a line that scrolls off the top of the main screen goes to the scrollback also when the scroll region ends above the last row, as in xterm: Codex without the alternate screen writes its conversation in this way.
 
 0.1.2 (M31-P12): `Term::keep` and `Term::kept`: the whole state as bytes and back, so that a terminal goes on in another build of the host. Two names are added and none changes; the step is a patch, since a minor one needs the word of the owner.
 
@@ -49,7 +51,7 @@ Take the bytes that a program writes to its terminal and keep the screen they de
 
 **The alternate screen.** `?1049h` saves the cursor, shows a blank alternate screen and clears it; `?1049l` shows the main screen as it was and restores the cursor. `?47` and `?1047` show and leave the alternate screen without saving the cursor. The alternate screen has no scrollback, and a line that scrolls off it is gone. The modes, the cursor, the pen and the tab stops are one set for both screens; the scroll region is reset to the whole screen at every switch.
 
-**The scrollback.** A line that scrolls off the top of the main screen, when the scroll region is the whole screen, goes to the scrollback (stored without its trailing blank cells); a line that scrolls out of a smaller region does not. The oldest lines go when the count of lines or of cells is over the bounds (decision D3). `CSI 3 J` empties it.
+**The scrollback.** A line that scrolls off the top of the main screen goes to the scrollback (stored without its trailing blank cells), also when the scroll region ends above the last row; a line that scrolls out of a region that begins below the first row does not. The oldest lines go when the count of lines or of cells is over the bounds (decision D3). `CSI 3 J` empties it.
 
 **Resize.** The rows and the columns are cut or padded with blank cells, with no reflow (decision D1). When the screen becomes shorter, the top rows go to the scrollback (main screen only) so that the cursor row stays on the screen; when it becomes taller, blank rows are added at the bottom. The cursor is clamped into the new size, the scroll region is reset to the whole screen, the tab stops beyond the old width are every 8, a pending wrap is cleared (when the screen becomes wider the cursor moves to the cell after the old last one, where the next character was to go). A wide character cut in two by the new width is blanked.
 

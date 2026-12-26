@@ -522,11 +522,7 @@ fn pump(host: &mut impl TermHost) {
     }
     let Some((tab, bytes)) = host.term_mut().queue.pop_front() else { return };
     host.term_mut().input_inflight = true;
-    let mut request = json!({"op": "terminal.input", "tab": tab});
-    match String::from_utf8(bytes) {
-        Ok(text) => request["text"] = json!(text),
-        Err(e) => request["data"] = json!(base64_encode(e.as_bytes())),
-    }
+    let request = json!({"op": "terminal.input", "tab": tab, "data": base64_encode(&bytes)}); // the person's keys as they are: `text` is for the words of a program
     call(host, request, 8, TermJob::Input);
 }
 
@@ -632,19 +628,25 @@ fn point(host: &impl TermHost, mouse: (f64, f64)) -> Option<(u16, u16)> {
     screen::cell_at((mouse.0 as f32, mouse.1 as f32), (x0 as f32, y0 as f32), term.cell, size)
 }
 
-/// The wheel over the grid: back and forward in the history; on the alternate screen (a pager, an editor) it is the arrow keys, as the usual terminals do.
+/// The wheel over the grid: a program that asked for the mouse gets the wheel itself, one report a step (three for Codex, which moves one line a report; measured with 0.180.0); on the alternate screen of another (a pager,
+/// an editor) it is the arrow keys, as the usual terminals do; else, and while the person looks back, it moves in the history.
 pub fn wheel(host: &mut impl TermHost, mouse: (f64, f64), delta: ScrollDelta) -> bool {
-    if point(host, mouse).is_none() {
-        return false;
-    }
+    let Some((col, row)) = point(host, mouse) else { return false };
     let lines = match delta {
         ScrollDelta::LineDelta(y) => (y * 3.0) as isize,
         ScrollDelta::PixelDelta(y) => (y / f64::from(host.term().cell.1.max(1.0))) as isize,
     };
-    let alt = shown_tab(host).is_some_and(|t| t.screen.modes.alt_screen);
-    if alt && lines != 0 {
+    let (alt, back) = shown_tab(host).map_or((false, false), |t| (t.screen.modes.alt_screen, t.scroll > 0));
+    let asked = modes(host);
+    if asked.mouse != lico_vt::MouseMode::Off && !back && lines != 0 {
+        let kind = if lines > 0 { lico_vt::MouseKind::WheelUp } else { lico_vt::MouseKind::WheelDown };
+        let one = lico_vt::encode_mouse(lico_vt::MouseEvent { kind, col, row, mods: lico_vt::Mods::default() }, &asked);
+        let steps = lines.unsigned_abs().div_ceil(3).min(10);
+        let each = if shown_tab(host).and_then(|t| t.screen.agent) == Some("codex") { 3 } else { 1 };
+        send(host, one.repeat(steps * each));
+    } else if alt && lines != 0 {
         let key = if lines > 0 { lico_vt::Key::Up } else { lico_vt::Key::Down };
-        let one = lico_vt::encode_key(key, lico_vt::Mods::default(), &modes(host));
+        let one = lico_vt::encode_key(key, lico_vt::Mods::default(), &asked);
         send(host, one.repeat(lines.unsigned_abs().min(10)));
     } else if lines != 0 {
         scroll_by(host, lines);

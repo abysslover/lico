@@ -11,9 +11,13 @@ pub(crate) fn row(id: &str, name: Option<&str>, kind: &str, state: &str, busy: b
     json!({"id": id, "name": name, "kind": kind, "state": state, "busy": busy, "folder": folder, "role": if is_bot { "bot" } else { "ordinary" }, "waits_on": Value::Null})
 }
 
-/// The answer of the tool from its rows (the other sessions of the host that run a provider, not the caller, not a purged one; nothing of their account, model or history).
-pub(crate) fn answer(rows: Vec<Value>) -> String {
-    json!({"sessions": rows}).to_string()
+/// The answer of the tool from the agents in the person's terminal tabs (`terminals`, said only when there is one) and its rows (the other sessions of the host that run a provider, not the caller, not a purged one; nothing of their account, model or history).
+pub(crate) fn answer(rows: Vec<Value>, terminals: Vec<Value>) -> String {
+    let mut said = json!({"sessions": rows});
+    if !terminals.is_empty() {
+        said["terminals"] = json!(terminals);
+    }
+    said.to_string()
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@ from lico_measure.p02 import ProtoConn as Conn, read_log, start
 from lico_measure.p03 import _provider_messages
 from lico_measure.providers import RECORDED_SCHEMA, message_errors
 from lico_measure.rig import REPO, files_under, finished_lines, private_dir
+from lico_protocol import v1
 from tests.adapter_helpers import (
     CODEX_FIXTURE as FIXTURE,
     CODEX_SIM as SIM,
@@ -503,5 +504,81 @@ def test_the_end_of_a_command_that_codex_left_running_begins_its_next_turn_and_a
             assert say("c", "after")["ok"] == 1
             wait_for(lambda: "echo: after" in texts(log, sid))
             assert len(turns()) == 4 and turns()[-1] == "after"
+        finally:
+            host.stop()
+
+
+def test_a_goal_is_set_lifted_and_paused_by_the_person_and_its_turns_have_the_mode_of_the_session_from_the_first_one_after_an_opening():
+    """M31-P13: `/goal` is a call of Codex's server and not a word to the agent, which cannot lift a goal that the usage limit stopped. A conversation is opened read-only, and a goal at work begins its first
+    turn before any setting arrives: the host pauses it for the opening."""
+    with private_dir() as directory:
+        host, log, received = codex_host(directory)
+        end, stored = Path(f"{received}.goal_end"), Path(f"{received}.goal")
+        try:
+            conn, sid, generation = new_session(host)
+            say = lambda rid, text: conn.call(op="input", session=sid, generation=generation, request_id=rid, text=text)
+            goal = lambda: status_of(conn, sid).get("goal")
+            turns = lambda: [line for line in texts(log, sid) if line.startswith("goal turn: ")]
+            assert goal() is None and say("a", "/goal")["ok"] == 1
+            wait_for(lambda: any(line.startswith("[goal] there is none") for line in texts(log, sid)))
+            assert say("b", "/goal a better picture")["ok"] == 1
+            wait_for(lambda: len(turns()) == 1)
+            assert turns() == ["goal turn: dangerFullAccess medium: a better picture"] and goal() == {"state": "active", "objective": "a better picture"}
+            assert v1.validate_response("status", conn.call(op="status")) == []
+            end.write_text("usageLimited")                                      # the account reached its limit
+            wait_for(lambda: (goal() or {}).get("state") == "usage" and status_of(conn, sid)["activity"] == "idle")
+            assert any("the usage limit of the account was reached" in line for line in texts(log, sid))
+            assert say("c", "/goal resume")["ok"] == 1
+            wait_for(lambda: len(turns()) == 2 and goal()["state"] == "active")
+            assert not [m for m in sent(received) if m.get("method") in ("turn/start", "turn/steer")], "none of the commands went to the agent"
+            assert [conn.call(op="input.status", session=sid, request_id=rid)["state"] for rid in "abc"] == ["observed"] * 3
+            # a stop by the person ends the work, not only the turn
+            assert conn.call(op="session.interrupt", session=sid, generation=generation)["ok"] == 1
+            wait_for(lambda: goal()["state"] == "paused" and status_of(conn, sid)["activity"] == "idle")
+            assert say("d", "/goal resume")["ok"] == 1
+            wait_for(lambda: len(turns()) == 3)
+            # the conversation is closed while the goal is at work, and opened again
+            assert conn.call(op="session.close", session=sid, generation=generation)["ok"] == 1
+            assert json.loads(stored.read_text())["status"] == "active" and "goal" not in status_of(conn, sid)
+            generation = conn.call(op="session.resume", session=sid, generation=generation)["generation"]
+            wait_for(lambda: len(turns()) == 4)
+            assert turns()[-1].startswith("goal turn: dangerFullAccess"), turns()
+            asked = [m["method"] for m in sent(received) if m.get("method", "").startswith("thread/")]
+            opening = asked[asked.index("thread/resume") - 2:]
+            assert opening == ["thread/goal/get", "thread/goal/set", "thread/resume", "thread/settings/update", "thread/goal/set"], opening
+            end.write_text("complete")
+            wait_for(lambda: "[goal] reached: a better picture" in texts(log, sid) and goal() is None)
+            assert say("e", "/goal resume")["ok"] == 1                          # a goal that was reached is not begun anew
+            wait_for(lambda: sum(line.startswith("[goal] there is none") for line in texts(log, sid)) == 2)
+            assert len(turns()) == 4 and conn.call(op="input.status", session=sid, request_id="e")["state"] == "observed"
+            assert say("f", "after")["ok"] == 1
+            wait_for(lambda: "echo: after" in texts(log, sid))
+        finally:
+            host.stop()
+
+
+def test_the_persistent_mode_is_an_effort_that_stays_for_the_session_and_a_goal_with_it_goes_to_the_agent_as_written():
+    """M31-P13: as the terminal of Codex does it (measured with 0.180.0)."""
+    with private_dir() as directory:
+        host, log, received = codex_host(directory, ["--persistent"])
+        try:
+            conn, sid, generation = new_session(host)
+            say = lambda rid, text: conn.call(op="input", session=sid, generation=generation, request_id=rid, text=text)
+            choices = lambda: conn.call(op="session.choices", session=sid)
+            offered = wait_for(lambda: (c := choices()).get("commands") and any(x["insert"] == "/persistent" for x in c["commands"]) and c)
+            assert {"/goal", "/persistent", "/compact"} <= {x["insert"] for x in offered["commands"]}
+            assert say("a", "/persistence")["ok"] == 1                          # the model that runs does not have it: said, and nothing changes
+            wait_for(lambda: any(line.startswith("[persistent] this model does not have") and "sim-long" in line for line in texts(log, sid)))
+            assert conn.call(op="session.choose", session=sid, generation=generation, model="sim-long")["ok"] == 1
+            assert say("b", "/persistence")["ok"] == 1
+            wait_for(lambda: any(line.startswith("[persistent] on (sim-long persistent)") for line in texts(log, sid)))
+            assert choices()["effort"] == "persistent"
+            assert say("c", "/goal draw it well")["ok"] == 1
+            wait_for(lambda: "echo: /goal draw it well" in texts(log, sid))
+            turn = [m for m in sent(received) if m.get("method") == "turn/start"][-1]
+            assert (turn["params"]["model"], turn["params"]["effort"]) == ("sim-long", "persistent")
+            assert say("d", "/persistent off")["ok"] == 1
+            wait_for(lambda: "[persistent] off (effort medium)" in texts(log, sid))
+            assert choices()["effort"] == "medium"
         finally:
             host.stop()

@@ -22,6 +22,7 @@ pub struct Command {
 pub struct Said {
     pub commands: Vec<Command>,
     pub ultracode: Option<bool>, // on or off; none: the program does not offer the switch
+    pub goal: Option<super::Goal>, // of a Codex conversation (M31-P13)
     pub defaults: Vec<(String, String)>, // the effort each model of Codex takes when none is chosen
 }
 

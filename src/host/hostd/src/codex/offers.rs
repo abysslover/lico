@@ -17,11 +17,12 @@ pub(super) fn models(s: &mut Session, result: &Value) {
     s.offered.said.defaults = lico_offered::defaults_of_codex(result);
     s.offered.ready = true;
     in_use(s);
+    s.offered.said.commands = lico_offered::commands_of_codex(&s.offered.models, std::mem::take(&mut s.offered.said.commands));
     crate::offered_probe::CACHE.remember("codex", &s.offered.models); // for the sessions that are not connected
 }
 
 pub(super) fn skills(s: &mut Session, result: &Value) {
-    s.offered.said.commands = lico_offered::skills_of_codex(result);
+    s.offered.said.commands = lico_offered::commands_of_codex(&s.offered.models, lico_offered::skills_of_codex(result));
 }
 
 /// The program answered the opening of the conversation: the model and the effort it is on, when it says so.

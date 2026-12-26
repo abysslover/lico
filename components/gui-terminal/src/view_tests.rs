@@ -443,6 +443,33 @@ fn the_wheel_moves_the_history_three_lines_a_step_and_on_the_alternate_screen_it
 }
 
 #[test]
+fn a_program_that_asked_for_the_mouse_gets_the_wheel_itself_and_not_the_arrow_keys() {
+    for alt in [true, false] {
+        let mut a = shown();
+        holding(&mut a, 24, 0, json!({"alt_screen": alt, "mouse": "any", "mouse_sgr": true}));
+        grid_at(&mut a);
+        assert!(view::wheel(&mut a, (25.0, 45.0), ScrollDelta::LineDelta(2.0)));
+        let sent = String::from_utf8(queued(&a)[0].1.clone()).unwrap();
+        assert_eq!((sent.matches("\x1b[<64;").count(), sent.matches('\x1b').count()), (2, 2), "one report a step: {sent:?}");
+        a.term.queue.clear();
+        assert!(view::wheel(&mut a, (25.0, 45.0), ScrollDelta::LineDelta(-1.0)));
+        assert!(queued(&a)[0].1.starts_with(b"\x1b[<65;"));
+    }
+    let mut c = shown();
+    holding(&mut c, 24, 0, json!({"alt_screen": true, "mouse": "any", "mouse_sgr": true}));
+    c.term.tabs[0].screen.agent = Some("codex");
+    grid_at(&mut c);
+    assert!(view::wheel(&mut c, (25.0, 45.0), ScrollDelta::LineDelta(1.0)));
+    assert_eq!(String::from_utf8(queued(&c)[0].1.clone()).unwrap().matches("\x1b[<64;").count(), 3, "Codex moves a line for each report: a step is three lines there too");
+    let mut b = shown();
+    holding(&mut b, 100, 40, json!({"mouse": "press", "mouse_sgr": true}));
+    b.term.tabs[0].scroll = 36;
+    grid_at(&mut b);
+    assert!(view::wheel(&mut b, (25.0, 45.0), ScrollDelta::LineDelta(-1.0)));
+    assert!(queued(&b).is_empty(), "while the person looks back in the history the wheel moves there");
+}
+
+#[test]
 fn a_terminal_starts_in_the_folder_on_the_left_else_the_sessions_else_the_last_one_kept_else_at_home() {
     let (here, elsewhere) = (std::env::temp_dir(), std::env::current_dir().unwrap());
     let (here, elsewhere) = (here.to_str().unwrap().to_string(), elsewhere.to_str().unwrap().to_string());

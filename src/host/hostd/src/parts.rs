@@ -47,6 +47,16 @@ impl Part for Helpers {
     }
 }
 
+/// The goal of a Codex conversation that is not reached (M31-P13).
+struct Goals;
+impl Part for Goals {
+    fn entry(&self, _: &Shared, entry: &mut Value, s: &Session) {
+        if let Some(goal) = s.offered.said.goal.as_ref().filter(|_| s.state == crate::session::State::Running) {
+            entry["goal"] = goal.entry();
+        }
+    }
+}
+
 struct Worktree;
 impl Part for Worktree {
     fn entry(&self, shared: &Shared, entry: &mut Value, s: &Session) {
@@ -267,7 +277,7 @@ pub fn all() -> Vec<Arc<dyn Part>> {
     vec![
         Arc::new(Folders),
         Arc::new(Held),
-        Arc::new(Archived), Arc::new(Helpers),
+        Arc::new(Archived), Arc::new(Helpers), Arc::new(Goals),
         Arc::new(Worktree),
         Arc::new(Native),
         Arc::new(Signin),

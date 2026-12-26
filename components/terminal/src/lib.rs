@@ -8,6 +8,7 @@ mod encode;
 mod ops;
 mod pty;
 mod tab;
+mod typed;
 #[cfg(test)]
 mod tests;
 

@@ -755,3 +755,4 @@ fn a_close_releases_the_watches_at_once_even_when_the_shell_is_slow_to_end() {
 }
 
 mod agent_tests;
+mod typed_tests;

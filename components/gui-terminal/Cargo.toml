@@ -1,6 +1,6 @@
 [package]
 name = "lico-gui-terminal"
-version = "0.0.3"
+version = "0.0.4"
 edition = "2021"
 description = "GUI terminal tab component: screen/grid/selection model, key routing, agy discovery, terminal tab state and RPC orchestration via TermHost, and software pixel painting."
 publish = false

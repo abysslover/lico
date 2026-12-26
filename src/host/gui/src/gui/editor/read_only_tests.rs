@@ -37,6 +37,7 @@ fn the_box_of_a_held_conversation_has_no_caret_takes_no_paste_and_no_composition
     assert!(!a.paste_allowed());
     let prompt = a.prompt_view(60, 20);
     assert_eq!((prompt.rows, prompt.caret), (vec!["읽기 전용 (agy)".to_string()], None), "one line that says so, and no caret");
+    assert!(prompt.note.as_deref().is_some_and(|note| note.contains("거기서 닫으면")), "and what brings the box back: {:?}", prompt.note);
     a.ime_commit_text("가나");
     assert_eq!(a.ed.text(), "", "a committed text goes nowhere");
     let mut free = open(None);

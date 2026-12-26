@@ -524,3 +524,23 @@ def test_a_tab_shows_the_picture_of_the_agent_that_runs_in_it_and_of_a_terminal_
             wait_for(lambda: (t := tab(w)) and t["agent"] is None and t["picture"] == "terminal" and text(w).rstrip().endswith("lico$"))
             assert [r["agent"] for r in conn.call(op="terminal.list")["terminals"]] == [None]
 
+
+def test_the_wheel_goes_to_a_program_that_asked_for_the_mouse_and_what_scrolls_above_its_own_lines_is_kept():
+    """M31-P13: Codex in a terminal asks for the mouse and scrolls its conversation itself: the arrow keys that the wheel used to become brought back the earlier inputs of the person in its box.
+    Without the alternate screen it writes the conversation above its own lines at the bottom, and those lines are the history of the terminal."""
+    with usual_umask(), private_dir() as directory:
+        with ProductWindow(**rig(Path(directory))) as w:
+            open_by_menu(w)
+            w.type_text("printf '\\033[?1049h\\033[?1003h\\033[?1006h'; cat -v")
+            w.key("Return")
+            wait_for(lambda: "lico$" not in text(w))
+            w.click(*cell_point(w, 2, 2), button=4)
+            w.key("Return")
+            wait_for(lambda: "[<64;" in text(w))
+            assert "^[[A" not in text(w) and "^[OA" not in text(w), text(w)
+            shot(w, "10_wheel_for_the_program.png")
+            w.key("ctrl+c")
+            run(w, "printf '\\033[?1003l\\033[?1049l'; echo $((40+2))", "42\n")
+            before = tab(w)["total"] or 0
+            run(w, "printf '\\033[1;5r\\033[5;1H'; seq 1 30; printf '\\033[r'; echo $((40+3))", "43")
+            assert wait_for(lambda: (tab(w)["total"] or 0) >= before + 25)

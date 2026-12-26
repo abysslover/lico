@@ -6,6 +6,7 @@ for the owner's look. M25-P14c: a right click in the chat of such a session open
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -345,3 +346,42 @@ def test_a_terminal_gets_no_menu_from_a_right_click_in_its_view():
             open_by_menu(w)
             w.click(*chat_point(w), button=3)
             assert chatmenu(w) == {"open": False}, "a terminal is a real program: the right click is not caught"
+
+
+def test_a_goal_that_the_usage_limit_stopped_says_so_under_the_conversation_and_a_click_sets_it_to_work_again():
+    """M31-P13: nobody has to know the command; and while a terminal has the conversation, the line under `read only` says what brings the box back."""
+    with usual_umask(), private_dir() as directory:
+        args, received = codex_args(directory)
+        thread, made = "019a0000-aaaa-7bbb-8ccc-0123456789ab", {}
+
+        def sessions(w):
+            made["id"] = Conn(w.socket).call(op="session.create", kind="codex", resume_id=thread)["session"]
+
+        with ProductWindow(host_binary=LICO, host_args=args, before_window=sessions) as w:
+            wait_for(lambda: len(w.ui()["rows"]) == 1)
+            w.click(*row_centre(w, made["id"]))
+            command(w, "/goal a better picture")
+            wait_for(lambda: w.ui()["goal"] == {"state": "active", "button": None} and w.ui()["turn_stop"]["runs"])
+            shot(w, "goal_active.png")
+            Path(f"{received}.goal_end").write_text("usageLimited", encoding="utf-8")
+            button = wait_for(lambda: (g := w.ui()["goal"])["state"] == "usage" and g["button"])
+            shot(w, "goal_stopped.png")
+            w.click(*centre(button))
+            wait_for(lambda: w.ui()["goal"] == {"state": "active", "button": None})
+            command(w, "/goal pause")
+            wait_for(lambda: w.ui()["goal"]["state"] == "paused")
+            Path(f"{received}.goal_end").write_text("paused", encoding="utf-8")    # the turn that ran ends, and no other begins
+            wait_for(lambda: w.ui()["goal"]["button"])
+            kept = Path(directory) / "sessions" / f"rollout-2026-10-01T10-00-00-{thread}.jsonl"
+            kept.parent.mkdir()
+            kept.touch()
+            with open(kept, "rb") as opened:
+                holder = subprocess.Popen(["sleep", "120"], stdin=opened, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            try:
+                wait_for(lambda: "읽기 전용 (sleep)" in w.ui()["header"], timeout=20)
+                wait_for(lambda: w.ui()["goal"] == {"state": "", "button": None})
+                shot(w, "goal_held.png")
+            finally:
+                holder.kill()
+                holder.wait()
+            wait_for(lambda: w.ui()["goal"]["button"], timeout=20)

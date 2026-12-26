@@ -9,6 +9,17 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.68 — 2026-12-26 (`M31-P13`)
+
+- **`/goal` works in a Codex session of Lico as in a terminal.** The line under the conversation says when the goal works and why it stands still; `Continue the goal` sets it to work again, also after a usage limit. `Stop` pauses the goal, so nothing begins by itself after it.
+- **`/persistent`** (or `/persistence`) lets Codex work on for long on the same model; `/persistent off` goes back.
+- **A conversation that is open in a terminal** says so in plain words, and what to do: close it there, and about a minute later it goes on in Lico. Nothing is started against it meanwhile, and the window shows the change at once.
+- **The wheel over Codex in a terminal tab moves its conversation**, three lines a step. Before, it brought your earlier inputs back into the box. Started with `--no-alt-screen`, Codex now leaves its conversation in the history of the terminal.
+- **A conversation you come back to stands there at once**, at its end. Before, a long one of Claude, Codex or agy was read again page by page and drawn step by step at each visit, for about a second.
+- **Sessions can talk to an agent in a terminal tab.** The tool `sessions` lists a Codex, Claude or agy that you started by hand under `terminals`, `send` to its tab (`t2`) writes the text in its box and presses Enter, and `history` reads its screen. Nothing is typed into a shell. `lico terminal send t2 TEXT --enter` is sent now as well: before, the text stood in the box of Codex.
+- **A file that an answer names by a title is shown as the title.** `[index.html](file:///...)`, as agy writes it, is the blue, underlined word `index.html`, and a click opens it. When the file is not there any more, the line below says so.
+- `lico-offered 0.0.4`, `lico-core 0.0.28`, `lico-vt 0.1.3`, `lico-gui-terminal 0.0.4`, `lico-host-guard 0.0.8`, `lico-terminal 0.0.5`, `lico-cli 0.0.16`.
+
 ## 0.10.67 — 2026-12-26 (`M31-P12`)
 
 - **Running programs go on through a new version of Lico.** The background host becomes the new version in place: Claude, Codex, agy and the shells of your terminals run on, a turn is not cut, and an approval that waited still waits. No answer is given for about 0.01 to 0.2 seconds. The window says `Updated the host (...); 3 sessions go on.` and waits for no turn any more.

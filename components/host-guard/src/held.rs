@@ -79,8 +79,12 @@ fn conversation_of(target: &Path) -> Option<(&'static str, String)> {
 }
 
 /// The conversations a command line names: the word after `--resume`, `-r`, `--session-id` or `resume`, or the value of `--resume=` and `--session-id=`.
+/// `lico` itself (`lico session create --resume <id>`) drives no conversation: it asks this host to open one.
 fn conversations_in(args: &[&str]) -> Vec<String> {
     let mut found = Vec::new();
+    if args.iter().any(|a| Path::new(a).file_name().is_some_and(|n| n == "lico")) {
+        return found;
+    }
     for (i, arg) in args.iter().enumerate() {
         let value = match *arg {
             "--resume" | "-r" | "--session-id" | "resume" => args.get(i + 1).copied(),

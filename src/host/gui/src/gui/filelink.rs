@@ -18,6 +18,8 @@ use super::super::App;
 
 #[path = "weblink.rs"]
 pub(crate) mod weblink;
+#[path = "filetitle.rs"]
+pub(crate) mod filetitle;
 
 /// How long the window waits for the machine to say whether a name is there, how long an answer is kept, how many are kept and how many unanswered looks may be out at once.
 pub(crate) const BUDGET: Duration = Duration::from_millis(30);
@@ -224,6 +226,9 @@ pub(crate) struct State {
     waiting: HashMap<PathBuf, mpsc::Receiver<Option<Kind>>>,
     pub(crate) hand: bool,
     drawn: Vec<[f32; 4]>,
+    /// The titles on the screen that stand for a file, by the line of the layout, and the file of the one under the pointer when it is not there.
+    pub(crate) titles: HashMap<usize, Vec<filetitle::Title>>,
+    gone: Option<String>,
 }
 
 impl State {
@@ -290,12 +295,18 @@ impl State {
     }
 
     fn find(&mut self, buffer: &Buffer, hit_lines: &[(f32, f32, usize, u16)], pointer: (f64, f64)) -> Option<Hover> {
+        self.gone = None;
         let ctx = self.ctx.clone()?;
         let (x, y) = (pointer.0 as f32, pointer.1 as f32);
         if !hit_lines.iter().any(|l| y >= l.0 && y < l.1) {
             return None; // not a row of the conversation (the strip, the prompt, the bars)
         }
         let (line_i, at) = under(buffer, (x - self.origin.0, y - self.origin.1))?;
+        if let Some(title) = self.titles.get(&line_i).and_then(|titles| titles.iter().find(|t| (t.start..t.end).contains(&at))).cloned() {
+            let found = self.there(&title.file, &ctx);
+            self.gone = found.is_none().then(|| title.file.path.clone());
+            return found.map(|(name, path, kind)| Hover { line_i, start: title.start, end: title.end, name, path, kind, line: title.file.line });
+        }
         let text = buffer.lines.get(line_i)?.text();
         // a title stands for what is in the brackets behind it, and both are the link
         if let Some((whole, target)) = weblink::titled(text).into_iter().find(|(whole, _)| (whole.0..whole.1).contains(&at)) {
@@ -317,12 +328,15 @@ impl State {
         }
         let titles = weblink::titled(text).into_iter().filter_map(|(_, (start, end))| spaced(text, start, end));
         let all: Vec<Name> = quoted(text).into_iter().chain(titles).chain(names(text)).filter(|n| (n.start..n.end).contains(&at)).collect();
-        all.into_iter().find_map(|name| {
-            [name.path.clone(), plain(&name.path)].into_iter().find_map(|written| {
-                let path = resolve(&written, &ctx.cwd, &ctx.home)?;
-                let kind = self.ask(&path, Instant::now(), BUDGET, probe)?;
-                Some(Hover { line_i, start: name.start, end: name.end, name: written, path, kind, line: name.line })
-            })
+        all.into_iter().find_map(|name| self.there(&name, ctx).map(|(written, path, kind)| Hover { line_i, start: name.start, end: name.end, name: written, path, kind, line: name.line }))
+    }
+
+    /// What a name names on the machine, when it is there: the path as written, where that is, and what it is.
+    fn there(&mut self, name: &Name, ctx: &Ctx) -> Option<(String, PathBuf, Kind)> {
+        [name.path.clone(), plain(&name.path)].into_iter().find_map(|written| {
+            let path = resolve(&written, &ctx.cwd, &ctx.home)?;
+            let kind = self.ask(&path, Instant::now(), BUDGET, probe)?;
+            Some((written, path, kind))
         })
     }
 
@@ -330,6 +344,7 @@ impl State {
     /// for the light theme, as it does every colour it fills with, so it is not toned here).
     pub(crate) fn paint(&mut self, buffer: &Buffer, buf: &mut [u32], width: usize, height: usize, s: f32, ink: Color) {
         self.drawn.clear();
+        filetitle::paint(&self.titles, buffer, buf, (width, height), self.origin, s);
         let Some(h) = &self.hover else { return };
         let argb = 0xFF00_0000 | (ink.r() as u32) << 16 | (ink.g() as u32) << 8 | ink.b() as u32;
         for sp in spans(buffer, h.line_i, h.start, h.end) {
@@ -410,6 +425,11 @@ impl App {
         if let (Some(view), true) = (self.view.as_ref(), self.ui.links.ctx.is_some()) {
             let (ox, oy) = self.ui.links.origin;
             for (i, line) in view.buffer.lines.iter().enumerate() {
+                for t in self.ui.links.titles.get(&i).into_iter().flatten() {
+                    if let Some(sp) = spans(&view.buffer, i, t.start, t.end).first() {
+                        found.push(json!({"name": t.file.path, "title": line.text()[t.start..t.end], "line": t.file.line, "rect": [sp.x0 + ox, sp.top + oy, sp.x1 + ox, sp.bottom + oy]}));
+                    }
+                }
                 for n in names(line.text()) {
                     if let Some(sp) = spans(&view.buffer, i, n.start, n.end).first() {
                         found.push(json!({"name": n.path, "line": n.line, "rect": [sp.x0 + ox, sp.top + oy, sp.x1 + ox, sp.bottom + oy]}));
@@ -450,6 +470,11 @@ impl App {
     /// elsewhere, which keeps its other meanings.
     pub(crate) fn file_link_click(&mut self) -> bool {
         let _ = self.file_link_moved();
+        if let Some(gone) = self.ui.links.gone.take() {
+            self.ui.flash = Some(format!("There is no file at {gone} (any more)."));
+            self.dirty = true;
+            return true;
+        }
         let Some(h) = self.ui.links.hover.clone() else { return false };
         let path = h.path.to_string_lossy().into_owned();
         match h.kind {

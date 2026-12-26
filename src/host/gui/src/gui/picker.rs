@@ -75,6 +75,7 @@ impl App {
         self.draw_turn_stop(buf, width, height, list_w, s, working.filter(|_| self.newest_line().is_none()));
         self.draw_newest(buf, width, height, list_w, s, working);
         self.draw_helpers(buf, width, height, list_w, s, working);
+        self.draw_goal(buf, width, height, list_w, s, working);
         self.picker_paint(buf, width, height, list_w, s);
         self.cards_paint(buf, width, height, list_w, s);
         self.account_paint(buf, width, height, list_w, s);

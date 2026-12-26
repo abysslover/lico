@@ -1,6 +1,7 @@
 //! The composing of one frame of the main view (moved out of `ui.rs` by M28-P07g so that it is under 800 lines): layout, the scroll step of `scroll.rs`, the painting.
 
 use super::pixels::{keep_rows, line_extent, Lines, Mode};
+use super::filelink::filetitle;
 use super::*;
 
 impl App {
@@ -94,6 +95,8 @@ impl App {
         let base = has_header as usize + search_bar.is_some() as usize; let top_lines = base > 0; // the header, then the search bar: the lines in front of the transcript's
         // Shaping a mixed-script line is what a frame costs (about 37 of its 39 ms), so a line whose text and style are unchanged keeps its
         // shaped layout: the buffer's lines are taken apart and put back by (style_tag, text), and only new text is shaped.
+        let written = self.view.as_ref().filter(|_| is_tx && link_ctx.as_ref().is_some_and(|ctx| !ctx.elsewhere)).map(|v| &v.lines);
+        let titles = filetitle::on_screen(&lines, first..end, |raw| written?.get(raw).map(|line| line.1.as_str()));
         let mut prev_styles = std::mem::take(&mut self.ui.line_styles);
         let faces = &mut self.ui.faces;
         let mut build = |first: usize, end: usize, blank: usize, text: &mut String, buffer: &mut Buffer, fs: &mut FontSystem| {
@@ -102,23 +105,26 @@ impl App {
                 let tag = prev_styles.get(idx).copied().unwrap_or(0);
                 pool.entry((tag, line.text().to_string())).or_default().push(line);
             }
-            let mut wanted: Vec<(u8, u16, &str)> = if top_lines { text.split('\n').map(|s| (0u8, 0u16, s)).collect() } else { Vec::new() };
-            wanted.extend(lines[first..end].iter().map(|l| {
-                let tag = if is_tx { 1 + (l.3 & super::super::transcript::STYLE_MASK) as u8 } else { 0 };
-                (tag, l.3, l.2.as_str())
+            let plain = |s| (0u8, 0u16, s, None);
+            let mut wanted: Vec<(u8, u16, &str, Option<&Vec<filetitle::Title>>)> = if top_lines { text.split('\n').map(plain).collect() } else { Vec::new() };
+            wanted.extend(lines[first..end].iter().enumerate().map(|(n, l)| {
+                let titles = titles.get(&(first + n));
+                let tag = if is_tx { 1 + (l.3 & super::super::transcript::STYLE_MASK) as u8 + titles.map_or(0, |_| filetitle::TAG) } else { 0 };
+                (tag, l.3, l.2.as_str(), titles)
             }));
-            wanted.extend(std::iter::repeat_n((0u8, 0u16, " "), blank)); // (a space: an empty line would have no height)
-            wanted.extend(status.as_deref().map(|s| (0u8, 0u16, s)));
-            wanted.extend(pv.rows.iter().chain(&pv.note).map(|s| (0u8, 0u16, s.as_str())));
+            wanted.extend(std::iter::repeat_n(plain(" "), blank)); // (a space: an empty line would have no height)
+            wanted.extend(status.as_deref().map(plain));
+            wanted.extend(pv.rows.iter().chain(&pv.note).map(|s| plain(s.as_str())));
             prev_styles.clear();
             prev_styles.reserve(wanted.len());
-            for (tag, role, line_text) in wanted {
+            for (tag, role, line_text, titles) in wanted {
                 prev_styles.push(tag);
                 let kept = pool.get_mut(&(tag, line_text.to_string())).and_then(Vec::pop);
                 let kept = kept.or_else(|| buffer.lines.last().filter(|l| line_text == " " && l.text() == " ").cloned()); // (the blank rows are one line, many times)
                 let line = kept.unwrap_or_else(|| {
                     let attrs = faces.line(fs, line_text);
                     let attrs = if tag > 0 { super::super::transcript::tint_role(attrs, line_text, role) } else { attrs };
+                    let attrs = if let Some(titles) = titles { filetitle::tint(attrs, titles) } else { attrs };
                     BufferLine::new(line_text, LineEnding::None, attrs, Shaping::Advanced)
                 });
                 buffer.lines.push(line);
@@ -159,6 +165,7 @@ impl App {
             build(first, end, blank, &mut text, &mut view.buffer, fs);
         }
         self.ui.line_styles = prev_styles;
+        self.ui.links.titles = titles.into_iter().filter(|(at, _)| (first..end).contains(at)).map(|(at, titles)| (base + at - first, titles)).collect();
         self.ui.chat_bar.laid = (first, end, lines.len());
         self.ui.chat_bar.blank = (guess, blank);
         self.ui.window_span = (lines.get(first).map_or(raw_end, |l| l.0), if is_tx { raw_end } else { end });

@@ -17,7 +17,7 @@ const NEAR_TOP: usize = 15;
 const AUTO_FILL_LINES: usize = 4000;
 
 /// How many rows of the screen an entry takes: its width in columns over the width of the screen, at least one.
-fn rows_of(entry: &Entry, cols: usize) -> usize {
+pub(super) fn rows_of(entry: &Entry, cols: usize) -> usize {
     (super::ui::display_cols(&entry.2).max(1) + cols.max(1) - 1) / cols.max(1)
 }
 
@@ -184,11 +184,18 @@ impl App {
         }
     }
 
-    /// After a page of a screen that was not full: when it put no row on the screen the next one is asked for at once, with no frame between (there is nothing new to draw).
+    /// After the last lines or a page of a screen that was not full: while there is room the next page is asked for at once, with no frame between. A frame after each page took a tenth of a second for
+    /// each when many came (`M31-P13`).
     pub(crate) fn fill_on(&mut self) {
-        let held = self.view.as_ref().map_or(0, |view| view.lines.len());
-        if self.ui.unfilled && self.ui.ask_more == 0 && self.ui.ask_mark.is_some_and(|mark| self.visible_transcript_lines(held).len() <= mark) {
-            self.fill_older();
+        let read = self.ui.unfilled || self.frame_held().is_some();
+        if read && self.ui.ask_more == 0 && self.ui.fill.0 > 0 {
+            self.ui.unfilled = self.has_room();
+            if self.ui.unfilled {
+                self.fill_older();
+            }
+        }
+        if !self.ui.history_pending {
+            self.frame_free();
         }
     }
 

@@ -115,7 +115,7 @@ fn peer_from(from: &Value) -> PeerTurn {
 fn offered(o: &Offered) -> Value {
     json!({
         "ready": o.ready, "models": o.models.iter().map(|m| (&m.id, &m.name, &m.efforts)).collect::<Vec<_>>(), "model": o.model, "effort": o.effort,
-        "commands": o.said.commands.iter().map(|c| (&c.insert, &c.about, &c.hint)).collect::<Vec<_>>(), "ultracode": o.said.ultracode, "defaults": o.said.defaults,
+        "commands": o.said.commands.iter().map(|c| (&c.insert, &c.about, &c.hint)).collect::<Vec<_>>(), "ultracode": o.said.ultracode, "defaults": o.said.defaults, "goal": o.said.goal.as_ref().map(lico_offered::Goal::entry),
     })
 }
 
@@ -131,6 +131,7 @@ fn offered_from(from: &Value) -> Offered {
             commands: commands.into_iter().map(|(insert, about, hint)| Command { insert, about, hint }).collect(),
             ultracode: said!(from, "ultracode"),
             defaults: said!(from, "defaults"),
+            goal: lico_offered::Goal::of_entry(&from["goal"]),
         },
     }
 }
@@ -162,7 +163,7 @@ mod tests {
         old.pending.records.push(Record { id: 2, tool: "send", target: "s2".into(), who: "w".into(), text: "four".into(), expires: 9, _held: Held { total: held.clone(), bytes: 4 } });
         old.pending.keeps.push(("history", "s3".into()));
         old.pending.grants.give("capture", "screen", 1000);
-        old.offered = Offered { ready: true, models: vec![Model { id: "a".into(), name: "A".into(), efforts: vec!["low".into()] }], model: None, effort: Some("low".into()), said: Said { commands: vec![Command { insert: "/x".into(), about: "b".into(), hint: String::new() }], ultracode: Some(false), defaults: vec![("a".into(), "low".into())] } };
+        old.offered = Offered { ready: true, models: vec![Model { id: "a".into(), name: "A".into(), efforts: vec!["low".into()] }], model: None, effort: Some("low".into()), said: Said { commands: vec![Command { insert: "/x".into(), about: "b".into(), hint: String::new() }], ultracode: Some(false), defaults: vec![("a".into(), "low".into())], goal: lico_offered::Goal::of(&json!({"objective": "o", "status": "usageLimited"})) } };
         let said = old.hand_over();
         let now_held = Arc::new(AtomicUsize::new(0));
         let mut new = session(&dir);

@@ -46,14 +46,14 @@ macro_rules! names {
 pub const TOOLS: [Tool; 14] = [
     Tool {
         name: "sessions",
-        description: concat!("List other Lico sessions (id, name, kind, state, busy, folder, role). ", names!()),
+        description: concat!("List other Lico sessions (id, name, kind, state, busy, folder, role) and agents in terminals. ", names!()),
         args: &[],
         optional: &[],
     },
     Tool {
         name: "send",
-        description: concat!("Send text to another Lico session (<=4 KiB inline, longer as file; logged in Call Room). Allowed or @mentioned pairs send at once. ", names!()),
-        args: &[("to", "session id or `@Name`"), ("text", "<=100 KiB")],
+        description: concat!("Send text to another Lico session (<=4 KiB inline, longer as file) or an agent in a terminal. Allowed or @mentioned pairs send at once. ", names!()),
+        args: &[("to", "session id, `@Name` or `t2`"), ("text", "<=100 KiB")],
         optional: &[],
     },
     Tool {
@@ -71,19 +71,19 @@ pub const TOOLS: [Tool; 14] = [
     },
     Tool {
         name: "history",
-        description: concat!("Read another session's latest records; if the person must approve, they come later by message. ", names!()),
-        args: &[("session", "session id or `@Name`")],
+        description: concat!("Read a session's latest records; if the person must approve, they come by message. ", names!()),
+        args: &[("session", "session id, `@Name` or `t2`")],
         optional: &[("last_n", "1..400 (default 100)"), ("before", "record number")],
     },
     Tool {
         name: "read_handoff",
-        description: concat!("Read a handoff file in your inbox (no approval). ", names!()),
+        description: concat!("Read a handoff file in your inbox. ", names!()),
         args: &[("path", "handoff path")],
         optional: &[("offset", "start byte (default 0)"), ("limit", "bytes <=32768")],
     },
     Tool {
         name: "rename",
-        description: concat!("Rename this conversation (its Lico tab). ", names!()),
+        description: concat!("Rename this conversation. ", names!()),
         args: &[("name", "new name <=60 chars; empty clears")],
         optional: &[],
     },
@@ -220,9 +220,12 @@ const DECISION_PART: &str = "`decision`: When the work needs the person's choice
 /// themselves, Codex by a notice of the host (`codex::after_turn::tell`).
 const WAIT_PART: &str = "Never wait with `sleep` or by looking again and again. Start a command that takes longer than about half a minute in the background (in Codex: one that still runs when your turn ends) and end your turn: its end begins your next turn by itself, and until then you can answer the person, who sees that you wait. For a file or for a process that is not yours, run `lico wait file PATH`, `lico wait change PATH` or `lico wait process PID` in the background.";
 
+/// How an agent in a terminal tab is reached (M31-P13).
+const TERMINAL_PART: &str = "Claude, Codex or agy that the person started in a terminal tab of Lico is no session, or its session is `disconnected`: look under `terminals` in the answer of `sessions`. `send` with `to` its tab id (`t2`) types the text there and presses Enter; its answer does not come to you: read the screen with `history` and `session` the same id. When `send` says `not_taken`, the program shows a question or still starts: read the screen first.";
+
 /// What a limited key is told, by the tools it reaches now.
 fn limited_instructions(on: Switches) -> String {
-    let parts = [Some(TALK_PART), Some(WAIT_PART), on.bot.then_some(BOT_PART), on.decision.then_some(DECISION_PART)];
+    let parts = [Some(TALK_PART), Some(TERMINAL_PART), Some(WAIT_PART), on.bot.then_some(BOT_PART), on.decision.then_some(DECISION_PART)];
     format!("Lico session host. {}", parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
@@ -374,7 +377,7 @@ pub fn handle_scoped(body: &[u8], on: Switches, reach: Reach, run: &mut Run<'_>,
             begun();
             let asked = params.and_then(|p| p.get("protocolVersion")).and_then(Value::as_str).unwrap_or("");
             let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            let instructions = if reach == Reach::Limited { limited_instructions(on) } else if on.decision { format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {DECISION_PART}") } else { format!("{INSTRUCTIONS} (7) {WAIT_PART}") };
+            let instructions = if reach == Reach::Limited { limited_instructions(on) } else if on.decision { format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {DECISION_PART}") } else { format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART}") };
             result(id, json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": {"name": "lico", "version": env!("CARGO_PKG_VERSION")}, "instructions": instructions}))
         }
         "ping" => result(id, json!({})),
@@ -608,14 +611,14 @@ mod tests {
             (got["result"]["instructions"].as_str().unwrap().to_string(), begun)
         };
         let (own, begun) = say(Reach::Limited);
-        assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`rename` names this session: call it at once") && !own.contains("`bot`") && own.len() < 500 + WAIT_PART.len(), "{own}");
+        assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`rename` names this session: call it at once") && !own.contains("`bot`") && own.len() < 500 + WAIT_PART.len() + TERMINAL_PART.len(), "{own}");
         for word in ["create", "Call Room", "mcp__lico__"] {
             assert!(!own.contains(word), "{word}: it names nothing the program does not have: {own}");
         }
-        assert!(own.contains(WAIT_PART), "every agent is told how to wait");
+        assert!(own.contains(WAIT_PART) && own.contains(TERMINAL_PART), "every agent is told how to wait, and how an agent in a terminal is reached");
         assert_eq!(begun, 1, "the first initialize is still told to the host");
         let (shared, _) = say(Reach::Whole);
-        assert!(shared.contains("mcp__lico__send") && shared.contains(WAIT_PART) && !shared.contains("`bot`"), "{shared}");
+        assert!(shared.contains("mcp__lico__send") && shared.contains(WAIT_PART) && shared.contains(TERMINAL_PART) && !shared.contains("`bot`"), "{shared}");
     }
 
     #[test]

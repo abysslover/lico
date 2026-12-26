@@ -156,10 +156,10 @@ fn a_screen_with_room_reads_on_through_pages_that_show_nothing_and_a_full_one_do
     assert_eq!(a.screen_dump().len(), 1, "the three lines went into the block that was the first row");
     assert_eq!(a.ui.history_requests, 2, "nothing was added to the screen: the next page is asked at once, with no frame between");
     a.ui_history(&page(&[(94, ">> a question before it"), (95, "its answer")], 90));
-    assert_eq!(a.ui.history_requests, 2, "a row was added: it is drawn first");
+    assert_eq!(a.ui.history_requests, 3, "a row was added, and there is room for more: the next page is asked at once, with no frame between");
     a.ui.unfilled = false;
     a.fill_older();
-    assert_eq!(a.ui.history_requests, 2, "and when the screen is full nothing more is asked");
+    assert_eq!(a.ui.history_requests, 3, "and when the screen is full nothing more is asked");
     a.ui.unfilled = true;
     a.fill_older();
     a.ui_history(&page(&[], 90));

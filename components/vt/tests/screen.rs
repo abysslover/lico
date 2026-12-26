@@ -220,7 +220,7 @@ fn a_line_feed_at_the_bottom_of_the_region_scrolls_only_the_region() {
     let mut t = run(5, 5, "a\r\nb\r\nc\r\nd\r\ne\x1b[2;4r\x1b[4;1H");
     feed(&mut t, "\n");
     assert_eq!(rows(&t), ["a", "c", "d", "", "e"]);
-    assert_eq!(t.view(0).total, 5, "a smaller region gives nothing to the scrollback");
+    assert_eq!(t.view(0).total, 5, "a region below the first row gives nothing to the scrollback");
     feed(&mut t, "\x1b[2;1H\x1bM");
     assert_eq!(rows(&t), ["a", "", "c", "d", "e"]);
     let mut t = run(5, 5, "a\r\nb\r\nc\r\nd\r\ne\x1b[2;4r\x1b[5;1H");
@@ -266,6 +266,17 @@ fn cursor_moves_stop_at_the_margins_of_the_region_they_start_in() {
     assert_eq!(t.cursor().0, 3);
     let t = run(5, 5, "\x1b[2;4r\x1b[1;1H\x1b[10A");
     assert_eq!(t.cursor().0, 0, "above the region it is not held");
+}
+
+#[test]
+fn a_region_from_the_first_row_gives_its_lines_to_the_scrollback_when_lines_of_the_program_stay_below_it() {
+    let mut t = run(8, 5, "a\r\nb\r\nc\r\nbox\r\nstatus\x1b[1;3r\x1b[3;1H\r\nd\r\ne\x1b[r");
+    assert_eq!(rows(&t), ["c", "d", "e", "box", "status"]);
+    assert_eq!(t.view(0).total, 7, "a and b are kept");
+    let back = t.view(2);
+    assert_eq!((back.lines[0][0].ch, back.lines[1][0].ch), ('a', 'b'));
+    feed(&mut t, "\x1b[?1049h\x1b[1;3r\x1b[3;1H\r\n\r\n");
+    assert_eq!(t.view(0).total, 5, "the alternate screen keeps none");
 }
 
 #[test]

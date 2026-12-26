@@ -6,6 +6,7 @@ before the program started) and the program's own words as a line of the record;
 Tried with the double of the program (`--refuse-thread` answers as the real program does); the real program with a real record was tried by hand (the plan, step 6).
 """
 
+import subprocess
 import time
 from pathlib import Path
 
@@ -62,4 +63,46 @@ def test_a_card_that_codex_refuses_opens_disconnected_with_what_was_said_and_the
             assert moved["ok"] == 0 and moved["error"] == "busy" and time.monotonic() - begun < 5, (moved, time.monotonic() - begun)
             assert status_of(conn, sid)["state"] == "disconnected"
         finally:
+            host.stop()
+
+
+def test_a_conversation_that_a_terminal_has_open_opens_as_what_was_said_and_goes_on_when_the_terminal_is_closed():
+    """M31-P13: a codex in a terminal (its server, which keeps the record open) had the conversation; the tab was opened with a program that Codex refused."""
+    plain = "019a0000-aaaa-7bbb-8ccc-0123456789ab"
+    with usual_umask(), private_dir() as directory:
+        root = Path(directory)
+        proj = (root / "proj").resolve()
+        proj.mkdir(mode=0o700)
+        x_args, x_rec = codex_args(root)
+        host, log = start(directory, extra=["--text", "--state-dir", str(root / "state"), *x_args], sessions=0, producing=0)
+        holder = None
+        try:
+            conn = Conn(host.socket)
+            acc = account(conn, "X", "codex")
+            day = root / "state" / "accounts" / acc / "codex" / "sessions" / "2026" / "10" / "01"
+            kept = day / f"rollout-2026-10-01T10-00-00-{plain}.jsonl"
+            put(day, kept.name, record(plain, proj, "the old question", "the old answer"), 1_760_000_100)
+            with open(kept, "rb") as opened:
+                holder = subprocess.Popen(["sleep", "120"], stdin=opened, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            made = conn.call(op="session.create", kind="codex", account=acc, cwd=str(proj), mode="auto", resume_id=plain)
+            assert made["ok"] == 1, made
+            sid, generation = made["session"], made["generation"]
+            row = status_of(conn, sid)
+            assert row["state"] == "disconnected" and row["held_by"]["name"] == "sleep", row
+            assert any(">> the old question" in line for line in _records(log, sid)) and not codex_sent(x_rec), "what was said is shown, and no second program is started on it"
+            assert conn.call(op="session.resume", session=sid, generation=generation)["error"] == "read_only"
+            holder.kill()
+            holder.wait()
+            again = wait_for(lambda: (r := conn.call(op="session.resume", session=sid, generation=generation))["ok"] == 1 and r)
+            assert conn.call(op="input", session=sid, generation=again["generation"], request_id="a", text="go on")["ok"] == 1
+            wait_for(lambda: any("echo: go on" in line for line in _records(log, sid)))
+            # the terminal took it again before the host saw it: plain words, not those of the program
+            assert conn.call(op="session.close", session=sid, generation=again["generation"])["ok"] == 1
+            Path(f"{x_rec}.held_thread").touch()
+            assert conn.call(op="session.resume", session=sid, generation=again["generation"])["error"] == "busy"
+            assert any("open in another window" in line and "close it there" in line for line in _records(log, sid)) and not any("active writer" in line for line in _records(log, sid))
+        finally:
+            if holder is not None:
+                holder.kill()
+                holder.wait()
             host.stop()

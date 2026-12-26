@@ -15,8 +15,10 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Mutex;
 use std::time::Duration;
 
+mod goal;
 pub mod roles;
 mod said;
+pub use goal::*;
 pub use said::*;
 
 pub const MAX_MODELS: usize = 64;

@@ -116,7 +116,7 @@ pub fn mention_hint(provider: &str, tlabel: &str, tid: &str, title: &str, call7:
 pub fn refusal(shared: &Shared, caller: &str, code: &str) -> String {
     let what = match code {
         "unknown_session" => "there is no session with that id; ask the sessions tool for the ids".to_string(),
-        "session_disconnected" => "that session has no running program; the person can resume it".into(),
+        "session_disconnected" => "that session has no running program; the person can resume it. When its program runs in a terminal tab, `sessions` lists it under `terminals`: send to that id".into(),
         "session_exited" => "the program of that session has ended".into(),
         "busy" => "the host could not take the text just now; try again in a moment".into(),
         "too_large" => "the text is too large; split it, or write it to a file and ask the person to hand it over".into(),

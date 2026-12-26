@@ -263,6 +263,7 @@ REPLIES = {
                      "finished_seq": {"type": INT, "minimum": -1},
                      "worktree": _obj({"repo": {"type": STR, "max_length": MAX_PATH}, "branch": {"type": STR, "max_length": 80}, "exists": {"type": BOOL}}),
                      "archived": {"type": BOOL},   # the person put the conversation away: the session is read-only (M31-P07o)
+                     "goal": _obj({"state": {"type": STR, "enum": ["active", "paused", "blocked", "usage", "budget"]}, "objective": {"type": STR, "max_length": 200}}),   # of a Codex conversation, while it is not reached (M31-P13)
                      "held_by": _obj({"name": {"type": STR, "max_length": 32}, "pid": {"type": INT, "minimum": 1}}),   # another process drives the conversation of this session: the session is read-only (M25-P30)
                      "memory": MEMORY,   # of a running session, from the second status call on
                      "virtual_display": {"type": STR, "max_length": 16},

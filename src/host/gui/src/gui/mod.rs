@@ -17,7 +17,7 @@ mod events;
 mod fonts;
 mod mention_popup;
 mod slash;
-mod newest; mod helpers;
+mod newest; mod helpers; mod goal; mod parted;
 mod menu; mod pane_cue; mod scroll_rows; mod long_line; mod turn_stop; #[cfg(test)] mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
 mod panel;
 mod signin_ui; // a lost login: the key on the cards, the sign-in screen it opens and the way back (`M25-P23b`)
@@ -248,7 +248,7 @@ impl App {
     }
 
     fn hide(&mut self) {
-        self.panel_close(); // a panel's text (a sign-in code) is never parked as a draft: the panel gives back the draft it took
+        self.part(); self.panel_close(); // a panel's text (a sign-in code) is never parked as a draft: the panel gives back the draft it took
         if !self.session.is_empty() {
             // a composition in progress is committed to the session it was typed for
             let pending = std::mem::take(&mut self.preedit);
@@ -301,7 +301,7 @@ impl App {
         self.view = Some(View {
             lines: VecDeque::new(), surface, buffer, swash: SwashCache::new(), session_rgb: rgb, seq_rgb: 0xFF00_0000,
         });
-        self.session = id.to_string(); self.ui.oldest_known = -1; (self.ui.ask_mark, self.ui.ask_more) = (None, 0); // what is above the first line is not known yet: the first scroll to the top asks
+        self.session = id.to_string(); self.ui.oldest_known = -1; (self.ui.ask_mark, self.ui.ask_more) = (None, 0); self.come_back(id, after.is_none()); // what is above the first line is not known yet: the first scroll to the top asks
         self.card_forget(); // a card of this session has not been on screen yet
         let remembered = self.meta.iter().find(|m| m.id == id).map(|m| m.cursor).unwrap_or(-1);
         // an explicit cursor replays after it; otherwise ask for the latest screen
@@ -430,8 +430,7 @@ impl App {
                 if let Some(view) = jstr(line, "view") { self.view_id = view.to_string(); }
                 if let Some(generation) = jint(line, "generation") { self.generation = generation; }
                 if line.contains("\"snapshot\":") && self.view.is_some() {
-                    self.newest_afresh();
-                    self.on_snapshot_lines(line);
+                    self.take_snapshot(line); // (`parted.rs`)
                     if let Some(snap) = line.find("\"snapshot\":").and_then(|i| jint(&line[i..], "seq")) {
                         self.cursor = snap;
                     }
@@ -669,7 +668,9 @@ impl ApplicationHandler<Ev> for App {
             if self.ui.enabled { self.flush_workspace_state(); }
             event_loop.exit();
         }
-        if self.dirty {
+        if let Some(until) = self.frame_held() {
+            event_loop.set_control_flow(ControlFlow::WaitUntil(until)); // a conversation just opened is drawn once, when it is read (`parted.rs`)
+        } else if self.dirty {
             let now = std::time::Instant::now();
             while self.recent_draws.front().map_or(false, |t| now.duration_since(*t) > std::time::Duration::from_secs(1)) {
                 self.recent_draws.pop_front();
