@@ -1,7 +1,8 @@
 # M31-P07y Report: Every effort, the list of a slash, and the way back to the newest words
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #87, main at 9fd1df0e
+- Version: 1.0.1
 - Plan: [M31-P07y plan](../../../plans/202612/20261226/20261226_21_M31-P07y_every_effort_and_the_list_of_a_slash_plan.md) (1.0.0)
 - Branch: `phase/M31-P07y-effort-slash-and-bottom`
 - Verdict: pending (the owner's try)
