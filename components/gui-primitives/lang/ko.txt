@@ -69,7 +69,6 @@ the session has changed; try again => 대화가 바뀌었습니다. 다시 시�
 the host did not answer in time => 호스트가 제때 답하지 않았습니다
 # browser
 Search or type an address => 검색하거나 주소 입력
-Type an address => 주소 입력
 the remembered pages could not be cleared => 기억한 페이지를 지우지 못했습니다
 No remembered pages. => 기억한 페이지가 없습니다.
 Remembered pages cleared ({}). => 기억한 페이지를 지웠습니다 ({}개).
@@ -88,7 +87,6 @@ eight browser tabs are open: close one first => 브라우저 탭이 여덟 개 �
 the engine's folder can be written by others: it is not run => 엔진 폴더를 다른 사람이 고칠 수 있어 실행하지 않습니다
 the engine file is not the pinned release: it is not run => 엔진 파일이 정해진 배포본이 아니어서 실행하지 않습니다
 the engine could not start => 엔진을 시작하지 못했습니다
-type an address and press Enter (http or https) => 주소를 입력하고 Enter를 누르세요 (http 또는 https)
 search or type an address and press Enter => 검색어나 주소를 입력하고 Enter를 누르세요
 (this machine) => (이 컴퓨터)
 {} | the page is drawn at {} x {} => {} | 페이지를 {} x {} 크기로 그립니다

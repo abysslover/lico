@@ -178,7 +178,7 @@ def go_to(w: ProductWindow, text: str) -> None:
 
 def test_words_typed_in_the_bar_are_searched_with_the_owners_engine_else_google_and_an_address_stays_an_address():
     """M22-P05b. The bar of a normal tab takes words: with the engine of the setting `browser_search`, with Google when there is none, and a wrong setting is said, not skipped; an address
-    is still an address and a tab for this machine's own services takes addresses only. The fake engine takes any address, so nothing leaves the private folder."""
+    is still an address, and words typed in a tab for this machine's own services are searched beside it. The fake engine takes any address, so nothing leaves the private folder."""
     with ProductWindow(host_binary=LICO, before_window=fake_engine) as w:
         put_setting(w, browser_search="https://search.test/find?q=%s&hl=ko")
         conn = Conn(w.socket)
@@ -210,14 +210,20 @@ def test_words_typed_in_the_bar_are_searched_with_the_owners_engine_else_google_
         put_setting(w)
         go_to(w, "red fox")
         wait_for(lambda: listed(conn, tab)["url"] == "https://www.google.com/search?q=red%20fox")
-        # a tab for this machine's own services takes addresses only, says so, and does not read the setting
+        # words typed in the tab for this machine's own services are searched too (M33-P07), in an ordinary tab: that one cannot reach a search site
         click_new_tab(w, local=True)
         b = wait_for(lambda: (b := browser(w)) and b["prompt"] is True and b["bar"] and b)
-        assert b["bar"]["text"] == "Type an address" and "type an address and press Enter (http or https)" in b["header"], (b["bar"], b["header"])
-        w.type_text("red fox")
+        assert b["bar"]["text"] == "Search or type an address" and "(this machine) | search or type an address and press Enter" in b["header"], (b["bar"], b["header"])
+        w.type_text("blue fox")
         w.key("Return")
-        wait_for(lambda: "that is not an address" in (w.ui()["header"] or ""))
-        assert len(conn.call(op="browser.list")["tabs"]) == 1, "no tab was opened for words"
+        wait_for(lambda: any(t["url"] == "https://www.google.com/search?q=blue%20fox" and not t["local"] for t in conn.call(op="browser.list")["tabs"]))
+        painted(w, wait_for(lambda: browser(w)["active"]))            # the window has the tab before the next one is asked for
+        # an address stays in a tab for this machine, and words typed in the bar of that tab open one more ordinary tab beside it
+        here = open_tab(w, "http://localhost:8080/", local=True)
+        painted(w, here)
+        go_to(w, "green fox")
+        wait_for(lambda: any(t["url"] == "https://www.google.com/search?q=green%20fox" and not t["local"] for t in conn.call(op="browser.list")["tabs"]))
+        assert listed(conn, here)["local"] and "google" not in listed(conn, here)["url"], "the tab for this machine went nowhere else"
 
 
 def test_a_local_tab_says_so_and_refusals_say_why():

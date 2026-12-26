@@ -107,10 +107,11 @@ def test_large_directory_pagination_toolbar_keys_wheel_and_top_row_visibility():
             w.click(*_centre(_tool_btn(u3, "prev_page")["rect"]))
             wait_for(lambda: w.ui()["panel"]["files"]["page"] == 2)
             _fast_key(w, "Page_Up")
-            u_p1 = wait_for(lambda: (u := w.ui())["panel"]["files"]["page"] == 1 and u)
+            # The page is known at the key; the spots are those of the last frame drawn, so wait for the frame of page 1.
+            f_p1 = wait_for(lambda: (f := w.ui()["panel"]["files"])["page"] == 1 and next((s["name"] for s in f["spots"] if s["what"] == "entry"), "") == long_name and f)
 
             # M32: the wheel moves the list and leaves the selected entry selected, as in a files window
-            c0, first = u_p1["panel"]["files"]["cursor"], [s["name"] for s in u_p1["panel"]["files"]["spots"] if s["what"] == "entry"]
+            c0, first = f_p1["cursor"], [s["name"] for s in f_p1["spots"] if s["what"] == "entry"]
             assert c0 == 0 and first[0] == long_name
             _wheel(w, 600.0, 260.0, 5, clicks=2)
             moved = wait_for(lambda: (f := w.ui()["panel"]["files"]) and (names := [s["name"] for s in f["spots"] if s["what"] == "entry"]) and names[0] != long_name and f)

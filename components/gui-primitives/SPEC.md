@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.12: the specification
+# lico-gui-primitives 0.0.13: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.13: Two Korean texts that no window says any more are gone (M33-P07).
 
 0.0.12: `lang`: the language of the window's own words, English or Korean, by the tables `lang/en.txt` and `lang/ko.txt`; `Controls::label`, `width` and `text` measure and draw the text of the language (M33-P06).
 

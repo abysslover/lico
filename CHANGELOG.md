@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.82 — 2026-12-26 (`M33-P07`)
+
+- **Words typed in any new browser tab are searched with Google** (or with your `browser_search`). The tab for this machine (`New local browser tab`) refused them; now the search opens in an ordinary tab, and the tab for this machine still reaches no other site.
+- `lico-gui-primitives 0.0.13`.
+
 ## 0.10.81 — 2026-12-26 (`M33-P06`)
 
 - **The window speaks English or Korean.** `More > Settings > Language (언어)`: one press changes the language, the next changes it back. It works at once and is kept.

@@ -1,7 +1,7 @@
 # M33 - Markdown Is Shown In Its Shape
 
 - Status: in_progress
-- Version: 1.0.6
+- Version: 1.0.7
 - Project: Lico
 - Updated: 2026-12-26
 - Follows: M32
@@ -33,3 +33,4 @@ A Markdown file opened in Lico is shown as it is meant to be read: headings, bol
 | M33-P04 | The codes of the host are said in plain words (added by the owner's words of 2026-12-26) | a refusal of the host | built (`lico 0.10.79`), the inspection is open |
 | M33-P05 | A model or an effort chosen while the agent works is used when the turn ends (added by the owner's words of 2026-12-26) | a turn that runs | built (`lico 0.10.80`), the inspection is open |
 | M33-P06 | The words of the window in English or Korean, changed by one press (added by the owner's words of 2026-12-26) | the window's own words | built (`lico 0.10.81`), the inspection is open |
+| M33-P07 | Words typed in any new browser tab are searched (added by the owner's words of 2026-12-26) | the tab for this machine | built (`lico 0.10.82`), the inspection is open |

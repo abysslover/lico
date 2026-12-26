@@ -257,18 +257,13 @@ impl App {
         };
         emit_ime("sent", &text);
         match (self.ui.browser.prompt, self.ui.browser.active.clone()) {
-            (Some(local), _) => {
-                let mut request = json!({"op": "browser.open", "url": text});
-                if local {
-                    request["local"] = json!(true);
-                } else {
-                    request["search"] = json!(true); // words are searched, by the host's setting (M22-P05b); a tab for this machine takes addresses only
-                }
-                self.browser_call(request, 30, BrowserJob::Open { local });
-            }
+            (Some(local), _) => self.browser_open_typed(&text, local && !browser_bar::is_words(&text)),
             (None, Some(tab)) => {
                 self.ui.browser.page_focus = true; // the page is where the person goes next
                 let local = self.ui.browser.tabs.iter().any(|t| t.id == tab && t.local);
+                if local && browser_bar::is_words(&text) {
+                    return self.browser_open_typed(&text, false);
+                }
                 let mut request = json!({"op": "browser.go", "tab": tab, "address": text});
                 if !local {
                     request["search"] = json!(true);
@@ -277,6 +272,12 @@ impl App {
             }
             _ => {}
         }
+        self.dirty = true;
+    }
+
+    /// A new tab for what was typed. Words are searched, by the host's setting (M22-P05b), always in an ordinary tab: one for this machine cannot reach a search site (M33-P07).
+    fn browser_open_typed(&mut self, text: &str, local: bool) {
+        self.browser_call(json!({"op": "browser.open", "url": text, (if local { "local" } else { "search" }): true}), 30, BrowserJob::Open { local });
         self.dirty = true;
     }
 
@@ -484,8 +485,7 @@ impl App {
         }
         let Some(id) = self.ui.browser.active.as_ref() else {
             let local = self.ui.browser.prompt == Some(true);
-            let ask = if local { "type an address and press Enter (http or https)" } else { "search or type an address and press Enter" };
-            return Some(format!("browser{} | {ask} | F1 help", if local { " (this machine)" } else { "" }));
+            return Some(format!("browser{} | search or type an address and press Enter | F1 help", if local { " (this machine)" } else { "" }));
         };
         let t = self.ui.browser.tabs.iter().find(|t| &t.id == id)?;
         let phase = t.row["phase"].as_str().unwrap_or("starting");

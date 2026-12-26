@@ -70,3 +70,13 @@ fn a_page_is_said_to_be_smaller_than_its_place_only_when_the_window_is_larger_th
     assert!(!over_the_cap(1920, 1500, 1.0) && over_the_cap(1921, 800, 1.0) && over_the_cap(866, 1501, 1.0));
     assert!(!over_the_cap(1400, 1500, 2.0) && over_the_cap(1401, 1500, 2.0) && over_the_cap(1000, 1501, 2.0));
 }
+
+#[test]
+fn words_are_told_from_an_address() {
+    for words in ["red fox", "lico", "\u{b0a0}\u{c528}", "\u{c11c}\u{c6b8} \u{b0a0}\u{c528}"] {
+        assert!(is_words(words), "{words}");
+    }
+    for address in ["localhost:8080", "127.0.0.1:8443/x", "http://localhost/", "pages.test", "ftp://x.test/", ""] {
+        assert!(!is_words(address), "{address}");
+    }
+}
