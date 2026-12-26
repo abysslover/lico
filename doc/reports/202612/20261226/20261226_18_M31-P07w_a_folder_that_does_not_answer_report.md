@@ -1,7 +1,8 @@
 # M31-P07w Report: A folder that does not answer
 
 - Status: done (2026-12-26)
-- Version: 1.0.0
+- Published: 2026-12-26, pull request #85, main at b957880e
+- Version: 1.0.1
 - Plan: [M31-P07w plan](../../../plans/202612/20261226/20261226_17_M31-P07w_a_folder_that_does_not_answer_plan.md) (1.0.0)
 - Branch: `phase/M31-P07w-a-folder-that-does-not-answer`
 - Verdict: pending (the owner's try)
