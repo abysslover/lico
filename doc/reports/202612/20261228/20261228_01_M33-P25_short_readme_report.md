@@ -1,7 +1,8 @@
 # M33-P25 Report: A Short README
 
 - Status: done (2026-12-28)
-- Version: 1.0.0
+- Published: 2026-12-28, pull request #125, main at 4223557b
+- Version: 1.0.1
 - Branch: `phase/M33-P25-short-readme`
 - Release: none (documents only; the program stays `lico 0.10.99`)
 
