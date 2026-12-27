@@ -355,19 +355,19 @@ changes = 6
 [[solid]]
 file = "components/terminal/src/agent.rs"
 source = "1b6b7a62e5a7d249f28e5759b9f8c16525c71aa046401994cf44401b9bc88461"
-tests = "eb17ca824ec83f177d7160736ecbf460cf21f823b8038b051772212152c08bec"
+tests = "c5acb679559eb6c1e9552329fd2e0efce1913933f32ceab339263c3301e4f252"
 changes = 8
 
 [[solid]]
 file = "components/terminal/src/encode.rs"
 source = "6855cb50a6be9a89b2c2c96aea7bdcdda91676f243c6702223b5d356be267719"
-tests = "eb17ca824ec83f177d7160736ecbf460cf21f823b8038b051772212152c08bec"
+tests = "c5acb679559eb6c1e9552329fd2e0efce1913933f32ceab339263c3301e4f252"
 changes = 6
 
 [[solid]]
 file = "components/terminal/src/pty.rs"
 source = "2e0ea68c383de581856ffde9a1bcc87cadfcfe158be731a8d139108c73ba454a"
-tests = "eb17ca824ec83f177d7160736ecbf460cf21f823b8038b051772212152c08bec"
+tests = "c5acb679559eb6c1e9552329fd2e0efce1913933f32ceab339263c3301e4f252"
 changes = 17
 
 [[solid]]

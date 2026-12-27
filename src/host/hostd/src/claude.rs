@@ -22,6 +22,7 @@ use crate::session::{tasks::Task, Session, State, MAX_APPROVALS};
 
 mod context;
 mod served;
+mod unasked;
 
 const MAX_LINE: usize = 256 * 1024;
 const MAX_RECORD: usize = 4096;
@@ -210,9 +211,14 @@ pub fn answer(s: &mut Session, number: i64, allow: bool) -> Result<(), &'static 
     } else {
         json!({"behavior": "deny", "message": "denied by the owner"})
     };
-    send(link, json!({"type": "control_response", "response": {"subtype": "success", "request_id": request_id, "response": decision}}), None)?;
+    send(link, decided(&request_id, decision), None)?;
     link.approvals.remove(&number);
     Ok(())
+}
+
+/// The answer to one permission request.
+fn decided(request_id: &str, decision: Value) -> Value {
+    json!({"type": "control_response", "response": {"subtype": "success", "request_id": request_id, "response": decision}})
 }
 
 fn shell_quote(text: &str) -> String {
@@ -719,9 +725,17 @@ fn control_request(s: &mut Session, message: &Value) -> bool {
         refuse(link, "too many pending approvals or an input too large"); // a person is never asked to approve what the reader had to cut
         return false;
     }
+    let tool = request["tool_name"].as_str().unwrap_or("");
+    let prompt = approval_prompt(tool, &input);
+    if s.mode == "auto" {
+        let (said, decision) = unasked::decide(tool, input, request["decision_reason"].as_str().unwrap_or("")); // no window comes up: the host answers, and the conversation says what it answered
+        if send(link, decided(&request_id, decision), None).is_ok() {
+            record(s, &format!("{said} {prompt}"));
+        }
+        return false;
+    }
     s.approval_counter += 1;
     let number = s.approval_counter;
-    let prompt = approval_prompt(request["tool_name"].as_str().unwrap_or(""), &input);
     if let Some(link) = claude_mut(&mut s.claude) {
         link.approvals.insert(number, (request_id, input));
     }

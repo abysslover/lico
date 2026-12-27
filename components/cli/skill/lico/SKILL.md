@@ -32,6 +32,8 @@ The Dashboard (대시보드) is the one place where the person decides. When you
 
 The answer comes to you as a message; do not poll for it. Reply to it with `ack` (`seen`, `started`, `done`). When a turn ends with such a question in the text and no card, Lico reminds you once: `[from lico | ... | dashboard]`.
 
+No other question reaches the person: a question window of your own program (`AskUserQuestion`) is refused with the words above, and so is a removal whose target is not certain before it runs. Write each full path in an `rm`, with no variable, no `$(...)` and no `sh -c`.
+
 ## Who am I, who else is here
 
 - `echo "$LICO_SESSION"` prints your session id.

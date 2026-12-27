@@ -30,11 +30,16 @@ def test_a_new_session_skips_permissions_by_default_asks_the_window_for_the_rest
         host, log, received = codex_host(directory)
         try:
             conn = Conn(host.socket)
-            conn.call(op="session.create", kind="codex")
+            auto = conn.call(op="session.create", kind="codex")
             conn.call(op="session.create", kind="codex", mode="default")
             starts = lambda: [m["params"] for m in sent(received) if m.get("method") == "thread/start"]      # a thread starts after the reply of the call, and the two processes write in no fixed order
             wait_for(lambda: len(starts()) >= 2)
             assert sorted((m["approvalPolicy"], m["sandbox"]) for m in starts()) == [("never", "read-only"), ("untrusted", "read-only")]      # the sandbox of a thread is never writable; the turns carry the mode
+            conn.call(op="input", session=auto["session"], generation=auto["generation"], request_id="f", text="fixture")      # the recorded turn asks twice, whatever it was told
+            wait_for(lambda: "[turn completed]" in records(log, auto["session"]) or status_of(conn, auto["session"]).get("approvals"))
+            assert not status_of(conn, auto["session"]).get("approvals"), "no window comes up"
+            assert [r for r in records(log, auto["session"]) if r.startswith("[auto-allowed]")][0] == "[auto-allowed] run: ls -la"
+            assert [m["result"] for m in sent(received) if m.get("id") in (7, 11) and "result" in m] == [{"decision": "accept"}] * 2
         finally:
             host.stop()
 
@@ -57,18 +62,19 @@ def test_ask_mode_turns_a_tool_into_an_approval_answered_exactly_and_auto_mode_a
             wait_for(lambda: "[turn completed]" in records(log, ask))
             denied = [json.loads(l)["response"]["response"] for l in lines_of(received) if l.startswith("{") and json.loads(l).get("type") == "control_response"][-1]
             assert denied["behavior"] == "deny" and denied["message"]                                          # deny with a message
-            # the default (auto) session: an ordinary tool needs no approval, a question to the person still does
+            # the default (auto) session: no window at all (M33-P13): an ordinary tool runs, a question is sent to the Dashboard, and a removal that cannot be told is not run
             auto, agen = new_claude(conn)
             conn.call(op="input", session=auto, generation=agen, request_id="b", text="fixture")
             wait_for(lambda: "[turn completed]" in records(log, auto) or status_of(conn, auto).get("approvals"))
             assert not status_of(conn, auto).get("approvals") and any("tool ran without approval" in r for r in records(log, auto))
             wait_for(lambda: "[turn completed]" in records(log, auto))
-            conn.call(op="input", session=auto, generation=agen, request_id="c", text="askuser")
-            wait_for(lambda: status_of(conn, auto).get("approvals"))
-            ask_input = status_of(conn, auto)["approvals"][0]
-            assert "AskUserQuestion" in ask_input["prompt"]
-            assert conn.call(op="approval.answer", session=auto, generation=agen, approval_id=ask_input["approval_id"], answer="allow")["ok"] == 1
-            wait_for(lambda: any("question answered" in r for r in records(log, auto)))
+            replied = lambda: [json.loads(l)["response"]["response"] for l in lines_of(received) if l.startswith("{") and json.loads(l).get("type") == "control_response"]
+            for text, done, record, word in (("askuser", 2, "[tool error] not run: AskUserQuestion:", "`decision`"), ("askrm", 3, "[tool error] not run: run: rm -rf", "nothing was removed")):
+                conn.call(op="input", session=auto, generation=agen, request_id=text, text=text)
+                wait_for(lambda: records(log, auto).count("[turn completed]") == done or status_of(conn, auto).get("approvals"))
+                assert not status_of(conn, auto).get("approvals"), text
+                assert any(r.startswith(record) for r in records(log, auto)), records(log, auto)
+                assert replied()[-1]["behavior"] == "deny" and word in replied()[-1]["message"], replied()[-1]
         finally:
             host.stop()
 

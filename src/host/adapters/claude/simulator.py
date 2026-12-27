@@ -323,12 +323,13 @@ def turn(message):
     elif text.startswith(("This is a continuation of Lico session", "This is a continuation of the conversation")):
         say(continuation_answer(text, args.reads))
         out(result())
-    elif text == "askuser":
+    elif text in ("askuser", "askrm"):                         # what the program asks in every mode: a question of its own, a removal it cannot tell
+        asked = {"tool_name": "AskUserQuestion", "input": {"questions": [{"question": "Which one?", "options": ["a", "b"]}]}} if text == "askuser" else {
+            "tool_name": "Bash", "input": {"command": "rm -rf \"$NOWHERE\"/*"}, "decision_reason": "Dangerous rm operation: its target is built from a variable"}
         if not PROMPT_TOOL:
             say("[tool error] This command requires approval")
         else:
-            out({"type": "control_request", "request_id": "ask-1", "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion",
-                                                                              "input": {"questions": [{"question": "Which one?", "options": ["a", "b"]}]}}})
+            out({"type": "control_request", "request_id": "ask-1", "request": {"subtype": "can_use_tool", **asked}})
             while True:
                 reply = read_line()
                 if reply.get("type") == "control_response" and reply.get("response", {}).get("request_id") == "ask-1":

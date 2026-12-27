@@ -47,9 +47,9 @@ def codex_host(directory, sim_args=()):
     return host, log, Path(received)
 
 
-def new_session(host):
+def new_session(host, **extra):
     conn = Conn(host.socket)
-    made = conn.call(op="session.create", kind="codex")
+    made = conn.call(op="session.create", kind="codex", **extra)
     assert made["ok"] == 1, made
     return conn, made["session"], made["generation"]
 

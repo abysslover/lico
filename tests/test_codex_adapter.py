@@ -107,7 +107,7 @@ def test_approval_round_trip_and_a_stale_or_forged_approval_is_refused():
     with private_dir() as directory:
         host, log, received = codex_host(directory)
         try:
-            conn, sid, generation = new_session(host)
+            conn, sid, generation = new_session(host, mode="default")
             watcher = Conn(host.socket)
             watcher.call(op="subscribe", session=sid, after=-1, snapshot=True)
             conn.call(op="input", session=sid, generation=generation, request_id="fx", text="fixture")
@@ -158,7 +158,7 @@ def test_provider_exit_is_disconnected_not_idle():
     with private_dir() as directory:
         host, log, received = codex_host(directory)
         try:
-            conn, sid, generation = new_session(host)
+            conn, sid, generation = new_session(host, mode="default")
 
             def pending():
                 return [s for s in conn.call(op="status")["sessions"] if s["session"] == sid][0].get("approvals", [])
@@ -252,7 +252,7 @@ def test_adapter_survives_malformed_oversize_and_hostile_provider_messages():
     with private_dir() as directory:
         host, log, received = codex_host(directory)
         try:
-            conn, sid, generation = new_session(host)
+            conn, sid, generation = new_session(host, mode="default")
             base = _hwm_kb(host.pid)
 
             def run(name, text, marker):

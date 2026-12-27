@@ -1,4 +1,4 @@
-# lico-cli 0.0.19: the specification
+# lico-cli 0.0.20: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -58,6 +58,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.20: the skill says that no question window of a program reaches the person, and how to write a removal (M33-P13).
 
 0.0.19: `bare`: what `lico` with nothing after it does (the window for a person at a terminal, the common commands for an agent or a script); `-h` is the short text, `help` the long one (M33-P12).
 

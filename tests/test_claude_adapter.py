@@ -172,7 +172,7 @@ def test_claude_adapter_survives_malformed_oversize_and_hostile_provider_message
         host, log, received = claude_host(directory)
         try:
             conn = Conn(host.socket)
-            sid, generation = new_claude(conn)
+            sid, generation = new_claude(conn, mode="default")
             base = _hwm_kb(host.pid)
 
             def run(name, text, marker):

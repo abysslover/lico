@@ -742,7 +742,7 @@ fn the_reader_stops_after_the_shell_ended_and_a_pause_but_the_terminal_stays_lis
 #[test]
 fn a_close_releases_the_watches_at_once_even_when_the_shell_is_slow_to_end() {
     let rig = Rig::new();
-    let tab = rig.open("trap '' HUP\nsleep 300 &\nprintf 'ready\\n'\nwait");
+    let tab = rig.open("trap '' HUP\nsleep 300 &\nprintf ready\nwait"); // no end of line after the word: read apart from it, it would be a change of its own and end the watch below
     let seq = rig.shows(&tab, "ready")["seq"].as_u64().unwrap();
     let shell = rig.call(json!({"op": "terminal.list"})).unwrap()["terminals"][0]["pid"].as_i64().unwrap();
     let waiting = rig.watching(&tab, seq);

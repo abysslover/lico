@@ -253,7 +253,7 @@ pub(super) fn outside(shared: &Arc<Shared>, conversation: &serde_json::Map<Strin
         return Err("no_conversation_yet");
     }
     let settings = crate::kept::Settings { cwd: folder.clone(), name: Some(name.clone()), ..crate::kept::Settings::default() };
-    deliver(shared, &head, built, kind, None, settings, "default", now, place)
+    deliver(shared, &head, built, kind, None, settings, "auto", now, place)
 }
 
 /// The new session, the file in its own handoff folder, the first input as the person's, and the thread that waits for the first answer: the part both kinds of source share.

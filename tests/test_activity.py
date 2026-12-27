@@ -212,10 +212,11 @@ def test_a_claude_turn_is_stopped_what_was_written_meanwhile_goes_on_and_a_permi
             said = records(log, sid)
             assert said.count("[turn stopped]") == 1 and said.index("[turn stopped]") < said.index("tick 0") and not any(l.startswith(("[turn failed]", "[error]", "[account issue]")) for l in said), said
             assert not works(conn, sid) and "account_issue" not in status_of(conn, sid)
+            sid, generation = new_claude(conn, mode="default")                             # a session that asks: in `auto` the host answers by itself
             begin(conn, sid, generation, "askuser", "c")
             wait_for(lambda: status_of(conn, sid).get("approvals"))
             assert stop(conn, sid, generation) == "stopping"
-            wait_for(lambda: records(log, sid).count("[turn stopped]") == 2)
+            wait_for(lambda: records(log, sid).count("[turn stopped]") == 1)
             assert not status_of(conn, sid).get("approvals") and not works(conn, sid)
         finally:
             host.stop()

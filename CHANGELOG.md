@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.88 — 2026-12-27 (`M33-P13`)
+
+- **No permission window in a session that skips prompts.** Claude Code asked about three things all the same; the host now answers them. A question goes to the Dashboard, a removal whose target is not certain is not run (the agent is told to write the full path), everything else is allowed and said in the conversation. Codex is answered the same way.
+- A conversation that began outside Lico goes on in the same mode as every other new session.
+- `lico-cli 0.0.20` (the skill says it).
+
 ## 0.10.87 — 2026-12-27 (`M33-P12`)
 
 - **`lico` alone opens the window** for a person at a terminal. The terminal is free again at once, and closing it does not close the window.

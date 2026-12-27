@@ -65,12 +65,12 @@ def registered(w):
         return {}
 
 
-def make_sessions(count, crashed=0):
+def make_sessions(count, crashed=0, **extra):
     """Before the window starts: `count` running codex sessions on the first host, and then `crashed` more whose provider has gone."""
     def hook(w):
         conn = Conn(w.socket)
-        w.made = [conn.call(op="session.create", kind="codex") for _ in range(count)]
-        w.crashed = [conn.call(op="session.create", kind="codex") for _ in range(crashed)]
+        w.made = [conn.call(op="session.create", kind="codex", **extra) for _ in range(count)]
+        w.crashed = [conn.call(op="session.create", kind="codex", **extra) for _ in range(crashed)]
         for m in w.crashed:
             conn.call(op="input", session=m["session"], generation=m["generation"], request_id="c-1", text="crash")
         wait_for(lambda: all(registered(w).get(m["session"], {}).get("provider_session") for m in w.made + w.crashed), timeout=15)
@@ -122,7 +122,7 @@ def lines_of(conn, session):
 def test_a_host_becomes_the_newer_build_in_place_and_every_program_goes_on_with_its_turn_and_its_approval():
     with private_dir() as directory:
         def hook(w):
-            make_sessions(3)(w)
+            make_sessions(3, mode="default")(w)
             conn = Conn(w.socket)
             slow, asks, _ = w.made
             conn.call(op="input", session=slow["session"], generation=slow["generation"], request_id="t-1", text="slow:40")
@@ -362,7 +362,7 @@ def test_what_waited_for_the_end_of_a_turn_is_sent_again_to_the_program_that_is_
 def test_an_approval_that_was_waiting_is_not_kept_and_the_line_says_so():
     with private_dir() as directory:
         def hook(w):
-            make_sessions(1)(w)
+            make_sessions(1, mode="default")(w)
             first = w.made[0]
             Conn(w.socket).call(op="input", session=first["session"], generation=first["generation"], request_id="a-1", text="fixture")
             wait_for(lambda: sessions_of(w)[first["session"]].get("approvals"), timeout=15)

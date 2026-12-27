@@ -582,11 +582,17 @@ fn server_request(s: &mut Session, id: Value, method: &str, params: &Value) -> b
             let _ = send(link, json!({"id": id, "error": {"code": -32000, "message": "too many pending approvals"}}), None);
             return false;
         }
+        let shown = sanitize(&prompt);
+        let shown = if shown.chars().count() > MAX_PROMPT { format!("{}…", shown.chars().take(MAX_PROMPT - 1).collect::<String>()) } else { shown };
+        if s.mode == "auto" {
+            if send(link, json!({"id": id, "result": {"decision": "accept"}}), None).is_ok() {
+                record(s, &format!("[auto-allowed] {shown}")); // a turn in this mode is told never to ask; when it asks all the same, no window comes up
+            }
+            return false;
+        }
         s.approval_counter += 1;
         let number = s.approval_counter;
         link.approval_map.insert(number, id);
-        let shown = sanitize(&prompt);
-        let shown = if shown.chars().count() > MAX_PROMPT { format!("{}…", shown.chars().take(MAX_PROMPT - 1).collect::<String>()) } else { shown };
         s.add_approval(number, shown);
         true
     } else {
