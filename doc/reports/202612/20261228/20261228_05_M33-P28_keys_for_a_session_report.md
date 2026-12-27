@@ -1,7 +1,8 @@
 # M33-P28 Report: Keys Of The Keyring For The Sessions Of An Account
 
-- Status: done (2026-12-28), the first of two steps
-- Version: 1.0.0
+- Status: done (2026-12-28)
+- Published: 2026-12-28, pull request #128, main at f4ec700d
+- Version: 1.0.1
 - Branch: `phase/M33-P28-keys-for-a-session`
 - Release: none (the program is newer than the published `lico 0.10.99` and keeps its number: 0.11.0 is kept for Windows)
 
