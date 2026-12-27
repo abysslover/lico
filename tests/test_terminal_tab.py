@@ -186,8 +186,10 @@ def test_a_selection_is_copied_with_ctrl_shift_c_a_paste_is_typed_and_the_histor
             assert sel["point"] is False, sel
             shot(w, "5_selection.png")
             set_clipboard(w, "before")
+            size = term(w)["grid"]
             w.key("ctrl+shift+c")
             wait_for(lambda: clipboard(w) == "alpha beta")
+            assert term(w)["grid"] == size, "what the window says of the copy stands under the grid and takes no row of it"
             # the same words dragged from the right to the left copy the same text: the ends are put in order before the text is asked for
             set_clipboard(w, "before again")
             drag(w, cell_point(w, row, col + len("alpha beta") - 1), cell_point(w, row, col))

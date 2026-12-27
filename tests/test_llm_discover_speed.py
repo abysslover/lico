@@ -5,6 +5,7 @@ waiting is shared. The upper bounds below are far over what a run takes on a qui
 
 from __future__ import annotations
 
+import shutil
 import statistics
 from pathlib import Path
 
@@ -65,17 +66,19 @@ def test_the_remote_script_waits_for_the_quiet_period_once_too():
         root = Path(directory)
         servers = [FakeServer(PAGE) for _ in range(48)]  # three rounds of 150 ms at 16 at a time before
         try:
-            _tables(root, "gpu-box", servers)
             host = _host(directory, root)
             try:
                 conn = Conn(host.socket)
-                took = []
-                for _ in range(3):
+                took = {16: [], 48: []}
+                for n in (16, 48) * 3:                           # one round and three rounds, in turn, so that both see the same load of the machine
+                    shutil.rmtree(root / "fake_proc" / "gpu-box", ignore_errors=True)
+                    _tables(root, "gpu-box", servers[:n])
                     reply = conn.call(op="llm.discover", ssh_host="gpu-box")
-                    assert reply["ok"] == 1 and reply["listening"] == 48 and reply["probed"] == 48, reply
+                    assert reply["ok"] == 1 and reply["listening"] == n and reply["probed"] == n, reply
                     assert {e["kind"] for e in reply["endpoints"]} == {"http-other"}
-                    took.append(reply["elapsed_ms"])
-                assert statistics.median(took) < 300, f"median {statistics.median(took)} ms of {took}"
+                    took[n].append(reply["elapsed_ms"])
+                # two more quiet periods would be 300 ms more, however busy the machine is; the absolute time (python and ssh start too) says less
+                assert min(took[48]) - min(took[16]) < 150, f"{took} ms: three rounds wait for the quiet period once, as one does"
             finally:
                 host.stop()
         finally:

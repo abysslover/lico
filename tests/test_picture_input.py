@@ -271,9 +271,11 @@ def test_every_refusal_has_its_word_removes_the_file_and_sends_nothing(world):
 def test_the_host_answers_a_repeat_with_its_state_and_does_not_touch_the_file(world):
     name, path = slot(world.conn)
     fill(path, make_png(10, 10)[0])
+    before = len(pictures_sent(world.received))
     first = send(world, name, "once", request_id="rep-1")
     assert first["ok"] == 1 and first["duplicate"] is False
-    seen = len(pictures_sent(world.received))
+    seen = wait_for(lambda: (n := len(pictures_sent(world.received))) > before and n)  # the answer may come before the program has read the line
+    assert seen == before + 1
     name2, path2 = slot(world.conn)
     # the repeat carries an EMPTY file (a picture that read would be bad_image): the answer is still the state of the first, so the file was not looked at
     again = send(world, name2, "once", request_id="rep-1")

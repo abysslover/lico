@@ -302,3 +302,31 @@ fn an_effort_that_nobody_chose_stands_beside_the_model_only_where_there_is_room_
     assert_eq!(narrow.0 .0, "claude-large-5-20261001", "the state goes first");
     assert_eq!(narrow.1 .0, "claude-large-5-20261001 (High)", "what the person chose is always said");
 }
+
+#[test]
+fn a_notice_and_a_long_title_leave_the_grid_of_a_terminal_the_size_it_has() {
+    let (mut a, _) = conversation(1.0);
+    a.session.clear();
+    a.on_terminal_async(lico_gui_terminal::TermJob::Open, serde_json::json!({"ok": 1, "tab": "t1", "cwd": "/w", "cols": 80, "rows": 24}));
+    assert!(a.terminal_active());
+    let mut buf = vec![0u32; W * H];
+    assert!(a.compose(&mut buf, W, H, 1).is_some());
+    let grid = a.terminal_json()["grid"].clone();
+    assert!(grid[1].as_u64() > Some(5), "{grid}");
+    a.ui.flash = Some("Copied 1 line.".into());
+    a.ui.terminal.tabs[0].screen.title = "a very long title of a program ".repeat(20);
+    assert!(a.compose(&mut buf, W, H, 1).is_some());
+    assert_eq!(a.terminal_json()["grid"], grid, "a second row would make the program inside draw all of itself again");
+    assert_eq!(a.terminal_status_row(200), "Copied 1 line.");
+    assert_eq!(a.terminal_status_row(6), "Copied");
+    assert_eq!(a.terminal_json()["status"], "Copied 1 line.");
+    a.ui.flash = None;
+    assert!(a.terminal_status_row(200).starts_with("Ctrl+Shift+C copy"));
+    // what an agent did there and the key that stops it are never cut away by a long title
+    a.ui.pane_cues = vec![crate::gui::pane_cue::PaneCue { tab: "t1".into(), by: "Work".into(), did: "typed".into() }];
+    let header = a.header_text();
+    let row = a.terminal_header_row(&header, 80);
+    assert!(row.starts_with("terminal | a very") && row.ends_with(" | Work typed (Ctrl+Alt+Esc stops agents)"), "{row}");
+    assert_eq!(row.chars().count(), 80);
+    assert_eq!(a.terminal_header_row("terminal | shell", 80), "terminal | shell", "a header without the cue");
+}

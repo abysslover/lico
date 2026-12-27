@@ -75,16 +75,25 @@ fn boot_time() -> Option<i64> {
     text.lines().find_map(|l| l.strip_prefix("btime ")).and_then(|v| v.trim().parse().ok())
 }
 
-/// `(parent, start time in clock ticks since boot)` of a process that still runs, from `/proc/<pid>/stat` (the name in parentheses may hold spaces: the fields count from
-/// the last `)`). A process that has ended and only waits to be collected is not one: it writes nothing.
-fn stat_of(pid: u32) -> Option<(u32, u64)> {
-    let text = String::from_utf8_lossy(&read_small(Path::new(&format!("/proc/{pid}/stat")))?).into_owned();
-    let rest = &text[text.rfind(')')? + 1..];
-    let fields: Vec<&str> = rest.split_whitespace().collect();
+/// `(parent, start time in clock ticks since boot, ending)` out of a `/proc/<pid>/stat` line (the name in parentheses may hold spaces: the fields count from the last `)`). A process
+/// that has ended and only waits to be collected is none. One that is `ending` (the kernel's `PF_EXITING`) has already lost its folder and its command line and gives back its memory,
+/// which takes a tenth of a second for a large one (M33-P10).
+fn stat_line(text: &str) -> Option<(u32, u64, bool)> {
+    const PF_EXITING: u64 = 4;
+    let fields: Vec<&str> = text[text.rfind(')')? + 1..].split_whitespace().collect();
     if matches!(*fields.first()?, "Z" | "X") {
         return None;
     }
-    Some((fields.get(1)?.parse().ok()?, fields.get(19)?.parse().ok()?))
+    Some((fields.get(1)?.parse().ok()?, fields.get(19)?.parse().ok()?, fields.get(6)?.parse::<u64>().ok()? & PF_EXITING != 0))
+}
+
+fn stat_read(pid: u32) -> Option<(u32, u64, bool)> {
+    stat_line(&String::from_utf8_lossy(&read_small(Path::new(&format!("/proc/{pid}/stat")))?))
+}
+
+/// The parent and the start of a process that still runs: one that has ended or is ending writes nothing.
+fn stat_of(pid: u32) -> Option<(u32, u64)> {
+    stat_read(pid).filter(|(_, _, ending)| !ending).map(|(parent, ticks, _)| (parent, ticks))
 }
 
 /// Whether the parent chain of `pid` reaches `host`: such a process is one of this host's own agents.
@@ -94,8 +103,8 @@ fn is_ours(pid: u32, host: u32) -> bool {
         if at == host {
             return true;
         }
-        match stat_of(at) {
-            Some((parent, _)) if parent > 1 && parent != at => at = parent,
+        match stat_read(at) {
+            Some((parent, ..)) if parent > 1 && parent != at => at = parent,
             _ => return false,
         }
     }
@@ -397,5 +406,15 @@ mod tests {
     fn the_stat_line_is_read_from_the_last_parenthesis() {
         let (parent, _) = stat_of(std::process::id()).expect("own stat");
         assert!(parent >= 1);
+    }
+
+    #[test]
+    fn a_program_that_is_ending_is_not_one_whose_folder_cannot_be_read() {
+        let line = |state: &str, flags: u64| format!("77 (my (odd) claude) {state} 12 77 77 0 -1 {flags} 0 0 0 0 0 0 0 0 20 0 1 0 5150 0 0");
+        assert_eq!(stat_line(&line("S", 0x40_0000)), Some((12, 5150, false)));
+        assert_eq!(stat_line(&line("R", 0x40_0004)), Some((12, 5150, true)), "it gives back its memory");
+        assert_eq!(stat_line(&line("Z", 0x40_0004)), None, "it only waits to be collected");
+        assert_eq!(stat_line("77 (claude) S 12"), None, "a line that is cut");
+        assert!(stat_of(std::process::id()).is_some(), "this test runs");
     }
 }

@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.85 — 2026-12-27 (`M33-P10`)
+
+- **A program in a terminal tab answers a key at once.** As soon as more than four keys came in a second, or the program drew by itself (Claude or Codex at work), a key was seen after 100 to 200 ms: the window held every frame to ten a second. Now it takes 2 to 4 ms, as in an ordinary terminal. The same limit is gone for the wheel, the pointer and typing in a conversation; what an agent writes while nobody touches the window is still drawn ten times a second.
+- **The grid of a terminal keeps its size.** A notice (`Copied 1 line.`) or a long title took a second row at the top, so that the program inside had to draw all of itself again. The notice now stands in the row under the grid.
+- **A chat is free the moment its program ends.** While a large program gave back its memory (a tenth of a second), it was taken for one that cannot be read, and its chat could not be continued for about two seconds.
+- `lico-gui-terminal 0.0.7`, `lico-chats 0.0.20`.
+
 ## 0.10.84 — 2026-12-27 (`M33-P09`)
 
 - **Reset session... in the right-click menu of the chat** opens one dialog: compact, exit, exit and continue, or continue in Claude, Codex, agy or a local LLM. The square of a session opens the same dialog.

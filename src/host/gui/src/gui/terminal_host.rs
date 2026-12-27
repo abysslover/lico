@@ -10,6 +10,7 @@ use lico_gui_terminal::{agy, paint, view, ScrollDelta, StartContext, TTab, TermH
 
 use super::jobs::{AsyncDone, AsyncJob};
 use super::ui::icons::Icon;
+use super::ui::memrow;
 use super::{App, Ev};
 
 fn map_named_key(k: WinitNamed) -> NamedKey {
@@ -156,7 +157,24 @@ impl App {
     pub(crate) fn terminal_mouse_button(&mut self, pressed: bool) -> bool { view::mouse_button(self, self.ui.mouse, pressed) }
     pub(crate) fn terminal_drag(&mut self) { view::drag(self, self.ui.mouse); }
     pub(crate) fn terminal_header(&self) -> Option<String> { paint::header(self) }
-    pub(crate) fn terminal_status_row(&self) -> String { paint::status_row(self) }
+    /// The one row under the grid. A notice of the window stands here for its time: in the header it took a second row, the grid lost one, and the program inside drew all of itself again (`M33-P10`).
+    pub(crate) fn terminal_status_row(&self, cols: usize) -> String {
+        let notices = self.notice_list();
+        let row = if notices.is_empty() || !self.preedit.is_empty() { paint::status_row(self) } else { notices.join(" | ") };
+        self.terminal_one_row(&row, cols)
+    }
+    /// The header in one row. What an agent did in the terminal and the key that stops it stand whole at its end: the folder and the title give way.
+    pub(crate) fn terminal_header_row(&self, header: &str, cols: usize) -> String {
+        let cue = self.ui.terminal.active.as_deref().and_then(|tab| self.pane_cue_text(tab)).map(|cue| format!(" | {cue}"));
+        let Some((head, cue)) = cue.as_deref().and_then(|cue| Some((header.strip_suffix(cue)?, cue))) else { return self.terminal_one_row(header, cols) };
+        let cue = self.terminal_one_row(cue, cols);
+        let room = cols - cue.chars().map(|c| super::ui::display_cols(c.encode_utf8(&mut [0; 4]))).sum::<usize>();
+        self.terminal_one_row(head, room) + &cue
+    }
+    /// A text of a terminal's view kept in one row of `cols` columns, as it is said to the person: a second row would take one of the grid.
+    pub(crate) fn terminal_one_row(&self, text: &str, cols: usize) -> String {
+        memrow::cut_cols(&lico_gui_primitives::lang::say(text), cols)
+    }
     pub(crate) fn terminal_hint_items(&self) -> Vec<&'static str> { paint::hint_items() }
     /// The terminals of the strip: those of the folder shown, and the one in front (`M29-P19`).
     pub(crate) fn terminal_strip(&self) -> Vec<(String, String, bool, Icon)> { paint::strip(self).into_iter().filter(|(id, _, front, _)| self.terminal_is_here(id, *front)).collect() }
@@ -169,7 +187,13 @@ impl App {
         paint::paint(&mut self.ui.terminal, fs, swash, buf, width, height, place, s, fp, cell_h);
     }
 
-    pub(crate) fn terminal_json(&self) -> Value { paint::to_json(self) }
+    pub(crate) fn terminal_json(&self) -> Value {
+        let mut said = paint::to_json(self);
+        if self.terminal_active() {
+            said["status"] = self.terminal_status_row(self.ui.fill.1).into(); // the row as it is drawn, with a notice in it
+        }
+        said
+    }
 
     /// Looks for `agy` (the picture of New session is grey when it is not found).
     pub(crate) fn agy_look(&mut self) {

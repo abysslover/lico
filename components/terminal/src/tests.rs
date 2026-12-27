@@ -728,7 +728,7 @@ fn the_reader_stops_after_the_shell_ended_and_a_pause_but_the_terminal_stays_lis
     let holder = rig.dir.join("holder.pid");
     let tab = rig.open(&format!("trap '' HUP\nsleep 8 &\necho $! > {}\necho done\nexit 0", holder.display()));
     rig.until(&tab, "the end", |w| w["running"] == json!(false));
-    assert!(threads_named("term-read") == 1, "the reader is still there just after the end");
+    eventually("the reader is there just after the end (its thread may start after a shell as short as this one is over)", Duration::from_millis(300), || threads_named("term-read") == 1);
     eventually("the reader and the waiter are gone, with nothing closed", Duration::from_secs(3), || threads_named("term-read") == 0 && threads_named("term-wait") == 0);
     assert_eq!(rig.call(json!({"op": "terminal.list"})).unwrap()["terminals"].as_array().unwrap().len(), 1);
     let live = rig.open("exec sleep 30");

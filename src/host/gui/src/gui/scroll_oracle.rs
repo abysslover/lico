@@ -25,7 +25,7 @@ pub(super) fn app(scale: f32, no_scroll_step: bool) -> App {
         session: "session-s0".into(), cursor: -1, dups: 0, gaps: 0, resyncs: 0, subscribed: false,
         ui: UiState { enabled: true, markers: false, workbench: true, menu: true, faces: fonts::Faces::new(false), no_scroll_step, scale, fonts_gen: 1,
             block_fold: super::block_fold::State::default(),
-            ..Default::default() }, recent_draws: VecDeque::new(),
+            ..Default::default() }, pace: Default::default(),
     };
     let mut fs = fonts::system(false);
     let buffer = Buffer::new(&mut fs, Metrics::new(FONT_PX * scale, LINE_HEIGHT as f32 * scale));

@@ -290,6 +290,7 @@ impl App {
     /// The target beside the input: provider, account, model and state of the selected session, as the host reports them.
     pub(crate) fn header_text(&self) -> String {
         let mut text = self.header_base();
+        if self.terminal_active() { return text; } // its notices stand under the grid
         if let Some(n) = &self.ui.host_notice {
             text = format!("{text} | {n}");
         }
@@ -470,6 +471,7 @@ impl App {
                 true
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                self.dirty |= self.ui.flash.is_some();
                 (self.ui.flash, self.ui.clicked) = (None, None);
                 if self.tab_drag_key(event) || self.chatmenu_key(event) || self.sandbox_key(event) || self.browser_hotkey(event) || self.terminal_hotkey(event) || self.llm_key(event) || self.real_screen_hotkey(event) || self.menu_key(event) || self.sidebar_key(event) || self.panel_key(event) || self.search_key(event) || self.paste_key(event) || self.approval_key(event) || self.call_hotkey(event) || self.mention_key(event) || self.helpers_key(event) || self.tasks_key(event) || self.edit_key(event) || self.nav_key(event) {
                     return true;

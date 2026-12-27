@@ -40,6 +40,7 @@ impl App {
         let (panel_view, over_chat) = (self.full_panel_view(), self.over_chat());
         let show_telem = self.show_telemetry_bar(); let has_header = !self.status_at_bottom(panel_view.is_some()); // M24-P11f: the status of a conversation stands in the strip at the bottom, not in a line at its top
         let header = panel_view.as_ref().map_or_else(|| self.header_text(), |v| self.panel_header(v.0.clone()));
+        let header = if panel_view.is_none() && self.terminal_active() { self.terminal_header_row(&header, cols) } else { header };
         let menu_open = self.ui.menu_open;
         let sb_mode = self.sidebar_shown();
         let overlay_menu = menu_open.is_some() || self.files_host_popup_open() || self.sidebar_host_popup_open() || self.sidebar_bookmarks_popup_open() || self.active_call_open() || self.mention_popup_shown() || self.helpers_open() || self.tasks_open() || self.ui.sandbox.is_some();

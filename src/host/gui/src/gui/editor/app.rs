@@ -59,7 +59,7 @@ impl App {
             let rows = vec![format!("읽기 전용 ({name})")];
             Prompt { rows, note: self.selected_row().and_then(|r| r.read_only_note()).map(|note| clip_cols(note, cols)), caret: None }
         } else if self.terminal_active() {
-            line(self.terminal_status_row()) // the one row under the grid: what the keys do, or that the shell ended
+            line(self.terminal_status_row(cols)) // the one row under the grid: what the keys do, or a notice of the window
         } else if self.code_entry() {
             line(if self.login_pictured() { " ".into() } else { format!("> {}", self.shown_input()) }) // the painted box is where a code is pasted (`M25-P13`)
         } else if self.browser_active() {

@@ -74,7 +74,8 @@ def test_an_agents_typing_shows_in_the_header_the_stop_key_works_with_the_termin
             wait_for(lambda: conn.call(op="status")["settings"]["agent_panes"] is False)
             u = wait_for(lambda: (x := w.ui()) and x["settings"]["agent_panes"] is False and x)
             assert "stops agents" not in u["terminal"]["header"] and u["settings"]["pane_cues"] == [], "the cue goes with the stop"
-            assert "paused in your panes for 5 minutes" in u["header"] and "More > Settings" in u["header"], u["header"]
+            said = u["terminal"]["status"]                        # a notice stands under the grid of a terminal and takes no row of it (M33-P10)
+            assert "paused in your panes for 5 minutes" in said and "More > Settings" in said, said
             left = conn.call(op="status")["settings"]["agent_panes_paused"]
             assert 0 < left <= 300 and u["settings"]["agent_panes_paused"] > 0, "the host says how long is left, and the window knows"
             w.type_text("x")

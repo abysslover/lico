@@ -494,6 +494,7 @@ pub fn send(host: &mut impl TermHost, bytes: Vec<u8>) {
     if bytes.is_empty() {
         return;
     }
+    let shows = scrolled || host.term().sel.is_some(); // a key alone changes nothing here: what it does is drawn when the program answers
     if scrolled {
         scroll_to(host, 0);
     }
@@ -512,7 +513,9 @@ pub fn send(host: &mut impl TermHost, bytes: Vec<u8>) {
         }
     }
     pump(host);
-    host.set_dirty();
+    if shows {
+        host.set_dirty();
+    }
 }
 
 fn pump(host: &mut impl TermHost) {

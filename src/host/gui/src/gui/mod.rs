@@ -17,7 +17,7 @@ mod events;
 mod fonts;
 mod mention_popup;
 mod slash;
-mod newest; mod helpers; mod tasks; mod limits; mod look; mod goal; mod parted;
+mod newest; mod helpers; mod tasks; mod limits; mod look; mod goal; mod parted; mod pace;
 mod menu; mod pane_cue; mod scroll_rows; mod long_line; mod turn_stop; #[cfg(test)] mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
 mod panel;
 mod signin_ui; // a lost login: the key on the cards, the sign-in screen it opens and the way back (`M25-P23b`)
@@ -73,8 +73,6 @@ const LINE_HEX: usize = 88;
 const LINE_CHARS: usize = 200;
 const LINE_HEIGHT: usize = 18;
 const NEUTRAL: u32 = 0xFF20_2020;
-const BURST_DRAWS: usize = 8; // draws within a second that count as a flood
-const MIN_FRAME: std::time::Duration = std::time::Duration::from_millis(100); // 10 frames a second while flooded (one frame of the first view takes about 35 ms of software drawing)
 
 enum Ev {
     Sock(String), Theme(Option<bool>), // the desktop's answer to `system` (`M24-P11d`)
@@ -133,7 +131,7 @@ struct App {
     resyncs: i64,
     subscribed: bool,
     ui: ui::UiState,
-    recent_draws: VecDeque<std::time::Instant>, // draws in the last second: a burst is drawn at once, a sustained flood at a capped rate
+    pace: pace::Pace, // when the next frame is drawn
 }
 
 /// Text from an agent is shown, never obeyed: control characters (escape, bell,
@@ -520,9 +518,11 @@ impl App {
     }
 
     fn draw(&mut self) {
-        self.recent_draws.push_back(std::time::Instant::now());
+        let began = std::time::Instant::now();
+        self.pace.begun(began);
         if self.ui.enabled {
-            return self.draw_ui();
+            self.draw_ui();
+            return self.pace.took(began.elapsed());
         }
         let prompt = format!("> {}[{}]", self.ed.text(), self.preedit);
         let (Some(window), Some(view), Some(fs)) = (&self.window, self.view.as_mut(), self.font_system.as_mut()) else {
@@ -613,6 +613,7 @@ impl ApplicationHandler<Ev> for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        self.pace.event(&event, std::time::Instant::now());
         if self.ui.enabled && self.ui_window_event(&event) {
             return;
         }
@@ -671,21 +672,12 @@ impl ApplicationHandler<Ev> for App {
         if let Some(until) = self.frame_held() {
             event_loop.set_control_flow(ControlFlow::WaitUntil(until)); // a conversation just opened is drawn once, when it is read (`parted.rs`)
         } else if self.dirty {
-            let now = std::time::Instant::now();
-            while self.recent_draws.front().map_or(false, |t| now.duration_since(*t) > std::time::Duration::from_secs(1)) {
-                self.recent_draws.pop_front();
-            }
-            let last = self.recent_draws.back().copied();
-            let flooded = self.recent_draws.len() >= BURST_DRAWS;
-            match last {
-                Some(t) if flooded && now.duration_since(t) < self.frame_gap() => {
-                    event_loop.set_control_flow(ControlFlow::WaitUntil(t + self.frame_gap())); // too many frames: the next one waits its turn
-                }
-                _ => {
-                    self.dirty = false;
-                    if let Some(w) = &self.window {
-                        w.request_redraw();
-                    }
+            if let Some(turn) = self.frame_turn(std::time::Instant::now()) {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(turn)); // too many frames: the next one waits its turn
+            } else {
+                self.dirty = false;
+                if let Some(w) = &self.window {
+                    w.request_redraw();
                 }
             }
         }
@@ -768,7 +760,7 @@ pub fn run(args: Vec<String>) {
         ed: Default::default(), preedit: String::new(), dirty: false, quit: false, meta: Vec::new(), pending_show: None, print_status: false,
         window: None, context: None, view: None, font_system: None, sock, socket: socket.clone(), serial: 0, follow: explicit.is_none(), updating: outdated.is_some(), ended_meanwhile: false,
         session: String::new(), cursor: -1, dups: 0, gaps: 0, resyncs: 0, subscribed: false,
-        ui: ui::UiState { enabled: ui_mode, markers: !product, workbench, maximized_requested: product && !windowed, menu: product || args.iter().any(|a| a == "--menu"), faces: fonts::Faces::new(!product && args.iter().any(|a| a == "--plain-fonts")), no_scroll_step: !product && args.iter().any(|a| a == "--no-scroll-step"), scale: 1.0, proxy: Some(proxy_for_paste), host_notice, ..Default::default() }, recent_draws: VecDeque::new(),
+        ui: ui::UiState { enabled: ui_mode, markers: !product, workbench, maximized_requested: product && !windowed, menu: product || args.iter().any(|a| a == "--menu"), faces: fonts::Faces::new(!product && args.iter().any(|a| a == "--plain-fonts")), no_scroll_step: !product && args.iter().any(|a| a == "--no-scroll-step"), scale: 1.0, proxy: Some(proxy_for_paste), host_notice, ..Default::default() }, pace: Default::default(),
     };
     if let Some(seen) = outdated {
         let socket = socket.clone();
