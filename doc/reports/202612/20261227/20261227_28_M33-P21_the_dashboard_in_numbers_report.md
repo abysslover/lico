@@ -1,7 +1,8 @@
 # M33-P21 Report: The Dashboard In Numbers
 
 - Status: done (2026-12-27)
-- Version: 1.0.0
+- Published: 2026-12-27, pull request #121, main at 77729cd5
+- Version: 1.0.1
 - Plan: [M33-P21 plan](../../../plans/202612/20261227/20261227_27_M33-P21_the_dashboard_in_numbers_plan.md) (1.0.0)
 - Branch: `phase/M33-P21-dashboard-in-numbers`
 - Release: `lico 0.10.96`
