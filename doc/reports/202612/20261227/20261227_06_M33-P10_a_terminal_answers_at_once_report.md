@@ -1,7 +1,8 @@
 # M33-P10 Report: A Terminal Answers At Once
 
 - Status: done (2026-12-27)
-- Version: 1.0.1
+- Published: 2026-12-27, pull request #110, main at c5277024
+- Version: 1.0.2
 - Plan: [M33-P10 plan](../../../plans/202612/20261227/20261227_05_M33-P10_a_terminal_answers_at_once_plan.md) (1.0.0)
 - Branch: `phase/M33-P10-terminal-answers-at-once`
 - Release: `lico 0.10.85`
