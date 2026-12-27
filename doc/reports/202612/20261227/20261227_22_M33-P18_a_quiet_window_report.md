@@ -1,7 +1,8 @@
 # M33-P18 Report: A Quiet Window
 
 - Status: done (2026-12-27)
-- Version: 1.0.0
+- Published: 2026-12-27, pull request #118, main at 2411472d
+- Version: 1.0.1
 - Plan: [M33-P18 plan](../../../plans/202612/20261227/20261227_21_M33-P18_a_quiet_window_plan.md) (1.0.0)
 - Branch: `phase/M33-P18-a-quiet-window`
 - Release: `lico 0.10.93`
