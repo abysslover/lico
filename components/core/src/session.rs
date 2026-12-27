@@ -233,6 +233,7 @@ pub struct Session {
     pub approval_counter: i64, // approval ids are never reused within a session, across restarts too
     pub input_tx: Option<SyncSender<String>>, // lines for the agent's standard input; a writer thread owns the pipe
     pub incoming_hops: u32, // how many sessions in a row forwarded the deepest text this session received in the last `HOPS_MEMORY` seconds (0: a person's); see `count_hops`
+    others_echo_end: i64, // the number of the record after the last text that was not the person's: words of the person that would stand there get a mark of their own
     pub hops_set_at: u64, // when `incoming_hops` was last set or raised (unix seconds; 0: long ago, a count made by hand in a test)
     pub pending: crate::pending_state::Pending, // what this session's agent asked for that waits for the person (S04)
     pub made_by: Option<String>, // the session whose agent asked for this one with `create` (S04c); kept with the count of steps, so that the limits of `create` hold over a new version (M31-P07x)
@@ -319,6 +320,7 @@ impl Session {
             approval_counter: 0,
             input_tx: None,
             incoming_hops: 0,
+            others_echo_end: -1,
             hops_set_at: 0,
             pending: Default::default(),
             made_by: None,
@@ -561,8 +563,11 @@ impl Session {
             self.append(b"[peer reply]".to_vec());
         } else if origin == Origin::Host {
             self.append(b"[host notice]".to_vec());
+        } else if origin == Origin::Person && self.others_echo_end == self.next_seq {
+            self.append(b"[person]".to_vec()); // else the person's words would be read as the last lines of what the other one wrote, and be hidden with them
         }
         for record in crate::echo::records_from(text, origin != Origin::Person) { self.append(record.into_bytes()); }
+        if origin != Origin::Person { self.others_echo_end = self.next_seq; }
         self.track_input(request_id);
     }
 

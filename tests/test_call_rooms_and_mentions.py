@@ -205,18 +205,19 @@ def test_mention_popup_shared_context_call_room_tab_sidebar_say_copy_and_hangup(
                 )
                 assert any(ct["call_id"] == call_id for ct in u_room["tabs"]["call_items"])
                 assert u_room["calls"]["hangup_rect"] is not None
-                assert [ct["label"].split()[:2] for ct in u_room["tabs"]["call_items"]] == [["⇄", "Call"]], u_room["tabs"]["call_items"]  # one short name (M33-P11): who talks stands in the title
+                assert [ct["label"].split()[:2] for ct in u_room["tabs"]["call_items"]] == [["Call"]], u_room["tabs"]["call_items"]  # one short name (M33-P11): who talks stands in the title
 
                 # 5. Verify mouse drag-selection inside the Call Room view auto-copies onto X11 `CLIPBOARD`!
                 wid = w.window_id()
                 rlines = u_room["layout"]["lines"]
+                rx = str(int(u_room["layout"]["list_w"] + 320))  # (beside the column of the calls)
                 ry0 = int((rlines[0][0] + rlines[0][1]) / 2.0)
                 ry1 = int((rlines[min(2, len(rlines) - 1)][0] + rlines[min(2, len(rlines) - 1)][1]) / 2.0)
                 subprocess.run(
                     [
-                        "xdotool", "mousemove", "--window", wid, "540", str(ry0),
+                        "xdotool", "mousemove", "--window", wid, rx, str(ry0),
                         "mousedown", "1",
-                        "mousemove", "--window", wid, "540", str(ry1),
+                        "mousemove", "--window", wid, rx, str(ry1),
                         "mouseup", "1",
                     ],
                     env=w.env,
@@ -250,9 +251,8 @@ def test_mention_popup_shared_context_call_room_tab_sidebar_say_copy_and_hangup(
                 by_session = {t["session"]: t for t in u_after_say["tabs"]["items"]}
                 assert by_session[s_lico]["room"] == call_id and by_session[s_avatar]["room"] == call_id, by_session
                 assert "⇄" in by_session[s_lico]["label"] and by_session[s_lico]["mark_rect"] is not None
-                room_tab = next(t for t in u_after_say["tabs"]["call_items"] if t["call_id"] == call_id)
-                w.click(*_centre(room_tab["close_rect"]))
-                wait_for(lambda: (u := w.ui()) and not u["tabs"]["call_items"] and u["calls"]["active_call"] is None and u["selected"] == s_lico)  # back in the conversation it was opened from
+                w.click(*w.tab_body(s_lico))
+                wait_for(lambda: (u := w.ui()) and [t["selected"] for t in u["tabs"]["call_items"]] == [False] and u["calls"]["active_call"] is None and u["selected"] == s_lico)  # M33-P15: the tab stays
                 # M33-P11: the reader of the call has one line of it, though the line has no text; a click on it opens the same tab at that message, which is marked
                 w.click(*w.tab_body(s_avatar))
                 wait_for(lambda: (u := w.ui()) and u["selected"] == s_avatar and u["shown_lines"] and u["layout"]["lines"])
@@ -271,14 +271,12 @@ def test_mention_popup_shared_context_call_room_tab_sidebar_say_copy_and_hangup(
                 y0, y1 = u_reader["layout"]["lines"][at][:2]
                 w.click(u_reader["layout"]["list_w"] + 80.0, (y0 + y1) / 2.0)
                 wait_for(lambda: (u := w.ui()) and u["calls"]["active_call"] == call_id and "앞선 검수 문맥을 확인하고" in (u["selection"] or ""))
-                # the tab is seen in its two sessions and in no other
+                # M33-P15: the tab is seen in every session, also in one that is in no call, and is not in front there
                 other = conn.call(op="session.create", kind="claude", account=c_acc, mode="auto", name="Alone")["session"]
                 wait_for(lambda: any(t["session"] == other for t in w.ui()["tabs"]["items"]))
-                for sid, seen in [(other, 0), (s_avatar, 1), (s_lico, 1)]:
+                for sid in (other, s_avatar, s_lico):
                     w.click(*w.tab_body(sid))
-                    wait_for(lambda sid=sid, seen=seen: (u := w.ui()) and u["selected"] == sid and len(u["tabs"]["call_items"]) == seen)
-                w.click(*_centre(w.ui()["tabs"]["call_items"][0]["close_rect"]))
-                wait_for(lambda: not w.ui()["tabs"]["call_items"])
+                    wait_for(lambda sid=sid: (u := w.ui()) and u["selected"] == sid and u["calls"]["active_call"] is None and [t["selected"] for t in u["tabs"]["call_items"]] == [False])
                 w.click(*_centre(w.tab(s_lico)["mark_rect"]))
                 u_back = wait_for(
                     lambda: (u := w.ui())

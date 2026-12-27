@@ -263,6 +263,10 @@ pub fn build_recent_context(shared: &Shared, session_id: &str, max_turns: usize,
                 in_peer_turn = true;
                 return true;
             }
+            if line == "[person]" {
+                (in_peer_turn, in_host_notice) = (false, false);
+                return true;
+            }
             if in_peer_turn {
                 if line == "[turn completed]"
                     || line == "[turn interrupted]"

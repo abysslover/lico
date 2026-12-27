@@ -79,7 +79,7 @@ def test_clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create
             reader = PixelReader(w.xvfb.display)
             try:
                 conn = Conn(w.socket)
-                conn.call(op="settings.set", agent_talk=False)  # the test is about the question
+                conn.call(op="settings.set", agent_talk=False, call_tab=False)  # the test is about the question, and its four tabs stand side by side
                 acc_claude = account(conn, "Claude-Main", "claude")
                 acc_codex = account(conn, "Codex-Main", "codex")
 

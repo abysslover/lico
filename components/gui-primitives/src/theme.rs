@@ -119,10 +119,14 @@ impl Drop for Scope {
     }
 }
 
+/// The two colours that are the same in both looks, a ground and the ink on it: the light green of the line that says the conversation was shortened, which is to stay light green.
+pub const ALIKE: [u32; 2] = [0xFFB8_F06E, 0xFF1B_2A08];
+
 /// A colour as it is painted now.
 #[inline]
 pub fn tone(color: u32) -> u32 {
-    tone_with(mode(), look::chosen(color))
+    let mode = if ALIKE.contains(&color) { Mode::Dark } else { mode() };
+    tone_with(mode, look::chosen(color))
 }
 
 /// The ink of a glyph as it is painted now (its alpha is kept).

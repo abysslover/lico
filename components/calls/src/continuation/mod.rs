@@ -86,7 +86,7 @@ fn kind_of(text: &str) -> Kind {
         if after.is_empty() || after.starts_with(' ') {
             let digits = note.chars().take_while(char::is_ascii_digit).count();
             let folded = note.starts_with("a long line is cut") || (digits > 0 && note[digits..].starts_with(" more line"));
-            if matches!(note, "session started" | "session closed" | "provider reconnected" | "provider disconnected" | "turn started" | "turn completed" | "exit 0" | "account changed" | "peer turn started" | "peer reply" | "host notice" | "call summary" | "continued yes" | "continued no") {
+            if matches!(note, "session started" | "session closed" | "provider reconnected" | "provider disconnected" | "turn started" | "turn completed" | "exit 0" | "account changed" | "peer turn started" | "peer reply" | "host notice" | "person" | "call summary" | "continued yes" | "continued no") {
                 return Kind::Control;
             }
             if matches!(note, "tool" | "patch" | "auto-allowed") || (note.starts_with("tool ") && note != "tool error" && !note[5..].trim().is_empty()) || folded {

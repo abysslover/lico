@@ -66,6 +66,8 @@ pub enum Cmd {
     CaptureToInput,
     ToggleGroupBy,
     ToggleChatVerbosity,
+    /// The Call tab stands in the tab row or not (`M33-P15`).
+    ToggleCallTab,
     ToggleEvents,
     FontLarger,
     FontSmaller,
@@ -129,7 +131,7 @@ pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
         Cmd::Resume | Cmd::Rebind | Cmd::Rename | Cmd::Delete => "This session",
         Cmd::FindLlm | Cmd::SandboxRunner | Cmd::ToggleVirtualDisplay => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
-        Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleEvents => "Show",
+        Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleCallTab | Cmd::ToggleEvents => "Show",
         Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
         _ => return None,
     })
@@ -277,6 +279,7 @@ impl App {
                         cmd: Cmd::ToggleChatVerbosity,
                         reason: panel_reason,
                     },
+                    Entry { label: format!("Call tab: {}", if self.ui.calls.hidden { "hidden" } else { "shown" }), key: "", cmd: Cmd::ToggleCallTab, reason: panel_reason },
                     Entry {
                         label: format!("Internal events: {}", if self.ui.show_events { "shown" } else { "hidden" }),
                         key: "Ctrl+Shift+E",
@@ -472,6 +475,7 @@ impl App {
             Cmd::CaptureToInput => self.capture_to_input(),
             Cmd::ToggleGroupBy => self.toggle_group_by(),
             Cmd::ToggleChatVerbosity => self.toggle_chat_verbosity(),
+            Cmd::ToggleCallTab => self.toggle_call_tab(),
             Cmd::ToggleEvents => self.toggle_show_events(),
             Cmd::FontLarger => self.step_font_px(1),
             Cmd::FontSmaller => self.step_font_px(-1),

@@ -286,7 +286,7 @@ mod block_fold_click {
         let mut a = app(1.0, false);
         assert!(!a.ui.chat_detail, "chat only is the default");
         let btns = a.toolbar_entries();
-        assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "fold_answers", "chat_verbosity", "theme"]);
+        assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
         let fold = &btns[btns.len() - 3];
         let verb = &btns[btns.len() - 2];
         let thm = &btns[btns.len() - 1];

@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.17: the specification
+# lico-gui-primitives 0.0.18: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -8,18 +8,18 @@
 |---|---|
 | root (`lico_gui_primitives`) | `FONT_PX` (`14.0`), `BACKGROUND` (`0xFF10_1418`), `wide(c: char) -> bool` |
 | `pixels` | `keep_rows`, `line_extent`, `Mode`, `Lines`, `rect`, `blit`, `blit_with`, `blend` |
-| `theme` | `Choice` (`Dark`, `Light`, `System`), `Mode` (`Dark`, `Light`), `resolve`, `tone_with`, `set_mode`, `mode`, `Scope`, `scoped`, `tone`, `tone_ink`, `parse_system` |
+| `theme` | `Choice` (`Dark`, `Light`, `System`), `Mode` (`Dark`, `Light`), `resolve`, `tone_with`, `set_mode`, `mode`, `Scope`, `scoped`, `tone`, `tone_ink`, `ALIKE`, `parse_system` |
 | `lang` | `Lang` (`English`, `Korean`; `ALL`, `word`, `of_word`, `name`, `next`), `Scope`, `scoped(lang)`, `as_is()` (what a person, an agent or a disk wrote), `say(text)`: the text of the language, or the text itself when the table does not have it |
 | `look` | `Table`, `Scope`, `scoped`, `chosen`, `parse` |
 | `words` | `known(code) -> Option<&str>`, `clause(code)`, `sentence(code)`, `tail(line)` |
 | `scroll` | `Cause` (18 variants, `Cause::ALL`, `Cause::name`), `Extent`, `Key`, `LineRec`, `Overlay`, `Composed`, `Now`, `Shift`, `decide` |
 | `controls` | `Rect`, `Action`, `Dress`, `Hit`, `Controls` (`begin`, `label_buffer`, `glyph_spans`, `width`, `text`, `dressed_width`, `dressed`, `button`, `row`, `target`, `hit_at`), `fill`, `wrap_cols` |
-| `icons` | `Icon` (31 variants, `Icon::ALL`, `Icon::name`, `Icon::of_agent`), `draw` |
+| `icons` | `Icon` (40 variants, `Icon::ALL`, `Icon::name`, `Icon::of_agent`), `draw` |
 
 ## Invariants
 
 - **Layer-0 purity.** Zero dependencies on `lico-gui`, `lico-host`, `winit`, `softbuffer`, or any other `lico-*` component; only `cosmic-text` (`=0.19.0`) and `std`.
-- **Theme thread isolation and involution.** `theme::mode()` is stored in a `thread_local!`; `theme::scoped` restores the prior mode on drop. `theme::tone_with(Mode::Light, color)` preserves alpha and mirrors lightness while preserving hue and chroma, so applying it twice returns the original colour.
+- **Theme thread isolation and involution.** `theme::mode()` is stored in a `thread_local!`; `theme::scoped` restores the prior mode on drop. `theme::tone_with(Mode::Light, color)` preserves alpha and mirrors lightness while preserving hue and chroma, so applying it twice returns the original colour. `tone` and `tone_ink` leave the two colours of `ALIKE` as they are in both looks.
 - **Default-deny scroll step.** `scroll::decide` returns `Ok(Shift)` only when every pixel-affecting condition (`allowed`, buffer `age == 1`, scale, fonts, geometry, overlays, line alignment, `row_height`, and glyph overhangs) is verified harmless; otherwise it returns `Err(Cause)`.
 - **Clipped pixel drawing.** `pixels::rect`, `pixels::blit_with`, and `icons::draw` clip every write strictly within the frame and target bounds.
 
@@ -32,11 +32,13 @@
 - 31 unit tests moved from `src/host/gui/src/gui/`:
   - `theme_tests.rs` (12): choice cycling, word parsing, system theme parsing/resolution, lightness mirroring involution, alpha preservation, thread-local isolation, `Scope` restoration, and `tone_ink`.
   - `scroll.rs` (5): upward shift geometry, bottom-only additions, all 17 non-shift `Cause` branches, dropped-line overhang bounds, and prompt/header overhang clamping.
-  - `icons_tests.rs` (16): bounds clipping, visual/name uniqueness across all 31 icons, bar counts/holes on `Level`, speech bubble interior detail comparison, fold/unfold bars, centering, piece counts, `of_agent`, and too-small rectangles.
+  - `icons_tests.rs` (16): bounds clipping, visual/name uniqueness across all 40 icons, bar counts/holes on `Level`, speech bubble interior detail comparison, fold/unfold bars, centering, piece counts, `of_agent`, and too-small rectangles.
 - Contract tests (`tests/contract.rs`): root constants and `wide()`, `pixels::blend`/`rect`/`keep_rows`/`blit_with`/`line_extent`, `controls::Controls` caching/hit-testing/`wrap_cols`, `theme`, `scroll`, and `icons`.
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.18: The picture of a telephone; a press on the Call tab, on a call and on a name in its column; two colours that are the same in both looks (M33-P15).
 
 0.0.17: The test of the light colours names the new bands (M33-P14).
 

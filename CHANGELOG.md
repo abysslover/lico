@@ -9,6 +9,16 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.90 — 2026-12-27 (`M33-P15`)
+
+- **The Call tab is always there,** at the right end of the tab row, also while no session talks with another. It opens the call of the conversation in front, or says how to call a session by `@name`.
+- **A column in it** lists the calls, who is in the open one and who can be called; a press on a name writes it. A first message with one or two names begins the call.
+- **A telephone icon,** the first at the top right, hides and shows the tab. The choice is kept.
+- **Where a conversation was compacted is a line on light green** in every view, in both themes.
+- **What you write is always seen:** a text written right after a message of another session was taken for its last lines and hidden, with the answer to it (since 0.10.86). An answer to you also stays seen when another session writes in the middle of it.
+- **The line of the keys** at the bottom says `Ctrl+Q quit`; `Ctrl+A accounts` and `Ctrl+Shift+S send to session` left it. The keys themselves work as before.
+- `lico-gui-primitives 0.0.18`, `lico-gui-transcript 0.0.11`, `lico-host-fs 0.0.12`, `lico-text 0.0.5`, `lico-core 0.0.34`, `lico-calls 0.0.22`.
+
 ## 0.10.89 — 2026-12-27 (`M33-P14`)
 
 - **The colour says who speaks to whom:** plain is said to you, teal came from another session, pale yellow is what this session sent to another one, pale orange is what you wrote.

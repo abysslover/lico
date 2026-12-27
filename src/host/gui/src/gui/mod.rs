@@ -10,6 +10,7 @@ mod browser_strip_tests;
 mod browser_view;
 #[cfg(test)]
 mod browser_view_tests;
+mod call_column;
 mod call_link;
 mod call_view;
 pub(crate) use lico_gui_primitives::{controls, scroll, theme, BACKGROUND, FONT_PX};

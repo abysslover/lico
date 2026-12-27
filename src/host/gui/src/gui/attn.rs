@@ -159,6 +159,7 @@ impl App {
         }
         self.sync_theme(settings);
         self.sync_language(settings);
+        self.ui.calls.hidden = settings["call_tab"] == json!(false);
         let chat_detail = settings["chat_verbosity"] == json!("detail");
         if chat_detail != self.ui.chat_detail {
             self.ui.chat_detail = chat_detail;

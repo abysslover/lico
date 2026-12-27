@@ -34,7 +34,7 @@ def test_ctrl_n_and_ctrl_a_work_inside_a_session_view_and_a_permanent_hint_line_
             client.send(f"show {ids[0]}")
             client.expect("state", "subscribed")
             state = ui(client, lambda u: u["selected"] == ids[0] and len(u["rows"]) == 3)
-            assert "Ctrl+N new session" in state["hint"] and "Ctrl+A accounts" in state["hint"] and "Ctrl+Tab next session" in state["hint"]      # in every view
+            assert "Ctrl+N new session" in state["hint"] and "Ctrl+Q quit" in state["hint"] and "Ctrl+A" not in state["hint"] and "send to session" not in state["hint"] and "Ctrl+Tab next session" in state["hint"]      # in every view
             assert bottom_ink(xvfb.display) > 150                                  # and drawn: the hint is on the screen, not only in the model
             xdo(xvfb.display, "key", "ctrl+n")
             assert ui(client, lambda u: u["panel"] is not None)["panel"]["title"].startswith("New session")

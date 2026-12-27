@@ -97,3 +97,28 @@ fn a_gutter_wider_than_the_area_paints_nothing_and_does_not_panic() {
         assert!(buf.iter().all(|&p| p == MARK), "{roles:?}");
     }
 }
+
+#[test]
+fn where_the_conversation_was_shortened_is_said_on_light_green_and_seen_in_every_view() {
+    use crate::transcript::{classify, tint_role, LineKind, AGENT_INK, COMPACTED_BG, COMPACTED_INK, STYLE_COMPACTED};
+    use lico_gui_primitives::theme::{scoped, tone_ink, Mode};
+    let said = "[compacted] The conversation so far was shortened to its gist.";
+    let lines: std::collections::VecDeque<(i64, String)> = [">> go on", "the answer", said, "the next answer", "[new context] The conversation goes on from here."].iter().enumerate().map(|(i, t)| (i as i64 + 1, t.to_string())).collect();
+    let shown = crate::transcript::filter_chat_only(crate::transcript::compute_visible_transcript(&lines, lines.len(), false));
+    let green: Vec<i64> = shown.iter().filter(|e| e.3 == STYLE_COMPACTED).map(|e| e.1).collect();
+    assert_eq!((shown.len(), green), (5, vec![3, 5]), "{shown:?}");
+    let ink = |text: &str| tint_role(cosmic_text::AttrsList::new(&cosmic_text::Attrs::new()), text, shown.iter().find(|e| e.2 == text).unwrap().3).defaults().color_opt;
+    assert_eq!((ink(said), ink("the next answer")), (Some(COMPACTED_INK), Some(AGENT_INK)));
+    for mode in [Mode::Dark, Mode::Light] {
+        let _mode = scoped(mode);
+        let band = paint(&[STYLE_COMPACTED, STYLE_AGENT], Look { gutter: 60, response: true }, None);
+        assert_eq!((px(&band, LIST_W - 1, 0), px(&band, LIST_W, 0), px(&band, W - 61, 0), px(&band, W - 60, 0)), (MARK, COMPACTED_BG, COMPACTED_BG, MARK), "the same light green in both themes: {mode:?}");
+        assert!(px(&band, 150, 1) != COMPACTED_BG && tone_ink(COMPACTED_INK) == COMPACTED_INK, "no other line has it, and its words are dark on it");
+    }
+    let turn: std::collections::VecDeque<(i64, String)> = ["[peer turn started]", ">> [from session 'B' (s222222) | 10:00 | message | 5 B]", ">> do it", "what is done for it", said, "more of it", "[turn completed]"].iter().enumerate().map(|(i, t)| (i as i64 + 1, t.to_string())).collect();
+    let shown = crate::transcript::compute_visible_transcript(&turn, turn.len(), false);
+    assert_eq!(shown.iter().map(|e| e.1).collect::<Vec<_>>(), [2, 5], "also in the turn of another session, whose work is not shown: {shown:?}");
+    for other in ["[compacted]the rest", "[compacted 3] x", "compacted", "[agent] [compacted] x"] {
+        assert_ne!(classify(other), LineKind::Compacted, "{other}");
+    }
+}

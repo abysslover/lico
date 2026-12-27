@@ -195,6 +195,25 @@ fn the_line_before_what_was_said_tells_who_said_it() {
 }
 
 #[test]
+fn the_words_of_the_person_right_after_those_of_another_are_told_from_them() {
+    let dir = scratch("person_mark");
+    for (n, origin) in [Origin::Session(1), Origin::Session(0), Origin::PeerReply, Origin::Host].into_iter().enumerate() {
+        let mut s = session(&dir, n);
+        s.record_input("r1", "from another", origin, 100);
+        s.record_input("r2", "mine", Origin::Person, 101);
+        s.record_input("r3", "mine too", Origin::Person, 102);
+        let said = lines(&s);
+        assert_eq!(said[said.len() - 4..], [">> from another", "[person]", ">> mine", ">> mine too"], "one mark, where it is needed");
+        s.record_input("r4", "again", origin, 103);
+        s.append(b"an answer".to_vec());
+        s.record_input("r5", "last", Origin::Person, 104);
+        let said = lines(&s);
+        assert_eq!(said[said.len() - 2..], ["an answer", ">> last"], "after a line of the agent it needs none");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn how_far_a_text_was_forwarded_only_rises_while_it_is_remembered_and_a_person_begins_at_zero() {
     let dir = scratch("hops");
     let mut s = session(&dir, 0);

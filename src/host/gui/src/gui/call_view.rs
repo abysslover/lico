@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use winit::event::KeyEvent;
 
 use lico_host::transfer;
+use super::call_column::HOME;
 use super::controls::{Action, Rect};
 use super::panel::AsyncJob;
 use super::sidebar_render::clip_cols;
@@ -53,12 +54,14 @@ pub struct CallTabGeom {
     pub status: String,
     pub round: u32,
     pub rect: Rect,
-    pub close_rect: Rect,
 }
 
 #[derive(Default)]
 pub struct CallViewState {
-    pub open_tabs: Vec<String>,
+    /// The person hid the tab (the telephone icon; `M33-P15`).
+    pub hidden: bool,
+    /// The lines of the column at the left as they were drawn last.
+    pub column: Vec<(super::call_column::Line, Rect)>,
     pub active_call: Option<String>,
     pub details: HashMap<String, CallDetail>,
     pub tab_items_geom: Vec<CallTabGeom>,
@@ -231,9 +234,6 @@ impl App {
         } else {
             self.park_active_call_draft();
         }
-        if !self.ui.calls.open_tabs.iter().any(|c| c == call_id) {
-            self.ui.calls.open_tabs.push(call_id.to_string());
-        }
         self.ui.calls.active_call = Some(call_id.to_string());
         self.ui.calls.go_to = None;
         (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
@@ -263,7 +263,6 @@ impl App {
     }
 
     pub(crate) fn close_call_tab(&mut self, call_id: &str) {
-        self.ui.calls.open_tabs.retain(|c| c != call_id);
         if self.ui.calls.active_call.as_deref() == Some(call_id) {
             self.park_active_call_draft();
             let before = std::mem::take(&mut self.ui.calls.came_from);
@@ -280,7 +279,12 @@ impl App {
 
     pub(crate) fn sync_open_calls_after_status(&mut self) {
         let valid: Vec<String> = self.ui.sidebar.calls.summaries.iter().map(|c| c.call_id.clone()).collect();
-        self.ui.calls.open_tabs.retain(|cid| valid.contains(cid));
+        if self.ui.calls.active_call.as_deref() == Some(HOME) {
+            if self.view.as_ref().is_some_and(|v| v.lines != self.call_home_lines()) {
+                self.rebuild_active_call_lines(); // (the first call, or another language)
+            }
+            return;
+        }
         if let Some(active_cid) = self.ui.calls.active_call.clone() {
             if !valid.contains(&active_cid) {
                 self.close_call_tab(&active_cid);
@@ -307,7 +311,7 @@ impl App {
     }
 
     pub(crate) fn fetch_call_detail(&mut self, call_id: &str) {
-        if self.socket.is_empty() || call_id.is_empty() {
+        if self.socket.is_empty() || call_id.is_empty() || call_id == HOME {
             return;
         }
         let cid = call_id.to_string();
@@ -334,7 +338,7 @@ impl App {
     }
 
     pub(crate) fn hangup_active_call(&mut self) {
-        let Some(cid) = self.ui.calls.active_call.clone() else { return };
+        let Some(cid) = self.ui.calls.active_call.clone().filter(|id| id != HOME) else { return };
         if self.socket.is_empty() {
             return;
         }
@@ -373,6 +377,7 @@ impl App {
                     self.dirty = true;
                 }
             }
+            AsyncJob::CallStart { text } => self.call_begun(text, &reply),
             AsyncJob::CallAction => {
                 self.send("{\"op\":\"status\"}");
                 if let Some(cid) = self.ui.calls.active_call.clone() {
@@ -387,6 +392,7 @@ impl App {
     pub(crate) fn rebuild_active_call_lines(&mut self) {
         let Some(cid) = self.ui.calls.active_call.clone() else { return };
         let lines = match self.ui.calls.details.get(&cid) {
+            None if cid == HOME => self.call_home_lines(),
             Some(det) => format_call_lines(det, self.ui.agent_talk_asks),
             None => {
                 let mut v = VecDeque::new();
@@ -405,6 +411,9 @@ impl App {
 
     pub(crate) fn active_call_header(&self) -> Option<String> {
         let cid = self.ui.calls.active_call.as_ref()?;
+        if cid == HOME {
+            return Some("Calls between sessions".into());
+        }
         if let Some(det) = self.ui.calls.details.get(cid) {
             let state_txt = if det.paused {
                 "paused".to_string()
@@ -541,9 +550,11 @@ impl App {
         let ja_lbl = format!("-> {la}");
         let ja_w = controls.width(fs, &ja_lbl) + 12.0 * s;
         let ja_rect = [jb_rect[0] - 4.0 * s - ja_w, y0, jb_rect[0] - 4.0 * s, y1];
-        let strip_left = if ja_rect[0] > list_w as f32 + 220.0 * s {
+        // (the column at the left has the names and leads to them: the buttons are for a window without it)
+        let least = if self.ui.calls.column.is_empty() { list_w as f32 + 220.0 * s } else { f32::INFINITY };
+        let strip_left = if ja_rect[0] > least {
             ja_rect[0] - 6.0 * s
-        } else if jb_rect[0] > list_w as f32 + 220.0 * s {
+        } else if jb_rect[0] > least {
             jb_rect[0] - 6.0 * s
         } else {
             h_rect[0] - 6.0 * s
@@ -557,7 +568,7 @@ impl App {
         controls.button(fs, swash, buf, width, height, h_rect, h_lbl, h_fill, h_col, Action::CallHangup);
         self.ui.calls.hangup_rect = Some(h_rect);
 
-        if jb_rect[0] > list_w as f32 + 220.0 * s {
+        if jb_rect[0] > least {
             controls.button(
                 fs,
                 swash,
@@ -572,7 +583,7 @@ impl App {
             );
             self.ui.calls.jump_b_rect = Some(jb_rect);
 
-            if ja_rect[0] > list_w as f32 + 220.0 * s {
+            if ja_rect[0] > least {
                 controls.button(
                     fs,
                     swash,
@@ -605,7 +616,6 @@ impl App {
                     "status": t.status,
                     "round": t.round,
                     "rect": t.rect,
-                    "close_rect": t.close_rect,
                 })
             })
             .collect();
@@ -629,7 +639,8 @@ impl App {
             });
         json!({
             "active_call": self.ui.calls.active_call,
-            "open_tabs": self.ui.calls.open_tabs,
+            "tab_shown": self.call_tab_shown(),
+            "column": self.call_column_json(),
             "tabs": tabs,
             "hangup_rect": self.ui.calls.hangup_rect,
             "jump_a_rect": self.ui.calls.jump_a_rect,

@@ -174,10 +174,10 @@ mod tests {
     fn the_last_sayings_are_whole_turns_and_no_notice_of_the_host_is_one() {
         let got = last(&records(&[
             "[session started] model=m", ">> build it", ">> and test it", "[turn started]", "$ make", "> ok", "$ make", "[tool] Read a.rs", "It is built.", "All is well.", "[turn completed]",
-            "[host notice]", ">> [from lico | 10:00 | restart]", ">> go on", "I go on.", "[compacted] The conversation was made shorter.", ">> thanks",
+            "[host notice]", ">> [from lico | 10:00 | restart]", ">> go on", "[person]", ">> in between", "I go on.", "[compacted] The conversation was made shorter.", ">> thanks",
         ]));
         let said: Vec<(Who, &str)> = got.said.iter().map(|(w, t)| (*w, t.as_str())).collect();
-        assert_eq!(said, [(Who::Person, "build it\nand test it"), (Who::Program, "It is built.\nAll is well.\nI go on."), (Who::Person, "thanks")]);
+        assert_eq!(said, [(Who::Person, "build it\nand test it"), (Who::Program, "It is built.\nAll is well."), (Who::Person, "in between"), (Who::Program, "I go on."), (Who::Person, "thanks")]);
         assert_eq!(got.tools, ["$ make", "[tool] Read a.rs"], "each once, by its last use");
     }
 

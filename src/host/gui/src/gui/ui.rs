@@ -429,8 +429,9 @@ impl App {
                             Some(Action::Tab(id)) => { self.tab_drag_arm(&id, x, y); self.row_click(id) }
                             Some(Action::Session(id)) => self.row_click(id),
                             Some(Action::CloseTab(id)) => self.close_tab_by_id(id),
+                            Some(Action::CallTab(cid)) if cid.is_empty() => self.open_call_page(),
                             Some(Action::CallTab(cid)) => self.open_call_tab(&cid),
-                            Some(Action::CloseCallTab(cid)) => self.close_call_tab(&cid),
+                            Some(Action::CallName(sid)) => self.write_call_name(&sid),
                             Some(Action::CallHangup) => self.hangup_active_call(),
                             Some(Action::CallJumpSession(sid)) => self.switch_to(&sid),
                             Some(Action::MentionItem(i)) => { let _ = self.complete_mention_index(i); }

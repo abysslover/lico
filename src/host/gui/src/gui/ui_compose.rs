@@ -24,7 +24,8 @@ impl App {
         let tab_h = tabs::height_px(self.tabs_shown(), s, line_h);
         let chat_top = top + tab_h + statusline::edge(self.ui.menu, s); // M24-P11f: the conversation starts under the rule and the margin that follow the tabs
         let (side_top, list_top) = self.left_column_tops(top, s);
-        let main_w = width.saturating_sub(list_w); let (gutter, col_px) = self.times_gutter(main_w, s); // M24-P11b: the room at the right for the time of each block of a session
+        let main_w = width.saturating_sub(list_w); let room_w = self.call_column_w(main_w, s); let (chat_l, main_w) = (list_w + room_w, main_w - room_w); // (`M33-P15`: the column of the Call tab stands before the messages)
+        let (gutter, col_px) = self.times_gutter(main_w, s); // M24-P11b: the room at the right for the time of each block of a session
         self.refresh_list();
         // what the main area says: the target beside the input, an approval modal if pending, the transcript window, the draft
         let text_w = main_w.saturating_sub((4 + 4) * s as usize + gutter); // the text starts 4 logical pixels right of the list and keeps 4 from the window edge
@@ -195,7 +196,7 @@ impl App {
             }
         }
         // the scroll step: what the frame is made of, and whether the last one can be kept in part
-        let (ox, oy) = (list_w as i32 + (4.0 * s) as i32, chat_top as i32); self.ui.links.marks = marks; self.ui.links.frame(link_ctx, (ox as f32, oy as f32), &view.buffer, &self.ui.hit_lines, self.ui.mouse);
+        let (ox, oy) = (chat_l as i32 + (4.0 * s) as i32, chat_top as i32); self.ui.links.marks = marks; self.ui.links.frame(link_ctx, (ox as f32, oy as f32), &view.buffer, &self.ui.hit_lines, self.ui.mouse);
         let line_count = view.buffer.lines.len();
         self.ed.place(&view.buffer, (if on_bar { usize::MAX } else { line_count - n_prompt }, pv.rows.len(), pv.caret), [ox as f32, oy as f32, text_w as f32, s]);
         let mut recs: Vec<LineRec> = (0..line_count)
@@ -281,16 +282,16 @@ impl App {
             }
         }
         if is_tx {
-            super::super::transcript::paint_transcript_decorations(super::super::transcript::Canvas { buf: &mut buf, width, height, list_w, scale: s, top_y: oy, hint_y: hint_row }, &self.ui.hit_lines, plan.is_ok().then_some(cleared.as_slice()), super::super::transcript::Look { gutter, response: browser_rows.is_none() }); super::super::times::gutter_clear(&mut buf, super::super::times::GutterArea { width, height, gutter, col_px, top_y: oy, hint_y: hint_row }, &self.ui.hit_lines);
+            super::super::transcript::paint_transcript_decorations(super::super::transcript::Canvas { buf: &mut buf, width, height, list_w: chat_l, scale: s, top_y: oy, hint_y: hint_row }, &self.ui.hit_lines, plan.is_ok().then_some(cleared.as_slice()), super::super::transcript::Look { gutter, response: browser_rows.is_none() }); super::super::times::gutter_clear(&mut buf, super::super::times::GutterArea { width, height, gutter, col_px, top_y: oy, hint_y: hint_row }, &self.ui.hit_lines);
         }
         if let Some((sy0, sy1)) = search_y {
-            rect(&mut buf, width, height, list_w as i32, sy0 as i32, main_w as i32, (sy1 - sy0) as i32, 0xFF1E_2836);
+            rect(&mut buf, width, height, chat_l as i32, sy0 as i32, main_w as i32, (sy1 - sy0) as i32, 0xFF1E_2836);
         }
         if is_tx && self.ui.search.open {
             for (y0, y1, idx, _) in &self.ui.hit_lines {
                 if let Some(active) = view.lines.get(*idx).and_then(|(seq, _)| self.ui.search.line_kind(&session_sel, *seq)) {
                     let bg = if active { 0xFF5A_4314 } else { 0xFF2B_2412 };
-                    rect(&mut buf, width, height, list_w as i32, *y0 as i32, main_w as i32, (*y1 - *y0) as i32, bg);
+                    rect(&mut buf, width, height, chat_l as i32, *y0 as i32, main_w as i32, (*y1 - *y0) as i32, bg);
                 }
             }
         }
@@ -298,7 +299,7 @@ impl App {
             let (lo, hi) = (a.min(b), a.max(b));
             for (y0, y1, idx, _) in &self.ui.hit_lines {
                 if *idx >= lo && *idx <= hi {
-                    rect(&mut buf, width, height, list_w as i32, *y0 as i32, main_w as i32, (*y1 - *y0) as i32, 0xFF2A_4A7A);
+                    rect(&mut buf, width, height, chat_l as i32, *y0 as i32, main_w as i32, (*y1 - *y0) as i32, 0xFF2A_4A7A);
                 }
             }
         }
@@ -357,13 +358,14 @@ impl App {
         self.draw_telemetry_bar(&mut buf, width, height, list_w, telem_y_f, hint_y);
         self.draw_path_bar(&mut buf, width, height, hint_y, lh, s, show_telem.then_some([list_w as f32, telem_y_f, width as f32, hint_y]));
         self.draw_last_line(&mut buf, width, height, last_row_y, s);
-        self.paint_main_overlays(&mut buf, width, height, list_w, s, (&frame, chat_top + lh, hint_y_f));
+        self.paint_main_overlays(&mut buf, width, height, chat_l, s, (&frame, chat_top + lh, hint_y_f));
         self.draw_tab_bar(&mut buf, width, height, list_w, top, top + tab_h); self.draw_chat_edge(&mut buf, width, height, list_w, top + tab_h, s);
-        self.draw_call_room_controls(&mut buf, width, height, list_w, chat_top);
-        self.draw_mention_popup(&mut buf, width, height, list_w);
+        self.draw_call_column(&mut buf, width, height, [list_w as f32, top + tab_h, chat_l as f32, if show_telem { telem_y_f } else { hint_y }]);
+        self.draw_call_room_controls(&mut buf, width, height, chat_l, chat_top);
+        self.draw_mention_popup(&mut buf, width, height, chat_l);
         self.draw_sidebar_host_popup(&mut buf, width, height);
         self.draw_wizard_host_popup(&mut buf, width, height);
-        self.draw_sidebar_bookmarks_popup(&mut buf, width, height); self.draw_dirmenu(&mut buf, width, height); self.draw_image_peek(&mut buf, width, height, (list_w as f32, chat_top, hint_y)); self.draw_chatmenu(&mut buf, width, height);
+        self.draw_sidebar_bookmarks_popup(&mut buf, width, height); self.draw_dirmenu(&mut buf, width, height); self.draw_image_peek(&mut buf, width, height, (chat_l as f32, chat_top, hint_y)); self.draw_chatmenu(&mut buf, width, height);
         self.draw_approval_modal(&mut buf, width, height, list_w, top, chat_top, hint_y);
         self.draw_over_chat(&mut buf, width, height, list_w, chat_top, if show_telem { telem_y_f } else { hint_y });
         self.draw_tasks(&mut buf, width, height, [list_w as f32, telem_y_f], s);

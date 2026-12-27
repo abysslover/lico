@@ -359,6 +359,10 @@ impl App {
                 self.dirty = true;
                 return;
             }
+            if cid == super::super::call_column::HOME {
+                self.begin_call_with();
+                return;
+            }
             let Some(text) = self.ed.prepare_send(&cid) else {
                 self.dirty = true;
                 return;

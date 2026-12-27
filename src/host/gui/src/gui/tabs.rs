@@ -168,7 +168,6 @@ impl App {
                     "status": c.status,
                     "round": c.round,
                     "rect": c.rect,
-                    "close_rect": c.close_rect,
                 })
             })
             .collect();
@@ -231,43 +230,20 @@ impl App {
             })
             .collect();
         let pictures: Vec<(Icon, u32)> = self.ui.numbered.iter().filter_map(|id| self.ui.rows.iter().find(|r| &r.session == id)).map(Self::tab_picture).collect();
-        let calls_here = self.ui.calls.open_tabs.iter().filter(|cid| self.call_is_here(cid)).count();
-        let call_entries: Vec<(String, String, bool, bool, String, u32)> = self
-            .ui
-            .calls
-            .open_tabs
-            .iter()
-            .filter(|cid| self.call_is_here(cid))
-            .enumerate()
-            .map(|(nth, cid)| {
-                let (active, paused, status, round) = self
-                    .ui
-                    .sidebar
-                    .calls
-                    .summaries
-                    .iter()
-                    .find(|c| &c.call_id == cid)
-                    .map(|c| (c.active, c.paused, c.status.clone(), c.round))
-                    .or_else(|| {
-                        self.ui.calls.details.get(cid).map(|d| {
-                            (d.active, d.paused, d.status.clone(), d.round)
-                        })
-                    })
-                    .unwrap_or_else(|| (false, false, "idle".into(), 0));
-                let badge = if paused {
-                    " [paused]"
-                } else if active {
-                    " \u{25cf}"
-                } else {
-                    ""
-                };
-                // the names of the two sessions stand in the title of the tab that is open; here they were cut, and the tab was taken for the conversation of the first of them
-                let which = if calls_here > 1 { format!(" {}", nth + 1) } else { String::new() };
-                let cap = format!("\u{21c4} Call{which}{badge}");
-                let sel = self.ui.panel.is_none() && active_call_id.as_deref() == Some(cid.as_str());
-                (cid.clone(), cap, active, sel, status, round)
-            })
-            .collect();
+        // `M33-P15`: one Call tab, always there unless the person hid it; it stands before the box at the right end, and no tab of a conversation takes its place
+        let call_tab = self.call_tab_shown().then(|| {
+            let shown = active_call_id.as_deref().filter(|_| self.ui.panel.is_none());
+            let of = shown.and_then(|id| self.ui.sidebar.calls.summaries.iter().find(|c| c.call_id == id));
+            super::super::call_view::CallTabGeom {
+                call_id: shown.unwrap_or_default().to_string(),
+                label: if self.ui.sidebar.calls.summaries.iter().any(|c| c.active) { "Call \u{25cf}".into() } else { "Call".into() },
+                active: of.is_some_and(|c| c.active),
+                selected: shown.is_some(),
+                status: of.map_or("idle".into(), |c| c.status.clone()),
+                round: of.map_or(0, |c| c.round),
+                rect: [0.0; 4],
+            }
+        });
         let browser_entries: Vec<(String, String, bool, bool)> = self.browser_strip_entries();
         // `M23-P04a`, `M29-P22`: a terminal tab shows the picture of the agent that runs in it, else the picture of a terminal
         let strip = self.terminal_strip();
@@ -304,6 +280,20 @@ impl App {
             self.ui.tabs_geom.elsewhere_rect = Some(r);
         }
 
+        if let Some(mut tab) = call_tab {
+            let side = (by1 - by0 - 2.0 * s).max(8.0);
+            let r = [tabs_limit_x - controls.width(fs, &tab.label) - side - 18.0 * s, by0, tabs_limit_x, y1 - 1.0];
+            let fill = if tab.selected { 0xFF19_3338 } else { 0xFF16_232A };
+            controls::fill(buf, width, height, r, fill);
+            controls::fill(buf, width, height, [r[0], r[1], r[2], r[1] + 2.0 * s], if tab.selected { 0xFF38_B2AC } else { 0xFF1E_4A4C });
+            super::icons::draw(buf, width, height, Icon::Phone, [r[0] + 6.0 * s, by0 + s, r[0] + 6.0 * s + side, by0 + s + side], 0xFF64_E2CB, fill);
+            controls.text(fs, swash, buf, width, height, r[0] + side + 11.0 * s, by0 + s, r[2] as i32, &tab.label, if tab.selected { ink } else { Color::rgb(0x64, 0xE2, 0xCB) });
+            controls.target(r, Action::CallTab(String::new()));
+            tabs_limit_x = r[0] - 6.0 * s;
+            tab.rect = r;
+            self.ui.calls.tab_items_geom.push(tab);
+        }
+
         let close_w = controls.width(fs, "\u{00d7}") + 8.0 * s;
         // the mark of a session that is in a room sits after its caption: `<caption> ⇄`
         let mark_glyph = "\u{21c4}";
@@ -315,16 +305,12 @@ impl App {
             .iter()
             .map(|(_, cap, _, _, _, _, _, room, switch)| controls.width(fs, &if room.is_some() { format!("{cap} {mark_glyph}") } else { cap.clone() }) + 14.0 * s + picture_room + close_w + if switch.is_some() { bot_switch::room(s) } else { 0.0 })
             .collect();
-        let call_widths: Vec<f32> = call_entries
-            .iter()
-            .map(|(_, cap, ..)| controls.width(fs, cap) + 14.0 * s + close_w)
-            .collect();
         let browser_widths: Vec<f32> = browser_entries.iter().map(|(_, cap, ..)| controls.width(fs, cap) + 14.0 * s + picture_room + close_w).collect();
         let terminal_widths: Vec<f32> = terminal_entries.iter().map(|(_, cap, _)| controls.width(fs, cap) + 14.0 * s + picture_room + close_w).collect();
-        let total_w: f32 = widths.iter().chain(&call_widths).chain(&browser_widths).chain(&terminal_widths).map(|w| *w + 3.0 * s).sum();
+        let total_w: f32 = widths.iter().chain(&browser_widths).chain(&terminal_widths).map(|w| *w + 3.0 * s).sum();
         drop(own);
         let all_fit = self.ui.tab_scroll == 0 && total_w <= (tabs_limit_x - (x_left + 6.0 * s)).max(0.0);
-        let show_nav = (!entries.is_empty() || !call_entries.is_empty() || !browser_entries.is_empty() || !terminal_entries.is_empty()) && !all_fit;
+        let show_nav = (!entries.is_empty() || !browser_entries.is_empty() || !terminal_entries.is_empty()) && !all_fit;
         let (mut prev_rect, mut next_rect) = (None, None);
         if show_nav {
             let nx_rect = [tabs_limit_x - nav_w, by0, tabs_limit_x, by1];
@@ -346,7 +332,7 @@ impl App {
             }
         }
 
-        if entries.is_empty() && call_entries.is_empty() && browser_entries.is_empty() && terminal_entries.is_empty() {
+        if entries.is_empty() && browser_entries.is_empty() && terminal_entries.is_empty() {
             controls.text(
                 fs,
                 swash,
@@ -362,19 +348,13 @@ impl App {
         } else {
             let _own = lico_gui_primitives::lang::as_is();
             let mut tx = x_left + 6.0 * s;
-            let call_reserve: f32 = if call_entries.iter().any(|c| c.3) {
-                call_widths.iter().map(|w| *w + 3.0 * s).sum::<f32>().min((tabs_limit_x - tx) * 0.48)
-            } else {
-                0.0
-            };
-            let sess_limit_x = (tabs_limit_x - call_reserve).max(tx);
             for idx in self.ui.tab_scroll..entries.len() {
                 let (ref sid, ref cap, is_global, selected, ref state, unread, has_app, ref room, switch) = entries[idx];
                 let tw = widths[idx];
-                if tx + tw > sess_limit_x && (idx > self.ui.tab_scroll || call_reserve > 0.0) {
+                if tx + tw > tabs_limit_x && idx > self.ui.tab_scroll {
                     break;
                 }
-                let rx1 = (tx + tw).min(sess_limit_x);
+                let rx1 = (tx + tw).min(tabs_limit_x);
                 if rx1 <= tx + close_w + 8.0 * s {
                     break;
                 }
@@ -440,42 +420,6 @@ impl App {
             self.ui.tabs_geom.drag_mark = super::tab_drag::mark_x(self.ui.tab_drag.as_ref(), &self.ui.tabs_geom.items, 3.0 * s);
             if let Some(x) = self.ui.tabs_geom.drag_mark {
                 controls::fill(buf, width, height, [x - super::tab_drag::MARK_HALF * s, by0, x + super::tab_drag::MARK_HALF * s, y1 - 1.0], super::tab_drag::MARK);
-            }
-            for (cidx, (cid, cap, active, selected, status, round)) in call_entries.iter().enumerate() {
-                let cw = call_widths[cidx];
-                if tx + close_w + 16.0 * s > tabs_limit_x {
-                    break;
-                }
-                let rx1 = (tx + cw).min(tabs_limit_x);
-                let trect = [tx, by0, rx1, y1 - 1.0];
-                let teal_col = Color::rgb(0x64, 0xE2, 0xCB);
-                let (fill, text_col) = if *selected {
-                    (0xFF19_3338, ink)
-                } else if *active {
-                    (0xFF16_292E, teal_col)
-                } else {
-                    (0xFF16_232A, teal_col)
-                };
-                controls::fill(buf, width, height, trect, fill);
-                if *selected {
-                    controls::fill(buf, width, height, [trect[0], trect[1], trect[2], trect[1] + 2.0 * s], 0xFF38_B2AC);
-                }
-                let crect = [rx1 - close_w - 2.0 * s, by0 + 2.0 * s, rx1 - 2.0 * s, by1];
-                controls.text(fs, swash, buf, width, height, tx + 7.0 * s, by0 + s, (crect[0] - 2.0 * s) as i32, cap, text_col);
-                controls.target(trect, Action::CallTab(cid.clone()));
-                controls.text(fs, swash, buf, width, height, crect[0] + 4.0 * s, by0 + s, crect[2] as i32, "\u{00d7}", muted);
-                controls.target(crect, Action::CloseCallTab(cid.clone()));
-                self.ui.calls.tab_items_geom.push(super::super::call_view::CallTabGeom {
-                    call_id: cid.clone(),
-                    label: cap.clone(),
-                    active: *active,
-                    selected: *selected,
-                    status: status.clone(),
-                    round: *round,
-                    rect: trect,
-                    close_rect: crect,
-                });
-                tx = rx1 + 3.0 * s;
             }
             for (bid, cap, selected, local) in &browser_entries {
                 let bw = controls.width(fs, cap) + 14.0 * s + picture_room + close_w;

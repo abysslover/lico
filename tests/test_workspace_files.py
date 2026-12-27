@@ -217,15 +217,18 @@ def test_gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here():
                 "toggle_hidden",
                 "prev_page",
                 "next_page",
+                "call_tab",
                 "fold_answers",
                 "chat_verbosity",
                 "theme",  # M27-P04 / M29-P08 / M29-P10: fold_answers, chat_verbosity, theme at the right edge
             ]
-            # M24-P09 / M29-P10: icons fit beside the Files text buttons (33 px at 1200 px with 10 icons), while text buttons stay one line + 1 px centred in the row
+            # M24-P09 / M29-P10: icons fit beside the Files text buttons (30 px at 1200 px with 11 icons), while text buttons stay one line + 1 px centred in the row
             icon = u_files["toolbar"]["buttons"][0]["rect"]
-            for b in u_files["toolbar"]["buttons"][7:-3]:  # the seven left icons come first, fold_answers + chat_verbosity + theme (icons) are last
+            font, title = u_files["settings"]["font_px"], u_files["menu"]["titles"][0]["rect"]
+            one_line = (font + 5) * (title[3] - title[1]) / (font + 10)  # (the menu bar is (font + 10) x scale high)
+            for b in u_files["toolbar"]["buttons"][7:-4]:  # the seven left icons come first, call_tab + fold_answers + chat_verbosity + theme (icons) are last
                 th = b["rect"][3] - b["rect"][1]
-                assert abs(th - (icon[3] - icon[1]) / 2) <= 3, (b["id"], b["rect"], icon)
+                assert abs(th - one_line) <= 2, (b["id"], b["rect"], one_line)
                 assert abs((b["rect"][1] + b["rect"][3]) / 2 - (icon[1] + icon[3]) / 2) <= 1, ("centred in the row", b["id"], b["rect"], icon)
 
             # 2. Create a new file on disk -> NO background inotify/timer refresh occurs!

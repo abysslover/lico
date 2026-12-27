@@ -112,6 +112,18 @@ fn chat_verbosity_defaults_to_chat_persists_detail_and_clears_back_to_default() 
 }
 
 #[test]
+fn the_call_tab_is_shown_until_the_person_hides_it_and_only_the_hidden_one_is_kept() {
+    let (root, handoff, file) = state();
+    assert!(status_json(&handoff).get("call_tab").is_none(), "shown: nothing is said");
+    let hidden = update_settings(&handoff, Patch { call_tab: Some(false), ..Default::default() }).unwrap();
+    assert_eq!((&hidden["settings"]["call_tab"], &status_json(&handoff)["call_tab"]), (&json!(false), &json!(false)));
+    assert!(std::fs::read_to_string(&file).unwrap().contains("call_tab"));
+    let shown = update_settings(&handoff, Patch { call_tab: Some(true), ..Default::default() }).unwrap();
+    assert!(shown["settings"].get("call_tab").is_none() && !std::fs::read_to_string(&file).unwrap_or_default().contains("call_tab"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn fold_answers_defaults_to_false_persists_true_and_clears_back_to_default() {
     use super::fold_answers_enabled;
     let (root, handoff, file) = state();

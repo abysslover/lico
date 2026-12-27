@@ -8,7 +8,7 @@
 use std::collections::VecDeque;
 
 use cosmic_text::{AttrsList, Color};
-use lico_gui_primitives::theme::tone;
+use lico_gui_primitives::theme::{tone, ALIKE};
 
 use crate::blocks::{kind_of, Kind};
 pub use crate::header::{header_look, HeaderLook};
@@ -37,6 +37,9 @@ pub const CMD_BADGE_INK: Color = Color::rgb(0x5E, 0xEA, 0xD4);
 pub const CMD_TEXT_INK: Color = Color::rgb(0xCA, 0xD4, 0xF5);
 pub const CMD_OUT_INK: Color = Color::rgb(0xB0, 0xB9, 0xDC);
 pub const EXIT_ERR_INK: Color = Color::rgb(0xFF, 0x94, 0x66);
+/// Dark on a light green band, in both themes: where the conversation was shortened, or began again with an empty context (the owner's words of 2026-12-27).
+pub const COMPACTED_BG: u32 = ALIKE[0];
+pub const COMPACTED_INK: Color = Color::rgb((ALIKE[1] >> 16) as u8, (ALIKE[1] >> 8) as u8, ALIKE[1] as u8);
 pub const ERROR_INK: Color = Color::rgb(0xF4, 0x8C, 0x6C);
 pub const TOOL_FOLD_BG: u32 = 0xFF16_1426;
 pub const TOOL_HEAD_BG: u32 = 0xFF1D_1934;
@@ -59,6 +62,7 @@ pub const STYLE_EXIT_ERR: u16 = 5;
 pub const STYLE_ERROR: u16 = 6;
 pub const STYLE_TOOL_FOLD: u16 = 7;
 pub const STYLE_TOOL_HEAD: u16 = 8;
+pub const STYLE_COMPACTED: u16 = 9;
 
 pub const ROLE_USER_BG: u16 = 1 << 4;
 pub const ROLE_PEER_BG: u16 = 1 << 5;
@@ -77,6 +81,8 @@ pub const ROLE_SENT_BG: u16 = 1 << 13;
 pub enum LineKind {
     ControlEvent,
     ErrorNote,
+    /// The conversation was shortened, or goes on with an empty context.
+    Compacted,
     User,
     Sent,
     Tool,
@@ -109,11 +115,15 @@ pub fn classify(text: &str) -> LineKind {
                     | "peer turn started"
                     | "peer reply"
                     | "host notice"
+                    | "person"
                     | "call summary"
                     | "continued yes"
                     | "continued no"
             ) {
                 return LineKind::ControlEvent;
+            }
+            if matches!(note, "compacted" | "new context") {
+                return LineKind::Compacted;
             }
             if matches!(note, "error" | "tool error" | "input refused" | "account issue" | "turn interrupted" | "turn stopped")
                 || note.starts_with("turn failed")
@@ -144,6 +154,10 @@ pub fn is_hidden_control(text: &str) -> bool {
 
 pub fn is_user_prompt(text: &str) -> bool {
     classify(text) == LineKind::User && header_look(text).is_none()
+}
+
+fn ends_turn(text: &str) -> bool {
+    matches!(text, "[turn completed]" | "[turn interrupted]" | "[turn stopped]" | "[session closed]" | "[provider disconnected]" | "[turn failed]") || text.starts_with("[turn failed] ") || text.starts_with("[turn failed ")
 }
 
 fn is_exit_note(text: &str) -> bool {
@@ -222,6 +236,7 @@ pub fn default_role(text: &str) -> u16 {
             LineKind::Tool => STYLE_TOOL | ROLE_BOX,
             LineKind::ControlEvent => STYLE_TOOL,
             LineKind::ErrorNote => STYLE_ERROR,
+            LineKind::Compacted => STYLE_COMPACTED,
             LineKind::Agent => STYLE_AGENT,
         }
     }
@@ -232,7 +247,7 @@ pub fn default_role(text: &str) -> u16 {
 fn sent_mention_end(view_lines: &VecDeque<(i64, String)>, at: usize, raw_end: usize) -> Option<usize> {
     let named = view_lines[at].1.strip_prefix('@')?.trim_start_matches(['"', '\'']);
     let rest = || view_lines.iter().enumerate().take(raw_end.min(at + 2000)).skip(at + 1).map(|(i, (_, text))| (i, text.as_str()));
-    let begins_input = |t: &str| matches!(t, "[turn started]" | "[peer turn started]" | "[peer reply]" | "[host notice]") || is_user_prompt(t);
+    let begins_input = |t: &str| matches!(t, "[turn started]" | "[peer turn started]" | "[peer reply]" | "[host notice]" | "[person]") || is_user_prompt(t);
     rest().take_while(|(_, t)| !begins_input(t)).find(|(_, t)| matches!(header_look(t), Some(HeaderLook::Sent(name)) if named.starts_with(&t[name.clone()])))?;
     let ends = |t: &str| t.trim().is_empty() || t.starts_with('@') || t.starts_with("```") || t.starts_with("~~~") || classify(t) != LineKind::Agent;
     rest().find(|(_, t)| ends(t)).map(|(i, _)| i)
@@ -264,6 +279,7 @@ pub fn compute_visible_transcript_with(
     let mut in_peer_echo = false;
     let mut in_host_notice = false;
     let mut in_peer_card = false;
+    let mut persons_turn = false; // the turn that runs answers the person, whoever writes into it: what is said in it stays seen
     let starts_peer_card = |t: &str| matches!(header_look(t), Some(HeaderLook::Session(_)));
     let is_echo_line = |t: &str| {
         !t.starts_with(lico_text::leads::TAG)
@@ -278,9 +294,10 @@ pub fn compute_visible_transcript_with(
         if i < skip_to {
             continue;
         }
-        if classify(text) == LineKind::Sent {
-            // also in the turn of a peer, whose own lines are hidden: to whom the session wrote is always seen
+        if matches!(classify(text), LineKind::Sent | LineKind::Compacted) {
+            // also in the turn of a peer, whose own lines are hidden: to whom the session wrote, and that it was shortened, is always seen
             (in_cmd, in_peer_card, in_peer_echo, in_host_notice) = (false, false, false, false);
+            in_peer_turn &= !persons_turn;
             out.push((i, *seq, text.clone(), default_role(text)));
             continue;
         }
@@ -291,6 +308,12 @@ pub fn compute_visible_transcript_with(
                 in_host_notice = false;
                 in_peer_card = false;
                 in_cmd = false;
+                if !show_events {
+                    continue;
+                }
+            } else if text == "[person]" {
+                // the words of the person come next, right after those of another session or of the host
+                (in_peer_turn, in_peer_echo, in_host_notice, in_peer_card, in_cmd) = (false, false, false, false, false);
                 if !show_events {
                     continue;
                 }
@@ -319,21 +342,20 @@ pub fn compute_visible_transcript_with(
                 in_host_notice = false;
             }
         }
+        let ends_turn = ends_turn(text);
+        if ends_turn {
+            persons_turn = false;
+        }
         if in_peer_turn {
             if in_peer_echo && !is_echo_line(text) {
                 in_peer_echo = false;
+                in_peer_turn = !persons_turn;
             }
+        }
+        if in_peer_turn {
             if !in_peer_echo && is_user_prompt(text) {
                 in_peer_turn = false;
             } else {
-                let ends_turn = !text.starts_with(lico_text::leads::TAG)
-                    && (text == "[turn completed]"
-                        || text == "[turn interrupted]"
-                        || text == "[turn stopped]"
-                        || text == "[session closed]"
-                        || text == "[provider disconnected]"
-                        || text.starts_with("[turn failed]")
-                        || text.starts_with("[turn failed "));
                 if ends_turn {
                     in_peer_turn = false;
                     in_peer_echo = false;
@@ -350,6 +372,7 @@ pub fn compute_visible_transcript_with(
             }
         }
         let kind = classify(text);
+        persons_turn |= kind == LineKind::User && !in_peer_card && !in_host_notice && header_look(text).is_none();
         if is_exit_note(text) {
             in_cmd = false;
             in_peer_card = false;
@@ -535,6 +558,7 @@ pub fn tint_role(list: AttrsList, text: &str, role: u16) -> AttrsList {
         STYLE_CMD_OUT => CMD_OUT_INK,
         STYLE_EXIT_ERR => EXIT_ERR_INK,
         STYLE_ERROR => ERROR_INK,
+        STYLE_COMPACTED => COMPACTED_INK,
         STYLE_TOOL_FOLD => TOOL_FOLD_INK,
         STYLE_TOOL_HEAD => TOOL_HEAD_INK,
         _ => AGENT_INK,
@@ -591,7 +615,8 @@ pub fn paint_transcript_decorations(
     let bx1 = edge.saturating_sub(pad_r).max(bx0);
     for &(y0, y1, _raw_idx, role) in hit_lines {
         let reply = look.response && kind_of(role) == Kind::Response;
-        if role & (ROLE_USER_BG | ROLE_PEER_BG | ROLE_SENT_BG | ROLE_BOX) == 0 && !reply {
+        let compacted = role & (STYLE_MASK | ROLE_BLOCK_FOLDED) == STYLE_COMPACTED;
+        if role & (ROLE_USER_BG | ROLE_PEER_BG | ROLE_SENT_BG | ROLE_BOX) == 0 && !reply && !compacted {
             continue;
         }
         let raw_r0 = y0.floor() as i32;
@@ -607,6 +632,8 @@ pub fn paint_transcript_decorations(
             let row_start = py as usize * width;
             if role & ROLE_USER_BG != 0 {
                 buf[row_start + x0..row_start + edge].fill(tone(USER_BG));
+            } else if compacted {
+                buf[row_start + x0..row_start + edge].fill(tone(COMPACTED_BG));
             } else if reply {
                 buf[row_start + x0..row_start + edge].fill(tone(RESPONSE_BG));
             } else if role & (ROLE_PEER_BG | ROLE_SENT_BG) != 0 {

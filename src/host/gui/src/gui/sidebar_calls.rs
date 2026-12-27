@@ -1,6 +1,6 @@
 //! The rooms the host reports (`M08-P02`), kept for the room tabs and the mark `⇄` on a session's tab. `M22-P03`: the left sidebar has no Calls tab any more: a room is seen between the
 //! agents that talk to each other (the mark on the tab of each of its two sessions; a click on it opens the room), and the person starts one with `@name message` in the input, or an
-//! agent does with its tool. The host, `call.*`, REST and the tools are not touched.
+//! agent does with its tool. `M33-P15`: the one Call tab is always there (`call_column.rs`). The host, `call.*`, REST and the tools are not touched.
 
 use serde_json::{json, Value};
 

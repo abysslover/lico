@@ -390,6 +390,27 @@ fn what_was_sent_is_seen_in_a_turn_whose_other_lines_are_hidden_and_never_as_the
 }
 
 #[test]
+fn what_the_person_writes_and_is_told_is_seen_whoever_else_writes_in_the_same_turn() {
+    let texts = |lines: &[&str]| seen(lines).into_iter().map(|(text, _)| text).collect::<Vec<_>>();
+    let head = ">> [from session 'api' (s012345) | 10:07 | message | 5 B]";
+    let peers = ["[peer turn started]", head, ">> how?", "work for it", "[turn completed]"];
+    // the person writes right after another session did (the owner's words of 2026-12-27: what was written was not to be seen)
+    assert_eq!(texts(&["[peer turn started]", head, ">> how?", "[person]", ">> who leads?", "I do.", "[turn completed]"]), [head, ">> who leads?", "I do."]);
+    assert_eq!(texts(&["[host notice]", ">> [from lico | 10:00 | restart]", "[person]", ">> who leads?", "I do."]), [">> who leads?", "I do."]);
+    assert_eq!(texts(&["[peer reply]", ">> [peer reply from 'api' (s012345) | 05:31 | 24 B | call c0a1b2c round 1]", ">> so", "[person]", ">> mine"]).last().unwrap(), ">> mine");
+    // another session writes into the turn of the person: the answer stays seen, up to the end of that turn
+    let mut said = vec![">> who leads?", "I look."];
+    said.extend(&peers[..3]);
+    let mut sent = said.clone();
+    sent.extend([SENT_HEAD, "I do."]);
+    assert_eq!(texts(&sent), [">> who leads?", "I look.", head, SENT_HEAD, "I do."]);
+    said.extend(["I do.", "[turn completed]"]);
+    assert_eq!(texts(&said), [">> who leads?", "I look.", head, "I do."]);
+    said.extend(peers);
+    assert_eq!(texts(&said), [">> who leads?", "I look.", head, "I do.", head], "a turn of the other one alone stays in the Call Room");
+}
+
+#[test]
 fn a_paragraph_that_was_sent_by_a_name_is_shown_once_as_what_was_sent() {
     let texts = |lines: &[&str]| seen(lines).into_iter().map(|(text, _)| text).collect::<Vec<_>>();
     let sent = ["I ask it.", "@api how long", "does it take", "", "It answers later.", "[turn completed]", SENT_HEAD, "<< how long"];

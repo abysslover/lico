@@ -1,4 +1,4 @@
-# lico-text 0.0.4: the specification
+# lico-text 0.0.5: the specification
 
 **Purpose.** The text of what the programs say, before it is shown or kept: clean untrusted text of escape sequences and control and hidden characters, cut it on a character boundary, read a program's output line by line with a bound that names what it cut, and tell a line of an agent from a record of the host. It owns no file, no session, no socket and no policy of any program. Written for the three adapters (Claude, Codex, agy), which all read their program's output and all write the same kind of record; the rules belong to none of them.
 

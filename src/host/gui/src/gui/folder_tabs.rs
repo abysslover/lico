@@ -160,15 +160,6 @@ impl App {
         here(self.workspace_now().as_deref(), self.ui.folder_tabs.terminals.get(id).map(String::as_str), front)
     }
 
-    /// Whether the tab of a call is drawn (`M33-P11`, the owner's words of 2026-12-27: it followed them into every conversation, and has to be seen only in the sessions it is of): while it is in front
-    /// itself, or one of its two sessions is.
-    pub(crate) fn call_is_here(&self, id: &str) -> bool {
-        if let Some(front) = self.ui.calls.active_call.as_deref() {
-            return front == id;
-        }
-        !self.session.is_empty() && self.calls_of(&self.session).iter().any(|(call, _)| call == id)
-    }
-
     /// What the state of the window says of the folder of the strip and of the conversations elsewhere.
     pub(crate) fn folder_tabs_json(&self, rect: Option<[f32; 4]>) -> Value {
         let elsewhere = self.tabs_elsewhere().map(|e| json!({"count": e.count, "asks": e.asks, "session": e.session, "label": caption(&e), "rect": rect}));

@@ -134,8 +134,8 @@ impl App {
         let mut lines = vec![
             "No session is open.".to_string(),
             "Ctrl+N  new session   /   Ctrl+Shift+N  new Bot session".to_string(),
-            "Ctrl+A  accounts and sign-in".to_string(),
             "Ctrl+E  working directory files".to_string(),
+            "Ctrl+Q  quit".to_string(),
         ];
         if !self.ui.saved_cwd.is_empty() {
             lines.push(format!("Working directory: {}   (Ctrl+E or Files to open)", self.ui.saved_cwd));
@@ -160,12 +160,9 @@ impl App {
         } else {
             None
         };
-        let mut items = if self.terminal_active() { self.terminal_hint_items() } else { vec!["Ctrl+N new session", "Ctrl+A accounts", "Ctrl+Tab next session", "Alt+1-9 session by number"] };
+        let mut items = if self.terminal_active() { self.terminal_hint_items() } else { vec!["Ctrl+N new session", "Ctrl+Q quit", "Ctrl+Tab next session", "Alt+1-9 session by number"] };
         if let Some(e) = escape {
             items.insert(2, e);
-        }
-        if self.ui.panel.is_none() && self.running_peer_count() > 0 {
-            items.insert(2, "Ctrl+Shift+S send to session");
         }
         if self.can_copy() {
             items.insert(0, "Ctrl+C copy selection");

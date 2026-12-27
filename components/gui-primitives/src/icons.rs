@@ -64,6 +64,8 @@ pub enum Icon {
     Film,
     Sound,
     Box,
+    /// The receiver of a telephone: the Call tab (`M33-P15`).
+    Phone,
 }
 
 impl Icon {
@@ -109,6 +111,7 @@ impl Icon {
             Icon::Film => "film",
             Icon::Sound => "sound",
             Icon::Box => "box",
+            Icon::Phone => "phone",
         }
     }
 
@@ -122,7 +125,7 @@ impl Icon {
         }
     }
 
-    pub const ALL: [Icon; 39] = [Icon::Up, Icon::Folder, Icon::Sheet, Icon::TextSheet, Icon::Picture, Icon::Film, Icon::Sound, Icon::Box, Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::Fold, Icon::Unfold];
+    pub const ALL: [Icon; 40] = [Icon::Phone, Icon::Up, Icon::Folder, Icon::Sheet, Icon::TextSheet, Icon::Picture, Icon::Film, Icon::Sound, Icon::Box, Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::Fold, Icon::Unfold];
 }
 
 type Put<'a> = dyn FnMut(f32, f32, f32, f32, u32) + 'a;
@@ -526,6 +529,16 @@ pub fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: Rect, i
         Icon::ChatDetail => draw_chat_bubble(&mut put, x0, y0, x1, y1, side, ink, ground, true),
         Icon::Fold => draw_fold_toggle(&mut put, x0, y0, x1, y1, cx, cy, side, ink, false),
         Icon::Unfold => draw_fold_toggle(&mut put, x0, y0, x1, y1, cx, cy, side, ink, true),
+        Icon::Phone => {
+            // the receiver of a telephone, held aslant: the ear and the mouth piece at two corners and the grip bent between them
+            let at = |fx: f32, fy: f32| (x0 + side * fx, y0 + side * fy);
+            let grip = [at(0.20, 0.24), at(0.27, 0.46), at(0.39, 0.61), at(0.54, 0.73), at(0.76, 0.80)];
+            for pair in grip.windows(2) {
+                stroke(&mut put, pair[0], pair[1], side * 0.17, ink);
+            }
+            polygon(&mut put, &[at(0.04, 0.16), at(0.26, 0.02), at(0.44, 0.28), at(0.24, 0.42)], ink);
+            polygon(&mut put, &[at(0.58, 0.76), at(0.72, 0.56), at(0.98, 0.74), at(0.84, 0.96)], ink);
+        }
         Icon::Up => {
             let (reach, vh) = (side * 0.44, side * 0.24);
             stroke(&mut put, (cx - reach, cy + vh), (cx, cy - vh), t, ink);

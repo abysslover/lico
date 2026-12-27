@@ -191,24 +191,3 @@ fn a_click_on_a_notice_is_opened_once_by_the_window_the_host_names_and_not_when_
     b.sync_opened(&click(now(), None));
     assert!(!went(&b) && b.ui.panel.is_some());
 }
-
-/// The owner's words of 2026-12-27: the tab of a call followed them into every conversation.
-#[test]
-fn the_tab_of_a_call_is_seen_only_in_its_two_sessions_and_while_it_is_in_front() {
-    let mut a = window(Some("/one"), "one");
-    let call = |id: &str, x: &str, y: &str| crate::gui::sidebar_calls::CallSummaryItem {
-        call_id: id.into(), title: format!("{x} / {y}"), session_a: x.into(), session_b: y.into(), provider_a: "claude".into(), provider_b: "agy".into(), label_a: x.into(), label_b: y.into(),
-        status: "idle".into(), active: false, paused: false, owner_authorized: false, round: 0, entry_count: 0, updated_at: 0, last_speaker: String::new(), last_preview: String::new(),
-    };
-    a.ui.sidebar.calls.summaries = vec![call("c1", "one", "two"), call("c2", "two", "none")];
-    let here = |a: &crate::gui::App| ["c1", "c2"].map(|id| a.call_is_here(id));
-    assert_eq!(here(&a), [true, false]);
-    a.session = "two".into();
-    assert_eq!(here(&a), [true, true]);
-    a.session = "none".into();
-    assert_eq!(here(&a), [false, true]);
-    a.session = String::new();
-    assert_eq!(here(&a), [false, false], "no conversation is in front");
-    a.ui.calls.active_call = Some("c1".into());
-    assert_eq!(here(&a), [true, false]);
-}

@@ -208,6 +208,11 @@ impl App {
         if self.can_copy() {
             out.push(ToolBtn { label: "Copy".into(), id: "copy", cmd: Cmd::Copy, active: false, reason: None, icon: None, gap_before: false, at_right: false });
         }
+        // the telephone, first of what says how the window looks (`M33-P15`): the Call tab is shown or not
+        let mut calls = icon_btn(if self.ui.calls.hidden { "Call tab: hidden" } else { "Call tab: shown" }, "call_tab", Cmd::ToggleCallTab, Icon::Phone);
+        calls.active = !self.ui.calls.hidden;
+        calls.at_right = true;
+        out.push(calls);
         let mut fold_btn = icon_btn(
             if self.ui.block_fold.start_open { "Answers: expanded (all open)" } else { "Answers: folded (click to open)" },
             "fold_answers",
@@ -253,6 +258,7 @@ impl App {
                     | Cmd::Dashboard
                     | Cmd::Accounts
                     | Cmd::ToggleFoldAnswers
+                    | Cmd::ToggleCallTab
                     | Cmd::ToggleChatVerbosity
                     | Cmd::CycleTheme
                     | Cmd::Words

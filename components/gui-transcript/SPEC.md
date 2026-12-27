@@ -1,4 +1,4 @@
-# lico-gui-transcript 0.0.10: the specification
+# lico-gui-transcript 0.0.11: the specification
 
 **Purpose.** Provide the pure transcript model (`transcript`, `header`), conversation block boundaries and timestamp formatting (`blocks`), collapsible tool/command card folding (`tool_fold`), conversation block folding state (`block_fold`), and timestamp query cache and gutter painting (`times`), with zero dependency on `lico-gui`, `lico-host`, or window/event-loop state.
 
@@ -76,6 +76,8 @@ All pure computations are total or return `Option`/`bool`; malformed `stamps` re
 Unit tests (`blocks_tests.rs`, `transcript_tests.rs`, `transcript_look_tests.rs`, `tool_fold.rs`, `block_fold_tests.rs`, `times_tests.rs`) plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.11: Where a conversation was shortened, or goes on with an empty context, is said on a band of light green, the same in both themes, and is seen in every view. The words of the person after the note `[person]` are never hidden, and a message of another session does not hide the answer to the person (M33-P15).
 
 0.0.10: `ROLE_SENT_BG`, `Kind::Sent` and `HeaderLook::Sent`: the yellow card of what was sent to another session; the band of the person is pale orange; `marks`: `>>` only where a click leads to more, `|` elsewhere; one short line under a header is not folded; the head of an answer is known with `round 5` alone, as the Call tab writes it (M33-P14).
 

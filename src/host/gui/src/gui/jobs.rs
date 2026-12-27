@@ -21,6 +21,8 @@ pub(crate) enum AsyncJob {
     PutAway { archived: bool },
     CallGet { call_id: String }, CallSay { call_id: String, text: String },
     CallAction,
+    /// The host's answer to the `call.start` of the page of no call; `text` is what is said in it next (`M33-P15`).
+    CallStart { text: String },
     LlmFind { req_id: u64 },
     LocalScan { req_id: u64 },
     Sandbox { req_id: u64, op: &'static str },

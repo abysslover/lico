@@ -68,7 +68,7 @@ def test_large_directory_pagination_toolbar_keys_wheel_and_top_row_visibility():
                 lambda: (u := w.ui())["panel"] is not None
                 and u["panel"]["files"] is not None
                 and u["panel"]["files"]["entry_count"] == 560
-                and all(b["rect"] for b in u["toolbar"]["buttons"] if b["id"] not in ("fold_answers", "chat_verbosity", "theme"))  # M27-P04 + M29-P08 + M29-P10: right-edge icons give way before Files buttons
+                and all(b["rect"] for b in u["toolbar"]["buttons"] if b["id"] not in ("call_tab", "fold_answers", "chat_verbosity", "theme"))  # M27-P04 + M29-P08 + M29-P10: right-edge icons give way before Files buttons
                 and u
             )
             f1 = u1["panel"]["files"]

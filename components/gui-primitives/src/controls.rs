@@ -23,8 +23,10 @@ pub enum Action {
     CloseTab(String),
     /// A click on the slide switch of the tab of session `.0`: it is pinned when it was not, let go when it was (`M25-P37b`).
     BotSwitch(String),
+    /// The Call tab, at the call of this id; an empty one is a press on the tab itself.
     CallTab(String),
-    CloseCallTab(String),
+    /// `M33-P15`: a session in the column of the Call tab whose `@name` goes into the box.
+    CallName(String),
     CallHangup,
     CallJumpSession(String),
     TabScroll(isize),

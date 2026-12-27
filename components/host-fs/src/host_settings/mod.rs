@@ -61,6 +61,8 @@ pub struct Patch<'a> {
     pub language: Option<&'a str>,
     /// Chat transcript verbosity (`M29-P08`): `"chat"` (default, tools hidden) or `"detail"`.
     pub chat_verbosity: Option<&'a str>,
+    /// Whether the Call tab stands in the tab row (`M33-P15`): it does by default.
+    pub call_tab: Option<bool>,
 }
 
 impl<'a> Patch<'a> {
@@ -86,6 +88,7 @@ impl<'a> Patch<'a> {
             theme: map.get("theme").and_then(Value::as_str),
             language: map.get("language").and_then(Value::as_str),
             chat_verbosity: map.get("chat_verbosity").and_then(Value::as_str),
+            call_tab: map.get("call_tab").and_then(Value::as_bool),
         }
     }
 }
@@ -399,6 +402,9 @@ pub fn status_json(handoff_dir: &Path) -> Value {
     if chat_verbosity != "chat" {
         out["chat_verbosity"] = Value::String(chat_verbosity.into());
     }
+    if read_object(&path).is_some_and(|map| map.get("call_tab") == Some(&json!(false))) {
+        out["call_tab"] = json!(false); // only when it is not the default, as the theme
+    }
     if let PanesState::Paused { secs_left } = agent_panes_state(&path) {
         out["agent_panes_paused"] = json!(secs_left); // only while paused; `agent_panes` is false then, which is what an older window reads
     }
@@ -467,6 +473,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         && patch.theme.is_none()
         && patch.language.is_none()
         && patch.chat_verbosity.is_none()
+        && patch.call_tab.is_none()
     {
         return Err("bad_request");
     }
@@ -598,6 +605,15 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         }
         Some(word) => {
             map.insert("chat_verbosity".into(), Value::String(word.into()));
+        }
+        None => {}
+    }
+    match patch.call_tab {
+        Some(true) => {
+            map.remove("call_tab");
+        }
+        Some(false) => {
+            map.insert("call_tab".into(), json!(false));
         }
         None => {}
     }

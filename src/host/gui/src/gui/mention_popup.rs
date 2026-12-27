@@ -47,7 +47,7 @@ pub struct MentionPopupState {
     pub items_geom: Vec<MentionItemGeom>,
 }
 
-fn format_insert_token(raw_name: &str, session_id: &str) -> String {
+pub(super) fn format_insert_token(raw_name: &str, session_id: &str) -> String {
     let trimmed = raw_name.trim();
     if trimmed.is_empty() {
         format!("@{}", &session_id[..session_id.len().min(7)])
@@ -110,7 +110,8 @@ impl App {
         let q_low = query.to_lowercase();
         let mut list = Vec::new();
 
-        if let Some(ref cid) = self.ui.calls.active_call {
+        let home = self.ui.calls.active_call.as_deref() == Some(super::call_column::HOME); // (the page of no call: any session can be called)
+        if let Some(cid) = self.ui.calls.active_call.as_ref().filter(|_| !home) {
             if let Some(sum) = self.ui.sidebar.calls.summaries.iter().find(|s| &s.call_id == cid) {
                 for (sid, lbl, prov) in [
                     (&sum.session_a, &sum.label_a, &sum.provider_a),
@@ -179,7 +180,7 @@ impl App {
                     });
                 }
             }
-            if running_count >= 2 && (q_low.is_empty() || "all".starts_with(&q_low)) {
+            if running_count >= 2 && !home && (q_low.is_empty() || "all".starts_with(&q_low)) {
                 list.push(MentionCandidate {
                     insert_token: "@all".into(),
                     display: "@all".into(),
