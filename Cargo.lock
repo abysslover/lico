@@ -807,7 +807,7 @@ dependencies = [
 
 [[package]]
 name = "lico-cli"
-version = "0.0.25"
+version = "0.0.26"
 dependencies = [
  "lico-archive",
  "lico-bots",
@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.39"
+version = "0.0.40"
 dependencies = [
  "lico-agy-store",
  "lico-bots",

@@ -1,4 +1,4 @@
-# lico-cli 0.0.25: the specification
+# lico-cli 0.0.26: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -30,7 +30,7 @@ The code was extracted from `src/host/hostd/src/` without changing behaviour.
 | `sandbox_cli` | `request_with_stdin(args, cwd, read_stdin)`. |
 | `session_cli` | `wants_help`, `create_request`, `parse_history`, `run_history`, `parse_send`, `run_send`, `TurnWaiter`, `validate_png_bytes`, `decode_rec_text`. |
 | `settings_cli` | `request(args, flag)`. |
-| `skill_cli` | `BASIC_NAME`, `BASIC`, `Skill`, `home_skills`, `project_skills(cwd)`, `description_of(text)`, `list(home, project)`, `keep_basic(home)`, `answer(args, home, cwd)`, `run(args, cwd, usage)`: `skill list|show NAME [--cwd DIR]`, files read by this process, no host. |
+| `skill_cli` | `BASIC_NAME`, `BASIC`, `Skill`, `home_skills`, `project_skills(cwd)`, `description_of(text)`, `list(home, project)`, `keep_basic(home)`, `elsewhere(person, loaded)`: the skills of the other programs that no place of `loaded` holds, `answer(args, home, cwd, others)`, `run(args, cwd, usage)`: `skill list|show NAME [--cwd DIR]`, files read by this process, no host. |
 | `terminal_cli` | `request(args, cwd)`, `plain_text(args, reply)`. |
 | `wait_cli` | `USAGE`, `run(args)`: `wait file\|change\|process ... [--limit SECONDS]`: what happened and the exit (0, or 124 when the limit came first); inotify and a pidfd, no host. |
 
@@ -58,6 +58,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.26: `skill list` ends with the skills on this computer that the asking session does not load, and `skill show` prints one; `browser own URL` is in the help, and the skill `lico` says how the sign-in page of a command-line tool is opened (M33-P27).
 
 0.0.25: The skill `lico` says how the session of a project is opened, and that an offer to begin is a card (M33-P20).
 

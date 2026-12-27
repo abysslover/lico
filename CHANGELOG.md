@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P27`)
+
+- **A command-line tool that signs in can bring its page up in your own browser.** A session has no display of yours, on purpose, so such a tool said `could not locate runnable browser`. `BROWSER="lico browser own %s"` before the command, `lico browser own URL`, or the tool `pane` (`open`, `kind` `own`) hands one web address to the browser your system has for it. Only `http` and `https`, at most ten in a minute; nothing is read back and nothing is pressed there, and the host's log keeps the site, never the rest of the address.
+- **`lico skill list` ends with the skills on this computer that the asking session does not load,** each place with its names, and `lico skill show NAME` prints one. Their descriptions are not listed: that would cost words in every session.
+
 ## Tests — 2026-12-28 (`M33-P26`)
 
 - **The first part of the Python is gone.** The scripts of old measurements, the reference host in Python and the tests that only tested those scripts were taken out: 25 files of `src` and 7 of `tests`, about 310 KB (the Python goes from 3.69 MB to 3.38 MB). The way to a repository without Python is written down in a plan.

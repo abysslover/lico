@@ -126,11 +126,11 @@ pub const TOOLS: [Tool; 14] = [
         args: &[("action", "list|read|type|key|click|go|open")],
         optional: &[
             ("tab", "id from list"),
-            ("text", "to type, <=4096 chars"),
+            ("text", "<=4096 chars"),
             ("key", "Return, ctrl+c, Up, ..."),
-            ("at", "click: x,y in page px"),
-            ("url", "go/open: address; go: back|forward|reload"),
-            ("kind", "open: terminal|browser"),
+            ("at", "x,y in page px"),
+            ("url", "address; go: back|forward|reload"),
+            ("kind", "open: terminal|browser|own (the person's)"),
         ],
     },
     Tool {

@@ -245,7 +245,8 @@ pub(crate) fn plan(args: &Map<String, Value>) -> Result<Plan, String> {
         "open" => match args.get("kind").and_then(Value::as_str) {
             Some("terminal") => Ok(Plan::Steps(vec![("terminal.open", Map::new())])),
             Some("browser") => Ok(Plan::Steps(vec![("browser.open", request(json!({"url": text_of(args, "url", "open a browser tab")?})))])),
-            _ => Err("bad_request: open needs `kind` (terminal or browser) and, for a browser tab, `url`".into()),
+            Some("own") => Ok(Plan::Steps(vec![("address.open", request(json!({"url": text_of(args, "url", "open an address in the person's own browser")?})))])),
+            _ => Err("bad_request: open needs `kind` (terminal, browser, or own: the person's own browser) and, but for a terminal, `url`".into()),
         },
         _ => Err(USAGE.into()),
     }
@@ -272,6 +273,8 @@ fn explain(code: &str) -> String {
         "busy" => "the terminal took no input for two seconds",
         "no_frame" => "the person's window is not showing this tab, so there is no picture yet",
         "tab_limit" => "the limit of open tabs is reached",
+        "no_display" => "this host has no display of the person: give them the address in your answer",
+        "option_unavailable" => "no program of this computer opened it: give the person the address in your answer",
         _ => "refused by the host",
     };
     format!("{code}: {hint}")

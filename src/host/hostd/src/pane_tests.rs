@@ -145,6 +145,8 @@ fn go_is_an_address_or_back_forward_reload() {
 fn open_makes_a_terminal_or_a_browser_tab() {
     assert_eq!(steps(json!({"action": "open", "kind": "terminal"})), [("terminal.open", json!({}))]);
     assert_eq!(steps(json!({"action": "open", "kind": "browser", "url": "https://example.test/"})), [("browser.open", json!({"url": "https://example.test/"}))]);
+    assert_eq!(steps(json!({"action": "open", "kind": "own", "url": "https://example.test/"})), [("address.open", json!({"url": "https://example.test/"}))]);
+    assert!(refused(json!({"action": "open", "kind": "own"})).starts_with("bad_request"));
     assert!(refused(json!({"action": "open", "kind": "browser"})).starts_with("bad_request"));
     assert!(refused(json!({"action": "open"})).starts_with("bad_request"));
     assert!(refused(json!({"action": "open", "kind": "window"})).starts_with("bad_request"));

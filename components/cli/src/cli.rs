@@ -46,8 +46,9 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                  a folder of --ssh-host also lists the Local LLM chats kept on that computer\n\
   llm discover [--ssh-host HOST] [--all-users]\n\
                  find OpenAI-compatible and Ollama servers on the listening ports of this machine (or an ssh host): read-only, on demand\n\
-  browser open URL [--local] | list | close ID | shot ID FILE | go ID ADDRESS | nav ID back|forward|reload | type ID TEXT\n\
+  browser open URL [--local] | own URL | list | close ID | shot ID FILE | go ID ADDRESS | nav ID back|forward|reload | type ID TEXT\n\
   browser input ID move X Y | down X Y BUTTON | up X Y BUTTON | wheel X Y DELTA | key_down KEY CODE | key_up KEY CODE\n\
+                 own: the address in your own browser, outside Lico; BROWSER='lico browser own %s' before a command lets its sign-in page come up there\n\
                  a browser tab (http or https; the engine is installed by itself the first time, the command waits for that and says so; it is started with the first tab and ended with the last; --local lets that tab reach this computer's own addresses; shot writes the newest frame to a new PNG)\n\
   terminal open [--cwd DIR] [--shell PATH | --ssh-host HOST] [--size COLSxROWS] | list | close ID | send ID TEXT [--enter] | show ID [--scroll N] [--text] | resize ID COLSxROWS\n\
                  a terminal: your own shell on a pty, with no window yet (it runs as you; only this socket opens one, never the HTTP door); show prints the screen (--text: as plain text)\n\
@@ -112,7 +113,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   approval show SESSION N [OFFSET]   one page (16 KiB at most) of the whole text an agent's request waits with; `next` is the offset of the following page\n\
   skill list [--cwd DIR] | show NAME [--cwd DIR]   the skills an agent in Lico reads: the person's (the settings folder of Lico, skills/NAME/SKILL.md)\n\
           and the project's (.lico/skills/NAME/SKILL.md in DIR or the nearest folder above it; it hides the person's of the same name);\n\
-          the skill `lico` is the program's own and is written again with it; needs no host\n\
+          the skill `lico` is the program's own and is written again with it; the list ends with the skills on this computer that this session does not load; needs no host\n\
   wait file PATH... | change PATH... | process PID...  [--limit SECONDS]   ends when the files are there, when one of them changes, or when the processes have ended:\n\
           for an agent to run in the background in place of sleeping and looking again; the limit ends it with 124; needs no host\n\
   capture [--screen | --window ID | --region x,y,w,h] --out FILE   save the screen, a window or a region as a PNG (and FILE.agent.png, at most 1568 px)\n\

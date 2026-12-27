@@ -234,6 +234,7 @@
 
 [rust.modules]
 # Domain areas for hostd modules, GUI spine/submodules, and synth bin.
+address_open = ["host_control"]
 accounts = ["account"]
 admin = ["host_session", "host_control"]
 bin = ["synth"]

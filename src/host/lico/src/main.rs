@@ -11,7 +11,7 @@ use std::io::IsTerminal;
 
 use lico_cli::bare;
 use lico_gui as gui;
-use lico_host::{archive_cli, board_ops, browser, cli, credcmd, host, ident, local, mcp_stdio, memory, records, sandbox_ops, terminal, xjob};
+use lico_host::{address_open, archive_cli, board_ops, browser, cli, credcmd, host, ident, local, mcp_stdio, memory, records, sandbox_ops, terminal, xjob};
 
 /// The window apart from this terminal, which gets one line and is free again (`lico`, `lico gui`).
 fn open_window(args: &[String]) {
@@ -28,6 +28,7 @@ fn main() {
     lico_host::register_parts(); // what takes a share in the life of a session without the kernel naming it, in the registry the host owns (M28-P07b)
     browser::register(); // the browser tab's operations (M17-P06): nothing runs until a tab is opened
     terminal::register(); // the terminal's operations (M23-P02): nothing runs until a terminal is opened
+    address_open::register(); // a web address in the person's own browser (M33-P27)
     board_ops::register(); // the operations of the decision board (M27-P01): nothing is opened until a board is asked for
     sandbox_ops::register(); // generic sandbox runner operations (M29-P03): read from owner-only sandboxes.json
     local::register(); // the session kind `local` (M16-P06): the host's own keys, in the keyring

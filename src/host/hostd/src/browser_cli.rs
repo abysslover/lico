@@ -37,6 +37,8 @@ pub fn request(args: &[&str], cwd: &Path) -> Result<Value, &'static str> {
             }
             Ok(r)
         }
+        // the person's own browser; a program that puts the address behind `$BROWSER` leaves the `%s` of the ones that put it in its place
+        ["own", url] | ["own", "%s", url] => Ok(json!({"op": "address.open", "url": url})),
         ["list"] => Ok(json!({"op": "browser.list"})),
         ["close", tab] => Ok(json!({"op": "browser.close", "tab": tab})),
         ["shot", tab, file] => {
@@ -76,11 +78,14 @@ mod tests {
     #[test]
     fn each_command_builds_the_request_the_operation_accepts() {
         crate::browser::register();
+        crate::address_open::register();
         let cwd = Path::new("/work/u");
         for (args, want) in [
             (vec!["open", "https://a.test/"], json!({"op": "browser.open", "url": "https://a.test/"})),
             (vec!["open", "http://localhost:8000/", "--local"], json!({"op": "browser.open", "url": "http://localhost:8000/", "local": true})),
             (vec!["open", "--local", "a.test"], json!({"op": "browser.open", "url": "a.test", "local": true})),
+            (vec!["own", "https://a.test/?x=1&y=2"], json!({"op": "address.open", "url": "https://a.test/?x=1&y=2"})),
+            (vec!["own", "%s", "https://a.test/"], json!({"op": "address.open", "url": "https://a.test/"})),
             (vec!["list"], json!({"op": "browser.list"})),
             (vec!["close", "b3"], json!({"op": "browser.close", "tab": "b3"})),
             (vec!["shot", "b3", "/tmp/a.png"], json!({"op": "browser.shot", "tab": "b3", "path": "/tmp/a.png"})),
@@ -105,7 +110,7 @@ mod tests {
     #[test]
     fn anything_else_is_a_usage_error() {
         let cwd = Path::new("/work/u");
-        for bad in [vec![], vec!["open"], vec!["open", "a", "b"], vec!["open", "a", "--local", "--local"], vec!["open", "a", "--other"], vec!["list", "x"], vec!["close"], vec!["close", "b1", "b2"], vec!["go"], vec!["go", "b1"], vec!["go", "b1", "a", "b"], vec!["nav", "b1", "sideways"], vec!["nav", "b1"], vec!["type", "b1"], vec!["type", "b1", "a", "b"], vec!["input", "b1"], vec!["input", "b1", "press"], vec!["input", "b1", "move", "a", "1"], vec!["input", "b1", "move", "1"], vec!["input", "b1", "down", "1", "2"], vec!["input", "b1", "down", "1", "2", "left", "x"], vec!["input", "b1", "down", "1", "2", "thumb"], vec!["input", "b1", "wheel", "1", "2"], vec!["input", "b1", "key_down", "Enter"], vec!["shot", "b1"], vec!["shot"], vec!["nothing"]] {
+        for bad in [vec![], vec!["own"], vec!["own", "a", "b"], vec!["open"], vec!["open", "a", "b"], vec!["open", "a", "--local", "--local"], vec!["open", "a", "--other"], vec!["list", "x"], vec!["close"], vec!["close", "b1", "b2"], vec!["go"], vec!["go", "b1"], vec!["go", "b1", "a", "b"], vec!["nav", "b1", "sideways"], vec!["nav", "b1"], vec!["type", "b1"], vec!["type", "b1", "a", "b"], vec!["input", "b1"], vec!["input", "b1", "press"], vec!["input", "b1", "move", "a", "1"], vec!["input", "b1", "move", "1"], vec!["input", "b1", "down", "1", "2"], vec!["input", "b1", "down", "1", "2", "left", "x"], vec!["input", "b1", "down", "1", "2", "thumb"], vec!["input", "b1", "wheel", "1", "2"], vec!["input", "b1", "key_down", "Enter"], vec!["shot", "b1"], vec!["shot"], vec!["nothing"]] {
             assert_eq!(request(&bad, cwd), Err("usage"), "{bad:?}");
         }
     }
