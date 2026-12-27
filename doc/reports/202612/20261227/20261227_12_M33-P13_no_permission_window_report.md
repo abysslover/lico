@@ -1,7 +1,8 @@
 # M33-P13 Report: No Permission Window
 
 - Status: done (2026-12-27)
-- Version: 1.0.0
+- Published: 2026-12-27, pull request #113, main at e5239796
+- Version: 1.0.1
 - Plan: [M33-P13 plan](../../../plans/202612/20261227/20261227_11_M33-P13_no_permission_window_plan.md) (1.0.0)
 - Branch: `phase/M33-P13-no-allow-window`
 - Release: `lico 0.10.88`
