@@ -29,7 +29,7 @@ usage: lico [--socket PATH] [command]
 
 Lico has a window and a command line, in this one program.
   lico                 a person at a terminal: opens the window (an agent, a script or a pipe gets this text)
-  lico gui             opens the window
+  lico gui             opens the window; with --verbose it stays in the terminal and says what it does
 
 Common commands (they answer in JSON):
   lico status                              the host and its sessions
@@ -67,6 +67,18 @@ pub fn here() -> Bare {
     choose(std::io::stdin().is_terminal() && std::io::stdout().is_terminal(), set("DISPLAY") || set("WAYLAND_DISPLAY"), AGENT_NAMES.iter().any(|n| set(n)))
 }
 
+/// `lico gui`, and `lico --verbose` alone: what follows the word, without the switch, and whether the window opens apart from the terminal, as with `lico` alone (M33-P18).
+/// With `--verbose` (`-v`) it stays, and its own lines are seen; a program that reads them through a pipe gets them without the switch.
+pub fn window_asked(args: &[String], at_terminal: bool) -> Option<(Vec<String>, bool)> {
+    let switch = |a: &String| a == "--verbose" || a == "-v";
+    let rest = match args.split_first() {
+        Some((word, rest)) if word == "gui" => rest,
+        Some((word, [])) if switch(word) => args,
+        _ => return None,
+    };
+    Some((rest.iter().filter(|a| !switch(a)).cloned().collect(), at_terminal && !rest.iter().any(switch)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,6 +89,21 @@ mod tests {
             let (terminal, screen, agent) = (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
             let want = if (terminal, screen, agent) == (true, true, false) { Bare::Window } else { Bare::Guide };
             assert_eq!(choose(terminal, screen, agent), want, "terminal {terminal}, screen {screen}, agent {agent}");
+        }
+    }
+
+    #[test]
+    fn the_window_says_what_it_does_only_when_asked_to_or_when_a_program_reads_it() {
+        let asked = |line: &str, terminal| window_asked(&line.split_whitespace().map(str::to_string).collect::<Vec<_>>(), terminal).map(|(rest, apart)| (rest.join(" "), apart));
+        assert_eq!(asked("gui", true), Some(("".into(), true)));
+        assert_eq!(asked("gui --windowed", true), Some(("--windowed".into(), true)));
+        assert_eq!(asked("gui", false), Some(("".into(), false)), "a pipe reads the lines");
+        for line in ["gui --verbose", "gui -v", "--verbose", "-v"] {
+            assert_eq!(asked(line, true), Some(("".into(), false)), "{line}");
+        }
+        assert_eq!(asked("gui --verbose --socket /x", true), Some(("--socket /x".into(), false)));
+        for line in ["", "status", "status --verbose", "--verbose status"] {
+            assert_eq!(asked(line, true), None, "{line:?} is not the window's");
         }
     }
 

@@ -1,7 +1,7 @@
 # M33 - Markdown Is Shown In Its Shape
 
 - Status: in_progress
-- Version: 1.0.17
+- Version: 1.0.18
 - Project: Lico
 - Updated: 2026-12-27
 - Follows: M32
@@ -44,3 +44,19 @@ A Markdown file opened in Lico is shown as it is meant to be read: headings, bol
 | M33-P15 | The Call tab is always there, with a telephone icon to hide it; a compaction is a line on light green (added by the owner's words of 2026-12-27) | the tab row, the window | built (`lico 0.10.90`), the inspection is open |
 | M33-P16 | Claude may use the person's own Chrome, a page opens there from a browser tab, and every agent knows what "browser" means (added by the owner's words of 2026-12-27) | the window, the tools, the skill | built (`lico 0.10.91`), the inspection is open |
 | M33-P17 | A long conversation goes on by itself in an empty context instead of being compacted (the owner's decision card 7 of 2026-12-27) | the host, the settings | built (`lico 0.10.92`), the inspection is open |
+| M33-P18 | `lico gui` opens the window as quietly as `lico`, and `--verbose` shows what it does; every text of the person has its mark in the record (added by the owner's words of 2026-12-27) | the command line, a conversation another session writes to | built (`lico 0.10.93`), the inspection is open |
+
+## Asked for and not begun
+
+In the order they are to be built; each gets its own phase, branch and install.
+
+| What | The owner's words | What the owner can inspect |
+|---|---|---|
+| Work in the background goes on while a long conversation gets its empty context | card 7 of 2026-12-27 | a conversation near its limit with a task that runs |
+| The Dashboard shows numbers: the tokens used by each program by day, week and month, as pictures; the state of the search index; how many sessions are active, finished and archived; where it helps, what each session sent out | 2026-12-27 | the Dashboard |
+| A call of more than two agents: who takes part, seen at the left; `@name` reaches anyone from anywhere; a renamed session is still known; what was asked goes along when a conversation goes on | 2026-12-27 | the Call tab |
+| Drawings in Markdown, the most used first: character drawings, pictures, `<br>` and folded parts, then Mermaid flowcharts, sequences, states and tables of data | 2026-12-27 | a `.md` file of a project |
+| An arrow back and a cross in every screen that only `Esc` leaves | 2026-12-27 | the panels |
+| A smaller peak of memory, fewer and shorter tests; Python tests become Rust tests that catch the same faults (card 6) | 2026-12-27 | the measured numbers |
+
+Windows is a milestone of its own: [M34](../20261227/20261227_01_M34_lico_on_windows_milestone.md).

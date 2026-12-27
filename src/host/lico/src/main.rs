@@ -7,9 +7,20 @@
 const LICENSE: &str = include_str!("../../../../LICENSE");
 const NOTICES: &str = include_str!("../../hostd/NOTICES.txt");
 
+use std::io::IsTerminal;
+
 use lico_cli::bare;
 use lico_gui as gui;
 use lico_host::{archive_cli, board_ops, browser, cli, credcmd, host, ident, local, mcp_stdio, memory, records, sandbox_ops, terminal, xjob};
+
+/// The window apart from this terminal, which gets one line and is free again (`lico`, `lico gui`).
+fn open_window(args: &[String]) {
+    println!("{}", bare::window_line_here());
+    if let Err(why) = gui::open_apart(args) {
+        eprintln!("lico: {why}");
+        std::process::exit(3);
+    }
+}
 
 fn main() {
     memory::init_allocator();
@@ -29,14 +40,14 @@ fn main() {
             if bare::here() == bare::Bare::Guide {
                 return println!("{}", bare::GUIDE);
             }
-            println!("{}", bare::window_line_here());
-            if let Err(why) = gui::open_apart() {
-                eprintln!("lico: {why}");
-                std::process::exit(3);
-            }
-            return;
+            return open_window(&[]);
         }
         _ => {}
+    }
+    if !matches!(name.as_str(), "lico-host" | "lico-cred" | "lico-candidate-a2") {
+        if let Some((rest, apart)) = bare::window_asked(&args[1..], std::io::stdout().is_terminal()) {
+            return if apart { open_window(&rest) } else { gui::run(std::iter::once("lico-gui".to_string()).chain(rest).collect()) };
+        }
     }
     match (name.as_str(), args.get(1).map(String::as_str)) {
         ("lico-host", _) => host::run(args),
@@ -46,7 +57,6 @@ fn main() {
         (_, Some("host")) => host::run(shifted("lico-host")),
         (_, Some("cred")) => credcmd::run(shifted("lico-cred")),
         (_, Some("local-key")) => std::process::exit(local::key_command(&args[2..])), // the key of a model server, in the keyring (M16-P06)
-        (_, Some("gui")) => gui::run(shifted("lico-gui")),
         (_, Some("licenses")) => print!("{LICENSE}\n{NOTICES}"),
         (_, Some("archive")) => std::process::exit(archive_cli::run(&args[2..])), // the copy of every agent's conversations (M25-P29)
         (_, Some("records")) => std::process::exit(records::check::run(&args[2..])), // every past conversation read through the adapters, counts only (M25-P20)

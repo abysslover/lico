@@ -57,7 +57,10 @@ def run(w: ProductWindow, line: str, expect: str, timeout: float = 10.0) -> str:
     assert expect not in line + "\n", "the command line itself would be taken for its output"
     w.type_text(line)
     w.key("Return")
-    return wait_for(lambda: (s := text(w)) and expect in s and s, timeout)
+    try:
+        return wait_for(lambda: (s := text(w)) and expect in s and s, timeout)
+    except AssertionError as missed:
+        raise AssertionError(f"no {expect!r} within {timeout} s; the screen says: {text(w)!r}") from missed
 
 
 def cell_point(w: ProductWindow, row: int, col: int) -> tuple[float, float]:

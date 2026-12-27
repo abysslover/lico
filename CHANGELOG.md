@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.93 — 2026-12-27 (`M33-P18`)
+
+- **`lico gui` opens the window as `lico` does:** one line, and the terminal is free again. It filled the terminal with the window's own state before. `lico gui --verbose` stays in the terminal and shows those lines.
+- **Every text of the person has its mark in the record.** So far only a text right after one of another session had it, and the window took the rest from how it looks. What was written before is shown as it was.
+- **What was asked for and is not begun** is written in the milestone, and Windows has a milestone of its own (M34).
+- `lico-core 0.0.36`, `lico-cli 0.0.24`.
+
 ## 0.10.92 — 2026-12-27 (`M33-P17`)
 
 - **A long conversation is no longer compacted; it goes on by itself.** Near its limit, when an answer has ended and nothing else runs, Lico gives a session of Claude, Codex or agy a new program with an empty context. The tab, the name, the folder, the model and the whole conversation on the screen stay; a light green line marks the place. Your next message carries the last part of the conversation and the path of its whole record. Nothing is asked and no turn is spent.

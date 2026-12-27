@@ -41,11 +41,11 @@ def run(exe, env, *args, timeout=30):
     return subprocess.run([str(exe), *args], env=env, capture_output=True, text=True, timeout=timeout)
 
 
-def bare_at_a_terminal(exe, env):
-    """What `lico` with nothing after it writes on a terminal of its own; it has ended, with 0, when this returns."""
+def bare_at_a_terminal(exe, env, *words):
+    """What `lico` with `words` after it writes on a terminal of its own; it has ended, with 0, when this returns."""
     here, there = pty.openpty()
     try:
-        done = subprocess.run([str(exe)], env=env, stdin=there, stdout=there, stderr=there, timeout=30)
+        done = subprocess.run([str(exe), *words], env=env, stdin=there, stdout=there, stderr=there, timeout=30)
         assert done.returncode == 0
         return os.read(here, 65536).decode()
     finally:
@@ -57,7 +57,8 @@ def windows_on(display):
     """The processes whose window is on this screen."""
     env = dict(os.environ, DISPLAY=display)
     ids = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Lico"], env=env, capture_output=True, text=True).stdout.split()
-    return sorted({int(subprocess.run(["xdotool", "getwindowpid", i], env=env, capture_output=True, text=True).stdout) for i in ids})
+    pids = [subprocess.run(["xdotool", "getwindowpid", i], env=env, capture_output=True, text=True).stdout.strip() for i in ids]
+    return sorted({int(pid) for pid in pids if pid})  # (none: the window went away between the two questions)
 
 
 def wait_until(look, seconds=20):
@@ -77,7 +78,7 @@ def test_the_single_executable_runs_every_role_alone_in_an_empty_directory():
         for form in ("version", "--version"):
             line = run(exe, env, form).stdout.strip()                       # the package version as it is, the commit it was built from, and the build id
             assert re.fullmatch(r"lico \S+ \(commit ([0-9a-f]{7,}(-dirty)?|unknown), build [0-9a-f]{16}\)", line), line
-            assert line.startswith("lico 0.10.92 (commit "), line             # 0.10.92: a long conversation goes on by itself
+            assert line.startswith("lico 0.10.93 (commit "), line             # 0.10.93: a quiet window
         # with nothing after it and no terminal (an agent, a script): the common commands, and no window; `help` has every command
         assert run(exe, dict(env, DISPLAY=":0")).stdout == run(exe, env, "-h").stdout == run(exe, env, "--help").stdout
         brief, every = run(exe, env).stdout, run(exe, env, "help").stdout
@@ -103,10 +104,22 @@ def test_the_single_executable_runs_every_role_alone_in_an_empty_directory():
             # the name alone, at a terminal: a second window for a person, whose terminal is free again at once; the guide for an agent there
             assert bare_at_a_terminal(exe, dict(display_env, LICO_SESSION="s1")).startswith("usage: lico")
             assert windows_on(xvfb.display) == [client.pid]
-            assert bare_at_a_terminal(exe, display_env).split(". ")[0] == "Opening the Lico window"
-            second = wait_until(lambda: [p for p in windows_on(xvfb.display) if p != client.pid])
-            assert len(second) == 1 and os.getsid(second[0]) == second[0], "a window apart from the terminal that asked for it"
-            os.kill(second[0], signal.SIGTERM)
+            for words in ((), ("gui",)):                       # `lico gui` says and does the same: the window's own lines are for a program that reads them, and for `--verbose` (M33-P18)
+                said = bare_at_a_terminal(exe, display_env, *words)
+                assert said.startswith("Opening the Lico window. ") and len(said.splitlines()) == 1, (words, said)
+                second = wait_until(lambda: [p for p in windows_on(xvfb.display) if p != client.pid])
+                assert len(second) == 1 and os.getsid(second[0]) == second[0], "a window apart from the terminal that asked for it"
+                os.kill(second[0], signal.SIGTERM)
+                assert wait_until(lambda: windows_on(xvfb.display) == [client.pid])
+            here, there = pty.openpty()                        # with `--verbose` it stays in the terminal and its lines are seen
+            loud = subprocess.Popen([str(exe), "gui", "--verbose"], env=display_env, stdin=there, stdout=there, stderr=there)
+            try:
+                os.close(there)
+                assert b'"ev":"ready"' in os.read(here, 65536) and loud.poll() is None
+            finally:
+                loud.kill()
+                loud.wait(10)
+                os.close(here)
             socket = Path(env["XDG_RUNTIME_DIR"]) / "lico" / "host.sock"
             assert socket.exists() and oct(socket.parent.stat().st_mode & 0o777) == "0o700"
             state = Path(directory) / "state" / "lico"

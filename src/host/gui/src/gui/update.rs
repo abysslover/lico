@@ -524,20 +524,22 @@ fn in_a_session_of_its_own(command: &mut std::process::Command) {
     }
 }
 
-/// The window for a person who typed only `lico` in a terminal (M33-P12): a process of its own, so the terminal is free again at once and
+/// The window for a person who typed `lico` (M33-P12) or `lico gui` with `args` (M33-P18) in a terminal: a process of its own, so the terminal is free again at once and
 /// closing it does not close the window. The host is found or started first, because what goes wrong there is said in the terminal.
-pub fn open_apart() -> Result<(), String> {
-    try_ensure_host().map_err(|(message, _)| message)?;
+pub fn open_apart(args: &[String]) -> Result<(), String> {
+    if !args.iter().any(|a| a == "--socket") {
+        try_ensure_host().map_err(|(message, _)| message)?;
+    }
     let mut command = std::process::Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
     let nothing = std::process::Stdio::null;
-    command.arg("gui").stdin(nothing()).stdout(nothing()).stderr(nothing());
+    command.arg("gui").args(args).stdin(nothing()).stdout(nothing()).stderr(nothing());
     in_a_session_of_its_own(&mut command);
     let mut window = command.spawn().map_err(|e| format!("could not start the window: {e}"))?;
     // a window that cannot be shown (a screen that is gone) ends at once
     let from = Instant::now();
     while from.elapsed() < Duration::from_millis(400) {
         if let Ok(Some(ended)) = window.try_wait() {
-            return if ended.success() { Ok(()) } else { Err("the window could not be opened; `lico gui` shows why".to_string()) };
+            return if ended.success() { Ok(()) } else { Err("the window could not be opened; `lico gui --verbose` shows why".to_string()) };
         }
         std::thread::sleep(Duration::from_millis(20));
     }

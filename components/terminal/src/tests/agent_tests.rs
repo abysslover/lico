@@ -84,8 +84,9 @@ fn the_list_and_the_watch_name_the_agent_in_the_foreground_and_say_null_when_it_
     let rig = Rig::with_watchdog(40);
     // the three names run one after another in the foreground of a shell with job control (a group of their own, as an interactive shell runs a command): copies of sleep named
     // claude and agy, and a script named codex (an interpreter's argument); a Ctrl+C ends each (the script's own trap keeps the shell, which a dash would otherwise end with the program), and a plain sleep comes last
+    // (the script waits by itself: a dash loses a Ctrl+C that comes in the moment it starts another program, 8 of 200 times beside a load, and the test then stood for the 30 seconds of a sleep)
     let tab = rig.open(
-        "set -m; trap : INT; for n in claude agy; do cp \"$(command -v sleep)\" \"$HOME/$n\"; done; printf '#!/bin/sh\\nsleep 30\\n' > \"$HOME/codex\"; chmod +x \"$HOME/codex\"; printf 'ready\\n'; \
+        "set -m; trap : INT; for n in claude agy; do cp \"$(command -v sleep)\" \"$HOME/$n\"; done; printf '#!/bin/sh\\nread line\\n' > \"$HOME/codex\"; chmod +x \"$HOME/codex\"; printf 'ready\\n'; \
          \"$HOME/claude\" 30; printf 'one\\n'; \"$HOME/codex\"; printf 'two\\n'; \"$HOME/agy\" 30; printf 'three\\n'; sleep 30",
     );
     rig.shows(&tab, "ready");

@@ -26,7 +26,7 @@ def test_account_failure_never_switches_account_or_paid_mode():
             wait_for(lambda: "[turn failed] error_during_execution" in records(log, sid))
             failure = map_stream([{"type": "system", "subtype": "api_retry", "error": "authentication_failed"},
                                   {"type": "result", "subtype": "error_during_execution", "is_error": True, "api_error_status": 401, "errors": ["authentication failed"]}])
-            assert records(log, sid) == [">> authfail", "[session started] model=simulator"] + failure.records
+            assert records(log, sid) == ["[person]", ">> authfail", "[session started] model=simulator"] + failure.records
             # the failure is shown against that account and that session, and nothing else
             listed = {e["account"]: e for e in conn.call(op="account.list")["accounts"]}
             assert listed[a]["issue"] == "authentication_failed" and listed[a]["issue_sessions"] == [sid] and "issue" not in listed[b]
@@ -72,7 +72,7 @@ def test_a_signed_out_program_is_said_as_a_failed_login_never_as_a_success_and_a
             wait_for(lambda: any(r.startswith("[turn failed]") for r in records(log, sid)))
             measured = map_stream([{"type": "assistant", "error": "authentication_failed", "message": {"content": [{"type": "text", "text": "Not logged in - Please run /login"}]}},
                                    {"type": "result", "subtype": "success", "is_error": True, "api_error_status": None}])
-            assert records(log, sid) == [">> loggedout", "[session started] model=simulator"] + measured.records
+            assert records(log, sid) == ["[person]", ">> loggedout", "[session started] model=simulator"] + measured.records
             assert "[turn failed] success" not in records(log, sid) and "[turn failed] authentication_failed" in records(log, sid)
             assert status_of(conn, sid)["account_issue"] == "authentication_failed"
             listed = {e["account"]: e for e in conn.call(op="account.list")["accounts"]}

@@ -184,8 +184,8 @@ fn the_line_before_what_was_said_tells_who_said_it() {
         s.record_input("r1", "hello", origin, 100);
         lines(&s)
     };
-    assert_eq!(said(Origin::Person), [">> hello"]);
-    assert_eq!(said(Origin::Session(0)), [">> hello"], "a person's send that names a session is a person's");
+    assert_eq!(said(Origin::Person), ["[person]", ">> hello"]);
+    assert_eq!(said(Origin::Session(0)), ["[person]", ">> hello"], "a person's send that names a session is a person's");
     assert_eq!(said(Origin::Session(1)), ["[peer turn started]", ">> hello"]);
     assert_eq!(crate::flags::with_create_prompt(|| said(Origin::Session(1))), [">> hello"], "the first words of a session an agent asked for open no turn of an exchange");
     assert_eq!(said(Origin::PeerReply), ["[peer reply]", ">> hello"]);
@@ -195,20 +195,17 @@ fn the_line_before_what_was_said_tells_who_said_it() {
 }
 
 #[test]
-fn the_words_of_the_person_right_after_those_of_another_are_told_from_them() {
+fn every_text_of_the_person_is_told_from_those_of_others() {
     let dir = scratch("person_mark");
-    for (n, origin) in [Origin::Session(1), Origin::Session(0), Origin::PeerReply, Origin::Host].into_iter().enumerate() {
+    for (n, origin) in [Origin::Session(1), Origin::PeerReply, Origin::Host].into_iter().enumerate() {
         let mut s = session(&dir, n);
         s.record_input("r1", "from another", origin, 100);
         s.record_input("r2", "mine", Origin::Person, 101);
         s.record_input("r3", "mine too", Origin::Person, 102);
-        let said = lines(&s);
-        assert_eq!(said[said.len() - 4..], [">> from another", "[person]", ">> mine", ">> mine too"], "one mark, where it is needed");
-        s.record_input("r4", "again", origin, 103);
         s.append(b"an answer".to_vec());
-        s.record_input("r5", "last", Origin::Person, 104);
+        s.record_input("r4", "last", Origin::Person, 104);
         let said = lines(&s);
-        assert_eq!(said[said.len() - 2..], ["an answer", ">> last"], "after a line of the agent it needs none");
+        assert_eq!(said[1..], [">> from another", "[person]", ">> mine", "[person]", ">> mine too", "an answer", "[person]", ">> last"]);
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

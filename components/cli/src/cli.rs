@@ -22,7 +22,7 @@ pub trait DisplayCliPort {
 }
 
 pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
-  gui                            open the window (a person who types only `lico` at a terminal gets it too)\n\
+  gui [--verbose]                open the window, as `lico` alone does at a terminal; --verbose: stay in it and say what it does\n\
   help | -h                      this list | the common commands\n\
   capabilities                   protocol, operations, HTTP routes, MCP tools and limits\n\
   status                         host and session status\n\

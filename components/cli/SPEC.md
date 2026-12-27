@@ -1,4 +1,4 @@
-# lico-cli 0.0.23: the specification
+# lico-cli 0.0.24: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -17,7 +17,7 @@ The code was extracted from `src/host/hostd/src/` without changing behaviour.
 ### Request builders & subcommand helpers
 | Module | Entry points |
 |---|---|
-| `bare` | `here()` and `choose(at_terminal, screen, agent)`: `Bare::Window` or `Bare::Guide` for `lico` with nothing after it; `GUIDE`, `window_line_here()`, `AGENT_NAMES`. |
+| `bare` | `here()` and `choose(at_terminal, screen, agent)`: `Bare::Window` or `Bare::Guide` for `lico` with nothing after it; `window_asked(args, at_terminal)`: the words for the window and whether it opens apart from the terminal; `GUIDE`, `window_line_here()`, `AGENT_NAMES`. |
 | `archive_cli` | Re-exports `lico_archive::run`. |
 | `board_cli` | `project_request`, `board_request`, `confirmed_request`, `finish`, `typed_id`, `purge_target`. |
 | `choices_cli` | `request(verb, session, args, generation)`. |
@@ -58,6 +58,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.24: `bare::window_asked(args, at_terminal)`: `lico gui` opens the window apart from a terminal, as `lico` does; `--verbose` (`-v`) stays in it (M33-P18).
 
 0.0.23: `settings --go-on on|off` (M33-P17).
 
