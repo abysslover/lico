@@ -1,7 +1,8 @@
 # M33-P26 Report: The First Part of the Python Is Out
 
-- Status: built (2026-12-28)
-- Version: 1.0.0
+- Status: done (2026-12-28)
+- Published: 2026-12-28, pull request #126, main at 24b2eb5c
+- Version: 1.0.1
 - Branch: `phase/M33-P26-python-first-batch`
 - Release: none (tests and tools only; the program stays `lico 0.10.99`)
 - Plan: [From Python to Rust](../../../plans/202612/20261228/20261228_02_M33-P26_from_python_to_rust_plan.md)
