@@ -1,8 +1,9 @@
 # M33-P20 Report: The Session of a Project
 
 - Status: done (2026-12-27)
+- Published: 2026-12-27, pull request #120, main at 9a8c8918
 - Release: `lico 0.10.95`
-- Version: 1.0.0
+- Version: 1.0.1
 - Plan: [M33-P20 plan](../../../plans/202612/20261227/20261227_25_M33-P20_the_session_of_a_project_plan.md) (1.0.1)
 - Branch: `phase/M33-P20-session-of-a-project`
 
