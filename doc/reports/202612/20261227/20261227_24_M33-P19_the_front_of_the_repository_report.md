@@ -1,8 +1,9 @@
 # M33-P19 Report: The Front of the Repository
 
-- Status: done (2026-12-27); the owner's decision card 8 allows the commit, the push and the tag `v0.10.94`; the release stays a draft
+- Status: done (2026-12-27)
+- Published: 2026-12-27, pull request #119, main at 53a5eb04
 - Release: `lico 0.10.94`
-- Version: 1.0.0
+- Version: 1.0.1
 - Plan: [M33-P19 plan](../../../plans/202612/20261227/20261227_23_M33-P19_the_front_of_the_repository_plan.md) (1.0.0)
 - Branch: `phase/M33-P19-front-of-the-repository`
 
