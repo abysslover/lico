@@ -1,7 +1,8 @@
 # M33-P11 Report: Calls Between Sessions Can Be Read
 
 - Status: done (2026-12-27)
-- Version: 1.0.0
+- Published: 2026-12-27, pull request #111, main at 9e081257
+- Version: 1.0.1
 - Plan: [M33-P11 plan](../../../plans/202612/20261227/20261227_07_M33-P11_calls_can_be_read_plan.md) (1.0.0)
 - Branch: `phase/M33-P11-calls-can-be-read`
 - Release: `lico 0.10.86`
