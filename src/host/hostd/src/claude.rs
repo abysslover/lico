@@ -326,6 +326,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         if !notes.is_empty() {
             command.args(["--append-system-prompt", &notes.join("\n")]);
         }
+        if crate::mcp::claude_in_chrome(&shared.cfg.handoff_dir) { command.arg("--chrome"); }
         for (flag, chosen) in [("--model", &model_opt), ("--effort", &effort_opt)] {
             if let Some(value) = chosen {
                 command.args([flag, value]);

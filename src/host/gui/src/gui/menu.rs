@@ -87,6 +87,8 @@ pub enum Cmd {
     FindLlm,
     SandboxRunner,
     ToggleNativeClaude,
+    /// The conversations of Claude may work in the person's own Chrome (`M33-P16`).
+    ToggleClaudeChrome,
     ToggleNativeCodex,
     ToggleVirtualDisplay,
     StopRealScreen,
@@ -132,7 +134,7 @@ pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
         Cmd::FindLlm | Cmd::SandboxRunner | Cmd::ToggleVirtualDisplay => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
         Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleCallTab | Cmd::ToggleEvents => "Show",
-        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
+        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleClaudeChrome | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
         _ => return None,
     })
 }
@@ -336,6 +338,7 @@ impl App {
                         reason: panel_reason,
                     },
                     Entry { label: super::lang_host::label(self.ui.language), key: "", cmd: Cmd::CycleLanguage, reason: None },
+                    Entry { label: format!("Claude may use my Chrome: {}", if self.ui.claude_chrome { "on" } else { "off" }), key: "", cmd: Cmd::ToggleClaudeChrome, reason: panel_reason },
                     Entry { label: self.native_menu_label("claude"), key: "", cmd: Cmd::ToggleNativeClaude, reason: panel_reason },
                     Entry { label: self.native_menu_label("codex"), key: "", cmd: Cmd::ToggleNativeCodex, reason: panel_reason },
                 ]);
@@ -487,6 +490,7 @@ impl App {
             Cmd::ToggleFoldAnswers => self.toggle_fold_answers(),
             Cmd::FindLlm => self.llm_find_open(),
             Cmd::SandboxRunner => self.sandbox_open(),
+            Cmd::ToggleClaudeChrome => self.toggle_claude_chrome(),
             Cmd::ToggleNativeClaude => self.toggle_native("claude"),
             Cmd::ToggleNativeCodex => self.toggle_native("codex"),
             Cmd::ToggleVirtualDisplay => self.toggle_virtual_display(),
@@ -607,6 +611,18 @@ impl App {
             (_, true) => "You are asked before a session writes to another or reads it.".into(),
             (_, false) => "Sessions write to and read one another without asking you.".into(),
         });
+    }
+
+    fn toggle_claude_chrome(&mut self) {
+        let reply = self.host_call(serde_json::json!({"op": "settings.set", "claude_chrome": !self.ui.claude_chrome}));
+        if reply["ok"] == serde_json::json!(1) {
+            self.ui.claude_chrome = reply["settings"]["claude_chrome"] == serde_json::json!(true);
+            self.send("{\"op\":\"status\"}");
+            let said = if self.ui.claude_chrome { "Conversations of Claude that start from now on can work in your Chrome, signed in as you." } else { "Conversations of Claude that start from now on cannot use your Chrome." };
+            self.ui.flash = Some(said.into());
+        } else {
+            self.ui.flash = Some("Could not change the Chrome setting.".into());
+        }
     }
 
     fn toggle_notifications(&mut self) {

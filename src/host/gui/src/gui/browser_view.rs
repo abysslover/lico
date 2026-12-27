@@ -78,7 +78,7 @@ pub(crate) struct BrowserState {
     pub page_focus: bool,
     /// Where the bar was painted in the last frame (none before the first), and what its field showed.
     pub bar: Option<browser_bar::BarLayout>,
-    pub bar_text: String,
+    pub bar_text: String, pub outside: Option<[f32; 4]>, pub sites: std::collections::BTreeMap<String, String>, // the button to the person's own browser, and the page each tab was at before a sign-in
     /// What the one row under the page showed in the last frame.
     pub row: String,
     /// The person's input waits here, in order: one request is in flight and a mouse move that is not yet sent is replaced by the newer one.
@@ -497,7 +497,7 @@ impl App {
                 h = format!("{h} | composing: {}", self.preedit);
             }
         }
-        if let Some(n) = t.row["notice"].as_str() {
+        for n in t.row["notice"].as_str().into_iter().chain(self.sign_in_note()) {
             h = format!("{h} | {n}");
         }
         let drawn = (t.row["viewport"][0].as_i64().unwrap_or(0), t.row["viewport"][1].as_i64().unwrap_or(0));

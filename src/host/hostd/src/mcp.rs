@@ -220,12 +220,20 @@ const DECISION_PART: &str = "`decision` is the Dashboard (대시보드) of the p
 /// themselves, Codex by a notice of the host (`codex::after_turn::tell`).
 const WAIT_PART: &str = "Never wait with `sleep` or by looking again and again. Start a command that takes longer than about half a minute in the background (in Codex: one that still runs when your turn ends) and end your turn: its end begins your next turn by itself, and until then you can answer the person, who sees that you wait. For a file or for a process that is not yours, run `lico wait file PATH`, `lico wait change PATH` or `lico wait process PID` in the background.";
 
+/// Whether a session of Claude gets the tools of the Chrome of the person (`--chrome`, `M33-P16`), which `WEB_PART` tells it to look for.
+pub(crate) fn claude_in_chrome(handoff_dir: &std::path::Path) -> bool {
+    crate::host_settings::claude_chrome_enabled(&crate::host_settings::settings_path(handoff_dir))
+}
+
+/// What "browser" means here, said to every agent (M33-P16): the words of the person name a tool of another program, and an agent that has no tool of that name said it could not.
+const WEB_PART: &str = "When the person says browser, `/browser`, Chrome or `/claude-in-chrome`, never answer that there is no such tool. Tools `mcp__claude-in-chrome__*` (look for them with your tool search) work in the person's own Chrome, where they are signed in: take them for every site that needs a sign-in. Without them, a page that needs no sign-in is a browser tab of Lico: `pane` with `action` `open` and `kind` `browser`, or `lico browser`. For a site that needs one, ask a Claude session to do it, or say that `Claude may use my Chrome` in More, Settings turns those tools on for conversations that start after it. Stop before a sign-in, a payment and a final post or send, unless the person told you to do that very step.";
+
 /// How an agent in a terminal tab is reached (M31-P13).
 const TERMINAL_PART: &str = "Claude, Codex or agy that the person started in a terminal tab of Lico is no session, or its session is `disconnected`: look under `terminals` in the answer of `sessions`. `send` with `to` its tab id (`t2`) types the text there and presses Enter; its answer does not come to you: read the screen with `history` and `session` the same id. When `send` says `not_taken`, the program shows a question or still starts: read the screen first.";
 
 /// What a limited key is told, by the tools it reaches now.
 fn limited_instructions(on: Switches) -> String {
-    let parts = [on.decision.then_some(DECISION_PART), Some(TALK_PART), Some(TERMINAL_PART), Some(WAIT_PART), on.bot.then_some(BOT_PART)];
+    let parts = [on.decision.then_some(DECISION_PART), Some(TALK_PART), Some(TERMINAL_PART), Some(WAIT_PART), Some(WEB_PART), on.bot.then_some(BOT_PART)];
     format!("Lico session host. {}", parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
@@ -377,7 +385,7 @@ pub fn handle_scoped(body: &[u8], on: Switches, reach: Reach, run: &mut Run<'_>,
             begun();
             let asked = params.and_then(|p| p.get("protocolVersion")).and_then(Value::as_str).unwrap_or("");
             let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            let instructions = if reach == Reach::Limited { limited_instructions(on) } else if on.decision { format!("{DECISION_PART} {INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART}") } else { format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART}") };
+            let instructions = if reach == Reach::Limited { limited_instructions(on) } else if on.decision { format!("{DECISION_PART} {INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {WEB_PART}") } else { format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {WEB_PART}") };
             result(id, json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": {"name": "lico", "version": env!("CARGO_PKG_VERSION")}, "instructions": instructions}))
         }
         "ping" => result(id, json!({})),
@@ -612,14 +620,14 @@ mod tests {
             (got["result"]["instructions"].as_str().unwrap().to_string(), begun)
         };
         let (own, begun) = say(Reach::Limited);
-        assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`rename` names this session: call it at once") && !own.contains("`bot`") && own.len() < 500 + WAIT_PART.len() + TERMINAL_PART.len(), "{own}");
+        assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`rename` names this session: call it at once") && !own.contains("`bot`") && own.len() < 500 + WAIT_PART.len() + TERMINAL_PART.len() + WEB_PART.len(), "{own}");
         for word in ["create", "Call Room", "mcp__lico__"] {
             assert!(!own.contains(word), "{word}: it names nothing the program does not have: {own}");
         }
-        assert!(own.contains(WAIT_PART) && own.contains(TERMINAL_PART), "every agent is told how to wait, and how an agent in a terminal is reached");
+        assert!(own.contains(WAIT_PART) && own.contains(TERMINAL_PART) && own.contains(WEB_PART), "every agent is told how to wait, how an agent in a terminal is reached, and what a browser is");
         assert_eq!(begun, 1, "the first initialize is still told to the host");
         let (shared, _) = say(Reach::Whole);
-        assert!(shared.contains("mcp__lico__send") && shared.contains(WAIT_PART) && shared.contains(TERMINAL_PART) && !shared.contains("`bot`"), "{shared}");
+        assert!(shared.contains("mcp__lico__send") && shared.contains(WAIT_PART) && shared.contains(TERMINAL_PART) && shared.contains(WEB_PART) && !shared.contains("`bot`"), "{shared}");
     }
 
     #[test]
@@ -656,6 +664,11 @@ mod tests {
         let handoff = root.join("handoff");
         std::fs::create_dir_all(&handoff).unwrap();
         assert_eq!(Switches::read(&handoff), Switches { write: false, panes: true, bot: false, decision: false }, "no file: the panes on (the owner's answer), writing off");
+        assert!(!claude_in_chrome(&handoff), "not before the person said so");
+        crate::host_settings::update_settings(&handoff, crate::host_settings::Patch { claude_chrome: Some(true), ..Default::default() }).unwrap();
+        assert!(claude_in_chrome(&handoff));
+        crate::host_settings::update_settings(&handoff, crate::host_settings::Patch { claude_chrome: Some(false), ..Default::default() }).unwrap();
+        assert!(!claude_in_chrome(&handoff));
         crate::host_settings::update_settings(&handoff, crate::host_settings::Patch { agent_panes: Some(false), clipboard_write: Some(true), ..Default::default() }).unwrap();
         assert_eq!(Switches::read(&handoff), Switches { write: true, panes: false, bot: false, decision: false });
         crate::host_settings::update_settings(&handoff, crate::host_settings::Patch { agent_panes: Some(true), ..Default::default() }).unwrap();

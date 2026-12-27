@@ -63,6 +63,8 @@ pub struct Patch<'a> {
     pub chat_verbosity: Option<&'a str>,
     /// Whether the Call tab stands in the tab row (`M33-P15`): it does by default.
     pub call_tab: Option<bool>,
+    /// Whether a session of Claude is connected to the Chrome of the person (`M33-P16`): only when they said so, for that browser is signed in as them.
+    pub claude_chrome: Option<bool>,
 }
 
 impl<'a> Patch<'a> {
@@ -89,6 +91,7 @@ impl<'a> Patch<'a> {
             language: map.get("language").and_then(Value::as_str),
             chat_verbosity: map.get("chat_verbosity").and_then(Value::as_str),
             call_tab: map.get("call_tab").and_then(Value::as_bool),
+            claude_chrome: map.get("claude_chrome").and_then(Value::as_bool),
         }
     }
 }
@@ -268,6 +271,11 @@ pub fn agent_talk_allowed(path: &Path) -> bool {
     }
 }
 
+/// Whether Claude is started with its connection to the Chrome of the person (`M33-P16`). Only a file that says `true` is yes.
+pub fn claude_chrome_enabled(path: &Path) -> bool {
+    read_object(path).is_some_and(|map| map.get("claude_chrome") == Some(&Value::Bool(true)))
+}
+
 /// Whether desktop notifications (`notify-send`) are on, judged now from `path`. Default `true`; `false` when set to boolean `false` in a valid file.
 pub fn notifications_enabled(path: &Path) -> bool {
     read_object(path).map_or(true, |map| map.get("notifications") != Some(&Value::Bool(false)))
@@ -405,6 +413,9 @@ pub fn status_json(handoff_dir: &Path) -> Value {
     if read_object(&path).is_some_and(|map| map.get("call_tab") == Some(&json!(false))) {
         out["call_tab"] = json!(false); // only when it is not the default, as the theme
     }
+    if claude_chrome_enabled(&path) {
+        out["claude_chrome"] = json!(true);
+    }
     if let PanesState::Paused { secs_left } = agent_panes_state(&path) {
         out["agent_panes_paused"] = json!(secs_left); // only while paused; `agent_panes` is false then, which is what an older window reads
     }
@@ -474,6 +485,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         && patch.language.is_none()
         && patch.chat_verbosity.is_none()
         && patch.call_tab.is_none()
+        && patch.claude_chrome.is_none()
     {
         return Err("bad_request");
     }
@@ -608,14 +620,12 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         }
         None => {}
     }
-    match patch.call_tab {
-        Some(true) => {
-            map.remove("call_tab");
+    for (key, value, usual) in [("call_tab", patch.call_tab, true), ("claude_chrome", patch.claude_chrome, false)] {
+        match value {
+            Some(value) if value != usual => drop(map.insert(key.into(), json!(value))),
+            Some(_) => drop(map.remove(key)), // (only what is not the default is kept)
+            None => {}
         }
-        Some(false) => {
-            map.insert("call_tab".into(), json!(false));
-        }
-        None => {}
     }
     if let Some(px) = patch.font_px {
         map.insert("font_px".into(), json!(px));

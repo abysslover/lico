@@ -155,6 +155,7 @@ SETTINGS_BODY = _obj(
         "show_hidden": {"type": BOOL},
         "fold_answers": {"type": BOOL},    # whether the transcript begins an agent answer and a peer text folded (M25-P09, default false since M29-P10): off by default, the host says it only when it is on
         "call_tab": {"type": BOOL},    # false: the person hid the Call tab (M33-P15); shown by default, the host says it only when it is not
+        "claude_chrome": {"type": BOOL},    # true: sessions of Claude are connected to the Chrome of the person (M33-P16); off by default, the host says it only when it is on
         "agent_panes": {"type": BOOL},    # whether an agent is offered the `pane` tool (M24-P05b): on by default, the host always says; false while paused (M24-P07) too
         "agent_talk": {"type": BOOL},    # false: a send to and a read of another session ask the person (M31-P07j); allowed by default, the host says it only when it is not
         "agent_panes_paused": {"type": INT, "minimum": 1, "maximum": 300},    # only while the person has paused it (the stop key, M24-P07): the seconds left
@@ -598,6 +599,7 @@ REQUESTS = {
             "show_hidden": {"type": BOOL},
             "fold_answers": {"type": BOOL},
             "call_tab": {"type": BOOL},
+            "claude_chrome": {"type": BOOL},
             "dir_history": {"type": "array", "max_items": MAX_DIR_NAV, "items": DIR_HISTORY_ITEM},
             "dir_history_idx": {"type": INT, "minimum": 0, "maximum": MAX_DIR_NAV - 1},
             "dir_bookmarks": {"type": "array", "max_items": MAX_DIR_NAV, "items": DIR_BOOKMARK_ITEM},
@@ -765,6 +767,7 @@ def validate_request(op: str, message: dict) -> list[str]:
             "show_hidden",
             "fold_answers",
             "call_tab",
+            "claude_chrome",
             "dir_history",
             "dir_history_idx",
             "dir_bookmarks",

@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.18: the specification
+# lico-gui-primitives 0.0.19: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.19: The Korean text of the line about the Chrome of the person, of the button "Open in your own browser" and of the sentence about a refused sign-in (M33-P16).
 
 0.0.18: The picture of a telephone; a press on the Call tab, on a call and on a name in its column; two colours that are the same in both looks (M33-P15).
 

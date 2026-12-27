@@ -124,10 +124,12 @@ def test_claude_input_and_approval_reach_the_provider_exactly_once_and_a_stale_t
             conn.call(op="input", session=sid, generation=generation, request_id="boom", text="crash")
             wait_for(lambda: status_of(conn, sid)["state"] == "disconnected")
             assert conn.call(op="input", session=sid, generation=generation, request_id="after", text="x")["error"] == "session_disconnected"
+            assert conn.call(op="settings.set", claude_chrome="yes")["error"] == "bad_request" and conn.call(op="settings.set", claude_chrome=True)["ok"] == 1
             resumed = conn.call(op="session.resume", session=sid, generation=generation)
             assert resumed["ok"] == 1 and resumed["generation"] == generation + 1
             argv_lines = lambda: [json.loads(l[5:]) for l in lines_of(received) if l.startswith("ARGV ")]
             argvs = wait_for(lambda: argv_lines() if len(argv_lines()) == 2 else None)       # the new process logs its arguments when it starts
+            assert "--chrome" not in argvs[0] and "--chrome" in argvs[1]      # only when the person said so (M33-P16)
             assert "--resume" not in argvs[0] and argvs[1][argvs[1].index("--resume") + 1] == first_session
             assert conn.call(op="input", session=sid, generation=generation, request_id="old", text="x")["error"] == "stale_generation"
             assert len([m for m in sent_users(received) if user_text(m) == "crash"]) == 1

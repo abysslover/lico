@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.91 — 2026-12-27 (`M33-P16`)
+
+- **Claude may use your own Chrome:** a switch under More, Settings (`lico settings --claude-chrome on`). A session of Claude that starts with it reaches the Chrome you have open, where you are signed in, through the extension "Claude" of that browser. Off until you turn it on.
+- **Every agent knows what "browser" means:** the words Lico gives a new session, and the skill `lico`, say which browser is for what, so that `/browser` or "Chrome" is no longer answered with "no such tool". Before a sign-in, a payment and a final post they stop and ask.
+- **"Open in your own browser"** at the right end of the bar of a browser tab opens the page there. When Google refuses to sign a person in, the tab says so and what to press.
+- `lico-gui-primitives 0.0.19`, `lico-host-fs 0.0.13`, `lico-cli 0.0.22`.
+
 ## 0.10.90 — 2026-12-27 (`M33-P15`)
 
 - **The Call tab is always there,** at the right end of the tab row, also while no session talks with another. It opens the call of the conversation in front, or says how to call a session by `@name`.

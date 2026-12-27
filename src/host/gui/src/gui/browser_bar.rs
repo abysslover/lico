@@ -14,6 +14,9 @@ use super::super::ui::icons::{self, Icon};
 use super::super::App;
 use super::BrowserJob;
 
+#[path = "browser_outside.rs"]
+mod browser_outside;
+
 const BAR_BG: u32 = 0xFF18_1E26;
 const BTN_BG: u32 = 0xFF23_2E3E;
 const FIELD_BG: u32 = 0xFF10_151C;
@@ -109,6 +112,9 @@ impl App {
     /// field gives it the keys with the whole address selected when the page had them (when it has them already, the editor's own mouse code places the caret).
     pub(super) fn browser_bar_button(&mut self, pressed: bool) -> bool {
         let Some(l) = self.ui.browser.bar.filter(|_| self.browser_active()) else { return false };
+        if self.outside_button(pressed) {
+            return true;
+        }
         let Some(h) = hit(&l, self.ui.mouse.0 as f32, self.ui.mouse.1 as f32) else { return false };
         match h {
             BarHit::Field if pressed && self.ui.browser.page_focus => self.browser_focus_address(),
@@ -137,11 +143,13 @@ impl App {
     /// Paints the bar over the first line of the view (`top` to `bottom`, from `x0` to the window's right edge, less a margin).
     pub(super) fn browser_paint_bar(&mut self, buf: &mut [u32], width: usize, height: usize, x0: f32, top: f32, bottom: f32) {
         let s = self.ui.scale.max(1.0);
-        let l = layout([x0, top, (width as f32 - 4.0 * s).max(x0), bottom], s);
+        let mut bar = [x0, top, (width as f32 - 4.0 * s).max(x0), bottom];
+        controls::fill(buf, width, height, bar, BAR_BG);
+        self.paint_outside(buf, width, height, &mut bar);
+        let l = layout(bar, s);
         self.ui.browser.bar = Some(l);
         let focused = !self.ui.browser.page_focus;
         let enabled = self.ui.browser.active.is_some();
-        controls::fill(buf, width, height, l.bar, BAR_BG);
         controls::fill(buf, width, height, l.field, if focused { FOCUS_EDGE } else { FIELD_EDGE });
         let b = s.round().max(1.0);
         let inner = [l.field[0] + b, l.field[1] + b, l.field[2] - b, l.field[3] - b];
@@ -215,7 +223,7 @@ impl App {
         let b = &self.ui.browser;
         match &b.bar {
             Some(l) if self.browser_active() => json!({
-                "back": l.back, "forward": l.forward, "reload": l.reload, "field": l.field, "text": b.bar_text, "focus": !b.page_focus, "enabled": b.active.is_some(),
+                "back": l.back, "forward": l.forward, "reload": l.reload, "field": l.field, "text": b.bar_text, "focus": !b.page_focus, "enabled": b.active.is_some(), "outside": b.outside,
                 "caret": self.ed.caret, "selection": self.ed.selected_text(),
             }),
             _ => Value::Null,

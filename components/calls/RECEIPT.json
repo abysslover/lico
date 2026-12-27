@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 17.0,
-    "peak_mib": 36.8,
-    "wall_s": 0.7
+    "compile_s": 14.0,
+    "peak_mib": 11.1,
+    "wall_s": 0.66
   },
   "date": "2026-12-27",
-  "hash": "c05428a6a36062c20dfb939728a75fee6b170295ccdb76abffc6268c3afde954",
+  "hash": "1f235a1e80ab44ef55ff2073ccd38d21c9cb4d439264aca8b99dfbb069655621",
   "inputs": {
     "dependencies": [
       {
@@ -38,7 +38,7 @@
         "name": "lico-util"
       },
       {
-        "hash": "00492f826c2140ac828032348b1a1a54d4302bcc8af92e3355424e39bb552602",
+        "hash": "cae393f4a89e52c4ab17b2db9d4761913f828c9e9bdf32f0739bf7111bbfa2d9",
         "name": "lico-chats (dev)"
       }
     ],
@@ -154,7 +154,7 @@
     "ignored": 0,
     "passed": 143
   },
-  "surface_hash": "7557757bae918979bb9dc63f5db950959a840e15f916d708e92d5e035386e808",
+  "surface_hash": "ce8791b8fe40829096fb1ddd4f831b4b6858161e71757b3fb8121f1e794fe285",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.22"
 }
