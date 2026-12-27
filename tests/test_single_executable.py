@@ -77,7 +77,7 @@ def test_the_single_executable_runs_every_role_alone_in_an_empty_directory():
         for form in ("version", "--version"):
             line = run(exe, env, form).stdout.strip()                       # the package version as it is, the commit it was built from, and the build id
             assert re.fullmatch(r"lico \S+ \(commit ([0-9a-f]{7,}(-dirty)?|unknown), build [0-9a-f]{16}\)", line), line
-            assert line.startswith("lico 0.10.88 (commit "), line             # 0.10.88: no permission window
+            assert line.startswith("lico 0.10.89 (commit "), line             # 0.10.89: who speaks to whom is seen by colour, a mark says what opens, files open in the Call tab
         # with nothing after it and no terminal (an agent, a script): the common commands, and no window; `help` has every command
         assert run(exe, dict(env, DISPLAY=":0")).stdout == run(exe, env, "-h").stdout == run(exe, env, "--help").stdout
         brief, every = run(exe, env).stdout, run(exe, env, "help").stdout

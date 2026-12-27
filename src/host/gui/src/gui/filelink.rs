@@ -424,15 +424,20 @@ pub(crate) fn under(buffer: &Buffer, (x, y): (f32, f32)) -> Option<(usize, usize
 }
 
 impl App {
-    /// Where names are looked for in this frame: a conversation of the workbench (one on another computer has only web addresses); none for a panel, the browser, a terminal tab or the Call
-    /// Room.
+    /// Where names are looked for in this frame: a conversation of the workbench (one on another computer has only web addresses) or a call; none for a panel, the browser or a terminal tab.
     pub(crate) fn file_link_ctx(&self, panel: bool) -> Option<Ctx> {
         // (a browser tab and a terminal tab are shown only with no session selected: there is no row for them, so they have no names either)
-        if !self.ui.workbench || panel || self.active_call_header().is_some() {
+        if !self.ui.workbench || panel {
             return None;
         }
-        let row = self.selected_row()?;
+        let row = if self.active_call_open() { self.call_speaker(self.raw_under_pointer())? } else { self.selected_row()? };
         Some(Ctx { cwd: row.cwd.clone(), home: std::env::var("HOME").unwrap_or_default(), elsewhere: !row.ssh_host.is_empty() })
+    }
+
+    /// The line of the conversation the pointer is on.
+    fn raw_under_pointer(&self) -> Option<usize> {
+        let y = self.ui.mouse.1 as f32;
+        self.ui.hit_lines.iter().find(|line| y >= line.0 && y < line.1).map(|line| line.2)
     }
 
     /// The dump's `links`: the hover and, for the names in the rows on the screen (looked at or not), where each stands in the window.
@@ -466,6 +471,9 @@ impl App {
 
     /// The pointer moved: the name under it from the last frame, the pointer a hand over one. True when the picture must be drawn again.
     pub(crate) fn file_link_moved(&mut self) -> bool {
+        if self.active_call_open() && self.ui.links.ctx.is_some() {
+            self.ui.links.ctx = self.file_link_ctx(false); // (the message under the pointer may be the other session's, which is in another folder)
+        }
         let Some(view) = self.view.as_ref() else { return false };
         let changed = self.ui.links.refresh(&view.buffer, &self.ui.hit_lines, self.ui.mouse);
         self.file_link_pointer();

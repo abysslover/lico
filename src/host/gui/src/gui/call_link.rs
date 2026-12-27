@@ -1,9 +1,10 @@
-//! `M33-P11`: a line of the conversation that says that another session wrote is a link to the Call tab of the two sessions, at that message. The chat keeps the one line (who, when, how much), so
+//! `M33-P11`: a line of the conversation that says that another session wrote (or, M33-P14, that this one wrote to another) is a link to the Call tab of the two sessions, at that message. The chat keeps the one line (who, when, how much), so
 //! that a long message never fills it; the whole text is read in the tab. The line itself seldom carries the number of the call, so the call is the one between this session and the session the line
 //! names; and the message in it is the one of that session with the same size and the nearest time.
 //! The right-click menu of the chat has the calls of the session as well (`chatmenu.rs`).
 
 use super::panel::sendto::{extract_call_id7, header_look, Look};
+use super::transcript::{ROLE_BOX_BOT, ROLE_BOX_TOP, ROLE_PEER_BG, ROLE_USER_BG, STYLE_USER};
 use super::App;
 
 /// What the line of a message says of it: the short id of the session that wrote (none when the person had it said), when, and how much
@@ -28,7 +29,7 @@ fn short_id(word: &str, first: char) -> bool {
 
 /// The message a header line stands for; none for a line that is no header of a session.
 pub(crate) fn spot_of(line: &str) -> Option<Spot> {
-    if !matches!(header_look(line)?, Look::Session(_)) {
+    if !matches!(header_look(line)?, Look::Session(_) | Look::Sent(_)) {
         return None;
     }
     let body = line.strip_suffix(']')?;
@@ -46,6 +47,21 @@ fn person_spot(line: &str) -> Option<Spot> {
     let (who, clock) = line.strip_prefix(">> [")?.strip_suffix(']')?.rsplit_once(" | ")?;
     (clock.len() == 5).then_some(())?;
     Some(Spot { peer: None, minute: minute_of(clock)?, size: if who.contains(" via ") { VIA.into() } else { String::new() } })
+}
+
+/// What the person said in a call is theirs, also after a message of an agent (whose card would go on over it), and each message is a block of its own.
+pub(crate) fn the_person_speaks(call: &mut [(usize, i64, String, u16)]) {
+    let mut theirs = false;
+    for at in 0..call.len() {
+        let first = person_spot(&call[at].2).is_some();
+        theirs = first || theirs && call[at].2.starts_with(">>") && header_look(&call[at].2).is_none();
+        if theirs {
+            if first && at > 0 && call[at - 1].3 & ROLE_PEER_BG != 0 {
+                call[at - 1].3 |= ROLE_BOX_BOT; // the card before it ends here
+            }
+            call[at].3 = STYLE_USER | ROLE_USER_BG | if first { ROLE_BOX_TOP } else { 0 };
+        }
+    }
 }
 
 /// The time between two clock times, over midnight as well.
@@ -91,7 +107,7 @@ impl App {
         let view = self.view.as_ref()?;
         for i in (0..=raw_idx).rev() {
             let (_, line) = view.lines.get(i)?;
-            if !(line == ">>" || line.starts_with(">> ")) {
+            if !([">>", "<<"].contains(&line.as_str()) || line.starts_with(">> ") || line.starts_with("<< ")) {
                 return None;
             }
             if header_look(line).is_some() {
@@ -101,13 +117,25 @@ impl App {
         None
     }
 
+    /// The row of the session that wrote the line `raw_idx` of the call in front, whose folder the names in it are of; for a line of the person, or none, the first of the two that is there.
+    pub(crate) fn call_speaker(&self, raw_idx: Option<usize>) -> Option<&super::ui::Row> {
+        let id = self.ui.calls.active_call.as_ref()?;
+        let summary = self.ui.sidebar.calls.summaries.iter().find(|c| &c.call_id == id);
+        let detail = self.ui.calls.details.get(id);
+        let (a, b) = detail.map(|d| (&d.session_a, &d.session_b)).or_else(|| summary.map(|c| (&c.session_a, &c.session_b)))?;
+        let who = raw_idx.and_then(|raw| self.header_over(raw)).and_then(|head| spot_of(&head)).and_then(|spot| spot.peer);
+        let row = |of: &String| self.ui.rows.iter().find(|r| &r.session == of);
+        let wrote = |of: &&String| who.as_deref().is_some_and(|peer| of.starts_with(peer));
+        [a, b].into_iter().find(wrote).and_then(row).or_else(|| row(a)).or_else(|| row(b))
+    }
+
     /// A stationary click on line `raw_idx` of a conversation: when the line, or the header over it, says that another session wrote, the Call tab of the two opens at that message.
     pub(crate) fn try_jump_call_from_line(&mut self, raw_idx: usize) -> bool {
         if self.active_call_open() || self.ui.panel.is_some() || self.session.is_empty() {
             return false;
         }
         let Some(head) = self.header_over(raw_idx) else { return false };
-        let Some(spot) = spot_of(&head) else { return false };
+        let Some(mut spot) = spot_of(&head) else { return false };
         let named = extract_call_id7(&head);
         let calls = &self.ui.sidebar.calls.summaries;
         let found = calls.iter().find(|c| named.is_some_and(|id| c.call_id.starts_with(id))).or_else(|| {
@@ -116,6 +144,9 @@ impl App {
             calls.iter().filter(other).max_by_key(|c| c.updated_at)
         });
         let Some(id) = found.map(|c| c.call_id.clone()) else { return false };
+        if matches!(header_look(&head), Some(Look::Sent(_))) {
+            spot.peer = Some(self.session.chars().take(7).collect()); // the line names whom it was sent to; in the call it is a message of this session
+        }
         self.ui.sel = None;
         self.open_call_tab(&id);
         self.ui.calls.go_to = Some(spot);
@@ -163,7 +194,7 @@ const MOST: usize = 12;
 
 /// Whether the text of a row on the screen names one of `marks`: it is then a link.
 pub(crate) fn names_a_call(text: &str, marks: &[String]) -> bool {
-    text.contains(">> [") && marks.iter().any(|m| text.contains(&format!("({m})")) || text.contains(&format!("| call {m} ")))
+    (text.contains(">> [") || text.contains("<< [")) && marks.iter().any(|m| text.contains(&format!("({m})")) || text.contains(&format!("| call {m} ")))
 }
 
 #[cfg(test)]

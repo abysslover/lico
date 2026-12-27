@@ -14,8 +14,15 @@ use crate::blocks::{kind_of, Kind};
 pub use crate::header::{header_look, HeaderLook};
 use crate::TranscriptHost;
 
-pub const USER_INK: Color = Color::rgb(0x82, 0xCA, 0xFF);
-pub const USER_BG: u32 = 0xFF15_2232;
+// Who speaks to whom, by the colour (the owner's words of 2026-12-27): the agent to the person on the plain ground; another session to this one teal; this session to another one
+// pale yellow; the person pale orange, which stands out most. The light look mirrors the lightness and keeps the hue.
+pub const USER_INK: Color = Color::rgb(0xFF, 0xD2, 0xAA);
+pub const USER_BG: u32 = 0xFF46_260F;
+pub const SENT_INK: Color = Color::rgb(0xF3, 0xE4, 0xA6);
+pub const SENT_LEAD_INK: Color = Color::rgb(0xC9, 0xA2, 0x27);
+pub const SENT_BG: u32 = 0xFF2E_280A;
+pub const SENT_BORDER: u32 = 0xFF5A_4E1A;
+pub const SENT_RAIL: u32 = 0xFFC9_A227;
 pub const PEER_INK: Color = Color::rgb(0xA7, 0xF3, 0xD0);
 pub const PEER_LEAD_INK: Color = Color::rgb(0x38, 0xB2, 0xAC);
 pub const PEER_BG: u32 = 0xFF11_292B;
@@ -63,12 +70,15 @@ pub const ROLE_TOOL_FOLDED: u16 = 1 << 10;
 pub const ROLE_TOOL_HEAD: u16 = 1 << 11;
 /// The line of a block of the person, a peer or the agent that the person folded (`M24-P11c`): it keeps the role of the block's first line.
 pub const ROLE_BLOCK_FOLDED: u16 = 1 << 12;
+/// A line of what this session sent to another one (M33-P14).
+pub const ROLE_SENT_BG: u16 = 1 << 13;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LineKind {
     ControlEvent,
     ErrorNote,
     User,
+    Sent,
     Tool,
     Agent,
 }
@@ -119,6 +129,8 @@ pub fn classify(text: &str) -> LineKind {
     }
     if text == ">>" || text.starts_with(">> ") {
         LineKind::User
+    } else if text == "<<" || text.starts_with("<< ") {
+        LineKind::Sent
     } else if text == "$" || text.starts_with("$ ") || text == ">" || text.starts_with("> ") {
         LineKind::Tool
     } else {
@@ -206,12 +218,24 @@ pub fn default_role(text: &str) -> u16 {
                     STYLE_USER
                 }
             }
+            LineKind::Sent => STYLE_AGENT | ROLE_SENT_BG,
             LineKind::Tool => STYLE_TOOL | ROLE_BOX,
             LineKind::ControlEvent => STYLE_TOOL,
             LineKind::ErrorNote => STYLE_ERROR,
             LineKind::Agent => STYLE_AGENT,
         }
     }
+}
+
+/// Where the paragraph `@NAME text` that begins at line `at` ends, when it was sent to that session as a message: the lines of it that was delivered follow as a block of their own, and the same
+/// words twice would leave the person to guess which of the two is for them. One that was not sent (no such session, or the turn still runs) stays the agent's words.
+fn sent_mention_end(view_lines: &VecDeque<(i64, String)>, at: usize, raw_end: usize) -> Option<usize> {
+    let named = view_lines[at].1.strip_prefix('@')?.trim_start_matches(['"', '\'']);
+    let rest = || view_lines.iter().enumerate().take(raw_end.min(at + 2000)).skip(at + 1).map(|(i, (_, text))| (i, text.as_str()));
+    let begins_input = |t: &str| matches!(t, "[turn started]" | "[peer turn started]" | "[peer reply]" | "[host notice]") || is_user_prompt(t);
+    rest().take_while(|(_, t)| !begins_input(t)).find(|(_, t)| matches!(header_look(t), Some(HeaderLook::Sent(name)) if named.starts_with(&t[name.clone()])))?;
+    let ends = |t: &str| t.trim().is_empty() || t.starts_with('@') || t.starts_with("```") || t.starts_with("~~~") || classify(t) != LineKind::Agent;
+    rest().find(|(_, t)| ends(t)).map(|(i, _)| i)
 }
 
 /// Scan `view_lines[..raw_end]` in raw order (so hidden `[exit 0]` still closes an open `$ <cmd>` output span) and return
@@ -249,7 +273,17 @@ pub fn compute_visible_transcript_with(
                     .and_then(|s| s.split_once(']'))
                     .is_some_and(|(note, after)| (after.is_empty() || after.starts_with(' ')) && fold_marker(note)))
     };
+    let mut skip_to = 0;
     for (i, (seq, text)) in view_lines.iter().take(raw_end).enumerate() {
+        if i < skip_to {
+            continue;
+        }
+        if classify(text) == LineKind::Sent {
+            // also in the turn of a peer, whose own lines are hidden: to whom the session wrote is always seen
+            (in_cmd, in_peer_card, in_peer_echo, in_host_notice) = (false, false, false, false);
+            out.push((i, *seq, text.clone(), default_role(text)));
+            continue;
+        }
         if !text.starts_with(lico_text::leads::TAG) {
             if text == "[peer turn started]" {
                 in_peer_turn = true;
@@ -355,6 +389,12 @@ pub fn compute_visible_transcript_with(
             }
             in_peer_card = false;
         }
+        if !show_events && !in_cmd && text.starts_with('@') {
+            if let Some(end) = sent_mention_end(view_lines, i, raw_end) {
+                skip_to = end;
+                continue;
+            }
+        }
         let mut display_text = text.clone();
         if !show_events && !in_cmd && kind == LineKind::Agent && !text.starts_with(lico_text::leads::TAG) {
             let Some(cleaned) = host.strip_call_done_display_line(text) else { continue };
@@ -400,6 +440,11 @@ fn assign_card_borders(out: &mut [(usize, i64, String, u16)], starts_peer_card: 
             let prev_same = idx > 0 && (out[idx - 1].3 & ROLE_PEER_BG != 0) && !starts_peer_card(&out[idx].2);
             let next_same = idx + 1 < out.len() && (out[idx + 1].3 & ROLE_PEER_BG != 0) && !starts_peer_card(&out[idx + 1].2);
             set_border_bits(&mut out[idx].3, !prev_same, !next_same);
+        } else if out[idx].3 & ROLE_SENT_BG != 0 {
+            let starts = |t: &str| header_look(t).is_some();
+            let prev_same = idx > 0 && (out[idx - 1].3 & ROLE_SENT_BG != 0) && !starts(&out[idx].2);
+            let next_same = idx + 1 < out.len() && (out[idx + 1].3 & ROLE_SENT_BG != 0) && !starts(&out[idx + 1].2);
+            set_border_bits(&mut out[idx].3, !prev_same, !next_same);
         }
     }
 }
@@ -421,6 +466,15 @@ fn set_border_bits(role: &mut u16, top: bool, bot: bool) {
 /// hiding all tool, shell command, patch, and pane execution cards (`ROLE_BOX`).
 pub fn filter_chat_only(entries: Vec<(usize, i64, String, u16)>) -> Vec<(usize, i64, String, u16)> {
     entries.into_iter().filter(|e| e.3 & ROLE_BOX == 0).collect()
+}
+
+/// What the look of a line has besides its style: the same words of another session, or sent to one, have their own colours (M33-P14).
+pub fn whose(role: u16) -> u8 {
+    match kind_of(role) {
+        crate::blocks::Kind::Peer => 64,
+        crate::blocks::Kind::Sent => 128,
+        _ => 0,
+    }
 }
 
 /// Apply role-specific ink color to a shaped `AttrsList` while keeping every per-character font span intact.
@@ -473,6 +527,7 @@ pub fn tint_role(list: AttrsList, text: &str, role: u16) -> AttrsList {
     let is_peer = role & ROLE_PEER_BG != 0;
     let col = match style {
         _ if role & ROLE_BLOCK_FOLDED != 0 => TOOL_FOLD_INK,
+        _ if role & ROLE_SENT_BG != 0 => SENT_INK,
         STYLE_USER if is_peer => PEER_INK,
         STYLE_USER => USER_INK,
         STYLE_CMD => CMD_TEXT_INK,
@@ -484,7 +539,7 @@ pub fn tint_role(list: AttrsList, text: &str, role: u16) -> AttrsList {
         STYLE_TOOL_HEAD => TOOL_HEAD_INK,
         _ => AGENT_INK,
     };
-    let badge = badge_span(style, is_peer, text);
+    let badge = if role & ROLE_SENT_BG != 0 { text.starts_with("<<").then_some((2, SENT_LEAD_INK)) } else { badge_span(style, is_peer, text) };
     let mut out = AttrsList::new(&list.defaults().color(col));
     for (range, attrs) in list.spans_iter() {
         out.add_span(range.clone(), &attrs.as_attrs().color(col));
@@ -513,7 +568,7 @@ pub struct Canvas<'a> {
     pub hint_y: i32,
 }
 
-/// Paint user prompt backgrounds (`USER_BG`), inter-session peer banners (`PEER_BG`), and bordered command/tool execution cards (`CMD_BG`).
+/// Paint user prompt backgrounds (`USER_BG`), what another session wrote (`PEER_BG`) and what was sent to one (`SENT_BG`), and bordered command/tool execution cards (`CMD_BG`).
 /// During `scroll::Shift` (`cleared == Some(rows)`), only newly cleared pixel rows are painted and card borders test unclipped `raw_r0`/`raw_r1`
 /// so shifted pixels match full repaints pixel-for-pixel.
 pub fn paint_transcript_decorations(
@@ -536,7 +591,7 @@ pub fn paint_transcript_decorations(
     let bx1 = edge.saturating_sub(pad_r).max(bx0);
     for &(y0, y1, _raw_idx, role) in hit_lines {
         let reply = look.response && kind_of(role) == Kind::Response;
-        if role & (ROLE_USER_BG | ROLE_PEER_BG | ROLE_BOX) == 0 && !reply {
+        if role & (ROLE_USER_BG | ROLE_PEER_BG | ROLE_SENT_BG | ROLE_BOX) == 0 && !reply {
             continue;
         }
         let raw_r0 = y0.floor() as i32;
@@ -554,15 +609,16 @@ pub fn paint_transcript_decorations(
                 buf[row_start + x0..row_start + edge].fill(tone(USER_BG));
             } else if reply {
                 buf[row_start + x0..row_start + edge].fill(tone(RESPONSE_BG));
-            } else if role & ROLE_PEER_BG != 0 {
+            } else if role & (ROLE_PEER_BG | ROLE_SENT_BG) != 0 {
+                let (ground, border, rail) = if role & ROLE_SENT_BG != 0 { (SENT_BG, SENT_BORDER, SENT_RAIL) } else { (PEER_BG, PEER_BORDER, PEER_RAIL) };
                 if bx0 < bx1 {
                     let top_edge = (role & ROLE_BOX_TOP != 0) && py == raw_r0;
                     let bot_edge = (role & ROLE_BOX_BOT != 0) && py == raw_r1 - 1;
-                    buf[row_start + bx0..row_start + bx1].fill(tone(if top_edge || bot_edge { PEER_BORDER } else { PEER_BG }));
+                    buf[row_start + bx0..row_start + bx1].fill(tone(if top_edge || bot_edge { border } else { ground }));
                     let rx1 = (bx0 + rail_w).min(bx1);
-                    buf[row_start + bx0..row_start + rx1].fill(tone(PEER_RAIL));
+                    buf[row_start + bx0..row_start + rx1].fill(tone(rail));
                     if bx1 > bx0 + 1 {
-                        buf[row_start + bx1 - 1] = tone(PEER_BORDER);
+                        buf[row_start + bx1 - 1] = tone(border);
                     }
                 }
             } else if role & ROLE_BOX != 0 && bx0 < bx1 {

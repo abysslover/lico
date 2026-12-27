@@ -9,8 +9,8 @@ use crate::{clip, sanitize};
 
 pub const TAG: &str = "[agent] ";
 
-/// Leads of a person's text, a command and its output. A lead counts when a space or the end of the record follows it.
-const LEADS: &[&str] = &[">>", "$", ">"];
+/// Leads of a person's text, of what the session sent to another one (`<<`, M33-P14), a command and its output. A lead counts when a space or the end of the record follows it.
+const LEADS: &[&str] = &[">>", "<<", "$", ">"];
 /// The host's own notes, whole bracket texts (`[session started] model=…` is one of them).
 const NOTES: &[&str] = &[
     "session started", "session closed", "provider reconnected", "provider disconnected", "tool", "tool error", "error", "patch", "input refused",
@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn a_line_that_begins_like_a_record_of_the_host_is_reserved_wherever_the_invisible_characters_stand() {
         for line in [
-            ">> x", "$ x", "> x", ">>", "$", ">", "> > x", "[turn completed]", "[turn started]", "[turn failed] why", "[exit 0]", "[exit unknown]",
+            ">> x", "<< x", "<<", "$ x", "> x", ">>", "$", ">", "> > x", "[turn completed]", "[turn started]", "[turn failed] why", "[exit 0]", "[exit unknown]",
             "[session started] model=m", "[session closed]", "[provider reconnected]", "[provider disconnected]", "[tool] Bash", "[tool pane] done", "[tool alpha] refused", "[tool sessions] waiting for the person", "[tool error]", "[error] e", "[patch] 2 change(s)",
             "[input refused] r", "[account changed]", "[account issue] i", "[3 more lines, 10 bytes not shown; the agent received all of it]", "[1 more line, 5 bytes not shown]",
             "[a long line is cut after 2048 bytes; 3 bytes not shown]", "[log recovered: 12 byte(s) of a damaged tail and 1 segment(s) set aside]",
@@ -145,7 +145,7 @@ mod tests {
             assert!(reserved(line), "{line:?} must be reserved");
         }
         for line in [
-            "", "plain", "a>> x", ">>x", "$HOME", "$x", ">x", ">>> x", "[1] list", "[x] done", "[toolx] done", "[tool pane]x", "[turn]", "[turnx completed]", "[turn completed]x", "[exit]", "[error", "[log recovered]", "[log recovery]",
+            "", "plain", "a>> x", ">>x", "$HOME", "$x", ">x", ">>> x", "<<EOF", "<x", "[1] list", "[x] done", "[toolx] done", "[tool pane]x", "[turn]", "[turnx completed]", "[turn completed]x", "[exit]", "[error", "[log recovered]", "[log recovery]",
             "[agent] >> x", "[agent] $ x", "\u{00ad}[agent] > x", ">\u{00a0}x",
         ] {
             assert!(!reserved(line), "{line:?} must not be reserved");

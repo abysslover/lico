@@ -99,7 +99,7 @@ def test_wheel_and_page_keys_move_by_rows_as_shown_keep_what_is_in_sight_and_the
             # page keys up through the store to the first saying: the screen is full at every stop (never blank rows below the last line), and at the top it is the first question and what follows
             for _ in range(60):
                 state = settled(client, sid)
-                if state["screen"][0] == ">> question 0" and len(state["screen"]) == state["fill"][0]:       # (while older words are shown a line says so and takes one row)
+                if state["screen"][0] == "|  question 0" and len(state["screen"]) == state["fill"][0]:       # (while older words are shown a line says so and takes one row)
                     break
                 assert not state["unfilled"], ("a screen with blank rows while the person was looking up", state["fill"], len(state["screen"]), state["first_seq"])
                 before_press = state["screen"][-30:]

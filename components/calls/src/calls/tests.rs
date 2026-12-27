@@ -388,6 +388,9 @@ fn empty_created_session_arms_peer_turn_and_relays_reply_back_to_caller_while_cr
     let detail = crate::call_room::op_get(&w.shared, &cid).unwrap();
     assert_eq!(detail["call"]["entries"].as_array().unwrap().len(), 2);
     assert_eq!(detail["call"]["entries"][1]["text"], "받았음");
+    let lines = w.with(TWO, |s| s.snapshot()["lines"].as_array().unwrap().clone());
+    let sent: Vec<&str> = lines.iter().filter_map(|row| row[1].as_str()).filter(|line| line.starts_with("<<")).collect();
+    assert!(matches!(sent[..], [head] if head.starts_with("<< [to session 'Claude-Left' (s012345) | ") && head.ends_with(" | 9 B]")), "the answer that was sent is one line, its text is in the history already: {sent:?}");
 }
 
 #[test]
@@ -440,7 +443,7 @@ fn explicit_peer_send_while_caller_is_busy_defers_transcript_card_below_active_t
     // Now the deferred `[peer reply from ...]` arrives cleanly BELOW Turn L1's output!
     let flushed = w.delivered(ONE).expect("deferred peer reply flushed after Turn L1");
     assert!(flushed.starts_with("[peer reply from 'Claude-Right - made by Claude-Left' ("), "{flushed}");
-    assert!(flushed.contains(" | call c") && flushed.ends_with("]\n받았음"), "{flushed}");
+    assert!(flushed.contains(" | call c") && flushed.ends_with(&format!("]\n받았음\n{}", crate::transfer_words::ONLY_THE_PERSON)), "the program is told who reads what it writes now: {flushed}");
 
     let after_lines: Vec<String> = w.with(ONE, |s| {
         s.snapshot()["lines"]

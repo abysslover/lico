@@ -7,12 +7,14 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::block_fold::{apply as apply_block_fold, foldable, Entry, MAX_FOLDED};
+use super::call_link::names_a_call;
 use super::ui::filelink::filetitle;
 use super::long_line;
 use super::blocks::{block_span, gutter_px, kind_of, Kind};
 use super::tool_fold::{apply as apply_tool_fold, card_head_seq_for_raw, MAX_EXPANDED};
 use super::transcript::{compute_visible_transcript_with, filter_chat_only, is_user_prompt, starts_new_card};
 use super::App;
+use lico_gui_transcript::marks;
 
 /// Host bridge for `lico_gui_transcript`: strips `[call done]` markers via `lico_host` and wakes `Ev::Fast`.
 pub(crate) struct GuiTranscriptHost;
@@ -89,6 +91,8 @@ impl App {
     pub(crate) fn visible_transcript_lines(&self, raw_end: usize) -> Vec<Entry> {
         let whole = self.whole_transcript_lines(raw_end);
         let here = self.selected_row().is_some_and(|row| row.ssh_host.is_empty()) && !self.ui.show_events && !self.active_call_open(); // (where the names of files are links)
+        let calls = self.call_marks();
+        let whole = if self.ui.show_events { whole } else { marks::mark(whole, |line| names_a_call(line, &calls)) };
         long_line::split(if here { filetitle::shorten(whole) } else { whole }, self.ui.fill.1)
     }
 
@@ -96,8 +100,12 @@ impl App {
     pub(crate) fn whole_transcript_lines(&self, raw_end: usize) -> Vec<Entry> {
         let Some(view) = self.view.as_ref() else { return Vec::new() };
         let base = compute_visible_transcript_with(&view.lines, raw_end, self.ui.show_events, &GuiTranscriptHost);
-        if self.ui.show_events || self.active_call_open() {
+        if self.ui.show_events {
             base
+        } else if self.active_call_open() {
+            let mut call = base;
+            super::call_link::the_person_speaks(&mut call);
+            apply_block_fold(call, &self.ui.block_fold.folded, &self.fold_key(), true) // (a call is opened to be read: nothing in it begins folded)
         } else if self.ui.chat_detail {
             let cards = apply_tool_fold(base, &self.ui.expanded_tools, &self.session);
             apply_block_fold(cards, &self.ui.block_fold.folded, &self.session, self.ui.block_fold.start_open)
@@ -105,6 +113,11 @@ impl App {
             let chat = filter_chat_only(base);
             apply_block_fold(chat, &self.ui.block_fold.folded, &self.session, self.ui.block_fold.start_open)
         }
+    }
+
+    /// Whose blocks are folded: the call in front, or the session.
+    fn fold_key(&self) -> String {
+        self.ui.calls.active_call.clone().filter(|_| self.active_call_open()).unwrap_or_else(|| self.session.clone())
     }
 
     /// What a turn did since the person or a session last spoke, when the chat hides it: how many steps, so that a long turn of commands is seen to go on (`M31-P07y`).
@@ -148,14 +161,15 @@ impl App {
     /// A stationary click on the line `raw_idx` of the transcript; true when it was a click on a block of the person, a peer or the agent (and is handled).
     /// A block that is not the selection becomes the selection, the whole of it (and is not copied); the block that is the selection is folded, or unfolded when it is folded.
     pub(crate) fn try_block_click(&mut self, raw_idx: usize) -> bool {
-        if self.ui.show_events || self.active_call_open() || self.ui.panel.is_some() || self.session.is_empty() {
+        let of = self.fold_key();
+        if self.ui.show_events || self.ui.panel.is_some() || of.is_empty() {
             return false;
         }
         let total = self.view.as_ref().map_or(0, |view| view.lines.len());
         let Some((vis, first, last)) = self.block_of(raw_idx, total) else { return false };
         let mut range = (vis[first].0, vis[last].0);
         if self.ui.block_fold.before == Some(range) && foldable(&vis[first..=last]) {
-            let key = (self.session.clone(), vis[first].1);
+            let key = (of, vis[first].1);
             if !self.ui.block_fold.folded.remove(&key) {
                 if self.ui.block_fold.folded.len() >= MAX_FOLDED {
                     self.ui.block_fold.folded.clear();
@@ -184,7 +198,11 @@ impl App {
                 filter_chat_only(visible)
             }
         } else {
-            visible
+            let mut call = visible;
+            if self.active_call_open() {
+                super::call_link::the_person_speaks(&mut call);
+            }
+            call
         };
         let Some(pos) = base.iter().position(|line| line.0 == raw) else { return Vec::new() };
         let roles: Vec<u16> = base.iter().map(|line| line.3).collect();
@@ -197,7 +215,7 @@ impl App {
         let vis = self.whole_transcript_lines(total);
         let pos = vis.iter().position(|line| line.0 == raw_idx)?;
         let roles: Vec<u16> = vis.iter().map(|line| line.3).collect();
-        if !matches!(kind_of(roles[pos]), Kind::User | Kind::Peer | Kind::Response) {
+        if !matches!(kind_of(roles[pos]), Kind::User | Kind::Peer | Kind::Sent | Kind::Response) {
             return None;
         }
         let (first, last) = block_span(&roles, pos)?;

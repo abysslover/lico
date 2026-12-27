@@ -1,4 +1,4 @@
-# lico-gui-transcript 0.0.9: the specification
+# lico-gui-transcript 0.0.10: the specification
 
 **Purpose.** Provide the pure transcript model (`transcript`, `header`), conversation block boundaries and timestamp formatting (`blocks`), collapsible tool/command card folding (`tool_fold`), conversation block folding state (`block_fold`), and timestamp query cache and gutter painting (`times`), with zero dependency on `lico-gui`, `lico-host`, or window/event-loop state.
 
@@ -40,6 +40,12 @@ The code was extracted from `src/host/gui/src/gui/` (`blocks.rs`, `blocks_tests.
 | `MAX_FOLDED` (512), `Entry`, `State` (`folded`, `start_open`, `before`) | Tracks blocks turned over from their initial state (`start_open` defaults to `true`, so answers start open unless `fold_answers` is enabled). |
 | `foldable`, `pill`, `begins_folded`, `apply` | Folds eligible multi-line or overlong blocks into one summary row keeping the first line's raw index, `seq`, and role colour. |
 
+### `marks`
+| Name | Meaning |
+|---|---|
+| `mark(entries, opens)` | The lines as they are drawn: `>>` (`<<`) stays in the first line of a block that folds or that `opens` says leads somewhere; every other lead is drawn as `|` and a space, the same two bytes. |
+| `written(drawn, role)` | The line as it was written, whose colours the drawn one has. |
+
 ### `times`
 | Name | Meaning |
 |---|---|
@@ -70,6 +76,8 @@ All pure computations are total or return `Option`/`bool`; malformed `stamps` re
 Unit tests (`blocks_tests.rs`, `transcript_tests.rs`, `transcript_look_tests.rs`, `tool_fold.rs`, `block_fold_tests.rs`, `times_tests.rs`) plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.10: `ROLE_SENT_BG`, `Kind::Sent` and `HeaderLook::Sent`: the yellow card of what was sent to another session; the band of the person is pale orange; `marks`: `>>` only where a click leads to more, `|` elsewhere; one short line under a header is not folded; the head of an answer is known with `round 5` alone, as the Call tab writes it (M33-P14).
 
 0.0.9: The reader of a call sees its one line `[lico call ...]` in the chat view; before, nothing told of it (M33-P11).
 

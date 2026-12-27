@@ -51,6 +51,20 @@ fn with_a_gutter_every_band_and_box_ends_where_it_begins() {
 }
 
 #[test]
+fn what_was_sent_has_a_card_of_its_own_colour_beside_the_person_and_the_other_session() {
+    let sent = CARD.map(|role| role & !ROLE_PEER_BG | ROLE_SENT_BG);
+    let buf = paint(&sent, Look { gutter: 60, response: true }, None);
+    let edge = W - 60;
+    assert_eq!((px(&buf, LIST_W + 1, 1), px(&buf, 150, 1), px(&buf, edge - 3, 1), px(&buf, edge - 2, 1)), (SENT_RAIL, SENT_BG, SENT_BORDER, MARK));
+    let grounds = [USER_BG, PEER_BG, SENT_BG, RESPONSE_BG];
+    let apart = |a: u32, b: u32| (0..3).map(|i| ((a >> (8 * i)) as u8).abs_diff((b >> (8 * i)) as u8) as u32).sum::<u32>();
+    for (i, a) in grounds.iter().enumerate() {
+        assert!(grounds[i + 1..].iter().all(|b| apart(*a, *b) >= 30), "{a:08X} is told from the others");
+        assert!(*a == USER_BG || apart(*a, RESPONSE_BG) < apart(USER_BG, RESPONSE_BG), "the person's words stand out most");
+    }
+}
+
+#[test]
 fn the_agents_own_text_has_a_band_that_ends_at_the_gutter_and_a_note_has_none() {
     let look = Look { gutter: 60, response: true };
     let edge = W - 60;

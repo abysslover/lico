@@ -1,7 +1,7 @@
 //! The blocks of the conversation and what stands beside them (`M24-P11b`): who spoke, where a block starts, the text of a time and the width of the gutter that holds it.
 //! Pure functions of the roles that `transcript.rs` already computes; nothing here draws.
 
-use crate::transcript::{ROLE_BOX, ROLE_BOX_TOP, ROLE_PEER_BG, ROLE_USER_BG, STYLE_AGENT, STYLE_MASK, STYLE_USER};
+use crate::transcript::{ROLE_BOX, ROLE_BOX_TOP, ROLE_PEER_BG, ROLE_SENT_BG, ROLE_USER_BG, STYLE_AGENT, STYLE_MASK, STYLE_USER};
 
 /// Columns the full gutter takes: a date and time of 19 characters and two of air (the tests pin that the full form is this).
 pub const GUTTER_COLS: usize = 21;
@@ -64,6 +64,8 @@ impl Form {
 pub enum Kind {
     User,
     Peer,
+    /// What this session sent to another one.
+    Sent,
     Command,
     Response,
     Note,
@@ -71,7 +73,9 @@ pub enum Kind {
 
 /// Who a line is from, by the role bits of the transcript.
 pub fn kind_of(role: u16) -> Kind {
-    if role & ROLE_PEER_BG != 0 {
+    if role & ROLE_SENT_BG != 0 {
+        Kind::Sent
+    } else if role & ROLE_PEER_BG != 0 {
         Kind::Peer
     } else if role & ROLE_USER_BG != 0 || role & STYLE_MASK == STYLE_USER {
         Kind::User

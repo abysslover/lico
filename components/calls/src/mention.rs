@@ -296,6 +296,7 @@ pub fn build_recent_context(shared: &Shared, session_id: &str, max_turns: usize,
                 || line.starts_with("[log recovered:")
                 || line.starts_with("$ ")
                 || line.starts_with("> ")
+                || line.starts_with("<< ") // what it sent to another session is no part of what is said here
                 || line == "$"
                 || line == ">"
             {

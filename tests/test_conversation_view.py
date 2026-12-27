@@ -84,7 +84,7 @@ def test_clean_conversation_hides_internal_events_preserves_logs_and_colors_user
             for hidden in ("[session started] model=simulator", "[turn completed]", "[session closed]", "[provider reconnected]"):
                 assert hidden not in shown, shown
 
-            # 2. Pixel RGB check: user prompt row has dark-blue background tint + sky-blue ink; agent row has neutral dark bg + warm white ink
+            # 2. Pixel RGB check: user prompt row has a dark orange band + light orange ink (M33-P14: what the person said is told from what another session said); agent row has neutral dark bg + warm white ink
             raw, width, _ = _rgb_frame(w)
             line_boxes = u["layout"]["lines"]
             assert len(line_boxes) >= 2, line_boxes
@@ -94,12 +94,12 @@ def test_clean_conversation_hides_internal_events_preserves_logs_and_colors_user
             inside = width - u["times"]["gutter"] - 20                       # (M24-P11b: the bands end where the room for the times begins)
             assert u["times"]["gutter"] > 0, u["times"]
             bg_user = _pixel(raw, width, inside, uy_mid)
-            assert bg_user == (0x15, 0x22, 0x32), bg_user
+            assert bg_user == (0x46, 0x26, 0x0F), bg_user
             beside = width - u["times"]["gutter"] + 2                          # (M25-P33: the times now come at once, so a fixed x in the room can fall on a digit; the first column of the room is kept free, the time starts one column in)
             assert _pixel(raw, width, beside, uy_mid) == (0x10, 0x14, 0x18), "the room for the times is the plain background beside the band"
             user_glyphs = [_pixel(raw, width, x, y) for y in range(int(line_boxes[0][0]), int(line_boxes[0][1])) for x in range(340, 620)]
-            brightest_user = max(user_glyphs, key=lambda p: p[2])
-            assert brightest_user[2] > 220 and brightest_user[2] - brightest_user[0] >= 80, brightest_user
+            brightest_user = max(user_glyphs, key=lambda p: p[0])
+            assert brightest_user[0] > 220 and brightest_user[0] - brightest_user[2] >= 80, brightest_user
 
             # Line 1 is `echo: First human question` (agent line)
             ay_mid = int((line_boxes[1][0] + line_boxes[1][1]) / 2)

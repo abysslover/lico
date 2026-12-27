@@ -76,7 +76,7 @@ fn fmt_hhmm(epoch_secs: u64) -> String {
     format!("{:02}:{:02}", day_secs / 3600, (day_secs % 3600) / 60)
 }
 
-fn parse_call_detail(v: &Value) -> Option<CallDetail> {
+pub(super) fn parse_call_detail(v: &Value) -> Option<CallDetail> {
     let c = if v.get("call").is_some() { &v["call"] } else { v };
     let call_id = c["call_id"].as_str()?.to_string();
     let session_a = c["session_a"].as_str()?.to_string();
@@ -123,7 +123,7 @@ fn parse_call_detail(v: &Value) -> Option<CallDetail> {
     })
 }
 
-fn format_call_lines(detail: &CallDetail, asks: bool) -> VecDeque<(i64, String)> {
+pub(super) fn format_call_lines(detail: &CallDetail, asks: bool) -> VecDeque<(i64, String)> {
     let mut lines = VecDeque::new();
     let mut seq: i64 = 1;
     let mut push = |text: String| {
@@ -176,7 +176,8 @@ fn format_call_lines(detail: &CallDetail, asks: bool) -> VecDeque<(i64, String)>
                     push(format!(">> [from session '{speaker}' ({sid7}) | {hhmm} | message | {sz}]"));
                 }
                 for raw in clean_body.lines() {
-                    push(if raw.is_empty() { ">>".into() } else { format!(">> {raw}") });
+                    // (a line of an agent that begins with a bracket is moved one space: only what is written here heads a message)
+                    push(if raw.is_empty() { ">>".into() } else if raw.starts_with('[') { format!(">>  {raw}") } else { format!(">> {raw}") });
                 }
             }
         }

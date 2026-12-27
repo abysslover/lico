@@ -9,6 +9,16 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.89 — 2026-12-27 (`M33-P14`)
+
+- **The colour says who speaks to whom:** plain is said to you, teal came from another session, pale yellow is what this session sent to another one, pale orange is what you wrote.
+- What an agent sends to another session is a card in its own chat; a click opens the call at that message.
+- **Agents are told who reads what they write:** a reply after an answer of another session goes to the person only. Before, some of them answered the other session there, and it never got it.
+- **`>>` stands only where a click opens or folds something;** every other line has `|`.
+- **Files open in the Call tab too,** from the folder of the session that wrote the name, and a long message folds. What you said after an answer has your colour; it was drawn as part of that answer.
+- **A right-click menu no longer stays on the screen** when an agent writes while it is open.
+- `lico-text 0.0.4`, `lico-core 0.0.33`, `lico-calls 0.0.21`, `lico-cli 0.0.21`, `lico-gui-transcript 0.0.10`, `lico-gui-primitives 0.0.17`.
+
 ## 0.10.88 — 2026-12-27 (`M33-P13`)
 
 - **No permission window in a session that skips prompts.** Claude Code asked about three things all the same; the host now answers them. A question goes to the Dashboard, a removal whose target is not certain is not run (the agent is told to write the full path), everything else is allowed and said in the conversation. Codex is answered the same way.

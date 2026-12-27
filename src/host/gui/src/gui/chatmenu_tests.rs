@@ -274,3 +274,32 @@ fn the_calls_of_the_session_are_a_line_of_the_menu_that_asks_which_when_there_ar
     a.chatmenu_run(4);
     assert!(a.ui.chatmenu.is_none() && a.ui.calls.active_call.as_deref() == Some("c1"), "the only one opens at once");
 }
+
+/// The owner's picture of 2026-12-27: with an agent at work every menu that was opened stayed on the screen, moved up with the lines that were kept from the frame before.
+#[test]
+fn a_menu_that_was_closed_leaves_nothing_of_itself_when_lines_came_meanwhile() {
+    let mut a = chat("claude", "running");
+    let mut buf = vec![0u32; W * H];
+    let mut next = 1;
+    let mut say = |a: &mut crate::gui::App, buf: &mut [u32]| {
+        a.push_line(next, format!("line {next} of the answer"));
+        next += 1;
+        a.compose(buf, W, H, 1).expect("a frame");
+    };
+    (0..60).for_each(|_| say(&mut a, &mut buf));
+    let before = a.ui.stats.kept_rows;
+    say(&mut a, &mut buf);
+    assert!(a.ui.stats.kept_rows > before, "the lines of the frame before are used again: the case of the fault");
+    let (x, y) = in_chat(&a);
+    for step in 0..3 {
+        assert!(right_at(&mut a, x + 40.0 * f64::from(step), y + 60.0 * f64::from(step)));
+        a.compose(&mut buf, W, H, 1).expect("a frame");
+        (0..3).for_each(|_| say(&mut a, &mut buf));
+    }
+    a.chatmenu_close();
+    say(&mut a, &mut buf);
+    a.ui.composed = None;
+    let mut afresh = vec![0u32; W * H];
+    a.compose(&mut afresh, W, H, 0).expect("a frame");
+    assert!(buf == afresh, "the window looks as if no menu had ever been open");
+}

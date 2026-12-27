@@ -171,9 +171,6 @@ mod block_fold_click {
         w.app.session.clear();
         assert!(!w.app.try_block_click(2), "with no session");
         w.app.session = "session-s0".into();
-        w.app.ui.calls.active_call = Some("call".into());
-        assert!(!w.app.try_block_click(2), "in the call room");
-        w.app.ui.calls.active_call = None;
         assert!(!w.app.try_block_click(99), "a line the transcript does not hold");
         w.app.panel_open(Step::Label);
         assert!(!w.app.try_block_click(2), "in a panel");

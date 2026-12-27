@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 9.8,
-    "peak_mib": 90.5,
-    "wall_s": 0.75
+    "compile_s": 0.8,
+    "peak_mib": 114.6,
+    "wall_s": 0.56
   },
-  "date": "2026-12-26",
-  "hash": "baf31633ffe330d1babf7ac9c7627cebb1196fd2e83cde0924b7210f7739f473",
+  "date": "2026-12-27",
+  "hash": "8b0d62d532fc18412a6df2e63f5c02c7f63e206a2e96b129efd525767eeb52a6",
   "inputs": {
     "dependencies": [
       {
@@ -38,7 +38,7 @@
         "name": "lico-sayings"
       },
       {
-        "hash": "6e9a460775c1406e4552c2076b20e24d6410b0c20adcef02eb0778782d524ca9",
+        "hash": "be249ab0d0bef2d277d564a8e9fad315473ee151aecb8696b0e2f51154490c8d",
         "name": "lico-text"
       },
       {
@@ -54,11 +54,11 @@
     "files": [
       [
         "Cargo.toml",
-        "a34bb225a8c3ed837bd3ce6cbee6a3a56cbf279c7d58a3517afdccd73770a59a"
+        "c5de4754cab06a3e97f0502b968a45b665debfd54c433374981f7c324927d09c"
       ],
       [
         "SPEC.md",
-        "cead84d60b449c519339baf5e65317f6d17dae8de2200c22a747ffddca4ba789"
+        "4e8465d71fa356d05a4d273e57848486471b249cb24e38d5bc8899be980fffea"
       ],
       [
         "src/approvals.rs",
@@ -98,7 +98,7 @@
       ],
       [
         "src/echo.rs",
-        "3af2f20d6ec85679a1aec15345a2cc872f9bfe62071d63e45a4410ef36913210"
+        "d9296830428b40863272e2375af18c5e879c7002cf6fbc1680991ceb561852d1"
       ],
       [
         "src/flags.rs",
@@ -225,12 +225,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 193,
+    "count": 194,
     "failed": 0,
     "ignored": 0,
-    "passed": 193
+    "passed": 194
   },
-  "surface_hash": "fb552e18b3e75c1b2f541b4ba251b69be9fab32e452963ac2fb18287fd1c90f1",
+  "surface_hash": "d0013643c1e770d0177dcd72477d46a5051cea98a378e55410a312c9f39f9bae",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.32"
+  "version": "0.0.33"
 }

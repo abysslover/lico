@@ -25,7 +25,7 @@ _ESC = re.compile(r"\x1b[@-_]")
 # controls, and the characters that draw nothing or reorder what is drawn (a lead behind a zero-width space, a tag or a bidi override); U+200C and U+200D stay
 _CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
 TAG = "[agent] "
-LEADS = (">>", "$", ">")                                     # a lead counts when a space or the end of the record follows it
+LEADS = (">>", "<<", "$", ">")                                # a lead counts when a space or the end of the record follows it
 NOTES = ("session started", "session closed", "provider reconnected", "provider disconnected", "tool", "tool error", "error", "patch", "input refused",
          "account changed", "account issue", "peer turn started", "peer reply", "host notice", "call summary",
          "continued yes", "continued no", "auto-allowed")

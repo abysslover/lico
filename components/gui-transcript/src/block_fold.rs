@@ -51,8 +51,11 @@ impl State {
     }
 }
 
-/// Whether the lines of one block have anything to fold: two lines or more, or one that is longer than the pill is wide; and a block that is folded already, to be opened.
+/// Whether the lines of one block have anything to fold: two lines or more, or one that is longer than the pill is wide; and a block that is folded already, to be opened. The line that says who
+/// wrote does not count: under it one short line is nothing to fold (`M33-P14`).
 pub fn foldable(block: &[Entry]) -> bool {
+    let headed = |line: &Entry| [">> [", "<< ["].iter().any(|lead| line.2.starts_with(lead)) && line.2.ends_with(']');
+    let block = if block.len() == 2 && headed(&block[0]) { &block[1..] } else { block };
     block.len() >= 2 || block.first().is_some_and(|line| line.3 & ROLE_BLOCK_FOLDED != 0 || line.2.trim().chars().count() > PILL_HEAD_CHARS)
 }
 
@@ -64,7 +67,7 @@ pub fn pill(head: &str, lines: usize) -> String {
 
 /// Whether a block of this kind is folded when the person has not touched it: a block of a peer or of the agent, unless every block begins open.
 pub fn begins_folded(kind: Kind, start_open: bool) -> bool {
-    !start_open && matches!(kind, Kind::Peer | Kind::Response)
+    !start_open && matches!(kind, Kind::Peer | Kind::Sent | Kind::Response)
 }
 
 /// The visible lines with the blocks that are folded made one line each: those that begin folded and are not in `turned` (for `session`), and those that begin open and are.
@@ -81,9 +84,9 @@ pub fn apply(entries: Vec<Entry>, turned: &HashSet<(String, i64)>, session: &str
         let block = &entries[at..=last];
         let kind = kind_of(block[0].3);
         key.1 = block[0].1;
-        if matches!(kind, Kind::User | Kind::Peer | Kind::Response) && foldable(block) && begins_folded(kind, start_open) != turned.contains(&key) {
+        if matches!(kind, Kind::User | Kind::Peer | Kind::Sent | Kind::Response) && foldable(block) && begins_folded(kind, start_open) != turned.contains(&key) {
             let (raw, seq, ref head, role) = block[0];
-            let borders = if kind == Kind::Peer { ROLE_BOX_TOP | ROLE_BOX_BOT } else { 0 };
+            let borders = if matches!(kind, Kind::Peer | Kind::Sent) { ROLE_BOX_TOP | ROLE_BOX_BOT } else { 0 };
             out.push((raw, seq, pill(head, block.len()), role | ROLE_BLOCK_FOLDED | borders));
         } else {
             out.extend_from_slice(block);

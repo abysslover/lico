@@ -44,7 +44,7 @@ fn the_wheel_goes_through_a_line_that_is_higher_than_the_screen_and_what_is_copi
         assert!(steps < 200);
     }
     seen.extend(a.screen_dump()); // the last stop is where what is above just fills the screen: all of it is on the screen
-    assert_eq!(a.screen_dump().iter().map(|row| row.chars().take(9).collect::<String>()).take(3).collect::<Vec<_>>(), [">> before", "answer", ">> 낱말0 낱말"], "the top");
+    assert_eq!(a.screen_dump().iter().map(|row| row.chars().take(9).collect::<String>()).take(3).collect::<Vec<_>>(), ["|  before", "answer", ">> 낱말0 낱말"], "the top");
     assert_eq!(a.screen_dump().len(), 10, "and the screen is full");
     let pieces = split(vec![(2, 2, long.clone(), 0)], 80);
     let missed: Vec<usize> = (0..pieces.len()).filter(|n| !seen.contains(&pieces[*n].2)).collect();

@@ -28,6 +28,10 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
         None
     };
     let llm_buf = lico_core::hooks::input_text(shared, session, origin, text, llm_buf); // the answers that wait, once for each session (M27-P02)
+    let llm_buf = match origin {
+        Origin::PeerReply | Origin::PeerReplySession(_) => Some(format!("{}\n{}", llm_buf.as_deref().unwrap_or(text), crate::transfer_words::ONLY_THE_PERSON)),
+        _ => llm_buf,
+    };
     let send_text = llm_buf.as_deref().unwrap_or(text);
     let found = find(shared, session).ok_or("unknown_session")?;
     let mut s = found.lock().unwrap();

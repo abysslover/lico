@@ -331,8 +331,11 @@ pub fn deliver_peer_reply(shared: &Shared, done: Option<PeerDone>) {
     let head = format!("[peer reply from '{}' ({}) | {} | {}{}]", from_label, transfer::id7(&from_id), transfer::hhmm_now(), lico_util::size::size_text(display_clean.len()), call_suffix);
     let payload = format!("{head}\n{body}");
     let req_id = format!("pr-{}", lico_util::random::random_hex(8));
+    let caller_label = core::find(shared, &caller_id).map(|found| transfer::session_label(&found.lock().unwrap())).unwrap_or_default();
     if crate::input::send(shared, &caller_id, None, &req_id, &payload, lico_core::session::Origin::PeerReply, None).is_err() {
         if let Some(found_caller) = core::find(shared, &caller_id) { found_caller.lock().unwrap().peer_turn.next_reply_slot = None; }
+    } else {
+        transfer::note_sent(shared, &from_id, &caller_label, &caller_id, &transfer::hhmm_now(), display_clean.len(), None);
     }
 }
 

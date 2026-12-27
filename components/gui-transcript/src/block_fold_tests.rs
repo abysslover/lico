@@ -148,10 +148,19 @@ mod pure {
         assert_eq!(apply(conversation(), &HashSet::new(), "s1", true), conversation(), "with the setting off every block begins open");
         let top = STYLE_USER | ROLE_PEER_BG | ROLE_BOX_TOP;
         let end = STYLE_USER | ROLE_PEER_BG | ROLE_BOX_BOT;
-        let peer = vec![e(0, 1, ">> [from session 'api' (s012345)]", top), e(1, 2, ">> its end", end)];
+        let short = vec![e(0, 1, ">> [from session 'api' (s012345)]", top), e(1, 2, ">> its end", end)];
+        assert_eq!(apply(short.clone(), &HashSet::new(), "s1", false), short, "one short line under the name is nothing to fold (M33-P14)");
+        let peer = vec![e(0, 1, ">> [from session 'api' (s012345)]", top), e(1, 2, ">> a message", STYLE_USER | ROLE_PEER_BG), e(2, 3, ">> its end", end)];
         let out = apply(peer.clone(), &HashSet::new(), "s1", false);
         assert_eq!((out.len(), kind_of(out[0].3), out[0].3 & ROLE_BLOCK_FOLDED != 0), (1, Kind::Peer, true), "a peer's card begins as one closed card");
-        assert_eq!(apply(peer, &HashSet::new(), "s1", true).len(), 2);
+        assert_eq!(apply(peer, &HashSet::new(), "s1", true).len(), 3);
+    }
+
+    #[test]
+    fn only_a_whole_header_is_left_out_of_what_there_is_to_fold() {
+        let two = |first: &str| foldable(&[e(0, 1, first, USER), e(1, 2, ">> more", USER)]);
+        assert!(!two(">> [You | 10:00]") && !two("<< [to session 'api' (s012345) | 10:00 | 5 B]"), "one short line under a header");
+        assert!(two(">> [1] first point") && two(">> an array x[0]"), "a line that only begins or only ends like one is a line of the message");
     }
 
     #[test]

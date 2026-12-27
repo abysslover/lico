@@ -27,7 +27,7 @@ fn a_step_of_the_wheel_is_three_rows_as_shown_so_no_folded_block_is_cut_short_an
     a.scroll_rows(3);
     let shown = a.screen_dump();
     assert_eq!(shown.len(), 21, "three rows went from the bottom, the 21 above are where they were");
-    assert_eq!(shown.last().unwrap(), ">> question 10", "three rows went: the last answer, the last question and the answer before it");
+    assert_eq!(shown.last().unwrap(), "|  question 10", "three rows went: the last answer, the last question and the answer before it");
     assert!(shown.iter().filter(|row| row.starts_with('\u{25b8}')).all(|row| row.ends_with("/ 16 lines")), "no folded block was cut short: {shown:?}");
     assert_eq!(a.ui.scroll, 16 + 1 + 16, "the lines of the log that the three rows are: a block of 16, a question, a block of 16");
 }
@@ -40,7 +40,7 @@ fn a_page_is_a_screen_less_one_row_and_the_way_back_down_ends_at_the_bottom() {
     assert_eq!(a.ui.scroll, 5 * 16 + 4, "five folded blocks and four questions");
     a.scroll_page(true);
     assert_eq!(a.screen_dump().len(), 10, "the second page stops where the screen is still full: its first row is the first of the conversation");
-    assert_eq!(a.screen_dump()[0], ">> question 0");
+    assert_eq!(a.screen_dump()[0], "|  question 0");
     a.scroll_page(false);
     assert_eq!(a.screen_dump().len(), 10 + 9);
     a.scroll_rows(-1000);
@@ -219,7 +219,7 @@ fn a_conversation_at_work_is_opened_with_what_was_said_before_the_tools_began() 
     }
     assert_eq!((before, a.ui.history_requests), (1000, 11), "two thousand lines of the tools are read through, one page after another");
     a.ui_history(&page(&[(998, ">> the question"), (999, "what I am going to do")], 0));
-    assert_eq!(a.screen_dump(), [">> the question", "what I am going to do"]);
+    assert_eq!(a.screen_dump(), ["|  the question", "what I am going to do"]);
 }
 
 #[test]

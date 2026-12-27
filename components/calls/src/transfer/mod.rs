@@ -22,10 +22,11 @@ use lico_util::size::size_text;
 use lico_util::time::{civil, utc_offset};
 
 pub use crate::transfer_words::{
-    failure_line, header, id7, label, line_count, lines_word, log_line, notice, session_label, By, INLINE_MAX, MAX_BODY,
+    header, id7, label, line_count, lines_word, log_line, notice, session_label, By, INLINE_MAX, MAX_BODY,
 };
-#[cfg(any(test, feature = "testing"))]
-pub use crate::transfer_words::{first_lines, FIRST_BYTES};
+pub(crate) use crate::transfer_words::failure_line;
+#[cfg(test)]
+pub(crate) use crate::transfer_words::{first_lines, FIRST_BYTES};
 pub use crate::transfer_words::{defused, hhmm_now, kind_word, stamp};
 
 fn receiver_state(s: &Session) -> &'static str {
@@ -161,9 +162,26 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
         }
         return Err(code);
     }
+    if let Some(from) = sender_id {
+        note_sent(shared, from, &receiver_label, to, &hhmm, text.len(), (!whole).then_some(text));
+    }
     let delivery = if file_path.is_some() { "file" } else { "inline" };
     eprintln!("{}", log_line(from, to, kind, text.len(), delivery, hops));
     Ok(obj(json!({"to": to, "request_id": request_id, "kind": kind, "delivery": delivery, "size": text.len(), "receiver": receiver, "hops": hops})))
+}
+
+/// Writes into the history of `from` that a text of it was delivered to another session, by the agent (its tool, a line `@NAME`, `lico session send`) or by the person's Send to: what was said to
+/// whom is seen where it was said (M33-P14). A whole conversation is only named. Nothing is written before it is delivered.
+pub fn note_sent(shared: &Shared, from: &str, label: &str, to: &str, hhmm: &str, bytes: usize, text: Option<&str>) {
+    let Some(found) = core::find(shared, from) else { return };
+    let mut s = found.lock().unwrap();
+    if s.purged || !s.text_mode {
+        return;
+    }
+    let head = crate::transfer_words::sent_header(label, to, hhmm, bytes);
+    for line in lico_core::echo::records_sent(&head, text) {
+        s.append(line.into_bytes());
+    }
 }
 
 // ---------------------------------------------------------------------------------- the whole conversation

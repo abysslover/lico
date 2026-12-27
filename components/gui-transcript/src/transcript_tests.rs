@@ -362,3 +362,41 @@ fn what_the_person_says_through_a_call_is_one_line_in_the_chat_of_its_reader() {
     let shown: Vec<String> = compute_visible_transcript(&raw, raw.len(), false).into_iter().map(|e| e.2).collect();
     assert_eq!(shown, [head]);
 }
+
+fn seen(lines: &[&str]) -> Vec<(String, u16)> {
+    let raw: VecDeque<(i64, String)> = lines.iter().enumerate().map(|(i, s)| (i as i64, s.to_string())).collect();
+    compute_visible_transcript(&raw, raw.len(), false).into_iter().map(|(_, _, text, role)| (text, role)).collect()
+}
+
+const SENT_HEAD: &str = "<< [to session 'api' (s012345) | 10:08 | 9 B]";
+
+#[test]
+fn what_was_sent_to_a_session_is_a_card_of_its_own_and_two_messages_are_two_cards() {
+    let got = seen(&["I ask it.", SENT_HEAD, "<< how long", "<< does it take", SENT_HEAD, "<< and why", "It was asked."]);
+    let sent = STYLE_AGENT | ROLE_SENT_BG;
+    let roles: Vec<u16> = got.iter().map(|(_, role)| *role).collect();
+    assert_eq!(roles, [STYLE_AGENT, sent | ROLE_BOX_TOP, sent, sent | ROLE_BOX_BOT, sent | ROLE_BOX_TOP, sent | ROLE_BOX_BOT, STYLE_AGENT]);
+    assert!(crate::blocks::starts_block(Some(roles[3]), roles[4]) && crate::blocks::starts_block(Some(roles[0]), roles[1]));
+}
+
+#[test]
+fn what_was_sent_is_seen_in_a_turn_whose_other_lines_are_hidden_and_never_as_the_output_of_a_command() {
+    let got = seen(&["[peer turn started]", ">> [from session 'api' (s012345) | 10:07 | message | 5 B]", ">> how?", "so it is", SENT_HEAD, "work", "[turn completed]", SENT_HEAD]);
+    let texts: Vec<&str> = got.iter().map(|(text, _)| text.as_str()).collect();
+    assert_eq!(texts, [">> [from session 'api' (s012345) | 10:07 | message | 5 B]", SENT_HEAD, SENT_HEAD]);
+    let got = seen(&["$ lico session send api hello", SENT_HEAD, "<< hello", "said"]);
+    assert_eq!(got[1].1 & (ROLE_SENT_BG | ROLE_BOX), ROLE_SENT_BG);
+    assert_eq!(got[3].1, STYLE_AGENT, "the words after it are the agent's");
+}
+
+#[test]
+fn a_paragraph_that_was_sent_by_a_name_is_shown_once_as_what_was_sent() {
+    let texts = |lines: &[&str]| seen(lines).into_iter().map(|(text, _)| text).collect::<Vec<_>>();
+    let sent = ["I ask it.", "@api how long", "does it take", "", "It answers later.", "[turn completed]", SENT_HEAD, "<< how long"];
+    assert_eq!(texts(&sent), ["I ask it.", "", "It answers later.", SENT_HEAD, "<< how long"]);
+    assert_eq!(texts(&sent[..6]), sent[..5], "not sent yet: the agent's words stay");
+    let other = ["@web how long", "[turn completed]", SENT_HEAD, "<< x"];
+    assert_eq!(texts(&other), ["@web how long", SENT_HEAD, "<< x"], "a name that was not written to");
+    let later = ["@api how long", "[turn completed]", ">> a word of the person", SENT_HEAD, "<< x"];
+    assert_eq!(texts(&later)[0], "@api how long", "what was sent after the person wrote is another message");
+}

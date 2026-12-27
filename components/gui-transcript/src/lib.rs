@@ -6,6 +6,7 @@
 pub mod block_fold;
 pub mod blocks;
 pub mod header;
+pub mod marks;
 pub mod times;
 pub mod tool_fold;
 pub mod transcript;

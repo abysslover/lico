@@ -385,8 +385,8 @@ impl TurnWaiter {
             self.notes.push(line.to_string());
             return Some("failed");
         }
-        if line == ">>" || line.starts_with(">> ") {
-            return None;
+        if line == ">>" || line.starts_with(">> ") || line.starts_with("<< ") {
+            return None; // what was asked, and what the session sent to another one, are no part of its answer
         }
         if self.in_echo && (line.starts_with("[a long line is cut") || line.contains(" more line")) {
             self.notes.push(line.to_string());

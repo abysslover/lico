@@ -5,32 +5,32 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 9.8,
-    "peak_mib": 8.9,
+    "compile_s": 0.8,
+    "peak_mib": 9.1,
     "wall_s": 3.01
   },
-  "date": "2026-12-26",
-  "hash": "e5212fb503a271024ed36cf3b9c40e5a1c42fe34788396d7d120303b5c921814",
+  "date": "2026-12-27",
+  "hash": "b2a38face3edc4d112a20e8fda019bd0a55fb7cbe984353b0aaada930c36c687",
   "inputs": {
     "dependencies": [
       {
-        "hash": "fb552e18b3e75c1b2f541b4ba251b69be9fab32e452963ac2fb18287fd1c90f1",
+        "hash": "d0013643c1e770d0177dcd72477d46a5051cea98a378e55410a312c9f39f9bae",
         "name": "lico-core"
       },
       {
-        "hash": "b8dce92422534a9fc856a66c669a195c8b50f42e357b288aba57cd60991fd657",
+        "hash": "a45562eab00e742cebd0ff5e2df7e747c4fdd1fb63526c844ec2efcae5f37c56",
         "name": "lico-host-fs"
       },
       {
-        "hash": "c5621d37281a57f06e04196cd96cc4f756ce3750d4eecf8c57295f2b254810fb",
+        "hash": "ff46e7d7dc7f70345364ed8c2db4652d650966f339fe1f71da9a24741a56ed8b",
         "name": "lico-host-guard"
       },
       {
-        "hash": "9706597457986a11b028e56dba768583ecb890a3b19675fbe96ab1e0f3d63cab",
+        "hash": "14b852fd9250d97b80e57fe403a859825909cbd6b79b4f826a971474de832691",
         "name": "lico-screen"
       },
       {
-        "hash": "6e9a460775c1406e4552c2076b20e24d6410b0c20adcef02eb0778782d524ca9",
+        "hash": "be249ab0d0bef2d277d564a8e9fad315473ee151aecb8696b0e2f51154490c8d",
         "name": "lico-text"
       },
       {
@@ -134,7 +134,7 @@
     "ignored": 0,
     "passed": 49
   },
-  "surface_hash": "f06e5c995e21e84fac941227c78b4428df0b61d8cbdb2dc9a4904cb5529e3c5b",
+  "surface_hash": "ed7afbc0e77fda3a7c83c64c79e834ca5c440fe8b8a3598d05db3fee58585e5f",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.4"
 }

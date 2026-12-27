@@ -12,7 +12,7 @@ use lico_core::session::Session;
 pub const INLINE_MAX: usize = 4096; // bytes of text that go in the input itself
 pub const MAX_BODY: usize = 32 << 20; // what the host may be asked to store; a person's text is cut at 64 KiB before it gets here (S03b makes longer ones)
 const FIRST_LINES: usize = 3;
-pub const FIRST_BYTES: usize = 400;
+pub(crate) const FIRST_BYTES: usize = 400;
 
 /// Who started the transfer: a person (acting for a session or not), or the sending session's own tool call.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -57,12 +57,21 @@ pub fn header(who: Option<(&str, &str)>, hhmm: &str, kind: &str, size: &str) -> 
     }
 }
 
+/// What the program of a session is told under a text that is the answer to something it sent, or one more message in such an exchange (M33-P14): what is said in that turn goes to nobody but the
+/// person. Agents took it for an answer that is sent on, and spoke to the other session in the person's conversation, where that session never heard it.
+pub const ONLY_THE_PERSON: &str = "[from lico: what you write in this turn is read by the person only; that session does not get it. Write it to the person. If that session must hear something, use the tool `send` (or a line `@NAME text`).]";
+
+/// The head of what a session sent, in its own history: to whom, when and how much.
+pub fn sent_header(label: &str, id: &str, hhmm: &str, bytes: usize) -> String {
+    format!("[to session '{label}' ({}) | {hhmm} | {}]", id7(id), lico_util::size::size_text(bytes))
+}
+
 pub fn defused(text: &str) -> String {
     text.split_inclusive('\n').map(|piece| piece.strip_suffix('\n').map_or_else(|| defuse(piece), |line| defuse(line) + "\n")).collect()
 }
 
 /// The first lines of the text, cleaned, indented, within 400 bytes in all (a line that begins like a header is defused after the indent, which it does not hide behind).
-pub fn first_lines(text: &str) -> Vec<String> {
+pub(crate) fn first_lines(text: &str) -> Vec<String> {
     let mut left = FIRST_BYTES;
     let mut out = Vec::new();
     for line in text.lines().take(FIRST_LINES) {
@@ -114,7 +123,7 @@ pub fn stamp() -> (String, String, String) {
 }
 
 /// The one line the host logs for a transfer that failed because a file could not be stored: the kind of the error, never the path or the text.
-pub fn failure_line(to: &str, cause: std::io::ErrorKind) -> String {
+pub(crate) fn failure_line(to: &str, cause: std::io::ErrorKind) -> String {
     format!("lico-host: transfer failed to={to} cause={cause:?}")
 }
 

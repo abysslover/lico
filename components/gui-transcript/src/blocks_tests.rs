@@ -11,6 +11,9 @@ fn a_line_is_from_the_person_a_peer_a_command_the_agent_or_a_note() {
     assert_eq!(kind_of(ROLE_USER_BG), Kind::User, "a band is the person's whatever its style says");
     assert_eq!(kind_of(STYLE_USER | ROLE_PEER_BG), Kind::Peer);
     assert_eq!(kind_of(STYLE_TOOL | ROLE_PEER_BG | ROLE_BOX_TOP), Kind::Peer, "a peer's card holds tool lines too");
+    assert_eq!(kind_of(default_role("<< [to session 'api' (s012345) | 10:08 | 9 B]")), Kind::Sent);
+    assert_eq!(kind_of(default_role("<< its text")), Kind::Sent);
+    assert_eq!(kind_of(default_role("<<EOF")), Kind::Response, "no lead of the host");
     assert_eq!(kind_of(default_role("$ ls")), Kind::Command);
     assert_eq!(kind_of(STYLE_CMD_OUT | ROLE_BOX), Kind::Command);
     assert_eq!(kind_of(default_role("[tool] x")), Kind::Command);

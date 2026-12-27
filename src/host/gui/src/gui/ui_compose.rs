@@ -43,7 +43,7 @@ impl App {
         let header = if panel_view.is_none() && self.terminal_active() { self.terminal_header_row(&header, cols) } else { header };
         let menu_open = self.ui.menu_open;
         let sb_mode = self.sidebar_shown();
-        let overlay_menu = menu_open.is_some() || self.files_host_popup_open() || self.sidebar_host_popup_open() || self.sidebar_bookmarks_popup_open() || self.active_call_open() || self.mention_popup_shown() || self.helpers_open() || self.tasks_open() || self.ui.sandbox.is_some();
+        let overlay_menu = menu_open.is_some() || self.files_host_popup_open() || self.sidebar_host_popup_open() || self.sidebar_bookmarks_popup_open() || self.active_call_open() || self.mention_popup_shown() || self.helpers_open() || self.tasks_open() || self.ui.sandbox.is_some() || self.ui.chatmenu.is_some() || self.ui.sidebar.dirmenu.is_some() || self.ui.sidebar.llm.is_some();
         let menu_sel = self.ui.menu_sel;
         let menu_entries = menu_open.map(|m| self.menu_rows(m)).unwrap_or_default();
         let tool_entries = if self.ui.menu { self.toolbar_entries() } else { Vec::new() };
@@ -115,7 +115,7 @@ impl App {
             let mut wanted: Vec<(u8, u16, &str, Option<&Vec<filetitle::Title>>)> = if top_lines { text.split('\n').map(plain).collect() } else { Vec::new() };
             wanted.extend(lines[first..end].iter().enumerate().map(|(n, l)| {
                 let titles = titles.get(&(first + n));
-                let tag = if is_tx { 1 + (l.3 & super::super::transcript::STYLE_MASK) as u8 + titles.map_or(0, |_| filetitle::TAG) } else { 0 };
+                let tag = if is_tx { 1 + (l.3 & super::super::transcript::STYLE_MASK) as u8 + titles.map_or(0, |_| filetitle::TAG) + super::super::transcript::whose(l.3) } else { 0 };
                 (tag, l.3, l.2.as_str(), titles)
             }));
             wanted.extend(std::iter::repeat_n(plain(" "), blank)); // (a space: an empty line would have no height)
@@ -128,8 +128,9 @@ impl App {
                 let kept = pool.get_mut(&(tag, line_text.to_string())).and_then(Vec::pop);
                 let kept = kept.or_else(|| buffer.lines.last().filter(|l| line_text == " " && l.text() == " ").cloned()); // (the blank rows are one line, many times)
                 let line = kept.unwrap_or_else(|| {
-                    let attrs = faces.line(fs, line_text);
-                    let attrs = if tag > 0 { super::super::transcript::tint_role(attrs, line_text, role) } else { attrs };
+                    let written = if tag > 0 { lico_gui_transcript::marks::written(line_text, role) } else { line_text.into() };
+                    let attrs = faces.line(fs, &written);
+                    let attrs = if tag > 0 { super::super::transcript::tint_role(attrs, &written, role) } else { attrs };
                     let attrs = if let Some(titles) = titles { filetitle::tint(attrs, titles) } else { attrs };
                     BufferLine::new(line_text, LineEnding::None, attrs, Shaping::Advanced)
                 });

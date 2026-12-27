@@ -66,7 +66,8 @@ fn light_mirrors_the_lightness_and_keeps_the_hue() {
         (0xFF80_8080, 0xFF7F_7F7F, "a mid grey stays where it is"),
         (0xFFFF_0000, 0xFFFF_0000, "a pure red does not move: it stays a red that reads on the pale ground"),
         (0xFFCD_0000, 0xFFFF_3232, "a dark red becomes a plain red, not a pink"),
-        (0xFF15_2232, 0xFFCD_DAEA, "the person's blue band becomes a pale blue"),
+        (0xFF46_260F, 0xFFF0_D0B9, "the person's band becomes a pale orange"),
+        (0xFF2E_280A, 0xFFF5_EFD1, "what was sent to another session becomes a pale yellow"),
     ];
     for (dark, light, why) in cases {
         assert_eq!(tone_with(Mode::Light, dark), light, "{why}: {dark:#010x}");

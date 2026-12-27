@@ -420,7 +420,7 @@ pub fn tint(list: AttrsList, text: &str) -> AttrsList {
     for (range, attrs) in list.spans_iter() {
         out.add_span(range.clone(), &attrs.as_attrs().color(DIM));
     }
-    if let Look::Session(name) = look {
+    if let Look::Session(name) | Look::Sent(name) = look {
         for (i, c) in text[name.clone()].char_indices() {
             let at = name.start + i;
             let kept = AttrsOwned::new(&out.get_span(at));

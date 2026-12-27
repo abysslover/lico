@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.16: the specification
+# lico-gui-primitives 0.0.17: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.17: The test of the light colours names the new bands (M33-P14).
 
 0.0.16: The Korean text of the line of the menu that opens the calls of a session (M33-P11).
 

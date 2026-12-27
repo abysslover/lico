@@ -52,6 +52,14 @@ The other session receives TEXT under a header that names you. `--wait` waits fo
 
 When you receive a text whose first line is `[from session 'NAME' (ID7) | ...]`, another session sent it. Answer in your turn as usual: the sender reads your answer when it used `--wait`. To tell it something later, send to it by its name in the same way.
 
+## Who reads what you write
+
+The person sees by colour who is spoken to: plain is what you say to them, teal is what another session wrote, yellow is what you sent to one, orange is what they wrote. Do not mix the two:
+
+- In a turn that a question of another session began, the whole answer goes to that session. The person reads it only in the Call tab.
+- In every other turn, also in one that begins with `[peer reply from ...]`, what you write is read by the person only. The other session never gets it. Tell the person what came back and what it means for them, and do not address the other agent.
+- What another session must hear goes through the tool `send` (or `lico session send`). It is shown to the person as sent, with the name and the time, so do not repeat it to them word for word.
+
 - `lico session watch ID --after N` prints what a session said after line N.
 - `lico history ID BEFORE LIMIT` prints earlier lines of a session.
 

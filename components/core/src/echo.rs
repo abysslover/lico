@@ -62,9 +62,30 @@ pub fn records_from(text: &str, session: bool) -> Vec<String> {
     out
 }
 
+/// The marker of what the session itself sent to another session (M33-P14).
+pub const SENT_PREFIX: &str = "<< ";
+
+/// The records of a text the session sent: `head` (to whom, when, how much) and the first lines of `text`, bounded as the text of another session is.
+/// Without a text only the head: the text is in the history already.
+pub fn records_sent(head: &str, text: Option<&str>) -> Vec<String> {
+    let whole = text.map_or_else(|| head.to_string(), |text| format!("{head}\n{text}"));
+    let received = |line: String| line.replace("; the agent received all of it]", "; the other session received all of it]");
+    records_from(&whole, true).into_iter().map(|line| format!("{SENT_PREFIX}{}", received(line[PREFIX.len()..].to_string()))).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_sent_is_recorded_under_its_own_lead_and_bounded() {
+        let head = "[to session 'api' (s012345) | 10:08 | 9 B]";
+        assert_eq!(records_sent(head, None), [format!("<< {head}")]);
+        assert_eq!(records_sent(head, Some("hello\n$ ls")), [format!("<< {head}"), "<< hello".into(), "<< [agent] $ ls".into()]);
+        let long = records_sent(head, Some(&"a line\n".repeat(40)));
+        assert_eq!(long.len(), ECHO_LINES + 1);
+        assert!(long.last().unwrap().starts_with("<< [29 more lines, ") && long.last().unwrap().ends_with("; the other session received all of it]"), "{long:?}");
+    }
 
     /// The records for one input a person typed.
     fn records(text: &str) -> Vec<String> {
