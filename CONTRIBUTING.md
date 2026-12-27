@@ -80,7 +80,7 @@ subscription in an independent client requires an officially supported flow.
 ## Layout and validation
 
 The only non-hidden project directories are `doc`, `exp`, `private`, `src` and
-`tests`; `private` is intentionally untracked. Reusable helpers and assets belong
+`tests`; `private` and `exp` are intentionally untracked. Reusable helpers and assets belong
 under `src`. Keep authored directory groups to at most five at each node and use
 indexed date archives for growing evidence. See the documentation index for the
 current layout contract.

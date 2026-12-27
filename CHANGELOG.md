@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## Documents — 2026-12-28 (`M33-P25`)
+
+- **The README is short: pictures that move and a line or two for each.** The long text (what Lico is made for, what it never does with accounts and limits, how to build it) is whole in `doc/about.md`.
+- **Only the English README stands in the root.** The twelve other languages are in `doc/readme/` and say the same as the English one.
+- **`exp/` is not in the repository any more.** Its last record stays in the git history.
+
 ## 0.10.99 — 2026-12-27 (`M33-P24`)
 
 - **A conversation goes on without being compacted also while something runs in the background.** A session of Claude or Codex with a command, a sub-agent or a watch in the background was left out of 0.10.92's change and was still compacted. Now its program stays and only the conversation in it is emptied, in less than a second. The background work goes on, and its end comes to the new conversation, which was told of it. agy still waits for the end of its background work.

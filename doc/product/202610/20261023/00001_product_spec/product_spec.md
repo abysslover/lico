@@ -1,6 +1,6 @@
 # Lico — a lightweight workbench for agentic workflows
 
-Product specification 0.1.1 / 2026-10-23 / Draft for owner review. These are requirements and proposed acceptance budgets, not claims about an implemented product. Product name: Lico. License: MIT, selected by the owner.
+Product specification 0.1.2 / 2026-10-23 / Draft for owner review. These are requirements and proposed acceptance budgets, not claims about an implemented product. Product name: Lico. License: MIT, selected by the owner.
 
 ## 1. Purpose
 
@@ -190,7 +190,7 @@ Use five non-hidden root directories:
 ```text
 project/
   doc/       product specification, design, plans, reports and user documentation
-  exp/       bounded experiment records; generated runs remain local
+  exp/       bounded experiment records; never tracked
   private/   local instructions, inspection evidence and scratch; never tracked
   src/       implementation, assets, CLIs and reusable build/check helpers
   tests/     unit, integration, acceptance and synthetic fixtures

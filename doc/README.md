@@ -5,6 +5,7 @@ approvals, results or implemented capabilities.
 
 | Document | Current meaning |
 |---|---|
+| [About Lico](about.md) | What Lico is made for, what it never does, how to build it; the README in other languages is in [readme](readme/README.ko.md) |
 | [Product specification](product/202610/20261023/00001_product_spec/product_spec.md) | Requirements and unmeasured target budgets |
 | [M01 milestone](milestones/202610/20261023/20261023_01_M01_measured_linux_foundation_milestone.md) | Linux milestone; G1 approved 2026-10-23 |
 | [M01-P01 plan](plans/202610/20261023/20261023_01_M01-P01_architecture_measurement_plan.md) | First architecture experiment; G2 approved 2026-10-23 |

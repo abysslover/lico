@@ -30,7 +30,7 @@ tokens.json
 
 # Private evidence and generated output; source dependency locks stay trackable.
 /private/
-/exp/scratch/
+/exp/
 .venv/
 .cache/
 __pycache__/

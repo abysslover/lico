@@ -1,17 +1,17 @@
 # Repository layout and navigation
 
-Updated: 2026-11-13. This is the public product layout contract, not a runtime setup.
+Updated: 2026-12-28. This is the public product layout contract, not a runtime setup.
 
 The project has exactly five non-hidden root directories: `doc`, `exp`, `private`,
-`src` and `tests`. `private` exists locally and is never tracked, so a public
-checkout creates it only when local evidence is needed. Root files may hold the
-README, changelog, license, contributor guide, status and stack manifest. Generated
+`src` and `tests`. `private` and `exp` exist locally and are never tracked, so a public
+checkout creates them only when local evidence is needed. Root files may hold the
+English README (its other languages are in `doc/readme`), changelog, license, contributor guide, status and stack manifest. Generated
 build/dependency directories and Git metadata are separate from authored modules.
 
 | Root | Content |
 |---|---|
 | `doc` | Public product, milestone, plan, report and design documentation |
-| `exp` | Sanitized experiment records; raw runs in ignored `scratch/` |
+| `exp` | Untracked experiment records (since 2026-12-28; the earlier ones are in the git history) |
 | `private` | Untracked local evidence, operational instructions and scratch |
 | `src` | All implementation, assets, command-line tools and reusable utilities |
 | `tests` | Synthetic unit, integration, acceptance and fixture material |
