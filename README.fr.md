@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | **Français** | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-Un établi de bureau natif ultra-léger pour orchestrer vos workflows d'agents CLI (`v0.10.96`)
+Un établi de bureau natif ultra-léger pour orchestrer vos workflows d'agents CLI (`v0.10.97`)
 
 **Lico** est un établi de bureau natif et léger permettant de superviser dans une seule fenêtre des agents de codage en ligne de commande persistants (Claude Code, Codex, `agy`) répartis sur plusieurs dossiers, comptes et machines distantes.
 

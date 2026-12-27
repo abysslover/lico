@@ -13,6 +13,7 @@
 
 mod conn;
 mod map;
+mod reads;
 
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -32,6 +33,7 @@ use lico_text::lines::{self, Line};
 
 pub use conn::Effect;
 pub use map::{Approval, Opt, Rec};
+pub use reads::only_reads;
 
 /// What a test of the host needs: the mapping of a whole recorded stream (to hold it to the files the Python reference is held to) and a `Wire` with nothing behind it (to give `Surface::apply`
 /// a batch of effects without a process); not part of the production build.

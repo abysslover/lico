@@ -112,7 +112,7 @@ fn takes_part_and_mention_hint_follow_provider_rules() {
 
 #[test]
 fn refusal_explains_every_code() {
-    for code in ["unknown_session", "session_disconnected", "session_exited", "busy", "too_large", "bad_request", "other"] {
+    for code in ["unknown_session", "several_sessions", "session_disconnected", "session_exited", "busy", "too_large", "bad_request", "other"] {
         let msg = refusal(code);
         assert!(msg.starts_with(&format!("{code}: ")) && msg.len() > code.len() + 10, "{msg}");
     }

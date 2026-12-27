@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | **Español** | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-Un banco de trabajo de escritorio nativo y ultraligero para flujos de trabajo con agentes (`v0.10.96`)
+Un banco de trabajo de escritorio nativo y ultraligero para flujos de trabajo con agentes (`v0.10.97`)
 
 **Lico** es un banco de trabajo de escritorio nativo y ligero para supervisar en una sola ventana agentes de programación CLI de larga duración (como Claude Code, Codex y `agy`) repartidos entre múltiples carpetas, cuentas y máquinas remotas.
 

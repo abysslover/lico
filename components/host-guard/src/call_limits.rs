@@ -111,7 +111,8 @@ pub fn mention_hint(provider: &str, tlabel: &str, tid: &str, title: &str, call7:
 /// What the model reads for a refusal: the name of the error, then what to do about it.
 pub fn refusal(code: &str) -> String {
     let what = match code {
-        "unknown_session" => "there is no session with that id; ask the sessions tool for the ids".to_string(),
+        "unknown_session" => "there is no session with that id or name; the sessions tool lists them, and `@Name`, the id, or the part of it that a header shows will do".to_string(),
+        "several_sessions" => "more than one session is called that; the sessions tool lists them, take the whole id".into(),
         "session_disconnected" => "that session has no running program; the person can resume it. When its program runs in a terminal tab, `sessions` lists it under `terminals`: send to that id".into(),
         "session_exited" => "the program of that session has ended".into(),
         "busy" => "the host could not take the text just now; try again in a moment".into(),

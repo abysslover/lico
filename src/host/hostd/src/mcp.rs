@@ -199,7 +199,7 @@ impl Switches {
     }
 }
 
-/// Which of the offered tools a credential reaches (M25-P40). `Limited` is the key of a program that starts its MCP servers itself (agy) and asks no permission for a tool of one: it is given
+/// Which of the offered tools a credential reaches (M25-P40). `Limited` is the key of a program that starts its MCP servers itself (agy), and the host answers its question for a tool of Lico by itself: it is given
 /// the tools that need none of the program's, `bot` (the person's yes is asked in the words, and the move comes after the turn), `decision` and the tools of talk (`TALK_TOOLS`), and the decision is the host's, made for each request from the key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {

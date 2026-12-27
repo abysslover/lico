@@ -72,7 +72,12 @@ fn lines(session: &Arc<Mutex<Session>>) -> Vec<String> {
 }
 
 fn asking(request_id: Value) -> Effect {
-    Effect::Approval(Approval { request_id, prompt: "run ls".into(), options: vec![Opt { option_id: "a".into(), kind: "allow_once".into(), name: "Allow".into() }] })
+    asking_for(request_id, "write_file", None)
+}
+
+fn asking_for(request_id: Value, tool: &str, command: Option<&str>) -> Effect {
+    let options = vec![Opt { option_id: "a".into(), kind: "allow_once".into(), name: "Allow".into() }];
+    Effect::Approval(Approval { request_id, prompt: "run ls".into(), options, tool: tool.into(), command: command.map(str::to_string) })
 }
 
 #[test]
@@ -304,6 +309,30 @@ fn an_approval_is_answered_at_once_and_said_in_the_mode_auto_and_put_to_the_pers
     let wire = loose(0);
     let done = surface(&shared, &full).apply(&wire.wire, 100, false, vec![asking(json!(9))]);
     assert_eq!((done.answers, full.lock().unwrap().approvals.len(), wire.asked.lock().unwrap().len()), (vec![(json!(9), false)], MAX_APPROVALS, 0), "too many are waiting: this one is denied once");
+}
+
+#[test]
+fn a_tool_of_lico_and_a_command_that_only_reads_the_folder_are_answered_at_once_in_the_mode_default_and_the_rest_is_put_to_the_person() {
+    let shared = world("nothing_to_ask");
+    let session = session_of(&shared, "seeeeeee", 100);
+    session.lock().unwrap().mode = "default";
+    let wire = loose(0);
+    let own = shared.cfg.workspace_root.join("seeeeeee").join("a.md");
+    let looks = format!("git status -sb && cat {}", own.display());
+    let at_once = vec![asking_for(json!(1), "mcp_lico_history", None), asking_for(json!(2), "mcp_lico_bot", None), asking_for(json!(3), "mcp_lico_decision", None), asking_for(json!(4), "run_command", Some(&looks))];
+    let done = surface(&shared, &session).apply(&wire.wire, 100, false, at_once);
+    assert_eq!(done.answers, [(json!(1), true), (json!(2), true), (json!(3), true), (json!(4), true)]);
+    assert!(session.lock().unwrap().approvals.is_empty());
+
+    let put = [("mcp_lico_other", None), ("mcp_other_history", None), ("read_file", None), ("write_file", None), ("run_command", Some("rm a.md")), ("run_command", Some("cat /etc/hostname")), ("run_command", None), ("run_workflow", Some("ls"))];
+    let asked = put.iter().enumerate().map(|(n, (tool, command))| asking_for(json!(n + 10), tool, *command)).collect();
+    let done = surface(&shared, &session).apply(&wire.wire, 100, false, asked);
+    assert!(done.answers.is_empty(), "{:?}", done.answers);
+    assert_eq!(session.lock().unwrap().approvals.len(), put.len());
+
+    session.lock().unwrap().settings.cwd = Some("/work/one".into());
+    let of_the_folder = |line| surface(&shared, &session).apply(&wire.wire, 100, false, vec![asking_for(json!(30), "run_command", Some(line))]).answers.len();
+    assert_eq!((of_the_folder("cat /work/one/a.md"), of_the_folder("cat /work/two/a.md")), (1, 0), "the folder is the one the session runs in");
 }
 
 #[test]

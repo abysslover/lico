@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | **हिन्दी** | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-एजेंटिक वर्कफ़्लो के लिए अल्ट्रा-लाइटवेट नेटिव डेस्कटॉप वर्कबेंच (`v0.10.96`)
+एजेंटिक वर्कफ़्लो के लिए अल्ट्रा-लाइटवेट नेटिव डेस्कटॉप वर्कबेंच (`v0.10.97`)
 
 **Lico** एक हल्का नेटिव डेस्कटॉप वर्कबेंच है, जो अलग-अलग फ़ोल्डरों, अकाउंट्स और रिमोट मशीनों पर लंबे समय तक चलने वाले CLI कोडिंग एजेंट्स (जैसे Claude Code, Codex, `agy`) को एक ही विंडो से प्रबंधित करने की सुविधा देता है।
 

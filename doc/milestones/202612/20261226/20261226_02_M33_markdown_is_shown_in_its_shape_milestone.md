@@ -1,7 +1,7 @@
 # M33 - Markdown Is Shown In Its Shape
 
 - Status: in_progress
-- Version: 1.0.21
+- Version: 1.0.23
 - Project: Lico
 - Updated: 2026-12-27
 - Follows: M32
@@ -48,6 +48,7 @@ A Markdown file opened in Lico is shown as it is meant to be read: headings, bol
 | M33-P19 | The front of the repository: README in 13 languages, a film, the sponsor file and a first release (the owner's instructions of 2026-12-27); what the person writes is always taken and a draft outlives the window; pictures for agy and Codex | the page of the repository, the draft of the release, a session with many messages waiting, a text in the box over a restart, a picture pasted into an agy session | built (`lico 0.10.94`), the inspection is open |
 | M33-P20 | The session of a project, opened under its own name by an agent or in the window; an offer of an agent is a question for the Dashboard; a script runs from its name (added by the owner's words of 2026-12-27) | an agent asked to open a project's session, the new-session window, the menu of a `.sh` file | built (`lico 0.10.95`), the inspection is open |
 | M33-P21 | The Dashboard shows numbers: the tokens each program used by day, week and month as pictures, the sessions, the search index (the owner's words of 2026-12-27) | the tab `Usage` of the Dashboard | built (`lico 0.10.96`), the inspection is open |
+| M33-P22 | An agent reaches a session by the short id that Lico's own headers show, and a Bot of agy asks only for what may write (the owner's words of 2026-12-27) | the tools `send` and `history`, a Bot of agy | built (`lico 0.10.97`), the inspection is open |
 
 ## Asked for and not begun
 

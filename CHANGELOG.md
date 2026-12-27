@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.97 — 2026-12-27 (`M33-P22`)
+
+- **An agent reaches a session by what Lico shows of it.** The header of a message names its sender as `NAME (s1234567)`, with the first seven signs of the id. An agent that answered to that short id was told that there is no such session. It is taken now, alone or behind the name, for `send` and for `history`.
+- **When a name or a short id stands for more than one session,** the answer says so and nothing is sent. It said before that there is no such session.
+- **A refusal says what to do next,** also the one for a decision card that is not open any more.
+- **A Bot of agy no longer asks for everything.** The program asks for each tool of Lico and for each command, `ls` too, so one question to a Bot could mean ten times Allow. In the mode that asks, Lico now answers by itself for its own tools, which decide on every call anyway, and for a command that only reads the folder of the session. Writing, a look outside the folder and every command that is not known to only read are asked as before.
+- `lico-calls 0.0.24`, `lico-host-guard 0.0.12`, `lico-board 0.0.8`, `lico-agy 0.0.16`.
+
 ## 0.10.96 — 2026-12-27 (`M33-P21`)
 
 - **The Dashboard has a tab `Usage`.** Four numbers at the top: conversations open now (and at work), ended, put away, and how many the search index holds. Below, columns with the tokens each program used by day, by week or by month; the pointer on a column says its numbers. A table says today, this week and this month.

@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文** | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-面向智能体工作流的超轻量原生桌面工作台 (`v0.10.96`)
+面向智能体工作流的超轻量原生桌面工作台 (`v0.10.97`)
 
 **Lico** 是一款轻量级原生桌面工作台，可在一个窗口内统一管理并监督跨目录、跨账号、跨主机长期运行的命令行编程智能体（如 Claude Code、Codex、`agy`）。
 

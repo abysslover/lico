@@ -109,7 +109,7 @@ changes = 9
 [[solid]]
 file = "components/calls/src/transfer_words.rs"
 source = "7841daf37d65c13ce5a6ee58d26e1125ab66c12292d72052ab73b472bdde1d52"
-tests = "d1798f92651ee1a755e54735d35e17c11ae2233fe6cb20a7bd4fe07b359bb0fd"
+tests = "2ae2e35b0f347e6fc716caf0e78a15189f9eb44b65451b70324907aa5093b391"
 changes = 9
 
 [[solid]]
@@ -295,13 +295,13 @@ changes = 8
 [[solid]]
 file = "components/host-guard/src/account_issue.rs"
 source = "3a978ff323d56b0d4f391a98e2566ef2e9e23f6561523bf2aba8ac8be6c5eba5"
-tests = "3c6e11e7b4486c53aeda56f1fd482af4446c2d48d23ec714e470c3d26b28da9e"
+tests = "bcdb7ed21177c3529d64eb272855874fdc53d819e2cd2056d4aea76094a2677e"
 changes = 3
 
 [[solid]]
 file = "components/host-guard/src/slash.rs"
 source = "dc21cec5a5fa98c622f8fd5ff7554ee806667822d134885378ef969d0770d18b"
-tests = "3c6e11e7b4486c53aeda56f1fd482af4446c2d48d23ec714e470c3d26b28da9e"
+tests = "bcdb7ed21177c3529d64eb272855874fdc53d819e2cd2056d4aea76094a2677e"
 changes = 10
 
 [[solid]]

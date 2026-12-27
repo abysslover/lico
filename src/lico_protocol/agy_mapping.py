@@ -72,8 +72,9 @@ def approval_prompt(tool_call) -> str:
     """What the person is asked: the command for a command, the title otherwise."""
     call = tool_call if isinstance(tool_call, dict) else {}
     raw = call.get("rawInput")
-    if call.get("kind") == "execute" and isinstance(raw, dict) and isinstance(raw.get("command"), str):
-        text = "run: " + sanitize(raw["command"])
+    command = raw.get("command", raw.get("CommandLine")) if isinstance(raw, dict) else None
+    if call.get("kind") == "execute" and isinstance(command, str):
+        text = "run: " + sanitize(command)
     else:
         text = sanitize(call["title"]) if isinstance(call.get("title"), str) and call["title"].strip() else sanitize(call["kind"]) if isinstance(call.get("kind"), str) else "tool"
     return text if len(text) <= MAX_PROMPT else text[: MAX_PROMPT - 1] + "…"

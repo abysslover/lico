@@ -64,6 +64,15 @@ pub struct Approval {
     pub request_id: Value,
     pub prompt: String,
     pub options: Vec<Opt>,
+    /// The tool the program wants to use, and the line of the shell when it is a command: what the host looks at to answer without the person (M33-P22).
+    pub tool: String,
+    pub command: Option<String>,
+}
+
+/// The line of the shell a request for a command holds: agy 1.6.4 names it `CommandLine`, the protocol's own examples `command`.
+fn command_of(call: &Value) -> Option<&str> {
+    let raw = call.get("rawInput").filter(|_| call.get("kind").and_then(Value::as_str) == Some("execute"))?;
+    raw.get("command").or_else(|| raw.get("CommandLine")).and_then(Value::as_str)
 }
 
 /// An answer of the program to a request of the host, once it was matched with the request.
@@ -153,10 +162,9 @@ pub fn valid_options(options: Option<&Value>) -> Vec<Opt> {
 pub fn approval_prompt(tool_call: Option<&Value>) -> String {
     let empty = Value::Null;
     let call = tool_call.unwrap_or(&empty);
-    let command = call.get("rawInput").and_then(|raw| raw.get("command")).and_then(Value::as_str);
-    let text = match (call.get("kind").and_then(Value::as_str), command) {
-        (Some("execute"), Some(command)) => format!("run: {}", sanitize(command)),
-        _ => match (call.get("title").and_then(Value::as_str), call.get("kind").and_then(Value::as_str)) {
+    let text = match command_of(call) {
+        Some(command) => format!("run: {}", sanitize(command)),
+        None => match (call.get("title").and_then(Value::as_str), call.get("kind").and_then(Value::as_str)) {
             (Some(title), _) if !title.trim().is_empty() => sanitize(title),
             (_, Some(kind)) => sanitize(kind),
             _ => "tool".to_string(),
@@ -398,7 +406,9 @@ impl Mapper {
             return self.out.ignore("permission:bad_or_repeated_id"); // a repeated id is one approval, never two
         }
         self.flush();
-        let approval = Approval { request_id: request_id.clone(), prompt: approval_prompt(params.and_then(|p| p.get("toolCall"))), options };
+        let call = params.and_then(|p| p.get("toolCall"));
+        let tool = call.and_then(|c| c.get("name")).and_then(Value::as_str).unwrap_or_default().to_string();
+        let approval = Approval { request_id: request_id.clone(), prompt: approval_prompt(call), options, tool, command: call.and_then(command_of).map(str::to_string) };
         let has_allow = approval.options.iter().any(|o| o.kind == "allow_once");
         if self.pending.len() >= MAX_PENDING || !has_allow || cut || !self.ask {
             self.out.ignore("permission:refused");

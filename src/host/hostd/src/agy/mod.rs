@@ -4,9 +4,10 @@
 //! session, the end of the process) and the tool `bot` of one start (`bot_server`, `ToolKey`). It is registered once by the host after its arguments are read; no hub names it.
 //!
 //! A permission request is put to the person as an approval of the session (the session's mode `default`), or answered with the one-shot yes at once and said in the transcript (the mode
-//! `auto`, the host's own default for every session); an answer is never wider than one request.
+//! `auto`, the host's own default for every session); an answer is never wider than one request. In the mode `default` the program asks for the tools of Lico and for every command, `ls` too
+//! (measured with agy 1.6.4); a request for a tool of Lico, or for a command that only reads the folder of the session, is no question for the person and is answered like in `auto` (M33-P22).
 
-use lico_agy::{Agy, Applied, Begin, Effect, Rec, Surface, Wire, SERVER};
+use lico_agy::{Agy, Applied, Approval, Begin, Effect, Rec, Surface, Wire, SERVER};
 use lico_driver::{Driver, Link, Opaque, Target};
 use serde_json::{json, Value};
 use std::fs::File;
@@ -26,8 +27,8 @@ impl Drop for ToolKey {
     }
 }
 
-/// The tool server for this start of the program (M25-P40, M31-P06b): a limited key, and the server entry that makes the program start `mcp-stdio` of this very executable with the file of the key. The program
-/// asks no permission for a tool of a server it started (measured), so the key reaches only the tools of talk and, for a session that is offered them, `bot` and `decision` (`mcp::Reach::Limited`; the host
+/// The tool server for this start of the program (M25-P40, M31-P06b): a limited key, and the server entry that makes the program start `mcp-stdio` of this very executable with the file of the key. The host
+/// answers the permission the program asks for such a tool by itself (`asks_nothing`), so the key reaches only the tools of talk and, for a session that is offered them, `bot` and `decision` (`mcp::Reach::Limited`; the host
 /// decides for each request). Nothing when the executable is not where the host started from, or when no key can be made: the start then goes on as it did before, and the note names no tool.
 fn lico_server(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Option<(ToolKey, Value)> {
     let (id, generation) = {
@@ -39,6 +40,16 @@ fn lico_server(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Option<(T
     let key = ToolKey(grant.key);
     let file = grant.path.to_str()?;
     Some((key, json!({"name": SERVER, "command": program, "args": ["mcp-stdio", file], "env": []})))
+}
+
+/// Whether the person has nothing to decide in this request (M33-P22): the tool is one of Lico's own, which the host decides for each call by itself, or the command only reads the folder of the session.
+fn asks_nothing(approval: &Approval, session: &Session, shared: &Shared) -> bool {
+    let own = |tool: &str| crate::mcp::TALK_TOOLS.contains(&tool) || tool == crate::mcp::BOT_TOOL || tool == crate::mcp::DECISION_TOOL;
+    if approval.tool.strip_prefix("mcp_").and_then(|t| t.strip_prefix(SERVER)).and_then(|t| t.strip_prefix('_')).is_some_and(own) {
+        return true;
+    }
+    let folder = session.settings.cwd.as_ref().map_or_else(|| shared.cfg.workspace_root.join(&session.id), PathBuf::from);
+    approval.tool == "run_command" && approval.command.as_deref().is_some_and(|line| lico_agy::only_reads(line, &folder))
 }
 
 /// The component `lico-agy` on the driver port: the two downcasts of the host's handles, and the surface of the session.
@@ -224,8 +235,8 @@ impl Surface for HostSurface {
                         crate::calls::flush_deferred(&mut s);
                         turn_ended = Some((s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
                     }
-                    Effect::Approval(approval) if s.mode == "auto" => {
-                        s.append(format!("[auto-allowed] {}", approval.prompt).into_bytes()); // the mode is the person's choice; what was allowed is said
+                    Effect::Approval(approval) if s.mode == "auto" || asks_nothing(&approval, &s, &self.shared) => {
+                        s.append(format!("[auto-allowed] {}", approval.prompt).into_bytes()); // the mode is the person's choice, or nothing is there to decide; what was allowed is said
                         done.answers.push((approval.request_id, true));
                     }
                     Effect::Approval(approval) if s.approvals.len() >= MAX_APPROVALS => done.answers.push((approval.request_id, false)), // too many are waiting: this one is denied once

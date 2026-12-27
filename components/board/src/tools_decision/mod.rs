@@ -29,7 +29,7 @@ fn why(error: Error) -> String {
     match error {
         Error::NotFound => "no such card in this project".into(),
         Error::Refused("not_asker") => "that card is not yours: only the session that asked it can do this".into(),
-        Error::Refused("not_open") => "the card is not open any more".into(),
+        Error::Refused("not_open") => "the card is not open any more (it was answered, withdrawn or replaced): `list` shows what became of it; for another question use `ask`".into(),
         Error::Refused("not_answered") => "the card has no answer yet".into(),
         Error::Refused("not_amendable") => "only an answered card can be amended, not a closed one".into(),
         Error::Refused("bad_note") => "note: what was wrong, 1 to 500 bytes".into(),

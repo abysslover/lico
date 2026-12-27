@@ -111,7 +111,7 @@ fn options_prompts_and_answers_are_the_narrowest_the_person_meant() {
     let wide = approval_prompt(Some(&json!({"title": "é".repeat(5000)})));
     assert!(wide.chars().count() == MAX_PROMPT && wide.starts_with("éé"), "a prompt is cut in characters, never inside one");
     assert_eq!((approval_prompt(Some(&json!({"kind": "edit"}))).as_str(), approval_prompt(None).as_str(), approval_prompt(Some(&json!({"title": "  ", "kind": "read"}))).as_str()), ("edit", "tool", "read"));
-    let only_always = Approval { request_id: json!(5), prompt: "p".into(), options: valid_options(Some(&json!([{"optionId": "al", "kind": "allow_always"}, {"optionId": "ra", "kind": "reject_always"}, {"optionId": "ro", "kind": "reject_once"}]))) };
+    let only_always = Approval { request_id: json!(5), prompt: "p".into(), options: valid_options(Some(&json!([{"optionId": "al", "kind": "allow_always"}, {"optionId": "ra", "kind": "reject_always"}, {"optionId": "ro", "kind": "reject_once"}]))), tool: String::new(), command: None };
     assert_eq!(answer(&only_always, true)["result"]["outcome"], json!({"outcome": "cancelled"}));
     assert_eq!(answer(&only_always, false)["result"]["outcome"], json!({"outcome": "selected", "optionId": "ro"}));
 }

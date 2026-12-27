@@ -405,7 +405,8 @@ pub fn parse_slash_rename(text: &str) -> Option<Result<Option<String>, &'static 
 }
 
 /// Resolve `to` / `session` in agent MCP tools (`send`, `history`): accepts exact session IDs,
-/// `@Name` / `@<id5+>` tokens (with Korean particle stripping), or an exact explicit session name.
+/// `@Name` / `@<id5+>` tokens (with Korean particle stripping), an exact explicit session name, or a session as the
+/// headers of the host show it: the first part of its id (`id7`), alone or behind the name (M33-P22).
 pub fn resolve_agent_target(shared: &Shared, caller: &str, raw_to: &str) -> Result<String, &'static str> {
     let tok = raw_to.trim();
     if tok.is_empty() {
@@ -421,7 +422,7 @@ pub fn resolve_agent_target(shared: &Shared, caller: &str, raw_to: &str) -> Resu
         if resolve_with_particles(shared, None, at_body).as_deref() == Some(caller) {
             return Ok(caller.to_string());
         }
-        return resolve_with_particles(shared, Some(caller), at_body).ok_or("unknown_session");
+        return resolve_with_particles(shared, Some(caller), at_body).map_or_else(|| by_header(shared, tok), Ok);
     }
     let low = tok.to_lowercase();
     let list = shared.sessions.read().unwrap().clone();
@@ -458,7 +459,33 @@ pub fn resolve_agent_target(shared: &Shared, caller: &str, raw_to: &str) -> Resu
     if base_all_hits.len() == 1 {
         return Ok(base_all_hits.remove(0));
     }
-    Err("unknown_session")
+    if all_hits.len() > 1 {
+        return Err("several_sessions"); // (the name stands for more than one: none is chosen for the caller)
+    }
+    by_header(shared, tok)
+}
+
+/// A session as a header of the host names it: `(s1234567)` behind a name, or that part of its id alone. An agent answers with what it was shown, so it has to do.
+fn by_header(shared: &Shared, tok: &str) -> Result<String, &'static str> {
+    let part = tok.strip_suffix(')').and_then(|t| t.rsplit_once('(')).map_or(tok, |(_, id)| id).trim();
+    if part.len() < 7 || !part.starts_with('s') || !part.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err("unknown_session");
+    }
+    let mut hits: Vec<(String, bool)> = Vec::new();
+    for found in shared.sessions.read().unwrap().clone() {
+        let s = found.lock().unwrap();
+        if !s.purged && s.id.starts_with(part) {
+            hits.push((s.id.clone(), s.state == State::Running));
+        }
+    }
+    if hits.len() > 1 {
+        hits.retain(|h| h.1);
+    }
+    match hits.as_slice() {
+        [] => Err("unknown_session"),
+        [one] => Ok(one.0.clone()),
+        _ => Err("several_sessions"),
+    }
 }
 
 pub fn resolve_explicit_named_peer(shared: &Shared, caller: &str, raw_tok: &str) -> Option<(String, String)> {
@@ -577,5 +604,35 @@ mod tests {
         assert_eq!(resolve_agent_target(&w.shared, ONE, "@Claude-Right").as_deref(), Ok(TWO));
         assert_eq!(resolve_agent_target(&w.shared, ONE, "Claude-Right").as_deref(), Ok(TWO));
         assert_eq!(resolve_explicit_named_peer(&w.shared, ONE, "Claude-Right").map(|(id, _)| id).as_deref(), Some(TWO));
+    }
+
+    #[test]
+    fn a_session_is_found_by_what_a_header_of_the_host_shows_of_it() {
+        let near = "s1111112222222222"; // (begins as TWO does, but for the last sign of what a header shows)
+        let w = world(&[ONE, TWO, near]);
+        w.with(TWO, |s| s.settings.name = Some("Bee".into()));
+        let shown = crate::transfer::id7(TWO);
+        let ask = |to: &str| resolve_agent_target(&w.shared, ONE, to);
+        assert_eq!(ask(&TWO[..8]).as_deref(), Ok(TWO));
+        assert_eq!(ask(shown), Err("several_sessions"), "two that run begin so: none is guessed");
+        w.with(near, |s| s.state = State::Exited);
+        for to in [shown.to_string(), format!("Bee ({shown})"), format!("@Bee ({shown})"), format!("old name ({shown})")] {
+            assert_eq!(ask(&to).as_deref(), Ok(TWO), "{to}: the one that runs");
+        }
+        assert_eq!(ask(crate::transfer::id7(ONE)).as_deref(), Ok(ONE), "the caller itself: the send says so");
+        w.with(near, |s| s.purged = true);
+        assert_eq!(ask(&near[..8]), Err("unknown_session"), "a deleted session is nobody");
+        for to in [&TWO[..6], "s999999", "1111111", "(s)", "()", ")", "s11111/"] {
+            assert_eq!(ask(to), Err("unknown_session"), "{to}");
+        }
+    }
+
+    #[test]
+    fn a_name_that_two_sessions_have_names_neither_and_the_answer_says_so() {
+        let w = world(&[ONE, TWO, "s2222222222222222"]);
+        for id in [TWO, "s2222222222222222"] {
+            w.with(id, |s| s.settings.name = Some("Bee".into()));
+        }
+        assert_eq!(resolve_agent_target(&w.shared, ONE, "Bee"), Err("several_sessions"));
     }
 }
