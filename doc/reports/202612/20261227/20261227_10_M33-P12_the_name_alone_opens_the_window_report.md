@@ -1,7 +1,8 @@
 # M33-P12 Report: The Name Alone Opens the Window
 
 - Status: done (2026-12-27)
-- Version: 1.0.1
+- Published: 2026-12-27, pull request #112, main at 2a142c7b
+- Version: 1.0.2
 - Plan: [M33-P12 plan](../../../plans/202612/20261227/20261227_09_M33-P12_the_name_alone_opens_the_window_plan.md) (1.0.0)
 - Branch: `phase/M33-P12-the-name-alone-opens-the-window`
 - Release: `lico 0.10.87`
